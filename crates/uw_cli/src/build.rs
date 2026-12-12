@@ -411,12 +411,14 @@ pub(crate) fn emit_core_checker(dir: &Path, diags: &[CoreDiag], json: bool) -> u
 
 /// Steps 3-5 of `uw build` for checked patches, whatever made them (a `.uw` mod folder, or a core
 /// language project, `crate::core_build`): emit the overlay, run the kit in staging, install.
+#[allow(dead_code)] // the build path goes through `build_checked_with_snapshot`; tests call this form
 pub fn build_checked(dir: &Path, checked: &uw_check::Checked, opts: Options) -> Result<(), String> {
     build_checked_with(dir, checked, opts, &mut |_, _, _| Ok(()))
 }
 
 /// [`build_checked`] with a check run after the kit built the mod and before it is installed:
 /// `before_install(work folder, staging folder, Python 2.7)`; an `Err` stops the build with nothing installed.
+#[allow(dead_code)] // see `build_checked`: production uses the snapshot form directly
 pub fn build_checked_with(
     dir: &Path,
     checked: &uw_check::Checked,

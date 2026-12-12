@@ -255,19 +255,52 @@ fn find_block_paths(atlas: &uw_atlas::Atlas, value: &Json) -> Vec<Vec<usize>> {
     out
 }
 
-/// Writes `text` to `path`, recording (not aborting on) a failure so the rest of the output
-/// and the report still happen. On success the path relative to `base` joins `written` —
-/// the run's manifest, so a later run into the same `--out` can retire exactly the files
-/// this tool generated (never user files it did not write).
-fn write_text(path: &Path, text: &str, errors: &mut Vec<String>, written: &mut Vec<String>, base: &Path) {
-    match std::fs::write(path, text) {
-        Ok(()) => {
-            if let Ok(rel) = path.strip_prefix(base) {
-                written.push(rel.to_string_lossy().replace('\\', "/"));
-            }
-        }
-        Err(e) => errors.push(format!("{}: {e}", path.display())),
+/// Plans one output file: nothing touches the disk during emission. The whole run's files
+/// are collected first, the previous run's output is retired only after every input was read
+/// and parsed, the manifest (with content hashes) is written, and only then are the planned
+/// files flushed — so a run that dies mid-parse leaves the previous output standing, and a
+/// later run can retire exactly the files this tool generated (never user files it did not
+/// write, and never a hand edit it cannot prove is its own).
+fn plan_text(planned: &mut Vec<(PathBuf, String)>, path: &Path, text: &str) {
+    planned.push((path.to_path_buf(), text.to_owned()));
+}
+
+/// FNV-1a 64-bit over `bytes`, as 16 hex digits: the manifest's change detector. Stable
+/// across runs and toolchains by construction (not a security hash — it only has to notice
+/// that a generated file was edited since).
+fn fnv1a_hex(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
+    format!("{hash:016x}")
+}
+
+/// The content hash of a file on disk, when it can be read.
+fn file_fingerprint(path: &Path) -> Option<String> {
+    std::fs::read(path).ok().map(|bytes| fnv1a_hex(&bytes))
+}
+
+/// Reads the previous run's manifest from `out` (the `.decompile/` spot first, then the old
+/// root spot): `(relative path, content hash)` per line, the hash `None` for old-format
+/// manifests that recorded paths only. Unreadable or absent manifest = empty.
+fn read_manifest(out: &Path) -> Vec<(String, Option<String>)> {
+    let manifest = out.join(META_DIR).join(MANIFEST);
+    let manifest = if manifest.is_file() { manifest } else { out.join(MANIFEST) };
+    let Ok(text) = std::fs::read_to_string(&manifest) else { return Vec::new() };
+    let mut entries = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        match line.split_once('\t') {
+            Some((rel, hash)) => entries.push((rel.trim().to_owned(), Some(hash.trim().to_owned()))),
+            None => entries.push((line.to_owned(), None)),
+        }
+    }
+    entries
 }
 
 /// True when `s` is an unresolved operand placeholder (`$g#9`, `trp#9`, `@#4`, `tag26#3`):
@@ -402,31 +435,62 @@ fn file_header(what: &str, source: &str, counts: &str) -> String {
     )
 }
 
-/// Deletes the files a previous run into `out` generated (per its manifest), so reusing an
-/// `--out` folder never leaves a stale table file from another mod behind. Only manifest
-/// entries inside `out` are touched; anything else in the folder is the user's.
-fn retire_previous(out: &Path, errors: &mut Vec<String>) {
-    // New runs keep the manifest in `.decompile/`; a folder decompiled by an older build has it
-    // at the root. Read the new spot first, fall back to the old one, so re-decompiling over
-    // either layout retires exactly the files the previous run generated.
-    let manifest = out.join(META_DIR).join(MANIFEST);
-    let manifest = if manifest.is_file() { manifest } else { out.join(MANIFEST) };
-    let Ok(text) = std::fs::read_to_string(&manifest) else { return };
-    for line in text.lines() {
-        let rel = line.trim();
-        if rel.is_empty() {
-            continue;
-        }
+/// Retires the files a previous run into `out` generated (per its manifest), so reusing an
+/// `--out` folder never leaves a stale table file from another mod behind — without ever
+/// destroying a hand edit. A manifest entry whose recorded hash still matches the file on
+/// disk is deleted (it is exactly what the tool wrote); an entry whose content changed (or an
+/// old-format entry with no hash to prove) is renamed to `<file>.bak` instead of deleted and
+/// reported in `backups` (the new run then rewrites the path when it regenerates the file).
+/// Only
+/// entries that stay inside `out` — lexically and after canonicalisation, so a junction
+/// planted in `out` cannot point the retire outside it — are touched; anything else in the
+/// folder is the user's.
+fn retire_previous(
+    out: &Path,
+    previous: &[(String, Option<String>)],
+    errors: &mut Vec<String>,
+    backups: &mut Vec<String>,
+) {
+    let Ok(out_canonical) = out.canonicalize() else { return };
+    for (rel, recorded_hash) in previous {
         let rel_path = Path::new(rel);
         let escapes = rel_path.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_)));
         if escapes {
             continue;
         }
         let target = out.join(rel_path);
-        if target.is_file() {
+        if !target.is_file() {
+            continue;
+        }
+        // A symlink/junction inside `out` must not let the retire delete outside it.
+        match target.canonicalize() {
+            Ok(canonical) if !canonical.starts_with(&out_canonical) => continue,
+            Ok(_) => {}
+            Err(_) => continue,
+        }
+        let untouched = recorded_hash.as_deref() == file_fingerprint(&target).as_deref();
+        if untouched {
+            // Exactly what the previous run wrote: delete it (the flush rewrites the path
+            // when this run generates it again, and an unregenerated stale file stays gone).
             if let Err(e) = std::fs::remove_file(&target) {
                 errors.push(format!("{}: {e}", target.display()));
             }
+            continue;
+        }
+        // The file carries an edit (or cannot be proven clean): keep it beside the original
+        // name instead of deleting it; the flush then rewrites the path when regenerated.
+        let mut backup = target.clone();
+        let base_name = target.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        for attempt in 0..100u32 {
+            let name = if attempt == 0 { format!("{base_name}.bak") } else { format!("{base_name}.bak{attempt}") };
+            backup.set_file_name(name);
+            if !backup.exists() {
+                break;
+            }
+        }
+        match std::fs::rename(&target, &backup) {
+            Ok(()) => backups.push(backup.display().to_string()),
+            Err(e) => errors.push(format!("{}: {e}", target.display())),
         }
     }
 }
@@ -579,15 +643,14 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Ok(m) => m,
         Err(e) => return crate::fail(&e),
     };
-
-    if let Err(e) = std::fs::create_dir_all(&out) {
-        return crate::fail(&format!("{}: {e}", out.display()));
-    }
     let mut errors: Vec<String> = Vec::new();
-    let mut written: Vec<String> = Vec::new();
-    retire_previous(&out, &mut errors);
+    // Unreadable name lists surface here instead of silently degrading every operand to a
+    // placeholder (the report still counts any placeholders that remain).
+    errors.extend(m.read_errors.iter().cloned());
 
-    // Read each present `.txt` file once; the texts serve both the id scans and the parsers.
+    // Read every input BEFORE the output folder is created or a previous run is retired: a
+    // failed run leaves the previous output standing (the comment above the atlas load says
+    // so, and now the code does it too).
     let mut texts: BTreeMap<&str, String> = BTreeMap::new();
     let mut missing: Vec<String> = Vec::new();
     for name in EXPECTED_FILES {
@@ -599,6 +662,25 @@ pub fn cmd(args: &[String]) -> ExitCode {
             Err(e) => errors.push(format!("{name}: {e}")),
         }
     }
+    // A folder with no module texts at all is not a compiled mod folder: fail instead of
+    // writing a valid-looking empty project (item shards count as inputs too).
+    let has_item_shards = std::fs::read_dir(&folder).map_or(false, |entries| {
+        entries.filter_map(|e| e.ok()).any(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.strip_prefix("item_kinds")
+                .and_then(|r| r.strip_suffix(".txt"))
+                .is_some_and(|n| n.parse::<u64>().is_ok())
+        })
+    });
+    if texts.is_empty() && !has_item_shards {
+        return crate::fail(&format!(
+            "{}: no module_*.txt input files found; nothing to decompile (is this a compiled mod folder?)",
+            folder.display()
+        ));
+    }
+    let previous_manifest = read_manifest(&out);
+    let mut planned: Vec<(PathBuf, String)> = Vec::new();
+    let mut backups: Vec<String> = Vec::new();
 
     // Id scans first: tagged operands in operation blocks resolve through these lists
     // (`decode::TAG_TABLES` keys), so they must be in place before any block is parsed.
@@ -728,8 +810,17 @@ pub fn cmd(args: &[String]) -> ExitCode {
     let mut item_shards: usize = 0;
     {
         let mut item_files: Vec<(u64, PathBuf)> = Vec::new();
-        if let Ok(entries) = std::fs::read_dir(&folder) {
-            for entry in entries.flatten() {
+        match std::fs::read_dir(&folder) {
+            Err(e) => errors.push(format!("{}: {e}", folder.display())),
+            Ok(entries) => {
+            for entry in entries {
+                let entry = match entry {
+                    Ok(entry) => entry,
+                    Err(e) => {
+                        errors.push(format!("{}: {e}", folder.display()));
+                        continue;
+                    }
+                };
                 let name = entry.file_name().to_string_lossy().into_owned();
                 if let Some(rest) = name
                     .strip_prefix("item_kinds")
@@ -739,6 +830,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
                         item_files.push((n, entry.path()));
                     }
                 }
+            }
             }
         }
         item_files.sort();
@@ -987,13 +1079,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
             &source_name(table),
             &counts,
         );
-        write_text(
-            &out.join(format!("{table}.uw")),
-            &format!("{header}{text}"),
-            &mut errors,
-            &mut written,
-            &out,
-        );
+        plan_text(&mut planned, &out.join(format!("{table}.uw")), &format!("{header}{text}"));
     }
 
     // Record UW text for every table that has a schema; operation blocks inside a record
@@ -1051,34 +1137,29 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
     if !records_texts.is_empty() {
         let records_dir = out.join("records");
-        match std::fs::create_dir_all(&records_dir) {
-            Ok(()) => {
-                for (table, text) in &records_texts {
-                    let count = record_counts.get(table).copied().unwrap_or(0);
-                    let header = file_header(
-                        &format!("{} kayıtları — {}", table, table_description(table)),
-                        &source_name(table),
-                        &format!("{count} kayıt"),
-                    );
-                    write_text(
-                        &records_dir.join(format!("{table}.uw")),
-                        &format!("{header}{text}"),
-                        &mut errors,
-                        &mut written,
-                        &out,
-                    );
-                }
-            }
-            Err(e) => errors.push(format!("{}: {e}", records_dir.display())),
+        for (table, text) in &records_texts {
+            let count = record_counts.get(table).copied().unwrap_or(0);
+            let header = file_header(
+                &format!("{} kayıtları — {}", table, table_description(table)),
+                &source_name(table),
+                &format!("{count} kayıt"),
+            );
+            plan_text(&mut planned, &records_dir.join(format!("{table}.uw")), &format!("{header}{text}"));
         }
     }
 
     // The project manifest: a comment-only `mod.uw`, so build discovery (which reads every
     // root `.uw`) and the record loader both tolerate it by simply finding no code in it. A
-    // hand-written `mod.uw` already sitting here (not retired above, so not ours) is left alone.
+    // hand-written `mod.uw` already sitting here is left alone: the header is planned only
+    // when no `mod.uw` is there, or the sitting one is provably the previous run's (its
+    // manifest hash still matches, so the retire will take it cleanly).
     {
         let mod_path = out.join("mod.uw");
-        if !mod_path.exists() {
+        let ours_clean = previous_manifest.iter().any(|(rel, hash)| {
+            rel == "mod.uw"
+                && (hash.is_none() || hash.as_deref() == file_fingerprint(&mod_path).as_deref())
+        });
+        if !mod_path.exists() || ours_clean {
             let folder_name = folder
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
@@ -1090,14 +1171,14 @@ pub fn cmd(args: &[String]) -> ExitCode {
                  // Bu dosya otomatik üretildi; el ile de düzenleyebilirsin.\n",
                 texts.len() + item_shards
             );
-            write_text(&mod_path, &manifest, &mut errors, &mut written, &out);
+            plan_text(&mut planned, &mod_path, &manifest);
         }
     }
 
     // The GUI-ready dump.
     let dump = build_rawops(&atlas, &m, &all_blocks, &parsed_tables, &records);
     match serde_json::to_string_pretty(&dump) {
-        Ok(text) => write_text(&out.join("rawops.json"), &format!("{text}\n"), &mut errors, &mut written, &out),
+        Ok(text) => plan_text(&mut planned, &out.join("rawops.json"), &format!("{text}\n")),
         Err(e) => errors.push(format!("rawops.json: {e}")),
     }
 
@@ -1110,6 +1191,26 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
     let record_placeholders = count_record_placeholders(&atlas, &records, &op_tables);
     let total_placeholders = placeholders + record_placeholders;
+
+    // Flush phase: now that every input was read and parsed and all output texts are planned,
+    // create the folder, retire the previous run (hand edits become `.bak` files), and write
+    // this run's files. Anything that failed above this point left the previous output
+    // untouched.
+    if let Err(e) = std::fs::create_dir_all(&out) {
+        return crate::fail(&format!("{}: {e}", out.display()));
+    }
+    retire_previous(&out, &previous_manifest, &mut errors, &mut backups);
+    for (path, text) in &planned {
+        if let Some(parent) = path.parent() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                errors.push(format!("{}: {e}", parent.display()));
+                continue;
+            }
+        }
+        if let Err(e) = std::fs::write(path, text) {
+            errors.push(format!("{}: {e}", path.display()));
+        }
+    }
 
     // The report: what was read, how it printed, and everything that was missing or wrong.
     let mut report = String::new();
@@ -1185,16 +1286,34 @@ pub fn cmd(args: &[String]) -> ExitCode {
             let _ = writeln!(report, "  {error}");
         }
     }
+    if !backups.is_empty() {
+        let _ = writeln!(report, "\nhand-edited generated files kept as backups (not deleted):");
+        for backup in &backups {
+            let _ = writeln!(report, "  {backup}");
+        }
+    }
     // The report and the retire manifest live in `.decompile/` so the project root shows only
-    // the `.uw` files and `rawops.json`. The manifest lists this run's files (paths relative
-    // to `out`, meta files included) for the next run's retire step.
+    // the `.uw` files and `rawops.json`. The manifest lists this run's files with content
+    // hashes (paths relative to `out`, REPORT included) for the next run's retire step; it is
+    // written atomically before REPORT.txt itself lands.
     let meta_dir = out.join(META_DIR);
     if let Err(e) = std::fs::create_dir_all(&meta_dir) {
         errors.push(format!("{}: {e}", meta_dir.display()));
     }
-    write_text(&meta_dir.join("REPORT.txt"), &report, &mut errors, &mut written, &out);
-    if let Err(e) = std::fs::write(meta_dir.join(MANIFEST), format!("{}\n", written.join("\n"))) {
+    let mut manifest_lines: Vec<String> = planned
+        .iter()
+        .filter_map(|(path, text)| {
+            path.strip_prefix(&out)
+                .ok()
+                .map(|rel| format!("{}\t{}", rel.to_string_lossy().replace('\\', "/"), fnv1a_hex(text.as_bytes())))
+        })
+        .collect();
+    manifest_lines.push(format!("{META_DIR}/REPORT.txt\t{}", fnv1a_hex(report.as_bytes())));
+    if let Err(e) = crate::build::atomic_write(&meta_dir.join(MANIFEST), &format!("{}\n", manifest_lines.join("\n"))) {
         errors.push(format!("{}: {e}", meta_dir.join(MANIFEST).display()));
+    }
+    if let Err(e) = std::fs::write(meta_dir.join("REPORT.txt"), &report) {
+        errors.push(format!("{}: {e}", meta_dir.join("REPORT.txt").display()));
     }
 
     // Short stdout summary, like `roundtrip`.
@@ -1210,6 +1329,12 @@ pub fn cmd(args: &[String]) -> ExitCode {
     println!("rawops: {}", out.join("rawops.json").display());
     println!("report: {}", out.join(META_DIR).join("REPORT.txt").display());
 
+    if total_placeholders > 0 {
+        eprintln!("warning: {total_placeholders} operand(s) could not be resolved to a name (counted in REPORT.txt)");
+    }
+    for backup in &backups {
+        eprintln!("warning: hand-edited generated file kept as {backup} (not deleted)");
+    }
     if errors.is_empty() {
         ExitCode::SUCCESS
     } else {
@@ -1448,10 +1573,45 @@ mod tests {
         std::fs::write(dir.join(MANIFEST), "stale.uw\n../escape.uw\n").expect("old manifest");
 
         let mut errors = Vec::new();
-        retire_previous(&dir, &mut errors);
+        let mut backups = Vec::new();
+        retire_previous(&dir, &read_manifest(&dir), &mut errors, &mut backups);
         assert!(errors.is_empty(), "{errors:?}");
         assert!(!dir.join("stale.uw").exists(), "the generated file is retired");
+        assert!(dir.join("stale.uw.bak").exists(), "an old-format entry cannot be proven clean, so it is kept as a backup");
         assert!(dir.join("mine.uw").exists(), "a user file is never touched");
+        assert_eq!(backups.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn retire_deletes_clean_files_and_backs_up_hand_edits() {
+        // With content hashes in the manifest, the retire can tell its own files from the
+        // user's edits: a clean file is deleted, an edited one becomes `<file>.bak` with its
+        // content intact.
+        let dir = std::env::temp_dir().join(format!("uw-decompile-retire-hash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(META_DIR)).expect("temp out folder");
+        std::fs::write(dir.join("clean.uw"), "generated\n").expect("clean file");
+        std::fs::write(dir.join("edited.uw"), "my edit\n").expect("edited file");
+        std::fs::write(
+            dir.join(META_DIR).join(MANIFEST),
+            format!(
+                "clean.uw\t{}\nedited.uw\t{}\n",
+                fnv1a_hex(b"generated\n"),
+                fnv1a_hex(b"the generated text\n")
+            ),
+        )
+        .expect("manifest");
+
+        let mut errors = Vec::new();
+        let mut backups = Vec::new();
+        retire_previous(&dir, &read_manifest(&dir), &mut errors, &mut backups);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(!dir.join("clean.uw").exists(), "a clean generated file is retired");
+        assert!(dir.join("edited.uw.bak").is_file(), "the hand edit is kept");
+        assert_eq!(std::fs::read_to_string(dir.join("edited.uw.bak")).unwrap(), "my edit\n");
+        assert_eq!(backups.len(), 1);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

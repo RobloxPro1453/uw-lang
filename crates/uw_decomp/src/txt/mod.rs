@@ -57,18 +57,28 @@ pub struct TxtMod {
     pub dialog_states: Vec<String>,
     /// Table name -> ordered record ids from that table's own `.txt` file.
     pub ids: BTreeMap<String, Vec<String>>,
+    /// Files that exist but could not be read (permission, a folder in place of a file, an
+    /// oversized file): each is a `path: reason` line. An absent file is not an error — a
+    /// compiled mod may omit `dialog_states.txt` — but an unreadable one must never silently
+    /// degrade every operand that resolves through it to a placeholder.
+    pub read_errors: Vec<String>,
 }
 
 impl TxtMod {
     /// Reads `variables.txt` and `quick_strings.txt` of `folder` (absent files give empty lists;
     /// a compiled mod ships both). Id lists are filled later by the per-table scans.
     pub fn load(folder: &Path) -> Result<Self, String> {
+        let mut read_errors = Vec::new();
+        let variables = read_lines(&folder.join("variables.txt"), &mut read_errors);
+        let quick_strings = read_quick_strings(&folder.join("quick_strings.txt"), &mut read_errors);
+        let dialog_states = read_lines(&folder.join("dialog_states.txt"), &mut read_errors);
         Ok(Self {
             folder: folder.to_path_buf(),
-            variables: read_lines(&folder.join("variables.txt")),
-            quick_strings: read_quick_strings(&folder.join("quick_strings.txt")),
-            dialog_states: read_lines(&folder.join("dialog_states.txt")),
+            variables,
+            quick_strings,
+            dialog_states,
             ids: BTreeMap::new(),
+            read_errors,
         })
     }
 
@@ -137,7 +147,19 @@ impl TxtMod {
 /// Reads a text file that may not be valid UTF-8 (compiled folders ship Latin-1 bytes; the kit
 /// reads them the same way). Falls back to a byte-for-byte Latin-1 mapping, which keeps the
 /// bytes the engine itself would hold.
+/// The largest `.txt` a compiled folder may carry into memory (256 MiB, the BRF reader's
+/// limit): a dev files folder reads whole, so without a ceiling one corrupt or hostile file
+/// turns a decompile into an OOM instead of an error line.
+pub const MAX_TXT_BYTES: u64 = 256 << 20;
+
 pub fn read_txt(path: &Path) -> std::io::Result<String> {
+    let len = std::fs::metadata(path)?.len();
+    if len > MAX_TXT_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("file is {len} bytes, over the {MAX_TXT_BYTES}-byte limit"),
+        ));
+    }
     let bytes = std::fs::read(path)?;
     Ok(match String::from_utf8(bytes) {
         Ok(text) => text,
@@ -145,7 +167,15 @@ pub fn read_txt(path: &Path) -> std::io::Result<String> {
     })
 }
 
-fn read_lines(path: &Path) -> Vec<String> {
+/// Records a non-`NotFound` read failure in `read_errors` (absent files stay silent: they are
+/// a normal shape for these three lists).
+fn note_read_error(path: &Path, e: &std::io::Error, read_errors: &mut Vec<String>) {
+    if e.kind() != std::io::ErrorKind::NotFound {
+        read_errors.push(format!("{}: {e}", path.display()));
+    }
+}
+
+fn read_lines(path: &Path, read_errors: &mut Vec<String>) -> Vec<String> {
     match read_txt(path) {
         Ok(text) => text
             .lines()
@@ -153,18 +183,25 @@ fn read_lines(path: &Path) -> Vec<String> {
             .filter(|l| !l.is_empty())
             .map(str::to_owned)
             .collect(),
-        Err(_) => Vec::new(),
+        Err(e) => {
+            note_read_error(path, &e, read_errors);
+            Vec::new()
+        }
     }
 }
 
-fn read_quick_strings(path: &Path) -> Vec<String> {
+fn read_quick_strings(path: &Path, read_errors: &mut Vec<String>) -> Vec<String> {
     // First line is the count; then one `<qstr_name> <text>` line per entry, in index order
     // (the text is everything after the FIRST space; it may itself contain spaces). The count
     // is honoured when present so trailing blank lines cannot invent extra entries, and a line
     // without a space (empty text) still occupies its slot: dropping it would shift every
     // following index. A non-numeric first line is treated as the first entry (no count).
-    let Ok(text) = read_txt(path) else {
-        return Vec::new();
+    let text = match read_txt(path) {
+        Ok(text) => text,
+        Err(e) => {
+            note_read_error(path, &e, read_errors);
+            return Vec::new();
+        }
     };
     let mut lines = text.lines();
     let Some(first) = lines.next() else {
@@ -261,7 +298,7 @@ mod tests {
             "2\nqstr_a hello world again\nqstr_b second one here\n",
         );
         assert_eq!(
-            read_quick_strings(&path),
+            read_quick_strings(&path, &mut Vec::new()),
             vec!["hello world again", "second one here"]
         );
     }
@@ -270,12 +307,12 @@ mod tests {
     fn quick_strings_empty_text_keeps_its_index() {
         // A line with no space (empty text) must not shift later indices.
         let path = write_temp("empty_text", "3\nqstr_a first\nqstr_b\nqstr_c third\n");
-        assert_eq!(read_quick_strings(&path), vec!["first", "", "third"]);
+        assert_eq!(read_quick_strings(&path, &mut Vec::new()), vec!["first", "", "third"]);
     }
 
     #[test]
     fn quick_strings_count_line_limits_entries() {
         let path = write_temp("count", "1\nqstr_a first\nqstr_b extra ignored\n");
-        assert_eq!(read_quick_strings(&path), vec!["first"]);
+        assert_eq!(read_quick_strings(&path, &mut Vec::new()), vec!["first"]);
     }
 }
