@@ -1306,3 +1306,15 @@ uw_hud_hidden_text
 uw_stealth_near
 uw_stealth_lost_at
 uw_stealth_foes
+uw_headcount_headcount_t
+uw_stamina_stamina_bg
+uw_stamina_stamina_fill
+uw_stamina_stamina_text
+uw_stealth_exposed_t
+uw_stealth_searching_t
+uw_stealth_cautious_t
+uw_stealth_hidden_t
+uw_cinema_shot__state
+uw_cinema_shot__gen
+uw_cinema_shot__due
+uw_in_mission
