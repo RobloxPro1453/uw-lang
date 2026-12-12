@@ -1067,13 +1067,20 @@ impl<'a> Parser<'a> {
         } else {
             "the new record's id"
         })?;
-        if !self.at_word("like") {
-            self.expected("`like <record>`: a new record is a copy of one of the kit's");
+        // DIL_V1: `like` is optional and header-only — no copy source writes the
+        // record from scratch, which is exactly `like none` spelled shorter.
+        let like = if self.at_word("like") {
+            self.bump();
+            let like = self.path()?;
+            like.parts.last().cloned().ok_or(())?
+        } else if self.at(&Tok::LBrace) {
+            Ident { text: "none".to_owned(), span: id.span }
+        } else {
+            self.expected(
+                "`like <record>` or `{`: `new troop.guard like troop.recruit { … }` copies a kit record, `new troop.guard { … }` writes one from scratch",
+            );
             return Err(());
-        }
-        self.bump();
-        let like = self.path()?;
-        let like = like.parts.last().cloned().ok_or(())?;
+        };
         let open = self.expect(Tok::LBrace, "'{'")?;
         let (body, handlers, close) = self.record_body(open.span)?;
         Ok(Item::NewRecord {
@@ -4364,7 +4371,7 @@ mod tests {
         assert!(
             errors
                 .iter()
-                .any(|e| e.message.contains("expected `like <record>`")),
+                .any(|e| e.message.contains("`like <record>` or `{`")),
             "{errors:?}"
         );
     }

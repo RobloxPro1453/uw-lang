@@ -239,32 +239,37 @@ impl Ctx<'_> {
                         // W8-21: a partial `spawn_records` entry must fail here — the field is
                         // `raw`, so nothing downstream checks the kit tuple's completeness.
                         errors.extend(spawn_records_completeness_errors(file, body));
-                        let tag = self
+                        // Every atlas table is a record kind, `ref_tag`-less ones included
+                        // (`info_pages`, `postfx_params`, `skins`, `dialogs`, `triggers`,
+                        // `simple_triggers`): the reference a new record answers to is
+                        // `<ref_tag>_<id>` where the atlas tags the table, `<id_prefix><id>`
+                        // where it only prefixes (`ip_`, `pfx_`), and the bare id where the
+                        // kit names records by themselves (`man`).
+                        let found = self
                             .atlas
                             .tables
                             .iter()
-                            .find(|(table_name, table)| {
-                                table.ref_tag.is_some() && singular(table_name) == kind.text
-                            })
-                            .and_then(|(_, table)| table.ref_tag.clone());
+                            .find(|(table_name, _)| singular(table_name) == kind.text);
                         // `town`, `castle`, `village` are parties: their reference takes the parties' tag
-                        let tag = tag.or_else(|| {
-                            matches!(kind.text.as_str(), "town" | "castle" | "village")
-                                .then(|| "p".to_owned())
-                        });
-                        let table = self
-                            .atlas
-                            .tables
-                            .iter()
-                            .find(|(table_name, table)| {
-                                table.ref_tag.is_some() && singular(table_name) == kind.text
-                            })
+                        let is_party_kind =
+                            matches!(kind.text.as_str(), "town" | "castle" | "village");
+                        let table = found
                             .map(|(table_name, _)| table_name.clone())
-                            .or_else(|| {
-                                matches!(kind.text.as_str(), "town" | "castle" | "village")
-                                    .then(|| "parties".to_owned())
-                            });
-                        match (tag, table) {
+                            .or_else(|| is_party_kind.then(|| "parties".to_owned()));
+                        let reference = match found {
+                            Some((_, t)) if t.ref_tag.is_some() => {
+                                Some(format!("{}_{}", t.ref_tag.as_ref().unwrap(), id.text))
+                            }
+                            Some((_, t))
+                                if t.id_prefix.as_ref().is_some_and(|p| !p.is_empty()) =>
+                            {
+                                Some(format!("{}{}", t.id_prefix.as_ref().unwrap(), id.text))
+                            }
+                            Some(_) => Some(id.text.clone()),
+                            None if is_party_kind => Some(format!("p_{}", id.text)),
+                            None => None,
+                        };
+                        match (reference, table) {
                             (Some(tag), Some(table)) => {
                                 if let Err(message) = self.lock_appended_result(&table, &id.text) {
                                     errors.push(Error { code: "",
@@ -277,7 +282,7 @@ impl Ctx<'_> {
                                 let key = (kind.text.clone(), id.text.clone());
                                 if self
                                     .new_refs
-                                    .insert(key, format!("{tag}_{}", id.text))
+                                    .insert(key, tag)
                                     .is_some()
                                 {
                                     errors.push(Error {

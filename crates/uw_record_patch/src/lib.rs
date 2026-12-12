@@ -62,16 +62,28 @@ pub fn apply_record_fields(
             *first = format!("{} {id} {{", schema.kind);
         }
         // The record's own id field names it too (`  id swadian_crossbowman`): the copy is `id`.
-        let Some(named) = lines.iter_mut().find(|line| printed_field(line) == Some("id")) else {
-            on_error(diag(
-                E0218_TROOP_FIELD,
-                format!("a copied {kind} needs the `id` field of its schema to take the new id"),
-                span,
-                Some(format!("kit-meta/records/{}.toml names the record id with `id`", schema.table)),
-            ));
-            return None;
-        };
-        *named = format!("  id {id}");
+        // A schema with no `id` position at all (dialogs, triggers, simple_triggers —
+        // positional tuples) has nothing to rename: the entry label is the name.
+        if schema.fields.iter().any(|field| field.name == "id") {
+            let Some(named) = lines
+                .iter_mut()
+                .find(|line| printed_field(line) == Some("id"))
+            else {
+                on_error(diag(
+                    E0218_TROOP_FIELD,
+                    format!(
+                        "a copied {kind} needs the `id` field of its schema to take the new id"
+                    ),
+                    span,
+                    Some(format!(
+                        "kit-meta/records/{}.toml names the record id with `id`",
+                        schema.table
+                    )),
+                ));
+                return None;
+            };
+            *named = format!("  id {id}");
+        }
     }
     let mut read: Option<Json> = None;
     // Errors accumulate: every bad field is told about in one run (its line is rolled back),
@@ -198,6 +210,107 @@ pub fn apply_record_fields(
     Some(py_record(&value))
 }
 
+/// The schema-stated empty value of one field, when one is derivable — the C5.2 rules of
+/// `uw_atlas::schema` read off the reader [`uw_atlas::schema::Field`]: a list field is `[]`,
+/// a flags field with no enum groups (or a stated zero constant) is `0`, and a `ref:` field
+/// that states its nothing-value (`no_menu = 0`) takes that. Anything else has no default:
+/// a from-scratch record must write it (DIL_V1 §12.1: unwritten = schema default, unreadable
+/// field = required).
+fn field_empty_default(field: &uw_atlas::schema::Field) -> Option<Json> {
+    if let Some(none) = &field.none {
+        return serde_json::to_value(none)
+            .ok()
+            .or(Some(serde_json::json!(0)));
+    }
+    match uw_atlas::schema::parse_ty(&field.ty, field).ok()? {
+        uw_atlas::schema::Ty::List(_) => Some(serde_json::json!([])),
+        uw_atlas::schema::Ty::Flags(_) if field.enums.is_empty() || field.zero.is_some() => {
+            Some(serde_json::json!(0))
+        }
+        _ => None,
+    }
+}
+
+/// The zero of a field's type, for the fields a from-scratch record writes itself: numbers
+/// and flags are `0`, text `""`, lists `[]`, tuples element-wise. (A written field's own
+/// value replaces this before the record is read back; the zero only shapes the base.)
+fn field_ty_zero(field: &uw_atlas::schema::Field) -> Json {
+    fn zero(ty: &uw_atlas::schema::Ty) -> Json {
+        match ty {
+            uw_atlas::schema::Ty::Text => serde_json::json!(""),
+            uw_atlas::schema::Ty::List(_) => serde_json::json!([]),
+            uw_atlas::schema::Ty::Tuple(parts) => Json::Array(parts.iter().map(zero).collect()),
+            _ => serde_json::json!(0),
+        }
+    }
+    uw_atlas::schema::parse_ty(&field.ty, field)
+        .map_or_else(|_| serde_json::json!(0), |ty| zero(&ty))
+}
+
+/// The synthetic base record a `like none` copy starts from: schema defaults everywhere,
+/// the new id in the `id` field, trailing unwritten optional fields trimmed. A field that
+/// is neither written nor defaulted refuses the whole record by name (the alternative is
+/// silently zeroing a field the user was required to think about).
+fn from_scratch_base(
+    schema: &Schema,
+    kind: &str,
+    new_id: &str,
+    body: &str,
+    origin: &str,
+) -> Result<Entry, String> {
+    let written = parse_record_fields(body).map_err(|e| format!("{origin}: {e}"))?;
+    let is_written = |field: &uw_atlas::schema::Field| {
+        written.iter().any(|(name, _, _, _)| {
+            name == &field.name || field.parts.iter().any(|part| &part.name == name)
+        })
+    };
+    let mut values: Vec<Json> = Vec::with_capacity(schema.fields.len());
+    let mut missing: Vec<&str> = Vec::new();
+    for field in &schema.fields {
+        if field.name == "id" {
+            values.push(Json::String(new_id.to_owned()));
+        } else if field.optional {
+            // Optional fields are never required (the schema's own rule); an
+            // unwritten trailing one is trimmed below, an unwritten middle one
+            // keeps its type zero.
+            values.push(field_ty_zero(field));
+        } else if let Some(empty) = field_empty_default(field) {
+            values.push(empty);
+        } else if is_written(field) {
+            values.push(field_ty_zero(field));
+        } else {
+            missing.push(field.name.as_str());
+            values.push(field_ty_zero(field));
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!(
+            "{origin}: `new {kind}.{new_id}` from scratch must write the field(s) the schema has no default for: {} — write them, or copy a kit record with `like …`",
+            missing.join(", ")
+        ));
+    }
+    while let Some(last) = schema.fields.get(values.len().saturating_sub(1)) {
+        if last.optional && !is_written(last) {
+            values.pop();
+        } else {
+            break;
+        }
+    }
+    let value = if schema.list {
+        serde_json::json!({"list": values})
+    } else {
+        Json::Array(values)
+    };
+    Ok(Entry {
+        index: 0,
+        name: Some(new_id.to_owned()),
+        id: None,
+        dup: None,
+        line: None,
+        value,
+    })
+}
+
 /// Applies an in-place core-language record override (`override <kind>.<name> { <body> }`) directly
 /// against the resolved atlas entry (`table_name`, `entry_ref`, where `entry_ref` is `name` or `name#n`),
 /// without going through legacy `uw_syntax` (so `#n` occurrences, `//` comments, tables without `ref_tag`
@@ -267,26 +380,65 @@ fn patch_record(
     let Some(schema) = schemas.iter().find(|s| s.table == table_name) else {
         return Err(format!("{origin}: no record schema loaded for table '{table_name}' (kit-meta/records/{table_name}.toml)"));
     };
-    let (base, occ) = match entry_ref.split_once('#') {
-        Some((b, n)) => (
-            b,
-            Some(n.parse::<usize>().map_err(|_| format!("{origin}: bad occurrence in '{entry_ref}'"))?),
-        ),
-        None => (entry_ref, None),
-    };
-    let hits: Vec<&Entry> = table
-        .entries
-        .iter()
-        .filter(|e| entry_label(e).is_some_and(|n| n.eq_ignore_ascii_case(base)))
-        .collect();
-    // The refusal says which case it is: the name is absent, `#0` was written, the occurrence
-    // runs past the hits, or the name is ambiguous without an occurrence. (Saying "no such
-    // record" for an ambiguous name sends the user hunting for a record that exists.)
-    let no_such = || match new_id {
-        Some(_) => format!("{origin}: the atlas has no {kind} '{entry_ref}' in '{table_name}' to copy"),
-        None => format!("{origin}: the atlas has no {kind} '{entry_ref}' in '{table_name}'"),
-    };
-    let copied = match occ {
+    // `like none` (or the bare `new <kind>.<id> { … }`, which the parser spells the same):
+    // there is no kit record to copy, so the base is built from the schema — defaults
+    // everywhere, required fields only from the written body (see `from_scratch_base`).
+    let from_scratch: Entry;
+    let copied: &Entry = if new_id.is_some_and(|_| entry_ref == "none") {
+        // The shape rule in `apply_record_fields` compares every written field
+        // against the base record's shape, nested lengths included — a zeroed
+        // base lies about a written list's length. So the base is read back
+        // once with the written fields already in it: its shape is then the
+        // written record's own shape, and applying the fields is idempotent.
+        // (A written value the record reader refuses falls back to the zeroed
+        // base, so `apply_record_fields` reports it on its own line.)
+        let zeroed = from_scratch_base(schema, kind, new_id.unwrap(), body, origin)?;
+        let text = records::print_with_blocks(atlas, schema, &zeroed, &[], &mut |_| String::new());
+        let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+        if let Ok(written) = parse_record_fields(body) {
+            for (name, value, _, _) in &written {
+                if name == "id" {
+                    continue;
+                }
+                if let Some(line) = lines
+                    .iter_mut()
+                    .find(|line| printed_field(line) == Some(name))
+                {
+                    *line = format!("  {name} {value}");
+                }
+            }
+        }
+        from_scratch = match read_record_value(atlas, kind, schema, &record_text(&lines)) {
+            Ok(value) => Entry { value, ..zeroed },
+            Err(_) => zeroed,
+        };
+        &from_scratch
+    } else {
+        let (base, occ) = match entry_ref.split_once('#') {
+            Some((b, n)) => (
+                b,
+                Some(
+                    n.parse::<usize>()
+                        .map_err(|_| format!("{origin}: bad occurrence in '{entry_ref}'"))?,
+                ),
+            ),
+            None => (entry_ref, None),
+        };
+        let hits: Vec<&Entry> = table
+            .entries
+            .iter()
+            .filter(|e| entry_label(e).is_some_and(|n| n.eq_ignore_ascii_case(base)))
+            .collect();
+        // The refusal says which case it is: the name is absent, `#0` was written, the occurrence
+        // runs past the hits, or the name is ambiguous without an occurrence. (Saying "no such
+        // record" for an ambiguous name sends the user hunting for a record that exists.)
+        let no_such = || match new_id {
+            Some(_) => {
+                format!("{origin}: the atlas has no {kind} '{entry_ref}' in '{table_name}' to copy")
+            }
+            None => format!("{origin}: the atlas has no {kind} '{entry_ref}' in '{table_name}'"),
+        };
+        match occ {
         Some(0) => {
             return Err(format!(
                 "{origin}: occurrence #0 in '{entry_ref}' is invalid; occurrences start at 1 ('{base}#1' is the first)"
@@ -309,6 +461,7 @@ fn patch_record(
                 "{origin}: '{base}' is ambiguous in '{table_name}': {} records share the name; name one with an occurrence, e.g. '{base}#1'",
                 hits.len()
             ));
+        }
         }
     };
 
@@ -368,6 +521,126 @@ mod tests {
     fn troops_schema() -> Schema {
         Schema::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../../kit-meta/records/troops.toml"))
             .expect("the troops schema loads")
+    }
+
+    /// A tiny atlas with the ref_tag-less `info_pages` and `postfx_params` tables (the
+    /// from-scratch group): named entries for the first, none needed for the second.
+    fn scratch_atlas() -> Atlas {
+        let text = r#"{
+          "schema": 1, "kit_hash": "scratch",
+          "ops": [], "hooks": ["game_start"], "ranges": [], "constants": [],
+          "tables": {
+            "info_pages": {"module":"module_info_pages","var":"info_pages","id_file":null,"id_prefix":"ip_","ref_tag":null,
+              "entries": [
+                {"index":0,"name":"morale","id":"ip_morale","dup":null,"line":3,
+                 "value":["morale","Morale","Morale represents the troops."]}
+              ]},
+            "postfx_params": {"module":"module_postfx","var":"postfx_params","id_file":null,"id_prefix":"pfx_","ref_tag":null,
+              "entries": [
+                {"index":0,"name":"default","id":"pfx_default","dup":null,"line":5,
+                 "value":["default",0,0,{"list":[1.0,1.0,1.0,1.0]},{"list":[]},{"list":[]}]}
+              ]}
+          }
+        }"#;
+        Atlas::from_str(text).expect("the scratch atlas loads")
+    }
+
+    fn schema_of(table: &str) -> Schema {
+        Schema::from_path(format!(
+            "{}/../../kit-meta/records/{table}.toml",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap_or_else(|e| panic!("the {table} schema loads: {e}"))
+    }
+
+    #[test]
+    fn patch_new_record_from_scratch_writes_every_required_field() {
+        let atlas = scratch_atlas();
+        let patch = patch_new_record(
+            &atlas,
+            &[schema_of("info_pages")],
+            "info_pages",
+            "none",
+            "info_page",
+            "probe_page",
+            "name \"Probe Page\"\nfield_3 \"Written from scratch.\"",
+            "mod.uw:1",
+        )
+        .expect("the from-scratch record patches");
+        assert_eq!(patch.entry, "probe_page");
+        let Action::NewRecord { value } = &patch.action else {
+            panic!("{:?}", patch.action)
+        };
+        assert!(
+            value.starts_with("(\"probe_page\", \"Probe Page\", \"Written from scratch.\")"),
+            "id from the header, fields as written: {value}"
+        );
+    }
+
+    #[test]
+    fn patch_new_record_from_scratch_refuses_unwritten_required_fields() {
+        let atlas = scratch_atlas();
+        let err = patch_new_record(
+            &atlas,
+            &[schema_of("info_pages")],
+            "info_pages",
+            "none",
+            "info_page",
+            "probe_page",
+            "name \"Probe Page\"",
+            "mod.uw:1",
+        )
+        .expect_err("field_3 has no schema default and was not written");
+        assert!(err.contains("field_3"), "{err}");
+        assert!(err.contains("from scratch"), "{err}");
+    }
+
+    #[test]
+    fn patch_new_record_from_scratch_fills_schema_defaults() {
+        // postfx_params: `flags` (empty bitset) and the three `shader_parameters`
+        // lists carry schema defaults; only `tonemap_operator_type` must be written.
+        let atlas = scratch_atlas();
+        let patch = patch_new_record(
+            &atlas,
+            &[schema_of("postfx_params")],
+            "postfx_params",
+            "none",
+            "postfx_param",
+            "probe_fx",
+            "tonemap_operator_type 3",
+            "mod.uw:1",
+        )
+        .expect("defaults fill the rest");
+        let Action::NewRecord { value } = &patch.action else {
+            panic!("{:?}", patch.action)
+        };
+        assert!(
+            value.starts_with("(\"probe_fx\", 0, 3, (), (), ())"),
+            "defaults are the schema's empty values: {value}"
+        );
+    }
+
+    #[test]
+    fn patch_new_record_like_still_copies_a_ref_tagless_table() {
+        let atlas = scratch_atlas();
+        let patch = patch_new_record(
+            &atlas,
+            &[schema_of("info_pages")],
+            "info_pages",
+            "morale",
+            "info_page",
+            "probe_page",
+            "name \"Probe Page\"",
+            "mod.uw:1",
+        )
+        .expect("the copy patches");
+        let Action::NewRecord { value } = &patch.action else {
+            panic!("{:?}", patch.action)
+        };
+        assert!(
+            value.starts_with("(\"probe_page\", \"Probe Page\", \"Morale represents"),
+            "copied text survives, id renamed: {value}"
+        );
     }
 
     #[test]
