@@ -1864,13 +1864,16 @@ impl Ctx<'_> {
         body: &Block,
     ) -> Result<(), Error> {
         // `ti_scene_prop_deformation_finished` breaks the `ti_on_scene_prop_*` pattern,
-        // and `ti_on_init_scene_prop` is the alias spelling of `ti_on_scene_prop_init`
-        // (header_triggers.py:41, same -40.0), so all three shapes are candidates.
-        let constants = [
+        // so both spellings are candidates, the `ti_on_` one first. The alias constant
+        // `ti_on_init_scene_prop` (header_triggers.py:41, same -40.0 as
+        // `ti_on_scene_prop_init`) answers to its own short name `on_init`.
+        let mut constants = vec![
             format!("ti_on_scene_prop_{trigger}"),
             format!("ti_scene_prop_{trigger}"),
-            format!("ti_on_{trigger}_scene_prop"),
         ];
+        if trigger == "on_init" {
+            constants.insert(0, "ti_on_init_scene_prop".to_owned());
+        }
         let (name, constant, ops) = self.record_trigger_item(
             "scene_prop",
             "scene_props",
