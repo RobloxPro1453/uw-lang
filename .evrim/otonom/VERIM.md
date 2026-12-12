@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-12 · kayıt: 66 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-12 · kayıt: 70 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-12 · kayıt: 66 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 38 | 0.00 | 0 | 1788.6 |
+| adim-commit | 42 | 0.00 | 0 | 1801.3 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 38 | 0.00 | 0 | 1788.6 |
+| hedefli-test | 42 | 0.00 | 0 | 1801.3 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 37 | 0.00 | 0 | 1554.9 |
+| olcum-once-fix | 41 | 0.00 | 0 | 1567.6 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 38 | 0.00 | 0 | 1788.6 |
+| tek-yurutucu | 42 | 0.00 | 0 | 1801.3 |
 
 ## Turlar
 
@@ -96,6 +96,10 @@ Tarih: 2026-12-12 · kayıt: 66 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 62 | 2026-12-12T03:04 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.0 | 0.00 (tahmini) | Tur26 wave 15: tagged 72 atlas-verified ops already pinned in 20 alex goldens (op-line scan intersected with atlas inventory), ops 71->143, overall 32.7->34.1, tags_without_proof 0, golden green without bless. Table new/disable/hook column language decision remains open (measured blockers recorded in DEVIR). |
 | 63 | 2026-12-12T03:09 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.0 | 0.00 (tahmini) | Tur26 wave 16: tagged 59 atlas-verified ops in 19 remaining core goldens (atlas-intersected op-line scan), ops 143->202, overall 34.1->35.2, tags_without_proof 0, golden green without bless; rescan confirms no proven untagged ops remain in core goldens. |
 | 64 | 2026-12-12T03:18 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.3 | 0.00 (tahmini) | Tur26 wave 17: three new goldens from kit-meta/easy/ops.json words (pos_family_ext 16 ops, item_stats_ext 9, party_counts_ext 5) with kit_atlas markers; scale/rotation reads are method-form (pos.scale_x(c)) per compiler hints; ops 202->232, overall 35.2->35.8, tags_without_proof 0, golden green without bless. |
+| 65 | 2026-12-12T03:25 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 18: agent_family_ext golden from ops.json easy words (28 agent ops: getters, setters, conditions, wielded/party/rider lets); whole-number setter values avoid W0302; ops 232->260, overall 35.8->36.3, tags_without_proof 0, golden green without bless. |
+| 66 | 2026-12-12T03:36 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 19: scene_prop_ext golden (13 ops: visibility/team/cur+max hp, fade in/out, enable_after_time, num_instances, is_valid, scene_prop_kind, instance); prop.scale word exists in ops.json but does not bind for instance subjects (tried 3 forms, trimmed); ops 260->273, overall 36.3->36.6, tags_without_proof 0. |
+| 67 | 2026-12-12T03:44 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 wave 20: troop_inventory_ext (15 ops incl. slot getters/setters via two-arg method forms) and text_names_ext (6 str_store name ops via text.store_* interpolation calls); ops 273->294, overall 36.6->37.0, tags_without_proof 0, golden green without bless. |
+| 68 | 2026-12-12T03:57 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 wave 21: party_ops_ext (51 ops) and slots_ext (10 slot_eq/ge ops) from ops.json easy words; two words do not bind (party.remove_prisoners params-empty in data, party ignore getter has no value) and were trimmed with DEVIR note; ops 294->355, overall 37.0->38.1, tags_without_proof 0. |
 
 ## Sonuç ve sıradaki deneme
 
