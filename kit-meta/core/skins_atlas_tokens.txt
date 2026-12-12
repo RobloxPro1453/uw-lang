@@ -1,6 +1,0 @@
-# skins reference-fill tokens (Tur14-S1).
-# One token per line, in ID_skins order (atlas `tables.skins.entries[i].value[0]`).
-# Regenerate from a fresh atlas dump with the same extraction. All 2 tokens are
-# unique today; seed_records() suffixes any future repeat (_2) so ids stay unique.
-man
-woman
