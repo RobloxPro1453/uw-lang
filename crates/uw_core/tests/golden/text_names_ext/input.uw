@@ -1,0 +1,12 @@
+// Tur26 wave 20: name-text operations (str_store_*_name family) through text
+// interpolation, over troop/item/faction/party parameters.
+fn show(t: troop, it: item, f: faction, p: party) {
+  display.message("{it.name}")
+  display.message("{text.store_troop_name_plural(t)}")
+  display.message("{text.store_troop_name_link(t)}")
+  display.message("{text.store_faction_name_link(f)}")
+  display.message("{text.store_party_name_link(p)}")
+  display.message("{text.store_troop_name_by_count(t, 3)}")
+}
+
+// covers: op.str_store_item_name, op.str_store_troop_name_plural, op.str_store_troop_name_link, op.str_store_faction_name_link, op.str_store_party_name_link, op.str_store_troop_name_by_count

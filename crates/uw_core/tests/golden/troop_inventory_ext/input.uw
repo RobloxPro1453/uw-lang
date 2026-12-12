@@ -1,0 +1,23 @@
+// Tur26 wave 20: troop inventory operations (easy words from kit-meta/easy/ops.json)
+// over a troop parameter, in the alex_start subject-call shape.
+var total = 0
+
+fn stock(t: troop) {
+  t.add_items(item.linen_tunic, 3)
+  t.add_merchandise(item.linen_tunic, 5)
+  t.ensure_inventory_space(10)
+  t.remove_item(item.linen_tunic)
+  t.remove_items(item.linen_tunic, 2)
+  t.sort_inventory()
+  total = t.inventory_capacity
+  total = t.inventory_slot(0)
+  total = t.inventory_slot_modifier(0)
+  total = t.inventory_slot_get_item_amount(0)
+  total = t.inventory_slot_get_item_max_amount(0)
+  t.inventory_slot_set_item_amount(0, 5)
+  t.inventory_slot(0, item.linen_tunic)
+  t.inventory_slot_modifier(0, 1)
+  t.clear_inventory()
+}
+
+// covers: op.troop_add_items, op.troop_add_merchandise, op.troop_ensure_inventory_space, op.troop_remove_item, op.troop_remove_items, op.troop_sort_inventory, op.troop_get_inventory_capacity, op.troop_get_inventory_slot, op.troop_get_inventory_slot_modifier, op.troop_inventory_slot_get_item_amount, op.troop_inventory_slot_get_item_max_amount, op.troop_inventory_slot_set_item_amount, op.troop_set_inventory_slot, op.troop_set_inventory_slot_modifier, op.troop_clear_inventory

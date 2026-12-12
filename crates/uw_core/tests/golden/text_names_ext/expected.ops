@@ -1,0 +1,28 @@
+OK
+
+== script uw_text_names_ext_show
+  store_script_param :t, 1
+  store_script_param :it, 2
+  store_script_param :f, 3
+  store_script_param :p, 4
+  str_store_item_name s27, :it
+  str_store_string s28, "@{s27}"
+  display_message s28
+  str_store_troop_name_plural s29, :t
+  str_store_string s36, "@{s29}"
+  display_message s36
+  str_store_troop_name_link s37, :t
+  str_store_string s37, "@{s37}"
+  display_message s37
+  str_store_faction_name_link s37, :f
+  str_store_string s37, "@{s37}"
+  display_message s37
+  str_store_party_name_link s37, :p
+  str_store_string s37, "@{s37}"
+  display_message s37
+  str_store_troop_name_by_count s37, :t, 3
+  str_store_string s37, "@{s37}"
+  display_message s37
+
+== script_origins
+  uw_text_names_ext_show features/text_names_ext.uw:3 [store_script_param:3 store_script_param:3 store_script_param:3 store_script_param:3 str_store_item_name:4 str_store_string:4 display_message:4 str_store_troop_name_plural:5 str_store_string:5 display_message:5 str_store_troop_name_link:6 str_store_string:6 display_message:6 str_store_faction_name_link:7 str_store_string:7 display_message:7 str_store_party_name_link:8 str_store_string:8 display_message:8 str_store_troop_name_by_count:9 str_store_string:9 display_message:9]

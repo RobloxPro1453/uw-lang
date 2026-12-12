@@ -1,0 +1,35 @@
+OK
+
+== script_append game_start
+  assign $uw_troop_inventory_ext_total, 0
+
+== script uw_troop_inventory_ext_stock
+  store_script_param :t, 1
+  troop_add_items :t, itm_linen_tunic, 3
+  troop_add_merchandise :t, itm_linen_tunic, 5
+  troop_ensure_inventory_space :t, 10
+  troop_remove_item :t, itm_linen_tunic
+  troop_remove_items :t, itm_linen_tunic, 2
+  troop_sort_inventory :t
+  troop_get_inventory_capacity :_uw0, :t
+  val_mul :_uw0, 1000
+  assign $uw_troop_inventory_ext_total, :_uw0
+  troop_get_inventory_slot :_uw1, :t, 0
+  val_mul :_uw1, 1000
+  assign $uw_troop_inventory_ext_total, :_uw1
+  troop_get_inventory_slot_modifier :_uw2, :t, 0
+  val_mul :_uw2, 1000
+  assign $uw_troop_inventory_ext_total, :_uw2
+  troop_inventory_slot_get_item_amount :_uw3, :t, 0
+  val_mul :_uw3, 1000
+  assign $uw_troop_inventory_ext_total, :_uw3
+  troop_inventory_slot_get_item_max_amount :_uw4, :t, 0
+  val_mul :_uw4, 1000
+  assign $uw_troop_inventory_ext_total, :_uw4
+  troop_inventory_slot_set_item_amount :t, 0, 5
+  troop_set_inventory_slot :t, 0, itm_linen_tunic
+  troop_set_inventory_slot_modifier :t, 0, 1
+  troop_clear_inventory :t
+
+== script_origins
+  uw_troop_inventory_ext_stock features/troop_inventory_ext.uw:5 [store_script_param:5 troop_add_items:6 troop_add_merchandise:7 troop_ensure_inventory_space:8 troop_remove_item:9 troop_remove_items:10 troop_sort_inventory:11 troop_get_inventory_capacity:12 val_mul:12 assign:12 troop_get_inventory_slot:13 val_mul:13 assign:13 troop_get_inventory_slot_modifier:14 val_mul:14 assign:14 troop_inventory_slot_get_item_amount:15 val_mul:15 assign:15 troop_inventory_slot_get_item_max_amount:16 val_mul:16 assign:16 troop_inventory_slot_set_item_amount:17 troop_set_inventory_slot:18 troop_set_inventory_slot_modifier:19 troop_clear_inventory:20]
