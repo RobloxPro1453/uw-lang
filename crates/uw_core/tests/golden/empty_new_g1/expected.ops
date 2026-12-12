@@ -1,7 +1,67 @@
-ERRORS
-parse features/empty_new.uw:56: expected `like <record>`: a new record is a copy of one of the kit's, found '{'
-parse features/empty_new.uw:61: expected `like <record>`: a new record is a copy of one of the kit's, found '{'
-parse features/empty_new.uw:69: expected `like <record>`: a new record is a copy of one of the kit's, found '{'
-parse features/empty_new.uw:77: expected `like <record>`: a new record is a copy of one of the kit's, found '{'
-parse features/empty_new.uw:83: expected `like <record>`: a new record is a copy of one of the kit's, found '{'
-parse features/empty_new.uw:89: expected `like <record>`: a new record is a copy of one of the kit's, found '{'
+OK
+
+== new info_page info_pages probe_page like none (empty_new_g1:43)
+  
+  name "Probe Page"
+  field_3 "A from-scratch info page: no kit page was copied to write this."
+
+
+== new postfx_param postfx_params probe_fx like none (empty_new_g1:48)
+  
+  flags 0
+  tonemap_operator_type 0
+  shader_parameters1 [125.992, 1.059, 1.451, 9.177]
+  shader_parameters2 [0.961, 1.137, 1.137, 0.196]
+  shader_parameters3 [1, 1, 1, 1]
+
+
+== new skin skins probe_skin like none (empty_new_g1:56)
+  
+  skin_flags 0
+  body_mesh "man_body"
+  calf_mesh "man_calf_l"
+  hand_mesh "m_handL"
+  head_mesh "male_head"
+  hair_meshes ["man_hair_s"]
+  beard_meshes ["beard_e"]
+  hair_textures ["hair_blonde"]
+  beard_textures ["beard_blonde"]
+  face_textures [["manface_young_2", 4291551456, ["hair_blonde"], [4294967295, 4289742615, 4283443737]]]
+  skeleton_name "skel_human"
+  scale 1
+  blood_particles_1 2
+  blood_particles_2 3
+
+
+== new dialog dialogs probe_line like none (empty_new_g1:73)
+  
+  dialogue_partner 4095
+  starting_dialog_state "probe_start"
+  conditions_block []
+  dialog_text "A from-scratch dialog line."
+  ending_dialog_state "close_window"
+  consequences_block []
+
+
+== new trigger triggers probe_trig like none (empty_new_g1:82)
+  
+  check_interval 1
+  delay_interval 0
+  rearm_interval 0
+  conditions_block []
+  consequences_block []
+
+
+== new simple_trigger simple_triggers probe_simple like none (empty_new_g1:90)
+  
+  check_interval 1
+  operation_block []
+
+
+== appended
+  dialogs probe_line
+  info_pages probe_page
+  postfx_params probe_fx
+  simple_triggers probe_simple
+  skins probe_skin
+  triggers probe_trig

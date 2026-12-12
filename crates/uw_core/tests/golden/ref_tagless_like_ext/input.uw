@@ -1,0 +1,21 @@
+// ref_tagless_like_ext: copy-from (`like <kit record>`) and record override for
+// the ref_tag-less tables the from-scratch door opened (golden empty_new_g1).
+// The kit_atlas marker file picks the stripped kit atlas (morale, default and
+// man are kit records there).
+// covers: info_pages.like, postfx_params.like, skins.like, skins.override
+
+new info_page probe_page2 like morale {
+  name = "Probe Page 2"
+}
+
+new postfx_param probe_fx2 like default {
+  tonemap_operator_type = 1
+}
+
+new skin probe_skin2 like man {
+  scale = 2.0
+}
+
+override skin.man {
+  scale = 1.5
+}

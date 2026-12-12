@@ -1,20 +1,13 @@
-// empty_new_g1 golden (SAL-C15, I6 group 1): from-scratch like-less `new` for
-// the six ref_tag-less tables. Input after the marker is the probe feature
-// verbatim (examples/probes/empty_new_g1/features/empty_new.uw). kit_atlas:
-// the atlas spells these tables with ref_tag = null (info_pages ip_,
-// postfx_params pfx_, skins/dialogs/triggers/simple_triggers no prefix).
-// Expected today: ERRORS -- one parse error per record ("expected `like
-// <record>`"), because uw_core parse makes `like` mandatory. Even WITH
-// `like`, declare.rs rejects ref_tag-less kinds ("'info_page' is not a kind
-// of record the kit has"), and the legacy bridge copies a kit record, so a
-// from-scratch record also needs schema defaults (see the feature header).
-// When the from-scratch path lands, this case flips to OK plus six new
-// records and must be re-blessed by reading the diff.
-//== feature empty_new
+// empty_new_g1 golden (SAL-C15, I6 group 1): from-scratch ew\ for the six
+// ref_tag-less tables. Input after this header is the probe feature verbatim
+// (examples/probes/empty_new_g1/features/empty_new.uw); the case dir carries
+// the kit_atlas marker, so the stripped kit atlas is used.
+// covers: info_pages.new, postfx_params.new, skins.new, triggers.new
+
 // features/empty_new.uw — from-scratch `new` probe, group 1 (SAL-C15, I6).
 //
 // QUESTION: can a from-scratch mod create a record in each ref_tag-less table
-// with a like-less `new <kind>.<id> { <schema fields> }`, the way ROADMAP I6
+// with a like-less `new <kind> <id> { <schema fields> }`, the way ROADMAP I6
 // asks ("27 tablonun her biri sıfırdan new (like'sız)")?
 //
 // GROUP 1 = the ref_tag-less tables, enumerated from the kit atlas
@@ -29,42 +22,23 @@
 //   triggers         (kind trigger,         id_prefix "")
 // Group 2 (SAL-C16) is the remaining 21 ref_tag-bearing tables; no overlap.
 //
-// VERDICT (lowering, golden empty_new_g1): NO, not today. Three walls, in the
-// order a like-less `new` hits them:
-//   1. uw_core parse (crates/uw_core/src/parse.rs, new_record_item): `like`
-//      is mandatory — "expected `like <record>`: a new record is a copy of
-//      one of the kit's". This is the golden's six ERRORS lines, one per
-//      record below (the parser recovers per item, so all six are named).
-//   2. uw_core declare (crates/uw_core/src/lower/declare.rs): the table is
-//      found only when `table.ref_tag.is_some()`, so even the WITH-like
-//      spelling is rejected for this group: "'info_page' is not a kind of
-//      record the kit has" (verified for info_page/postfx_param/skin with
-//      `uw check` against the kit atlas; dialog/trigger/simple_trigger sit
-//      behind the same gate).
-//   3. The legacy bridge (crates/uw_cli/src/core_build.rs) feeds
-//      "<kind> <id> like <like> {body}" to uw_syntax + uw_check, whose
-//      NewRecord is a copy of a kit record's value. A from-scratch record
-//      needs schema defaults for unwritten fields instead; in group 1 only
-//      the flags fields carry `default = 0` (postfx_params.flags,
-//      skins.skin_flags), every other field is `raw` with no default, so
-//      dropping wall 2 alone is not enough (I2/I3/I5 territory).
-//
-// WHAT ALREADY WORKS, by other constructs (not `new`, so not this probe):
-//   dialogs          -> `talk`/`reply` lines (golden dialog_talk_reply)
-//   simple_triggers  -> `every … { }` appends a simple trigger
-//                       (golden party_ai_probe; crates/uw_cli/tests/
-//                        project_events_t123.rs asserts the append)
-//   triggers         -> handlers inside `new mission_template … like …`
-//                       (golden mission_template_handlers; that table is
-//                        group 2, ref_tag "mt")
-//   info_pages, postfx_params, skins -> no creation path at all today;
-//                       only legacy-syntax `override` reaches them
-//                       (crates/uw_cli/tests/override_tables.rs).
-//
-// The six attempts below use only schema fields (kit-meta/records/<t>.toml)
-// with values taken from the kit's own first records (atlas values:
-// ip_morale, pfx_default, skin "man"). Field bodies are never reached while
-// wall 1 stands; they are the intended from-scratch spellings.
+// VERDICT (2026-12-12): YES. The three walls that stood when this probe was
+// written are down, in the order a like-less `new` used to hit them:
+//   1. uw_core parse accepted. `like` is optional (DIL_V1 §12.1 grammar):
+//      `new <kind> <id> { … }` is `like none` spelled shorter.
+//   2. uw_core declare accepted. Every atlas table is a record kind now;
+//      the reference is `<ref_tag>_<id>`, else `<id_prefix><id>` (`ip_…`),
+//      else the bare id (`man`-style skin names).
+//   3. The bridge builds it. `like none` starts from a synthetic base —
+//      schema defaults everywhere (lists `[]`, empty flags `0`, a ref's
+//      stated nothing), required fields only from the written body; a
+//      required field left unwritten refuses by name instead of zeroing.
+// The six records below check clean and full-build through the kit
+// (`uw build examples/probes/empty_new_g1`); bodies carry every
+// no-default schema field, values from the kit's own first records
+// (atlas: ip_morale, pfx_default, skin "man", first dialog/trigger tuples).
+// `talk` lines and `every { }` remain the comfortable ways to grow dialogs
+// and simple triggers; this probe proves the record door itself is open.
 
 new info_page probe_page {
   name = "Probe Page"
@@ -85,20 +59,35 @@ new skin probe_skin {
   calf_mesh = "man_calf_l"
   hand_mesh = "m_handL"
   head_mesh = "male_head"
+  hair_meshes = ["man_hair_s"]
+  beard_meshes = ["beard_e"]
+  hair_textures = ["hair_blonde"]
+  beard_textures = ["beard_blonde"]
+  face_textures = [["manface_young_2", 4291551456, ["hair_blonde"], [4294967295, 4289742615, 4283443737]]]
+  skeleton_name = "skel_human"
+  scale = 1.0
+  blood_particles_1 = 2
+  blood_particles_2 = 3
 }
 
 new dialog probe_line {
+  dialogue_partner = 4095
   starting_dialog_state = "probe_start"
+  conditions_block = []
   dialog_text = "A from-scratch dialog line."
   ending_dialog_state = "close_window"
+  consequences_block = []
 }
 
 new trigger probe_trig {
   check_interval = 1
   delay_interval = 0
   rearm_interval = 0
+  conditions_block = []
+  consequences_block = []
 }
 
 new simple_trigger probe_simple {
   check_interval = 1
+  operation_block = []
 }
