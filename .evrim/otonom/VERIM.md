@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-12 · kayıt: 86 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-12 · kayıt: 90 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,13 @@ Tarih: 2026-12-12 · kayıt: 86 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 58 | 0.00 | 0 | 1879.1 |
+| adim-commit | 62 | 0.00 | 0 | 1891.6 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 58 | 0.00 | 0 | 1879.1 |
+| hedefli-test | 62 | 0.00 | 0 | 1891.6 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 57 | 0.00 | 0 | 1645.4 |
+| olcum-once-fix | 61 | 0.00 | 0 | 1657.9 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 58 | 0.00 | 0 | 1879.1 |
+| tek-yurutucu | 62 | 0.00 | 0 | 1891.6 |
 
 ## Turlar
 
@@ -116,6 +116,10 @@ Tarih: 2026-12-12 · kayıt: 86 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 82 | 2026-12-12T12:54 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.3 | 0.00 (tahmini) | Tur26 wave 34: troop_rest_ext (23), item_rest_ext (20), misc_rest_ext (69) goldens from ops.json words with error-guided form fixes (join/loot/spawn/remove namespace vs instance forms); unbound and trimmed: player_* and team_* (no such UW subject kinds), spawn_horse/spawn_without_refill reg0-implicit forms, tutorial position/size. Ops 660->772, overall 63.5->65.6, tags_without_proof 0. |
 | 83 | 2026-12-12T13:16 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.2 | 0.00 (tahmini) | Tur26 wave 35: presentation load/run ti names in golden dump headings (hooks 32->34, blessed diffs heading-only) + misc2_ext golden (43 ops: note-add family, face_keys get/set, val_* statements, shader_param_float4; add_missile/entry_add_reinforcements/add_to_site/spawn_horse reg0-implicit forms do not bind, trimmed). Ops 772->815, overall 65.6->67.1. |
 | 84 | 2026-12-12T13:35 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.3 | 0.00 (tahmini) | Tur26 wave 36 fn-value slice 0: parser fn-type in param position (S-encoding), Ty::Fn variant + fn_kind_ty, const-alias resolution in user_fn/ordered_args (all call sites), runtime fn-value call refusal naming B3.6 in expr/stmt; design test flipped, goldens fn_value_const_alias + error_fn_value_runtime_call; full uw_core green; coverage unchanged 67.1 (capability slice, no cells). |
+| 85 | 2026-12-12T13:46 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 37: store_rest_ext golden (23 ops: remaining store_* getters, scene_item counts, prop is_animating, server/info text stores); unbindable forms trimmed (trigger.param namespace, scene_item.instance forms, troop.kind_count subject mismatch). Ops 815->838, overall 67.1->67.5. |
+| 86 | 2026-12-12T14:02 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 38: misc3_ext golden (89 ops: quest lifecycle, game conditions/functions, party/scene/pos/play leftovers) with error-guided form fixes; reg0-implicit namespace forms (add_missile, entry_add_reinforcements, add_to_site, spawn_horse, modify_visitors, mouse.world_projection) do not bind and were trimmed. Ops 838->927, overall 67.5->69.2. |
+| 87 | 2026-12-12T14:13 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 39: misc4_ext proves prop deform trio via prop-param instance forms (p.deform_in_range(0,10,1000) etc.); set_item_probability_in_merchandise and set_price_rate_for_item_type do not bind in any tried form (trimmed). Ops 927->930, overall 69.2 unchanged (rounding). |
+| 88 | 2026-12-12T14:24 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 40: misc5_ext golden (19 ops: game conditions/functions leftovers, music setters, talk_info, entry/map reads, particle emit/burst, fixed-point converts, reset_timer_c) with error-guided form fixes; reg0-implicit namespace forms trimmed (entry_add_override family, spawn_horse, add_missile, modify_visitors, mouse.world_projection, tutorial position/size). Ops 930->949, overall 69.2->69.6. |
 
 ## Sonuç ve sıradaki deneme
 
