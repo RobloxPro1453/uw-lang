@@ -1,0 +1,63 @@
+OK
+
+== script_append game_start
+  assign $uw_player_server_ext_total, 0
+
+== script uw_player_server_ext_server_probe
+  server_get_add_to_game_servers_list :_uw0
+  val_mul :_uw0, 1000
+  assign $uw_player_server_ext_total, :_uw0
+  server_get_anti_cheat :_uw1
+  val_mul :_uw1, 1000
+  assign $uw_player_server_ext_total, :_uw1
+  server_get_changing_game_type_allowed :_uw2
+  val_mul :_uw2, 1000
+  assign $uw_player_server_ext_total, :_uw2
+  server_get_combat_speed :_uw3
+  val_mul :_uw3, 1000
+  assign $uw_player_server_ext_total, :_uw3
+  server_get_control_block_dir :_uw4
+  val_mul :_uw4, 1000
+  assign $uw_player_server_ext_total, :_uw4
+  server_get_friendly_fire :_uw5
+  val_mul :_uw5, 1000
+  assign $uw_player_server_ext_total, :_uw5
+  server_get_friendly_fire_damage_friend_ratio :_uw6
+  val_mul :_uw6, 1000
+  assign $uw_player_server_ext_total, :_uw6
+  server_get_friendly_fire_damage_self_ratio :_uw7
+  val_mul :_uw7, 1000
+  assign $uw_player_server_ext_total, :_uw7
+  server_get_ghost_mode :_uw8
+  val_mul :_uw8, 1000
+  assign $uw_player_server_ext_total, :_uw8
+  server_get_max_num_players :_uw9
+  val_mul :_uw9, 1000
+  assign $uw_player_server_ext_total, :_uw9
+  server_get_melee_friendly_fire :_uw10
+  val_mul :_uw10, 1000
+  assign $uw_player_server_ext_total, :_uw10
+  server_get_renaming_server_allowed :_uw11
+  val_mul :_uw11, 1000
+  assign $uw_player_server_ext_total, :_uw11
+  server_set_add_to_game_servers_list 1
+  server_set_anti_cheat 1
+  server_set_combat_speed 2
+  server_set_control_block_dir 1
+  server_set_friendly_fire 1
+  server_set_friendly_fire_damage_friend_ratio 1
+  server_set_friendly_fire_damage_self_ratio 1
+  server_set_ghost_mode 1
+  server_set_max_num_players 16
+  server_set_melee_friendly_fire 1
+  str_store_string s27, "@My Server"
+  server_set_name s27
+  str_store_string s27, "@secret"
+  server_set_password s27
+  str_store_string s27, "@Welcome"
+  server_set_welcome_message s27
+  str_store_string s27, "@hello"
+  server_add_message_to_log s27
+
+== script_origins
+  uw_player_server_ext_server_probe features/player_server_ext.uw:5 [server_get_add_to_game_servers_list:6 val_mul:6 assign:6 server_get_anti_cheat:7 val_mul:7 assign:7 server_get_changing_game_type_allowed:8 val_mul:8 assign:8 server_get_combat_speed:9 val_mul:9 assign:9 server_get_control_block_dir:10 val_mul:10 assign:10 server_get_friendly_fire:11 val_mul:11 assign:11 server_get_friendly_fire_damage_friend_ratio:12 val_mul:12 assign:12 server_get_friendly_fire_damage_self_ratio:13 val_mul:13 assign:13 server_get_ghost_mode:14 val_mul:14 assign:14 server_get_max_num_players:15 val_mul:15 assign:15 server_get_melee_friendly_fire:16 val_mul:16 assign:16 server_get_renaming_server_allowed:17 val_mul:17 assign:17 server_set_add_to_game_servers_list:18 server_set_anti_cheat:19 server_set_combat_speed:20 server_set_control_block_dir:21 server_set_friendly_fire:22 server_set_friendly_fire_damage_friend_ratio:23 server_set_friendly_fire_damage_self_ratio:24 server_set_ghost_mode:25 server_set_max_num_players:26 server_set_melee_friendly_fire:27 str_store_string:28 server_set_name:28 str_store_string:29 server_set_password:29 str_store_string:30 server_set_welcome_message:30 str_store_string:31 server_add_message_to_log:31]
