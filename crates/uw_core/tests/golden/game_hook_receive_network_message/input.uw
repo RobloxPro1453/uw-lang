@@ -1,0 +1,9 @@
+// Tur26 wave 14: the `game_receive_network_message` hook cell. Native body
+// (module_scripts.py:9271) reads arg1..arg6 (player, event type, four values), no answer.
+var received = 0
+override script.game_receive_network_message(p, e, v, v2, v3, v4) {
+  native()
+  received = 1
+}
+
+// covers: game_hook.game_receive_network_message

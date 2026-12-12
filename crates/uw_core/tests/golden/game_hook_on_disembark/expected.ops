@@ -1,0 +1,9 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_on_disembark_landed, 0
+
+== script_append game_on_disembark
+  try_begin
+    assign $uw_game_hook_on_disembark_landed, 1000
+  try_end

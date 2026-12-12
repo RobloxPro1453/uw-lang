@@ -1,0 +1,20 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_receive_network_message_received, 0
+
+== script_append game_receive_network_message
+  try_begin
+    store_script_param :p, 1
+    store_script_param :e, 2
+    val_mul :e, 1000
+    store_script_param :v, 3
+    val_mul :v, 1000
+    store_script_param :v2, 4
+    val_mul :v2, 1000
+    store_script_param :v3, 5
+    val_mul :v3, 1000
+    store_script_param :v4, 6
+    val_mul :v4, 1000
+    assign $uw_game_hook_receive_network_message_received, 1000
+  try_end

@@ -1,0 +1,9 @@
+// Tur26 wave 14: the `game_multiplayer_get_game_type_mission_template` hook cell. Native
+// body (module_scripts.py:11533) reads arg1 game_type and answers reg0 = mission template.
+var picked = 0
+override script.game_multiplayer_get_game_type_mission_template(g) {
+  native()
+  picked = 1
+}
+
+// covers: game_hook.game_multiplayer_get_game_type_mission_template
