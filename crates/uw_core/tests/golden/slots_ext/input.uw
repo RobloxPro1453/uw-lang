@@ -1,0 +1,38 @@
+// Tur26 wave 21: slot_eq/slot_ge conditions across kinds (easy words from
+// kit-meta/easy/ops.json), over agent/troop/party/faction/item parameters.
+var total = 0
+
+fn check(a: agent, t: troop, p: party, f: faction, it: item) {
+  if a.slot_eq(0, 5) {
+    total = 1
+  }
+  if a.slot_ge(0, 5) {
+    total = 2
+  }
+  if t.slot_eq(0, 5) {
+    total = 3
+  }
+  if t.slot_ge(0, 5) {
+    total = 4
+  }
+  if p.slot_eq(0, 5) {
+    total = 5
+  }
+  if p.slot_ge(0, 5) {
+    total = 6
+  }
+  if f.slot_eq(0, 5) {
+    total = 7
+  }
+  if f.slot_ge(0, 5) {
+    total = 8
+  }
+  if it.slot_eq(0, 5) {
+    total = 9
+  }
+  if it.slot_ge(0, 5) {
+    total = 10
+  }
+}
+
+// covers: op.agent_slot_eq, op.agent_slot_ge, op.troop_slot_eq, op.troop_slot_ge, op.party_slot_eq, op.party_slot_ge, op.faction_slot_eq, op.faction_slot_ge, op.item_slot_eq, op.item_slot_ge

@@ -1,0 +1,68 @@
+// Tur26 wave 21: party operations (easy words from kit-meta/easy/ops.json) over
+// party/troop parameters.
+var total = 0
+
+fn manage(p: party, q: party, t: troop, f: faction) {
+  total = p.ai_initiative
+  total = p.current_terrain
+  total = p.free_companions_capacity
+  total = p.free_prisoners_capacity
+  total = p.helpfulness
+  total = p.num_attached_parties
+  total = p.skill_level(0)
+  let att = p.attached_to
+  let opp = p.battle_opponent
+  let town = p.cur_town
+  let tpl = p.template_id
+  let ranked = p.attached_party_with_rank(0)
+  let pos = p.position
+  let aim = p.ai_target_position
+  p.add_prisoners(t, 3)
+  p.add_xp(100)
+  p.add_xp_to_stack(0, 100)
+  p.attach_to_party(q)
+  p.clear()
+  p.detach()
+  p.force_add_members(t, 2)
+  p.force_add_prisoners(t, 2)
+  p.leave_cur_battle()
+  p.quick_attach_to_current_battle(0)
+  p.remove_members(t, 1)
+  p.wound_members(t, 1)
+  p.upgrade_with_xp(100, 0)
+  p.collect_attachments_to_party(q)
+  total = p.count_companions_of_type(t)
+  total = p.count_members_of_type(t)
+  total = p.count_prisoners_of_type(t)
+  total = p.prisoner_stack_get_size(0)
+  let stk = p.prisoner_stack_get_troop_id(0)
+  if party.can_join_party(p, q, 0) {
+    total = 1
+  }
+  if party.can_join() {
+    total = 2
+  }
+  if party.can_join_as_prisoner() {
+    total = 3
+  }
+  p.join()
+  p.join_as_prisoner()
+}
+
+fn tune(p: party, f: faction) {
+  p.aggressiveness = 5
+  p.ai_initiative = 1
+  p.ai_patrol_radius = 10
+  p.bandit_attraction = 5
+  p.courage = 5
+  p.faction = f
+  p.helpfulness = 5
+  p.ignore_with_player_party = 1
+  p.marshall = 1
+  p.morale = 50
+  p.next_battle_simulation_time = 10
+  p.note_available = 1
+  p.extra_text = "hi"
+}
+
+// covers: op.party_get_ai_initiative, op.party_get_current_terrain, op.party_get_free_companions_capacity, op.party_get_free_prisoners_capacity, op.party_get_helpfulness, op.party_get_num_attached_parties, op.party_get_skill_level, op.party_get_attached_to, op.party_get_battle_opponent, op.party_get_cur_town, op.party_get_template_id, op.party_get_attached_party_with_rank, op.party_get_position, op.party_get_ai_target_position, op.party_add_prisoners, op.party_add_xp, op.party_add_xp_to_stack, op.party_attach_to_party, op.party_clear, op.party_detach, op.party_force_add_members, op.party_force_add_prisoners, op.party_leave_cur_battle, op.party_quick_attach_to_current_battle, op.party_remove_members, op.party_wound_members, op.party_upgrade_with_xp, op.party_collect_attachments_to_party, op.party_count_companions_of_type, op.party_count_members_of_type, op.party_count_prisoners_of_type, op.party_prisoner_stack_get_size, op.party_prisoner_stack_get_troop_id, op.party_can_join_party, op.party_can_join, op.party_can_join_as_prisoner, op.party_join, op.party_join_as_prisoner, op.party_set_aggressiveness, op.party_set_ai_initiative, op.party_set_ai_patrol_radius, op.party_set_bandit_attraction, op.party_set_courage, op.party_set_faction, op.party_set_helpfulness, op.party_set_ignore_with_player_party, op.party_set_marshall, op.party_set_morale, op.party_set_next_battle_simulation_time, op.party_set_note_available, op.party_set_extra_text
