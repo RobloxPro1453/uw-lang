@@ -223,3 +223,13 @@ hiçbir satır kodu değiştirmez.
 
 **Karar bekleyenler (özet):** K-0 B-fnv oyun sonucu (sahibi), K-A1/K-A2 indeks sırası
 kanıtı, çağrı-çözümleme merkezileştirmesinin dilim 0'a girip girmeyeceği.
+
+**Uygulandı (2026-12-12, dalga 36 — dilim 0):** §8'deki dar dilim 0'un iki ayağı da kodda:
+(a) `const` takma adı indirmesi — `user_fn`/`ordered_args` const zincirini çözer, takma çağrı
+doğrudan hedefe iner (golden `fn_value_const_alias`); (b) yüzey iskeleti — parametre konumunda
+`fn(T, …) -> U` ayrışır ve `fn(…)->…` kind metni olarak taşınır, `Ty::Fn` varyantı + `fn_kind_ty`
+çözücüsü eklendi, fn-türlü parametreler declare'da kabul edilir; çalışma-zamanı değer çağrısı
+temiz hatayla reddedilir (golden `error_fn_value_runtime_call`, mesaj B3.6'yı anar). Çağrı
+çözümleme merkezileştirmesi ayrıca yapılmadı: `user_fn` zaten tek merkezdi, takma-ad çözümü
+oraya girdi. Kalan: dilim 1 yalnız B-fnv PASS + K-A1 ile (indeks tablosu + dolaylı çağrı);
+checker tarafında fn-türü ortamı hâlâ scopeless (Ty::Fn şekli hazır, kullanımı dilim 1'de).
