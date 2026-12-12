@@ -102,3 +102,6 @@ on mission.escape_pressed when game.is_presentation_active(calc) {
 on key.pressed(k) {
     calc.start()
 }
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.create_button_overlay, op.create_mesh_overlay, op.create_text_overlay, op.is_between, op.is_presentation_active, op.key_clicked, op.overlay_set_alpha, op.overlay_set_color, op.overlay_set_position, op.overlay_set_size, op.overlay_set_text, op.presentation_set_duration, op.start_presentation, op.store_mission_timer_c_msec, op.try_for_range

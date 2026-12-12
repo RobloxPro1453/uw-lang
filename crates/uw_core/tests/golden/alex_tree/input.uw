@@ -46,3 +46,6 @@ on key.pressed(numpad_8) {
     pos.spawn = here
     prop.spawn(scene_prop.dummy_a)
 }
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.key_clicked, op.position_rotate_y, op.prop_instance_get_position, op.prop_instance_rotate_to_position, op.scene_prop_get_hit_points, op.scene_prop_set_hit_points, op.set_spawn_position, op.spawn_scene_prop, op.store_mission_timer_c_msec, op.store_trigger_param_2

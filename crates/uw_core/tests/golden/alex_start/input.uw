@@ -48,3 +48,6 @@ on menu.start_phase_2.enter {
         screen.map()
     }
 }
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.change_screen_mission, op.change_screen_return, op.jump_to_scene, op.set_jump_mission, op.troop_add_item, op.troop_equip_items, op.troop_raise_attribute, op.troop_raise_skill, op.troop_set_face_keys

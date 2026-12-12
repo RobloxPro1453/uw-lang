@@ -33,3 +33,6 @@ extend menu.camp {
         campsite.jump()
     }
 }
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.change_screen_return, op.jump_to_menu, op.party_set_icon, op.rest_for_hours_interactive

@@ -12,3 +12,6 @@ fn relation(t: troop) {
 }
 
 talk start -> lord_pretalk "Ah, {player.name}, my friend! It is good to see you." when is_lord(global.g_talk_troop) == 1 and relation(global.g_talk_troop) > 10
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.str_store_troop_name

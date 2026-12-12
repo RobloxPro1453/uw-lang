@@ -18,3 +18,6 @@ on key.pressed(numpad_2) {
     }
     display.message("{title}: {log}")
 }
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.key_clicked, op.store_mission_timer_c_msec, op.str_clear, op.str_is_empty, op.str_store_troop_name

@@ -10,3 +10,6 @@ new troop river_guard like swadian_recruit {
 on game.start {
     party.main_party.add_members(troop.river_guard, 5)
 }
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.party_add_members

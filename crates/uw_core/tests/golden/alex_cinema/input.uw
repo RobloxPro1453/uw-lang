@@ -20,3 +20,6 @@ screen chapter_title {
         t.size = (1.5, 1.5)
     }
 }
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.agent_set_no_dynamics, op.create_text_overlay, op.key_clicked, op.mission_cam_animate_to_position, op.mission_cam_set_mode, op.mission_cam_set_position, op.overlay_set_color, op.overlay_set_position, op.overlay_set_size, op.position_move_z, op.presentation_set_duration, op.start_presentation, op.store_mission_timer_c_msec, op.val_mod

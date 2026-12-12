@@ -34,3 +34,6 @@ on key.pressed(j) {
     display.message("Sorted:")
     show()
 }
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.is_between, op.key_clicked, op.store_mission_timer_c_msec, op.store_random_in_range, op.try_for_range

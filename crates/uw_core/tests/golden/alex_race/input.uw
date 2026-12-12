@@ -81,3 +81,6 @@ on mission.escape_pressed when game.is_presentation_active(ranking) {
 on key.pressed(numpad_5) {
     ranking.start()
 }
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.create_mesh_overlay, op.create_text_overlay, op.is_between, op.is_presentation_active, op.key_clicked, op.overlay_set_alpha, op.overlay_set_color, op.overlay_set_position, op.overlay_set_size, op.position_set_z_to_ground_level, op.presentation_set_duration, op.set_spawn_position, op.spawn_scene_prop, op.start_presentation, op.store_mission_timer_c_msec, op.try_for_range

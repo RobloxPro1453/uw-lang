@@ -5,3 +5,6 @@
 on mission.agent_killed_or_wounded(fallen: agent) when fallen.is_human {
     display.message("{text.store_agent_name(fallen)} ({fallen.troop_id.name}) is down")   // agent.troop_id gives a troop
 }
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.agent_get_troop_id, op.agent_is_human, op.str_store_agent_name, op.str_store_troop_name

@@ -29,3 +29,6 @@ every 1 day {
         display.message("Your {mills} mill(s) paid {20 * mills} denars.")
     }
 }
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.party_get_slot, op.party_set_slot
