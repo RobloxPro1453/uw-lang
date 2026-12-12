@@ -228,7 +228,7 @@ OK
 == scheduled race:80 Mission on key.pressed(numpad_5)
   kind Continuous phase 0 ops 4
 
-== presentation uw_race_ranking flags [] mesh None
+== presentation uw_race_ranking flags [] mesh None ti_on_presentation_load
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_panel, 350, 300, 650, 750

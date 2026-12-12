@@ -21,3 +21,6 @@ screen life_probe {
 fn open() {
   life_probe.start()
 }
+
+// Tur26 wave 35: dump now names the load/run trigger constants in the heading.
+// covers: hook.ti_on_presentation_load, hook.ti_on_presentation_run

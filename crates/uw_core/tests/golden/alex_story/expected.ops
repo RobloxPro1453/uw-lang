@@ -99,7 +99,7 @@ OK
 == scheduled story:67 Mission on key.pressed(numpad_6)
   kind Continuous phase 0 ops 5
 
-== presentation uw_story_talk flags [] mesh None
+== presentation uw_story_talk flags [] mesh None ti_on_presentation_load
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_panel, 50, 50, 950, 400

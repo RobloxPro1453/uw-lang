@@ -142,7 +142,7 @@ OK
 == scheduled sheet:93 Mission on key.pressed(u)
   kind Continuous phase 0 ops 4
 
-== presentation uw_sheet_sheet flags [] mesh None
+== presentation uw_sheet_sheet flags [] mesh None ti_on_presentation_load
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_panel, 140, 120, 840, 710

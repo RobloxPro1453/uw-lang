@@ -394,7 +394,7 @@ OK
 == scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
   kind Continuous phase 0 ops 3
 
-== presentation uw_cinema_chapter_title flags [] mesh None
+== presentation uw_cinema_chapter_title flags [] mesh None ti_on_presentation_load
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_top_center, 200, 20
@@ -416,7 +416,7 @@ OK
   on_run:
     (none)
 
-== presentation uw_stamina_stamina_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None
+== presentation uw_stamina_stamina_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None ti_on_presentation_load ti_on_presentation_run
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_bottom_left, 220, 14

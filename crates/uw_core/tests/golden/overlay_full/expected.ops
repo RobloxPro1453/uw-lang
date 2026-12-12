@@ -370,7 +370,7 @@ OK
 == scheduled overlay_full:121 Mission on key.pressed(numpad_9)
   kind Continuous phase 0 ops 4
 
-== presentation uw_overlay_full_overlay_full flags [] mesh None
+== presentation uw_overlay_full_overlay_full flags [] mesh None ti_on_presentation_load ti_on_presentation_run
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_panel, 50, 40, 950, 720

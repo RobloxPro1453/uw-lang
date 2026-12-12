@@ -196,7 +196,7 @@ OK
 == scheduled std_ui_components:54 Mission on key.pressed(k)
   kind Continuous phase 0 ops 4
 
-== presentation uw_std_ui_components_settings flags [] mesh None
+== presentation uw_std_ui_components_settings flags [] mesh None ti_on_presentation_load
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_panel, 180, 120, 820, 720

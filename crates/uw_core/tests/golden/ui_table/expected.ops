@@ -144,7 +144,7 @@ OK
 == scheduled ui_table:46 Mission on key.pressed(k)
   kind Continuous phase 0 ops 4
 
-== presentation uw_ui_table_scores flags [] mesh None
+== presentation uw_ui_table_scores flags [] mesh None ti_on_presentation_load
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_panel, 160, 140, 840, 700

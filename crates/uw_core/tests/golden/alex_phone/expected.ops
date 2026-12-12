@@ -71,7 +71,7 @@ OK
 == scheduled phone:52 Mission on key.pressed(numpad_1)
   kind Continuous phase 0 ops 4
 
-== presentation uw_phone_phone flags [] mesh None
+== presentation uw_phone_phone flags [] mesh None ti_on_presentation_load ti_on_presentation_run
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_panel, 720, 360, 950, 680

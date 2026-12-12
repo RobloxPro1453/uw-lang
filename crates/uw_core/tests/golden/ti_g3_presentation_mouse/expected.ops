@@ -8,7 +8,7 @@ OK
 == script uw_ti_g3_presentation_mouse_open
   start_presentation prsnt_uw_ti_g3_presentation_mouse_mouse_probe
 
-== presentation uw_ti_g3_presentation_mouse_mouse_probe flags [] mesh None
+== presentation uw_ti_g3_presentation_mouse_mouse_probe flags [] mesh None ti_on_presentation_load
   on_load:
     presentation_set_duration 999999
     assign $uw_ti_g3_presentation_mouse_seen, 1000

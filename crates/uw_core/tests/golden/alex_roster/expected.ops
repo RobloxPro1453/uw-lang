@@ -60,7 +60,7 @@ OK
 == scheduled roster:36 Mission on key.pressed(r)
   kind Continuous phase 0 ops 4
 
-== presentation uw_roster_roster flags [] mesh None
+== presentation uw_roster_roster flags [] mesh None ti_on_presentation_load
   on_load:
     presentation_set_duration 999999
     call_script script_uw_ui_panel, 300, 100, 700, 700

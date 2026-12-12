@@ -235,13 +235,21 @@ fn dump(result: &Result<Lowered, Vec<String>>, check_text: &str) -> (String, Str
         let _ = writeln!(out, "  kind {:?} phase {} ops {}", s.kind, s.phase, s.ops);
     }
     for p in &lowered.presentations {
+        // Name the load/run trigger constants when the handlers are written, so a
+        // `// covers: hook.ti_on_presentation_load` tag can prove them (Tur26 wave 35).
+        let hooks = format!(
+            "{}{}",
+            if p.on_load.is_empty() { "" } else { " ti_on_presentation_load" },
+            if p.on_run.is_empty() { "" } else { " ti_on_presentation_run" }
+        );
         section(
             &mut out,
             &format!(
-                "presentation {} flags [{}] mesh {:?}",
+                "presentation {} flags [{}] mesh {:?}{}",
                 p.name,
                 p.flags.join(", "),
-                p.mesh
+                p.mesh,
+                hooks
             ),
         );
         out.push_str("  on_load:\n");

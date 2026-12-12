@@ -3,7 +3,7 @@ OK
 == script uw_screen_calc_open
   start_presentation prsnt_uw_screen_calc_calc
 
-== presentation uw_screen_calc_calc flags [] mesh None
+== presentation uw_screen_calc_calc flags [] mesh None ti_on_presentation_load ti_on_presentation_run
   on_load:
     presentation_set_duration 999999
     str_store_string s27, "@0"
