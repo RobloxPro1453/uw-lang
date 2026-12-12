@@ -569,12 +569,19 @@ fn core_table_proof(test: &Test, tag: &str) -> Result<(), String> {
                     && words.next().is_some_and(|source| (source == "none") == (action == "new"))
             }
             "override" => {
-                // == native_edit <table> <name> record <kind> (<origin>)
-                words.next() == Some("==")
-                    && words.next() == Some("native_edit")
-                    && words.next() == Some(table)
-                    && words.next().is_some()
-                    && words.next() == Some("record")
+                // == native_edit <table> <name> record <kind> (<origin>), or, for the
+                // scripts table, the script-override section == override scripts <name> …
+                let mut words = line.split_whitespace();
+                if words.next() != Some("==") {
+                    return false;
+                }
+                match words.next() {
+                    Some("native_edit") => {
+                        words.next() == Some(table) && words.next().is_some() && words.next() == Some("record")
+                    }
+                    Some("override") => table == "scripts" && words.next() == Some("scripts") && words.next().is_some(),
+                    _ => false,
+                }
             }
             _ => false,
         }

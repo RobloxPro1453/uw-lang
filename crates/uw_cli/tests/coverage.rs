@@ -300,6 +300,13 @@ fn a_core_golden_tag_counts_named_cells_and_a_table_cell_with_its_record_section
         "// covers: menus.like\n",
         "== new menu menus en_camp like camp (t:1)\n  name \"Camp\"\n",
     );
+    // A record override section counts for menus.override.
+    core_case(
+        &core,
+        "table_override",
+        "// covers: menus.override\n",
+        "== native_edit menus camp record menu (t:1)\n  text \"Camp\"\n",
+    );
     // An error_ core case proves nothing, even when its text names the op.
     core_case(&core, "error_bad", "// covers: op.party_add_members\n", "party_add_members $x\n");
 
@@ -311,7 +318,7 @@ fn a_core_golden_tag_counts_named_cells_and_a_table_cell_with_its_record_section
     assert!(ok, "coverage must succeed:\n{out}");
     let json: serde_json::Value = serde_json::from_str(out.trim()).expect("one JSON object");
 
-    assert_eq!(json["tables"]["filled"], 1, "only the section-backed core table cell counts: {json}");
+    assert_eq!(json["tables"]["filled"], 2, "only the section-backed core table cells count: {json}");
     assert_eq!(json["hooks"]["filled"], 1, "{json}");
     assert_eq!(json["game_hooks"]["filled"], 1, "{json}");
     assert_eq!(json["game_hooks"]["total"], 2, "{json}");
