@@ -116,7 +116,7 @@ pub enum Ty {
     List(Box<Ty>, Option<usize>),
     /// A function value `fn(T, …) -> U` (slice 0: the shape exists and prints; the
     /// scopeless checker does not type paths through it yet — design doc §8).
-    Fn { params: Vec<Ty>, ret: Box<Ty>, ret_tuple: Vec<Ty> },
+    Fn { params: Vec<Ty>, ret: Box<Ty> },
     Tuple(Vec<Ty>),
     Unit,
     /// The type is not known from the node kind alone. Never a number by itself: `check` reports an
@@ -160,13 +160,14 @@ impl Ty {
             Ty::Class(name) => name.clone(),
             Ty::Pos => "pos".to_owned(),
             Ty::List(_, _) => "list".to_owned(),
-            Ty::Fn { params, ret, ret_tuple } => {
+            Ty::Fn { params, ret } => {
                 let params: Vec<String> = params.iter().map(|p| p.name()).collect();
-                if ret_tuple.is_empty() {
-                    format!("fn({}) -> {}", params.join(", "), ret.name())
-                } else {
-                    let tuple: Vec<String> = ret_tuple.iter().map(|p| p.name()).collect();
-                    format!("fn({}) -> ({})", params.join(", "), tuple.join(", "))
+                match ret.as_ref() {
+                    Ty::Tuple(items) => {
+                        let tuple: Vec<String> = items.iter().map(|p| p.name()).collect();
+                        format!("fn({}) -> ({})", params.join(", "), tuple.join(", "))
+                    }
+                    other => format!("fn({}) -> {}", params.join(", "), other.name()),
                 }
             }
             Ty::Tuple(_) => "tuple".to_owned(),
@@ -288,13 +289,26 @@ impl KitData {
     /// `None` from every lookup, which the checker treats as unknown.
     pub fn from_texts(scales_toml: Option<&str>, types_toml: Option<&str>) -> KitData {
         let mut data = KitData::empty();
+        // An unparsable text warns (stderr) instead of silently leaving the checker blind:
+        // the embedded copies are compile-time files, so a parse failure here is a broken
+        // build artifact the owner must hear about, not graceful absence.
         let scale_rows: Vec<ScaleRow> = scales_toml
-            .and_then(|text| toml::from_str::<ScalesFile>(text).ok())
-            .map(|file| file.rows)
+            .map(|text| match toml::from_str::<ScalesFile>(text) {
+                Ok(file) => file.rows,
+                Err(e) => {
+                    eprintln!("uw: kit-meta/easy/scales.toml does not parse ({e}); scale data ignored");
+                    Vec::new()
+                }
+            })
             .unwrap_or_default();
         let type_rows: Vec<TypeRow> = types_toml
-            .and_then(|text| toml::from_str::<TypesFile>(text).ok())
-            .map(|file| file.rows)
+            .map(|text| match toml::from_str::<TypesFile>(text) {
+                Ok(file) => file.rows,
+                Err(e) => {
+                    eprintln!("uw: kit-meta/easy/types.toml does not parse ({e}); type data ignored");
+                    Vec::new()
+                }
+            })
             .unwrap_or_default();
         for row in &type_rows {
             data.easy_of_native
@@ -408,15 +422,21 @@ fn asset_ty_of_path(path: &crate::ast::Path) -> Option<Ty> {
 /// carries in a parameter kind) back to [`Ty::Fn`]; the inner words are UW type words
 /// (`number` is milli, as everywhere in UW). `None` for anything else.
 pub fn fn_kind_ty(text: &str) -> Option<Ty> {
-    fn word_ty(word: &str) -> Option<Ty> {
+    fn word_ty(word: &str, depth: usize) -> Option<Ty> {
+        if depth > 16 {
+            return None;
+        }
         Some(match word {
             "number" => Ty::Num(Scale::Milli),
             "bool" => Ty::Bool,
             "text" => Ty::Text,
             "pos" => Ty::Pos,
+            // The parser writes a bare `list` for `list of number`: it is a list of milli
+            // numbers, not an object kind named "list".
+            "list" => Ty::List(Box::new(Ty::Num(Scale::Milli)), None),
             _ => {
                 if let Some(inner) = word.strip_prefix("list:") {
-                    Ty::List(Box::new(word_ty(inner)?), None)
+                    Ty::List(Box::new(word_ty(inner, depth + 1)?), None)
                 } else if word.is_empty() || !word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                     return None;
                 } else {
@@ -431,25 +451,25 @@ pub fn fn_kind_ty(text: &str) -> Option<Ty> {
     let mut params = Vec::new();
     if !params_text.is_empty() {
         for part in params_text.split(',') {
-            params.push(word_ty(part.trim())?);
+            params.push(word_ty(part.trim(), 0)?);
         }
     }
     let after = &after[1..];
     if after.is_empty() {
-        return Some(Ty::Fn { params, ret: Box::new(Ty::Unit), ret_tuple: Vec::new() });
+        return Some(Ty::Fn { params, ret: Box::new(Ty::Unit) });
     }
     let Some(ret_text) = after.strip_prefix("->") else { return None };
     if let Some(tuple_text) = ret_text.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
         let mut tuple = Vec::new();
         for part in tuple_text.split(',') {
-            tuple.push(word_ty(part.trim())?);
+            tuple.push(word_ty(part.trim(), 0)?);
         }
         if tuple.is_empty() {
             return None;
         }
-        return Some(Ty::Fn { params, ret: Box::new(Ty::Tuple(tuple.clone())), ret_tuple: tuple });
+        return Some(Ty::Fn { params, ret: Box::new(Ty::Tuple(tuple)) });
     }
-    Some(Ty::Fn { params, ret: Box::new(word_ty(ret_text.trim())?), ret_tuple: Vec::new() })
+    Some(Ty::Fn { params, ret: Box::new(word_ty(ret_text.trim(), 0)?) })
 }
 
 pub fn schema_ty(word: &str) -> Option<Ty> {

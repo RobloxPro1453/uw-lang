@@ -410,6 +410,8 @@ pub fn kit_properties(ops: &[KitOp]) -> Vec<Property> {
             let key = sig_key(&entry.path);
             match out.iter_mut().find(|prop| sig_key(&prop.path) == key) {
                 Some(prop) if prop.path == entry.path => merge(prop, entry),
+                // Same signature (head + arity), different spelling (param names): the first
+                // shape wins by design — one signature, one property.
                 Some(_) => {}
                 None => out.push(entry),
             }
@@ -493,6 +495,7 @@ fn add_or_merge(out: &mut Vec<Property>, entry: Property) {
     let key = sig_key(&entry.path);
     match out.iter_mut().find(|prop| sig_key(&prop.path) == key) {
         Some(prop) if prop.path == entry.path => merge(prop, entry),
+        // Same signature, different spelling: first wins (see the shape loop above).
         Some(_) => {}
         None => out.push(entry),
     }
@@ -986,19 +989,30 @@ impl Hook {
 
 fn read_hooks(text: &str, source: HookSource) -> Vec<Hook> {
     let table: toml::Table = text.parse().expect("hooks file is valid TOML");
+    // Non-text list entries warn instead of vanishing: a dropped channel changes how a hook
+    // lowers, and the generated file is ours to keep honest.
+    let string_list = |entry: &toml::Value, field: &str, script: &str| -> Vec<String> {
+        entry
+            .get(field)
+            .and_then(toml::Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(|v| match v.as_str() {
+                        Some(s) => Some(s.to_owned()),
+                        None => {
+                            eprintln!("uw: hooks entry {script} {field}: ignoring non-text value {v}");
+                            None
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
     table
         .into_iter()
         .map(|(script, entry)| {
-            let channels = entry
-                .get("channels")
-                .and_then(toml::Value::as_array)
-                .map(|list| list.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
-                .unwrap_or_default();
-            let comment = entry
-                .get("comment")
-                .and_then(toml::Value::as_array)
-                .map(|list| list.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect())
-                .unwrap_or_default();
+            let channels = string_list(&entry, "channels", &script);
+            let comment = string_list(&entry, "comment", &script);
             Hook { script, source: source.clone(), channels, comment }
         })
         .collect()

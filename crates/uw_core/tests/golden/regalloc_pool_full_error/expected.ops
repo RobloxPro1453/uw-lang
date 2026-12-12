@@ -1,2 +1,2 @@
 ERRORS
-features/regalloc_pool_full_error.uw:7: E5: `uw_regalloc_pool_full_error_leaf` needs 3 pos registers in its window (its call chain needs 8), but the pos pool has only 7 position registers: the pool is full; keep fewer positions alive across calls, or keep one in a `var … : pos`
+features/regalloc_pool_full_error.uw:7: `uw_regalloc_pool_full_error_leaf` needs 3 pos registers in its window (its call chain needs 8), but the pos pool has only 7 position registers: the pool is full; keep fewer positions alive across calls, or keep one in a `var … : pos`

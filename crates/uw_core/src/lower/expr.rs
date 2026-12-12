@@ -1155,16 +1155,20 @@ write it inside the `new … { … }` body whose field takes it",
             return Err(self.error(span, "division by zero"));
         }
         if let (Arg::Int(left), Arg::Int(right)) = (&left, &right) {
-            let folded = match name {
-                "store_add" => Some(left.wrapping_add(*right)),
-                "store_sub" => Some(left.wrapping_sub(*right)),
-                "store_mul" => Some(((*left as i128 * *right as i128) / 1000) as i64),
-                "store_div" => Some(((*left as i128 * 1000) / (*right as i128)) as i64),
-                "store_mod" => Some(left.wrapping_rem(*right)),
+            // Checked, like the bit-op fold below: an overflowing constant fold is a named
+            // error, never a silent wrap to a different number than the runtime op would hold.
+            let folded: Option<Option<i64>> = match name {
+                "store_add" => Some(left.checked_add(*right)),
+                "store_sub" => Some(left.checked_sub(*right)),
+                "store_mul" => Some(i64::try_from((*left as i128 * *right as i128) / 1000).ok()),
+                "store_div" => Some(i64::try_from((*left as i128 * 1000) / (*right as i128)).ok()),
+                "store_mod" => Some(left.checked_rem(*right)),
                 _ => None,
             };
             if let Some(folded) = folded {
-                return Ok(Arg::Int(folded));
+                return folded
+                    .map(Arg::Int)
+                    .ok_or_else(|| self.error(span, "this number is too large for the engine"));
             }
         }
         let dest = self.temp();

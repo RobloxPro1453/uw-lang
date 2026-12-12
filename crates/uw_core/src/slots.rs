@@ -100,12 +100,10 @@ pub struct StoreColumn {
     pub kind: Option<String>,
 }
 
-/// The `slots.lock` word for a scale (`"raw"`/`"milli"`, M4 §4).
+/// The `slots.lock` word for a scale (`"raw"`/`"milli"`, M4 §4): delegates to the one mapping
+/// on [`Scale::word`] so the two spellings can never drift apart.
 fn scale_word(scale: Scale) -> &'static str {
-    match scale {
-        Scale::Raw => "raw",
-        Scale::Milli => "milli",
-    }
+    scale.word()
 }
 
 fn parse_scale_word(word: &str) -> Option<Scale> {
@@ -129,8 +127,9 @@ fn check_dotted_key(section: &str, key: &str) -> Result<(), String> {
 }
 
 /// A TOML key: bare when it can be, quoted otherwise (a hand-written lock may quote a name that
-/// bare TOML would refuse or read as something else; the text must always read back).
-fn key(k: &str) -> String {
+/// bare TOML would refuse or read as something else; the text must always read back). The one
+/// shared copy for every lock writer in this crate (`flows_lock`, `native_lock` use it too).
+pub(crate) fn key(k: &str) -> String {
     if !k.is_empty()
         && k.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')

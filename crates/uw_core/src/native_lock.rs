@@ -17,6 +17,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::slots::key;
+
 /// One locked Native entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Locked {
@@ -273,18 +275,6 @@ fn is_sha1(s: &str) -> bool {
 /// The first 10 hex digits, enough to tell two fingerprints apart in a message.
 fn short(fp: &str) -> &str {
     fp.get(..10).unwrap_or(fp)
-}
-
-/// A TOML key: bare when it can be, quoted otherwise (`"start[2]"`).
-fn key(k: &str) -> String {
-    if !k.is_empty()
-        && k.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-    {
-        k.to_owned()
-    } else {
-        toml::Value::from(k).to_string()
-    }
 }
 
 #[cfg(test)]

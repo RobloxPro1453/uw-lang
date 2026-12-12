@@ -17,7 +17,11 @@ impl Ctx<'_> {
     /// The string register the `k`-th text parameter travels in.
     pub(super) fn text_param_reg(&self, k: usize) -> String {
         let pool = &self.data.registers.string.uw_pool;
-        format!("s{}", pool[pool.len() - 1 - k])
+        // `registers_from_toml` guarantees at least 3 string registers and callers bound `k`
+        // by `text_param_max`; the saturating index keeps even a hand-built `CoreData` from
+        // panicking here.
+        let value = pool.get(pool.len().saturating_sub(1 + k)).copied().unwrap_or(0);
+        format!("s{value}")
     }
 
     /// The most text parameters a function may take: two registers always stay free for the body's own texts.

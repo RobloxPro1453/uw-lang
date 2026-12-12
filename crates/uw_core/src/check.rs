@@ -785,7 +785,10 @@ fn check_expr(expr: &Expr, kit: &KitData, report: &mut CheckReport) {
             span,
         } => {
             let inner_ty = report.types.type_of(inner, kit);
-            if *not && !inner_ty.is_unknown() && inner_ty != Ty::Bool {
+            // `not` takes what a condition takes (bool or number, as `and`/`or` accept):
+            // numbers are conditions everywhere else in UW, so `not` rejecting only text
+            // keeps one rule for all three logical words.
+            if *not && matches!(inner_ty, Ty::Text) {
                 report.mismatch(
                     *span,
                     format!("`not` needs a bool, found {}", inner_ty.name()),

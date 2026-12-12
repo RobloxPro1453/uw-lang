@@ -257,8 +257,14 @@ impl CoreData {
     }
 
     /// Parses `kit-meta/registers.toml`.
+    ///
+    /// The pools are validated at load, not at first use: the lowering indexes the numeric
+    /// pool directly (`uw_pool[0]`, `uw_pool[1]`, casts to `u8` for `Arg::Reg`) and walks the
+    /// string pool from its end, so an empty/short pool or a register number above 255 must
+    /// refuse here with a named error instead of panicking — or worse, wrapping to a wrong
+    /// register — mid-lowering on data nobody re-checks.
     pub fn registers_from_toml(text: &str, origin: &str) -> Result<RegisterPools, Error> {
-        toml::from_str::<RegisterPools>(text).map_err(|error| {
+        let pools: RegisterPools = toml::from_str(text).map_err(|error| {
             let at = error.span().map_or(0, |span| span.start);
             let before = text.get(..at).unwrap_or("");
             Error {
@@ -267,7 +273,36 @@ impl CoreData {
                 message: error.message().to_owned(),
                 ..Default::default()
             }
-        })
+        })?;
+        // Minimum pool sizes the lowering relies on: numeric needs its first two registers
+        // (multi-channel hook answers) and four position columns; string needs the answer
+        // register plus two always-free body registers; position needs the four columns.
+        for (name, pool, minimum) in [
+            ("numeric", &pools.numeric, 4usize),
+            ("string", &pools.string, 3usize),
+            ("position", &pools.position, 4usize),
+        ] {
+            if pool.uw_pool.len() < minimum {
+                return Err(Error {
+                    file: origin.to_owned(),
+                    line: 1,
+                    message: format!(
+                        "registers: the {name} uw_pool has {} register(s), but lowering needs at least {minimum}",
+                        pool.uw_pool.len()
+                    ),
+                    ..Default::default()
+                });
+            }
+            if let Some(&value) = pool.uw_pool.iter().find(|&&value| value > 255) {
+                return Err(Error {
+                    file: origin.to_owned(),
+                    line: 1,
+                    message: format!("registers: the {name} uw_pool holds register {value}, above 255"),
+                    ..Default::default()
+                });
+            }
+        }
+        Ok(pools)
     }
 
     /// Parses `kit-meta/slot_bases.toml` (`[[space]] kind = "...", top = N`).
@@ -380,7 +415,10 @@ impl CoreData {
             data.event_tables =
                 CoreData::event_tables_from_toml(EVENT_TABLES_TOML, EVENT_TABLES_PATH)?;
         }
-        if data.registers.string.uw_pool.is_empty() {
+        if data.registers.numeric.uw_pool.is_empty()
+            || data.registers.string.uw_pool.is_empty()
+            || data.registers.position.uw_pool.is_empty()
+        {
             data.registers = CoreData::registers_from_toml(REGISTERS_TOML, REGISTERS_PATH)?;
         }
         Ok(data)
@@ -660,9 +698,11 @@ fn lower_once(
     }
     if !errors.is_empty() {
         // the steps of a flow are lowered again for every `wait f()`: their error is told once
+        // (a set, not a linear scan: many errors stay linear instead of quadratic)
+        let mut seen: std::collections::HashSet<Error> = std::collections::HashSet::new();
         let mut told: Vec<Error> = Vec::new();
         for error in errors {
-            if !told.contains(&error) {
+            if seen.insert(error.clone()) {
                 told.push(error);
             }
         }

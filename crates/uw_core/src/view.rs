@@ -104,12 +104,20 @@ impl Viewer {
 
     /// The slot vocabulary over `atlas`, cached across lines of one measure/block run.
     fn slot_view(&self, atlas: &Atlas) -> std::cell::RefMut<'_, crate::view_f6::SlotView> {
+        // The atlas's identity plus a content sample: `kit_hash` alone is empty for atlases
+        // built from text, and lengths alone collide between different atlases — the address
+        // (same object across a run) and the first/last op keep the key honest.
+        let first_op = atlas.ops.first().map_or("", |op| op.name.as_str());
+        let last_op = atlas.ops.last().map_or("", |op| op.name.as_str());
         let key = format!(
-            "{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}:{}:{}",
+            atlas as *const Atlas as usize,
             atlas.kit_hash.as_deref().unwrap_or(""),
             atlas.ops.len(),
             atlas.tables.len(),
-            atlas.constants.len()
+            atlas.constants.len(),
+            first_op,
+            last_op
         );
         let mut cache = self.slots.borrow_mut();
         let hit = cache.as_ref().is_some_and(|(cached, _)| cached == &key);

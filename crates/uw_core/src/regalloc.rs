@@ -228,7 +228,7 @@ impl Plan {
                         file: file.clone(),
                         line,
                         message: format!(
-                            "E5: `{}` calls itself again (directly or through another function), but it keeps \
+                            "`{}` calls itself again (directly or through another function), but it keeps \
                              {held}: a text or a pos lives in a shared register, so the inner call would \
                              overwrite it\n  \
                              keep only numbers and objects in a function that calls itself, or keep the \
@@ -248,7 +248,7 @@ impl Plan {
             if w.text_need > 0 && w.text_range.end > w.text_limit {
                 let message = if overlaps_channels {
                     format!(
-                        "E5: `{}` needs {} text registers in its window (its call chain needs {}), but the \
+                        "`{}` needs {} text registers in its window (its call chain needs {}), but the \
                          text pool has only {} of its {} string registers free for its own texts ({} carry \
                          its text parameters): the pool is full for it; keep fewer texts alive \
                          across calls, or keep one in a `var … : text`",
@@ -261,7 +261,7 @@ impl Plan {
                     )
                 } else {
                     format!(
-                        "E5: `{}` needs {} text registers in its window (its call chain needs {}), but the \
+                        "`{}` needs {} text registers in its window (its call chain needs {}), but the \
                          text pool has only {} string registers: the pool is full; keep fewer texts alive \
                          across calls, or keep one in a `var … : text`",
                         w.script,
@@ -278,7 +278,7 @@ impl Plan {
                     file,
                     line,
                     message: format!(
-                        "E5: `{}` needs {} pos registers in its window (its call chain needs {}), but the \
+                        "`{}` needs {} pos registers in its window (its call chain needs {}), but the \
                          pos pool has only {} position registers: the pool is full; keep fewer positions \
                          alive across calls, or keep one in a `var … : pos`",
                         w.script,

@@ -17,40 +17,13 @@ use uw_diag::{suggest, Diagnostic, SourceFile, Span};
 use uw_patch::record::{parse_record_fields, printed_field, py_record, record_text, same_shape, set_part};
 use uw_patch::{Action, Patch};
 
-/// The canonical long spelling `uw_diag::CATALOG` carries for the symbolic
-/// `name` (`"E0208_BAD_ID"` -> `"E0208"`), resolved at compile time so this
-/// crate owns no second copy of the string: `uw_diag` has no named consts for
-/// the legacy `E02xx` codes, only catalog entries, so the entry is found by
-/// its symbolic name and a missing entry is a compile error. (The same
-/// technique `uw_check` uses for its remaining `E02xx` codes.)
-const fn catalog_long(name: &str) -> &'static str {
-    let mut i = 0;
-    while i < uw_diag::CATALOG.len() {
-        let entry = &uw_diag::CATALOG[i];
-        let (a, b) = (entry.name.as_bytes(), name.as_bytes());
-        if a.len() == b.len() {
-            let mut j = 0;
-            let mut same = true;
-            while j < a.len() {
-                if a[j] != b[j] {
-                    same = false;
-                    break;
-                }
-                j += 1;
-            }
-            if same {
-                return entry.long;
-            }
-        }
-        i += 1;
-    }
-    panic!("diagnostic code missing from uw_diag::CATALOG")
-}
-
-pub const E0208_BAD_ID: &str = catalog_long("E0208_BAD_ID");
+/// The canonical long spellings come from the one shared resolver,
+/// [`uw_diag::catalog_long`], so this crate owns no copy of the lookup (the
+/// same technique `uw_check` uses for its remaining `E02xx` codes).
+pub const E0208_BAD_ID: &str = uw_diag::catalog_long("E0208_BAD_ID");
 /// A field or field value of a `<kind> … like …` copy that the copied record does not take
 /// (T-092 troops, T-099 parties).
-pub const E0218_TROOP_FIELD: &str = catalog_long("E0218_TROOP_FIELD");
+pub const E0218_TROOP_FIELD: &str = uw_diag::catalog_long("E0218_TROOP_FIELD");
 
 fn diag(code: &'static str, message: String, span: Span, help: Option<String>) -> Diagnostic {
     Diagnostic { code, message, span, notes: Vec::new(), help }
@@ -101,8 +74,12 @@ pub fn apply_record_fields(
         *named = format!("  id {id}");
     }
     let mut read: Option<Json> = None;
-    for (name, value, name_span, field_span) in fields {
+    // Errors accumulate: every bad field is told about in one run (its line is rolled back),
+    // instead of the user fixing one field per build.
+    let mut failed = false;
+    'fields: for (name, value, name_span, field_span) in fields {
         let name = name.as_str();
+        let before_lines = lines.clone();
         if name == "id" {
             let (msg, help) = match new_id {
                 Some(id) => (
@@ -115,7 +92,8 @@ pub fn apply_record_fields(
                 ),
             };
             on_error(diag(E0208_BAD_ID, msg, *name_span, Some(help)));
-            return None;
+            failed = true;
+            continue 'fields;
         }
         if schema.fields.iter().any(|whole| whole.name == name) {
             let Some(line) = lines.iter_mut().find(|line| printed_field(line) == Some(name)) else {
@@ -125,7 +103,8 @@ pub fn apply_record_fields(
                     *name_span,
                     None,
                 ));
-                return None;
+                failed = true;
+                continue 'fields;
             };
             *line = format!("  {name} {value}");
         } else if let Some(whole) = schema.fields.iter().find(|whole| whole.parts.iter().any(|part| part.name == name)) {
@@ -137,7 +116,8 @@ pub fn apply_record_fields(
                     *name_span,
                     None,
                 ));
-                return None;
+                failed = true;
+                continue 'fields;
             };
             match set_part(line, name, value) {
                 Some(rewritten) => *line = rewritten,
@@ -148,7 +128,8 @@ pub fn apply_record_fields(
                         *name_span,
                         Some(format!("write the whole field instead: `{} {value}`", whole.name)),
                     ));
-                    return None;
+                    failed = true;
+                    continue 'fields;
                 }
             }
         } else {
@@ -164,7 +145,8 @@ pub fn apply_record_fields(
                 *name_span,
                 help.or_else(|| Some(format!("`uw new --from native` writes every {kind} field of the kit"))),
             ));
-            return None;
+            failed = true;
+            continue 'fields;
         }
         // Read the record back after every field, so a value the record does not take is
         // reported on the line that wrote it.
@@ -178,7 +160,9 @@ pub fn apply_record_fields(
                     *field_span,
                     Some("write the value as record text writes it, e.g. `level 22` or `name \"Elite Crossbowman\"`".into()),
                 ));
-                return None;
+                lines = before_lines;
+                failed = true;
+                continue 'fields;
             }
             Err(problem) => {
                 on_error(diag(
@@ -187,9 +171,14 @@ pub fn apply_record_fields(
                     *field_span,
                     Some("write the value as record text writes it, e.g. `level 22` or `name \"Elite Crossbowman\"`".into()),
                 ));
-                return None;
+                lines = before_lines;
+                failed = true;
+                continue 'fields;
             }
         }
+    }
+    if failed {
+        return None;
     }
     let value = match read {
         Some(value) => value,
@@ -223,64 +212,7 @@ pub fn patch_record_entry(
     body: &str,
     origin: &str,
 ) -> Result<Patch, String> {
-    let Some(table) = atlas.tables.get(table_name) else {
-        return Err(format!("{origin}: the atlas has no table '{table_name}'"));
-    };
-    let Some(schema) = schemas.iter().find(|s| s.table == table_name) else {
-        return Err(format!("{origin}: no record schema loaded for table '{table_name}' (kit-meta/records/{table_name}.toml)"));
-    };
-    let (base, occ) = match entry_ref.split_once('#') {
-        Some((b, n)) => (
-            b,
-            Some(n.parse::<usize>().map_err(|_| format!("{origin}: bad occurrence in '{entry_ref}'"))?),
-        ),
-        None => (entry_ref, None),
-    };
-    fn entry_label(e: &Entry) -> Option<&str> {
-        e.name.as_deref().or_else(|| {
-            e.value
-                .as_array()
-                .or_else(|| e.value.get("list").and_then(Json::as_array))
-                .and_then(|a| a.first())
-                .and_then(Json::as_str)
-        })
-    }
-    let hits: Vec<&Entry> = table
-        .entries
-        .iter()
-        .filter(|e| entry_label(e).is_some_and(|n| n.eq_ignore_ascii_case(base)))
-        .collect();
-    let copied = match occ {
-        Some(n) if n >= 1 => hits.get(n - 1).copied(),
-        Some(_) => None,
-        None if hits.len() == 1 => Some(hits[0]),
-        None => None,
-    }
-    .ok_or_else(|| format!("{origin}: the atlas has no {kind} '{entry_ref}' in '{table_name}'"))?;
-
-    let fields = parse_record_fields(body).map_err(|e| format!("{origin}: {e}"))?;
-    let file = SourceFile::new(origin.to_owned(), body.to_owned());
-    let span = Span { start: 0, end: body.len() };
-    let mut errors: Vec<Diagnostic> = Vec::new();
-    let value = {
-        let mut sink = |d: Diagnostic| errors.push(d);
-        apply_record_fields(atlas, kind, schema, copied, None, &fields, span, &mut sink)
-    };
-    if !errors.is_empty() {
-        return Err(errors.iter().map(|e| e.render(&file)).collect::<Vec<_>>().join("\n"));
-    }
-    let Some(value) = value else {
-        return Err(format!("{origin}: `override {kind}.{entry_ref}` made no record"));
-    };
-    Ok(Patch {
-        module: table.module.clone(),
-        var: table.var.clone(),
-        entry: entry_ref.to_owned(),
-        path: Vec::new(),
-        action: Action::ReplaceRecord { value },
-        ops: Vec::new(),
-        origin: origin.to_owned(),
-    })
+    patch_record(atlas, schemas, table_name, entry_ref, kind, body, origin, None)
 }
 
 /// The copy half of a core `new <kind> <id> like <like> { <body> }` declaration: copies the
@@ -298,40 +230,87 @@ pub fn patch_new_record(
     body: &str,
     origin: &str,
 ) -> Result<Patch, String> {
+    patch_record(atlas, schemas, table_name, like_ref, kind, body, origin, Some(new_id))
+}
+
+/// The label an entry answers to when a patch names it: its Native name, or the
+/// first string of its record for unnamed tables (sounds/strings carry the id there).
+fn entry_label(e: &Entry) -> Option<&str> {
+    e.name.as_deref().or_else(|| {
+        e.value
+            .as_array()
+            .or_else(|| e.value.get("list").and_then(Json::as_array))
+            .and_then(|a| a.first())
+            .and_then(Json::as_str)
+    })
+}
+
+/// The one core both patch entry points share (they differed only in the final
+/// [`Patch`] they build and in two error wordings): resolve `entry_ref` (`name` or
+/// `name#n`) in `table_name`, apply `body`'s fields to that record, and — for a
+/// copy (`new_id` given) — rename it to `new_id` as an [`Action::NewRecord`], else
+/// replace it in place as an [`Action::ReplaceRecord`].
+#[allow(clippy::too_many_arguments)] // the two public entry points' parameters, merged
+fn patch_record(
+    atlas: &Atlas,
+    schemas: &[Schema],
+    table_name: &str,
+    entry_ref: &str,
+    kind: &str,
+    body: &str,
+    origin: &str,
+    new_id: Option<&str>,
+) -> Result<Patch, String> {
     let Some(table) = atlas.tables.get(table_name) else {
         return Err(format!("{origin}: the atlas has no table '{table_name}'"));
     };
     let Some(schema) = schemas.iter().find(|s| s.table == table_name) else {
         return Err(format!("{origin}: no record schema loaded for table '{table_name}' (kit-meta/records/{table_name}.toml)"));
     };
-    let (base, occ) = match like_ref.split_once('#') {
+    let (base, occ) = match entry_ref.split_once('#') {
         Some((b, n)) => (
             b,
-            Some(n.parse::<usize>().map_err(|_| format!("{origin}: bad occurrence in '{like_ref}'"))?),
+            Some(n.parse::<usize>().map_err(|_| format!("{origin}: bad occurrence in '{entry_ref}'"))?),
         ),
-        None => (like_ref, None),
+        None => (entry_ref, None),
     };
-    fn entry_label(e: &Entry) -> Option<&str> {
-        e.name.as_deref().or_else(|| {
-            e.value
-                .as_array()
-                .or_else(|| e.value.get("list").and_then(Json::as_array))
-                .and_then(|a| a.first())
-                .and_then(Json::as_str)
-        })
-    }
     let hits: Vec<&Entry> = table
         .entries
         .iter()
         .filter(|e| entry_label(e).is_some_and(|n| n.eq_ignore_ascii_case(base)))
         .collect();
+    // The refusal says which case it is: the name is absent, `#0` was written, the occurrence
+    // runs past the hits, or the name is ambiguous without an occurrence. (Saying "no such
+    // record" for an ambiguous name sends the user hunting for a record that exists.)
+    let no_such = || match new_id {
+        Some(_) => format!("{origin}: the atlas has no {kind} '{entry_ref}' in '{table_name}' to copy"),
+        None => format!("{origin}: the atlas has no {kind} '{entry_ref}' in '{table_name}'"),
+    };
     let copied = match occ {
-        Some(n) if n >= 1 => hits.get(n - 1).copied(),
-        Some(_) => None,
-        None if hits.len() == 1 => Some(hits[0]),
-        None => None,
-    }
-    .ok_or_else(|| format!("{origin}: the atlas has no {kind} '{like_ref}' in '{table_name}' to copy"))?;
+        Some(0) => {
+            return Err(format!(
+                "{origin}: occurrence #0 in '{entry_ref}' is invalid; occurrences start at 1 ('{base}#1' is the first)"
+            ));
+        }
+        Some(n) => hits.get(n - 1).copied().ok_or_else(|| {
+            if hits.is_empty() {
+                no_such()
+            } else {
+                format!(
+                    "{origin}: '{base}' occurs {} time(s) in '{table_name}'; occurrence #{n} in '{entry_ref}' does not exist",
+                    hits.len()
+                )
+            }
+        })?,
+        None if hits.is_empty() => return Err(no_such()),
+        None if hits.len() == 1 => hits[0],
+        None => {
+            return Err(format!(
+                "{origin}: '{base}' is ambiguous in '{table_name}': {} records share the name; name one with an occurrence, e.g. '{base}#1'",
+                hits.len()
+            ));
+        }
+    };
 
     let fields = parse_record_fields(body).map_err(|e| format!("{origin}: {e}"))?;
     let file = SourceFile::new(origin.to_owned(), body.to_owned());
@@ -339,20 +318,27 @@ pub fn patch_new_record(
     let mut errors: Vec<Diagnostic> = Vec::new();
     let value = {
         let mut sink = |d: Diagnostic| errors.push(d);
-        apply_record_fields(atlas, kind, schema, copied, Some(new_id), &fields, span, &mut sink)
+        apply_record_fields(atlas, kind, schema, copied, new_id, &fields, span, &mut sink)
     };
     if !errors.is_empty() {
         return Err(errors.iter().map(|e| e.render(&file)).collect::<Vec<_>>().join("\n"));
     }
     let Some(value) = value else {
-        return Err(format!("{origin}: `new {kind}.{new_id}` made no record"));
+        return Err(match new_id {
+            Some(id) => format!("{origin}: `new {kind}.{id}` made no record"),
+            None => format!("{origin}: `override {kind}.{entry_ref}` made no record"),
+        });
+    };
+    let (entry, action) = match new_id {
+        Some(id) => (id.to_owned(), Action::NewRecord { value }),
+        None => (entry_ref.to_owned(), Action::ReplaceRecord { value }),
     };
     Ok(Patch {
         module: table.module.clone(),
         var: table.var.clone(),
-        entry: new_id.to_owned(),
+        entry,
         path: Vec::new(),
-        action: Action::NewRecord { value },
+        action,
         ops: Vec::new(),
         origin: origin.to_owned(),
     })
@@ -453,6 +439,57 @@ mod tests {
         )
         .expect_err("an unknown like target is reported");
         assert!(err.contains("has no troop 'yokboyle_biri'"), "{err}");
+    }
+
+    /// The troop atlas with the same troop name twice (duplicate names do repeat in Native).
+    fn dup_troop_atlas() -> Atlas {
+        let text = r#"{
+          "schema": 1, "kit_hash": "troop",
+          "ops": [], "hooks": ["game_start"], "ranges": [], "constants": [],
+          "tables": {
+            "troops": {"module":"module_troops","var":"troops","id_file":"ID_troops","id_prefix":"trp_","ref_tag":"trp",
+              "entries": [
+                {"index":0,"name":"swadian_crossbowman","id":"trp_swadian_crossbowman","dup":null,"line":378,
+                 "value":{"list":["swadian_crossbowman","Swadian Crossbowman","Swadian Crossbowmen",1041,0,0,15,{"list":[]},107374184469,153,0,"face_a","face_b"]}},
+                {"index":1,"name":"swadian_crossbowman","id":"trp_swadian_crossbowman","dup":0,"line":379,
+                 "value":{"list":["swadian_crossbowman","Swadian Crossbowman","Swadian Crossbowmen",1041,0,0,15,{"list":[]},107374184469,153,0,"face_a","face_b"]}}
+              ]}
+          }
+        }"#;
+        Atlas::from_str(text).expect("the dup troop atlas loads")
+    }
+
+    #[test]
+    fn ambiguous_and_bad_occurrence_refs_say_what_is_wrong() {
+        let atlas = dup_troop_atlas();
+        let err = patch_record_entry(&atlas, &[troops_schema()], "troops", "swadian_crossbowman", "troop", "agility 18", "mod.uw:1")
+            .expect_err("a bare duplicated name is ambiguous");
+        assert!(err.contains("ambiguous") && err.contains("2 records share the name") && err.contains("swadian_crossbowman#1"), "{err}");
+        let err = patch_record_entry(&atlas, &[troops_schema()], "troops", "swadian_crossbowman#0", "troop", "agility 18", "mod.uw:1")
+            .expect_err("#0 is not an occurrence");
+        assert!(err.contains("#0") && err.contains("occurrences start at 1"), "{err}");
+        let err = patch_record_entry(&atlas, &[troops_schema()], "troops", "swadian_crossbowman#9", "troop", "agility 18", "mod.uw:1")
+            .expect_err("#9 runs past the hits");
+        assert!(err.contains("occurs 2 time(s)") && err.contains("#9") && err.contains("does not exist"), "{err}");
+        // And the disambiguated form works.
+        patch_record_entry(&atlas, &[troops_schema()], "troops", "swadian_crossbowman#2", "troop", "agility 18", "mod.uw:1")
+            .expect("occurrence #2 patches");
+    }
+
+    #[test]
+    fn every_bad_field_is_reported_in_one_run() {
+        let atlas = troop_atlas();
+        let err = patch_record_entry(
+            &atlas,
+            &[troops_schema()],
+            "troops",
+            "swadian_crossbowman",
+            "troop",
+            "yokboyle_alan 1\nbaska_yok 2",
+            "mod.uw:1",
+        )
+        .expect_err("both unknown fields are reported together");
+        assert!(err.contains("yokboyle_alan") && err.contains("baska_yok"), "{err}");
     }
 
     #[test]

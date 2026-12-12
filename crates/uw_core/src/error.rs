@@ -35,7 +35,9 @@
 //! over `&str`: `uw_cli`'s checker reporting calls it without owning a
 //! `SourceFile`, and the `uw_diag` equivalent is a method on that owned type.
 //!
-//! Producer status (audited 2026-12-11): `check.rs` emits E0302/E0303/W0302/W0303;
+//! Producer status (dated snapshot audited 2026-12-11, re-audited 2026-12-12 — every short
+//! code has a producer; the E0306 checker absence below is intentional, see DEVIR):
+//! `check.rs` emits E0302/E0303/W0302/W0303;
 //! lowering emits E0308/W0301 (class/pos). The rest are covered outside the checker:
 //! E0301 — the parser's class-without-`max` refusal is coded E1 (`error_coded` in
 //! `parse.rs` `class_item`, pinned by `class_without_max_carries_the_e1_catalog_code`);

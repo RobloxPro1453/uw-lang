@@ -55,3 +55,12 @@ OK
   items en_sword2
   tableau_materials en_sheet2
   troops en_guard2
+
+== warnings
+  empty_new_g6:27: number `9223388529554358287` is too large; it is clamped to the largest value the language can hold
+  empty_new_g6:29: number `124626226621642373209260032` is too large; it is clamped to the largest value the language can hold
+  empty_new_g6:41: number `365375409417796321281155824044914406789172430087` is too large; it is clamped to the largest value the language can hold
+  empty_new_g6:42: number `67620029595709500` is too large; it is clamped to the largest value the language can hold
+  empty_new_g6:43: number `79228162514264900543497371922` is too large; it is clamped to the largest value the language can hold
+  empty_new_g6:44: number `6724590433320233934322779735076119692987884466761552101376` is too large; it is clamped to the largest value the language can hold
+  empty_new_g6:45: number `208939745402182868789803397659304953040627947331048917837049369722880` is too large; it is clamped to the largest value the language can hold
