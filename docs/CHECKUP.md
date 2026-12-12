@@ -17,6 +17,56 @@
 > Free Company 3. tur, `log_probe` ve `--debug`) sözcüğü sözcüğüne `docs/arsiv/checkup-2026-12.md`'de; çıkan kalıcı
 > sonuçlar `docs/KNOWLEDGE.md`'de. Bu sayfada yalnız denenecekler ve açık kalanlar durur.
 
+## Yarın akşam tek koşu (2026-12-12'de hazırlandı; sırayla, tek seferde ~35 dk)
+
+Sıra önemli: önce 1 (merchant), sonra 2 (fn_value), en son 3 (boş taban). Her adımda
+sonucu ilgili maddenin **Sonuç:** satırına yaz; biten adımı atla, takıldığın yerde
+ekrana bakıp gördüğünü yaz, yine de devam et.
+
+1. **Merchant'i kur ve oynayarak dene (~20 dk).** Depo kökünde şunu çalıştır (kurulumlu
+   derleme; bugün akşama kadar olan düzeltmeler dahil):
+   `uw build examples/merchant`
+   Launcher'da **merchant** modunu seç, **yeni oyun** aç.
+   - Açılışta Praven sokağında olmalısın; altta "hesap defteri ve 140 dinar" mesajı ve
+     140 dinarın olmalı. → I1 m.1'in merchant yarısı.
+   - Şehir menüsünden **"Lonca defteri ve mühürlü seferler"** seçeneğine bas: defter
+     açılmalı, en altta kalıcı bir **"Durum:"** satırı görünmeli (ekran görüntüsü gibi
+     aklında tut; günlük satırına benzemez, defterde kalır). → "Tüccar modu denemesi"ne yaz.
+   - **"Praven → Suno: yağ testisi (40 dinar)"** seçeneğini seç: yağ envanterine girmeli,
+     defterde rota satırı kalmalı. Suno'ya kendin yürü, teslim et: ücret dinara işlenmeli,
+     defter güncellenmeli. → "Tüccar modu denemesi"ne yaz.
+   - **Kervan (en önemli adım; bu özellik bugün ilk kez gerçekten derleniyor):**
+     Kasabada **"Lonca kervanını yola çıkar"** seçeneği olmalı (100 dinar). Seç:
+     haritada "Lonca Kervanı" adında yürüyen bir parti çıkmalı; kervan hedef şehre
+     varınca deftere varış/ödeme yazılmalı, sonra geri dönüp kaybolmalı. Çıkmazsa,
+     yürümezse ya da hata verirse **aynen yaz** (hangi ekranda, ne yazdı).
+     → I1 m.2–3'e yaz.
+   - Kervan yoldayken **kaydet**, oyundan çık, kaydı yükle: oyun açılmalı, sefer ve
+     dinar/defter değerleri kaldığın yerdekiyle aynı olmalı. → I1 m.4'e yaz.
+   - Herhangi bir lordla konuş: diyalog açılıp satırlar ilerlemeli, sonunda oyuna
+     dönülmeli. → I1 m.5'e yaz. Bir sahnede yürü/dövüş: animasyon var mı donuk mu
+     → I1 m.6'ya yaz.
+
+2. **fn_value deneyi (~5 dk, B-fnv kararı).** Şunu çalıştır:
+   `cargo run -q -p uw_cli --bin uw -- build examples/probes/fn_value`
+   Launcher'da **fn_value** modunu seç, yeni oyun aç, bir sahneye gir (Praven sokağı
+   gibi; haritada değil), **Q** tuşuna bas. Ekranda 5 satır çıkmalı; **4. satır**
+   ("target ran" ikinci kez) çıktıysa dolaylı çağrı çalışıyor demektir, çıkmadıysa ya
+   da oyun o anda script hatasıyla durduysa çalışmıyor demektir.
+   → Sonucu **"B3.6"** maddesinin Sonuç satırına tek cümle yaz (hangi satırda durdu).
+
+3. **Boş taban (I1; ~10 dk).** Masaüstünde boş bir klasöre:
+   `uw new bos_taban_deneme --empty`
+   `bos_taban_deneme\main.uw` içini tamamen sil, şunu yapıştır:
+   `on game.start { player.add_gold(300) display.message("bos taban: merhaba") }`
+   `uw build bos_taban_deneme`
+   Launcher'da bu modu seç, **yeni oyun** aç: oyun takılmadan haritaya geçmeli mi,
+   ekranda **"bos taban: merhaba"** ve 300 dinar görünmeli mi, lord konuşması
+   açılıyor mu? → I1 Sonuç satırlarına yaz (1 ve 5 numaralılar).
+
+Artan zaman olursa: **C-ui** maddesi (iki ekran yazısı aynı anda duruyor mu) ve
+**BRF görsel kontrolü** maddesini dene; ikisi de aşağıda yazılı.
+
 ## E11 — `override` menü denemesi (2026-12-06, oyunda henüz denenmedi)
 
 Küçük bir deneme modu. Kurmak için proje klasöründe bir kez şunu çalıştır: `cargo run -q -p uw_cli --bin uw -- build examples/probes/override_menu_probe`, sonra Warband launcher'ında bu modu seçip **yeni oyun** aç. Dünya haritasında **Kamp** düğmesine bas.
