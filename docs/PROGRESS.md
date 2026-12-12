@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-13 · Kapsam kapanışı + fn-değeri dilim 1 (büyük tur)
+Kapsam ekseni %71,5→%78,1: işlemler 1055/1060, ti_* 45/45, tablolar 76/135 (ölçü: uw coverage --json). Ref_tag'siz 6 tabloda sıfırdan new + like/override kapıları açıldı (prob kit'ten tam derleniyor); item/map_icon/basit-tetik olay yazımları ve son işlemler (ban_player, store_troop_kind_count, set_shader_param_float4x4) altınlandı. Fn-değeri dilim 1: dolaylı çağrı iki rotada da iner, köprü script indeksini çözer; oyun kanıtı CHECKUP'ta (fn_value tur 2, prob güncel+kurulu). CHECKUP sade yarın-listesine çevrildi (6 madde); alex yeniden derlenip kuruldu; BRF arka ucu gerçek Native dosyalarıyla doğrulandı. Tam kapı: 2247 passed / 0 failed / 21 ignored.
+
 ## 2026-12-12 · Beş-ajan denetimi düzeltmeleri tamam (uygulama turu)
 Beş denetim raporundaki bütün kritikler ve orta bulguların çoğu kapatıldı (risk sırasıyla commit'li; özet DEVIR'de): SAL-E04 restore-on-refusal, atomik lock/install takasları, decompile iki-faz + hash'li manifest, `007` panic düzeltmesi, 64 MiB stack'li derleme girişleri, lock tavanları, Studio atomik save/dürüst check/CSP, sim position/trig düzeltmeleri, üreteç+runtime CI kapıları. 86 `allow(dead_code)` temizlendi; checker/lowering fuzz hedefi eklendi. Tam workspace kapısı koşuldu (kalan tek kırmızı: 6 Aralık staging atlas drift'i — dialog idsiz dump, testler koşullu uyarlandı). Bilinçli kalanlar DEVIR'de listeli; CHECKUP hâlâ sahip işi.
 

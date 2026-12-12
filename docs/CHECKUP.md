@@ -65,7 +65,8 @@ Tek Yeni Oyun'da hepsi:
 ### 6) UW Studio — BRF görsel kontrol (~5 dk)
 
 - **Yap:** UW Studio'da bir at `.brf` mesh'i ve bir zırh (bodyarmor) mesh'i aç.
-- **Görmen gereken:** Modelin üstünde **doğru doku** var mı? (Geçen sefer: zırh düz beyaz çıktı, at mesh'inde başka doku göründü. Ben arka planda tanı koyuyorum; sen sadece son halini onaylıyorsun.)
+- **Görmen gereken:** Modelin üstünde **doğru doku** var mı? (Geçen sefer: zırh düz beyaz çıktı, at mesh'inde başka doku göründü.)
+- **Arka plan tanısı (2026-12-13):** Arka uç zincirini gerçek Native dosyalarıyla tek tek doğruladım: mesh→materyal (kardeş dosya `materials.brf`)→doku dosyası→DDS→PNG dönüşümü hepsi çalışıyor (`horse_a` ve `mail_and_plate` doğru çözülüyor). Kalan şüpheli ön yüzün doku/UV gösterimi ya da geçen seferki eski sürüm. Sen güncel sürümde görsel onayı ver; hâlâ bozuksa ekran görüntüsü at, ön yüze geçiyorum.
 - **Sonuç:** ____
 
 ---
