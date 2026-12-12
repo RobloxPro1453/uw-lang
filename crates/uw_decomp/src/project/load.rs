@@ -41,13 +41,126 @@ pub(super) fn write_lock(atlas: &Atlas, schemas: &[Schema], out: &Path) -> Resul
 }
 
 /// One record read from a project file, with where it came from (for order and error messages).
-struct Parsed {
-    table: String,
-    id: String,
-    value: Json,
-    file: PathBuf,
+/// Shared with the mixed loader (`sal_b17_mixed`), which fills missing locked records from
+/// the atlas instead of erroring (see [`order_records`]).
+pub(super) struct Parsed {
+    pub(super) table: String,
+    pub(super) id: String,
+    pub(super) value: Json,
+    pub(super) file: PathBuf,
     /// Global read position: file-path order, then text order inside the file.
-    seq: usize,
+    pub(super) seq: usize,
+}
+
+/// What happens to a locked id the project files do not carry.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum MissingLocked {
+    /// The full-export loader: a missing locked record is an error (deletion is not supported).
+    Refuse,
+    /// The mixed loader: fill the atlas (Native) value at that lock occurrence, in place.
+    FillNative,
+}
+
+/// One table ordered by [`order_records`], with the tallies the mixed report needs.
+pub(super) struct OrderedRecords {
+    pub values: Vec<Json>,
+    pub dumped: usize,
+    pub filled: usize,
+    pub appended_new: usize,
+}
+
+/// Orders one table's records: `uw.lock` order first (each locked occurrence picks the file
+/// record whose value matches the atlas occurrence, else the first unused candidate), then
+/// records the lock does not name, in read order. Duplicates are errors naming both files.
+/// `expected` maps an id to its atlas values per occurrence (built by the caller).
+pub(super) fn order_records(
+    schema: &Schema,
+    table_records: Vec<Parsed>,
+    lock_ids: &[String],
+    expected: &HashMap<String, Vec<&Json>>,
+    policy: MissingLocked,
+    errors: &mut Vec<String>,
+) -> OrderedRecords {
+    let mut used = vec![false; table_records.len()];
+    let mut ordered: Vec<Json> = Vec::new();
+    let mut dumped = 0usize;
+    let mut filled = 0usize;
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for id in lock_ids {
+        let occurrence = *seen.get(id).unwrap_or(&0);
+        seen.insert(id.clone(), occurrence + 1);
+        let wanted = expected.get(id).and_then(|values| values.get(occurrence));
+        let candidates: Vec<usize> = (0..table_records.len())
+            .filter(|&i| !used[i] && table_records[i].id == *id)
+            .collect();
+        if candidates.is_empty() {
+            match policy {
+                MissingLocked::Refuse => errors.push(format!(
+                    "{} {id}: kayıt silinmiş; silme henüz yok (P3b v1), kaydı geri koy",
+                    schema.table
+                )),
+                MissingLocked::FillNative => match wanted {
+                    Some(value) => {
+                        ordered.push((*value).clone());
+                        filled += 1;
+                    }
+                    None => errors.push(format!(
+                        "{} {id}: kilit kaydı atlas'ta yok (kit_hash uyuyor ama sıra uymuyor); sessizce atlanmaz",
+                        schema.table
+                    )),
+                },
+            }
+            continue;
+        }
+        let chosen = candidates
+            .iter()
+            .copied()
+            .find(|&i| wanted.is_some_and(|value| *value == &table_records[i].value))
+            .unwrap_or(candidates[0]);
+        used[chosen] = true;
+        ordered.push(table_records[chosen].value.clone());
+        dumped += 1;
+    }
+
+    // Records the lock does not name are new; append them in file-path then text order. More
+    // records with one id than the lock lists is a duplicate, not a new record.
+    let mut remaining: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (i, _) in table_records.iter().enumerate() {
+        if !used[i] {
+            remaining.entry(table_records[i].id.clone()).or_default().push(i);
+        }
+    }
+    let mut appended: Vec<usize> = Vec::new();
+    for (id, indexes) in &remaining {
+        let locked = lock_ids.iter().filter(|known| *known == id).count();
+        if locked > 0 {
+            let extra = indexes[0];
+            let other = (0..table_records.len())
+                .find(|&i| used[i] && table_records[i].id == *id)
+                .unwrap_or(extra);
+            errors.push(format!(
+                "{} {id}: iki kayıt aynı id: {} ve {}",
+                schema.table,
+                table_records[extra].file.display(),
+                table_records[other].file.display()
+            ));
+        } else if indexes.len() > 1 {
+            errors.push(format!(
+                "{} {id}: iki kayıt aynı id: {} ve {}",
+                schema.table,
+                table_records[indexes[0]].file.display(),
+                table_records[indexes[1]].file.display()
+            ));
+        } else {
+            appended.push(indexes[0]);
+        }
+    }
+    appended.sort_by_key(|&i| table_records[i].seq);
+    let appended_new = appended.len();
+    for i in appended {
+        ordered.push(table_records[i].value.clone());
+    }
+    OrderedRecords { values: ordered, dumped, filled, appended_new }
 }
 
 /// Every table's record values, in the order the kit will number them: the `uw.lock` order first,
@@ -119,7 +232,7 @@ pub fn load_with_owners_names_and_lords(
     let mut errors = Vec::new();
     let by_kind: HashMap<&str, &Schema> = schemas.iter().map(|schema| (schema.kind.as_str(), schema)).collect();
     let mut files = Vec::new();
-    collect_uw_files(dir, &mut files);
+    collect_uw_files(dir, &mut files, &mut errors);
     files.sort();
     let mut records: Vec<Parsed> = Vec::new();
     let mut owners: BTreeMap<String, String> = BTreeMap::new();
@@ -234,70 +347,8 @@ pub fn load_with_owners_names_and_lords(
             }
         }
 
-        let mut used = vec![false; table_records.len()];
-        let mut ordered: Vec<Json> = Vec::new();
-        let mut seen: HashMap<String, usize> = HashMap::new();
-        for id in &lock_ids {
-            let occurrence = *seen.get(id).unwrap_or(&0);
-            seen.insert(id.clone(), occurrence + 1);
-            let candidates: Vec<usize> = (0..table_records.len())
-                .filter(|&i| !used[i] && table_records[i].id == *id)
-                .collect();
-            if candidates.is_empty() {
-                errors.push(format!(
-                    "{} {id}: kayıt silinmiş; silme henüz yok (P3b v1), kaydı geri koy",
-                    schema.table
-                ));
-                continue;
-            }
-            let wanted = expected.get(id).and_then(|values| values.get(occurrence));
-            let chosen = candidates
-                .iter()
-                .copied()
-                .find(|&i| wanted.is_some_and(|value| *value == &table_records[i].value))
-                .unwrap_or(candidates[0]);
-            used[chosen] = true;
-            ordered.push(table_records[chosen].value.clone());
-        }
-
-        // Records the lock does not name are new; append them in file-path then text order. More
-        // records with one id than the lock lists is a duplicate, not a new record.
-        let mut remaining: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (i, _) in table_records.iter().enumerate() {
-            if !used[i] {
-                remaining.entry(table_records[i].id.clone()).or_default().push(i);
-            }
-        }
-        let mut appended: Vec<usize> = Vec::new();
-        for (id, indexes) in &remaining {
-            let locked = lock_ids.iter().filter(|known| *known == id).count();
-            if locked > 0 {
-                let extra = indexes[0];
-                let other = (0..table_records.len())
-                    .find(|&i| used[i] && table_records[i].id == *id)
-                    .unwrap_or(extra);
-                errors.push(format!(
-                    "{} {id}: iki kayıt aynı id: {} ve {}",
-                    schema.table,
-                    table_records[extra].file.display(),
-                    table_records[other].file.display()
-                ));
-            } else if indexes.len() > 1 {
-                errors.push(format!(
-                    "{} {id}: iki kayıt aynı id: {} ve {}",
-                    schema.table,
-                    table_records[indexes[0]].file.display(),
-                    table_records[indexes[1]].file.display()
-                ));
-            } else {
-                appended.push(indexes[0]);
-            }
-        }
-        appended.sort_by_key(|&i| table_records[i].seq);
-        for i in appended {
-            ordered.push(table_records[i].value.clone());
-        }
-        result.insert(schema.table.clone(), ordered);
+        let ordered = order_records(schema, table_records, &lock_ids, &expected, MissingLocked::Refuse, &mut errors);
+        result.insert(schema.table.clone(), ordered.values);
     }
 
     if errors.is_empty() {
@@ -309,18 +360,18 @@ pub fn load_with_owners_names_and_lords(
 
 /// The faction reference behind an `owner` value: a game name (`swadia`), a kit id
 /// (`fac_kingdom_4`) or a bare kit id (`kingdom_4`). `None` when the atlas has no such faction.
-fn faction_id(atlas: &Atlas, name: &str) -> Option<String> {
+pub(super) fn faction_id(atlas: &Atlas, name: &str) -> Option<String> {
     reference_id(atlas, "factions", name)
 }
 
 /// The troop reference behind a `lord` value, resolved like [`faction_id`]: a game name
 /// (`king_harlaus`), a kit id (`trp_kingdom_1_lord`) or a bare kit id (`kingdom_1_lord`).
-fn troop_id(atlas: &Atlas, name: &str) -> Option<String> {
+pub(super) fn troop_id(atlas: &Atlas, name: &str) -> Option<String> {
     reference_id(atlas, "troops", name)
 }
 
 /// The id of `name` in `table`, trying it as it is, its game name and its prefixed kit id.
-fn reference_id(atlas: &Atlas, table: &str, name: &str) -> Option<String> {
+pub(super) fn reference_id(atlas: &Atlas, table: &str, name: &str) -> Option<String> {
     let mut candidates = vec![name.to_owned()];
     if let Some(reference) = atlas.reference_for(name) {
         candidates.push(reference.to_owned());
@@ -335,7 +386,7 @@ fn reference_id(atlas: &Atlas, table: &str, name: &str) -> Option<String> {
 }
 
 /// Moves a record-relative `line N: message` to the file's own line (the record starts at `start`).
-fn at_line(start: usize, message: &str) -> String {
+pub(super) fn at_line(start: usize, message: &str) -> String {
     let Some(rest) = message.strip_prefix("line ") else { return message.to_string() };
     let Some((line, tail)) = rest.split_once(':') else { return message.to_string() };
     let Ok(line) = line.parse::<usize>() else { return message.to_string() };
@@ -343,24 +394,61 @@ fn at_line(start: usize, message: &str) -> String {
 }
 
 /// Every `.uw` file under `dir`, so a user may move records between folders. `names.uw` and the
-/// `fns/`, `lib/` words folders and `events/` items hold no records (T-084, T-123).
-fn collect_uw_files(dir: &Path, files: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            // `fns/` and `lib/` hold words and `events/` holds items; dot folders (.uw-backup from
-            // `uw rename`, .git) never hold records.
-            let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
-            if !matches!(name, "fns" | "lib" | "events") && !name.starts_with('.') {
-                collect_uw_files(&path, files);
+/// `fns/`, `lib/` words folders and `events/` items hold no records (T-084, T-123). Symlinked
+/// directories are never descended into (a link cycle cannot recurse forever, and a target
+/// outside the project is not a project source); unreadable folders and entries are reported
+/// in `errors` instead of silently dropping files. Shared with the mixed loader.
+pub(super) fn collect_uw_files(dir: &Path, files: &mut Vec<PathBuf>, errors: &mut Vec<String>) {
+    fn walk(
+        dir: &Path,
+        files: &mut Vec<PathBuf>,
+        errors: &mut Vec<String>,
+        visited: &mut std::collections::BTreeSet<PathBuf>,
+    ) {
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(e) => {
+                errors.push(format!("{}: {e}", dir.display()));
+                return;
             }
-        } else if path.extension().and_then(|ext| ext.to_str()) == Some("uw")
-            && path.file_name().and_then(|name| name.to_str()) != Some(crate::names::FILE)
-        {
-            files.push(path);
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(e) => {
+                    errors.push(format!("{}: {e}", dir.display()));
+                    continue;
+                }
+            };
+            let Ok(file_type) = entry.file_type() else { continue };
+            if file_type.is_symlink() {
+                continue;
+            }
+            let path = entry.path();
+            if file_type.is_dir() {
+                // `fns/` and `lib/` hold words and `events/` holds items; dot folders (.uw-backup from
+                // `uw rename`, .git) never hold records.
+                let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
+                if !matches!(name, "fns" | "lib" | "events") && !name.starts_with('.') {
+                    if let Ok(canonical) = path.canonicalize() {
+                        if !visited.insert(canonical) {
+                            continue;
+                        }
+                    }
+                    walk(&path, files, errors, visited);
+                }
+            } else if path.extension().and_then(|ext| ext.to_str()) == Some("uw")
+                && path.file_name().and_then(|name| name.to_str()) != Some(crate::names::FILE)
+            {
+                files.push(path);
+            }
         }
     }
+    let mut visited = std::collections::BTreeSet::new();
+    if let Ok(canonical) = dir.canonicalize() {
+        visited.insert(canonical);
+    }
+    walk(dir, files, errors, &mut visited);
 }
 
 #[cfg(test)]
@@ -391,7 +479,9 @@ mod tests {
             std::fs::write(dir.join(folder).join("mine.uw"), "every day {\n}\n").unwrap();
         }
         let mut files = Vec::new();
-        collect_uw_files(&dir, &mut files);
+        let mut errors = Vec::new();
+        collect_uw_files(&dir, &mut files, &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(files, vec![dir.join("record.uw")]);
         let _ = std::fs::remove_dir_all(&dir);
     }

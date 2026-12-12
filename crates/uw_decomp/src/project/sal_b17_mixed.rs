@@ -37,6 +37,8 @@ use uw_atlas::Atlas;
 
 use crate::records::Schema;
 
+use super::load::{at_line, collect_uw_files, faction_id, order_records, troop_id, MissingLocked, Parsed};
+
 /// `uw.toml` base value that selects mixed mode (G6).
 pub const BASE_NATIVE: &str = "native";
 /// `uw.toml` base value of a full `uw new --from native` export (P3a).
@@ -196,14 +198,6 @@ struct Lock {
     tables: BTreeMap<String, Vec<String>>,
 }
 
-/// One record read from a project file, with where it came from (mirrors `load.rs`).
-struct Parsed {
-    id: String,
-    value: Json,
-    file: PathBuf,
-    seq: usize,
-}
-
 /// The mixed loader: the `load.rs` parse loop, except a locked id with no dumped record
 /// fills from the atlas occurrence the lock names instead of erroring.
 fn load_native_filled(
@@ -227,9 +221,9 @@ fn load_native_filled(
     let mut errors = Vec::new();
     let by_kind: HashMap<&str, &Schema> = schemas.iter().map(|schema| (schema.kind.as_str(), schema)).collect();
     let mut files = Vec::new();
-    collect_uw_files(dir, &mut files);
+    collect_uw_files(dir, &mut files, &mut errors);
     files.sort();
-    let mut parsed: Vec<(String, Parsed)> = Vec::new();
+    let mut parsed: Vec<Parsed> = Vec::new();
     let mut owners: BTreeMap<String, String> = BTreeMap::new();
     let mut names: Vec<super::LanguageName> = Vec::new();
     let mut lords: Vec<super::LordLine> = Vec::new();
@@ -294,7 +288,7 @@ fn load_native_filled(
                             text,
                         });
                     }
-                    parsed.push((schema.table.clone(), Parsed { id, value, file: file.clone(), seq }));
+                    parsed.push(Parsed { table: schema.table.clone(), id, value, file: file.clone(), seq });
                     seq += 1;
                 }
                 Err(e) => errors.push(format!("{}: {}", file.display(), at_line(start, &e))),
@@ -303,8 +297,8 @@ fn load_native_filled(
     }
 
     let mut by_table: BTreeMap<String, Vec<Parsed>> = BTreeMap::new();
-    for (table, record) in parsed {
-        by_table.entry(table).or_default().push(record);
+    for record in parsed {
+        by_table.entry(record.table.clone()).or_default().push(record);
     }
 
     let mut result: BTreeMap<String, Vec<Json>> = BTreeMap::new();
@@ -319,79 +313,15 @@ fn load_native_filled(
                 expected.entry(super::record_id(schema, entry)).or_default().push(&entry.value);
             }
         }
+        // The shared ordering core (load.rs): a locked id with no dumped record fills from
+        // the atlas occurrence in place (FillNative, G6) instead of erroring.
+        let ordered = order_records(schema, table_records, &lock_ids, &expected, MissingLocked::FillNative, &mut errors);
         let mut tally = TableReport::default();
-        let mut used = vec![false; table_records.len()];
-        let mut ordered: Vec<Json> = Vec::new();
-        let mut seen: HashMap<String, usize> = HashMap::new();
-        for id in &lock_ids {
-            let occurrence = *seen.get(id).unwrap_or(&0);
-            seen.insert(id.clone(), occurrence + 1);
-            let native_value = expected.get(id).and_then(|values| values.get(occurrence));
-            let candidates: Vec<usize> = (0..table_records.len())
-                .filter(|&i| !used[i] && table_records[i].id == *id)
-                .collect();
-            if candidates.is_empty() {
-                // Not dumped: Native's record at this occurrence, in place (G6).
-                match native_value {
-                    Some(value) => {
-                        ordered.push((*value).clone());
-                        tally.from_native += 1;
-                    }
-                    None => errors.push(format!(
-                        "{} {id}: kilit kaydı atlas'ta yok (kit_hash uyuyor ama sıra uymuyor); sessizce atlanmaz",
-                        schema.table
-                    )),
-                }
-                continue;
-            }
-            let chosen = candidates
-                .iter()
-                .copied()
-                .find(|&i| native_value.is_some_and(|value| *value == &table_records[i].value))
-                .unwrap_or(candidates[0]);
-            used[chosen] = true;
-            ordered.push(table_records[chosen].value.clone());
-            tally.dumped += 1;
-        }
-
-        let mut remaining: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (i, _) in table_records.iter().enumerate() {
-            if !used[i] {
-                remaining.entry(table_records[i].id.clone()).or_default().push(i);
-            }
-        }
-        let mut appended: Vec<usize> = Vec::new();
-        for (id, indexes) in &remaining {
-            let locked = lock_ids.iter().filter(|known| *known == id).count();
-            if locked > 0 {
-                let extra = indexes[0];
-                let other = (0..table_records.len())
-                    .find(|&i| used[i] && table_records[i].id == *id)
-                    .unwrap_or(extra);
-                errors.push(format!(
-                    "{} {id}: iki kayıt aynı id: {} ve {}",
-                    schema.table,
-                    table_records[extra].file.display(),
-                    table_records[other].file.display()
-                ));
-            } else if indexes.len() > 1 {
-                errors.push(format!(
-                    "{} {id}: iki kayıt aynı id: {} ve {}",
-                    schema.table,
-                    table_records[indexes[0]].file.display(),
-                    table_records[indexes[1]].file.display()
-                ));
-            } else {
-                appended.push(indexes[0]);
-            }
-        }
-        appended.sort_by_key(|&i| table_records[i].seq);
-        for i in appended {
-            ordered.push(table_records[i].value.clone());
-            tally.new_records += 1;
-        }
+        tally.dumped = ordered.dumped;
+        tally.from_native = ordered.filled;
+        tally.new_records = ordered.appended_new;
         report.tables.insert(schema.table.clone(), tally);
-        result.insert(schema.table.clone(), ordered);
+        result.insert(schema.table.clone(), ordered.values);
     }
 
     if !errors.is_empty() {
@@ -399,59 +329,6 @@ fn load_native_filled(
     }
     report.changed = changed_records(atlas, schemas, &result);
     Ok(MixedLoad { records: result, owners, names, lords, report })
-}
-
-/// Every `.uw` file under `dir` (copy of `load.rs::collect_uw_files`; that one is private to
-/// its module — integrator: hoist it next to `split_records` and share).
-fn collect_uw_files(dir: &Path, files: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
-            if !matches!(name, "fns" | "lib" | "events") && !name.starts_with('.') {
-                collect_uw_files(&path, files);
-            }
-        } else if path.extension().and_then(|ext| ext.to_str()) == Some("uw")
-            && path.file_name().and_then(|name| name.to_str()) != Some(crate::names::FILE)
-        {
-            files.push(path);
-        }
-    }
-}
-
-/// Moves a record-relative `line N: message` to the file's own line (copy of `load.rs::at_line`).
-fn at_line(start: usize, message: &str) -> String {
-    let Some(rest) = message.strip_prefix("line ") else { return message.to_string() };
-    let Some((line, tail)) = rest.split_once(':') else { return message.to_string() };
-    let Ok(line) = line.parse::<usize>() else { return message.to_string() };
-    format!("line {}:{tail}", start + line - 1)
-}
-
-/// The faction reference behind an `owner` value (copy of `load.rs::faction_id`).
-fn faction_id(atlas: &Atlas, name: &str) -> Option<String> {
-    reference_id(atlas, "factions", name)
-}
-
-/// The troop reference behind a `lord` value (copy of `load.rs::troop_id`).
-fn troop_id(atlas: &Atlas, name: &str) -> Option<String> {
-    reference_id(atlas, "troops", name)
-}
-
-/// The id of `name` in `table`, trying it as it is, its game name and its prefixed kit id
-/// (copy of `load.rs::reference_id`).
-fn reference_id(atlas: &Atlas, table: &str, name: &str) -> Option<String> {
-    let mut candidates = vec![name.to_owned()];
-    if let Some(reference) = atlas.reference_for(name) {
-        candidates.push(reference.to_owned());
-    }
-    if let Some(prefix) = atlas.tables.get(table).and_then(|table| table.id_prefix.as_deref()) {
-        candidates.push(format!("{prefix}{name}"));
-    }
-    candidates.into_iter().find_map(|candidate| match atlas.entry_by_id(&candidate) {
-        Some((found, entry)) if found == table => entry.id.clone(),
-        _ => None,
-    })
 }
 
 #[cfg(test)]
