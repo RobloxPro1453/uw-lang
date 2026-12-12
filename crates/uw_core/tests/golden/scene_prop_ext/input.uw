@@ -1,0 +1,26 @@
+// Tur26 wave 19: scene-prop kind words (easy words prop.visibility/team/fade_* from
+// kit-meta/easy/ops.json) over a prop parameter, in the alex_tree shape.
+var total = 0
+
+fn inspect(p: prop) {
+  total = p.visibility
+  p.visibility = 1
+  total = p.team
+  p.team = 1
+  p.cur_hit_points = 50
+  total = p.max_hit_points
+  prop.fade_in(p, 100)
+  prop.fade_out(p, 100)
+  prop.enable_after_time(p, 5)
+  total = p.num_instances
+  if prop.is_valid(p) {
+    total = 1
+  }
+  let kind = p.scene_prop_kind
+}
+
+fn instances(p: prop) {
+  let inst = prop.instance(p, 0)
+}
+
+// covers: op.scene_prop_get_visibility, op.scene_prop_set_visibility, op.scene_prop_get_team, op.scene_prop_set_team, op.scene_prop_set_cur_hit_points, op.scene_prop_get_max_hit_points, op.scene_prop_fade_in, op.scene_prop_fade_out, op.scene_prop_enable_after_time, op.scene_prop_get_num_instances, op.prop_instance_is_valid, op.prop_instance_get_scene_prop_kind, op.scene_prop_get_instance
