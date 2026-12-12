@@ -23,6 +23,10 @@ mod sal_e07_parse_fuzz;
 #[allow(dead_code)]
 mod sal_e07_lock_read_fuzz;
 
+#[path = "../fuzz_targets/sal_e07_lower_fuzz.rs"]
+#[allow(dead_code)]
+mod sal_e07_lower_fuzz;
+
 /// A valid program, an empty file, non-UTF-8 junk, an unterminated string,
 /// nesting well inside the parser's depth budget, a long operator chain, and
 /// one very long token — the shapes a fuzzer reaches for first.
@@ -170,6 +174,23 @@ fn sal_e07_valid_lock_seeds_parse_and_round_trip() {
         FlowsLock::parse(&flows.to_text()).expect("flows.lock written back must re-read"),
         flows
     );
+}
+
+#[test]
+fn sal_e07_lower_seeds_do_not_panic_and_are_deterministic() {
+    // The checker + lowering half: same seeds, fewer mutations (lowering is the slow leg).
+    for seed in parse_seeds() {
+        let first = sal_e07_lower_fuzz::run(&seed);
+        assert_eq!(first, sal_e07_lower_fuzz::run(&seed), "lowering summary must be deterministic for {seed:?}");
+    }
+    let mut rng = Rng(0x5A17_0E07_0000_0002);
+    for seed in parse_seeds() {
+        for _ in 0..16 {
+            let data = mutate(&mut rng, &seed);
+            let first = sal_e07_lower_fuzz::run(&data);
+            assert_eq!(first, sal_e07_lower_fuzz::run(&data), "lowering must stay deterministic under mutation");
+        }
+    }
 }
 
 #[test]

@@ -9,6 +9,7 @@
 # 1. Real fuzzing (needs cargo-fuzz and a nightly toolchain beside it):
 #      cargo fuzz run sal_e07_parse_fuzz --features libfuzzer
 #      cargo fuzz run sal_e07_lock_read_fuzz --features libfuzzer
+#      cargo fuzz run sal_e07_lower_fuzz --features libfuzzer
 #    `--features libfuzzer` is required: it swaps each target's plain `main`
 #    for the libFuzzer entry point (see the cfg in each target file).
 #
@@ -32,13 +33,14 @@ version = "0.0.0"
 edition = "2024"
 license = "PolyForm-Noncommercial-1.0.0"
 publish = false
-description = "SAL-E07/M7 fuzz-smoke targets for uw_core (parse + lock readers); not part of the main workspace"
+description = "SAL-E07/M7 fuzz-smoke targets for uw_core (parse + lock readers + checker/lowering); not part of the main workspace"
 
 [features]
 libfuzzer = ["dep:libfuzzer-sys"]
 
 [dependencies]
 uw_core = { path = ".." }
+uw_atlas = { path = "../../uw_atlas" }
 # Optional so the stable smoke build above never has to compile libFuzzer's
 # C++ runtime; cargo-fuzz runs opt in with `--features libfuzzer`.
 libfuzzer-sys = { version = "0.4", optional = true }
@@ -51,4 +53,9 @@ test = false
 [[bin]]
 name = "sal_e07_lock_read_fuzz"
 path = "fuzz_targets/sal_e07_lock_read_fuzz.rs"
+test = false
+
+[[bin]]
+name = "sal_e07_lower_fuzz"
+path = "fuzz_targets/sal_e07_lower_fuzz.rs"
 test = false
