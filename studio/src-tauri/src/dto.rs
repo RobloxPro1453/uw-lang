@@ -59,7 +59,30 @@ pub(crate) struct FileEntry {
     pub(crate) ext: String,
 }
 
+/// `list_files` result: the entries plus whether the backend caps
+/// (4000 entries / depth 6) cut the listing short, so the tree can say
+/// "liste kısaltıldı" instead of silently showing a partial folder.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ListFilesOut {
+    pub(crate) entries: Vec<FileEntry>,
+    pub(crate) truncated: bool,
+}
+
+/// `project_records` result: the tables plus what the scan had to skip or
+/// cut, so Forge/Translate never present a partial scan as the whole
+/// project. `warnings` names skipped files (capped in the backend message)
+/// and the budget/cap notes.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProjectRecordsOut {
+    pub(crate) tables: std::collections::BTreeMap<String, Vec<RecordRow>>,
+    pub(crate) warnings: Vec<String>,
+    pub(crate) skipped_files: usize,
+    pub(crate) truncated: bool,
+}
+
+#[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Diagnostic {
     pub(crate) file: String,

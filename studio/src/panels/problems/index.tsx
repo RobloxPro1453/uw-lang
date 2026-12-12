@@ -11,7 +11,7 @@ import {
   Play,
   XCircle,
 } from "lucide-react";
-import { inTauri } from "../../api";
+import { inTauri, severityOf } from "../../api";
 import type { Diagnostic } from "../../api";
 import { useStudio } from "../../store";
 
@@ -38,15 +38,9 @@ function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boole
   e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
 }
 
-/** Single severity normalization used for both counts and filtering, so the
- *  chip counts can never disagree with what the filter shows. Backend emits
- *  "error"/"warning", but tolerate case/whitespace and common aliases. */
-function severityOf(d: Diagnostic): "error" | "warning" | "info" {
-  const s = (d.severity ?? "").trim().toLowerCase();
-  if (s === "error" || s === "err" || s === "fatal" || s === "critical") return "error";
-  if (s === "warning" || s === "warn") return "warning";
-  return "info";
-}
+/* Şiddet normalizasyonu tek kaynaktan gelir (`api.severityOf`): burada
+   sayım ve filtre aynı işlevi kullanır, StatusBar/ActivityBar/Play ile de
+   sayılar çelişemez. */
 
 /** Resolve a diagnostic file to an absolute, slash-normalized path. `uw check`
  *  may report relative paths (relative to the checked root) and, on Windows,

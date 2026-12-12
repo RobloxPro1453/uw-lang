@@ -19,6 +19,7 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
+import { severityOf } from "../api";
 import { PHOTO_PANEL_HIDDEN, useStudio } from "../store";
 
 function ActivityButton({
@@ -170,8 +171,7 @@ export default function ActivityBar({
     openPanel(kind, { title });
   };
 
-  const sev = (d: (typeof diagnostics)[number]) => (d.severity ?? "").trim().toLowerCase();
-  const errors = diagnostics.filter((d) => sev(d) === "error").length;
+  const errors = diagnostics.filter((d) => severityOf(d) === "error").length;
   // Badge mirrors the Problems header total (info diagnostics included);
   // StatusBar used to hide info-only results entirely, hence the mismatch.
   const problemBadge = diagnostics.length > 0 ? String(diagnostics.length) : undefined;

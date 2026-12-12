@@ -159,19 +159,37 @@ function buildMesh(THREE: ThreeModule, detail: BrfMeshDetail): THREE.Mesh {
     geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   }
 
-  // Renkler: vertex başına 3 ya da 4 bileşen bekleniyor; uymayan atılır.
-  const colors = decodeF32(detail.colors);
-  const colorItemSize =
-    colors.length === vertexCount * 4 ? 4 : colors.length === vertexCount * 3 ? 3 : 0;
-  if (colorItemSize > 0) {
-    geo.setAttribute("color", new THREE.BufferAttribute(colors, colorItemSize));
+  // Renkler: backend vertex başına bir u32 gönderir (dosya bayt sırası
+  // R,G,B,A — bkz. api.ts BrfMeshDetail). U32 olarak çözülüp RGBA f32'ye
+  // açılır; f32 sanarak okumak renkleri sessizce düşürürdü.
+  const colorWords = decodeU32(detail.colors);
+  let colorItemSize = 0;
+  if (colorWords.length === vertexCount) {
+    const rgba = new Float32Array(vertexCount * 4);
+    for (let i = 0; i < vertexCount; i++) {
+      const c = colorWords[i];
+      rgba[i * 4] = (c & 0xff) / 255;
+      rgba[i * 4 + 1] = ((c >> 8) & 0xff) / 255;
+      rgba[i * 4 + 2] = ((c >> 16) & 0xff) / 255;
+      rgba[i * 4 + 3] = ((c >> 24) & 0xff) / 255;
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(rgba, 4));
+    colorItemSize = 4;
   }
 
-  // Tangentlar: yalnızca RGBA gelmişse attribute olarak konur (normal map
-  // bu dilimde kullanılmıyor; dokuda ileride işe yarayabilir).
+  // Tangentlar: backend üçlü gönderir (vertex başına xyz f32); dörtlü
+  // (xyz+handedness) gelirse ilk üç bileşen kullanılır.
   const tangents = decodeF32(detail.tangents);
-  if (tangents.length === vertexCount * 4) {
-    geo.setAttribute("tangent", new THREE.BufferAttribute(tangents, 4));
+  if (tangents.length === vertexCount * 3) {
+    geo.setAttribute("tangent", new THREE.BufferAttribute(tangents, 3));
+  } else if (tangents.length === vertexCount * 4) {
+    const xyz = new Float32Array(vertexCount * 3);
+    for (let i = 0; i < vertexCount; i++) {
+      xyz[i * 3] = tangents[i * 4];
+      xyz[i * 3 + 1] = tangents[i * 4 + 1];
+      xyz[i * 3 + 2] = tangents[i * 4 + 2];
+    }
+    geo.setAttribute("tangent", new THREE.BufferAttribute(xyz, 3));
   }
 
   const indices = decodeU32(detail.indices);

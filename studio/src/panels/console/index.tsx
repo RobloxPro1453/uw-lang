@@ -3,7 +3,7 @@
 // (tr-locale case-insensitive) and a view-only clear (store/backend log kept).
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent, UIEvent } from "react";
+import type { CSSProperties, UIEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { Check, Copy, Eraser, Loader2, Search, Terminal, Trash2 } from "lucide-react";
 import { useStudio } from "../../store";
@@ -23,11 +23,6 @@ const headerBtnBase: CSSProperties = {
   whiteSpace: "nowrap",
   flexShrink: 0,
 };
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
 
 function lineColor(line: string): string {
   if (line.startsWith("✔")) return "var(--success)";

@@ -84,14 +84,15 @@ pub(crate) type BrfSiblingMaterials = BTreeMap<String, uw_studio::brf::BrfMateri
 /// the next call, exactly as before the cache existed, so a fixed file is
 /// picked up immediately and its warning repeats identically. A poisoned
 /// lock degrades to always-miss/no-store instead of failing the command.
+#[derive(Clone)]
 pub(crate) struct BrfMaterialCache {
-    entries: Mutex<BTreeMap<BrfSiblingCacheKey, BrfSiblingMaterials>>,
+    entries: Arc<Mutex<BTreeMap<BrfSiblingCacheKey, BrfSiblingMaterials>>>,
 }
 
 impl BrfMaterialCache {
     pub(crate) fn new() -> Self {
         BrfMaterialCache {
-            entries: Mutex::new(BTreeMap::new()),
+            entries: Arc::new(Mutex::new(BTreeMap::new())),
         }
     }
 
@@ -180,14 +181,15 @@ pub(crate) const BRF_ORIGIN_CACHE_MAX_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
 /// to parse is retried on the next call, exactly as before the cache
 /// existed. A poisoned lock degrades to always-miss/no-store instead
 /// of failing the command.
+#[derive(Clone)]
 pub(crate) struct BrfOriginCache {
-    entries: Mutex<BTreeMap<BrfOriginCacheKey, Arc<uw_studio::brf::BrfFile>>>,
+    entries: Arc<Mutex<BTreeMap<BrfOriginCacheKey, Arc<uw_studio::brf::BrfFile>>>>,
 }
 
 impl BrfOriginCache {
     pub(crate) fn new() -> Self {
         BrfOriginCache {
-            entries: Mutex::new(BTreeMap::new()),
+            entries: Arc::new(Mutex::new(BTreeMap::new())),
         }
     }
 

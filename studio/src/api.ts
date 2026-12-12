@@ -1,6 +1,9 @@
 // Frontend <-> Tauri backend contract. The Rust side (studio/src-tauri) must
-// implement exactly these command names and payload shapes; the frontend
-// never reaches across the boundary any other way.
+// implement exactly these command names and payload shapes; file/process
+// access goes only through these invoke() wrappers. The shell chrome
+// (TitleBar/App) additionally uses the Tauri window/dialog plugins directly
+// for window controls and confirmations — that is the one deliberate
+// exception to "no other way across", kept visible here.
 //
 // Job output streaming: long `uw` jobs emit one Tauri event per output line:
 //   listen("uw-log", (e) => ...)  // e.payload: string
@@ -67,6 +70,48 @@ export interface Diagnostic {
   code: string;
   message: string;
   help?: string;
+}
+
+/** Result of `list_files`: entries plus whether the backend caps cut the
+ *  listing short (4000 entries / depth 6 on the Rust side). */
+export interface ListFilesResult {
+  entries: FileEntry[];
+  truncated: boolean;
+}
+
+/** Result of `project_records`: the tables plus scan warnings (skipped
+ *  files, caps) so panels never present a partial scan as complete. */
+export interface ProjectRecordsResult {
+  tables: Record<string, { id: string; value: unknown }[]>;
+  warnings: string[];
+  skippedFiles: number;
+  truncated: boolean;
+}
+
+/** The one severity normalization every surface (Problems counts/filter,
+ *  StatusBar, ActivityBar badge, Play preflight, editor markers) shares,
+ *  so the numbers can never disagree. Backend emits "error"/"warning";
+ *  case/whitespace and common aliases are tolerated. */
+export function severityOf(d: { severity?: string | null }): "error" | "warning" | "info" {
+  const s = (d.severity ?? "").trim().toLowerCase();
+  if (s === "error" || s === "err" || s === "fatal" || s === "critical") return "error";
+  if (s === "warning" || s === "warn") return "warning";
+  return "info";
+}
+
+/** Single-segment name check for "new folder/file under the workspace root"
+ *  creations (TitleBar menu + Explorer inline create share this one rule). */
+export function validateCreateName(
+  raw: string,
+): { ok: true; name: string } | { ok: false; error: string } {
+  const name = raw.trim();
+  if (name === "") return { ok: false, error: "Bir ad yazın." };
+  if (name === "." || name === "..") return { ok: false, error: "“.” ve “..” ad olarak kullanılamaz." };
+  if (/[/\\:*?"<>|]/.test(name)) {
+    return { ok: false, error: "Ad; / \\ : * ? \" < > | karakterlerini içeremez." };
+  }
+  if (name.endsWith(".")) return { ok: false, error: "Ad nokta ile bitemez." };
+  return { ok: true, name };
 }
 
 export interface FlowClusterMeta {
@@ -196,8 +241,10 @@ export interface BrfSummary {
  * base64 little-endian f32 triples per vertex, `uvs` raw f32 pairs (v is NOT
  * flipped — decision pending the Phase-0 screenshot check, see
  * docs/bilgi/brf-formati.md), `indices` base64 LE u32 per triangle corner.
- * `colors` is present only when some vertex color is not opaque white;
- * `tangents`/`tangentHandedness` only for Warband tangent-space meshes.
+ * `colors` is base64 LE **u32 per vertex** (bytes R,G,B,A in file order —
+ * decode as U32 and expand, never as f32); present only when some vertex
+ * color is not opaque white. `tangents`/`tangentHandedness` only for
+ * Warband tangent-space meshes.
  */
 export interface BrfMeshDetail {
   path: string;
@@ -245,7 +292,7 @@ export const api = {
   flowDemo(): Promise<FlowData> {
     return invoke("flow_demo");
   },
-  listFiles(root: string): Promise<FileEntry[]> {
+  listFiles(root: string): Promise<ListFilesResult> {
     return invoke("list_files", { root });
   },
   readTextFile(path: string): Promise<string> {
@@ -266,10 +313,6 @@ export const api = {
    *  Resolves with the exit code. */
   runJob(args: string[], cwd?: string): Promise<number> {
     return invoke("run_job", { args, cwd: cwd ?? null });
-  },
-  /** Absolute path of the resolved `uw` binary (dev fallback included). */
-  locateUw(): Promise<string> {
-    return invoke("locate_uw");
   },
   /** One output line of a running job. */
   onLog(cb: (line: string) => void): Promise<UnlistenFn> {
@@ -299,16 +342,13 @@ export const api = {
   readLogTail(path: string, lines = 300): Promise<string> {
     return invoke("read_log_tail", { path, lines });
   },
-  /** Run `uw` and capture full output (Atlas panel: `words --json`). */
-  runCapture(args: string[], cwd?: string): Promise<CaptureResult> {
-    return invoke("run_capture", { args, cwd: cwd ?? null });
-  },
   /**
    * Records parsed directly from a UW project's own .uw sources (no
-   * decompile output needed): { tableName: [{id, value}] } where value is an
-   * array of field tokens (strings). Used by Forge/Translate on UW projects.
+   * decompile output needed): tables { tableName: [{id, value}] } where
+   * value is an array of field tokens (strings), plus scan warnings for
+   * skipped files/caps. Used by Forge/Translate on UW projects.
    */
-  projectRecords(root: string): Promise<Record<string, { id: string; value: unknown }[]>> {
+  projectRecords(root: string): Promise<ProjectRecordsResult> {
     return invoke("project_records", { root });
   },
   /**
@@ -341,7 +381,8 @@ export const api = {
   atlasWords(): Promise<string> {
     return invoke("atlas_words_json");
   },
-  /** Run an arbitrary program (git) and capture output (Team panel). */
+  /** Run `git` (allowlisted subcommands only, enforced in the backend) and
+   *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
     return invoke("run_capture_prog", { program, args, cwd: cwd ?? null });
   },
@@ -363,7 +404,7 @@ export interface CaptureResult {
 
 /**
  * One `uw words --json` NDJSON line (crates/uw_cli/src/words.rs), as returned
- * (raw stdout text) by `atlasWords()` / `runCapture`.
+ * (raw stdout text) by `atlasWords()`.
  *
  * `table` is the structured facet added for the Atlas panel: the RAW atlas
  * table name of a game-name entry (`kind === "name"`, e.g. `"parties"`,

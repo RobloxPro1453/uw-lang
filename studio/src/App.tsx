@@ -10,7 +10,7 @@ import {
 } from "dockview-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { useStudio } from "./store";
+import { PHOTO_PANEL_HIDDEN, useStudio } from "./store";
 import TitleBar from "./components/TitleBar";
 import ActivityBar from "./components/ActivityBar";
 import SideBar from "./components/SideBar";
@@ -75,6 +75,24 @@ const components = {
 
 const PhotoStandalone = PhotoPanel as unknown as ComponentType<{ params: { path?: string } }>;
 
+/** Kayıtlı dock düzeninden gizli fotoğraf panellerini ayıklar (dockview
+ *  JSON ağacını bileşen adına göre süpürür; düzenin geri kalanı aynen kalır). */
+function stripHiddenPhotoPanels(node: unknown): unknown {
+  if (Array.isArray(node)) {
+    return node
+      .filter((item) => !(item !== null && typeof item === "object" && (item as { component?: unknown }).component === "photo"))
+      .map(stripHiddenPhotoPanels);
+  }
+  if (node !== null && typeof node === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node)) {
+      out[key] = stripHiddenPhotoPanels(value);
+    }
+    return out;
+  }
+  return node;
+}
+
 /** Sekme kapatma vetosu: dockview'de panel kapatmayı engelleyen olay yoktur;
  *  tek gerçek veto noktası, varsayılan sekmenin kapatma düğmesini (ve orta
  *  tıkla kapatmayı) kendi denetimimizden geçirmektir. Kurulu dockview-react
@@ -102,7 +120,7 @@ function GuardedTab(props: IDockviewPanelHeaderProps) {
         );
         if (!ok) return;
       }
-      if (!consultGuards("tab-close")) return;
+      if (!(await consultGuards("tab-close"))) return;
       props.api.close();
     })().catch((e) => pushConsole(`✖ Sekme kapatılamadı: ${String(e)}`));
   }, [props.api, props.params, dirtyPaths, consultGuards, pushConsole]);
@@ -155,7 +173,7 @@ export default function App() {
       .then((f) => {
         if (f) void openFolder(f);
       })
-      .catch(() => undefined);
+      .catch((e) => pushConsole(`✖ Komut satırındaki klasör okunamadı: ${String(e)}`));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -197,7 +215,7 @@ export default function App() {
           // koruyucularını tek kez sorar (kirliyken onay orada gösterilir),
           // reddederse burada kalınır. Ayrıca consultGuards sormak çift
           // onay çıkarırdı.
-          setWorkMode("code");
+          void setWorkMode("code");
         }
       }
     };
@@ -219,7 +237,7 @@ export default function App() {
   // window.confirm bu kabukta görünmeden false dönebiliyor, o da her kapatmayı
   // sessizce engelliyordu (sahip bulgusu, 2026-12-11). Her deneme konsola yazılır.
   const canCloseWindow = useCallback(async (): Promise<boolean> => {
-    if (!consultGuards("window-close")) {
+    if (!(await consultGuards("window-close"))) {
       pushConsole("Kapatma engellendi: açık bir panel kaydedilmemiş iş nedeniyle onay vermedi.");
       return false;
     }
@@ -264,7 +282,9 @@ export default function App() {
         if (cancelled) u();
         else unlisten = u;
       })
-      .catch(() => undefined);
+      .catch((e) => {
+        if (!cancelled) pushConsole(`✖ Pencere kapatma koruyucusu kurulamadı (kayıtsız değişiklik uyarısı çalışmayabilir): ${String(e)}`);
+      });
     return () => {
       cancelled = true;
       unlisten?.();
@@ -283,7 +303,12 @@ export default function App() {
         try {
           const saved = window.localStorage.getItem("uw-dock-layout-v1");
           if (saved) {
-            api.fromJSON(JSON.parse(saved));
+            const layout: unknown = JSON.parse(saved);
+            // Gizli fotoğraf paneli kayıtlı düzenden geri dirilemez: bayrak
+            // kapalıyken "photo" bileşenli paneller yüklemeden önce ayıklanır
+            // (eski düzenlerdeki fotoğraf sekmesi sessizce düşer).
+            const pruned = PHOTO_PANEL_HIDDEN ? stripHiddenPhotoPanels(layout) : layout;
+            api.fromJSON(pruned as never);
             restored = true;
           }
         } catch {

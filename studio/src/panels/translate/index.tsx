@@ -385,7 +385,6 @@ function TranslateEmptyState(props: {
 export default function TranslatePanel(props: IDockviewPanelProps) {
   const store = useStudio();
   const mod = store.mod;
-  const modFolder = mod?.folder ?? null;
   const rawParamTable = (props.params as { table?: unknown } | undefined)?.table;
   const paramTable = typeof rawParamTable === "string" && rawParamTable.length > 0 ? rawParamTable : null;
 
@@ -416,6 +415,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const [projData, setProjData] = useState<Record<string, RecordRow[]> | null>(null);
   const [projLoading, setProjLoading] = useState(false);
   const [projError, setProjError] = useState<string | null>(null);
+  const [projWarnings, setProjWarnings] = useState<string[]>([]);
   const [hasTxt, setHasTxt] = useState<boolean | null>(null);
   const [hasUw, setHasUw] = useState<boolean | null>(null);
   // Kökte değil alt klasörde .txt var mı? Yalnız dürüst kopya için; düğme ölçütü değil (aşağıdaki nota bakın).
@@ -512,7 +512,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
       .listFiles(workspace)
       .then((list) => {
         if (cancelled) return;
-        const arr = Array.isArray(list) ? list : [];
+        const arr = Array.isArray(list?.entries) ? list.entries : [];
         const extOf = (name: string, ext: string) =>
           (ext || name.split(".").pop() || "").toLowerCase().replace(/^\./, "");
         const isTxtFile = (e: (typeof arr)[number]) =>
@@ -542,12 +542,14 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
       setProjData(null);
       setProjLoading(false);
       setProjError(null);
+      setProjWarnings([]);
       return;
     }
     if (!inTauri) {
       setProjData(null);
       setProjLoading(false);
       setProjError("Tarayıcı modunda kayıtlar yüklenemez — masaüstü sürümünde açın.");
+      setProjWarnings([]);
       return;
     }
     let cancelled = false;
@@ -560,8 +562,9 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
       .then((data) => {
         if (cancelled || seq !== projSeqRef.current) return;
         const norm: Record<string, RecordRow[]> = {};
-        if (data !== null && typeof data === "object" && !Array.isArray(data)) {
-          for (const [name, list] of Object.entries(data)) {
+        const tables = data?.tables;
+        if (tables !== null && typeof tables === "object" && !Array.isArray(tables)) {
+          for (const [name, list] of Object.entries(tables)) {
             if (Array.isArray(list)) {
               norm[name] = list.filter(
                 (r): r is RecordRow =>
@@ -571,6 +574,8 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           }
         }
         setProjData(norm);
+        // Tarama eksikse (atlanan dosyalar/sınırlar) sessizce yutma: başlıkta göster.
+        setProjWarnings(Array.isArray(data?.warnings) ? data.warnings : []);
       })
       .catch((e: unknown) => {
         if (cancelled || seq !== projSeqRef.current) return;
@@ -747,7 +752,11 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           nextRows[entry.idx] = { ...rowAt, value: updated };
           return { ...prev, [effectiveTable]: nextRows };
         });
+        // Taslak temizliği yalnız hâlâ kayıt anındaki taslaksa yapılır:
+        // uçuş sırasında seçim değişip aynı alan indeksine yeni taslak
+        // yazıldıysa onu silme.
         setDrafts((d) => {
+          if (d[idx] !== draft) return d;
           const next = { ...d };
           delete next[idx];
           return next;
@@ -848,7 +857,11 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     return (
       <TranslateEmptyState
         title="Çeviri"
-        message={message}
+        message={
+          projWarnings.length > 0
+            ? `${message}\n\nTarama uyarıları:\n${projWarnings.join("\n")}`
+            : message
+        }
         showRetry={isUwSource}
         {...emptyStateProps}
       />
@@ -901,6 +914,22 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         .uw-tr-row:not(.uw-tr-selected):hover{background:var(--surface-hover)}
         .uw-tr-tablebtn:not(.uw-tr-tablesel):hover{background:var(--surface-hover)}
       `}</style>
+
+      {projWarnings.length > 0 && (
+        <div
+          role="status"
+          style={{
+            flexShrink: 0,
+            padding: "6px 12px",
+            borderBottom: "1px solid var(--border)",
+            color: "var(--warning)",
+            fontSize: 12,
+            lineHeight: 1.5,
+          }}
+        >
+          Tarama eksik olabilir — {projWarnings.join(" • ")}
+        </div>
+      )}
 
       {/* Breadcrumb + kaynak açıklaması */}
       <div

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { Download, FileText, RefreshCw, Save, Upload, Users } from "lucide-react";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { api, inTauri } from "../../api";
 import { useStudio } from "../../store";
 
@@ -660,6 +661,18 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
   // stash are all left alone, the textarea stays disabled, saving stays
   // refused, and nothing claims the imported text is the saved state.
   // The user can still rescue it onwards via the backup export.
+  // Onaylar dialog eklentisinin ask() işleviyle sorulur (window.confirm bu
+  // kabukta görünmeden false dönebiliyor). Sorulamayan onay "hayır" sayılır
+  // ve konsola yazılır — sessiz kilitlenme yok.
+  const askConfirm = async (message: string): Promise<boolean> => {
+    try {
+      return await ask(message, { title: "UW Studio", kind: "warning" });
+    } catch (e) {
+      pushConsole(`Onay sorulamadı: ${String(e)}`);
+      return false;
+    }
+  };
+
   const importNotesFile = async (file: File) => {
     if (!notesPath) return;
     const target = notesPath;
@@ -686,21 +699,21 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
     const rescueCopy = payload.backup || payload.incomplete;
     if (
       rescueCopy &&
-      !window.confirm(
+      !(await askConfirm(
         "Bu dosya eksik bir yedek kopya: diskteki ekip notlarının tamamı olmayabilir.\n" +
           "Yine de bu içeriği editöre yüklemek istiyor musun?",
-      )
+      ))
     ) {
       pushConsole("Notlar yüklenmedi (kullanıcı iptal etti)");
       return;
     }
     if (
       blocked &&
-      !window.confirm(
+      !(await askConfirm(
         "Diskteki ekip notları okunamadı; bu dosya yalnız kurtarma gösterimi olarak yüklenir.\n" +
           "İçerik kaydedilmiş sayılmaz ve kaydetme, notlar başarıyla yeniden okunana kadar kapalı kalır.\n" +
           "Yine de yüklemek istiyor musun?",
-      )
+      ))
     ) {
       pushConsole("Notlar yüklenmedi (kullanıcı iptal etti)");
       return;
@@ -708,10 +721,10 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
     const overwritesDraft = cur.notes !== cur.savedNotes && cur.notes !== payload.notes;
     if (
       overwritesDraft &&
-      !window.confirm(
+      !(await askConfirm(
         "Kaydedilmemiş ekip notlarınız var.\n" +
           "Yüklenen dosya bu değişikliklerin üzerine yazacak. Yine de yüklemek istiyor musun?",
-      )
+      ))
     ) {
       pushConsole("Notlar yüklenmedi (kullanıcı iptal etti)");
       return;

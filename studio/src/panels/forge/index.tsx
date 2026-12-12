@@ -607,6 +607,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   const [projData, setProjData] = useState<Record<string, RecordRow[]> | null>(null);
   const [projLoading, setProjLoading] = useState(false);
   const [projError, setProjError] = useState<string | null>(null);
+  const [projWarnings, setProjWarnings] = useState<string[]>([]);
   const [hasTxt, setHasTxt] = useState<boolean | null>(null);
   const [hasUw, setHasUw] = useState<boolean | null>(null);
   // Düzenleme taslakları: `${field}:${tokenIndex}` -> yazılmakta olan metin.
@@ -677,10 +678,10 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       .listFiles(workspace)
       .then((list) => {
         if (cancelled) return;
-        const arr = Array.isArray(list) ? list : [];
+        const arr = Array.isArray(list?.entries) ? list.entries : [];
         const extOf = (name: string, ext: string) =>
           (ext || name.split(".").pop() || "").toLowerCase().replace(/^\./, "");
-        const isTopLevel = (rel: string, name: string) =>
+        const isTopLevel = (rel: string, _name: string) =>
           !rel.replace(/\\/g, "/").replace(/\/$/, "").includes("/");
         setHasTxt(
           arr.some(
@@ -709,12 +710,14 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       setProjData(null);
       setProjLoading(false);
       setProjError(null);
+      setProjWarnings([]);
       return;
     }
     if (!inTauri) {
       setProjData(null);
       setProjLoading(false);
       setProjError("Tarayıcı modunda kayıtlar yüklenemez — masaüstü sürümünde açın.");
+      setProjWarnings([]);
       return;
     }
     let cancelled = false;
@@ -727,8 +730,9 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       .then((data) => {
         if (cancelled || seq !== projSeqRef.current) return;
         const norm: Record<string, RecordRow[]> = {};
-        if (data !== null && typeof data === "object" && !Array.isArray(data)) {
-          for (const [name, list] of Object.entries(data)) {
+        const tables = data?.tables;
+        if (tables !== null && typeof tables === "object" && !Array.isArray(tables)) {
+          for (const [name, list] of Object.entries(tables)) {
             if (Array.isArray(list)) {
               norm[name] = list.filter(
                 (r): r is RecordRow =>
@@ -738,6 +742,8 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
           }
         }
         setProjData(norm);
+        // Tarama eksikse (atlanan dosyalar/sınırlar) sessizce yutma: başlıkta göster.
+        setProjWarnings(Array.isArray(data?.warnings) ? data.warnings : []);
       })
       .catch((e: unknown) => {
         if (cancelled || seq !== projSeqRef.current) return;
@@ -890,7 +896,11 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
         nextRows[rowIdx] = { ...row, value: nextValue };
         return { ...prev, [effectiveTable]: nextRows };
       });
+      // Taslak temizliği yalnız hâlâ kayıt anındaki taslaksa yapılır:
+      // uçuş sırasında seçime dönülüp aynı alan anahtarına yeni taslak
+      // yazıldıysa onu silme (anahtar yalnız alan+token; kayıt kimliği yok).
       setDrafts((d) => {
+        if (d[key] !== draft) return d;
         const next = { ...d };
         delete next[key];
         return next;
@@ -1044,7 +1054,11 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
         {styleTag}
         <ForgeEmptyState
           title="Demirhane"
-          message={message}
+          message={
+            projWarnings.length > 0
+              ? `${message}\n\nTarama uyarıları:\n${projWarnings.join("\n")}`
+              : message
+          }
           showRetry={isUwSource}
           {...emptyStateProps}
         />
@@ -1058,6 +1072,23 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   return (
     <div style={rootStyle}>
       {styleTag}
+
+      {projWarnings.length > 0 && (
+        <div
+          role="status"
+          style={{
+            flexShrink: 0,
+            padding: "6px 12px",
+            borderBottom: "1px solid var(--border)",
+            background: "var(--warning-bg, transparent)",
+            color: "var(--warning)",
+            fontSize: 12,
+            lineHeight: 1.5,
+          }}
+        >
+          Tarama eksik olabilir — {projWarnings.join(" • ")}
+        </div>
+      )}
 
       <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
         {/* ── SOL: tablo listesi ─────────────────────────────── */}

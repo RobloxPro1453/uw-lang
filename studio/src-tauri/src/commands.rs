@@ -16,15 +16,23 @@ use crate::dto::*;
 use crate::platform::*;
 use crate::state::{lock_loaded, AppState};
 
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
 // ---------------------------------------------------------------------------
 // load_mod / cached-mod lookups
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-pub(crate) fn load_mod(folder: String, state: State<'_, AppState>) -> Result<ModSummary, String> {
+pub(crate) async fn load_mod(folder: String, state: State<'_, AppState>) -> Result<ModSummary, String> {
+    // Loading/parsing a decompile can take a while: keep it off the main
+    // thread (spawn_blocking), then store the parsed mod under the lock.
+    let (summary, loaded) = tauri::async_runtime::spawn_blocking(move || load_mod_inner(folder))
+        .await
+        .map_err(|e| format!("load task panicked: {e}"))??;
+    let mut guard = lock_loaded(&state)?;
+    *guard = Some(loaded);
+    Ok(summary)
+}
+
+pub(crate) fn load_mod_inner(folder: String) -> Result<(ModSummary, uw_studio::storage::LoadedMod), String> {
     let loaded = uw_studio::storage::load_folder(Path::new(&folder))?;
 
     let doc = &loaded.doc;
@@ -69,9 +77,7 @@ pub(crate) fn load_mod(folder: String, state: State<'_, AppState>) -> Result<Mod
         record_count,
     };
 
-    let mut guard = lock_loaded(&state)?;
-    *guard = Some(loaded);
-    Ok(summary)
+    Ok((summary, loaded))
 }
 
 #[tauri::command]
@@ -193,7 +199,13 @@ pub(crate) fn flow_demo() -> Result<serde_json::Value, String> {
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-pub(crate) fn list_files(root: String) -> Result<Vec<FileEntry>, String> {
+pub(crate) async fn list_files(root: String) -> Result<ListFilesOut, String> {
+    tauri::async_runtime::spawn_blocking(move || list_files_inner(root))
+        .await
+        .map_err(|e| format!("list task panicked: {e}"))?
+}
+
+pub(crate) fn list_files_inner(root: String) -> Result<ListFilesOut, String> {
     let root_path = absolute_path(Path::new(&root));
     if !root_path.is_dir() {
         return Err(format!(
@@ -203,8 +215,9 @@ pub(crate) fn list_files(root: String) -> Result<Vec<FileEntry>, String> {
         ));
     }
     let mut out = Vec::new();
-    walk(&root_path, &root_path, 1, &mut out);
-    Ok(out)
+    let mut truncated = false;
+    walk(&root_path, &root_path, 1, &mut out, &mut truncated);
+    Ok(ListFilesOut { entries: out, truncated })
 }
 
 pub(crate) fn absolute_path(path: &Path) -> PathBuf {
@@ -217,8 +230,16 @@ pub(crate) fn absolute_path(path: &Path) -> PathBuf {
     }
 }
 
-pub(crate) fn walk(dir: &Path, root: &Path, depth: usize, out: &mut Vec<FileEntry>) {
+pub(crate) fn walk(dir: &Path, root: &Path, depth: usize, out: &mut Vec<FileEntry>, truncated: &mut bool) {
     if out.len() >= MAX_LIST_ENTRIES || depth > MAX_LIST_DEPTH {
+        // Content below this folder (or beyond the entry cap) is not listed.
+        if !*truncated {
+            if let Ok(rd) = std::fs::read_dir(dir) {
+                if rd.count() > 0 {
+                    *truncated = true;
+                }
+            }
+        }
         return;
     }
     let mut paths: Vec<PathBuf> = match std::fs::read_dir(dir) {
@@ -238,6 +259,7 @@ pub(crate) fn walk(dir: &Path, root: &Path, depth: usize, out: &mut Vec<FileEntr
 
     for path in paths {
         if out.len() >= MAX_LIST_ENTRIES {
+            *truncated = true;
             return;
         }
         let is_dir = path.is_dir();
@@ -273,7 +295,7 @@ pub(crate) fn walk(dir: &Path, root: &Path, depth: usize, out: &mut Vec<FileEntr
             ext,
         });
         if is_dir {
-            walk(&path, root, depth + 1, out);
+            walk(&path, root, depth + 1, out, truncated);
         }
     }
 }
@@ -286,25 +308,44 @@ pub(crate) fn walk(dir: &Path, root: &Path, depth: usize, out: &mut Vec<FileEntr
 
 
 #[tauri::command]
-pub(crate) fn read_text_file(path: String) -> Result<String, String> {
-    let meta = std::fs::metadata(&path).map_err(|e| format!("{path}: {e}"))?;
-    ensure_text_readable(&path, meta.len())?;
-    let bytes = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
-    // Re-check after the read: the file may have grown since the metadata call.
-    ensure_text_readable(&path, bytes.len() as u64)?;
+pub(crate) async fn read_text_file(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || read_text_file_inner(&path))
+        .await
+        .map_err(|e| format!("read task panicked: {e}"))?
+}
+
+pub(crate) fn read_text_file_inner(path: &str) -> Result<String, String> {
+    use std::io::Read as _;
+    let meta = std::fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
+    ensure_text_readable(path, meta.len())?;
+    // Bounded read (limit + 1): a file growing past the limit between the
+    // metadata call and the read is stopped at limit+1 bytes instead of
+    // being slurped whole into memory first.
+    let file = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_TEXT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("{path}: {e}"))?;
+    ensure_text_readable(path, bytes.len() as u64)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 #[tauri::command]
 pub(crate) fn write_text_file(path: String, content: String) -> Result<(), String> {
-    ensure_write_allowed(&path)?;
-    let p = Path::new(&path);
+    write_text_file_inner(&path, &content)
+}
+
+pub(crate) fn write_text_file_inner(path: &str, content: &str) -> Result<(), String> {
+    ensure_write_allowed(path)?;
+    let p = Path::new(path);
     if let Some(parent) = p.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
     }
-    std::fs::write(p, content).map_err(|e| format!("{path}: {e}"))
+    // Atomic (temp + rename, see platform::write_file_atomically): a crash
+    // mid-save leaves the previous file intact, never a truncated one.
+    write_file_atomically(p, content.as_bytes())
 }
 
 pub(crate) fn create_dir_inner(path: &str) -> Result<(), String> {
@@ -330,11 +371,6 @@ pub(crate) fn create_dir(path: String) -> Result<(), String> {
 // ---------------------------------------------------------------------------
 
 
-#[tauri::command]
-pub(crate) fn locate_uw() -> Result<String, String> {
-    locate_uw_inner()
-}
-
 pub(crate) fn run_check_inner(root: String) -> Result<Vec<Diagnostic>, String> {
     let exe = locate_uw_inner()?;
     let mut cmd = Command::new(&exe);
@@ -345,14 +381,64 @@ pub(crate) fn run_check_inner(root: String) -> Result<Vec<Diagnostic>, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     hide_window(&mut cmd);
-    // A nonzero exit here only means "the mod has errors" — the diagnostics
-    // on stdout are the result. Only a spawn failure is an Err.
+    // Exit code 1 only means "the mod has errors" — the diagnostics on
+    // stdout are the result. Anything else about the run (unexpected exit
+    // code, missing summary line, unparseable output lines) is audited by
+    // parse_check_output: a broken/crashing `uw` must never read as a
+    // clean check.
     let output = cmd
         .output()
         .map_err(|e| format!("failed to run `{exe} check --json {root}`: {e}"))?;
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    parse_check_output(
+        &String::from_utf8_lossy(&output.stdout),
+        &String::from_utf8_lossy(&output.stderr),
+        output.status.code(),
+    )
+}
+
+/// Parse `uw check --json` output, auditing the whole run:
+/// - exit code must be 0 (clean) or 1 (findings) — a panic/other code is an
+///   Err carrying the stderr tail;
+/// - the closing `{"summary": {...}}` line must be present (real `uw`
+///   always emits it in --json mode, clean or not);
+/// - every non-empty line must parse as JSON; malformed lines are counted
+///   and surfaced, never silently skipped;
+/// - exit 1 with a summary of 0 errors and no diagnostics is inconsistent
+///   and also an Err.
+/// `Err` is what the store turns into checkState "failed" — never "clean".
+pub(crate) fn parse_check_output(stdout: &str, stderr: &str, code: Option<i32>) -> Result<Vec<Diagnostic>, String> {
+    let stderr_tail = || -> String {
+        let tail: Vec<&str> = stderr.lines().rev().take(3).collect();
+        let tail: Vec<&str> = tail.into_iter().rev().collect();
+        tail.join(" | ")
+    };
+    let fail = |why: String| -> String {
+        let tail = stderr_tail();
+        if tail.is_empty() {
+            why
+        } else {
+            format!("{why} — stderr: {tail}")
+        }
+    };
+    let code = match code {
+        Some(0) => 0,
+        Some(1) => 1,
+        Some(other) => {
+            return Err(fail(format!(
+                "`uw check` beklenmeyen çıkış koduyla bitti ({other}) — sonuç güvenilir değil"
+            )))
+        }
+        None => {
+            return Err(fail(
+                "`uw check` sinyal/kapatma ile bitti (çıkış kodu yok) — sonuç güvenilir değil".to_string(),
+            ))
+        }
+    };
+
     let mut diags = Vec::new();
+    let mut summary_errors: Option<u64> = None;
+    let mut malformed = 0usize;
     for line in stdout.lines() {
         let line = line.trim();
         if line.is_empty() {
@@ -360,11 +446,22 @@ pub(crate) fn run_check_inner(root: String) -> Result<Vec<Diagnostic>, String> {
         }
         let value: serde_json::Value = match serde_json::from_str(line) {
             Ok(v) => v,
-            Err(_) => continue,
+            Err(_) => {
+                malformed += 1;
+                continue;
+            }
         };
-        // Skip the trailing {"summary": {...}} line and anything that is
-        // not a diagnostic object (needs at least file + message).
-        if value.get("summary").is_some() || value.get("message").is_none() {
+        if let Some(summary) = value.get("summary") {
+            summary_errors = Some(
+                summary
+                    .get("errors")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0),
+            );
+            continue;
+        }
+        if value.get("message").is_none() {
+            malformed += 1;
             continue;
         }
         let u = |key: &str| {
@@ -396,6 +493,21 @@ pub(crate) fn run_check_inner(root: String) -> Result<Vec<Diagnostic>, String> {
             message: s("message"),
             help,
         });
+    }
+    if malformed > 0 {
+        return Err(fail(format!(
+            "`uw check` çıktısında {malformed} çözümlenemeyen satır vardı — sonuç güvenilir değil"
+        )));
+    }
+    let Some(summary_errors) = summary_errors else {
+        return Err(fail(
+            "`uw check` çıktısında özet (summary) satırı yok — sonuç güvenilir değil".to_string(),
+        ));
+    };
+    if code == 1 && summary_errors == 0 && diags.is_empty() {
+        return Err(fail(
+            "`uw check` hata bildirdi (çıkış 1) ama özet 0 hata diyor ve tanı yok — sonuç tutarsız".to_string(),
+        ));
     }
     Ok(diags)
 }
@@ -480,7 +592,13 @@ pub(crate) fn run_job_inner(
 /// Read an image file as a `data:` URL for direct <img> use (avoids needing
 /// the Tauri asset protocol for arbitrary user paths).
 #[tauri::command]
-pub(crate) fn read_image_data_url(path: String) -> Result<String, String> {
+pub(crate) async fn read_image_data_url(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || read_image_data_url_inner(path))
+        .await
+        .map_err(|e| format!("read task panicked: {e}"))?
+}
+
+pub(crate) fn read_image_data_url_inner(path: String) -> Result<String, String> {
     let mime = match Path::new(&path)
         .extension()
         .and_then(|e| e.to_str())
@@ -499,8 +617,25 @@ pub(crate) fn read_image_data_url(path: String) -> Result<String, String> {
     if meta.len() > 25 * 1024 * 1024 {
         return Err("görsel 25 MB üzerinde — önizleme için çok büyük".to_string());
     }
-    let bytes = std::fs::read(&path).map_err(|e| format!("dosya okunamadı ({path}): {e}"))?;
+    let bytes = read_file_bounded(&path, 25 * 1024 * 1024)?;
     Ok(format!("data:{mime};base64,{}", base64_encode(&bytes)))
+}
+
+/// Read at most `limit + 1` bytes from `path` (metadata pre-check by the
+/// caller stays the fast path; this bounds the read itself so a file that
+/// grows after the check cannot exhaust memory).
+pub(crate) fn read_file_bounded(path: &str, limit: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read as _;
+    let display_path = path.to_string();
+    let file = std::fs::File::open(path).map_err(|e| format!("dosya okunamadı ({display_path}): {e}"))?;
+    let mut bytes = Vec::new();
+    file.take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("dosya okunamadı ({display_path}): {e}"))?;
+    if bytes.len() as u64 > limit {
+        return Err("görsel 25 MB üzerinde — önizleme için çok büyük".to_string());
+    }
+    Ok(bytes)
 }
 
 // ---------------------------------------------------------------------------
@@ -527,13 +662,19 @@ pub(crate) fn decode_image_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
 
 /// Decode any image file (incl. .dds/.tga) to a PNG data URL for the editor.
 #[tauri::command]
-pub(crate) fn convert_image_to_png_data_url(path: String) -> Result<String, String> {
+pub(crate) async fn convert_image_to_png_data_url(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || convert_image_to_png_data_url_inner(path))
+        .await
+        .map_err(|e| format!("image task panicked: {e}"))?
+}
+
+pub(crate) fn convert_image_to_png_data_url_inner(path: String) -> Result<String, String> {
     let meta =
         std::fs::metadata(&path).map_err(|e| format!("dosya okunamadı ({path}): {e}"))?;
     if meta.len() > MAX_IMAGE_BYTES {
         return Err("görsel 25 MB üzerinde — önizleme için çok büyük".to_string());
     }
-    let bytes = std::fs::read(&path).map_err(|e| format!("dosya okunamadı ({path}): {e}"))?;
+    let bytes = read_file_bounded(&path, MAX_IMAGE_BYTES)?;
     let img = decode_image_bytes(&bytes)?;
     let mut cursor = Cursor::new(Vec::new());
     img.write_to(&mut cursor, ImageFormat::Png)
@@ -570,7 +711,13 @@ pub(crate) fn png_bytes_from_data_url(s: &str) -> Result<Vec<u8>, String> {
 /// Write an edited PNG data URL to disk: as PNG, or encoded to DDS (BC1/DXT1
 /// with a full mip chain, classic D3D header like the game's own textures).
 #[tauri::command]
-pub(crate) fn write_image_file(path: String, png_data_url: String, format: String) -> Result<(), String> {
+pub(crate) async fn write_image_file(path: String, png_data_url: String, format: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || write_image_file_inner(path, png_data_url, format))
+        .await
+        .map_err(|e| format!("image task panicked: {e}"))?
+}
+
+pub(crate) fn write_image_file_inner(path: String, png_data_url: String, format: String) -> Result<(), String> {
     let bytes = png_bytes_from_data_url(&png_data_url)?;
     let out: Vec<u8> = match format.trim().to_ascii_lowercase().as_str() {
         "png" => bytes,
@@ -868,8 +1015,12 @@ pub(crate) fn initial_folder() -> Option<String> {
 }
 
 /// Launch an external executable (the game) detached; used by the Play panel.
+/// Narrowed surface: only an existing executable file may be launched —
+/// `.exe` on Windows (extensionless files allowed elsewhere). Scripts,
+/// documents and arbitrary paths are refused instead of handed to the OS.
 #[tauri::command]
 pub(crate) fn launch_exe(path: String, args: Vec<String>, cwd: Option<String>) -> Result<(), String> {
+    validate_launchable_exe(&path)?;
     let mut cmd = Command::new(&path);
     cmd.args(&args).stdin(Stdio::null());
     if let Some(dir) = cwd {
@@ -883,15 +1034,46 @@ pub(crate) fn launch_exe(path: String, args: Vec<String>, cwd: Option<String>) -
         .map_err(|e| format!("başlatılamadı ({path}): {e}"))
 }
 
+/// Launch guard for `launch_exe`: the path must be an existing file whose
+/// extension is an executable one (pure check over the path shape plus
+/// existence, so it is unit-testable without spawning anything).
+pub(crate) fn validate_launchable_exe(path: &str) -> Result<(), String> {
+    let p = Path::new(path);
+    if !p.is_file() {
+        return Err(format!("çalıştırılabilir dosya bulunamadı: {path}"));
+    }
+    let ext = p
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let allowed = if cfg!(windows) { ext == "exe" } else { ext == "exe" || ext.is_empty() };
+    if !allowed {
+        return Err(format!(
+            "yalnız çalıştırılabilir dosyalar başlatılabilir (.exe): {path}"
+        ));
+    }
+    Ok(())
+}
+
+/// Upper bound for `read_log_tail`'s `lines` parameter: the caller asks for
+/// a tail, so an unbounded value must not grow the keep-buffer without limit.
+pub(crate) const MAX_LOG_TAIL_LINES: usize = 100_000;
+
 /// Last N lines of a text log file (rgl_log tail for the Play panel).
 /// Streams the file keeping only the last N lines, so an unbounded log file
 /// is never loaded whole into memory.
 #[tauri::command]
-pub(crate) fn read_log_tail(path: String, lines: usize) -> Result<String, String> {
+pub(crate) async fn read_log_tail(path: String, lines: usize) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || read_log_tail_inner(path, lines))
+        .await
+        .map_err(|e| format!("log task panicked: {e}"))?
+}
+
+pub(crate) fn read_log_tail_inner(path: String, lines: usize) -> Result<String, String> {
     let file =
         std::fs::File::open(&path).map_err(|e| format!("log okunamadı ({path}): {e}"))?;
     let mut reader = BufReader::new(file);
-    let want = lines.max(1);
+    let want = lines.clamp(1, MAX_LOG_TAIL_LINES);
     let mut tail: VecDeque<Vec<u8>> = VecDeque::new();
     let mut buf: Vec<u8> = Vec::new();
     loop {
@@ -918,41 +1100,40 @@ pub(crate) fn read_log_tail(path: String, lines: usize) -> Result<String, String
 }
 
 
-/// Run the `uw` CLI and capture its full output (for panels that need
-/// structured output: Atlas `words --json`, Team `git` via run_capture_git).
-#[tauri::command]
-pub(crate) async fn run_capture(args: Vec<String>, cwd: Option<String>) -> Result<CaptureResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let exe = locate_uw_inner()?;
-        let mut cmd = Command::new(&exe);
-        cmd.args(&args).stdin(Stdio::null());
-        if let Some(dir) = cwd {
-            if !dir.is_empty() {
-                cmd.current_dir(dir);
-            }
-        }
-        hide_window(&mut cmd);
-        let out = cmd
-            .output()
-            .map_err(|e| format!("komut çalıştırılamadı: {e}"))?;
-        Ok(CaptureResult {
-            code: out.status.code().unwrap_or(-1),
-            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-        })
-    })
-    .await
-    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+/// Program allowlist for `run_capture_prog`: the Team panel's `git` is the
+/// only legitimate caller, so nothing else may run through this command.
+/// The first argument must be a read/status subcommand from the list
+/// (global-option-first forms like `git -C <dir> status` are refused).
+pub(crate) fn validate_capture_prog(program: &str, args: &[String]) -> Result<(), String> {
+    let base = Path::new(program)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if base != "git" && base != "git.exe" {
+        return Err(format!(
+            "izin verilmeyen program: {program} (yalnız `git` çalıştırılabilir)"
+        ));
+    }
+    const GIT_SUBCOMMANDS: [&str; 6] = ["status", "diff", "log", "show", "rev-parse", "branch"];
+    match args.first().map(|a| a.as_str()) {
+        Some(sub) if GIT_SUBCOMMANDS.contains(&sub) => Ok(()),
+        Some(other) => Err(format!(
+            "izin verilmeyen git alt komutu: {other} (izinliler: {})",
+            GIT_SUBCOMMANDS.join(", ")
+        )),
+        None => Err("git alt komutu gerekli".to_string()),
+    }
 }
 
-/// Run an arbitrary program (git) in a directory and capture output.
-/// Used by the Team panel (`git status` / `git diff`).
+/// Run `git` in a directory and capture output (Team panel: `git status` /
+/// `git diff`). The program/subcommand surface is allowlisted above.
 #[tauri::command]
 pub(crate) async fn run_capture_prog(
     program: String,
     args: Vec<String>,
     cwd: Option<String>,
 ) -> Result<CaptureResult, String> {
+    validate_capture_prog(&program, &args)?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut cmd = Command::new(&program);
         cmd.args(&args).stdin(Stdio::null());
@@ -1225,11 +1406,17 @@ pub(crate) fn record_body_tokens(chunk: &str) -> Vec<String> {
 /// Collects `.uw` files under `root` (depth <= 4, skipping target /
 /// node_modules / .git, at most 200 files), in deterministic path order.
 /// Canonicalized directories are visited once, so symlink cycles cannot loop.
-pub(crate) fn collect_uw_files(root: &Path) -> Vec<PathBuf> {
+/// Returns the files plus whether the depth cap hid any `.uw` file.
+pub(crate) fn collect_uw_files_with_flags(root: &Path) -> (Vec<PathBuf>, bool) {
     let mut out = Vec::new();
     let mut visited: BTreeSet<PathBuf> = BTreeSet::new();
-    collect_uw_files_rec(root, 1, &mut visited, &mut out);
-    out
+    let mut depth_truncated = false;
+    collect_uw_files_rec(root, 1, &mut visited, &mut out, &mut depth_truncated);
+    (out, depth_truncated)
+}
+
+pub(crate) fn collect_uw_files(root: &Path) -> Vec<PathBuf> {
+    collect_uw_files_with_flags(root).0
 }
 
 pub(crate) fn collect_uw_files_rec(
@@ -1237,8 +1424,22 @@ pub(crate) fn collect_uw_files_rec(
     depth: usize,
     visited: &mut BTreeSet<PathBuf>,
     out: &mut Vec<PathBuf>,
+    depth_truncated: &mut bool,
 ) {
-    if depth > PROJECT_RECORDS_MAX_DEPTH || out.len() >= PROJECT_RECORDS_MAX_FILES {
+    if depth > PROJECT_RECORDS_MAX_DEPTH {
+        // Only counts as truncation when a .uw file actually sits below.
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            if rd.filter_map(|e| e.ok()).any(|e| {
+                e.path()
+                    .extension()
+                    .is_some_and(|x| x.to_string_lossy().eq_ignore_ascii_case("uw"))
+            }) {
+                *depth_truncated = true;
+            }
+        }
+        return;
+    }
+    if out.len() >= PROJECT_RECORDS_MAX_FILES {
         return;
     }
     if let Ok(canon) = dir.canonicalize() {
@@ -1261,7 +1462,7 @@ pub(crate) fn collect_uw_files_rec(
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             if !PROJECT_RECORDS_SKIP_DIRS.contains(&name.as_str()) {
-                collect_uw_files_rec(&path, depth + 1, visited, out);
+                collect_uw_files_rec(&path, depth + 1, visited, out, depth_truncated);
             }
         } else if path
             .extension()
@@ -1275,26 +1476,76 @@ pub(crate) fn collect_uw_files_rec(
 /// Records parsed directly from a UW project's own `.uw` sources (no decompile
 /// output needed): `{ tableName: [{id, value}] }` where `value` is the array
 /// of field tokens from the record body. See `record_body_tokens`.
+///
+/// The scan caps (200 files / depth 4 / 8 MB) and every skipped file are
+/// reported in the result instead of being silently swallowed: Forge /
+/// Translate must never present a cut-off scan as the whole project.
 #[tauri::command]
-pub(crate) fn project_records(root: String) -> Result<BTreeMap<String, Vec<RecordRow>>, String> {
+pub(crate) async fn project_records(root: String) -> Result<ProjectRecordsOut, String> {
+    tauri::async_runtime::spawn_blocking(move || project_records_inner(root))
+        .await
+        .map_err(|e| format!("scan task panicked: {e}"))?
+}
+
+pub(crate) fn project_records_inner(root: String) -> Result<ProjectRecordsOut, String> {
     let root_path = Path::new(&root);
     if !root_path.is_dir() {
         return Err(format!("not a folder: {root}"));
     }
     let mut tables: BTreeMap<String, Vec<RecordRow>> = BTreeMap::new();
+    let mut warnings: Vec<String> = Vec::new();
+    let mut skipped_files: usize = 0;
+    let mut truncated = false;
     let mut total_bytes: u64 = 0;
-    for path in collect_uw_files(root_path) {
-        let Ok(meta) = std::fs::metadata(&path) else {
-            continue;
+    let (files, depth_truncated) = collect_uw_files_with_flags(root_path);
+    if depth_truncated {
+        truncated = true;
+        warnings.push(format!(
+            "bazı .uw dosyaları derinlik sınırının altında kaldı (en fazla {PROJECT_RECORDS_MAX_DEPTH} katman taranır)"
+        ));
+    }
+    if files.len() >= PROJECT_RECORDS_MAX_FILES {
+        truncated = true;
+        warnings.push(format!(
+            "tarama dosya sınırına ulaştı (en fazla {PROJECT_RECORDS_MAX_FILES} .uw dosyası taranır; kalan dosyalar listede yok)"
+        ));
+    }
+    for path in files {
+        let shown = path.display().to_string();
+        let meta = match std::fs::metadata(&path) {
+            Ok(m) => m,
+            Err(e) => {
+                skipped_files += 1;
+                if skipped_files <= 10 {
+                    warnings.push(format!("dosya okunamadı, atlandı: {shown} ({e})"));
+                }
+                continue;
+            }
         };
         if total_bytes >= PROJECT_RECORDS_MAX_BYTES {
+            truncated = true;
             break;
         }
         if meta.len() > PROJECT_RECORDS_MAX_BYTES - total_bytes {
+            skipped_files += 1;
+            truncated = true;
+            if skipped_files <= 10 {
+                warnings.push(format!(
+                    "dosya boyut bütçesini aşıyor, atlandı: {shown} ({} bayt)",
+                    meta.len()
+                ));
+            }
             continue; // over the remaining budget; a later smaller file may still fit
         }
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(e) => {
+                skipped_files += 1;
+                if skipped_files <= 10 {
+                    warnings.push(format!("dosya okunamadı (UTF-8 değil ya da erişim yok), atlandı: {shown} ({e})"));
+                }
+                continue;
+            }
         };
         total_bytes += text.len() as u64;
         let normalized = normalize_record_headers(&text);
@@ -1312,7 +1563,20 @@ pub(crate) fn project_records(root: String) -> Result<BTreeMap<String, Vec<Recor
             tables.entry(table).or_default().push(RecordRow { id, value });
         }
     }
-    Ok(tables)
+    if total_bytes >= PROJECT_RECORDS_MAX_BYTES {
+        truncated = true;
+    }
+    if skipped_files > 10 {
+        warnings.push(format!(
+            "…ve {skipped_files} dosya daha atlandı (toplam atlanan: {skipped_files})"
+        ));
+    }
+    Ok(ProjectRecordsOut {
+        tables,
+        warnings,
+        skipped_files,
+        truncated,
+    })
 }
 
 /// Escape `text` as a `.uw` string literal, following the decompiler printer's
@@ -1470,31 +1734,12 @@ pub(crate) fn find_record_field_literals(
     out
 }
 
-/// Write `content` over `path` via a temp file in the same directory +
-/// rename, so a crash mid-write never leaves a truncated source behind. The
-/// temp file is removed again when any step fails.
+/// Write `content` over `path` atomically (temp file in the same directory,
+/// flushed + synced, then renamed over the target), so a crash mid-write
+/// never leaves a truncated source behind. Thin wrapper over the shared
+/// `platform::write_file_atomically` used by every write path.
 pub(crate) fn write_text_atomically(path: &Path, content: &str) -> Result<(), String> {
-    let dir = path.parent().ok_or_else(|| format!("{}: dizini yok", path.display()))?;
-    let file_name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "file".to_string());
-    let mut temp: Option<PathBuf> = None;
-    for n in 0..100u32 {
-        let candidate = dir.join(format!(".{file_name}.uw-studio-{}-{n}.tmp", std::process::id()));
-        if !candidate.exists() {
-            temp = Some(candidate);
-            break;
-        }
-    }
-    let temp = temp.ok_or_else(|| format!("{}: geçici dosya adı bulunamadı", path.display()))?;
-    let cleanup = |e: String| {
-        let _ = std::fs::remove_file(&temp);
-        e
-    };
-    std::fs::write(&temp, content).map_err(|e| cleanup(format!("{}: {e}", temp.display())))?;
-    std::fs::rename(&temp, path).map_err(|e| cleanup(format!("{}: {e}", path.display())))?;
-    Ok(())
+    write_file_atomically(path, content.as_bytes())
 }
 
 /// Write ONE edited text field back into its `.uw` source file under `root`.
@@ -1533,17 +1778,34 @@ pub(crate) fn save_record_text_inner(
     }
 
     let mut matches: Vec<(PathBuf, String, usize, usize)> = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
     for path in collect_uw_files(root_path) {
-        let Ok(content) = std::fs::read_to_string(&path) else {
-            continue;
+        let content = match std::fs::read_to_string(&path) {
+            Ok(c) => c,
+            Err(e) => {
+                skipped.push(format!("{} ({e})", path.display()));
+                continue;
+            }
         };
         for (start, end) in find_record_field_literals(&content, table, record_id, field) {
             matches.push((path.clone(), content.clone(), start, end));
         }
     }
+    // Unreadable sources are surfaced, not swallowed: an anchor that lives
+    // in a skipped file must not read as "field does not exist".
+    let skipped_note = if skipped.is_empty() {
+        String::new()
+    } else {
+        let shown: Vec<&str> = skipped.iter().take(5).map(String::as_str).collect();
+        format!(
+            " Ayrıca {} dosya okunamadı (içlerinde olabilir): {}",
+            skipped.len(),
+            shown.join(", ")
+        )
+    };
     match matches.len() {
         0 => Err(format!(
-            "kayıt `{record_id}` içinde `{field}` alanı dosyada bulunamadı — hiçbir .uw dosyası değiştirilmedi"
+            "kayıt `{record_id}` içinde `{field}` alanı dosyada bulunamadı{skipped_note} — hiçbir .uw dosyası değiştirilmedi"
         )),
         1 => {
             let (path, content, start, end) = matches.into_iter().next().expect("one match");
@@ -1565,14 +1827,16 @@ pub(crate) fn save_record_text_inner(
 /// Save one edited record text field back to its `.uw` source (Translate /
 /// Forge panels). See `save_record_text_inner` for the anchor contract.
 #[tauri::command]
-pub(crate) fn save_record_text(
+pub(crate) async fn save_record_text(
     root: String,
     table: String,
     record_id: String,
     field: String,
     text: String,
 ) -> Result<String, String> {
-    save_record_text_inner(&root, &table, &record_id, &field, &text)
+    tauri::async_runtime::spawn_blocking(move || save_record_text_inner(&root, &table, &record_id, &field, &text))
+        .await
+        .map_err(|e| format!("save task panicked: {e}"))?
 }
 
 /// First existing file named like the `where`/`which` lookup for `name`.
@@ -1672,10 +1936,10 @@ pub(crate) fn photocraft_path() -> Option<String> {
 
 // ---------------------------------------------------------------------------
 // Photocraft: managed portable copy (auto-downloaded, auto-updated from
-// GitHub releases) and native embedding into the Studio window. The real
-// upstream app runs as a child process whose top-level window is reparented
-// into a rect of the main window (owner demand 2026-12-10: one Studio
-// window, no separate Photocraft window).
+// GitHub releases). The upstream app runs as its own process/window — the
+// old native HWND embedding was removed (it never worked reliably; see the
+// photo panel's openInPhotocraft note). Downloads are verified against the
+// release asset's published SHA-256 digest when GitHub provides one.
 // ---------------------------------------------------------------------------
 
 /// `%LOCALAPPDATA%\UWStudio\photocraft` (dir, app\photocraft.exe, version.txt).
@@ -1692,9 +1956,10 @@ fn photocraft_managed_paths() -> Result<(PathBuf, PathBuf, PathBuf), String> {
     ))
 }
 
-/// Latest upstream release (tag + windows portable zip URL) via the GitHub
-/// API, fetched with curl (no extra HTTP dependency). `None` on any failure.
-fn photocraft_latest_release() -> Option<(String, String)> {
+/// Latest upstream release (tag + windows portable zip URL + asset SHA-256
+/// hex digest when the API publishes one) via the GitHub API, fetched with
+/// curl (no extra HTTP dependency). `None` on any failure.
+fn photocraft_latest_release() -> Option<(String, String, Option<String>)> {
     let out = Command::new("curl")
         .args([
             "-fsSL",
@@ -1715,7 +1980,7 @@ fn photocraft_latest_release() -> Option<(String, String)> {
         "aarch64" => "windows-arm64-portable.zip",
         _ => "windows-x64-portable.zip",
     };
-    let url = v
+    let asset = v
         .get("assets")?
         .as_array()?
         .iter()
@@ -1723,16 +1988,62 @@ fn photocraft_latest_release() -> Option<(String, String)> {
             a.get("name")
                 .and_then(|n| n.as_str())
                 .is_some_and(|n| n.contains(want))
-        })?
-        .get("browser_download_url")?
-        .as_str()?
-        .to_string();
-    Some((tag, url))
+        })?;
+    let url = asset.get("browser_download_url")?.as_str()?.to_string();
+    // GitHub publishes asset digests as "sha256:<hex>" (newer API); older
+    // assets have none — then the download can only be sanity-checked.
+    let digest = asset
+        .get("digest")
+        .and_then(|d| d.as_str())
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .map(|h| h.trim().to_ascii_lowercase())
+        .filter(|h| !h.is_empty());
+    Some((tag, url, digest))
 }
 
-/// Download the portable zip with curl and extract it (PowerShell
-/// Expand-Archive) into `dir\app`, replacing any previous copy.
-fn photocraft_download_and_extract(dir: &Path, url: &str) -> Result<(), String> {
+/// Escape a path for a PowerShell single-quoted string literal (a single
+/// quote inside the literal is written doubled). Paths come from env vars
+/// (user name etc.), so a `'` must never break out of the literal.
+fn ps_single_quote(s: &str) -> String {
+    s.replace('\'', "''")
+}
+
+/// True when any `photocraft.exe`/`PhotoCraft.exe` sits within 3 levels of
+/// `root` — the extracted tree must actually contain the executable before
+/// it may replace the working managed copy.
+fn extracted_dir_has_photocraft_exe(root: &Path) -> bool {
+    fn walk(dir: &Path, depth: usize) -> bool {
+        if depth > 3 {
+            return false;
+        }
+        let Ok(rd) = std::fs::read_dir(dir) else { return false };
+        for entry in rd.filter_map(|e| e.ok()) {
+            let p = entry.path();
+            if p.is_file() {
+                let name = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+                if name == "photocraft.exe" {
+                    return true;
+                }
+            } else if p.is_dir() && walk(&p, depth + 1) {
+                return true;
+            }
+        }
+        false
+    }
+    walk(root, 0)
+}
+
+/// Download the portable zip with curl, verify it, and extract it
+/// (PowerShell Expand-Archive) into `dir\app`, replacing any previous copy.
+///
+/// Integrity: when GitHub publishes the asset's SHA-256 digest
+/// (`expected_sha256`), the downloaded zip's hash must match before
+/// anything is extracted — a mismatch aborts and keeps the old copy.
+/// Residual risk (accepted, documented): releases without a published
+/// digest can only be sanity-checked here (curl success, non-empty file,
+/// executable present after extraction); there is no signature to verify
+/// against. Zip-slip protection is delegated to Expand-Archive itself.
+fn photocraft_download_and_extract(dir: &Path, url: &str, expected_sha256: Option<&str>) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("klasör kurulamadı: {e}"))?;
     let zip = dir.join("download.zip");
     let st = Command::new("curl")
@@ -1742,15 +2053,30 @@ fn photocraft_download_and_extract(dir: &Path, url: &str) -> Result<(), String> 
         .status()
         .map_err(|e| format!("curl çalıştırılamadı: {e}"))?;
     if !st.success() {
+        let _ = std::fs::remove_file(&zip);
         return Err("Photocraft indirilemedi (bağlantı sorunu olabilir)".into());
+    }
+    let zip_len = std::fs::metadata(&zip).map(|m| m.len()).unwrap_or(0);
+    if zip_len == 0 {
+        let _ = std::fs::remove_file(&zip);
+        return Err("indirilen dosya boş — kurulum iptal edildi".into());
+    }
+    if let Some(expected) = expected_sha256 {
+        let actual = sha256_hex_of_file(&zip)?;
+        if !actual.eq_ignore_ascii_case(expected) {
+            let _ = std::fs::remove_file(&zip);
+            return Err(format!(
+                "indirilen dosyanın bütünlüğü doğrulanamadı (sha256 uyumsuz) — kurulum iptal edildi (beklenen {expected}, bulunan {actual})"
+            ));
+        }
     }
     let fresh = dir.join("app_new");
     let _ = std::fs::remove_dir_all(&fresh);
     std::fs::create_dir_all(&fresh).map_err(|e| e.to_string())?;
     let script = format!(
         "Expand-Archive -Force -LiteralPath '{}' -DestinationPath '{}'",
-        zip.display(),
-        fresh.display()
+        ps_single_quote(&zip.to_string_lossy()),
+        ps_single_quote(&fresh.to_string_lossy())
     );
     let st = Command::new("powershell")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
@@ -1760,6 +2086,10 @@ fn photocraft_download_and_extract(dir: &Path, url: &str) -> Result<(), String> 
         .map_err(|e| format!("açma çalıştırılamadı: {e}"))?;
     if !st.success() {
         return Err("indirilen dosya açılamadı".into());
+    }
+    if !extracted_dir_has_photocraft_exe(&fresh) {
+        let _ = std::fs::remove_dir_all(&fresh);
+        return Err("indirilen arşivde photocraft.exe bulunamadı — kurulum iptal edildi".into());
     }
     let app = dir.join("app");
     let _ = std::fs::remove_dir_all(&app);
@@ -1771,17 +2101,25 @@ fn photocraft_download_and_extract(dir: &Path, url: &str) -> Result<(), String> 
 /// Ensure the managed Photocraft copy exists and matches the latest GitHub
 /// release; downloads/updates it when needed. Returns the exe path.
 /// Offline-tolerant: with an existing copy and no network, returns it as-is.
+/// The download itself can take minutes: the command runs on a blocking
+/// thread so the window never freezes.
 #[tauri::command]
-pub(crate) fn photocraft_ensure() -> Result<String, String> {
+pub(crate) async fn photocraft_ensure() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(photocraft_ensure_inner)
+        .await
+        .map_err(|e| format!("photocraft task panicked: {e}"))?
+}
+
+pub(crate) fn photocraft_ensure_inner() -> Result<String, String> {
     let (dir, exe, ver_file) = photocraft_managed_paths()?;
     let current = std::fs::read_to_string(&ver_file)
         .map(|s| s.trim().to_string())
         .unwrap_or_default();
     match photocraft_latest_release() {
-        Some((tag, url)) => {
+        Some((tag, url, digest)) => {
             if photocraft_update_needed(&current, &tag, exe.exists()) {
                 // Update failures keep any working existing copy.
-                match photocraft_download_and_extract(&dir, &url) {
+                match photocraft_download_and_extract(&dir, &url, digest.as_deref()) {
                     Ok(()) => {
                         let _ = std::fs::write(&ver_file, &tag);
                     }
@@ -1814,9 +2152,11 @@ pub(crate) fn photocraft_ensure() -> Result<String, String> {
 // BRF viewer: parse_brf_summary / parse_brf_mesh (docs/bilgi/brf-formati.md)
 // ---------------------------------------------------------------------------
 
-/// Read a `.brf` file under the 256 MB guard (checked from metadata first,
-/// then again on the bytes actually read — the file may grow between calls).
+/// Read a `.brf` file under the 256 MB guard: metadata pre-check, then a
+/// bounded read of at most limit+1 bytes (a file growing between the two
+/// is stopped instead of being slurped whole).
 pub(crate) fn read_brf_bytes(path: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read as _;
     let meta = std::fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
     if meta.len() > uw_studio::brf::MAX_BRF_BYTES {
         return Err(format!(
@@ -1825,7 +2165,11 @@ pub(crate) fn read_brf_bytes(path: &str) -> Result<Vec<u8>, String> {
             uw_studio::brf::MAX_BRF_BYTES
         ));
     }
-    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let file = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+    let mut bytes = Vec::new();
+    file.take(uw_studio::brf::MAX_BRF_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("{path}: {e}"))?;
     if bytes.len() as u64 > uw_studio::brf::MAX_BRF_BYTES {
         return Err(format!(
             "{path}: {} bytes exceeds the {}-byte (256 MB) BRF limit",
@@ -2272,16 +2616,24 @@ pub(crate) fn brf_summary_warnings(
 }
 
 #[tauri::command]
-pub(crate) fn parse_brf_summary(
+pub(crate) async fn parse_brf_summary(
     path: String,
     state: State<'_, AppState>,
 ) -> Result<BrfSummaryOut, String> {
-    parse_brf_summary_with_parser(
-        path,
-        Some(&state.brf_sibling_materials),
-        Some(&state.brf_origin_files),
-        &parse_brf_file,
-    )
+    // Parsing up to 256 MB (plus sibling scans) must not freeze the window:
+    // run on a blocking thread with cheap clones of the cross-call caches.
+    let sibling_cache = state.brf_sibling_materials.clone();
+    let origin_cache = state.brf_origin_files.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        parse_brf_summary_with_parser(
+            path,
+            Some(&sibling_cache),
+            Some(&origin_cache),
+            &parse_brf_file,
+        )
+    })
+    .await
+    .map_err(|e| format!("brf task panicked: {e}"))?
 }
 
 /// [`parse_brf_summary`] without Tauri state: `cache` is the cross-call
@@ -2448,18 +2800,24 @@ pub(crate) fn u32s_to_base64_le(values: &[u32]) -> String {
 }
 
 #[tauri::command]
-pub(crate) fn parse_brf_mesh(
+pub(crate) async fn parse_brf_mesh(
     path: String,
     mesh_name: String,
     state: State<'_, AppState>,
 ) -> Result<BrfMeshDetailOut, String> {
-    parse_brf_mesh_with_parser(
-        path,
-        mesh_name,
-        Some(&state.brf_sibling_materials),
-        Some(&state.brf_origin_files),
-        &parse_brf_file,
-    )
+    let sibling_cache = state.brf_sibling_materials.clone();
+    let origin_cache = state.brf_origin_files.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        parse_brf_mesh_with_parser(
+            path,
+            mesh_name,
+            Some(&sibling_cache),
+            Some(&origin_cache),
+            &parse_brf_file,
+        )
+    })
+    .await
+    .map_err(|e| format!("brf task panicked: {e}"))?
 }
 
 /// [`parse_brf_mesh`] without Tauri state: `cache` is the cross-call
@@ -2691,8 +3049,9 @@ mod save_record_text_tests {
 
         // Reading back through project_records yields the escaped token, so
         // the panel preview shows exactly what was written.
-        let tables = super::project_records(root.to_string_lossy().into_owned())
-            .expect("project records parse after save");
+        let tables = super::project_records_inner(root.to_string_lossy().into_owned())
+            .expect("project records parse after save")
+            .tables;
         let tokens: Vec<String> = tables["troops"][0]
             .value
             .as_array()
@@ -3667,6 +4026,105 @@ mod brf_sibling_material_tests {
         }
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod check_output_and_guards_tests {
+    use super::{
+        parse_check_output, validate_capture_prog, validate_launchable_exe, write_text_file_inner,
+    };
+
+    const CLEAN: &str = "{\"summary\":{\"errors\":0,\"warnings\":0}}\n";
+    const ONE_ERROR: &str = "{\"file\":\"main.uw\",\"line\":1,\"column\":1,\"end_line\":1,\"end_column\":2,\"severity\":\"error\",\"code\":\"E1\",\"message\":\"bozuk\"}\n{\"summary\":{\"errors\":1,\"warnings\":0}}\n";
+
+    #[test]
+    fn clean_and_findings_outputs_parse() {
+        let clean = parse_check_output(CLEAN, "", Some(0)).expect("clean parse");
+        assert!(clean.is_empty());
+        let findings = parse_check_output(ONE_ERROR, "", Some(1)).expect("findings parse");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].message, "bozuk");
+    }
+
+    #[test]
+    fn crashing_binary_is_never_clean() {
+        // Panic exit code with noise on stderr.
+        let err = parse_check_output("", "thread 'main' panicked at src/main.rs:1", Some(101))
+            .expect_err("panic code must fail");
+        assert!(err.contains("101"), "{err}");
+        assert!(err.contains("panicked"), "{err}");
+        // No summary line (e.g. /bin/true or a wrong binary): not clean.
+        assert!(parse_check_output("", "", Some(0)).is_err());
+        assert!(parse_check_output("hello\n", "", Some(0)).is_err());
+        // Killed by signal: no code.
+        assert!(parse_check_output(CLEAN, "", None).is_err());
+        // Exit 1 but summary says 0 errors and no diagnostics: inconsistent.
+        assert!(parse_check_output(CLEAN, "", Some(1)).is_err());
+    }
+
+    #[test]
+    fn malformed_lines_are_surfaced_not_skipped() {
+        let mixed = format!("{ONE_ERROR}bu satır json değil\n");
+        let err = parse_check_output(&mixed, "", Some(1)).expect_err("malformed must fail");
+        assert!(err.contains("çözümlenemeyen"), "{err}");
+        // JSON but not a diagnostic (no message, no summary): also malformed.
+        let odd = format!("{ONE_ERROR}{{\"bir\":\"nesne\"}}\n");
+        assert!(parse_check_output(&odd, "", Some(1)).is_err());
+    }
+
+    #[test]
+    fn capture_prog_allowlist_is_git_readonly_only() {
+        let ok = |p: &str, a: &[&str]| {
+            validate_capture_prog(p, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>()).is_ok()
+        };
+        assert!(ok("git", &["status", "--porcelain"]));
+        assert!(ok("git.exe", &["diff", "--", "x.uw"]));
+        assert!(ok(r"C:\tools\git.exe", &["log", "-1"]));
+        assert!(!ok("powershell", &["-Command", "x"]));
+        assert!(!ok("git", &["push"]));
+        assert!(!ok("git", &["checkout", "."]));
+        assert!(!ok("git", &["-C", "dir", "status"]));
+        assert!(!ok("git", &[]));
+        assert!(!ok("rm", &["-rf", "/"]));
+    }
+
+    #[test]
+    fn launch_exe_requires_existing_executable_file() {
+        let dir = std::env::temp_dir().join(format!("uw_studio_launch_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let exe = dir.join("game.exe");
+        std::fs::write(&exe, b"MZ").expect("fake exe");
+        let txt = dir.join("notes.txt");
+        std::fs::write(&txt, b"hi").expect("txt file");
+        assert!(validate_launchable_exe(&exe.to_string_lossy()).is_ok());
+        assert!(validate_launchable_exe(&txt.to_string_lossy()).is_err());
+        assert!(validate_launchable_exe(&dir.join("missing.exe").to_string_lossy()).is_err());
+        assert!(validate_launchable_exe(&dir.to_string_lossy()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_text_file_is_atomic_and_creates_parents() {
+        let dir = std::env::temp_dir().join(format!(
+            "uw_studio_write_atomic_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let nested = dir.join("a").join("b").join("main.uw");
+        write_text_file_inner(&nested.to_string_lossy(), "ilk içerik").expect("first write");
+        assert_eq!(std::fs::read_to_string(&nested).expect("read"), "ilk içerik");
+        write_text_file_inner(&nested.to_string_lossy(), "ikinci içerik").expect("rewrite");
+        assert_eq!(std::fs::read_to_string(&nested).expect("read"), "ikinci içerik");
+        let leftovers: Vec<String> = std::fs::read_dir(nested.parent().expect("parent"))
+            .expect("list")
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.contains(".uw-studio-"))
+            .collect();
+        assert!(leftovers.is_empty(), "temp residue: {leftovers:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

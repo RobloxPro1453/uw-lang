@@ -154,20 +154,30 @@ export default function WelcomePanel() {
     const dir = `${parent.replace(/[\\/]+$/, "")}/${projectName.trim()}`;
     setCreating(true);
     try {
+      // Dolu mu? Yalnız "dosya yok" (os error 2) boş sayılır; yetki gibi
+      // öbür okuma hataları boş sanılıp üzerine yazılmaz, kullanıcıya söylenir.
       let occupied = false;
       try {
         await api.readTextFile(`${dir}/uw.toml`);
         occupied = true;
-      } catch {
-        occupied = false;
+      } catch (e) {
+        const msg = String(e);
+        if (!/(?:os error 2\b|no such file|cannot find|does not exist)/i.test(msg)) {
+          setCreateError(`Klasör durumu okunamadı (${msg}) — proje oluşturulmadı.`);
+          return;
+        }
       }
       if (occupied) {
         setCreateError(`Bu klasör zaten dolu görünüyor: ${dir} — başka bir ad seçin.`);
         return;
       }
+      // Yazım sırası geri-alma yerine geçer (ayrıca her yazım atomiktir):
+      // uw.toml projenin "tamam" işaretidir ve EN SON yazılır. Ortada
+      // kırılırsa uw.toml'siz yarım klasör kalır — dolu sayılmaz, aynı
+      // adla yeniden deneme main.uw'yi baştan yazar, üzerine veri binmez.
       await api.createDir(`${dir}/features`);
-      await api.writeTextFile(`${dir}/uw.toml`, EMPTY_UW_TOML);
       await api.writeTextFile(`${dir}/main.uw`, EMPTY_MAIN_UW);
+      await api.writeTextFile(`${dir}/uw.toml`, EMPTY_UW_TOML);
       setCreatedPath(dir);
       await openFolder(dir);
     } catch (e) {

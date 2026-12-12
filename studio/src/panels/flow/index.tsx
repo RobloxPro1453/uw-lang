@@ -1424,7 +1424,9 @@ function FlowInner(props: IDockviewPanelProps) {
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
         if (!mountedRef.current) return;
-        try { void rf.fitView({ padding: 0.2 }); } catch { /* panel kapandıysa sessiz geç */ }
+        // fitView promise döndürür: senkron try/catch rejeksiyonu yakalamaz,
+        // reddi açıkça yut (panel kapandıysa sessiz geç).
+        rf.fitView({ padding: 0.2 }).catch(() => { /* panel kapandıysa sessiz geç */ });
       });
     });
     return () => {
@@ -1461,9 +1463,8 @@ function FlowInner(props: IDockviewPanelProps) {
           if (!mountedRef.current) return;
           const p = posRef.current.get(repId);
           if (!p) return;
-          try {
-            void rf.setCenter(p.x + MENU_W / 2, p.y + 80, { zoom: Math.max(rf.getZoom(), 0.9), duration: 350 });
-          } catch { /* yoksay */ }
+          rf.setCenter(p.x + MENU_W / 2, p.y + 80, { zoom: Math.max(rf.getZoom(), 0.9), duration: 350 })
+            .catch(() => { /* panel kapandıysa sessiz geç */ });
         });
       });
       void raf1;
@@ -1509,7 +1510,7 @@ function FlowInner(props: IDockviewPanelProps) {
   }, [model, selectedId]);
 
   const fitAll = useCallback(() => {
-    try { void rf.fitView({ padding: 0.2 }); } catch { /* yoksay */ }
+    rf.fitView({ padding: 0.2 }).catch(() => { /* panel kapandıysa sessiz geç */ });
   }, [rf]);
 
   const statsText = model && model.stats.nodes > 0

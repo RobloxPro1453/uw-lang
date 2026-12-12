@@ -23,7 +23,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, ArrowDownToLine, Check, Copy, FolderOpen, Hammer, Play, Radio, RefreshCw, Terminal } from "lucide-react";
-import { api, dialogs, inTauri } from "../../api";
+import { api, dialogs, inTauri, severityOf } from "../../api";
 import { useStudio } from "../../store";
 
 const EXE_KEY = "uw-play-exe";
@@ -497,7 +497,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
       }
       if (workspace) {
         try {
-          const entries = await api.listFiles(workspace);
+          const entries = (await api.listFiles(workspace)).entries;
           uwProject = entries.some(
             (e) => e.kind === "file" && e.name.toLowerCase().endsWith(".uw"),
           );
@@ -754,19 +754,12 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   ];
 
   // Son `uw check` özeti (yalnız okunur; bkz. dosya başındaki karar notu).
-  // Sayımlar Problems panelindeki severityOf ile aynıdır (aynı eş anlamlılar).
+  // Sayımlar tek kaynaktan (`api.severityOf`) gelir; Problems paneliyle
+  // çelişemez.
   // running/failed durumunda sayı gösterilmez: o sırada diagnostics boştur ve
   // boş liste "temiz" sanılırdı. failed mesajı ipucunda aynen gösterilir.
-  const sevOf = (d: (typeof diagnostics)[number]) => {
-    const s = (d.severity ?? "").trim().toLowerCase();
-    return s === "error" || s === "err" || s === "fatal" || s === "critical"
-      ? "error"
-      : s === "warning" || s === "warn"
-        ? "warning"
-        : "info";
-  };
-  const checkerErrors = diagnostics.filter((d) => sevOf(d) === "error").length;
-  const checkerWarnings = diagnostics.filter((d) => sevOf(d) === "warning").length;
+  const checkerErrors = diagnostics.filter((d) => severityOf(d) === "error").length;
+  const checkerWarnings = diagnostics.filter((d) => severityOf(d) === "warning").length;
   const checkerInfos = diagnostics.length - checkerErrors - checkerWarnings;
 
   let checkerGlyph = "…";

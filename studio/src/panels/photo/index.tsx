@@ -118,6 +118,7 @@ import {
   filters,
   type FabricObject,
 } from "fabric";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { api, dialogs, inTauri, opener } from "../../api";
 import { useStudio, type ExitGuard } from "../../store";
 
@@ -944,27 +945,33 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     return cur !== savedFingerprintRef.current;
   };
 
-  // Not: Uygulamada hazır bir onay penceresi deseni yok (confirm/modal bileşeni
-  // bulunmadı); bu yüzden dürüst en küçük koruma window.confirm'dir.
-  // Temizse hiç sorulmaz (soru yorgunluğu olmasın), direkt true döner.
-  const confirmDiscard = (openAnother: boolean): boolean => {
+  // Onaylar dialog eklentisinin ask() işleviyle sorulur — uygulama kabuğunda
+  // hazır desen budur (bkz. App.tsx); window.confirm bu kabukta görünmeden
+  // false dönebiliyor. Temizse hiç sorulmaz (soru yorgunluğu olmasın),
+  // direkt true döner. Sorulamayan onay "hayır" sayılır ve konsola yazılır.
+  const confirmDiscard = async (openAnother: boolean): Promise<boolean> => {
     if (!isPhotoDirty()) return true;
     const msg = openAnother
       ? "Kaydedilmemiş değişikliklerin var.\nBaşka bir görsel açarsan bu değişiklikler silinecek. Yine de devam etmek istiyor musun?"
       : "Kaydedilmemiş değişikliklerin var.\nTezgâhtan çıkarsan bu değişiklikler silinecek. Yine de çıkmak istiyor musun?";
-    return window.confirm(msg);
+    try {
+      return await ask(msg, { title: "UW Studio", kind: "warning" });
+    } catch (e) {
+      store.pushConsole(`Onay sorulamadı: ${String(e)}`);
+      return false;
+    }
   };
 
   const returnToCode = () => {
     // Onay tek kaynaktan sorulur: setWorkMode("code") photo-exit
     // koruyucularını danışır (aşağıdaki kayıtlı koruyucu kirliyken
     // confirmDiscard'ı gösterir). Burada ayrıca sormak çift onay olurdu.
-    store.setWorkMode("code");
+    void store.setWorkMode("code");
   };
 
-  const openAnotherPhoto = (p: string) => {
+  const openAnotherPhoto = async (p: string) => {
     if (p === path) return; // aynı dosya: yeniden yükleme yok, iş kaybı yok
-    if (!confirmDiscard(true)) return;
+    if (!(await confirmDiscard(true))) return;
     setPath(p);
     store.openPhoto(p);
   };
@@ -975,7 +982,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   // sessizce izin verilir. Panel kapanırken kayıt kaldırılır; yoksa kapalı
   // panel yanlışlıkla soru sormaya devam ederdi.
   useEffect(() => {
-    const guard: ExitGuard = (reason) => {
+    const guard: ExitGuard = async (reason) => {
       if (reason !== "photo-exit" && reason !== "window-close") return true;
       if (reason === "window-close") return confirmDiscard(false);
       const cur = canvasFingerprint();
@@ -989,7 +996,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         exitApprovalRef.current = null; // tek kullanımlık: aynı çıkışın ikinci danışması
         return true;
       }
-      const ok = confirmDiscard(false);
+      const ok = await confirmDiscard(false);
       exitApprovalRef.current = ok ? { fingerprint: cur, at: Date.now() } : null;
       return ok;
     };
@@ -1470,7 +1477,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         { name: "Resimler", extensions: ["png", "jpg", "jpeg", "dds", "tga", "bmp", "webp", "gif"] },
       ]);
       if (picked) {
-        openAnotherPhoto(picked);
+        await openAnotherPhoto(picked);
       }
     } catch (e) {
       store.pushConsole(`Dosya seçilemedi: ${String(e)}`);
@@ -1490,13 +1497,20 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   };
 
   /** Mini-bar "Yeniden yükle": kirli tuval yalnız açık onayla silinir (metin editörü semantiği). */
-  const reloadExternalPhoto = () => {
+  const reloadExternalPhoto = async () => {
     const target = externalChangedPath ?? pathRef.current;
     if (!target || !pathRef.current || !samePath(target, pathRef.current)) return;
     if (isPhotoDirty()) {
-      const ok = window.confirm(
-        `“${splitPath(target).name}” dosyasında kaydedilmemiş değişiklikler var.\nDiskteki yeni içerik yüklenirse bu değişiklikler silinecek. Yine de yeniden yüklemek istiyor musun?`,
-      );
+      let ok = false;
+      try {
+        ok = await ask(
+          `“${splitPath(target).name}” dosyasında kaydedilmemiş değişiklikler var.\nDiskteki yeni içerik yüklenirse bu değişiklikler silinecek. Yine de yeniden yüklemek istiyor musun?`,
+          { title: "UW Studio", kind: "warning" },
+        );
+      } catch (e) {
+        store.pushConsole(`Yeniden yükleme onayı sorulamadı: ${String(e)}`);
+        return;
+      }
       if (!ok) return;
     }
     setExternalChangedPath(null);
@@ -1588,25 +1602,6 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   // HWND gömme kaldırıldı: backend komutu SetParent sonucunu doğrulamadan
   // pid döndürüyordu (sahibinde ayrı pencere açılıyordu). Birincil yol üstteki
   // ayrı-pencere akışıdır; backend'deki embed komutları bu panelden çağrılmaz.
-
-  /** Photocraft bulunamadığında dürüst yedek: sistemin varsayılan editörü. */
-  const openDefaultEditor = async () => {
-    if (!path) return;
-    if (!inTauri) {
-      store.pushConsole("Tarayıcı modunda dosya açılamaz — masaüstü uygulamasında deneyin.");
-      return;
-    }
-    setLaunchBusy(true);
-    try {
-      await opener.open(path);
-      setLaunchStatus(`Varsayılan editörde açıldı: ${splitPath(path).name}`);
-    } catch (e) {
-      store.pushConsole(`Dış editör açılamadı: ${String(e)}`);
-      setLaunchStatus(`Açılamadı: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setLaunchBusy(false);
-    }
-  };
 
   const externalLabel = photocraftExe ? "Photocraft'ta aç" : "Dış editörde aç";
 
@@ -2187,7 +2182,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             type="button"
             className="uw-photo-layer"
             title={p}
-            onClick={() => openAnotherPhoto(p)}
+            onClick={() => void openAnotherPhoto(p)}
             style={{
               display: "flex",
               alignItems: "center",

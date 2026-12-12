@@ -290,65 +290,110 @@ function completionsAfter(chain, kinds, bySubject) {
   return out;
 }
 
-/// `uw check --json <folder>`: çözülünce stdout (çıkış kodu 1 olsa bile hatalar oradadır).
-function runCheck(command, folder) {
+// ---------------------------------------------------------------------------
+// uw koşucuları: çıktı tavanı + süre aşımı/kill + çıkış kodu/stderr denetimi.
+// Bozuk ya da takılan bir `uw`, boş stdout ile "temiz" diye geçemez: her
+// olağandışı durum reject olur; çağıranlar hatayı gösterir ve eski tanıları
+// (check) olduğu gibi bırakır.
+// ---------------------------------------------------------------------------
+
+/// stdout için sert tavan (karakter): sözlük/check çıktıları bundan küçük
+/// olmalı; aşan süreç öldürülür.
+const MAX_CAPTURE_CHARS = 16 * 1024 * 1024;
+/// stderr kuyruğu için saklanan üst sınır (hata mesajına gider).
+const MAX_STDERR_CHARS = 8000;
+
+function runUwCapture(command, args, options) {
+  const opts = options || {};
+  const timeoutMs = opts.timeoutMs || 30000;
   return new Promise((resolve, reject) => {
-    const child = spawn(command, ['check', '--json', folder], { windowsHide: true });
+    const child = spawn(command, args, { cwd: opts.cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    };
+    const timer = setTimeout(() => {
+      try {
+        child.kill('SIGKILL');
+      } catch (e) {
+        /* süreç zaten gitti */
+      }
+      const error = new Error(`uw zaman aşımına uğradı (${Math.round(timeoutMs / 1000)} sn)`);
+      error.code = 'ETIMEDOUT';
+      fail(error);
+    }, timeoutMs);
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk) => {
       stdout += chunk;
+      if (stdout.length > MAX_CAPTURE_CHARS) {
+        try {
+          child.kill('SIGKILL');
+        } catch (e) {
+          /* süreç zaten gitti */
+        }
+        fail(new Error(`uw çıktısı sınırını aştı (${MAX_CAPTURE_CHARS} karakter)`));
+      }
     });
-    child.stderr.on('data', () => {});
-    child.on('error', reject);
-    child.on('close', () => resolve(stdout));
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk) => {
+      stderr = (stderr + chunk).slice(-MAX_STDERR_CHARS);
+    });
+    child.on('error', fail);
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr });
+    });
+  });
+}
+
+function exitError(what, code, stderr) {
+  const tail = String(stderr || '').trim();
+  return new Error(`${what} başarısız (çıkış kodu ${code})${tail ? ': ' + tail : ''}`);
+}
+
+/// `uw check --json <folder>`: çözülünce stdout. Çıkış kodu 0 (temiz) ya da
+/// 1 (tanılar stdout'ta) beklenir; özet satırı (`{"summary":...}`) yoksa ya
+/// da kod başka türlü geldiyse reject — bozuk `uw` asla "temiz" sayılmaz.
+function runCheck(command, folder) {
+  return runUwCapture(command, ['check', '--json', folder], { timeoutMs: 120000 }).then(({ code, stdout, stderr }) => {
+    if (code !== 0 && code !== 1) throw exitError('uw check', code, stderr);
+    if (!/"summary"\s*:/.test(stdout)) {
+      throw exitError('uw check (çıktıda özet satırı yok)', code, stderr);
+    }
+    return stdout;
   });
 }
 
 /// `uw words --json`: çözülünce kelimelerin stdout'u. Komut projenin klasöründe çalışır, böylece
 /// CLI atlası klasörün üst klasörlerinde bulur.
 function runWords(command, folder) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, ['words', '--json'], { cwd: folder, windowsHide: true });
-    let stdout = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on('data', () => {});
-    child.on('error', reject);
-    child.on('close', () => resolve(stdout));
+  return runUwCapture(command, ['words', '--json'], { cwd: folder }).then(({ code, stdout, stderr }) => {
+    if (code !== 0) throw exitError('uw words', code, stderr);
+    return stdout;
   });
 }
 
 /// `uw explain --json <ad> <klasör>`: çözülünce stdout. Komut projenin klasöründe çalışır ve klasörü
 /// de verir, böylece CLI projenin kendi `names.uw` dosyasını okur.
 function runExplain(command, name, folder) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, ['explain', '--json', name, folder], { cwd: folder, windowsHide: true });
-    let stdout = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on('data', () => {});
-    child.on('error', reject);
-    child.on('close', () => resolve(stdout));
+  return runUwCapture(command, ['explain', '--json', name, folder], { cwd: folder }).then(({ code, stdout, stderr }) => {
+    if (code !== 0) throw exitError('uw explain', code, stderr);
+    return stdout;
   });
 }
 
 /// `uw words --core`: çözülünce stdout (dilin bütün kelimeleri, derleyicinin kendisinden).
 function runCoreWords(command) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, ['words', '--core'], { windowsHide: true });
-    let stdout = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on('data', () => {});
-    child.on('error', reject);
-    child.on('close', () => resolve(stdout));
+  return runUwCapture(command, ['words', '--core'], {}).then(({ code, stdout, stderr }) => {
+    if (code !== 0) throw exitError('uw words --core', code, stderr);
+    return stdout;
   });
 }
 
@@ -363,7 +408,12 @@ function activateCore(vscode, context, commandFor) {
           const words = parseCoreWords(text);
           return { words, bySubject: indexBySubject(words) };
         })
-        .catch(() => ({ words: [], bySubject: new Map() }));
+        .catch(() => {
+          // Başarısız sonuç önbelleğe yapışmaz: `uw` sonradan kurulursa/
+          // PATH'e girerse bir sonraki hover/tamamlama yeniden dener.
+          loaded = undefined;
+          return { words: [], bySubject: new Map() };
+        });
     }
     return loaded;
   };
@@ -457,15 +507,21 @@ function activate(context) {
     hint: vscode.DiagnosticSeverity.Hint,
   };
   let missingToolWarned = false;
+  // Sıra koruması: art arda iki kayıt, sırası ters biten `uw check` ile eski
+  // tanıları yeni sanmasın — yalnız en son başlayan kontrol yazabilir.
+  let checkSeq = 0;
 
   const check = async (document) => {
     if (!document || document.languageId !== 'uw' || document.uri.scheme !== 'file') return;
+    const seq = ++checkSeq;
     const configured = vscode.workspace.getConfiguration('uw').get('path', DEFAULT_COMMAND);
     const command = configured || DEFAULT_COMMAND;
     let stdout;
     try {
       stdout = await runCheck(command, projectFolder(document.uri.fsPath));
+      if (seq !== checkSeq) return; // daha yeni bir kontrol başladı
     } catch (error) {
+      if (seq !== checkSeq) return;
       if (error && error.code === 'ENOENT') {
         if (!missingToolWarned) {
           missingToolWarned = true;
@@ -516,7 +572,15 @@ function activate(context) {
     if (!words.has(folder)) {
       const configured = vscode.workspace.getConfiguration('uw').get('path', DEFAULT_COMMAND);
       const command = configured || DEFAULT_COMMAND;
-      words.set(folder, runWords(command, folder).then(parseWords).catch(() => []));
+      // Başarısız sonuç önbelleğe kalıcı yazılmaz (uçuş sırasındaki tekilleme
+      // sürer): sonraki çağrı yeniden dener, kurulan `uw` hemen tanınır.
+      const pending = runWords(command, folder)
+        .then(parseWords)
+        .catch(() => {
+          words.delete(folder);
+          return [];
+        });
+      words.set(folder, pending);
     }
     return words.get(folder);
   };
@@ -529,7 +593,14 @@ function activate(context) {
     if (!explanations.has(key)) {
       const configured = vscode.workspace.getConfiguration('uw').get('path', DEFAULT_COMMAND);
       const command = configured || DEFAULT_COMMAND;
-      explanations.set(key, runExplain(command, name, folder).then(parseExplain).catch(() => undefined));
+      // Başarısız sonuç önbelleğe kalıcı yazılmaz: sonraki hover yeniden dener.
+      const pending = runExplain(command, name, folder)
+        .then(parseExplain)
+        .catch(() => {
+          explanations.delete(key);
+          return undefined;
+        });
+      explanations.set(key, pending);
     }
     return explanations.get(key);
   };

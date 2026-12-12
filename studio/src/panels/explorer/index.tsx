@@ -1,7 +1,7 @@
 // Explorer: flat file tree for the workspace folder. Directories collapse,
 // files route to editor / photo / model3d panels by extension.
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import {
   Box,
   Check,
@@ -20,7 +20,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { api, inTauri, type FileEntry } from "../../api";
+import { api, inTauri, validateCreateName, type FileEntry } from "../../api";
 import { loadRecentFolders, normalizePath, rememberRecentFolder, useStudio } from "../../store";
 
 const MODEL_EXTS = new Set(["brf", "obj", "gltf", "glb"]);
@@ -36,9 +36,6 @@ const DATA_EXTS = new Set(["json", "toml"]);
  *  filesystem cannot flood the tree either. */
 const SKIP_DIR_NAMES = new Set([".git", ".svn", ".hg", "node_modules", "target", ".evrim", "__pycache__"]);
 
-/** Backend walk stops at 4000 entries (MAX_LIST_ENTRIES in the Tauri
- *  backend); reaching exactly that many means the list may be truncated. */
-const BACKEND_ENTRY_CAP = 4000;
 /** Render cap so a huge folder does not mount thousands of rows at once. */
 const RENDER_CAP = 1200;
 
@@ -50,28 +47,9 @@ function cleanRel(rel: string): string {
   return rel.replace(/\\/g, "/").replace(/\/+$/, "");
 }
 
-/** Single-segment name only: creations land directly under the open
- *  folder root (mirrors the TitleBar create dialog's rule). */
-function validateCreateName(raw: string): { ok: true; name: string } | { ok: false; error: string } {
-  const name = raw.trim();
-  if (name === "") return { ok: false, error: "Bir ad yazın." };
-  if (name === "." || name === "..") return { ok: false, error: "“.” ve “..” ad olarak kullanılamaz." };
-  if (/[/\\:*?"<>|]/.test(name)) {
-    return { ok: false, error: "Ad; / \\ : * ? \" < > | karakterlerini içeremez." };
-  }
-  if (name.endsWith(".")) return { ok: false, error: "Ad nokta ile bitemez." };
-  return { ok: true, name };
-}
-
-/** Backend create-dir command is wired by another lane (api.createDir);
- *  called defensively so this build stays green until that lands. */
-async function createDirApi(path: string): Promise<void> {
-  const fn = (api as unknown as { createDir?: (p: string) => Promise<void> }).createDir;
-  if (typeof fn !== "function") {
-    throw new Error("Klasör oluşturma bu sürümde henüz bağlı değil.");
-  }
-  await fn.call(api, path);
-}
+/* Ad doğrulaması ve klasör oluşturma tek kaynaktan gelir (`api.ts`:
+   `validateCreateName` + `api.createDir`); TitleBar menüsü de aynısını
+   kullanır. */
 
 function folderDisplayName(path: string): string {
   const clean = path.replace(/[\\/]+$/, "");
@@ -246,28 +224,41 @@ export default function Explorer() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
+  // Sıra koruması: yalnız en son yükleme isteği yazabilir. Yavaş diskte A
+  // klasörünün geç gelen listesi, B'ye geçilmiş ağacın üzerine yazamaz
+  // (store.folderSeqRef / Play deseni).
+  const loadSeqRef = useRef(0);
+  const [listTruncated, setListTruncated] = useState(false);
+
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     if (!workspace) {
       setEntries([]);
+      setListTruncated(false);
       setError(null);
       setLoading(false);
       return;
     }
     if (!inTauri) {
       setEntries([]);
+      setListTruncated(false);
       setError("Tarayıcı önizlemesinde dosya listesi kullanılamıyor.");
       setLoading(false);
       return;
     }
+    const target = workspace;
     setLoading(true);
     setError(null);
     try {
-      const list = await api.listFiles(workspace);
-      setEntries(list);
+      const list = await api.listFiles(target);
+      if (loadSeqRef.current !== seq) return; // newer load (or folder) won
+      setEntries(list.entries);
+      setListTruncated(list.truncated);
     } catch (e) {
+      if (loadSeqRef.current !== seq) return;
       setError(String(e));
     } finally {
-      setLoading(false);
+      if (loadSeqRef.current === seq) setLoading(false);
     }
   }, [workspace]);
 
@@ -337,7 +328,7 @@ export default function Explorer() {
     setCreateError(null);
     try {
       if (kind === "dir") {
-        await createDirApi(path);
+        await api.createDir(path);
         pushConsole(`✔ Klasör oluşturuldu: ${name}`);
       } else {
         await api.writeTextFile(path, "");
@@ -384,7 +375,8 @@ export default function Explorer() {
 
   const rendered = showAllRows ? visible : visible.slice(0, RENDER_CAP);
   const rowsTruncated = rendered.length < visible.length;
-  const backendMayTruncate = entries.length >= BACKEND_ENTRY_CAP;
+  // Backend zarfındaki truncated bayrağı (4000 girdi / 6 derinlik sınırları).
+  const backendMayTruncate = listTruncated;
 
   const toggleDir = (relClean: string) => {
     setCollapsedDirs((prev) => {
@@ -729,7 +721,7 @@ export default function Explorer() {
               ? ` • ilk ${rendered.length} satır gösteriliyor (${visible.length} satırdan)`
               : ""}
             {backendMayTruncate
-              ? ` • liste sınırına ulaşıldı (${BACKEND_ENTRY_CAP}); bazı dosyalar eksik olabilir`
+              ? ` • liste sınırları nedeniyle kısaltıldı; bazı dosyalar eksik olabilir`
               : ""}
           </span>
           {rowsTruncated && !showAllRows ? (

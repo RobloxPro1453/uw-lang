@@ -644,10 +644,10 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
       setCopied(true);
       if (copyTimerRef.current !== undefined) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* pano erişilemezse sessiz geç */
+    } catch (e) {
+      store.pushConsole(`Panoya kopyalanamadı: ${String(e)}`);
     }
-  }, [displayContent]);
+  }, [displayContent, store]);
 
   // Filtre tek memo'da: eskiden her render'da tablo başına filter +
   // "sonuç yok" kontrolünde ikinci tam tarama yapılıyordu (11k blokta

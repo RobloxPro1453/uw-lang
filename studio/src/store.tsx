@@ -46,12 +46,14 @@ export const PHOTO_PANEL_HIDDEN = true;
 export type ExitReason = "photo-exit" | "window-close" | "tab-close" | "panel-open";
 
 /** Çıkışı engelleyebilen genel koruyucu: `false` dönerse çıkış yapılmaz.
+ *  Onay diyalogları asenkron (`ask()`) olduğu için `Promise<boolean>` de
+ *  dönebilir; `consultGuards`/`setWorkMode` sırayla bekler.
  *  Aynı çıkış denemesinde bir koruyucu birden çok kez sorulabilir (örn.
  *  çağıran önce `consultGuards` sonra `setWorkMode` çağırırsa); bu yüzden
  *  koruyucular aynı deneme içinde aynı cevabı vermeli, onay penceresi
  *  gösteren koruyucular (fotoğraf koruyucusu gibi) aynı iş için ikinci kez
  *  sormamalıdır. */
-export type ExitGuard = (reason: ExitReason) => boolean;
+export type ExitGuard = (reason: ExitReason) => boolean | Promise<boolean>;
 
 /** Outcome of the last `uw check` run. The Problems panel must never read
  *  "temiz" for idle/running/failed, so this is tracked separately from the
@@ -167,7 +169,9 @@ export function rememberRecentFolder(path: string): string[] {
 export interface StudioStore {
   /** Top-level mode: code workspace (dockview) vs photo bench (fullscreen-ish). */
   workMode: WorkMode;
-  setWorkMode(m: WorkMode): void;
+  /** Resolves after any photo-exit guards have answered; callers that do
+   *  not need the outcome fire-and-forget with `void`. */
+  setWorkMode(m: WorkMode): Promise<void>;
   /** Kaydedilmemiş değişikliği olan dosyaların yolları (editör panelleri
    *  `setDirtyPaths` ile bildirir; bu liste pencere/sekme kapatma
    *  onaylarında kullanılır). */
@@ -177,10 +181,11 @@ export interface StudioStore {
   setDirtyPaths(owner: string, paths: string[]): void;
   /** Genel çıkış koruyucusu kaydeder; dönen işlev kaydı kaldırır. */
   registerGuard(guard: ExitGuard): () => void;
-  /** Kayıtlı koruyucuları sorar. Hepsi izin verirse `true`.
-   *  Koruyucu hata fırlatırsa çıkış engellenmez
+  /** Kayıtlı koruyucuları sırayla sorar. Hepsi izin verirse `true`.
+   *  Koruyucu hata fırlatırsa (ya da reddederse) çıkış engellenmez
+   *  yalnızca açık `false` cevabında engellenir
    *  (kullanıcı sonsuza dek kilitlenmesin). */
-  consultGuards(reason: ExitReason): boolean;
+  consultGuards(reason: ExitReason): Promise<boolean>;
   /** Dışarıdan değiştiği saptanan açık editör dosyalarının yolları. Panel
    *  bu listeye giren yol için sessizce üzerine yazmak yerine engellemeden
    *  bildirim gösterir ("dosya dışarıdan değişti — yeniden yükle / kaldır").
@@ -306,7 +311,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [checkState, setCheckState] = useState<CheckState>({ status: "idle" });
   const [consoleLines, setConsoleLines] = useState<string[]>([]);
   const [jobLabel, setJobLabel] = useState<string | null>(null);
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [theme, setThemeState] = useState<"dark" | "light">(() => {
+    // Theme seçimini kalıcı yap (editör görünümü/recent/dock gibi): bozuk
+    // ya da bilinmeyen kayıt koyu temaya düşer.
+    try {
+      return localStorage.getItem("uw-theme") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+  const setTheme = useCallback((t: "dark" | "light") => {
+    setThemeState(t);
+    try {
+      localStorage.setItem("uw-theme", t);
+    } catch {
+      /* gizlilik modu/disk: tema bu oturumda bellekten sürer */
+    }
+  }, []);
   const [selectedBlock, setSelectedBlock] = useState<string | null>(null);
   const [dock, setDock] = useState<DockviewApi | null>(null);
   const jobRef = useRef(false);
@@ -340,11 +361,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const consultGuards = useCallback((reason: ExitReason): boolean => {
+  const consultGuards = useCallback(async (reason: ExitReason): Promise<boolean> => {
     for (const g of guardsRef.current) {
       let ok = true;
       try {
-        ok = g(reason);
+        ok = await g(reason);
       } catch {
         ok = true; // koruyucu hatası çıkışı sonsuza dek kilitlemesin
       }
@@ -486,18 +507,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Fotoğraf paneli onayını bu koruyucu üzerinden gösterir ve kendi
   // "koda dön" düğmeleri de yalnız setWorkMode çağırır — çift onay
   // olmaması için çağıranlar ayrıca consultGuards sormaz.
-  const setWorkMode = useCallback((m: WorkMode) => {
+  const setWorkMode = useCallback(async (m: WorkMode) => {
     const from = workModeRef.current;
     if (from === "photo" && m === "code") {
       for (const g of guardsRef.current) {
         let ok = true;
         try {
-          ok = g("photo-exit");
+          ok = await g("photo-exit");
         } catch {
           ok = true;
         }
         if (!ok) return;
       }
+      // A newer transition may have won while an async guard was asking.
+      if (workModeRef.current !== "photo") return;
     }
     workModeRef.current = m;
     setWorkModeState(m);
@@ -550,7 +573,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) u();
         else unlisten = u;
       })
-      .catch(() => undefined);
+      .catch((e) => {
+        if (!cancelled) pushConsole(`✖ İş çıktısı dinleyicisi kurulamadı (komut çıktıları görünmeyebilir): ${String(e)}`);
+      });
     return () => {
       cancelled = true;
       unlisten?.();
@@ -564,9 +589,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (path) setPhotoPath(path);
-      setWorkMode("photo");
+      void setWorkMode("photo");
     },
-    [pushConsole],
+    [pushConsole, setWorkMode],
   );
 
   // Actual dock operation; requires a live dock handle (see the queuing
@@ -682,22 +707,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         const p = opts?.params?.path;
         if (typeof p === "string") setPhotoPath(p);
-        setWorkMode("photo");
+        void setWorkMode("photo");
         return;
       }
       // Fotoğraf tezgâhındayken kod paneli açmak tezgâhtan çıkıştır:
       // setWorkMode photo-exit koruyucularını tek kez sorar. Reddedilirse
       // mod photo kalır; panel açılmaz ve tezgâhta kalınır (kaydedilmemiş
       // fotoğraf işi silinmez). Ayrıca consultGuards sormak çift onay olurdu.
-      setWorkMode("code");
-      if (workModeRef.current === "photo") return;
-      if (!dock) {
-        // Dock not mounted yet: queue the open so the click is not lost;
-        // the drain effect below replays it once setDock arrives.
-        pendingPanelsRef.current.push({ kind, opts });
-        return;
-      }
-      openPanelInDock(kind, opts);
+      // Koruyucular asenkron onay sorabildiği için çıkış beklemelidir; bu
+      // yüzeyi senkron tutmak için akış burada fire-and-forget async koşar.
+      void (async () => {
+        await setWorkMode("code");
+        if (workModeRef.current === "photo") return;
+        if (!dock) {
+          // Dock not mounted yet: queue the open so the click is not lost;
+          // the drain effect below replays it once setDock arrives.
+          pendingPanelsRef.current.push({ kind, opts });
+          return;
+        }
+        openPanelInDock(kind, opts);
+      })();
     },
     [dock, openPanelInDock, setWorkMode, pushConsole],
   );

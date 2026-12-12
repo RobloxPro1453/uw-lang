@@ -22,8 +22,3 @@ serde_json = "1"
 uw_studio = { path = "../../crates/uw_studio" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tga", "dds"] }
 base64 = "0.22"
-
-# Native window embedding for the Photocraft bench (spawn the real
-# Photocraft process and parent its window into the Studio window).
-[target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading"] }

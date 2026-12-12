@@ -8,8 +8,9 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, Check, FileCode, Minus, Play, Plus, Save, WrapText } from "lucide-react";
-import { api, inTauri } from "../../api";
+import { AlertTriangle, FileCode, WrapText } from "lucide-react";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { api, inTauri, severityOf } from "../../api";
 import { useStudio } from "../../store";
 import { ensureMonaco, UW_LANG } from "../../monacoSetup";
 
@@ -128,15 +129,7 @@ function primaryHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: b
   e.currentTarget.style.background = on ? "var(--accent-hover)" : "var(--accent)";
 }
 
-function wrapHover(e: MouseEvent<HTMLButtonElement>, active: boolean, on: boolean): void {
-  e.currentTarget.style.background = on
-    ? active
-      ? "var(--accent-hover)"
-      : "var(--btn-secondary-hover)"
-    : active
-      ? "var(--accent)"
-      : "var(--btn-secondary)";
-}
+{}
 
 // ---------------------------------------------------------------------------
 // CodeView — controlled Monaco preview (no toolbar, no minimap).
@@ -317,10 +310,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     theme,
     diagnostics,
     pushConsole,
-    runCheck,
     externalChangedPaths,
     registerFileBaseline,
-    unregisterFileBaselines,
     dismissExternalChange,
     reloadExternalFile,
     checkExternalChanges,
@@ -417,7 +408,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   }, [path, dismissExternalChange]);
 
   // "Yeniden yükle": discard local edits only after an explicit confirm
-  // (window.confirm pattern as in App's tab/window guards), then pour the
+  // (the dialog plugin's ask(), same pattern as App's tab/window guards —
+  // window.confirm silently returns false in this shell), then pour the
   // fresh disk text into the model with dirty tracking suppressed. The
   // store's reloadExternalFile already refreshed every owner's baseline
   // and cleared the flag; a null result leaves the flag (and edits) alone.
@@ -426,9 +418,16 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     const targetDirty = dirtyByKeyRef.current.get(path) ?? dirtyRef.current;
     if (targetDirty) {
       const name = splitPath(path).name;
-      const ok = window.confirm(
-        `“${name}” dosyasında kaydedilmemiş değişiklikler var.\nDiskteki yeni içerik yüklenirse bu değişiklikler silinecek. Yine de yeniden yüklemek istiyor musun?`,
-      );
+      let ok = false;
+      try {
+        ok = await ask(
+          `“${name}” dosyasında kaydedilmemiş değişiklikler var.\nDiskteki yeni içerik yüklenirse bu değişiklikler silinecek. Yine de yeniden yüklemek istiyor musun?`,
+          { title: "UW Studio", kind: "warning" },
+        );
+      } catch (e) {
+        pushConsole(`Yeniden yükleme onayı sorulamadı: ${String(e)}`);
+        return;
+      }
       if (!ok) return;
     }
     setReloadingExternal(true);
@@ -471,7 +470,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     } finally {
       setReloadingExternal(false);
     }
-  }, [path, reloadingExternal, saving, reloadExternalFile, setDirtyBoth, syncDirtyToStore]);
+  }, [path, reloadingExternal, saving, reloadExternalFile, setDirtyBoth, syncDirtyToStore, pushConsole]);
 
   const handleSave = useCallback(async () => {
     // Consume the one-shot overwrite bypass first, whatever happens next.
@@ -834,7 +833,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
         const endLine = Math.max(startLine, d.endLine || startLine);
         const endColumn = Math.max(startColumn + 1, d.endColumn || startColumn + 1);
         return {
-          severity: d.severity === "error" ? 8 : 4,
+          severity: severityOf(d) === "error" ? 8 : severityOf(d) === "warning" ? 4 : 2,
           startLineNumber: startLine,
           startColumn,
           endLineNumber: endLine,
@@ -869,7 +868,6 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const { name: fileName, dir: dirPath } = path
     ? splitPath(path)
     : { name: "Başlıksız", dir: "" };
-  const saveDisabled = !path || readOnly || truncatedReadOnly || !dirty || saving;
   // Non-blocking external-change banner for the visible file only.
   const externallyChanged = !!path && externalChangedPaths.includes(path);
   // A stopped-save choice must not outlive its flag (dismissed or reloaded

@@ -119,6 +119,32 @@ pub(crate) fn ensure_write_allowed(path: &str) -> Result<(), String> {
             "refusing to write inside the Module System kit folder: {path}"
         ));
     }
+    // Textual check alone is fooled by a symlink/junction into the kit:
+    // when the target (or its nearest existing parent) can be canonicalized,
+    // check the resolved path's segments too.
+    let p = Path::new(path);
+    let resolved = p
+        .canonicalize()
+        .ok()
+        .or_else(|| {
+            let mut cur = p.parent();
+            while let Some(parent) = cur {
+                if let Ok(canon) = parent.canonicalize() {
+                    // Re-attach the not-yet-existing tail below the parent.
+                    let tail = p.strip_prefix(parent).unwrap_or(p);
+                    return Some(canon.join(tail));
+                }
+                cur = parent.parent();
+            }
+            None
+        });
+    if let Some(resolved) = resolved {
+        if path_is_in_kit(&resolved.to_string_lossy()) {
+            return Err(format!(
+                "refusing to write inside the Module System kit folder: {path}"
+            ));
+        }
+    }
     Ok(())
 }
 pub(crate) fn ensure_text_readable(path: &str, len: u64) -> Result<(), String> {
@@ -137,7 +163,46 @@ pub(crate) fn write_bytes_with_parents(path: &str, bytes: &[u8]) -> Result<(), S
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
     }
-    std::fs::write(p, bytes).map_err(|e| format!("{path}: {e}"))
+    write_file_atomically(p, bytes)
+}
+
+/// Write `bytes` over `path` atomically: a temp file in the same directory
+/// (flushed + synced) is renamed over the target, so a crash or power loss
+/// mid-write can never leave a truncated file behind — the old content
+/// stays intact until the rename lands. The temp file is removed again
+/// when any step fails. Parent directories are NOT created here (callers
+/// that need that use `write_bytes_with_parents`).
+pub(crate) fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write as _;
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".to_string());
+    let mut temp: Option<PathBuf> = None;
+    for n in 0..100u32 {
+        let candidate = dir.join(format!(".{file_name}.uw-studio-{}-{n}.tmp", std::process::id()));
+        if !candidate.exists() {
+            temp = Some(candidate);
+            break;
+        }
+    }
+    let temp = temp.ok_or_else(|| format!("{}: geçici dosya adı bulunamadı", path.display()))?;
+    let run = (|| -> Result<(), String> {
+        let mut file = std::fs::File::create(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
+        file.write_all(bytes).map_err(|e| format!("{}: {e}", temp.display()))?;
+        file.sync_all().map_err(|e| format!("{}: {e}", temp.display()))?;
+        drop(file);
+        std::fs::rename(&temp, path).map_err(|e| format!("{}: {e}", path.display()))
+    })();
+    if run.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    run
 }
 
 pub(crate) const MAX_TEXT_BYTES: u64 = 32 * 1024 * 1024;
@@ -309,6 +374,159 @@ pub(crate) fn photocraft_update_needed(
     }
 }
 
+// ---------------------------------------------------------------------------
+// SHA-256 (streaming, no extra dependency) — used to verify the Photocraft
+// download against the GitHub release asset digest when one is published.
+// ---------------------------------------------------------------------------
+
+const SHA256_K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+struct Sha256 {
+    state: [u32; 8],
+    buf: [u8; 64],
+    buf_len: usize,
+    total_len: u64,
+}
+
+impl Sha256 {
+    fn new() -> Self {
+        Sha256 {
+            state: [
+                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+                0x5be0cd19,
+            ],
+            buf: [0u8; 64],
+            buf_len: 0,
+            total_len: 0,
+        }
+    }
+
+    fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([block[i * 4], block[i * 4 + 1], block[i * 4 + 2], block[i * 4 + 3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h) =
+            (state[0], state[1], state[2], state[3], state[4], state[5], state[6], state[7]);
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = h
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(SHA256_K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            h = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        state[0] = state[0].wrapping_add(a);
+        state[1] = state[1].wrapping_add(b);
+        state[2] = state[2].wrapping_add(c);
+        state[3] = state[3].wrapping_add(d);
+        state[4] = state[4].wrapping_add(e);
+        state[5] = state[5].wrapping_add(f);
+        state[6] = state[6].wrapping_add(g);
+        state[7] = state[7].wrapping_add(h);
+    }
+
+    fn update(&mut self, mut data: &[u8]) {
+        self.total_len = self.total_len.wrapping_add(data.len() as u64);
+        if self.buf_len > 0 {
+            let take = (64 - self.buf_len).min(data.len());
+            self.buf[self.buf_len..self.buf_len + take].copy_from_slice(&data[..take]);
+            self.buf_len += take;
+            data = &data[take..];
+            if self.buf_len == 64 {
+                let block = self.buf;
+                Self::compress(&mut self.state, &block);
+                self.buf_len = 0;
+            }
+        }
+        while data.len() >= 64 {
+            let mut block = [0u8; 64];
+            block.copy_from_slice(&data[..64]);
+            Self::compress(&mut self.state, &block);
+            data = &data[64..];
+        }
+        if !data.is_empty() {
+            self.buf[..data.len()].copy_from_slice(data);
+            self.buf_len = data.len();
+        }
+    }
+
+    fn finish_hex(mut self) -> String {
+        let bit_len = self.total_len.wrapping_mul(8);
+        self.update(&[0x80]);
+        while self.buf_len != 56 {
+            self.update(&[0]);
+        }
+        // Length block: total_len already includes padding updates above, so
+        // append the original bit length directly into the buffer instead.
+        self.buf[56..64].copy_from_slice(&bit_len.to_be_bytes());
+        let block = self.buf;
+        Self::compress(&mut self.state, &block);
+        let mut out = String::with_capacity(64);
+        for word in self.state {
+            out.push_str(&format!("{word:08x}"));
+        }
+        out
+    }
+}
+
+/// Lowercase hex SHA-256 of `data` (one-shot over a slice). Test utility:
+/// production hashing streams files through `sha256_hex_of_file`.
+#[cfg(test)]
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(data);
+    hasher.finish_hex()
+}
+
+/// Lowercase hex SHA-256 of a file, streamed in 64 KiB chunks so a large
+/// download is never held whole in memory just to be hashed.
+pub(crate) fn sha256_hex_of_file(path: &Path) -> Result<String, String> {
+    use std::io::Read as _;
+    let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher.finish_hex())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -428,5 +646,94 @@ mod tests {
         assert!(photocraft_update_needed("v2.0.0", "v1.0.0", false));
         assert!(photocraft_update_needed("", "garbage", false));
         assert!(photocraft_update_needed("", "", false));
+    }
+
+    #[test]
+    fn sha256_matches_known_vectors() {
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        // 56-byte message: padding spills into a second block (FIPS 180-4 ex. 2).
+        assert_eq!(
+            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        // Streaming in awkward chunk sizes must equal the one-shot result.
+        let data: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+        let mut hasher = Sha256::new();
+        for chunk in data.chunks(7) {
+            hasher.update(chunk);
+        }
+        assert_eq!(hasher.finish_hex(), sha256_hex(&data));
+    }
+
+    #[test]
+    fn sha256_of_file_matches_slice_hash() {
+        let dir = std::env::temp_dir().join(format!(
+            "uw_studio_sha256_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let file = dir.join("blob.bin");
+        let bytes: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&file, &bytes).expect("write blob");
+        assert_eq!(sha256_hex_of_file(&file).expect("hash file"), sha256_hex(&bytes));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn atomic_write_replaces_content_and_leaves_no_temp() {
+        let dir = std::env::temp_dir().join(format!(
+            "uw_studio_atomic_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let target = dir.join("main.uw");
+        std::fs::write(&target, "old content").expect("seed file");
+
+        write_file_atomically(&target, b"new content").expect("atomic write");
+        assert_eq!(std::fs::read_to_string(&target).expect("read back"), "new content");
+        // No temp residue next to the target.
+        let leftovers: Vec<String> = std::fs::read_dir(&dir)
+            .expect("list temp dir")
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.contains(".uw-studio-"))
+            .collect();
+        assert!(leftovers.is_empty(), "temp files left behind: {leftovers:?}");
+
+        // A failed write (target is an existing directory) must not touch
+        // the directory and must clean its temp file up.
+        let dir_target = dir.join("a-directory");
+        std::fs::create_dir_all(&dir_target).expect("dir target");
+        assert!(write_file_atomically(&dir_target, b"nope").is_err());
+        assert!(dir_target.is_dir());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn kit_guard_rejects_paths_through_existing_kit_parent() {
+        // The segment check is covered by kit_and_size_guards (lib.rs); here
+        // the canonicalized-parent arm must refuse a kit path spelled with a
+        // not-yet-existing tail under an existing kit folder.
+        let dir = std::env::temp_dir().join(format!(
+            "uw_studio_kitguard_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let kit = dir.join(KIT_DIR_NAME);
+        std::fs::create_dir_all(&kit).expect("kit dir");
+        let through = kit.join("not-yet-written.uw");
+        assert!(ensure_write_allowed(&through.to_string_lossy()).is_err());
+        let plain = dir.join("ok.uw");
+        assert!(ensure_write_allowed(&plain.to_string_lossy()).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

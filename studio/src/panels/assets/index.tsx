@@ -273,7 +273,7 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
     setError(null);
     try {
       const list = await api.listFiles(workspace);
-      if (seqRef.current === seq) setEntries(list);
+      if (seqRef.current === seq) setEntries(list.entries);
     } catch (e) {
       if (seqRef.current === seq) setError(String(e));
     } finally {

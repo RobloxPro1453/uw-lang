@@ -4,7 +4,7 @@
 // raw-text fallback that stays searchable line by line.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
+import type { CSSProperties, KeyboardEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { BookOpen, Copy, Loader2, RefreshCw, Search } from "lucide-react";
 import { api, inTauri, type AtlasEntry as AtlasWordEntry } from "../../api";
@@ -69,11 +69,6 @@ const refreshBtnBase: CSSProperties = {
   whiteSpace: "nowrap",
   flexShrink: 0,
 };
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
 
 function truncate(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;

@@ -3,6 +3,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { AlertTriangle, Check, FolderOpen, Info, Loader2, XCircle } from "lucide-react";
+import { severityOf } from "../api";
 import { useStudio } from "../store";
 
 function baseName(p: string): string {
@@ -17,16 +18,19 @@ const segment: CSSProperties = {
 };
 
 export default function StatusBar() {
-  const { workspace, mod, diagnostics, jobLabel, theme, openPanel } = useStudio();
+  const { workspace, mod, diagnostics, checkState, jobLabel, theme, openPanel } = useStudio();
   const [hover, setHover] = useState(false);
 
-  // `severity` is a plain string from the backend; guard against a missing
-  // value so one odd diagnostic cannot crash the (boundary-less) shell.
-  const sev = (d: (typeof diagnostics)[number]) => (d.severity ?? "").trim().toLowerCase();
-  const errors = diagnostics.filter((d) => sev(d) === "error").length;
-  const warnings = diagnostics.filter((d) => sev(d) === "warning").length;
+  // Şiddet normalizasyonu tek kaynaktan (`api.severityOf`): Problems paneli,
+  // ActivityBar rozeti ve burası aynı sayıları söyler.
+  const errors = diagnostics.filter((d) => severityOf(d) === "error").length;
+  const warnings = diagnostics.filter((d) => severityOf(d) === "warning").length;
   const infos = diagnostics.length - errors - warnings;
   const hasProblems = diagnostics.length > 0;
+  // "Sorun yok" yalnız son kontrol gerçekten temiz bittiyse söylenir:
+  // idle (hiç koşulmadı) ve running durumlarında boş liste temiz demek
+  // değildir; failed durumu hata olarak gösterilir.
+  const showCheckButton = hasProblems || workspace !== null;
 
   return (
     <footer
@@ -70,7 +74,7 @@ export default function StatusBar() {
 
       {/* right */}
       <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
-        {(hasProblems || (workspace && diagnostics.length === 0)) && (
+        {showCheckButton && (
           <button
             type="button"
             title="Sorunlar panelini aç"
@@ -110,10 +114,25 @@ export default function StatusBar() {
                   </>
                 )}
               </>
-            ) : (
+            ) : checkState.status === "running" ? (
+              <>
+                <Loader2 size={13} className="uw-spin" style={{ flexShrink: 0 }} />
+                <span>kontrol ediliyor…</span>
+              </>
+            ) : checkState.status === "failed" ? (
+              <>
+                <XCircle size={13} style={{ color: "var(--error)", flexShrink: 0 }} />
+                <span>kontrol çalışmadı</span>
+              </>
+            ) : checkState.status === "clean" ? (
               <>
                 <Check size={13} style={{ flexShrink: 0 }} />
                 <span>sorun yok</span>
+              </>
+            ) : (
+              <>
+                <Info size={13} style={{ flexShrink: 0 }} />
+                <span>kontrol edilmedi</span>
               </>
             )}
           </button>

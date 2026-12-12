@@ -47,14 +47,12 @@ pub fn run() {
             create_dir,
             run_check,
             run_job,
-            locate_uw,
             initial_folder,
             read_image_data_url,
             convert_image_to_png_data_url,
             write_image_file,
             launch_exe,
             read_log_tail,
-            run_capture,
             run_capture_prog,
             atlas_words_json,
             project_records,
@@ -361,8 +359,9 @@ mod tests {
             "troop ghost {\n  name \"Nope\"\n}\n",
         );
 
-        let tables = project_records(root.to_string_lossy().into_owned())
-            .expect("project records parse");
+        let tables = project_records_inner(root.to_string_lossy().into_owned())
+            .expect("project records parse")
+            .tables;
 
         let troops = &tables["troops"];
         assert_eq!(troops.len(), 1, "target/ troop must be skipped");
@@ -388,13 +387,36 @@ mod tests {
 
     #[test]
     fn project_records_rejects_non_folder() {
-        assert!(project_records(
+        assert!(project_records_inner(
             std::env::temp_dir()
                 .join("uw_studio_no_such_folder_xyz")
                 .to_string_lossy()
                 .into_owned()
         )
         .is_err());
+    }
+
+    #[test]
+    fn project_records_reports_unreadable_files_instead_of_swallowing_them() {
+        let root = fresh_project_dir("skipped");
+        write_file(
+            &root.join("main.uw"),
+            "troop knight_1 {\n  name \"Ser\"\n}\n",
+        );
+        // Invalid UTF-8: read_to_string fails — must surface as a warning +
+        // skipped count, not vanish silently.
+        let bad = root.join("broken.uw");
+        std::fs::write(&bad, [0xFFu8, 0xFE, 0x41, 0x42]).expect("write bad utf8");
+        let out = project_records_inner(root.to_string_lossy().into_owned())
+            .expect("project records parse");
+        assert_eq!(out.tables["troops"].len(), 1);
+        assert_eq!(out.skipped_files, 1, "warnings: {:?}", out.warnings);
+        assert!(
+            out.warnings.iter().any(|w| w.contains("broken.uw")),
+            "warning must name the skipped file: {:?}",
+            out.warnings
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

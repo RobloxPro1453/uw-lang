@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Hammer, Minus, Moon, Play, Search, Square, Sun, X } from "lucide-react";
-import { api, inTauri } from "../api";
+import { api, inTauri, validateCreateName } from "../api";
 import { PHOTO_PANEL_HIDDEN, useStudio, type PanelKind } from "../store";
 import sealUrl from "../assets/seal.png";
 import pkg from "../../package.json";
@@ -29,29 +29,8 @@ function normalizePath(p: string): string {
   return p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 }
 
-/** Single-segment name only: creations always land directly under the open
- *  folder root. A name with separators, wildcards, a drive colon or a
- *  dot-segment gets a friendly refusal instead of a surprising path. */
-function validateCreateName(raw: string): { ok: true; name: string } | { ok: false; error: string } {
-  const name = raw.trim();
-  if (name === "") return { ok: false, error: "Bir ad yazın." };
-  if (name === "." || name === "..") return { ok: false, error: "“.” ve “..” ad olarak kullanılamaz." };
-  if (/[/\\:*?"<>|]/.test(name)) {
-    return { ok: false, error: "Ad; / \\ : * ? \" < > | karakterlerini içeremez." };
-  }
-  if (name.endsWith(".")) return { ok: false, error: "Ad nokta ile bitemez." };
-  return { ok: true, name };
-}
-
-/** Backend create-dir command is wired by another lane (api.createDir).
- *  Called defensively so this build stays green until that lands. */
-async function createDirApi(path: string): Promise<void> {
-  const fn = (api as unknown as { createDir?: (p: string) => Promise<void> }).createDir;
-  if (typeof fn !== "function") {
-    throw new Error("Klasör oluşturma bu sürümde henüz bağlı değil — klasörü Dosya → Klasör aç ile seçip sonra deneyin.");
-  }
-  await fn.call(api, path);
-}
+/* Ad doğrulaması tek kaynaktan gelir (`api.validateCreateName`); klasör
+   oluşturma doğrudan `api.createDir` çağırır (Explorer ile aynı yol). */
 
 /** Explorer (panels/explorer) listens for this to reload after a menu-bar
  *  creation, since the menu and the tree are separate components. */
@@ -328,7 +307,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
       // Refuse to clobber: a same-named entry under the root already exists.
       try {
         const list = await api.listFiles(workspace);
-        if (list.some((e) => normalizePath(e.path) === normalizePath(path))) {
+        if (list.entries.some((e) => normalizePath(e.path) === normalizePath(path))) {
           throw new Error(`“${name}” zaten var — başka bir ad deneyin.`);
         }
       } catch (e) {
@@ -336,7 +315,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
         /* listing failed: creation below surfaces its own real error */
       }
       if (createKind === "dir") {
-        await createDirApi(path);
+        await api.createDir(path);
         pushConsole(`✔ Klasör oluşturuldu: ${name}`);
       } else {
         await api.writeTextFile(path, "");
@@ -408,7 +387,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
                 label: "Kod görünümüne dön",
                 // Tek soru: setWorkMode kayıtlı koruyuculara (fotoğraf paneli
                 // dahil) danışır; kirliyken sorulur, vazgeçilirse tezgâhta kalınır.
-                onSelect: () => setWorkMode("code"),
+                onSelect: () => void setWorkMode("code"),
               } satisfies MenuItem,
             ]
           : []),
