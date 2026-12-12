@@ -1,11 +1,9 @@
 // empty_new_g1 probe (SAL-C15, I6 group 1): from-scratch `new` for the six
 // ref_tag-less tables (dialogs, info_pages, postfx_params, simple_triggers,
-// skins, triggers — enumerated in features/empty_new.uw).
-//
-// This project does NOT build today, on purpose: the feature's like-less
-// `new` records hit the mandatory-`like` parse wall (golden empty_new_g1
-// pins the six errors). There is no start flow to playtest until the
-// from-scratch `new` path exists; the working near-neighbours are `talk`
+// skins, triggers - enumerated in features/empty_new.uw). Builds clean
+// through the kit since 2026-12-12 (golden empty_new_g1 pins the six
+// `like none` records); there is no start flow to playtest — the build
+// itself is the evidence. The comfortable growth paths stay `talk`
 // (dialogs) and `every` (simple_triggers), documented in the feature.
 
 import empty_new

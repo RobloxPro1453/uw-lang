@@ -1,3 +1,8 @@
-ERRORS
-ti_g3_item_weapon_attack:5: there is no event `item.practice_sword.weapon_attack`
-  declare your own with `event weapon_attack(…)`; the engine's are `on game.…`, `on mission.…`, `on key.pressed(…)`, `on key.released(…)`, `on menu.<name>.enter` and `on scene_prop.<name>.…`
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_item_weapon_attack_n, 0
+
+== item practice_sword ti_on_weapon_attack
+  store_trigger_param_1 :a
+  assign $uw_ti_g3_item_weapon_attack_n, 1000

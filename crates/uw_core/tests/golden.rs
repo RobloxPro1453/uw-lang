@@ -329,6 +329,14 @@ fn dump(result: &Result<Lowered, Vec<String>>, check_text: &str) -> (String, Str
         section(&mut out, &format!("scene_prop {prop} {event}"));
         ops(&mut out, 2, list);
     }
+    for (item, event, list) in &lowered.item_triggers {
+        section(&mut out, &format!("item {item} {event}"));
+        ops(&mut out, 2, list);
+    }
+    for (icon, event, list) in &lowered.map_icon_triggers {
+        section(&mut out, &format!("map_icon {icon} {event}"));
+        ops(&mut out, 2, list);
+    }
     if !lowered.appended.is_empty() {
         section(&mut out, "appended");
         for (table, id) in &lowered.appended {

@@ -52,7 +52,7 @@ const USAGE: &str = "usage:
       --experiment - reads the patch from stdin";
 
 /// The `uw_runtime` patch functions an experiment patch may call.
-const PATCH_FNS: [&str; 3] = ["replace_body", "prepend_ops", "append_ops"];
+const PATCH_FNS: [&str; 4] = ["replace_body", "prepend_ops", "append_ops", "append_triggers"];
 
 /// Table variable -> module name, used when there is no atlas to read it from
 /// (`uw_atlas::Table::{var,module}` wins when an atlas is given).

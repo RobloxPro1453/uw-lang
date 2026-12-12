@@ -771,6 +771,12 @@ fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTr
     for (_, _, ops) in &lowered.scene_prop_triggers {
         calls(ops, &mut used);
     }
+    for (_, _, ops) in &lowered.item_triggers {
+        calls(ops, &mut used);
+    }
+    for (_, _, ops) in &lowered.map_icon_triggers {
+        calls(ops, &mut used);
+    }
     for (name, ops) in &lowered.scripts {
         if !is_std(name) {
             calls(ops, &mut used);
@@ -1021,6 +1027,8 @@ pub struct Ctx<'a> {
     new_refs: BTreeMap<(String, String), String>,
     new_records: Vec<crate::NewRecord>,
     scene_prop_triggers: Vec<(String, String, Vec<Op>)>,
+    item_triggers: Vec<(String, String, Vec<Op>)>,
+    map_icon_triggers: Vec<(String, String, Vec<Op>)>,
     /// Screens (`screen calc { … }`) per (feature, name) → the presentation id.
     screens: BTreeMap<(String, String), String>,
     /// The presentations those screens became.
@@ -1280,6 +1288,8 @@ impl<'a> Ctx<'a> {
             new_refs: BTreeMap::new(),
             new_records: Vec::new(),
             scene_prop_triggers: Vec::new(),
+            item_triggers: Vec::new(),
+            map_icon_triggers: Vec::new(),
             fn_kinds: BTreeMap::new(),
             screens: BTreeMap::new(),
             screen_presentations: Vec::new(),
@@ -1734,6 +1744,8 @@ impl<'a> Ctx<'a> {
         lowered.dialog_lines = std::mem::take(&mut self.dialog_lines);
         lowered.new_records = std::mem::take(&mut self.new_records);
         lowered.scene_prop_triggers = std::mem::take(&mut self.scene_prop_triggers);
+        lowered.item_triggers = std::mem::take(&mut self.item_triggers);
+        lowered.map_icon_triggers = std::mem::take(&mut self.map_icon_triggers);
         lowered.script_origins = std::mem::take(&mut self.script_origins);
         lowered.mission_triggers.append(&mut self.mission_events);
         time::build(

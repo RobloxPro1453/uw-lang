@@ -1,0 +1,7 @@
+// record_triggers probe: triggers in a kit record's own trigger list, written
+// at the top level (`on item.<name>.<event>`, `on map_icon.<name>.init`,
+// `on scene_prop.<name>.deformation_finished`) — the spellings the ti_g3_*
+// goldens used to pin as refusals. Full-build proof through the kit; the
+// counters only ever move in game, so the build itself is the evidence here.
+
+import record_triggers

@@ -73,15 +73,29 @@ def _path(path):
     return (path,) if isinstance(path, int) else tuple(path)
 
 
-def _set_in(node, path, fn):
-    """Copy of `node` with fn(old) placed at `path`; containers on the path are rebuilt."""
+def _set_in(node, path, fn, pad=False):
+    """Copy of `node` with fn(old) placed at `path`; containers on the path are rebuilt.
+
+    With `pad`, a final path index at or past the end of the record grows it:
+    zeros up to the index, then fn([]) as the new last field. That is how a
+    trigger list lands on records that carry no trigger field yet (most items
+    end at field 8, most map icons before their offsets) — the kit's own
+    exporters read those zeros as the absent-field defaults
+    (process_map_icons.py writes `0 0 0` for missing offsets)."""
     if not path:
         return fn(node)
     head, rest = path[0], path[1:]
-    if not isinstance(node, (list, tuple)) or not -len(node) <= head < len(node):
+    if not isinstance(node, (list, tuple)):
         raise UwRuntimeError("path index %r does not exist" % (head,))
     items = list(node)
-    items[head] = _set_in(items[head], rest, fn)
+    if pad and not rest and head >= len(items):
+        while len(items) < head:
+            items.append(0)
+        items.append(fn([]))
+        return _rebuild(node, items)
+    if not -len(node) <= head < len(node):
+        raise UwRuntimeError("path index %r does not exist" % (head,))
+    items[head] = _set_in(items[head], rest, fn, pad)
     return _rebuild(node, items)
 
 
@@ -97,10 +111,10 @@ def _block(old, ops, how):
     return ops
 
 
-def _patch(lst, ref, path, fn, key):
+def _patch(lst, ref, path, fn, key, pad=False):
     i = find(lst, ref, key)
     entry = copy.deepcopy(lst[i])
-    return _with(lst, i, _set_in(entry, _path(path), fn))
+    return _with(lst, i, _set_in(entry, _path(path), fn, pad))
 
 
 def replace_entry(lst, ref, new_entry, key=None):
@@ -123,6 +137,12 @@ def prepend_ops(lst, ref, path, ops, key=None):
 
 def append_ops(lst, ref, path, ops, key=None):
     return _patch(lst, ref, path, lambda old: _block(old, ops, "append"), key)
+
+
+def append_triggers(lst, ref, path, triggers, key=None):
+    """Append trigger tuples to the trigger-list field at `path` of one entry,
+    growing the record with zeros when the field is absent (see `_set_in`)."""
+    return _patch(lst, ref, path, lambda old: _block(old, triggers, "append"), key, pad=True)
 
 
 def extend(lst, entries, key=None):

@@ -70,6 +70,26 @@ class Runtime(unittest.TestCase):
         self.assertRaises(uw.UwRuntimeError, uw.append_ops, self.lst, "alpha", 9, [], KEY)
         self.unchanged()
 
+    def test_append_triggers_grows_a_record_without_the_field(self):
+        # An item-shaped record ending before its trigger field (index 8):
+        # the field appears as the first trigger list, nothing else moves.
+        items = [("sword", 0, 0, 0, 0, 0, 0, 0), ("axe", 0, 0, 0, 0, 0, 0, 0, [(1, "old")])]
+        out = uw.append_triggers(items, "sword", 8, [(2, "new")], KEY)
+        self.assertEqual(out[0], ("sword", 0, 0, 0, 0, 0, 0, 0, [(2, "new")]))
+        self.assertIs(out[1], items[1])
+        # A record that already carries the field keeps and extends it.
+        out = uw.append_triggers(items, "axe", 8, [(2, "new")], KEY)
+        self.assertEqual(out[1][8], [(1, "old"), (2, "new")])
+        self.assertIs(out[0], items[0])
+
+    def test_append_triggers_pads_missing_offsets_with_zero(self):
+        # A map-icon-shaped record of 5 fields: offsets at 5..7 read as the
+        # kit's absent defaults (0), the trigger list lands at index 8.
+        icons = [("town", 0, "town", 1, 0)]
+        out = uw.append_triggers(icons, "town", 8, [(3, "init")], KEY)
+        self.assertEqual(out[0], ("town", 0, "town", 1, 0, 0, 0, 0, [(3, "init")]))
+        self.assertEqual(icons[0], ("town", 0, "town", 1, 0))
+
     def test_replace_field_and_entry(self):
         out = uw.replace_field(self.lst, "spear#1", 1, 42, KEY)
         self.assertEqual(out[1], ("Spear", 42, []))

@@ -1,3 +1,8 @@
-ERRORS
-ti_g3_item_missile_hit:5: there is no event `item.practice_sword.missile_hit`
-  declare your own with `event missile_hit(…)`; the engine's are `on game.…`, `on mission.…`, `on key.pressed(…)`, `on key.released(…)`, `on menu.<name>.enter` and `on scene_prop.<name>.…`
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_item_missile_hit_n, 0
+
+== item practice_sword ti_on_missile_hit
+  store_trigger_param_1 :a
+  assign $uw_ti_g3_item_missile_hit_n, 1000

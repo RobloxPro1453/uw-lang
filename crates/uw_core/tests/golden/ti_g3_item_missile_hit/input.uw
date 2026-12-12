@@ -1,7 +1,7 @@
-// SAL-C05 group 3 gap pin: ti_on_missile_hit (-52, items table only,
-// header_triggers.py:76-78) has no UW spelling yet (`on item.<name>.missile_hit`
-// is refused as an unknown event). This pins the honest error; no `covers:` tag.
+// ti_on_missile_hit (items table only, header_triggers.py:76): param_1 = the
+// shooting agent; the missile's position rides pos1 (trigger position reads).
 var n = 0
-on item.practice_sword.missile_hit(a) {
+on item.practice_sword.missile_hit(a: agent) {
   n = 1
 }
+// covers: hook.ti_on_missile_hit

@@ -1,9 +1,8 @@
-// SAL-C05 group 3 gap pin: ti_on_init_item (-50, items table only,
-// header_triggers.py:72) has no UW spelling yet. The ROADMAP form
-// `on item.<name>.<event>` is refused as an unknown event (lower/items.rs
-// on_item dispatch covers mission/scene_prop/key/menu/game only), so this pins the
-// honest error until an item handler exists. No `covers:` tag is claimed.
+// ti_on_init_item (-50, items table only, header_triggers.py:72): the item's own
+// trigger list (module_items.py field 9; kit use at module_items.py:549). Params:
+// trigger_param_1 = agent, trigger_param_2 = troop (reachable as trigger.param_2).
 var n = 0
-on item.practice_sword.init(a) {
+on item.practice_sword.init(a: agent) {
   n = 1
 }
+// covers: hook.ti_on_init_item

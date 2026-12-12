@@ -329,7 +329,7 @@ pub fn section(module: &str, patches: &[&Patch], debug: bool) -> String {
                 );
             }
             Action::AppendTriggers { triggers } => {
-                let _ = writeln!(out, "{var} = _uw.append_ops({var}, {entry}, {path}, [", var = patch.var, entry = py_str(&patch.entry));
+                let _ = writeln!(out, "{var} = _uw.append_triggers({var}, {entry}, {path}, [", var = patch.var, entry = py_str(&patch.entry));
                 for trigger in triggers {
                     let _ = write!(out, "    ");
                     write_trigger(&mut out, trigger, 4);

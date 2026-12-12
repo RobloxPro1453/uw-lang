@@ -1009,6 +1009,28 @@ impl Ctx<'_> {
                 body,
             );
         }
+        if let ["item", item, trigger] = name.as_slice() {
+            return self.item_event_item(
+                item,
+                trigger,
+                event,
+                bound.as_ref(),
+                bound_kind.as_ref(),
+                when.as_ref(),
+                body,
+            );
+        }
+        if let ["map_icon", icon, trigger] = name.as_slice() {
+            return self.map_icon_event_item(
+                icon,
+                trigger,
+                event,
+                bound.as_ref(),
+                bound_kind.as_ref(),
+                when.as_ref(),
+                body,
+            );
+        }
         if bound_kind.is_some() {
             return Err(self.error(
                 span,
@@ -1831,17 +1853,132 @@ impl Ctx<'_> {
         when: Option<&Expr>,
         body: &Block,
     ) -> Result<(), Error> {
-        let constant = format!("ti_on_scene_prop_{trigger}");
-        if self.atlas.constant(&constant).is_none() {
+        // `ti_scene_prop_deformation_finished` breaks the `ti_on_scene_prop_*` pattern,
+        // so both spellings are candidates, the `ti_on_` one first.
+        let constants = [
+            format!("ti_on_scene_prop_{trigger}"),
+            format!("ti_scene_prop_{trigger}"),
+        ];
+        let (name, constant, ops) = self.record_trigger_item(
+            "scene_prop",
+            "scene_props",
+            prop,
+            &constants,
+            "spr_",
+            event,
+            bound,
+            bound_kind,
+            when,
+            body,
+        )?;
+        self.scene_prop_triggers.push((name, constant, ops));
+        Ok(())
+    }
+
+    /// `on item.<name>.<event>(bound)?`: a trigger in the item's own trigger list
+    /// (`module_items.py` field 9; `ti_on_init_item`, `ti_on_weapon_attack`,
+    /// `ti_on_shield_hit`, `ti_on_missile_hit`).
+    pub(super) fn item_event_item(
+        &mut self,
+        item: &str,
+        trigger: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        bound_kind: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+    ) -> Result<(), Error> {
+        // `ti_on_init_item` breaks the `ti_on_<event>` pattern the other item
+        // events follow, so the `_item` spelling is a second candidate.
+        let constants = [format!("ti_on_{trigger}"), format!("ti_on_{trigger}_item")];
+        let (name, constant, ops) = self.record_trigger_item(
+            "item",
+            "items",
+            item,
+            &constants,
+            "itm_",
+            event,
+            bound,
+            bound_kind,
+            when,
+            body,
+        )?;
+        self.item_triggers.push((name, constant, ops));
+        Ok(())
+    }
+
+    /// `on map_icon.<name>.init(bound)?`: the icon's own trigger list
+    /// (`ti_on_init_map_icon`, header_triggers.py:111).
+    pub(super) fn map_icon_event_item(
+        &mut self,
+        icon: &str,
+        trigger: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        bound_kind: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+    ) -> Result<(), Error> {
+        let constants = [format!("ti_on_{trigger}_map_icon")];
+        let (name, constant, ops) = self.record_trigger_item(
+            "map_icon",
+            "map_icons",
+            icon,
+            &constants,
+            "icon_",
+            event,
+            bound,
+            bound_kind,
+            when,
+            body,
+        )?;
+        self.map_icon_triggers.push((name, constant, ops));
+        Ok(())
+    }
+
+    /// Shared lowering of `on <kind>.<name>.<event>`: binds the first trigger
+    /// parameter, runs the `when` as a leading condition and the body, and
+    /// returns (record name without its tag, the kit constant, body ops) for
+    /// the record's own trigger list. The constant is the first candidate the
+    /// atlas defines whose `event_tables` table is this record's table.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn record_trigger_item(
+        &mut self,
+        kind_word: &str,
+        table: &str,
+        name: &str,
+        constants: &[String],
+        tag_prefix: &str,
+        event: &Path,
+        bound: Option<&Ident>,
+        bound_kind: Option<&Ident>,
+        when: Option<&Expr>,
+        body: &Block,
+    ) -> Result<(String, String, Vec<Op>), Error> {
+        let constant = constants
+            .iter()
+            .find(|constant| {
+                self.atlas.constant(constant).is_some()
+                    && self
+                        .data
+                        .event_tables
+                        .get(constant.as_str())
+                        .is_none_or(|owner| owner == table || owner == "any")
+            })
+            .cloned();
+        let Some(constant) = constant else {
             return Err(self.error(
                 event.span,
-                &format!("the kit has no scene prop event `{constant}`"),
+                &format!(
+                    "the kit has no {kind_word} event `{}`",
+                    constants.first().map_or("", String::as_str)
+                ),
             ));
-        }
-        let Some(reference) = self.record_ref(&["scene_prop".to_owned(), prop.to_owned()]) else {
+        };
+        let Some(reference) = self.record_ref(&[kind_word.to_owned(), name.to_owned()]) else {
             return Err(self.error(
                 event.span,
-                &format!("the kit has no scene prop '{prop}' (nor does this project make one)"),
+                &format!("the kit has no {kind_word} '{name}' (nor does this project make one)"),
             ));
         };
         if let Some(kind) = bound_kind {
@@ -1869,7 +2006,7 @@ impl Ctx<'_> {
             );
         }
         if let (Ok(()), Some(condition)) = (&result, when) {
-            let what = format!("on scene_prop.{prop}.{trigger}");
+            let what = format!("on {kind_word}.{name}.{}", event.parts.last().map_or("", |p| p.text.as_str()));
             result = self
                 .debug_when(condition, &what, true)
                 .and_then(|()| self.when_cond(condition, &what));
@@ -1880,12 +2017,8 @@ impl Ctx<'_> {
         self.locals.pop();
         let ops = self.end_block();
         result?;
-        let name = reference
-            .strip_prefix("spr_")
-            .unwrap_or(&reference)
-            .to_owned();
-        self.scene_prop_triggers.push((name, constant, ops));
-        Ok(())
+        let name = reference.strip_prefix(tag_prefix).unwrap_or(&reference).to_owned();
+        Ok((name, constant, ops))
     }
 
     /// `on menu.start_game_0.enter { … }`: the block runs whenever the kit's menu opens, after the menu's own

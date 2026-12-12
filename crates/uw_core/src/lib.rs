@@ -332,6 +332,12 @@ pub struct Lowered {
     /// Triggers added to scene prop records (`on scene_prop.<name>.<event>`): (record name without `spr_`, the kit's
     /// `ti_on_scene_prop_*`, body). The kit runs these only from a scene prop's own trigger list.
     pub scene_prop_triggers: Vec<(String, String, Vec<Op>)>,
+    /// Triggers added to item records (`on item.<name>.<event>`): (record name without `itm_`, the kit's
+    /// `ti_on_*`, body). The kit runs these from the item's own trigger list (`module_items.py` field 9).
+    pub item_triggers: Vec<(String, String, Vec<Op>)>,
+    /// Triggers added to map icon records (`on map_icon.<name>.init`): (record name without `icon_`, the kit's
+    /// `ti_on_init_map_icon`, body). The kit runs these from the icon's own trigger list.
+    pub map_icon_triggers: Vec<(String, String, Vec<Op>)>,
     /// Things that build but deserve a look (a field still in `slots.lock` but no longer declared).
     pub warnings: Vec<Error>,
     /// The source of every user `fn` script, for mapping the game's script errors back (`uw log`).

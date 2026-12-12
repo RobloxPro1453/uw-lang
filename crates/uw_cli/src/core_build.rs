@@ -36,6 +36,13 @@ const MENU_ENTER_FIELD: usize = 4;
 const MENU_OPTIONS_FIELD: usize = 5;
 /// The trigger list of a scene prop record (module_scene_props.py: id, flags, mesh, physics, triggers).
 const SCENE_PROP_TRIGGERS_FIELD: usize = 4;
+/// The trigger list of an item record (module_items.py field 9 counted from 1; absent on most items —
+/// the runtime grows the record with zeros when the field is missing).
+const ITEM_TRIGGERS_FIELD: usize = 8;
+/// The trigger list of a map icon record at full length (process_map_icons.py reads index 8 when the
+/// tuple has 9 fields; a 6-field tuple carries its triggers at index 5 instead).
+const MAP_ICON_TRIGGERS_FIELD: usize = 8;
+const MAP_ICON_SHORT_TRIGGERS_FIELD: usize = 5;
 /// Target mission template prefixes excluded from single-player dispatch come from
 /// `kit-meta/core/targets.toml` via `uw_core::lower::excluded_template_prefixes()`.
 
@@ -1574,6 +1581,53 @@ pub fn to_patches_with(
         let action = Action::AppendTriggers { triggers };
         patches.push(patch("module_scene_props", "scene_props", &prop, vec![SCENE_PROP_TRIGGERS_FIELD], action, Vec::new()));
     }
+    // Item triggers: (event, ops) pairs at the end of the item's trigger list (field 9 counted
+    // from 1), per record in source order. Most items carry no trigger field yet; the runtime
+    // grows the record with zeros when the field is absent.
+    let mut items_trig: Vec<(String, Vec<NewTrigger>)> = Vec::new();
+    for (item, head, body) in &lowered.item_triggers {
+        let trigger = NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, body) };
+        match items_trig.iter_mut().find(|(name, _)| name == item) {
+            Some((_, triggers)) => triggers.push(trigger),
+            None => items_trig.push((item.clone(), vec![trigger])),
+        }
+    }
+    for (item, triggers) in items_trig {
+        let action = Action::AppendTriggers { triggers };
+        patches.push(patch("module_items", "items", &item, vec![ITEM_TRIGGERS_FIELD], action, Vec::new()));
+    }
+    // Map icon triggers: at index 8 of a full-length tuple, at index 5 of the 6-field form
+    // (process_map_icons.py reads exactly those two shapes); shorter tuples are grown with
+    // zero offsets, which is what the kit exporter writes for absent offsets anyway.
+    let mut icons_trig: Vec<(String, Vec<NewTrigger>)> = Vec::new();
+    for (icon, head, body) in &lowered.map_icon_triggers {
+        let trigger = NewTrigger { head: head.clone(), conditions: None, body: ops(atlas, body) };
+        match icons_trig.iter_mut().find(|(name, _)| name == icon) {
+            Some((_, triggers)) => triggers.push(trigger),
+            None => icons_trig.push((icon.clone(), vec![trigger])),
+        }
+    }
+    for (icon, triggers) in icons_trig {
+        let field = atlas
+            .tables
+            .get("map_icons")
+            .and_then(|table| {
+                table.entries.iter().find(|entry| {
+                    entry.name.as_deref() == Some(icon.as_str())
+                        || entry
+                            .value
+                            .as_array()
+                            .and_then(|list| list.first())
+                            .and_then(|first| first.as_str())
+                            == Some(icon.as_str())
+                })
+            })
+            .map(|entry| entry.value.as_array().map_or(0, Vec::len))
+            .filter(|len| *len == 6)
+            .map_or(MAP_ICON_TRIGGERS_FIELD, |_| MAP_ICON_SHORT_TRIGGERS_FIELD);
+        let action = Action::AppendTriggers { triggers };
+        patches.push(patch("module_map_icons", "map_icons", &icon, vec![field], action, Vec::new()));
+    }
     for presentation in &lowered.presentations {
         let flags = if presentation.flags.is_empty() { "0".to_owned() } else { presentation.flags.join("|") };
         // The background mesh is an id from ID_meshes (module_presentations.py imports them), written bare.
@@ -2323,7 +2377,7 @@ mod tests {
         let text = uw_emit::emit(&checked, false).files.iter().map(|f| f.text.clone()).collect::<String>();
         assert!(text.contains("scripts = _uw.add_entry(scripts, (\"uw_mission_frame\", ["), "{text}");
         assert!(text.contains("from header_triggers import *"), "{text}");
-        assert!(text.contains("mission_templates = _uw.append_ops(mission_templates, \"arena#2\", 5, ["), "{text}");
+        assert!(text.contains("mission_templates = _uw.append_triggers(mission_templates, \"arena#2\", 5, ["), "{text}");
     }
 
     fn project(files: &[(&str, &str)]) -> std::path::PathBuf {
