@@ -3,13 +3,13 @@
 overlay/.uw-overlay 57d7bb51236972c9
 overlay/module_dialogs.py 72757f4348821ba9
 overlay/module_game_menus.py 3f23d0f5fb5bc9bd
-overlay/module_mission_templates.py 9ca311dc7b0e4a81
+overlay/module_mission_templates.py 54aa8256b92ab964
 overlay/module_presentations.py 4009f6d15938583f
-overlay/module_scene_props.py 68d1f371c211e91b
+overlay/module_scene_props.py ec04425efb4c68b2
 overlay/module_scripts.py 694630bac595c7eb
 overlay/module_simple_triggers.py 1335728b4d3bae51
 overlay/module_troops.py 367879db82b352ff
-overlay/uw_runtime.py d40b8d961626ed71
+overlay/uw_runtime.py e6c8c62bdd2db68f
 out/actions.txt 8e410d6c5f69e477
 out/conversation.txt 7b45a9d43fb2d316
 out/dialog_states.txt 3140cc080431e201
@@ -40,7 +40,7 @@ out/tableau_materials.txt 05cb7fc65b9b64e1
 out/tag_uses.txt 0c52c5063cab3095
 out/triggers.txt 0ae6b615a2ddbfbe
 out/troops.txt 2c68fd25963f93de
-out/variable_uses.txt 39077490934d2ca9
+out/variable_uses.txt b7d0fda501c5582f
 out/variables.txt 65ad0c50dedfd70c
 lock/slots.lock 6d18faaa6e1f1be1
 lock/variables.lock 65ad0c50dedfd70c

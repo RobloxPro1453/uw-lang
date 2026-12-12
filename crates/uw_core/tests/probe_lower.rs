@@ -70,10 +70,32 @@ fn fn_value_probe_lowers_to_a_variable_operand_call() {
             op.name == "call_script" && op.args.first() == Some(&Arg::Local(":target_id".into()))
         })
         .expect("the indirect call_script through :target_id");
+    // Round 2 passes the parameter at true milli scale (21000), so a delivered
+    // parameter prints "21 doubled is 42" instead of the ambiguous 0 of round 1.
     assert_eq!(
         indirect.args.get(1),
-        Some(&Arg::Int(21)),
-        "the raw operand is the engine's own 21: {indirect:?}"
+        Some(&Arg::Int(21000)),
+        "the raw operand is at true scale: {indirect:?}"
+    );
+
+    // The slice-1 leg: `apply(double, 21)` written in UW itself - the direct
+    // call of apply carries double's script index (610 in this build's list,
+    // resolved by the bridge) and the scaled argument.
+    let slice1 = run
+        .iter()
+        .find(|op| {
+            op.name == "call_script"
+                && matches!(op.args.first(), Some(Arg::Name(n)) if n.contains("apply"))
+        })
+        .expect("the slice-1 UW-form call of apply");
+    assert!(
+        matches!(slice1.args.get(1), Some(Arg::ScriptIndex(n)) if n.contains("double")),
+        "the fn argument travels as a script index: {slice1:?}"
+    );
+    assert_eq!(
+        slice1.args.get(2),
+        Some(&Arg::Int(21000)),
+        "the slice-1 argument is scaled: {slice1:?}"
     );
 
     // Observable lines: the run script announces start/finish, and the target

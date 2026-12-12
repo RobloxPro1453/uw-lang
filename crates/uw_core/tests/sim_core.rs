@@ -35,6 +35,9 @@ fn to_sim_arg(arg: &uw_core::Arg) -> uw_sim::Arg {
         uw_core::Arg::Global(s) => uw_sim::Arg::Global(s.clone()),
         uw_core::Arg::Reg(r) => uw_sim::Arg::Reg(*r),
         uw_core::Arg::Name(s) => uw_sim::Arg::Name(s.clone()),
+        // A carried script index: the sim resolves names to deterministic ids, so
+        // the script name itself is its honest sim form.
+        uw_core::Arg::ScriptIndex(s) => uw_sim::Arg::Name(s.clone()),
         uw_core::Arg::Text(s) => uw_sim::Arg::Text(s.clone()),
     }
 }

@@ -1,13 +1,13 @@
-//! B3.6 fn-value design pin (docs/bilgi/fn-degeri-tasarimi.md §8, slice 0): the
-//! designed surface in `examples/probes/fn_value_syntax` now parses, a `const`
-//! alias to a named function lowers to the direct call, and calling through an
-//! fn-typed parameter is a clean lowering refusal until the B-fnv in-game
-//! experiment (CHECKUP B3.6) picks the runtime-value track. When that lands,
-//! the runtime-call rejection flips and the syntax probe moves to goldens.
+//! B3.6 fn-value design pin (docs/bilgi/fn-degeri-tasarimi.md §8): the
+//! designed surface in `examples/probes/fn_value_syntax` parses and lowers —
+//! a `const` alias to a named function lowers to the direct call, and calling
+//! through an fn-typed parameter/local is the indirect call of slice 1
+//! (`call_script` with the local as the script operand, the fn name carried
+//! as a script index). The in-game half of B3.6 stays CHECKUP's.
 
 mod common;
 
-use common::{lower_err, lower_ok};
+use common::lower_ok;
 use uw_core::Arg;
 
 fn syntax_source() -> String {
@@ -56,11 +56,49 @@ fn fn_value_syntax_parses_and_const_alias_lowers() {
         );
     }
 
-    // Calling through an fn-typed parameter is refused cleanly, naming the
-    // pending experiment instead of a misleading unknown-name error.
+    // Slice 1: calling through an fn-typed parameter lowers to the indirect
+    // call - the parameter local as the script operand, arguments scaled by
+    // the declared fn type.
     let runtime = "fn best(price: number, by: fn(number, number) -> number) -> number {\n\
                    return by(price, 2)\n}\n";
-    let err = lower_err(&[("m", runtime)]);
-    assert!(err.contains("holds a function value"), "clean slice-0 refusal: {err}");
-    assert!(err.contains("B3.6"), "the refusal names the experiment: {err}");
+    let lowered = lower_ok(&[("m", runtime)]);
+    let indirect: Vec<&uw_core::Op> = lowered
+        .scripts
+        .iter()
+        .flat_map(|(_, ops)| ops.iter())
+        .filter(|op| op.name == "call_script")
+        .collect();
+    assert_eq!(indirect.len(), 1, "one indirect call: {:?}", lowered.scripts);
+    assert!(
+        matches!(indirect[0].args.first(), Some(Arg::Local(name)) if name.contains("by")),
+        "the script operand is the fn parameter local: {indirect:?}"
+    );
+    assert!(
+        matches!(indirect[0].args.get(2), Some(Arg::Int(2000))),
+        "the literal argument is scaled by the fn type: {indirect:?}"
+    );
+
+    // The whole designed surface of the syntax probe lowers: let-bound fn
+    // values (inferred fn types), a bool fn value in condition position, and
+    // a fn name passed as an argument (carried as a script index).
+    let lowered = lower_ok(&[("syntax", &text)]);
+    let all: Vec<&uw_core::Op> = lowered
+        .scripts
+        .iter()
+        .flat_map(|(_, ops)| ops.iter())
+        .collect();
+    assert!(
+        all.iter().any(|op| op.name == "call_script"
+            && matches!(op.args.first(), Some(Arg::Local(name)) if name.contains("key"))),
+        "let-bound fn value called indirectly: {:?}", lowered.scripts
+    );
+    assert!(
+        all.iter().any(|op| op.name == "call_script"
+            && matches!(op.args.first(), Some(Arg::Local(name)) if name.contains("affords"))),
+        "bool fn value called in condition position: {:?}", lowered.scripts
+    );
+    assert!(
+        all.iter().any(|op| op.args.iter().any(|a| matches!(a, Arg::ScriptIndex(n) if n.contains("damage")))),
+        "a fn name as an argument is carried as a script index: {:?}", lowered.scripts
+    );
 }

@@ -71,10 +71,11 @@ fn committed_params() -> BTreeMap<String, Vec<String>> {
 
 #[test]
 fn every_reported_param_name_is_a_clean_kit_name() {
-    // The one operation whose kit comment names its parameters by matrix index (`[0][0]` …):
-    // no identifier names exist in the kit for them, so `kit_ops()` keeps the committed list
-    // rather than inventing names. Listed here so the exception is a decision, not a drift.
-    let unnameable: BTreeSet<&str> = ["set_shader_param_float4x4"].into_iter().collect();
+    // `set_shader_param_float4x4` used to be the one unnameable exception (its kit
+    // comment names parameters by matrix index, `[0][0]` …). Wave 44 gave it
+    // positional labels (m00..m32) through PARAM_OVERRIDES in uw_easy, so the
+    // generated word is callable; no exception remains.
+    let unnameable: BTreeSet<&str> = [].into_iter().collect();
 
     let ops = uw_core::lower::kit::kit_ops();
     let mut dirty: BTreeSet<String> = BTreeSet::new();
@@ -103,8 +104,9 @@ fn repaired_names_are_the_meaning_files_names() {
         if before.iter().any(|param| !is_clean(param)) {
             repaired.insert(op.native.clone());
             // `set_shader_param_float4x4`: the meaning names are matrix indexes (`[0][0]`), not
-            // identifiers, so no repair exists; the committed list stands (see the test above).
-            if op.params.iter().any(|param| !is_clean(param)) {
+            // identifiers; the committed list carries the generator's positional labels
+            // (m00..m32, wave 44) instead — no meaning-file repair applies.
+            if op.native == "set_shader_param_float4x4" {
                 continue;
             }
             let expected = &meaning[op.native.as_str()];
@@ -118,6 +120,8 @@ fn repaired_names_are_the_meaning_files_names() {
     // The damage the generator did, measured on the committed file: prose fragments and
     // split descriptors in exactly these operations. If the generator is fixed upstream,
     // this set empties and the repair becomes a no-op — the test says so by failing here.
+    // (`set_shader_param_float4x4` left this set in wave 44: its committed params are
+    // the generator's clean positional labels now, so no repair is needed.)
     let expected_damaged: BTreeSet<&str> = [
         "troop_set_health",
         "party_attach_to_party",
@@ -125,7 +129,6 @@ fn repaired_names_are_the_meaning_files_names() {
         "party_quick_attach_to_current_battle",
         "agent_set_speed_limit",
         "change_screen_exchange_members",
-        "set_shader_param_float4x4",
     ]
     .into_iter()
     .collect();

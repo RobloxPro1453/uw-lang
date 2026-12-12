@@ -48,7 +48,7 @@ fn line(op: &Op) -> String {
         .iter()
         .map(|a| match a {
             Arg::Int(n) => n.to_string(),
-            Arg::Local(s) | Arg::Global(s) | Arg::Name(s) | Arg::Text(s) => s.clone(),
+            Arg::Local(s) | Arg::Global(s) | Arg::Name(s) | Arg::Text(s) | Arg::ScriptIndex(s) => s.clone(),
             Arg::Reg(n) => format!("reg{n}"),
         })
         .collect();
