@@ -4,7 +4,7 @@
 # destination_fixed_point -> milli; duration-in-1/1000-seconds -> time_ms;
 # duration-in-1/100-seconds -> time_100ms; *_in_hours -> time_hours); else raw.
 # Conflicts (name vs anlam, anlam wins; anlam tur vs birim, tur wins) are listed below.
-# rows=2029 milli=96 raw=1901 time_ms=19 time_100ms=5 time_hours=8 milli_ops=55 anlam_ops=1060
+# rows=2038 milli=96 raw=1910 time_ms=19 time_100ms=5 time_hours=8 milli_ops=55 anlam_ops=1060
 # conflicts: name_vs_anlam=0 tur_vs_birim=5
 # CONFLICT store_asin param=value_fixed_point tur=fixed_point birim=raw(raw) -> milli (tur wins)
 # CONFLICT store_acos param=value_fixed_point tur=fixed_point birim=raw(raw) -> milli (tur wins)
@@ -835,6 +835,18 @@ param = "player_id"
 scale = "raw"
 
 [[scale]]
+native = "player_set_team_no"
+easy = "player.team_no"
+param = "player_id"
+scale = "raw"
+
+[[scale]]
+native = "player_set_team_no"
+easy = "player.team_no"
+param = "team_no"
+scale = "raw"
+
+[[scale]]
 native = "player_get_troop_id"
 easy = "player.troop_id"
 param = "destination"
@@ -849,13 +861,13 @@ scale = "raw"
 [[scale]]
 native = "player_set_troop_id"
 easy = "player.troop_id"
-param = "destination"
+param = "player_id"
 scale = "raw"
 
 [[scale]]
 native = "player_set_troop_id"
 easy = "player.troop_id"
-param = "player_id"
+param = "troop_id"
 scale = "raw"
 
 [[scale]]
@@ -1024,6 +1036,24 @@ scale = "raw"
 native = "multiplayer_find_spawn_point"
 easy = "multiplayer.spawn_point"
 param = "is_horseman"
+scale = "raw"
+
+[[scale]]
+native = "set_spawn_effector_scene_prop_kind"
+easy = "game.spawn_effector_scene_prop_kind"
+param = "team_no"
+scale = "raw"
+
+[[scale]]
+native = "set_spawn_effector_scene_prop_kind"
+easy = "game.spawn_effector_scene_prop_kind"
+param = "scene_prop_kind_no"
+scale = "raw"
+
+[[scale]]
+native = "set_spawn_effector_scene_prop_id"
+easy = "game.spawn_effector_scene_prop_id"
+param = "scene_prop_id"
 scale = "raw"
 
 [[scale]]
@@ -1201,6 +1231,18 @@ param = "team_id"
 scale = "raw"
 
 [[scale]]
+native = "team_set_bot_kill_count"
+easy = "team.bot_kill_count"
+param = "team_id"
+scale = "raw"
+
+[[scale]]
+native = "team_set_bot_kill_count"
+easy = "team.bot_kill_count"
+param = "value"
+scale = "raw"
+
+[[scale]]
 native = "team_get_bot_death_count"
 easy = "team.bot_death_count"
 param = "destination"
@@ -1210,6 +1252,18 @@ scale = "raw"
 native = "team_get_bot_death_count"
 easy = "team.bot_death_count"
 param = "team_id"
+scale = "raw"
+
+[[scale]]
+native = "team_set_bot_death_count"
+easy = "team.bot_death_count"
+param = "team_id"
+scale = "raw"
+
+[[scale]]
+native = "team_set_bot_death_count"
+easy = "team.bot_death_count"
+param = "value"
 scale = "raw"
 
 [[scale]]

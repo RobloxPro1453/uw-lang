@@ -246,8 +246,16 @@ fn signature_params_skips_stale_op_aliases_and_contradictory_setter_comments() {
         signature_params("(create_list_box_overlay, <destination>),", "create_listbox_overlay"),
         vec!["destination"]
     );
+    // A setter whose comment names its getter: parameters are never read off the
+    // getter's list. `player_set_team_no` is proven by kit call sites (see
+    // PARAM_OVERRIDES in ops.rs); `multiplayer_set_my_troop` has no call site
+    // anywhere, so it stays parameter-less rather than invented.
     assert_eq!(
         signature_params("(player_get_team_no, <destination>, <player_id>),", "player_set_team_no"),
+        vec!["player_id", "team_no"]
+    );
+    assert_eq!(
+        signature_params("(multiplayer_get_my_troop, <destination>),", "multiplayer_set_my_troop"),
         Vec::<String>::new()
     );
 }

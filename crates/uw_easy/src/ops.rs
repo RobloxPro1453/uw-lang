@@ -726,10 +726,42 @@ fn returns_destination(params: &[String]) -> bool {
     params.first().map_or(true, |param| param == "destination")
 }
 
+/// Parameter lists proven by kit call sites where the header comment itself is wrong.
+///
+/// TaleWorlds copy-pasted getter comments onto a few setter operations (and one store
+/// name onto a setter), so the doc-derived parameters contradict the operation: the
+/// generic guard in [`signature_params`] would leave them empty, and a getter-shaped
+/// doc passes through as if `destination` were a setter input. Each entry below is an
+/// arity-and-order fact read from a real call site in Module System 1.171, never from
+/// the comment; the names follow the paired getter's vocabulary (`player_get_team_no`
+/// takes a `player_id`, so its setter takes the `<player_id>` first and the value —
+/// named after the field, as in every R2 pair — second):
+/// - `player_set_team_no(player_id, team_no)` — module_presentations.py:3278
+/// - `player_set_troop_id(player_id, troop_id)` — module_presentations.py:3276
+/// - `team_set_bot_kill_count(team_id, value)` — module_scripts.py:5221
+/// - `team_set_bot_death_count(team_id, value)` — module_scripts.py:5238
+///
+/// `set_encountered_party` also carries a getter-shaped doc (`<destination>`), but its
+/// single-parameter setter shape already lowers correctly under its paired easy name
+/// (`game.encountered_party`, with `store_encountered_party`); giving it a `party_id`
+/// parameter would reclassify it under R13 and split the pair, so it is not overridden.
+/// `multiplayer_set_my_troop` has the same wrong getter comment but no call site in the
+/// kit or the open-source corpus, so it deliberately stays parameter-less below rather
+/// than inventing a name.
+const PARAM_OVERRIDES: [(&str, &[&str]); 4] = [
+    ("player_set_team_no", &["player_id", "team_no"]),
+    ("player_set_troop_id", &["player_id", "troop_id"]),
+    ("team_set_bot_kill_count", &["team_id", "value"]),
+    ("team_set_bot_death_count", &["team_id", "value"]),
+];
+
 /// The parameter names of a kit signature: `(agent_set_speed_modifier, <agent_id>, <value>)` →
 /// `agent_id`, `value`. Signatures that are only prose give no parameters.
 pub fn signature_params(signature: &str, op: &str) -> Vec<String> {
     let op = op.to_ascii_lowercase();
+    if let Some((_, params)) = PARAM_OVERRIDES.iter().find(|(name, _)| *name == op) {
+        return params.iter().map(|param| (*param).to_string()).collect();
+    }
     let mut start = None;
     for (index, _) in signature.match_indices('(') {
         let inner = signature[index + 1..].trim_start();
@@ -749,7 +781,17 @@ pub fn signature_params(signature: &str, op: &str) -> Vec<String> {
         Some(end) => start + 1 + end,
         None => return Vec::new(),
     };
-    let mut raw = signature[start + 1..end].split(',').map(str::trim).filter(|s| !s.is_empty());
+    let content = &signature[start + 1..end];
+    // A few kit comments separate parameters with spaces instead of commas
+    // (`(set_spawn_effector_scene_prop_kind <team_no> <scene_prop_kind_no>)`); only
+    // comma-free bodies take the whitespace split, so every comma signature keeps
+    // its exact current reading.
+    let mut raw: Vec<&str> = if content.contains(',') {
+        content.split(',').map(str::trim).filter(|s| !s.is_empty()).collect()
+    } else {
+        content.split_whitespace().collect()
+    };
+    let mut raw = raw.drain(..);
     let mut params = Vec::new();
     if let Some(first) = raw.next() {
         let is_op_token = !first.starts_with('<') && !first.starts_with('[');
@@ -782,7 +824,7 @@ fn clean_param(param: &str) -> String {
 
 #[cfg(test)]
 mod reg0_tests {
-    use super::mentions_reg0;
+    use super::{mentions_reg0, signature_params};
 
     #[test]
     fn return_in_reg0_phrasings_match() {
@@ -813,5 +855,42 @@ mod reg0_tests {
         ] {
             assert!(!mentions_reg0(doc), "must not match: {doc}");
         }
+    }
+
+    #[test]
+    fn proven_call_site_params_override_wrong_kit_comments() {
+        // The header comment names the getter (or is getter-shaped); the call sites in
+        // PARAM_OVERRIDES' docs prove the real lists.
+        assert_eq!(
+            signature_params("(player_get_team_no,  <destination>, <player_id>),", "player_set_team_no"),
+            ["player_id", "team_no"]
+        );
+        assert_eq!(
+            signature_params("(player_set_troop_id, <destination>, <player_id>),", "player_set_troop_id"),
+            ["player_id", "troop_id"]
+        );
+        assert_eq!(
+            signature_params("(team_get_bot_kill_count, <destination>, <team_id>),", "team_set_bot_kill_count"),
+            ["team_id", "value"]
+        );
+        // No call site proves this one: the anti-invention guard still applies.
+        assert!(signature_params("(multiplayer_get_my_troop, <destination>),", "multiplayer_set_my_troop").is_empty());
+    }
+
+    #[test]
+    fn comma_free_signatures_split_on_whitespace() {
+        assert_eq!(
+            signature_params("(set_spawn_effector_scene_prop_kind <team_no> <scene_prop_kind_no>)", "set_spawn_effector_scene_prop_kind"),
+            ["team_no", "scene_prop_kind_no"]
+        );
+        assert_eq!(
+            signature_params("(set_spawn_effector_scene_prop_id <scene_prop_id>)", "set_spawn_effector_scene_prop_id"),
+            ["scene_prop_id"]
+        );
+        // Comma signatures keep their exact previous reading.
+        assert_eq!(
+            signature_params("(agent_set_speed_modifier, <agent_id>, <value>)", "agent_set_speed_modifier"),
+            ["agent_id", "value"]
+        );
     }
 }

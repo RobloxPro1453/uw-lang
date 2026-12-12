@@ -1333,7 +1333,10 @@
    "code": 403,
    "kind": "property_set",
    "subject": "player",
-   "params": [],
+   "params": [
+    "player_id",
+    "team_no"
+   ],
    "rule": "R2",
    "doc": "(player_get_team_no,  <destination>, <player_id>),",
    "line": 148
@@ -1359,8 +1362,8 @@
    "kind": "property_set",
    "subject": "player",
    "params": [
-    "destination",
-    "player_id"
+    "player_id",
+    "troop_id"
    ],
    "rule": "R2",
    "doc": "(player_set_troop_id, <destination>, <player_id>),",
@@ -1634,7 +1637,10 @@
    "code": 426,
    "kind": "property_set",
    "subject": "game",
-   "params": [],
+   "params": [
+    "team_no",
+    "scene_prop_kind_no"
+   ],
    "rule": "R7",
    "doc": "(set_spawn_effector_scene_prop_kind <team_no> <scene_prop_kind_no>)",
    "line": 171
@@ -1645,7 +1651,9 @@
    "code": 427,
    "kind": "property_set",
    "subject": "game",
-   "params": [],
+   "params": [
+    "scene_prop_id"
+   ],
    "rule": "R7",
    "doc": "(set_spawn_effector_scene_prop_id <scene_prop_id>)",
    "line": 172
@@ -1865,7 +1873,10 @@
    "code": 451,
    "kind": "property_set",
    "subject": "team",
-   "params": [],
+   "params": [
+    "team_id",
+    "value"
+   ],
    "rule": "R2",
    "doc": "(team_get_bot_kill_count, <destination>, <team_id>),",
    "line": 190
@@ -1890,7 +1901,10 @@
    "code": 453,
    "kind": "property_set",
    "subject": "team",
-   "params": [],
+   "params": [
+    "team_id",
+    "value"
+   ],
    "rule": "R2",
    "doc": "(team_get_bot_death_count, <destination>, <team_id>),",
    "line": 192
