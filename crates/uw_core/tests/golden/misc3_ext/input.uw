@@ -1,0 +1,164 @@
+// Tur26 wave 38: remaining bindable words (easy words from kit-meta/easy/ops.json):
+// quest lifecycle, game conditions/functions, party/scene/pos/play leftovers.
+
+var total = 0
+
+fn quests(q: quest) {
+  q.complete()
+  q.fail()
+  q.succeed()
+  q.conclude()
+  q.cancel()
+  if q.concluded {
+    total = 1
+  }
+  if q.failed {
+    total = 2
+  }
+  if q.finished {
+    total = 3
+  }
+  q.setup_giver("Giver")
+  q.setup_text()
+  q.start()
+}
+
+fn gamebits(p: party, pt: party_template) {
+  if game.all_enemies_defeated() {
+    total = 1
+  }
+  game.allow_ironman(1)
+  game.auto_save()
+  game.auto_set_meta_mission_at_end_committed()
+  if game.conversation_screen_is_active() {
+    total = 2
+  }
+  if game.encountered_party_is_attacker() {
+    total = 3
+  }
+  game.finish_party_battle_mode()
+  total = game.reduce_campaign_ai
+  if game.in_multiplayer_mode() {
+    total = 4
+  }
+  if game.in_meta_mission() {
+    total = 5
+  }
+  if game.is_currently_night() {
+    total = 6
+  }
+  if game.is_edit_mode_enabled() {
+    total = 7
+  }
+  if game.is_trial_version() {
+    total = 8
+  }
+  if game.is_zoom_disabled() {
+    total = 9
+  }
+  if game.main_hero_fallen() {
+    total = 10
+  }
+  if game.race_completed_by_player() {
+    total = 11
+  }
+  if game.class_is_listening_order(0, 0) {
+    total = 12
+  }
+  if game.hero_can_join(p) {
+    total = 13
+  }
+  if game.hero_can_join_as_prisoner(p) {
+    total = 14
+  }
+  if game.troops_can_join(0) {
+    total = 15
+  }
+  if game.troops_can_join_as_prisoner(0) {
+    total = 16
+  }
+  game.reset_item_probabilities()
+  game.reset_price_rates()
+  game.reset_visitors()
+  game.unlock_achievement(0)
+  game.send_message_to_url("http://x", 0)
+  game.random_parties_in_range(0, 10)
+  total = game.num_parties_created(pt)
+}
+
+fn party2(p: party, q: party, s: scene, p2: prop, p3: prop) {
+  p.heal()
+  party.distribute_among_group(p, q)
+  party.inflict_casualties(p, 1, q)
+  battle.end()
+  encounter.attack()
+  encounter.leave()
+  encounter.select_enemy(1)
+  dialog.show("Title", "Body")
+  dialog.ask("Question?", "Yes", "No")
+  ui.close_item_details()
+  ui.context_menu_add_item("Move here", 1)
+  ui.show_item_details(item.linen_tunic, p.position, 1)
+  ui.show_item_details_with_modifier(item.linen_tunic, 0, p.position, 1)
+  display.debug_message("dbg", 0)
+  menu.disable_option()
+  key.clear_omitted()
+  ai.mesh_face_group_show_hide(0, 1)
+  scene.rebuild_shadow_map()
+  scene.replace_items_with_props(item.linen_tunic, p2)
+  scene.replace_props(p2, p3)
+}
+
+fn pos2(p: pos, q: pos, r: pos) {
+  pos.copy(p, q)
+  let sp = pos.screen_projection(q)
+  if pos.has_line_of_sight_to_position(p, q) {
+    total = 1
+  }
+  if pos.is_behind_position(p, q) {
+    total = 2
+  }
+  pos.normalize_origin(p)
+  pos.transform_position_to_local(p, q, r)
+  pos.transform_position_to_parent(p, q, r)
+  let mp = pos.mouse_get()
+  pos.play_sound_at(0, p, 0)
+}
+
+fn entries(base: pos) {
+  let ep = entry_point.position(0)
+  if entry_point.is_auto_generated(0) {
+    total = 1
+  }
+  let lp = map.land_position_around_position(base, 100)
+  let rp = map.random_position_around_position(base, 100)
+  let wp = map.water_position_around_position(base, 100)
+  if map.free() {
+    total = 2
+  }
+}
+
+fn plays(base: pos) {
+  play.cue_track(0)
+  play.sound(0, 0)
+  play.track(0, 0)
+  stop.all_sounds(0)
+  stop.sound_channel(0)
+  total = profile.banner_id
+  profile.set_banner_id(0)
+  particle_system.add_new(particle_system.game_rain, base)
+  particle_system.burst(particle_system.game_rain, base, 50)
+  particle_system.burst_without_sync(particle_system.game_rain, base, 50)
+  particle_system.emit(particle_system.game_rain, 10, 100)
+  math.shuffle_range(0, 10)
+}
+
+fn factions2(f: faction) {
+  total = f.color
+  f.color = 255
+  f.name = "New Name"
+  f.note_available = 1
+}
+
+// Tur26 wave 38: ops this case pins in expected.ops.
+// covers: op.ai_mesh_face_group_show_hide, op.all_enemies_defeated, op.allow_ironman, op.auto_save, op.auto_set_meta_mission_at_end_commited, op.cancel_quest, op.check_quest_concluded, op.check_quest_failed, op.check_quest_finished, op.class_is_listening_order, op.clear_omitted_keys, op.close_item_details, op.complete_quest, op.conclude_quest, op.context_menu_add_item, op.conversation_screen_is_active, op.copy_position, op.dialog_box, op.disable_menu_option, op.display_debug_message, op.distribute_party_among_party_group, op.encounter_attack, op.encountered_party_is_attacker, op.end_current_battle, op.entry_point_get_position, op.entry_point_is_auto_generated, op.faction_get_color, op.faction_set_color, op.faction_set_name, op.faction_set_note_available, op.fail_quest, op.finish_party_battle_mode, op.game_get_reduce_campaign_ai, op.game_in_multiplayer_mode, op.heal_party, op.hero_can_join, op.hero_can_join_as_prisoner, op.in_meta_mission, op.inflict_casualties_to_party_group, op.is_currently_night, op.is_edit_mode_enabled, op.is_trial_version, op.is_zoom_disabled, op.leave_encounter, op.main_hero_fallen, op.map_free, op.map_get_land_position_around_position, op.map_get_random_position_around_position, op.map_get_water_position_around_position, op.mouse_get_position, op.particle_system_add_new, op.particle_system_burst, op.particle_system_burst_no_sync, op.particle_system_emit, op.play_cue_track, op.play_sound, op.play_sound_at_position, op.play_track, op.position_get_screen_projection, op.position_has_line_of_sight_to_position, op.position_is_behind_position, op.position_normalize_origin, op.position_transform_position_to_local, op.position_transform_position_to_parent, op.profile_get_banner_id, op.profile_set_banner_id, op.question_box, op.race_completed_by_player, op.rebuild_shadow_map, op.replace_scene_items_with_scene_props, op.replace_scene_props, op.reset_item_probabilities, op.reset_price_rates, op.reset_visitors, op.select_enemy, op.send_message_to_url, op.setup_quest_giver, op.setup_quest_text, op.show_item_details, op.show_item_details_with_modifier, op.shuffle_range, op.start_quest, op.stop_all_sounds, op.stop_sound_channel, op.store01_random_parties_in_range, op.succeed_quest, op.troops_can_join, op.troops_can_join_as_prisoner, op.unlock_achievement
