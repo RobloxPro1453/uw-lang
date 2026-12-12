@@ -1,6 +1,7 @@
-// features/story.uw — story layer H1-H3 (HIKAYE.md §15): prolog cards + ledger debt
-// line (SC-01/02), first-ring buyer beats on the persistent story line (SC-03/04/05,
-// M6 expiry), break-the-seal option (M7/SC-11). Integration: add `import story`.
+// features/story.uw — story layer H1-H5 (HIKAYE.md §15): prolog cards + ledger debt
+// line (SC-01/02), first-ring buyer beats (SC-03/04/05, M6), break-the-seal (M7/SC-11),
+// second-ring variations + Sera first contact + Joren line (SC-06/08, M8/M9), bridge
+// memory (SC-07). Integration: add `import story`.
 // The compiler's `extend` only takes kit menus, so the seal option sits beside the
 // ledger opener in the town menu (and in the camp menu, for the road); move it into
 // `merchant_ledger` later by calling story.break_seal() from trading.uw.
@@ -29,6 +30,9 @@ var story_prev_deliveries = 0
 var story_prev_cycles = 0
 var story_prev_late_deliveries = 0
 var story_prev_late = 0
+var story_prev_caravan_trips = 0
+var story_sera_pending = 0
+var story_bridge_seen = 0
 
 fn set_story_status(s: text) {
     story_status = s
@@ -209,7 +213,7 @@ extend menu.camp {
     }
 }
 
-// ---- H2: first-ring buyer beats (SC-03/04/05, M6) ----
+// ---- H2/H4 buyer beats + Sera/Joren lines (SC-03/04/05/06/08, M6/M8/M9); H5 bridge (SC-07) ----
 
 every 1 day {
     story_day_count += 1
@@ -222,6 +226,15 @@ every 1 day {
     if trading.merchant_active == 1 and trading.merchant_late == 1 and story_prev_late == 0 {
         set_story_status("Mühür soldu: yedi gün doldu. Veyra'nın dili hazır olacak: 'Tolin de böyle solardı.'")
         trading.set_status("Mühür süresi doldu; geç teslimat ücretini düşürecek. Veyra bunu Tolin örneğiyle anlatacak.")
+    }
+    if story_sera_pending == 1 {
+        story_sera_pending = 0
+        if seal_broken_any == 1 {
+            set_story_status("Tihr taverna eşiği: Sera eşikte bekliyordu. 'Mührü kırmışsın. Artık sendensin, Aren.' Elindeki üç şehir haritasını gösterdi; kapı açık.")
+        } else {
+            set_story_status("Tihr taverna eşiği: Sera eşikte durdu, masaya oturmadı. 'Kırmamışsın. Demek hâlâ koşucusun. Kırdığında bana gel; kapı hep o eşik.' Giderken yükünün yerini fısıldadı.")
+        }
+        trading.set_status(story_status)
     }
     if trading.merchant_deliveries == story_prev_deliveries + 1 {
         let was_late = trading.merchant_late_deliveries == story_prev_late_deliveries + 1
@@ -255,11 +268,45 @@ every 1 day {
                 }
             }
             trading.set_status(story_status)
+        } else if trading.merchant_cycles == 1 {
+            if trading.merchant_step == 1 {
+                if story_seal_current == 1 {
+                    set_story_status("Suno (2. tur): Miren kırık mührü gördü; bu sefer beklemeden sordu: 'Testi bu sefer de mi o ağır geldi sana, koşucu?'")
+                } else if was_late {
+                    set_story_status("Suno geç varıldı (2. tur): Miren ikinci kez görmenin rahatlığıyla aldı ama ücret yine eksildi. 'Çam kokusu giderdi; geç kalan mühür de bir şey anlatır.'")
+                } else {
+                    set_story_status("Suno pazarı (2. tur): Miren mührü artık okşamadı, bekledi. 'Çam kokusu giderdi. Testi bu sefer de mi o ağır geldi sana, koşucu?'")
+                }
+            } else if trading.merchant_step == 2 {
+                if story_seal_current == 1 {
+                    set_story_status("Tihr (2. tur): Kael kırık mührü görmezden geldi, ayağa kalktı ve düğümü gösterdi: 'Bu düğümü yapan adam yedi yıldır ölü mü sanıyordum.'")
+                } else if was_late {
+                    set_story_status("Tihr geç varıldı (2. tur): Kael ayağa kalktı, düğümü gösterdi: 'Düğüm bekler, ücret beklemez. Bu düğümü yapan adam yedi yıldır ölü mü sanıyordum.'")
+                } else {
+                    set_story_status("Tihr iskelesi (2. tur): Kael ilk kez ayağa kalktı, balyanın düğümünü gösterdi: 'Bu düğümü yapan adam yedi yıldır ölü mü sanıyordum.'")
+                }
+                story_sera_pending = 1
+            }
+            trading.set_status(story_status)
         }
         story_seal_current = 0
+    }
+    if story_bridge_seen == 0 and trading.merchant_cycles >= 1 and trading.merchant_active == 1 and trading.merchant_destination == party.town_4 and global.current_town != party.town_6 and global.current_town != party.town_4 and global.current_town != party.town_2 {
+        story_bridge_seen = 1
+        if tolin_memory < 2 {
+            tolin_memory += 1
+        }
+        set_story_status("Suno yolu köprüsü: Burada bekledin. Geceydi. Tolin gelmedi. Defter 'geç' yazdı.")
+        trading.set_status(story_status)
+        show_frag_card("Köprü anısı:^Burada bekledin. Geceydi.^Tolin gelmedi. Defter 'geç' yazdı.^Sen hiç sormadın: geç kalan kimdi?")
+    }
+    if trading.merchant_caravan_trips == story_prev_caravan_trips + 1 and trading.merchant_cycles >= 1 and trading.merchant_deliveries == story_prev_deliveries {
+        set_story_status("Joren'in raporu: 'Yolda bir kadın selam verdi. Mühürlü bir şey taşımadığını söyledi. Yalan söylemediğini nereden biliyorsun ha?'")
+        trading.set_status(story_status)
     }
     story_prev_deliveries = trading.merchant_deliveries
     story_prev_cycles = trading.merchant_cycles
     story_prev_late_deliveries = trading.merchant_late_deliveries
     story_prev_late = trading.merchant_late
+    story_prev_caravan_trips = trading.merchant_caravan_trips
 }
