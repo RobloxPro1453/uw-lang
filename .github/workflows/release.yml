@@ -17,6 +17,7 @@ permissions:
 jobs:
   build-and-release:
     runs-on: windows-latest
+    timeout-minutes: 90
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       release_name: ${{ steps.meta.outputs.release_name }}
@@ -24,7 +25,7 @@ jobs:
       release_body: ${{ steps.notes.outputs.body }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Determine release metadata
         id: meta
@@ -36,13 +37,20 @@ jobs:
             $tag = '${{ inputs.tag }}'
           }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          # Version must come from [workspace.package] specifically: the first bare
+          # `version =` in the file would silently break if a dependency gained one above it.
+          $version = $null; $inWsPackage = $false
+          foreach ($line in (Get-Content Cargo.toml)) {
+            if ($line -match '^\s*\[(.+)\]\s*$') { $inWsPackage = ($Matches[1].Trim() -eq 'workspace.package'); continue }
+            if ($inWsPackage -and $line -match '^\s*version\s*=\s*"([^"]+)"') { $version = $Matches[1]; break }
+          }
+          if (!$version) { throw 'no version found in [workspace.package] of Cargo.toml' }
           if ($tag -ne "v$version") { throw "The tag is $tag but Cargo.toml says $version" }
           if (!(Test-Path ".github/release-notes/$tag.md")) { throw ".github/release-notes/$tag.md is missing" }
           "release_name=UWLANG $version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch head 2026-12-10
         with:
           targets: x86_64-pc-windows-msvc
 
@@ -232,6 +240,13 @@ jobs:
               } finally {
                 Pop-Location
               }
+
+              # Test 3: every other example shipped in the package must build too
+              # (steve, menu_demo, praven_start previously shipped without any smoke build)
+              foreach ($ex in @('steve', 'menu_demo', 'praven_start')) {
+                .\uw.exe build "examples\$ex" --no-install
+                if ($LASTEXITCODE -ne 0) { throw "uw build examples\$ex failed" }
+              }
             } finally {
               Pop-Location
             }
@@ -246,6 +261,15 @@ jobs:
             Write-Host "Clean-room built $modName -> $($txts.Count) .txt files"
             if ($txts.Count -lt 30) {
               throw "Expected at least 30 compiled .txt files for $modName, found $($txts.Count)"
+            }
+          }
+
+          foreach ($modName in @('steve', 'menu_demo', 'praven_start')) {
+            $outDir = Join-Path $cleanHome "build\$modName\staging\out"
+            $txts = Get-ChildItem -Path $outDir -Filter '*.txt' -File -ErrorAction Stop
+            Write-Host "Clean-room built $modName -> $($txts.Count) .txt files"
+            if ($txts.Count -lt 1) {
+              throw "Expected compiled .txt files for $modName, found none"
             }
           }
 
@@ -299,7 +323,9 @@ jobs:
           python editors/vscode/pack.py
           if ($LASTEXITCODE -ne 0) { throw 'packing the VS Code extension failed' }
           $vsix = Join-Path $distDir 'uw-lang-vscode.vsix'
-          Copy-Item (Get-ChildItem 'editors/vscode/*.vsix' | Select-Object -First 1).FullName $vsix
+          # Newest .vsix wins: pack.py just wrote it, and a stale local .vsix must never
+          # be picked over the fresh one (plain First 1 depended on enumeration order).
+          Copy-Item (Get-ChildItem 'editors/vscode/*.vsix' | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName $vsix
 
           $hashes = @()
           foreach ($f in @($winZip, $exZip, $vsix)) {
@@ -310,7 +336,7 @@ jobs:
           Get-ChildItem $distDir | Format-Table Name, Length
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 head 2025-03-19
         with:
           name: uw-release-${{ steps.meta.outputs.tag }}
           path: ${{ runner.temp }}\dist\*
@@ -330,7 +356,7 @@ jobs:
       - name: Publish GitHub Release
         id: publish
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           name: ${{ steps.meta.outputs.release_name }}
           body_path: ${{ runner.temp }}\release-notes.md

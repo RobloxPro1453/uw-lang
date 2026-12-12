@@ -14,6 +14,8 @@ The key is read only from the environment (provider config: .evrim/config.json >
 it is never printed or written.
 
 Usage: python py/describe.py [--tables menus,scripts,...] [--ops] [--limit N] [--workers 8]
+Exit code: 0 = every batch answered, 1 = at least one batch failed (root causes printed;
+a rerun resumes from the per-table cache, so failed records are simply retried).
 """
 import argparse
 import concurrent.futures as cf
@@ -121,7 +123,7 @@ def ask(api, model, key, user, tries=4):
         except Exception as e:  # network, rate limit, bad JSON: retry with backoff
             err = e
             time.sleep(3 * (attempt + 1))
-    raise RuntimeError("request failed: %s" % type(err).__name__)
+    raise RuntimeError("request failed after %d tries: %s: %s" % (tries, type(err).__name__, err))
 
 
 def source_lines(module):
@@ -134,6 +136,21 @@ def entry_slices(atlas, table_name, max_chars=7000):
     t = atlas["tables"][table_name]
     lines = source_lines(t["module"])
     entries = [e for e in t["entries"] if e.get("line")]
+    # Entries the atlas has no line for (atlas dumped before atlas_dump's entry_lines learned
+    # the bracket-comment opening, e.g. menu_garden) are located in the source by name here,
+    # so they get described instead of being silently skipped until the next atlas dump.
+    missing = [e for e in t["entries"] if not e.get("line") and e.get("name")]
+    if missing:
+        text_all = "\n".join(lines)
+        used = set(e["line"] for e in entries)
+        for e in missing:
+            for m in re.finditer(r'[\(\[]\s*(?:#[^\n]*\n\s*)?"%s"\s*,' % re.escape(e["name"]), text_all):
+                line_no = text_all.count("\n", 0, text_all.index('"', m.start())) + 1
+                if line_no not in used:
+                    entries.append(dict(e, line=line_no))
+                    used.add(line_no)
+                    break
+        entries.sort(key=lambda e: e["index"])
     starts = sorted(set(e["line"] for e in entries))
     nxt = {a: b for a, b in zip(starts, starts[1:])}
     out = []
@@ -219,13 +236,16 @@ def run_table(name, items, kind_text, api, model, key, known, workers, stats):
                           "guven": guven, "kaynak": by_id[ident], "bilinmeyen": unknown}
         return got, usage
 
+    failures = []
     with cf.ThreadPoolExecutor(workers) as pool:
-        futs = [pool.submit(work, b) for b in batches(todo)]
-        for f in cf.as_completed(futs):
+        fut_batch = {pool.submit(work, b): [i for i, _, _ in b] for b in batches(todo)}
+        for f in cf.as_completed(fut_batch):
             try:
                 got, usage = f.result()
             except Exception as e:
-                print("  batch failed: %s" % e, flush=True)
+                ids = fut_batch[f]
+                failures.append((ids, "%s: %s" % (type(e).__name__, e)))
+                print("  batch failed (%d records, first %s): %s: %s" % (len(ids), ids[0] if ids else "?", type(e).__name__, e), flush=True)
                 continue
             with lock:
                 done.update(got)
@@ -236,6 +256,12 @@ def run_table(name, items, kind_text, api, model, key, known, workers, stats):
                 json.dump(dict(sorted(done.items())), open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
                 os.replace(tmp, path)
                 print("  %s: %d/%d" % (name, len(done), len(items)), flush=True)
+    if failures:
+        print("%s: %d batch(es) failed, %d record(s) not described (rerun resumes them):" % (
+            name, len(failures), sum(len(ids) for ids, _ in failures)), flush=True)
+        for ids, err in failures:
+            print("  %s: %s" % (err, ", ".join(ids[:3]) + (", ..." if len(ids) > 3 else "")), flush=True)
+    return failures
 
 
 def main():
@@ -256,14 +282,20 @@ def main():
                      "argümanlar). kisa: işlemin ne yaptığı, uzun: argümanlar ve etkisi"))
     for t in [x for x in a.tables.split(",") if x]:
         jobs.append((t, entry_slices(atlas, t), KIND_TR.get(t, t)))
+    all_failures = []
     for name, items, kind_text in jobs:
         if a.limit:
             items = items[:a.limit]
-        run_table(name, items, kind_text, api, model, key, known, a.workers, stats)
+        all_failures.extend(run_table(name, items, kind_text, api, model, key, known, a.workers, stats))
     cost = ((stats["in"] - stats["cached"]) * price.get("input", 0) + stats["cached"] * price.get("cached", 0)
             + stats["out"] * price.get("output", 0)) / 1e6
     print("tokens in %d (cached %d), out %d, about $%.3f" % (stats["in"], stats["cached"], stats["out"], cost))
+    if all_failures:  # a partial run must not look successful to the caller
+        print("FAILED batches: %d (%d records not described)" % (
+            len(all_failures), sum(len(ids) for ids, _ in all_failures)))
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -1,3 +1,7 @@
+import alliance
+import deny_terms
+import dialog
+import diplomacy
 // main.uw - ROADMAP O0.2 parity slice 1 (SAL-E16): a Diplomacy
 // representative-system kit-build test. The shell only skips character
 // creation (the alex/company pattern); the systems under test are the

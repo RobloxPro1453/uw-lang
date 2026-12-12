@@ -1,3 +1,13 @@
+import battle
+import camp
+import contracts
+import core.company
+import economy
+import hub
+import hud
+import story
+import training
+import world
 // Free Company of Calradia — the UW flagship mod (examples/company, docs/dil/CORE-v0.md).
 // You are Alex, a sellsword in Praven with 500 denars and a dream: build the most feared free company in Calradia.
 // Every system lives in features/: the company core, its money, contracts, battle perks, world events, the

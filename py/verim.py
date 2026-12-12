@@ -134,10 +134,16 @@ def _md(s):
 
 
 def git(*args):
+    """Git output, or a loud failure. A broken git must never be recorded as "0 commits":
+    that silently poisoned the round's puan/verim. kaydet therefore aborts (SystemExit,
+    nothing written) instead of guessing the count."""
     try:
         return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    except (OSError, subprocess.CalledProcessError):
-        return ""
+    except FileNotFoundError as e:
+        raise SystemExit(f"verim: git executable not found ({e}); refusing to record a round with unknown commit count")
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(f"verim: git {' '.join(args)} failed (exit {e.returncode}): {(e.stderr or '').strip()}; "
+                         "refusing to record a round with unknown commit count")
 
 
 def score(entry):

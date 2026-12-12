@@ -1,3 +1,22 @@
+import calc
+import camp
+import cinema
+import friend
+import guards
+import headcount
+import killfeed
+import mill
+import notes
+import phone
+import race
+import roster
+import sheet
+import sort
+import sprint
+import stamina
+import stealth
+import story
+import tree
 // main.uw — the whole game (core language, docs/dil/CORE-v0.md).
 // Alex starts in Praven's streets: no character creation, no prologue. Every engine word is the kit's own:
 // things by their kit name (troop.player, party.town_6 = Praven, scene.town_6_center = Praven's streets,

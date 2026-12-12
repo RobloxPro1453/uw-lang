@@ -1,2 +1,0 @@
-rawops.json
-REPORT.txt

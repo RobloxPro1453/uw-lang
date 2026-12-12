@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Check and collect the DeepSeek "anlam" job outputs (T-172..T-217).
+"""Check the DeepSeek "anlam" job outputs (T-172..T-217) in the working tree.
 
-For each task: read its output file from branch cv/T-NNN, check it parses, count how many input names it covers,
-and check every `kanit`/`file:line` citation points at a real line of the kit. With --merge, copy outputs that pass
-into the working tree (kit-meta/anlam/...). Prints one line per task; exit 1 if any task has no usable output.
+For each task: read its output file from the working tree (the merged state is what ships -
+reading only the cv/T-NNN branches reported 34 already-merged outputs as missing), check it
+parses, count how many input names it covers, and check every `kanit`/`file:line` citation
+points at a real line of the kit. An output that exists only on its cv/T-NNN branch still
+counts (source printed as "dal"); with --merge such an output is also copied into the tree.
+YOK now means the output is in neither place - a real gap, not a stale branch.
+Prints one line per task; exit 1 if any task has no usable output or a bad citation.
 Run: python -B -E -s py/anlam_check.py [--merge]
 """
 import json, os, re, subprocess, sys
@@ -28,6 +32,14 @@ def kit_lines(name):
 def git_show(ref, path):
     r = subprocess.run(["git", "show", "%s:%s" % (ref, path)], cwd=ROOT, capture_output=True)
     return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+
+
+def tree_text(path):
+    p = os.path.join(ROOT, path)
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as fh:
+            return fh.read()
+    return None
 
 
 def spec_paths(n):
@@ -62,18 +74,31 @@ def main():
     missing = []
     for n in TASKS:
         tid = "T-%03d" % n
-        inp, out = spec_paths(n)
-        text = git_show("cv/" + tid, out)
-        if text is None:
-            print("%s YOK      %s" % (tid, out))
+        try:
+            inp, out = spec_paths(n)
+        except (IOError, OSError) as e:
+            print("%s HATA     spec okunamadi (%s)" % (tid, e))
             missing.append(tid)
             continue
+        text = tree_text(out)
+        from_branch = False
+        if text is None:
+            text = git_show("cv/" + tid, out)
+            from_branch = text is not None
+        if text is None:
+            print("%s YOK      %s (ne agacta ne dalda)" % (tid, out))
+            missing.append(tid)
+            continue
+        if from_branch:
+            note_src = " [dal cv/%s]" % tid
+        else:
+            note_src = ""
         note = ""
         if out.endswith(".json"):
             try:
                 data = json.loads(text)
             except ValueError as e:
-                print("%s BOZUK    %s (%s)" % (tid, out, e))
+                print("%s BOZUK    %s (%s)%s" % (tid, out, e, note_src))
                 missing.append(tid)
                 continue
             names = input_names(inp)
@@ -87,11 +112,11 @@ def main():
             note = "%d satir" % text.count("\n")
         bad, total = bad_citations(text)
         if bad != 0:
-            print("%s HATA     %-48s %s, kanit %d/%d gecerli (%d gecersiz)" % (tid, out, note, total - bad, total, bad))
+            print("%s HATA     %-48s %s, kanit %d/%d gecerli (%d gecersiz)%s" % (tid, out, note, total - bad, total, bad, note_src))
             missing.append(tid)
             continue
-        print("%s TAMAM    %-48s %s, kanit %d/%d gecerli" % (tid, out, note, total - bad, total))
-        if merge:
+        print("%s TAMAM    %-48s %s, kanit %d/%d gecerli%s" % (tid, out, note, total - bad, total, note_src))
+        if merge and from_branch:
             dst = os.path.join(ROOT, out)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "w", encoding="utf-8", newline="\n") as fh:

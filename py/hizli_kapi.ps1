@@ -9,6 +9,8 @@
   Ozel hedefler:
     docs        -> cargo test -p uw_cli --test docs_map  (belge haritasi)
     uw_cli-bin  -> cargo test -p uw_cli --bin uw         (yalniz bin testleri)
+    pyruntime   -> python py/test_uw_runtime.py          (uw_runtime birim testleri)
+    pygen       -> python py/test_generators.py           (hooks/event_tables regen-diff kapisi; kit yoksa yapisal denetim)
 
   -Merged (opt-in): duz crate hedeflerinin tamamini tek bir
   `cargo test -p a -p b ... --no-fail-fast` cagrisiyla kosar (crate basina
@@ -27,6 +29,7 @@
   .\py\hizli_kapi.ps1 -Docs uw_syntax
   .\py\hizli_kapi.ps1 -ChangedDocs uw_core
   .\py\hizli_kapi.ps1 docs uw_cli-bin
+  .\py\hizli_kapi.ps1 pyruntime pygen
 #>
 [CmdletBinding()]
 param(
@@ -36,6 +39,12 @@ param(
 
     # docs_map kapisini da kos.
     [switch]$Docs,
+
+    # py/test_uw_runtime.py kapisini da kos.
+    [switch]$PyRuntime,
+
+    # py/test_generators.py kapisini da kos.
+    [switch]$PyGen,
 
     # Calisma agacinda .md / docs/ degisikligi varsa docs_map'i otomatik ekle.
     [switch]$ChangedDocs,
@@ -50,11 +59,14 @@ $ErrorActionPreference = 'Continue'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Push-Location $RepoRoot
 try {
-    # 'docs' sozcugu ayrica Docs anahtari sayilir.
+    # 'docs', 'pyruntime', 'pygen' sozcukleri ayrica anahtar sayilir.
     $Targets = @()
     foreach ($c in @($Crates)) {
         if ($null -eq $c -or "$c" -eq '') { continue }
-        if ($c -eq 'docs') { $Docs = $true } else { $Targets += $c }
+        if ($c -eq 'docs') { $Docs = $true }
+        elseif ($c -eq 'pyruntime') { $PyRuntime = $true }
+        elseif ($c -eq 'pygen') { $PyGen = $true }
+        else { $Targets += $c }
     }
 
     if ($ChangedDocs -and -not $Docs) {
@@ -65,12 +77,12 @@ try {
         }
     }
 
-    if ($Targets.Count -eq 0 -and -not $Docs) {
+    if ($Targets.Count -eq 0 -and -not $Docs -and -not $PyRuntime -and -not $PyGen) {
         Write-Host 'Kullanim: .\py\hizli_kapi.ps1 [-Docs] [-ChangedDocs] [-Merged] <crate>...'
         Write-Host 'Ornek : .\py\hizli_kapi.ps1 uw_syntax'
         Write-Host '        .\py\hizli_kapi.ps1 uw_core uw_emit'
         Write-Host '        .\py\hizli_kapi.ps1 -Merged uw_core uw_emit'
-        Write-Host 'Ozel  : docs (docs_map), uw_cli-bin (yalniz bin testleri)'
+        Write-Host 'Ozel  : docs (docs_map), uw_cli-bin (yalniz bin testleri), pyruntime, pygen'
         exit 2
     }
 
@@ -95,13 +107,20 @@ try {
     if ($Docs) {
         $Jobs += @{ Name = 'docs_map'; Args = @('test', '-p', 'uw_cli', '--test', 'docs_map'); IsMerged = $false }
     }
+    if ($PyRuntime) {
+        $Jobs += @{ Name = 'pyruntime'; Args = @(); IsMerged = $false; Python = @('py/test_uw_runtime.py') }
+    }
+    if ($PyGen) {
+        $Jobs += @{ Name = 'pygen'; Args = @(); IsMerged = $false; Python = @('py/test_generators.py') }
+    }
 
     $Results = @()
     $Total = [System.Diagnostics.Stopwatch]::StartNew()
 
     foreach ($job in $Jobs) {
         Write-Host ''
-        Write-Host "=== $($job.Name): cargo $($job.Args -join ' ') ==="
+        if ($job.Python) { Write-Host "=== $($job.Name): python $($job.Python -join ' ') ===" }
+        else { Write-Host "=== $($job.Name): cargo $($job.Args -join ' ') ===" }
         $Sw = [System.Diagnostics.Stopwatch]::StartNew()
         if ($job.IsMerged) {
             # Cikti yakalanir (ekrana yine akar): crate atfi icin Running/test result
@@ -161,6 +180,14 @@ try {
                     $_.Trim() -match '^(Running|Doc-tests|test result:)' -or $_.Trim() -match '^error(\[|:)'
                 } | ForEach-Object { Write-Host $_ }
             }
+        } elseif ($job.Python) {
+            & python @($job.Python)
+            $code = $LASTEXITCODE
+            $Sw.Stop()
+            $sec = [math]::Round($Sw.Elapsed.TotalSeconds, 2)
+            $ok = ($code -eq 0)
+            $Results += [pscustomobject]@{ Target = $job.Name; Seconds = $sec; Ok = $ok; Status = $(if ($ok) { 'GECTI' } else { 'KALDI' }) }
+            Write-Host "--- $($job.Name): $sec sn, $(if ($ok) { 'GECTI' } else { "KALDI (exit $code)" })"
         } else {
             & cargo @($job.Args)
             $code = $LASTEXITCODE

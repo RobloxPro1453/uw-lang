@@ -5,7 +5,6 @@
 [agent]
 rested_at = 31
 stamina = 29
-tired = 30
 
 [new_scene_props]
 cuttable_tree = 0

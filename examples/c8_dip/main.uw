@@ -1,3 +1,6 @@
+import alliance
+import deny_terms
+import diplomacy
 // main.uw - ROADMAP C8 Diplomacy slice: a playable shell for the notice
 // queue in features/deny_terms.uw, which features/alliance.uw extends with
 // the alliance offer on the same queue. The shell only skips character

@@ -1,6 +1,9 @@
-# Kit-dependent tests self-skip without UW_KIT_DIR/UW_ATLAS/UW_PYTHON;
-# CI green therefore excludes the kit path. release.yml's clean-room
-# smoke test remains the remote kit proof.
+# Rust workspace tests; kit-dependent Rust tests self-skip without
+# UW_KIT_DIR/UW_ATLAS/UW_PYTHON (see crates), so CI green excludes that path.
+# The Python gates below do NOT skip: py/test_uw_runtime.py always runs, and the
+# generator regen-diff step fetches the kit + Python 2.7 and sets
+# UW_REGEN_REQUIRE=1, so hooks.toml/event_tables.toml freshness is a hard gate.
+# release.yml's clean-room smoke test remains the remote kit proof.
 name: CI
 
 on:
@@ -22,15 +25,16 @@ env:
 jobs:
   test:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch head 2026-12-10
 
       - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Build workspace
         shell: pwsh
@@ -39,3 +43,48 @@ jobs:
       - name: Test workspace
         shell: pwsh
         run: cargo test --workspace --locked
+
+      - name: uw_runtime unit tests (py3)
+        shell: pwsh
+        run: |
+          python py/test_uw_runtime.py
+          if ($LASTEXITCODE -ne 0) { throw 'py/test_uw_runtime.py failed' }
+
+      - name: Download Python 2.7.18 for the kit (SHA-256 checked)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msiUrl = 'https://www.python.org/ftp/python/2.7.18/python-2.7.18.amd64.msi'
+          $expectedSha = 'b74a3afa1e0bf2a6fc566a7b70d15c9bfabba3756fb077797d16fffa27800c05'
+          $work = Join-Path $env:RUNNER_TEMP 'py27-prep'
+          $msi = Join-Path $work 'python-2.7.18.amd64.msi'
+          $extract = Join-Path $work 'extract'
+          New-Item -ItemType Directory -Force -Path $work, $extract | Out-Null
+          curl.exe -fsSL --retry 3 -o $msi $msiUrl
+          if ($LASTEXITCODE -ne 0) { throw 'Python 2.7.18 download failed' }
+          $actualSha = (Get-FileHash -Algorithm SHA256 -Path $msi).Hash.ToLowerInvariant()
+          if ($actualSha -ne $expectedSha) { throw "Python 2.7.18 MSI SHA-256 mismatch: expected $expectedSha, got $actualSha" }
+          $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/a', $msi, '/qn', "TARGETDIR=$extract") -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "msiexec /a failed with exit code $($proc.ExitCode)" }
+          foreach ($pattern in @('python27.dll', 'msvcr90.dll', 'msvcp90.dll', 'msvcm90.dll', 'Microsoft.VC90.CRT.manifest')) {
+            $found = Get-ChildItem -Path $extract -Recurse -Filter $pattern -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found -and ($found.DirectoryName -ne $extract)) { Copy-Item -Force $found.FullName (Join-Path $extract $found.Name) }
+          }
+          $py27 = Join-Path $extract 'python.exe'
+          if (!(Test-Path $py27)) { throw 'python.exe missing after MSI extract' }
+          "UW_PYTHON27=$py27" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Fetch the kit (uw setup) for the generator gate
+        shell: pwsh
+        run: |
+          & target\debug\uw.exe setup
+          if ($LASTEXITCODE -ne 0) { throw 'uw setup failed' }
+          "UW_KIT_DIR=$env:LOCALAPPDATA\uw\Module_system 1.171" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Generator regen-diff gate (hooks.toml, event_tables.toml)
+        shell: pwsh
+        env:
+          UW_REGEN_REQUIRE: "1"
+        run: |
+          python py/test_generators.py
+          if ($LASTEXITCODE -ne 0) { throw 'py/test_generators.py failed (generator output drift)' }

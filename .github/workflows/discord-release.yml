@@ -32,6 +32,7 @@ permissions:
 jobs:
   announce:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Send announcement
         env:
@@ -59,6 +60,17 @@ jobs:
             kind="Major release"; mentions="<@&$MODDER> <@&$DEVELOPER>"; roles="[\"$MODDER\",\"$DEVELOPER\"]"
           else
             kind="Update"; mentions="<@&$DEVELOPER>"; roles="[\"$DEVELOPER\"]"
+          fi
+
+          # A missing role secret must fail loudly here, not ship a broken <@&> mention
+          # (or an empty allowed_mentions role) to Discord.
+          if [ "$kind" != "Pre-release" ] && [ -z "$DEVELOPER" ]; then
+            echo "::error::DISCORD_DEVELOPER_ROLE_ID is not set; refusing to post a $kind announcement with a broken mention."
+            exit 1
+          fi
+          if [ "$kind" = "Major release" ] && [ -z "$MODDER" ]; then
+            echo "::error::DISCORD_MODDER_ROLE_ID is not set; refusing to post a Major release announcement with a broken mention."
+            exit 1
           fi
 
           title="${NAME:-$TAG}"

@@ -573,6 +573,13 @@
   "kaynak": "module_game_menus.py:5239",
   "bilinmeyen": []
  },
+ "menu_garden": {
+  "kisa": "Garden menüsü: soylu bir kadınla izinli ya da gizli buluşma",
+  "uzun": "Bir kasabada sevdiğiniz soylu kadının bulunduğu yere gittiğinizde açılan menüdür. Açılışta oyun, kadının vesayetini elinde tutan lordu ve onun görüşme iznini kontrol eder; metin buna göre değişir: ya kapıdaki muhafızların sizi geçirmesi, ya kadının dadısının sizi kılık değiştirterek içeri sokması ya da henüz buluşmanın tehlikeli olduğu söylenir. Oyuncu 'Enter', 'Go with the nurse' ya da 'Wait by the spring' seçeneklerinden uygun olanı görür; 'Leave' ile vazgeçebilir. Seçim yapıldığında kasaba menüsüne dönülür ve kadınla tanışma sahnesi başlatılır.",
+  "guven": "yuksek",
+  "kaynak": "module_game_menus.py:13765",
+  "bilinmeyen": []
+ },
  "menu_give_center_to_player": {
   "kisa": "Lordun toprak teklifi: kabul et veya reddet",
   "uzun": "Lordun oyuncuya yeni bir yerleşim vermeyi teklif ettiği mesaj menüsüdür. Metinde lordun sadık hizmet karşılığında {s2}yi vereceği söylenir. Oyuncu kabul ederse yerleşim oyuncuya verilir ve onay menüsüne geçilir; reddederse yerleşim oyuncu tarafından reddedildi olarak işaretlenir ve menüden çıkılır.",

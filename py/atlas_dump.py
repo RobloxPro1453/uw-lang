@@ -4,6 +4,12 @@ the kit (the kit's own ID_*.py present), never inside the kit folder itself:
 
     C:/Python27/python.exe -B -E -s <repo>/py/atlas_dump.py <out.json> [kit_hash]
 
+Prerequisites (a fresh kit folder is NOT enough):
+  * run inside a kitrun staging copy, whose module_info.py kitrun rewrote to ASCII - a fresh
+    kit copy may carry UTF-8 comments in module_info.py with no coding line, which Python 2.7
+    cannot even import (dialog_ids then stops with this explanation instead of a traceback);
+  * a previous kit build must have left conversation.txt in export_dir (the dialog ids).
+
 Every name, index and value here is read from the kit; nothing is typed in by hand except the
 table list below, and each table is checked against its ID_*.py file (same length, same order,
 duplicate names resolved "last wins" exactly like the kit's ID writer).
@@ -186,12 +192,13 @@ def read_id_file(id_file):
 
 def entry_lines(module, names):
     """Line of each named entry's opening `("name",` / `["name",` (the bracket may sit on the line
-    before) in the module source, searched in list order. None when not found. Pointer only."""
+    before, with a comment line between bracket and name - menu_garden opens `( #pre lady visit`
+    then `"garden",0,`) in the module source, searched in list order. None when not found. Pointer only."""
     with io.open(module + ".py", "r", encoding="latin-1") as fh:
         text = fh.read()
     out, pos = [], 0
     for name in names:
-        m = re.compile(r'[\(\[]\s*"%s"\s*,' % re.escape(name)).search(text, pos)
+        m = re.compile(r'[\(\[]\s*(?:#[^\n]*\n\s*)?"%s"\s*,' % re.escape(name)).search(text, pos)
         if m is None:
             out.append(None)
             continue
@@ -223,7 +230,11 @@ def dialog_ids(count):
     the conversation.txt a kit build left in export_dir, one per dialog in list order. A missing
     file or a count mismatch is fatal: silently emitting all-None ids would ship a broken atlas."""
     import os
-    from module_info import export_dir
+    try:
+        from module_info import export_dir
+    except Exception as e:  # a fresh kit copy's module_info.py may not even import under Python 2.7
+        raise SystemExit("dialog_ids: cannot import module_info (%s: %s); run inside an atlas staging "
+                         "copy (kitrun rewrites module_info to ASCII), not a fresh kit folder" % (type(e).__name__, e))
     path = os.path.join(export_dir, "conversation.txt")
     if not os.path.isfile(path):
         raise SystemExit("%s: conversation.txt not found (a previous kit build must leave one in export_dir)" % path)
