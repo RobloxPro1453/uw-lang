@@ -161,7 +161,14 @@ fn resolve_seed_id(vm: &mut Vm, v: &Value, what: &str) -> Result<i64, String> {
         Value::Number(n) => {
             n.as_i64().ok_or_else(|| format!("{what}: {n} is not an integer"))
         }
-        Value::String(s) if !s.is_empty() => Ok(vm.resolve_name(s)),
+        // A name the seed itself declares is bound by that declaration: resolve
+        // mints its deterministic id, then bind_name clears the unbound record
+        // resolve_name would otherwise leave for a merely encountered typo.
+        Value::String(s) if !s.is_empty() => {
+            let id = vm.resolve_name(s);
+            vm.bind_name(s.clone(), id);
+            Ok(id)
+        }
         Value::String(_) => Err(format!("{what}: empty symbolic name")),
         other => Err(format!(
             "{what}: expected an integer id or a symbolic name string, got {other}"
@@ -175,7 +182,9 @@ fn resolve_seed_key(vm: &mut Vm, key: &str, what: &str) -> Result<i64, String> {
     if key.is_empty() {
         Err(format!("{what}: empty symbolic name"))
     } else {
-        Ok(vm.resolve_name(key))
+        let id = vm.resolve_name(key);
+        vm.bind_name(key.to_owned(), id);
+        Ok(id)
     }
 }
 

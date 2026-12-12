@@ -181,7 +181,7 @@ fn a_second_rename_cannot_run_while_the_lock_is_held() {
     // refused. That the files never moved is checked after the holder lets go.)
     let (ok, text) = uw(&["rename", "module", "features/x.uw", "features/y.uw", dir.to_str().unwrap()]);
     assert!(!ok, "the second run must not go on: {text}");
-    assert!(text.contains("another `uw rename` is running"), "{text}");
+    assert!(text.contains("another `uw` run is running"), "{text}");
     // The lock is released by the owner ending, never by deleting the file.
     drop(holder);
     assert!(dir.join("features").join("x.uw").is_file(), "the refused run did not move the file");
@@ -220,7 +220,7 @@ fn a_process_that_dies_without_unlocking_frees_the_lock() {
     }
     assert!(said, "the holder never took the lock");
     let (ok, text) = uw(&["rename", "module", "features/x.uw", "features/y.uw", dir.to_str().unwrap()]);
-    assert!(!ok && text.contains("another `uw rename` is running"), "refused while it is held: {text}");
+    assert!(!ok && text.contains("another `uw` run is running"), "refused while it is held: {text}");
     child.kill().expect("the holder is killed");
     let _ = child.wait();
     let (ok, text) = uw(&["rename", "module", "features/x.uw", "features/y.uw", dir.to_str().unwrap()]);

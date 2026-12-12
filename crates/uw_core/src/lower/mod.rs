@@ -1527,6 +1527,10 @@ impl<'a> Ctx<'a> {
                         ),
                     ));
                 }
+                // The end marker moves by design here (the taken-check above proved
+                // the growth space free): drop the old entry first, or insert's
+                // already-locked refusal breaks every legitimate list growth.
+                self.lock.remove(&end_table, name);
                 self.lock
                     .insert(&end_table, name, base.saturating_add(len))
                     .map_err(|message| self.error(span, &message))?;

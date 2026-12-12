@@ -27,6 +27,14 @@ fn collect(dir: &Path, out: &mut Vec<String>, root: &Path) {
         if rel.starts_with("docs/arsiv/")  {
             continue;
         }
+        // Local tool state (hidden folders such as docs/.quiet) and the owner's
+        // play-test screenshots (docs/oyuntesti-ssler) are not documents: they are
+        // never committed (see .gitignore) and must not fail the map check.
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') || rel == "docs/oyuntesti-ssler" {
+            continue;
+        }
         if path.is_dir() {
             collect(&path, out, root);
         } else {

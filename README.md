@@ -132,11 +132,6 @@ The first build downloads the Module System from TaleWorlds and checks it. The m
 
 ## Where we are
 
-<p align="center">
-  <!-- progress is computed, never estimated: run progress.cmd (assets/readme/make-progress.ps1) -->
-  <img src="assets/readme/progress.svg" alt="Road to v1: about 37.5 percent of v1 capability (weighted standard, docs/bilgi/ilerleme-yuzdesi.md), about 64.8 percent of the usable core language" width="100%">
-</p>
-
 The design of v1 is frozen and the compiler is catching up with it. Progress is measured by the weighted standard in
 `docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **37.5% of v1 capability, 64.8% of the S–D core**,
 official measurement 2026-12-11 evening audit, base `067b762`, range 35.8–40.9%). The coverage axis is separate and is
