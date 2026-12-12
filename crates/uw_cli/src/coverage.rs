@@ -7,10 +7,11 @@
 //! atlas's own hook list is used) and every operation name. A cell is silver only when a golden
 //! test's `input.uw` has a `// covers: <cell>` line, the test is not an `error_` one and its
 //! expected output shows the proof: the table's module file for a table cell, the op/hook name
-//! (whole word) for the others. The core goldens of `crates/uw_core/tests/golden` count too, but
-//! only for the named cells (ops, `ti_*` hooks, `game_*` hooks): their `expected.ops` has no
-//! `module_*.py` file, so a table cell can only be proven by a `uw_cli` golden — tagging a table
-//! cell in a core case is listed as unproven, never counted. A tag without that proof is listed
+//! (whole word) for the others. The core goldens of `crates/uw_core/tests/golden` count too:
+//! named cells (ops, `ti_*` hooks, `game_*` hooks) by whole word, and table `new`/`like`/
+//! `override` cells only when their `expected.ops` prints the record section for that table
+//! (`== new … like …` / `== native_edit … record …`; see [`core_table_proof`]). A tag without
+//! that proof is listed
 //! and does not count. A filled cell also listed in `docs/coverage-gold.txt` is gold (the in-game
 //! proofs).
 
@@ -34,7 +35,8 @@ const USAGE: &str = "usage:
       listed);
       --golden: the golden test folder (default: crates/uw_cli/tests/golden);
       --core-golden: the core golden folder whose expected.ops proves named cells (ops, ti_*
-      hooks, game_* hooks; never table cells) (default: crates/uw_core/tests/golden when present);
+      hooks, game_* hooks) and table new/like/override cells via its printed record sections
+      (default: crates/uw_core/tests/golden when present);
       --hooks: the game_* inventory file (default: kit-meta/hooks.toml when present, else the
       atlas hook list);
       --gold: the cells proved in game, one per line (default: docs/coverage-gold.txt)";
@@ -238,7 +240,8 @@ pub fn cmd(args: &[String]) -> ExitCode {
 }
 
 /// Measures every cell of `atlas` against the golden tests in `golden`, the core goldens of
-/// `core_golden` (named cells only) and the gold list in `gold`. `game_hook_names` is the `game_*`
+/// `core_golden` (named cells, plus table cells their record sections prove) and the gold list
+/// in `gold`. `game_hook_names` is the `game_*`
 /// inventory (from `hooks.toml`, or the atlas list when there is no such file).
 #[allow(clippy::too_many_arguments)]
 fn measure(
@@ -288,16 +291,17 @@ fn measure(
                 });
                 continue;
             };
-            // A core golden's expected.ops holds no module file, so it can never prove a table
-            // cell; only the uw_cli goldens (with a real expected/module_*.py) count for tables.
+            // A core golden's expected.ops holds no module file, so a table cell can only be
+            // proven by the record sections the dump prints (`== new <kind> <table> … like …`
+            // for new/like, `== native_edit <table> … record …` for override); the uw_cli
+            // goldens prove table cells with their expected/module_*.py file instead.
             if test.core && matches!(cell, Cell::Table { .. }) {
-                unproven.push(Unproven {
-                    test: test.name.clone(),
-                    cell: tag.clone(),
-                    reason: "a core golden proves no table cell (its expected.ops has no \
-                             module_*.py file); table cells count only via uw_cli goldens"
-                        .to_owned(),
-                });
+                match core_table_proof(test, tag) {
+                    Ok(()) => {
+                        filled.insert(*name);
+                    }
+                    Err(reason) => unproven.push(Unproven { test: test.name.clone(), cell: tag.clone(), reason }),
+                }
                 continue;
             }
             match cell.proof(test) {
@@ -538,6 +542,54 @@ impl Cell {
     }
 }
 
+/// Proves a table cell from a core golden's `expected.ops`: the dump prints one section per
+/// new record (`== new <kind> <table> <id> like <source> (<origin>)`, `like none` for a record
+/// written from scratch) and one per record override (`== native_edit <table> <name> record
+/// <kind> (<origin>)`). A `new` tag needs the `like none` shape, a `like` tag a copied source;
+/// `disable`/`hook` have no core section and stay unproven from core cases.
+fn core_table_proof(test: &Test, tag: &str) -> Result<(), String> {
+    if test.error {
+        return Err("an error_ test proves no cell".to_owned());
+    }
+    let Some((table, action)) = tag.rsplit_once('.') else {
+        return Err(format!("{tag} is not a <table>.<action> cell"));
+    };
+    let text: Vec<&str> = test.expected.iter().map(|(_, text)| text.as_str()).collect();
+    let found = text.iter().flat_map(|text| text.lines()).any(|line| {
+        let mut words = line.split_whitespace();
+        match action {
+            "new" | "like" => {
+                // == new <kind> <table> <id> like <source> (<origin>)
+                words.next() == Some("==")
+                    && words.next() == Some("new")
+                    && words.next().is_some()
+                    && words.next() == Some(table)
+                    && words.next().is_some()
+                    && words.next() == Some("like")
+                    && words.next().is_some_and(|source| (source == "none") == (action == "new"))
+            }
+            "override" => {
+                // == native_edit <table> <name> record <kind> (<origin>)
+                words.next() == Some("==")
+                    && words.next() == Some("native_edit")
+                    && words.next() == Some(table)
+                    && words.next().is_some()
+                    && words.next() == Some("record")
+            }
+            _ => false,
+        }
+    });
+    if found {
+        Ok(())
+    } else {
+        Err(format!(
+            "a core golden proves a table cell only with its dump section (`== new … {table} …` \
+             for new/like, `== native_edit {table} … record …` for override); its expected.ops \
+             has no such section for {tag}"
+        ))
+    }
+}
+
 /// The cells of the inventory: every table × [`ACTIONS`], every `ti_*` hook kind, every
 /// `game_*` engine hook of `game_hook_names` and every op name.
 fn inventory(atlas: &Atlas, game_hook_names: &[String]) -> Inventory {
@@ -772,9 +824,9 @@ fn read_tests(golden: &Path) -> Result<Vec<Test>, String> {
 }
 
 /// Every core golden case under `core_golden`: its `// covers:` tags and its `expected.ops` (the
-/// one proof file a core case has; there is no `expected/` folder and no module file, which is
-/// why a core case can prove named cells only). Names carry a `core:` prefix so an unproven tag
-/// says which tree it came from.
+/// one proof file a core case has; there is no `expected/` folder and no module file, so table
+/// cells count only through the record sections the dump prints — see [`core_table_proof`]).
+/// Names carry a `core:` prefix so an unproven tag says which tree it came from.
 fn read_core_tests(core_golden: &Path) -> Result<Vec<Test>, String> {
     let entries =
         std::fs::read_dir(core_golden).map_err(|err| format!("{}: {err}", core_golden.display()))?;

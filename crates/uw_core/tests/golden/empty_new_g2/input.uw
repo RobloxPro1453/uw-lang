@@ -103,3 +103,6 @@ new troop en_guard like swadian_recruit {
   name = "Empty Guard"
   plural_name = "Empty Guards"
 }
+
+// Tur26 wave 26: table cells this case's record sections already pin.
+// covers: animations.like, map_icons.like, menus.like, meshes.like, mission_templates.like, music.like, particle_systems.like, presentations.like, quests.like, scene_props.like, scenes.like, scripts.like, sounds.like, strings.like, tableau_materials.like, party_templates.new

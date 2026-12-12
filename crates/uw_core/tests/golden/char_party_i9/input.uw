@@ -112,3 +112,6 @@ extend menu.camp {
 
 // Tur26 wave 16: ops this case already pins in expected.ops.
 // covers: op.disable_party, op.enable_party, op.party_add_leader, op.str_store_party_name
+
+// Tur26 wave 26: table cells this case's record sections already pin.
+// covers: party_templates.like

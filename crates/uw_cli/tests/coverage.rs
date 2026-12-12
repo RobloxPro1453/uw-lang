@@ -276,7 +276,7 @@ fn the_core_language_reaches_the_kits_words_on_the_real_atlas() {
 }
 
 #[test]
-fn a_core_golden_tag_counts_named_cells_but_never_a_table_cell() {
+fn a_core_golden_tag_counts_named_cells_and_a_table_cell_with_its_record_section() {
     let dir = scratch("core-tags");
     let case = dir.join("golden");
     std::fs::create_dir_all(&case).expect("golden folder");
@@ -290,8 +290,16 @@ fn a_core_golden_tag_counts_named_cells_but_never_a_table_cell() {
     );
     // A lie by substring: display_message inside a longer word is not the op.
     core_case(&core, "wordy_bad", "// covers: op.display_message\n", "(display_message_count, 1)\n");
-    // A table cell from a core case: expected.ops has no module file, so it can never count.
+    // A table cell from a core case: expected.ops has no module file and no record section
+    // for it, so it cannot count.
     core_case(&core, "table_lie", "// covers: menus.new\n", "assign $x, 1\n");
+    // The same kind of tag with the dump's new-record section counts: `like` with a source.
+    core_case(
+        &core,
+        "table_good",
+        "// covers: menus.like\n",
+        "== new menu menus en_camp like camp (t:1)\n  name \"Camp\"\n",
+    );
     // An error_ core case proves nothing, even when its text names the op.
     core_case(&core, "error_bad", "// covers: op.party_add_members\n", "party_add_members $x\n");
 
@@ -303,7 +311,7 @@ fn a_core_golden_tag_counts_named_cells_but_never_a_table_cell() {
     assert!(ok, "coverage must succeed:\n{out}");
     let json: serde_json::Value = serde_json::from_str(out.trim()).expect("one JSON object");
 
-    assert_eq!(json["tables"]["filled"], 0, "a core golden proves no table cell: {json}");
+    assert_eq!(json["tables"]["filled"], 1, "only the section-backed core table cell counts: {json}");
     assert_eq!(json["hooks"]["filled"], 1, "{json}");
     assert_eq!(json["game_hooks"]["filled"], 1, "{json}");
     assert_eq!(json["game_hooks"]["total"], 2, "{json}");
