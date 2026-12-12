@@ -14,6 +14,8 @@ Genel kurallar (hepsi için geçerli):
 
 ---
 
+-- ss aldım bisuru docs klasöründeki oyuntesti-ssler içine atıyorum bisuru ss var isimleri rastgele numara ama anlarsın sen sorulara göre hangisinin oldugunu filan umarım (ssler kaymış biraz benim mallığım sorry)
+
 ## ADIM 1 — Merchant modu (~20 dk)
 
 Warband launcher'ında **merchant** modunu seç, **Yeni Oyun** aç.
@@ -22,41 +24,41 @@ Warband launcher'ında **merchant** modunu seç, **Yeni Oyun** aç.
 - Yap: Oyuna gir, etrafa bak.
 - Beklenen: Praven sokağında başlıyorsun; altta "hesap defteri ve 140 dinar" mesajı
   çıkıyor ve paran **140 dinar**.
-- Sonuç (doğru mu?): ____
+- Sonuç (doğru mu?): ____ evet çıktı da karakter oluşturma menusunde çıktı amk karakter stat verme filan olan o karakter menusu filan açılıyo orda yazıyo mesajı
 
 **2. Lonca defteri**
 - Yap: Şehir menüsünden **"Lonca defteri ve mühürlü seferler"** seçeneğine bas.
 - Beklenen: Defter açılıyor; en altta kalıcı bir **"Durum:"** satırı görünüyor
   (günlük mesajı gibi kaybolmuyor, defterde duruyor).
-- Sonuç: ____
+- Sonuç: ____ evet var
 
 **3. Yağ seferi**
 - Yap: **"Praven → Suno: yağ testisi (40 dinar)"** seçeneğini seç. Sonra haritada
   kendin Suno'ya yürü ve teslim et.
 - Beklenen: Yağ envanterine giriyor; deftere rota satırı yazılıyor. Teslim edince
   ücret dinarına işleniyor ve defter güncelleniyor.
-- Sonuç: ____
+- Sonuç: ____ defterde yazıyo da q ya basınca çıkan gorev yani quest menusunde görev kaydı olmadı&#32;
 
 **4. Kervan (en önemli adım — bu özellik ilk kez gerçekten derleniyor)**
 - Yap: Kasabada **"Lonca kervanını yola çıkar"** seçeneğini seç (100 dinar).
 - Beklenen: Haritada **"Lonca Kervanı"** adında yürüyen bir parti çıkıyor. Kervan
   hedef şehre varınca deftere varış/ödeme yazılıyor; sonra geri dönüp kayboluyor.
-- Sonuç (çıktı mı / yürüdü mü / varış yazıdı mı?): ____
+- Sonuç (çıktı mı / yürüdü mü / varış yazıdı mı?): ____ abi kervanın karakteri şehir oldu amınakoyim ss var (kervansehiroldu.png) ve kervan biraz ilerledi pravene sonra daha 5 saniye geçmeden geri dondu suno ya ve deftere baktım ("suno")
 
 **5. Kaydet-yükle**
 - Yap: Kervan yoldayken kaydet, oyundan çık, kaydı yükle.
 - Beklenen: Oyun açılıyor; sefer ve dinar/defter değerleri kaldığın yerdekiyle aynı.
-- Sonuç: ____
+- Sonuç: ____ kervan olmadı ama defterde kervan vardı geri geliyo filan diyo, değişik...
 
 **6. Lordla konuşma**
 - Yap: Herhangi bir lordla konuş.
 - Beklenen: Diyalog açılıyor, satırlar ilerliyor, sonunda oyuna dönülüyor.
-- Sonuç: ____
+- Sonuç: ____ bitane lordla konustum sehirde kalede yani oyunun kendi şeyi oldu ekstra bişey olmadısrunsuz çalıştı eğer isteğin buysa ama ekstra bişey olmadı standart oyunun olayı yani
 
 **7. Sahne içi hareket**
 - Yap: Bir sahnede yürü / dövüş.
 - Beklenen: Animasyonlar çalışıyor (donuk heykel gibi durmuyor).
-- Sonuç: ____
+- Sonuç: ____ bunu anlamadım yani şehir meydanına ve kale içine filan girdim karakter normal yuruyo zılıyo filan
 
 ---
 
@@ -69,7 +71,7 @@ Warband launcher'ında **fn_value** modunu seç, **Yeni Oyun** aç, bir sahneye 
 - Karar sorusu: **4. satır ("target ran" ikinci kez) çıktı mı?** Çıktıysa dolaylı
   çağrı çalışıyor demektir; çıkmadıysa veya oyun script hatasıyla durduysa
   çalışmıyor demektir.
-- Sonuç (hangi satırda durduğunu aynen yaz): ____
+- Sonuç (hangi satırda durduğunu aynen yaz): ____ evet yazılar çıktı ss aldım yazıyo roda hepsi (ve q tuşu "quest" menusunun kısayolu yani quest menusu de açıldı btw)
 
 ---
 
@@ -81,19 +83,19 @@ Warband launcher'ında **bos_taban_deneme** modunu seç, **Yeni Oyun** aç.
 - Beklenen: Oyun takılmadan haritaya geçiyor; ekranda **"bos taban: merhaba"**
   mesajı görünüyor; paran **300 dinar** artmış oluyor.
 
-- Sonuç: ____
+- Sonuç: ____ oyunu açarken RGL_ERROR baslıklı bi pencerede "Unexpected End of File whilereading file: modules/bos_taban_deneme/strings.txt" erroru çıktı daha ana menuye bile girmeden başka hatalra da çıkablr sanırım tek yama yetmez gibi
 
 **2. Lordla konuşma**
 - Yap: Bir lordla konuşmayı dene.
 - Beklenen: Diyalog açılıyor.
-- Sonuç: ____
+- Sonuç: ____ oyunu açarken RGL_ERROR baslıklı bi pencerede "Unexpected End of File whilereading file: modules/bos_taban_deneme/strings.txt" erroru çıktı daha ana menuye bile girmeden başka hatalra da çıkablr sanırım tek yama yetmez gibi
 
 ---
 
 ## Zaman kalırsa (acele yok)
 
-- **C-ui:** İki ekran yazısı aynı anda duruyor mu? Sonuç: ____
-- **BRF görsel kontrolü:** Mesh/doku ekranda doğru mu görünüyor? Sonuç: ____
+- **C-ui (isteğe bağlı):** alex modunda bir sahneye gir; sol altta dayanıklılık çubuğu ("Stamina: …") ile sol üstteki kişi sayısı yazısı ("Friends: … Foes: …") aynı anda ve titremeden duruyor mu? Sonuç: ____
+- **BRF görsel kontrolü (isteğe bağlı):** UW Studio'da bir `.brf` mesh dosyası aç, modele ve dokuya bak: doğru mu görünüyor, bozuk/eksik yer var mı? Sonuç: ____
 
 ## Takılırsan
 
@@ -124,7 +126,8 @@ Küçük bir deneme modu. Kurmak için proje klasöründe bir kez şunu çalış
 - **Sonuç: hayır normal kendi paramızı yazıyo hala dukkanda da aynı fiyatlar n uw filan yazmıyo**
 
 2. **`uw log` tuzak notu denemesi:** Bir oyun oturumundan sonra `uw log` çalıştır. SCRIPT ERROR satırlarının altında **"kit trap"** notu çıkıyor mu, işlem adı doğru mu bak (opcode çözümü gerçek günlükte henüz doğrulanmadı).
-- **Sonuç:**
+
+- **Sonuç:** &#32;
 
 ## D — `wait` denemesi (2026-12-07)
 

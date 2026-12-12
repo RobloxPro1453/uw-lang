@@ -140,11 +140,14 @@ The first build downloads the Module System from TaleWorlds and checks it. The m
 The design of v1 is frozen and the compiler is catching up with it. Progress is measured by the weighted standard in
 `docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **37.5% of v1 capability, 64.8% of the S–D core**,
 official measurement 2026-12-11 evening audit, base `067b762`, range 35.8–40.9%). The coverage axis is separate and is
-not added to the headline: measured 2026-12-12 with `uw coverage --json`, overall **69.6%** — operations 949/1060
-(89.5%), tables 68/135 (50.4%), `ti_*` hooks 34/45 (75.6%), `game_*` hooks 49/49 (100%); gold cells still 3. Next:
-the fn-value slice 1 (gated on the owner's in-game PASS), the remaining in-game experiments, and
-the `ti_*` item-event design (draft, wave 41). The merchant example now carries a wired caravan and a story layer
-(H1–H8, compiling with the real kit); the full trade-empire showcase still waits for its in-game play test.
+not added to the headline: measured 2026-12-12 with `uw coverage --json`, overall **71.5%** — operations 1050/1060
+(99.1%), tables 68/135 (50.4%), `ti_*` hooks 34/45 (75.6%), `game_*` hooks 49/49 (100%); gold cells still 3. The ten
+unpinned operations are documented in the wave-43 golden case (no call-site evidence, deprecated, no written form, or
+a descriptor that needs redesign). Next: the fn-value slice 1 (the B-fnv experiment reached the right script in game
+but lost its argument — see the case notes), the remaining in-game experiments, and the `ti_*` item-event design
+(draft, wave 41). The merchant example now carries a wired caravan and a story layer (H1–H8, compiling with the real
+kit) and has had its first owner play test (ledger, delivery and dialog verified in game; caravan dispatch fixed
+afterwards); the full trade-empire showcase still waits for its remaining in-game proof.
 
 <details>
 <summary><b>Stop by stop</b></summary>
@@ -192,7 +195,7 @@ The largest test mod is [Free Company of Calradia](examples/company/).
 | 7 Dec | Time and reach | `wait` inside loops and for other flows, `event` / `emit`; `override` for all 27 tables, hooks with two answers; 304 of 306 kit readers and all 45 overlay operations; a small trade mod as an example; release v0.2.0 |
 | 10 Dec | Revolution waves 6-7 (50-lane wave) | Decompile X5 gate now 32/32 rebuilt files byte-identical (item_kinds trailing-space fix); liveness-based register planning removes the false E5 pool-full errors; core type/scale checker wired into `uw build`; unified diagnostic catalog with canonical long codes (E030x/W030x); HUD keep-alive defers to all 49 Native presentations; `uw sim` models 128 ops (was 101); first 3 in-game-proved (gold) coverage cells (`menus.new`, `ti_on_agent_spawn`, `display_message`); key waits, Diplomacy overrides, farewell exam, fn-local lists, dotted `new <kind>.<id>`; hardening: slots lock (5 fixes), atlas duplicate dialog ids reachable, composed-depth stack guard, experiment loader (7 holes closed), BRF sibling material cache, Photocraft version compare (no silent downgrade); Studio gains save-conflict detection (store layer) and panel filters/exports |
 | 11 Dec | Revolution waves 0-5 | Weighted progress standard adopted (headline ~33% of v1, ~61% of the usable core, measured 2026-12-11); register allocation planned (M1), type checker and `uw_sim` in; core coverage measured 2026-12-10: 1,038 of 1,060 operations reachable, 689 of 701 core words lowered, 0 cells proved in game yet; UW Studio on Tauri (14 dock panels + Explorer, Monaco, flow graph, BRF viewer, Photocraft photo bench opening in its own window); `uw graph --project`, `uw report`/`llm`/`tries`/`why`, `ms{}` escape hatch |
-| 12 Dec | Coverage campaign waves 1–41 (Tur26) | Coverage overall 14.8% → 69.6% (`uw coverage --json`): operations 949/1060, `game_*` hooks 49/49 complete, `ti_*` hooks 34/45, tables 68/135, still 3 gold cells and 0 proof-less tags; merchant caravan wired in (record-reader fixes for `kind.name`/bare refs and dotted flag constants) plus a story layer (H1–H8) compiling with the real kit; fn-value slice 0 (`Ty::Fn` shape, const-alias calls lower, runtime value calls refused); record disable refusal pinned by design, `ti_*` item-event design drafted |
+| 12 Dec | Coverage campaign waves 1–41 (Tur26) | Coverage overall 14.8% → 69.6% (`uw coverage --json`): operations 949/1060, `game_*` hooks 49/49 complete, `ti_*` hooks 34/45, tables 68/135, still 3 gold cells and 0 proof-less tags; merchant caravan wired in (record-reader fixes for `kind.name`/bare refs and dotted flag constants) plus a story layer (H1–H8) compiling with the real kit; fn-value slice 0 (`Ty::Fn` shape, const-alias calls lower, runtime value calls refused); record disable refusal pinned by design, `ti_*` item-event design drafted; waves 42–43 then pinned the last `player_*`/`team_*` and miscellaneous operations (1050/1060, 99.1%) and the first owner play test ran (merchant ledger/delivery/dialog proven in game; caravan party-id scaling and empty-base skins found and fixed from it) |
 
 Every change is in the [changelog](CHANGELOG.md).
 
