@@ -1,71 +1,111 @@
 # Oyunda denenecekler
 
-**Bu sayfa soru sormuyor.** Burada senin oyunda deneyeceğin şeylerin listesi var. Her maddeyi dene, altındaki
+## Bu akşam ne yapacaksın? (önce bunu oku, altında eski maddeler var ama bu akşam sadece aşağıdaki 3 adım)
 
-**Sonuç:** satırına ne gördüğünü yaz. Bu kadar. Sonuçları bir sonraki oturum okuyup işler.
+Kurulumu ben yaptım: `uw.exe` güncel (PATH tazelendi) ve üç mod da Warband'a kuruldu —
+**merchant**, **fn_value**, **bos_taban_deneme**. Sen hiçbir şey kurmuyorsun; Warband'ı
+açıp aşağıdaki adımları sırayla yapıyorsun. Her adımda **Sonuç:** satırına gördüğünü
+yazıyorsun (birkaç kelime yeter; takıldığın yerde ekrandaki yazıyı aynen yaz).
 
-## Başlamadan önce
+Genel kurallar (hepsi için geçerli):
+- Her denemeye **Yeni Oyun** ile başla, eski kaydını kullanma.
+- Karakter yaratma / yüz editörü ekranı yine çıkacak; bu bilinen durum, geç oyuna gir.
+- Bir tuş oyunun kısayoluyla çakışırsa Sonuç satırına "tuş çakıştı" yaz, yeter.
 
-1. Warband launcher'ında denenecek modu seç (güncel derlemenin kurulumu; eski kurulum duruyorsa önce onu yenile).
-2. **Yeni oyun** aç. Eski, önemli bir kaydını kullanma: derleyici kayıtları bozabilen bilinen açıklar
-       `docs/CHECKUP.md` > "Henüz düzelmeyenler" bölümünde (kapananlar bu sayfadan düşer).
-3. Karakter yaratma ekranı ve yüz editörü yine çıkacak; bu biliniyor (aşağıda "Henüz düzelmeyenler" 1). Geç ve oyuna gir.
-4. Bir tuş oyunun kendi kısayoluyla çakışırsa sonuç satırına "tuş çakıştı" yaz, yeter.
-5. Bir madde birden çok soru soruyorsa (a), (b) diye ayrıldı: her birine ayrı cevap yaz. Deneyemediğine "denemedim" yaz.
+---
 
-> Denenmiş ve sonucu yazılmış deneyler (2026-12-06 `override` 1–3, karakter ekranı 1–4, motorun gizli kancaları,
-> Free Company 3. tur, `log_probe` ve `--debug`) sözcüğü sözcüğüne `docs/arsiv/checkup-2026-12.md`'de; çıkan kalıcı
-> sonuçlar `docs/KNOWLEDGE.md`'de. Bu sayfada yalnız denenecekler ve açık kalanlar durur.
+## ADIM 1 — Merchant modu (~20 dk)
 
-## Yarın akşam tek koşu (2026-12-12'de hazırlandı; sırayla, tek seferde ~35 dk)
+Warband launcher'ında **merchant** modunu seç, **Yeni Oyun** aç.
 
-Sıra önemli: önce 1 (merchant), sonra 2 (fn_value), en son 3 (boş taban). Her adımda
-sonucu ilgili maddenin **Sonuç:** satırına yaz; biten adımı atla, takıldığın yerde
-ekrana bakıp gördüğünü yaz, yine de devam et.
+**1. Açılış**
+- Yap: Oyuna gir, etrafa bak.
+- Beklenen: Praven sokağında başlıyorsun; altta "hesap defteri ve 140 dinar" mesajı
+  çıkıyor ve paran **140 dinar**.
+- Sonuç (doğru mu?): ____
 
-1. **Merchant'i kur ve oynayarak dene (~20 dk).** Depo kökünde şunu çalıştır (kurulumlu
-   derleme; bugün akşama kadar olan düzeltmeler dahil):
-   `uw build examples/merchant`
-   Launcher'da **merchant** modunu seç, **yeni oyun** aç.
-   - Açılışta Praven sokağında olmalısın; altta "hesap defteri ve 140 dinar" mesajı ve
-     140 dinarın olmalı. → I1 m.1'in merchant yarısı.
-   - Şehir menüsünden **"Lonca defteri ve mühürlü seferler"** seçeneğine bas: defter
-     açılmalı, en altta kalıcı bir **"Durum:"** satırı görünmeli (ekran görüntüsü gibi
-     aklında tut; günlük satırına benzemez, defterde kalır). → "Tüccar modu denemesi"ne yaz.
-   - **"Praven → Suno: yağ testisi (40 dinar)"** seçeneğini seç: yağ envanterine girmeli,
-     defterde rota satırı kalmalı. Suno'ya kendin yürü, teslim et: ücret dinara işlenmeli,
-     defter güncellenmeli. → "Tüccar modu denemesi"ne yaz.
-   - **Kervan (en önemli adım; bu özellik bugün ilk kez gerçekten derleniyor):**
-     Kasabada **"Lonca kervanını yola çıkar"** seçeneği olmalı (100 dinar). Seç:
-     haritada "Lonca Kervanı" adında yürüyen bir parti çıkmalı; kervan hedef şehre
-     varınca deftere varış/ödeme yazılmalı, sonra geri dönüp kaybolmalı. Çıkmazsa,
-     yürümezse ya da hata verirse **aynen yaz** (hangi ekranda, ne yazdı).
-     → I1 m.2–3'e yaz.
-   - Kervan yoldayken **kaydet**, oyundan çık, kaydı yükle: oyun açılmalı, sefer ve
-     dinar/defter değerleri kaldığın yerdekiyle aynı olmalı. → I1 m.4'e yaz.
-   - Herhangi bir lordla konuş: diyalog açılıp satırlar ilerlemeli, sonunda oyuna
-     dönülmeli. → I1 m.5'e yaz. Bir sahnede yürü/dövüş: animasyon var mı donuk mu
-     → I1 m.6'ya yaz.
+**2. Lonca defteri**
+- Yap: Şehir menüsünden **"Lonca defteri ve mühürlü seferler"** seçeneğine bas.
+- Beklenen: Defter açılıyor; en altta kalıcı bir **"Durum:"** satırı görünüyor
+  (günlük mesajı gibi kaybolmuyor, defterde duruyor).
+- Sonuç: ____
 
-2. **fn_value deneyi (~5 dk, B-fnv kararı).** Şunu çalıştır:
-   `cargo run -q -p uw_cli --bin uw -- build examples/probes/fn_value`
-   Launcher'da **fn_value** modunu seç, yeni oyun aç, bir sahneye gir (Praven sokağı
-   gibi; haritada değil), **Q** tuşuna bas. Ekranda 5 satır çıkmalı; **4. satır**
-   ("target ran" ikinci kez) çıktıysa dolaylı çağrı çalışıyor demektir, çıkmadıysa ya
-   da oyun o anda script hatasıyla durduysa çalışmıyor demektir.
-   → Sonucu **"B3.6"** maddesinin Sonuç satırına tek cümle yaz (hangi satırda durdu).
+**3. Yağ seferi**
+- Yap: **"Praven → Suno: yağ testisi (40 dinar)"** seçeneğini seç. Sonra haritada
+  kendin Suno'ya yürü ve teslim et.
+- Beklenen: Yağ envanterine giriyor; deftere rota satırı yazılıyor. Teslim edince
+  ücret dinarına işleniyor ve defter güncelleniyor.
+- Sonuç: ____
 
-3. **Boş taban (I1; ~10 dk).** Masaüstünde boş bir klasöre:
-   `uw new bos_taban_deneme --empty`
-   `bos_taban_deneme\main.uw` içini tamamen sil, şunu yapıştır:
-   `on game.start { player.add_gold(300) display.message("bos taban: merhaba") }`
-   `uw build bos_taban_deneme`
-   Launcher'da bu modu seç, **yeni oyun** aç: oyun takılmadan haritaya geçmeli mi,
-   ekranda **"bos taban: merhaba"** ve 300 dinar görünmeli mi, lord konuşması
-   açılıyor mu? → I1 Sonuç satırlarına yaz (1 ve 5 numaralılar).
+**4. Kervan (en önemli adım — bu özellik ilk kez gerçekten derleniyor)**
+- Yap: Kasabada **"Lonca kervanını yola çıkar"** seçeneğini seç (100 dinar).
+- Beklenen: Haritada **"Lonca Kervanı"** adında yürüyen bir parti çıkıyor. Kervan
+  hedef şehre varınca deftere varış/ödeme yazılıyor; sonra geri dönüp kayboluyor.
+- Sonuç (çıktı mı / yürüdü mü / varış yazıdı mı?): ____
 
-Artan zaman olursa: **C-ui** maddesi (iki ekran yazısı aynı anda duruyor mu) ve
-**BRF görsel kontrolü** maddesini dene; ikisi de aşağıda yazılı.
+**5. Kaydet-yükle**
+- Yap: Kervan yoldayken kaydet, oyundan çık, kaydı yükle.
+- Beklenen: Oyun açılıyor; sefer ve dinar/defter değerleri kaldığın yerdekiyle aynı.
+- Sonuç: ____
+
+**6. Lordla konuşma**
+- Yap: Herhangi bir lordla konuş.
+- Beklenen: Diyalog açılıyor, satırlar ilerliyor, sonunda oyuna dönülüyor.
+- Sonuç: ____
+
+**7. Sahne içi hareket**
+- Yap: Bir sahnede yürü / dövüş.
+- Beklenen: Animasyonlar çalışıyor (donuk heykel gibi durmuyor).
+- Sonuç: ____
+
+---
+
+## ADIM 2 — fn_value deneyi (~5 dk) — sonucu bir dilimin kapısını açıyor
+
+Warband launcher'ında **fn_value** modunu seç, **Yeni Oyun** aç, bir sahneye gir
+(haritada değil; Praven sokağı olur), **Q** tuşuna bas.
+
+- Beklenen: Ekranda 5 satır mesaj çıkıyor.
+- Karar sorusu: **4. satır ("target ran" ikinci kez) çıktı mı?** Çıktıysa dolaylı
+  çağrı çalışıyor demektir; çıkmadıysa veya oyun script hatasıyla durduysa
+  çalışmıyor demektir.
+- Sonuç (hangi satırda durduğunu aynen yaz): ____
+
+---
+
+## ADIM 3 — Boş taban denemesi (~10 dk)
+
+Warband launcher'ında **bos_taban_deneme** modunu seç, **Yeni Oyun** aç.
+
+**1. Açılış**
+- Beklenen: Oyun takılmadan haritaya geçiyor; ekranda **"bos taban: merhaba"**
+  mesajı görünüyor; paran **300 dinar** artmış oluyor.
+
+- Sonuç: ____
+
+**2. Lordla konuşma**
+- Yap: Bir lordla konuşmayı dene.
+- Beklenen: Diyalog açılıyor.
+- Sonuç: ____
+
+---
+
+## Zaman kalırsa (acele yok)
+
+- **C-ui:** İki ekran yazısı aynı anda duruyor mu? Sonuç: ____
+- **BRF görsel kontrolü:** Mesh/doku ekranda doğru mu görünüyor? Sonuç: ____
+
+## Takılırsan
+
+Hiçbir sorun değil. Hangi ekranda olduğunu ve ne yazdığını aynen Sonuç satırına yaz,
+sonraki adıma geç. Yarım kalan deneme de bilgi: "denemedim" yazman da olur.
+
+---
+
+## Diğer açık denemeler (bu akşam için değil — sırası gelince tek tek bakılır)
+
+Aşağıdaki maddeler eski sayfadan aynen korundu; bu akşamki 3 adım bitmeden bunlara
+başlama. Denenmiş ve sonucu yazılmış eski deneyler `docs/arsiv/checkup-2026-12.md`'de.
 
 ## E11 — `override` menü denemesi (2026-12-06, oyunda henüz denenmedi)
 
