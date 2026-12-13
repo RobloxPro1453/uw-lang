@@ -96,7 +96,8 @@ const USAGE: &str = "usage:
       `--list` prints one JSON line with the op classes the sim executes (and refuses everything else loudly)
   uw lsp
       minimal LSP server over stdio: initialize, didOpen/didChange/didSave -> publishDiagnostics
-      (full `uw check` on open/save, parse-only on change); any LSP editor can point at it
+      (full `uw check` on open/save, parse-only on change), textDocument/hover (the `uw explain`
+      text for the word under the cursor); any LSP editor can point at it
   uw log [folder] [--modules <Warband/Modules>] [--file <rgl_log.txt>] [--map <sourcemap.json>]
       read Warband's rgl_log.txt (next to the Modules folder) after playing a core project and point
       every script error of the last game session at its .uw file and line (needs one `uw build` first)

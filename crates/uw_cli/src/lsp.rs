@@ -3,8 +3,9 @@
 //! Hand-rolled JSON-RPC with `Content-Length` framing — no async runtime and no new
 //! dependency (the tower-lsp design in ROADMAP L-K1 stays a possible later swap; the
 //! surface here is what every editor needs first). Implemented: `initialize`,
-//! `initialized`, `shutdown`, `exit`, and `textDocument/didOpen` / `didChange` /
-//! `didSave` / `didClose` publishing diagnostics.
+//! `initialized`, `shutdown`, `exit`, `textDocument/hover` (the `uw explain` text for
+//! the word under the cursor, model cached per project folder), and
+//! `textDocument/didOpen` / `didChange` / `didSave` / `didClose` publishing diagnostics.
 //!
 //! Diagnostics reuse the one checker path: open/save run `uw check --json` on the
 //! document's project folder (through this same binary, `UW_NO_SELF_UPDATE=1` so the
@@ -38,6 +39,29 @@ pub struct Diag {
 /// tests substitute a canned one.
 type Provider = Box<dyn Fn(&Path, Option<&str>) -> Vec<Diag>>;
 
+/// Where a hover's text comes from: the word under the cursor and the document's
+/// project folder. The default provider caches an explain model per folder and asks
+/// `crate::explain::explain` (the `uw explain` text path); tests substitute a fake.
+type HoverProvider = Box<dyn Fn(&Path, &str) -> Option<String>>;
+
+/// The default hover provider: one explain model per project folder, loaded lazily on
+/// first hover in that folder (atlas + the folder's names); a folder whose model does
+/// not load answers no hover instead of failing the request.
+fn explain_hover_provider() -> HoverProvider {
+    use std::cell::RefCell;
+    let cache: RefCell<BTreeMap<PathBuf, Option<crate::model::Model>>> = RefCell::new(BTreeMap::new());
+    Box::new(move |folder: &Path, word: &str| {
+        let mut cache = cache.borrow_mut();
+        let model = cache.entry(folder.to_path_buf()).or_insert_with(|| {
+            let atlas = crate::atlas_path(None).ok()?;
+            let model = crate::load_named_in(Some(atlas), folder).ok()?;
+            crate::add_tr(model, None).ok()
+        });
+        let model = model.as_ref()?;
+        crate::explain::explain(model, word, false).ok()
+    })
+}
+
 pub fn cmd(args: &[String]) -> ExitCode {
     if let Some(arg) = args.first() {
         return crate::fail(&format!(
@@ -50,6 +74,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
         std::io::BufReader::new(stdin),
         stdout,
         Box::new(check_json_provider),
+        explain_hover_provider(),
     );
     server.run()
 }
@@ -271,6 +296,34 @@ fn splice_range(text: &str, range: &Value, replacement: &str) -> String {
     out
 }
 
+/// The word under an LSP position: `(word, start_char, end_char)` in chars on that
+/// line. Word chars are alphanumerics plus `_`, `.` and `$` (dotted core words and kit
+/// globals hover whole); surrounding dots are trimmed. Cursor past the line end clamps.
+fn word_at(text: &str, line: usize, character: usize) -> Option<(String, usize, usize)> {
+    let line_text = text.lines().nth(line)?;
+    let chars: Vec<char> = line_text.chars().collect();
+    let is_word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '$');
+    let at = character.min(chars.len());
+    let mut start = at;
+    while start > 0 && is_word(chars[start - 1]) {
+        start -= 1;
+    }
+    let mut end = at;
+    while end < chars.len() && is_word(chars[end]) {
+        end += 1;
+    }
+    while start < end && chars[start] == '.' {
+        start += 1;
+    }
+    while end > start && chars[end - 1] == '.' {
+        end -= 1;
+    }
+    if start >= end {
+        return None;
+    }
+    Some((chars[start..end].iter().collect(), start, end))
+}
+
 struct Server<R: BufRead, W: Write> {
     reader: R,
     writer: W,
@@ -278,11 +331,20 @@ struct Server<R: BufRead, W: Write> {
     shutdown: bool,
     exit: bool,
     provider: Provider,
+    hover: HoverProvider,
 }
 
 impl<R: BufRead, W: Write> Server<R, W> {
-    fn new(reader: R, writer: W, provider: Provider) -> Self {
-        Server { reader, writer, docs: BTreeMap::new(), shutdown: false, exit: false, provider }
+    fn new(reader: R, writer: W, provider: Provider, hover: HoverProvider) -> Self {
+        Server {
+            reader,
+            writer,
+            docs: BTreeMap::new(),
+            shutdown: false,
+            exit: false,
+            provider,
+            hover,
+        }
     }
 
     fn run(&mut self) -> ExitCode {
@@ -363,6 +425,38 @@ impl<R: BufRead, W: Write> Server<R, W> {
         }));
     }
 
+    /// The hover answer for one request: the explain text for the word under the cursor
+    /// (from the open buffer, else the file on disk), or `null` when there is no word
+    /// there or the provider has no text for it.
+    fn hover_result(&self, params: &Value) -> Value {
+        let Some(doc) = params.get("textDocument") else { return Value::Null };
+        let Some(uri) = doc.get("uri").and_then(Value::as_str) else { return Value::Null };
+        let position = params.get("position").cloned().unwrap_or(Value::Null);
+        let line = position.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let character = position.get("character").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(text) => text.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(_) => return Value::Null,
+            },
+        };
+        let Some((word, start, end)) = word_at(&text, line, character) else { return Value::Null };
+        let folder = project_folder_for(&path)
+            .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        match (self.hover)(&folder, &word) {
+            Some(text) => json!({
+                "contents": { "kind": "markdown", "value": text },
+                "range": {
+                    "start": { "line": line, "character": start },
+                    "end": { "line": line, "character": end },
+                },
+            }),
+            None => Value::Null,
+        }
+    }
+
     /// Full diagnostics for a document: the provider over its project folder (the whole
     /// checker on open/save). The provider receives the buffer too, for its fallback.
     fn publish_full(&mut self, uri: &str) {
@@ -382,7 +476,7 @@ impl<R: BufRead, W: Write> Server<R, W> {
                     self.respond(
                         id,
                         json!({
-                            "capabilities": { "textDocumentSync": 1 },
+                            "capabilities": { "textDocumentSync": 1, "hoverProvider": true },
                             "serverInfo": { "name": "uw-lsp", "version": env!("CARGO_PKG_VERSION") },
                         }),
                     );
@@ -424,6 +518,12 @@ impl<R: BufRead, W: Write> Server<R, W> {
                         let diags = parse_only_diag(&path, Some(&text));
                         self.publish(&uri, diags);
                     }
+                }
+            }
+            "textDocument/hover" => {
+                if let Some(id) = &id {
+                    let result = self.hover_result(&params);
+                    self.respond(id, result);
                 }
             }
             "textDocument/didSave" => {
@@ -511,11 +611,19 @@ mod tests {
         }]
     }
 
+    fn fake_hover(_folder: &Path, word: &str) -> Option<String> {
+        if word == "unknownword" {
+            None
+        } else {
+            Some(format!("explain({word})"))
+        }
+    }
+
     fn run_script(script: &[Value], provider: Provider) -> (ExitCode, Vec<Value>) {
         let input = frames(script);
         let mut writer: Vec<u8> = Vec::new();
         let code = {
-            let mut server = Server::new(Cursor::new(input), &mut writer, provider);
+            let mut server = Server::new(Cursor::new(input), &mut writer, provider, Box::new(fake_hover));
             server.run()
         };
         (code, read_frames(&writer))
@@ -536,6 +644,7 @@ mod tests {
         assert_eq!(code, ExitCode::SUCCESS, "shutdown then exit: {out:?}");
         assert_eq!(out.len(), 4, "init reply, two publishes, shutdown reply: {out:?}");
         assert_eq!(out[0]["result"]["capabilities"]["textDocumentSync"], 1);
+        assert_eq!(out[0]["result"]["capabilities"]["hoverProvider"], true);
         assert_eq!(out[0]["result"]["serverInfo"]["name"], "uw-lsp");
         for publish in [&out[1], &out[2]] {
             assert_eq!(publish["method"], "textDocument/publishDiagnostics");
@@ -610,6 +719,42 @@ mod tests {
         std::fs::write(&file, "var n = 0\n").expect("feature file");
         assert_eq!(project_folder_for(&file), Some(root.clone()));
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn hover_answers_the_word_under_the_cursor_and_null_elsewhere() {
+        let uri = "file:///proj/main.uw";
+        let text = "let x = party.town_6\n";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            // Cursor inside `town_6` (chars 15): the whole dotted word hovers.
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":15}}}),
+            // Cursor on the space before `party` (char 7) is no word: null, not an error.
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":7}}}),
+            // A word the provider does not know: null too.
+            json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":uri},"contentChanges":[{"text":"unknownword\n"}]}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":2}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        let hover = &by_id[&2]["result"];
+        assert_eq!(hover["contents"]["kind"], "markdown");
+        assert_eq!(hover["contents"]["value"], "explain(party.town_6)");
+        assert_eq!(hover["range"]["start"], json!({"line":0,"character":8}));
+        assert_eq!(hover["range"]["end"], json!({"line":0,"character":20}));
+        assert!(by_id[&3]["result"].is_null(), "whitespace hovers null: {}", by_id[&3]);
+        assert!(by_id[&4]["result"].is_null(), "an unknown word hovers null: {}", by_id[&4]);
     }
 
     #[test]

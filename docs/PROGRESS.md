@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · LSP hover: kelimenin altında `uw explain` metni
+`textDocument/hover` noktalı kelimeler dahil bütün kelimeyi aralığıyla döndürür; metin explain yolundan (kayıt/işlem/çekirdek kelime/tuzak notu), model klasör başına cache. Duman: `assign` ve `display.message` birebir. Kalan: tamamlama.
 ## 2026-12-14 · LSP diagnostik sunucusu (`uw lsp`, L1)
 Stdio JSON-RPC: didOpen/didSave tam `uw check --json`, didChange arabellek parse'ı. 7 çerçeveli test + gerçek binary dumanı; yanlış proje kökü tuzağı (features/) dumanında yakalandı, `main.uw` kuralıyla düzeltildi. ROADMAP L1 kapandı.
 ## 2026-12-14 · `ms{}` hesaplanan argümanlar: index/aritmetik/çağrı/metin deliği
