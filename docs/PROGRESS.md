@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-13 · L&D kanıtı: 11.306 blok UW'den birebir geri derlendi + `uw roundtrip --txt`
+Yeni `--txt` seçeneğiyle L&D'nin bütün işlem blokları UW metninden geri derlenip karşılaştırıldı: structured %100, failed 0. Sıfırdan `uw create` probu da kitten tam derlendi (yeni kayıtlar çıktılarda doğrulandı). Tam kapı 2275 yeşil. Detay DEVIR'da.
 ## 2026-12-13 · Sim: sahne-prop örnekleri (42 işlem, 16. sınıf)
 Kapı/soğan kapısı yaşam döngüsü sim'de kayıtlı durumda çalışıyor: handle basma/dönme, can-hasarı-doldurma, animasyon hedefi ve replace. Fizik entegrasyonu bilerek yok (motorun işi). `--list` 325/324; tam kapı 2273 yeşil. Öncelik düzeltmesi: sim geriye, asıl iş Native üstünde mod yazabilmek.
 ## 2026-12-13 · Açılış denetimi: skills 42 + kervan diyalog slotları/faction

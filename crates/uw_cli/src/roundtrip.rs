@@ -44,14 +44,50 @@ pub fn measure(atlas: &uw_atlas::Atlas) -> Report {
 pub fn measure_counted(atlas: &uw_atlas::Atlas) -> (Report, usize) {
     let blocks = uw_decomp::extract::all(atlas);
     let core_ok = Cell::new(0usize);
-    let report = run(&blocks, |ops, mode| decompile(atlas, ops, mode), |text| match compile_core(atlas, text) {
+    let report = run(&blocks, |ops, mode| decompile(atlas, ops, mode), |text| {
+        compile_counted(atlas, &core_ok, text)
+    });
+    (report, core_ok.get())
+}
+
+/// The one compile route every measure shares: core parser+lowering first (counted), legacy
+/// block compiler as the fallback when the core reader refuses the text.
+fn compile_counted(atlas: &uw_atlas::Atlas, core_ok: &Cell<usize>, text: &str) -> Result<Vec<RawOp>, String> {
+    match compile_core(atlas, text) {
         Ok(ops) => {
             core_ok.set(core_ok.get() + 1);
             Ok(ops)
         }
         Err(_) => compile(atlas, text),
+    }
+}
+
+/// One `(label, ops)` pair from a compiled `.txt` folder as a roundtrip [`Block`]: the table is
+/// the label's first segment (`scripts/game_start` -> `scripts`), the index the pair's position.
+fn txt_block(index: usize, label: String, ops: Vec<RawOp>) -> Block {
+    let table = label.split('/').next().filter(|s| !s.is_empty()).unwrap_or("txt").to_owned();
+    Block { table, index, path: Vec::new(), label, ops }
+}
+
+/// [`measure_counted`] over a compiled mod folder's `.txt` tables instead of the atlas blocks:
+/// every operation block is decompiled to UW text, compiled back and compared — the same proof
+/// the Native measure gives, pointed at a real mod (the L&D rebuild test). Returns the report,
+/// the core-compiled count and the folder files that could not be read (named, never silent).
+pub fn measure_txt_counted(
+    atlas: &uw_atlas::Atlas,
+    folder: &Path,
+) -> Result<(Report, usize, Vec<String>), String> {
+    let (raw_blocks, skipped) = crate::view::txt_blocks(folder)?;
+    let blocks: Vec<Block> = raw_blocks
+        .into_iter()
+        .enumerate()
+        .map(|(i, (label, ops))| txt_block(i, label, ops))
+        .collect();
+    let core_ok = Cell::new(0usize);
+    let report = run(&blocks, |ops, mode| decompile(atlas, ops, mode), |text| {
+        compile_counted(atlas, &core_ok, text)
     });
-    (report, core_ok.get())
+    Ok((report, core_ok.get(), skipped))
 }
 
 /// The core vocabulary, built once: `CoreData::builtin` parses the embedded TOML/JSON tables, and
@@ -496,6 +532,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     let mut atlas_path: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
     let mut schemas_dir: Option<PathBuf> = None;
+    let mut txt_folder: Option<PathBuf> = None;
     let mut show = 20usize;
     let mut names = false;
     let mut it = args.iter();
@@ -512,6 +549,12 @@ pub fn cmd(args: &[String]) -> ExitCode {
             "--schemas" => match it.next() {
                 Some(dir) => schemas_dir = Some(PathBuf::from(dir)),
                 None => return crate::fail("--schemas needs a folder"),
+            },
+            // A compiled mod folder instead of the atlas blocks (the L&D rebuild test):
+            // operation blocks only; records are not measured in this mode.
+            "--txt" => match it.next() {
+                Some(dir) => txt_folder = Some(PathBuf::from(dir)),
+                None => return crate::fail("--txt needs a compiled mod folder"),
             },
             "--failures" => match it.next().and_then(|n| n.parse().ok()) {
                 Some(n) => show = n,
@@ -534,6 +577,25 @@ pub fn cmd(args: &[String]) -> ExitCode {
     };
     if names {
         install_derived_names(&mut atlas);
+    }
+    if let Some(folder) = &txt_folder {
+        let (report, core_ok, skipped) = match measure_txt_counted(&atlas, folder) {
+            Ok(measured) => measured,
+            Err(e) => return crate::fail(&e),
+        };
+        println!("source: compiled txt folder {}", folder.display());
+        for file in &skipped {
+            println!("skipped: {file}");
+        }
+        print!("{}", report.summary(show));
+        println!("core-compiled {core_ok} block attempts (core parser+lower, legacy fallback)");
+        println!("records: not measured in --txt mode (operation blocks only)");
+        let dir = out.unwrap_or_else(|| folder.join("uw-roundtrip"));
+        if let Err(e) = write_out(&report, &dir) {
+            return crate::fail(&format!("{}: {e}", dir.display()));
+        }
+        println!("\ntext: {}", dir.display());
+        return if report.total.failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
     let schemas = match schemas_dir.or_else(find_schemas) {
         Some(dir) => match load_schemas(&dir) {
@@ -586,6 +648,26 @@ mod tests {
         // And the whole measure still comes back identical with names installed.
         let report = measure(&atlas);
         assert_eq!(report.total.failed, 0);
+    }
+
+    #[test]
+    fn txt_block_derives_its_table_from_the_label() {
+        let block = txt_block(7, "mission_templates/town_center/trigger 0/condition".into(), Vec::new());
+        assert_eq!(block.table, "mission_templates");
+        assert_eq!(block.index, 7);
+        assert_eq!(block.label, "mission_templates/town_center/trigger 0/condition");
+        // A label without a table segment still lands in a named bucket, never empty.
+        assert_eq!(txt_block(0, String::new(), Vec::new()).table, "txt");
+    }
+
+    #[test]
+    fn measure_txt_refuses_a_folder_with_no_operation_table() {
+        let atlas = uw_atlas::Atlas::from_path(FIXTURE).expect("the golden atlas fixture loads");
+        let dir = std::env::temp_dir().join(format!("uw-txt-measure-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch folder");
+        let err = measure_txt_counted(&atlas, &dir).expect_err("an empty folder has no operation table");
+        assert!(err.contains("no operation table parsed"), "{err}");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

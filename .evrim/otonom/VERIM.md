@@ -1,16 +1,19 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-13 · kayıt: 114 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-13 · kayıt: 119 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
+| hedefli-test | 82 | 127.12 | 16 | 2033.9 |
+| tek-yurutucu | 65 | 120.71 | 16 | 1931.4 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
 | probe-dongusu | 2 | 0.94 | 37 | 34.7 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
+| tam-kapi | 2 | 0.72 | 16 | 11.5 |
 | ana-yalniz-birlestir | 1 | 0.36 | 83 | 29.5 |
 | paralel-worktree-4 | 1 | 0.36 | 83 | 29.5 |
 | sonnet-belge | 1 | 0.36 | 83 | 29.5 |
@@ -20,12 +23,10 @@ Tarih: 2026-12-13 · kayıt: 114 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
 | adim-commit | 64 | 0.00 | 0 | 2004.9 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 77 | 0.00 | 0 | 2006.9 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
 | olcum-once-fix | 69 | 0.00 | 0 | 1787.7 |
 | paralel-alt-ajan | 1 | 0.00 | 0 | 28.3 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 63 | 0.00 | 0 | 1919.9 |
 
 ## Turlar
 
@@ -145,8 +146,13 @@ Tarih: 2026-12-13 · kayıt: 114 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 110 | 2026-12-13T20:24 | hedefli-test | 0 | 5.2 | 0.00 (tahmini) | sim overlay sinifi: 45 islem; --list 245/244; tam kapi 2266 yesil |
 | 111 | 2026-12-13T20:25 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | publish13: uzak main 1856fafb (1994 dosya) |
 | 112 | 2026-12-13T20:53 | hedefli-test | 0 | 8.2 | 0.00 (tahmini) | tableau sinifi 26 islem; tam kapi 2268 yesil; meclis kararlari kapatildi (disable reddi kalici, hook scripts-only, ref_tag gerekmez, K2/K3 emekli) |
+| 113 | 2026-12-13T20:54 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | publish14: uzak main 145ebfd1 (1994 dosya) |
+| 114 | 2026-12-13T21:18 | hedefli-test | 0 | 5.2 | 0.00 (tahmini) | sim name-store + position transform 12 islem; --list 283/282; tam kapi 2270 yesil |
+| 115 | 2026-12-13T21:19 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | publish15: uzak main 03646e0a (1994 dosya) |
+| 116 | 2026-12-13T21:52 | tek-yurutucu, hedefli-test, tam-kapi | 8 | 3.3 | 0.41 (tahmini) | scene-prop sim class 16 closed; full gate 2273; priority correction recorded |
+| 117 | 2026-12-13T23:17 | tek-yurutucu, hedefli-test, tam-kapi | 8 | 8.2 | 1.02 (tahmini) | L&D roundtrip --txt proof 11306 blocks 100pct; uw create probe full kit build; uw new hint fix; gate 2275 |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **paralel-50** (2.29). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (127.12). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.

@@ -232,7 +232,9 @@ pub fn cmd(args: &[String]) -> ExitCode {
         return check_project(&check, atlas_path);
     }
     let Some(dir) = dir else {
-        return crate::fail("which folder should I write?\n  uw new <dir> --from native [--atlas <atlas.json>]\n  uw new <dir> --empty");
+        return crate::fail(
+            "which folder should I write?\n  uw create <name>  (a fresh Native-base mod: main.uw + features/)\n  uw new <dir> --from native [--atlas <atlas.json>]\n  uw new <dir> --empty",
+        );
     };
     if empty {
         if from.is_some() {
@@ -246,7 +248,11 @@ pub fn cmd(args: &[String]) -> ExitCode {
     match from.as_deref() {
         Some("native") => export_project(&dir, atlas_path),
         Some(other) => crate::fail(&format!("`--from {other}` is not supported; only `--from native`")),
-        None => crate::fail("from where? `uw new <dir> --from native`, or `uw new <dir> --empty` for a fresh empty-base project"),
+        None => crate::fail(
+            "from where? start a Native-base mod with `uw create <name>` (main.uw + features/); \
+             `uw new <dir> --from native` exports every Native record as editable text, and \
+             `uw new <dir> --empty` writes a fresh empty-base project",
+        ),
     }
 }
 

@@ -130,6 +130,9 @@ const USAGE: &str = "usage:
       --schemas: the record schema folder (kit-meta/records when not given): every record is
       printed and parsed back too, and written to target/uw-native/records;
       --names: print the game names (`praven`) instead of the kit references (`p_town_6`)
+  uw roundtrip --txt <compiled mod folder> [--out <dir>] [--failures N]
+      the same compile-back-and-compare proof over a real mod's .txt operation blocks
+      (scripts/menus/dialogs/mission templates/presentations/triggers); records not measured
   uw new <dir> --from native [--atlas <atlas.json>]
       write every Native record into a project folder as UW text (an export; not compiled yet, see P3b)
   uw new <dir> --empty
