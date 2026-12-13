@@ -1010,7 +1010,7 @@ L onları **kullanır**, yeniden yapmaz. L'nin kendi işi: LSP, VS Code, `uw rep
 - L-K5 LLM tanıtım dosyası `docs/LLM.md` (ya da `uw llm` çıktısı): kapalı kelime listesi (U12) + 10 örnek + sık hata; **üretilir** (elle yazılmaz; liste `kit_vocab` testiyle aynı kaynaktan), sürümlenir.
 
 **Adımlar** (kaba: 5–6 oturum).
-- [ ] **L1** `crates/uw_lsp`: `initialize`, `publishDiagnostics` (`uw check --json` yolu), kaydedince. Test: `crates/uw_lsp/tests/diag.rs` (hatalı dosya → beklenen aralık).
+- [x] **L1** `crates/uw_lsp`: `initialize`, `publishDiagnostics` (`uw check --json` yolu), kaydedince. Test: `crates/uw_lsp/tests/diag.rs` (hatalı dosya → beklenen aralık). **Bitti (2026-12-14):** `uw lsp` olarak `uw_cli` içinde (ayrı crate + tower-lsp yerine el yapımı stdio JSON-RPC; aynı çerçeveleme, sıfır yeni bağımlılık): didOpen/didSave tam `uw check --json`, didChange arabellek parse'ı; testler `lsp::tests` (çerçeveli senaryo) + gerçek binary duman koşusu. Kalan: L2 hover/tamamlama.
 - [ ] **L2** Tamamlama + hover: `town_6` → "Praven", diyalog satırı adı, `player.` yönleri, `kit-meta/aciklama` metni. Test: `tests/complete.rs` altın JSON.
 - [x] **L3k** (2026-12-06) kit tuzak notu bütün hata yollarında (`build`, `check`, `log` opcode→işlem adı, VS Code hover "Kit tuzağı"); 51 tuzaktan 17'si bir ada bağlı.
 - [ ] **L3** Tanıma git + "kit işleminin UW adı ne?" (`uw explain <ad>` kitin anlam ve tuzak notlarını gösterir: `crates/uw_cli/src/anlam.rs`, 2026-12-06; çekirdeğe bağla; kalan: **L3k** tuzak notu `build.rs`/`build_project.rs`/`log.rs` hata yollarına yayılır, `uw_diag` ile ortaklaşır). Test: `uw_cli` altın.

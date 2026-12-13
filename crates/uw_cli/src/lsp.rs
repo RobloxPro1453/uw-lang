@@ -1,0 +1,632 @@
+//! `uw lsp`: a minimal Language Server over stdio (ROADMAP L1, diagnostics half).
+//!
+//! Hand-rolled JSON-RPC with `Content-Length` framing — no async runtime and no new
+//! dependency (the tower-lsp design in ROADMAP L-K1 stays a possible later swap; the
+//! surface here is what every editor needs first). Implemented: `initialize`,
+//! `initialized`, `shutdown`, `exit`, and `textDocument/didOpen` / `didChange` /
+//! `didSave` / `didClose` publishing diagnostics.
+//!
+//! Diagnostics reuse the one checker path: open/save run `uw check --json` on the
+//! document's project folder (through this same binary, `UW_NO_SELF_UPDATE=1` so the
+//! child never tries to rebuild itself) and filter to the document's file; change runs
+//! the parser over the buffer in memory (fast, parse errors only — semantic errors
+//! return on the next save). Documents are never written to disk by the server.
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+/// One diagnostic in LSP terms (1-based line/column as the checker reports them;
+/// converted to 0-based at the wire).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diag {
+    pub line: usize,
+    pub column: usize,
+    pub end_line: usize,
+    pub end_column: usize,
+    /// LSP severity: 1 = Error, 2 = Warning.
+    pub severity: u8,
+    pub code: String,
+    pub message: String,
+}
+
+/// Where a document's diagnostics come from: the file path, plus its open buffer when
+/// the server has one (unsaved text). The default provider runs `uw check --json`;
+/// tests substitute a canned one.
+type Provider = Box<dyn Fn(&Path, Option<&str>) -> Vec<Diag>>;
+
+pub fn cmd(args: &[String]) -> ExitCode {
+    if let Some(arg) = args.first() {
+        return crate::fail(&format!(
+            "unknown argument '{arg}'\nusage:\n  uw lsp\n      minimal LSP server over stdio: initialize, didOpen/didChange/didSave -> publishDiagnostics"
+        ));
+    }
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    let mut server = Server::new(
+        std::io::BufReader::new(stdin),
+        stdout,
+        Box::new(check_json_provider),
+    );
+    server.run()
+}
+
+/// The default provider: `uw check --json` over the document's project folder, filtered
+/// to the document's file. No project folder (or no buffer to fall back on) degrades to
+/// the in-memory parse of the buffer (or the file on disk).
+fn check_json_provider(path: &Path, buffer: Option<&str>) -> Vec<Diag> {
+    let Some(folder) = project_folder_for(path) else {
+        return parse_only_diag(path, buffer);
+    };
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("uw"));
+    let output = std::process::Command::new(exe)
+        .args(["check", "--json"])
+        .arg(&folder)
+        .env("UW_NO_SELF_UPDATE", "1")
+        .output();
+    let Ok(output) = output else { return parse_only_diag(path, buffer) };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut diags = Vec::new();
+    for line in text.lines() {
+        let Ok(value) = serde_json::from_str::<Value>(line) else { continue };
+        if value.get("summary").is_some() {
+            continue;
+        }
+        let Some(file) = value.get("file").and_then(Value::as_str) else { continue };
+        if !same_file(file, path) {
+            continue;
+        }
+        let get = |key: &str, fallback: usize| {
+            value.get(key).and_then(Value::as_u64).map(|n| n as usize).unwrap_or(fallback)
+        };
+        let line_no = get("line", 1).max(1);
+        let column = get("column", 1).max(1);
+        let mut message = value.get("message").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let help = value.get("help").and_then(Value::as_str).unwrap_or("");
+        if !help.is_empty() {
+            message.push('\n');
+            message.push_str(help);
+        }
+        diags.push(Diag {
+            line: line_no,
+            column,
+            end_line: get("end_line", line_no).max(line_no),
+            end_column: get("end_column", column).max(column),
+            severity: if value.get("severity").and_then(Value::as_str) == Some("warning") { 2 } else { 1 },
+            code: value.get("code").and_then(Value::as_str).unwrap_or_default().to_owned(),
+            message,
+        });
+    }
+    diags
+}
+
+/// The project folder owning `path`: the nearest ancestor with a `main.uw` at its root
+/// (a core project's entry — a lone `features/` folder full of `.uw` files must not be
+/// mistaken for a legacy folder). Falls back to any ancestor `detect_project` accepts.
+fn project_folder_for(path: &Path) -> Option<PathBuf> {
+    path.ancestors()
+        .skip(1)
+        .find(|dir| dir.join("main.uw").is_file())
+        .map(Path::to_path_buf)
+        .or_else(|| {
+            path.ancestors()
+                .skip(1)
+                .find(|dir| crate::detect_project(dir).is_ok())
+                .map(Path::to_path_buf)
+        })
+}
+
+/// Parse-only diagnostics for one text (the didChange fast path, and the no-project
+/// fallback): the core parser's own errors, positioned by byte span.
+fn parse_only_diag(path: &Path, buffer: Option<&str>) -> Vec<Diag> {
+    let text_owned;
+    let text = match buffer {
+        Some(text) => text,
+        None => match std::fs::read_to_string(path) {
+            Ok(text) => {
+                text_owned = text;
+                &text_owned
+            }
+            Err(_) => return Vec::new(),
+        },
+    };
+    let feature = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "main".to_owned());
+    match uw_core::parse(&feature, &path.display().to_string(), text) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors
+            .iter()
+            .map(|e| {
+                let (line, column, end_line, end_column) = match e.span {
+                    Some((start, end)) => {
+                        let (l, c) = uw_core::error::line_col(text, start);
+                        let (el, ec) = uw_core::error::line_col(text, end.max(start + 1));
+                        (l, c, el, ec)
+                    }
+                    None => (e.line.max(1) as usize, 1, e.line.max(1) as usize, 2),
+                };
+                Diag {
+                    line,
+                    column,
+                    end_line,
+                    end_column,
+                    severity: 1,
+                    code: e.code.to_owned(),
+                    message: e.message.clone(),
+                }
+            })
+            .collect(),
+    }
+}
+
+/// Whether a checker-reported file path and a document path are the same file:
+/// canonical equality when both exist, else a normalized string compare.
+fn same_file(reported: &str, path: &Path) -> bool {
+    let prefix: String = ['\\', '\\', '?', '\\'].iter().collect();
+    let reported_path = Path::new(reported.strip_prefix(&prefix).unwrap_or(reported));
+    if let (Ok(a), Ok(b)) = (reported_path.canonicalize(), path.canonicalize()) {
+        return a == b;
+    }
+    let norm = |p: &Path| {
+        p.display().to_string().replace('\\', "/").trim_start_matches("/").to_lowercase()
+    };
+    norm(reported_path) == norm(path)
+}
+
+/// A `file://` URI to a local path: percent-decoded, with the Windows drive form
+/// (`file:///C:/…`) un-rooted. Non-file URIs keep what follows the scheme.
+pub fn uri_to_path(uri: &str) -> PathBuf {
+    let rest = uri.strip_prefix("file://").unwrap_or(uri);
+    let decoded = percent_decode(rest);
+    let decoded = if cfg!(windows) {
+        let bytes = decoded.as_bytes();
+        if bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+            decoded[1..].to_owned()
+        } else {
+            decoded
+        }
+    } else {
+        decoded
+    };
+    PathBuf::from(decoded)
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = |b: u8| -> Option<u8> {
+                match b {
+                    b'0'..=b'9' => Some(b - b'0'),
+                    b'a'..=b'f' => Some(b - b'a' + 10),
+                    b'A'..=b'F' => Some(b - b'A' + 10),
+                    _ => None,
+                }
+            };
+            if let (Some(hi), Some(lo)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push(hi * 16 + lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Splices one ranged change into `text` (the server advertises Full sync, but a client
+/// that sends ranges anyway gets them applied instead of dropped). Positions are LSP
+/// 0-based line/character (character = char index in the line).
+fn splice_range(text: &str, range: &Value, replacement: &str) -> String {
+    let offset = |pos: &Value| -> usize {
+        let line = pos.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let character = pos.get("character").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let mut current_line = 0usize;
+        let mut line_start = 0usize;
+        for (index, ch) in text.char_indices() {
+            if current_line == line {
+                // character counts chars from line_start.
+                let mut seen = 0usize;
+                let mut at = index;
+                for (j, c) in text[index..].char_indices() {
+                    if seen == character {
+                        at = index + j;
+                        break;
+                    }
+                    if c == '\n' {
+                        at = index + j;
+                        break;
+                    }
+                    seen += 1;
+                    at = index + j + c.len_utf8();
+                }
+                let _ = line_start;
+                return at.min(text.len());
+            }
+            if ch == '\n' {
+                current_line += 1;
+                line_start = index + 1;
+            }
+        }
+        let _ = line_start;
+        text.len()
+    };
+    let Some(start) = range.get("start") else { return replacement.to_owned() };
+    let Some(end) = range.get("end") else { return replacement.to_owned() };
+    let (s, e) = (offset(start), offset(end));
+    let (s, e) = (s.min(e), e.max(s));
+    let mut out = String::with_capacity(text.len() + replacement.len());
+    out.push_str(&text[..s.min(text.len())]);
+    out.push_str(replacement);
+    out.push_str(&text[e.min(text.len())..]);
+    out
+}
+
+struct Server<R: BufRead, W: Write> {
+    reader: R,
+    writer: W,
+    docs: BTreeMap<String, String>,
+    shutdown: bool,
+    exit: bool,
+    provider: Provider,
+}
+
+impl<R: BufRead, W: Write> Server<R, W> {
+    fn new(reader: R, writer: W, provider: Provider) -> Self {
+        Server { reader, writer, docs: BTreeMap::new(), shutdown: false, exit: false, provider }
+    }
+
+    fn run(&mut self) -> ExitCode {
+        while !self.exit {
+            let Some(message) = self.read_message() else { break };
+            self.handle(&message);
+        }
+        if self.shutdown { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    }
+
+    /// One framed message, or `None` at EOF (a torn final frame also ends the loop:
+    /// the client is gone either way).
+    fn read_message(&mut self) -> Option<Value> {
+        let mut length: usize = 0;
+        loop {
+            let mut line = String::new();
+            let read = self.reader.read_line(&mut line).ok()?;
+            if read == 0 {
+                return None;
+            }
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                if length == 0 {
+                    continue;
+                }
+                break;
+            }
+            let lower = trimmed.to_lowercase();
+            if let Some(value) = lower.strip_prefix("content-length:") {
+                length = value.trim().parse().ok()?;
+            }
+        }
+        let mut body = vec![0u8; length];
+        self.reader.read_exact(&mut body).ok()?;
+        serde_json::from_slice(&body).ok()
+    }
+
+    fn write_message(&mut self, value: &Value) {
+        let body = value.to_string();
+        let _ = write!(self.writer, "Content-Length: {}\r\n\r\n{}", body.len(), body);
+        let _ = self.writer.flush();
+    }
+
+    fn respond(&mut self, id: &Value, result: Value) {
+        self.write_message(&json!({ "jsonrpc": "2.0", "id": id, "result": result }));
+    }
+
+    fn respond_error(&mut self, id: &Value, code: i64, message: &str) {
+        self.write_message(&json!({
+            "jsonrpc": "2.0", "id": id,
+            "error": { "code": code, "message": message },
+        }));
+    }
+
+    fn publish(&mut self, uri: &str, diags: Vec<Diag>) {
+        let diagnostics: Vec<Value> = diags
+            .iter()
+            .map(|d| {
+                let mut diag = json!({
+                    "range": {
+                        "start": { "line": d.line.saturating_sub(1), "character": d.column.saturating_sub(1) },
+                        "end": { "line": d.end_line.saturating_sub(1), "character": d.end_column.saturating_sub(1) },
+                    },
+                    "severity": d.severity,
+                    "source": "uw",
+                    "message": d.message,
+                });
+                if !d.code.is_empty() {
+                    diag["code"] = Value::String(d.code.clone());
+                }
+                diag
+            })
+            .collect();
+        self.write_message(&json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/publishDiagnostics",
+            "params": { "uri": uri, "diagnostics": diagnostics },
+        }));
+    }
+
+    /// Full diagnostics for a document: the provider over its project folder (the whole
+    /// checker on open/save). The provider receives the buffer too, for its fallback.
+    fn publish_full(&mut self, uri: &str) {
+        let path = uri_to_path(uri);
+        let buffer = self.docs.get(uri).cloned();
+        let diags = (self.provider)(&path, buffer.as_deref());
+        self.publish(uri, diags);
+    }
+
+    fn handle(&mut self, message: &Value) {
+        let Some(method) = message.get("method").and_then(Value::as_str) else { return };
+        let params = message.get("params").cloned().unwrap_or(Value::Null);
+        let id = message.get("id").cloned();
+        match method {
+            "initialize" => {
+                if let Some(id) = &id {
+                    self.respond(
+                        id,
+                        json!({
+                            "capabilities": { "textDocumentSync": 1 },
+                            "serverInfo": { "name": "uw-lsp", "version": env!("CARGO_PKG_VERSION") },
+                        }),
+                    );
+                }
+            }
+            "initialized" => {}
+            "shutdown" => {
+                self.shutdown = true;
+                if let Some(id) = &id {
+                    self.respond(id, Value::Null);
+                }
+            }
+            "exit" => {
+                self.exit = true;
+            }
+            "textDocument/didOpen" => {
+                if let Some(doc) = params.get("textDocument") {
+                    let uri = doc.get("uri").and_then(Value::as_str).unwrap_or_default().to_owned();
+                    let text = doc.get("text").and_then(Value::as_str).unwrap_or_default().to_owned();
+                    self.docs.insert(uri.clone(), text);
+                    self.publish_full(&uri);
+                }
+            }
+            "textDocument/didChange" => {
+                if let Some(doc) = params.get("textDocument") {
+                    let uri = doc.get("uri").and_then(Value::as_str).unwrap_or_default().to_owned();
+                    if let Some(changes) = params.get("contentChanges").and_then(Value::as_array) {
+                        let mut text = self.docs.get(&uri).cloned().unwrap_or_default();
+                        for change in changes {
+                            let replacement = change.get("text").and_then(Value::as_str).unwrap_or_default();
+                            text = match change.get("range") {
+                                Some(range) => splice_range(&text, range, replacement),
+                                None => replacement.to_owned(),
+                            };
+                        }
+                        self.docs.insert(uri.clone(), text.clone());
+                        // Fast path: parse the buffer only (semantic errors follow on save).
+                        let path = uri_to_path(&uri);
+                        let diags = parse_only_diag(&path, Some(&text));
+                        self.publish(&uri, diags);
+                    }
+                }
+            }
+            "textDocument/didSave" => {
+                if let Some(doc) = params.get("textDocument") {
+                    if let Some(uri) = doc.get("uri").and_then(Value::as_str) {
+                        let uri = uri.to_owned();
+                        self.publish_full(&uri);
+                    }
+                }
+            }
+            "textDocument/didClose" => {
+                if let Some(doc) = params.get("textDocument") {
+                    if let Some(uri) = doc.get("uri").and_then(Value::as_str) {
+                        let uri = uri.to_owned();
+                        self.docs.remove(&uri);
+                        self.publish(&uri, Vec::new());
+                    }
+                }
+            }
+            other => {
+                if let Some(id) = &id {
+                    self.respond_error(id, -32601, &format!("method not found: {other}"));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn frame(value: &Value) -> Vec<u8> {
+        let body = value.to_string();
+        format!("Content-Length: {}\r\n\r\n{}", body.len(), body).into_bytes()
+    }
+
+    fn frames(values: &[Value]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for value in values {
+            out.extend(frame(value));
+        }
+        out
+    }
+
+    fn read_frames(bytes: &[u8]) -> Vec<Value> {
+        let mut reader = std::io::BufReader::new(Cursor::new(bytes.to_vec()));
+        let mut out = Vec::new();
+        loop {
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                break;
+            }
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let len: usize = trimmed
+                .to_lowercase()
+                .strip_prefix("content-length:")
+                .expect("a content-length header")
+                .trim()
+                .parse()
+                .expect("a numeric length");
+            // Blank line after the header.
+            let mut blank = String::new();
+            reader.read_line(&mut blank).unwrap();
+            let mut body = vec![0u8; len];
+            reader.read_exact(&mut body).unwrap();
+            out.push(serde_json::from_slice(&body).expect("valid JSON body"));
+        }
+        out
+    }
+
+    fn canned_provider(_path: &Path, _buffer: Option<&str>) -> Vec<Diag> {
+        vec![Diag {
+            line: 3,
+            column: 5,
+            end_line: 3,
+            end_column: 9,
+            severity: 1,
+            code: "E0302".to_owned(),
+            message: "boom".to_owned(),
+        }]
+    }
+
+    fn run_script(script: &[Value], provider: Provider) -> (ExitCode, Vec<Value>) {
+        let input = frames(script);
+        let mut writer: Vec<u8> = Vec::new();
+        let code = {
+            let mut server = Server::new(Cursor::new(input), &mut writer, provider);
+            server.run()
+        };
+        (code, read_frames(&writer))
+    }
+
+    #[test]
+    fn initialize_open_save_shutdown_over_stdio_frames() {
+        let uri = "file:///proj/main.uw";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":"fn ok() {}\n"}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didSave","params":{"textDocument":{"uri":uri}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS, "shutdown then exit: {out:?}");
+        assert_eq!(out.len(), 4, "init reply, two publishes, shutdown reply: {out:?}");
+        assert_eq!(out[0]["result"]["capabilities"]["textDocumentSync"], 1);
+        assert_eq!(out[0]["result"]["serverInfo"]["name"], "uw-lsp");
+        for publish in [&out[1], &out[2]] {
+            assert_eq!(publish["method"], "textDocument/publishDiagnostics");
+            assert_eq!(publish["params"]["uri"], uri);
+            let diags = publish["params"]["diagnostics"].as_array().expect("diagnostics array");
+            assert_eq!(diags.len(), 1, "{publish}");
+            assert_eq!(diags[0]["range"]["start"], json!({"line":2,"character":4}));
+            assert_eq!(diags[0]["range"]["end"], json!({"line":2,"character":8}));
+            assert_eq!(diags[0]["severity"], 1);
+            assert_eq!(diags[0]["code"], "E0302");
+            assert_eq!(diags[0]["message"], "boom");
+        }
+        assert_eq!(out[3]["id"], 2);
+        assert!(out[3]["result"].is_null(), "{}", out[3]);
+    }
+
+    #[test]
+    fn did_change_publishes_parse_errors_from_the_buffer() {
+        let uri = "file:///proj/main.uw";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":"fn ok() {}\n"}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":uri},
+                "contentChanges":[{"text":"fn broken( {\n"}],
+            }}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        // The provider must NOT be consulted for the change publish: canned would say
+        // "boom"; the buffer parse error says otherwise.
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let publishes: Vec<&Value> = out
+            .iter()
+            .filter(|m| m["method"] == "textDocument/publishDiagnostics")
+            .collect();
+        assert_eq!(publishes.len(), 2, "{out:?}");
+        let change_diags = publishes[1]["params"]["diagnostics"].as_array().expect("diags");
+        assert!(!change_diags.is_empty(), "the broken buffer reports parse errors: {publishes:?}");
+        assert_eq!(change_diags[0]["severity"], 1);
+        assert_ne!(change_diags[0]["message"], "boom", "not the provider's canned diagnostic");
+    }
+
+    #[test]
+    fn unknown_request_with_id_gets_method_not_found() {
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":"abc","method":"workspace/symbol","params":{}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        assert_eq!(out[0]["id"], "abc");
+        assert_eq!(out[0]["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn eof_without_shutdown_is_a_failure_exit() {
+        let script = vec![json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})];
+        let (code, _out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn project_folder_is_the_main_uw_root_not_the_features_folder() {
+        let root = std::env::temp_dir().join(format!("uw-lsp-folder-{}", std::process::id()));
+        let features = root.join("features");
+        std::fs::create_dir_all(&features).expect("scratch folders");
+        std::fs::write(root.join("main.uw"), "on game.start {}\n").expect("main.uw");
+        let file = features.join("x.uw");
+        std::fs::write(&file, "var n = 0\n").expect("feature file");
+        assert_eq!(project_folder_for(&file), Some(root.clone()));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn uri_to_path_decodes_and_unroots_the_drive() {
+        let path = uri_to_path("file:///C:/Users/x/my%20mod/main.uw");
+        let shown = path.display().to_string().replace('\\', "/");
+        assert!(shown.contains("my mod/main.uw"), "{shown}");
+        assert!(shown.to_lowercase().starts_with("c:"), "the drive survives: {shown}");
+    }
+
+    #[test]
+    fn ranged_change_splices_into_the_buffer() {
+        let text = "fn a() {}\nfn b() {}\n";
+        let range = json!({
+            "start": {"line": 1, "character": 3},
+            "end": {"line": 1, "character": 4},
+        });
+        assert_eq!(splice_range(text, &range, "x"), "fn a() {}\nfn x() {}\n");
+    }
+}
