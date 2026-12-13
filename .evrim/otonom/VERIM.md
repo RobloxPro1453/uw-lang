@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-13 · kayıt: 94 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-13 · kayıt: 98 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -20,9 +20,9 @@ Tarih: 2026-12-13 · kayıt: 94 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
 | adim-commit | 64 | 0.00 | 0 | 2004.9 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 64 | 0.00 | 0 | 1933.5 |
+| hedefli-test | 65 | 0.00 | 0 | 1941.6 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 62 | 0.00 | 0 | 1708.7 |
+| olcum-once-fix | 65 | 0.00 | 0 | 1747.9 |
 | paralel-alt-ajan | 1 | 0.00 | 0 | 28.3 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
 | tek-yurutucu | 63 | 0.00 | 0 | 1919.9 |
@@ -125,6 +125,10 @@ Tarih: 2026-12-13 · kayıt: 94 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 90 | 2026-12-13T02:34 | adim-commit | 0 | 85.1 | 0.00 (tahmini) | kapsam 71.5->78.1 ti45/45 ops1055/1060 tablolar76/135; fn dilim1; BRF suphelisi on yuz/eski surum; workspace 2247p0f |
 | 91 | 2026-12-13T13:24 | olcum-once-fix | 0 | 50.8 | 0.00 (tahmini) | \coderabbit turu: 3 major+2 minor+dogrrulanmis unverified duzeltildi; metin bolme bugi; tam kapi yarina\ |
 | 92 | 2026-12-13T13:48 | hedefli-test | 0 | 13.6 | 0.00 (tahmini) | \tam kapi 2254 yesil + github publish 17beed21 (publish6)\ |
+| 93 | 2026-12-13T14:12 | olcum-once-fix | 0 | 19.6 | 0.00 (tahmini) | \atlas drift kapandi (dialog id 2773/2773); corpus 937/1060; roundtrip %100 9113 blok + 12815 kayit\ |
+| 94 | 2026-12-13T14:14 | olcum-once-fix | 0 | 8.3 | 0.00 (tahmini) | \view olcumu %48.1; baslik yeniden olcumu DEVIR sirasina yazildi; sahip dur dedi kapatiliyor\ |
+| 95 | 2026-12-13T16:20 | olcum-once-fix | 0 | 11.2 | 0.00 (tahmini) | baslik %44.5 olcumu commit oncesi: DEVIR typo fix + docs_map yesil; README+ilerleme+DEVIR+PROGRESS tazeleme |
+| 96 | 2026-12-13T16:22 | hedefli-test | 0 | 8.1 | 0.00 (tahmini) | publish7: uzak main 1e5ee973 (1991 dosya, meclis 0); fark yalniz README+ilerleme; DEVIR typo fix + docs_map yesil |
 
 ## Sonuç ve sıradaki deneme
 
