@@ -19,6 +19,7 @@ Genel kurallar:
 - **Görmen gereken:** Haritada küçük bir **at arabası/mule simgeli** parti çıkıyor (şehir simgesi değil). Kervan hedefe yürüyor, varınca deftere varış yazılıyor, sonra geri dönüyor.
 - **Geçen sefer:** kervan şehir simgesiydi ve saniyeler içinde geri dönüyordu, defter de yanlış "vardı" yazıyordu. İkisi de düzeltildi, tekrarı bu.
 - **Sonuç:** ____  kervan çıkıyor ama bikaç sorun var birincisi kervanla konusunca haritada tıklayıp yanına gidince saldırabiliyoruz???!?!, benim ismim de yazıyo kervanda sanki ben de varım gibi olmamama ragmen, mikro hatalar ise kervanla alakalı hiçbişe yapmadım amk kervan yolla dedim ama ne yolladım ne kadar oylladım ne hesabı yaptım hiçbişe yapmadım bunla mikro ama aşırı onemli değil, ve alt tab yaptım geri dondum oyun kapandı amk
+  - **Tekrar (AI, 2026-12-13):** merchant güncel derleyiciyle yeniden kuruldu. Kervanı yolla; kadro listesinde artık kendi adın olmamalı; kervana tıklayınca konuşma açılmalı. Ne gördüğünu tekrar yaz.
 
 ### 2) Merchant — hızlı tur (~10 dk)
 
@@ -54,6 +55,7 @@ Tek Yeni Oyun'da hepsi:
 - **Geçen sefer:** açılışta `strings.txt` hatası verdi, ana menüye bile giremedin. O hata düzeltildi; yine de başka bir açılış hatası çıkarsa ekrandaki yazıyı aynen yaz (devamını tek tek kapatıyoruz).
 - **Sonra:** Bir lordla konuşmayı dene — diyalog açılıyor mu?
 - **Sonuç:** ____ oyuna girdim background yok filan dedi yeni oyuna başlayı tıkladım kaldı oyle alt f4 yaptım çıktım takılmıştı çunku ss attım klasörde var oyuntesti_ss klasöründe
+  - **Tekrar (AI, 2026-12-13):** Ekran görüntüsü teşhisi verdi: `get_object failed for mesh: main_menu_background` — boş taban artık mesh'lerin gerçek kaynak adlarını tohumluyor; `bos_taban_deneme` yeniden kuruldu. Ana menüde arka plan görünmeli; Yeni Oyun'da yine takılırsan ekrandaki yazıyı aynen yaz (devamı tek tek kapatılıyor).
 
 ### 5) alex — arayüz kontrolü (~5 dk)
 
@@ -84,6 +86,7 @@ m.brf: invalid BRF at offset 722:
 mesh '21button' vertex pos_idx
 
 16777215 out of range (4 positions)" boyel hata veryo bazılarında<br><br>bazıralrı dogru bazıalrı hatalı filan değişik garip bişey olmuş amk<br><br>ve niye abi kendisi listelemiyo brf dsyalarını brf editorde mod kalsrounu açmışım hala bana "dosya seç" diyo amk btunleşik yapsana mod klasörünü açınca o bulsun listeleisn niye ayrı program gibi seçtiriyo ugrastrııroy bidaaha&#32;
+  - **Tekrar (AI, 2026-12-13):** İki düzeltme de yapıldı, UW Studio exe'si yeniden derlendi: (1) rfver'sız mod BRF'leri artık açılıyor (`wb_plus_blackjack_item.brf` dahil — kök neden bulundu: dosya sürümü yoksa 1.011 düzeni); (2) BRF paneli, Studio'da açtığın mod klasöründeki .brf'leri otomatik listeliyor (sol sütun üstü). Yeni exe ile tekrar bak; hâlâ açılmayan dosya olursa adını yaz.
 
 ---
 
