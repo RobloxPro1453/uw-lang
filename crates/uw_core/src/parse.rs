@@ -26,8 +26,13 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
         imports: Vec::new(),
         aliases: Vec::new(),
         depth: 0,
+        anon_fns: Vec::new(),
+        anon_next: 0,
     };
-    let items = p.file();
+    let mut items = p.file();
+    // Anonymous `fn(…) { … }` literals desugared to synthetic named functions ride at the
+    // end of the file's items (parse order among themselves preserved).
+    items.extend(std::mem::take(&mut p.anon_fns));
     let imports = std::mem::take(&mut p.imports);
     let warnings = std::mem::take(&mut p.warnings)
         .into_iter()
@@ -204,6 +209,11 @@ struct Parser<'a> {
     /// (`if` blocks around a parenthesised condition, `after … { … }` around a call chain), and
     /// the stack holds the sum of both, not each alone.
     depth: usize,
+    /// Anonymous `fn(…) { … }` literals desugared to synthetic `Item::Fn`s (`__anon<N>`),
+    /// appended to the file's items after the file's own parse (see [`parse`]).
+    anon_fns: Vec<Item>,
+    /// The next anonymous-function number in this file (parse order, so minting is stable).
+    anon_next: usize,
 }
 
 /// The deepest combined nesting (expression descent + block descent) the parser follows by
@@ -3551,6 +3561,49 @@ write `a < b and b < c`",
                         depth,
                     ))
                 }
+                // `fn(x: number) -> number { … }` as a value (K-D3, fn-degeri-tasarimi §2.3):
+                // desugars to a synthetic named function (`__anon<N>`, collected on the parser
+                // and appended to the file's items), so the value is that script's index
+                // exactly like a named fn's (slice 1) and every call route works unchanged.
+                // Only when `(` follows, so any other use of the word `fn` as a name keeps
+                // working. The body is a plain function body: it sees its params, top-level
+                // vars (globals) and records — never the enclosing function's locals, which
+                // read as unknown names there (a capture is refused loud, not silently
+                // misbound; Warband scripts have no environment to capture into). Defaults
+                // make no sense on a value (every value call passes all arguments), so a
+                // written one is refused by name.
+                "fn" if matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::LParen)) => {
+                    self.bump();
+                    let (params, param_kinds, param_defaults, ret_kind, ret_tuple, close_span) =
+                        self.fn_signature()?;
+                    if param_defaults.iter().any(Option::is_some) {
+                        self.error(
+                            t.span,
+                            "an anonymous fn takes no parameter defaults: a function value is always called with every argument",
+                        );
+                        return Err(());
+                    }
+                    let body = self.block()?;
+                    let end = body.last().map(stmt_span).unwrap_or(close_span);
+                    let name = Ident {
+                        text: format!("__anon{}", self.anon_next),
+                        span: t.span,
+                    };
+                    self.anon_next += 1;
+                    self.anon_fns.push(Item::Fn {
+                        inline: false,
+                        name: name.clone(),
+                        params,
+                        param_kinds,
+                        param_defaults,
+                        ret_kind,
+                        ret_tuple,
+                        max: None,
+                        body,
+                        span: join(t.span, end),
+                    });
+                    Ok((Expr::Path(Path { parts: vec![name], span: t.span }), 1))
+                }
                 _ => match AggKind::from_word(&word) {
                     Some(kind) if self.starts_aggregate(kind) => self.aggregate(kind),
                     _ => Ok((Expr::Path(self.path()?), 0)),
@@ -3893,6 +3946,10 @@ write `a < b and b < c`",
                         aliases: self.aliases.clone(),
                         // A text inside a text's `{…}` continues the same nesting, so the depth limit holds there too.
                         depth: self.depth,
+                        // Anonymous fns inside the interpolation register on the sub-parser and
+                        // merge back below (same numbering sequence as the outer file).
+                        anon_fns: Vec::new(),
+                        anon_next: self.anon_next,
                     };
                     match sub.expr_d() {
                         Ok((expr, expr_depth)) => {
@@ -3914,6 +3971,8 @@ write `a < b and b < c`",
                     }
                     self.errors.append(&mut sub.errors);
                     self.warnings.append(&mut sub.warnings);
+                    self.anon_fns.append(&mut sub.anon_fns);
+                    self.anon_next = sub.anon_next;
                     i = close + 1;
                 }
                 _ => {

@@ -71,7 +71,7 @@ Notlar:
 | `wait` içeren (akış) fn | Akış fn'i senkron çağrılamaz (DIL_V1:246, §11); akış tutamacı `flow` türüdür, fn değeri değil. |
 | Kit betiği (`script.x`) | Kit betiğinin `reg0`/parametre sözleşmesi UW fn'inki değildir; ayrı karar (K-D1). |
 | Nesne/yöntem değeri (`a.is_alive`'li çağrı yolu, `Camp.reset` yazımı) | Yöntem kuralı ilk parametreyi bağlar; değer biçimi ayrıca tasarlanır (K-D2). |
-| Anonim fn / lambda ifadesi | `Expr`'de karşılığı yok; v1'de yok, istenirse ayrı meclis maddesi (K-D3). |
+| Anonim fn / lambda ifadesi | `Expr`'de karşılığı yok; v1'de yok, istenirse ayrı meclis maddesi (K-D3). **2026-12-13'te K-D3 uygulandı** (§9): yeni `Expr` varyantı yerine parser senteziyle geldi. |
 | Kalıcı saklama: `var` alanı, `class` alanı, `list[N] of fn(…)` | Betik numarası derleme artefaktıdır; fn eklenince kayar. Kayıt şeması kilidi (slots.lock analoğu) kurulmadan kalıcı fn değeri = sessiz kayıt kırımı. Yerel/parametre/const ile sınırlı. |
 | 15'ten çok parametreli fn türü | `call_script` sınırı (mevcut `error_args_15` davranışı); tür yazılan yerde hata. |
 
@@ -233,3 +233,28 @@ temiz hatayla reddedilir (golden `error_fn_value_runtime_call`, mesaj B3.6'yı a
 çözümleme merkezileştirmesi ayrıca yapılmadı: `user_fn` zaten tek merkezdi, takma-ad çözümü
 oraya girdi. Kalan: dilim 1 yalnız B-fnv PASS + K-A1 ile (indeks tablosu + dolaylı çağrı);
 checker tarafında fn-türü ortamı hâlâ scopeless (Ty::Fn şekli hazır, kullanımı dilim 1'de).
+
+## 9. K-D3 anonim fn (2026-12-13, uygulandı)
+
+Dilim 1 de indi (B-fnv oyunda PASS + indeks tablosu köprüde). Kalan tek fn yüzeyi
+anonim fn idi. Karar: **yeni `Expr` varyantı yok** — parser, `fn` sözcüğü + `(` ile başlayan
+bir değeri sentezlenmiş adlı fn'e çevirir (`__anon<N>`, dosya başına ayrıştırma sırasıyla
+numaralanır, dosyanın `Item::Fn`'lerinin sonuna eklenir). Değer, adlı fn ile birebir aynı
+yoldan gider: script indeksi taşır, let-bağlı/argüman değerleri dolaylı çağrıyla çağrılır,
+hemen çağrı (`fn(x){…}(5)`) doğrudan çağrıya iner.
+
+Anlam sınırları (bilerek dar):
+
+- Gövde düz bir fn gövdesidir: parametreleri, top-level `var`'ları (globals) ve kayıtları
+  görür. **Çevre yerellerini yakalayamaz** — Warband betiklerinin ortamı (environment)
+  yoktur; yakalama denemesi bilinmeyen ad hatasıyla reddedilir. Yakalama isteyen fn,
+  değeri parametreyle taşır.
+- Parametre varsayılanı yazılamaz (değer çağrısı her zaman tam aritilidir; §2.1).
+- `wait` içeren gövde değer olamaz (§2.3 yasağı aynen; akış tutamacı `flow` türüdür).
+- Kalıcı saklama yasağı aynen geçerli (§2.3): değer yalnız yerel/parametre/const'ta yaşar.
+
+Kanıt: `fn_value_design` testleri (üç kullanım yolu, yakalama reddi, globals görünürlüğü,
+varsayılan reddi, wait yasağı) + golden `fn_value_anon` + gerçek modda kit tam derleme
+(köprünün anon betiğe yazdığı indeks overlay'de doğrulandı). Oyun kanıtı: B-fnv'nin PASS'i
+aynı dolaylı çağrı yolunu kapsar; anon biçimine özel oyun deneyi CHECKUP kuyruğunda değil,
+aynı yol olduğu için ayrıca istenmedi — istenirse prob `deneme_mod`'daki `anon.uw`.

@@ -239,3 +239,94 @@ fn pos_returning_function_value_call_refuses() {
     let err = lower_err(&[("m", src)]);
     assert!(err.contains("returns a pos"), "pos through a function value refuses: {err}");
 }
+
+/// K-D3 anonymous fn: `fn(…) { … }` as a value desugars to a synthetic named
+/// function, so let-bound, immediately called and argument-passed forms all
+/// ride the slice-1 machinery (script index value, indirect call).
+#[test]
+fn anonymous_fn_values_lower_like_named_ones() {
+    // Let-bound: the script index is assigned, the call goes through the local.
+    let src = "fn run() -> number {\n\
+               let f = fn(x: number) -> number { return x * 2 }\n\
+               return f(21)\n}\n";
+    let lowered = lower_ok(&[("m", src)]);
+    assert!(
+        lowered.scripts.iter().any(|(name, _)| name.contains("__anon0")),
+        "the synthetic script exists: {:?}",
+        lowered.scripts.iter().map(|(n, _)| n).collect::<Vec<_>>()
+    );
+    let all: Vec<&uw_core::Op> = lowered.scripts.iter().flat_map(|(_, ops)| ops.iter()).collect();
+    assert!(
+        all.iter().any(|op| op.args.iter().any(|a| matches!(a, Arg::ScriptIndex(n) if n.contains("__anon0")))),
+        "the literal carries the anon script index: {all:?}"
+    );
+    assert!(
+        all.iter().any(|op| op.name == "call_script"
+            && matches!(op.args.first(), Some(Arg::Local(name)) if name.contains('f'))),
+        "the let-bound call is indirect: {all:?}"
+    );
+
+    // Immediately called: the synthetic name is a plain path, so the call is direct.
+    let src = "fn run() -> number {\n\
+               return fn(x: number) -> number { return x + 1 }(41)\n}\n";
+    let lowered = lower_ok(&[("m", src)]);
+    let all: Vec<&uw_core::Op> = lowered.scripts.iter().flat_map(|(_, ops)| ops.iter()).collect();
+    assert!(
+        all.iter().any(|op| op.name == "call_script"
+            && matches!(op.args.first(), Some(Arg::Name(n)) if n.contains("__anon0"))),
+        "the immediate call goes to the synthetic script directly: {all:?}"
+    );
+
+    // Passed as an argument: carried as a script index like a named fn.
+    let src = "fn apply(f: fn(number) -> number) -> number {\n  return f(21)\n}\n\
+               fn run() -> number {\n  return apply(fn(x: number) -> number { return x * 3 })\n}\n";
+    let lowered = lower_ok(&[("m", src)]);
+    let all: Vec<&uw_core::Op> = lowered.scripts.iter().flat_map(|(_, ops)| ops.iter()).collect();
+    assert!(
+        all.iter().any(|op| op.args.iter().any(|a| matches!(a, Arg::ScriptIndex(n) if n.contains("__anon")))),
+        "the argument literal carries a script index: {all:?}"
+    );
+}
+
+/// An anonymous fn is a plain function body: it sees its params and top-level
+/// vars, never the enclosing function's locals — a would-be capture reads as
+/// an unknown name there and refuses loud. Parameter defaults are refused by
+/// name (a value call always passes every argument).
+#[test]
+fn anonymous_fn_cannot_capture_and_takes_no_defaults() {
+    let capture = "fn outer(a: number) -> number {\n\
+                   let f = fn(x: number) -> number { return x + a }\n\
+                   return f(1)\n}\n";
+    let err = lower_err(&[("m", capture)]);
+    assert!(err.contains("unknown name 'a'"), "the captured local is refused by name: {err}");
+
+    let globals = "var bonus = 5\n\
+                   fn run() -> number {\n\
+                   let f = fn(x: number) -> number { return x + bonus }\n\
+                   return f(1)\n}\n";
+    lower_ok(&[("m", globals)]);
+
+    let defaults = "fn run() -> number {\n\
+                    let f = fn(x: number = 1) -> number { return x }\n\
+                    return f(1)\n}\n";
+    let errs = uw_core::parse("m", "features/m.uw", defaults).expect_err("defaults refuse at parse");
+    let joined = errs.iter().map(|e| e.message.clone()).collect::<Vec<_>>().join("\n");
+    assert!(joined.contains("no parameter defaults"), "defaults refuse by name: {joined}");
+}
+
+/// Design §2.3: a `wait` (flow) function is not a value — its start script
+/// only hands back a flow handle, so calling it through a value would run
+/// the flow instead of the answer. Named and anonymous forms refuse alike.
+#[test]
+fn wait_function_is_not_a_function_value() {
+    let named = "fn w(x: number) -> number {\n  wait 1 second\n  return x\n}\n\
+                 fn run() -> number {\n  let f = w\n  return f(1)\n}\n";
+    let err = lower_err(&[("m", named)]);
+    assert!(err.contains("wait"), "a named flow fn as a value refuses: {err}");
+
+    let anon = "fn run() -> number {\n\
+                let f = fn(x: number) -> number { wait 1 second\n  return x }\n\
+                return f(1)\n}\n";
+    let err = lower_err(&[("m", anon)]);
+    assert!(err.contains("wait"), "an anonymous flow fn as a value refuses: {err}");
+}
