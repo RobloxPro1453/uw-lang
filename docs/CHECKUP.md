@@ -18,14 +18,14 @@ Genel kurallar:
 - **Yap:** merchant modunda Yeni Oyun → kasabada **"Lonca kervanını yola çıkar"** (100 dinar).
 - **Görmen gereken:** Haritada küçük bir **at arabası/mule simgeli** parti çıkıyor (şehir simgesi değil). Kervan hedefe yürüyor, varınca deftere varış yazılıyor, sonra geri dönüyor.
 - **Geçen sefer:** kervan şehir simgesiydi ve saniyeler içinde geri dönüyordu, defter de yanlış "vardı" yazıyordu. İkisi de düzeltildi, tekrarı bu.
-- **Sonuç:** ____
+- **Sonuç:** ____  kervan çıkıyor ama bikaç sorun var birincisi kervanla konusunca haritada tıklayıp yanına gidince saldırabiliyoruz???!?!, benim ismim de yazıyo kervanda sanki ben de varım gibi olmamama ragmen, mikro hatalar ise kervanla alakalı hiçbişe yapmadım amk kervan yolla dedim ama ne yolladım ne kadar oylladım ne hesabı yaptım hiçbişe yapmadım bunla mikro ama aşırı onemli değil, ve alt tab yaptım geri dondum oyun kapandı amk
 
 ### 2) Merchant — hızlı tur (~10 dk)
 
 Tek Yeni Oyun'da hepsi:
 
-1. **Açılış:** Praven sokağında başlıyor musun, paran 140 dinar mı?
-   Geçen sefer: "evet, karakter ekranında çıktı mesaj" dedin.
+1. **Açılış:** Praven sokağında başlıyor musun, paran 140 dinar mı? &#32;
+   Geçen sefer: "evet, karakter ekranında çıktı mesaj" dedin.<br>şimdi: evet ama hala o  karakter stat ekranı ve yüz editour filançıkıyo hala
 2. **Lonca defteri:** Şehir menüsünden **"Lonca defteri ve mühürlü seferler"** → altta kalıcı **"Durum:"** satırı var mı?
    Geçen sefer: "evet var" dedin.
 3. **Yağ seferi:** **"Praven → Suno: yağ testisi (40 dinar)"** → Suno'ya kendin yürü, teslim et. Ücret deftere işleniyor mu?
@@ -37,7 +37,7 @@ Tek Yeni Oyun'da hepsi:
 6. **Sahnede yürü:** Karakter normal hareket ediyor mu?
    Geçen sefer: "normal yürüyor/zıplıyor" dedin.
 
-- **Sonuç:** ____
+- **Sonuç:** ____ evet ddzgunce yuruyebliyo filan karakter
 
 ### 3) fn_value — tur 2 (~5 dk) ⭐
 
@@ -45,7 +45,7 @@ Tek Yeni Oyun'da hepsi:
 - **Görmen gereken:** 7 satır mesaj. **"target ran, 21 doubled is 42"** satırı **3 kez** çıkıyor mu?
   (Sıra: doğrudan çağrı → ham dolaylı çağrı → UW'nin kendi dolaylı çağrısı.)
 - **Geçen sefer:** hedefe ulaşıldı ama parametre "0" okundu; o turda ham sayı ölçeklenmeden yazılmıştı, tur 2 bunu kesinleştiriyor.
-- **Sonuç:** ____
+- **Sonuç:** ____ evet, ss koydum klasöre&#32;
 
 ### 4) Boş taban — açılış tekrarı (~10 dk) ⭐
 
@@ -53,21 +53,37 @@ Tek Yeni Oyun'da hepsi:
 - **Görmen gereken:** Oyun takılmadan haritaya geçiyor; **"bos taban: merhaba"** mesajı görünüyor; paran **300 dinar** artmış.
 - **Geçen sefer:** açılışta `strings.txt` hatası verdi, ana menüye bile giremedin. O hata düzeltildi; yine de başka bir açılış hatası çıkarsa ekrandaki yazıyı aynen yaz (devamını tek tek kapatıyoruz).
 - **Sonra:** Bir lordla konuşmayı dene — diyalog açılıyor mu?
-- **Sonuç:** ____
+- **Sonuç:** ____ oyuna girdim background yok filan dedi yeni oyuna başlayı tıkladım kaldı oyle alt f4 yaptım çıktım takılmıştı çunku ss attım klasörde var oyuntesti_ss klasöründe
 
 ### 5) alex — arayüz kontrolü (~5 dk)
 
 - **Yap:** alex modunda bir sahneye gir (köy/şehir meydanı olur).
 - **Görmen gereken:** Sol altta **"Stamina: …"** çubuğu ile sol üstte **"Friends: … Foes: …"** yazısı **aynı anda** ve titremeden duruyor mu?
 - **Geçen sefer:** versiyon karışıklığı yüzünden deneyemedin (haklıydın, o işi ben hallettim — kurulu ve güncel).
-- **Sonuç:** ____
+- **Sonuç:** ____  evet titremeden duruylar guzel
 
 ### 6) UW Studio — BRF görsel kontrol (~5 dk)
 
 - **Yap:** UW Studio'da bir at `.brf` mesh'i ve bir zırh (bodyarmor) mesh'i aç.
 - **Görmen gereken:** Modelin üstünde **doğru doku** var mı? (Geçen sefer: zırh düz beyaz çıktı, at mesh'inde başka doku göründü.)
 - **Arka plan tanısı (2026-12-13):** Arka uç zincirini gerçek Native dosyalarıyla tek tek doğruladım: mesh→materyal (kardeş dosya `materials.brf`)→doku dosyası→DDS→PNG dönüşümü hepsi çalışıyor (`horse_a` ve `mail_and_plate` doğru çözülüyor). Kalan şüpheli ön yüzün doku/UV gösterimi ya da geçen seferki eski sürüm. Sen güncel sürümde görsel onayı ver; hâlâ bozuksa ekran görüntüsü at, ön yüze geçiyorum.
-- **Sonuç:** ____
+- **Sonuç:** ____ <br><br>"Özet okunamadı:
+
+C:\Users\yasink\Desktop\gerekli+d
+
+ev\universal_warband\warband-
+
+opensource-mods\Light&Darkness
+
+- Heroes of Calradia1.040
+
+TR\Resource\wb_plus_blackjack_ite
+
+m.brf: invalid BRF at offset 722:
+
+mesh '21button' vertex pos_idx
+
+16777215 out of range (4 positions)" boyel hata veryo bazılarında<br><br>bazıralrı dogru bazıalrı hatalı filan değişik garip bişey olmuş amk<br><br>ve niye abi kendisi listelemiyo brf dsyalarını brf editorde mod kalsrounu açmışım hala bana "dosya seç" diyo amk btunleşik yapsana mod klasörünü açınca o bulsun listeleisn niye ayrı program gibi seçtiriyo ugrastrııroy bidaaha&#32;
 
 ---
 
