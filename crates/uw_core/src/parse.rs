@@ -4484,8 +4484,27 @@ mod tests {
             "{errors:?}"
         );
 
-        let errors = parse("t", "t.uw", "new menu.camp {\n  text = \"Camp\"\n}\n")
-            .expect_err("a menu path alone is no option");
+        // Two segments then `{` is a from-scratch menu record, not a placed
+        // option missing its id (`new menu.camp { … }` copies nothing: `like`
+        // is optional) — the option route's too-short refusal now belongs to a
+        // two-segment path carrying an anchor instead.
+        let file = parse("t", "t.uw", "new menu.camp {\n  text = \"Camp\"\n}\n")
+            .expect("a dotted menu record without `like` parses");
+        assert!(
+            file.items
+                .iter()
+                .any(|item| matches!(item, Item::NewRecord { kind, id, like, .. }
+                    if kind.text == "menu" && id.text == "camp" && like.text == "none")),
+            "{:?}",
+            file.items
+        );
+
+        let errors = parse(
+            "t",
+            "t.uw",
+            "new menu.camp before menu.camp.camp_action {\n  text = \"Camp\"\n}\n",
+        )
+        .expect_err("a two-segment option path is refused");
         assert!(
             errors
                 .iter()
