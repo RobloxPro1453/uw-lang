@@ -22,7 +22,8 @@ use std::sync::OnceLock;
 use serde_json::Value as Json;
 use uw_decomp::decompile::{decompile, Mode};
 use uw_decomp::records::{
-    ops_to_json, print_with_blocks, roundtrip_table_with_blocks, Schema, TableReport,
+    ops_to_json, parse_with_blocks, print_with_blocks, raw_values, record_difference, record_id,
+    roundtrip_table_with_blocks, Schema, TableReport,
 };
 use uw_decomp::roundtrip::{first_difference, run, Outcome, Report};
 use uw_decomp::{Block, RawArg, RawOp};
@@ -88,6 +89,134 @@ pub fn measure_txt_counted(
         compile_counted(atlas, &core_ok, text)
     });
     Ok((report, core_ok.get(), skipped))
+}
+
+/// The record values of a compiled `.txt` folder, the same assembly `uw decompile` prints:
+/// the three record groups (each parses its files and sets the ids the next groups read), then
+/// the operation tables' own record parsers. A group or file that fails to parse is named in
+/// the returned list, never silent; a folder with no readable record file is an error.
+fn txt_folder_records(
+    folder: &Path,
+) -> Result<(std::collections::BTreeMap<String, Vec<(String, Json)>>, Vec<String>), String> {
+    use uw_decomp::txt::TxtMod;
+    let mut m = TxtMod::load(folder)?;
+    let mut skipped: Vec<String> = Vec::new();
+    let mut records: std::collections::BTreeMap<String, Vec<(String, Json)>> = Default::default();
+    let record_groups: &[fn(&mut TxtMod) -> Result<std::collections::BTreeMap<String, Vec<(String, Json)>>, String>] = &[
+        uw_decomp::txt::records_a::parse_all,
+        uw_decomp::txt::records_b::parse_all,
+        uw_decomp::txt::records_c::parse_all,
+    ];
+    for parse_all in record_groups {
+        match parse_all(&mut m) {
+            Ok(map) => {
+                for (table, table_records) in map {
+                    records.entry(table).or_default().extend(table_records);
+                }
+            }
+            Err(e) => skipped.push(e),
+        }
+    }
+    let op_record_parsers: &[(&str, &str, fn(&str, &TxtMod) -> Result<Vec<(String, Json)>, String>)] = &[
+        ("scripts.txt", "scripts", uw_decomp::txt::scripts::parse_script_records),
+        ("menus.txt", "menus", uw_decomp::txt::menus::parse_menu_records),
+        ("conversation.txt", "dialogs", uw_decomp::txt::menus::parse_dialog_records),
+        ("simple_triggers.txt", "simple_triggers", uw_decomp::txt::triggers::parse_simple_trigger_records),
+        ("triggers.txt", "triggers", uw_decomp::txt::triggers::parse_trigger_records),
+        ("mission_templates.txt", "mission_templates", uw_decomp::txt::triggers::parse_mission_template_records),
+        ("presentations.txt", "presentations", uw_decomp::txt::presentations::parse_presentation_records),
+    ];
+    for &(file, table, parse) in op_record_parsers {
+        let text = match uw_decomp::txt::read_txt(&folder.join(file)) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                skipped.push(format!("{file}: {e}"));
+                continue;
+            }
+        };
+        match parse(&text, &m) {
+            Ok(table_records) => records.entry(table.to_owned()).or_default().extend(table_records),
+            Err(e) => skipped.push(format!("{file}: {e}")),
+        }
+    }
+    if records.values().all(|v| v.is_empty()) {
+        return Err(format!("{}: no record table parsed", folder.display()));
+    }
+    Ok((records, skipped))
+}
+
+/// The record half of [`measure_txt_counted`]: every record of the folder prints through its
+/// schema (operation blocks as `ops { … }`, the paths taken from the atlas for ids the atlas
+/// knows and found syntactically otherwise — the decompile assembly) and parses back; the
+/// parsed value must be the folder's own value. Tables the folder does not carry are absent,
+/// never counted as failures; tables without a schema are listed as such.
+fn measure_txt_records(
+    atlas: &uw_atlas::Atlas,
+    folder: &Path,
+    schemas: &[Schema],
+) -> Result<(Records, Vec<String>), String> {
+    let (folder_records, skipped) = txt_folder_records(folder)?;
+    let schema_of = |table: &str| schemas.iter().find(|s| s.table == table);
+    let atlas_blocks = uw_decomp::extract::all(atlas);
+    let extract_paths = block_paths(&atlas_blocks);
+    let mut records = Records::default();
+    for (table, table_records) in &folder_records {
+        let Some(schema) = schema_of(table) else {
+            records.tables.insert(table.clone(), None);
+            continue;
+        };
+        let mut report = TableReport {
+            fields: schema.fields.len(),
+            typed_fields: schema.fields.iter().filter(|f| f.ty != "raw").count(),
+            ..TableReport::default()
+        };
+        let mut texts: Vec<String> = Vec::new();
+        for (index, (id, value)) in table_records.iter().enumerate() {
+            report.records += 1;
+            let entry = uw_atlas::Entry {
+                index,
+                id: Some(id.clone()),
+                name: None,
+                dup: None,
+                line: None,
+                value: value.clone(),
+            };
+            let paths = match atlas.entry_by_id(id) {
+                Some((found_table, found)) if found_table == table.as_str() => extract_paths
+                    .get(&(table.as_str(), found.index))
+                    .cloned()
+                    .unwrap_or_default(),
+                _ => crate::decompile::find_block_paths(atlas, value),
+            };
+            report.raw_rest += raw_values(atlas, schema, &entry, &paths);
+            let text = print_with_blocks(atlas, schema, &entry, &paths, &mut |block| block_text(atlas, block));
+            texts.push(text.clone());
+            let mut compile_block = |text: &str| compile(atlas, text).map(|ops| ops_to_json(&ops));
+            let fail = |report: &mut TableReport, message: String| {
+                report.failed += 1;
+                if report.first_failures.len() < 5 {
+                    report.first_failures.push(message);
+                }
+            };
+            // The printed header carries the bare id (the folder's token with the schema
+            // prefix stripped, `str_hello` -> `hello`); the parse must name the same record.
+            let label = record_id(schema, &entry);
+            match parse_with_blocks(atlas, schema, &text, &mut compile_block) {
+                Ok((got_id, got_value)) if got_id == label => match record_difference(value, &got_value, &paths) {
+                    None => report.exact += 1,
+                    Some(diff) => fail(&mut report, format!("{label}: print/parse changed the record value: {diff}")),
+                },
+                Ok((got_id, _)) => fail(&mut report, format!("{label}: print/parse read another record id ({got_id})")),
+                Err(e) => fail(&mut report, format!("{label}: {e}")),
+            }
+        }
+        if !texts.is_empty() {
+            records.texts.insert(table.clone(), texts.join("\n"));
+        }
+        records.tables.insert(table.clone(), Some(report));
+    }
+    Ok((records, skipped))
 }
 
 /// The core vocabulary, built once: `CoreData::builtin` parses the embedded TOML/JSON tables, and
@@ -551,7 +680,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
                 None => return crate::fail("--schemas needs a folder"),
             },
             // A compiled mod folder instead of the atlas blocks (the L&D rebuild test):
-            // operation blocks only; records are not measured in this mode.
+            // operation blocks and records both measured against the folder's own values.
             "--txt" => match it.next() {
                 Some(dir) => txt_folder = Some(PathBuf::from(dir)),
                 None => return crate::fail("--txt needs a compiled mod folder"),
@@ -589,13 +718,40 @@ pub fn cmd(args: &[String]) -> ExitCode {
         }
         print!("{}", report.summary(show));
         println!("core-compiled {core_ok} block attempts (core parser+lower, legacy fallback)");
-        println!("records: not measured in --txt mode (operation blocks only)");
+        let schemas = match find_schemas_from(folder).or_else(find_schemas) {
+            Some(dir) => match load_schemas(&dir) {
+                Ok(schemas) => schemas,
+                Err(e) => return crate::fail(&e),
+            },
+            None => Vec::new(),
+        };
         let dir = out.unwrap_or_else(|| folder.join("uw-roundtrip"));
+        let records_failed = if schemas.is_empty() {
+            println!("records: no schema folder found, records not measured");
+            0
+        } else {
+            let (records, record_skipped) = match measure_txt_records(&atlas, folder, &schemas) {
+                Ok(measured) => measured,
+                Err(e) => return crate::fail(&e),
+            };
+            for file in &record_skipped {
+                println!("records skipped: {file}");
+            }
+            print!("{}", records.summary(show));
+            if let Err(e) = write_records(&records, &dir.join("records")) {
+                return crate::fail(&format!("{}: {e}", dir.join("records").display()));
+            }
+            records.failed()
+        };
         if let Err(e) = write_out(&report, &dir) {
             return crate::fail(&format!("{}: {e}", dir.display()));
         }
         println!("\ntext: {}", dir.display());
-        return if report.total.failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+        return if report.total.failed == 0 && records_failed == 0 {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
     }
     let schemas = match schemas_dir.or_else(find_schemas) {
         Some(dir) => match load_schemas(&dir) {
@@ -667,6 +823,26 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("scratch folder");
         let err = measure_txt_counted(&atlas, &dir).expect_err("an empty folder has no operation table");
         assert!(err.contains("no operation table parsed"), "{err}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn measure_txt_records_round_trips_a_synthetic_strings_table() {
+        let atlas = uw_atlas::Atlas::from_path(FIXTURE).expect("the golden atlas fixture loads");
+        let dir = std::env::temp_dir().join(format!("uw-txt-records-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch folder");
+        std::fs::write(
+            dir.join("strings.txt"),
+            "stringsfile version 1\n2\nstr_hello Hello_World\nstr_empty _\n",
+        )
+        .expect("synthetic strings table");
+        let schemas = load_schemas(&find_schemas().expect("the repo schema folder is found"))
+            .expect("repo schemas load");
+        let (records, skipped) = measure_txt_records(&atlas, &dir, &schemas).expect("the folder measures");
+        assert!(skipped.is_empty(), "nothing skipped: {skipped:?}");
+        let report = records.tables.get("strings").expect("strings measured").as_ref().expect("strings has a schema");
+        assert_eq!((report.records, report.exact, report.failed), (2, 2, 0), "{report:?}");
+        assert_eq!(records.failed(), 0);
         std::fs::remove_dir_all(&dir).ok();
     }
 

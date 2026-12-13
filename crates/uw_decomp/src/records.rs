@@ -162,7 +162,7 @@ fn ident_like(s: &str) -> bool {
 
 /// The id a record is printed with: the atlas id without the schema's prefix. Tables whose records
 /// have no id in the kit (triggers, simple triggers, skins) use the record's index.
-fn record_id(schema: &Schema, entry: &Entry) -> String {
+pub fn record_id(schema: &Schema, entry: &Entry) -> String {
     match entry.id.as_deref().or(entry.name.as_deref()) {
         Some(id) if !id.is_empty() => id.strip_prefix(&schema.id_prefix).unwrap_or(id).to_owned(),
         _ => entry.index.to_string(),
@@ -595,7 +595,7 @@ pub fn roundtrip_table(atlas: &Atlas, schema: &Schema) -> TableReport {
 
 /// How many values of `entry` print raw: raw fields, block-path fields and typed fields whose
 /// decode did not encode back exactly.
-fn raw_values(atlas: &Atlas, schema: &Schema, entry: &Entry, paths: &[Vec<usize>]) -> usize {
+pub fn raw_values(atlas: &Atlas, schema: &Schema, entry: &Entry, paths: &[Vec<usize>]) -> usize {
     let seq = items(&entry.value);
     let mut count = 0;
     for i in 0..record_values(&entry.value).len() {

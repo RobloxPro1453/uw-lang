@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-13 · L&D kayıtları da birebir: 16.030/16.030 exact
+`uw roundtrip --txt` artık kayıtları da ölçüyor: L&D'nin 27 tablodaki 16.030 kaydı UW metninden basılıp geri okunduğunda birebir aynı, 0 hata. Kod bloklarıyla birlikte L&D'nin bütün metin verisi UW'den geri üretilebiliyor. Tam kapı 2276 yeşil.
 ## 2026-12-13 · L&D kanıtı: 11.306 blok UW'den birebir geri derlendi + `uw roundtrip --txt`
 Yeni `--txt` seçeneğiyle L&D'nin bütün işlem blokları UW metninden geri derlenip karşılaştırıldı: structured %100, failed 0. Sıfırdan `uw create` probu da kitten tam derlendi (yeni kayıtlar çıktılarda doğrulandı). Tam kapı 2275 yeşil. Detay DEVIR'da.
 ## 2026-12-13 · Sim: sahne-prop örnekleri (42 işlem, 16. sınıf)

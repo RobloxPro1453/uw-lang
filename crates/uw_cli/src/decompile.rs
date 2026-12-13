@@ -236,7 +236,7 @@ fn walk_value(
 /// Every operation-block path inside one record value, for
 /// [`print_with_blocks`](uw_decomp::records::print_with_blocks). A scalar record value is
 /// field 0, exactly as the record printer treats it.
-fn find_block_paths(atlas: &uw_atlas::Atlas, value: &Json) -> Vec<Vec<usize>> {
+pub(crate) fn find_block_paths(atlas: &uw_atlas::Atlas, value: &Json) -> Vec<Vec<usize>> {
     let mut out = Vec::new();
     let mut path = Vec::new();
     match uw_decomp::items(value) {
