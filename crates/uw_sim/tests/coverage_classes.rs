@@ -22,8 +22,8 @@
 //! | 2 | Control flow & scripts | 15 | `class02_control_...` (x2) |
 //! | 3 | Conditions | 12 | `class03_conditions_...` |
 //! | 4 | Slots (6 spaces x set/get/eq/ge) | 24 | `class04_slots_...` |
-//! | 5 | Strings | 9 | `class05_strings_...` |
-//! | 6 | Positions | 31 | `class06_positions_...` |
+//! | 5 | Strings | 17 | `class05_strings_...` |
+//! | 6 | Positions | 35 | `class06_positions_...` |
 //! | 7 | Party map AI | 9 | `class07_party_ai_...` |
 //! | 8 | Factions, relations & troop gear | 6 | `class08_factions_...` |
 //! | 9 | Quest lifecycle | 7 | `class09_quest_lifecycle_...` |
@@ -34,7 +34,7 @@
 //! | 14 | Presentation overlays | 45 | `class14_overlays_...` |
 //! | 15 | Tableau cursor | 26 | `class15_tableau_...` |
 //!
-//! STOP-list — kit op families NOT in `supported_ops()` (793 of the 1060
+//! STOP-list — kit op families NOT in `supported_ops()` (781 of the 1060
 //! `ops.json` natives). No scenario here claims them; the boundary test
 //! `missing_sim_op_classes_refuse_loudly_...` pins that each representative
 //! name answers `SimError::UnsupportedOp`, and the `#[ignore]` tests below
@@ -809,14 +809,19 @@ const CLASS_SLOTS: &[&str] = &[
 ];
 const CLASS_STRINGS: &[&str] = &[
     "str_clear", "str_store_string", "str_store_string_reg", "str_store_troop_name", "str_store_party_name",
-    "str_store_agent_name", "str_store_faction_name", "str_is_empty", "troop_set_name",
+    "str_store_agent_name", "str_store_faction_name", "str_store_troop_name_plural",
+    "str_store_troop_name_by_count", "str_store_item_name", "str_store_item_name_plural",
+    "str_store_item_name_by_count", "str_store_quest_name", "str_store_info_page_name",
+    "str_store_class_name", "str_is_empty", "troop_set_name",
 ];
 const CLASS_POSITIONS: &[&str] = &[
     "init_position", "copy_position", "position_set_x", "position_set_y", "position_set_z", "position_get_x",
     "position_get_y", "position_get_z", "position_move_x", "position_move_y", "position_move_z",
     "position_get_rotation_around_z", "position_rotate_z", "get_distance_between_positions",
     "agent_get_position", "party_get_position", "party_set_position", "position_copy_origin",
-    "position_copy_rotation", "position_get_rotation_around_x", "position_get_rotation_around_y",
+    "position_copy_rotation", "position_transform_position_to_parent",
+    "position_transform_position_to_local", "position_rotate_z_floating",
+    "position_normalize_origin", "position_get_rotation_around_x", "position_get_rotation_around_y",
     "position_rotate_x", "position_rotate_y", "position_rotate_x_floating", "position_rotate_y_floating",
     "position_get_scale_x", "position_get_scale_y", "position_get_scale_z", "position_set_scale_x",
     "position_set_scale_y", "position_set_scale_z",
@@ -949,7 +954,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         unclassified.iter().all(|n| *n == "str_store_result_string"),
         "unclassified supported ops {unclassified:?}: fold each into a class scenario above"
     );
-    assert_eq!(union.len(), 270, "the 15 classes classify the 270 base names (267 kit + neq/lt/le)");
+    assert_eq!(union.len(), 282, "the 15 classes classify the 282 base names (279 kit + neq/lt/le)");
     let mut deduped = union_sorted.clone();
     deduped.dedup();
     assert_eq!(deduped.len(), union.len(), "the classes are disjoint");
@@ -971,8 +976,7 @@ fn missing_sim_op_classes_refuse_loudly_instead_of_passing_silently() {
         "change_screen_map", "change_screen_buy_mercenaries",
         "face_keys_get_age", "multiplayer_send_int_to_player",
         "server_set_friendly_fire", "team_get_score",
-        "str_store_item_name", "str_store_date", "position_get_distance_to_terrain",
-        "position_transform_position_to_local",
+        "str_store_date", "position_get_distance_to_terrain",
         "check_quest_finished", "setup_quest_text", "get_party_ai_current_behavior",
         "get_party_ai_current_object",
     ];

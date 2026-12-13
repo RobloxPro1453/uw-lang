@@ -20,6 +20,8 @@
 //! `{x_um, y_um, z_um, rot_z_deg}` (all four, plain integers);
 //! `troop_factions` maps a troop id to a faction id; `troop_levels` and
 //! `troop_gold` map a troop id to a plain integer (level / gold purse);
+//! `item_names`, `item_name_plurals`, `troop_name_plurals`, `quest_names`,
+//! `info_page_names` and `class_names` map an id to display text;
 //! `relations` is an array of `[faction_1, faction_2, value]` triples
 //! (value a plain integer). Everywhere an id is expected, a part may be a plain JSON
 //! integer (passed through unresolved, consuming no auto-id) or a
@@ -32,8 +34,10 @@
 //! an op naming a seeded symbol reads the seeded id, and seeded ids are
 //! allocated ahead of op-only names. Field resolution order is fixed:
 //! `hero_troops`, `quest_active`, `quest_succeeded` (array order),
-//! `agent_positions`, `troop_factions`, `troop_levels`, `troop_gold`
-//! (keys in lexicographic order, key before value), `relations`
+//! `agent_positions`, `troop_factions`, `troop_levels`, `troop_gold`,
+//! `item_names`, `item_name_plurals`, `troop_name_plurals`, `quest_names`,
+//! `info_page_names`, `class_names` (keys in lexicographic order,
+//! key before value), `relations`
 //! (array order, faction_1 before
 //! faction_2). A duplicate pair in `relations` overwrites the earlier
 //! entry, as [`Seed::relation`] does. Decode is strict: unknown seed
@@ -66,7 +70,8 @@
 //! `presentation_duration`, `current_menu` (both `null` until set),
 //! `relations` (`[{faction_1, faction_2, value}]`, ordered pairs as
 //! recorded), `troop_factions` (`{"<troop>": faction}`), `troop_levels`
-//! and `troop_gold` (`{"<troop>": amount}`), the tableau-cursor recording
+//! and `troop_gold` (`{"<troop>": amount}`), the seeded name maps
+//! (`item_names`/`quest_names`/… as `{"<id>": text}`), the tableau-cursor recording
 //! (`tableau_calls` plus the background/camera/override/materials-set/
 //! note-attachment fields), `overlays`
 //! (`{"<id>": {kind, text, mesh, value, value2, display, container,
@@ -156,7 +161,7 @@ fn parse_ops(v: &Value, what: &str) -> Result<Vec<Op>, String> {
 }
 
 /// The seed keys a `"seed"` object may carry, in fixed resolution order.
-const SEED_KEYS: [&str; 8] = [
+const SEED_KEYS: [&str; 14] = [
     "hero_troops",
     "quest_active",
     "quest_succeeded",
@@ -164,6 +169,12 @@ const SEED_KEYS: [&str; 8] = [
     "troop_factions",
     "troop_levels",
     "troop_gold",
+    "item_names",
+    "item_name_plurals",
+    "troop_name_plurals",
+    "quest_names",
+    "info_page_names",
+    "class_names",
     "relations",
 ];
 
@@ -261,6 +272,22 @@ fn seed_int_map(vm: &mut Vm, v: &Value, what: &str) -> Result<BTreeMap<i64, i64>
     Ok(out)
 }
 
+/// One seeded `id -> display text` object (the name-store maps): keys
+/// resolve like every seed id, values must be strings.
+fn seed_string_map(vm: &mut Vm, v: &Value, what: &str) -> Result<BTreeMap<i64, String>, String> {
+    let obj = v.as_object().ok_or_else(|| format!("{what} is not an object"))?;
+    let mut out = BTreeMap::new();
+    for (key, value) in sorted_entries(obj) {
+        let id = resolve_seed_key(vm, key, &format!("{what} key"))?;
+        let text = value
+            .as_str()
+            .ok_or_else(|| format!("{what}[{key}] is not a string"))?
+            .to_owned();
+        out.insert(id, text);
+    }
+    Ok(out)
+}
+
 fn decode_seed(vm: &mut Vm, v: &Value) -> Result<Seed, String> {
     let obj = v.as_object().ok_or("seed is not an object")?;
     let unknown = unknown_keys(obj, &SEED_KEYS);
@@ -347,6 +374,24 @@ fn decode_seed(vm: &mut Vm, v: &Value) -> Result<Seed, String> {
     }
     if let Some(v) = obj.get("troop_gold") {
         seed.troop_gold = seed_int_map(&mut *vm, v, "seed.troop_gold")?;
+    }
+    if let Some(v) = obj.get("item_names") {
+        seed.item_names = seed_string_map(&mut *vm, v, "seed.item_names")?;
+    }
+    if let Some(v) = obj.get("item_name_plurals") {
+        seed.item_name_plurals = seed_string_map(&mut *vm, v, "seed.item_name_plurals")?;
+    }
+    if let Some(v) = obj.get("troop_name_plurals") {
+        seed.troop_name_plurals = seed_string_map(&mut *vm, v, "seed.troop_name_plurals")?;
+    }
+    if let Some(v) = obj.get("quest_names") {
+        seed.quest_names = seed_string_map(&mut *vm, v, "seed.quest_names")?;
+    }
+    if let Some(v) = obj.get("info_page_names") {
+        seed.info_page_names = seed_string_map(&mut *vm, v, "seed.info_page_names")?;
+    }
+    if let Some(v) = obj.get("class_names") {
+        seed.class_names = seed_string_map(&mut *vm, v, "seed.class_names")?;
     }
     if let Some(v) = obj.get("relations") {
         let items = v
@@ -474,6 +519,13 @@ fn state_value(vm: &Vm) -> Value {
     for (troop, amount) in &vm.troop_gold {
         troop_gold.insert(troop.to_string(), json!(amount));
     }
+    let string_map = |map: &BTreeMap<i64, String>| {
+        let mut out = serde_json::Map::new();
+        for (id, text) in map {
+            out.insert(id.to_string(), json!(text));
+        }
+        out
+    };
     let mut troop_items = serde_json::Map::new();
     for (troop, items) in &vm.troop_items {
         let pairs: Vec<Value> = items.iter().map(|(item, modifier)| json!([item, modifier])).collect();
@@ -555,6 +607,12 @@ fn state_value(vm: &Vm) -> Value {
         "troop_factions": troop_factions,
         "troop_levels": troop_levels,
         "troop_gold": troop_gold,
+        "item_names": string_map(&vm.item_names),
+        "item_name_plurals": string_map(&vm.item_name_plurals),
+        "troop_name_plurals": string_map(&vm.troop_name_plurals),
+        "quest_names": string_map(&vm.quest_names),
+        "info_page_names": string_map(&vm.info_page_names),
+        "class_names": string_map(&vm.class_names),
         "overlays": overlays,
         "container_overlay": vm.container_overlay,
         "object_details_visible": vm.object_details_visible,
@@ -896,6 +954,23 @@ mod tests {
         assert_eq!(seed.troop_gold, BTreeMap::from([(1000, 90)]));
         // Amounts are plain integers only: a symbolic amount is a decode error.
         assert!(decode_seed(&mut Vm::new(), &json!({"troop_gold": {"trp_a": "lots"}})).is_err());
+    }
+
+    #[test]
+    fn seed_string_maps_resolve_ids_and_require_string_values() {
+        let seed = decode_seed(
+            &mut Vm::new(),
+            &json!({
+                "item_names": {"itm_sword": "Kilic", "7": "Kalkan"},
+                "quest_names": {"qst_escort": "Eskort"},
+            }),
+        )
+        .unwrap();
+        // item_names resolves first (lexicographic keys): "7" passes through,
+        // itm_sword takes the first auto-id; quest_names then binds its key.
+        assert_eq!(seed.item_names, BTreeMap::from([(7, "Kalkan".to_owned()), (1000, "Kilic".to_owned())]));
+        assert_eq!(seed.quest_names, BTreeMap::from([(1001, "Eskort".to_owned())]));
+        assert!(decode_seed(&mut Vm::new(), &json!({"item_names": {"itm_x": 5}})).is_err());
     }
 
     #[test]

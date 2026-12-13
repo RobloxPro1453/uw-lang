@@ -193,6 +193,19 @@ pub struct Seed {
     /// Gold purse `player_get_gold` / `store_troop_gold` read per troop; an
     /// unseeded troop reads 0.
     pub troop_gold: BTreeMap<i64, i64>,
+    /// Display names `str_store_item_name` reads per item; an unseeded item
+    /// reads empty, like `troop_names`.
+    pub item_names: BTreeMap<i64, String>,
+    /// Plural display names (`str_store_item_name_plural` / `_by_count`).
+    pub item_name_plurals: BTreeMap<i64, String>,
+    /// Plural troop names (`str_store_troop_name_plural` / `_by_count`).
+    pub troop_name_plurals: BTreeMap<i64, String>,
+    /// Quest names `str_store_quest_name` reads per quest.
+    pub quest_names: BTreeMap<i64, String>,
+    /// Info-page names `str_store_info_page_name` reads per info page.
+    pub info_page_names: BTreeMap<i64, String>,
+    /// Character class names `str_store_class_name` reads per class id.
+    pub class_names: BTreeMap<i64, String>,
     /// Value `store_relation` reads per ordered faction pair.
     pub relations: BTreeMap<(i64, i64), i64>,
     /// Member stacks `party_add_members` and the count/stack getters read per party.
@@ -281,6 +294,42 @@ impl Seed {
     /// Seeds the gold purse `player_get_gold` / `store_troop_gold` read for `troop`.
     pub fn troop_gold(mut self, troop: i64, amount: i64) -> Self {
         self.troop_gold.insert(troop, amount);
+        self
+    }
+
+    /// Seeds the display name `str_store_item_name` reads for `item`.
+    pub fn item_name(mut self, item: i64, text: impl Into<String>) -> Self {
+        self.item_names.insert(item, text.into());
+        self
+    }
+
+    /// Seeds the plural display name read by the `_plural`/`_by_count` item stores.
+    pub fn item_name_plural(mut self, item: i64, text: impl Into<String>) -> Self {
+        self.item_name_plurals.insert(item, text.into());
+        self
+    }
+
+    /// Seeds the plural troop name read by the `_plural`/`_by_count` troop stores.
+    pub fn troop_name_plural(mut self, troop: i64, text: impl Into<String>) -> Self {
+        self.troop_name_plurals.insert(troop, text.into());
+        self
+    }
+
+    /// Seeds the name `str_store_quest_name` reads for `quest`.
+    pub fn quest_name(mut self, quest: i64, text: impl Into<String>) -> Self {
+        self.quest_names.insert(quest, text.into());
+        self
+    }
+
+    /// Seeds the name `str_store_info_page_name` reads for the info page.
+    pub fn info_page_name(mut self, page: i64, text: impl Into<String>) -> Self {
+        self.info_page_names.insert(page, text.into());
+        self
+    }
+
+    /// Seeds the name `str_store_class_name` reads for the class id.
+    pub fn class_name(mut self, class: i64, text: impl Into<String>) -> Self {
+        self.class_names.insert(class, text.into());
         self
     }
 
@@ -434,6 +483,15 @@ pub struct Vm {
     pub party_names: BTreeMap<i64, String>,
     pub agent_names: BTreeMap<i64, String>,
     pub faction_names: BTreeMap<i64, String>,
+    /// Host-seeded display names for the `str_store_*_name` family
+    /// (items, quests, info pages, classes, plurals); an unseeded id reads
+    /// empty, like `troop_names`.
+    pub item_names: BTreeMap<i64, String>,
+    pub item_name_plurals: BTreeMap<i64, String>,
+    pub troop_name_plurals: BTreeMap<i64, String>,
+    pub quest_names: BTreeMap<i64, String>,
+    pub info_page_names: BTreeMap<i64, String>,
+    pub class_names: BTreeMap<i64, String>,
     /// Pairwise faction relations as written by `set_relation`, keyed by the
     /// ordered pair it was given. The sim records the pair literally; whether
     /// the engine also mirrors a write into the reverse pair is not evidenced
@@ -613,6 +671,12 @@ impl Vm {
             party_names: BTreeMap::new(),
             agent_names: BTreeMap::new(),
             faction_names: BTreeMap::new(),
+            item_names: BTreeMap::new(),
+            item_name_plurals: BTreeMap::new(),
+            troop_name_plurals: BTreeMap::new(),
+            quest_names: BTreeMap::new(),
+            info_page_names: BTreeMap::new(),
+            class_names: BTreeMap::new(),
             relations: BTreeMap::new(),
             troop_factions: BTreeMap::new(),
             troop_levels: BTreeMap::new(),
@@ -711,6 +775,12 @@ impl Vm {
         self.troop_factions.extend(seed.troop_factions);
         self.troop_levels.extend(seed.troop_levels);
         self.troop_gold.extend(seed.troop_gold);
+        self.item_names.extend(seed.item_names);
+        self.item_name_plurals.extend(seed.item_name_plurals);
+        self.troop_name_plurals.extend(seed.troop_name_plurals);
+        self.quest_names.extend(seed.quest_names);
+        self.info_page_names.extend(seed.info_page_names);
+        self.class_names.extend(seed.class_names);
         self.relations.extend(seed.relations);
         self.party_member_stacks.extend(seed.party_member_stacks);
         self.party_prisoner_stacks.extend(seed.party_prisoner_stacks);

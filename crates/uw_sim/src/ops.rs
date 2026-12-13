@@ -110,6 +110,14 @@ pub fn supported_ops() -> &'static [&'static str] {
         "str_store_party_name",
         "str_store_agent_name",
         "str_store_faction_name",
+        "str_store_troop_name_plural",
+        "str_store_troop_name_by_count",
+        "str_store_item_name",
+        "str_store_item_name_plural",
+        "str_store_item_name_by_count",
+        "str_store_quest_name",
+        "str_store_info_page_name",
+        "str_store_class_name",
         "str_is_empty",
         "troop_set_name",
         // Positions
@@ -132,6 +140,10 @@ pub fn supported_ops() -> &'static [&'static str] {
         "party_set_position",
         "position_copy_origin",
         "position_copy_rotation",
+        "position_transform_position_to_parent",
+        "position_transform_position_to_local",
+        "position_rotate_z_floating",
+        "position_normalize_origin",
         "position_get_rotation_around_x",
         "position_get_rotation_around_y",
         "position_rotate_x",
@@ -304,7 +316,7 @@ pub fn supported_ops() -> &'static [&'static str] {
 
 /// The supported names grouped by class (ROADMAP H5): the same comment
 /// groups as [`supported_ops`], made machine-readable so `uw sim --list`
-/// can print the exact boundary. The classes classify 270 names (267 kit
+/// can print the exact boundary. The classes classify 282 names (279 kit
 /// natives from `kit-meta/easy/ops.json` plus the macro aliases
 /// `neq`/`lt`/`le`, which the compiler emits as `neg|eq` / `neg|ge` /
 /// `neg|gt`); the one remaining supported name is sim-only (see
@@ -339,14 +351,19 @@ pub fn op_classes() -> &'static [(&'static str, &'static [&'static str])] {
         ]),
         ("strings", &[
             "str_clear", "str_store_string", "str_store_string_reg", "str_store_troop_name", "str_store_party_name",
-            "str_store_agent_name", "str_store_faction_name", "str_is_empty", "troop_set_name",
+            "str_store_agent_name", "str_store_faction_name", "str_store_troop_name_plural",
+            "str_store_troop_name_by_count", "str_store_item_name", "str_store_item_name_plural",
+            "str_store_item_name_by_count", "str_store_quest_name", "str_store_info_page_name",
+            "str_store_class_name", "str_is_empty", "troop_set_name",
         ]),
         ("positions", &[
             "init_position", "copy_position", "position_set_x", "position_set_y", "position_set_z", "position_get_x",
             "position_get_y", "position_get_z", "position_move_x", "position_move_y", "position_move_z",
             "position_get_rotation_around_z", "position_rotate_z", "get_distance_between_positions",
             "agent_get_position", "party_get_position", "party_set_position", "position_copy_origin",
-            "position_copy_rotation", "position_get_rotation_around_x", "position_get_rotation_around_y",
+            "position_copy_rotation", "position_transform_position_to_parent",
+            "position_transform_position_to_local", "position_rotate_z_floating",
+            "position_normalize_origin", "position_get_rotation_around_x", "position_get_rotation_around_y",
             "position_rotate_x", "position_rotate_y", "position_rotate_x_floating", "position_rotate_y_floating",
             "position_get_scale_x", "position_get_scale_y", "position_get_scale_z", "position_set_scale_x",
             "position_set_scale_y", "position_set_scale_z",
@@ -1477,6 +1494,44 @@ impl Vm {
                 self.strings[dst] = self.faction_names.get(&fac).cloned().unwrap_or_default();
                 Ok(None)
             }
+            // Host-seeded name stores (same pattern as troop/party/agent/
+            // faction above): the *_by_count forms pick the plural name
+            // unless the count is exactly 1 (module_scripts.py:16041 passes
+            // the stack size). Unseeded ids read empty.
+            "str_store_troop_name_plural" | "str_store_troop_name_by_count"
+            | "str_store_item_name" | "str_store_item_name_plural" | "str_store_item_name_by_count"
+            | "str_store_quest_name" | "str_store_info_page_name" | "str_store_class_name" => {
+                let by_count = name.ends_with("_by_count");
+                require_arity_range(op, if by_count { 3 } else { 2 }, if by_count { 3 } else { 2 })?;
+                let dst = self.read_str_reg(locals, &op.args[0], name)?;
+                let id = self.read_val(locals, &op.args[1]);
+                let text = match name {
+                    "str_store_troop_name_plural" => {
+                        self.troop_name_plurals.get(&id).cloned().unwrap_or_default()
+                    }
+                    "str_store_troop_name_by_count" => {
+                        let n = self.read_val(locals, &op.args[2]);
+                        let map = if n == 1 { &self.troop_names } else { &self.troop_name_plurals };
+                        map.get(&id).cloned().unwrap_or_default()
+                    }
+                    "str_store_item_name" => self.item_names.get(&id).cloned().unwrap_or_default(),
+                    "str_store_item_name_plural" => {
+                        self.item_name_plurals.get(&id).cloned().unwrap_or_default()
+                    }
+                    "str_store_item_name_by_count" => {
+                        let n = self.read_val(locals, &op.args[2]);
+                        let map = if n == 1 { &self.item_names } else { &self.item_name_plurals };
+                        map.get(&id).cloned().unwrap_or_default()
+                    }
+                    "str_store_quest_name" => self.quest_names.get(&id).cloned().unwrap_or_default(),
+                    "str_store_info_page_name" => {
+                        self.info_page_names.get(&id).cloned().unwrap_or_default()
+                    }
+                    _ => self.class_names.get(&id).cloned().unwrap_or_default(),
+                };
+                self.strings[dst] = text;
+                Ok(None)
+            }
             "str_is_empty" => {
                 require_arity(op, 1)?;
                 let sreg = self.read_str_reg(locals, &op.args[0], name)?;
@@ -1797,6 +1852,84 @@ impl Vm {
                 let deg = self.read_val(locals, &op.args[1]);
                 let (rx, ry) = self.pos_rot_xy(p);
                 self.set_pos_rot_xy(p, rx, ry.wrapping_add(deg.wrapping_mul(1000)).rem_euclid(360_000));
+                Ok(None)
+            }
+            // Rigid transforms between position frames (usages:
+            // module_scripts.py:26955-26966 team orders, :30442 map
+            // projection). `to_local` expresses the third position in the
+            // second position's frame (translate by -origin, rotate by
+            // -origin yaw); `to_parent` is its inverse. Only the sim's
+            // scalar yaw model exists (rot_z_deg), so pitch/roll of either
+            // frame is ignored — the same limitation `position_rotate_z`
+            // documents. All inputs are read before the destination is
+            // written, so dest may alias a source register.
+            "position_transform_position_to_local" | "position_transform_position_to_parent" => {
+                require_arity(op, 3)?;
+                let dst = self.read_pos_reg(locals, &op.args[0], name)?;
+                let origin = self.positions[self.read_pos_reg(locals, &op.args[1], name)?];
+                let point = self.positions[self.read_pos_reg(locals, &op.args[2], name)?];
+                let theta = (origin.rot_z_deg as f64).to_radians();
+                let (sin, cos) = theta.sin_cos();
+                let to_local = name == "position_transform_position_to_local";
+                let (dx, dy) = if to_local {
+                    (point.x_um - origin.x_um, point.y_um - origin.y_um)
+                } else {
+                    (point.x_um, point.y_um)
+                };
+                let (rx, ry) = if to_local {
+                    (dx as f64 * cos + dy as f64 * sin, -dx as f64 * sin + dy as f64 * cos)
+                } else {
+                    (dx as f64 * cos - dy as f64 * sin, dx as f64 * sin + dy as f64 * cos)
+                };
+                let mut result = Pos {
+                    x_um: rx.round() as i64,
+                    y_um: ry.round() as i64,
+                    z_um: 0,
+                    rot_z_deg: 0,
+                };
+                if to_local {
+                    result.z_um = point.z_um - origin.z_um;
+                    result.rot_z_deg = (point.rot_z_deg - origin.rot_z_deg).rem_euclid(360);
+                } else {
+                    result.x_um += origin.x_um;
+                    result.y_um += origin.y_um;
+                    result.z_um = origin.z_um + point.z_um;
+                    result.rot_z_deg = (origin.rot_z_deg + point.rot_z_deg).rem_euclid(360);
+                }
+                self.positions[dst] = result;
+                Ok(None)
+            }
+            // header_operations.py (position_normalize_origin, <destination>,
+            // <position_no>): the destination receives the length of the
+            // position's origin vector (module_scripts.py:26956 reads the
+            // enemy distance out of it, then converts from fixed point).
+            "position_normalize_origin" => {
+                require_arity(op, 2)?;
+                let p = self.positions[self.read_pos_reg(locals, &op.args[1], name)?];
+                let len = ((p.x_um as f64).powi(2) + (p.y_um as f64).powi(2) + (p.z_um as f64).powi(2))
+                    .sqrt()
+                    .round() as i64;
+                self.write_val(locals, &op.args[0], len, name)?;
+                Ok(None)
+            }
+            // Fixed-point sibling of `position_rotate_z` (angle in degrees ×
+            // the current multiplier): same yaw-only model and the same
+            // pitched/rolled local-turn refusal, milli-degree math like the
+            // x/y floating rotations below.
+            "position_rotate_z_floating" => {
+                require_arity(op, 2)?;
+                let p = self.read_pos_reg(locals, &op.args[0], name)?;
+                if self.fixed_point_multiplier == 0 {
+                    return Err(SimError::DivisionByZero { op: name.to_owned() });
+                }
+                let (rx, ry) = self.pos_rot_xy(p);
+                if rx != 0 || ry != 0 {
+                    return Err(SimError::UnsupportedOp(name.to_owned()));
+                }
+                let fp_deg = self.read_val(locals, &op.args[1]);
+                let mdeg = ((fp_deg as i128 * 1000) / self.fixed_point_multiplier as i128) as i64;
+                let deg = mdeg / 1000;
+                self.positions[p].rot_z_deg = self.positions[p].rot_z_deg.wrapping_add(deg).rem_euclid(360);
                 Ok(None)
             }
             // Degrees × current multiplier in, milli-degrees stored (see the
@@ -3314,7 +3447,7 @@ mod tests {
             assert!(!ops.is_empty(), "class {label} is not empty");
             classified.extend_from_slice(ops);
         }
-        assert_eq!(classified.len(), 270, "the 15 classes classify 270 names");
+        assert_eq!(classified.len(), 282, "the 15 classes classify 282 names");
         let mut deduped = classified.clone();
         deduped.sort_unstable();
         deduped.dedup();
@@ -3721,6 +3854,67 @@ mod tests {
         let scaled = &vm.tableau_calls[3];
         assert_eq!(scaled.args, vec![42, 9, 0xFF0000]);
         assert!(scaled.position2.is_some(), "the scale position snapshot is kept");
+    }
+
+    #[test]
+    fn name_stores_and_position_transforms_follow_their_seeds() {
+        let mut vm = Vm::with_seed(
+            crate::Seed::new()
+                .item_name(9, "Kilic")
+                .item_name_plural(9, "Kiliclar")
+                .troop_name_plural(4, "Atli Okcular")
+                .quest_name(3, "Cete Gorev")
+                .class_name(1, "Piyade"),
+        );
+        assert!(vm.run_ops(&[o("set_fixed_point_multiplier", vec![Arg::Int(1000)])]).unwrap());
+        assert!(vm
+            .run_ops(&[
+                o("str_store_item_name", vec![Arg::Name("s1".into()), Arg::Int(9)]),
+                o("str_store_item_name_by_count", vec![Arg::Name("s2".into()), Arg::Int(9), Arg::Int(1)]),
+                o("str_store_item_name_by_count", vec![Arg::Name("s3".into()), Arg::Int(9), Arg::Int(5)]),
+                o("str_store_item_name", vec![Arg::Name("s4".into()), Arg::Int(12345)]),
+                o("str_store_troop_name_by_count", vec![Arg::Name("s5".into()), Arg::Int(4), Arg::Int(3)]),
+                o("str_store_quest_name", vec![Arg::Name("s6".into()), Arg::Int(3)]),
+                o("str_store_class_name", vec![Arg::Name("s7".into()), Arg::Int(1)]),
+            ])
+            .unwrap());
+        assert_eq!(vm.strings[1], "Kilic");
+        assert_eq!(vm.strings[2], "Kilic", "count 1 reads the singular");
+        assert_eq!(vm.strings[3], "Kiliclar", "count 5 reads the plural");
+        assert_eq!(vm.strings[4], "", "unseeded item reads empty");
+        assert_eq!(vm.strings[5], "Atli Okcular");
+        assert_eq!(vm.strings[6], "Cete Gorev");
+        assert_eq!(vm.strings[7], "Piyade");
+
+        // Rigid transforms round-trip: origin at (1000, 2000) yawed 90°,
+        // point 3000 µm along its local +x lands 3000 µm along world +y.
+        vm.positions[1] = Pos { x_um: 1000, y_um: 2000, z_um: 500, rot_z_deg: 90 };
+        vm.positions[2] = Pos { x_um: 1000, y_um: 5000, z_um: 1500, rot_z_deg: 90 };
+        assert!(vm
+            .run_ops(&[o("position_transform_position_to_local", vec![
+                Arg::Name("pos3".into()), Arg::Name("pos1".into()), Arg::Name("pos2".into()),
+            ])])
+            .unwrap());
+        let local = vm.positions[3];
+        assert_eq!((local.x_um, local.y_um, local.z_um, local.rot_z_deg), (3000, 0, 1000, 0));
+        assert!(vm
+            .run_ops(&[o("position_transform_position_to_parent", vec![
+                Arg::Name("pos4".into()), Arg::Name("pos1".into()), Arg::Name("pos3".into()),
+            ])])
+            .unwrap());
+        let back = vm.positions[4];
+        assert_eq!((back.x_um, back.y_um, back.z_um, back.rot_z_deg), (1000, 5000, 1500, 90));
+        // normalize_origin: 3-4(-0) triangle in micrometers.
+        vm.positions[5] = Pos { x_um: 3000, y_um: 4000, z_um: 0, rot_z_deg: 0 };
+        assert!(vm
+            .run_ops(&[o("position_normalize_origin", vec![g("len"), Arg::Name("pos5".into())])])
+            .unwrap());
+        assert_eq!(vm.global("len"), 5000);
+        // rotate_z_floating at multiplier 1000: 90_000 fp-degrees = 90°.
+        assert!(vm
+            .run_ops(&[o("position_rotate_z_floating", vec![Arg::Name("pos5".into()), Arg::Int(90_000)])])
+            .unwrap());
+        assert_eq!(vm.positions[5].rot_z_deg, 90);
     }
 
     #[test]
