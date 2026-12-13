@@ -483,6 +483,39 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
             });
         }
     }
+    // Paired variant for tables whose seed record carries a second field that is NOT the
+    // record id (mesh/resource/filename/type references): tokens arrive as
+    // (name, second) pairs from `paired_tokens`. Identity-seeding those fields wrote the
+    // record id as its own resource name -- the empty-base boot failure
+    // `get_object failed for mesh: main_menu_background` (real resource: main_menu_nord).
+    fn push_paired_token_seeds(
+        out: &mut Vec<crate::core_build_empty::SeedRecord>,
+        table: &str,
+        var: &str,
+        prefix: &str,
+        module: &str,
+        pairs: &[(&'static str, &'static str)],
+        value_of: &dyn Fn(&str, &str) -> String,
+    ) {
+        let mut seen: HashMap<&str, usize> = HashMap::new();
+        for (position, &(raw_token, second)) in pairs.iter().enumerate() {
+            let occurrence = seen.entry(raw_token).or_insert(0);
+            *occurrence += 1;
+            let token = if *occurrence == 1 {
+                raw_token.to_owned()
+            } else {
+                format!("{raw_token}_{occurrence}")
+            };
+            out.push(crate::core_build_empty::SeedRecord {
+                table: table.to_owned(),
+                id: format!("{prefix}{token}"),
+                position,
+                module: module.to_owned(),
+                var: var.to_owned(),
+                value: value_of(&token, second),
+            });
+        }
+    }
     push_token_seeds(&mut out, "parties", "parties", "p_", "module_parties", &parties_atlas_tokens(), &|t| {
         format!("[{}, {}, 0, 0, 0, 0, 0, 0, 0, (0, 0), []]", py_text(t), py_text(t))
     });
@@ -498,14 +531,17 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
     push_token_seeds(&mut out, "menus", "game_menus", "menu_", "module_game_menus", &menus_atlas_tokens(), &|t| {
         format!("[{}, 0, {}, \"none\", [], []]", py_text(t), py_text(t))
     });
-    push_token_seeds(
+    push_paired_token_seeds(
         &mut out,
         "mission_templates",
         "mission_templates",
         "mst_",
         "module_mission_templates",
-        &mission_templates_atlas_tokens(),
-        &|t| format!("[{}, 0, 0, {}, [], []]", py_text(t), py_text(t)),
+        &paired_tokens(MISSION_TEMPLATES_ATLAS_TOKENS),
+        &|t, mission_type| {
+            let mission_type: i64 = mission_type.parse().unwrap_or(-1);
+            format!("[{}, 0, {}, {}, [], []]", py_text(t), mission_type, py_text(t))
+        },
     );
     push_token_seeds(&mut out, "scenes", "scenes", "scn_", "module_scenes", &scenes_atlas_tokens(), &|t| {
         format!("[{}, 0, \"none\", \"none\", (0, 0), (0, 0), 0, {}, [], []]", py_text(t), py_text(t))
@@ -520,58 +556,84 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
         &|t| format!("[{}, 0, 0, []]", py_text(t)),
     );
     // Remaining simple tables (Tur14-S1): same token fill, pilot per schema (see module doc).
-    push_token_seeds(&mut out, "sounds", "sounds", "snd_", "module_sounds", &atlas_tokens(SOUNDS_TOKENS), &|t| {
-        format!("[{}, 0, []]", py_text(t))
-    });
-    push_token_seeds(&mut out, "meshes", "meshes", "mesh_", "module_meshes", &atlas_tokens(MESHES_TOKENS), &|t| {
-        format!("[{}, 0, {}, 0, 0, 0, 0, 0, 0, 1, 1, 1]", py_text(t), py_text(t))
-    });
-    push_token_seeds(
+    push_paired_token_seeds(
+        &mut out,
+        "sounds",
+        "sounds",
+        "snd_",
+        "module_sounds",
+        &paired_tokens(SOUNDS_TOKENS),
+        &|t, files| {
+            let files: Vec<String> = files
+                .split(',')
+                .map(str::trim)
+                .filter(|f| !f.is_empty())
+                .map(py_text)
+                .collect();
+            format!("[{}, 0, [{}]]", py_text(t), files.join(", "))
+        },
+    );
+    push_paired_token_seeds(
+        &mut out,
+        "meshes",
+        "meshes",
+        "mesh_",
+        "module_meshes",
+        &paired_tokens(MESHES_TOKENS),
+        &|t, resource| format!("[{}, 0, {}, 0, 0, 0, 0, 0, 0, 1, 1, 1]", py_text(t), py_text(resource)),
+    );
+    push_paired_token_seeds(
         &mut out,
         "scene_props",
         "scene_props",
         "spr_",
         "module_scene_props",
-        &atlas_tokens(SCENE_PROPS_TOKENS),
-        &|t| format!("[{}, 0, {}, \"0\", []]", py_text(t), py_text(t)),
+        &paired_tokens(SCENE_PROPS_TOKENS),
+        &|t, mesh| format!("[{}, 0, {}, \"0\", []]", py_text(t), py_text(mesh)),
     );
-    push_token_seeds(
+    push_paired_token_seeds(
         &mut out,
         "map_icons",
         "map_icons",
         "icon_",
         "module_map_icons",
-        &atlas_tokens(MAP_ICONS_TOKENS),
-        &|t| format!("[{}, 0, {}, 1, 0, 0, 0, 0]", py_text(t), py_text(t)),
+        &paired_tokens(MAP_ICONS_TOKENS),
+        &|t, mesh| format!("[{}, 0, {}, 1, 0, 0, 0, 0]", py_text(t), py_text(mesh)),
     );
-    push_token_seeds(
+    push_paired_token_seeds(
         &mut out,
         "particle_systems",
         "particle_systems",
         "psys_",
         "module_particle_systems",
-        &atlas_tokens(PARTICLE_SYSTEMS_TOKENS),
-        &|t| {
+        &paired_tokens(PARTICLE_SYSTEMS_TOKENS),
+        &|t, mesh| {
             format!(
                 "[{}, 0, {}, 0, 0, 0, 0, 0, 0, {}, [0, 0], [0, 0], [0, 0, 0], [0, 0, 0], 0, 0, 0]",
                 py_text(t),
-                py_text(t),
+                py_text(mesh),
                 "[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]"
             )
         },
     );
-    push_token_seeds(
+    push_paired_token_seeds(
         &mut out,
         "tableau_materials",
         "tableaus",
         "tableau_",
         "module_tableau_materials",
-        &atlas_tokens(TABLEAU_MATERIALS_TOKENS),
-        &|t| format!("[{}, 0, {}, 0, 0, 0, 0, 0, 0, []]", py_text(t), py_text(t)),
+        &paired_tokens(TABLEAU_MATERIALS_TOKENS),
+        &|t, mesh| format!("[{}, 0, {}, 0, 0, 0, 0, 0, 0, []]", py_text(t), py_text(mesh)),
     );
-    push_token_seeds(&mut out, "music", "tracks", "track_", "module_music", &atlas_tokens(MUSIC_TOKENS), &|t| {
-        format!("[{}, \"{t}.ogg\", 0, 0]", py_text(t))
-    });
+    push_paired_token_seeds(
+        &mut out,
+        "music",
+        "tracks",
+        "track_",
+        "module_music",
+        &paired_tokens(MUSIC_TOKENS),
+        &|t, file| format!("[{}, {}, 0, 0]", py_text(t), py_text(file)),
+    );
     push_token_seeds(&mut out, "quests", "quests", "qst_", "module_quests", &atlas_tokens(QUESTS_TOKENS), &|t| {
         format!("[{}, {}, 0, {}]", py_text(t), py_text(t), py_text(t))
     });
@@ -701,14 +763,6 @@ fn menus_atlas_tokens() -> Vec<&'static str> {
 const MISSION_TEMPLATES_ATLAS_TOKENS: &str =
     include_str!("../../../kit-meta/core/mission_templates_atlas_tokens.txt");
 
-fn mission_templates_atlas_tokens() -> Vec<&'static str> {
-    MISSION_TEMPLATES_ATLAS_TOKENS
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .collect()
-}
-
 /// The scenes reference-fill tokens (`kit-meta/core/scenes_atlas_tokens.txt`, ID_scenes order).
 const SCENES_ATLAS_TOKENS: &str = include_str!("../../../kit-meta/core/scenes_atlas_tokens.txt");
 
@@ -737,6 +791,22 @@ fn atlas_tokens(text: &'static str) -> Vec<&'static str> {
     text.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect()
+}
+
+/// `(name, second)` pairs from a paired token text (`kit-meta/core/*_atlas_tokens.txt`
+/// regenerated by `py/refresh_seed_tokens.py`): the second field is the kit record's
+/// own reference value (mesh/resource/filename/mission-type), copied verbatim from the
+/// atlas dump. A line without a tab falls back to identity (second == name), which is
+/// only correct where the kit record itself is identity.
+fn paired_tokens(text: &'static str) -> Vec<(&'static str, &'static str)> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| match line.split_once('\t') {
+            Some((name, second)) => (name.trim(), second.trim()),
+            None => (line, line),
+        })
         .collect()
 }
 
@@ -1323,10 +1393,16 @@ mod tests {
             assert_eq!(seed.var, "mission_templates");
             assert!(ids.insert(&seed.id), "duplicate seed id {}", seed.id);
         }
+        // Paired seeds (2026-12-13): the mission-type field carries the kit int
+        // (-1/8) from the token pair, not the old type-0 pilot.
+        let pairs = paired_tokens(MISSION_TEMPLATES_ATLAS_TOKENS);
         for p in placeholders_for_table("mission_templates") {
             let seed = &templates[p.position];
             assert_eq!(seed.id, p.engine_id, "position {}", p.position);
-            assert_eq!(seed.value, format!("[\"{0}\", 0, 0, \"{0}\", [], []]", p.uw_name));
+            assert_eq!(
+                seed.value,
+                format!("[\"{1}\", 0, {0}, \"{1}\", [], []]", pairs[p.position].1, p.uw_name)
+            );
         }
         assert_eq!(templates[49].id, "mst_multiplayer_duel");
     }
@@ -1404,6 +1480,56 @@ mod tests {
             }
             assert_eq!(rows[0].id, *first_id, "{table} first id");
         }
+    }
+
+    #[test]
+    fn paired_seeds_carry_the_kit_reference_field_not_the_record_id() {
+        // Empty-base boot evidence (owner CHECKUP 2026-12-13): the identity seed wrote
+        // `main_menu_background` as its own mesh resource, and the engine failed with
+        // `get_object failed for mesh: main_menu_background` on the main menu. Paired
+        // tokens carry the kit record's real second field (atlas value[2], copied by
+        // py/refresh_seed_tokens.py); pin one row per paired table.
+        let seeds = seed_records();
+        let by_id = |id: &str| {
+            seeds
+                .iter()
+                .find(|s| s.id == id)
+                .unwrap_or_else(|| panic!("seed {id} exists"))
+                .value
+                .clone()
+        };
+        assert_eq!(
+            by_id("mesh_main_menu_background"),
+            "[\"main_menu_background\", 0, \"main_menu_nord\", 0, 0, 0, 0, 0, 0, 1, 1, 1]"
+        );
+        assert_eq!(
+            by_id("mesh_loading_background"),
+            "[\"loading_background\", 0, \"load_screen_2\", 0, 0, 0, 0, 0, 0, 1, 1, 1]"
+        );
+        assert_eq!(by_id("icon_gray_knight"), "[\"gray_knight\", 0, \"knight_a\", 1, 0, 0, 0, 0]");
+        assert_eq!(by_id("spr_chest_a"), "[\"chest_a\", 0, \"chest_gothic\", \"0\", []]");
+        assert!(by_id("psys_game_rain").contains("\"prtcl_rain\""), "particle mesh field: {}", by_id("psys_game_rain"));
+        assert_eq!(by_id("snd_click"), "[\"click\", 0, [\"drum_3.ogg\"]]");
+        assert!(
+            by_id("tableau_game_character_sheet").contains("\"tableau_with_transparency\""),
+            "tableau mesh field: {}",
+            by_id("tableau_game_character_sheet")
+        );
+        assert_eq!(by_id("track_bogus"), "[\"bogus\", \"cant_find_this.ogg\", 0, 0]");
+        // Mission types are kit ints (-1 for 44 Native templates, 8 for the rest), never 0.
+        let templates: Vec<&crate::core_build_empty::SeedRecord> =
+            seeds.iter().filter(|s| s.table == "mission_templates").collect();
+        assert_eq!(templates.len(), 50);
+        assert!(
+            templates.iter().all(|s| !s.value.contains(", 0, 0,\"") && !s.value.contains(", 0, 0, \"")),
+            "no mission template keeps the old type-0 pilot: {:?}",
+            templates.iter().take(3).map(|s| &s.value).collect::<Vec<_>>()
+        );
+        assert!(
+            templates.iter().any(|s| s.value.contains(", -1, ")),
+            "mission types carried: {:?}",
+            templates.iter().take(3).map(|s| &s.value).collect::<Vec<_>>()
+        );
     }
 
     #[test]

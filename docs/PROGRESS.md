@@ -4,6 +4,15 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-13 · CHECKUP sonuçları: fn-değeri ve alex C-ui oyunda kanıtlandı
+Sahip 6 maddeyi oynadı (ekran görüntüleriyle): fn_value üç rotada da çalışıyor (21→42 ×3, B-fnv kapandı); alex'te Stamina + Friends/Foes titremeden birlikte duruyor (C6.1 olumlu); merchant hızlı tur geçti. Kervan yürüyor ama kadrosunda oyuncu adı + saldırılabilme hatası vardı; boş taban ana menüde mesh hatasında takıldı. İkisi de düzeltildi (sıradaki kayıt). BRF ayrıştırma hatası + otomatik listeleme isteği sıradaki iş.
+
+## 2026-12-13 · Boş taban tohumları + kervan kadrosu düzeltildi
+Tohum kayıtları artık kitin gerçek referans alanını taşıyor (mesh kaynak adı, simge mesh'i, ses dosyaları, mission tipi): `main_menu_background` hatası giderildi, kurulu boş taban modunda meshes/map_icons/sounds çıktıları doğrulandı. Kervan muster'ında oyuncu kadrosu düşürülüyor + kervan tipi/home_center işleniyor; merchant yeniden kuruldu. Oyun tekrarları sahibinde (CHECKUP yenilenecek).
+
+## 2026-12-13 · Altın fikstürü (atlas_kit.json) tazelendi ve pinlendi
+Fikstürün staging atlasından farkı denetlendi: soyma kurallarıyla (line yok, imza boş, value null, skins adları value[0]'dan) birebir aynı — yeni `py/refresh_atlas_fixture.py` bayt-birebir üretti (dialog id'leri dahil, fark 0). Kurallar artık testle pinli (`kit_fixture_matches_staging_atlas_modulo_documented_stripping`); `uw_core` 874 yeşil. Sıradaki oyunsuz dilim: kayıt şemalarında `raw` alan tiplenmesi (I5) ya da sim sıradaki sınıfı; oyun kanıtları CHECKUP'ta sahibinde.
+
 ## 2026-12-13 · `uw sim --list` (H5): sim'in sınırı artık basılıyor
 Sim'in çalıştırdığı 193 ad sınıflı listelendi: `uw_sim::op_classes()` (12 sınıf/192 ad) + `sim_only_ops()` (`str_store_result_string`); `uw sim --list` tek JSON satırı basar, kalan 871 kit işlemi bilerek `UnsupportedOp`. Sınıflar tek kaynakta; envanter testi kütüphaneyi senaryo beklentilerine çapraz pinliyor. Tam kapı yeşil: 2257 passed / 0 failed. GitHub publish8 ile yayında (uzak `main` = `0ce07d14`). Sıradaki: CHECKUP oyun kanıtları (sahip) + sıradaki başlık adımına göre seçim.
 

@@ -2,203 +2,205 @@
 # One token per line, in ID_sounds order (atlas `tables.sounds.entries[i].value[0]`).
 # Regenerate from a fresh atlas dump with the same extraction. All 200 tokens are
 # unique today; seed_records() suffixes any future repeat (_2) so ids stay unique.
-click
-tutorial_1
-tutorial_2
-gong
-quest_taken
-quest_completed
-quest_succeeded
-quest_concluded
-quest_failed
-quest_cancelled
-rain
-money_received
-money_paid
-sword_clash_1
-sword_clash_2
-sword_clash_3
-sword_swing
-footstep_grass
-footstep_wood
-footstep_water
-footstep_horse
-footstep_horse_1b
-footstep_horse_1f
-footstep_horse_2b
-footstep_horse_2f
-footstep_horse_3b
-footstep_horse_3f
-footstep_horse_4b
-footstep_horse_4f
-footstep_horse_5b
-footstep_horse_5f
-jump_begin
-jump_end
-jump_begin_water
-jump_end_water
-horse_jump_begin
-horse_jump_end
-horse_jump_begin_water
-horse_jump_end_water
-release_bow
-release_crossbow
-throw_javelin
-throw_axe
-throw_knife
-throw_stone
-reload_crossbow
-reload_crossbow_continue
-pull_bow
-pull_arrow
-arrow_pass_by
-bolt_pass_by
-javelin_pass_by
-stone_pass_by
-axe_pass_by
-knife_pass_by
-bullet_pass_by
-incoming_arrow_hit_ground
-incoming_bolt_hit_ground
-incoming_javelin_hit_ground
-incoming_stone_hit_ground
-incoming_axe_hit_ground
-incoming_knife_hit_ground
-incoming_bullet_hit_ground
-outgoing_arrow_hit_ground
-outgoing_bolt_hit_ground
-outgoing_javelin_hit_ground
-outgoing_stone_hit_ground
-outgoing_axe_hit_ground
-outgoing_knife_hit_ground
-outgoing_bullet_hit_ground
-draw_sword
-put_back_sword
-draw_greatsword
-put_back_greatsword
-draw_axe
-put_back_axe
-draw_greataxe
-put_back_greataxe
-draw_spear
-put_back_spear
-draw_crossbow
-put_back_crossbow
-draw_revolver
-put_back_revolver
-draw_dagger
-put_back_dagger
-draw_bow
-put_back_bow
-draw_shield
-put_back_shield
-draw_other
-put_back_other
-body_fall_small
-body_fall_big
-horse_body_fall_begin
-horse_body_fall_end
-hit_wood_wood
-hit_metal_metal
-hit_wood_metal
-shield_hit_wood_wood
-shield_hit_metal_metal
-shield_hit_wood_metal
-shield_hit_metal_wood
-shield_broken
-man_hit
-man_die
-woman_hit
-woman_die
-woman_yell
-hide
-unhide
-neigh
-gallop
-battle
-arrow_hit_body
-metal_hit_low_armor_low_damage
-metal_hit_low_armor_high_damage
-metal_hit_high_armor_low_damage
-metal_hit_high_armor_high_damage
-wooden_hit_low_armor_low_damage
-wooden_hit_low_armor_high_damage
-wooden_hit_high_armor_low_damage
-wooden_hit_high_armor_high_damage
-mp_arrow_hit_target
-blunt_hit
-player_hit_by_arrow
-pistol_shot
-man_grunt
-man_breath_hard
-man_stun
-man_grunt_long
-man_yell
-man_warcry
-encounter_looters
-encounter_bandits
-encounter_farmers
-encounter_sea_raiders
-encounter_steppe_bandits
-encounter_nobleman
-encounter_vaegirs_ally
-encounter_vaegirs_neutral
-encounter_vaegirs_enemy
-sneak_town_halt
-horse_walk
-horse_trot
-horse_canter
-horse_gallop
-horse_breath
-horse_snort
-horse_low_whinny
-block_fist
-man_hit_blunt_weak
-man_hit_blunt_strong
-man_hit_pierce_weak
-man_hit_pierce_strong
-man_hit_cut_weak
-man_hit_cut_strong
-man_victory
-fire_loop
-torch_loop
-dummy_hit
-dummy_destroyed
-gourd_destroyed
-cow_moo
-cow_slaughter
-distant_dog_bark
-distant_owl
-distant_chicken
-distant_carpenter
-distant_blacksmith
-arena_ambiance
-town_ambiance
-tutorial_fail
-your_flag_taken
-enemy_flag_taken
-flag_returned
-team_scored_a_point
-enemy_scored_a_point
-ccoop_spawn_companion_0
-ccoop_spawn_companion_1
-ccoop_spawn_companion_2
-ccoop_spawn_companion_3
-ccoop_nobleman_taunt
-ccoop_looter_taunt_0
-ccoop_looter_taunt_1
-ccoop_looter_taunt_2
-ccoop_looter_taunt_3
-ccoop_looter_taunt_4
-ccoop_bandit_taunt_0
-ccoop_bandit_taunt_1
-ccoop_bandit_taunt_2
-ccoop_bandit_taunt_3
-ccoop_bandit_taunt_4
-ccoop_bandit_taunt_5
-ccoop_bandit_taunt_6
-ccoop_sea_raider_taunt_0
-ccoop_sea_raider_taunt_1
-ccoop_sea_raider_taunt_2
-ccoop_sea_raider_taunt_3
-sounds_end
+# Second field (tab): comma-joined sound filenames (module_sounds field 3 list, atlas value[2]['list']).
+# Second field (tab): comma-joined sound filenames (module_sounds field 3 list, atlas value[2]['list']).
+click	drum_3.ogg
+tutorial_1	tutorial_1.ogg
+tutorial_2	tutorial_2.ogg
+gong	s_cymbals.ogg
+quest_taken	
+quest_completed	quest_completed.ogg
+quest_succeeded	quest_succeeded.ogg
+quest_concluded	quest_concluded.ogg
+quest_failed	quest_failed.ogg
+quest_cancelled	quest_cancelled.ogg
+rain	rain_1.ogg
+money_received	coins_dropped_1.ogg
+money_paid	coins_dropped_2.ogg
+sword_clash_1	sword_clank_metal_09.ogg,sword_clank_metal_09b.ogg,sword_clank_metal_10.ogg,sword_clank_metal_10b.ogg,sword_clank_metal_12.ogg,sword_clank_metal_12b.ogg,sword_clank_metal_13.ogg,sword_clank_metal_13b.ogg
+sword_clash_2	s_swordClash2.wav
+sword_clash_3	s_swordClash3.wav
+sword_swing	s_swordSwing.wav
+footstep_grass	footstep_1.ogg,footstep_2.ogg,footstep_3.ogg,footstep_4.ogg
+footstep_wood	footstep_wood_1.ogg,footstep_wood_2.ogg,footstep_wood_4.ogg
+footstep_water	water_walk_1.ogg,water_walk_2.ogg,water_walk_3.ogg,water_walk_4.ogg
+footstep_horse	footstep_horse_5.ogg,footstep_horse_2.ogg,footstep_horse_3.ogg,footstep_horse_4.ogg
+footstep_horse_1b	s_footstep_horse_4b.wav,s_footstep_horse_4f.wav,s_footstep_horse_5b.wav,s_footstep_horse_5f.wav
+footstep_horse_1f	s_footstep_horse_2b.wav,s_footstep_horse_2f.wav,s_footstep_horse_3b.wav,s_footstep_horse_3f.wav
+footstep_horse_2b	s_footstep_horse_2b.wav
+footstep_horse_2f	s_footstep_horse_2f.wav
+footstep_horse_3b	s_footstep_horse_3b.wav
+footstep_horse_3f	s_footstep_horse_3f.wav
+footstep_horse_4b	s_footstep_horse_4b.wav
+footstep_horse_4f	s_footstep_horse_4f.wav
+footstep_horse_5b	s_footstep_horse_5b.wav
+footstep_horse_5f	s_footstep_horse_5f.wav
+jump_begin	jump_begin.ogg
+jump_end	jump_end.ogg
+jump_begin_water	jump_begin_water.ogg
+jump_end_water	jump_end_water.ogg
+horse_jump_begin	horse_jump_begin.ogg
+horse_jump_end	horse_jump_end.ogg
+horse_jump_begin_water	jump_begin_water.ogg
+horse_jump_end_water	jump_end_water.ogg
+release_bow	release_bow_1.ogg
+release_crossbow	release_crossbow_1.ogg
+throw_javelin	throw_javelin_2.ogg
+throw_axe	throw_axe_1.ogg
+throw_knife	throw_knife_1.ogg
+throw_stone	throw_stone_1.ogg
+reload_crossbow	reload_crossbow_1.ogg
+reload_crossbow_continue	put_back_dagger.ogg
+pull_bow	pull_bow_1.ogg
+pull_arrow	pull_arrow.ogg
+arrow_pass_by	arrow_pass_by_1.ogg,arrow_pass_by_2.ogg,arrow_pass_by_3.ogg,arrow_pass_by_4.ogg
+bolt_pass_by	bolt_pass_by_1.ogg
+javelin_pass_by	javelin_pass_by_1.ogg,javelin_pass_by_2.ogg
+stone_pass_by	stone_pass_by_1.ogg
+axe_pass_by	axe_pass_by_1.ogg
+knife_pass_by	knife_pass_by_1.ogg
+bullet_pass_by	arrow_whoosh_1.ogg
+incoming_arrow_hit_ground	arrow_hit_ground_2.ogg,arrow_hit_ground_3.ogg,incoming_bullet_hit_ground_1.ogg
+incoming_bolt_hit_ground	arrow_hit_ground_2.ogg,arrow_hit_ground_3.ogg,incoming_bullet_hit_ground_1.ogg
+incoming_javelin_hit_ground	incoming_javelin_hit_ground_1.ogg
+incoming_stone_hit_ground	incoming_stone_hit_ground_1.ogg
+incoming_axe_hit_ground	incoming_javelin_hit_ground_1.ogg
+incoming_knife_hit_ground	incoming_stone_hit_ground_1.ogg
+incoming_bullet_hit_ground	incoming_bullet_hit_ground_1.ogg
+outgoing_arrow_hit_ground	outgoing_arrow_hit_ground.ogg
+outgoing_bolt_hit_ground	outgoing_arrow_hit_ground.ogg
+outgoing_javelin_hit_ground	outgoing_arrow_hit_ground.ogg
+outgoing_stone_hit_ground	incoming_stone_hit_ground_1.ogg
+outgoing_axe_hit_ground	incoming_javelin_hit_ground_1.ogg
+outgoing_knife_hit_ground	incoming_stone_hit_ground_1.ogg
+outgoing_bullet_hit_ground	incoming_bullet_hit_ground_1.ogg
+draw_sword	draw_sword.ogg
+put_back_sword	put_back_sword.ogg
+draw_greatsword	draw_greatsword.ogg
+put_back_greatsword	put_back_sword.ogg
+draw_axe	draw_mace.ogg
+put_back_axe	put_back_to_holster.ogg
+draw_greataxe	draw_greataxe.ogg
+put_back_greataxe	put_back_to_leather.ogg
+draw_spear	draw_spear.ogg
+put_back_spear	put_back_to_leather.ogg
+draw_crossbow	draw_crossbow.ogg
+put_back_crossbow	put_back_to_leather.ogg
+draw_revolver	draw_from_holster.ogg
+put_back_revolver	put_back_to_holster.ogg
+draw_dagger	draw_dagger.ogg
+put_back_dagger	put_back_dagger.ogg
+draw_bow	draw_bow.ogg
+put_back_bow	put_back_to_holster.ogg
+draw_shield	draw_shield.ogg
+put_back_shield	put_back_shield.ogg
+draw_other	draw_other.ogg
+put_back_other	draw_other2.ogg
+body_fall_small	body_fall_small_1.ogg,body_fall_small_2.ogg
+body_fall_big	body_fall_1.ogg,body_fall_2.ogg,body_fall_3.ogg
+horse_body_fall_begin	horse_body_fall_begin_1.ogg
+horse_body_fall_end	horse_body_fall_end_1.ogg,body_fall_2.ogg,body_fall_very_big_1.ogg
+hit_wood_wood	hit_wood_wood_1.ogg,hit_wood_wood_2.ogg,hit_wood_wood_3.ogg,hit_wood_wood_4.ogg,hit_wood_metal_4.ogg,hit_wood_metal_5.ogg,hit_wood_metal_6.ogg
+hit_metal_metal	hit_metal_metal_3.ogg,hit_metal_metal_4.ogg,hit_metal_metal_5.ogg,hit_metal_metal_6.ogg,hit_metal_metal_7.ogg,hit_metal_metal_8.ogg,hit_metal_metal_9.ogg,hit_metal_metal_10.ogg,clang_metal_1.ogg,clang_metal_2.ogg
+hit_wood_metal	hit_metal_metal_1.ogg,hit_metal_metal_2.ogg,hit_wood_metal_7.ogg
+shield_hit_wood_wood	shield_hit_wood_wood_1.ogg,shield_hit_wood_wood_2.ogg,shield_hit_wood_wood_3.ogg
+shield_hit_metal_metal	shield_hit_metal_metal_1.ogg,shield_hit_metal_metal_2.ogg,shield_hit_metal_metal_3.ogg,shield_hit_metal_metal_4.ogg
+shield_hit_wood_metal	shield_hit_cut_3.ogg,shield_hit_cut_4.ogg,shield_hit_cut_5.ogg,shield_hit_cut_10.ogg
+shield_hit_metal_wood	shield_hit_metal_wood_1.ogg,shield_hit_metal_wood_2.ogg,shield_hit_metal_wood_3.ogg
+shield_broken	shield_broken.ogg
+man_hit	man_hit_5.ogg,man_hit_6.ogg,man_hit_7.ogg,man_hit_8.ogg,man_hit_9.ogg,man_hit_10.ogg,man_hit_11.ogg,man_hit_12.ogg,man_hit_13.ogg,man_hit_14.ogg,man_hit_15.ogg,man_hit_17.ogg,man_hit_18.ogg,man_hit_19.ogg,man_hit_22.ogg,man_hit_29.ogg,man_hit_32.ogg,man_hit_47.ogg,man_hit_57.ogg,man_hit_59.ogg
+man_die	man_death_1.ogg,man_death_8.ogg,man_death_8b.ogg,man_death_11.ogg,man_death_14.ogg,man_death_16.ogg,man_death_18.ogg,man_death_21.ogg,man_death_29.ogg,man_death_40.ogg,man_death_44.ogg,man_death_46.ogg,man_death_48.ogg,man_death_64.ogg
+woman_hit	woman_hit_2.ogg,woman_hit_3.ogg,woman_hit_b_2.ogg,woman_hit_b_4.ogg,woman_hit_b_6.ogg,woman_hit_b_7.ogg,woman_hit_b_8.ogg,woman_hit_b_11.ogg,woman_hit_b_14.ogg,woman_hit_b_16.ogg
+woman_die	woman_fall_1.ogg,woman_hit_b_5.ogg
+woman_yell	woman_yell_1.ogg,woman_yell_2.ogg
+hide	s_hide.wav
+unhide	s_unhide.wav
+neigh	horse_exterior_whinny_01.ogg,horse_exterior_whinny_02.ogg,horse_exterior_whinny_03.ogg,horse_exterior_whinny_04.ogg,horse_exterior_whinny_05.ogg,horse_whinny.ogg
+gallop	horse_gallop_3.ogg,horse_gallop_4.ogg,horse_gallop_5.ogg
+battle	battle.ogg
+arrow_hit_body	arrow_hit_body_1.ogg,arrow_hit_body_2.ogg,arrow_hit_body_3.ogg
+metal_hit_low_armor_low_damage	sword_hit_lo_armor_lo_dmg_1.ogg,sword_hit_lo_armor_lo_dmg_2.ogg,sword_hit_lo_armor_lo_dmg_3.ogg
+metal_hit_low_armor_high_damage	sword_hit_lo_armor_hi_dmg_1.ogg,sword_hit_lo_armor_hi_dmg_2.ogg,sword_hit_lo_armor_hi_dmg_3.ogg
+metal_hit_high_armor_low_damage	metal_hit_high_armor_low_damage.ogg,metal_hit_high_armor_low_damage_2.ogg,metal_hit_high_armor_low_damage_3.ogg
+metal_hit_high_armor_high_damage	sword_hit_hi_armor_hi_dmg_1.ogg,sword_hit_hi_armor_hi_dmg_2.ogg,sword_hit_hi_armor_hi_dmg_3.ogg
+wooden_hit_low_armor_low_damage	blunt_hit_low_1.ogg,blunt_hit_low_2.ogg,blunt_hit_low_3.ogg
+wooden_hit_low_armor_high_damage	blunt_hit_high_1.ogg,blunt_hit_high_2.ogg,blunt_hit_high_3.ogg
+wooden_hit_high_armor_low_damage	wooden_hit_high_armor_low_damage.ogg,wooden_hit_high_armor_low_damage_2.ogg
+wooden_hit_high_armor_high_damage	blunt_hit_high_1.ogg,blunt_hit_high_2.ogg,blunt_hit_high_3.ogg
+mp_arrow_hit_target	mp_arrow_hit_target.ogg
+blunt_hit	punch_1.ogg,punch_4.ogg,punch_4.ogg,punch_5.ogg
+player_hit_by_arrow	player_hit_by_arrow.ogg
+pistol_shot	fl_pistol.wav
+man_grunt	man_excercise_1.ogg,man_excercise_2.ogg,man_excercise_4.ogg
+man_breath_hard	man_ugh_1.ogg,man_ugh_2.ogg,man_ugh_4.ogg,man_ugh_7.ogg,man_ugh_12.ogg,man_ugh_13.ogg,man_ugh_17.ogg
+man_stun	man_stun_1.ogg
+man_grunt_long	man_grunt_1.ogg,man_grunt_2.ogg,man_grunt_3.ogg,man_grunt_5.ogg,man_grunt_13.ogg,man_grunt_14.ogg
+man_yell	man_yell_4.ogg,man_yell_4_2.ogg,man_yell_7.ogg,man_yell_9.ogg,man_yell_11.ogg,man_yell_13.ogg,man_yell_15.ogg,man_yell_16.ogg,man_yell_17.ogg,man_yell_20.ogg,man_shortyell_4.ogg,man_shortyell_5.ogg,man_shortyell_6.ogg,man_shortyell_9.ogg,man_shortyell_11.ogg,man_shortyell_11b.ogg,man_yell_b_18.ogg,man_yell_22.ogg,man_yell_c_20.ogg
+man_warcry	man_insult_2.ogg,man_insult_3.ogg,man_insult_7.ogg,man_insult_9.ogg,man_insult_13.ogg,man_insult_15.ogg,man_insult_16.ogg
+encounter_looters	encounter_river_pirates_5.ogg,encounter_river_pirates_6.ogg,encounter_river_pirates_9.ogg,encounter_river_pirates_10.ogg,encounter_river_pirates_4.ogg
+encounter_bandits	encounter_bandit_2.ogg,encounter_bandit_9.ogg,encounter_bandit_12.ogg,encounter_bandit_13.ogg,encounter_bandit_15.ogg,encounter_bandit_16.ogg,encounter_bandit_10.ogg
+encounter_farmers	encounter_farmer_2.ogg,encounter_farmer_5.ogg,encounter_farmer_7.ogg,encounter_farmer_9.ogg
+encounter_sea_raiders	encounter_sea_raider_5.ogg,encounter_sea_raider_9.ogg,encounter_sea_raider_9b.ogg,encounter_sea_raider_10.ogg
+encounter_steppe_bandits	encounter_steppe_bandit_3.ogg,encounter_steppe_bandit_3b.ogg,encounter_steppe_bandit_8.ogg,encounter_steppe_bandit_10.ogg,encounter_steppe_bandit_12.ogg
+encounter_nobleman	encounter_nobleman_1.ogg
+encounter_vaegirs_ally	encounter_vaegirs_ally.ogg,encounter_vaegirs_ally_2.ogg
+encounter_vaegirs_neutral	encounter_vaegirs_neutral.ogg,encounter_vaegirs_neutral_2.ogg,encounter_vaegirs_neutral_3.ogg,encounter_vaegirs_neutral_4.ogg
+encounter_vaegirs_enemy	encounter_vaegirs_neutral.ogg,encounter_vaegirs_neutral_2.ogg,encounter_vaegirs_neutral_3.ogg,encounter_vaegirs_neutral_4.ogg
+sneak_town_halt	sneak_halt_1.ogg,sneak_halt_2.ogg
+horse_walk	horse_walk_1.ogg,horse_walk_2.ogg,horse_walk_3.ogg,horse_walk_4.ogg
+horse_trot	horse_trot_1.ogg,horse_trot_2.ogg,horse_trot_3.ogg,horse_trot_4.ogg
+horse_canter	horse_canter_1.ogg,horse_canter_2.ogg,horse_canter_3.ogg,horse_canter_4.ogg
+horse_gallop	horse_gallop_6.ogg,horse_gallop_7.ogg,horse_gallop_8.ogg,horse_gallop_9.ogg
+horse_breath	horse_breath_4.ogg,horse_breath_5.ogg,horse_breath_6.ogg,horse_breath_7.ogg
+horse_snort	horse_snort_1.ogg,horse_snort_2.ogg,horse_snort_3.ogg,horse_snort_4.ogg,horse_snort_5.ogg
+horse_low_whinny	horse_whinny-1.ogg,horse_whinny-2.ogg
+block_fist	block_fist_3.ogg,block_fist_4.ogg
+man_hit_blunt_weak	man_hit_13.ogg,man_hit_29.ogg,man_hit_32.ogg,man_hit_47.ogg,man_hit_57.ogg
+man_hit_blunt_strong	man_hit_13.ogg,man_hit_29.ogg,man_hit_32.ogg,man_hit_47.ogg,man_hit_57.ogg
+man_hit_pierce_weak	man_hit_13.ogg,man_hit_29.ogg,man_hit_32.ogg,man_hit_47.ogg,man_hit_57.ogg
+man_hit_pierce_strong	man_hit_13.ogg,man_hit_29.ogg,man_hit_32.ogg,man_hit_47.ogg,man_hit_57.ogg
+man_hit_cut_weak	man_hit_13.ogg,man_hit_29.ogg,man_hit_32.ogg,man_hit_47.ogg,man_hit_57.ogg
+man_hit_cut_strong	man_hit_13.ogg,man_hit_29.ogg,man_hit_32.ogg,man_hit_47.ogg,man_hit_57.ogg
+man_victory	man_victory_3.ogg,man_victory_4.ogg,man_victory_5.ogg,man_victory_8.ogg,man_victory_15.ogg,man_victory_49.ogg,man_victory_52.ogg,man_victory_54.ogg,man_victory_57.ogg,man_victory_71.ogg
+fire_loop	Fire_Torch_Loop3.ogg
+torch_loop	Fire_Torch_Loop3.ogg
+dummy_hit	shield_hit_cut_3.ogg,shield_hit_cut_5.ogg
+dummy_destroyed	shield_broken.ogg
+gourd_destroyed	shield_broken.ogg
+cow_moo	cow_moo_1.ogg
+cow_slaughter	cow_slaughter.ogg
+distant_dog_bark	d_dog1.ogg,d_dog2.ogg,d_dog3.ogg,d_dog7.ogg
+distant_owl	d_owl2.ogg,d_owl3.ogg,d_owl4.ogg
+distant_chicken	d_chicken1.ogg,d_chicken2.ogg
+distant_carpenter	d_carpenter1.ogg,d_saw_short3.ogg
+distant_blacksmith	d_blacksmith2.ogg
+arena_ambiance	arena_loop11.ogg
+town_ambiance	town_loop_3.ogg
+tutorial_fail	cue_failure.ogg
+your_flag_taken	your_flag_taken.ogg
+enemy_flag_taken	enemy_flag_taken.ogg
+flag_returned	your_flag_returned.ogg
+team_scored_a_point	you_scored_a_point.ogg
+enemy_scored_a_point	enemy_scored_a_point.ogg
+ccoop_spawn_companion_0	encounter_farmer_2.ogg
+ccoop_spawn_companion_1	encounter_farmer_5.ogg
+ccoop_spawn_companion_2	encounter_farmer_7.ogg
+ccoop_spawn_companion_3	encounter_farmer_9.ogg
+ccoop_nobleman_taunt	encounter_nobleman_1.ogg
+ccoop_looter_taunt_0	encounter_river_pirates_5.ogg
+ccoop_looter_taunt_1	encounter_river_pirates_6.ogg
+ccoop_looter_taunt_2	encounter_river_pirates_9.ogg
+ccoop_looter_taunt_3	encounter_river_pirates_10.ogg
+ccoop_looter_taunt_4	encounter_river_pirates_4.ogg
+ccoop_bandit_taunt_0	encounter_bandit_2.ogg
+ccoop_bandit_taunt_1	encounter_bandit_9.ogg
+ccoop_bandit_taunt_2	encounter_bandit_12.ogg
+ccoop_bandit_taunt_3	encounter_bandit_13.ogg
+ccoop_bandit_taunt_4	encounter_bandit_15.ogg
+ccoop_bandit_taunt_5	encounter_bandit_16.ogg
+ccoop_bandit_taunt_6	encounter_bandit_10.ogg
+ccoop_sea_raider_taunt_0	encounter_sea_raider_5.ogg
+ccoop_sea_raider_taunt_1	encounter_sea_raider_9.ogg
+ccoop_sea_raider_taunt_2	encounter_sea_raider_9b.ogg
+ccoop_sea_raider_taunt_3	encounter_sea_raider_10.ogg
+sounds_end	enemy_scored_a_point.ogg

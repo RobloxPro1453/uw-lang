@@ -63,6 +63,15 @@ fn dispatch_caravan() {
     party.guild_caravan.enable()
     party.guild_caravan.relocate_near_party(caravan_origin, 1)
     if caravan_manned == 0 {
+        // `like party.main_party` copies the player party's roster (the player troop
+        // stack) into this record: owner play test 2026-12-13 showed "Aren (100%)" in
+        // the caravan's troop list. Drop the inherited player stack before manning,
+        // and mark the party as a Native-style kingdom caravan (slot_party_type /
+        // slot_party_home_center, module_scripts.py caravan spawn): without the type
+        // the encounter stops treating it as a caravan.
+        party.guild_caravan.remove_members(troop.player, 1)
+        party.guild_caravan.type = spt.kingdom_caravan
+        party.guild_caravan.home_center = caravan_origin
         party.guild_caravan.add_leader(troop.caravan_leader, 1)
         party.guild_caravan.add_members(troop.swadian_recruit, 5)
         caravan_manned = 1

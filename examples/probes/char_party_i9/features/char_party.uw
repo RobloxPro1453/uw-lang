@@ -86,6 +86,9 @@ on game.start {
 fn cp9_muster() {
     party.cp9_retinue_party.enable()
     party.cp9_retinue_party.relocate_near_party(party.town_6, 1)
+    // `like party.main_party` copies the player troop stack into the roster
+    // (owner play test on merchant, 2026-12-13): drop it before manning.
+    party.cp9_retinue_party.remove_members(troop.player, 1)
     party.cp9_retinue_party.add_leader(troop.cp9_captain, 1)
     party.cp9_retinue_party.add_members(troop.swadian_recruit, 5)
     display.message("Captain Mira's retinue musters at {party.town_6.name}.")

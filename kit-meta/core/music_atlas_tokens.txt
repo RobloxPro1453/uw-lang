@@ -2,77 +2,78 @@
 # One token per line, in ID_music order (atlas `tables.music.entries[i].value[0]`).
 # Regenerate from a fresh atlas dump with the same extraction. All 74 tokens are
 # unique today; seed_records() suffixes any future repeat (_2) so ids stay unique.
-bogus
-mount_and_blade_title_screen
-ambushed_by_neutral
-ambushed_by_khergit
-ambushed_by_nord
-ambushed_by_rhodok
-ambushed_by_swadian
-ambushed_by_vaegir
-ambushed_by_sarranid
-arena_1
-armorer
-bandit_fight
-calm_night_1
-captured
-defeated_by_neutral
-defeated_by_neutral_2
-defeated_by_neutral_3
-empty_village
-encounter_hostile_nords
-escape
-fight_1
-fight_2
-fight_3
-fight_as_khergit
-fight_4
-fight_as_nord
-fight_as_rhodok
-fight_as_vaegir
-fight_while_mounted_1
-fight_while_mounted_2
-fight_while_mounted_3
-infiltration_khergit
-killed_by_khergit
-killed_by_swadian
-lords_hall_khergit
-lords_hall_nord
-lords_hall_swadian
-lords_hall_rhodok
-lords_hall_vaegir
-mounted_snow_terrain_calm
-neutral_infiltration
-outdoor_beautiful_land
-retreat
-seige_neutral
-enter_the_juggernaut
-siege_attempt
-crazy_battle_music
-tavern_1
-tavern_2
-town_neutral
-town_khergit
-town_nord
-town_rhodok
-town_swadian
-town_vaegir
-travel_khergit
-travel_neutral
-travel_nord
-travel_rhodok
-travel_swadian
-travel_vaegir
-travel_sarranid
-uncertain_homestead
-hearth_and_brotherhood
-tragic_village
-victorious_evil
-victorious_neutral_1
-victorious_neutral_2
-victorious_neutral_3
-victorious_swadian
-victorious_vaegir
-victorious_vaegir_2
-wedding
-coronation
+# Second field (tab): track filename (module_music field 2, atlas value[1]).
+bogus	cant_find_this.ogg
+mount_and_blade_title_screen	mount_and_blade_title_screen.ogg
+ambushed_by_neutral	ambushed_by_neutral.ogg
+ambushed_by_khergit	ambushed_by_khergit.ogg
+ambushed_by_nord	ambushed_by_nord.ogg
+ambushed_by_rhodok	ambushed_by_rhodok.ogg
+ambushed_by_swadian	ambushed_by_swadian.ogg
+ambushed_by_vaegir	ambushed_by_vaegir.ogg
+ambushed_by_sarranid	middle_eastern_action.ogg
+arena_1	arena_1.ogg
+armorer	armorer.ogg
+bandit_fight	bandit_fight.ogg
+calm_night_1	calm_night_2.ogg
+captured	capture.ogg
+defeated_by_neutral	defeated_by_neutral.ogg
+defeated_by_neutral_2	defeated_by_neutral_2.ogg
+defeated_by_neutral_3	defeated_by_neutral_3.ogg
+empty_village	empty_village.ogg
+encounter_hostile_nords	encounter_hostile_nords.ogg
+escape	escape.ogg
+fight_1	fight_1.ogg
+fight_2	fight_2.ogg
+fight_3	fight_3.ogg
+fight_as_khergit	fight_as_khergit.ogg
+fight_4	percussion_battery.ogg
+fight_as_nord	fight_as_nord.ogg
+fight_as_rhodok	fight_as_rhodok.ogg
+fight_as_vaegir	fight_as_vaegir.ogg
+fight_while_mounted_1	fight_while_mounted_1.ogg
+fight_while_mounted_2	fight_while_mounted_2.ogg
+fight_while_mounted_3	warband_action.ogg
+infiltration_khergit	infiltration_khergit.ogg
+killed_by_khergit	killed_by_khergit.ogg
+killed_by_swadian	killed_by_swadian.ogg
+lords_hall_khergit	lords_hall_khergit.ogg
+lords_hall_nord	lords_hall_nord.ogg
+lords_hall_swadian	lords_hall_swadian.ogg
+lords_hall_rhodok	lords_hall_rhodok.ogg
+lords_hall_vaegir	lords_hall_vaegir.ogg
+mounted_snow_terrain_calm	mounted_snow_terrain_calm.ogg
+neutral_infiltration	neutral_infiltration.ogg
+outdoor_beautiful_land	outdoor_beautiful_land.ogg
+retreat	retreat.ogg
+seige_neutral	seige_neutral.ogg
+enter_the_juggernaut	enter_the_juggernaut.ogg
+siege_attempt	siege_attempt.ogg
+crazy_battle_music	crazy_battle_music.ogg
+tavern_1	tavern_1.ogg
+tavern_2	tavern_2.ogg
+town_neutral	town_neutral.ogg
+town_khergit	town_khergit.ogg
+town_nord	town_nord.ogg
+town_rhodok	town_rhodok.ogg
+town_swadian	town_swadian.ogg
+town_vaegir	town_vaegir.ogg
+travel_khergit	travel_khergit.ogg
+travel_neutral	travel_neutral.ogg
+travel_nord	travel_nord.ogg
+travel_rhodok	travel_rhodok.ogg
+travel_swadian	travel_swadian.ogg
+travel_vaegir	travel_vaegir.ogg
+travel_sarranid	middle_eastern_travel.ogg
+uncertain_homestead	uncertain_homestead.ogg
+hearth_and_brotherhood	hearth_and_brotherhood.ogg
+tragic_village	tragic_village.ogg
+victorious_evil	victorious_evil.ogg
+victorious_neutral_1	victorious_neutral_1.ogg
+victorious_neutral_2	victorious_neutral_2.ogg
+victorious_neutral_3	victorious_neutral_3.ogg
+victorious_swadian	victorious_swadian.ogg
+victorious_vaegir	victorious_vaegir.ogg
+victorious_vaegir_2	victorious_vaegir_2.ogg
+wedding	wedding.ogg
+coronation	coronation.ogg

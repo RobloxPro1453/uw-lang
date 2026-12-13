@@ -2,63 +2,65 @@
 # One token per line, in ID_particle_systems order (atlas `tables.particle_systems.entries[i].value[0]`).
 # Regenerate from a fresh atlas dump with the same extraction. All 60 tokens are
 # unique today; seed_records() suffixes any future repeat (_2) so ids stay unique.
-game_rain
-game_snow
-game_blood
-game_blood_2
-game_hoof_dust
-game_hoof_dust_snow
-game_hoof_dust_mud
-game_water_splash_1
-game_water_splash_2
-game_water_splash_3
-torch_fire
-fire_glow_1
-fire_glow_fixed
-torch_smoke
-flue_smoke_short
-flue_smoke_tall
-war_smoke_tall
-ladder_dust_6m
-ladder_dust_8m
-ladder_dust_10m
-ladder_dust_12m
-ladder_dust_14m
-ladder_straw_6m
-ladder_straw_8m
-ladder_straw_10m
-ladder_straw_12m
-ladder_straw_14m
-torch_fire_sparks
-fire_sparks_1
-pistol_smoke
-brazier_fire_1
-cooking_fire_1
-cooking_smoke
-food_steam
-candle_light
-candle_light_small
-lamp_fire
-dummy_smoke
-dummy_straw
-dummy_smoke_big
-dummy_straw_big
-gourd_smoke
-gourd_piece_1
-gourd_piece_2
-fire_fly_1
-bug_fly_1
-moon_beam_1
-moon_beam_paricle_1
-night_smoke_1
-fireplace_fire_small
-fireplace_fire_big
-village_fire_big
-village_fire_smoke_big
-map_village_fire
-map_village_fire_smoke
-map_village_looted_smoke
-dungeon_water_drops
-wedding_rose
-sea_foam_a
-fall_leafs_a
+# Second field (tab): mesh-name (module_particle_systems field 3, atlas value[2]).
+# Second field (tab): mesh-name (module_particle_systems field 3, atlas value[2]).
+game_rain	prtcl_rain
+game_snow	prt_mesh_snow_fall_1
+game_blood	prt_mesh_blood_1
+game_blood_2	prt_mesh_blood_3
+game_hoof_dust	prt_mesh_dust_1
+game_hoof_dust_snow	prt_mesh_snow_dust_1
+game_hoof_dust_mud	prt_mesh_mud_1
+game_water_splash_1	prtcl_drop
+game_water_splash_2	prtcl_splash_b
+game_water_splash_3	prt_mesh_water_wave_1
+torch_fire	prt_mesh_fire_1
+fire_glow_1	prt_mesh_fire_2
+fire_glow_fixed	prt_mesh_fire_2
+torch_smoke	prtcl_dust_a
+flue_smoke_short	prtcl_dust_a
+flue_smoke_tall	prtcl_dust_a
+war_smoke_tall	prt_mesh_smoke_1
+ladder_dust_6m	prt_mesh_smoke_1
+ladder_dust_8m	prt_mesh_smoke_1
+ladder_dust_10m	prt_mesh_smoke_1
+ladder_dust_12m	prt_mesh_smoke_1
+ladder_dust_14m	prt_mesh_smoke_1
+ladder_straw_6m	prt_mesh_straw_1
+ladder_straw_8m	prt_mesh_straw_1
+ladder_straw_10m	prt_mesh_straw_1
+ladder_straw_12m	prt_mesh_straw_1
+ladder_straw_14m	prt_mesh_straw_1
+torch_fire_sparks	prt_sparks_mesh_1
+fire_sparks_1	prt_sparks_mesh_1
+pistol_smoke	prtcl_dust_a
+brazier_fire_1	prt_mesh_fire_1
+cooking_fire_1	prt_mesh_fire_1
+cooking_smoke	prt_mesh_smoke_1
+food_steam	prt_mesh_steam_1
+candle_light	prt_mesh_candle_fire_1
+candle_light_small	prt_mesh_candle_fire_1
+lamp_fire	prt_mesh_fire_1
+dummy_smoke	prt_mesh_dust_1
+dummy_straw	prt_mesh_straw_1
+dummy_smoke_big	prt_mesh_dust_1
+dummy_straw_big	prt_mesh_straw_1
+gourd_smoke	prt_mesh_dust_1
+gourd_piece_1	prt_gourd_piece_1
+gourd_piece_2	prt_gourd_piece_2
+fire_fly_1	prt_sparks_mesh_1
+bug_fly_1	prt_mesh_rose_a
+moon_beam_1	prt_mesh_moon_beam
+moon_beam_paricle_1	prt_sparks_mesh_1
+night_smoke_1	prt_mesh_dust_1
+fireplace_fire_small	prt_mesh_fire_1
+fireplace_fire_big	prt_mesh_fire_1
+village_fire_big	prt_mesh_fire_1
+village_fire_smoke_big	prt_mesh_smoke_1
+map_village_fire	prt_mesh_fire_1
+map_village_fire_smoke	prt_mesh_smoke_1
+map_village_looted_smoke	prt_mesh_smoke_1
+dungeon_water_drops	prtcl_rain
+wedding_rose	prt_mesh_rose_a
+sea_foam_a	prt_foam_a
+fall_leafs_a	prt_mesh_yrellow_leaf_a

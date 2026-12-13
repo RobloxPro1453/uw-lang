@@ -107,6 +107,9 @@ fn pai_dispatch(from_town: party, to_town: party) {
     party.pai_courier_party.enable()
     party.pai_courier_party.relocate_near_party(from_town, 1)
     if pai_manned == 0 {
+        // `like party.main_party` copies the player troop stack into the roster
+        // (owner play test on merchant, 2026-12-13): drop it before manning.
+        party.pai_courier_party.remove_members(troop.player, 1)
         party.pai_courier_party.add_leader(troop.pai_courier, 1)
         party.pai_courier_party.add_members(troop.swadian_recruit, 5)
         pai_manned = 1
