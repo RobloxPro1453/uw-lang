@@ -72,6 +72,13 @@ fn dispatch_caravan() {
         party.guild_caravan.remove_members(troop.player, 1)
         party.guild_caravan.type = spt.kingdom_caravan
         party.guild_caravan.home_center = caravan_origin
+        // Native caravan spawn (module_scripts.py:21883-21886) also mirrors the
+        // journey into slots the trip dialog reads: last_traded_center (origin)
+        // and ai_object (destination, slot 5 = slot_party_ai_object,
+        // module_constants.py:233). Without them the dialog prints the player
+        // party's name for both lands (owner play test 2026-12-13).
+        party.guild_caravan.last_traded_center = caravan_origin
+        party.guild_caravan.slot(5, caravan_target)
         party.guild_caravan.add_leader(troop.caravan_leader, 1)
         party.guild_caravan.add_members(troop.swadian_recruit, 5)
         caravan_manned = 1
@@ -79,6 +86,11 @@ fn dispatch_caravan() {
     // Native kingdom caravans ride under the mule icon (module_party_templates.py:81);
     // a town icon renders a whole town model travelling (owner play test, 2026-12-12).
     party.guild_caravan.icon = map_icon.mule
+    // The guild rides under the player's own banner: with the caravan faction
+    // equal to $players_kingdom the Native toll/robbery demands stay closed
+    // (module_dialogs.py merchant_demand conditions) — robbing your own
+    // caravan was a micro-bug (owner suggestion, 2026-12-13).
+    party.guild_caravan.faction = global.players_kingdom
     party.guild_caravan.ai_behavior = ai.bhvr_travel_to_party
     party.guild_caravan.ai_object = caravan_target
     caravan_active = 1
@@ -88,6 +100,11 @@ fn dispatch_caravan() {
 fn caravan_arrived() {
     party.guild_caravan.ai_behavior = ai.bhvr_travel_to_party
     party.guild_caravan.ai_object = caravan_origin
+    // Mirror the turn-around into the dialog slots (see dispatch): traded at
+    // the destination, now heading home (Native caravan AI does the same,
+    // module_simple_triggers.py caravan block).
+    party.guild_caravan.last_traded_center = caravan_target
+    party.guild_caravan.slot(5, caravan_origin)
     caravan_active = 2
     trading.set_status("Kervan {caravan_target.name} şehrine vardı; yük teslim edildi, kervan geri dönüyor.")
 }

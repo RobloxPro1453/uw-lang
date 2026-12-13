@@ -844,8 +844,10 @@ fn dialogs_atlas_lines() -> Vec<(i64, &'static str, &'static str)> {
         .collect()
 }
 
-/// Every skill position 0..=36 by its atlas name token (`ID_skills` order): the 22
+/// Every skill position 0..=41 by its atlas name token (`ID_skills` order): the 22
 /// hardwired skills at their kit places, the reserved/persuasion/looting fillers between.
+/// (The 2026-12-13 boot audit found only 37 seeded — positions 37..=41,
+/// `reserved_14..18`, were missing and the owner hit a skills error at New Game.)
 /// Pinned against [`HARDWIRED_PLACEHOLDERS`] by the tests below.
 const SKILL_TOKENS_BY_POSITION: &[&str] = &[
     "trade", "leadership", "prisoner_management", "reserved_1", "reserved_2", "reserved_3",
@@ -854,7 +856,7 @@ const SKILL_TOKENS_BY_POSITION: &[&str] = &[
     "reserved_5", "reserved_6", "reserved_7", "reserved_8", "looting", "horse_archery",
     "riding", "athletics", "shield", "weapon_master", "reserved_9", "reserved_10",
     "reserved_11", "reserved_12", "reserved_13", "power_draw", "power_throw", "power_strike",
-    "ironflesh",
+    "ironflesh", "reserved_14", "reserved_15", "reserved_16", "reserved_17", "reserved_18",
 ];
 
 /// The record schema of a placeholder table, embedded from `kit-meta/records/<table>.toml`
@@ -1186,7 +1188,7 @@ mod tests {
         let seeds = seed_records();
         let skills: Vec<&crate::core_build_empty::SeedRecord> =
             seeds.iter().filter(|s| s.table == "skills").collect();
-        assert_eq!(skills.len(), 37, "positions 0..=36, gaps filled");
+        assert_eq!(skills.len(), 42, "positions 0..=41, gaps filled");
         for (position, seed) in skills.iter().enumerate() {
             assert_eq!(seed.position, position);
             assert_eq!(seed.module, "module_skills");
@@ -1203,6 +1205,7 @@ mod tests {
         assert_eq!(skills[7].id, "skl_persuasion");
         assert_eq!(skills[22].id, "skl_looting");
         assert_eq!(skills[36].id, "skl_ironflesh");
+        assert_eq!(skills[41].id, "skl_reserved_18");
     }
 
     #[test]
