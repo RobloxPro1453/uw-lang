@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-12 · kayıt: 90 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-13 · kayıt: 94 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -18,13 +18,14 @@ Tarih: 2026-12-12 · kayıt: 90 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
-| adim-commit | 62 | 0.00 | 0 | 1891.6 |
+| adim-commit | 64 | 0.00 | 0 | 2004.9 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 62 | 0.00 | 0 | 1891.6 |
+| hedefli-test | 64 | 0.00 | 0 | 1933.5 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 61 | 0.00 | 0 | 1657.9 |
+| olcum-once-fix | 62 | 0.00 | 0 | 1708.7 |
+| paralel-alt-ajan | 1 | 0.00 | 0 | 28.3 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
-| tek-yurutucu | 62 | 0.00 | 0 | 1891.6 |
+| tek-yurutucu | 63 | 0.00 | 0 | 1919.9 |
 
 ## Turlar
 
@@ -120,6 +121,10 @@ Tarih: 2026-12-12 · kayıt: 90 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 86 | 2026-12-12T14:02 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 38: misc3_ext golden (89 ops: quest lifecycle, game conditions/functions, party/scene/pos/play leftovers) with error-guided form fixes; reg0-implicit namespace forms (add_missile, entry_add_reinforcements, add_to_site, spawn_horse, modify_visitors, mouse.world_projection) do not bind and were trimmed. Ops 838->927, overall 67.5->69.2. |
 | 87 | 2026-12-12T14:13 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 39: misc4_ext proves prop deform trio via prop-param instance forms (p.deform_in_range(0,10,1000) etc.); set_item_probability_in_merchandise and set_price_rate_for_item_type do not bind in any tried form (trimmed). Ops 927->930, overall 69.2 unchanged (rounding). |
 | 88 | 2026-12-12T14:24 | tek-yurutucu, hedefli-test, olcum-once-fix, adim-commit | 0 | 3.1 | 0.00 (tahmini) | Tur26 wave 40: misc5_ext golden (19 ops: game conditions/functions leftovers, music setters, talk_info, entry/map reads, particle emit/burst, fixed-point converts, reset_timer_c) with error-guided form fixes; reg0-implicit namespace forms trimmed (entry_add_override family, spawn_horse, add_missile, modify_visitors, mouse.world_projection, tutorial position/size). Ops 930->949, overall 69.2->69.6. |
+| 89 | 2026-12-12T17:20 | tek-yurutucu, paralel-alt-ajan, hedefli-test, adim-commit | 0 | 28.3 | 0.00 (tahmini) | Denetim duzeltmeleri: 5 ajan raporu (13 kritik dahil) kapatildi; workspace kapisi yesil (tek kirmizi staging atlas drift, testler kosullu); 86 allow(dead_code) temizlendi; fuzz lower hedefi eklendi; kalanlar DEVIR'de listeli. |
+| 90 | 2026-12-13T02:34 | adim-commit | 0 | 85.1 | 0.00 (tahmini) | kapsam 71.5->78.1 ti45/45 ops1055/1060 tablolar76/135; fn dilim1; BRF suphelisi on yuz/eski surum; workspace 2247p0f |
+| 91 | 2026-12-13T13:24 | olcum-once-fix | 0 | 50.8 | 0.00 (tahmini) | \coderabbit turu: 3 major+2 minor+dogrrulanmis unverified duzeltildi; metin bolme bugi; tam kapi yarina\ |
+| 92 | 2026-12-13T13:48 | hedefli-test | 0 | 13.6 | 0.00 (tahmini) | \tam kapi 2254 yesil + github publish 17beed21 (publish6)\ |
 
 ## Sonuç ve sıradaki deneme
 
