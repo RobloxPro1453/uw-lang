@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::str_fmt::format_string;
-use crate::{Arg, Op, Overlay, PartyStack, Pos, SimError, SlotSpace, Vm};
+use crate::{Arg, Op, Overlay, PartyStack, Pos, SimError, SlotSpace, TableauCall, Vm};
 
 /// Exact list of operation names supported by `uw_sim`.
 pub fn supported_ops() -> &'static [&'static str] {
@@ -272,12 +272,39 @@ pub fn supported_ops() -> &'static [&'static str] {
         "overlay_animate_to_position",
         "set_container_overlay",
         "show_object_details_overlay",
+        // Tableau cursor (recorded dispatch, see `TableauCall`)
+        "cur_tableau_add_tableau_mesh",
+        "cur_item_set_tableau_material",
+        "cur_scene_prop_set_tableau_material",
+        "cur_map_icon_set_tableau_material",
+        "cur_tableau_render_as_alpha_mask",
+        "cur_tableau_set_background_color",
+        "cur_agent_set_banner_tableau_material",
+        "cur_tableau_set_ambient_light",
+        "cur_tableau_set_camera_position",
+        "cur_tableau_set_camera_parameters",
+        "cur_tableau_add_point_light",
+        "cur_tableau_add_sun_light",
+        "cur_tableau_add_mesh",
+        "cur_tableau_add_mesh_with_vertex_color",
+        "cur_tableau_add_map_icon",
+        "cur_tableau_add_troop",
+        "cur_tableau_add_horse",
+        "cur_tableau_set_override_flags",
+        "cur_tableau_clear_override_items",
+        "cur_tableau_add_override_item",
+        "cur_tableau_add_mesh_with_scale_and_vertex_color",
+        "add_troop_note_tableau_mesh",
+        "add_faction_note_tableau_mesh",
+        "add_party_note_tableau_mesh",
+        "add_quest_note_tableau_mesh",
+        "add_info_page_note_tableau_mesh",
     ]
 }
 
 /// The supported names grouped by class (ROADMAP H5): the same comment
 /// groups as [`supported_ops`], made machine-readable so `uw sim --list`
-/// can print the exact boundary. The classes classify 244 names (241 kit
+/// can print the exact boundary. The classes classify 270 names (267 kit
 /// natives from `kit-meta/easy/ops.json` plus the macro aliases
 /// `neq`/`lt`/`le`, which the compiler emits as `neg|eq` / `neg|ge` /
 /// `neg|gt`); the one remaining supported name is sim-only (see
@@ -380,6 +407,20 @@ pub fn op_classes() -> &'static [(&'static str, &'static [&'static str])] {
             "overlay_animate_to_highlight_color", "overlay_animate_to_highlight_alpha",
             "overlay_animate_to_size", "overlay_animate_to_position", "set_container_overlay",
             "show_object_details_overlay",
+        ]),
+        ("tableau", &[
+            "cur_tableau_add_tableau_mesh", "cur_item_set_tableau_material",
+            "cur_scene_prop_set_tableau_material", "cur_map_icon_set_tableau_material",
+            "cur_tableau_render_as_alpha_mask", "cur_tableau_set_background_color",
+            "cur_agent_set_banner_tableau_material", "cur_tableau_set_ambient_light",
+            "cur_tableau_set_camera_position", "cur_tableau_set_camera_parameters",
+            "cur_tableau_add_point_light", "cur_tableau_add_sun_light", "cur_tableau_add_mesh",
+            "cur_tableau_add_mesh_with_vertex_color", "cur_tableau_add_map_icon",
+            "cur_tableau_add_troop", "cur_tableau_add_horse", "cur_tableau_set_override_flags",
+            "cur_tableau_clear_override_items", "cur_tableau_add_override_item",
+            "cur_tableau_add_mesh_with_scale_and_vertex_color", "add_troop_note_tableau_mesh",
+            "add_faction_note_tableau_mesh", "add_party_note_tableau_mesh",
+            "add_quest_note_tableau_mesh", "add_info_page_note_tableau_mesh",
         ]),
     ]
 }
@@ -2496,6 +2537,172 @@ impl Vm {
                 Ok(None)
             }
 
+            // === Tableau cursor (header_operations.py:1021-1046, 485-489) ===
+            // Recorded dispatch only (see `TableauCall`): the tableau is
+            // engine-rendered inside ti_on_init_* triggers, so the sim
+            // records every call with resolved numeric args and position
+            // snapshots, plus the setter state below. Nothing is drawn.
+            "cur_tableau_add_mesh" | "cur_tableau_add_mesh_with_vertex_color" => {
+                require_arity_range(op, 4, 5)?;
+                let mesh = self.read_val(locals, &op.args[0]);
+                let pos = self.tableau_pos(locals, &op.args[1], name)?;
+                let v1 = self.read_val(locals, &op.args[2]);
+                let v2 = self.read_val(locals, &op.args[3]);
+                let mut args = vec![mesh, v1, v2];
+                if let Some(extra) = op.args.get(4) {
+                    args.push(self.read_val(locals, extra));
+                }
+                self.record_tableau_call(name, args, Some(pos), None);
+                Ok(None)
+            }
+            "cur_tableau_add_mesh_with_scale_and_vertex_color" => {
+                require_arity(op, 5)?;
+                let mesh = self.read_val(locals, &op.args[0]);
+                let pos = self.tableau_pos(locals, &op.args[1], name)?;
+                let scale_pos = self.tableau_pos(locals, &op.args[2], name)?;
+                let v = self.read_val(locals, &op.args[3]);
+                let color = self.read_val(locals, &op.args[4]);
+                self.record_tableau_call(name, vec![mesh, v, color], Some(pos), Some(scale_pos));
+                Ok(None)
+            }
+            "cur_tableau_add_tableau_mesh" => {
+                require_arity(op, 3)?;
+                let mat = self.read_val(locals, &op.args[0]);
+                let value = self.read_val(locals, &op.args[1]);
+                let pos = self.tableau_pos(locals, &op.args[2], name)?;
+                self.record_tableau_call(name, vec![mat, value], Some(pos), None);
+                Ok(None)
+            }
+            "cur_tableau_add_point_light" | "cur_tableau_add_sun_light" => {
+                require_arity(op, 5)?;
+                let icon = self.read_val(locals, &op.args[0]);
+                let pos = self.tableau_pos(locals, &op.args[1], name)?;
+                let r = self.read_val(locals, &op.args[2]);
+                let g = self.read_val(locals, &op.args[3]);
+                let b = self.read_val(locals, &op.args[4]);
+                self.record_tableau_call(name, vec![icon, r, g, b], Some(pos), None);
+                Ok(None)
+            }
+            "cur_tableau_add_map_icon" => {
+                require_arity(op, 3)?;
+                let icon = self.read_val(locals, &op.args[0]);
+                let pos = self.tableau_pos(locals, &op.args[1], name)?;
+                let value = self.read_val(locals, &op.args[2]);
+                self.record_tableau_call(name, vec![icon, value], Some(pos), None);
+                Ok(None)
+            }
+            "cur_tableau_add_troop" => {
+                require_arity(op, 4)?;
+                let troop = self.read_val(locals, &op.args[0]);
+                let pos = self.tableau_pos(locals, &op.args[1], name)?;
+                let anim = self.read_val(locals, &op.args[2]);
+                let instance = self.read_val(locals, &op.args[3]);
+                self.record_tableau_call(name, vec![troop, anim, instance], Some(pos), None);
+                Ok(None)
+            }
+            "cur_tableau_add_horse" => {
+                require_arity(op, 3)?;
+                let item = self.read_val(locals, &op.args[0]);
+                let pos = self.tableau_pos(locals, &op.args[1], name)?;
+                let anim = self.read_val(locals, &op.args[2]);
+                self.record_tableau_call(name, vec![item, anim], Some(pos), None);
+                Ok(None)
+            }
+            "cur_item_set_tableau_material" | "cur_scene_prop_set_tableau_material"
+            | "cur_map_icon_set_tableau_material" => {
+                require_arity(op, 2)?;
+                let mat = self.read_val(locals, &op.args[0]);
+                let instance = self.read_val(locals, &op.args[1]);
+                let owner_kind = match name {
+                    "cur_item_set_tableau_material" => "item",
+                    "cur_scene_prop_set_tableau_material" => "scene_prop",
+                    _ => "map_icon",
+                };
+                self.tableau_materials_set.push((owner_kind.to_owned(), mat, instance));
+                self.record_tableau_call(name, vec![mat, instance], None, None);
+                Ok(None)
+            }
+            "cur_agent_set_banner_tableau_material" => {
+                require_arity(op, 1)?;
+                let mat = self.read_val(locals, &op.args[0]);
+                self.tableau_materials_set.push(("agent_banner".to_owned(), mat, 0));
+                self.record_tableau_call(name, vec![mat], None, None);
+                Ok(None)
+            }
+            "cur_tableau_render_as_alpha_mask" => {
+                require_arity(op, 0)?;
+                self.tableau_alpha_mask = true;
+                self.record_tableau_call(name, vec![], None, None);
+                Ok(None)
+            }
+            "cur_tableau_set_background_color" | "cur_tableau_set_override_flags" => {
+                require_arity(op, 1)?;
+                let v = self.read_val(locals, &op.args[0]);
+                if name == "cur_tableau_set_background_color" {
+                    self.tableau_background_color = v;
+                } else {
+                    self.tableau_override_flags = v;
+                }
+                self.record_tableau_call(name, vec![v], None, None);
+                Ok(None)
+            }
+            "cur_tableau_set_ambient_light" => {
+                require_arity(op, 3)?;
+                let r = self.read_val(locals, &op.args[0]);
+                let g = self.read_val(locals, &op.args[1]);
+                let b = self.read_val(locals, &op.args[2]);
+                self.tableau_ambient_light = (r, g, b);
+                self.record_tableau_call(name, vec![r, g, b], None, None);
+                Ok(None)
+            }
+            "cur_tableau_set_camera_position" => {
+                require_arity(op, 1)?;
+                let pos = self.tableau_pos(locals, &op.args[0], name)?;
+                self.tableau_camera_position = pos;
+                self.record_tableau_call(name, vec![], Some(pos), None);
+                Ok(None)
+            }
+            "cur_tableau_set_camera_parameters" => {
+                require_arity(op, 5)?;
+                let a = self.read_val(locals, &op.args[0]);
+                let b = self.read_val(locals, &op.args[1]);
+                let c = self.read_val(locals, &op.args[2]);
+                let d = self.read_val(locals, &op.args[3]);
+                let e = self.read_val(locals, &op.args[4]);
+                self.tableau_camera_parameters = (a, b, c, d, e);
+                self.record_tableau_call(name, vec![a, b, c, d, e], None, None);
+                Ok(None)
+            }
+            "cur_tableau_add_override_item" => {
+                require_arity(op, 1)?;
+                let item = self.read_val(locals, &op.args[0]);
+                self.tableau_override_items.push(item);
+                self.record_tableau_call(name, vec![item], None, None);
+                Ok(None)
+            }
+            "cur_tableau_clear_override_items" => {
+                require_arity(op, 0)?;
+                self.tableau_override_items.clear();
+                self.record_tableau_call(name, vec![], None, None);
+                Ok(None)
+            }
+            "add_troop_note_tableau_mesh" | "add_faction_note_tableau_mesh"
+            | "add_party_note_tableau_mesh" | "add_quest_note_tableau_mesh"
+            | "add_info_page_note_tableau_mesh" => {
+                require_arity(op, 2)?;
+                let owner = self.read_val(locals, &op.args[0]);
+                let mat = self.read_val(locals, &op.args[1]);
+                let kind = match name {
+                    "add_troop_note_tableau_mesh" => "troop",
+                    "add_faction_note_tableau_mesh" => "faction",
+                    "add_party_note_tableau_mesh" => "party",
+                    "add_quest_note_tableau_mesh" => "quest",
+                    _ => "info_page",
+                };
+                self.note_tableau_meshes.insert((kind.to_owned(), owner), mat);
+                Ok(None)
+            }
+
             // === Time & messages ===
             // header_operations.py:482 (display_message, <string_id>, [color])
             "display_message" => {
@@ -2865,6 +3072,22 @@ impl Vm {
         Ok(None)
     }
 
+    /// Appends one recorded tableau dispatch (see [`TableauCall`]).
+    fn record_tableau_call(&mut self, op: &str, args: Vec<i64>, position: Option<Pos>, position2: Option<Pos>) {
+        self.tableau_calls.push(TableauCall { op: op.to_owned(), args, position, position2 });
+    }
+
+    /// Snapshots a position register for a tableau call (or the zero
+    /// position when the register argument is not a position).
+    fn tableau_pos(
+        &mut self,
+        locals: &BTreeMap<String, i64>,
+        arg: &Arg,
+        op: &str,
+    ) -> Result<Pos, SimError> {
+        Ok(self.positions[self.read_pos_reg(locals, arg, op)?])
+    }
+
     /// The recorded overlay for `id`, or a default entry when the id was
     /// never minted (setters on an unseen overlay create its record with
     /// the default state, like an unseen slot reads 0).
@@ -3091,7 +3314,7 @@ mod tests {
             assert!(!ops.is_empty(), "class {label} is not empty");
             classified.extend_from_slice(ops);
         }
-        assert_eq!(classified.len(), 244, "the 14 classes classify 244 names");
+        assert_eq!(classified.len(), 270, "the 15 classes classify 270 names");
         let mut deduped = classified.clone();
         deduped.sort_unstable();
         deduped.dedup();
@@ -3451,6 +3674,53 @@ mod tests {
         assert_eq!(vm.overlays[&title].animate, Some(("position".to_owned(), 500, 9, 9)));
         assert_eq!(vm.container_overlay, vol);
         assert!(vm.object_details_visible);
+    }
+
+    #[test]
+    fn tableau_cursor_calls_record_their_dispatch_in_order() {
+        let mut vm = Vm::new();
+        vm.positions[1] = Pos { x_um: 10, y_um: 20, z_um: 0, rot_z_deg: 90 };
+        vm.positions[2] = Pos { x_um: 1000, y_um: 1000, z_um: 0, rot_z_deg: 0 };
+        assert!(vm
+            .run_ops(&[
+                o("cur_tableau_set_background_color", vec![Arg::Int(0x112233)]),
+                o("cur_tableau_set_camera_parameters", vec![Arg::Int(1), Arg::Int(800), Arg::Int(600), Arg::Int(100), Arg::Int(100000)]),
+                o("cur_tableau_add_mesh", vec![Arg::Int(41), Arg::Name("pos1".into()), Arg::Int(7), Arg::Int(8)]),
+                o("cur_tableau_add_mesh_with_scale_and_vertex_color", vec![Arg::Int(42), Arg::Name("pos1".into()), Arg::Name("pos2".into()), Arg::Int(9), Arg::Int(0xFF0000)]),
+                o("cur_item_set_tableau_material", vec![Arg::Int(3), Arg::Int(2)]),
+                o("cur_tableau_set_override_flags", vec![Arg::Int(5)]),
+                o("cur_tableau_add_override_item", vec![Arg::Int(77)]),
+                o("cur_tableau_add_override_item", vec![Arg::Int(78)]),
+                o("cur_tableau_clear_override_items", vec![]),
+                o("cur_tableau_add_troop", vec![Arg::Int(5), Arg::Name("pos1".into()), Arg::Int(11), Arg::Int(0)]),
+                o("add_troop_note_tableau_mesh", vec![Arg::Int(5), Arg::Int(3)]),
+            ])
+            .unwrap());
+        assert_eq!(vm.tableau_background_color, 0x112233);
+        assert_eq!(vm.tableau_camera_parameters, (1, 800, 600, 100, 100000));
+        assert_eq!(vm.tableau_override_flags, 5);
+        assert!(vm.tableau_override_items.is_empty(), "the clear emptied the override list");
+        assert_eq!(vm.tableau_materials_set, vec![("item".to_owned(), 3, 2)]);
+        assert_eq!(vm.note_tableau_meshes.get(&("troop".to_owned(), 5)), Some(&3));
+        let ops: Vec<&str> = vm.tableau_calls.iter().map(|c| c.op.as_str()).collect();
+        assert_eq!(ops, [
+            "cur_tableau_set_background_color",
+            "cur_tableau_set_camera_parameters",
+            "cur_tableau_add_mesh",
+            "cur_tableau_add_mesh_with_scale_and_vertex_color",
+            "cur_item_set_tableau_material",
+            "cur_tableau_set_override_flags",
+            "cur_tableau_add_override_item",
+            "cur_tableau_add_override_item",
+            "cur_tableau_clear_override_items",
+            "cur_tableau_add_troop",
+        ]);
+        let mesh_call = &vm.tableau_calls[2];
+        assert_eq!(mesh_call.args, vec![41, 7, 8]);
+        assert_eq!(mesh_call.position.map(|p| (p.x_um, p.y_um, p.rot_z_deg)), Some((10, 20, 90)));
+        let scaled = &vm.tableau_calls[3];
+        assert_eq!(scaled.args, vec![42, 9, 0xFF0000]);
+        assert!(scaled.position2.is_some(), "the scale position snapshot is kept");
     }
 
     #[test]

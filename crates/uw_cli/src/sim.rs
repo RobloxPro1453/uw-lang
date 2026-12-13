@@ -66,7 +66,9 @@
 //! `presentation_duration`, `current_menu` (both `null` until set),
 //! `relations` (`[{faction_1, faction_2, value}]`, ordered pairs as
 //! recorded), `troop_factions` (`{"<troop>": faction}`), `troop_levels`
-//! and `troop_gold` (`{"<troop>": amount}`), `overlays`
+//! and `troop_gold` (`{"<troop>": amount}`), the tableau-cursor recording
+//! (`tableau_calls` plus the background/camera/override/materials-set/
+//! note-attachment fields), `overlays`
 //! (`{"<id>": {kind, text, mesh, value, value2, display, container,
 //! position}}` plus `container_overlay`/`object_details_visible`) and
 //! `troop_items`
@@ -498,6 +500,22 @@ fn state_value(vm: &Vm) -> Value {
             }),
         );
     }
+    let mut tableau_calls = Vec::new();
+    for call in &vm.tableau_calls {
+        let position = |p: &Option<uw_sim::Pos>| {
+            p.map(|p| json!({"x_um": p.x_um, "y_um": p.y_um, "z_um": p.z_um, "rot_z_deg": p.rot_z_deg}))
+        };
+        tableau_calls.push(json!({
+            "op": call.op,
+            "args": call.args,
+            "position": position(&call.position),
+            "position2": position(&call.position2),
+        }));
+    }
+    let mut note_tableau_meshes = serde_json::Map::new();
+    for ((kind, owner), mat) in &vm.note_tableau_meshes {
+        note_tableau_meshes.insert(format!("{kind}:{owner}"), json!(mat));
+    }
     let cam = &vm.mission_cam_target_position;
     json!({
         "event": "state",
@@ -540,6 +558,25 @@ fn state_value(vm: &Vm) -> Value {
         "overlays": overlays,
         "container_overlay": vm.container_overlay,
         "object_details_visible": vm.object_details_visible,
+        "tableau_calls": tableau_calls,
+        "tableau_background_color": vm.tableau_background_color,
+        "tableau_ambient_light": vm.tableau_ambient_light,
+        "tableau_camera_position": {
+            "x_um": vm.tableau_camera_position.x_um,
+            "y_um": vm.tableau_camera_position.y_um,
+            "z_um": vm.tableau_camera_position.z_um,
+            "rot_z_deg": vm.tableau_camera_position.rot_z_deg,
+        },
+        "tableau_camera_parameters": vm.tableau_camera_parameters,
+        "tableau_alpha_mask": vm.tableau_alpha_mask,
+        "tableau_override_flags": vm.tableau_override_flags,
+        "tableau_override_items": vm.tableau_override_items,
+        "tableau_materials_set": vm
+            .tableau_materials_set
+            .iter()
+            .map(|(kind, mat, instance)| json!([kind, mat, instance]))
+            .collect::<Vec<Value>>(),
+        "note_tableau_meshes": note_tableau_meshes,
         "troop_items": troop_items,
     })
 }
@@ -687,7 +724,7 @@ mod tests {
         assert_eq!(list["supported_ops"], uw_sim::supported_ops().len());
         assert_eq!(list["sim_only_ops"], json!(["str_store_result_string"]));
         let classes = list["classes"].as_array().expect("classes array");
-        assert_eq!(classes.len(), 14, "the 14 supported_ops groups");
+        assert_eq!(classes.len(), 15, "the 15 supported_ops groups");
         let mut names: Vec<String> = Vec::new();
         for class in classes {
             let ops = class["ops"].as_array().expect("ops array");

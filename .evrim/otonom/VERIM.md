@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-13 · kayıt: 110 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-13 · kayıt: 114 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -20,7 +20,7 @@ Tarih: 2026-12-13 · kayıt: 110 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
 | adim-commit | 64 | 0.00 | 0 | 2004.9 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 73 | 0.00 | 0 | 1983.2 |
+| hedefli-test | 77 | 0.00 | 0 | 2006.9 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
 | olcum-once-fix | 69 | 0.00 | 0 | 1787.7 |
 | paralel-alt-ajan | 1 | 0.00 | 0 | 28.3 |
@@ -141,6 +141,10 @@ Tarih: 2026-12-13 · kayıt: 110 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 106 | 2026-12-13T19:34 | hedefli-test | 0 | 5.2 | 0.00 (tahmini) | I5 tur2: spawn_records tiplendi raw 41->40; records_raw_count pin testi; tam kapi 2261 yesil |
 | 107 | 2026-12-13T19:34 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | publish11: uzak main 6b8f86ae (1994 dosya) |
 | 108 | 2026-12-13T20:00 | hedefli-test | 0 | 5.3 | 0.00 (tahmini) | sim karakter sinifi: 7 islem (seviye/altin/gun); --list 200/199; tam kapi 2264 yesil |
+| 109 | 2026-12-13T20:01 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | publish12: uzak main bd486c59 (1994 dosya) |
+| 110 | 2026-12-13T20:24 | hedefli-test | 0 | 5.2 | 0.00 (tahmini) | sim overlay sinifi: 45 islem; --list 245/244; tam kapi 2266 yesil |
+| 111 | 2026-12-13T20:25 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | publish13: uzak main 1856fafb (1994 dosya) |
+| 112 | 2026-12-13T20:53 | hedefli-test | 0 | 8.2 | 0.00 (tahmini) | tableau sinifi 26 islem; tam kapi 2268 yesil; meclis kararlari kapatildi (disable reddi kalici, hook scripts-only, ref_tag gerekmez, K2/K3 emekli) |
 
 ## Sonuç ve sıradaki deneme
 

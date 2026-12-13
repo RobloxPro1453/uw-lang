@@ -32,8 +32,9 @@
 //! | 12 | Party rosters | 21 | `class12_party_roster_...` |
 //! | 13 | Character level & gold | 6 | `class13_character_...` |
 //! | 14 | Presentation overlays | 45 | `class14_overlays_...` |
+//! | 15 | Tableau cursor | 26 | `class15_tableau_...` |
 //!
-//! STOP-list — kit op families NOT in `supported_ops()` (819 of the 1060
+//! STOP-list — kit op families NOT in `supported_ops()` (793 of the 1060
 //! `ops.json` natives). No scenario here claims them; the boundary test
 //! `missing_sim_op_classes_refuse_loudly_...` pins that each representative
 //! name answers `SimError::UnsupportedOp`, and the `#[ignore]` tests below
@@ -41,7 +42,7 @@
 //! agent combat/AI/body state (112 `agent_*` missing), party membership and
 //! troop/item/scene-prop record properties (`party_add_leader`,
 //! `troop_get_xp`, `item_get_hit_points`, `scene_prop_get_instance`),
-//! tableau cursor (`cur_tableau_add_mesh`), screen/face/player property
+//! screen/face/player property
 //! classes (`change_screen_map`, `face_keys_get_age`),
 //! multiplayer/server/team (game-owned; `[DENEY]` per ROADMAP H risks),
 //! random beyond the seeded channel (`store_random_in_range` reads the
@@ -744,6 +745,45 @@ fn class14_overlays_scenario_create_set_animate_and_container() {
     assert!(vm.object_details_visible);
 }
 
+// ---- class 15: tableau cursor --------------------------------------------------
+
+#[test]
+fn class15_tableau_scenario_item_init_and_portrait_calls_record_in_order() {
+    // The ti_on_init_item shape: set the item's tableau material, then the
+    // tableau script fills a portrait — background, camera, a troop mesh,
+    // a light — all recorded dispatch, nothing drawn.
+    let mut vm = Vm::new();
+    vm.positions[1] = Pos { x_um: 0, y_um: 0, z_um: 100_000, rot_z_deg: 0 };
+    vm.positions[2] = Pos { x_um: 0, y_um: 0, z_um: 0, rot_z_deg: 180 };
+    let ops = vec![
+        op("cur_item_set_tableau_material", vec![Arg::Int(4), Arg::Int(2)]),
+        op("cur_tableau_set_background_color", vec![Arg::Int(0x202020)]),
+        op("cur_tableau_set_camera_position", vec![Arg::Name("pos1".into())]),
+        op("cur_tableau_set_camera_parameters", vec![Arg::Int(1), Arg::Int(400), Arg::Int(400), Arg::Int(10), Arg::Int(100000)]),
+        op("cur_tableau_add_troop", vec![Arg::Int(5), Arg::Name("pos2".into()), Arg::Int(3), Arg::Int(0)]),
+        op("cur_tableau_add_point_light", vec![Arg::Int(0), Arg::Name("pos1".into()), Arg::Int(1000), Arg::Int(900), Arg::Int(800)]),
+        op("add_troop_note_tableau_mesh", vec![Arg::Int(5), Arg::Int(4)]),
+    ];
+    run_ok(&mut vm, &ops);
+    assert_eq!(vm.tableau_materials_set, vec![("item".to_owned(), 4, 2)]);
+    assert_eq!(vm.tableau_background_color, 0x202020);
+    assert_eq!(vm.tableau_camera_parameters, (1, 400, 400, 10, 100000));
+    assert_eq!(vm.tableau_camera_position.z_um, 100_000);
+    assert_eq!(vm.note_tableau_meshes.get(&("troop".to_owned(), 5)), Some(&4));
+    let recorded: Vec<&str> = vm.tableau_calls.iter().map(|c| c.op.as_str()).collect();
+    assert_eq!(recorded, [
+        "cur_item_set_tableau_material",
+        "cur_tableau_set_background_color",
+        "cur_tableau_set_camera_position",
+        "cur_tableau_set_camera_parameters",
+        "cur_tableau_add_troop",
+        "cur_tableau_add_point_light",
+    ]);
+    let troop_call = &vm.tableau_calls[4];
+    assert_eq!(troop_call.args, vec![5, 3, 0]);
+    assert_eq!(troop_call.position.map(|p| p.rot_z_deg), Some(180));
+}
+
 const CLASS_ARITHMETIC: &[&str] = &[
     "assign", "store_add", "store_sub", "store_mul", "store_div", "store_mod", "store_and", "store_or",
     "val_add", "val_sub", "val_mul", "val_div", "val_mod", "val_min", "val_max", "val_clamp", "val_abs",
@@ -837,6 +877,19 @@ const CLASS_OVERLAYS: &[&str] = &[
     "overlay_animate_to_highlight_alpha", "overlay_animate_to_size", "overlay_animate_to_position",
     "set_container_overlay", "show_object_details_overlay",
 ];
+const CLASS_TABLEAU: &[&str] = &[
+    "cur_tableau_add_tableau_mesh", "cur_item_set_tableau_material",
+    "cur_scene_prop_set_tableau_material", "cur_map_icon_set_tableau_material",
+    "cur_tableau_render_as_alpha_mask", "cur_tableau_set_background_color",
+    "cur_agent_set_banner_tableau_material", "cur_tableau_set_ambient_light",
+    "cur_tableau_set_camera_position", "cur_tableau_set_camera_parameters",
+    "cur_tableau_add_point_light", "cur_tableau_add_sun_light", "cur_tableau_add_mesh",
+    "cur_tableau_add_mesh_with_vertex_color", "cur_tableau_add_map_icon", "cur_tableau_add_troop",
+    "cur_tableau_add_horse", "cur_tableau_set_override_flags", "cur_tableau_clear_override_items",
+    "cur_tableau_add_override_item", "cur_tableau_add_mesh_with_scale_and_vertex_color",
+    "add_troop_note_tableau_mesh", "add_faction_note_tableau_mesh", "add_party_note_tableau_mesh",
+    "add_quest_note_tableau_mesh", "add_info_page_note_tableau_mesh",
+];
 
 #[test]
 fn class_inventory_partitions_supported_ops_exactly() {
@@ -855,6 +908,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         ("time_messages", CLASS_TIME_MESSAGES),
         ("character", CLASS_CHARACTER),
         ("overlays", CLASS_OVERLAYS),
+        ("tableau", CLASS_TABLEAU),
     ];
     // The library carries the same classification for `uw sim --list`
     // (ROADMAP H5); pin it to this test's expected lists so the two copies
@@ -895,7 +949,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         unclassified.iter().all(|n| *n == "str_store_result_string"),
         "unclassified supported ops {unclassified:?}: fold each into a class scenario above"
     );
-    assert_eq!(union.len(), 244, "the 14 classes classify the 244 base names (241 kit + neq/lt/le)");
+    assert_eq!(union.len(), 270, "the 15 classes classify the 270 base names (267 kit + neq/lt/le)");
     let mut deduped = union_sorted.clone();
     deduped.dedup();
     assert_eq!(deduped.len(), union.len(), "the classes are disjoint");
@@ -914,7 +968,7 @@ fn missing_sim_op_classes_refuse_loudly_instead_of_passing_silently() {
         "party_add_template", "party_can_join", "party_get_morale", "spawn_around_party",
         "troop_get_xp", "troop_set_health", "item_get_hit_points", "scene_prop_get_instance",
         "prop_instance_animate_to_position",
-        "cur_tableau_add_mesh", "change_screen_map", "change_screen_buy_mercenaries",
+        "change_screen_map", "change_screen_buy_mercenaries",
         "face_keys_get_age", "multiplayer_send_int_to_player",
         "server_set_friendly_fire", "team_get_score",
         "str_store_item_name", "str_store_date", "position_get_distance_to_terrain",

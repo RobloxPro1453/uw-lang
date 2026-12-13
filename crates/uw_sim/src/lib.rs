@@ -403,6 +403,18 @@ impl Default for Overlay {
     }
 }
 
+/// One recorded `cur_tableau_*` dispatch (see [`Vm::tableau_calls`]):
+/// numeric arguments resolved at call time, position-register arguments
+/// snapshotted into `position`/`position2` (the second only for the
+/// mesh-with-scale variant, whose scale is a position register too).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableauCall {
+    pub op: String,
+    pub args: Vec<i64>,
+    pub position: Option<Pos>,
+    pub position2: Option<Pos>,
+}
+
 /// Warband Module System virtual machine.
 #[derive(Debug, Clone)]
 pub struct Vm {
@@ -549,6 +561,29 @@ pub struct Vm {
     pub container_overlay: i64,
     /// `show_object_details_overlay` state (0 = hide, 1 = show).
     pub object_details_visible: bool,
+    /// Tableau-cursor dispatch recording (`cur_tableau_*` ops), in call
+    /// order: the tableau an init trigger fills is engine-rendered, so the
+    /// sim records the draw calls rather than pixels — the same recorded
+    /// dispatch discipline as the mission camera.
+    pub tableau_calls: Vec<TableauCall>,
+    /// `cur_tableau_set_background_color` / `_set_ambient_light` /
+    /// `_set_camera_position` / `_set_camera_parameters` state.
+    pub tableau_background_color: i64,
+    pub tableau_ambient_light: (i64, i64, i64),
+    pub tableau_camera_position: Pos,
+    pub tableau_camera_parameters: (i64, i64, i64, i64, i64),
+    pub tableau_alpha_mask: bool,
+    /// `cur_tableau_set_override_flags` value and the override items added
+    /// by `cur_tableau_add_override_item` (cleared by `_clear_override_items`).
+    pub tableau_override_flags: i64,
+    pub tableau_override_items: Vec<i64>,
+    /// `cur_item/scene_prop/map_icon_set_tableau_material` and
+    /// `cur_agent_set_banner_tableau_material` records:
+    /// `(owner kind, tableau_material_id, instance_code)`.
+    pub tableau_materials_set: Vec<(String, i64, i64)>,
+    /// `add_*_note_tableau_mesh` attachments, keyed by
+    /// `(owner kind, owner id)` -> tableau material id.
+    pub note_tableau_meshes: BTreeMap<(String, i64), i64>,
     pub step_limit: usize,
     pub call_depth_limit: usize,
     pub steps: usize,
@@ -630,6 +665,16 @@ impl Vm {
             next_overlay_id: 1,
             container_overlay: -1,
             object_details_visible: false,
+            tableau_calls: Vec::new(),
+            tableau_background_color: 0,
+            tableau_ambient_light: (0, 0, 0),
+            tableau_camera_position: Pos::default(),
+            tableau_camera_parameters: (0, 0, 0, 0, 0),
+            tableau_alpha_mask: false,
+            tableau_override_flags: 0,
+            tableau_override_items: Vec::new(),
+            tableau_materials_set: Vec::new(),
+            note_tableau_meshes: BTreeMap::new(),
             step_limit: 200_000,
             call_depth_limit: 64,
             steps: 0,
