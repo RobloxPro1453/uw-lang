@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-13 · CodeRabbit turu: fn-değeri sertleştirme + metin bölme düzeltmesi (gece kapanışı)
+CodeRabbit 3 major + 2 minor buldu; hepsi ve doğrulanmış unverified'lar düzeltildi (commit `224cb9d7`, DEVIR'de madde madde): patchload tetik başlıkları, dolaylı-çağrı operand snapshot'ı, fn parametre gölgelemesi, scene-prop wait çözücüsü, noktalı menü kaydı. Fn-değeri artık imza denetiminden geçiyor (yanlış şekil reddedilir), pos/tuple dönüşlü dolaylı çağrı sessiz yanlış kanal yerine açık reddediliyor; sim dolaylı çağrıyı gerçekten çalıştırıyor. En önemlisi: metin operandları (shader adı gibi) 1000'e bölünüyordu — bozuktu, düzeltildi; 4 altın dosya farkları okunarak bless'lendi. Boş-taban seed ofseti ve map_icon tetik alanı şekil-duyarlı oldu. Hedefli takımlar yeşil (fn 6, sim 49, patchload 22, golden 301); tam kapı + GitHub yayını yarın ilk iş (DEVIR).
+
 ## 2026-12-13 · Kapsam kapanışı + fn-değeri dilim 1 (büyük tur)
 Kapsam ekseni %71,5→%78,1: işlemler 1055/1060, ti_* 45/45, tablolar 76/135 (ölçü: uw coverage --json). Ref_tag'siz 6 tabloda sıfırdan new + like/override kapıları açıldı (prob kit'ten tam derleniyor); item/map_icon/basit-tetik olay yazımları ve son işlemler (ban_player, store_troop_kind_count, set_shader_param_float4x4) altınlandı. Fn-değeri dilim 1: dolaylı çağrı iki rotada da iner, köprü script indeksini çözer; oyun kanıtı CHECKUP'ta (fn_value tur 2, prob güncel+kurulu). CHECKUP sade yarın-listesine çevrildi (6 madde); alex yeniden derlenip kuruldu; BRF arka ucu gerçek Native dosyalarıyla doğrulandı. Tam kapı: 2247 passed / 0 failed / 21 ignored.
 
