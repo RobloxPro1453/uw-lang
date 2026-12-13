@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-13 · kayıt: 106 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-13 · kayıt: 110 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -20,7 +20,7 @@ Tarih: 2026-12-13 · kayıt: 106 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
 | adim-commit | 64 | 0.00 | 0 | 2004.9 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 69 | 0.00 | 0 | 1962.4 |
+| hedefli-test | 73 | 0.00 | 0 | 1983.2 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
 | olcum-once-fix | 69 | 0.00 | 0 | 1787.7 |
 | paralel-alt-ajan | 1 | 0.00 | 0 | 28.3 |
@@ -137,6 +137,10 @@ Tarih: 2026-12-13 · kayıt: 106 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 102 | 2026-12-13T18:00 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | studio exe yeniden derlendi (tauri --no-bundle); gomulu chunk guncel dogrulandi |
 | 103 | 2026-12-13T18:41 | olcum-once-fix | 0 | 5.6 | 0.00 (tahmini) | I5 raw 60->41 text/list tiplendi; roundtrip 12815 exact; tam kapi 2260 yesil |
 | 104 | 2026-12-13T19:03 | olcum-once-fix | 0 | 10.4 | 0.00 (tahmini) | acilis denetimi: skills 37->42; kervan dialog slotlari + oyuncu faction (soygun kapali); tam kapi 2260 yesil |
+| 105 | 2026-12-13T19:04 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | publish10: uzak main 8b649214 (1993 dosya) |
+| 106 | 2026-12-13T19:34 | hedefli-test | 0 | 5.2 | 0.00 (tahmini) | I5 tur2: spawn_records tiplendi raw 41->40; records_raw_count pin testi; tam kapi 2261 yesil |
+| 107 | 2026-12-13T19:34 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | publish11: uzak main 6b8f86ae (1994 dosya) |
+| 108 | 2026-12-13T20:00 | hedefli-test | 0 | 5.3 | 0.00 (tahmini) | sim karakter sinifi: 7 islem (seviye/altin/gun); --list 200/199; tam kapi 2264 yesil |
 
 ## Sonuç ve sıradaki deneme
 
