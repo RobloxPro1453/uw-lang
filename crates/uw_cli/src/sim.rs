@@ -22,6 +22,8 @@
 //! `troop_gold` map a troop id to a plain integer (level / gold purse);
 //! `item_names`, `item_name_plurals`, `troop_name_plurals`, `quest_names`,
 //! `info_page_names` and `class_names` map an id to display text;
+//! `prop_instance_positions` is an array of
+//! `[kind, instance_no, x_um, y_um, z_um, rot_z_deg]` tuples;
 //! `relations` is an array of `[faction_1, faction_2, value]` triples
 //! (value a plain integer). Everywhere an id is expected, a part may be a plain JSON
 //! integer (passed through unresolved, consuming no auto-id) or a
@@ -37,7 +39,8 @@
 //! `agent_positions`, `troop_factions`, `troop_levels`, `troop_gold`,
 //! `item_names`, `item_name_plurals`, `troop_name_plurals`, `quest_names`,
 //! `info_page_names`, `class_names` (keys in lexicographic order,
-//! key before value), `relations`
+//! key before value), `prop_instance_positions` (array order),
+//! `relations`
 //! (array order, faction_1 before
 //! faction_2). A duplicate pair in `relations` overwrites the earlier
 //! entry, as [`Seed::relation`] does. Decode is strict: unknown seed
@@ -70,7 +73,8 @@
 //! `presentation_duration`, `current_menu` (both `null` until set),
 //! `relations` (`[{faction_1, faction_2, value}]`, ordered pairs as
 //! recorded), `troop_factions` (`{"<troop>": faction}`), `troop_levels`
-//! and `troop_gold` (`{"<troop>": amount}`), the seeded name maps
+//! and `troop_gold` (`{"<troop>": amount}`), `prop_instances`
+//! (`{"<handle>": {kind, instance_no, position, …}}`), the seeded name maps
 //! (`item_names`/`quest_names`/… as `{"<id>": text}`), the tableau-cursor recording
 //! (`tableau_calls` plus the background/camera/override/materials-set/
 //! note-attachment fields), `overlays`
@@ -161,7 +165,7 @@ fn parse_ops(v: &Value, what: &str) -> Result<Vec<Op>, String> {
 }
 
 /// The seed keys a `"seed"` object may carry, in fixed resolution order.
-const SEED_KEYS: [&str; 14] = [
+const SEED_KEYS: [&str; 15] = [
     "hero_troops",
     "quest_active",
     "quest_succeeded",
@@ -175,6 +179,7 @@ const SEED_KEYS: [&str; 14] = [
     "quest_names",
     "info_page_names",
     "class_names",
+    "prop_instance_positions",
     "relations",
 ];
 
@@ -393,6 +398,25 @@ fn decode_seed(vm: &mut Vm, v: &Value) -> Result<Seed, String> {
     if let Some(v) = obj.get("class_names") {
         seed.class_names = seed_string_map(&mut *vm, v, "seed.class_names")?;
     }
+    if let Some(v) = obj.get("prop_instance_positions") {
+        let items = v
+            .as_array()
+            .ok_or("seed.prop_instance_positions is not an array")?;
+        for item in items {
+            let tuple = item.as_array().filter(|t| t.len() == 6).ok_or_else(|| {
+                format!("seed.prop_instance_positions entry {item} is not a [kind, instance_no, x_um, y_um, z_um, rot_z_deg] 6-tuple")
+            })?;
+            let kind = resolve_seed_id(vm, &tuple[0], "seed.prop_instance_positions kind")?;
+            let instance_no = resolve_seed_id(vm, &tuple[1], "seed.prop_instance_positions instance_no")?;
+            let pos = Pos {
+                x_um: seed_int(&tuple[2], "seed.prop_instance_positions x_um")?,
+                y_um: seed_int(&tuple[3], "seed.prop_instance_positions y_um")?,
+                z_um: seed_int(&tuple[4], "seed.prop_instance_positions z_um")?,
+                rot_z_deg: seed_int(&tuple[5], "seed.prop_instance_positions rot_z_deg")?,
+            };
+            seed.prop_instance_positions.insert((kind, instance_no), pos);
+        }
+    }
     if let Some(v) = obj.get("relations") {
         let items = v
             .as_array()
@@ -568,6 +592,27 @@ fn state_value(vm: &Vm) -> Value {
     for ((kind, owner), mat) in &vm.note_tableau_meshes {
         note_tableau_meshes.insert(format!("{kind}:{owner}"), json!(mat));
     }
+    let mut prop_instances = serde_json::Map::new();
+    for (handle, p) in &vm.prop_instances {
+        let pos = |p: &uw_sim::Pos| {
+            json!({"x_um": p.x_um, "y_um": p.y_um, "z_um": p.z_um, "rot_z_deg": p.rot_z_deg})
+        };
+        prop_instances.insert(
+            handle.to_string(),
+            json!({
+                "kind": p.kind,
+                "instance_no": p.instance_no,
+                "position": pos(&p.position),
+                "starting_position": pos(&p.starting_position),
+                "scale": p.scale,
+                "visible": p.visible,
+                "hit_points": p.hit_points,
+                "cur_hit_points": p.cur_hit_points,
+                "team": p.team,
+                "animating": p.animating,
+            }),
+        );
+    }
     let cam = &vm.mission_cam_target_position;
     json!({
         "event": "state",
@@ -635,6 +680,7 @@ fn state_value(vm: &Vm) -> Value {
             .map(|(kind, mat, instance)| json!([kind, mat, instance]))
             .collect::<Vec<Value>>(),
         "note_tableau_meshes": note_tableau_meshes,
+        "prop_instances": prop_instances,
         "troop_items": troop_items,
     })
 }
@@ -782,7 +828,7 @@ mod tests {
         assert_eq!(list["supported_ops"], uw_sim::supported_ops().len());
         assert_eq!(list["sim_only_ops"], json!(["str_store_result_string"]));
         let classes = list["classes"].as_array().expect("classes array");
-        assert_eq!(classes.len(), 15, "the 15 supported_ops groups");
+        assert_eq!(classes.len(), 16, "the 16 supported_ops groups");
         let mut names: Vec<String> = Vec::new();
         for class in classes {
             let ops = class["ops"].as_array().expect("ops array");
@@ -971,6 +1017,26 @@ mod tests {
         assert_eq!(seed.item_names, BTreeMap::from([(7, "Kalkan".to_owned()), (1000, "Kilic".to_owned())]));
         assert_eq!(seed.quest_names, BTreeMap::from([(1001, "Eskort".to_owned())]));
         assert!(decode_seed(&mut Vm::new(), &json!({"item_names": {"itm_x": 5}})).is_err());
+    }
+
+    #[test]
+    fn seed_prop_instance_positions_resolve_kind_and_instance_ids() {
+        let seed = decode_seed(
+            &mut Vm::new(),
+            &json!({
+                "prop_instance_positions": [["spr_door", 2, 7000, 0, 0, 90], [41, 0, 1, 2, 3, 4]],
+            }),
+        )
+        .unwrap();
+        // Array order: spr_door takes the first auto-id (1000), plain 41 passes through.
+        assert_eq!(
+            seed.prop_instance_positions,
+            BTreeMap::from([
+                ((1000, 2), Pos { x_um: 7000, y_um: 0, z_um: 0, rot_z_deg: 90 }),
+                ((41, 0), Pos { x_um: 1, y_um: 2, z_um: 3, rot_z_deg: 4 }),
+            ])
+        );
+        assert!(decode_seed(&mut Vm::new(), &json!({"prop_instance_positions": [[1, 2, 3]]})).is_err());
     }
 
     #[test]

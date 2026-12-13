@@ -206,6 +206,10 @@ pub struct Seed {
     pub info_page_names: BTreeMap<i64, String>,
     /// Character class names `str_store_class_name` reads per class id.
     pub class_names: BTreeMap<i64, String>,
+    /// Starting positions of scene-prop instances, keyed by
+    /// `(scene_prop_kind, instance_no)` (`scene_prop_get_instance`
+    /// handles are minted for these at apply time, in key order).
+    pub prop_instance_positions: BTreeMap<(i64, i64), Pos>,
     /// Value `store_relation` reads per ordered faction pair.
     pub relations: BTreeMap<(i64, i64), i64>,
     /// Member stacks `party_add_members` and the count/stack getters read per party.
@@ -330,6 +334,13 @@ impl Seed {
     /// Seeds the name `str_store_class_name` reads for the class id.
     pub fn class_name(mut self, class: i64, text: impl Into<String>) -> Self {
         self.class_names.insert(class, text.into());
+        self
+    }
+
+    /// Seeds the starting position of scene-prop instance `instance_no`
+    /// of kind `kind` (exact micrometers, as [`Pos`] stores them).
+    pub fn prop_instance_position(mut self, kind: i64, instance_no: i64, pos: Pos) -> Self {
+        self.prop_instance_positions.insert((kind, instance_no), pos);
         self
     }
 
@@ -462,6 +473,83 @@ pub struct TableauCall {
     pub args: Vec<i64>,
     pub position: Option<Pos>,
     pub position2: Option<Pos>,
+}
+
+/// One scene-prop instance as the `scene_prop_*` / `prop_instance_*` ops
+/// address it: recorded state only (positions are snapshots, animation
+/// and dynamics are recorded dispatches — nothing is simulated over
+/// time, matching the party-AI recording discipline).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PropInstance {
+    /// Scene-prop kind id this instance belongs to.
+    pub kind: i64,
+    /// Instance number within the kind (the `scene_prop_get_instance` key).
+    pub instance_no: i64,
+    pub position: Pos,
+    pub starting_position: Pos,
+    /// Scale triple as last written by `prop_instance_set_scale`
+    /// (fixed-point values, carried verbatim; (0,0,0) until set).
+    pub scale: (i64, i64, i64),
+    pub variation_id: i64,
+    pub variation_id_2: i64,
+    pub visible: bool,
+    /// Max hit points (`scene_prop_set_hit_points` writes max and current
+    /// together, as Native init triggers set the pool once).
+    pub hit_points: i64,
+    pub cur_hit_points: i64,
+    pub team: i64,
+    pub prune_time: i64,
+    /// Last fade call: `(fading_out, time)`.
+    pub fade: Option<(bool, i64)>,
+    pub animating: bool,
+    pub animation_target: Pos,
+    pub animation_duration: i64,
+    pub rotate_angle: i64,
+    pub rotation_initialized: bool,
+    pub physics_enabled: bool,
+    /// Dynamics values as last set (recorded, never integrated).
+    pub dyn_mass_friction: i64,
+    pub dyn_velocity: i64,
+    pub dyn_omega: i64,
+    pub dyn_impulse: i64,
+    /// Sound id last played (`prop_instance_play_sound`), 0 when stopped.
+    pub sound: i64,
+    /// Particle system ids added and not yet stopped, in add order.
+    pub particle_systems: Vec<i64>,
+    pub attached_missiles: i64,
+}
+
+impl Default for PropInstance {
+    fn default() -> Self {
+        Self {
+            kind: 0,
+            instance_no: 0,
+            position: Pos::default(),
+            starting_position: Pos::default(),
+            scale: (0, 0, 0),
+            variation_id: 0,
+            variation_id_2: 0,
+            visible: true,
+            hit_points: 0,
+            cur_hit_points: 0,
+            team: 0,
+            prune_time: 0,
+            fade: None,
+            animating: false,
+            animation_target: Pos::default(),
+            animation_duration: 0,
+            rotate_angle: 0,
+            rotation_initialized: false,
+            physics_enabled: false,
+            dyn_mass_friction: 0,
+            dyn_velocity: 0,
+            dyn_omega: 0,
+            dyn_impulse: 0,
+            sound: 0,
+            particle_systems: Vec::new(),
+            attached_missiles: 0,
+        }
+    }
 }
 
 /// Warband Module System virtual machine.
@@ -642,6 +730,13 @@ pub struct Vm {
     /// `add_*_note_tableau_mesh` attachments, keyed by
     /// `(owner kind, owner id)` -> tableau material id.
     pub note_tableau_meshes: BTreeMap<(String, i64), i64>,
+    /// Scene-prop instances by sim-assigned handle (see [`PropInstance`]);
+    /// handles mint sequentially from 1 via `scene_prop_get_instance`.
+    pub prop_instances: BTreeMap<i64, PropInstance>,
+    /// `(scene_prop_kind, instance_no)` -> handle lookup.
+    pub prop_instance_handles: BTreeMap<(i64, i64), i64>,
+    /// Next prop-instance handle to mint (starts at 1).
+    pub next_prop_instance_id: i64,
     pub step_limit: usize,
     pub call_depth_limit: usize,
     pub steps: usize,
@@ -739,6 +834,9 @@ impl Vm {
             tableau_override_items: Vec::new(),
             tableau_materials_set: Vec::new(),
             note_tableau_meshes: BTreeMap::new(),
+            prop_instances: BTreeMap::new(),
+            prop_instance_handles: BTreeMap::new(),
+            next_prop_instance_id: 1,
             step_limit: 200_000,
             call_depth_limit: 64,
             steps: 0,
@@ -781,6 +879,15 @@ impl Vm {
         self.quest_names.extend(seed.quest_names);
         self.info_page_names.extend(seed.info_page_names);
         self.class_names.extend(seed.class_names);
+        for ((kind, instance_no), pos) in seed.prop_instance_positions {
+            let handle = self.next_prop_instance_id;
+            self.next_prop_instance_id = self.next_prop_instance_id.wrapping_add(1);
+            self.prop_instance_handles.insert((kind, instance_no), handle);
+            self.prop_instances.insert(
+                handle,
+                PropInstance { kind, instance_no, position: pos, starting_position: pos, ..Default::default() },
+            );
+        }
         self.relations.extend(seed.relations);
         self.party_member_stacks.extend(seed.party_member_stacks);
         self.party_prisoner_stacks.extend(seed.party_prisoner_stacks);

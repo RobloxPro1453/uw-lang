@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::str_fmt::format_string;
-use crate::{Arg, Op, Overlay, PartyStack, Pos, SimError, SlotSpace, TableauCall, Vm};
+use crate::{Arg, Op, Overlay, PartyStack, Pos, PropInstance, SimError, SlotSpace, TableauCall, Vm};
 
 /// Exact list of operation names supported by `uw_sim`.
 pub fn supported_ops() -> &'static [&'static str] {
@@ -311,12 +311,55 @@ pub fn supported_ops() -> &'static [&'static str] {
         "add_party_note_tableau_mesh",
         "add_quest_note_tableau_mesh",
         "add_info_page_note_tableau_mesh",
+        // Scene-prop instances (recorded state, see `PropInstance`)
+        "scene_prop_get_num_instances",
+        "scene_prop_get_instance",
+        "scene_prop_get_visibility",
+        "scene_prop_set_visibility",
+        "scene_prop_set_hit_points",
+        "scene_prop_get_hit_points",
+        "scene_prop_get_max_hit_points",
+        "scene_prop_get_team",
+        "scene_prop_set_team",
+        "scene_prop_set_prune_time",
+        "scene_prop_set_cur_hit_points",
+        "scene_prop_fade_out",
+        "scene_prop_fade_in",
+        "prop_instance_is_valid",
+        "prop_instance_get_variation_id",
+        "prop_instance_get_variation_id_2",
+        "prop_instance_get_position",
+        "prop_instance_get_starting_position",
+        "prop_instance_get_scale",
+        "prop_instance_get_scene_prop_kind",
+        "prop_instance_set_scale",
+        "prop_instance_set_position",
+        "prop_instance_animate_to_position",
+        "prop_instance_stop_animating",
+        "prop_instance_is_animating",
+        "prop_instance_get_animation_target_position",
+        "prop_instance_enable_physics",
+        "prop_instance_rotate_to_position",
+        "prop_instance_initialize_rotation_angles",
+        "prop_instance_refill_hit_points",
+        "prop_instance_dynamics_set_properties",
+        "prop_instance_dynamics_set_velocity",
+        "prop_instance_dynamics_set_omega",
+        "prop_instance_dynamics_apply_impulse",
+        "prop_instance_receive_damage",
+        "prop_instance_play_sound",
+        "prop_instance_stop_sound",
+        "prop_instance_clear_attached_missiles",
+        "prop_instance_add_particle_system",
+        "prop_instance_stop_all_particle_systems",
+        "replace_prop_instance",
+        "replace_scene_props",
     ]
 }
 
 /// The supported names grouped by class (ROADMAP H5): the same comment
 /// groups as [`supported_ops`], made machine-readable so `uw sim --list`
-/// can print the exact boundary. The classes classify 282 names (279 kit
+/// can print the exact boundary. The classes classify 324 names (321 kit
 /// natives from `kit-meta/easy/ops.json` plus the macro aliases
 /// `neq`/`lt`/`le`, which the compiler emits as `neg|eq` / `neg|ge` /
 /// `neg|gt`); the one remaining supported name is sim-only (see
@@ -438,6 +481,27 @@ pub fn op_classes() -> &'static [(&'static str, &'static [&'static str])] {
             "cur_tableau_add_mesh_with_scale_and_vertex_color", "add_troop_note_tableau_mesh",
             "add_faction_note_tableau_mesh", "add_party_note_tableau_mesh",
             "add_quest_note_tableau_mesh", "add_info_page_note_tableau_mesh",
+        ]),
+        ("scene_props", &[
+            "scene_prop_get_num_instances", "scene_prop_get_instance", "scene_prop_get_visibility",
+            "scene_prop_set_visibility", "scene_prop_set_hit_points", "scene_prop_get_hit_points",
+            "scene_prop_get_max_hit_points", "scene_prop_get_team", "scene_prop_set_team",
+            "scene_prop_set_prune_time", "scene_prop_set_cur_hit_points", "scene_prop_fade_out",
+            "scene_prop_fade_in", "prop_instance_is_valid", "prop_instance_get_variation_id",
+            "prop_instance_get_variation_id_2", "prop_instance_get_position",
+            "prop_instance_get_starting_position", "prop_instance_get_scale",
+            "prop_instance_get_scene_prop_kind", "prop_instance_set_scale",
+            "prop_instance_set_position", "prop_instance_animate_to_position",
+            "prop_instance_stop_animating", "prop_instance_is_animating",
+            "prop_instance_get_animation_target_position", "prop_instance_enable_physics",
+            "prop_instance_rotate_to_position", "prop_instance_initialize_rotation_angles",
+            "prop_instance_refill_hit_points", "prop_instance_dynamics_set_properties",
+            "prop_instance_dynamics_set_velocity", "prop_instance_dynamics_set_omega",
+            "prop_instance_dynamics_apply_impulse", "prop_instance_receive_damage",
+            "prop_instance_play_sound", "prop_instance_stop_sound",
+            "prop_instance_clear_attached_missiles", "prop_instance_add_particle_system",
+            "prop_instance_stop_all_particle_systems", "replace_prop_instance",
+            "replace_scene_props",
         ]),
     ]
 }
@@ -2836,6 +2900,284 @@ impl Vm {
                 Ok(None)
             }
 
+            // === Scene-prop instances (header_operations.py:900-914, 931-973) ===
+            // Recorded state (see `PropInstance`): `scene_prop_get_instance`
+            // mints-or-returns the handle for (kind, instance_no); setters
+            // snapshot position registers; animation/dynamics/sound/particle
+            // calls are recorded, never integrated (the mission-owned physics
+            // has no headless model). `prop_instance_intersects_with_prop_instance`
+            // (:959) is deliberately not modeled: it needs the props' physics
+            // bodies, which the sim's Pos-only state does not carry.
+            "scene_prop_get_instance" => {
+                require_arity(op, 3)?;
+                let kind = self.read_val(locals, &op.args[1]);
+                let instance_no = self.read_val(locals, &op.args[2]);
+                let handle = self.prop_handle(kind, instance_no);
+                self.write_val(locals, &op.args[0], handle, name)?;
+                Ok(None)
+            }
+            "scene_prop_get_num_instances" => {
+                require_arity(op, 2)?;
+                let kind = self.read_val(locals, &op.args[1]);
+                let count = self.prop_instances.values().filter(|p| p.kind == kind).count() as i64;
+                self.write_val(locals, &op.args[0], count, name)?;
+                Ok(None)
+            }
+            "scene_prop_get_visibility" | "scene_prop_get_hit_points"
+            | "scene_prop_get_max_hit_points" | "scene_prop_get_team" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[1]);
+                let inst = self.prop_instances.get(&id);
+                let v = match name {
+                    "scene_prop_get_visibility" => i64::from(inst.is_none_or(|p| p.visible)),
+                    "scene_prop_get_hit_points" => inst.map(|p| p.cur_hit_points).unwrap_or(0),
+                    "scene_prop_get_max_hit_points" => inst.map(|p| p.hit_points).unwrap_or(0),
+                    _ => inst.map(|p| p.team).unwrap_or(0),
+                };
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "scene_prop_set_visibility" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let v = self.read_val(locals, &op.args[1]) != 0;
+                self.prop_entry(id).visible = v;
+                Ok(None)
+            }
+            "scene_prop_set_hit_points" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let v = self.read_val(locals, &op.args[1]);
+                let inst = self.prop_entry(id);
+                inst.hit_points = v;
+                inst.cur_hit_points = v;
+                Ok(None)
+            }
+            "scene_prop_set_cur_hit_points" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let v = self.read_val(locals, &op.args[1]);
+                self.prop_entry(id).cur_hit_points = v;
+                Ok(None)
+            }
+            "scene_prop_set_team" | "scene_prop_set_prune_time" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let v = self.read_val(locals, &op.args[1]);
+                let inst = self.prop_entry(id);
+                if name == "scene_prop_set_team" {
+                    inst.team = v;
+                } else {
+                    inst.prune_time = v;
+                }
+                Ok(None)
+            }
+            "scene_prop_fade_out" | "scene_prop_fade_in" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let time = self.read_val(locals, &op.args[1]);
+                self.prop_entry(id).fade = Some((name == "scene_prop_fade_out", time));
+                Ok(None)
+            }
+            "prop_instance_is_valid" => {
+                require_arity(op, 1)?;
+                let id = self.read_val(locals, &op.args[0]);
+                Ok(Some(self.prop_instances.contains_key(&id)))
+            }
+            "prop_instance_get_variation_id" | "prop_instance_get_variation_id_2"
+            | "prop_instance_get_scene_prop_kind" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[1]);
+                let inst = self.prop_instances.get(&id);
+                let v = match name {
+                    "prop_instance_get_variation_id" => inst.map(|p| p.variation_id).unwrap_or(0),
+                    "prop_instance_get_variation_id_2" => inst.map(|p| p.variation_id_2).unwrap_or(0),
+                    _ => inst.map(|p| p.kind).unwrap_or(0),
+                };
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "prop_instance_get_position" | "prop_instance_get_starting_position"
+            | "prop_instance_get_scale" | "prop_instance_get_animation_target_position" => {
+                require_arity(op, 2)?;
+                let preg = self.read_pos_reg(locals, &op.args[0], name)?;
+                let id = self.read_val(locals, &op.args[1]);
+                let inst = self.prop_instances.get(&id);
+                self.positions[preg] = match name {
+                    "prop_instance_get_position" => inst.map(|p| p.position).unwrap_or_default(),
+                    "prop_instance_get_starting_position" => {
+                        inst.map(|p| p.starting_position).unwrap_or_default()
+                    }
+                    "prop_instance_get_scale" => {
+                        let s = inst.map(|p| p.scale).unwrap_or((0, 0, 0));
+                        Pos { x_um: s.0, y_um: s.1, z_um: s.2, rot_z_deg: 0 }
+                    }
+                    _ => inst.map(|p| p.animation_target).unwrap_or_default(),
+                };
+                Ok(None)
+            }
+            "prop_instance_set_scale" => {
+                require_arity(op, 4)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let x = self.read_val(locals, &op.args[1]);
+                let y = self.read_val(locals, &op.args[2]);
+                let z = self.read_val(locals, &op.args[3]);
+                self.prop_entry(id).scale = (x, y, z);
+                Ok(None)
+            }
+            "prop_instance_set_position" => {
+                require_arity_range(op, 2, 3)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let pos = self.tableau_pos(locals, &op.args[1], name)?;
+                self.prop_entry(id).position = pos;
+                Ok(None)
+            }
+            "prop_instance_animate_to_position" => {
+                require_arity(op, 3)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let pos = self.tableau_pos(locals, &op.args[1], name)?;
+                let duration = self.read_val(locals, &op.args[2]);
+                let inst = self.prop_entry(id);
+                inst.animating = true;
+                inst.animation_target = pos;
+                inst.animation_duration = duration;
+                Ok(None)
+            }
+            "prop_instance_rotate_to_position" => {
+                require_arity(op, 4)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let pos = self.tableau_pos(locals, &op.args[1], name)?;
+                let duration = self.read_val(locals, &op.args[2]);
+                let angle = self.read_val(locals, &op.args[3]);
+                let inst = self.prop_entry(id);
+                inst.animating = true;
+                inst.animation_target = pos;
+                inst.animation_duration = duration;
+                inst.rotate_angle = angle;
+                Ok(None)
+            }
+            "prop_instance_stop_animating" => {
+                require_arity(op, 1)?;
+                let id = self.read_val(locals, &op.args[0]);
+                self.prop_entry(id).animating = false;
+                Ok(None)
+            }
+            "prop_instance_is_animating" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[1]);
+                let v = i64::from(self.prop_instances.get(&id).is_some_and(|p| p.animating));
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "prop_instance_enable_physics" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let v = self.read_val(locals, &op.args[1]) != 0;
+                self.prop_entry(id).physics_enabled = v;
+                Ok(None)
+            }
+            "prop_instance_initialize_rotation_angles" => {
+                require_arity(op, 1)?;
+                let id = self.read_val(locals, &op.args[0]);
+                self.prop_entry(id).rotation_initialized = true;
+                Ok(None)
+            }
+            "prop_instance_refill_hit_points" => {
+                require_arity(op, 1)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let inst = self.prop_entry(id);
+                inst.cur_hit_points = inst.hit_points;
+                Ok(None)
+            }
+            "prop_instance_dynamics_set_properties" | "prop_instance_dynamics_set_velocity"
+            | "prop_instance_dynamics_set_omega" | "prop_instance_dynamics_apply_impulse" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let v = self.read_val(locals, &op.args[1]);
+                let inst = self.prop_entry(id);
+                match name {
+                    "prop_instance_dynamics_set_properties" => inst.dyn_mass_friction = v,
+                    "prop_instance_dynamics_set_velocity" => inst.dyn_velocity = v,
+                    "prop_instance_dynamics_set_omega" => inst.dyn_omega = v,
+                    _ => inst.dyn_impulse = v,
+                }
+                Ok(None)
+            }
+            "prop_instance_receive_damage" => {
+                require_arity(op, 3)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let damage = self.read_val(locals, &op.args[2]);
+                let inst = self.prop_entry(id);
+                inst.cur_hit_points = inst.cur_hit_points.saturating_sub(damage).max(0);
+                Ok(None)
+            }
+            "prop_instance_play_sound" => {
+                require_arity_range(op, 2, 3)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let sound = self.read_val(locals, &op.args[1]);
+                self.prop_entry(id).sound = sound;
+                Ok(None)
+            }
+            "prop_instance_stop_sound" => {
+                require_arity(op, 1)?;
+                let id = self.read_val(locals, &op.args[0]);
+                self.prop_entry(id).sound = 0;
+                Ok(None)
+            }
+            "prop_instance_clear_attached_missiles" => {
+                require_arity(op, 1)?;
+                let id = self.read_val(locals, &op.args[0]);
+                self.prop_entry(id).attached_missiles = 0;
+                Ok(None)
+            }
+            "prop_instance_add_particle_system" => {
+                require_arity(op, 3)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let par_sys = self.read_val(locals, &op.args[1]);
+                self.prop_entry(id).particle_systems.push(par_sys);
+                Ok(None)
+            }
+            "prop_instance_stop_all_particle_systems" => {
+                require_arity(op, 1)?;
+                let id = self.read_val(locals, &op.args[0]);
+                self.prop_entry(id).particle_systems.clear();
+                Ok(None)
+            }
+            "replace_prop_instance" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let new_kind = self.read_val(locals, &op.args[1]);
+                if let Some(inst) = self.prop_instances.get_mut(&id) {
+                    let old_key = (inst.kind, inst.instance_no);
+                    inst.kind = new_kind;
+                    self.prop_instance_handles.remove(&old_key);
+                    let key = (new_kind, inst.instance_no);
+                    self.prop_instance_handles.insert(key, id);
+                }
+                Ok(None)
+            }
+            "replace_scene_props" => {
+                require_arity(op, 2)?;
+                let old_kind = self.read_val(locals, &op.args[0]);
+                let new_kind = self.read_val(locals, &op.args[1]);
+                let handles: Vec<i64> = self
+                    .prop_instances
+                    .iter()
+                    .filter(|(_, p)| p.kind == old_kind)
+                    .map(|(h, _)| *h)
+                    .collect();
+                for id in handles {
+                    if let Some(inst) = self.prop_instances.get_mut(&id) {
+                        let old_key = (inst.kind, inst.instance_no);
+                        inst.kind = new_kind;
+                        self.prop_instance_handles.remove(&old_key);
+                        let key = (new_kind, inst.instance_no);
+                        self.prop_instance_handles.insert(key, id);
+                    }
+                }
+                Ok(None)
+            }
+
             // === Time & messages ===
             // header_operations.py:482 (display_message, <string_id>, [color])
             "display_message" => {
@@ -3205,6 +3547,28 @@ impl Vm {
         Ok(None)
     }
 
+    /// The handle for `(kind, instance_no)`, minting a fresh instance
+    /// record on first lookup (seeded instances already have handles).
+    fn prop_handle(&mut self, kind: i64, instance_no: i64) -> i64 {
+        if let Some(&handle) = self.prop_instance_handles.get(&(kind, instance_no)) {
+            return handle;
+        }
+        let handle = self.next_prop_instance_id;
+        self.next_prop_instance_id = self.next_prop_instance_id.wrapping_add(1);
+        self.prop_instance_handles.insert((kind, instance_no), handle);
+        self.prop_instances.insert(
+            handle,
+            PropInstance { kind, instance_no, ..Default::default() },
+        );
+        handle
+    }
+
+    /// The recorded instance for `handle`, or a default entry when the
+    /// handle was never minted (setters create their record, like overlays).
+    fn prop_entry(&mut self, handle: i64) -> &mut PropInstance {
+        self.prop_instances.entry(handle).or_default()
+    }
+
     /// Appends one recorded tableau dispatch (see [`TableauCall`]).
     fn record_tableau_call(&mut self, op: &str, args: Vec<i64>, position: Option<Pos>, position2: Option<Pos>) {
         self.tableau_calls.push(TableauCall { op: op.to_owned(), args, position, position2 });
@@ -3447,7 +3811,7 @@ mod tests {
             assert!(!ops.is_empty(), "class {label} is not empty");
             classified.extend_from_slice(ops);
         }
-        assert_eq!(classified.len(), 282, "the 15 classes classify 282 names");
+        assert_eq!(classified.len(), 324, "the 16 classes classify 324 names");
         let mut deduped = classified.clone();
         deduped.sort_unstable();
         deduped.dedup();
@@ -3915,6 +4279,51 @@ mod tests {
             .run_ops(&[o("position_rotate_z_floating", vec![Arg::Name("pos5".into()), Arg::Int(90_000)])])
             .unwrap());
         assert_eq!(vm.positions[5].rot_z_deg, 90);
+    }
+
+    #[test]
+    fn scene_prop_instances_follow_their_handles_and_hit_points() {
+        let mut vm = Vm::with_seed(crate::Seed::new().prop_instance_position(
+            41,
+            2,
+            Pos { x_um: 7000, y_um: 0, z_um: 0, rot_z_deg: 0 },
+        ));
+        // The seeded (kind 41, instance 2) minted handle 1 at apply time.
+        assert_eq!(vm.prop_instance_handles.get(&(41, 2)), Some(&1));
+        assert!(vm.run_ops(&[
+            o("scene_prop_get_instance", vec![g("door"), Arg::Int(41), Arg::Int(2)]),
+            o("scene_prop_get_num_instances", vec![g("n"), Arg::Int(41)]),
+            o("prop_instance_get_starting_position", vec![Arg::Name("pos1".into()), g("door")]),
+            o("scene_prop_set_hit_points", vec![g("door"), Arg::Int(1600)]),
+            o("prop_instance_receive_damage", vec![g("door"), Arg::Int(0), Arg::Int(400)]),
+            o("prop_instance_is_valid", vec![g("door")]),
+        ]).unwrap());
+        assert_eq!(vm.global("door"), 1, "seeded handle is returned, not re-minted");
+        assert_eq!(vm.global("n"), 1);
+        assert_eq!(vm.positions[1].x_um, 7000);
+        assert_eq!(vm.prop_instances[&1].cur_hit_points, 1200, "1600 pool minus 400 damage");
+        // A fresh lookup mints the next handle and reads the zero position.
+        assert!(vm.run_ops(&[
+            o("scene_prop_get_instance", vec![g("other"), Arg::Int(41), Arg::Int(3)]),
+            o("prop_instance_get_position", vec![Arg::Name("pos2".into()), g("other")]),
+            o("prop_instance_is_valid", vec![g("other")]),
+            o("scene_prop_get_num_instances", vec![g("n2"), Arg::Int(41)]),
+        ]).unwrap());
+        assert_eq!(vm.global("other"), 2);
+        assert_eq!(vm.positions[2], Pos::default());
+        assert_eq!(vm.global("n2"), 2);
+        // Animation + replace: animate records the target, replace re-kinds.
+        vm.positions[3] = Pos { x_um: 1, y_um: 2, z_um: 3, rot_z_deg: 0 };
+        assert!(vm.run_ops(&[
+            o("prop_instance_animate_to_position", vec![g("door"), Arg::Name("pos3".into()), Arg::Int(250)]),
+            o("prop_instance_is_animating", vec![g("anim"), g("door")]),
+            o("replace_prop_instance", vec![g("door"), Arg::Int(99)]),
+            o("prop_instance_get_scene_prop_kind", vec![g("kind"), g("door")]),
+        ]).unwrap());
+        assert_eq!(vm.global("anim"), 1);
+        assert_eq!(vm.prop_instances[&1].animation_target.x_um, 1);
+        assert_eq!(vm.global("kind"), 99);
+        assert_eq!(vm.prop_instance_handles.get(&(99, 2)), Some(&1), "handle map follows the replace");
     }
 
     #[test]

@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-13 · Sim: sahne-prop örnekleri (42 işlem, 16. sınıf)
+Kapı/soğan kapısı yaşam döngüsü sim'de kayıtlı durumda çalışıyor: handle basma/dönme, can-hasarı-doldurma, animasyon hedefi ve replace. Fizik entegrasyonu bilerek yok (motorun işi). `--list` 325/324; tam kapı 2273 yeşil. Öncelik düzeltmesi: sim geriye, asıl iş Native üstünde mod yazabilmek.
 ## 2026-12-13 · Açılış denetimi: skills 42 + kervan diyalog slotları/faction
 Yama-deneme yerine sistematik denetim (sahip önerisi): boş taban çıktısı Native ile dosya dosya karşılaştırıldı, tek gerçek eksik skills 37/42 bulundu ve tamamlandı. Kervan diyaloğundaki "Aren toprakları" slot eksikliğindenmiş (kit spawn satırları); soygun seçenekleri Native koşuluyla kapatıldı (kervan oyuncu faction'ıyla gidiyor). İki mod da yeniden kuruldu.
 

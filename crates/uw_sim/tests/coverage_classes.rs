@@ -33,15 +33,16 @@
 //! | 13 | Character level & gold | 6 | `class13_character_...` |
 //! | 14 | Presentation overlays | 45 | `class14_overlays_...` |
 //! | 15 | Tableau cursor | 26 | `class15_tableau_...` |
+//! | 16 | Scene-prop instances | 42 | `class16_scene_props_...` |
 //!
-//! STOP-list — kit op families NOT in `supported_ops()` (781 of the 1060
+//! STOP-list — kit op families NOT in `supported_ops()` (739 of the 1060
 //! `ops.json` natives). No scenario here claims them; the boundary test
 //! `missing_sim_op_classes_refuse_loudly_...` pins that each representative
 //! name answers `SimError::UnsupportedOp`, and the `#[ignore]` tests below
 //! record the desired scenario per family with the reason it cannot run yet:
 //! agent combat/AI/body state (112 `agent_*` missing), party membership and
 //! troop/item/scene-prop record properties (`party_add_leader`,
-//! `troop_get_xp`, `item_get_hit_points`, `scene_prop_get_instance`),
+//! `troop_get_xp`, `item_get_hit_points`),
 //! screen/face/player property
 //! classes (`change_screen_map`, `face_keys_get_age`),
 //! multiplayer/server/team (game-owned; `[DENEY]` per ROADMAP H risks),
@@ -784,6 +785,38 @@ fn class15_tableau_scenario_item_init_and_portrait_calls_record_in_order() {
     assert_eq!(troop_call.position.map(|p| p.rot_z_deg), Some(180));
 }
 
+// ---- class 16: scene-prop instances ---------------------------------------------
+
+#[test]
+fn class16_scene_props_scenario_door_instance_lifecycle() {
+    // The sally-door shape (module_scene_props.py): resolve the placed
+    // instance, read its pool, take damage, refill, hide it.
+    let mut vm = Vm::with_seed(Seed::new().prop_instance_position(
+        41,
+        0,
+        Pos { x_um: 2000, y_um: 0, z_um: 0, rot_z_deg: 0 },
+    ));
+    let ops = vec![
+        op("scene_prop_get_instance", vec![global("door"), Arg::Int(41), Arg::Int(0)]),
+        op("scene_prop_set_hit_points", vec![global("door"), Arg::Int(1600)]),
+        op("prop_instance_receive_damage", vec![global("door"), Arg::Int(0), Arg::Int(600)]),
+        op("scene_prop_get_hit_points", vec![global("hp"), global("door")]),
+        op("scene_prop_get_max_hit_points", vec![global("maxhp"), global("door")]),
+        op("prop_instance_refill_hit_points", vec![global("door")]),
+        op("scene_prop_get_hit_points", vec![global("hp2"), global("door")]),
+        op("prop_instance_get_position", vec![Arg::Name("pos1".into()), global("door")]),
+        op("scene_prop_set_visibility", vec![global("door"), Arg::Int(0)]),
+        op("scene_prop_get_visibility", vec![global("vis"), global("door")]),
+    ];
+    run_ok(&mut vm, &ops);
+    assert_eq!(vm.global("door"), 1, "seeded instance minted handle 1");
+    assert_eq!(vm.global("hp"), 1000, "1600 pool minus 600 damage");
+    assert_eq!(vm.global("maxhp"), 1600);
+    assert_eq!(vm.global("hp2"), 1600, "refill restored the pool");
+    assert_eq!(vm.positions[1].x_um, 2000, "seeded starting position is the position");
+    assert_eq!(vm.global("vis"), 0);
+}
+
 const CLASS_ARITHMETIC: &[&str] = &[
     "assign", "store_add", "store_sub", "store_mul", "store_div", "store_mod", "store_and", "store_or",
     "val_add", "val_sub", "val_mul", "val_div", "val_mod", "val_min", "val_max", "val_clamp", "val_abs",
@@ -895,6 +928,25 @@ const CLASS_TABLEAU: &[&str] = &[
     "add_troop_note_tableau_mesh", "add_faction_note_tableau_mesh", "add_party_note_tableau_mesh",
     "add_quest_note_tableau_mesh", "add_info_page_note_tableau_mesh",
 ];
+const CLASS_SCENE_PROPS: &[&str] = &[
+    "scene_prop_get_num_instances", "scene_prop_get_instance", "scene_prop_get_visibility",
+    "scene_prop_set_visibility", "scene_prop_set_hit_points", "scene_prop_get_hit_points",
+    "scene_prop_get_max_hit_points", "scene_prop_get_team", "scene_prop_set_team",
+    "scene_prop_set_prune_time", "scene_prop_set_cur_hit_points", "scene_prop_fade_out",
+    "scene_prop_fade_in", "prop_instance_is_valid", "prop_instance_get_variation_id",
+    "prop_instance_get_variation_id_2", "prop_instance_get_position",
+    "prop_instance_get_starting_position", "prop_instance_get_scale",
+    "prop_instance_get_scene_prop_kind", "prop_instance_set_scale", "prop_instance_set_position",
+    "prop_instance_animate_to_position", "prop_instance_stop_animating", "prop_instance_is_animating",
+    "prop_instance_get_animation_target_position", "prop_instance_enable_physics",
+    "prop_instance_rotate_to_position", "prop_instance_initialize_rotation_angles",
+    "prop_instance_refill_hit_points", "prop_instance_dynamics_set_properties",
+    "prop_instance_dynamics_set_velocity", "prop_instance_dynamics_set_omega",
+    "prop_instance_dynamics_apply_impulse", "prop_instance_receive_damage",
+    "prop_instance_play_sound", "prop_instance_stop_sound", "prop_instance_clear_attached_missiles",
+    "prop_instance_add_particle_system", "prop_instance_stop_all_particle_systems",
+    "replace_prop_instance", "replace_scene_props",
+];
 
 #[test]
 fn class_inventory_partitions_supported_ops_exactly() {
@@ -914,6 +966,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         ("character", CLASS_CHARACTER),
         ("overlays", CLASS_OVERLAYS),
         ("tableau", CLASS_TABLEAU),
+        ("scene_props", CLASS_SCENE_PROPS),
     ];
     // The library carries the same classification for `uw sim --list`
     // (ROADMAP H5); pin it to this test's expected lists so the two copies
@@ -954,7 +1007,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         unclassified.iter().all(|n| *n == "str_store_result_string"),
         "unclassified supported ops {unclassified:?}: fold each into a class scenario above"
     );
-    assert_eq!(union.len(), 282, "the 15 classes classify the 282 base names (279 kit + neq/lt/le)");
+    assert_eq!(union.len(), 324, "the 16 classes classify the 324 base names (321 kit + neq/lt/le)");
     let mut deduped = union_sorted.clone();
     deduped.dedup();
     assert_eq!(deduped.len(), union.len(), "the classes are disjoint");
@@ -971,8 +1024,7 @@ fn missing_sim_op_classes_refuse_loudly_instead_of_passing_silently() {
     let missing = [
         "agent_is_alive", "agent_set_animation", "agent_ai_set_aggressiveness", "agent_get_look_position",
         "party_add_template", "party_can_join", "party_get_morale", "spawn_around_party",
-        "troop_get_xp", "troop_set_health", "item_get_hit_points", "scene_prop_get_instance",
-        "prop_instance_animate_to_position",
+        "troop_get_xp", "troop_set_health", "item_get_hit_points",
         "change_screen_map", "change_screen_buy_mercenaries",
         "face_keys_get_age", "multiplayer_send_int_to_player",
         "server_set_friendly_fire", "team_get_score",
