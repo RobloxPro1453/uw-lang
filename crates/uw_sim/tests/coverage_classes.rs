@@ -12,7 +12,9 @@
 //! `Vm.result_string` into a string register for the caller side of a
 //! `-> text` hook) may appear in `supported_ops()` from the text-windows
 //! lane. It is the only unclassified name allowed, pending its own class
-//! scenario; any other unclassified op fails the inventory loudly.
+//! scenario; any other unclassified op fails the inventory loudly. The
+//! same classification lives in `uw_sim::op_classes()` for `uw sim --list`;
+//! the inventory test pins the library lists to the constants below.
 //!
 //! | # | class (supported_ops group) | ops | scenario test |
 //! |---|---|---:|---|
@@ -761,6 +763,20 @@ fn class_inventory_partitions_supported_ops_exactly() {
         ("menus_screens", CLASS_MENUS_SCREENS),
         ("time_messages", CLASS_TIME_MESSAGES),
     ];
+    // The library carries the same classification for `uw sim --list`
+    // (ROADMAP H5); pin it to this test's expected lists so the two copies
+    // can never drift apart silently.
+    let lib_classes = uw_sim::op_classes();
+    assert_eq!(lib_classes.len(), classes.len(), "library class count");
+    for ((lib_label, lib_ops), (label, ops)) in lib_classes.iter().zip(classes.iter()) {
+        assert_eq!(lib_label, label, "class label order");
+        let mut lib_sorted = lib_ops.to_vec();
+        lib_sorted.sort_unstable();
+        let mut expected_sorted = ops.to_vec();
+        expected_sorted.sort_unstable();
+        assert_eq!(lib_sorted, expected_sorted, "class {label} ops");
+    }
+    assert_eq!(uw_sim::sim_only_ops(), &["str_store_result_string"], "the only sim-only name");
     let mut union: Vec<&str> = Vec::new();
     for (label, ops) in classes {
         let mut sorted = ops.to_vec();

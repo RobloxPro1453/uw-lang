@@ -45,6 +45,13 @@
 //! anything else a symbolic name. Op names may carry the kit prefixes
 //! `neg|` / `this_or_next|`.
 //!
+//! `uw sim --list` (ROADMAP H5) prints one `list` JSON line instead of a
+//! scenario: the operation classes the sim actually executes
+//! ([`uw_sim::op_classes`]), the sim-only names with no kit op behind them
+//! ([`uw_sim::sim_only_ops`]), and the counts pinning the two together.
+//! Every other kit operation refuses with an `UnsupportedOp` error rather
+//! than passing silently, so the list is the whole boundary.
+//!
 //! Output is NDJSON on stdout (the `build --json` discipline): `start`, one
 //! `message` per `display_message`, a closing `state`, then `done`. The
 //! `state` line carries the original keys (`globals`, `trigger_result`,
@@ -494,9 +501,32 @@ fn drain_messages(vm: &Vm, seen: &mut usize) {
     }
 }
 
+/// The `uw sim --list` payload (ROADMAP H5): the classes `uw_sim` actually
+/// executes, name by name, plus the sim-only names no kit op backs. Every
+/// other kit operation refuses loudly instead of passing silently, so the
+/// list is the whole boundary — there is no hidden third category.
+fn list_value() -> Value {
+    let classes: Vec<Value> = uw_sim::op_classes()
+        .iter()
+        .map(|(label, ops)| json!({"class": label, "count": ops.len(), "ops": ops}))
+        .collect();
+    json!({
+        "event": "list",
+        "supported_ops": uw_sim::supported_ops().len(),
+        "classified_ops": uw_sim::op_classes().iter().map(|(_, ops)| ops.len()).sum::<usize>(),
+        "sim_only_ops": uw_sim::sim_only_ops(),
+        "classes": classes,
+        "unsupported": "every other kit operation answers an UnsupportedOp error; game-owned state is never guessed",
+    })
+}
+
 pub fn cmd(args: &[String]) -> ExitCode {
+    if args.first().map(String::as_str) == Some("--list") {
+        emit(&list_value());
+        return ExitCode::SUCCESS;
+    }
     let Some(file) = args.first() else {
-        eprintln!("usage: uw sim <scenario.json>");
+        eprintln!("usage: uw sim <scenario.json> | uw sim --list");
         return ExitCode::FAILURE;
     };
     emit(&json!({"event": "start", "file": file}));
@@ -587,6 +617,35 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+
+    #[test]
+    fn list_value_reports_every_supported_op_once() {
+        let list = super::list_value();
+        assert_eq!(list["event"], "list");
+        assert_eq!(list["supported_ops"], uw_sim::supported_ops().len());
+        assert_eq!(list["sim_only_ops"], json!(["str_store_result_string"]));
+        let classes = list["classes"].as_array().expect("classes array");
+        assert_eq!(classes.len(), 12, "the 12 supported_ops groups");
+        let mut names: Vec<String> = Vec::new();
+        for class in classes {
+            let ops = class["ops"].as_array().expect("ops array");
+            assert_eq!(class["count"], ops.len(), "{class} count matches its ops");
+            names.extend(ops.iter().map(|o| o.as_str().expect("op name").to_owned()));
+        }
+        assert_eq!(list["classified_ops"], names.len());
+        names.extend(
+            list["sim_only_ops"]
+                .as_array()
+                .expect("sim_only_ops array")
+                .iter()
+                .map(|o| o.as_str().expect("op name").to_owned()),
+        );
+        names.sort_unstable();
+        let mut supported: Vec<String> =
+            uw_sim::supported_ops().iter().map(|s| s.to_string()).collect();
+        supported.sort_unstable();
+        assert_eq!(names, supported, "classes + sim-only list every supported op exactly once");
+    }
 
     #[test]
     fn args_read_by_prefix() {

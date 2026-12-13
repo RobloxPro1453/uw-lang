@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-13 · `uw sim --list` (H5): sim'in sınırı artık basılıyor
+Sim'in çalıştırdığı 193 ad sınıflı listelendi: `uw_sim::op_classes()` (12 sınıf/192 ad) + `sim_only_ops()` (`str_store_result_string`); `uw sim --list` tek JSON satırı basar, kalan 871 kit işlemi bilerek `UnsupportedOp`. Sınıflar tek kaynakta; envanter testi kütüphaneyi senaryo beklentilerine çapraz pinliyor. Tam kapı yeşil: 2257 passed / 0 failed. Sıradaki: CHECKUP oyun kanıtları (sahip) + sıradaki başlık adımına göre seçim.
+
 ## 2026-12-13 · Başlık yeniden ölçüldü: %37,5 → %44,5 (çekirdek %64,8 → %67,1)
 Standart §5 yordamıyla yeniden ölçüm (taban `6ae5cc54`): ham kutu (43/119) ve betik yüzdeleri (%24,5 test) değişmedi; +7,0 puan kanıt derinleşmesinden — H .14→.40 (işlem kuyruğu + ti 45/45), I .20→.45 (boş taban kit-kanıtlı), G .33→.50 (roundtrip %100 ölçümü), F .10→.15 (view %48,1), E .652→.720, B .79→.81. Aralık %40,2–%48,6; ayrıntı `docs/bilgi/ilerleme-yuzdesi.md` §6'da, README badging + kapsam paragrafları tazelendi. Kapsama ekseni aynen %78,1 (başlığa toplanmaz). Sıradaki: sahibin CHECKUP 6 maddesi (oyun kanıtı; I ve B-fnv tavanlarını ancak o kaldırır). GitHub'a publish7 ile gitti (uzak `main` = `1e5ee973`, 1991 dosya, iç belge 0 doğrulandı).
 

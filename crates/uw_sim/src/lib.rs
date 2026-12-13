@@ -18,7 +18,7 @@ pub mod fmt_str {
 mod str_fmt;
 mod ops;
 
-pub use ops::supported_ops;
+pub use ops::{op_classes, sim_only_ops, supported_ops};
 
 /// One Module System operation (`(assign, ":x", 5)`, `(neg|eq, reg0, 0)`).
 #[derive(Debug, Clone, PartialEq, Eq)]

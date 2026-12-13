@@ -89,9 +89,10 @@ const USAGE: &str = "usage:
       one-block mod report (kind, .uw files, locks, tables touched, check summary; no personal paths)
   uw llm [folder] [--out <file>] [--atlas <p>] [--no-check]
       an LLM-facing markdown summary of the project (layout, vocabulary pointers, kit trap list)
-  uw sim <scenario.json>
+  uw sim <scenario.json> | uw sim --list
       run a Module System scenario headlessly (no game): globals/scripts/run/calls in JSON,
-      NDJSON out (start, message, state{globals,trigger_result,steps,log_messages,visitors,camera,relations,...}, done); exit 1 on any sim error
+      NDJSON out (start, message, state{globals,trigger_result,steps,log_messages,visitors,camera,relations,...}, done); exit 1 on any sim error;
+      `--list` prints one JSON line with the op classes the sim executes (and refuses everything else loudly)
   uw log [folder] [--modules <Warband/Modules>] [--file <rgl_log.txt>] [--map <sourcemap.json>]
       read Warband's rgl_log.txt (next to the Modules folder) after playing a core project and point
       every script error of the last game session at its .uw file and line (needs one `uw build` first)

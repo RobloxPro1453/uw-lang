@@ -284,3 +284,41 @@ fn broken_json_is_error_and_done() {
     assert_eq!(events(&values), ["start", "error", "done"], "{values:?}");
     assert_eq!(values[2]["status"], "error");
 }
+
+#[test]
+fn list_flag_prints_the_classified_supported_ops() {
+    let out = Command::new(env!("CARGO_BIN_EXE_uw"))
+        .arg("sim")
+        .arg("--list")
+        .env("UW_NO_AUTO_SETUP", "1")
+        .output()
+        .expect("uw runs");
+    assert!(out.status.success(), "uw sim --list must succeed");
+    let stdout = String::from_utf8(out.stdout).expect("utf-8 stdout");
+    let values: Vec<serde_json::Value> = stdout
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap_or_else(|e| panic!("stdout line is not JSON ({e}): {line}")))
+        .collect();
+    assert_eq!(values.len(), 1, "exactly one list line, no start/state events: {stdout}");
+    let list = &values[0];
+    assert_eq!(list["event"], "list");
+    assert_eq!(list["supported_ops"], uw_sim::supported_ops().len());
+    assert_eq!(list["classified_ops"], 192, "12 classes classify 192 names");
+    assert_eq!(list["sim_only_ops"], serde_json::json!(["str_store_result_string"]));
+    let classes = list["classes"].as_array().expect("classes array");
+    assert_eq!(classes.len(), 12);
+    let mut names: Vec<&str> = Vec::new();
+    for class in classes {
+        let ops = class["ops"].as_array().expect("ops array");
+        assert_eq!(class["count"], ops.len(), "{class} count matches its ops");
+        names.extend(ops.iter().map(|o| o.as_str().expect("op name")));
+    }
+    assert_eq!(names.len(), 192);
+    for probe in ["assign", "try_for_range", "troop_get_slot", "display_message"] {
+        assert!(names.contains(&probe), "{probe} is listed: {list}");
+    }
+    // The boundary is honest in both directions: an op outside the list is
+    // never claimed, and the simulator refuses it loudly (see
+    // uw_sim/tests/coverage_classes.rs STOP-list).
+    assert!(!names.contains(&"agent_is_alive"), "unsupported ops are not listed");
+}

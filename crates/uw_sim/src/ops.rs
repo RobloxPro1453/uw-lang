@@ -221,6 +221,98 @@ pub fn supported_ops() -> &'static [&'static str] {
     ]
 }
 
+/// The supported names grouped by class (ROADMAP H5): the same comment
+/// groups as [`supported_ops`], made machine-readable so `uw sim --list`
+/// can print the exact boundary. The classes classify 192 names (189 kit
+/// natives from `kit-meta/easy/ops.json` plus the macro aliases
+/// `neq`/`lt`/`le`, which the compiler emits as `neg|eq` / `neg|ge` /
+/// `neg|gt`); the one remaining supported name is sim-only (see
+/// [`sim_only_ops`]). The inventory test in
+/// `crates/uw_sim/tests/coverage_classes.rs` pins these lists against its
+/// per-class scenario expectations, so a name cannot change class (or
+/// enter the sim) without a scenario saying so.
+pub fn op_classes() -> &'static [(&'static str, &'static [&'static str])] {
+    &[
+        ("arithmetic", &[
+            "assign", "store_add", "store_sub", "store_mul", "store_div", "store_mod", "store_and", "store_or",
+            "val_add", "val_sub", "val_mul", "val_div", "val_mod", "val_min", "val_max", "val_clamp", "val_abs",
+            "val_and", "val_or", "val_lshift", "val_rshift", "set_fixed_point_multiplier", "convert_to_fixed_point",
+            "convert_from_fixed_point", "store_sin", "store_cos", "store_tan", "store_asin", "store_acos", "store_atan",
+            "store_atan2", "store_random", "store_random_in_range",
+        ]),
+        ("control", &[
+            "try_begin", "else_try", "try_end", "try_for_range", "try_for_range_backwards", "try_for_agents",
+            "try_for_parties", "call_script", "store_script_param", "store_script_param_1", "store_script_param_2",
+            "set_trigger_result", "store_trigger_param", "store_trigger_param_1", "set_result_string",
+        ]),
+        ("conditions", &[
+            "eq", "neq", "gt", "ge", "lt", "le", "is_between", "troop_is_hero", "check_quest_active",
+            "check_quest_succeeded", "check_quest_failed", "check_quest_concluded",
+        ]),
+        ("slots", &[
+            "troop_set_slot", "troop_get_slot", "troop_slot_eq", "troop_slot_ge", "party_set_slot", "party_get_slot",
+            "party_slot_eq", "party_slot_ge", "agent_set_slot", "agent_get_slot", "agent_slot_eq", "agent_slot_ge",
+            "faction_set_slot", "faction_get_slot", "faction_slot_eq", "faction_slot_ge", "item_set_slot",
+            "item_get_slot", "item_slot_eq", "item_slot_ge", "scene_set_slot", "scene_get_slot", "scene_slot_eq",
+            "scene_slot_ge",
+        ]),
+        ("strings", &[
+            "str_clear", "str_store_string", "str_store_string_reg", "str_store_troop_name", "str_store_party_name",
+            "str_store_agent_name", "str_store_faction_name", "str_is_empty", "troop_set_name",
+        ]),
+        ("positions", &[
+            "init_position", "copy_position", "position_set_x", "position_set_y", "position_set_z", "position_get_x",
+            "position_get_y", "position_get_z", "position_move_x", "position_move_y", "position_move_z",
+            "position_get_rotation_around_z", "position_rotate_z", "get_distance_between_positions",
+            "agent_get_position", "party_get_position", "party_set_position", "position_copy_origin",
+            "position_copy_rotation", "position_get_rotation_around_x", "position_get_rotation_around_y",
+            "position_rotate_x", "position_rotate_y", "position_rotate_x_floating", "position_rotate_y_floating",
+            "position_get_scale_x", "position_get_scale_y", "position_get_scale_z", "position_set_scale_x",
+            "position_set_scale_y", "position_set_scale_z",
+        ]),
+        ("party_ai", &[
+            "party_set_ai_behavior", "get_party_ai_behavior", "party_set_ai_object", "get_party_ai_object",
+            "party_set_ai_target_position", "party_get_ai_target_position", "party_set_ai_patrol_radius",
+            "party_set_ai_initiative", "party_get_ai_initiative",
+        ]),
+        ("party_roster", &[
+            "party_add_members", "party_add_prisoners", "party_force_add_members", "party_force_add_prisoners",
+            "party_add_leader", "party_remove_members", "party_remove_prisoners",
+            "party_wound_members", "party_clear", "party_count_members_of_type", "party_count_prisoners_of_type",
+            "party_count_companions_of_type", "party_get_num_companions", "party_get_num_companion_stacks",
+            "party_get_num_prisoners", "party_get_num_prisoner_stacks", "party_stack_get_troop_id",
+            "party_stack_get_size", "party_stack_get_num_wounded", "party_prisoner_stack_get_troop_id",
+            "party_prisoner_stack_get_size",
+        ]),
+        ("factions_gear", &[
+            "store_relation", "set_relation", "store_troop_faction", "store_faction_of_troop", "troop_set_faction",
+            "troop_add_item",
+        ]),
+        ("quest_lifecycle", &[
+            "start_quest", "complete_quest", "succeed_quest", "fail_quest", "cancel_quest", "conclude_quest",
+            "set_quest_progression",
+        ]),
+        ("menus_screens", &[
+            "jump_to_menu", "change_screen_return", "set_game_menu_tableau_mesh", "change_screen_mission",
+            "jump_to_scene", "set_jump_mission", "modify_visitors_at_site", "set_visitor", "start_presentation",
+            "presentation_set_duration", "mission_cam_set_mode", "mission_cam_animate_to_position",
+        ]),
+        ("time_messages", &[
+            "display_message", "display_log_message", "store_current_hours", "store_time_of_day",
+            "store_mission_timer_a_msec", "store_mission_timer_b_msec", "store_mission_timer_c_msec",
+            "store_mission_timer_a", "store_mission_timer_b", "store_mission_timer_c", "reset_mission_timer_a",
+            "reset_mission_timer_b", "reset_mission_timer_c",
+        ]),
+    ]
+}
+
+/// Supported names with no kit operation behind them: the sim-only inverse
+/// of `set_result_string` (see the Strings group in [`supported_ops`]).
+/// They are listed separately so `--list` never presents them as kit ops.
+pub fn sim_only_ops() -> &'static [&'static str] {
+    &["str_store_result_string"]
+}
+
 #[derive(Debug, Clone)]
 enum BlockFrame {
     Try {
@@ -2607,6 +2699,27 @@ mod tests {
             o("assign", vec![g("uw_frame_last"), l("uw_timer")]),
             o("val_add", vec![g("uw_clock_ms"), l("uw_frame_ms")]),
         ]
+    }
+
+    #[test]
+    fn op_classes_partition_supported_ops_with_the_one_sim_only_name() {
+        let mut classified: Vec<&str> = Vec::new();
+        for (label, ops) in op_classes() {
+            assert!(!ops.is_empty(), "class {label} is not empty");
+            classified.extend_from_slice(ops);
+        }
+        assert_eq!(classified.len(), 192, "the 12 classes classify 192 names");
+        let mut deduped = classified.clone();
+        deduped.sort_unstable();
+        deduped.dedup();
+        assert_eq!(deduped.len(), classified.len(), "the classes are disjoint");
+        assert_eq!(sim_only_ops(), &["str_store_result_string"], "the only sim-only name");
+        let mut expected = classified;
+        expected.extend_from_slice(sim_only_ops());
+        expected.sort_unstable();
+        let mut supported = supported_ops().to_vec();
+        supported.sort_unstable();
+        assert_eq!(supported, expected, "classes + sim-only names == supported_ops()");
     }
 
     #[test]
