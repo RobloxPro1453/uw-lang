@@ -75,7 +75,7 @@ fn every_records_toml_parses_and_defaults_match_the_file() {
         }
     }
     assert_eq!(total, 203, "field total over the 27 schemas");
-    assert_eq!(with_default, 39, "fields with a derivable empty value");
+    assert_eq!(with_default, 40, "fields with a derivable empty value");
 }
 
 #[test]

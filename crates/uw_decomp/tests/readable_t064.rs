@@ -91,8 +91,14 @@ fn schemas_declare_the_kit_stated_types() {
     assert_eq!(mission.fields[2].ty, "number_raw");
     assert_eq!(mission.fields[3].name, "description");
     assert_eq!(mission.fields[3].ty, "text");
+    assert_eq!(mission.fields[4].name, "spawn_records");
+    assert_eq!(
+        mission.fields[4].ty,
+        "list:tuple:number_raw,number_raw,number_raw,number_raw,number_raw,list:ref:items",
+        "spawn records are (entry, spawn/alter/ai flags, count, equipment) (module_mission_templates.py field 5)"
+    );
     for (i, field) in mission.fields.iter().enumerate() {
-        if i != 1 && i != 2 && i != 3 {
+        if i != 1 && i != 2 && i != 3 && i != 4 {
             assert_eq!(field.ty, "raw", "mission-template field `{}`", field.name);
         }
     }

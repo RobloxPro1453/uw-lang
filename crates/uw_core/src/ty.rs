@@ -1260,6 +1260,11 @@ mod tests {
         // Operation blocks and id fields stay declared `raw` (no kit type fits them yet).
         assert_eq!(read("scripts.toml", "operation_block"), "raw");
         assert_eq!(read("triggers.toml", "conditions_block"), "raw");
-        assert_eq!(read("mission_templates.toml", "spawn_records"), "raw");
+        // Spawn records are fixed-shape (entry, three flag words, count,
+        // equipment refs) since the 2026-12-13 I5 round.
+        assert_eq!(
+            read("mission_templates.toml", "spawn_records"),
+            "list:tuple:number_raw,number_raw,number_raw,number_raw,number_raw,list:ref:items"
+        );
     }
 }

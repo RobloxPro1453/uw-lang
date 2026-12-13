@@ -7,6 +7,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 ## 2026-12-13 · Açılış denetimi: skills 42 + kervan diyalog slotları/faction
 Yama-deneme yerine sistematik denetim (sahip önerisi): boş taban çıktısı Native ile dosya dosya karşılaştırıldı, tek gerçek eksik skills 37/42 bulundu ve tamamlandı. Kervan diyaloğundaki "Aren toprakları" slot eksikliğindenmiş (kit spawn satırları); soygun seçenekleri Native koşuluyla kapatıldı (kervan oyuncu faction'ıyla gidiyor). İki mod da yeniden kuruldu.
 
+## 2026-12-13 · I5 ikinci tur: spawn_records + raw envanter testi
+`spawn_records` sabit şekilli olduğu için tiplendi (raw 41→40); kalan raw'ların tamamı yeni `records_raw_count` testiyle pinli ve gerekçeli (id alanları + işlem blokları + değişken tuple'lar). Roundtrip yine 12815/12815 exact, tam kapı 2261 yeşil.
+
 ## 2026-12-13 · I5: 19 raw alan tiplendi (60→41)
 Şema alanları artık kitteki gerçek tipinde: ad/dosya taşıyanlar `text`, listeler `list:` (sounds dosyaları, skins mesh/doku listeleri, items mesh çiftleri). Atlas tarafında hepsi dizgi/liste doğrulandı; roundtrip yine 12815/12815 exact, tam kapı 2260 yeşil. Kalan raw: kimlik alanları + işlem blokları (UW literal tipi yok).
 

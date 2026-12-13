@@ -34,7 +34,8 @@ source = "module_mission_templates.py:20"
 
 [[fields]]
 name = "spawn_records"
-ty = "raw"
+ty = "list:tuple:number_raw,number_raw,number_raw,number_raw,number_raw,list:ref:items"
+default = []
 source = "module_mission_templates.py:21"
 
 [[fields]]
