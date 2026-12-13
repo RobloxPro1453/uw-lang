@@ -13,7 +13,7 @@ source = "module_music.py:4"
 
 [[fields]]
 name = "track_file"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "audio"
 source = "module_music.py:5"

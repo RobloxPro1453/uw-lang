@@ -17,7 +17,7 @@ source = "module_tableau_materials.py:11"
 
 [[fields]]
 name = "sample_material_name"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "material"
 source = "module_tableau_materials.py:12"

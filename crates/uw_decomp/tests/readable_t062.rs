@@ -73,7 +73,7 @@ fn real_atlas_factions_print_typed_fields() {
 #[test]
 fn real_atlas_map_icons_print_typed_fields() {
     let Some((atlas, schema)) = load("map_icons") else { return };
-    roundtrip(&atlas, &schema, 189, 6, 378);
+    roundtrip(&atlas, &schema, 189, 7, 189);
     // module_map_icons.py:36: mcn_no_shadow and the default sound 0 (snd_click).
     let text = print_entry(&atlas, &schema, "icon_town");
     assert!(text.contains("  map_icon_flags [mcn_no_shadow]"), "{text}");

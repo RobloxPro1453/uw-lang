@@ -20,28 +20,28 @@ source = "module_skins.py:6"
 
 [[fields]]
 name = "body_mesh"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "mesh"
 source = "module_skins.py:7"
 
 [[fields]]
 name = "calf_mesh"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "mesh"
 source = "module_skins.py:8"
 
 [[fields]]
 name = "hand_mesh"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "mesh"
 source = "module_skins.py:9"
 
 [[fields]]
 name = "head_mesh"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "mesh"
 source = "module_skins.py:10"
@@ -54,35 +54,40 @@ source = "module_skins.py:11"
 
 [[fields]]
 name = "hair_meshes"
-ty = "raw"
+ty = "list:text"
+default = []
 kind = "asset"
 asset_kind = "mesh"
 source = "module_skins.py:12"
 
 [[fields]]
 name = "beard_meshes"
-ty = "raw"
+ty = "list:text"
+default = []
 kind = "asset"
 asset_kind = "mesh"
 source = "module_skins.py:13"
 
 [[fields]]
 name = "hair_textures"
-ty = "raw"
+ty = "list:text"
+default = []
 kind = "asset"
 asset_kind = "texture"
 source = "module_skins.py:14"
 
 [[fields]]
 name = "beard_textures"
-ty = "raw"
+ty = "list:text"
+default = []
 kind = "asset"
 asset_kind = "texture"
 source = "module_skins.py:15"
 
 [[fields]]
 name = "face_textures"
-ty = "raw"
+ty = "list:tuple:text,number_raw,list:text,list:number_raw"
+default = []
 kind = "asset"
 asset_kind = "texture"
 source = "module_skins.py:16"

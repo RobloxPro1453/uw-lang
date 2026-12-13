@@ -75,7 +75,7 @@ fn every_records_toml_parses_and_defaults_match_the_file() {
         }
     }
     assert_eq!(total, 203, "field total over the 27 schemas");
-    assert_eq!(with_default, 32, "fields with a derivable empty value");
+    assert_eq!(with_default, 39, "fields with a derivable empty value");
 }
 
 #[test]
@@ -116,6 +116,21 @@ fn spot_checks_from_the_kit_markers() {
         schemas["items"].field("sold_in").expect("sold_in").default,
         Some(serde_json::json!([]))
     );
+    // I5 asset-name typing (2026-12-13): string-valued mesh/resource/file fields
+    // are `text` (atlas holds the name itself, never a table index, so `ref:`
+    // would mis-decode); list-valued ones are `list:` with the [] default.
+    assert_eq!(schemas["sounds"].field("field_3").expect("field_3").default, Some(serde_json::json!([])));
+    assert_eq!(
+        schemas["skins"].field("hair_meshes").expect("hair_meshes").default,
+        Some(serde_json::json!([]))
+    );
+    assert_eq!(
+        schemas["items"].field("meshes").expect("meshes").default,
+        Some(serde_json::json!([]))
+    );
+    let resource: &FieldSchema = schemas["meshes"].field("resource_name").expect("resource_name");
+    assert_eq!(resource.default, None);
+    assert!(resource.is_required(), "a resource name is never derivable");
 
     // No derivation in the file -> no default, handled as absent (None).
     let name: &FieldSchema = schemas["troops"].field("name").expect("name");

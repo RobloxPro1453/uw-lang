@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-13 · I5: 19 raw alan tiplendi (60→41)
+Şema alanları artık kitteki gerçek tipinde: ad/dosya taşıyanlar `text`, listeler `list:` (sounds dosyaları, skins mesh/doku listeleri, items mesh çiftleri). Atlas tarafında hepsi dizgi/liste doğrulandı; roundtrip yine 12815/12815 exact, tam kapı 2260 yeşil. Kalan raw: kimlik alanları + işlem blokları (UW literal tipi yok).
+
 ## 2026-12-13 · BRF: rfver'sız mod dosyaları artık açılıyor + panel otomatik listeliyor
 Hata kökü bulundu: rfver'siz ama Warband bayraklı mod BRF'leri 1.011 düzeninde kayıt tutuyor; ayrıştırıcı düzeni artık önce rfver'a göre seçiyor (tam + hızlı geçiş). Light & Darkness taraması: 2 hatalı dosya → 0. Studio BRF paneli mod klasörünü açılınca .brf'leri kendiliğinden listeliyor. Görsel onay sahibinde (CHECKUP 6 tekrarı). GitHub publish9 ile yayında (uzak `main` = `59e3f3b7`, 1993 dosya).
 

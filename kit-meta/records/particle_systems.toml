@@ -19,7 +19,7 @@ source = "module_particle_systems.py:17"
 
 [[fields]]
 name = "mesh_name"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "mesh"
 source = "module_particle_systems.py:18"

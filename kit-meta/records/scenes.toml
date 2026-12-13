@@ -21,7 +21,7 @@ source = "module_scenes.py:10"
 
 [[fields]]
 name = "mesh_name"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "mesh"
 source = "module_scenes.py:11"

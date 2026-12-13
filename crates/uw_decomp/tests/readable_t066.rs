@@ -57,7 +57,7 @@ fn printed_index(atlas: &Atlas, schema: &Schema, index: usize) -> String {
 fn real_atlas_sounds_readable() {
     let schema = schema("sounds");
     let Some(atlas) = atlas() else { return };
-    roundtrip(&atlas, &schema, 200, 2, 3, 200);
+    roundtrip(&atlas, &schema, 200, 3, 3, 0);
     // gong = sf_2d|sf_priority_9|sf_vol_7, click = sf_2d|sf_vol_3 (module_sounds.py:4,7).
     let gong = printed(&atlas, &schema, "snd_gong");
     assert!(gong.contains("  field_2 [sf_priority_9, sf_vol_7, sf_2d]"), "{gong}");
@@ -69,7 +69,7 @@ fn real_atlas_sounds_readable() {
 fn real_atlas_music_readable() {
     let schema = schema("music");
     let Some(atlas) = atlas() else { return };
-    roundtrip(&atlas, &schema, 74, 2, 4, 148);
+    roundtrip(&atlas, &schema, 74, 3, 4, 74);
     // arena_1 = mtf_sit_arena; ambushed_by_khergit = culture_3|sit_ambushed|sit_siege and
     // sit_fight|sit_multiplayer_fight|mtf_culture_all (module_music.py:34,41).
     let arena = printed(&atlas, &schema, "track_arena_1");
@@ -114,7 +114,7 @@ fn real_atlas_animations_readable() {
 fn real_atlas_particle_systems_readable() {
     let schema = schema("particle_systems");
     let Some(atlas) = atlas() else { return };
-    roundtrip(&atlas, &schema, 60, 22, 24, 120);
+    roundtrip(&atlas, &schema, 60, 23, 24, 60);
     // game_rain = billboard_2d|global_emit_dir|always_emit (module_particle_systems.py:45).
     let rain = printed(&atlas, &schema, "psys_game_rain");
     assert!(
@@ -134,7 +134,7 @@ fn real_atlas_particle_systems_readable() {
 fn real_atlas_skins_readable() {
     let schema = schema("skins");
     let Some(atlas) = atlas() else { return };
-    roundtrip(&atlas, &schema, 2, 7, 18, 21);
+    roundtrip(&atlas, &schema, 2, 16, 18, 3);
     // man (module_skins.py:132): flags 0, blood particles psys_game_blood / psys_game_blood_2.
     let man = printed_index(&atlas, &schema, 0);
     assert!(man.contains("  skin_flags []"), "{man}");

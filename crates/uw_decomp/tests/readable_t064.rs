@@ -72,8 +72,10 @@ fn schemas_declare_the_kit_stated_types() {
     );
     assert_eq!(menus.fields[2].name, "text");
     assert_eq!(menus.fields[2].ty, "text");
+    assert_eq!(menus.fields[3].name, "mesh_name");
+    assert_eq!(menus.fields[3].ty, "text", "menu mesh name is a string (module_game_menus.py:21)");
     for (i, field) in menus.fields.iter().enumerate() {
-        if i != 1 && i != 2 {
+        if i != 1 && i != 2 && i != 3 {
             assert_eq!(field.ty, "raw", "menu field `{}`", field.name);
         }
     }

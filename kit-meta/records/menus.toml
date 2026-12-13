@@ -39,7 +39,7 @@ source = "module_game_menus.py:20"
 
 [[fields]]
 name = "mesh_name"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "mesh"
 source = "module_game_menus.py:21"

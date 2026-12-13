@@ -20,7 +20,7 @@ source = "module_meshes.py:6"
 
 [[fields]]
 name = "resource_name"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "mesh"
 source = "module_meshes.py:7"

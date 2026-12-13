@@ -60,6 +60,7 @@ fn the_four_schemas_type_what_the_kit_states() {
         typed("scenes"),
         [
             ("scene_flags".to_string(), "flags:sf_".to_string()),
+            ("mesh_name".to_string(), "text".to_string()),
             ("body_name".to_string(), "text".to_string()),
             ("min_position".to_string(), "tuple:number_milli,number_milli".to_string()),
             ("max_position".to_string(), "tuple:number_milli,number_milli".to_string()),
@@ -74,6 +75,7 @@ fn the_four_schemas_type_what_the_kit_states() {
         typed("scene_props"),
         [
             ("scene_prop_flags".to_string(), "flags:sokf_".to_string()),
+            ("mesh_name".to_string(), "text".to_string()),
             ("physics_object_name".to_string(), "text".to_string()),
         ]
     );
@@ -81,6 +83,7 @@ fn the_four_schemas_type_what_the_kit_states() {
         typed("meshes"),
         [
             ("mesh_flags".to_string(), "flags:render_order_plus_1".to_string()),
+            ("resource_name".to_string(), "text".to_string()),
             ("translation_x".to_string(), "number_milli".to_string()),
             ("translation_y".to_string(), "number_milli".to_string()),
             ("translation_z".to_string(), "number_milli".to_string()),
@@ -97,6 +100,7 @@ fn the_four_schemas_type_what_the_kit_states() {
         typed("tableau_materials"),
         [
             ("tableau_flags".to_string(), "number_raw".to_string()),
+            ("sample_material_name".to_string(), "text".to_string()),
             ("width".to_string(), "number_raw".to_string()),
             ("height".to_string(), "number_raw".to_string()),
             ("mesh_min_x".to_string(), "number_raw".to_string()),
@@ -128,9 +132,9 @@ fn real_atlas_scenes_round_trip_readable() {
     assert_eq!(report.records, 554);
     assert_eq!(report.exact, report.records, "{:?}", report.first_failures);
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
-    assert_eq!((report.typed_fields, report.fields), (9, 11));
-    // Only `id` and `mesh_name` stay raw, on every record.
-    assert_eq!(report.raw_rest, 2 * report.records);
+    assert_eq!((report.typed_fields, report.fields), (10, 11));
+    // Only `id` stays raw, on every record.
+    assert_eq!(report.raw_rest, report.records);
     let text = text_of(&atlas, &schema, "scn_random_scene");
     assert!(
         text.contains("\n  scene_flags [sf_generate, sf_randomize, sf_auto_entry_points]\n"),
@@ -154,8 +158,8 @@ fn real_atlas_scene_props_round_trip_readable() {
     assert_eq!(report.records, 1046);
     assert_eq!(report.exact, report.records, "{:?}", report.first_failures);
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
-    assert_eq!((report.typed_fields, report.fields), (2, 5));
-    assert_eq!(report.raw_rest, 3 * report.records);
+    assert_eq!((report.typed_fields, report.fields), (3, 5));
+    assert_eq!(report.raw_rest, 2 * report.records);
     let text = text_of(&atlas, &schema, "spr_chest_a");
     assert!(text.contains("\n  scene_prop_flags [sokf_type_container]\n"), "{text}");
     let text = text_of(&atlas, &schema, "spr_barrier_20m");
@@ -189,8 +193,8 @@ fn real_atlas_meshes_round_trip_readable() {
     assert_eq!(report.records, 555);
     assert_eq!(report.exact, report.records, "{:?}", report.first_failures);
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
-    assert_eq!((report.typed_fields, report.fields), (10, 12));
-    assert_eq!(report.raw_rest, 2 * report.records);
+    assert_eq!((report.typed_fields, report.fields), (11, 12));
+    assert_eq!(report.raw_rest, report.records);
     let text = text_of(&atlas, &schema, "mesh_checkbox_off");
     assert!(text.contains("\n  mesh_flags [render_order_plus_1]\n"), "{text}");
     let text = text_of(&atlas, &schema, "mesh_pic_bandits");
@@ -211,10 +215,10 @@ fn real_atlas_tableau_materials_round_trip_readable() {
     assert_eq!(report.records, 55);
     assert_eq!(report.exact, report.records, "{:?}", report.first_failures);
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
-    // No flag set is declared, but the plain-int fields are typed; `id`, the sample
-    // material name and the operations block stay raw.
-    assert_eq!((report.typed_fields, report.fields), (7, 10));
-    assert_eq!(report.raw_rest, 3 * report.records);
+    // No flag set is declared, but the plain-int fields and the sample mesh
+    // name are typed; `id` and the operations block stay raw.
+    assert_eq!((report.typed_fields, report.fields), (8, 10));
+    assert_eq!(report.raw_rest, 2 * report.records);
     let text = text_of(&atlas, &schema, "tableau_game_character_sheet");
     assert!(text.contains("\n  tableau_flags 0\n"), "{text}");
     assert!(text.contains("\n  width 1024\n"), "{text}");

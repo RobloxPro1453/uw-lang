@@ -19,7 +19,7 @@ source = "module_map_icons.py:11"
 
 [[fields]]
 name = "mesh_name"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "mesh"
 source = "module_map_icons.py:12"

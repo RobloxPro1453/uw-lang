@@ -89,7 +89,12 @@ fn items_schema_follows_the_kit_layout_comment() {
     assert_eq!(ty("sold_in"), Some("list:ref:factions"));
     assert_eq!(ty("name"), Some("text"), "`name` is text in the kit layout");
     assert_eq!(ty("value"), Some("number_raw"), "`value` is a plain count in the kit layout");
-    for raw in ["id", "meshes", "triggers"] {
+    assert_eq!(
+        ty("meshes"),
+        Some("list:tuple:text,number_raw"),
+        "`meshes` is (mesh name, modifier bits) pairs (module_items.py field 3)"
+    );
+    for raw in ["id", "triggers"] {
         assert_eq!(ty(raw), Some("raw"), "`{raw}` has no kit meaning");
     }
     assert!(schema.fields.iter().all(|field| field.source.starts_with("module_items.py:")));
@@ -128,7 +133,7 @@ fn typed_item_fields_print_readably_and_read_back() {
     let entry = &atlas.tables["items"].entries[0];
     let report = roundtrip_table(&atlas, &schema);
     assert_eq!((report.records, report.exact, report.failed), (1, 1, 0), "{:?}", report.first_failures);
-    assert_eq!((report.typed_fields, report.fields, report.raw_rest), (7, 10, 3));
+    assert_eq!((report.typed_fields, report.fields, report.raw_rest), (8, 10, 2));
     let text = print_with_blocks(&atlas, &schema, entry, &[], &mut |_| unreachable!("no blocks"));
     assert!(
         text.contains("  item_flags [itp_type_one_handed_wpn, itp_primary, itp_secondary]\n"),
@@ -154,7 +159,7 @@ fn real_atlas_items_round_trip() {
     assert_eq!(report.records, 620, "items record count");
     assert_eq!(report.exact, report.records, "{:?}", report.first_failures);
     assert_eq!(report.failed, 0, "{:?}", report.first_failures);
-    assert_eq!((report.typed_fields, report.fields), (7, 10));
+    assert_eq!((report.typed_fields, report.fields), (8, 10));
 
     let text = |id: &str| {
         let (table, entry) = atlas.entry_by_id(id).unwrap_or_else(|| panic!("no `{id}`"));

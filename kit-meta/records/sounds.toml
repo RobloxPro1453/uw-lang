@@ -31,7 +31,8 @@ prefix = "sf_vol_"
 
 [[fields]]
 name = "field_3"
-ty = "raw"
+ty = "list:text"
+default = []
 kind = "asset"
 asset_kind = "audio"
 source = "module_sounds.py:3"

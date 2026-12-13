@@ -21,7 +21,8 @@ source = "module_items.py:11"
 
 [[fields]]
 name = "meshes"
-ty = "raw"
+ty = "list:tuple:text,number_raw"
+default = []
 kind = "asset"
 asset_kind = "mesh"
 source = "module_items.py:12"

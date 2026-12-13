@@ -22,7 +22,7 @@ source = "module_scene_props.py:13"
 
 [[fields]]
 name = "mesh_name"
-ty = "raw"
+ty = "text"
 kind = "asset"
 asset_kind = "mesh"
 source = "module_scene_props.py:14"
