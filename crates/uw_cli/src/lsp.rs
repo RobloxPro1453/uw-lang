@@ -4,7 +4,9 @@
 //! dependency (the tower-lsp design in ROADMAP L-K1 stays a possible later swap; the
 //! surface here is what every editor needs first). Implemented: `initialize`,
 //! `initialized`, `shutdown`, `exit`, `textDocument/hover` (the `uw explain` text for
-//! the word under the cursor, model cached per project folder), and
+//! the word under the cursor, model cached per project folder),
+//! `textDocument/completion` (project words plus the `uw words --core` vocabulary,
+//! both filtered by the fragment at the cursor), and
 //! `textDocument/didOpen` / `didChange` / `didSave` / `didClose` publishing diagnostics.
 //!
 //! Diagnostics reuse the one checker path: open/save run `uw check --json` on the
@@ -44,6 +46,168 @@ type Provider = Box<dyn Fn(&Path, Option<&str>) -> Vec<Diag>>;
 /// `crate::explain::explain` (the `uw explain` text path); tests substitute a fake.
 type HoverProvider = Box<dyn Fn(&Path, &str) -> Option<String>>;
 
+/// One completion candidate: the label inserted, its LSP kind, and a one-line detail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompletionCandidate {
+    pub label: String,
+    /// LSP CompletionItemKind (3 Function, 5 Field, 6 Variable, 14 Keyword).
+    pub kind: u32,
+    pub detail: String,
+}
+
+/// Where completion candidates come from: the document's project folder and the
+/// fragment typed at the cursor (the provider filters). The default provider merges
+/// the project's words (`words::collect`, cached per folder) with the core vocabulary
+/// (`uw words --core` through this binary, loaded once).
+type CompletionProvider = Box<dyn Fn(&Path, &str) -> Vec<CompletionCandidate>>;
+
+fn project_word_kind(kind: &str) -> u32 {
+    match kind {
+        "word" => 3,
+        "field" => 5,
+        "keyword" => 14,
+        _ => 6,
+    }
+}
+
+fn completion_matches(label: &str, fragment: &str) -> bool {
+    fragment.is_empty()
+        || label.starts_with(fragment)
+        || label.to_lowercase().starts_with(&fragment.to_lowercase())
+}
+
+/// The default completion provider (see [`CompletionProvider`]).
+fn words_completion_provider() -> CompletionProvider {
+    use std::cell::RefCell;
+    use std::sync::OnceLock;
+    static CORE: OnceLock<Vec<CompletionCandidate>> = OnceLock::new();
+    let cache: RefCell<BTreeMap<PathBuf, Vec<CompletionCandidate>>> = RefCell::new(BTreeMap::new());
+    Box::new(move |folder: &Path, fragment: &str| {
+        // One candidate per label (a core word and a project word can name the same
+        // thing — `display.message` arrived twice): the core entry wins for the detail,
+        // the merged list comes back in label order.
+        let mut by_label: BTreeMap<String, CompletionCandidate> = BTreeMap::new();
+        {
+            let mut cache = cache.borrow_mut();
+            let words = cache.entry(folder.to_path_buf()).or_insert_with(|| {
+                // The atlas through the normal resolution (cache/env), not only a
+                // repo-relative one: a project outside the repo still completes.
+                let atlas = crate::atlas_path(None).ok();
+                crate::words::collect(folder, atlas)
+                    .map(|words| {
+                        // Game names also complete in their written kind form
+                        // (`party.town_6`, `party.praven`): the bare label alone
+                        // never matches a `kind.` fragment, which is how the
+                        // language is actually written.
+                        let mut out = Vec::new();
+                        for w in &words {
+                            out.push(CompletionCandidate {
+                                label: w.label.clone(),
+                                kind: project_word_kind(w.kind),
+                                detail: w.detail.clone(),
+                            });
+                            if w.kind == "name" {
+                                if let Some(table) = &w.table {
+                                    out.push(CompletionCandidate {
+                                        label: format!("{}.{}", uw_core::lower::singular(table), w.label),
+                                        kind: project_word_kind(w.kind),
+                                        detail: w.detail.clone(),
+                                    });
+                                }
+                                // And the written kit form (`party.town_6` for the game
+                                // name `praven`) — what core code actually carries.
+                                if let Some(reference) = &w.reference {
+                                    out.push(CompletionCandidate {
+                                        label: reference.clone(),
+                                        kind: project_word_kind(w.kind),
+                                        detail: w.detail.clone(),
+                                    });
+                                }
+                            }
+                        }
+                        out
+                    })
+                    .unwrap_or_default()
+            });
+            for c in words.iter().filter(|c| completion_matches(&c.label, fragment)) {
+                by_label.insert(c.label.clone(), c.clone());
+            }
+        }
+        let core = CORE.get_or_init(load_core_candidates);
+        for c in core.iter().filter(|c| completion_matches(&c.label, fragment)) {
+            by_label.insert(c.label.clone(), c.clone());
+        }
+        by_label.into_values().collect()
+    })
+}
+
+/// The core vocabulary (`uw words --core` through this binary, once per process):
+/// each line's `path` minus its parameter list is the label, `note`/`long` the detail.
+fn load_core_candidates() -> Vec<CompletionCandidate> {
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("uw"));
+    let Ok(output) = std::process::Command::new(exe)
+        .args(["words", "--core"])
+        .env("UW_NO_SELF_UPDATE", "1")
+        .output()
+    else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let Ok(value) = serde_json::from_str::<Value>(line) else { continue };
+        let Some(path) = value.get("path").and_then(Value::as_str) else { continue };
+        let label = path.split('(').next().unwrap_or(path).trim().to_owned();
+        if label.is_empty() {
+            continue;
+        }
+        let has = |key: &str, needle: &str| {
+            value.get(key).and_then(Value::as_array).is_some_and(|items| {
+                items.iter().any(|item| item.as_str() == Some(needle))
+            })
+        };
+        let kind = if has("positions", "event") {
+            14
+        } else if value.get("on_object").and_then(Value::as_bool) == Some(true)
+            || has("uses", "value")
+            || has("uses", "set")
+        {
+            5
+        } else {
+            3
+        };
+        let note = value.get("note").and_then(Value::as_str).unwrap_or("");
+        let long = value.get("long").and_then(Value::as_str).unwrap_or("");
+        let detail = if !note.is_empty() {
+            note.to_owned()
+        } else if !long.is_empty() {
+            long.to_owned()
+        } else {
+            value.get("native").and_then(Value::as_str).unwrap_or_default().to_owned()
+        };
+        out.push(CompletionCandidate { label, kind, detail });
+    }
+    out
+}
+
+/// The word fragment at an LSP position's left: `(fragment, start_char)` — the word
+/// characters immediately before the cursor on that line (dots included, so a dotted
+/// chain filters whole), or an empty fragment at a non-word position.
+fn fragment_at(text: &str, line: usize, character: usize) -> (String, usize) {
+    let Some(line_text) = text.lines().nth(line) else { return (String::new(), character) };
+    let chars: Vec<char> = line_text.chars().collect();
+    let at = character.min(chars.len());
+    let is_word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '$');
+    let mut start = at;
+    while start > 0 && is_word(chars[start - 1]) {
+        start -= 1;
+    }
+    while start < at && chars[start] == '.' {
+        start += 1;
+    }
+    (chars[start..at].iter().collect(), start)
+}
+
 /// The default hover provider: one explain model per project folder, loaded lazily on
 /// first hover in that folder (atlas + the folder's names); a folder whose model does
 /// not load answers no hover instead of failing the request.
@@ -75,6 +239,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
         stdout,
         Box::new(check_json_provider),
         explain_hover_provider(),
+        words_completion_provider(),
     );
     server.run()
 }
@@ -332,10 +497,17 @@ struct Server<R: BufRead, W: Write> {
     exit: bool,
     provider: Provider,
     hover: HoverProvider,
+    completion: CompletionProvider,
 }
 
 impl<R: BufRead, W: Write> Server<R, W> {
-    fn new(reader: R, writer: W, provider: Provider, hover: HoverProvider) -> Self {
+    fn new(
+        reader: R,
+        writer: W,
+        provider: Provider,
+        hover: HoverProvider,
+        completion: CompletionProvider,
+    ) -> Self {
         Server {
             reader,
             writer,
@@ -344,6 +516,7 @@ impl<R: BufRead, W: Write> Server<R, W> {
             exit: false,
             provider,
             hover,
+            completion,
         }
     }
 
@@ -457,6 +630,49 @@ impl<R: BufRead, W: Write> Server<R, W> {
         }
     }
 
+    /// The completion list for one request: candidates for the fragment at the cursor,
+    /// each replacing exactly that fragment (`textEdit` range from its start to the cursor).
+    fn completion_result(&self, params: &Value) -> Value {
+        let empty = json!({ "isIncomplete": false, "items": [] });
+        let Some(doc) = params.get("textDocument") else { return empty };
+        let Some(uri) = doc.get("uri").and_then(Value::as_str) else { return empty };
+        let position = params.get("position").cloned().unwrap_or(Value::Null);
+        let line = position.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let character = position.get("character").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(text) => text.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(_) => return empty,
+            },
+        };
+        let (fragment, start) = fragment_at(&text, line, character);
+        let folder = project_folder_for(&path)
+            .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        let items: Vec<Value> = (self.completion)(&folder, &fragment)
+            .iter()
+            .map(|c| {
+                let mut item = json!({
+                    "label": c.label,
+                    "kind": c.kind,
+                    "textEdit": {
+                        "range": {
+                            "start": { "line": line, "character": start },
+                            "end": { "line": line, "character": character },
+                        },
+                        "newText": c.label,
+                    },
+                });
+                if !c.detail.is_empty() {
+                    item["detail"] = Value::String(c.detail.clone());
+                }
+                item
+            })
+            .collect();
+        json!({ "isIncomplete": false, "items": items })
+    }
+
     /// Full diagnostics for a document: the provider over its project folder (the whole
     /// checker on open/save). The provider receives the buffer too, for its fallback.
     fn publish_full(&mut self, uri: &str) {
@@ -476,7 +692,11 @@ impl<R: BufRead, W: Write> Server<R, W> {
                     self.respond(
                         id,
                         json!({
-                            "capabilities": { "textDocumentSync": 1, "hoverProvider": true },
+                            "capabilities": {
+                                "textDocumentSync": 1,
+                                "hoverProvider": true,
+                                "completionProvider": { "triggerCharacters": ["."] },
+                            },
                             "serverInfo": { "name": "uw-lsp", "version": env!("CARGO_PKG_VERSION") },
                         }),
                     );
@@ -523,6 +743,12 @@ impl<R: BufRead, W: Write> Server<R, W> {
             "textDocument/hover" => {
                 if let Some(id) = &id {
                     let result = self.hover_result(&params);
+                    self.respond(id, result);
+                }
+            }
+            "textDocument/completion" => {
+                if let Some(id) = &id {
+                    let result = self.completion_result(&params);
                     self.respond(id, result);
                 }
             }
@@ -619,11 +845,31 @@ mod tests {
         }
     }
 
+    fn fake_completion(_folder: &Path, fragment: &str) -> Vec<CompletionCandidate> {
+        let cand = |label: &str, kind: u32, detail: &str| CompletionCandidate {
+            label: label.to_owned(),
+            kind,
+            detail: detail.to_owned(),
+        };
+        match fragment {
+            "pla" => vec![cand("praven", 6, "Praven")],
+            "player.g" => vec![cand("player.gold", 5, "altın")],
+            "" => vec![cand("fn", 14, "kendi komutunuzu tanımlar")],
+            _ => Vec::new(),
+        }
+    }
+
     fn run_script(script: &[Value], provider: Provider) -> (ExitCode, Vec<Value>) {
         let input = frames(script);
         let mut writer: Vec<u8> = Vec::new();
         let code = {
-            let mut server = Server::new(Cursor::new(input), &mut writer, provider, Box::new(fake_hover));
+            let mut server = Server::new(
+                Cursor::new(input),
+                &mut writer,
+                provider,
+                Box::new(fake_hover),
+                Box::new(fake_completion),
+            );
             server.run()
         };
         (code, read_frames(&writer))
@@ -755,6 +1001,58 @@ mod tests {
         assert_eq!(hover["range"]["end"], json!({"line":0,"character":20}));
         assert!(by_id[&3]["result"].is_null(), "whitespace hovers null: {}", by_id[&3]);
         assert!(by_id[&4]["result"].is_null(), "an unknown word hovers null: {}", by_id[&4]);
+    }
+
+    #[test]
+    fn completion_filters_by_fragment_and_replaces_exactly_it() {
+        let uri = "file:///proj/main.uw";
+        let text = "let a = pla\nlet b = player.g\nlet c = \n";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":11}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{
+                "textDocument":{"uri":uri},"position":{"line":1,"character":16}}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/completion","params":{
+                "textDocument":{"uri":uri},"position":{"line":2,"character":8}}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"textDocument/completion","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":3}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert_eq!(by_id[&1]["result"]["capabilities"]["completionProvider"]["triggerCharacters"][0], ".");
+        // Bare fragment: `pla` -> praven, replacing chars 8..11 on line 0.
+        let items = by_id[&2]["result"]["items"].as_array().expect("items");
+        assert_eq!(items.len(), 1, "{}", by_id[&2]);
+        assert_eq!(items[0]["label"], "praven");
+        assert_eq!(items[0]["kind"], 6);
+        assert_eq!(items[0]["detail"], "Praven");
+        assert_eq!(items[0]["textEdit"]["newText"], "praven");
+        assert_eq!(items[0]["textEdit"]["range"]["start"], json!({"line":0,"character":8}));
+        assert_eq!(items[0]["textEdit"]["range"]["end"], json!({"line":0,"character":11}));
+        // Dotted fragment: `player.g` -> player.gold, replacing the whole chain fragment.
+        let items = by_id[&3]["result"]["items"].as_array().expect("items");
+        assert_eq!(items.len(), 1, "{}", by_id[&3]);
+        assert_eq!(items[0]["label"], "player.gold");
+        assert_eq!(items[0]["textEdit"]["range"]["start"], json!({"line":1,"character":8}));
+        assert_eq!(items[0]["textEdit"]["range"]["end"], json!({"line":1,"character":16}));
+        // Empty fragment (after a space): the provider's whole list, insert at the cursor.
+        let items = by_id[&4]["result"]["items"].as_array().expect("items");
+        assert_eq!(items.len(), 1, "{}", by_id[&4]);
+        assert_eq!(items[0]["label"], "fn");
+        assert_eq!(items[0]["textEdit"]["range"]["start"], json!({"line":2,"character":8}));
+        assert_eq!(items[0]["textEdit"]["range"]["end"], json!({"line":2,"character":8}));
+        // A fragment nothing matches: an empty, complete list (not null, not an error).
+        let items = by_id[&5]["result"]["items"].as_array().expect("items");
+        assert!(items.is_empty(), "{}", by_id[&5]);
+        assert_eq!(by_id[&5]["result"]["isIncomplete"], false);
     }
 
     #[test]

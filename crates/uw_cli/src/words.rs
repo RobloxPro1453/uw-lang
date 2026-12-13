@@ -57,11 +57,16 @@ const VERBS: [&str; 4] = ["get", "add", "remove", "set"];
 /// One completion word: what is written, what it is and a one-line hint.
 /// `table` is the raw atlas table of a game name (`parties`, ...); `None` for
 /// word/field/keyword entries (serialized as JSON `null`).
-struct Word {
-    label: String,
-    kind: &'static str,
-    detail: String,
-    table: Option<String>,
+pub(crate) struct Word {
+    pub(crate) label: String,
+    pub(crate) kind: &'static str,
+    pub(crate) detail: String,
+    pub(crate) table: Option<String>,
+    /// For a game name, the written kind form of its kit reference (`party.town_6` for
+    /// the game name `praven`): the spelling core code actually carries, which the bare
+    /// game-name label alone never matches. `None` outside game names (and when the
+    /// atlas entry has no id).
+    pub(crate) reference: Option<String>,
 }
 
 /// The `--json` line for one word: `{"label","kind","detail","table"}` with
@@ -353,7 +358,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
 }
 
 /// Every word of `dir`, in that order: game names, `fn` words, object fields, keywords.
-fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, String> {
+pub(crate) fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, String> {
     let path = atlas
         .or_else(|| std::env::var_os("UW_ATLAS").map(PathBuf::from))
         .or_else(|| crate::build::find_up(dir, crate::ATLAS_REL))
@@ -371,24 +376,43 @@ fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, String> {
     for name in game_names(&atlas, dir)? {
         // The raw atlas table, from the same lookup the detail text uses:
         // the resolved entry's table, else the game name's own table.
-        let (detail, table) = match atlas.entry_by_id(&name.reference) {
+        let (detail, table, reference) = match atlas.entry_by_id(&name.reference) {
             Some((resolved, entry)) => {
                 let detail = match entry_hint(resolved, entry) {
                     Some(hint) => format!("oyun adı: {hint} ({})", kind_of(resolved)),
                     None => format!("oyun adı: {}", kind_of(resolved)),
                 };
-                (detail, resolved.to_string())
+                let reference = entry.id.as_deref().map(|id| {
+                    let bare = atlas
+                        .tables
+                        .get(resolved)
+                        .and_then(|t| t.ref_tag.as_deref())
+                        .and_then(|tag| id.strip_prefix(tag).and_then(|rest| rest.strip_prefix('_')))
+                        .unwrap_or(id);
+                    format!("{}.{}", kind_of(resolved), bare)
+                });
+                (detail, resolved.to_string(), reference)
             }
-            None => (format!("oyun adı: {}", kind_of(&name.table)), name.table.clone()),
+            None => (format!("oyun adı: {}", kind_of(&name.table)), name.table.clone(), None),
         };
-        push(&mut words, &mut seen, Word { label: name.name, kind: "name", detail, table: Some(table) });
+        push(
+            &mut words,
+            &mut seen,
+            Word { label: name.name, kind: "name", detail, table: Some(table), reference },
+        );
     }
 
     for name in fn_names(dir)? {
         push(
             &mut words,
             &mut seen,
-            Word { label: name.clone(), kind: "word", detail: "kendi `fn` kelimeniz".into(), table: None },
+            Word {
+                label: name.clone(),
+                kind: "word",
+                detail: "kendi `fn` kelimeniz".into(),
+                table: None,
+                reference: None,
+            },
         );
         if let Some(field) = object_field(&name) {
             push(
@@ -399,13 +423,24 @@ fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, String> {
                     kind: "field",
                     detail: "nesne alanı (.get/.add/.remove/.set)".into(),
                     table: None,
+                    reference: None,
                 },
             );
         }
     }
 
     for (label, detail) in KEYWORDS {
-        push(&mut words, &mut seen, Word { label: (*label).into(), kind: "keyword", detail: (*detail).into(), table: None });
+        push(
+            &mut words,
+            &mut seen,
+            Word {
+                label: (*label).into(),
+                kind: "keyword",
+                detail: (*detail).into(),
+                table: None,
+                reference: None,
+            },
+        );
     }
     Ok(words)
 }
@@ -484,13 +519,20 @@ mod tests {
             kind: "name",
             detail: "oyun adı: Praven (party)".into(),
             table: Some("parties".into()),
+            reference: Some("party.town_6".into()),
         };
         let parsed: serde_json::Value = serde_json::from_str(&word_json(&named)).expect("json line");
         assert_eq!(parsed["label"], "praven");
         assert_eq!(parsed["kind"], "name");
         assert_eq!(parsed["table"], "parties");
 
-        let word = Word { label: "shout".into(), kind: "word", detail: "kendi `fn` kelimeniz".into(), table: None };
+        let word = Word {
+            label: "shout".into(),
+            kind: "word",
+            detail: "kendi `fn` kelimeniz".into(),
+            table: None,
+            reference: None,
+        };
         let parsed: serde_json::Value = serde_json::from_str(&word_json(&word)).expect("json line");
         assert_eq!(parsed["label"], "shout");
         assert!(parsed["table"].is_null(), "{parsed}");

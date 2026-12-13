@@ -1,19 +1,19 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-14 · kayıt: 123 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-14 · kayıt: 125 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| hedefli-test | 86 | 37.91 | 54 | 2047.2 |
-| tek-yurutucu | 69 | 36.01 | 54 | 1944.7 |
+| hedefli-test | 88 | 27.76 | 74 | 2054.4 |
+| tek-yurutucu | 71 | 26.38 | 74 | 1951.9 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
 | probe-dongusu | 2 | 0.94 | 37 | 34.7 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
-| tam-kapi | 6 | 0.46 | 54 | 24.8 |
+| tam-kapi | 8 | 0.43 | 74 | 32.0 |
 | ana-yalniz-birlestir | 1 | 0.36 | 83 | 29.5 |
 | paralel-worktree-4 | 1 | 0.36 | 83 | 29.5 |
 | sonnet-belge | 1 | 0.36 | 83 | 29.5 |
@@ -155,8 +155,10 @@ Tarih: 2026-12-14 · kayıt: 123 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 119 | 2026-12-14T00:36 | tek-yurutucu, hedefli-test, tam-kapi | 10 | 3.3 | 0.33 (tahmini) | anon fn K-D3 slice: parser desugar, 3 tests + golden, deneme_mod kit build, gate 2279 |
 | 120 | 2026-12-14T01:09 | tek-yurutucu, hedefli-test, tam-kapi | 10 | 3.2 | 0.32 (tahmini) | headline remeasure 45.1 + ms computed args (H tavan lifted); gate 2281 |
 | 121 | 2026-12-14T01:32 | tek-yurutucu, hedefli-test, tam-kapi | 10 | 3.7 | 0.37 (tahmini) | uw lsp diagnostics slice (L1 box closed); framing tests + real binary smoke; gate 2288 |
+| 122 | 2026-12-14T01:50 | tek-yurutucu, hedefli-test, tam-kapi | 10 | 2.1 | 0.21 (tahmini) | LSP hover (L2 half): explain-backed, frame test + real smoke; gate 2289 |
+| 123 | 2026-12-14T02:20 | tek-yurutucu, hedefli-test, tam-kapi | 10 | 5.1 | 0.51 (tahmini) | LSP completion (L2 closed, ROADMAP 45x): words collect + core vocab, dedup + kind.reference forms; smoke 3 fragments; gate 2290 |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (37.91). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (27.76). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.
