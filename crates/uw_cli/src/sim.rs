@@ -66,7 +66,10 @@
 //! `presentation_duration`, `current_menu` (both `null` until set),
 //! `relations` (`[{faction_1, faction_2, value}]`, ordered pairs as
 //! recorded), `troop_factions` (`{"<troop>": faction}`), `troop_levels`
-//! and `troop_gold` (`{"<troop>": amount}`) and `troop_items`
+//! and `troop_gold` (`{"<troop>": amount}`), `overlays`
+//! (`{"<id>": {kind, text, mesh, value, value2, display, container,
+//! position}}` plus `container_overlay`/`object_details_visible`) and
+//! `troop_items`
 //! (`{"<troop>": [[item, modifier], ...]}`). A scenario that fails to parse
 //! or a `SimError` becomes one `error` line and `done` with
 //! `status:"error"`, exit code 1.
@@ -474,6 +477,27 @@ fn state_value(vm: &Vm) -> Value {
         let pairs: Vec<Value> = items.iter().map(|(item, modifier)| json!([item, modifier])).collect();
         troop_items.insert(troop.to_string(), Value::Array(pairs));
     }
+    let mut overlays = serde_json::Map::new();
+    for (id, o) in &vm.overlays {
+        overlays.insert(
+            id.to_string(),
+            json!({
+                "kind": o.kind,
+                "text": o.text,
+                "mesh": o.mesh,
+                "value": o.value,
+                "value2": o.value2,
+                "display": o.display,
+                "container": o.container,
+                "position": {
+                    "x_um": o.position.x_um,
+                    "y_um": o.position.y_um,
+                    "z_um": o.position.z_um,
+                    "rot_z_deg": o.position.rot_z_deg,
+                },
+            }),
+        );
+    }
     let cam = &vm.mission_cam_target_position;
     json!({
         "event": "state",
@@ -513,6 +537,9 @@ fn state_value(vm: &Vm) -> Value {
         "troop_factions": troop_factions,
         "troop_levels": troop_levels,
         "troop_gold": troop_gold,
+        "overlays": overlays,
+        "container_overlay": vm.container_overlay,
+        "object_details_visible": vm.object_details_visible,
         "troop_items": troop_items,
     })
 }
@@ -660,7 +687,7 @@ mod tests {
         assert_eq!(list["supported_ops"], uw_sim::supported_ops().len());
         assert_eq!(list["sim_only_ops"], json!(["str_store_result_string"]));
         let classes = list["classes"].as_array().expect("classes array");
-        assert_eq!(classes.len(), 13, "the 13 supported_ops groups");
+        assert_eq!(classes.len(), 14, "the 14 supported_ops groups");
         let mut names: Vec<String> = Vec::new();
         for class in classes {
             let ops = class["ops"].as_array().expect("ops array");

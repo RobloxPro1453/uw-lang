@@ -315,6 +315,94 @@ impl Seed {
     }
 }
 
+/// One presentation overlay as the `create_*_overlay` ops mint it and the
+/// `overlay_set_*` ops mutate it: recorded dispatch state only (the sim
+/// never renders), snapshotting string-register text and position
+/// registers at call time, like the mission-camera recording. Overlay ids
+/// are sim-assigned (1, 2, … in creation order); the engine's own handle
+/// values are opaque to scripts, which only pass them back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Overlay {
+    /// Creation kind (`text`, `mesh`, `slider`, … — the op name between
+    /// `create_` and `_overlay`).
+    pub kind: String,
+    /// Text snapshot for text-bearing kinds (`create_text_overlay` and
+    /// `overlay_set_text` read the string register at call time).
+    pub text: String,
+    /// Primary mesh/item/tableau id argument (0 when the kind has none).
+    pub mesh: i64,
+    /// Second mesh or tableau-material id (image-button / tableau kinds).
+    pub mesh2: i64,
+    /// Value argument (slider/progress bounds live in `value`/`value2`;
+    /// `overlay_set_val` writes `value`).
+    pub value: i64,
+    pub value2: i64,
+    /// Optional trailing creation flags argument (e.g. the `tf_*` word
+    /// `create_text_overlay` takes in Native presentations).
+    pub flags: i64,
+    pub color: i64,
+    pub alpha: i64,
+    pub hilight_color: i64,
+    pub hilight_alpha: i64,
+    /// Position/size snapshots (`overlay_set_position`/`_size` copy the
+    /// register; only x/y are used by the engine, the whole `Pos` is kept).
+    pub position: Pos,
+    pub size: Pos,
+    pub area_size: Pos,
+    pub mesh_rotation: Pos,
+    pub boundaries: (i64, i64),
+    /// `overlay_set_display` state; created overlays start shown.
+    pub display: bool,
+    pub tooltip: String,
+    /// Container overlay id this overlay attaches to (-1 = none, the
+    /// `overlay_set_container_overlay` reset value).
+    pub container: i64,
+    pub additional_render_height: i64,
+    /// Material name snapshot (`overlay_set_material` reads a string register).
+    pub material: String,
+    /// Combo-box items added by `overlay_add_item`, in order.
+    pub items: Vec<String>,
+    pub focus: bool,
+    /// Last `overlay_animate_to_*` call recorded as
+    /// `(what, duration_ms, target_a, target_b)`: for position/size
+    /// animations a/b are the snapshot's x/y micrometers, for
+    /// color/alpha animations a is the target value and b is 0. Nothing
+    /// animates over time here — the recording is the observable state,
+    /// like `mission_cam_animate_*`.
+    pub animate: Option<(String, i64, i64, i64)>,
+}
+
+impl Default for Overlay {
+    fn default() -> Self {
+        Self {
+            kind: String::new(),
+            text: String::new(),
+            mesh: 0,
+            mesh2: 0,
+            value: 0,
+            value2: 0,
+            flags: 0,
+            color: 0,
+            alpha: 0,
+            hilight_color: 0,
+            hilight_alpha: 0,
+            position: Pos::default(),
+            size: Pos::default(),
+            area_size: Pos::default(),
+            mesh_rotation: Pos::default(),
+            boundaries: (0, 0),
+            display: false,
+            tooltip: String::new(),
+            container: 0,
+            additional_render_height: 0,
+            material: String::new(),
+            items: Vec::new(),
+            focus: false,
+            animate: None,
+        }
+    }
+}
+
 /// Warband Module System virtual machine.
 #[derive(Debug, Clone)]
 pub struct Vm {
@@ -453,6 +541,14 @@ pub struct Vm {
     pub menu_tableau_value: i64,
     pub menu_tableau_position: Pos,
     pub menu_tableau_position_register: i64,
+    /// Presentation overlays by sim-assigned id (see [`Overlay`]).
+    pub overlays: BTreeMap<i64, Overlay>,
+    /// Next overlay id `create_*_overlay` hands out (starts at 1).
+    pub next_overlay_id: i64,
+    /// The container `set_container_overlay` last named (-1 = reset/none).
+    pub container_overlay: i64,
+    /// `show_object_details_overlay` state (0 = hide, 1 = show).
+    pub object_details_visible: bool,
     pub step_limit: usize,
     pub call_depth_limit: usize,
     pub steps: usize,
@@ -530,6 +626,10 @@ impl Vm {
             menu_tableau_value: 0,
             menu_tableau_position: Pos::default(),
             menu_tableau_position_register: 0,
+            overlays: BTreeMap::new(),
+            next_overlay_id: 1,
+            container_overlay: -1,
+            object_details_visible: false,
             step_limit: 200_000,
             call_depth_limit: 64,
             steps: 0,

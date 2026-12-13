@@ -7,6 +7,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 ## 2026-12-13 · Açılış denetimi: skills 42 + kervan diyalog slotları/faction
 Yama-deneme yerine sistematik denetim (sahip önerisi): boş taban çıktısı Native ile dosya dosya karşılaştırıldı, tek gerçek eksik skills 37/42 bulundu ve tamamlandı. Kervan diyaloğundaki "Aren toprakları" slot eksikliğindenmiş (kit spawn satırları); soygun seçenekleri Native koşuluyla kapatıldı (kervan oyuncu faction'ıyla gidiyor). İki mod da yeniden kuruldu.
 
+## 2026-12-13 · Sim: overlay sınıfı (45 işlem)
+Sunum overlay'leri sim'de kayıtlı durum olarak çalışıyor: create'ler sıralı id basıyor, setterlar metin/konum snapshot'larını tutuyor, animate çağrıları hedefiyle kaydediliyor. `--list` artık 245/244 basıyor; tam kapı 2266 yeşil. Tableau cursor ailesi sıradaki sim dilimi.
+
 ## 2026-12-13 · Sim: karakter sınıfı (seviye + altın + gün)
 Sim'e 13. sınıf geldi: 7 işlem (store_current_day, seviye, altın okuma/yazma). Seviye/altın senaryo seed'inden geliyor, tohumsuz 0 okuyor; altın yazımları 0'a ve player_set_gold tavanına kısılıyor. `--list` artık 200/199 basıyor; tam kapı 2264 yeşil.
 

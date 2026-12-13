@@ -31,8 +31,9 @@
 //! | 11 | Time & messages | 14 | `class11_time_messages_...` |
 //! | 12 | Party rosters | 21 | `class12_party_roster_...` |
 //! | 13 | Character level & gold | 6 | `class13_character_...` |
+//! | 14 | Presentation overlays | 45 | `class14_overlays_...` |
 //!
-//! STOP-list — kit op families NOT in `supported_ops()` (864 of the 1060
+//! STOP-list — kit op families NOT in `supported_ops()` (819 of the 1060
 //! `ops.json` natives). No scenario here claims them; the boundary test
 //! `missing_sim_op_classes_refuse_loudly_...` pins that each representative
 //! name answers `SimError::UnsupportedOp`, and the `#[ignore]` tests below
@@ -40,8 +41,7 @@
 //! agent combat/AI/body state (112 `agent_*` missing), party membership and
 //! troop/item/scene-prop record properties (`party_add_leader`,
 //! `troop_get_xp`, `item_get_hit_points`, `scene_prop_get_instance`),
-//! presentation overlays and tableau cursor (`create_text_overlay`,
-//! `overlay_set_text`, `cur_tableau_add_mesh`), screen/face/player property
+//! tableau cursor (`cur_tableau_add_mesh`), screen/face/player property
 //! classes (`change_screen_map`, `face_keys_get_age`),
 //! multiplayer/server/team (game-owned; `[DENEY]` per ROADMAP H risks),
 //! random beyond the seeded channel (`store_random_in_range` reads the
@@ -701,6 +701,49 @@ fn class13_character_scenario_level_and_gold_purse() {
     );
 }
 
+// ---- class 14: presentation overlays -----------------------------------------
+
+#[test]
+fn class14_overlays_scenario_create_set_animate_and_container() {
+    // The module_presentations.py credits shape: store the line into a
+    // string register, create the text overlay (with its tf_* flags word),
+    // then place/size it and read the position back.
+    let mut vm = Vm::new();
+    vm.positions[1] = Pos { x_um: 100_000, y_um: 200_000, z_um: 0, rot_z_deg: 0 };
+    let ops = vec![
+        op("str_store_string", vec![Arg::Name("s1".into()), Arg::Text("@Hatirlanma".into())]),
+        op("create_text_overlay", vec![global("credits"), Arg::Name("s1".into()), Arg::Int(7)]),
+        op("overlay_set_position", vec![global("credits"), Arg::Name("pos1".into())]),
+        op("overlay_set_color", vec![global("credits"), Arg::Int(0xFF_FF00)]),
+        op("create_slider_overlay", vec![global("vol"), Arg::Int(0), Arg::Int(100)]),
+        op("overlay_set_val", vec![global("vol"), Arg::Int(42)]),
+        op("overlay_set_boundaries", vec![global("vol"), Arg::Int(0), Arg::Int(10)]),
+        op("overlay_add_item", vec![global("vol"), Arg::Name("s1".into())]),
+        op("set_container_overlay", vec![global("credits")]),
+        op("overlay_animate_to_alpha", vec![global("credits"), Arg::Int(250), Arg::Int(128)]),
+        op("show_object_details_overlay", vec![Arg::Int(1)]),
+    ];
+    run_ok(&mut vm, &ops);
+    let credits = vm.global("credits");
+    assert_eq!(credits, 1, "first minted overlay id");
+    let rec = &vm.overlays[&credits];
+    assert_eq!(rec.kind, "text");
+    assert_eq!(rec.text, "Hatirlanma");
+    assert_eq!(rec.flags, 7);
+    assert_eq!((rec.position.x_um, rec.position.y_um), (100_000, 200_000));
+    assert_eq!(rec.color, 0xFF_FF00);
+    assert_eq!(rec.animate, Some(("alpha".to_owned(), 250, 128, 0)));
+    assert_eq!(rec.container, -1, "minted before set_container_overlay: no container yet");
+    let vol = vm.global("vol");
+    assert_eq!(vol, 2);
+    let slider = &vm.overlays[&vol];
+    assert_eq!((slider.value, slider.boundaries), (42, (0, 10)));
+    assert_eq!(slider.items, vec!["Hatirlanma".to_owned()]);
+    assert_eq!(slider.container, -1, "also minted before the container was set");
+    assert_eq!(vm.container_overlay, credits);
+    assert!(vm.object_details_visible);
+}
+
 const CLASS_ARITHMETIC: &[&str] = &[
     "assign", "store_add", "store_sub", "store_mul", "store_div", "store_mod", "store_and", "store_or",
     "val_add", "val_sub", "val_mul", "val_div", "val_mod", "val_min", "val_max", "val_clamp", "val_abs",
@@ -776,6 +819,24 @@ const CLASS_CHARACTER: &[&str] = &[
     "store_character_level", "player_get_gold", "player_set_gold", "store_troop_gold",
     "troop_add_gold", "troop_remove_gold",
 ];
+const CLASS_OVERLAYS: &[&str] = &[
+    "create_text_overlay", "create_mesh_overlay", "create_button_overlay",
+    "create_image_button_overlay", "create_slider_overlay", "create_progress_overlay",
+    "create_combo_button_overlay", "create_text_box_overlay", "create_check_box_overlay",
+    "create_simple_text_box_overlay", "create_game_button_overlay", "create_in_game_button_overlay",
+    "create_number_box_overlay", "create_listbox_overlay", "create_combo_label_overlay",
+    "create_image_button_overlay_with_tableau_material", "create_mesh_overlay_with_tableau_material",
+    "create_mesh_overlay_with_item_id",
+    "overlay_set_text", "overlay_set_color", "overlay_set_alpha", "overlay_set_hilight_color",
+    "overlay_set_hilight_alpha", "overlay_set_size", "overlay_set_position", "overlay_set_val",
+    "overlay_set_boundaries", "overlay_set_area_size", "overlay_set_mesh_rotation",
+    "overlay_add_item", "overlay_set_display", "overlay_set_tooltip",
+    "overlay_set_container_overlay", "overlay_set_additional_render_height",
+    "overlay_set_material", "overlay_obtain_focus", "overlay_get_position",
+    "overlay_animate_to_color", "overlay_animate_to_alpha", "overlay_animate_to_highlight_color",
+    "overlay_animate_to_highlight_alpha", "overlay_animate_to_size", "overlay_animate_to_position",
+    "set_container_overlay", "show_object_details_overlay",
+];
 
 #[test]
 fn class_inventory_partitions_supported_ops_exactly() {
@@ -793,6 +854,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         ("menus_screens", CLASS_MENUS_SCREENS),
         ("time_messages", CLASS_TIME_MESSAGES),
         ("character", CLASS_CHARACTER),
+        ("overlays", CLASS_OVERLAYS),
     ];
     // The library carries the same classification for `uw sim --list`
     // (ROADMAP H5); pin it to this test's expected lists so the two copies
@@ -833,7 +895,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         unclassified.iter().all(|n| *n == "str_store_result_string"),
         "unclassified supported ops {unclassified:?}: fold each into a class scenario above"
     );
-    assert_eq!(union.len(), 199, "the 13 classes classify the 199 base names (196 kit + neq/lt/le)");
+    assert_eq!(union.len(), 244, "the 14 classes classify the 244 base names (241 kit + neq/lt/le)");
     let mut deduped = union_sorted.clone();
     deduped.dedup();
     assert_eq!(deduped.len(), union.len(), "the classes are disjoint");
@@ -851,8 +913,8 @@ fn missing_sim_op_classes_refuse_loudly_instead_of_passing_silently() {
         "agent_is_alive", "agent_set_animation", "agent_ai_set_aggressiveness", "agent_get_look_position",
         "party_add_template", "party_can_join", "party_get_morale", "spawn_around_party",
         "troop_get_xp", "troop_set_health", "item_get_hit_points", "scene_prop_get_instance",
-        "prop_instance_animate_to_position", "create_text_overlay", "overlay_set_text",
-        "overlay_set_position", "cur_tableau_add_mesh", "change_screen_map", "change_screen_buy_mercenaries",
+        "prop_instance_animate_to_position",
+        "cur_tableau_add_mesh", "change_screen_map", "change_screen_buy_mercenaries",
         "face_keys_get_age", "multiplayer_send_int_to_player",
         "server_set_friendly_fire", "team_get_score",
         "str_store_item_name", "str_store_date", "position_get_distance_to_terrain",

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::str_fmt::format_string;
-use crate::{Arg, Op, PartyStack, Pos, SimError, SlotSpace, Vm};
+use crate::{Arg, Op, Overlay, PartyStack, Pos, SimError, SlotSpace, Vm};
 
 /// Exact list of operation names supported by `uw_sim`.
 pub fn supported_ops() -> &'static [&'static str] {
@@ -226,12 +226,58 @@ pub fn supported_ops() -> &'static [&'static str] {
         "store_troop_gold",
         "troop_add_gold",
         "troop_remove_gold",
+        // Presentation overlays (recorded dispatch state, see `Overlay`)
+        "create_text_overlay",
+        "create_mesh_overlay",
+        "create_button_overlay",
+        "create_image_button_overlay",
+        "create_slider_overlay",
+        "create_progress_overlay",
+        "create_combo_button_overlay",
+        "create_text_box_overlay",
+        "create_check_box_overlay",
+        "create_simple_text_box_overlay",
+        "create_game_button_overlay",
+        "create_in_game_button_overlay",
+        "create_number_box_overlay",
+        "create_listbox_overlay",
+        "create_combo_label_overlay",
+        "create_image_button_overlay_with_tableau_material",
+        "create_mesh_overlay_with_tableau_material",
+        "create_mesh_overlay_with_item_id",
+        "overlay_set_text",
+        "overlay_set_color",
+        "overlay_set_alpha",
+        "overlay_set_hilight_color",
+        "overlay_set_hilight_alpha",
+        "overlay_set_size",
+        "overlay_set_position",
+        "overlay_set_val",
+        "overlay_set_boundaries",
+        "overlay_set_area_size",
+        "overlay_set_mesh_rotation",
+        "overlay_add_item",
+        "overlay_set_display",
+        "overlay_set_tooltip",
+        "overlay_set_container_overlay",
+        "overlay_set_additional_render_height",
+        "overlay_set_material",
+        "overlay_obtain_focus",
+        "overlay_get_position",
+        "overlay_animate_to_color",
+        "overlay_animate_to_alpha",
+        "overlay_animate_to_highlight_color",
+        "overlay_animate_to_highlight_alpha",
+        "overlay_animate_to_size",
+        "overlay_animate_to_position",
+        "set_container_overlay",
+        "show_object_details_overlay",
     ]
 }
 
 /// The supported names grouped by class (ROADMAP H5): the same comment
 /// groups as [`supported_ops`], made machine-readable so `uw sim --list`
-/// can print the exact boundary. The classes classify 199 names (196 kit
+/// can print the exact boundary. The classes classify 244 names (241 kit
 /// natives from `kit-meta/easy/ops.json` plus the macro aliases
 /// `neq`/`lt`/`le`, which the compiler emits as `neg|eq` / `neg|ge` /
 /// `neg|gt`); the one remaining supported name is sim-only (see
@@ -315,6 +361,25 @@ pub fn op_classes() -> &'static [(&'static str, &'static [&'static str])] {
         ("character", &[
             "store_character_level", "player_get_gold", "player_set_gold", "store_troop_gold",
             "troop_add_gold", "troop_remove_gold",
+        ]),
+        ("overlays", &[
+            "create_text_overlay", "create_mesh_overlay", "create_button_overlay",
+            "create_image_button_overlay", "create_slider_overlay", "create_progress_overlay",
+            "create_combo_button_overlay", "create_text_box_overlay", "create_check_box_overlay",
+            "create_simple_text_box_overlay", "create_game_button_overlay",
+            "create_in_game_button_overlay", "create_number_box_overlay", "create_listbox_overlay",
+            "create_combo_label_overlay", "create_image_button_overlay_with_tableau_material",
+            "create_mesh_overlay_with_tableau_material", "create_mesh_overlay_with_item_id",
+            "overlay_set_text", "overlay_set_color", "overlay_set_alpha", "overlay_set_hilight_color",
+            "overlay_set_hilight_alpha", "overlay_set_size", "overlay_set_position", "overlay_set_val",
+            "overlay_set_boundaries", "overlay_set_area_size", "overlay_set_mesh_rotation",
+            "overlay_add_item", "overlay_set_display", "overlay_set_tooltip",
+            "overlay_set_container_overlay", "overlay_set_additional_render_height",
+            "overlay_set_material", "overlay_obtain_focus", "overlay_get_position",
+            "overlay_animate_to_color", "overlay_animate_to_alpha",
+            "overlay_animate_to_highlight_color", "overlay_animate_to_highlight_alpha",
+            "overlay_animate_to_size", "overlay_animate_to_position", "set_container_overlay",
+            "show_object_details_overlay",
         ]),
     ]
 }
@@ -2229,6 +2294,208 @@ impl Vm {
                 Ok(None)
             }
 
+            // === Presentation overlays (header_operations.py:367-415, 910-961) ===
+            // Recorded dispatch state (see `Overlay`): creations mint sequential
+            // ids and write them to the destination; setters snapshot string
+            // registers and position registers at call time. Creation ops take
+            // an optional trailing flags word in Native presentations
+            // (`create_text_overlay, dest, s1, tf_*`, module_presentations.py:62),
+            // so arity is the header count or header+1, the extra word recorded
+            // as `flags`. The `cur_tableau_*` cursor family is NOT here yet (its
+            // own class); `set_game_menu_tableau_mesh` above already records.
+            "create_text_overlay" | "create_button_overlay" | "create_game_button_overlay"
+            | "create_in_game_button_overlay" => {
+                require_arity_range(op, 2, 3)?;
+                let kind = match name {
+                    "create_text_overlay" => "text",
+                    "create_button_overlay" => "button",
+                    "create_game_button_overlay" => "game_button",
+                    _ => "in_game_button",
+                };
+                let text = self.overlay_text(locals, &op.args[1]);
+                let flags = op.args.get(2).map(|a| self.read_val(locals, a)).unwrap_or(0);
+                self.mint_overlay(locals, &op.args[0], name, Overlay { kind: kind.into(), text, flags, display: true, container: self.container_overlay, ..Default::default() })
+            }
+            "create_mesh_overlay" | "create_mesh_overlay_with_item_id" => {
+                require_arity_range(op, 2, 3)?;
+                let kind = if name == "create_mesh_overlay" { "mesh" } else { "mesh_with_item_id" };
+                let mesh = self.read_val(locals, &op.args[1]);
+                let flags = op.args.get(2).map(|a| self.read_val(locals, a)).unwrap_or(0);
+                self.mint_overlay(locals, &op.args[0], name, Overlay { kind: kind.into(), mesh, flags, display: true, container: self.container_overlay, ..Default::default() })
+            }
+            "create_image_button_overlay" => {
+                require_arity_range(op, 3, 4)?;
+                let mesh = self.read_val(locals, &op.args[1]);
+                let mesh2 = self.read_val(locals, &op.args[2]);
+                let flags = op.args.get(3).map(|a| self.read_val(locals, a)).unwrap_or(0);
+                self.mint_overlay(locals, &op.args[0], name, Overlay { kind: "image_button".into(), mesh, mesh2, flags, display: true, container: self.container_overlay, ..Default::default() })
+            }
+            "create_image_button_overlay_with_tableau_material"
+            | "create_mesh_overlay_with_tableau_material" => {
+                require_arity_range(op, 4, 5)?;
+                let kind = if name.starts_with("create_image") { "image_button_with_tableau_material" } else { "mesh_with_tableau_material" };
+                let mesh = self.read_val(locals, &op.args[1]);
+                let mesh2 = self.read_val(locals, &op.args[2]);
+                let value = self.read_val(locals, &op.args[3]);
+                let flags = op.args.get(4).map(|a| self.read_val(locals, a)).unwrap_or(0);
+                self.mint_overlay(locals, &op.args[0], name, Overlay { kind: kind.into(), mesh, mesh2, value, flags, display: true, container: self.container_overlay, ..Default::default() })
+            }
+            "create_slider_overlay" | "create_progress_overlay" | "create_number_box_overlay" => {
+                require_arity_range(op, 3, 4)?;
+                let kind = match name {
+                    "create_slider_overlay" => "slider",
+                    "create_progress_overlay" => "progress",
+                    _ => "number_box",
+                };
+                let value = self.read_val(locals, &op.args[1]);
+                let value2 = self.read_val(locals, &op.args[2]);
+                let flags = op.args.get(3).map(|a| self.read_val(locals, a)).unwrap_or(0);
+                self.mint_overlay(locals, &op.args[0], name, Overlay { kind: kind.into(), value, value2, flags, display: true, container: self.container_overlay, ..Default::default() })
+            }
+            "create_combo_button_overlay" | "create_text_box_overlay" | "create_check_box_overlay"
+            | "create_simple_text_box_overlay" | "create_listbox_overlay" | "create_combo_label_overlay" => {
+                require_arity_range(op, 1, 2)?;
+                let kind = match name {
+                    "create_combo_button_overlay" => "combo_button",
+                    "create_text_box_overlay" => "text_box",
+                    "create_check_box_overlay" => "check_box",
+                    "create_simple_text_box_overlay" => "simple_text_box",
+                    "create_listbox_overlay" => "listbox",
+                    _ => "combo_label",
+                };
+                let flags = op.args.get(1).map(|a| self.read_val(locals, a)).unwrap_or(0);
+                self.mint_overlay(locals, &op.args[0], name, Overlay { kind: kind.into(), flags, display: true, container: self.container_overlay, ..Default::default() })
+            }
+            "overlay_set_text" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let text = self.overlay_text(locals, &op.args[1]);
+                self.overlay_entry(id).text = text;
+                Ok(None)
+            }
+            "overlay_set_color" | "overlay_set_alpha" | "overlay_set_hilight_color"
+            | "overlay_set_hilight_alpha" | "overlay_set_val" | "overlay_set_additional_render_height" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let v = self.read_val(locals, &op.args[1]);
+                let entry = self.overlay_entry(id);
+                match name {
+                    "overlay_set_color" => entry.color = v,
+                    "overlay_set_alpha" => entry.alpha = v,
+                    "overlay_set_hilight_color" => entry.hilight_color = v,
+                    "overlay_set_hilight_alpha" => entry.hilight_alpha = v,
+                    "overlay_set_val" => entry.value = v,
+                    _ => entry.additional_render_height = v,
+                }
+                Ok(None)
+            }
+            "overlay_set_boundaries" => {
+                require_arity(op, 3)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let lo = self.read_val(locals, &op.args[1]);
+                let hi = self.read_val(locals, &op.args[2]);
+                self.overlay_entry(id).boundaries = (lo, hi);
+                Ok(None)
+            }
+            "overlay_set_size" | "overlay_set_position" | "overlay_set_area_size"
+            | "overlay_set_mesh_rotation" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let preg = self.read_pos_reg(locals, &op.args[1], name)?;
+                let pos = self.positions[preg];
+                let entry = self.overlay_entry(id);
+                match name {
+                    "overlay_set_size" => entry.size = pos,
+                    "overlay_set_position" => entry.position = pos,
+                    "overlay_set_area_size" => entry.area_size = pos,
+                    _ => entry.mesh_rotation = pos,
+                }
+                Ok(None)
+            }
+            "overlay_add_item" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let text = self.overlay_text(locals, &op.args[1]);
+                self.overlay_entry(id).items.push(text);
+                Ok(None)
+            }
+            "overlay_set_display" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let shown = self.read_val(locals, &op.args[1]) != 0;
+                self.overlay_entry(id).display = shown;
+                Ok(None)
+            }
+            "overlay_set_tooltip" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let text = self.overlay_text(locals, &op.args[1]);
+                self.overlay_entry(id).tooltip = text;
+                Ok(None)
+            }
+            "overlay_set_material" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let text = self.overlay_text(locals, &op.args[1]);
+                self.overlay_entry(id).material = text;
+                Ok(None)
+            }
+            "overlay_set_container_overlay" => {
+                require_arity(op, 2)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let container = self.read_val(locals, &op.args[1]);
+                self.overlay_entry(id).container = container;
+                Ok(None)
+            }
+            "overlay_obtain_focus" => {
+                require_arity(op, 1)?;
+                let id = self.read_val(locals, &op.args[0]);
+                self.overlay_entry(id).focus = true;
+                Ok(None)
+            }
+            "overlay_get_position" => {
+                require_arity(op, 2)?;
+                let preg = self.read_pos_reg(locals, &op.args[0], name)?;
+                let id = self.read_val(locals, &op.args[1]);
+                self.positions[preg] = self.overlays.get(&id).map(|o| o.position).unwrap_or_default();
+                Ok(None)
+            }
+            "overlay_animate_to_color" | "overlay_animate_to_alpha"
+            | "overlay_animate_to_highlight_color" | "overlay_animate_to_highlight_alpha" => {
+                require_arity(op, 3)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let duration = self.read_val(locals, &op.args[1]);
+                let target = self.read_val(locals, &op.args[2]);
+                let what = match name {
+                    "overlay_animate_to_color" => "color",
+                    "overlay_animate_to_alpha" => "alpha",
+                    "overlay_animate_to_highlight_color" => "highlight_color",
+                    _ => "highlight_alpha",
+                };
+                self.overlay_entry(id).animate = Some((what.to_owned(), duration, target, 0));
+                Ok(None)
+            }
+            "overlay_animate_to_size" | "overlay_animate_to_position" => {
+                require_arity(op, 3)?;
+                let id = self.read_val(locals, &op.args[0]);
+                let duration = self.read_val(locals, &op.args[1]);
+                let preg = self.read_pos_reg(locals, &op.args[2], name)?;
+                let pos = self.positions[preg];
+                let what = if name == "overlay_animate_to_size" { "size" } else { "position" };
+                self.overlay_entry(id).animate = Some((what.to_owned(), duration, pos.x_um, pos.y_um));
+                Ok(None)
+            }
+            "set_container_overlay" => {
+                require_arity(op, 1)?;
+                self.container_overlay = self.read_val(locals, &op.args[0]);
+                Ok(None)
+            }
+            "show_object_details_overlay" => {
+                require_arity(op, 1)?;
+                self.object_details_visible = self.read_val(locals, &op.args[0]) != 0;
+                Ok(None)
+            }
+
             // === Time & messages ===
             // header_operations.py:482 (display_message, <string_id>, [color])
             "display_message" => {
@@ -2582,6 +2849,44 @@ impl Vm {
         }
     }
 
+    /// Mints the next overlay id, stores the overlay, and writes the id to
+    /// the creation op's destination argument.
+    fn mint_overlay(
+        &mut self,
+        locals: &mut BTreeMap<String, i64>,
+        dest: &Arg,
+        op: &str,
+        overlay: Overlay,
+    ) -> Result<Option<bool>, SimError> {
+        let id = self.next_overlay_id;
+        self.next_overlay_id = self.next_overlay_id.wrapping_add(1);
+        self.overlays.insert(id, overlay);
+        self.write_val(locals, dest, id, op)?;
+        Ok(None)
+    }
+
+    /// The recorded overlay for `id`, or a default entry when the id was
+    /// never minted (setters on an unseen overlay create its record with
+    /// the default state, like an unseen slot reads 0).
+    fn overlay_entry(&mut self, id: i64) -> &mut Overlay {
+        self.overlays.entry(id).or_default()
+    }
+
+    /// The text an overlay string argument names right now: a string
+    /// register's current contents (`s12`), or a literal/resolved string
+    /// formatted like `troop_set_name` does.
+    fn overlay_text(&self, _locals: &BTreeMap<String, i64>, arg: &Arg) -> String {
+        match arg {
+            Arg::Name(s) if parse_reg_name(s, "s").is_some() => {
+                self.strings[parse_reg_name(s, "s").unwrap()].clone()
+            }
+            other => {
+                let raw = self.resolve_string_arg(other);
+                format_string(&raw, &self.regs, &self.strings)
+            }
+        }
+    }
+
     fn read_str_reg(
         &mut self,
         locals: &BTreeMap<String, i64>,
@@ -2786,7 +3091,7 @@ mod tests {
             assert!(!ops.is_empty(), "class {label} is not empty");
             classified.extend_from_slice(ops);
         }
-        assert_eq!(classified.len(), 199, "the 13 classes classify 199 names");
+        assert_eq!(classified.len(), 244, "the 14 classes classify 244 names");
         let mut deduped = classified.clone();
         deduped.sort_unstable();
         deduped.dedup();
@@ -3088,6 +3393,64 @@ mod tests {
         assert!(vm.run_ops(&[o("player_get_gold", vec![g("gold"), Arg::Int(0)])]).unwrap());
         assert_eq!(vm.global("gold"), 0, "negative set clamps to an empty purse");
         assert_eq!(vm.troop_gold.get(&0), Some(&0));
+    }
+
+    #[test]
+    fn overlay_lifecycle_records_creation_setters_and_animations() {
+        let mut vm = Vm::new();
+        // Seed a string register and a position register the way a
+        // presentation script does before creating its overlays.
+        assert!(vm
+            .run_ops(&[o("str_store_string", vec![Arg::Name("s1".into()), Arg::Text("@Merhaba".into())])])
+            .unwrap());
+        vm.positions[1] = Pos { x_um: 3_000_000, y_um: 4_000_000, z_um: 0, rot_z_deg: 0 };
+        assert!(vm
+            .run_ops(&[o("create_text_overlay", vec![g("title"), Arg::Name("s1".into()), Arg::Int(16)])])
+            .unwrap());
+        let title = vm.global("title");
+        assert_eq!(title, 1, "first minted overlay id");
+        let created = &vm.overlays[&title];
+        assert_eq!(created.kind, "text");
+        assert_eq!(created.text, "Merhaba", "the quick-string marker is stripped at store time");
+        assert_eq!(created.flags, 16, "the optional creation flags word is recorded");
+        assert!(created.display, "created overlays start shown");
+        assert!(vm.run_ops(&[o("create_slider_overlay", vec![g("vol"), Arg::Int(0), Arg::Int(100)])]).unwrap());
+        let vol = vm.global("vol");
+        assert_eq!(vol, 2, "ids mint sequentially");
+        assert_eq!((vm.overlays[&vol].value, vm.overlays[&vol].value2), (0, 100));
+        // Setters snapshot registers at call time.
+        assert!(vm
+            .run_ops(&[
+                o("overlay_set_position", vec![g("title"), Arg::Name("pos1".into())]),
+                o("overlay_set_text", vec![g("title"), Arg::Name("s1".into())]),
+                o("overlay_set_val", vec![g("vol"), Arg::Int(42)]),
+                o("overlay_add_item", vec![g("vol"), Arg::Name("s1".into())]),
+                o("overlay_set_display", vec![g("title"), Arg::Int(0)]),
+            ])
+            .unwrap());
+        let title_rec = &vm.overlays[&title];
+        assert_eq!((title_rec.position.x_um, title_rec.position.y_um), (3_000_000, 4_000_000));
+        assert!(!title_rec.display);
+        assert_eq!(vm.overlays[&vol].value, 42);
+        assert_eq!(vm.overlays[&vol].items, vec!["Merhaba".to_owned()]);
+        // Live register edits after the fact do not move the snapshot, and
+        // overlay_get_position hands the snapshot back.
+        vm.positions[1] = Pos { x_um: 9, y_um: 9, z_um: 0, rot_z_deg: 0 };
+        assert!(vm
+            .run_ops(&[o("overlay_get_position", vec![Arg::Name("pos2".into()), g("title")])])
+            .unwrap());
+        assert_eq!((vm.positions[2].x_um, vm.positions[2].y_um), (3_000_000, 4_000_000));
+        // Animation recording + container/details state.
+        assert!(vm
+            .run_ops(&[
+                o("overlay_animate_to_position", vec![g("title"), Arg::Int(500), Arg::Name("pos1".into())]),
+                o("set_container_overlay", vec![g("vol")]),
+                o("show_object_details_overlay", vec![Arg::Int(1)]),
+            ])
+            .unwrap());
+        assert_eq!(vm.overlays[&title].animate, Some(("position".to_owned(), 500, 9, 9)));
+        assert_eq!(vm.container_overlay, vol);
+        assert!(vm.object_details_visible);
     }
 
     #[test]

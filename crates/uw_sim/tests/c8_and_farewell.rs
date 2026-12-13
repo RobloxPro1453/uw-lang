@@ -343,23 +343,43 @@ fn farewell_bow_reaches_the_player_and_vn_say_opens_its_box() {
     }
 }
 
-/// Boundary pin: presentation *overlay creation* stays refused. The create
-/// ops return an engine-allocated overlay id and every overlay setter
-/// (`overlay_set_position`, `overlay_set_text`, ...) would have to model that
-/// id space; neither the allocation base nor the event-id convention is
-/// evidenced in the repo docs/kit-meta, so `vn_box`'s on_load remains a
-/// K-item instead of a guess (W7-15 report).
+/// Overlay creation is modeled dispatch state (2026-12-13 slice): the create
+/// ops mint sequential sim-assigned ids (the engine's handle values are
+/// opaque to scripts, which only pass them back), snapshot string-register
+/// text and the optional trailing flags word, and the setters record onto
+/// that state. This replaces the W7-15 refusal pin: the id space no longer
+/// needs engine evidence because scripts only ever round-trip the returned
+/// handle through locals/globals.
 #[test]
-fn overlay_creation_stays_refused_until_its_id_space_is_evidenced() {
+fn overlay_creation_mints_sequential_ids_and_records_creation_args() {
     let mut vm = Vm::new();
-    for name_ in ["create_text_overlay", "create_button_overlay", "create_mesh_overlay_with_tableau_material"] {
-        assert_eq!(
-            vm.run_ops(&[Op::new(name_, vec![Arg::Int(0)])]),
-            Err(SimError::UnsupportedOp(name_.into())),
-            "{name_}"
-        );
-        assert!(!supported_ops_contains(name_), "{name_} is not claimed");
+    assert!(vm
+        .run_ops(&[op("str_store_string", vec![name("s1"), Arg::Text("@Merhaba".into())])])
+        .unwrap());
+    for (name_, args, dest) in [
+        ("create_text_overlay", vec![global("txt"), name("s1"), Arg::Int(7)], "txt"),
+        ("create_button_overlay", vec![global("btn"), name("s1")], "btn"),
+        (
+            "create_mesh_overlay_with_tableau_material",
+            vec![global("mesh"), Arg::Int(41), Arg::Int(9), Arg::Int(3)],
+            "mesh",
+        ),
+    ] {
+        assert!(supported_ops_contains(name_), "{name_} is claimed");
+        assert!(vm.run_ops(&[Op::new(name_, args)]).unwrap(), "{name_} runs");
+        assert!(vm.global(dest) > 0, "{name_} wrote an overlay id to ${dest}");
     }
+    assert_eq!(vm.global("txt"), 1, "first minted id");
+    assert_eq!(vm.global("btn"), 2, "ids mint sequentially");
+    assert_eq!(vm.global("mesh"), 3);
+    let text_overlay = &vm.overlays[&1];
+    assert_eq!(text_overlay.kind, "text");
+    assert_eq!(text_overlay.text, "Merhaba", "quick-string marker stripped at store time");
+    assert_eq!(text_overlay.flags, 7, "the optional creation flags word is recorded");
+    assert!(text_overlay.display, "created overlays start shown");
+    let tableau_overlay = &vm.overlays[&3];
+    assert_eq!(tableau_overlay.kind, "mesh_with_tableau_material");
+    assert_eq!((tableau_overlay.mesh, tableau_overlay.mesh2, tableau_overlay.value), (41, 9, 3));
 }
 
 fn supported_ops_contains(name_: &str) -> bool {
