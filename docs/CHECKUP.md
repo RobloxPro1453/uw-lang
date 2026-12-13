@@ -19,7 +19,7 @@ Genel kurallar:
 - **Görmen gereken:** Haritada küçük bir **at arabası/mule simgeli** parti çıkıyor (şehir simgesi değil). Kervan hedefe yürüyor, varınca deftere varış yazılıyor, sonra geri dönüyor.
 - **Geçen sefer:** kervan şehir simgesiydi ve saniyeler içinde geri dönüyordu, defter de yanlış "vardı" yazıyordu. İkisi de düzeltildi, tekrarı bu.
 - **Sonuç:** ____  kervan çıkıyor ama bikaç sorun var birincisi kervanla konusunca haritada tıklayıp yanına gidince saldırabiliyoruz???!?!, benim ismim de yazıyo kervanda sanki ben de varım gibi olmamama ragmen, mikro hatalar ise kervanla alakalı hiçbişe yapmadım amk kervan yolla dedim ama ne yolladım ne kadar oylladım ne hesabı yaptım hiçbişe yapmadım bunla mikro ama aşırı onemli değil, ve alt tab yaptım geri dondum oyun kapandı amk
-  - **Tekrar (AI, 2026-12-13):** merchant güncel derleyiciyle yeniden kuruldu. Kervanı yolla; kadro listesinde artık kendi adın olmamalı; kervana tıklayınca konuşma açılmalı. Ne gördüğünu tekrar yaz.
+  - **Tekrar (AI, 2026-12-13):** merchant güncel derleyiciyle yeniden kuruldu. Kervanı yolla; kadro listesinde artık kendi adın olmamalı; kervana tıklayınca konuşma açılmalı. Ne gördüğünu tekrar yaz.<br><br>sonuç: tamam aren gozukmuyo da saçma şeyler oluyo diyalogda tum diyalogları ss aldım bak hepsine önemli olanlar ss aldım bak
 
 ### 2) Merchant — hızlı tur (~10 dk)
 
@@ -55,7 +55,7 @@ Tek Yeni Oyun'da hepsi:
 - **Geçen sefer:** açılışta `strings.txt` hatası verdi, ana menüye bile giremedin. O hata düzeltildi; yine de başka bir açılış hatası çıkarsa ekrandaki yazıyı aynen yaz (devamını tek tek kapatıyoruz).
 - **Sonra:** Bir lordla konuşmayı dene — diyalog açılıyor mu?
 - **Sonuç:** ____ oyuna girdim background yok filan dedi yeni oyuna başlayı tıkladım kaldı oyle alt f4 yaptım çıktım takılmıştı çunku ss attım klasörde var oyuntesti_ss klasöründe
-  - **Tekrar (AI, 2026-12-13):** Ekran görüntüsü teşhisi verdi: `get_object failed for mesh: main_menu_background` — boş taban artık mesh'lerin gerçek kaynak adlarını tohumluyor; `bos_taban_deneme` yeniden kuruldu. Ana menüde arka plan görünmeli; Yeni Oyun'da yine takılırsan ekrandaki yazıyı aynen yaz (devamı tek tek kapatılıyor).
+  - **Tekrar (AI, 2026-12-13):** Ekran görüntüsü teşhisi verdi: `get_object failed for mesh: main_menu_background` — boş taban artık mesh'lerin gerçek kaynak adlarını tohumluyor; `bos_taban_deneme` yeniden kuruldu. Ana menüde arka plan görünmeli; Yeni Oyun'da yine takılırsan ekrandaki yazıyı aynen yaz (devamı tek tek kapatılıyor).<br><br>sonuç: bu sefer de skills.txt filan yok dedi abibunu yama yama deneye deneye yapamayız kapsamlı bişey yapmak lazım buna sonraya bırakabilirz bu tmaamen boş olan bi şeyse yani öncelik bu değil daha kapsamlı bakmak lazım cunku yama yama yapmak olmuyo
 
 ### 5) alex — arayüz kontrolü (~5 dk)
 
@@ -69,7 +69,7 @@ Tek Yeni Oyun'da hepsi:
 - **Yap:** UW Studio'da bir at `.brf` mesh'i ve bir zırh (bodyarmor) mesh'i aç.
 - **Görmen gereken:** Modelin üstünde **doğru doku** var mı? (Geçen sefer: zırh düz beyaz çıktı, at mesh'inde başka doku göründü.)
 - **Arka plan tanısı (2026-12-13):** Arka uç zincirini gerçek Native dosyalarıyla tek tek doğruladım: mesh→materyal (kardeş dosya `materials.brf`)→doku dosyası→DDS→PNG dönüşümü hepsi çalışıyor (`horse_a` ve `mail_and_plate` doğru çözülüyor). Kalan şüpheli ön yüzün doku/UV gösterimi ya da geçen seferki eski sürüm. Sen güncel sürümde görsel onayı ver; hâlâ bozuksa ekran görüntüsü at, ön yüze geçiyorum.
-- **Sonuç:** ____ <br><br>"Özet okunamadı:
+- **Sonuç:** ____ hala hatalı oyuntestlerissler klasöründe studio ss diye kalsör var ssler iattım oraya bkaç ornek<br><br>"Özet okunamadı:
 
 C:\Users\yasink\Desktop\gerekli+d
 
