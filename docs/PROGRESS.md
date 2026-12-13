@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-13 · Staging atlas yenilendi (dialog id'leri) + corpus/roundtrip ölçümü
+Atlas drift'i kapandı: kitrun (29 adım, 0 hata) + atlas_dump ile dialogs 2773/2773 id'li atlas üretildi (önceki 6 Aralık dump'ı hepsi null idi); koşullu testler artık gerçek dalda yeşil (uw_atlas, explain 17, kit_identity 5 proje). Corpus (17 mod): 937/1060 işlem kullanılıyor, 123 hiç kullanılmıyor, 45 ti_* kind — kayıtlı istatistikle bayt-aynı. Roundtrip %100: 9113/9113 op bloğu geri dönüşte birebir, 12815/12815 kayıt exact, 0 failed. Sıradaki: sahibin CHECKUP 6 maddesi (oyun kanıtı) + tam kapı her değişiklikte.
+
 ## 2026-12-13 · CodeRabbit turu: fn-değeri sertleştirme + metin bölme düzeltmesi (gece kapanışı)
 CodeRabbit 3 major + 2 minor buldu; hepsi ve doğrulanmış unverified'lar düzeltildi (commit `224cb9d7`, DEVIR'de madde madde): patchload tetik başlıkları, dolaylı-çağrı operand snapshot'ı, fn parametre gölgelemesi, scene-prop wait çözücüsü, noktalı menü kaydı. Fn-değeri artık imza denetiminden geçiyor (yanlış şekil reddedilir), pos/tuple dönüşlü dolaylı çağrı sessiz yanlış kanal yerine açık reddediliyor; sim dolaylı çağrıyı gerçekten çalıştırıyor. En önemlisi: metin operandları (shader adı gibi) 1000'e bölünüyordu — bozuktu, düzeltildi; 4 altın dosya farkları okunarak bless'lendi. Boş-taban seed ofseti ve map_icon tetik alanı şekil-duyarlı oldu. Hedefli takımlar yeşil (fn 6, sim 49, patchload 22, golden 301); tam kapı + GitHub yayını yarın ilk iş (DEVIR).
 
