@@ -133,16 +133,18 @@ The first build downloads the Module System from TaleWorlds and checks it. The m
 ## Where we are
 
 The design of v1 is frozen and the compiler is catching up with it. Progress is measured by the weighted standard in
-`docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **37.5% of v1 capability, 64.8% of the S–D core**,
-official measurement 2026-12-11 evening audit, base `067b762`, range 35.8–40.9%). The coverage axis is separate and is
-not added to the headline: measured 2026-12-12 with `uw coverage --json`, overall **71.5%** — operations 1050/1060
-(99.1%), tables 68/135 (50.4%), `ti_*` hooks 34/45 (75.6%), `game_*` hooks 49/49 (100%); gold cells still 3. The ten
-unpinned operations are documented in the wave-43 golden case (no call-site evidence, deprecated, no written form, or
-a descriptor that needs redesign). Next: the fn-value slice 1 (the B-fnv experiment reached the right script in game
-but lost its argument — see the case notes), the remaining in-game experiments, and the `ti_*` item-event design
-(draft, wave 41). The merchant example now carries a wired caravan and a story layer (H1–H8, compiling with the real
-kit) and has had its first owner play test (ledger, delivery and dialog verified in game; caravan dispatch fixed
-afterwards); the full trade-empire showcase still waits for its remaining in-game proof.
+`docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **44.5% of v1 capability, 67.1% of the S–D core**,
+official measurement 2026-12-13, base `6ae5cc54`, range 40.2–48.6%). The coverage axis is separate and is
+not added to the headline: measured 2026-12-13 with `uw coverage --json`, overall **78.1%** — operations 1055/1060
+(99.5%; the five empty cells are by design: deprecated aliases, no written form, no signature evidence anywhere in
+the kit), tables 76/135 (56.3%), `ti_*` hooks 45/45 (100%), `game_*` hooks 49/49 (100%); gold cells still 3. The
+fn-value slice 1 is in (indirect calls through fn-typed parameters/locals; the in-game half is the owner's CHECKUP
+item), the `ti_*` item/map-icon record triggers and simple-trigger events are written, and from-scratch `new` works
+for the six ref-tag-less tables. Roundtrip measured 2026-12-13: all 9,113 Native operation blocks decompile and
+recompile identically (100%), and all 12,815 records round-trip exact. The merchant example now carries a wired
+caravan and a story layer (H1–H8, compiling with the real kit) and has had its first owner play test (ledger,
+delivery and dialog verified in game; caravan dispatch fixed afterwards); the full trade-empire showcase still
+waits for its remaining in-game proof.
 
 <details>
 <summary><b>Stop by stop</b></summary>
@@ -159,12 +161,12 @@ afterwards); the full trade-empire showcase still waits for its remaining in-gam
 | **E** | **Overriding Native by name (current stop)** | 18 of 27: all 27 kit tables can be overridden; scripts and engine hooks proven in game, the rest waits for play tests |
 | D | Code over time (`wait`, `start`, events) | 11 of 19: flows lock (D6), event waits, listener `max` and key waits in; `after`-sugar target spelling remains |
 | L | Tools (report, llm, graph, why) | 3 of 10: `uw report`/`llm`/`graph --project`/`why`/`tries` in; LSP untouched |
-| F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | in progress (BRF viewer in Studio and a limited `ms{}` escape hatch exist; the rest is planned) |
+| F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | in progress (roundtrip 100% structured; engine words and hooks complete; empty base builds through the real kit; BRF viewer in Studio and a limited `ms{}` escape hatch exist; in-game proof pending) |
 | P–R | Blind test on a large mod, root-cause review, final seal | after v1 |
 
-2,233 `#[test]` functions under `crates/` (counted 2026-12-12 with `rg -c '#\[test\]' crates`); the earlier count was
-1,851 on 2026-12-10. The `kit_identity` failure is closed (2026-12-11, filtered bless after a per-line diff read); the
-full workspace gate was not re-run for this documentation audit.
+2,277 `#[test]` functions under `crates/` (counted 2026-12-13 with `rg -c '#\[test\]' crates`); the earlier count was
+2,233 on 2026-12-12. The `kit_identity` failure is closed (2026-12-11, filtered bless after a per-line diff read);
+the full workspace gate is green (2,254 passed, 0 failed, 2026-12-13).
 The largest test mod is [Free Company of Calradia](examples/company/).
 
 </details>
