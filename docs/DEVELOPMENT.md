@@ -14,6 +14,12 @@ cargo test --workspace
   1. `python py/kitrun.py --kit "Module_system 1.171" --staging target/uw-staging/d1`
   2. In `target/uw-staging/d1`: `C:/Python27/python.exe -B -E -s ../../../py/atlas_dump.py ../atlas.json`, which writes `target/uw-staging/atlas.json` (its `globals` list, the kit's `variables.txt`, came 2026-11-29: an
      older atlas makes `global.x` an error until it is dumped again).
+  3. After regenerating the atlas, refresh the stripped golden-test fixture with
+     `python py/refresh_atlas_fixture.py` (writes `crates/uw_core/tests/fixtures/atlas_kit.json`;
+     the stripping rules are documented in the script, and
+     `kit_fixture_matches_staging_atlas_modulo_documented_stripping` in `uw_atlas` tests fails when
+     fixture and staging atlas drift apart — on 2026-12-13 the regeneration was byte-identical,
+     dialog `dlga_...` ids included).
 - Measurement commands:
   - `cargo run -q -p uw_cli -- coverage` reports golden-test coverage of tables, hooks and operations, and how many operations the core language reaches. It prints four numbers out of 1060 operations: named in the vocabulary / compiled by the core language / proven by golden tests / proven in game (today 1013 / 663 / 7 / 0). The ROADMAP measures table lists all targets.
   - `cargo run -q -p uw_cli -- view` reports how much of Native's operation blocks the core language can write.
