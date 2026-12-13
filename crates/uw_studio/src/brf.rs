@@ -107,6 +107,13 @@ pub struct BrfMesh {
     pub extra_frames: u32,
     /// Number of skinning bone-influence groups present but not expanded.
     pub bone_groups: u32,
+    /// Vertex layout actually consumed at parse time: Warband (UV pair,
+    /// optional tangent) only when the file carries `rfver` 1 *and* the mesh
+    /// flag bit is set; otherwise the 1.011 layout (two UV pairs). Some mod
+    /// files omit `rfver` yet set the Warband flag bits while storing
+    /// 1.011-layout vertices (owner evidence 2026-12-13: Light & Darkness
+    /// `wb_plus_blackjack_item.brf`, 59 meshes) — flags alone desynchronise.
+    pub warband_layout: bool,
 }
 
 impl BrfMesh {
@@ -127,9 +134,12 @@ impl BrfMesh {
         Some(BrfBbox { min, max })
     }
 
-    /// True when the format bit selects the Warband vertex layout.
+    /// True when the vertices were actually stored in the Warband layout
+    /// (see [`BrfMesh::warband_layout`]; the raw flag bit alone does not
+    /// decide it — a file without `rfver` 1 stores the 1.011 layout even
+    /// when the bit is set).
     pub fn warband_format(&self) -> bool {
-        self.flags & MESH_FLAG_WARBAND_FORMAT != 0
+        self.warband_layout
     }
 
     /// True when vertices carry a tangent field (only meaningful together
@@ -398,7 +408,7 @@ fn parse_materials(cur: &mut Cursor<'_>, out: &mut Vec<BrfMaterial>) -> Result<(
     Ok(())
 }
 
-fn parse_meshes(cur: &mut Cursor<'_>) -> Result<Vec<BrfMesh>, String> {
+fn parse_meshes(cur: &mut Cursor<'_>, warband_file: bool) -> Result<Vec<BrfMesh>, String> {
     let count = cur.read_u32("mesh count")?;
     // Per mesh at minimum: name+flags+material tags and the five count words.
     let count = cur.ensure_count(count, 36, "mesh entries")?;
@@ -436,7 +446,11 @@ fn parse_meshes(cur: &mut Cursor<'_>) -> Result<Vec<BrfMesh>, String> {
             cur.skip_vec3s(n, "mesh extra-frame normals")?;
         }
 
-        let warband_format = flags & MESH_FLAG_WARBAND_FORMAT != 0;
+        // Layout family is decided by the file version first: only an
+        // `rfver` 1 file stores Warband-layout vertices. A file without
+        // `rfver` is 1.011-layout even when mesh flags carry the Warband
+        // bits (mod-exported files do exactly that; see `warband_layout`).
+        let warband_format = warband_file && flags & MESH_FLAG_WARBAND_FORMAT != 0;
         let has_tangent = warband_format && flags & MESH_FLAG_HAS_TANGENT != 0;
         // Smallest possible vertex record for this layout.
         let min_vertex: usize = 4 /* pos_idx */ + 4 /* color */ + 12 /* normal */
@@ -520,6 +534,7 @@ fn parse_meshes(cur: &mut Cursor<'_>) -> Result<Vec<BrfMesh>, String> {
             triangles,
             extra_frames: extra_frames as u32,
             bone_groups: bone_groups as u32,
+            warband_layout: warband_format,
         });
     }
     Ok(meshes)
@@ -672,7 +687,7 @@ pub fn parse_brf(bytes: &[u8]) -> Result<BrfFile, String> {
         } else if tag.eq_ignore_ascii_case("material") {
             parse_materials(&mut cur, &mut file.materials)?;
         } else if tag.eq_ignore_ascii_case("mesh") {
-            let meshes = parse_meshes(&mut cur)?;
+            let meshes = parse_meshes(&mut cur, file.rfver == Some(1))?;
             for mesh in &meshes {
                 if let Some(warning) = mesh_flag_warning(mesh) {
                     file.warnings.push(warning);
@@ -749,7 +764,7 @@ fn skip_shaders(cur: &mut Cursor<'_>) -> Result<(), String> {
     Ok(())
 }
 
-fn skip_meshes(cur: &mut Cursor<'_>) -> Result<(), String> {
+fn skip_meshes(cur: &mut Cursor<'_>, warband_file: bool) -> Result<(), String> {
     let count = cur.read_u32("mesh count")?;
     let count = cur.ensure_count(count, 36, "mesh entries")?;
     for _ in 0..count {
@@ -783,11 +798,12 @@ fn skip_meshes(cur: &mut Cursor<'_>) -> Result<(), String> {
             cur.skip_counted(n, 12, "mesh extra-frame normals")?;
         }
 
-        // Vertex records: the record size is fully determined by the mesh
-        // flags (same layout arithmetic as `parse_meshes`), so the whole
-        // array is one bulk skip — pos_idx/color/normal/tangent/UV bytes
-        // are never decoded and index ranges are not validated.
-        let warband_format = flags & MESH_FLAG_WARBAND_FORMAT != 0;
+        // Vertex records: the record size is fully determined by the file
+        // version + mesh flags (same layout arithmetic as `parse_meshes`),
+        // so the whole array is one bulk skip — pos_idx/color/normal/
+        // tangent/UV bytes are never decoded and index ranges are not
+        // validated.
+        let warband_format = warband_file && flags & MESH_FLAG_WARBAND_FORMAT != 0;
         let has_tangent = warband_format && flags & MESH_FLAG_HAS_TANGENT != 0;
         let vertex_size: usize = 4 /* pos_idx */ + 4 /* color */ + 12 /* normal */
             + if warband_format {
@@ -958,12 +974,16 @@ pub fn parse_brf_materials_fast(bytes: &[u8]) -> Result<BTreeMap<String, BrfMate
     }
     let mut cur = Cursor::new(bytes);
     let mut materials: BTreeMap<String, BrfMaterial> = BTreeMap::new();
+    // Same layout rule as `parse_brf`: only an `rfver` 1 file stores
+    // Warband-layout vertices, so mesh record sizes follow the version seen
+    // so far (files without `rfver` are 1.011-layout).
+    let mut rfver: Option<u32> = None;
     while cur.remaining() > 0 {
         let at = cur.offset();
         let tag = cur.read_tag("section tag")?;
         let tag = tag.trim_end();
         if tag.eq_ignore_ascii_case("rfver") {
-            cur.read_u32("rfver value")?;
+            rfver = Some(cur.read_u32("rfver value")?);
         } else if tag.eq_ignore_ascii_case("texture") {
             skip_textures(&mut cur)?;
         } else if tag.eq_ignore_ascii_case("shader") {
@@ -978,7 +998,7 @@ pub fn parse_brf_materials_fast(bytes: &[u8]) -> Result<BTreeMap<String, BrfMate
                 materials.entry(mat.name.clone()).or_insert(mat);
             }
         } else if tag.eq_ignore_ascii_case("mesh") {
-            skip_meshes(&mut cur)?;
+            skip_meshes(&mut cur, rfver == Some(1))?;
         } else if tag.eq_ignore_ascii_case("body") {
             skip_bodies(&mut cur)?;
         } else if tag.eq_ignore_ascii_case("skeleton") {
@@ -1200,6 +1220,10 @@ mod tests {
     /// count is positive, one triangle repeating `tri_idx`) for index tests.
     fn one_vertex_mesh_bytes(pos_idx: i32, tri_count_raw: i32, tri_idx: i32) -> Vec<u8> {
         let mut w = W::new();
+        // Warband-layout vertex records require an `rfver` 1 section: without
+        // it the parser (correctly) reads the 1.011 layout.
+        w.tag("rfver");
+        w.u32(1);
         write_mesh_head(&mut w, "idx_mesh", "mat");
         w.u32(1);
         w.vec3([0.0, 0.0, 0.0]);
@@ -1302,6 +1326,58 @@ mod tests {
     }
 
     #[test]
+    fn no_rfver_file_with_warband_flag_bits_still_uses_1011_layout() {
+        // Regression (owner evidence 2026-12-13, Light & Darkness
+        // wb_plus_blackjack_item.brf): mod-exported files omit `rfver` yet
+        // set flags 0x30000 while storing 36-byte 1.011 vertex records. The
+        // flag-only branch desynchronised at the second vertex (pos_idx
+        // 16777215 out of range). Layout follows the file version first.
+        let mut w = W::new();
+        w.tag("mesh");
+        w.u32(1);
+        w.tag("uw_test_tri");
+        w.u32(STANDARD_MESH_FLAG | MESH_FLAG_WARBAND_FORMAT | MESH_FLAG_HAS_TANGENT);
+        w.tag("uw_test_mat");
+        w.u32(3);
+        w.vec3([0.0, 0.0, 0.0]);
+        w.vec3([2.0, 0.0, 0.0]);
+        w.vec3([0.0, 3.0, 0.0]);
+        w.u32(0); // bone groups
+        w.u32(0); // extra frames
+        w.u32(3); // vertices, 1.011 layout despite the Warband flag bits
+        let uvs = [(0.0f32, 0.0f32), (1.0, 0.0), (0.0, 1.0)];
+        for i in 0..3 {
+            w.i32(i as i32);
+            w.u32(0xFFFF_FFFF);
+            w.vec3([0.0, 0.0, 1.0]);
+            w.f32(uvs[i].0);
+            w.f32(uvs[i].1);
+            w.f32(9.0 + i as f32);
+            w.f32(8.0);
+        }
+        w.i32(1);
+        w.i32(0);
+        w.i32(1);
+        w.i32(2);
+        w.tag("end");
+
+        let file = parse_brf(&w.0).expect("no-rfver warband-bits file must parse");
+        assert_eq!(file.rfver, None);
+        let mesh = &file.meshes[0];
+        assert!(!mesh.warband_format(), "layout follows rfver absence, not the flag bits");
+        assert!(!mesh.has_tangents());
+        assert_eq!(mesh.vertices[1].uv, [1.0, 0.0]);
+        assert_eq!(mesh.vertices[1].uv2, Some([10.0, 8.0]));
+        assert_eq!(mesh.vertices[0].tangent, None);
+        assert_eq!(mesh.triangles, [[0, 1, 2]]);
+
+        // The materials-only fast scan bulk-skips by the same record size;
+        // a wrong size desynchronises it into an unknown-tag error.
+        let materials = parse_brf_materials_fast(&w.0).expect("fast scan must parse");
+        assert!(materials.is_empty());
+    }
+
+    #[test]
     fn nonstandard_flag_warns_but_warband_bits_alone_do_not() {
         let bytes = fixture(true, false, 1234);
         let file = parse_brf(&bytes).expect("parse");
@@ -1380,6 +1456,8 @@ mod tests {
     #[test]
     fn out_of_range_vertex_index_errors() {
         let mut w = W::new();
+        w.tag("rfver");
+        w.u32(1);
         w.tag("mesh");
         w.u32(1);
         w.tag("bad_idx");

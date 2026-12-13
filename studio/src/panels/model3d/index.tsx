@@ -11,7 +11,7 @@ import type { IDockviewPanelProps } from "dockview-react";
 import type * as THREE from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { AlertTriangle, Box, ExternalLink, FolderOpen, Info } from "lucide-react";
-import { api, dialogs, inTauri, opener, type BrfSummary, type BrfMeshDetail, type BrfMaterial, type BrfMeshSummary } from "../../api";
+import { api, dialogs, inTauri, opener, type BrfSummary, type BrfMeshDetail, type BrfMaterial, type BrfMeshSummary, type FileEntry } from "../../api";
 import { PHOTO_PANEL_HIDDEN, useStudio } from "../../store";
 
 // --- Backend sözleşmesi: tipler api.ts'ten (parseBrfSummary/parseBrfMesh DTO'ları) ---
@@ -315,6 +315,41 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     setDetailError(null);
     setTextureWarning(null);
   }, [scenePath]);
+
+  // Çalışma alanındaki (mod klasörü) BRF'leri otomatik listele (sahip isteği,
+  // 2026-12-13): mod klasörü açılınca BRF'ler panelde hazır dursun, her seferinde
+  // dosya seçiciyle tek tek uğraşılmasın. Liste, Varlıklar paneliyle aynı
+  // `api.listFiles` taramasından gelir; tıklama `setPath` ile aynı yola düşer.
+  const [brfFiles, setBrfFiles] = useState<FileEntry[]>([]);
+  const [brfFilesError, setBrfFilesError] = useState<string | null>(null);
+  const workspace = store.workspace;
+  useEffect(() => {
+    if (!workspace || !inTauri) {
+      setBrfFiles([]);
+      setBrfFilesError(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .listFiles(workspace)
+      .then((list) => {
+        if (cancelled) return;
+        setBrfFilesError(null);
+        setBrfFiles(
+          list.entries.filter(
+            (e) => e.kind === "file" && e.ext.replace(/^\./, "").toLowerCase() === "brf",
+          ),
+        );
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        setBrfFiles([]);
+        setBrfFilesError(String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace]);
 
   // Özet (mesh listesi + malzeme/doku/iskelet + uyarılar).
   useEffect(() => {
@@ -825,6 +860,77 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     </div>
   );
 
+  // Çalışma alanının BRF listesi: boş karşılama ekranında da sol sütunda da
+  // aynı blok (aktif dosya vurgulu; tıklama dosyayı açar).
+  const brfFileList = workspace && inTauri && (brfFiles.length > 0 || brfFilesError) && (
+    <div style={{ textAlign: "left" }}>
+      <div
+        style={{
+          fontSize: 11,
+          fontWeight: 600,
+          textTransform: "uppercase",
+          letterSpacing: 0.6,
+          color: "var(--muted)",
+          padding: "0 4px 6px",
+        }}
+      >
+        BRF dosyaları ({brfFiles.length}) — {workspace}
+      </div>
+      {brfFilesError ? (
+        <div style={{ fontSize: 12, lineHeight: 1.6, color: "var(--error)", padding: "0 4px" }}>
+          Liste okunamadı: {brfFilesError}
+        </div>
+      ) : (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+            maxHeight: 220,
+            overflow: "auto",
+          }}
+        >
+          {brfFiles.map((e) => {
+            const active = !!path && e.path === path;
+            return (
+              <button
+                key={e.path}
+                type="button"
+                onClick={() => setPath(e.path)}
+                title={e.path}
+                style={{
+                  textAlign: "left",
+                  padding: "4px 8px",
+                  borderRadius: 3,
+                  border: "1px solid transparent",
+                  background: active ? "var(--list-selected)" : "transparent",
+                  color: "var(--text)",
+                  cursor: "pointer",
+                  minWidth: 0,
+                }}
+              >
+                <span
+                  className="mono"
+                  style={{
+                    display: "block",
+                    fontSize: 12,
+                    fontWeight: active ? 600 : 400,
+                    color: active ? "var(--text-strong)" : "var(--text)",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {e.rel || e.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
   let body: React.ReactNode;
 
   if (!path) {
@@ -844,6 +950,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             Dosya seç
           </button>
         </div>
+        {brfFileList && <div style={{ marginTop: 18 }}>{brfFileList}</div>}
       </>,
     );
   } else if (!isBrf) {
@@ -892,6 +999,11 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             padding: "8px 6px",
           }}
         >
+          {brfFileList && (
+            <div style={{ marginBottom: 10, paddingBottom: 10, borderBottom: "1px solid var(--border)" }}>
+              {brfFileList}
+            </div>
+          )}
           <div
             style={{
               fontSize: 11,

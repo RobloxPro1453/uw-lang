@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-13 · kayıt: 98 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-13 · kayıt: 102 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -20,9 +20,9 @@ Tarih: 2026-12-13 · kayıt: 98 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
 | adim-commit | 64 | 0.00 | 0 | 2004.9 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 65 | 0.00 | 0 | 1941.6 |
+| hedefli-test | 67 | 0.00 | 0 | 1952.1 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 65 | 0.00 | 0 | 1747.9 |
+| olcum-once-fix | 67 | 0.00 | 0 | 1771.7 |
 | paralel-alt-ajan | 1 | 0.00 | 0 | 28.3 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
 | tek-yurutucu | 63 | 0.00 | 0 | 1919.9 |
@@ -129,6 +129,10 @@ Tarih: 2026-12-13 · kayıt: 98 tur · puan ağırlıkları: {'kapanan': 3.0, 'd
 | 94 | 2026-12-13T14:14 | olcum-once-fix | 0 | 8.3 | 0.00 (tahmini) | \view olcumu %48.1; baslik yeniden olcumu DEVIR sirasina yazildi; sahip dur dedi kapatiliyor\ |
 | 95 | 2026-12-13T16:20 | olcum-once-fix | 0 | 11.2 | 0.00 (tahmini) | baslik %44.5 olcumu commit oncesi: DEVIR typo fix + docs_map yesil; README+ilerleme+DEVIR+PROGRESS tazeleme |
 | 96 | 2026-12-13T16:22 | hedefli-test | 0 | 8.1 | 0.00 (tahmini) | publish7: uzak main 1e5ee973 (1991 dosya, meclis 0); fark yalniz README+ilerleme; DEVIR typo fix + docs_map yesil |
+| 97 | 2026-12-13T16:42 | hedefli-test | 0 | 5.4 | 0.00 (tahmini) | H5 uw sim --list: op_classes 12 sinif/192 ad + sim_only; tam kapi 2257 yesil |
+| 98 | 2026-12-13T16:47 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | publish8: uzak main 0ce07d14; CR baglam unavailable 2 deneme not edildi; H5 kapandi |
+| 99 | 2026-12-13T17:20 | olcum-once-fix | 0 | 13.5 | 0.00 (tahmini) | CHECKUP sonuclari: fn_value PASS oyunda, alex C-ui PASS; bos taban mesh tohumu + kervan kadrosu fix; fixture byte-identical regen |
+| 100 | 2026-12-13T17:54 | olcum-once-fix | 0 | 10.3 | 0.00 (tahmini) | BRF rfver kurali: L&D 18 dosya 2 hata->0; studio brf listesi otomatik; tam kapi 2260 yesil |
 
 ## Sonuç ve sıradaki deneme
 

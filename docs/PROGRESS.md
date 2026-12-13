@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-13 · BRF: rfver'sız mod dosyaları artık açılıyor + panel otomatik listeliyor
+Hata kökü bulundu: rfver'siz ama Warband bayraklı mod BRF'leri 1.011 düzeninde kayıt tutuyor; ayrıştırıcı düzeni artık önce rfver'a göre seçiyor (tam + hızlı geçiş). Light & Darkness taraması: 2 hatalı dosya → 0. Studio BRF paneli mod klasörünü açılınca .brf'leri kendiliğinden listeliyor. Görsel onay sahibinde (CHECKUP 6 tekrarı).
+
 ## 2026-12-13 · CHECKUP sonuçları: fn-değeri ve alex C-ui oyunda kanıtlandı
 Sahip 6 maddeyi oynadı (ekran görüntüleriyle): fn_value üç rotada da çalışıyor (21→42 ×3, B-fnv kapandı); alex'te Stamina + Friends/Foes titremeden birlikte duruyor (C6.1 olumlu); merchant hızlı tur geçti. Kervan yürüyor ama kadrosunda oyuncu adı + saldırılabilme hatası vardı; boş taban ana menüde mesh hatasında takıldı. İkisi de düzeltildi (sıradaki kayıt). BRF ayrıştırma hatası + otomatik listeleme isteği sıradaki iş.
 

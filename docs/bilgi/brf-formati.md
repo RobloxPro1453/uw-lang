@@ -51,11 +51,16 @@ konumlar (3×`f32`) + `u32 bone_adet` (deri grupları: `u32 bone_id` + `u32 adet
 `u32 vtx_adet` köşeler + `i32 tri_adet` üçgenler (3×`i32` köşe indeksi).
 
 Köşe (ortak baş): `i32 pos_idx` + `u32 renk` (bayt sırası R,G,B,A) +
-3×`f32` normal. Sonra **bayrağa göre dal**:
+3×`f32` normal. Sonra **önce dosya sürümüne, sonra bayrağa göre dal**
+(2026-12-13 düzeltmesi — kanıt: Light & Darkness
+`wb_plus_blackjack_item.brf` + `slot_machine_item.brf`, ikisi de rfver'sız
+ama bayrakları `0x30000`; 36 baytlık 1.011 düzeniyle 59 mesh'in tamamı
+sonuna kadar ayrışıyor, bayrak dalıyla ikinci köşede senkron kaçıyor):
 
-- `bayrak & 0x20000` (Warband biçimi): `f32 u, v`. Ayrıca
-  `bayrak & 0x10000` ise önce teğet: 3×`f32` + `u8` el/yön baytı.
-- değilse (1.011): `f32 u, v, u2, v2` (ikinci çift ayrıştırılır, DTO'ya alınmaz).
+- Dosya `rfver == 1` **ve** `bayrak & 0x20000` (Warband biçimi): `f32 u, v`.
+  Ayrıca `bayrak & 0x10000` ise önce teğet: 3×`f32` + `u8` el/yön baytı.
+- değilse (1.011 — rfver yoksa daima bu dal): `f32 u, v, u2, v2`
+  (ikinci çift ayrıştırılır, DTO'ya alınmaz).
 
 Kontrol: `pos_idx ∈ [0,pos_adet)`, üçgen indeksleri köşe aralığında; dışı hata.
 BBox, konum listesinden hesaplanır.
