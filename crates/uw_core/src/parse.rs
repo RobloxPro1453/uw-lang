@@ -620,18 +620,20 @@ impl<'a> Parser<'a> {
                 {
                     // `new menu.<menu>.<option> …` (E4) is a placed menu option; every other `new`
                     // keeps the record form `new <kind> <id> like <record> { … }` — the dotted
-                    // record spelling (`new menu.<id> like <record> { … }`, W7-3 K1) included,
-                    // even for kind `menu`: the option branch is taken only with a third dotted
-                    // segment (`menu.<m>.<o>`, `menu.<m>.option.<o>`) or when the token after the
-                    // second segment is not `like` (a path with no `like` is read as an option
-                    // path, and refused there when it is too short).
+                    // record spelling (`new menu.<id> like <record> { … }`, W7-3 K1) and its
+                    // from-scratch form (`new menu.<id> { … }`, `like` optional) included, even
+                    // for kind `menu`: the option branch is taken only with a third dotted
+                    // segment (`menu.<m>.<o>`, `menu.<m>.option.<o>`), or when the token after
+                    // the second segment is neither `like` nor `{` (a path with neither is read
+                    // as an option path, and refused there when it is too short).
                     let tok_at = |at: usize| self.toks.get(at).map(|n| &n.tok);
                     let is_menu_option = matches!(tok_at(self.pos + 1), Some(Tok::Word(w)) if w == "menu")
                         && matches!(tok_at(self.pos + 2), Some(Tok::Dot))
                         && matches!(tok_at(self.pos + 3), Some(Tok::Word(_)))
                         && (matches!(tok_at(self.pos + 4), Some(Tok::Dot))
                             && matches!(tok_at(self.pos + 5), Some(Tok::Word(_)))
-                            || !matches!(tok_at(self.pos + 4), Some(Tok::Word(w)) if w == "like"));
+                            || (!matches!(tok_at(self.pos + 4), Some(Tok::Word(w)) if w == "like")
+                                && !matches!(tok_at(self.pos + 4), Some(Tok::LBrace))));
                     return if is_menu_option {
                         self.new_menu_option_item()
                     } else {

@@ -1776,22 +1776,47 @@ impl Ctx<'_> {
         Ok(names)
     }
 
+    /// The kit constants a written scene-prop trigger name can mean, in the order they are
+    /// tried: `ti_on_scene_prop_<trigger>` first, then the `ti_scene_prop_<trigger>`
+    /// spelling (for `deformation_finished`, which breaks the `ti_on_` pattern), with
+    /// the `ti_on_init_scene_prop` alias constant (header_triggers.py:41) answering to
+    /// its own short name `on_init` ahead of both. Shared by listeners and waits, so
+    /// the two spellings can never drift apart.
+    pub(super) fn scene_prop_constants(trigger: &str) -> Vec<String> {
+        let mut constants = vec![
+            format!("ti_on_scene_prop_{trigger}"),
+            format!("ti_scene_prop_{trigger}"),
+        ];
+        if trigger == "on_init" {
+            constants.insert(0, "ti_on_init_scene_prop".to_owned());
+        }
+        constants
+    }
+
     /// A written `scene_prop.<prop>.<trigger>` resolved as `on scene_prop.<prop>.<trigger>` resolves
-    /// it (and as a `wait scene_prop.<prop>.<trigger>` must, D5k-a): the kit constant
-    /// `ti_on_scene_prop_<trigger>` and the prop record's build name without its `spr_` tag.
+    /// it (and as a `wait scene_prop.<prop>.<trigger>` must, D5k-a): the same kit constant
+    /// candidates the listener tries ([`Self::scene_prop_constants`]) and the prop record's
+    /// build name without its `spr_` tag.
     pub(super) fn scene_prop_wait_parts(
         &self,
         prop: &str,
         trigger: &str,
         event: &Path,
     ) -> Result<(String, String), Error> {
-        let constant = format!("ti_on_scene_prop_{trigger}");
-        if self.atlas.constant(&constant).is_none() {
+        let candidates = Self::scene_prop_constants(trigger);
+        let Some(constant) = candidates
+            .iter()
+            .find(|constant| self.atlas.constant(constant).is_some())
+            .cloned()
+        else {
             return Err(self.error(
                 event.span,
-                &format!("the kit has no scene prop event `{constant}`"),
+                &format!(
+                    "the kit has no scene prop event `{}`",
+                    candidates.join("` or `")
+                ),
             ));
-        }
+        };
         let Some(reference) = self.record_ref(&["scene_prop".to_owned(), prop.to_owned()]) else {
             return Err(self.error(
                 event.span,
@@ -1867,13 +1892,7 @@ impl Ctx<'_> {
         // so both spellings are candidates, the `ti_on_` one first. The alias constant
         // `ti_on_init_scene_prop` (header_triggers.py:41, same -40.0 as
         // `ti_on_scene_prop_init`) answers to its own short name `on_init`.
-        let mut constants = vec![
-            format!("ti_on_scene_prop_{trigger}"),
-            format!("ti_scene_prop_{trigger}"),
-        ];
-        if trigger == "on_init" {
-            constants.insert(0, "ti_on_init_scene_prop".to_owned());
-        }
+        let constants = Self::scene_prop_constants(trigger);
         let (name, constant, ops) = self.record_trigger_item(
             "scene_prop",
             "scene_props",

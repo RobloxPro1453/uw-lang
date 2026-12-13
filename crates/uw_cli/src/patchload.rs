@@ -381,6 +381,10 @@ struct Call {
     var_start: usize,
     /// Token index of the call's `(`.
     lparen: usize,
+    /// The patch function called (`append_ops`, `append_triggers`, …): the ops
+    /// list of an `append_triggers` call holds `(head, ops)` trigger tuples, so
+    /// its heads must not be read as operation names.
+    func: String,
 }
 
 #[derive(Debug)]
@@ -510,6 +514,7 @@ fn patch_calls(tokens: &[TokSpan]) -> Vec<Call> {
                 var: var.to_owned(),
                 var_start: tokens[i - 5].start,
                 lparen: i,
+                func: ident_of(&tokens[i - 1]).unwrap_or_default().to_owned(),
             });
         }
     }
@@ -520,6 +525,11 @@ fn patch_calls(tokens: &[TokSpan]) -> Vec<Call> {
 /// list (first tuple element or bare op name). A leading `neg` / `this_or_next`
 /// flag names the real op that follows it, so both are taken (both are atlas
 /// ops, so validation still works).
+///
+/// An `append_triggers` call is the exception: its list holds `(head, ops)`
+/// trigger tuples, whose head (a symbolic `ti_*` constant or a numeric mission
+/// trigger head) is not an operation. There only the identifiers inside the
+/// tuples' own op lists count.
 fn call_ops(tokens: &[TokSpan], call: &Call) -> Vec<String> {
     // The ops list is the first `[` at the call's own paren depth.
     let mut depth = 1usize; // inside the call's `(`
@@ -540,6 +550,9 @@ fn call_ops(tokens: &[TokSpan], call: &Call) -> Vec<String> {
     let Some(mut idx) = start else {
         return Vec::new();
     };
+    if call.func == "append_triggers" {
+        return trigger_ops(tokens, idx);
+    }
     let mut ops = Vec::new();
     let (mut list_depth, mut paren_depth, mut expect_first) = (1usize, 0usize, true);
     idx += 1;
@@ -563,6 +576,47 @@ fn call_ops(tokens: &[TokSpan], call: &Call) -> Vec<String> {
                 ops.push(name.clone());
                 expect_first = false;
                 // `neg`/`this_or_next` prefix: the next identifier is the op too.
+                if (name == "neg" || name == "this_or_next") && paren_depth > 0 {
+                    expect_first = true;
+                }
+            }
+            _ => {}
+        }
+        idx += 1;
+    }
+    ops
+}
+
+/// Op names inside the trigger tuples of one `append_triggers` list (the `[`
+/// at `start`): each element is `(head, [conditions], [body])`, so only the
+/// identifiers starting an element of a tuple's own op list count — never the
+/// head. A leading `neg` / `this_or_next` names the real op that follows it,
+/// as in [`call_ops`].
+fn trigger_ops(tokens: &[TokSpan], start: usize) -> Vec<String> {
+    let mut ops = Vec::new();
+    let (mut list_depth, mut paren_depth, mut expect_first) = (1usize, 0usize, false);
+    let mut idx = start + 1;
+    while idx < tokens.len() && list_depth > 0 {
+        let span = &tokens[idx];
+        match &span.tok {
+            Tok::Sym('[') => {
+                list_depth += 1;
+                if list_depth == 2 {
+                    expect_first = true;
+                }
+            }
+            Tok::Sym(']') => list_depth -= 1,
+            Tok::Sym('(') => {
+                paren_depth += 1;
+                if list_depth == 2 && paren_depth == 1 {
+                    expect_first = true;
+                }
+            }
+            Tok::Sym(')') => paren_depth = paren_depth.saturating_sub(1),
+            Tok::Sym(',') if list_depth == 2 && paren_depth == 0 => expect_first = true,
+            Tok::Ident(name) if list_depth == 2 && expect_first => {
+                ops.push(name.clone());
+                expect_first = false;
                 if (name == "neg" || name == "this_or_next") && paren_depth > 0 {
                     expect_first = true;
                 }
@@ -1766,5 +1820,30 @@ mod tests {
         assert!(!staging.join("copy").exists());
         let _ = fs::remove_dir(&link);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    /// An `append_triggers` patch's trigger heads are not operations: a symbolic
+    /// head (`ti_on_init_item`) must not be validated as an op name, and the ops
+    /// inside each trigger tuple (conditions and body alike) still must be.
+    #[test]
+    fn append_triggers_heads_are_not_operations_but_their_ops_are_validated() {
+        let atlas = golden_atlas();
+        let text = concat!(
+            "items = _uw.append_triggers(items, \"itm_x\", 9, [\n",
+            "    (ti_on_init_item, [(assign, reg0, 1)], [(display_message, \"@x\")]),\n",
+            "    (5, 0, 0, [(assign, reg0, 2)]),\n",
+            "])\n",
+        );
+        let patch = parse_patch(text, "deney.py", Some(&atlas)).expect("the trigger patch parses");
+        assert_eq!(patch.ops, ["assign", "display_message"]);
+
+        let bad = concat!(
+            "items = _uw.append_triggers(items, \"itm_x\", 9, [\n",
+            "    (ti_on_init_item, [(frobnicate_widget, reg0)]),\n",
+            "])\n",
+        );
+        let err = parse_patch(bad, "deney.py", Some(&atlas)).unwrap_err();
+        assert!(err.contains("frobnicate_widget") && err.contains("unknown op"), "{err}");
+        assert!(!err.contains("ti_on_init_item (`"), "{err}");
     }
 }

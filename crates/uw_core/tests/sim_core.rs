@@ -814,3 +814,19 @@ fn lcg_random_loops_and_conditions_match_rust_reference() {
         assert_eq!(got, want, "case {i} (got {got}, want {want}) from:\n{body}");
     }
 }
+
+/// Slice 1 (B3.6): a function value passed into another function is called
+/// through the local that carries it — in the sim the carried script name
+/// travels as its resolved id, and the indirect `call_script` must dispatch
+/// back to that script (not reject the local operand).
+#[test]
+fn function_value_indirect_call_executes_in_the_sim() {
+    let src = concat!(
+        "var seen = 0\n",
+        "fn double(x: number) -> number {\n  return x * 2\n}\n",
+        "fn apply(f: fn(number) -> number, v: number) -> number {\n  return f(v)\n}\n",
+        "fn run() {\n  seen = apply(double, 21)\n}\n",
+    );
+    let vm = run_source(src);
+    assert_eq!(var(&vm, "seen"), 42_000, "apply(double, 21) ran double through the fn value");
+}

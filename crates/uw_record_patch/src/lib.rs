@@ -272,8 +272,14 @@ fn from_scratch_base(
         } else if field.optional {
             // Optional fields are never required (the schema's own rule); an
             // unwritten trailing one is trimmed below, an unwritten middle one
-            // keeps its type zero.
-            values.push(field_ty_zero(field));
+            // keeps its type zero — or the schema's stated nothing-value when
+            // it has one (`none = …`), which for a reference is not the type
+            // zero: entry 0 is a real record, the nothing-value is not.
+            values.push(if is_written(field) {
+                field_ty_zero(field)
+            } else {
+                field_empty_default(field).unwrap_or_else(|| field_ty_zero(field))
+            });
         } else if let Some(empty) = field_empty_default(field) {
             values.push(empty);
         } else if is_written(field) {

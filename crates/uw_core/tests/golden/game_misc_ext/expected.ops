@@ -86,30 +86,28 @@ OK
   set_passage_menu 1
   set_physics_delta_time 1
   set_spawn_radius 5
-  store_div :_uw16, "@x", 1000
-  set_shader_param_float :_uw16, 1
-  store_div :_uw17, "@x", 1000
-  set_shader_param_int :_uw17, 1
+  set_shader_param_float "@x", 1
+  set_shader_param_int "@x", 1
   str_store_string s27, "@tip"
   set_tooltip_text s27
   set_visitors 0, trp_player, 1
   multiplayer_clear_scene
   multiplayer_make_everyone_enemy
-  multiplayer_get_my_gold :_uw18
+  multiplayer_get_my_gold :_uw16
+  val_mul :_uw16, 1000
+  assign $uw_game_misc_ext_total, :_uw16
+  multiplayer_get_my_player :_uw17
+  val_mul :_uw17, 1000
+  assign :mp, :_uw17
+  multiplayer_get_my_team :_uw18
   val_mul :_uw18, 1000
   assign $uw_game_misc_ext_total, :_uw18
-  multiplayer_get_my_player :_uw19
+  multiplayer_get_my_troop :_uw19
   val_mul :_uw19, 1000
-  assign :mp, :_uw19
-  multiplayer_get_my_team :_uw20
+  assign :mt, :_uw19
+  multiplayer_find_spawn_point :_uw20, 0, 0, 0
   val_mul :_uw20, 1000
-  assign $uw_game_misc_ext_total, :_uw20
-  multiplayer_get_my_troop :_uw21
-  val_mul :_uw21, 1000
-  assign :mt, :_uw21
-  multiplayer_find_spawn_point :_uw22, 0, 0, 0
-  val_mul :_uw22, 1000
-  assign :sp, :_uw22
+  assign :sp, :_uw20
   try_begin
     multiplayer_is_server
     assign $uw_game_misc_ext_total, 3000
@@ -133,8 +131,7 @@ OK
   str_store_string s27, "@hi"
   multiplayer_send_string_to_server 1, s27
   cur_agent_set_banner_tableau_material 0
-  store_div :_uw23, "@mesh_x", 1000
-  cur_item_add_mesh :_uw23, 0, 1
+  cur_item_add_mesh "@mesh_x", 0, 1
   str_store_string s27, "@mat_x"
   cur_item_set_material s27, 0, 0, 1
   cur_item_set_tableau_material 0, 0
@@ -163,5 +160,5 @@ OK
   get_trigger_object_position pos58
 
 == script_origins
-  uw_game_misc_ext_measure features/game_misc_ext.uw:5 [store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 init_position:5 set_fixed_point_multiplier:5 position_set_x:5 position_set_y:5 position_set_z:5 position_rotate_z:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 init_position:5 set_fixed_point_multiplier:5 position_set_x:5 position_set_y:5 position_set_z:5 position_rotate_z:5 store_script_param:5 store_script_param:5 get_achievement_stat:6 val_mul:6 assign:6 set_fixed_point_multiplier:7 get_angle_between_positions:7 assign:7 get_average_game_difficulty:8 val_mul:8 assign:8 get_battle_advantage:9 val_mul:9 assign:9 get_global_cloud_amount:10 val_mul:10 assign:10 get_global_haze_amount:11 val_mul:11 assign:11 get_level_boundary:12 val_mul:12 assign:12 get_max_players:13 val_mul:13 assign:13 get_operation_set_version:14 val_mul:14 assign:14 get_party_ai_behavior:15 val_mul:15 assign:15 get_party_ai_object:16 val_mul:16 assign:16 get_player_agent_kill_count:17 val_mul:17 assign:17 get_player_agent_own_troop_kill_count:18 val_mul:18 assign:18 get_sq_distance_between_position_heights:19 val_mul:19 assign:19 get_sq_distance_between_positions:20 val_mul:20 assign:20 get_sq_distance_between_positions_in_meters:21 val_mul:21 assign:21 set_battle_advantage:22 set_camera_in_first_person:23 set_cheer_at_no_enemy:24 set_global_cloud_amount:25 set_global_haze_amount:26 set_jump_entry:27 set_merchandise_max_value:28 set_merchandise_modifier_quality:29 set_mission_result:30 set_passage_menu:31 set_physics_delta_time:32 set_spawn_radius:33 store_div:34 set_shader_param_float:34 store_div:35 set_shader_param_int:35 str_store_string:36 set_tooltip_text:36 set_visitors:37 multiplayer_clear_scene:38 multiplayer_make_everyone_enemy:39 multiplayer_get_my_gold:40 val_mul:40 assign:40 multiplayer_get_my_player:41 val_mul:41 assign:41 multiplayer_get_my_team:42 val_mul:42 assign:42 multiplayer_get_my_troop:43 val_mul:43 assign:43 multiplayer_find_spawn_point:44 val_mul:44 assign:44 try_begin:45 multiplayer_is_server:45 assign:46 try_end:45 try_begin:48 multiplayer_is_dedicated_server:48 assign:49 try_end:48 multiplayer_send_int_to_player:51 multiplayer_send_int_to_server:52 multiplayer_send_2_int_to_player:53 multiplayer_send_2_int_to_server:54 multiplayer_send_3_int_to_player:55 multiplayer_send_3_int_to_server:56 multiplayer_send_4_int_to_player:57 multiplayer_send_4_int_to_server:58 multiplayer_send_message_to_player:59 multiplayer_send_message_to_server:60 str_store_string:61 multiplayer_send_string_to_player:61 str_store_string:62 multiplayer_send_string_to_server:62 cur_agent_set_banner_tableau_material:63 store_div:64 cur_item_add_mesh:64 str_store_string:65 cur_item_set_material:65 cur_item_set_tableau_material:66 cur_map_icon_set_tableau_material:67 cur_scene_prop_set_tableau_material:68 cur_tableau_add_horse:69 cur_tableau_add_map_icon:70 cur_tableau_add_mesh:71 cur_tableau_add_mesh_with_vertex_color:72 cur_tableau_add_point_light:73 cur_tableau_add_sun_light:74 cur_tableau_add_tableau_mesh:75 cur_tableau_clear_override_items:76 cur_tableau_render_as_alpha_mask:77 cur_tableau_set_ambient_light:78 cur_tableau_set_background_color:79 cur_tableau_set_camera_parameters:80 cur_tableau_set_camera_position:81 cur_tableau_set_override_flags:82]
+  uw_game_misc_ext_measure features/game_misc_ext.uw:5 [store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 init_position:5 set_fixed_point_multiplier:5 position_set_x:5 position_set_y:5 position_set_z:5 position_rotate_z:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 init_position:5 set_fixed_point_multiplier:5 position_set_x:5 position_set_y:5 position_set_z:5 position_rotate_z:5 store_script_param:5 store_script_param:5 get_achievement_stat:6 val_mul:6 assign:6 set_fixed_point_multiplier:7 get_angle_between_positions:7 assign:7 get_average_game_difficulty:8 val_mul:8 assign:8 get_battle_advantage:9 val_mul:9 assign:9 get_global_cloud_amount:10 val_mul:10 assign:10 get_global_haze_amount:11 val_mul:11 assign:11 get_level_boundary:12 val_mul:12 assign:12 get_max_players:13 val_mul:13 assign:13 get_operation_set_version:14 val_mul:14 assign:14 get_party_ai_behavior:15 val_mul:15 assign:15 get_party_ai_object:16 val_mul:16 assign:16 get_player_agent_kill_count:17 val_mul:17 assign:17 get_player_agent_own_troop_kill_count:18 val_mul:18 assign:18 get_sq_distance_between_position_heights:19 val_mul:19 assign:19 get_sq_distance_between_positions:20 val_mul:20 assign:20 get_sq_distance_between_positions_in_meters:21 val_mul:21 assign:21 set_battle_advantage:22 set_camera_in_first_person:23 set_cheer_at_no_enemy:24 set_global_cloud_amount:25 set_global_haze_amount:26 set_jump_entry:27 set_merchandise_max_value:28 set_merchandise_modifier_quality:29 set_mission_result:30 set_passage_menu:31 set_physics_delta_time:32 set_spawn_radius:33 set_shader_param_float:34 set_shader_param_int:35 str_store_string:36 set_tooltip_text:36 set_visitors:37 multiplayer_clear_scene:38 multiplayer_make_everyone_enemy:39 multiplayer_get_my_gold:40 val_mul:40 assign:40 multiplayer_get_my_player:41 val_mul:41 assign:41 multiplayer_get_my_team:42 val_mul:42 assign:42 multiplayer_get_my_troop:43 val_mul:43 assign:43 multiplayer_find_spawn_point:44 val_mul:44 assign:44 try_begin:45 multiplayer_is_server:45 assign:46 try_end:45 try_begin:48 multiplayer_is_dedicated_server:48 assign:49 try_end:48 multiplayer_send_int_to_player:51 multiplayer_send_int_to_server:52 multiplayer_send_2_int_to_player:53 multiplayer_send_2_int_to_server:54 multiplayer_send_3_int_to_player:55 multiplayer_send_3_int_to_server:56 multiplayer_send_4_int_to_player:57 multiplayer_send_4_int_to_server:58 multiplayer_send_message_to_player:59 multiplayer_send_message_to_server:60 str_store_string:61 multiplayer_send_string_to_player:61 str_store_string:62 multiplayer_send_string_to_server:62 cur_agent_set_banner_tableau_material:63 cur_item_add_mesh:64 str_store_string:65 cur_item_set_material:65 cur_item_set_tableau_material:66 cur_map_icon_set_tableau_material:67 cur_scene_prop_set_tableau_material:68 cur_tableau_add_horse:69 cur_tableau_add_map_icon:70 cur_tableau_add_mesh:71 cur_tableau_add_mesh_with_vertex_color:72 cur_tableau_add_point_light:73 cur_tableau_add_sun_light:74 cur_tableau_add_tableau_mesh:75 cur_tableau_clear_override_items:76 cur_tableau_render_as_alpha_mask:77 cur_tableau_set_ambient_light:78 cur_tableau_set_background_color:79 cur_tableau_set_camera_parameters:80 cur_tableau_set_camera_position:81 cur_tableau_set_override_flags:82]
   uw_game_misc_ext_lights features/game_misc_ext.uw:85 [get_scene_boundaries:86 get_startup_ambient_light:87 get_startup_ground_ambient_light:88 get_startup_sun_light:89 get_trigger_object_position:90]

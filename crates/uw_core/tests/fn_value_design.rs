@@ -7,7 +7,7 @@
 
 mod common;
 
-use common::lower_ok;
+use common::{lower_err, lower_ok};
 use uw_core::Arg;
 
 fn syntax_source() -> String {
@@ -101,4 +101,141 @@ fn fn_value_syntax_parses_and_const_alias_lowers() {
         all.iter().any(|op| op.args.iter().any(|a| matches!(a, Arg::ScriptIndex(n) if n.contains("damage")))),
         "a fn name as an argument is carried as a script index: {:?}", lowered.scripts
     );
+}
+
+/// An fn-typed parameter named like a top-level function shadows it: the caller
+/// supplied a different function, so `f(1)` inside `invoke` must call through
+/// the parameter, never the top-level `f` (value and statement routes alike).
+#[test]
+fn fn_typed_parameter_shadows_a_same_named_function() {
+    let value_route = "fn f(x: number) -> number {\n  return x + 100\n}\n\
+                       fn invoke(f: fn(number) -> number) -> number {\n  return f(1)\n}\n";
+    let lowered = lower_ok(&[("m", value_route)]);
+    let invoke = lowered
+        .scripts
+        .iter()
+        .find(|(name, _)| name.ends_with("invoke"))
+        .expect("the invoke script");
+    let calls: Vec<&uw_core::Op> = invoke
+        .1
+        .iter()
+        .filter(|op| op.name == "call_script")
+        .collect();
+    assert_eq!(calls.len(), 1, "one call in invoke: {:?}", invoke.1);
+    assert!(
+        matches!(calls[0].args.first(), Some(Arg::Local(_))),
+        "the parameter is called through, not the top-level f: {:?}",
+        invoke.1
+    );
+
+    let stmt_route = "fn f(x: number) -> number {\n  return x + 100\n}\n\
+                      fn invoke(f: fn(number) -> number) {\n  f(1)\n}\n";
+    let lowered = lower_ok(&[("m", stmt_route)]);
+    let invoke = lowered
+        .scripts
+        .iter()
+        .find(|(name, _)| name.ends_with("invoke"))
+        .expect("the invoke script");
+    assert!(
+        invoke
+            .1
+            .iter()
+            .any(|op| op.name == "call_script" && matches!(op.args.first(), Some(Arg::Local(_)))),
+        "statement route also calls through the parameter: {:?}",
+        invoke.1
+    );
+}
+
+/// `total + cb()` where `cb` may write `total`: the global's value before the
+/// call is snapshotted, or the addition would read the changed value.
+#[test]
+fn indirect_call_snapshots_the_left_operand() {
+    let src = "var total = 0\n\
+               fn bump() -> number {\n  total = 2\n  return 0\n}\n\
+               fn run(cb: fn() -> number) -> number {\n  return total + cb()\n}\n";
+    let lowered = lower_ok(&[("m", src)]);
+    let run = lowered
+        .scripts
+        .iter()
+        .find(|(name, _)| name.ends_with("run"))
+        .expect("the run script");
+    let snapshot_at = run
+        .1
+        .iter()
+        .position(|op| op.name == "assign" && matches!(op.args.get(1), Some(Arg::Global(_))));
+    let call_at = run
+        .1
+        .iter()
+        .position(|op| op.name == "call_script" && matches!(op.args.first(), Some(Arg::Local(_))));
+    assert!(
+        snapshot_at.is_some_and(|s| call_at.is_some_and(|c| s < c)),
+        "the global is held before the indirect call: {:?}",
+        run.1
+    );
+}
+
+/// A function value's shape is enforced where it is stored: a plain number
+/// cannot replace an fn-typed local, a number cannot ride an fn-typed
+/// parameter, and a differently-shaped function cannot either — the indirect
+/// call is emitted from the declared type, so a mismatch would call the wrong
+/// script shape at runtime.
+#[test]
+fn function_values_keep_their_shape() {
+    let reassign = "fn double(x: number) -> number {\n  return x * 2\n}\n\
+                    fn run() -> number {\n  let cb = double\n  cb = 1\n  return cb(2)\n}\n";
+    let err = lower_err(&[("m", reassign)]);
+    assert!(err.contains("function value"), "reassigning a number into an fn local refuses: {err}");
+
+    let compound = "fn double(x: number) -> number {\n  return x * 2\n}\n\
+                    fn run() -> number {\n  let cb = double\n  cb += 1\n  return cb(2)\n}\n";
+    let err = lower_err(&[("m", compound)]);
+    assert!(err.contains("only takes `=`"), "compound assignment on an fn local refuses: {err}");
+
+    let number_arg = "fn apply(f: fn(number) -> number) -> number {\n  return f(1)\n}\n\
+                      fn run() -> number {\n  return apply(1)\n}\n";
+    let err = lower_err(&[("m", number_arg)]);
+    assert!(err.contains("function value"), "a number cannot ride an fn parameter: {err}");
+
+    let wrong_shape = "fn negate(flag: bool) -> bool {\n  return not flag\n}\n\
+                       fn apply(f: fn(number) -> number) -> number {\n  return f(1)\n}\n\
+                       fn run() -> number {\n  return apply(negate)\n}\n";
+    let err = lower_err(&[("m", wrong_shape)]);
+    assert!(err.contains("signatures must match"), "a differently-shaped function refuses: {err}");
+}
+
+/// `new menu.<id> { … }` (dotted, no `like`): the `{` after the second segment
+/// makes it a from-scratch menu record, not a placed option with a missing id.
+#[test]
+fn dotted_menu_record_without_like_parses_as_a_record() {
+    let src = "new menu.uw_fresh_camp {\n  text = \"Fresh camp\"\n}\n";
+    let file = uw_core::parse("m", "features/m.uw", src).expect("the dotted from-scratch menu parses");
+    assert!(
+        file.items
+            .iter()
+            .any(|item| matches!(item, uw_core::ast::Item::NewRecord { kind, id, like, .. }
+                if kind.text == "menu" && id.text == "uw_fresh_camp" && like.text == "none")),
+        "a new menu record item: {:?}",
+        file.items
+    );
+    // The three-segment spelling still routes to the placed-option item.
+    let option = "new menu.camp.ride {\n  text = \"Ride\"\n  on pick {\n  }\n}\n";
+    let file = uw_core::parse("m", "features/m.uw", option).expect("the placed option parses");
+    assert!(
+        file.items
+            .iter()
+            .any(|item| matches!(item, uw_core::ast::Item::Extend { .. })),
+        "a placed option item: {:?}",
+        file.items
+    );
+}
+
+/// A `-> pos` function value cannot be called through yet: its answer rides
+/// the position registers, not reg0, so the indirect call refuses loudly
+/// instead of reading the wrong channel.
+#[test]
+fn pos_returning_function_value_call_refuses() {
+    let src = "fn origin() -> pos {\n  return (0, 0)\n}\n\
+               fn run() -> number {\n  let cb = origin\n  let p = cb()\n  return p.x\n}\n";
+    let err = lower_err(&[("m", src)]);
+    assert!(err.contains("returns a pos"), "pos through a function value refuses: {err}");
 }

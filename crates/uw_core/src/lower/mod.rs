@@ -714,6 +714,16 @@ fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTr
                 into.insert(name.trim_start_matches("script_").to_owned());
             }
         }
+        // A function value carried as a script index also keeps its target: a
+        // standard function used only as a value (`let cb = math.clamp`) must
+        // stay in the build, or the bridge would resolve the index to nothing.
+        for op in ops {
+            for arg in &op.args {
+                if let Arg::ScriptIndex(name) = arg {
+                    into.insert(name.trim_start_matches("script_").to_owned());
+                }
+            }
+        }
     };
     let mut used = std::collections::BTreeSet::new();
     for (_, ops) in lowered

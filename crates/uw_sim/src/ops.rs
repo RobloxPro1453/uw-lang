@@ -931,21 +931,31 @@ impl Vm {
             // optional-arg ops use `require_arity_range` against their kit max).
             "call_script" => {
                 require_min_arity(op, 1)?;
-                let target_name = match &op.args[0] {
-                    Arg::Name(s) | Arg::Text(s) => s.clone(),
+                // The target may be carried in a local (an indirect call through
+                // a function value, B3.6): the local holds the numeric id the
+                // name resolved to, so resolve the id back to its script name.
+                let callee = match &op.args[0] {
+                    Arg::Name(s) | Arg::Text(s) => {
+                        let bare = s.strip_prefix("script_").unwrap_or(s);
+                        self.scripts
+                            .get(bare)
+                            .cloned()
+                            .ok_or_else(|| SimError::UnknownScript(s.clone()))?
+                    }
                     other => {
-                        return Err(SimError::BadTarget {
-                            op: name.to_owned(),
-                            arg: format!("{other:?}"),
-                        })
+                        let id = self.read_val(locals, other);
+                        let by_id = self
+                            .named_ids
+                            .iter()
+                            .find(|(_, value)| **value == id)
+                            .map(|(script_name, _)| script_name.clone());
+                        let found = by_id.and_then(|script_name| {
+                            let bare = script_name.strip_prefix("script_").unwrap_or(&script_name);
+                            self.scripts.get(bare).cloned()
+                        });
+                        found.ok_or_else(|| SimError::UnknownScript(format!("script id {id}")))?
                     }
                 };
-                let bare = target_name.strip_prefix("script_").unwrap_or(&target_name);
-                let callee = self
-                    .scripts
-                    .get(bare)
-                    .cloned()
-                    .ok_or_else(|| SimError::UnknownScript(target_name.clone()))?;
                 // A string register passed here travels as its register number: script
                 // params are integers (`store_script_param*` writes them into numeric
                 // locals), and a local/reg holding that number is how `read_str_reg`

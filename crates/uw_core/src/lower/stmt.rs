@@ -608,6 +608,13 @@ impl Ctx<'_> {
                 }
             }
         }
+        // An fn-typed local shadows a top-level function of the same name (see
+        // the value route in `expr.rs`): the supplied function value is called.
+        if parts.len() == 1 {
+            if let Some(tyfn) = self.fn_type_of_local(&parts[0]) {
+                return self.emit_indirect_call(&parts[0], &tyfn, call);
+            }
+        }
         if self.inline_key(&parts).is_some() {
             return self.inline_call(&parts, call, InlineUse::Stmt).map(|_| ());
         }
@@ -621,11 +628,10 @@ impl Ctx<'_> {
         if let Some(script) = self.kit_script(&parts) {
             return self.emit_kit_script(&script, call);
         }
-        // Slice 1 (fn-value): see the matching route in `expr.rs` (`call_value`).
+        // Slice 1 (fn-value): an fn-typed local is called above, before any
+        // named function of the same name (it shadows it); a plain local still
+        // cannot be called.
         if parts.len() == 1 {
-            if let Some(tyfn) = self.fn_type_of_local(&parts[0]) {
-                return self.emit_indirect_call(&parts[0], &tyfn, call);
-            }
             if self.local(&parts[0]).is_some() {
                 return Err(self.error(
                     call.span,
@@ -670,6 +676,20 @@ impl Ctx<'_> {
         let is_bool = self.bool_vars.contains(&native);
         if is_bool && op != AssignOp::Set {
             return Err(self.error(span, &format!("'{shown}' is a bool: it only takes `=` (`{shown} = not {shown}` turns it over)")));
+        }
+        // A local holding a function value keeps that shape: only `=` of another
+        // function value with the same signature may replace it. Without this a
+        // plain number could be stored and later called as if it were the
+        // target script's index.
+        if let Var::Local(_) = var {
+            if parts.len() == 1 {
+                if let Some(want_ty) = self.fn_type_of_local(&parts[0]) {
+                    if op != AssignOp::Set {
+                        return Err(self.error(span, &format!("'{shown}' holds a function value: it only takes `=`")));
+                    }
+                    self.fn_value_check(&want_ty, value, span, &format!("'{shown}'"))?;
+                }
+            }
         }
         // a local of unknown kind may hold an object: only a bool or a feature number is checked for `none`
         let known_scalar = is_bool || matches!(var, Var::Global { .. }) && !holds_object;

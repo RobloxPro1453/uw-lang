@@ -515,7 +515,10 @@ pub fn fn_kind_ty(text: &str) -> Option<Ty> {
     if let Some(tuple_text) = ret_text.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
         let mut tuple = Vec::new();
         for part in tuple_text.split(',') {
-            tuple.push(word_ty(part.trim(), 0)?);
+            // The depth carries through tuple results too: resetting it here let
+            // `fn() -> (fn() -> (…))` nest without bound and overflow the stack
+            // instead of returning None at the depth cap.
+            tuple.push(word_ty(part.trim(), depth)?);
         }
         if tuple.is_empty() {
             return None;

@@ -125,13 +125,9 @@ OK
   encounter_attack
   leave_encounter
   select_enemy 1
-  store_div :_uw2, "@Title", 1000
-  store_div :_uw3, "@Body", 1000
-  dialog_box :_uw2, :_uw3
+  dialog_box "@Title", "@Body"
   str_store_string s27, "@Question?"
-  store_div :_uw4, "@Yes", 1000
-  store_div :_uw5, "@No", 1000
-  question_box s27, :_uw4, :_uw5
+  question_box s27, "@Yes", "@No"
   close_item_details
   str_store_string s27, "@Move here"
   context_menu_add_item s27, 1
@@ -190,7 +186,7 @@ OK
     assign $uw_misc3_ext_total, 2000
   try_end
   set_fixed_point_multiplier 1000
-  position_normalize_origin :_uw6, pos53
+  position_normalize_origin :_uw2, pos53
   position_transform_position_to_local pos53, pos54, pos55
   position_transform_position_to_parent pos53, pos54, pos55
   mouse_get_position pos57
@@ -236,9 +232,9 @@ OK
   play_track 0, 0
   stop_all_sounds 0
   stop_sound_channel 0
-  profile_get_banner_id :_uw7
-  val_mul :_uw7, 1000
-  assign $uw_misc3_ext_total, :_uw7
+  profile_get_banner_id :_uw3
+  val_mul :_uw3, 1000
+  assign $uw_misc3_ext_total, :_uw3
   profile_set_banner_id 0
   particle_system_add_new psys_game_rain, pos53
   particle_system_burst psys_game_rain, pos53, 50
@@ -248,8 +244,8 @@ OK
 
 == script uw_misc3_ext_factions2
   store_script_param :f, 1
-  faction_get_color :_uw8, :f
-  assign $uw_misc3_ext_total, :_uw8
+  faction_get_color :_uw4, :f
+  assign $uw_misc3_ext_total, :_uw4
   faction_set_color :f, 255000
   str_store_string s27, "@New Name"
   faction_set_name :f, s27
@@ -258,7 +254,7 @@ OK
 == script_origins
   uw_misc3_ext_quests features/misc3_ext.uw:6 [store_script_param:6 complete_quest:7 fail_quest:8 succeed_quest:9 conclude_quest:10 cancel_quest:11 try_begin:12 check_quest_concluded:12 assign:13 try_end:12 try_begin:15 check_quest_failed:15 assign:16 try_end:15 try_begin:18 check_quest_finished:18 assign:19 try_end:18 str_store_string:21 setup_quest_giver:21 setup_quest_text:22 start_quest:23]
   uw_misc3_ext_gamebits features/misc3_ext.uw:26 [store_script_param:26 store_script_param:26 try_begin:27 all_enemies_defeated:27 assign:28 try_end:27 allow_ironman:30 auto_save:31 auto_set_meta_mission_at_end_commited:32 try_begin:33 conversation_screen_is_active:33 assign:34 try_end:33 try_begin:36 encountered_party_is_attacker:36 assign:37 try_end:36 finish_party_battle_mode:39 game_get_reduce_campaign_ai:40 val_mul:40 assign:40 try_begin:41 game_in_multiplayer_mode:41 assign:42 try_end:41 try_begin:44 in_meta_mission:44 assign:45 try_end:44 try_begin:47 is_currently_night:47 assign:48 try_end:47 try_begin:50 is_edit_mode_enabled:50 assign:51 try_end:50 try_begin:53 is_trial_version:53 assign:54 try_end:53 try_begin:56 is_zoom_disabled:56 assign:57 try_end:56 try_begin:59 main_hero_fallen:59 assign:60 try_end:59 try_begin:62 race_completed_by_player:62 assign:63 try_end:62 try_begin:65 class_is_listening_order:65 assign:66 try_end:65 try_begin:68 hero_can_join:68 assign:69 try_end:68 try_begin:71 hero_can_join_as_prisoner:71 assign:72 try_end:71 try_begin:74 troops_can_join:74 assign:75 try_end:74 try_begin:77 troops_can_join_as_prisoner:77 assign:78 try_end:77 reset_item_probabilities:80 reset_price_rates:81 reset_visitors:82 unlock_achievement:83 str_store_string:84 send_message_to_url:84 store01_random_parties_in_range:85 store_num_parties_created:86 val_mul:86 assign:86]
-  uw_misc3_ext_party2 features/misc3_ext.uw:89 [store_script_param:89 store_script_param:89 store_script_param:89 store_script_param:89 store_script_param:89 heal_party:90 distribute_party_among_party_group:91 inflict_casualties_to_party_group:92 end_current_battle:93 encounter_attack:94 leave_encounter:95 select_enemy:96 store_div:97 store_div:97 dialog_box:97 str_store_string:98 store_div:98 store_div:98 question_box:98 close_item_details:99 str_store_string:100 context_menu_add_item:100 party_get_position:101 show_item_details:101 party_get_position:102 show_item_details_with_modifier:102 str_store_string:103 display_debug_message:103 disable_menu_option:104 clear_omitted_keys:105 ai_mesh_face_group_show_hide:106 rebuild_shadow_map:107 replace_scene_items_with_scene_props:108 replace_scene_props:109]
+  uw_misc3_ext_party2 features/misc3_ext.uw:89 [store_script_param:89 store_script_param:89 store_script_param:89 store_script_param:89 store_script_param:89 heal_party:90 distribute_party_among_party_group:91 inflict_casualties_to_party_group:92 end_current_battle:93 encounter_attack:94 leave_encounter:95 select_enemy:96 dialog_box:97 str_store_string:98 question_box:98 close_item_details:99 str_store_string:100 context_menu_add_item:100 party_get_position:101 show_item_details:101 party_get_position:102 show_item_details_with_modifier:102 str_store_string:103 display_debug_message:103 disable_menu_option:104 clear_omitted_keys:105 ai_mesh_face_group_show_hide:106 rebuild_shadow_map:107 replace_scene_items_with_scene_props:108 replace_scene_props:109]
   uw_misc3_ext_pos2 features/misc3_ext.uw:112 [store_script_param:112 store_script_param:112 store_script_param:112 store_script_param:112 init_position:112 set_fixed_point_multiplier:112 position_set_x:112 position_set_y:112 position_set_z:112 position_rotate_z:112 store_script_param:112 store_script_param:112 store_script_param:112 store_script_param:112 init_position:112 set_fixed_point_multiplier:112 position_set_x:112 position_set_y:112 position_set_z:112 position_rotate_z:112 store_script_param:112 store_script_param:112 store_script_param:112 store_script_param:112 init_position:112 set_fixed_point_multiplier:112 position_set_x:112 position_set_y:112 position_set_z:112 position_rotate_z:112 copy_position:113 position_get_screen_projection:114 try_begin:115 position_has_line_of_sight_to_position:115 assign:116 try_end:115 try_begin:118 position_is_behind_position:118 assign:119 try_end:118 set_fixed_point_multiplier:121 position_normalize_origin:121 position_transform_position_to_local:122 position_transform_position_to_parent:123 mouse_get_position:124 play_sound_at_position:125]
   uw_misc3_ext_entries features/misc3_ext.uw:128 [store_script_param:128 store_script_param:128 store_script_param:128 store_script_param:128 init_position:128 set_fixed_point_multiplier:128 position_set_x:128 position_set_y:128 position_set_z:128 position_rotate_z:128 entry_point_get_position:129 try_begin:130 entry_point_is_auto_generated:130 assign:131 try_end:130 map_get_land_position_around_position:133 map_get_random_position_around_position:134 map_get_water_position_around_position:135 try_begin:136 map_free:136 assign:137 try_end:136]
   uw_misc3_ext_plays features/misc3_ext.uw:141 [store_script_param:141 store_script_param:141 store_script_param:141 store_script_param:141 init_position:141 set_fixed_point_multiplier:141 position_set_x:141 position_set_y:141 position_set_z:141 position_rotate_z:141 play_cue_track:142 play_sound:143 play_track:144 stop_all_sounds:145 stop_sound_channel:146 profile_get_banner_id:147 val_mul:147 assign:147 profile_set_banner_id:148 particle_system_add_new:149 particle_system_burst:150 particle_system_burst_no_sync:151 particle_system_emit:152 shuffle_range:153]

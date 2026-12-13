@@ -210,6 +210,10 @@ impl Ctx<'_> {
             // The engine counts whole units; UW numbers are thousandths.
             Some("int") => match value {
                 Arg::Int(milli) => Ok(Arg::Int(milli / 1000)),
+                // A text is already the engine's form (see `to_engine`): never
+                // divide a quick-string index into garbage.
+                Arg::Text(_) => Ok(value),
+                Arg::Name(ref name) if is_str_reg(name) => Ok(value),
                 other => {
                     let temp = self.temp();
                     self.emit("store_div", vec![temp.clone(), other, Arg::Int(1000)], span)?;

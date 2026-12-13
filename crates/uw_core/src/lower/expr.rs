@@ -321,7 +321,19 @@ write it inside the `new … { … }` body whose field takes it",
     }
 
     /// The engine's number for a language value (thousandths → whole units).
+    /// A text is already the engine's own form (a quick string or a string
+    /// register): dividing it by 1000 would corrupt the string's index, so a
+    /// text passes through untouched wherever a whole number was expected of a
+    /// numeric-looking argument slot.
     pub(super) fn to_engine(&mut self, value: Arg, span: Span) -> Result<Arg, Error> {
+        if matches!(value, Arg::Text(_)) {
+            return Ok(value);
+        }
+        if let Arg::Name(name) = &value {
+            if is_str_reg(name) {
+                return Ok(value);
+            }
+        }
         match value {
             Arg::Int(milli) => Ok(Arg::Int(milli / 1000)),
             other => {
@@ -964,6 +976,25 @@ write it inside the `new … { … }` body whose field takes it",
             return Err(self.tuple_as_number(call, kinds.len()));
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        // An fn-typed local shadows a top-level function of the same name: the
+        // caller supplied this function value, so the call goes through it, not
+        // through the named function it happens to share a name with.
+        if parts.len() == 1 {
+            if let Some(tyfn) = self.fn_type_of_local(&parts[0]) {
+                if let crate::ty::Ty::Fn { ret, .. } = &tyfn {
+                    if matches!(**ret, crate::ty::Ty::Unit) {
+                        return Err(self.error(
+                            call.span,
+                            &format!("'{}' returns no value: call it as a statement of its own", parts[0]),
+                        ));
+                    }
+                }
+                self.emit_indirect_call(&parts[0], &tyfn, call)?;
+                let dest = self.temp();
+                self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
+                return Ok(dest);
+            }
+        }
         if self.inline_key(&parts).is_some() {
             if !self.user_fn(&parts).is_some_and(|(_, _, has_ret)| has_ret) {
                 return Err(self.error(
@@ -1006,24 +1037,10 @@ write it inside the `new … { … }` body whose field takes it",
             self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
             return Ok(dest);
         }
-        // Slice 1 (fn-value, B3.6): a fn-typed local is called through the script
-        // index it carries (see `emit_indirect_call`); a plain local still cannot
-        // be called.
+        // Slice 1 (fn-value, B3.6): an fn-typed local is called above, before any
+        // named function of the same name (it shadows it); a plain local still
+        // cannot be called.
         if parts.len() == 1 {
-            if let Some(tyfn) = self.fn_type_of_local(&parts[0]) {
-                if let crate::ty::Ty::Fn { ret, .. } = &tyfn {
-                    if matches!(**ret, crate::ty::Ty::Unit) {
-                        return Err(self.error(
-                            call.span,
-                            &format!("'{}' returns no value: call it as a statement of its own", parts[0]),
-                        ));
-                    }
-                }
-                self.emit_indirect_call(&parts[0], &tyfn, call)?;
-                let dest = self.temp();
-                self.emit("assign", vec![dest.clone(), Arg::Reg(0)], call.span)?;
-                return Ok(dest);
-            }
             if self.local(&parts[0]).is_some() {
                 return Err(self.error(
                     call.span,
@@ -1252,7 +1269,11 @@ write it inside the `new … { … }` body whose field takes it",
         let mut runs_code = false;
         visit_calls(right, &mut |call| {
             let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
-            runs_code |= self.user_fn(&parts).is_some() || parts.first().is_some_and(|first| first == "script");
+            // A call through an fn-typed local runs code too: its target may
+            // write the very global the left side read.
+            runs_code |= self.user_fn(&parts).is_some()
+                || parts.first().is_some_and(|first| first == "script")
+                || (parts.len() == 1 && self.fn_type_of_local(&parts[0]).is_some());
         });
         if !runs_code || !matches!(left, Arg::Global(_)) {
             return Ok(left);

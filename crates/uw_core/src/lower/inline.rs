@@ -146,6 +146,18 @@ impl Ctx<'_> {
                 self.scalar_value_check(name, scalar == "bool", value, &format!("parameter '{name}' of '{shown}'"))?;
             }
             let Some(want) = params.kinds.get(at).cloned().flatten() else { continue };
+            // An fn-typed parameter: only a function value of exactly that
+            // signature may ride it (a number or a differently-shaped function
+            // would be called through the declared type at runtime).
+            if let Some(want_ty) = crate::ty::fn_kind_ty(&want) {
+                self.fn_value_check(
+                    &want_ty,
+                    value,
+                    value.span(),
+                    &format!("parameter '{}' of '{shown}'", params.names[at]),
+                )?;
+                continue;
+            }
             if want == "pos" || !self.is_kind(&want) {
                 continue; // `number`, `bool`, `text`, `pos`, a list: checked where the value is lowered
             }
@@ -492,6 +504,44 @@ impl Ctx<'_> {
         crate::ty::fn_kind_ty(&kind)
     }
 
+    /// The fn type of an expression that is a function value: a named function
+    /// (through a `const` alias too), or a local/parameter already holding one.
+    /// `None` for anything else (a number, a call, …) — the places that require
+    /// a function value refuse on that, so a plain value can never slip into an
+    /// fn-typed parameter or variable and be called as if it were a script.
+    pub(super) fn fn_value_ty(&self, e: &Expr) -> Option<crate::ty::Ty> {
+        let Expr::Path(path) = e else { return None };
+        let parts: Vec<String> = path.parts.iter().map(|part| part.text.clone()).collect();
+        if parts.len() == 1 {
+            if let Some(ty) = self.fn_type_of_local(&parts[0]) {
+                return Some(ty);
+            }
+        }
+        if self.user_fn(&parts).is_some() && self.inline_key(&parts).is_none() {
+            let resolved = self.resolve_alias(&parts);
+            let text = self.fn_type_text_of(&resolved)?;
+            return crate::ty::fn_kind_ty(&text);
+        }
+        None
+    }
+
+    /// Whether `value` may stand where a function value of type `want` is required
+    /// (an fn-typed parameter or variable): the signature must match exactly,
+    /// since the indirect call is emitted from the declared type, not the target's.
+    pub(super) fn fn_value_check(&self, want: &crate::ty::Ty, value: &Expr, span: Span, what: &str) -> Result<(), Error> {
+        match self.fn_value_ty(value) {
+            Some(have) if have == *want => Ok(()),
+            Some(have) => Err(self.error(
+                span,
+                &format!("{what} takes a `{}` function value, but this is a `{}`: the signatures must match exactly, or the call would pass its arguments by the wrong shape", want.name(), have.name()),
+            )),
+            None => Err(self.error(
+                span,
+                &format!("{what} takes a function value, but this is not one: pass a function's name (or a variable holding one)"),
+            )),
+        }
+    }
+
     /// Calling a function value held in a local (slice 1, B3.6): the local carries
     /// the target script's index, so the call is the direct call's own shape with
     /// the script operand read from the local. Arguments ride the declared fn
@@ -512,6 +562,22 @@ impl Ctx<'_> {
             return Err(self.error(
                 call.span,
                 &format!("'{name}' returns a text: calling a function value that returns text is not built yet"),
+            ));
+        }
+        // A `-> pos` (or tuple) answer does not ride reg0 like a number does: a
+        // direct call reads the position registers (or the tuple registers)
+        // instead, in machinery an indirect call does not share yet. Refuse
+        // loudly rather than read reg0 and hand back the wrong channel.
+        if matches!(**ret, crate::ty::Ty::Pos) {
+            return Err(self.error(
+                call.span,
+                &format!("'{name}' returns a pos: calling a function value that returns a pos is not built yet; call the function by name"),
+            ));
+        }
+        if matches!(**ret, crate::ty::Ty::Tuple(_)) {
+            return Err(self.error(
+                call.span,
+                &format!("'{name}' returns a tuple: calling a function value that returns a tuple is not built yet; call the function by name"),
             ));
         }
         if self.allow_flow_call {

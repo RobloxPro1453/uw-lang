@@ -1742,23 +1742,55 @@ pub fn to_patches_with(
         }
     }
     for (icon, triggers) in icons_trig {
-        let field = atlas
-            .tables
-            .get("map_icons")
-            .and_then(|table| {
-                table.entries.iter().find(|entry| {
-                    entry.name.as_deref() == Some(icon.as_str())
-                        || entry
-                            .value
-                            .as_array()
-                            .and_then(|list| list.first())
-                            .and_then(|first| first.as_str())
-                            == Some(icon.as_str())
-                })
+        // The trigger field follows the record's shape: a six-field icon carries
+        // its triggers at index 5, a full-length one at index 8 (the only two
+        // shapes `process_map_icons.py` reads). A new icon is absent from the
+        // atlas, so its shape comes from the record it was copied from: a copy
+        // of a six-field icon (the `custom_banner_*` spellings) stays six-field,
+        // and padding that to nine would strand the source's trigger list in
+        // the offset slot the kit formats as a float.
+        let atlas_len = |name: &str| -> Option<usize> {
+            atlas.tables.get("map_icons").and_then(|table| {
+                table
+                    .entries
+                    .iter()
+                    .find(|entry| {
+                        entry.name.as_deref() == Some(name)
+                            || entry
+                                .value
+                                .as_array()
+                                .and_then(|list| list.first())
+                                .and_then(|first| first.as_str())
+                                == Some(name)
+                    })
+                    .map(|entry| entry.value.as_array().map_or(0, Vec::len))
             })
-            .map(|entry| entry.value.as_array().map_or(0, Vec::len))
-            .filter(|len| *len == 6)
-            .map_or(MAP_ICON_TRIGGERS_FIELD, |_| MAP_ICON_SHORT_TRIGGERS_FIELD);
+        };
+        // The record whose shape decides: this project's own `like` source for a
+        // new icon (bare or `map_icon.`-prefixed), else the icon itself. A
+        // six-field source keeps the short field; anything else (full-length,
+        // five-field atlas spellings, unknown names) takes the full field,
+        // which the runtime grows with zero offsets — safe for numeric slots.
+        let own_like = lowered
+            .new_records
+            .iter()
+            .find(|record| {
+                record.table == "map_icons"
+                    && (record.id == icon
+                        || format!("map_icon.{}", record.id) == icon
+                        || icon.strip_prefix("map_icon.") == Some(record.id.as_str()))
+            })
+            .map(|record| record.like.clone())
+            .filter(|like| like != "none");
+        let shape_len = match &own_like {
+            Some(like) => atlas_len(like).or_else(|| atlas_len(&format!("map_icon.{like}"))),
+            None => atlas_len(&icon),
+        };
+        let field = if shape_len == Some(6) {
+            MAP_ICON_SHORT_TRIGGERS_FIELD
+        } else {
+            MAP_ICON_TRIGGERS_FIELD
+        };
         let action = Action::AppendTriggers { triggers };
         patches.push(patch("module_map_icons", "map_icons", &icon, vec![field], action, Vec::new()));
     }
@@ -2282,20 +2314,14 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         Some(found) => crate::roundtrip::load_schemas(&found)?,
         None => crate::embedded_meta::load_builtin_schemas()?,
     };
-    let native_scripts = if empty_base {
-        crate::core_build_native_empty::seed_scripts().len()
-    } else {
-        native_script_count(&atlas)
-    };
-    let mut checked = to_patches_with(&name, &lowered, &atlas, &schemas, native_scripts)?;
-    if empty_base {
-        // The hook half of the empty base (SAL-C13): every kit `game_*` script starts empty and
-        // the mod's listeners/answers land on the seeds. The 61 hardwired record placeholders
-        // (SAL-C12) are enumerated but not yet whole records — schema defaults alone do not
-        // fill them (their required fields are named there), so no record seed is guessed here.
-        // Pilot (Tur2-T10) ran and hit the real wall: seeded records clash with the Native
-        // base lists by name (kit runtime `add_entry` clash). Tur2-T11 fixes that at emit:
-        // seeded lists start empty (`Checked.empty_starts`), so seeds land first by position.
+    // The empty base's seed plan, settled before the lowering is turned into patches:
+    // a carried function value resolves to its index in the final script list, whose
+    // prefix is exactly the seeds that survive — so the count the bridge offsets by
+    // must be the post-`without` seed count, not the full seed list. (An overridden
+    // hook script keeps its seed: the override replaces that seed's body in place,
+    // and removing the seed would both leave the replacement with no entry to edit
+    // and shift every carried index behind it.)
+    let mut seed_plan = if empty_base {
         let plan = crate::core_build_empty::SeedPlan {
             records: crate::core_build_hardwired::seed_records(),
             scripts: crate::core_build_native_empty::seed_scripts(),
@@ -2312,12 +2338,24 @@ pub fn run(opts: build::Options) -> Result<(), String> {
                 .unwrap_or("");
             replaced.insert((record.table.clone(), format!("{prefix}{}", record.id)));
         }
-        for (table, id, _) in &lowered.overrides {
-            if table == "scripts" {
-                replaced.insert(("scripts".to_owned(), id.clone()));
-            }
-        }
-        let plan = plan.without(&replaced);
+        Some(plan.without(&replaced))
+    } else {
+        None
+    };
+    let native_scripts = match &seed_plan {
+        Some(plan) => plan.scripts.len(),
+        None => native_script_count(&atlas),
+    };
+    let mut checked = to_patches_with(&name, &lowered, &atlas, &schemas, native_scripts)?;
+    if empty_base {
+        // The hook half of the empty base (SAL-C13): every kit `game_*` script starts empty and
+        // the mod's listeners/answers land on the seeds. The 61 hardwired record placeholders
+        // (SAL-C12) are enumerated but not yet whole records — schema defaults alone do not
+        // fill them (their required fields are named there), so no record seed is guessed here.
+        // Pilot (Tur2-T10) ran and hit the real wall: seeded records clash with the Native
+        // base lists by name (kit runtime `add_entry` clash). Tur2-T11 fixes that at emit:
+        // seeded lists start empty (`Checked.empty_starts`), so seeds land first by position.
+        let plan = seed_plan.take().expect("the empty base plan");
         plan.validate_against(&atlas)?;
         crate::core_build_empty::with_seeds(&mut checked, &plan)?;
         crate::core_build_empty::check_patches(&checked, &plan)?;
