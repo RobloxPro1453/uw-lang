@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · `ms{}` register sayımı: ham register artık çakışmada uyarıyor
+Pencere/kanal/havuz/yasaklı register'a yazan ham satır isimle uyarı alıyor, satır aynen iniyor. İki yeni test + altın yeşil + deneme modunda check çıktısında görüldü.
 ## 2026-12-14 · LSP tamamlama (L2 kapandı, ROADMAP 45x)
 İmleç parçası filtreliyor; proje kelimeleri + çekirdek sözlük tekilleştirilip geliyor. Oyun adları çıplak/`kind.ad`/yazılı kit biçimiyle (`party.town_6` → "Praven" detayı dumanda doğrulandı). Tam kapı yeşil, detay DEVIR'da.
 ## 2026-12-14 · LSP hover: kelimenin altında `uw explain` metni

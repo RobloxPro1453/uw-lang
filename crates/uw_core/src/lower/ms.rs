@@ -33,8 +33,11 @@
 //! names that word, so `ms { }` stays the door for what UW cannot spell yet. The two families
 //! with no UW word are left alone: the `flow.*` operations (a raw `try_begin`, a `try_for_*`)
 //! and the generic `value.*` operators (`assign`, `eq`, …), which UW spells with statements and
-//! operators rather than a word a warning could name. Register/slot *counting* inside the block
-//! (ROADMAP H2, risk 1) is not done here yet: `regN`/`sN`/`posN` pass as written.
+//! operators rather than a word a warning could name. Register *counting* inside the block
+//! (ROADMAP H2, risk 1) warns when a raw `regN`/`sN`/`posN` lands in a register the compiler
+//! may be keeping a value in — this function's plan window, its own text-parameter channels,
+//! or (before any window is known) the compiler's whole pool for the kind — and when it is one
+//! of the engine-banned registers (U8). It warns, never refuses: the line still lowers verbatim.
 //! Richer expressions (indexes, arithmetic, calls, text holes) are *computed* arguments: they
 //! lower like ordinary UW expressions first (their helper operations land before the raw line,
 //! in UW scale), and the result converts to the engine's whole units exactly like a name/path
@@ -140,8 +143,18 @@ impl Ctx<'_> {
                 ));
                 Ok(Arg::Global(format!("${name}")))
             }
-            MsArg::Reg(n) => Ok(Arg::Reg(*n)),
-            MsArg::StrReg(name) | MsArg::PosReg(name) => Ok(Arg::Name(name.clone())),
+            MsArg::Reg(n) => {
+                self.ms_numeric_warn(*n, span);
+                Ok(Arg::Reg(*n))
+            }
+            MsArg::StrReg(name) => {
+                self.ms_register_warn(name, crate::uir::RegKind::Text, span);
+                Ok(Arg::Name(name.clone()))
+            }
+            MsArg::PosReg(name) => {
+                self.ms_register_warn(name, crate::uir::RegKind::Pos, span);
+                Ok(Arg::Name(name.clone()))
+            }
             MsArg::Expr(expr) => self.ms_expr(expr),
         }
     }
@@ -199,6 +212,107 @@ impl Ctx<'_> {
                 self.ms_computed(expr)
             }
             _ => Err(self.ms_unsupported(expr)),
+        }
+    }
+
+    /// Register counting (ROADMAP H2 risk 1): a raw `sN`/`posN` that the compiler itself
+    /// may be keeping a value in — this function's plan window, its own text-parameter
+    /// channels, or (when no window is known yet) the compiler's whole pool for the kind —
+    /// warns by name instead of silently clobbering that value. The engine-banned
+    /// registers (U8: `s64`–`s67`, `pos63`) warn as banned however they are reached.
+    /// Warning, not refusal: `ms { }` is the deliberate raw door, and Native's own blocks
+    /// legitimately scratch registers the compiler also pools between calls — the modder
+    /// is told, the line still lowers verbatim.
+    fn ms_register_warn(&mut self, name: &str, kind: crate::uir::RegKind, span: Span) {
+        use crate::uir::RegKind;
+        let number: Option<usize> = name
+            .strip_prefix("s")
+            .or_else(|| name.strip_prefix("pos"))
+            .and_then(|digits| digits.parse().ok());
+        let banned = match (kind, number) {
+            (RegKind::Text, Some(64..=67)) => true,
+            (RegKind::Pos, Some(63)) => true,
+            _ => false,
+        };
+        if banned {
+            self.item_warnings.push(self.error(
+                span,
+                &format!(
+                    "`{name}` is one of the engine's banned registers (U8): the engine keeps its own \
+                     dialog/HUD state there, so a raw write breaks it. Pick another register."
+                ),
+            ));
+            return;
+        }
+        let pools = crate::regalloc::Pools::builtin(&self.data.registers);
+        let in_pool = match (kind, number) {
+            (RegKind::Text, Some(n)) => pools.text.contains(&n),
+            (RegKind::Pos, Some(n)) => pools.pos.contains(&n),
+            _ => false,
+        };
+        let window = self.mint_window_regs(kind);
+        if window.as_ref().is_some_and(|regs| regs.iter().any(|r| r == name)) {
+            self.item_warnings.push(self.error(
+                span,
+                &format!(
+                    "`{name}` is inside this function's compiler register window: UW may be keeping \
+                     a value there across this block, and the raw line would overwrite it. Write the \
+                     value through a UW variable, or pick a register outside the compiler pools."
+                ),
+            ));
+            return;
+        }
+        if kind == RegKind::Text {
+            if let Some(plan) = &self.mint_plan {
+                if let Some(win) = plan.windows.iter().find(|w| w.script == self.mint_fn) {
+                    let channels = win.text_channels.min(pools.text.len());
+                    let own: Vec<String> = pools.text[pools.text.len() - channels..]
+                        .iter()
+                        .map(|n| format!("s{n}"))
+                        .collect();
+                    if own.iter().any(|r| r == name) {
+                        self.item_warnings.push(self.error(
+                            span,
+                            &format!(
+                                "`{name}` carries this function's text parameter(s): UW reads its \
+                                 parameters there, and the raw line would overwrite one. Write through \
+                                 a UW variable instead."
+                            ),
+                        ));
+                        return;
+                    }
+                }
+            }
+        }
+        if window.is_none() && in_pool {
+            let (what, pool) = match kind {
+                RegKind::Text => ("text", "s27, s28, s29, s36, s37"),
+                RegKind::Pos => ("position", "pos53–pos59"),
+            };
+            self.item_warnings.push(self.error(
+                span,
+                &format!(
+                    "`{name}` is in the compiler's {what} register pool ({pool}): UW mints {what} \
+                     values there, and the raw line may overwrite one. Write the value through a UW \
+                     variable, or pick a register outside the pools."
+                ),
+            ));
+        }
+    }
+
+    /// The numeric twin of [`ms_register_warn`](Self::ms_register_warn): a raw `regN` in
+    /// the compiler's numeric temp pool (`reg52`–`reg59`) warns the same way.
+    fn ms_numeric_warn(&mut self, n: u8, span: Span) {
+        let pool = &self.data.registers.numeric.uw_pool;
+        if pool.contains(&(n as usize)) {
+            self.item_warnings.push(self.error(
+                span,
+                &format!(
+                    "`reg{n}` is in the compiler's numeric temp pool (reg52–reg59): UW keeps \
+                     computed values there, and the raw line may overwrite one. Write the value \
+                     through a UW variable, or pick a register outside the pool."
+                ),
+            ));
         }
     }
 
@@ -472,6 +586,64 @@ mod tests {
             matches!(store.args.get(1), Some(Arg::Text(t)) if t.starts_with("@hi {reg")),
             "the hole rides as a register hole: {store:?}"
         );
+    }
+
+    /// Register counting (H2 risk 1): a raw register the compiler may be keeping a value
+    /// in warns by name — plan window, own text channels, numeric pool, engine-banned —
+    /// and never refuses (the line still lowers verbatim).
+    #[test]
+    fn ms_registers_warn_on_compiler_collisions() {
+        // Window: the fn keeps two texts; s27 is inside its compiler window.
+        let lowered = lower_kit(
+            "fn probe() {\n  let a = \"one\"\n  let b = \"two\"\n\
+             \x20 ms { (assign, reg0, s27) }\n  display.message(a)\n  display.message(b)\n}\n",
+        );
+        let hits = warnings_about(&lowered, "compiler register window");
+        assert_eq!(hits.len(), 1, "{:?}", lowered.warnings);
+        assert!(hits[0].contains("`s27`"), "{}", hits[0]);
+        // The raw line still lowered verbatim.
+        assert!(
+            script_ops(&lowered).iter().any(|op| op.name == "assign"
+                && matches!(op.args.get(1), Some(Arg::Name(n)) if n == "s27")),
+            "the raw assign still landed: {:?}",
+            script_ops(&lowered)
+        );
+
+        // Channel: s37 carries this fn's text parameter.
+        let lowered = lower_kit(
+            "fn probe(t: text) {\n  ms { (assign, reg0, s37) }\n  display.message(t)\n}\n",
+        );
+        let hits = warnings_about(&lowered, "text parameter");
+        assert_eq!(hits.len(), 1, "{:?}", lowered.warnings);
+        assert!(hits[0].contains("`s37`"), "{}", hits[0]);
+
+        // Numeric pool: reg52 is a compiler temp.
+        let lowered = lower_kit("fn probe() {\n  ms { (assign, reg52, 1) }\n}\n");
+        let hits = warnings_about(&lowered, "numeric temp pool");
+        assert_eq!(hits.len(), 1, "{:?}", lowered.warnings);
+        assert!(hits[0].contains("`reg52`"), "{}", hits[0]);
+
+        // Engine-banned (U8): s64 and pos63 warn as banned, whatever the fn.
+        for (reg, src) in [
+            ("s64", "fn probe() {\n  ms { (assign, reg0, s64) }\n}\n"),
+            ("pos63", "fn probe() {\n  ms { (assign, reg0, pos63) }\n}\n"),
+        ] {
+            let lowered = lower_kit(src);
+            let hits = warnings_about(&lowered, "banned registers");
+            assert_eq!(hits.len(), 1, "{reg}: {:?}", lowered.warnings);
+            assert!(hits[0].contains(&format!("`{reg}`")), "{}", hits[0]);
+        }
+    }
+
+    /// Registers the compiler is not using here stay silent: a Native scratch string
+    /// register outside every pool, and a pool position register this fn never mints
+    /// (its plan window is empty for pos).
+    #[test]
+    fn ms_registers_outside_the_pools_stay_silent() {
+        let lowered = lower_kit("fn probe() {\n  ms { (assign, reg0, s60) }\n}\n");
+        assert!(warnings_about(&lowered, "register").is_empty(), "{:?}", lowered.warnings);
+        let lowered = lower_kit("fn probe() {\n  ms { (assign, reg0, pos55) }\n}\n");
+        assert!(warnings_about(&lowered, "register").is_empty(), "{:?}", lowered.warnings);
     }
 
     /// Shapes with no single engine value stay refused (a duration here): the error names the
