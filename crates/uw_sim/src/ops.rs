@@ -209,6 +209,7 @@ pub fn supported_ops() -> &'static [&'static str] {
         "display_log_message",
         "store_current_hours",
         "store_time_of_day",
+        "store_current_day",
         "store_mission_timer_a_msec",
         "store_mission_timer_b_msec",
         "store_mission_timer_c_msec",
@@ -218,12 +219,19 @@ pub fn supported_ops() -> &'static [&'static str] {
         "reset_mission_timer_a",
         "reset_mission_timer_b",
         "reset_mission_timer_c",
+        // Character level & gold purses (host truth in Seed; unseeded reads 0)
+        "store_character_level",
+        "player_get_gold",
+        "player_set_gold",
+        "store_troop_gold",
+        "troop_add_gold",
+        "troop_remove_gold",
     ]
 }
 
 /// The supported names grouped by class (ROADMAP H5): the same comment
 /// groups as [`supported_ops`], made machine-readable so `uw sim --list`
-/// can print the exact boundary. The classes classify 192 names (189 kit
+/// can print the exact boundary. The classes classify 199 names (196 kit
 /// natives from `kit-meta/easy/ops.json` plus the macro aliases
 /// `neq`/`lt`/`le`, which the compiler emits as `neg|eq` / `neg|ge` /
 /// `neg|gt`); the one remaining supported name is sim-only (see
@@ -299,9 +307,14 @@ pub fn op_classes() -> &'static [(&'static str, &'static [&'static str])] {
         ]),
         ("time_messages", &[
             "display_message", "display_log_message", "store_current_hours", "store_time_of_day",
+            "store_current_day",
             "store_mission_timer_a_msec", "store_mission_timer_b_msec", "store_mission_timer_c_msec",
             "store_mission_timer_a", "store_mission_timer_b", "store_mission_timer_c", "reset_mission_timer_a",
             "reset_mission_timer_b", "reset_mission_timer_c",
+        ]),
+        ("character", &[
+            "store_character_level", "player_get_gold", "player_set_gold", "store_troop_gold",
+            "troop_add_gold", "troop_remove_gold",
         ]),
     ]
 }
@@ -1175,6 +1188,60 @@ impl Vm {
                 require_arity(op, 1)?;
                 let trp = self.read_val(locals, &op.args[0]);
                 Ok(Some(self.hero_troops.contains(&trp)))
+            }
+            // header_operations.py:1221 (store_character_level, <destination>, [troop_id]):
+            // the troop argument is optional in the header; every Native call site
+            // passes one explicitly (module_dialogs.py:1470 etc.), and the omitted
+            // form reads the player troop (builtin id 0), matching the header's
+            // bracket convention. Unseeded troops read level 0, like unseen slots.
+            "store_character_level" => {
+                if op.args.is_empty() || op.args.len() > 2 {
+                    return Err(SimError::BadArity { op: op.name.clone(), expected: "1..=2", got: op.args.len() });
+                }
+                let trp = if op.args.len() == 2 { self.read_val(locals, &op.args[1]) } else { 0 };
+                let level = self.troop_levels.get(&trp).copied().unwrap_or(0);
+                self.write_val(locals, &op.args[0], level, name)?;
+                Ok(None)
+            }
+            // Gold purses (header_operations.py:152-153 player_get/set_gold,
+            // :611-612 troop_add/remove_gold, :1204 store_troop_gold): one
+            // per-troop purse map; unseeded troops read 0. `player_set_gold`'s
+            // third argument is the cap ("set max_value to 0 if no limit is
+            // wanted", :153); a purse never goes negative in the engine's
+            // economy, so writes clamp at 0 (and at the cap when given).
+            "player_get_gold" | "store_troop_gold" => {
+                require_arity(op, 2)?;
+                let trp = self.read_val(locals, &op.args[1]);
+                let gold = self.troop_gold.get(&trp).copied().unwrap_or(0);
+                self.write_val(locals, &op.args[0], gold, name)?;
+                Ok(None)
+            }
+            "player_set_gold" => {
+                require_arity(op, 3)?;
+                let trp = self.read_val(locals, &op.args[0]);
+                let mut value = self.read_val(locals, &op.args[1]).max(0);
+                let cap = self.read_val(locals, &op.args[2]);
+                if cap > 0 {
+                    value = value.min(cap);
+                }
+                self.troop_gold.insert(trp, value);
+                Ok(None)
+            }
+            "troop_add_gold" => {
+                require_arity(op, 2)?;
+                let trp = self.read_val(locals, &op.args[0]);
+                let value = self.read_val(locals, &op.args[1]);
+                let purse = self.troop_gold.entry(trp).or_insert(0);
+                *purse = (*purse).saturating_add(value).max(0);
+                Ok(None)
+            }
+            "troop_remove_gold" => {
+                require_arity(op, 2)?;
+                let trp = self.read_val(locals, &op.args[0]);
+                let value = self.read_val(locals, &op.args[1]);
+                let purse = self.troop_gold.entry(trp).or_insert(0);
+                *purse = (*purse).saturating_sub(value).max(0);
+                Ok(None)
             }
             // header_operations.py:101/:103 (check_quest_active / check_quest_succeeded,
             // <quest_id>): condition readings of host-marked quest state, like hero above.
@@ -2212,6 +2279,17 @@ impl Vm {
                 self.write_val(locals, &op.args[0], h, name)?;
                 Ok(None)
             }
+            // header_operations.py:1275 (store_current_day, <destination>):
+            // whole days on the campaign clock — the same counter
+            // `store_current_hours` reads, divided by 24 (Native uses it as
+            // an elapsed-days counter, e.g. quest deadlines at
+            // module_scripts.py:18656).
+            "store_current_day" => {
+                require_arity(op, 1)?;
+                let day = self.current_hours.div_euclid(24);
+                self.write_val(locals, &op.args[0], day, name)?;
+                Ok(None)
+            }
             // header_operations.py:1329-1331 (store_mission_timer_<t>_msec, <dest>):
             // the mission timers a/b/c in milliseconds since the mission began or the
             // timer was last reset. The lowered mission dispatcher reads timer c
@@ -2708,7 +2786,7 @@ mod tests {
             assert!(!ops.is_empty(), "class {label} is not empty");
             classified.extend_from_slice(ops);
         }
-        assert_eq!(classified.len(), 192, "the 12 classes classify 192 names");
+        assert_eq!(classified.len(), 199, "the 13 classes classify 199 names");
         let mut deduped = classified.clone();
         deduped.sort_unstable();
         deduped.dedup();
@@ -2967,6 +3045,49 @@ mod tests {
         assert_eq!(vm.regs[0], 30, "past the first day the hour count itself is the clock");
         assert_eq!((vm.current_hours, vm.time_of_day), (30, 12), "30 hours on, 6 am + 30 h wraps to noon");
         assert_eq!(vm.mission_timer_c_msec, 0, "the game clock never moves a mission timer");
+    }
+
+    #[test]
+    fn character_level_gold_purses_and_current_day_follow_the_seed() {
+        let mut vm = Vm::with_seed(
+            crate::Seed::new()
+                .troop_level(7, 12)
+                .troop_level(0, 3)
+                .troop_gold(0, 250),
+        );
+        // store_current_day reads the campaign clock in whole days.
+        assert!(vm.run_ops(&[o("store_current_day", vec![g("day")])]).unwrap());
+        assert_eq!(vm.global("day"), 0, "a new game is day 0");
+        vm.advance_game_hours(49);
+        assert!(vm.run_ops(&[o("store_current_day", vec![g("day")])]).unwrap());
+        assert_eq!(vm.global("day"), 2, "49 hours on is day 2");
+        // store_character_level: seeded troop, unseeded troop (0), omitted troop (player 0).
+        assert!(vm.run_ops(&[o("store_character_level", vec![g("lvl"), Arg::Int(7)])]).unwrap());
+        assert_eq!(vm.global("lvl"), 12);
+        assert!(vm.run_ops(&[o("store_character_level", vec![g("lvl"), Arg::Int(99)])]).unwrap());
+        assert_eq!(vm.global("lvl"), 0, "unseeded troop reads level 0");
+        assert!(vm.run_ops(&[o("store_character_level", vec![Arg::Reg(3)])]).unwrap());
+        assert_eq!(vm.regs[3], 3, "omitted troop reads the player (builtin id 0)");
+        // Gold: seeded read, add, remove clamped at 0, set with cap and floor.
+        assert!(vm.run_ops(&[o("player_get_gold", vec![g("gold"), Arg::Int(0)])]).unwrap());
+        assert_eq!(vm.global("gold"), 250);
+        assert!(vm.run_ops(&[o("troop_add_gold", vec![Arg::Int(0), Arg::Int(50)])]).unwrap());
+        assert!(vm.run_ops(&[o("store_troop_gold", vec![g("gold"), Arg::Int(0)])]).unwrap());
+        assert_eq!(vm.global("gold"), 300);
+        assert!(vm.run_ops(&[o("troop_remove_gold", vec![Arg::Int(0), Arg::Int(999)])]).unwrap());
+        assert!(vm.run_ops(&[o("player_get_gold", vec![g("gold"), Arg::Int(0)])]).unwrap());
+        assert_eq!(vm.global("gold"), 0, "a purse never goes negative");
+        assert!(vm
+            .run_ops(&[o("player_set_gold", vec![Arg::Int(0), Arg::Int(5000), Arg::Int(400)])])
+            .unwrap());
+        assert!(vm.run_ops(&[o("player_get_gold", vec![g("gold"), Arg::Int(0)])]).unwrap());
+        assert_eq!(vm.global("gold"), 400, "the max_value cap applies");
+        assert!(vm
+            .run_ops(&[o("player_set_gold", vec![Arg::Int(0), Arg::Int(-5), Arg::Int(0)])])
+            .unwrap());
+        assert!(vm.run_ops(&[o("player_get_gold", vec![g("gold"), Arg::Int(0)])]).unwrap());
+        assert_eq!(vm.global("gold"), 0, "negative set clamps to an empty purse");
+        assert_eq!(vm.troop_gold.get(&0), Some(&0));
     }
 
     #[test]

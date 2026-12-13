@@ -188,6 +188,11 @@ pub struct Seed {
     pub agent_positions: BTreeMap<i64, Pos>,
     /// Faction `store_troop_faction` / `store_faction_of_troop` reads per troop.
     pub troop_factions: BTreeMap<i64, i64>,
+    /// Level `store_character_level` reads per troop; an unseeded troop reads 0.
+    pub troop_levels: BTreeMap<i64, i64>,
+    /// Gold purse `player_get_gold` / `store_troop_gold` read per troop; an
+    /// unseeded troop reads 0.
+    pub troop_gold: BTreeMap<i64, i64>,
     /// Value `store_relation` reads per ordered faction pair.
     pub relations: BTreeMap<(i64, i64), i64>,
     /// Member stacks `party_add_members` and the count/stack getters read per party.
@@ -267,6 +272,18 @@ impl Seed {
         self
     }
 
+    /// Seeds the level `store_character_level` reads for `troop`.
+    pub fn troop_level(mut self, troop: i64, level: i64) -> Self {
+        self.troop_levels.insert(troop, level);
+        self
+    }
+
+    /// Seeds the gold purse `player_get_gold` / `store_troop_gold` read for `troop`.
+    pub fn troop_gold(mut self, troop: i64, amount: i64) -> Self {
+        self.troop_gold.insert(troop, amount);
+        self
+    }
+
     /// Records the relation of the ordered pair `(faction_1, faction_2)`, as `set_relation` writes it.
     pub fn relation(mut self, faction_1: i64, faction_2: i64, value: i64) -> Self {
         self.relations.insert((faction_1, faction_2), value);
@@ -326,6 +343,13 @@ pub struct Vm {
     /// Each troop's faction as written by `troop_set_faction`; an unseen troop
     /// reads 0, like an unseen slot.
     pub troop_factions: BTreeMap<i64, i64>,
+    /// Each troop's level as seeded (`store_character_level`); an unseen troop
+    /// reads 0, like an unseen slot.
+    pub troop_levels: BTreeMap<i64, i64>,
+    /// Each troop's gold purse as seeded / written by the gold ops
+    /// (`player_set_gold`, `troop_add_gold`, `troop_remove_gold`); an unseen
+    /// troop reads 0, like an unseen slot.
+    pub troop_gold: BTreeMap<i64, i64>,
     /// Troops the host marks as heroes (`troop_is_hero`); the sim has no troop
     /// record table, so an unmarked troop is not a hero here.
     pub hero_troops: BTreeSet<i64>,
@@ -460,6 +484,8 @@ impl Vm {
             faction_names: BTreeMap::new(),
             relations: BTreeMap::new(),
             troop_factions: BTreeMap::new(),
+            troop_levels: BTreeMap::new(),
+            troop_gold: BTreeMap::new(),
             hero_troops: BTreeSet::new(),
             quest_active: BTreeSet::new(),
             quest_succeeded: BTreeSet::new(),
@@ -538,6 +564,8 @@ impl Vm {
         self.party_ai.extend(seed.party_ai);
         self.agent_positions.extend(seed.agent_positions);
         self.troop_factions.extend(seed.troop_factions);
+        self.troop_levels.extend(seed.troop_levels);
+        self.troop_gold.extend(seed.troop_gold);
         self.relations.extend(seed.relations);
         self.party_member_stacks.extend(seed.party_member_stacks);
         self.party_prisoner_stacks.extend(seed.party_prisoner_stacks);

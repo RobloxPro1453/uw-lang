@@ -1,7 +1,7 @@
 //! SAL-C07 (ROADMAP H5): `uw_sim` coverage list, class by class.
 //!
 //! The classes are the comment groups of `supported_ops()` in
-//! `crates/uw_sim/src/ops.rs` (192 classified names: 189 kit natives
+//! `crates/uw_sim/src/ops.rs` (199 classified names: 196 kit natives
 //! from `kit-meta/easy/ops.json` plus the macro aliases `neq`/`lt`/`le`, which
 //! the compiler emits as `neg|eq` / `neg|ge` / `neg|gt`). Per class there is
 //! one scenario test: a small program shaped like lowered mod code, chaining
@@ -28,10 +28,11 @@
 //! | 8 | Factions, relations & troop gear | 6 | `class08_factions_...` |
 //! | 9 | Quest lifecycle | 7 | `class09_quest_lifecycle_...` |
 //! | 10 | Menus & screens | 12 | `class10_menus_screens_...` |
-//! | 11 | Time & messages | 13 | `class11_time_messages_...` |
+//! | 11 | Time & messages | 14 | `class11_time_messages_...` |
 //! | 12 | Party rosters | 21 | `class12_party_roster_...` |
+//! | 13 | Character level & gold | 6 | `class13_character_...` |
 //!
-//! STOP-list — kit op families NOT in `supported_ops()` (871 of the 1060
+//! STOP-list — kit op families NOT in `supported_ops()` (864 of the 1060
 //! `ops.json` natives). No scenario here claims them; the boundary test
 //! `missing_sim_op_classes_refuse_loudly_...` pins that each representative
 //! name answers `SimError::UnsupportedOp`, and the `#[ignore]` tests below
@@ -41,7 +42,7 @@
 //! `troop_get_xp`, `item_get_hit_points`, `scene_prop_get_instance`),
 //! presentation overlays and tableau cursor (`create_text_overlay`,
 //! `overlay_set_text`, `cur_tableau_add_mesh`), screen/face/player property
-//! classes (`change_screen_map`, `face_keys_get_age`, `player_get_gold`),
+//! classes (`change_screen_map`, `face_keys_get_age`),
 //! multiplayer/server/team (game-owned; `[DENEY]` per ROADMAP H risks),
 //! random beyond the seeded channel (`store_random_in_range` reads the
 //! seeded stream; engine-stream parity is not claimed), string
@@ -676,6 +677,30 @@ fn class12_party_roster_scenario_add_remove_count_and_stacks() {
     assert!(vm.party_leaders.get(&42).is_none(), "party_clear forgets the leader too");
 }
 
+// ---- class 13: character level & gold ---------------------------------------
+
+#[test]
+fn class13_character_scenario_level_and_gold_purse() {
+    let mut vm = Vm::with_seed(Seed::new().troop_level(5, 9).troop_gold(5, 120));
+    let ops = vec![
+        op("store_character_level", vec![global("lvl"), Arg::Int(5)]),
+        op("player_get_gold", vec![global("gold"), Arg::Int(5)]),
+        op("troop_add_gold", vec![Arg::Int(5), Arg::Int(30)]),
+        op("store_troop_gold", vec![global("gold2"), Arg::Int(5)]),
+        op("troop_remove_gold", vec![Arg::Int(5), Arg::Int(200)]),
+        op("player_set_gold", vec![Arg::Int(5), Arg::Int(75), Arg::Int(0)]),
+    ];
+    run_ok(&mut vm, &ops);
+    assert_eq!(vm.global("lvl"), 9);
+    assert_eq!(vm.global("gold"), 120);
+    assert_eq!(vm.global("gold2"), 150);
+    assert_eq!(
+        vm.troop_gold.get(&5),
+        Some(&75),
+        "remove clamped at 0, then the uncapped set wrote 75"
+    );
+}
+
 const CLASS_ARITHMETIC: &[&str] = &[
     "assign", "store_add", "store_sub", "store_mul", "store_div", "store_mod", "store_and", "store_or",
     "val_add", "val_sub", "val_mul", "val_div", "val_mod", "val_min", "val_max", "val_clamp", "val_abs",
@@ -742,9 +767,14 @@ const CLASS_MENUS_SCREENS: &[&str] = &[
 ];
 const CLASS_TIME_MESSAGES: &[&str] = &[
     "display_message", "display_log_message", "store_current_hours", "store_time_of_day",
+    "store_current_day",
     "store_mission_timer_a_msec", "store_mission_timer_b_msec", "store_mission_timer_c_msec",
     "store_mission_timer_a", "store_mission_timer_b", "store_mission_timer_c", "reset_mission_timer_a",
     "reset_mission_timer_b", "reset_mission_timer_c",
+];
+const CLASS_CHARACTER: &[&str] = &[
+    "store_character_level", "player_get_gold", "player_set_gold", "store_troop_gold",
+    "troop_add_gold", "troop_remove_gold",
 ];
 
 #[test]
@@ -762,6 +792,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         ("quest_lifecycle", CLASS_QUEST_LIFECYCLE),
         ("menus_screens", CLASS_MENUS_SCREENS),
         ("time_messages", CLASS_TIME_MESSAGES),
+        ("character", CLASS_CHARACTER),
     ];
     // The library carries the same classification for `uw sim --list`
     // (ROADMAP H5); pin it to this test's expected lists so the two copies
@@ -802,7 +833,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         unclassified.iter().all(|n| *n == "str_store_result_string"),
         "unclassified supported ops {unclassified:?}: fold each into a class scenario above"
     );
-    assert_eq!(union.len(), 192, "the 12 classes classify the 192 base names (189 kit + neq/lt/le)");
+    assert_eq!(union.len(), 199, "the 13 classes classify the 199 base names (196 kit + neq/lt/le)");
     let mut deduped = union_sorted.clone();
     deduped.dedup();
     assert_eq!(deduped.len(), union.len(), "the classes are disjoint");
@@ -822,8 +853,8 @@ fn missing_sim_op_classes_refuse_loudly_instead_of_passing_silently() {
         "troop_get_xp", "troop_set_health", "item_get_hit_points", "scene_prop_get_instance",
         "prop_instance_animate_to_position", "create_text_overlay", "overlay_set_text",
         "overlay_set_position", "cur_tableau_add_mesh", "change_screen_map", "change_screen_buy_mercenaries",
-        "face_keys_get_age", "player_get_gold", "player_set_gold", "multiplayer_send_int_to_player",
-        "server_set_friendly_fire", "team_get_score", "store_character_level", "store_current_day",
+        "face_keys_get_age", "multiplayer_send_int_to_player",
+        "server_set_friendly_fire", "team_get_score",
         "str_store_item_name", "str_store_date", "position_get_distance_to_terrain",
         "position_transform_position_to_local",
         "check_quest_finished", "setup_quest_text", "get_party_ai_current_behavior",

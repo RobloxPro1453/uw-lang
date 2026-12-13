@@ -18,9 +18,10 @@
 //! Shape: `hero_troops`, `quest_active`, `quest_succeeded` are arrays of
 //! ids; `agent_positions` maps an agent id to
 //! `{x_um, y_um, z_um, rot_z_deg}` (all four, plain integers);
-//! `troop_factions` maps a troop id to a faction id; `relations` is an
-//! array of `[faction_1, faction_2, value]` triples (value a plain
-//! integer). Everywhere an id is expected, a part may be a plain JSON
+//! `troop_factions` maps a troop id to a faction id; `troop_levels` and
+//! `troop_gold` map a troop id to a plain integer (level / gold purse);
+//! `relations` is an array of `[faction_1, faction_2, value]` triples
+//! (value a plain integer). Everywhere an id is expected, a part may be a plain JSON
 //! integer (passed through unresolved, consuming no auto-id) or a
 //! symbolic name string resolved with [`Vm::resolve_name`] — object keys
 //! are always strings, so a numeric key resolves to that number and a
@@ -31,8 +32,9 @@
 //! an op naming a seeded symbol reads the seeded id, and seeded ids are
 //! allocated ahead of op-only names. Field resolution order is fixed:
 //! `hero_troops`, `quest_active`, `quest_succeeded` (array order),
-//! `agent_positions`, `troop_factions` (keys in lexicographic order,
-//! key before value), `relations` (array order, faction_1 before
+//! `agent_positions`, `troop_factions`, `troop_levels`, `troop_gold`
+//! (keys in lexicographic order, key before value), `relations`
+//! (array order, faction_1 before
 //! faction_2). A duplicate pair in `relations` overwrites the earlier
 //! entry, as [`Seed::relation`] does. Decode is strict: unknown seed
 //! keys (and unknown position keys) are rejected listing the valid
@@ -63,12 +65,13 @@
 //! `{x_um, y_um, z_um, rot_z_deg}`), `current_presentation` and
 //! `presentation_duration`, `current_menu` (both `null` until set),
 //! `relations` (`[{faction_1, faction_2, value}]`, ordered pairs as
-//! recorded), `troop_factions` (`{"<troop>": faction}`) and `troop_items`
+//! recorded), `troop_factions` (`{"<troop>": faction}`), `troop_levels`
+//! and `troop_gold` (`{"<troop>": amount}`) and `troop_items`
 //! (`{"<troop>": [[item, modifier], ...]}`). A scenario that fails to parse
 //! or a `SimError` becomes one `error` line and `done` with
 //! `status:"error"`, exit code 1.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::process::ExitCode;
 
@@ -148,12 +151,14 @@ fn parse_ops(v: &Value, what: &str) -> Result<Vec<Op>, String> {
 }
 
 /// The seed keys a `"seed"` object may carry, in fixed resolution order.
-const SEED_KEYS: [&str; 6] = [
+const SEED_KEYS: [&str; 8] = [
     "hero_troops",
     "quest_active",
     "quest_succeeded",
     "agent_positions",
     "troop_factions",
+    "troop_levels",
+    "troop_gold",
     "relations",
 ];
 
@@ -237,6 +242,20 @@ fn unknown_keys<'a>(obj: &'a Map<String, Value>, valid: &[&str]) -> Vec<&'a str>
 /// a fresh `Vm::new()` before any op runs (see the module docs for the
 /// fixed field order). Any error aborts the whole scenario before a
 /// single op has run — no partial run.
+/// One seeded `id -> integer amount` object (`troop_levels`, `troop_gold`):
+/// keys resolve like every seed id (lexicographic order via
+/// [`sorted_entries`], numeric keys pass through), values are plain
+/// integers only.
+fn seed_int_map(vm: &mut Vm, v: &Value, what: &str) -> Result<BTreeMap<i64, i64>, String> {
+    let obj = v.as_object().ok_or_else(|| format!("{what} is not an object"))?;
+    let mut out = BTreeMap::new();
+    for (key, value) in sorted_entries(obj) {
+        let id = resolve_seed_key(vm, key, &format!("{what} key"))?;
+        out.insert(id, seed_int(value, &format!("{what}[{key}]"))?);
+    }
+    Ok(out)
+}
+
 fn decode_seed(vm: &mut Vm, v: &Value) -> Result<Seed, String> {
     let obj = v.as_object().ok_or("seed is not an object")?;
     let unknown = unknown_keys(obj, &SEED_KEYS);
@@ -317,6 +336,12 @@ fn decode_seed(vm: &mut Vm, v: &Value) -> Result<Seed, String> {
             )?;
             seed.troop_factions.insert(troop, faction);
         }
+    }
+    if let Some(v) = obj.get("troop_levels") {
+        seed.troop_levels = seed_int_map(&mut *vm, v, "seed.troop_levels")?;
+    }
+    if let Some(v) = obj.get("troop_gold") {
+        seed.troop_gold = seed_int_map(&mut *vm, v, "seed.troop_gold")?;
     }
     if let Some(v) = obj.get("relations") {
         let items = v
@@ -436,6 +461,14 @@ fn state_value(vm: &Vm) -> Value {
     for (troop, faction) in &vm.troop_factions {
         troop_factions.insert(troop.to_string(), json!(faction));
     }
+    let mut troop_levels = serde_json::Map::new();
+    for (troop, level) in &vm.troop_levels {
+        troop_levels.insert(troop.to_string(), json!(level));
+    }
+    let mut troop_gold = serde_json::Map::new();
+    for (troop, amount) in &vm.troop_gold {
+        troop_gold.insert(troop.to_string(), json!(amount));
+    }
     let mut troop_items = serde_json::Map::new();
     for (troop, items) in &vm.troop_items {
         let pairs: Vec<Value> = items.iter().map(|(item, modifier)| json!([item, modifier])).collect();
@@ -478,6 +511,8 @@ fn state_value(vm: &Vm) -> Value {
             })
             .collect::<Vec<Value>>(),
         "troop_factions": troop_factions,
+        "troop_levels": troop_levels,
+        "troop_gold": troop_gold,
         "troop_items": troop_items,
     })
 }
@@ -625,7 +660,7 @@ mod tests {
         assert_eq!(list["supported_ops"], uw_sim::supported_ops().len());
         assert_eq!(list["sim_only_ops"], json!(["str_store_result_string"]));
         let classes = list["classes"].as_array().expect("classes array");
-        assert_eq!(classes.len(), 12, "the 12 supported_ops groups");
+        assert_eq!(classes.len(), 13, "the 13 supported_ops groups");
         let mut names: Vec<String> = Vec::new();
         for class in classes {
             let ops = class["ops"].as_array().expect("ops array");
@@ -778,6 +813,25 @@ mod tests {
         assert_eq!(seed.relations.get(&(1, 2)), Some(&-5));
         assert_eq!(vm.resolve_name("fac_op_only"), 1005, "seed resolution consumed 1000..=1004 first");
         assert_eq!(vm.resolve_name("p_main_party"), 0, "built-ins stay 0");
+    }
+
+    #[test]
+    fn seed_int_maps_resolve_keys_in_lexicographic_order() {
+        let seed = decode_seed(
+            &mut Vm::new(),
+            &json!({
+                "troop_levels": {"trp_b": 5, "trp_a": 2, "9": 1},
+                "troop_gold": {"trp_a": 90},
+            }),
+        )
+        .unwrap();
+        // Lexicographic key order: "9" passes through as 9, then trp_a and
+        // trp_b take the first auto-ids in sorted order; troop_gold resolves
+        // after troop_levels and reuses trp_a's binding.
+        assert_eq!(seed.troop_levels, BTreeMap::from([(9, 1), (1000, 2), (1001, 5)]));
+        assert_eq!(seed.troop_gold, BTreeMap::from([(1000, 90)]));
+        // Amounts are plain integers only: a symbolic amount is a decode error.
+        assert!(decode_seed(&mut Vm::new(), &json!({"troop_gold": {"trp_a": "lots"}})).is_err());
     }
 
     #[test]
