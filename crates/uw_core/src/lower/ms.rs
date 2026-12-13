@@ -35,8 +35,12 @@
 //! and the generic `value.*` operators (`assign`, `eq`, …), which UW spells with statements and
 //! operators rather than a word a warning could name. Register/slot *counting* inside the block
 //! (ROADMAP H2, risk 1) is not done here yet: `regN`/`sN`/`posN` pass as written.
-//! Richer expressions (arithmetic, calls, text holes, indexes) are refused with a "compute it
-//! into a `let` first" error: that is the documented G2 core boundary for expression arguments.
+//! Richer expressions (indexes, arithmetic, calls, text holes) are *computed* arguments: they
+//! lower like ordinary UW expressions first (their helper operations land before the raw line,
+//! in UW scale), and the result converts to the engine's whole units exactly like a name/path
+//! argument (`raw = true`). Literals stay the engine's own numbers as written; computed values
+//! are UW values. Shapes with no single engine value (tuples, aggregates, durations, flows)
+//! stay refused with the "compute it into a `let` first" error.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -161,6 +165,11 @@ impl Ctx<'_> {
                 Expr::Number { milli, .. } => Self::ms_whole(-*milli, *span, self),
                 _ => Err(self.ms_unsupported(expr)),
             },
+            // A text with holes is computed (stored into a string register first), like any
+            // other computed argument below; a literal-only text stays the quick string.
+            Expr::Text { parts, .. } if parts.iter().any(|p| matches!(p, TextPart::Expr(_))) => {
+                self.ms_computed(expr)
+            }
             Expr::Text { parts, span } => {
                 let mut text = String::new();
                 for part in parts {
@@ -182,7 +191,24 @@ impl Ctx<'_> {
             // resolve exactly as they do for a kit script call's arguments — as the engine holds
             // them (`raw`: a UW number is divided down to whole units).
             Expr::Path(path) => self.value_path_in(path, true),
+            // Computed arguments (indexes, arithmetic, calls, unary): evaluated as ordinary
+            // UW expressions before the raw line, then converted like a name (`raw = true`
+            // semantics): UW thousandths become whole engine units, engine-typed results
+            // (objects, texts) pass as they are.
+            Expr::Index { .. } | Expr::Binary { .. } | Expr::Call(_) | Expr::Unary { .. } => {
+                self.ms_computed(expr)
+            }
             _ => Err(self.ms_unsupported(expr)),
+        }
+    }
+
+    /// One computed raw argument: the expression lowers (helper operations first), and its
+    /// value converts exactly like a path argument — a language number is divided to whole
+    /// units, an engine value (object id, string register, colour, bool) passes as-is.
+    fn ms_computed(&mut self, expr: &Expr) -> Result<Arg, Error> {
+        match self.scaled_value(expr)? {
+            Scaled::Engine(arg) => Ok(arg),
+            Scaled::Lang(arg) => self.to_engine(arg, expr.span()),
         }
     }
 
@@ -203,8 +229,9 @@ impl Ctx<'_> {
     fn ms_unsupported(&self, expr: &Expr) -> Error {
         self.error(
             expr.span(),
-            "this cannot be a raw `ms { }` argument yet: inside `ms { }` write the engine's own values \
-             (a whole number, a percent, a \"text\", `:local`, `$global`, `reg0`, `s60`, `pos61`) or a name/path; \
+            "this cannot be a raw `ms { }` argument: inside `ms { }` write the engine's own values \
+             (a whole number, a percent, a \"text\", `:local`, `$global`, `reg0`, `s60`, `pos61`), a name/path, \
+             or a computed value (an index, arithmetic, a call — evaluated first, in UW scale); \
              compute the rest into a `let` first and pass its name",
         )
     }
@@ -384,5 +411,87 @@ mod tests {
             "`assign` (value.*), the flow lines and the bound `:a` warn about nothing: {:?}",
             lowered.warnings
         );
+    }
+
+    /// Computed ms arguments (H-tavanı): an index, arithmetic and a call lower as ordinary
+    /// UW expressions before the raw line (helper ops first), and the result converts like a
+    /// name/path argument — UW thousandths divided to whole engine units into a temp the raw
+    /// op then reads. A text hole stores first and lands as a `{regN}` hole in the raw text.
+    #[test]
+    fn ms_computed_arguments_evaluate_before_the_raw_line() {
+        let lowered = lower_kit(
+            "fn helper(x: number) -> number {\n  return x + 100\n}\n\
+             fn probe(xs: list of number, n: number) {\n\
+             \x20 ms { (assign, :a, xs[1]) }\n\
+             \x20 ms { (assign, :b, n + 5) }\n\
+             \x20 ms { (assign, :c, helper(n)) }\n\
+             \x20 ms { (str_store_string, s60, \"hi {n}\") }\n\
+             }\n",
+        );
+        let ops = script_ops(&lowered);
+        let assign_to = |local: &str| {
+            ops.iter()
+                .position(|op| {
+                    op.name == "assign" && matches!(op.args.first(), Some(Arg::Local(n)) if n == local)
+                })
+                .unwrap_or_else(|| panic!("an assign to {local}: {ops:?}"))
+        };
+        for local in [":a", ":b", ":c"] {
+            let at = assign_to(local);
+            // The raw line reads a compiler temp, never the milli value itself...
+            assert!(
+                matches!(ops[at].args.get(1), Some(Arg::Local(t)) if t.starts_with(":_uw")),
+                "the raw assign to {local} reads a computed temp: {:?}",
+                ops[at]
+            );
+            // ...produced by a divide to whole units just before it.
+            assert!(
+                ops[..at].iter().any(|op| op.name == "store_div"),
+                "a whole-unit conversion precedes the raw assign to {local}: {ops:?}"
+            );
+        }
+        // The index load (bounds-checked slot read) precedes its raw assign.
+        let at = assign_to(":a");
+        assert!(
+            ops[..at].iter().any(|op| op.name == "troop_get_slot"),
+            "the list index loads before the raw line: {ops:?}"
+        );
+        // The call runs before its raw assign.
+        let at = assign_to(":c");
+        assert!(
+            ops[..at].iter().any(|op| op.name == "call_script"),
+            "the call evaluates before the raw line: {ops:?}"
+        );
+        // The text hole: computed into a register, written as a `{regN}` hole in the raw text.
+        let store = ops
+            .iter()
+            .find(|op| op.name == "str_store_string")
+            .expect("the raw text store");
+        assert!(matches!(store.args.first(), Some(Arg::Name(n)) if n == "s60"), "{store:?}");
+        assert!(
+            matches!(store.args.get(1), Some(Arg::Text(t)) if t.starts_with("@hi {reg")),
+            "the hole rides as a register hole: {store:?}"
+        );
+    }
+
+    /// Shapes with no single engine value stay refused (a duration here): the error names the
+    /// boundary and the `let` workaround instead of guessing a conversion.
+    #[test]
+    fn ms_uncomputable_argument_stays_refused() {
+        let atlas = Atlas::from_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/atlas_kit.json"
+        ))
+        .expect("the kit atlas fixture");
+        let data = CoreData::builtin().expect("the committed properties.toml is valid");
+        let file = crate::parse::parse(
+            "f",
+            "features/f.uw",
+            "fn probe() {\n  ms { (assign, :a, 3 days) }\n}\n",
+        )
+        .expect("the source parses");
+        let errors = lower(&[file], &atlas, &data).expect_err("a duration argument refuses");
+        let joined = errors.iter().map(|e| e.message.clone()).collect::<Vec<_>>().join("\n");
+        assert!(joined.contains("cannot be a raw `ms { }` argument"), "{joined}");
     }
 }

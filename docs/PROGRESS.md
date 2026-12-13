@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · `ms{}` hesaplanan argümanlar: index/aritmetik/çağrı/metin deliği
+Ham satır artık hesaplanmış değeri alabiliyor: ifade önce UW olarak hesaplanıp bütün birimlere çevriliyor, literal'lar aynen kalıyor. Eski ret altın kasası bilinçli bless'lendi; deneme modunda kit derlemesiyle doğrulandı. Kalan `ms{}` sınırı: register sayımı.
 ## 2026-12-14 · Başlık yeniden ölçüldü: %44,5 → %45,1 (çekirdek %67,8)
 §5 yordamıyla: ham kutular ve betik aynen, kapsama %78,1 aynen. Hareket kanıt derinleşmesinden — fn oyunda PASS (B .83), alex C-ui PASS (C .66), sim 325 + `--list` (B0 .71, H .42), L&D geri-derleme kanıtı (G .52). Aralık %40,5–%49,6. Günlük §6'da.
 ## 2026-12-13 · Anonim fn (K-D3): `fn(…) { … }` artık değer

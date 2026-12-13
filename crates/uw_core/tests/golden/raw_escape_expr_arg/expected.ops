@@ -1,2 +1,10 @@
-ERRORS
-raw_escape_expr_arg:6: this cannot be a raw `ms { }` argument yet: inside `ms { }` write the engine's own values (a whole number, a percent, a "text", `:local`, `$global`, `reg0`, `s60`, `pos61`) or a name/path; compute the rest into a `let` first and pass its name
+OK
+
+== script uw_raw_escape_expr_arg_probe
+  store_script_param :a, 1
+  store_add :_uw0, :a, 1000
+  store_div :_uw1, :_uw0, 1000
+  assign reg0, :_uw1
+
+== script_origins
+  uw_raw_escape_expr_arg_probe features/raw_escape_expr_arg.uw:6 [store_script_param:6 store_add:8 store_div:8 assign:8]
