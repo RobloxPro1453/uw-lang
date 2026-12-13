@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-13 · kayıt: 102 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-13 · kayıt: 106 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -20,9 +20,9 @@ Tarih: 2026-12-13 · kayıt: 102 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 3 alt ajan paralel envanter + ana ajan tasarim | 1 | 0.00 | 0 | 0.4 |
 | adim-commit | 64 | 0.00 | 0 | 2004.9 |
 | coklu-ajan | 3 | 0.00 | 90 | 0.0 |
-| hedefli-test | 67 | 0.00 | 0 | 1952.1 |
+| hedefli-test | 69 | 0.00 | 0 | 1962.4 |
 | meclis | 1 | 0.00 | 0 | 50.1 |
-| olcum-once-fix | 67 | 0.00 | 0 | 1771.7 |
+| olcum-once-fix | 69 | 0.00 | 0 | 1787.7 |
 | paralel-alt-ajan | 1 | 0.00 | 0 | 28.3 |
 | sapma-notu | 1 | 0.00 | 0 | 233.7 |
 | tek-yurutucu | 63 | 0.00 | 0 | 1919.9 |
@@ -133,6 +133,10 @@ Tarih: 2026-12-13 · kayıt: 102 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 98 | 2026-12-13T16:47 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | publish8: uzak main 0ce07d14; CR baglam unavailable 2 deneme not edildi; H5 kapandi |
 | 99 | 2026-12-13T17:20 | olcum-once-fix | 0 | 13.5 | 0.00 (tahmini) | CHECKUP sonuclari: fn_value PASS oyunda, alex C-ui PASS; bos taban mesh tohumu + kervan kadrosu fix; fixture byte-identical regen |
 | 100 | 2026-12-13T17:54 | olcum-once-fix | 0 | 10.3 | 0.00 (tahmini) | BRF rfver kurali: L&D 18 dosya 2 hata->0; studio brf listesi otomatik; tam kapi 2260 yesil |
+| 101 | 2026-12-13T17:55 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | publish9: uzak main 59e3f3b7 (1993 dosya); dislama kumesi publish6 tabaninda donduruldu (yeni py betikleri dahil) |
+| 102 | 2026-12-13T18:00 | hedefli-test | 0 | 5.1 | 0.00 (tahmini) | studio exe yeniden derlendi (tauri --no-bundle); gomulu chunk guncel dogrulandi |
+| 103 | 2026-12-13T18:41 | olcum-once-fix | 0 | 5.6 | 0.00 (tahmini) | I5 raw 60->41 text/list tiplendi; roundtrip 12815 exact; tam kapi 2260 yesil |
+| 104 | 2026-12-13T19:03 | olcum-once-fix | 0 | 10.4 | 0.00 (tahmini) | acilis denetimi: skills 37->42; kervan dialog slotlari + oyuncu faction (soygun kapali); tam kapi 2260 yesil |
 
 ## Sonuç ve sıradaki deneme
 
