@@ -1,9 +1,9 @@
 // Welcome panel: brand block, quick-action cards, mod stats and hints.
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { FolderOpen, Hammer, Info, Layers, Play, Workflow, type LucideIcon } from "lucide-react";
+import { FolderOpen, Hammer, Info, Layers, Play, Workflow, X, type LucideIcon } from "lucide-react";
 import { api, dialogs, inTauri } from "../../api";
-import { loadRecentFolders, useStudio } from "../../store";
+import { forgetRecentFolder, loadRecentFolders, useStudio } from "../../store";
 import sealUrl from "../../assets/seal.png";
 import bannerUrl from "../../assets/banner.jpg";
 
@@ -70,9 +70,9 @@ function ActionCard({
       onMouseLeave={() => setHover(false)}
       style={{
         textAlign: "left",
-        background: hover && !disabled ? "var(--surface-hover)" : "transparent",
-        border: "none",
-        borderRadius: 4,
+        background: hover && !disabled ? "var(--surface-hover)" : "var(--surface)",
+        border: "1px solid var(--border)",
+        borderRadius: 6,
         padding: "10px 12px",
         display: "flex",
         flexDirection: wide ? "row" : "column",
@@ -204,10 +204,10 @@ export default function WelcomePanel() {
           position: "absolute",
           inset: 0,
           backgroundImage: `url(${bannerUrl})`,
-          backgroundSize: "min(880px, 115%) auto",
+          backgroundSize: "min(620px, 90%) auto",
           backgroundRepeat: "no-repeat",
-          backgroundPosition: "center 140px",
-          opacity: 0.055,
+          backgroundPosition: "center 130px",
+          opacity: 0.04,
           maskImage: "radial-gradient(ellipse at center, black 35%, transparent 72%)",
           WebkitMaskImage: "radial-gradient(ellipse at center, black 35%, transparent 72%)",
           pointerEvents: "none",
@@ -227,14 +227,14 @@ export default function WelcomePanel() {
         <img
           src={sealUrl}
           alt="UW mührü"
-          width={108}
-          height={108}
+          width={76}
+          height={76}
           style={{
             alignSelf: "center",
             borderRadius: "50%",
             objectFit: "cover",
-            boxShadow: "0 10px 36px rgba(0,0,0,0.5), 0 0 0 1px var(--border-strong)",
-            marginBottom: 18,
+            boxShadow: "0 6px 24px rgba(0,0,0,0.45), 0 0 0 1px var(--border-strong)",
+            marginBottom: 14,
           }}
         />
         <h1
@@ -441,35 +441,113 @@ export default function WelcomePanel() {
         )}
 
         {inTauri && recentFolders.filter((p) => p !== workspace).length > 0 && (
-          <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
-            <span style={{ fontSize: 11.5, color: "var(--muted)" }}>Son projeler</span>
-            {recentFolders
-              .filter((p) => p !== workspace)
-              .slice(0, 5)
-              .map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  title={p}
-                  onClick={() => void openFolder(p)}
-                  style={{
-                    background: "var(--surface)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 999,
-                    color: "var(--text)",
-                    font: "inherit",
-                    fontSize: 12,
-                    padding: "4px 12px",
-                    cursor: "pointer",
-                    maxWidth: "100%",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {p.split(/[\\/]/).filter(Boolean).pop() ?? p}
-                </button>
-              ))}
+          <div style={{ marginTop: 22, width: "100%", maxWidth: 560, alignSelf: "center" }}>
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 600,
+                letterSpacing: "0.08em",
+                textTransform: "uppercase",
+                color: "var(--muted)",
+                padding: "0 2px 6px",
+              }}
+            >
+              Son projeler
+            </div>
+            <div
+              style={{
+                border: "1px solid var(--border)",
+                borderRadius: 6,
+                background: "var(--surface)",
+                overflow: "hidden",
+              }}
+            >
+              {recentFolders
+                .filter((p) => p !== workspace)
+                .slice(0, 5)
+                .map((p, i, arr) => (
+                  <div
+                    key={p}
+                    role="button"
+                    tabIndex={0}
+                    title={p}
+                    onClick={() => void openFolder(p)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        void openFolder(p);
+                      }
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = "var(--surface-hover)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = "transparent";
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      padding: "8px 10px",
+                      cursor: "pointer",
+                      borderBottom: i + 1 < arr.length ? "1px solid var(--border)" : "none",
+                    }}
+                  >
+                    <FolderOpen size={15} style={{ color: "var(--muted)", flexShrink: 0 }} />
+                    <span
+                      style={{
+                        fontSize: 13,
+                        fontWeight: 500,
+                        color: "var(--text-strong)",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {p.split(/[\\/]/).filter(Boolean).pop() ?? p}
+                    </span>
+                    <span
+                      className="mono"
+                      style={{
+                        marginLeft: "auto",
+                        fontSize: 11,
+                        color: "var(--faint)",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        maxWidth: 300,
+                      }}
+                    >
+                      {p}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Son projelerden kaldır"
+                      title="Listeden kaldır"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRecentFolders(forgetRecentFolder(p));
+                      }}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        width: 22,
+                        height: 22,
+                        borderRadius: 4,
+                        border: "none",
+                        background: "transparent",
+                        color: "var(--muted)",
+                        cursor: "pointer",
+                        flexShrink: 0,
+                        padding: 0,
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                ))}
+            </div>
           </div>
         )}
 

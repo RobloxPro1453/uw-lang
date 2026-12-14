@@ -483,7 +483,7 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
             />
           </div>
 
-          {!data.coreProject ? (
+          {!data.coreProject && troops.length === 0 ? (
             <div
               style={{
                 margin: "8px 12px 0",

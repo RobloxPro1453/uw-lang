@@ -266,6 +266,47 @@ const copyBtnStyle: React.CSSProperties = {
   flexShrink: 0,
 };
 
+/** Sürüklenebilir sütun ayırıcı (7px şerit; varsayılan imleçle). */
+function ColSplitter(props: {
+  which: "w1" | "w3";
+  w1: number;
+  w3: number;
+  onDrag: (w1: number, w3: number) => void;
+}) {
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      title="Sürükle: sütun genişliği"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        const startX = e.clientX;
+        const baseW1 = props.w1;
+        const baseW3 = props.w3;
+        const which = props.which;
+        const move = (ev: PointerEvent) => {
+          const dx = ev.clientX - startX;
+          props.onDrag(
+            which === "w1" ? baseW1 + dx : baseW1,
+            which === "w3" ? baseW3 + dx : baseW3,
+          );
+        };
+        const up = () => {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          document.body.style.cursor = "";
+          document.body.style.userSelect = "";
+        };
+        document.body.style.cursor = "col-resize";
+        document.body.style.userSelect = "none";
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+      }}
+      style={{ width: 7, flexShrink: 0, cursor: "col-resize", touchAction: "none" }}
+    />
+  );
+}
+
 function SectionTitle({ text }: { text: string }) {
   return (
     <div
@@ -408,6 +449,31 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const [saveMsg, setSaveMsg] = useState<Record<number, string>>({});
   const [saveErr, setSaveErr] = useState<Record<number, string>>({});
   const [showIntro, setShowIntro] = useState(false);
+  // Sütun genişlikleri (sürüklenebilir, localStorage'da hatırlanır).
+  const [colWidths, setColWidths] = useState<{ w1: number; w3: number }>(() => {
+    try {
+      const raw = window.localStorage.getItem("uw-translate-cols-v1");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { w1?: unknown; w3?: unknown };
+        const w1 = typeof parsed.w1 === "number" && Number.isFinite(parsed.w1) ? parsed.w1 : 205;
+        const w3 = typeof parsed.w3 === "number" && Number.isFinite(parsed.w3) ? parsed.w3 : 470;
+        return {
+          w1: Math.min(420, Math.max(150, w1)),
+          w3: Math.min(640, Math.max(270, w3)),
+        };
+      }
+    } catch {
+      /* bozuk kayıt yok sayılır */
+    }
+    return { w1: 205, w3: 470 };
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("uw-translate-cols-v1", JSON.stringify(colWidths));
+    } catch {
+      /* kota reddi: genişlikler bu oturumda bellekten sürer */
+    }
+  }, [colWidths]);
   const copiedTimer = useRef<number | undefined>(undefined);
   const recordsSeqRef = useRef(0);
   const projSeqRef = useRef(0);
@@ -1070,7 +1136,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         {/* 1 · Tablo seç */}
         <div
           style={{
-            width: 205,
+            width: colWidths.w1,
             flexShrink: 0,
             display: "flex",
             flexDirection: "column",
@@ -1140,6 +1206,18 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
             <span style={{ color: "var(--success)" }}>●</span> hepsinde metin var
           </div>
         </div>
+
+        <ColSplitter
+          which="w1"
+          w1={colWidths.w1}
+          w3={colWidths.w3}
+          onDrag={(w1, w3) =>
+            setColWidths({
+              w1: Math.min(420, Math.max(150, w1)),
+              w3: Math.min(640, Math.max(270, w3)),
+            })
+          }
+        />
 
         {/* 2 · Kaydı bul */}
         <div
@@ -1313,10 +1391,22 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           </div>
         </div>
 
+        <ColSplitter
+          which="w3"
+          w1={colWidths.w1}
+          w3={colWidths.w3}
+          onDrag={(w1, w3) =>
+            setColWidths({
+              w1: Math.min(420, Math.max(150, w1)),
+              w3: Math.min(640, Math.max(270, w3)),
+            })
+          }
+        />
+
         {/* 3 · Metni gör */}
         <div
           style={{
-            flex: "0 1 470px",
+            flex: `0 1 ${colWidths.w3}px`,
             minWidth: 270,
             display: "flex",
             flexDirection: "column",

@@ -472,7 +472,7 @@ export interface TableField {
 export interface TableRecord {
   kind: string;
   id: string;
-  mode: "new" | "override";
+  mode: "new" | "override" | "decompile";
   like: string | null;
   file: string;
   line: number;

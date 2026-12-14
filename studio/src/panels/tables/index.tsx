@@ -374,6 +374,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
 
   const saveSelected = async () => {
     if (!selected || !workspace || saving) return;
+    if (selected.mode === "decompile") return; // salt-görüntüleme modu
     const key = recordKey(selected);
     const entries = dirtyEntriesFor(key);
     if (entries.length === 0) return;
@@ -416,6 +417,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
         <input
           type="checkbox"
           checked={value === "true"}
+          disabled={record.mode === "decompile"}
           onChange={(e) => setDraft(record, draftKey, e.target.checked ? "true" : "false")}
           style={{ accentColor: "var(--accent)", width: 14, height: 14, flexShrink: 0 }}
         />
@@ -424,6 +426,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
     return (
       <input
         value={value}
+        disabled={record.mode === "decompile"}
         onChange={(e) => setDraft(record, draftKey, e.target.value)}
         className={field.ty === "text" ? undefined : "mono"}
         style={{
@@ -486,6 +489,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                   </span>
                   <input
                     value={draftValue(record, draftKey)}
+                    disabled={record.mode === "decompile"}
                     onChange={(e) => setDraft(record, draftKey, e.target.value)}
                     className="mono"
                     style={{ ...inputStyle, maxWidth: 160 }}
@@ -684,7 +688,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
             </span>
           </div>
 
-          {!data.coreProject ? (
+          {!data.coreProject && totalRecords === 0 ? (
             <div
               style={{
                 flexShrink: 0,
@@ -700,6 +704,22 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
               derlenmiş ya da decompile klasörü görünüyor. Kayıt düzenleme,{" "}
               <span className="mono">main.uw</span> + <span className="mono">features/</span>{" "}
               yapısındaki UW projesinde çalışır.
+            </div>
+          ) : null}
+          {!data.coreProject && totalRecords > 0 ? (
+            <div
+              style={{
+                flexShrink: 0,
+                padding: "6px 12px",
+                borderBottom: "1px solid var(--border)",
+                background: "var(--chrome)",
+                color: "var(--muted)",
+                fontSize: 12,
+                lineHeight: 1.5,
+              }}
+            >
+              Decompile çıktısı okunuyor — kayıtlar <strong>salt görüntüleme</strong>; düzenlemek
+              için UW projesini (main.uw + features/) açın.
             </div>
           ) : null}
 
@@ -805,7 +825,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                           flexShrink: 0,
                         }}
                       >
-                        {r.mode === "new" ? "yeni" : "override"}
+                        {r.mode === "new" ? "yeni" : r.mode === "decompile" ? "decompile" : "override"}
                       </span>
                     </div>
                   );
@@ -842,7 +862,9 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                         ? selected.like
                           ? `like ${selected.like}`
                           : "sıfırdan"
-                        : "override"}
+                        : selected.mode === "decompile"
+                          ? "decompile çıktısı"
+                          : "override"}
                     </span>
                     <span style={{ flex: 1 }} />
                     <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>

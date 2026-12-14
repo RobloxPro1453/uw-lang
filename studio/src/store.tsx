@@ -171,6 +171,18 @@ export function rememberRecentFolder(path: string): string[] {
   return next;
 }
 
+/** Yolu son açılanlar listesinden çıkarır (Welcome/Explorer kaldır düğmeleri). */
+export function forgetRecentFolder(path: string): string[] {
+  const key = normalizePath(path);
+  const next = loadRecentFolders().filter((p) => normalizePath(p) !== key);
+  try {
+    localStorage.setItem(RECENT_FOLDERS_KEY, JSON.stringify(next));
+  } catch {
+    /* kota/disk reddi: liste bu oturumda bellekten sürer */
+  }
+  return next;
+}
+
 export interface StudioStore {
   /** Top-level mode: code workspace (dockview) vs photo bench (fullscreen-ish). */
   workMode: WorkMode;

@@ -187,6 +187,115 @@ fn find_base_entry<'a>(atlas: &'a Atlas, table: &str, reference: &str) -> Option
     None
 }
 
+/// DTO records for a decompile-output folder (`rawops.json` + `records/*.uw`
+/// via `uw_studio::storage::load_folder`): positional doc values zipped over
+/// the schema fields, kit texts from the record chunks when present. Every
+/// field reads as written (the chunk is the full record); mode is
+/// "decompile" so the panel can lock editing. `atlas_found` reports true:
+/// values arrive typed, no atlas decode is needed.
+fn decompile_records_out(
+    loaded: &uw_studio::storage::LoadedMod,
+    schemas: &[Schema],
+    schema_infos: Vec<TableInfoOut>,
+    only_table: Option<&str>,
+) -> TableProjectRecordsOut {
+    let mut tables: BTreeMap<String, Vec<TableRecordOut>> = BTreeMap::new();
+    let mut truncated = false;
+    let mut count = 0usize;
+    for (table, records) in &loaded.doc.records {
+        if let Some(only) = only_table {
+            if only != table {
+                continue;
+            }
+        }
+        let schema = schemas.iter().find(|s| s.table == *table);
+        for record in records {
+            if count >= MAX_RECORDS {
+                truncated = true;
+                break;
+            }
+            count += 1;
+            let chunk_texts: BTreeMap<String, String> = loaded
+                .record_texts
+                .get(&record.id)
+                .map(|chunk| {
+                    chunk
+                        .lines()
+                        .filter_map(|line| {
+                            printed_field(line)
+                                .map(|name| (name.to_owned(), printed_value_text(line, name).to_owned()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let values = positional_values(&record.value);
+            let mut fields: Vec<TableFieldOut> = Vec::new();
+            if let Some(schema) = schema {
+                for (i, schema_field) in schema.fields.iter().enumerate() {
+                    fields.push(TableFieldOut {
+                        name: schema_field.name.clone(),
+                        ty: schema_field.ty.clone(),
+                        written: true,
+                        value: values.get(i).cloned().unwrap_or(Json::Null),
+                        text: chunk_texts
+                            .get(&schema_field.name)
+                            .cloned()
+                            .unwrap_or_default(),
+                    });
+                }
+                for (i, value) in values.iter().enumerate().skip(schema.fields.len()) {
+                    fields.push(TableFieldOut {
+                        name: format!("field_{}", i + 1),
+                        ty: "raw".to_owned(),
+                        written: true,
+                        value: value.clone(),
+                        text: String::new(),
+                    });
+                }
+            } else {
+                for (i, value) in values.iter().enumerate() {
+                    fields.push(TableFieldOut {
+                        name: format!("field_{}", i + 1),
+                        ty: "raw".to_owned(),
+                        written: true,
+                        value: value.clone(),
+                        text: String::new(),
+                    });
+                }
+            }
+            let bare_id = match schema {
+                Some(schema) if !schema.id_prefix.is_empty() => record
+                    .id
+                    .strip_prefix(&schema.id_prefix)
+                    .unwrap_or(&record.id)
+                    .to_owned(),
+                _ => record.id.clone(),
+            };
+            tables.entry(table.clone()).or_default().push(TableRecordOut {
+                kind: schema.map(|s| s.kind.clone()).unwrap_or_else(|| table.clone()),
+                id: bare_id,
+                mode: "decompile".to_owned(),
+                like: None,
+                file: format!("records/{table}.uw"),
+                line: 0,
+                error: None,
+                fields,
+            });
+        }
+        if truncated {
+            break;
+        }
+    }
+    TableProjectRecordsOut {
+        tables,
+        schemas: schema_infos,
+        warnings: Vec::new(),
+        atlas_found: true,
+        truncated,
+        core_project: false,
+    }
+}
+
 /// Positional record values of a decoded record JSON, unwrapping the
 /// `{"list": [...]}` list-table wrapper (`read_record_value` output shape).
 fn positional_values(value: &Json) -> Vec<Json> {
@@ -480,6 +589,26 @@ pub(crate) fn table_project_records_inner(
         })
         .collect();
 
+    // Decompile-output folders (no core main.uw): records live in
+    // `rawops.json` + `records/*.uw`. List them read-only through the same
+    // DTO (mode "decompile") so the Table Editor / Character Studio work
+    // there too; saving stays refused (see the save path guard).
+    let core_project = is_core_project_folder(root);
+    if !core_project {
+        if let Ok(loaded) = uw_studio::storage::load_folder(root) {
+            if !loaded.doc.records.is_empty() {
+                let mut out = decompile_records_out(&loaded, &schemas, schema_infos, only_table);
+                out.warnings = warnings;
+                out.warnings.push(
+                    "Decompile çıktısı okunuyor (salt görüntüleme) — düzenleme için \
+                     UW projesi (main.uw + features/) açın."
+                        .to_owned(),
+                );
+                return Ok(out);
+            }
+        }
+    }
+
     let files = read_project_files(root, &mut warnings, &mut truncated);
     let mut tables: BTreeMap<String, Vec<TableRecordOut>> = BTreeMap::new();
     let mut record_count = 0usize;
@@ -630,7 +759,7 @@ pub(crate) fn table_project_records_inner(
         atlas_found: atlas.is_some(),
         warnings,
         truncated,
-        core_project: is_core_project_folder(root),
+        core_project,
     })
 }
 
@@ -779,6 +908,13 @@ pub(crate) fn table_save_record_fields_inner(
         return Err(format!("dosya proje dışında: {file}"));
     }
     crate::platform::ensure_write_allowed(&path.display().to_string())?;
+    if file.replace('\\', "/").starts_with("records/") {
+        return Err(
+            "derleme çıktısı (records/) düzenlenemez — kaydı UW projesinde \
+             (main.uw + features/) düzenleyin"
+                .to_owned(),
+        );
+    }
 
     let source = std::fs::read_to_string(&path)
         .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -1514,6 +1650,27 @@ mod tests {
         assert!(save_fields(&root, "new", "troop", "guard_one", &[("no_such_field", "5")]).is_err());
         assert_eq!(demo_text(&root), before);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Real-data smoke: the decompile output the owner actually opens
+    /// (Light & Darkness `uw/` folder) lists troops read-only. Skipped
+    /// when the corpus folder is absent (CI): the path is machine-local.
+    #[test]
+    fn decompile_folder_lists_troops_read_only_when_present() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../warband-opensource-mods/Light&Darkness - Heroes of Calradia1.040 TR");
+        if !root.is_dir() {
+            return;
+        }
+        let out =
+            table_project_records_inner(&root, Some("troops")).expect("decompile read");
+        assert!(!out.core_project);
+        let troops = out.tables.get("troops").expect("troops listed from decompile output");
+        assert!(!troops.is_empty(), "L&D decompile has troops");
+        assert!(troops.iter().all(|r| r.mode == "decompile"));
+        let first = &troops[0];
+        assert!(first.fields.iter().any(|f| f.name == "name"));
+        assert!(first.fields.iter().any(|f| f.name == "attributes"));
     }
 
     #[test]
