@@ -440,11 +440,20 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     }
     setReloadingExternal(true);
     try {
+      // Ada göre model sürümünü yakala: beklerken yapılan düzenleme, disk
+      // metni üstüne sessizce ezilmez (aşağıda sürüm uyuşmazsa iptal).
+      const targetBefore = modelsRef.current.get(path) ?? modelRef.current;
+      const versionBefore = targetBefore?.getVersionId();
       const text = await reloadExternalFile(path);
       if (text === null) return;
+      const isActive = currentKeyRef.current === path;
       // Never pour binary bytes into the text editor (same guard as load).
       if (text.includes("\u0000")) {
-        setError("Bu dosya ikili (binary) görünüyor — metin editöründe açılamaz.");
+        if (isActive) {
+          setError("Bu dosya ikili (binary) görünüyor — metin editöründe açılamaz.");
+        } else {
+          pushConsole(`Yeniden yükleme atlandı (ikili içerik): ${path}`);
+        }
         return;
       }
       // Large-file guard mirrors apply(): cap the preview, never register
@@ -454,20 +463,38 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       const value = truncated ? text.slice(0, MAX_CHARS) : text;
       const target = modelsRef.current.get(path) ?? modelRef.current;
       if (!target) return;
+      // Bekleme sırasında hedef düzenlendiyse disk metnini üstüne dökme:
+      // kullanıcının taze düzenlemeleri onay ekranının kapsamı dışındadır.
+      if (
+        targetBefore &&
+        versionBefore !== undefined &&
+        target.getVersionId() !== versionBefore
+      ) {
+        const msg =
+          "Yeniden yükleme iptal edildi: beklerken değişiklik yaptınız — düzenlemeleriniz korundu.";
+        if (isActive) setNotice(msg);
+        else pushConsole(msg);
+        return;
+      }
       suppressDirtyRef.current = true;
       try {
         target.setValue(value);
       } finally {
         suppressDirtyRef.current = false;
       }
-      setTruncatedReadOnly(truncated);
-      setNotice(
-        truncated
-          ? `Büyük dosya (${(text.length / 1_000_000).toFixed(1)} MB): yalnızca ilk 2 MB salt-okur gösteriliyor.`
-          : null,
-      );
-      setError(null);
-      setSaveBlockedExternal(false);
+      // Panel-geneli durumlar yalnız hedef hâlâ görünürdeyse güncellenir;
+      // arka plandaki bir hedefin reload'u görünür dosyanın kilidini açamaz
+      // (bayat tamamlama + kırpılmış salt-okur → üzerine yazma felaketi).
+      if (isActive) {
+        setTruncatedReadOnly(truncated);
+        setNotice(
+          truncated
+            ? `Büyük dosya (${(text.length / 1_000_000).toFixed(1)} MB): yalnızca ilk 2 MB salt-okur gösteriliyor.`
+            : null,
+        );
+        setError(null);
+        setSaveBlockedExternal(false);
+      }
       externalChangedPathsRef.current = externalChangedPathsRef.current.filter((p) => p !== path);
       if (currentKeyRef.current === path) {
         setDirtyBoth(false);
@@ -486,6 +513,9 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     bypassExternalGuardRef.current = false;
     const model = modelRef.current;
     if (!model || !path || readOnly || saving || !dirty) return;
+    // params.path değişti ama modeli henüz yüklenmediyse aktif model başka
+    // hedefin modelidir: yanlış dosyaya yazma. Yüklenince tekrar deneyin.
+    if (currentKeyRef.current !== null && currentKeyRef.current !== path) return;
     if (!inTauri) {
       pushConsole("Tarayıcı modunda dosya kaydedilemez — masaüstü uygulamasında açın.");
       return;
@@ -510,7 +540,9 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           return;
         }
       }
-      const value = modelRef.current?.getValue() ?? model.getValue();
+      // Yakalanan modele bağlı kal: await sırasında panel başka hedefe
+      // geçtiyse aktif model onundur; onun içeriği bu yola yazılamaz.
+      const value = model.getValue();
       await api.writeTextFile(path, value);
       // The written text is the new disk baseline, registered immediately
       // so the next poll compares against what we just saved.
@@ -518,7 +550,11 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       externalChangedPathsRef.current = externalChangedPathsRef.current.filter((p) => p !== path);
       setSaveBlockedExternal(false);
       // Only clear dirty when nothing changed while the write was in flight.
-      if (modelRef.current?.getValue() === value) setDirtyBoth(false);
+      if (model.getValue() === value) {
+        dirtyByKeyRef.current.set(path, false);
+        syncDirtyToStore();
+        if (modelRef.current === model) setDirtyBoth(false);
+      }
       pushConsole(`Kaydedildi: ${path}`);
     } catch (e) {
       pushConsole(`Kaydetme başarısız: ${String(e)}`);
@@ -762,9 +798,12 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       };
     }
     if (!path) {
-      setLoading(false);
-      setError(null);
-      return;
+      // Hedefsiz seçim de bir hedeftir: önceki dosyanın modeli aktif
+      // kalırsa düzenlemeler yanlış dosyaya gider. Boş untitled modeline geç.
+      apply("");
+      return () => {
+        cancelled = true;
+      };
     }
     if (!inTauri) {
       setError("Dosya yalnızca masaüstü uygulamasında açılabilir — tarayıcı modunda içerik okunamaz.");
