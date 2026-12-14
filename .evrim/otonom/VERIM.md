@@ -1,19 +1,19 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-14 · kayıt: 141 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-14 · kayıt: 145 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| hedefli-test | 104 | 9.81 | 216 | 2119.2 |
-| tek-yurutucu | 87 | 9.34 | 216 | 2016.7 |
+| hedefli-test | 108 | 8.73 | 244 | 2130.7 |
+| tek-yurutucu | 91 | 8.31 | 244 | 2028.1 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
 | probe-dongusu | 2 | 0.94 | 37 | 34.7 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
-| tam-kapi | 23 | 0.46 | 210 | 96.8 |
+| tam-kapi | 27 | 0.45 | 238 | 108.2 |
 | ana-yalniz-birlestir | 1 | 0.36 | 83 | 29.5 |
 | paralel-worktree-4 | 1 | 0.36 | 83 | 29.5 |
 | sonnet-belge | 1 | 0.36 | 83 | 29.5 |
@@ -173,8 +173,12 @@ Tarih: 2026-12-14 · kayıt: 141 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 137 | 2026-12-14T11:09 | tek-yurutucu, tam-kapi, hedefli-test | 10 | 5.1 | 0.51 (tahmini) | register code decode in core_op; view measure 48.3->50.5 (+1798); L&D magic 715->0 files; gate 2303 |
 | 138 | 2026-12-14T11:31 | tek-yurutucu, tam-kapi, hedefli-test | 8 | 5.1 | 0.64 (tahmini) | F5 arg alignment global/text; view measure 50.5->51.4 (+765); gate 2305 |
 | 139 | 2026-12-14T11:52 | tek-yurutucu, tam-kapi, hedefli-test | 8 | 3.1 | 0.39 (tahmini) | slot get register/global destinations as places; view +73 lines; gate 2305 |
+| 140 | 2026-12-14T12:15 | tek-yurutucu, tam-kapi, hedefli-test | 6 | 0.1 | 0.02 (tahmini) | verify report per-op samples + block first-diff; bare-local kind inference documented as next design slice; gate 2306 |
+| 141 | 2026-12-14T12:47 | tek-yurutucu, tam-kapi, hedefli-test | 10 | 3.1 | 0.31 (tahmini) | bare-local unique-property kind inference in find_property; pinned; uw_core goldens unchanged; gate 2307 |
+| 142 | 2026-12-14T14:25 | tek-yurutucu, tam-kapi, hedefli-test | 6 | 5.1 | 0.85 (tahmini) | atlas globals from export variables.txt (+50 globals); fixture refreshed, freshness green; gate 2307 |
+| 143 | 2026-12-14T14:42 | tek-yurutucu, tam-kapi, hedefli-test | 6 | 3.1 | 0.52 (tahmini) | H1 call-form getters dotted on subject argument; gate 2308 |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (9.81). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (8.73). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.

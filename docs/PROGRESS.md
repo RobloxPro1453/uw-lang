@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · Karar: her şey UW Studio tek tezgâhı altında (sahip, gece)
+İş bölümü (ince iş Claude+Antigravity, hacimli inşaat bu hat) + Studio-platform vizyonu + tasarım güvenliği kuralı KARARNAMELER'e ve DEVIR üst özetine kalıcı yazıldı. Compact sonrası hücum emri bekleniyor; inşaata başlanmadı.
 ## 2026-12-14 · Viewer: çağrı-biçimli getter'lar noktayla okunuyor
 Konu-kimliği argümanı obje olan getter'lar (`sk.level(t)`) namespace çağrısı yerine noktayla yazılıyor — namespace biçimi inmiyordu. Pinli H1 testi + tam kapıyla.
 ## 2026-12-14 · Atlas: export variables.txt okunuyor (+50 global)

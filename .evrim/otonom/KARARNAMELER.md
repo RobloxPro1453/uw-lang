@@ -25,8 +25,14 @@ Aşağıdaki kararnamelerin şu an geçerli çekirdeği (ayrıntı ve gerekçe i
 - **DIL_V1 donmuş (2026-11-29):** `docs/meclis/v2/DIL_V1.md`; mimariyi değiştiren karar meclis olmadan alınmaz.
 - **MS eşitlik kapısı (2026-12-05):** ROADMAP O0.1–O0.5 geçmeden v1 ilan edilmez; **motor sınırı** ancak 3+ dolambaçlı yol kanıtla denenince yazılır.
 - **CodeRabbit (2026-12-02):** kalıcı kod denetçisi; bulgu karar tablosu AGENTS.md'de.
+- **İş bölümü + tek tezgâh (2026-12-14):** ince/karmaşık iş Claude+Antigravity'de, hacimli inşaat bu hatta; her şey UW Studio platformu altında, mevcut tasarım dili bozulmadan; dokunulan her şey anında DEVIR/PROGRESS'e (devirde mal kalmasın).
 
 ## Etkin kararnameler
+
+## [2026-12-14] [strateji] İş bölümü + UW Studio tek-tezgâh platformu (sahibi kararı)
+- **Bulgu:** Beyin fırtınası (2026-12-14 gece): küçük araçlar/tool'lar yetmiyor; kullanıcı (standart modcu) her şeyi tek yerde istiyor ve iş, ince compiler işçiliği ile hacimli inşaat arasında bölünebiliyor.
+- **Karar:** (1) **İş bölümü:** ince/karmaşık işler (compiler çekirdek mantığı, zor bug'lar, optimizasyon, mimari) Claude + Antigravity'ye; hacimli mekanik inşaat (yeni paneller/araçlar, veri/test/belge tamamlama) bu hatta. Karmaşık bir şeye takılan iş park edilir + gerekçesi DEVIR'a yazılır, yolda tıkanılmaz. (2) **Tek tezgâh:** her şey UW Studio altında toplanır — Studio bir işletim sistemi gibi; programlar/paneller ona kurulur (editör, tablo editörü, character studio, diyalog grafı, harita/sahne editörü, sim hata ayıklayıcı, watch+oyna, asset denetimi, referanslar, paketleme, akademi). Ayrı repo ürünü değil, hepsi Studio çatısı. (3) **Tasarım güvenliği (bağlayıcı):** var olan Studio tasarım temasını/dilini bozma; yeni tasarım uydurma, her panel mevcut dilde, "safe oyna" — tasarım önemli. (4) **Devir disiplini:** geliştirme sırasında dokunulan her şey anında DEVIR/PROGRESS'e yazılır (sahibi özellikle hatırlattı: proje Claude'a devredilince mal kalmasın). (5) Bu karar sonrası inşaata **sahibin compact sonrası hücum emriyle** başlanır; emir gelmeden yeni inşaata girilmez.
+- **Not:** Karar anında beleş API 2026-12-14 24:00'te bitiyordu; hacim planı (ölçüm → altın/veri fabrikaları + Studio panelleri) o pencereye göre kuruldu, iş bölümü kalıcıdır.
 
 ## [2026-12-06] [verimlilik] Verim döngüsü: ölç, karşılaştır, yöntem dene (sahibi: "evrim yok ortada")
 - **Bulgu:** `cv round` çıktıyı kod satırıyla ölçüyor (bu projede asıl çıktı kapanan madde, oyunda kanıt, bulunan hata); tur 19 bir gün açık kaldı; GUNLUK "Değdi: evet" hep evet; hangi yöntemin denendiği yazılmıyordu → "ne yapınca verim artıyor" cevapsızdı.
