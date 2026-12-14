@@ -10,6 +10,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 `get_party_ai_current_behavior/object` artık destekli (327/326); sapma kuralı kanıtsız olduğu için entegre hareket yok — hız/yol motorun, atlas'ta pass_time/hız işlemi de yok. CHECKUP tekrarları için yeni ekran görüntüsü bulunamadı (sahip bekliyor).
 ## 2026-12-14 · Başlık yeniden ölçüldü: %45,1 → %45,5 (çekirdek %67,8)
 Kutu 43x→45x (L1+L2), hareket H .42→.45 (`ms{}` tamamlandı) + L .29→.33 (LSP üçlüsü). Aralık %40,7–%50,3; kapsama %78,1 aynen. Günlük §6'da.
+## 2026-12-14 · Decompile tek standart + Studio cursor düzeltmesi
+Ham giriş dosyaları geri alındı (4.000 dosya kötüydü); standart: kökte tablo dökümleri + `main.uw`, `core/` okunabilir girişler. Editor cursor'ı 2–3 karakter sol kayıyordu (body letter-spacing Monaco ölçümünde yok) — yüzeyde sıfırlandı, exe yeniden derlendi. L&D yeni düzenle yenilendi.
 ## 2026-12-14 · Decompile `--core`: okunabilir çekirdek görünümü dosyaları
 Her girişin `uw view` renderı `uw/core/<tablo>/<giriş>.uw` altına yazılıyor (L&D: 4.116 dosya; ham döküm aynen durur, başlıkta "geri-derleme garantisi yok" yazar). Örnek: `party.main_party.remove_members(troop.kidnapped_girl, 1)`.
 ## 2026-12-14 · `ms{}` register sayımı: ham register artık çakışmada uyarıyor

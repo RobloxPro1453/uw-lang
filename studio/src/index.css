@@ -150,6 +150,13 @@ code,
 .mono {
   font-family: "Cascadia Code", Consolas, monospace;
 }
+/* Monaco measures glyphs without CSS letter-spacing, so the body's -0.006em
+   makes every click land a few characters left of the glyph (owner report:
+   cursor 2-3 chars left of the click, worse further right on the line).
+   The editor surface itself must measure exactly what Monaco models. */
+.monaco-editor {
+  letter-spacing: normal;
+}
 input,
 textarea,
 select,

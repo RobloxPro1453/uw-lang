@@ -1,8 +1,8 @@
 //! `uw decompile [folder] [--out <dir>] [--atlas <atlas.json>] [--core]`: a compiled `.txt` mod folder -> UW text project.
 //! Reads the folder's `module_*.txt` files (no kit Python), writes `<folder>/uw/` with one
-//! `<table>.uw` per operation table, `<table>/<entry>.uw` per entry beside them,
+//! `<table>.uw` per operation table,
 //! `records/<table>.uw` for schema tables, a comment-only
-//! `mod.uw` manifest, the GUI-ready `rawops.json` dump at the root, and `REPORT.txt` plus the
+//! `main.uw` entry manifest (the mod-project shape), the GUI-ready `rawops.json` dump at the root, and `REPORT.txt` plus the
 //! retire manifest inside a `.decompile/` subfolder (keeps the project root readable; UW Studio
 //! and `uw build` read the old root locations as a fallback). With `--core` it also writes the
 //! readable core-dialect view of every entry under `core/<table>/<entry>.uw` (the `uw view`
@@ -470,6 +470,28 @@ fn file_header(what: &str, source: &str, counts: &str) -> String {
 /// entries that stay inside `out` — lexically and after canonicalisation, so a junction
 /// planted in `out` cannot point the retire outside it — are touched; anything else in the
 /// folder is the user's.
+/// Removes directories under `out` that the retire just emptied (an earlier run's
+/// per-entry folders, say): `remove_dir` only succeeds on an empty directory, so a
+/// folder holding anything user-owned is never touched.
+fn prune_empty_dirs(out: &Path) {
+    fn collect(dir: &Path, acc: &mut Vec<PathBuf>) {
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    collect(&path, acc);
+                    acc.push(path);
+                }
+            }
+        }
+    }
+    let mut dirs = Vec::new();
+    collect(out, &mut dirs);
+    for dir in dirs {
+        let _ = std::fs::remove_dir(&dir);
+    }
+}
+
 fn retire_previous(
     out: &Path,
     previous: &[(String, Option<String>)],
@@ -1058,12 +1080,11 @@ pub fn cmd(args: &[String]) -> ExitCode {
     let mut unknown: BTreeMap<u64, usize> = BTreeMap::new();
     let mut placeholders: usize = 0;
     let mut table_texts: BTreeMap<String, String> = BTreeMap::new();
-    // The same block texts split per entry (`uw/scripts/<name>.uw`): one giant table file
-    // per operation table reads like a dump, not a project — the per-entry files are the
-    // browsable form (the table files stay, for the tools that read them by table).
-    let mut entry_texts: BTreeMap<(String, String), String> = BTreeMap::new();
     // `--core`: the same entries rendered in the core dialect (`uw view`'s rendering),
-    // for reading. Built only on request (the viewer maps the whole kit vocabulary).
+    // split per entry (`uw/core/<table>/<entry>.uw`) for reading. Built only on request
+    // (the viewer maps the whole kit vocabulary). The verbatim split per entry was tried
+    // and reverted (owner, 2026-12-14): thousands of tiny raw files read worse than the
+    // per-table dumps — the readable form belongs to the core view, the proof to the dumps.
     let core_viewer = opts.core.then(uw_core::view::Viewer::new);
     let mut core_entry_texts: BTreeMap<(String, String), String> = BTreeMap::new();
     for table in &parsed_tables {
@@ -1088,13 +1109,6 @@ pub fn cmd(args: &[String]) -> ExitCode {
         }
         out_text.push('\n');
         if let Some(entry) = entry_of_label(&block.label) {
-            let entry_text = entry_texts.entry((block.table.clone(), entry.clone())).or_default();
-            let _ = writeln!(entry_text, "// {}", block.label);
-            if !text.trim().is_empty() {
-                entry_text.push_str(text.trim_end());
-                entry_text.push('\n');
-            }
-            entry_text.push('\n');
             if let Some(viewer) = &core_viewer {
                 let core_text = crate::view::render_ops(&atlas, viewer, &block.ops, "");
                 let core_entry = core_entry_texts.entry((block.table.clone(), entry)).or_default();
@@ -1130,18 +1144,6 @@ pub fn cmd(args: &[String]) -> ExitCode {
             &counts,
         );
         plan_text(&mut planned, &out.join(format!("{table}.uw")), &format!("{header}{text}"));
-    }
-    for ((table, entry), text) in &entry_texts {
-        let header = file_header(
-            &format!("{} — {}", entry, table_description(table)),
-            &source_name(table),
-            "",
-        );
-        plan_text(
-            &mut planned,
-            &out.join(table).join(format!("{entry}.uw")),
-            &format!("{header}{text}"),
-        );
     }
     for ((table, entry), text) in &core_entry_texts {
         let header = file_header(
@@ -1226,18 +1228,21 @@ pub fn cmd(args: &[String]) -> ExitCode {
         }
     }
 
-    // The project manifest: a comment-only `mod.uw`, so build discovery (which reads every
-    // root `.uw`) and the record loader both tolerate it by simply finding no code in it. A
-    // hand-written `mod.uw` already sitting here is left alone: the header is planned only
-    // when no `mod.uw` is there, or the sitting one is provably the previous run's (its
-    // manifest hash still matches, so the retire will take it cleanly).
+    // The project entry: a comment-only `main.uw` (the mod-project shape, so a decompiled
+    // folder opens like a mod folder), tolerated by build discovery (which reads every root
+    // `.uw`) and the record loader by simply finding no code in it. A hand-written
+    // `main.uw` already sitting here is left alone: the header is planned only when no
+    // `main.uw` is there, or the sitting one is provably the previous run's (its manifest
+    // hash still matches, so the retire will take it cleanly). The pre-2026-12-14 name
+    // `mod.uw` counts as ours too — the retire removes it when this run does not plan it.
     {
-        let mod_path = out.join("mod.uw");
+        let main_path = out.join("main.uw");
+        let legacy_path = out.join("mod.uw");
         let ours_clean = previous_manifest.iter().any(|(rel, hash)| {
-            rel == "mod.uw"
-                && (hash.is_none() || hash.as_deref() == file_fingerprint(&mod_path).as_deref())
+            (rel == "main.uw" && (hash.is_none() || hash.as_deref() == file_fingerprint(&main_path).as_deref()))
+                || (rel == "mod.uw" && (hash.is_none() || hash.as_deref() == file_fingerprint(&legacy_path).as_deref()))
         });
-        if !mod_path.exists() || ours_clean {
+        if !main_path.exists() || ours_clean {
             let folder_name = folder
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
@@ -1246,10 +1251,11 @@ pub fn cmd(args: &[String]) -> ExitCode {
                 "// uw-decompile sürüm 2 — bu klasör uw decompile ile üretildi\n\
                  // Mod klasörü: {folder_name}\n\
                  // Kaynak txt dosyası: {}\n\
+                 // Dizim: bu kökte <tablo>.uw ham dökümler, records/ kayıtlar, core/ okunabilir görünüm.\n\
                  // Bu dosya otomatik üretildi; el ile de düzenleyebilirsin.\n",
                 texts.len() + item_shards
             );
-            plan_text(&mut planned, &mod_path, &manifest);
+            plan_text(&mut planned, &main_path, &manifest);
         }
     }
 
@@ -1289,6 +1295,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
             errors.push(format!("{}: {e}", path.display()));
         }
     }
+    prune_empty_dirs(&out);
 
     // The report: what was read, how it printed, and everything that was missing or wrong.
     let mut report = String::new();
@@ -1567,9 +1574,10 @@ mod tests {
     }
 
     #[test]
-    fn decompile_writes_per_entry_files_beside_the_table_files() {
-        // Two one-op scripts in a synthetic compiled folder: the table file stays,
-        // and each script also lands in its own browsable file.
+    fn decompile_without_core_writes_no_per_entry_files() {
+        // Two one-op scripts in a synthetic compiled folder: only the verbatim
+        // per-table dump is written — the raw per-entry split was reverted
+        // (thousands of tiny files read worse than the dumps; §core below).
         let base = std::env::temp_dir().join(format!("uw-decompile-per-entry-{}", std::process::id()));
         let folder = base.join("mod");
         let out = base.join("out");
@@ -1597,12 +1605,14 @@ mod tests {
         let table = std::fs::read_to_string(out.join("scripts.uw")).expect("the table file stays");
         assert!(table.contains("// scripts/first_script"), "{table}");
         assert!(table.contains("// scripts/second_script"), "{table}");
-        for name in ["first_script", "second_script"] {
-            let entry = std::fs::read_to_string(out.join("scripts").join(format!("{name}.uw")))
-                .unwrap_or_else(|e| panic!("per-entry file for {name}: {e}"));
-            assert!(entry.contains(&format!("// scripts/{name}")), "{entry}");
-            assert!(!entry.contains("second_script") || name == "second_script", "{entry}");
-        }
+        assert!(
+            !out.join("scripts/first_script.uw").exists(),
+            "no raw per-entry files without --core"
+        );
+        let main = std::fs::read_to_string(out.join("main.uw")).expect("the main.uw entry manifest");
+        assert!(main.contains("uw decompile"), "{main}");
+        assert!(!out.join("mod.uw").exists(), "the entry manifest is main.uw, not mod.uw");
+        assert!(!out.join("core/scripts/first_script.uw").exists(), "no core view without --core");
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -1639,9 +1649,9 @@ mod tests {
         assert!(core.contains("// scripts/first_script"), "{core}");
         assert!(core.contains("Çekirdek-dil görünümü"), "{core}");
         assert!(core.lines().count() > 5, "the view carries the block's operations: {core}");
-        // The verbatim dump is untouched by the flag.
+        // The verbatim dump is untouched by the flag, and no raw per-entry split appears.
         assert!(out.join("scripts.uw").is_file());
-        assert!(out.join("scripts/first_script.uw").is_file());
+        assert!(!out.join("scripts/first_script.uw").exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 
