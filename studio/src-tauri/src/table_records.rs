@@ -614,6 +614,26 @@ pub(crate) fn table_project_records_inner(
     // there too; saving stays refused (see the save path guard).
     let core_project = is_core_project_folder(root);
     if !core_project {
+        // Old-syntax ("shape-B") projects: `mod <name>` main.uw, records in
+        // features/*.uw. The core parser still reads most record forms
+        // there, so they list below through the normal path; say so plainly
+        // instead of letting the folder read as empty/broken. (Full old-
+        // grammar support is compiler-lane work; this is the editor's
+        // honest subset.)
+        let old_syntax = std::fs::read_to_string(root.join("main.uw"))
+            .map(|text| text.lines().any(|l| l.trim_start().starts_with("mod ")))
+            .unwrap_or(false);
+        if old_syntax {
+            warnings.push(
+                "Bu klasör eski sözdizimi (shape-B) proje görünüyor (main.uw `mod` satırı). \
+                 Çekirdek ayrıştırıcının okuduğu kayıtlar listeleniyor; okuyamadığı \
+                 eski biçimler atlanır (uyarıları yukarıda). Tam eski-sözdizimi \
+                 desteği bu panelin kapsamında değil."
+                    .to_owned(),
+            );
+        }
+    }
+    if !core_project {
         if let Ok(loaded) = uw_studio::storage::load_folder(root) {
             if !loaded.doc.records.is_empty() {
                 let mut out =
@@ -1753,6 +1773,43 @@ mod tests {
         assert_eq!(demo_text(&root), before);
         assert!(save_fields(&root, "new", "troop", "guard_one", &[("no_such_field", "5")]).is_err());
         assert_eq!(demo_text(&root), before);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Shape-B (old-syntax `mod` main.uw): feature records the core parser
+    /// reads still list, and the scope warning names the folder honestly.
+    #[test]
+    fn old_syntax_folder_lists_feature_records_with_scope_warning() {
+        let root = std::env::temp_dir().join(format!(
+            "uw-table-records-test-{}-shapeb",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("features")).unwrap();
+        std::fs::write(root.join("main.uw"), "mod test_mod\n").unwrap();
+        std::fs::write(
+            root.join("features").join("demo.uw"),
+            "new troop guard_one like swadian_recruit {\n  name \"Guard One\"\n  level 9\n}\n\n\
+             override troop.swadian_crossbowman {\n  name \"Elite Guard\"\n}\n",
+        )
+        .unwrap();
+        let out = table_project_records_inner(&root, Some("troops")).expect("shape-B read");
+        assert!(!out.core_project);
+        assert!(
+            out.warnings.iter().any(|w| w.contains("shape-B")),
+            "{:?}",
+            out.warnings
+        );
+        let troops = out
+            .tables
+            .get("troops")
+            .expect("feature records listed despite old-syntax main");
+        let listed: Vec<String> = troops.iter().map(|r| format!("{}:{}", r.mode, r.id)).collect();
+        assert!(listed.iter().any(|s| s == "new:guard_one"), "{listed:?}");
+        assert!(
+            listed.iter().any(|s| s == "override:swadian_crossbowman"),
+            "{listed:?}"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
