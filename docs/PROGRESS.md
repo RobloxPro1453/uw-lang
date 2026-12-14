@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · Slot aileleri: `party.town_6.lord` artık okunup yazılıyor
+Paylaşımlı slot uzaylarının aileleri (party'de town/center…, troop'ta lady/lord) çıplak adla yazılabiliyor; viewer da öyle yazıyor, geri-derleme aynı işlemi veriyor. Belirsiz sayılı slot (7) ham kalıyor. Ölçü %48,1→%48,3 (+199 satır). Tam kapı 2297 yeşil.
 ## 2026-12-14 · Viewer: koşulsuz try zincirleri `attempt` olarak okunuyor
 Koşulsuz ilk kollu `try_begin…else_try…try_end`, çekirdek `attempt { } else attempt { require … } else { }` biçiminde yazılıyor (ilk kol `let`'leri attempt üstüne kaldırıldı); okuma aynı zincire geri iniyor (pinli test). L&D çekirdek dosyalarında 350 dosyada `attempt {` var. Per-op `uw view` ölçümü %48,1 aynen (ölçüm satır bazlı, örnekte koşulsuz try yok) — kazanç okunabilirlik/geri-derleme, ölçü değil.
 ## 2026-12-14 · Decompile okunabilirliği: giriş başına dosyalar + ham-dialekt renklendirmesi

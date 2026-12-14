@@ -79,6 +79,26 @@ pub fn kit_constant(easy: &str) -> Option<&'static str> {
 
 const SLOTS_JSON: &str = include_str!("../../../../kit-meta/easy/slots.json");
 
+/// The Native slot constant for a bare slot tail (`lord` on a party) searched over the slot
+/// families that share the object's slot space (`town.lord` → `slot_town_lord`, from
+/// `[families]` in kit-meta/slot_bases.toml): a party's slots are the town/center/village/
+/// castle/cattle/production families' constants as much as the party family's own, and a
+/// troop's are the lady/lord families' too. `None` when no family in the space carries the
+/// tail, or two families carry it as different constants (an ambiguous spelling reads as no
+/// slot at all, never as a guess).
+pub fn kit_slot_in_families(tail: &str, families: &[String]) -> Option<&'static str> {
+    let mut found: Option<&'static str> = None;
+    for family in families {
+        if let Some(native) = kit_slot(&format!("{family}.{tail}")) {
+            if found.is_some_and(|known| known != native) {
+                return None;
+            }
+            found = Some(native);
+        }
+    }
+    found
+}
+
 /// The Native slot constant of a kit slot written by its easy name (`troop.occupation` → `slot_troop_occupation`,
 /// kit-meta/easy/slots.json).
 pub fn kit_slot(easy: &str) -> Option<&'static str> {

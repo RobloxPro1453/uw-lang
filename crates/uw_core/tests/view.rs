@@ -202,3 +202,46 @@ fn unconditional_try_reads_as_attempt_and_lowers_back() {
     );
     assert!(matches!(&body[4].args[0], Arg::Local(n) if n == ":l0"), "{body:?}");
 }
+
+/// A slot of a family sharing the object's slot space (`town.lord` on a party) reads as
+/// `party.town_6.lord` and lowers back to the space's get/set operation with the family's own
+/// slot constant — the same operation Native wrote. A numbered slot only the town family
+/// carries (25) reads by its unique name across the space and lowers back to that constant.
+#[test]
+fn shared_family_slots_read_and_lower_through_their_space() {
+    let viewer = Viewer::new();
+    let ops = vec![
+        op(
+            "party_get_slot",
+            vec![Arg::Local(":x".into()), Arg::Name("p_town_6".into()), Arg::Name("slot_town_lord".into())],
+        ),
+        op(
+            "party_set_slot",
+            vec![Arg::Name("p_town_6".into()), Arg::Name("slot_town_lord".into()), Arg::Local(":x".into())],
+        ),
+        op(
+            "party_get_slot",
+            vec![Arg::Local(":y".into()), Arg::Name("p_town_6".into()), Arg::Int(25)],
+        ),
+    ];
+    let lines = viewer.block(&atlas(), &ops);
+    let rendered: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
+    assert_eq!(
+        rendered,
+        ["let x = party.town_6.lord", "party.town_6.lord = x", "let y = party.town_6.elder"],
+        "{lines:?}"
+    );
+    assert!(lines.iter().all(|l| l.written), "{lines:?}");
+    // The reading lowers back to the same space operations with the same slot constants.
+    let text: String = lines.iter().map(|l| format!("{}{}\n", "  ".repeat(l.depth), l.text)).collect();
+    let lowered = lower_ok(&[("m", &format!("fn probe() {{\n{text}}}\n"))]);
+    let body = &lowered.scripts[0].1;
+    let find_slot = |name: &str, slot: &str| {
+        body.iter()
+            .find(|op| op.name == name && op.args.iter().any(|a| matches!(a, Arg::Name(n) if n == slot)))
+            .unwrap_or_else(|| panic!("{name} with {slot} in {body:?}"))
+    };
+    find_slot("party_get_slot", "slot_town_lord");
+    find_slot("party_set_slot", "slot_town_lord");
+    find_slot("party_get_slot", "slot_town_elder");
+}

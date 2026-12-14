@@ -30,6 +30,13 @@ impl Ctx<'_> {
 
     /// `t.occupation`: one of the kit's own slots of an object (`slot_troop_occupation`, from kit-meta/easy/slots.json),
     /// when the name is no UW field. Read and written as the engine holds it (an id or a whole number).
+    ///
+    /// The object's slot *space* (`party` for a town/castle/village) carries several slot
+    /// families (`slot_bases.toml` `[families]`): `party.town_6.lord` is `slot_town_lord` read
+    /// and written through `party_get_slot`/`party_set_slot`, exactly as `party.town_6.ai_object`
+    /// is the party family's own. The object's own family spelling wins when it exists;
+    /// otherwise the tail must name one constant across the space's families
+    /// ([`kit::kit_slot_in_families`]).
     pub(super) fn kit_slot_target(&self, parts: &[String]) -> Option<(String, String)> {
         if parts.len() < 2 || self.field_target(parts).is_some() {
             return None;
@@ -37,9 +44,11 @@ impl Ctx<'_> {
         let last = parts.last()?;
         let object = self.kind_words(&parts[..parts.len() - 1]);
         let kind = object.last()?;
-        let native = kit::kit_slot(&format!("{kind}.{last}"))?;
+        let space = slot_space(kind);
+        let native = kit::kit_slot(&format!("{space}.{last}"))
+            .or_else(|| kit::kit_slot_in_families(last, &slot_families(self.data, space)))?;
         self.atlas.constant(native)?;
-        Some((kind.clone(), native.to_owned()))
+        Some((space.to_owned(), native.to_owned()))
     }
 
     /// A value as UW numbers are held (thousandths): a kit global or slot, which holds whole units, is scaled up.

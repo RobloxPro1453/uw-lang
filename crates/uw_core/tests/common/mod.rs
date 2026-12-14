@@ -102,6 +102,8 @@ pub fn atlas() -> Atlas {
         "party_get_ignore_with_player_party",
         "scene_spawned_item_get_instance",
         "store_trigger_param",
+        // shared slot families (party space get, view/lowering tests)
+        "party_get_slot",
     ];
     let conds = [
         "str_is_empty",
@@ -253,6 +255,8 @@ pub fn atlas() -> Atlas {
         "tutorial_message_set_position",
         "tutorial_message_set_size",
         "try_for_prop_instances",
+        // shared slot families (party space set, view/lowering tests)
+        "party_set_slot",
     ];
     let mut ops = Vec::new();
     let mut code = 1;
@@ -278,6 +282,8 @@ pub fn atlas() -> Atlas {
     {{"name": "slot_town_trade_good_prices_begin", "value": 250, "module": "module_constants.py", "line": null}},
     {{"name": "num_trade_goods", "value": 34, "module": "module_constants.py", "line": null}},
     {{"name": "slot_troop_occupation", "value": 2, "module": "module_constants.py", "line": null}},
+    {{"name": "slot_town_lord", "value": 7, "module": "module_constants.py", "line": null}},
+    {{"name": "slot_town_elder", "value": 25, "module": "module_constants.py", "line": null}},
     {{"name": "slto_kingdom_hero", "value": 2, "module": "module_constants.py", "line": null}},
     {{"name": "slot_agent_health", "value": 3, "module": "module_constants.py", "line": null}},
     {{"name": "trp_player", "value": 0, "module": "module_troops.py", "line": null}},
