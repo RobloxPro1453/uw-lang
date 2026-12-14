@@ -315,12 +315,19 @@ def dump_ref_tags():
 
 
 def dump_globals():
-    """The kit's own global variables, in the order of its variables.txt (the seed every build starts from).
-    An unreadable variables.txt is fatal: silently emitting [] would ship an atlas with no globals."""
+    """The kit's own global variables, in the order of the EXPORT variables.txt (the file a
+    kit build left in export_dir): process_scripts appends every global its compiled scripts
+    use, so the export list is the whole set the game knows — the kit source variables.txt is
+    only the seed (it lacks e.g. g_multiplayer_is_game_type_captain, which the scripts assign).
+    An unreadable export variables.txt is fatal: silently emitting [] would ship an atlas
+    with no globals."""
+    import os
+    from module_info import export_dir
+    path = os.path.join(export_dir, "variables.txt")
     try:
-        return [l.strip() for l in read_lines("variables.txt") if l.strip()]
+        return [l.strip() for l in read_lines(path) if l.strip()]
     except IOError as e:
-        raise SystemExit("variables.txt: %s" % e)
+        raise SystemExit("%s: %s" % (path, e))
 
 
 def main():

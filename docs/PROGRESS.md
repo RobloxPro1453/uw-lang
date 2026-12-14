@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · Atlas: export variables.txt okunuyor (+50 global)
+`atlas_dump` artık process_scripts'in tamamladığı export listesini okuyor; betiklerin atadığı 50 global (captain vb.) derleyiciye tanınıyor. Staging atlas + altın fikstürü aynı cerrahi farkla yenilendi, tazelik testi yeşil.
 ## 2026-12-14 · Dil: typesiz yerelde benzersiz-özellik kind çıkarımı
 `player_agent.equip_item(0)` / `killer_agent_no.group` artık iniyor (tek konulu kuyruk kind'ı verir); belirsiz kuyruk reddedilir, tipli yerel ezilmez. Verify blok hatalarının baskın kökü buydu — bloklar artık ilk hatayı aşıp sonrakine takılıyor (sayı aynen 13/115). Tam kapı 2307 yeşil.
 ## 2026-12-14 · `uw view --verify` raporu: işlem başına ilk örnek + blokta ilk fark
