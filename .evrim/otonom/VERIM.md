@@ -1,19 +1,19 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-14 · kayıt: 137 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-14 · kayıt: 141 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| hedefli-test | 100 | 11.45 | 184 | 2105.9 |
-| tek-yurutucu | 83 | 10.89 | 184 | 2003.4 |
+| hedefli-test | 104 | 9.81 | 216 | 2119.2 |
+| tek-yurutucu | 87 | 9.34 | 216 | 2016.7 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
 | probe-dongusu | 2 | 0.94 | 37 | 34.7 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
-| tam-kapi | 20 | 0.45 | 184 | 83.5 |
+| tam-kapi | 23 | 0.46 | 210 | 96.8 |
 | ana-yalniz-birlestir | 1 | 0.36 | 83 | 29.5 |
 | paralel-worktree-4 | 1 | 0.36 | 83 | 29.5 |
 | sonnet-belge | 1 | 0.36 | 83 | 29.5 |
@@ -169,8 +169,12 @@ Tarih: 2026-12-14 · kayıt: 137 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 133 | 2026-12-14T06:25 | tek-yurutucu, tam-kapi, hedefli-test | 10 | 5.1 | 0.51 (tahmini) | viewer let-form assigns + script_param call form; verify identical 2394->2661, assign mismatches 840->573; gate 2300 |
 | 134 | 2026-12-14T09:52 | tek-yurutucu, tam-kapi, hedefli-test | 10 | 5.1 | 0.51 (tahmini) | K1 milli_fixed rendering in kit-word/condition/getter/text paths; pinned relowering; gate 2301; verify sample unchanged 2661 |
 | 135 | 2026-12-14T10:17 | tek-yurutucu, tam-kapi, hedefli-test | 8 | 5.1 | 0.64 (tahmini) | K1 milli_fixed rendering + text-store dest drop; gate 2302; verify sample counts unchanged (semantic compile fixes) |
+| 136 | 2026-12-14T10:44 | tek-yurutucu, hedefli-test | 6 | 0.0 | 0.01 (tahmini) | headline re-measure 45.5->45.8 (F .18, B .835, B0 .715); coverage unchanged 78.1; docs_map green |
+| 137 | 2026-12-14T11:09 | tek-yurutucu, tam-kapi, hedefli-test | 10 | 5.1 | 0.51 (tahmini) | register code decode in core_op; view measure 48.3->50.5 (+1798); L&D magic 715->0 files; gate 2303 |
+| 138 | 2026-12-14T11:31 | tek-yurutucu, tam-kapi, hedefli-test | 8 | 5.1 | 0.64 (tahmini) | F5 arg alignment global/text; view measure 50.5->51.4 (+765); gate 2305 |
+| 139 | 2026-12-14T11:52 | tek-yurutucu, tam-kapi, hedefli-test | 8 | 3.1 | 0.39 (tahmini) | slot get register/global destinations as places; view +73 lines; gate 2305 |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (11.45). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (9.81). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.
