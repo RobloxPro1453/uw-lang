@@ -159,8 +159,10 @@ pub fn supported_ops() -> &'static [&'static str] {
         // Party map AI (dispatch recorded, movement over time not simulated)
         "party_set_ai_behavior",
         "get_party_ai_behavior",
+        "get_party_ai_current_behavior",
         "party_set_ai_object",
         "get_party_ai_object",
+        "get_party_ai_current_object",
         "party_set_ai_target_position",
         "party_get_ai_target_position",
         "party_set_ai_patrol_radius",
@@ -359,7 +361,7 @@ pub fn supported_ops() -> &'static [&'static str] {
 
 /// The supported names grouped by class (ROADMAP H5): the same comment
 /// groups as [`supported_ops`], made machine-readable so `uw sim --list`
-/// can print the exact boundary. The classes classify 324 names (321 kit
+/// can print the exact boundary. The classes classify 326 names (323 kit
 /// natives from `kit-meta/easy/ops.json` plus the macro aliases
 /// `neq`/`lt`/`le`, which the compiler emits as `neg|eq` / `neg|ge` /
 /// `neg|gt`); the one remaining supported name is sim-only (see
@@ -412,7 +414,8 @@ pub fn op_classes() -> &'static [(&'static str, &'static [&'static str])] {
             "position_set_scale_y", "position_set_scale_z",
         ]),
         ("party_ai", &[
-            "party_set_ai_behavior", "get_party_ai_behavior", "party_set_ai_object", "get_party_ai_object",
+            "party_set_ai_behavior", "get_party_ai_behavior", "get_party_ai_current_behavior",
+            "party_set_ai_object", "get_party_ai_object", "get_party_ai_current_object",
             "party_set_ai_target_position", "party_get_ai_target_position", "party_set_ai_patrol_radius",
             "party_set_ai_initiative", "party_get_ai_initiative",
         ]),
@@ -2110,11 +2113,10 @@ impl Vm {
             // of the register at call time) and a get op reads that store back. Nothing
             // walks a party toward its target over time — that movement is the engine's,
             // and no op here advances a party position except the explicit
-            // `party_set_position` teleport dispatch below. `get_party_ai_current_*`
-            // (:1283-1284, the behavior/object currently applied rather than the planned
-            // one set above) is deliberately not modeled: the planned/current split has
-            // no evidenced reading in the repo docs, so equating current with the stored
-            // planned value would be a guess.
+            // `party_set_position` teleport dispatch below. The current-pair getters
+            // (:1283-1284) read the recorded dispatch too (see their arms): how the
+            // engine's current pair can diverge from the planned one has no evidenced
+            // reading in the repo docs, so no divergence is modeled.
             // header_operations.py:669 (party_get_position, <position_no>, <party_id>):
             // copies the recorded party position into the register; an unseen party
             // hands over the zero position, like `agent_get_position`.
@@ -2166,6 +2168,29 @@ impl Vm {
             }
             // header_operations.py:1281 (get_party_ai_object, <destination>, <party_id>)
             "get_party_ai_object" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let v = self.party_ai_state(pty).object;
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            // header_operations.py:1283-1284 (get_party_ai_current_behavior / _object,
+            // <destination>, <party_id>): the behavior/object the AI is *currently*
+            // executing, as opposed to the planned pair above. Native's own use
+            // (module_simple_triggers.py:2192,2200 — detecting a hero fleeing with
+            // ai_bhvr_avoid_party) reads it exactly like the planned pair. How the
+            // engine's current pair can diverge from the planned one (arrivals,
+            // interruptions) has no kit evidence, so the sim records dispatch state
+            // only: current reads back the recorded behavior/object, and movement
+            // over time is never integrated.
+            "get_party_ai_current_behavior" => {
+                require_arity(op, 2)?;
+                let pty = self.read_val(locals, &op.args[1]);
+                let v = self.party_ai_state(pty).behavior;
+                self.write_val(locals, &op.args[0], v, name)?;
+                Ok(None)
+            }
+            "get_party_ai_current_object" => {
                 require_arity(op, 2)?;
                 let pty = self.read_val(locals, &op.args[1]);
                 let v = self.party_ai_state(pty).object;
@@ -3811,7 +3836,7 @@ mod tests {
             assert!(!ops.is_empty(), "class {label} is not empty");
             classified.extend_from_slice(ops);
         }
-        assert_eq!(classified.len(), 324, "the 16 classes classify 324 names");
+        assert_eq!(classified.len(), 326, "the 16 classes classify 326 names");
         let mut deduped = classified.clone();
         deduped.sort_unstable();
         deduped.dedup();

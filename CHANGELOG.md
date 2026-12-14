@@ -28,7 +28,7 @@
 - **`after` delays as flow handles:** `after 3 days { … }` desugars to a hidden flow; `let f = after … { … }` + `f.cancel()` replaces named cancels, and the company example migrated to handles.
 - **Flow copies and mission-bound waits:** `max N > 1` flows get per-copy stores; a flow waiting on the mission clock or a live agent is cancelled when the mission ends (`$uw_in_mission` gate), so it cannot fire on the map afterwards.
 - **Checker in the build:** `uw build` runs the core checker (single diagnostic catalogue E0301–E0308 / W0301–W0303) with scale locks; a failed check stops the build before any lock file is written. Legacy checker converter phase 0 (E2-only) is available.
-- **Simulator growth:** `uw sim` gained party/quest operations and a JSON seed channel (149 supported ops).
+- **Simulator growth:** `uw sim` gained party/quest operations and a JSON seed channel (149 supported ops). Later additions (overlays, tableau cursor, scene-prop instances, name/position extras) bring it to 327 supported ops, and `get_party_ai_current_behavior`/`get_party_ai_current_object` now read the recorded party-AI dispatch — movement over time stays engine-owned and is never integrated.
 - **Assets and std (J/K-lite):** project asset scanning/copying into builds (`assets.lock` on the whole-table path) and new `std.list` / `std.text` helpers plus UI components (`table_row`, `checkbox`, `slider_at`).
 - **Byte gate:** the Native module set rebuilds byte-identical through the kit (32/32 outputs; `map.txt` and `game_variables.txt` are engine files the kit never writes).
 

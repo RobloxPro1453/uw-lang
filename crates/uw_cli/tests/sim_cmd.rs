@@ -303,7 +303,7 @@ fn list_flag_prints_the_classified_supported_ops() {
     let list = &values[0];
     assert_eq!(list["event"], "list");
     assert_eq!(list["supported_ops"], uw_sim::supported_ops().len());
-    assert_eq!(list["classified_ops"], 324, "16 classes classify 324 names");
+    assert_eq!(list["classified_ops"], 326, "16 classes classify 326 names");
     assert_eq!(list["sim_only_ops"], serde_json::json!(["str_store_result_string"]));
     let classes = list["classes"].as_array().expect("classes array");
     assert_eq!(classes.len(), 16);
@@ -313,7 +313,7 @@ fn list_flag_prints_the_classified_supported_ops() {
         assert_eq!(class["count"], ops.len(), "{class} count matches its ops");
         names.extend(ops.iter().map(|o| o.as_str().expect("op name")));
     }
-    assert_eq!(names.len(), 324);
+    assert_eq!(names.len(), 326);
     for probe in ["assign", "try_for_range", "troop_get_slot", "display_message"] {
         assert!(names.contains(&probe), "{probe} is listed: {list}");
     }

@@ -35,7 +35,7 @@
 //! | 15 | Tableau cursor | 26 | `class15_tableau_...` |
 //! | 16 | Scene-prop instances | 42 | `class16_scene_props_...` |
 //!
-//! STOP-list — kit op families NOT in `supported_ops()` (739 of the 1060
+//! STOP-list — kit op families NOT in `supported_ops()` (737 of the 1060
 //! `ops.json` natives). No scenario here claims them; the boundary test
 //! `missing_sim_op_classes_refuse_loudly_...` pins that each representative
 //! name answers `SimError::UnsupportedOp`, and the `#[ignore]` tests below
@@ -51,8 +51,9 @@
 //! and position extras (`str_store_item_name`, `str_store_date`,
 //! `position_get_distance_to_terrain`), spawn (`spawn_around_party`), the unevidenced
 //! quest pair (`check_quest_finished`, `setup_quest_text` — finished vs
-//! concluded is not distinguished in the repo docs, `ops.rs`) and the
-//! planned-vs-current party-AI pair (`get_party_ai_current_behavior`).
+//! concluded is not distinguished in the repo docs, `ops.rs`) and party movement
+//! over time (speed/pathing are engine-owned; the current-pair getters read the
+//! recorded dispatch — divergence rules have no kit evidence).
 //! This file proves the supported classes only; it does not raise the
 //! 1060-op coverage number.
 
@@ -464,14 +465,21 @@ fn class07_party_ai_scenario_dispatch_one_party_and_read_the_other_neutral() {
         op("get_party_ai_object", vec![Arg::Reg(1), Arg::Int(42)]),
         op("party_get_ai_initiative", vec![Arg::Reg(2), Arg::Int(42)]),
         op("party_get_ai_target_position", vec![posreg(4), Arg::Int(42)]),
+        // the current pair reads the recorded dispatch (module_simple_triggers.py:2192
+        // shape: eq the current behavior against an ai_bhvr_* constant)
+        op("get_party_ai_current_behavior", vec![Arg::Reg(6), Arg::Int(42)]),
+        op("get_party_ai_current_object", vec![Arg::Reg(7), Arg::Int(42)]),
         // an unseen party reads the neutral default through the same getters
         op("get_party_ai_behavior", vec![Arg::Reg(3), Arg::Int(99)]),
         op("get_party_ai_object", vec![Arg::Reg(4), Arg::Int(99)]),
         op("party_get_ai_initiative", vec![Arg::Reg(5), Arg::Int(99)]),
         op("party_get_ai_target_position", vec![posreg(5), Arg::Int(99)]),
+        op("get_party_ai_current_behavior", vec![Arg::Reg(8), Arg::Int(99)]),
+        op("get_party_ai_current_object", vec![Arg::Reg(9), Arg::Int(99)]),
     ];
     run_ok(&mut vm, &ops);
     assert_eq!(&vm.regs[0..6], &[6, 7, 55, 0, 0, 0]);
+    assert_eq!(&vm.regs[6..10], &[6, 7, 0, 0], "current pair mirrors the recorded dispatch; unseen party reads neutral");
     assert_eq!(
         vm.party_ai_state(42),
         uw_sim::PartyAi { behavior: 6, object: 7, target_position: Pos { x_um: 5_000_000, y_um: 6_000_000, z_um: 0, rot_z_deg: 0 }, patrol_radius_km: 3, initiative: 55 },
@@ -860,7 +868,8 @@ const CLASS_POSITIONS: &[&str] = &[
     "position_set_scale_y", "position_set_scale_z",
 ];
 const CLASS_PARTY_AI: &[&str] = &[
-    "party_set_ai_behavior", "get_party_ai_behavior", "party_set_ai_object", "get_party_ai_object",
+    "party_set_ai_behavior", "get_party_ai_behavior", "get_party_ai_current_behavior",
+    "party_set_ai_object", "get_party_ai_object", "get_party_ai_current_object",
     "party_set_ai_target_position", "party_get_ai_target_position", "party_set_ai_patrol_radius",
     "party_set_ai_initiative", "party_get_ai_initiative",
 ];
@@ -1007,7 +1016,7 @@ fn class_inventory_partitions_supported_ops_exactly() {
         unclassified.iter().all(|n| *n == "str_store_result_string"),
         "unclassified supported ops {unclassified:?}: fold each into a class scenario above"
     );
-    assert_eq!(union.len(), 324, "the 16 classes classify the 324 base names (321 kit + neq/lt/le)");
+    assert_eq!(union.len(), 326, "the 16 classes classify the 326 base names (323 kit + neq/lt/le)");
     let mut deduped = union_sorted.clone();
     deduped.dedup();
     assert_eq!(deduped.len(), union.len(), "the classes are disjoint");
@@ -1029,8 +1038,7 @@ fn missing_sim_op_classes_refuse_loudly_instead_of_passing_silently() {
         "face_keys_get_age", "multiplayer_send_int_to_player",
         "server_set_friendly_fire", "team_get_score",
         "str_store_date", "position_get_distance_to_terrain",
-        "check_quest_finished", "setup_quest_text", "get_party_ai_current_behavior",
-        "get_party_ai_current_object",
+        "check_quest_finished", "setup_quest_text",
     ];
     let mut vm = Vm::new();
     for name_ in missing {

@@ -3,10 +3,12 @@
 //! walks a party toward its AI target over time, and quest lifecycle ops
 //! mutate the same host-visible state the `check_quest_*` conditions read.
 //! Ops whose semantics are not evidenced in `ops.json`/docs stay refused:
-//! `get_party_ai_current_behavior` / `get_party_ai_current_object` (planned
-//! vs currently-applied split), `check_quest_finished` (finished vs concluded
-//! not distinguished in the docs) and `setup_quest_text` / `setup_quest_giver`
-//! (text setup, no readable state behind their signatures).
+//! `check_quest_finished` (finished vs concluded not distinguished in the
+//! docs) and `setup_quest_text` / `setup_quest_giver` (text setup, no readable
+//! state behind their signatures). The `get_party_ai_current_*` pair reads the
+//! recorded dispatch (the planned pair): how the engine's current pair can
+//! diverge from it has no kit evidence, so no divergence is modeled — movement
+//! over time is never integrated.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,9 +60,12 @@ fn party_ai_dispatch_is_recorded_and_read_back_through_the_get_ops() {
         op("get_party_ai_object", vec![Arg::Reg(1), Arg::Int(PARTY)]),
         op("party_get_ai_initiative", vec![Arg::Reg(2), Arg::Int(PARTY)]),
         op("party_get_ai_target_position", vec![pos_reg(4), Arg::Int(PARTY)]),
+        op("get_party_ai_current_behavior", vec![Arg::Reg(3), Arg::Int(PARTY)]),
+        op("get_party_ai_current_object", vec![Arg::Reg(4), Arg::Int(PARTY)]),
     ];
     assert!(vm.run_ops(&ops).unwrap());
     assert_eq!(&vm.regs[0..3], &[6, TARGET_PARTY, 55], "behavior, object, initiative read back");
+    assert_eq!(&vm.regs[3..5], &[6, TARGET_PARTY], "the current pair mirrors the recorded dispatch");
     assert_eq!(vm.positions[4], placed(5_000_000, 6_000_000), "target position reads back");
     assert_eq!(
         vm.party_ai_state(PARTY),
@@ -326,8 +331,6 @@ fn unevidenced_ops_stay_refused_with_error() {
     // STOP RULE: semantics beyond their signatures are not evidenced in
     // ops.json/docs, so these keep refusing instead of being guessed at one.
     let skipped = [
-        "get_party_ai_current_behavior", // planned-vs-current split (:1283)
-        "get_party_ai_current_object",   // planned-vs-current split (:1284)
         "check_quest_finished",          // finished vs concluded undistinguished (:102)
         "setup_quest_text",              // text setup, no readable state (:559)
         "setup_quest_giver",             // giver text link, no readable state (:560)
@@ -347,8 +350,10 @@ fn every_new_op_is_listed_as_supported() {
         "party_set_position",
         "party_set_ai_behavior",
         "get_party_ai_behavior",
+        "get_party_ai_current_behavior",
         "party_set_ai_object",
         "get_party_ai_object",
+        "get_party_ai_current_object",
         "party_set_ai_target_position",
         "party_get_ai_target_position",
         "party_set_ai_patrol_radius",
