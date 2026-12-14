@@ -260,21 +260,9 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--bg)" }}>
       {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <Boxes size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Sahne / Prop</span>
+      <div className="uw-toolbar">
+        <Boxes size={14} color="var(--muted)" />
+        <span className="uw-toolbar-title">Sahne / Prop</span>
         {loaded ? (
           <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
             {totalProps} prop · {totalScenes} sahne

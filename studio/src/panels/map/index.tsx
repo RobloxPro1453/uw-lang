@@ -678,21 +678,9 @@ export default function MapPanel(_props: IDockviewPanelProps) {
       }}
     >
       {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <MapIcon size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Harita Editörü</span>
+      <div className="uw-toolbar">
+        <MapIcon size={14} color="var(--muted)" />
+        <span className="uw-toolbar-title">Harita Editörü</span>
         {data ? (
           <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
             {parties.length} parti{showBase && baseParties.length > 0 ? ` · ${baseParties.length} taban` : ""}{dirtyParties.length > 0 ? ` · ${dirtyParties.length} taşınmış` : ""}

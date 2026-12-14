@@ -128,21 +128,9 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
       }}
     >
       {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <Search size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Referanslar</span>
+      <div className="uw-toolbar">
+        <Search size={14} color="var(--muted)" />
+        <span className="uw-toolbar-title">Referanslar</span>
         {hits ? (
           <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
             {hits.length} sonuç

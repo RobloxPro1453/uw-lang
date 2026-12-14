@@ -156,14 +156,16 @@ function Row({
       onFocus={() => setFocus(true)}
       onBlur={() => setFocus(false)}
       style={{
-        height: 24,
+        height: 26,
+        margin: "1px 6px",
+        borderRadius: 6,
         display: "flex",
         alignItems: "center",
         gap: 6,
-        paddingLeft: 6,
+        paddingLeft: 8,
         paddingRight: 8,
-        fontSize: 13,
-        color: "var(--text)",
+        fontSize: 12.5,
+        color: hover || focus ? "var(--text-strong)" : "var(--text)",
         whiteSpace: "nowrap",
         overflow: "hidden",
         cursor: "pointer",

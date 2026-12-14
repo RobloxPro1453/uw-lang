@@ -182,21 +182,9 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
           background: "var(--bg)",
         }}
       >
-        <div
-          style={{
-            height: 28,
-            flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "0 8px",
-            background: "var(--chrome)",
-            borderBottom: "1px solid var(--border)",
-            fontSize: 12,
-          }}
-        >
+        <div className="uw-toolbar">
           <Terminal size={14} color="var(--muted)" style={{ flexShrink: 0 }} />
-          <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Konsol</span>
+          <span className="uw-toolbar-title">Konsol</span>
           {jobLabel ? (
             <span
               title={jobLabel}

@@ -367,21 +367,9 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
       }}
     >
       {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <User size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Karakter Stüdyosu</span>
+      <div className="uw-toolbar">
+        <User size={14} color="var(--muted)" />
+        <span className="uw-toolbar-title">Karakter Stüdyosu</span>
         {data ? (
           <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
             {troops.length} asker

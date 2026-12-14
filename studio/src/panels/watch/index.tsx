@@ -186,21 +186,9 @@ export default function WatchPanel(_props: IDockviewPanelProps) {
       }}
     >
       {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <Eye size={13} color={watching ? "var(--accent)" : "var(--muted)"} />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Watch</span>
+      <div className="uw-toolbar">
+        <Eye size={14} color={watching ? "var(--accent)" : "var(--muted)"} />
+        <span className="uw-toolbar-title">Watch</span>
         <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
           {watching
             ? `izleniyor${fileCount !== null ? ` · ${fileCount} dosya` : ""}${lastChange ? ` · son değişiklik ${lastChange}` : ""}`

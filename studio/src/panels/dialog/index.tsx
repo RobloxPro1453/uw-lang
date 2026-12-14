@@ -518,21 +518,9 @@ function DialogInner(_props: IDockviewPanelProps) {
       }}
     >
       {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <MessageSquare size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Diyalog Grafı</span>
+      <div className="uw-toolbar">
+        <MessageSquare size={14} color="var(--muted)" />
+        <span className="uw-toolbar-title">Diyalog Grafı</span>
         {doc ? (
           <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
             {doc.nodes.length} düğüm · {doc.edges.length} kenar

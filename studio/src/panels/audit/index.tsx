@@ -280,21 +280,9 @@ export default function AuditPanel(_props: IDockviewPanelProps) {
       }}
     >
       {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <ClipboardCheck size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Varlık Denetimi</span>
+      <div className="uw-toolbar">
+        <ClipboardCheck size={14} color="var(--muted)" />
+        <span className="uw-toolbar-title">Varlık Denetimi</span>
         {result && !running ? (
           <span className="mono" style={{ color: missingTotal > 0 ? "var(--warning)" : "var(--success)", fontSize: 11.5 }}>
             {missingTotal > 0 ? `${missingTotal} eksik` : "eksik yok"}

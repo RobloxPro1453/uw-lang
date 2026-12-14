@@ -47,17 +47,13 @@ function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boole
   e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
 }
 
-function rowHover(e: MouseEvent<HTMLDivElement>, on: boolean): void {
-  e.currentTarget.style.background = on ? "var(--surface-hover)" : "transparent";
-}
-
 const inputStyle: CSSProperties = {
   flex: 1,
   minWidth: 0,
-  height: 26,
+  height: 30,
   background: "var(--input-bg)",
   border: "1px solid var(--input-border)",
-  borderRadius: 4,
+  borderRadius: 6,
   padding: "0 8px",
   color: "var(--text)",
   fontSize: 12.5,
@@ -511,23 +507,11 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
       }}
     >
       {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <Table size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Tablo Editörü</span>
+      <div className="uw-toolbar">
+        <Table size={14} color="var(--muted)" />
+        <span className="uw-toolbar-title">Tablo Editörü</span>
         {data ? (
-          <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
+          <span className="uw-badge">
             {totalRecords} kayıt
             {dirtyCount > 0 ? ` · ${dirtyCount} düzenleme` : ""}
           </span>
@@ -535,6 +519,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
         <span style={{ flex: 1 }} />
         <button
           type="button"
+          className="uw-btn"
           disabled={!inTauri || !workspace || loading}
           title={
             !inTauri
@@ -543,20 +528,14 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                 ? "Önce bir klasör açın"
                 : "Proje kayıtlarını yeniden oku"
           }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || !workspace || loading ? 0.55 : 1,
-            cursor: !inTauri || !workspace || loading ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace || loading, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace || loading, false)}
           onClick={() => void load()}
         >
-          <RefreshCw size={13} />
+          <RefreshCw size={12} />
           Yenile
         </button>
         <button
           type="button"
+          className={selectedDirtyCount > 0 ? "uw-btn uw-btn-primary" : "uw-btn"}
           disabled={!inTauri || !selected || selectedDirtyCount === 0 || saving}
           title={
             !selected
@@ -565,16 +544,9 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                 ? "Seçili kayıtta değişiklik yok"
                 : "Değişiklikleri dosyaya yaz (doğrulamalı)"
           }
-          style={{
-            ...btnBase,
-            opacity: !selected || selectedDirtyCount === 0 || saving ? 0.55 : 1,
-            cursor: !selected || selectedDirtyCount === 0 || saving ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !selected || selectedDirtyCount === 0 || saving, true)}
-          onMouseLeave={(e) => btnHover(e, !selected || selectedDirtyCount === 0 || saving, false)}
           onClick={() => void saveSelected()}
         >
-          <Save size={13} />
+          <Save size={12} />
           Kaydet{selectedDirtyCount > 0 ? ` (${selectedDirtyCount})` : ""}
         </button>
       </div>
@@ -733,18 +705,11 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
           ) : null}
 
           {/* Body: record list + detail */}
-          <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-            <div
-              style={{
-                width: 252,
-                flexShrink: 0,
-                borderRight: "1px solid var(--border)",
-                overflowY: "auto",
-                padding: "4px 0",
-              }}
-            >
+          <div className="uw-split">
+            <div className="uw-pane-list" style={{ width: 256 }}>
+              <div className="uw-scroll" style={{ padding: "6px 0" }}>
               {filtered.length === 0 ? (
-                <div style={{ color: "var(--muted)", fontSize: 12, padding: "10px 12px" }}>
+                <div style={{ color: "var(--muted)", fontSize: 12, padding: "12px 14px" }}>
                   {records.length === 0
                     ? "Bu tabloda proje kaydı yok."
                     : "Eşleşen kayıt yok."}
@@ -760,19 +725,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                       role="button"
                       tabIndex={0}
                       title={`${r.file}:${r.line}`}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 6,
-                        padding: "4px 10px",
-                        cursor: "pointer",
-                        background: isSelected ? "var(--list-selected)" : "transparent",
-                        color: isSelected ? "var(--text-strong)" : "var(--text)",
-                      }}
-                      onMouseEnter={(e) => {
-                        if (!isSelected) rowHover(e, true);
-                      }}
-                      onMouseLeave={(e) => rowHover(e, false)}
+                      className={`uw-list-row ${isSelected ? "selected" : ""}`}
                       onClick={() => {
                         setSelectedKey(key);
                         setSaveError(null);
@@ -809,11 +762,8 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                         </span>
                       ) : null}
                       <span
-                        style={{
-                          fontSize: 10.5,
-                          color: r.mode === "new" ? "var(--accent)" : "var(--faint)",
-                          flexShrink: 0,
-                        }}
+                        className={r.mode === "new" ? "uw-badge uw-badge-accent" : "uw-badge"}
+                        style={{ fontSize: 10.5, height: 18, padding: "0 6px" }}
                       >
                         {r.mode === "new" ? "yeni" : r.mode === "decompile" ? "decompile" : "override"}
                       </span>
@@ -822,13 +772,14 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                 })
               )}
               {filtered.length > RECORD_RENDER_CAP ? (
-                <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "6px 12px" }}>
+                <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "6px 14px" }}>
                   +{filtered.length - RECORD_RENDER_CAP} kayıt daha — aramayı daraltın.
                 </div>
               ) : null}
+              </div>
             </div>
 
-            <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
+            <div className="uw-pane-detail uw-scroll" style={{ padding: "14px 18px 28px" }}>
               {!selected ? (
                 <CenterNote icon="info" title="Düzenlemek için soldan bir kayıt seçin." />
               ) : (

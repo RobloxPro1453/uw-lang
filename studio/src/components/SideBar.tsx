@@ -12,18 +12,21 @@ export default function SideBar({ hidden = false }: { hidden?: boolean }) {
       aria-hidden={hidden || undefined}
       inert={hidden}
       style={{
-        width: hidden ? 0 : 280,
+        width: hidden ? 0 : 272,
         flexShrink: 0,
-        background: "var(--chrome)",
-        borderRight: hidden ? "none" : "1px solid var(--border)",
+        margin: hidden ? 0 : "4px 0 4px 2px",
+        background: "var(--surface-subtle)",
+        border: hidden ? "none" : "1px solid var(--border)",
+        borderRadius: hidden ? 0 : 8,
+        boxShadow: hidden ? "none" : "var(--shadow-pane)",
         minHeight: 0,
         overflow: "hidden",
-        transition: "width 180ms ease",
+        transition: "width 180ms ease, margin 180ms ease",
       }}
     >
       <div
         style={{
-          width: 280,
+          width: 270,
           height: "100%",
           display: "flex",
           flexDirection: "column",
@@ -32,12 +35,16 @@ export default function SideBar({ hidden = false }: { hidden?: boolean }) {
       >
         <div
           style={{
-            padding: "10px 12px 6px",
+            height: 36,
+            padding: "0 14px",
+            display: "flex",
+            alignItems: "center",
             fontSize: 11,
             fontWeight: 600,
-            letterSpacing: "0.08em",
+            letterSpacing: "0.07em",
             color: "var(--muted)",
             textTransform: "uppercase",
+            borderBottom: "1px solid var(--border)",
             flexShrink: 0,
           }}
         >

@@ -1,0 +1,144 @@
+// Shared UW Studio UI primitives — every panel composes from these so
+// spacing, elevation, typography, inputs, and buttons feel like one cohesive IDE.
+
+import type { CSSProperties, ReactNode } from "react";
+import { Search, X } from "lucide-react";
+
+export function PanelShell({
+  children,
+  className = "",
+  style,
+}: {
+  children: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <div className={`uw-panel uw-panel-fade-in ${className}`} style={style}>
+      {children}
+    </div>
+  );
+}
+
+export function PanelToolbar({
+  icon,
+  title,
+  meta,
+  actions,
+}: {
+  icon?: ReactNode;
+  title: string;
+  meta?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="uw-toolbar">
+      {icon && (
+        <span style={{ display: "inline-flex", color: "var(--muted)", flexShrink: 0 }}>
+          {icon}
+        </span>
+      )}
+      <span className="uw-toolbar-title">{title}</span>
+      {meta && <span className="uw-toolbar-meta">{meta}</span>}
+      <div style={{ flex: 1 }} />
+      {actions && (
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          {actions}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SearchField({
+  value,
+  onChange,
+  placeholder,
+  style,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <div className="uw-search" style={style}>
+      <Search size={13} color="var(--faint)" style={{ flexShrink: 0 }} />
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          title="Temizle"
+          style={{
+            border: "none",
+            background: "transparent",
+            color: "var(--faint)",
+            padding: 2,
+            display: "inline-flex",
+            borderRadius: 4,
+          }}
+        >
+          <X size={12} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "error";
+
+export function Badge({
+  children,
+  tone = "neutral",
+  title,
+}: {
+  children: ReactNode;
+  tone?: BadgeTone;
+  title?: string;
+}) {
+  const cls = tone === "neutral" ? "uw-badge" : `uw-badge uw-badge-${tone}`;
+  return (
+    <span className={cls} title={title}>
+      {children}
+    </span>
+  );
+}
+
+export function StatTile({
+  value,
+  label,
+  sub,
+  tone,
+}: {
+  value: ReactNode;
+  label: string;
+  sub?: string;
+  tone?: "success" | "warning" | "error" | "accent";
+}) {
+  const color =
+    tone === "success"
+      ? "var(--success)"
+      : tone === "warning"
+        ? "var(--warning)"
+        : tone === "error"
+          ? "var(--error)"
+          : tone === "accent"
+            ? "var(--link)"
+            : "var(--text-strong)";
+  return (
+    <div className="uw-stat">
+      <div className="uw-stat-value" style={{ color }}>
+        {value}
+      </div>
+      <div className="uw-stat-label">{label}</div>
+      {sub && (
+        <div style={{ fontSize: 11, color: "var(--faint)", marginTop: 2 }}>{sub}</div>
+      )}
+    </div>
+  );
+}

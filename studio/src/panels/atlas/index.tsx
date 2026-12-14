@@ -438,21 +438,9 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
         }}
       >
         {/* Header */}
-        <div
-          style={{
-            height: 28,
-            flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "0 8px",
-            background: "var(--chrome)",
-            borderBottom: "1px solid var(--border)",
-            fontSize: 12,
-          }}
-        >
+        <div className="uw-toolbar">
           <BookOpen size={14} color="var(--muted)" style={{ flexShrink: 0 }} />
-          <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Atlas</span>
+          <span className="uw-toolbar-title">Atlas</span>
           <span
             title={
               rawText !== null
@@ -995,81 +983,55 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                   type="button"
                   aria-label="Adı kopyala"
                   title="Adı panoya kopyala"
-                  style={{
-                    ...refreshBtnBase,
-                    width: 24,
-                    height: 24,
-                    padding: 0,
-                    justifyContent: "center",
-                    border: "none",
-                    background: "transparent",
-                    marginTop: 10,
-                  }}
-                  onMouseEnter={(ev) => {
-                    ev.currentTarget.style.background = "var(--surface-hover)";
-                  }}
-                  onMouseLeave={(ev) => {
-                    ev.currentTarget.style.background = "transparent";
-                  }}
+                  className="uw-btn uw-btn-sm"
+                  style={{ marginTop: 10 }}
                   onClick={() => void handleCopyName()}
                 >
-                  <Copy size={14} />
+                  <Copy size={12} />
+                  Adı Kopyala
                 </button>
 
-                <div
-                  style={{
-                    marginTop: 16,
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.04em",
-                    color: "var(--faint)",
-                  }}
-                >
-                  Açıklama
-                </div>
-                <div
-                  style={{
-                    marginTop: 6,
-                    fontSize: 12.5,
-                    lineHeight: 1.55,
-                    color: "var(--text)",
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
-                    userSelect: "text",
-                  }}
-                >
-                  {selected.detail || "—"}
+                <div className="uw-card" style={{ marginTop: 14 }}>
+                  <div className="uw-section-title">Açıklama</div>
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      lineHeight: 1.6,
+                      color: "var(--text)",
+                      whiteSpace: "pre-wrap",
+                      wordBreak: "break-word",
+                      userSelect: "text",
+                    }}
+                  >
+                    {selected.detail || "—"}
+                  </div>
                 </div>
 
-                <div
-                  style={{
-                    marginTop: 16,
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.04em",
-                    color: "var(--faint)",
-                  }}
-                >
-                  Ham JSON
-                </div>
-                <pre
-                  style={{
-                    margin: "6px 0 0",
-                    padding: "8px 10px",
-                    background: "var(--surface)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 4,
-                    fontFamily: MONO,
-                    fontSize: 11.5,
-                    lineHeight: 1.55,
-                    color: "var(--text)",
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
-                    userSelect: "text",
-                  }}
-                >
-                  {safeJson(selected.raw, true)}
-                </pre>
+                <details className="uw-card" style={{ marginTop: 10, padding: "10px 12px" }}>
+                  <summary
+                    style={{
+                      cursor: "pointer",
+                      fontSize: 11,
+                      fontWeight: 600,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.06em",
+                      color: "var(--faint)",
+                    }}
+                  >
+                    Ham JSON (Geliştirici)
+                  </summary>
+                  <pre
+                    className="uw-code-block"
+                    style={{
+                      margin: "10px 0 0",
+                      fontSize: 11.5,
+                      whiteSpace: "pre-wrap",
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {safeJson(selected.raw, true)}
+                  </pre>
+                </details>
               </div>
             ) : null}
           </div>

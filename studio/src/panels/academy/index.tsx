@@ -5,34 +5,12 @@
 // by design: snippets mirror examples/merchant + the language's core forms.
 
 import { useEffect, useState } from "react";
-import type { CSSProperties, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { Check, GraduationCap } from "lucide-react";
 import { inTauri } from "../../api";
 import { useStudio, type PanelKind } from "../../store";
 
 const DONE_KEY = "uw-academy-done-v1";
-
-const btnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
 
 interface LessonAction {
   label: string;
@@ -231,23 +209,11 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
         background: "var(--bg)",
       }}
     >
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <GraduationCap size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Akademi</span>
-        <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-          {done.length}/{LESSONS.length} tamam
+      <div className="uw-toolbar">
+        <GraduationCap size={14} color="var(--muted)" />
+        <span className="uw-toolbar-title">Akademi</span>
+        <span className="uw-badge uw-badge-accent">
+          {done.length}/{LESSONS.length} tamamlandı
         </span>
         <span style={{ flex: 1 }} />
         <span style={{ color: "var(--faint)", fontSize: 11.5 }}>
@@ -255,126 +221,101 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
         </span>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+      <div className="uw-split">
         {/* Lesson list */}
-        <div
-          style={{
-            width: 248,
-            flexShrink: 0,
-            borderRight: "1px solid var(--border)",
-            overflowY: "auto",
-            padding: "6px 0",
-          }}
-        >
-          {LESSONS.map((l, i) => {
-            const isSel = lesson !== undefined && l.id === lesson.id;
-            const isDone = done.includes(l.id);
-            return (
+        <div className="uw-pane-list" style={{ width: 270 }}>
+          <div style={{ padding: "10px 12px 8px", borderBottom: "1px solid var(--border)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--muted)", marginBottom: 6 }}>
+              <span>İlerleme</span>
+              <span className="mono">{Math.round((done.length / LESSONS.length) * 100)}%</span>
+            </div>
+            <div style={{ height: 5, borderRadius: 999, background: "var(--surface-hover)", overflow: "hidden" }}>
               <div
-                key={l.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => setSelectedId(l.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setSelectedId(l.id);
-                  }
-                }}
                 style={{
-                  padding: "7px 12px",
-                  cursor: "pointer",
-                  background: isSel ? "var(--list-selected)" : "transparent",
-                  color: isSel ? "var(--text-strong)" : "var(--text)",
+                  width: `${(done.length / LESSONS.length) * 100}%`,
+                  height: "100%",
+                  background: "var(--success)",
+                  transition: "width 200ms ease",
                 }}
-                onMouseEnter={(e) => {
-                  if (!isSel) e.currentTarget.style.background = "var(--surface-hover)";
-                }}
-                onMouseLeave={(e) => {
-                  if (!isSel) e.currentTarget.style.background = "transparent";
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                  {isDone ? (
-                    <Check size={13} style={{ color: "var(--success)", flexShrink: 0 }} />
-                  ) : (
-                    <span className="mono" style={{ color: "var(--faint)", fontSize: 11, width: 13, textAlign: "center" }}>
-                      {i + 1}
-                    </span>
-                  )}
-                  <span style={{ fontSize: 12.5, fontWeight: isSel ? 600 : 500 }}>{l.title}</span>
+              />
+            </div>
+          </div>
+          <div className="uw-scroll" style={{ padding: "6px 0" }}>
+            {LESSONS.map((l, i) => {
+              const isSel = lesson !== undefined && l.id === lesson.id;
+              const isDone = done.includes(l.id);
+              return (
+                <div
+                  key={l.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedId(l.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedId(l.id);
+                    }
+                  }}
+                  className={`uw-list-row ${isSel ? "selected" : ""}`}
+                  style={{ flexDirection: "column", alignItems: "stretch", gap: 2 }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    {isDone ? (
+                      <Check size={13} style={{ color: "var(--success)", flexShrink: 0 }} />
+                    ) : (
+                      <span className="mono" style={{ color: "var(--faint)", fontSize: 11, width: 14, textAlign: "center" }}>
+                        {i + 1}
+                      </span>
+                    )}
+                    <span style={{ fontSize: 12.5, fontWeight: isSel ? 600 : 500 }}>{l.title}</span>
+                  </div>
+                  <div style={{ color: "var(--faint)", fontSize: 11, paddingLeft: 22 }}>
+                    {l.level}
+                  </div>
                 </div>
-                <div style={{ color: "var(--faint)", fontSize: 11, marginTop: 2, paddingLeft: 20 }}>
-                  {l.level}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
 
         {/* Lesson detail */}
-        <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: "16px 20px 24px" }}>
+        <div className="uw-pane-detail uw-scroll" style={{ padding: "22px 26px 32px" }}>
           {lesson ? (
-            <div style={{ maxWidth: 680 }}>
-              <div style={{ color: "var(--faint)", fontSize: 11.5 }}>
-                Ders {index + 1}/{LESSONS.length} · {lesson.level}
+            <div className="uw-card" style={{ maxWidth: 740, padding: "22px 26px", display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span className="uw-badge uw-badge-accent">Ders {index + 1}/{LESSONS.length}</span>
+                <span className="uw-badge">{lesson.level}</span>
+                {done.includes(lesson.id) && <span className="uw-badge uw-badge-success">Tamamlandı</span>}
               </div>
-              <h2 style={{ margin: "6px 0 10px", fontSize: 20, fontWeight: 650, color: "var(--text-strong)" }}>
+              <h2 className="uw-heading" style={{ margin: 0, fontSize: 20 }}>
                 {lesson.title}
               </h2>
-              {lesson.body.map((para, i) => (
-                <p
-                  key={i}
-                  style={{
-                    margin: "0 0 10px",
-                    fontSize: 13.5,
-                    lineHeight: 1.65,
-                    color: "var(--text)",
-                    userSelect: "text",
-                  }}
-                >
-                  {para}
-                </p>
-              ))}
-              <pre
-                className="mono"
-                style={{
-                  margin: "12px 0",
-                  padding: "12px 14px",
-                  background: "var(--surface)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 6,
-                  fontSize: 12.5,
-                  lineHeight: 1.6,
-                  color: "var(--text)",
-                  overflowX: "auto",
-                  userSelect: "text",
-                  whiteSpace: "pre",
-                }}
-              >
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {lesson.body.map((para, i) => (
+                  <p
+                    key={i}
+                    style={{
+                      margin: 0,
+                      fontSize: 13.5,
+                      lineHeight: 1.65,
+                      color: "var(--text)",
+                      userSelect: "text",
+                    }}
+                  >
+                    {para}
+                  </p>
+                ))}
+              </div>
+              <pre className="uw-code-block" style={{ margin: "4px 0", whiteSpace: "pre" }}>
                 {lesson.code}
               </pre>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", paddingTop: 6, borderTop: "1px solid var(--border)" }}>
                 {lesson.action ? (
                   <button
                     type="button"
+                    className="uw-btn uw-btn-primary"
                     disabled={!inTauri}
                     title={!inTauri ? "Tarayıcı modunda aksiyon çalışmaz" : undefined}
-                    style={{
-                      ...btnBase,
-                      background: "var(--accent)",
-                      border: "1px solid var(--accent)",
-                      color: "#fff",
-                      fontWeight: 600,
-                      opacity: inTauri ? 1 : 0.55,
-                      cursor: inTauri ? "pointer" : "default",
-                    }}
-                    onMouseEnter={(e) => {
-                      if (inTauri) e.currentTarget.style.background = "var(--accent-hover)";
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = "var(--accent)";
-                    }}
                     onClick={() => {
                       runAction(lesson.action as LessonAction);
                       pushConsole(`Akademi: ${lesson.id} aksiyonu çalıştı`);
@@ -385,24 +326,20 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
                 ) : null}
                 <button
                   type="button"
+                  className="uw-btn"
                   style={{
-                    ...btnBase,
-                    color: done.includes(lesson.id) ? "var(--success)" : "var(--text)",
-                    fontWeight: done.includes(lesson.id) ? 600 : 500,
+                    color: done.includes(lesson.id) ? "var(--success)" : undefined,
                   }}
-                  onMouseEnter={(e) => btnHover(e, false, true)}
-                  onMouseLeave={(e) => btnHover(e, false, false)}
                   onClick={() => toggleDone(lesson.id)}
                 >
                   <Check size={13} />
                   {done.includes(lesson.id) ? "Tamamlandı" : "Tamamlandı işaretle"}
                 </button>
+                <div style={{ flex: 1 }} />
                 {next ? (
                   <button
                     type="button"
-                    style={btnBase}
-                    onMouseEnter={(e) => btnHover(e, false, true)}
-                    onMouseLeave={(e) => btnHover(e, false, false)}
+                    className="uw-btn"
                     onClick={() => setSelectedId(next.id)}
                   >
                     Sıradaki: {next.title}

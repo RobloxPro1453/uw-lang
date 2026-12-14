@@ -1,17 +1,11 @@
 // Sim panel: run one of the project's lowered scripts (`fn`s) on the
-// headless `uw_sim` Vm and inspect the observable end state — messages,
-// globals, current menu/scene, step count. Backend lowers the project
-// with the core compiler (`sim_project` / `sim_run`).
-//
-// Honest bounds (also stated in the panel): the Vm executes only its
-// supported op classes; an unsupported op returns as the run's error.
-// A sim run is NOT in-game proof — the engine owns anything it does not
-// model (party movement, presentation rendering, ...).
+// headless `uw_sim` Vm and inspect observable end state — messages,
+// globals, current menu/scene, step count. Selecting another script clears
+// stale output immediately.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { CSSProperties, MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, FlaskConical, Play, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FlaskConical, Play, RefreshCw } from "lucide-react";
 import {
   api,
   inTauri,
@@ -21,40 +15,7 @@ import {
 } from "../../api";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
-
-const btnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
-
-function rowHover(e: MouseEvent<HTMLDivElement>, on: boolean): void {
-  e.currentTarget.style.background = on ? "var(--surface-hover)" : "transparent";
-}
-
-
-function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <div style={{ color: "var(--text-strong)", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-      {children}
-    </div>
-  );
-}
+import { Badge, PanelShell, PanelToolbar, SearchField, StatTile } from "../../components/ui";
 
 export default function SimPanel(_props: IDockviewPanelProps) {
   const { workspace } = useStudio();
@@ -69,9 +30,16 @@ export default function SimPanel(_props: IDockviewPanelProps) {
   const [runError, setRunError] = useState<string | null>(null);
   const [result, setResult] = useState<SimRunResult | null>(null);
   const runRef = useRef(0);
-  // Workspace-scoped token for sim runs: a run started in workspace A must
-  // never write its result into workspace B's panel after a switch.
   const simRunSeqRef = useRef(0);
+
+  const selectScript = useCallback((name: string) => {
+    simRunSeqRef.current += 1;
+    setSelectedName(name);
+    setRunning(false);
+    setResult(null);
+    setRunError(null);
+    setParamsError(null);
+  }, []);
 
   const load = useCallback(async () => {
     if (!inTauri || !workspace) return;
@@ -87,6 +55,7 @@ export default function SimPanel(_props: IDockviewPanelProps) {
         prev && out.scripts.some((s) => s.name === prev) ? prev : (out.scripts[0]?.name ?? null),
       );
       setResult(null);
+      setRunError(null);
     } catch (e: unknown) {
       if (!stale()) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -159,53 +128,27 @@ export default function SimPanel(_props: IDockviewPanelProps) {
   };
 
   const loaded = project !== null;
+  const activeResult = result && selected && result.script === selected.name ? result : null;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--bg)" }}>
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <FlaskConical size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Simülasyon</span>
-        {loaded ? (
-          <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-            {project.scripts.length} betik
-          </span>
-        ) : null}
-        <span style={{ flex: 1 }} />
-        <button
-          type="button"
-          disabled={!inTauri || !workspace || loading}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : "Projeyi yeniden indirip betik listesini yenile"
-          }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || !workspace || loading ? 0.55 : 1,
-            cursor: !inTauri || !workspace || loading ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace || loading, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace || loading, false)}
-          onClick={() => void load()}
-        >
-          <RefreshCw size={13} />
-          Yenile
-        </button>
-      </div>
+    <PanelShell>
+      <PanelToolbar
+        icon={<FlaskConical size={14} />}
+        title="Simülasyon"
+        meta={loaded ? <Badge>{project.scripts.length} betik</Badge> : undefined}
+        actions={
+          <button
+            type="button"
+            className="uw-btn"
+            disabled={!inTauri || !workspace || loading}
+            onClick={() => void load()}
+            title="Projeyi yeniden indirip betik listesini yenile"
+          >
+            <RefreshCw size={12} />
+            Yenile
+          </button>
+        }
+      />
 
       {!inTauri ? (
         <CenterNote icon="info" title="Tarayıcı modunda bu panel çalışmaz — masaüstü uygulamasında açın." />
@@ -213,330 +156,251 @@ export default function SimPanel(_props: IDockviewPanelProps) {
         <CenterNote
           icon="info"
           title="Önce bir klasör açın."
-          body="Betikler, açık UW projesinin core derleyicisiyle indirilip başsız Vm'de koşulur."
+          body="Betikler, açık UW projesinin core derleyicisiyle indirilip başsız VM'de koşulur."
         />
       ) : loading && !loaded ? (
         <CenterNote icon="info" title="Proje indiriliyor…" body="Kaynaklar ayrıştırılıp core derleyiciyle indiriliyor." />
       ) : error && !loaded ? (
         <CenterNote icon="error" title="Proje indirilemedi." body={error} />
       ) : (
-        <>
-          <div
-            style={{
-              flexShrink: 0,
-              padding: "8px 12px",
-              borderBottom: "1px solid var(--border)",
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                background: "var(--input-bg)",
-                border: "1px solid var(--input-border)",
-                borderRadius: 4,
-                padding: "0 8px",
-                height: 27,
-                width: 260,
-              }}
-            >
-              <Search size={13} color="var(--muted)" />
-              <input
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Betik ara"
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  background: "transparent",
-                  border: "none",
-                  outline: "none",
-                  color: "var(--text)",
-                  fontSize: 12.5,
-                  fontFamily: "inherit",
-                }}
-              />
+        <div className="uw-split">
+          {/* Left pane: searchable script list */}
+          <div className="uw-pane-list" style={{ width: 290 }}>
+            <div style={{ padding: "10px 10px 8px", borderBottom: "1px solid var(--border)" }}>
+              <SearchField value={filter} onChange={setFilter} placeholder="Betik ara…" />
             </div>
-            <span style={{ color: "var(--faint)", fontSize: 11.5 }}>
-              Başsız Vm koşusu — oyunda kanıt değildir; kaynaklar bu paneli değiştirmez.
-            </span>
-          </div>
-
-          {error && loaded ? (
-            <div
-              style={{
-                flexShrink: 0,
-                margin: "8px 12px 0",
-                padding: "6px 8px",
-                border: "1px solid var(--border)",
-                borderRadius: 4,
-                background: "var(--chrome)",
-                color: "var(--error)",
-                fontSize: 12,
-                userSelect: "text",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              Yenileme başarısız, önceki liste gösteriliyor: {error}
-            </div>
-          ) : null}
-          {(project?.warnings.length ?? 0) > 0 ? (
-            <div
-              style={{
-                flexShrink: 0,
-                margin: "8px 12px 0",
-                padding: "6px 8px",
-                border: "1px solid var(--border)",
-                borderRadius: 4,
-                background: "var(--chrome)",
-                color: "var(--muted)",
-                fontSize: 12,
-                userSelect: "text",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              {(project?.warnings ?? []).slice(0, 3).join("\n")}
-            </div>
-          ) : null}
-
-          <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-            {/* Script list */}
-            <div
-              style={{
-                width: 300,
-                flexShrink: 0,
-                borderRight: "1px solid var(--border)",
-                overflowY: "auto",
-                padding: "4px 0",
-              }}
-            >
+            <div className="uw-scroll" style={{ padding: "6px 0" }}>
               {scripts.map((s) => {
                 const isSelected = selectedName === s.name;
-                const ranHere = result !== null && result.script === s.name;
                 return (
                   <div
                     key={s.name}
                     role="button"
                     tabIndex={0}
                     title={s.origin ?? undefined}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                      padding: "4px 12px",
-                      cursor: "pointer",
-                      background: isSelected ? "var(--list-selected)" : "transparent",
-                      color: isSelected ? "var(--text-strong)" : "var(--text)",
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!isSelected) rowHover(e, true);
-                    }}
-                    onMouseLeave={(e) => rowHover(e, false)}
-                    onClick={() => setSelectedName(s.name)}
+                    className={`uw-list-row ${isSelected ? "selected" : ""}`}
+                    onClick={() => selectScript(s.name)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        setSelectedName(s.name);
+                        selectScript(s.name);
                       }
                     }}
                   >
-                    <span className="mono" style={{ flex: 1, minWidth: 0, fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <span
+                      className="mono"
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        fontSize: 12,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
                       {s.name}
                     </span>
-                    <span className="mono" style={{ color: "var(--faint)", fontSize: 10.5 }}>
+                    <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
                       {s.ops} op
                     </span>
-                    {ranHere && result.completed === null ? (
-                      <span title={result.error ?? undefined} style={{ color: "var(--error)", display: "inline-flex" }}>
-                        <AlertTriangle size={13} />
-                      </span>
-                    ) : null}
                   </div>
                 );
               })}
-              {scripts.length === 0 ? (
-                <div style={{ color: "var(--muted)", fontSize: 12, padding: "10px 12px" }}>
+              {scripts.length === 0 && (
+                <div style={{ color: "var(--muted)", fontSize: 12, padding: "12px 14px" }}>
                   {loaded && (project?.scripts.length ?? 0) === 0
-                    ? "Bu projede çalıştırılabilir betik yok (fn tanımlanmamış olabilir)."
+                    ? "Bu projede çalıştırılabilir betik yok."
                     : "Eşleşen betik yok."}
                 </div>
-              ) : null}
+              )}
             </div>
+          </div>
 
-            {/* Runner + result */}
-            <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: "12px 14px" }}>
+          {/* Right pane: runner card + output card */}
+          <div className="uw-pane-detail uw-scroll" style={{ padding: "18px 22px 28px" }}>
+            <div style={{ maxWidth: 820, display: "flex", flexDirection: "column", gap: 14 }}>
+              {error && loaded && (
+                <div className="uw-banner uw-banner-error" style={{ userSelect: "text" }}>
+                  Yenileme başarısız, önceki liste gösteriliyor: {error}
+                </div>
+              )}
+              {(project?.warnings.length ?? 0) > 0 && (
+                <div className="uw-banner uw-banner-warn" style={{ userSelect: "text", whiteSpace: "pre-wrap" }}>
+                  {(project?.warnings ?? []).slice(0, 3).join("\n")}
+                </div>
+              )}
+
               {!selected ? (
-                <div style={{ color: "var(--muted)", fontSize: 12.5 }}>
-                  Soldan bir betik seçin; parametreleriyle Vm'de koşup sonucu burada görün.
+                <div className="uw-card" style={{ color: "var(--muted)", fontSize: 12.5 }}>
+                  Soldan bir betik seçin; isteğe bağlı parametrelerle başsız VM'de çalıştırıp sonucu burada görün.
                 </div>
               ) : (
                 <>
-                  <div className="mono" style={{ color: "var(--text-strong)", fontSize: 13, fontWeight: 600, wordBreak: "break-word" }}>
-                    {selected.name}
-                  </div>
-                  <div className="mono" style={{ color: "var(--faint)", fontSize: 11.5, marginTop: 3 }}>
-                    {selected.ops} işlem{selected.origin ? ` · ${selected.origin}` : ""}
-                  </div>
-
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-                    <input
-                      value={paramsText}
-                      onChange={(e) => {
-                        setParamsText(e.target.value);
-                        setParamsError(null);
-                      }}
-                      placeholder="Parametreler: 5, -2, 0 (isteğe bağlı)"
-                      className="mono"
-                      style={{
-                        width: 280,
-                        height: 27,
-                        background: "var(--input-bg)",
-                        border: "1px solid var(--input-border)",
-                        borderRadius: 4,
-                        color: "var(--text)",
-                        fontSize: 12.5,
-                        padding: "0 8px",
-                        fontFamily: "inherit",
-                      }}
-                    />
-                    <button
-                      type="button"
-                      disabled={!workspace || running}
-                      title="Seçili betiği Vm'de koş"
-                      style={{
-                        ...btnBase,
-                        opacity: !workspace || running ? 0.55 : 1,
-                        cursor: !workspace || running ? "default" : "pointer",
-                      }}
-                      onMouseEnter={(e) => btnHover(e, !workspace || running, true)}
-                      onMouseLeave={(e) => btnHover(e, !workspace || running, false)}
-                      onClick={() => void runSelected()}
-                    >
-                      <Play size={13} />
-                      {running ? "Koşuluyor…" : "Koş"}
-                    </button>
-                  </div>
-                  {paramsError ? (
-                    <div style={{ color: "var(--error)", fontSize: 12, marginTop: 6 }}>{paramsError}</div>
-                  ) : null}
-                  {runError ? (
-                    <div
-                      style={{
-                        marginTop: 10,
-                        padding: "6px 8px",
-                        border: "1px solid var(--border)",
-                        borderRadius: 4,
-                        background: "var(--chrome)",
-                        color: "var(--error)",
-                        fontSize: 12,
-                        userSelect: "text",
-                        whiteSpace: "pre-wrap",
-                      }}
-                    >
-                      {runError}
+                  {/* Runner card */}
+                  <div className="uw-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span className="mono uw-heading" style={{ fontSize: 14, wordBreak: "break-word" }}>
+                        {selected.name}
+                      </span>
+                      <Badge tone="accent">{selected.ops} işlem</Badge>
+                      {selected.origin && <Badge>{selected.origin}</Badge>}
                     </div>
-                  ) : null}
-
-                  {result ? (
-                    <div style={{ marginTop: 16 }}>
-                      <SectionTitle>
-                        {result.script} —{" "}
-                        {result.completed === null
-                          ? "hata"
-                          : result.completed
-                            ? "tamamlandı"
-                            : "üst koşulda durdu"}
-                      </SectionTitle>
-                      <div className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-                        {result.steps} adım
-                        {result.currentMenu !== null ? ` · menü ${result.currentMenu}` : ""}
-                        {result.currentScene !== null ? ` · sahne ${result.currentScene}` : ""}
-                        {` · sonuç ${result.triggerResult}`}
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                      Başsız VM koşusu — kaynak dosyaları değiştirmez; oyunda kesin kanıt değildir.
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <input
+                        className="uw-input mono"
+                        value={paramsText}
+                        onChange={(e) => {
+                          setParamsText(e.target.value);
+                          setParamsError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void runSelected();
+                        }}
+                        placeholder="Parametreler: 5, -2, 0 (isteğe bağlı)"
+                        style={{ flex: "1 1 240px", maxWidth: 360 }}
+                      />
+                      <button
+                        type="button"
+                        className="uw-btn uw-btn-primary"
+                        disabled={!workspace || running}
+                        onClick={() => void runSelected()}
+                      >
+                        <Play size={12} />
+                        {running ? "Koşuluyor…" : "Betiği Koş"}
+                      </button>
+                    </div>
+                    {paramsError && (
+                      <div style={{ color: "var(--error)", fontSize: 12 }}>{paramsError}</div>
+                    )}
+                    {runError && (
+                      <div className="uw-banner uw-banner-error" style={{ userSelect: "text" }}>
+                        {runError}
                       </div>
-                      {result.error ? (
-                        <div
-                          style={{
-                            marginTop: 8,
-                            padding: "6px 8px",
-                            border: "1px solid var(--border)",
-                            borderRadius: 4,
-                            background: "var(--chrome)",
-                            color: "var(--error)",
-                            fontSize: 12,
-                            userSelect: "text",
-                            wordBreak: "break-word",
-                          }}
-                        >
-                          {result.error.replace(
+                    )}
+                  </div>
+
+                  {/* Result card */}
+                  {activeResult ? (
+                    <div className="uw-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        {activeResult.completed === null ? (
+                          <AlertTriangle size={15} color="var(--error)" />
+                        ) : (
+                          <CheckCircle2 size={15} color="var(--success)" />
+                        )}
+                        <span className="uw-heading" style={{ fontSize: 13.5 }}>
+                          {activeResult.completed === null
+                            ? "Koşu Hata ile Durdu"
+                            : activeResult.completed
+                              ? "Koşu Tamamlandı"
+                              : "Üst Koşulda Durdu"}
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
+                          gap: 8,
+                        }}
+                      >
+                        <StatTile value={activeResult.steps} label="Adım" />
+                        <StatTile value={activeResult.triggerResult} label="Sonuç" />
+                        {activeResult.currentMenu !== null && (
+                          <StatTile value={activeResult.currentMenu} label="Menü" />
+                        )}
+                        {activeResult.currentScene !== null && (
+                          <StatTile value={activeResult.currentScene} label="Sahne" />
+                        )}
+                      </div>
+
+                      {activeResult.error && (
+                        <div className="uw-banner uw-banner-error" style={{ userSelect: "text" }}>
+                          {activeResult.error.replace(
                             /^UnsupportedOp\("([^"]+)"\)$/,
                             "Bu işlem simülatörde henüz desteklenmiyor: $1 (gerçek oyunda çalışır).",
                           )}
                         </div>
-                      ) : null}
-                      {result.messages.length > 0 ? (
-                        <div style={{ marginTop: 12 }}>
-                          <SectionTitle>Mesajlar</SectionTitle>
-                          {result.messages.map((m, i) => (
-                            <div key={i} style={{ color: "var(--text)", fontSize: 12.5, padding: "2px 0", userSelect: "text" }}>
-                              {m}
-                            </div>
-                          ))}
+                      )}
+
+                      {activeResult.messages.length > 0 && (
+                        <div>
+                          <div className="uw-section-title">Mesajlar</div>
+                          <div className="uw-code-block">
+                            {activeResult.messages.map((m, i) => (
+                              <div key={i}>{m}</div>
+                            ))}
+                          </div>
                         </div>
-                      ) : null}
-                      {result.logMessages.length > 0 ? (
-                        <div style={{ marginTop: 12 }}>
-                          <SectionTitle>Log mesajları</SectionTitle>
-                          {result.logMessages.map((m, i) => (
-                            <div key={i} style={{ color: "var(--muted)", fontSize: 12.5, padding: "2px 0", userSelect: "text" }}>
-                              {m}
-                            </div>
-                          ))}
+                      )}
+
+                      {activeResult.logMessages.length > 0 && (
+                        <div>
+                          <div className="uw-section-title">Log Mesajları</div>
+                          <div className="uw-code-block" style={{ color: "var(--muted)" }}>
+                            {activeResult.logMessages.map((m, i) => (
+                              <div key={i}>{m}</div>
+                            ))}
+                          </div>
                         </div>
-                      ) : null}
-                      {result.globals.length > 0 ? (
-                        <div style={{ marginTop: 12 }}>
-                          <SectionTitle>Globaller</SectionTitle>
-                          <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                            {result.globals.map(([k, v]) => (
+                      )}
+
+                      {activeResult.globals.length > 0 && (
+                        <div>
+                          <div className="uw-section-title">Değişen Globaller</div>
+                          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                            {activeResult.globals.map(([k, v]) => (
                               <div
                                 key={k}
                                 style={{
-                                  display: "grid",
-                                  gridTemplateColumns: "1fr auto",
-                                  gap: 12,
-                                  padding: "2px 8px",
-                                  borderRadius: 4,
-                                  background: "var(--chrome)",
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  padding: "6px 10px",
+                                  borderRadius: 6,
+                                  background: "var(--input-bg)",
+                                  border: "1px solid var(--border)",
                                 }}
                               >
-                                <span className="mono" style={{ color: "var(--text)", fontSize: 12 }}>{k}</span>
-                                <span className="mono" style={{ color: "var(--muted)", fontSize: 12 }}>{v}</span>
+                                <span className="mono" style={{ fontSize: 12, color: "var(--text-strong)" }}>
+                                  {k}
+                                </span>
+                                <span className="mono" style={{ fontSize: 12, color: "var(--link)" }}>
+                                  {v}
+                                </span>
                               </div>
                             ))}
                           </div>
                         </div>
-                      ) : null}
-                      {result.unboundNames.length > 0 ? (
-                        <div style={{ color: "var(--warning)", fontSize: 12, marginTop: 10, userSelect: "text" }}>
-                          Bağlanmamış adlar (yazım hatası olabilir): {result.unboundNames.join(", ")}
+                      )}
+
+                      {activeResult.unboundNames.length > 0 && (
+                        <div className="uw-banner uw-banner-warn" style={{ userSelect: "text" }}>
+                          Bağlanmamış adlar: {activeResult.unboundNames.join(", ")}
                         </div>
-                      ) : null}
+                      )}
                     </div>
                   ) : (
-                    <div style={{ color: "var(--faint)", fontSize: 12, marginTop: 16 }}>
-                      Henüz koşulmadı. Koş sonuçları: durum, mesajlar, globaller ve adım sayısı burada görünür.
+                    <div
+                      className="uw-card"
+                      style={{
+                        color: "var(--muted)",
+                        fontSize: 12.5,
+                        textAlign: "center",
+                        padding: "24px 16px",
+                      }}
+                    >
+                      Bu betik henüz koşulmadı. Yukarıdaki <strong>Betiği Koş</strong> düğmesine basınca durum, mesajlar ve globaller burada görünür.
                     </div>
                   )}
                 </>
               )}
             </div>
           </div>
-        </>
+        </div>
       )}
-    </div>
+    </PanelShell>
   );
 }

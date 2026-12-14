@@ -1,59 +1,26 @@
-// Coverage panel: `uw coverage --json` report in Studio — per-section
-// filled/total with bars, the empty (unproven) cell list with search, and
-// the golden-cell names. Data comes from the `coverage_json` backend command
-// (raw stdout, parsed here); "Tüm hücreler" re-measures with `--all` so the
-// empty list also carries hook/op cells. This is the coverage axis only —
-// the weighted v1 headline (%45,8) is a different scale and is not shown.
+// Coverage panel: `uw coverage --json` report in Studio — on-demand only
+// (never auto-runs when opened), with cached instant view, cancel support,
+// stat summary tiles, section progress cards, and searchable empty cells.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Gauge, RefreshCw, Search } from "lucide-react";
+import { Copy, Gauge, Play, RefreshCw, Square } from "lucide-react";
 import { api, inTauri, type CoverageReport, type CoverageSection } from "../../api";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
+import { Badge, PanelShell, PanelToolbar, SearchField, StatTile } from "../../components/ui";
 
 const EMPTY_RENDER_CAP = 400;
-
-const btnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
-
-/** Turkish percent: 56.3 -> "%56,3". */
-function pct(n: number): string {
-  return `%${n.toFixed(1).replace(".", ",")}`;
-}
-
-function rowHover(e: MouseEvent<HTMLDivElement>, on: boolean): void {
-  e.currentTarget.style.background = on ? "var(--surface-hover)" : "transparent";
-}
-
-/** Last successful report, shown instantly while a fresh measurement runs
- *  (a measurement can take over a minute on this repo — never a blank
- *  "ölçülüyor" wall). */
 const CACHE_KEY = "uw-coverage-cache-v1";
 
 interface CachedCoverage {
   at: number;
   all: boolean;
   report: CoverageReport;
+}
+
+function pct(n: number): string {
+  return `%${n.toFixed(1).replace(".", ",")}`;
 }
 
 function readCache(): CachedCoverage | null {
@@ -71,7 +38,7 @@ function writeCache(all: boolean, report: CoverageReport): void {
   try {
     window.localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), all, report }));
   } catch {
-    /* storage full/unavailable: cache is best-effort */
+    /* best-effort cache */
   }
 }
 
@@ -87,14 +54,13 @@ function sectionRow(label: string, s: CoverageSection): SectionRow {
   return { label, filled: s.filled, total: s.total, percent: s.percent };
 }
 
-
-function Bar({ percent }: { percent: number }) {
+function ProgressBar({ percent }: { percent: number }) {
   const w = Math.max(0, Math.min(100, percent));
   return (
     <div
       style={{
-        height: 5,
-        borderRadius: 3,
+        height: 6,
+        borderRadius: 999,
         background: "var(--surface-hover)",
         overflow: "hidden",
       }}
@@ -103,9 +69,9 @@ function Bar({ percent }: { percent: number }) {
         style={{
           width: `${w}%`,
           height: "100%",
-          borderRadius: 3,
+          borderRadius: 999,
           background: w >= 100 ? "var(--success)" : "var(--accent)",
-          transition: "width 0.2s ease",
+          transition: "width 220ms ease",
         }}
       />
     </div>
@@ -123,59 +89,52 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
   const [elapsed, setElapsed] = useState(0);
   const [fromCache, setFromCache] = useState(false);
   const startedRef = useRef(0);
-
-  // One measurement path for mount, `all` toggle and Yenile. `isCancelled`
-  // lets the mount effect drop its result on unmount / StrictMode remount;
-  // the run counter keeps a slow earlier measurement from overwriting a
-  // newer toggle's result.
   const runRef = useRef(0);
-  const measure = useCallback(
-    async (isCancelled: () => boolean) => {
-      const run = ++runRef.current;
-      const stale = () => isCancelled() || runRef.current !== run;
-      startedRef.current = Date.now();
-      setLoading(true);
-      try {
-        const text = await api.coverageJson(all);
-        if (stale()) return;
-        const parsed = JSON.parse(text) as CoverageReport;
-        if (!parsed || typeof parsed.overall !== "number" || !parsed.tables || !parsed.ops) {
-          throw new Error("Kapsam raporu okunamadı (beklenmedik çıktı).");
-        }
-        setData(parsed);
-        setMeasuredAt(new Date());
-        setFromCache(false);
-        writeCache(all, parsed);
-        setError(null);
-      } catch (e: unknown) {
-        if (!stale()) setError(e instanceof Error ? e.message : String(e));
-      } finally {
-        if (!stale()) setLoading(false);
-      }
-    },
-    [all],
-  );
 
-  // Show the cached report instantly (if any), then measure fresh behind it.
+  // Load cached report on mount if present — NEVER auto-run the expensive CLI.
   useEffect(() => {
     const cached = readCache();
     if (cached) {
       setData(cached.report);
+      setAll(cached.all);
       setMeasuredAt(new Date(cached.at));
       setFromCache(true);
     }
+    return () => {
+      runRef.current += 1;
+    };
   }, []);
 
-  useEffect(() => {
+  const runMeasure = useCallback(async (includeAll: boolean) => {
     if (!inTauri) return;
-    let cancelled = false;
-    void measure(() => cancelled);
-    return () => {
-      cancelled = true;
-    };
-  }, [measure]);
+    const run = ++runRef.current;
+    const stale = () => runRef.current !== run;
+    startedRef.current = Date.now();
+    setLoading(true);
+    setError(null);
+    try {
+      const text = await api.coverageJson(includeAll);
+      if (stale()) return;
+      const parsed = JSON.parse(text) as CoverageReport;
+      if (!parsed || typeof parsed.overall !== "number" || !parsed.tables || !parsed.ops) {
+        throw new Error("Kapsam raporu okunamadı (beklenmedik çıktı).");
+      }
+      setData(parsed);
+      setMeasuredAt(new Date());
+      setFromCache(false);
+      writeCache(includeAll, parsed);
+    } catch (e: unknown) {
+      if (!stale()) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (!stale()) setLoading(false);
+    }
+  }, []);
 
-  // Live elapsed counter while a measurement runs (it can take a minute+).
+  const cancelMeasure = () => {
+    runRef.current += 1;
+    setLoading(false);
+  };
+
   useEffect(() => {
     if (!loading) {
       setElapsed(0);
@@ -187,16 +146,6 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
     const id = window.setInterval(tick, 500);
     return () => window.clearInterval(id);
   }, [loading]);
-
-  const refresh = () => {
-    if (!inTauri || loading) return;
-    void measure(() => false);
-  };
-
-  const toggleAll = () => {
-    if (loading) return;
-    setAll((v) => !v);
-  };
 
   const rows: SectionRow[] = data
     ? [
@@ -222,285 +171,310 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
   const emptyCapped = emptyShown.slice(0, EMPTY_RENDER_CAP);
 
   const copyCell = (cell: string) => {
-    const copied = () => pushConsole(`Kapsam hücresi panoya kopyalandı: ${cell}`);
-    const fallback = () => pushConsole(`Hücre: ${cell}`);
+    const copied = () => pushConsole(`Kapsam hücresi kopyalandı: ${cell}`);
     try {
-      const pending = navigator.clipboard?.writeText(cell);
-      if (pending) {
-        void pending.then(copied, fallback);
-      } else {
-        fallback();
-      }
+      const p = navigator.clipboard?.writeText(cell);
+      if (p) void p.then(copied, () => {});
     } catch {
-      fallback();
+      /* ignore */
     }
   };
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
-      {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <Gauge size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Kapsam</span>
-        {data ? (
-          <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-            {pct(data.overall)} genel
-          </span>
-        ) : null}
-        <span style={{ flex: 1 }} />
-        <button
-          type="button"
-          aria-pressed={all}
-          disabled={!inTauri || loading}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda ölçüm çalışmaz — masaüstü uygulamasında açın"
-              : "Boş hücre listesine kanca/işlem hücrelerini de kat (daha yavaş)"
-          }
-          style={{
-            ...btnBase,
-            color: all ? "var(--text-strong)" : "var(--text)",
-            fontWeight: all ? 600 : 500,
-            opacity: !inTauri || loading ? 0.55 : 1,
-            cursor: !inTauri || loading ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || loading, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || loading, false)}
-          onClick={toggleAll}
-        >
-          Tüm hücreler
-        </button>
-        <button
-          type="button"
-          disabled={!inTauri || loading}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda ölçüm çalışmaz — masaüstü uygulamasında açın"
-              : "Kapsamı yeniden ölç (uw coverage)"
-          }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || loading ? 0.55 : 1,
-            cursor: !inTauri || loading ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || loading, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || loading, false)}
-          onClick={refresh}
-        >
-          <RefreshCw size={13} />
-          Yenile
-        </button>
-      </div>
+    <PanelShell>
+      <PanelToolbar
+        icon={<Gauge size={14} />}
+        title="Kapsam"
+        meta={
+          data ? (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Badge tone={data.overall >= 80 ? "success" : "accent"}>{pct(data.overall)}</Badge>
+              {fromCache && measuredAt && (
+                <Badge title="Son ölçümden önbellek">Önbellek</Badge>
+              )}
+            </span>
+          ) : (
+            "İsteğe bağlı ölçüm"
+          )
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              className={`uw-pill ${all ? "active" : ""}`}
+              aria-pressed={all}
+              disabled={!inTauri || loading}
+              title="Boş hücre listesine kanca ve işlem hücrelerini de dahil et (daha yavaş)"
+              onClick={() => setAll((v) => !v)}
+            >
+              Tüm hücreler
+            </button>
+            {loading ? (
+              <button
+                type="button"
+                className="uw-btn"
+                onClick={cancelMeasure}
+                title="Ölçüm beklemeyi iptal et"
+              >
+                <Square size={12} />
+                İptal ({elapsed}s)
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="uw-btn uw-btn-primary"
+                disabled={!inTauri}
+                onClick={() => void runMeasure(all)}
+                title="uw coverage ölçümünü başlat"
+              >
+                {data ? <RefreshCw size={12} /> : <Play size={12} />}
+                {data ? "Yeniden ölç" : "Kapsamı ölç"}
+              </button>
+            )}
+          </>
+        }
+      />
 
-      {/* Body */}
       {!inTauri ? (
-        <CenterNote
-          icon="info"
-          title="Tarayıcı modunda kapsam ölçülemez — masaüstü uygulamasında açın."
-        />
+        <CenterNote icon="info" title="Tarayıcı modunda bu panel çalışmaz — masaüstü uygulamasında açın." />
+      ) : !data && !loading && !error ? (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 32,
+          }}
+        >
+          <div
+            className="uw-card"
+            style={{
+              maxWidth: 460,
+              width: "100%",
+              padding: "26px 28px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              textAlign: "center",
+              gap: 12,
+            }}
+          >
+            <div
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 10,
+                display: "grid",
+                placeItems: "center",
+                background: "var(--accent-soft)",
+                color: "var(--link)",
+              }}
+            >
+              <Gauge size={22} />
+            </div>
+            <div className="uw-heading" style={{ fontSize: 15 }}>
+              Derleyici Kapsam Ölçümü
+            </div>
+            <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.6 }}>
+              UW derleyicisinin işlem, tablo, kanca ve çekirdek kelime kapsamını ölçer.
+              Büyük depolarda 30–90 saniye sürebildiği için siz başlatmadıkça otomatik çalışmaz.
+            </div>
+            <button
+              type="button"
+              className="uw-btn uw-btn-primary"
+              style={{ marginTop: 4, height: 34, padding: "0 18px" }}
+              onClick={() => void runMeasure(all)}
+            >
+              <Play size={13} />
+              Kapsamı Ölç
+            </button>
+          </div>
+        </div>
       ) : loading && !data ? (
-        <CenterNote
-          icon="info"
-          title={`Kapsam ölçülüyor… (${elapsed}s)`}
-          body="uw coverage çalışıyor; bu depoda bir dakikayı bulabilir. Sonuç gelince otomatik görünür."
-        />
-      ) : !data ? (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 32,
+          }}
+        >
+          <div
+            className="uw-card"
+            style={{
+              maxWidth: 440,
+              width: "100%",
+              padding: "24px 26px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              textAlign: "center",
+              gap: 10,
+            }}
+          >
+            <div className="uw-heading" style={{ fontSize: 14.5 }}>
+              Kapsam ölçülüyor… ({elapsed}s)
+            </div>
+            <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 }}>
+              <span className="mono">uw coverage</span> çalışıyor. İsterseniz başka sekmelerde
+              çalışmaya devam edebilir veya iptal edebilirsiniz.
+            </div>
+            <button type="button" className="uw-btn" style={{ marginTop: 6 }} onClick={cancelMeasure}>
+              <Square size={12} />
+              İptal et
+            </button>
+          </div>
+        </div>
+      ) : error && !data ? (
         <CenterNote
           icon="error"
-          title="Kapsam ölçümü başarısız oldu."
-          body={error ?? "Bilinmeyen hata — Yenile ile tekrar deneyin."}
+          title="Kapsam ölçülemedi."
+          body={error}
+          actionLabel="Tekrar dene"
+          onAction={() => void runMeasure(all)}
         />
-      ) : (
-        <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-          {fromCache && loading ? (
-            <div
-              style={{
-                padding: "6px 12px",
-                background: "var(--chrome)",
-                borderBottom: "1px solid var(--border)",
-                color: "var(--muted)",
-                fontSize: 12,
-              }}
-            >
-              Önceki ölçüm gösteriliyor; yenisi arka planda ölçülüyor ({elapsed}s)…
-            </div>
-          ) : null}
-          {error ? (
-            <div
-              style={{
-                padding: "6px 12px",
-                background: "var(--chrome)",
-                borderBottom: "1px solid var(--border)",
-                color: "var(--error)",
-                fontSize: 12,
-                userSelect: "text",
-              }}
-            >
-              Yenileme başarısız oldu (aşağıdaki sonuçlar önceki ölçüme ait): {error}
-            </div>
-          ) : null}
-
-          {/* Overall */}
-          <div style={{ padding: "12px 12px 4px" }}>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-              <span style={{ color: "var(--text-strong)", fontSize: 15, fontWeight: 600 }}>
-                Genel {pct(data.overall)}
-              </span>
-              {measuredAt ? (
-                <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
-                  son ölçüm {measuredAt.toLocaleTimeString("tr-TR")}
+      ) : data ? (
+        <div className="uw-scroll" style={{ padding: "18px 20px 28px" }}>
+          <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
+            {loading && (
+              <div className="uw-banner uw-banner-info">
+                <span style={{ flex: 1 }}>
+                  Yeni ölçüm arka planda çalışıyor ({elapsed}s) — önceki sonuç gösteriliyor.
                 </span>
-              ) : null}
-            </div>
-            <div style={{ marginTop: 6 }}>
-              <Bar percent={data.overall} />
-            </div>
-          </div>
-
-          {/* Sections */}
-          <div style={{ padding: "8px 12px 0", display: "flex", flexDirection: "column", gap: 10 }}>
-            {rows.map((r) => (
-              <div key={r.label}>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                  <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>{r.label}</span>
-                  <span style={{ flex: 1 }} />
-                  <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-                    {r.filled}/{r.total} · {pct(r.percent)}
-                  </span>
-                </div>
-                <div style={{ marginTop: 4 }}>
-                  <Bar percent={r.percent} />
-                </div>
-                {r.note ? (
-                  <div style={{ color: "var(--faint)", fontSize: 11, marginTop: 2 }}>{r.note}</div>
-                ) : null}
+                <button type="button" className="uw-btn uw-btn-sm" onClick={cancelMeasure}>
+                  İptal
+                </button>
               </div>
-            ))}
-          </div>
+            )}
 
-          {/* Golden cells */}
-          <div style={{ padding: "14px 12px 0" }}>
-            <span style={{ color: "var(--text-strong)", fontSize: 12.5, fontWeight: 500 }}>
-              Altın hücreler ({data.gold_cells.length})
-            </span>
-            <div
-              className="mono"
-              style={{ color: "var(--muted)", fontSize: 11.5, marginTop: 4, userSelect: "text", wordBreak: "break-word" }}
-            >
-              {data.gold_cells.length > 0 ? data.gold_cells.join(", ") : "—"}
-            </div>
-            {(data.tags_without_proof?.length ?? 0) > 0 ? (
-              <div style={{ color: "var(--warning)", fontSize: 12, marginTop: 6 }}>
-                Kanıtsız etiket: {data.tags_without_proof?.length}
+            {error && (
+              <div className="uw-banner uw-banner-error" style={{ userSelect: "text" }}>
+                Son ölçüm başarısız: {error}
               </div>
-            ) : null}
-          </div>
+            )}
 
-          {/* Empty cells */}
-          <div style={{ padding: "14px 12px 0" }}>
-            <span style={{ color: "var(--text-strong)", fontSize: 12.5, fontWeight: 500 }}>
-              Boş hücreler ({emptyAll.length})
-            </span>
+            {/* Summary stat tiles */}
             <div
               style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                marginTop: 6,
-                background: "var(--input-bg)",
-                border: "1px solid var(--input-border)",
-                borderRadius: 4,
-                padding: "0 8px",
-                height: 27,
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+                gap: 10,
               }}
             >
-              <Search size={13} color="var(--muted)" />
-              <input
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Hücre ara (örn. troops.disable)"
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  background: "transparent",
-                  border: "none",
-                  outline: "none",
-                  color: "var(--text)",
-                  fontSize: 12.5,
-                  fontFamily: "inherit",
-                }}
+              <StatTile
+                value={pct(data.overall)}
+                label="Genel Kapsam"
+                sub={measuredAt ? `Ölçüm: ${measuredAt.toLocaleTimeString("tr-TR")}` : undefined}
+                tone={data.overall >= 80 ? "success" : "accent"}
+              />
+              <StatTile
+                value={`${data.ops.filled} / ${data.ops.total}`}
+                label="İşlemler (Ops)"
+                sub={pct(data.ops.percent)}
+              />
+              <StatTile
+                value={`${data.tables.filled} / ${data.tables.total}`}
+                label="Tablolar"
+                sub={pct(data.tables.percent)}
+              />
+              <StatTile
+                value={emptyAll.length}
+                label="Boş Hücre"
+                sub={all ? "Tüm hücreler dahil" : "Özet kapsam"}
+                tone={emptyAll.length === 0 ? "success" : "warning"}
               />
             </div>
-          </div>
 
-          <div style={{ padding: "4px 4px 12px" }}>
-            {emptyShown.length === 0 ? (
-              <div style={{ color: "var(--muted)", fontSize: 12, padding: "6px 8px" }}>
-                Eşleşen hücre yok.
+            {/* Section breakdown */}
+            <div className="uw-card">
+              <div className="uw-section-title">Bölüm Dağılımı</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                {rows.map((r) => (
+                  <div key={r.label} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                      <span style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text-strong)" }}>
+                        {r.label}
+                      </span>
+                      {r.note && (
+                        <span style={{ fontSize: 11.5, color: "var(--faint)" }}>{r.note}</span>
+                      )}
+                      <span style={{ flex: 1 }} />
+                      <span className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                        {r.filled}/{r.total}
+                      </span>
+                      <span
+                        className="mono"
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: r.percent >= 100 ? "var(--success)" : "var(--text-strong)",
+                          minWidth: 52,
+                          textAlign: "right",
+                        }}
+                      >
+                        {pct(r.percent)}
+                      </span>
+                    </div>
+                    <ProgressBar percent={r.percent} />
+                  </div>
+                ))}
               </div>
-            ) : (
-              emptyCapped.map((cell) => (
-                <div
-                  key={cell}
-                  role="button"
-                  tabIndex={0}
-                  title="Panoya kopyala"
-                  className="mono"
-                  style={{
-                    color: "var(--text)",
-                    fontSize: 12,
-                    padding: "3px 8px",
-                    borderRadius: 3,
-                    cursor: "pointer",
-                    userSelect: "text",
-                    wordBreak: "break-word",
-                  }}
-                  onMouseEnter={(e) => rowHover(e, true)}
-                  onMouseLeave={(e) => rowHover(e, false)}
-                  onClick={() => copyCell(cell)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      copyCell(cell);
-                    }
-                  }}
-                >
-                  {cell}
+            </div>
+
+            {/* Empty cells */}
+            <div className="uw-card" style={{ padding: 0, overflow: "hidden" }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "12px 14px",
+                  borderBottom: "1px solid var(--border)",
+                }}
+              >
+                <span className="uw-section-title" style={{ margin: 0 }}>
+                  Boş Hücreler ({emptyShown.length})
+                </span>
+                <div style={{ flex: 1 }} />
+                <SearchField
+                  value={filter}
+                  onChange={setFilter}
+                  placeholder="Hücre ara…"
+                  style={{ width: 240 }}
+                />
+              </div>
+              {emptyCapped.length === 0 ? (
+                <div style={{ padding: "16px 14px", color: "var(--muted)", fontSize: 12.5 }}>
+                  {emptyAll.length === 0 ? "Boş hücre yok." : "Filtreyle eşleşen hücre yok."}
                 </div>
-              ))
-            )}
-            {emptyShown.length > EMPTY_RENDER_CAP ? (
-              <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "4px 8px" }}>
-                +{emptyShown.length - EMPTY_RENDER_CAP} hücre daha — aramayı daraltın.
-              </div>
-            ) : null}
-            <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "8px 8px 0", lineHeight: 1.45 }}>
-              Tablolardaki disable/hook hücreleri tasarımla boştur (kayıtlar korunduğundan
-              silinemezler); ölçü standardı: docs/bilgi/ilerleme-yuzdesi.md.
+              ) : (
+                <div style={{ maxHeight: 320, overflowY: "auto", padding: "6px 0" }}>
+                  {emptyCapped.map((cell) => (
+                    <div
+                      key={cell}
+                      className="uw-list-row"
+                      onClick={() => copyCell(cell)}
+                      title="Kopyalamak için tıklayın"
+                    >
+                      <span className="mono" style={{ flex: 1, fontSize: 12 }}>
+                        {cell}
+                      </span>
+                      <Copy size={12} color="var(--faint)" />
+                    </div>
+                  ))}
+                  {emptyShown.length > EMPTY_RENDER_CAP && (
+                    <div style={{ padding: "8px 16px", fontSize: 11.5, color: "var(--faint)" }}>
+                      İlk {EMPTY_RENDER_CAP} hücre gösteriliyor (toplam {emptyShown.length}). Daraltmak için filtreleyin.
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
-      )}
-    </div>
+      ) : null}
+    </PanelShell>
   );
 }

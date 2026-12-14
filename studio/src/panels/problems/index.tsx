@@ -123,20 +123,8 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
       }}
     >
       {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>
+      <div className="uw-toolbar">
+        <span className="uw-toolbar-title">
           Sorunlar ({diagnostics.length})
         </span>
         <span style={{ flex: 1 }} />

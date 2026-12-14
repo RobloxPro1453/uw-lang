@@ -528,9 +528,10 @@ export default function App() {
             display: "flex",
             flexDirection: "column",
             background: "var(--bg)",
-            margin: "4px 6px 4px 0",
+            margin: "4px 6px 4px 6px",
             borderRadius: 8,
             border: "1px solid var(--border)",
+            boxShadow: "var(--shadow-pane)",
             overflow: "hidden",
           }}
         >

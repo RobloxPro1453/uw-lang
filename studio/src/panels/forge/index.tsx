@@ -161,7 +161,7 @@ function summarizeRecord(row: RecordRow): { headline: string; detail: string } {
     return { headline: row.id, detail: "İçeriği boş görünüyor" };
   }
 
-  // Obje ise önce isim benzeri anahtarlara bak.
+  // Obje ise önce isim benzeri anahtarlara bak; UW satır dizisi (["name", "Kervan Kâtibi", ...]) ise çiftlerden çek.
   let namedString: string | null = null;
   if (v !== null && typeof v === "object" && !Array.isArray(v)) {
     const obj = v as Record<string, unknown>;
@@ -174,11 +174,44 @@ function summarizeRecord(row: RecordRow): { headline: string; detail: string } {
         }
       }
     }
+  } else if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const item = v[i];
+      if (
+        item &&
+        typeof item === "object" &&
+        !Array.isArray(item) &&
+        typeof (item as { name?: unknown }).name === "string" &&
+        NAME_KEYS.includes(((item as { name: string }).name).toLowerCase()) &&
+        typeof (item as { value?: unknown }).value === "string"
+      ) {
+        const s = ((item as { value: string }).value).trim();
+        if (s && s !== row.id) {
+          namedString = s;
+          break;
+        }
+      }
+      if (
+        typeof item === "string" &&
+        NAME_KEYS.includes(item.toLowerCase()) &&
+        typeof v[i + 1] === "string"
+      ) {
+        const s = (v[i + 1] as string).trim().replace(/^"|"$/g, "");
+        if (s && s !== row.id && !NAME_KEYS.includes(s.toLowerCase())) {
+          namedString = s;
+          break;
+        }
+      }
+    }
   }
 
+  const FIELD_KEY_SKIP = new Set(["name", "plural_name", "id", "text", "title", "label", "description"]);
   const strings: string[] = [];
   collectStrings(v, strings, 8);
-  const usable = strings.filter((s) => s.trim() !== row.id);
+  const usable = strings.filter((s) => {
+    const t = s.trim();
+    return t !== row.id && !FIELD_KEY_SKIP.has(t.toLowerCase());
+  });
 
   let headline = row.id;
   if (namedString) headline = collapseWs(namedString);
