@@ -125,19 +125,22 @@ fn read_project_files(
             *truncated = true;
             break;
         }
-        match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                bytes += text.len();
-                if bytes > MAX_BYTES {
-                    *truncated = true;
-                    warnings.push(format!(
-                        "{shown}: tarama üst sınırı (8 MB) doldu; kalan dosyalar atlandı."
-                    ));
-                    break;
+        // Bütçe okumanın kendisini sınırlar (büyüyen dosya EOF'a okunmaz).
+        match crate::commands::read_bytes_capped(&path, MAX_BYTES - bytes) {
+            Some(raw) => match String::from_utf8(raw) {
+                Ok(text) => {
+                    bytes += text.len();
+                    files.push((stem, shown, text));
                 }
-                files.push((stem, shown, text));
+                Err(e) => warnings.push(format!("{}: {e}", path.display())),
+            },
+            None => {
+                *truncated = true;
+                warnings.push(format!(
+                    "{shown}: tarama üst sınırı (8 MB) doldu; kalan dosyalar atlandı."
+                ));
+                break;
             }
-            Err(e) => warnings.push(format!("{}: {e}", path.display())),
         }
     }
     files
@@ -973,7 +976,22 @@ pub(crate) fn table_save_record_fields_inner(
                 .map(|(name, expr)| writes_with_equals(&source, name.span.end, expr.span().start))
                 .unwrap_or(false);
             let sep = if decl_eq { " = " } else { " " };
-            for edit in edits {
+            // Absent-pack edits group into ONE inserted struct field;
+            // per-edit inserts would declare the same field twice.
+            let mut absent_groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+            for (i, edit) in edits.iter().enumerate() {
+                if body.iter().any(|(name, _)| name.text == edit.name) {
+                    continue;
+                }
+                if let Some(pack) = schema.fields.iter().find(|f| {
+                    f.ty == "bits" && f.parts.iter().any(|p| p.name == edit.name)
+                }) {
+                    if !body.iter().any(|(name, _)| name.text == pack.name) {
+                        absent_groups.entry(pack.name.clone()).or_default().push(i);
+                    }
+                }
+            }
+            for (edit_index, edit) in edits.iter().enumerate() {
                 let whole: Vec<&(uw_core::ast::Ident, Expr)> =
                     body.iter().filter(|(name, _)| name.text == edit.name).collect();
                 if whole.len() > 1 {
@@ -1032,9 +1050,21 @@ pub(crate) fn table_save_record_fields_inner(
                             ))
                         }
                         _ => {
+                            // Grouped: only the first edit of the pack inserts
+                            // the combined struct; later ones fold into it.
+                            let group = &absent_groups[&pack.name];
+                            if group.first() != Some(&edit_index) {
+                                continue;
+                            }
                             let inner_sep = if decl_eq { " = " } else { " " };
-                            let whole_text =
-                                format!("{{{}{}{}}}", edit.name, inner_sep, edit.text);
+                            let pairs: Vec<String> = group
+                                .iter()
+                                .map(|&gi| {
+                                    let e = &edits[gi];
+                                    format!("{}{}{}", e.name, inner_sep, e.text)
+                                })
+                                .collect();
+                            let whole_text = format!("{{{}}}", pairs.join(", "));
                             let close = decl_close(&source, span.end)?;
                             push_splice(
                                 close,
@@ -1067,7 +1097,66 @@ pub(crate) fn table_save_record_fields_inner(
                 .ok_or_else(|| "override gövdesi kaynakta bulunamadı; yazma iptal".to_owned())?;
             let fields = parse_record_fields(body_text)?;
             let non_ws_end = body_offset + body_text.trim_end().len();
-            for edit in edits {
+            // Same-pack part edits combine into ONE whole-struct splice
+            // (per-part splices would overlap the same field span).
+            let mut pack_groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+            let mut handled: std::collections::HashSet<usize> = std::collections::HashSet::new();
+            for (i, edit) in edits.iter().enumerate() {
+                if fields.iter().any(|(name, _, _, _)| name == &edit.name) {
+                    continue;
+                }
+                if let Some(pack) = schema.fields.iter().find(|f| {
+                    f.ty == "bits" && f.parts.iter().any(|p| p.name == edit.name)
+                }) {
+                    pack_groups.entry(pack.name.clone()).or_default().push(i);
+                    handled.insert(i);
+                }
+            }
+            for (pack_name, group) in &pack_groups {
+                match fields.iter().find(|(name, _, _, _)| name == pack_name) {
+                    Some((name, value_text, _, field_span)) => {
+                        let mut new_struct = value_text.clone();
+                        for &gi in group {
+                            let edit = &edits[gi];
+                            new_struct =
+                                edit_part_in_struct_text(&new_struct, &edit.name, &edit.text)
+                                    .ok_or_else(|| {
+                                        format!(
+                                            "`{pack_name}` struct biçiminde değil; parça `{}` düzenlenemez",
+                                            edit.name
+                                        )
+                                    })?;
+                        }
+                        let after_name = field_span.start + name.len();
+                        let value_start = skip_ws(body_text, after_name, field_span.end);
+                        push_splice(
+                            body_offset + value_start,
+                            body_offset + field_span.end,
+                            new_struct,
+                            &mut splices,
+                        );
+                    }
+                    None => {
+                        let pairs: Vec<String> = group
+                            .iter()
+                            .map(|&gi| {
+                                let e = &edits[gi];
+                                format!("{} {}", e.name, e.text)
+                            })
+                            .collect();
+                        push_splice(
+                            non_ws_end,
+                            non_ws_end,
+                            format!("\n  {} {{{}}}", pack_name, pairs.join(", ")),
+                            &mut splices,
+                        );
+                    }
+                }
+            }
+            for (edit_index, edit) in edits.iter().enumerate() {
+                if handled.contains(&edit_index) {
+                    continue;
+                }
                 let whole: Vec<&(String, String, uw_diag::Span, uw_diag::Span)> =
                     fields.iter().filter(|(name, _, _, _)| name == &edit.name).collect();
                 if whole.len() > 1 {
@@ -1733,6 +1822,61 @@ mod tests {
             .expect("coordinates field");
         assert!(coords.written);
         assert_eq!(coords.text, "(-90.5, 26.25)");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Two part edits of one packed field in a single save combine into one
+    /// splice (override whole-structure replacement; absent-pack insert).
+    #[test]
+    fn save_groups_packed_part_edits() {
+        let root = std::env::temp_dir().join(format!(
+            "uw-table-records-test-{}-grouped",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("features")).unwrap();
+        std::fs::write(root.join("main.uw"), "fn main() {}\n").unwrap();
+        std::fs::write(
+            root.join("features").join("demo.uw"),
+            "new troop guard_one like swadian_recruit {\n  name \"Guard One\"\n}\n\n\
+             override troop.swadian_knight {\n  attributes {strength 10, agility 7, intelligence 9, charisma 9, level 5}\n}\n",
+        )
+        .unwrap();
+
+        // Override: two parts of the same packed field in one save.
+        save_fields(
+            &root,
+            "override",
+            "troop",
+            "swadian_knight",
+            &[("strength", "13"), ("agility", "8")],
+        )
+        .expect("grouped override part edits");
+        let text = std::fs::read_to_string(root.join("features").join("demo.uw")).unwrap();
+        assert!(text.contains("strength 13"), "{text}");
+        assert!(text.contains("agility 8"), "{text}");
+        assert_eq!(text.matches("attributes").count(), 1, "{text}");
+
+        // New record, pack absent: all five parts in one save insert ONE
+        // complete attributes field (a partial struct is refused upstream).
+        save_fields(
+            &root,
+            "new",
+            "troop",
+            "guard_one",
+            &[
+                ("strength", "11"),
+                ("agility", "9"),
+                ("intelligence", "12"),
+                ("charisma", "10"),
+                ("level", "20"),
+            ],
+        )
+        .expect("grouped absent-pack insert");
+        let text = std::fs::read_to_string(root.join("features").join("demo.uw")).unwrap();
+        assert_eq!(text.matches("attributes").count(), 2, "{text}");
+        assert!(text.contains("strength"), "{text}");
+        assert!(text.contains("agility"), "{text}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

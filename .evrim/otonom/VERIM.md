@@ -1,13 +1,13 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-14 · kayıt: 158 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-14 · kayıt: 162 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| hedefli-test | 120 | 7.10 | 306 | 2173.9 |
-| tek-yurutucu | 104 | 6.68 | 310 | 2071.4 |
+| hedefli-test | 124 | 6.80 | 322 | 2188.3 |
+| tek-yurutucu | 108 | 6.40 | 326 | 2085.8 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
@@ -191,8 +191,12 @@ Tarih: 2026-12-14 · kayıt: 158 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 154 | 2026-12-14T17:20 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Fix pack 4: Flow barycenter layout + visible-only rendering, editor plaintext, softened dockview indicators, persisted sidebar/layout, Welcome hero, Forge typed detail |
 | 155 | 2026-12-14T17:32 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Map Editor panel + coordinate save test; frontend build green |
 | 156 | 2026-12-14T17:38 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Asset Audit panel (frontend-only over existing commands); build green |
+| 157 | 2026-12-14T17:45 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Watch panel: watch_snapshot backend + poll/diff loop + auto check/build; build+test green |
+| 158 | 2026-12-14T17:55 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Packaging wizard: package_zip backend (tested) + checklist/version/zip panel; backend 73 |
+| 159 | 2026-12-14T18:02 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Academy panel (8 lessons, verified syntax snippets, live actions, persisted progress); build green |
+| 160 | 2026-12-14T18:22 | tek-yurutucu, hedefli-test | 4 | 5.1 | 1.27 (tahmini) | Owner screenshot round: console persistence/clamp, scrollable activity rail, per-table record caps (map 0-parties root cause) |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (7.10). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (6.80). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.

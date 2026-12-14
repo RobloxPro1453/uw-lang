@@ -183,17 +183,23 @@ pub(crate) fn write_file_atomically(path: &Path, bytes: &[u8]) -> Result<(), Str
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "file".to_string());
-    let mut temp: Option<PathBuf> = None;
-    for n in 0..100u32 {
+    // Exclusive creation: two concurrent saves must never share (and
+    // truncate) one staging file — retry on AlreadyExists instead.
+    let mut created: Option<(PathBuf, std::fs::File)> = None;
+    for n in 0..1000u32 {
         let candidate = dir.join(format!(".{file_name}.uw-studio-{}-{n}.tmp", std::process::id()));
-        if !candidate.exists() {
-            temp = Some(candidate);
-            break;
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            Ok(file) => {
+                created = Some((candidate, file));
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", candidate.display())),
         }
     }
-    let temp = temp.ok_or_else(|| format!("{}: geçici dosya adı bulunamadı", path.display()))?;
+    let (temp, mut file) =
+        created.ok_or_else(|| format!("{}: geçici dosya adı bulunamadı", path.display()))?;
     let run = (|| -> Result<(), String> {
-        let mut file = std::fs::File::create(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
         file.write_all(bytes).map_err(|e| format!("{}: {e}", temp.display()))?;
         file.sync_all().map_err(|e| format!("{}: {e}", temp.display()))?;
         drop(file);

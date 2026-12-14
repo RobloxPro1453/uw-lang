@@ -534,6 +534,19 @@ pub(crate) fn parse_check_output(stdout: &str, stderr: &str, code: Option<i32>) 
             "`uw check` hata bildirdi (çıkış 1) ama özet 0 hata diyor ve tanı yok — sonuç tutarsız".to_string(),
         ));
     }
+    // Özet ile tanı listesi çelişirse sonuç güvenilir değildir: sessizce
+    // Ok([]) dönmek boş Sorunlar demekti.
+    let error_diags = diags.iter().filter(|d| d.severity == "error").count() as u64;
+    if code == 0 && (summary_errors > 0 || error_diags > 0) {
+        return Err(fail(format!(
+            "`uw check` temiz bitti (çıkış 0) ama özet {summary_errors} hata, {error_diags} hata tanısı diyor — sonuç tutarsız"
+        )));
+    }
+    if code == 1 && summary_errors != error_diags {
+        return Err(fail(format!(
+            "`uw check` özeti {summary_errors} hata diyor ama {error_diags} hata tanısı geldi — sonuç tutarsız"
+        )));
+    }
     Ok(diags)
 }
 
@@ -791,11 +804,17 @@ pub(crate) fn pixel_luma(p: &[u8; 4]) -> i32 {
 /// every pixel is transparent (alpha < 128) the block uses BC1's 1-bit-alpha
 /// mode (c0 <= c1) with index 3 = transparent.
 pub(crate) fn encode_bc1_block(px: &[[u8; 4]; 16]) -> [u8; 8] {
-    let transparent = px.iter().all(|p| p[3] < 128);
+    // Karışık blok (opak + saydam piksel): 1-bit alfa modu seçilir; renk
+    // uçları yalnız opak piksellerden alınır (saydamlar ucu bozmasın ya da
+    // alfa kenarları silinmesin). Tamamen saydam blok eskisi gibi.
+    let transparent = px.iter().any(|p| p[3] < 128);
     let mut min_i = 0usize;
     let mut max_i = 0usize;
     let (mut min_l, mut max_l) = (i32::MAX, i32::MIN);
     for (i, p) in px.iter().enumerate() {
+        if transparent && p[3] < 128 {
+            continue;
+        }
         let l = pixel_luma(p);
         if l < min_l {
             min_l = l;
@@ -892,7 +911,8 @@ pub(crate) fn encode_bc1_level(img: &RgbaImage) -> Vec<u8> {
 /// Encode an RGBA image as a classic (D3D9-style) DXT1 DDS file with a full
 /// mip chain down to 1x1 (or a single level for a 1x1 input).
 pub(crate) fn encode_dds_bc1(img: &RgbaImage) -> Vec<u8> {
-    // Mip chain by successive 2x downscaling (ceil-halving per axis).
+    // Mip chain by successive 2x downscaling (floor-halving per axis —
+    // DDS readers derive level sizes by halving, ceiling would shift blocks).
     let mut levels: Vec<RgbaImage> = vec![img.clone()];
     loop {
         let cur = levels.last().expect("level 0 exists");
@@ -900,8 +920,8 @@ pub(crate) fn encode_dds_bc1(img: &RgbaImage) -> Vec<u8> {
         if w == 1 && h == 1 {
             break;
         }
-        let nw = ((w + 1) / 2).max(1);
-        let nh = ((h + 1) / 2).max(1);
+        let nw = (w / 2).max(1);
+        let nh = (h / 2).max(1);
         levels.push(image::imageops::resize(
             cur,
             nw,
@@ -1141,13 +1161,53 @@ pub(crate) fn validate_capture_prog(program: &str, args: &[String]) -> Result<()
     }
     const GIT_SUBCOMMANDS: [&str; 6] = ["status", "diff", "log", "show", "rev-parse", "branch"];
     match args.first().map(|a| a.as_str()) {
-        Some(sub) if GIT_SUBCOMMANDS.contains(&sub) => Ok(()),
+        Some(sub) if GIT_SUBCOMMANDS.contains(&sub) => {
+            // `branch` yazılabilir bir komuttur: yalnız listeleme biçimleri
+            // geçer. Silme/taşıma bayrakları ve `-` ile başlayan serbest
+            // argümanlar reddedilir (kalan argümanlar çağırandan gelir).
+            if sub == "branch" {
+                for a in &args[1..] {
+                    let ok = matches!(
+                        a.as_str(),
+                        "-a" | "--all" | "-l" | "--list" | "--show-current" | "--contains"
+                            | "--merged" | "--no-merged"
+                    ) || a.starts_with("--contains=")
+                        || a.starts_with("--merged=")
+                        || a.starts_with("--no-merged=")
+                        || (!a.starts_with('-')
+                            && !a.is_empty()
+                            && a.chars()
+                                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | '-' | '*' | '?')));
+                    if !ok {
+                        return Err(format!(
+                            "izin verilmeyen git branch argümanı: {a} (salt listeleme modu)"
+                        ));
+                    }
+                }
+            }
+            Ok(())
+        }
         Some(other) => Err(format!(
             "izin verilmeyen git alt komutu: {other} (izinliler: {})",
             GIT_SUBCOMMANDS.join(", ")
         )),
         None => Err("git alt komutu gerekli".to_string()),
     }
+}
+
+/// Trusted `git` resolution: the IPC-supplied program path is never executed
+/// (a same-basename binary elsewhere must not be launchable) — git is found
+/// on PATH and invoked by its resolved path.
+pub(crate) fn resolve_git() -> Result<PathBuf, String> {
+    for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+        for name in ["git.exe", "git"] {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Ok(candidate);
+            }
+        }
+    }
+    Err("`git` PATH üzerinde bulunamadı".to_string())
 }
 
 /// Run `git` in a directory and capture output (Team panel: `git status` /
@@ -1159,9 +1219,23 @@ pub(crate) async fn run_capture_prog(
     cwd: Option<String>,
 ) -> Result<CaptureResult, String> {
     validate_capture_prog(&program, &args)?;
+    let git = resolve_git()?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut cmd = Command::new(&program);
-        cmd.args(&args).stdin(Stdio::null());
+        // Repo yapılandırmasındaki diff/fsmonitor yardımcıları çalıştırılmasın:
+        // salt-okur sorgular dış program koşturmaz.
+        let sub = args.first().cloned().unwrap_or_default();
+        let mut argv: Vec<String> = vec![
+            "-c".to_string(),
+            "core.fsmonitor=false".to_string(),
+            sub.clone(),
+        ];
+        if matches!(sub.as_str(), "diff" | "log" | "show") {
+            argv.push("--no-ext-diff".to_string());
+            argv.push("--no-textconv".to_string());
+        }
+        argv.extend(args.iter().skip(1).cloned());
+        let mut cmd = Command::new(&git);
+        cmd.args(&argv).stdin(Stdio::null());
         if let Some(dir) = cwd {
             if !dir.is_empty() {
                 cmd.current_dir(dir);
@@ -1362,14 +1436,12 @@ pub(crate) fn references_search_inner(
                 truncated = true;
                 break;
             }
-            let Ok(bytes) = std::fs::read(path) else {
-                continue;
-            };
-            bytes_read += bytes.len();
-            if bytes_read > MAX_BYTES {
+            // Bütçe okumanın kendisini sınırlar (büyüyen dosya EOF'a okunmaz).
+            let Some(bytes) = read_bytes_capped(path, MAX_BYTES - bytes_read) else {
                 truncated = true;
                 break;
-            }
+            };
+            bytes_read += bytes.len();
             let text = String::from_utf8_lossy(&bytes);
             let relative = path
                 .strip_prefix(root_path)
@@ -1485,41 +1557,71 @@ pub(crate) async fn watch_snapshot(
 /** Zips a module folder for publishing (Packaging wizard): entries live
  *  under the folder's own name (`<ModName>/…`, the layout Warband's Modules
  *  folder expects). Build/tooling dirs (`target`, `.git`, `node_modules`,
- *  `__pycache__`, dot-dirs) are skipped. Refuses (and removes the partial
- *  file) on any IO error or when the file cap is exceeded. */
+ *  `__pycache__`, dot-dirs) are skipped. Any walk/read error fails the
+ *  packaging (a partial zip must never read as a complete publish);
+ *  symlinks are refused and every entry's canonical path must stay inside
+ *  the root. The archive is built beside the destination and only replaces
+ *  it after finishing successfully. */
 pub(crate) fn package_zip_inner(root: &Path, dest: &Path) -> Result<String, String> {
     const MAX_FILES: usize = 20000;
 
-    fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
+    fn collect(
+        dir: &Path,
+        root_canon: &Path,
+        out: &mut Vec<PathBuf>,
+    ) -> Result<(), String> {
+        let entries = std::fs::read_dir(dir)
+            .map_err(|e| format!("klasör okunamadı ({}): {e}", dir.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
             let path = entry.path();
+            let file_type = entry
+                .file_type()
+                .map_err(|e| format!("{}: {e}", path.display()))?;
+            if file_type.is_symlink() {
+                return Err(format!(
+                    "bağlantı (symlink) paketlemede yasak: {}",
+                    path.display()
+                ));
+            }
             let name = entry.file_name().to_string_lossy().into_owned();
-            if path.is_dir() {
+            if file_type.is_dir() {
                 if matches!(name.as_str(), "target" | "node_modules" | ".git" | "__pycache__")
                     || name.starts_with('.')
                 {
                     continue;
                 }
-                collect(&path, out);
+                collect(&path, root_canon, out)?;
             } else {
+                let canon = path
+                    .canonicalize()
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                if !canon.starts_with(root_canon) {
+                    return Err(format!(
+                        "kayıt modül dışında bir dosyaya çözülüyor: {}",
+                        path.display()
+                    ));
+                }
                 out.push(path);
             }
         }
+        Ok(())
     }
 
     if !root.is_dir() {
         return Err(format!("{} bir klasör değil", root.display()));
     }
+    ensure_write_allowed(&dest.display().to_string())?;
     if let Some(parent) = dest.parent() {
         if !parent.as_os_str().is_empty() && !parent.is_dir() {
             return Err(format!("hedef klasör yok: {}", parent.display()));
         }
     }
+    let root_canon = root
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", root.display()))?;
     let mut files: Vec<PathBuf> = Vec::new();
-    collect(root, &mut files);
+    collect(root, &root_canon, &mut files)?;
     files.sort();
     if files.len() > MAX_FILES {
         return Err(format!(
@@ -1535,8 +1637,22 @@ pub(crate) fn package_zip_inner(root: &Path, dest: &Path) -> Result<String, Stri
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "module".to_owned());
 
-    let dest_file = std::fs::File::create(dest)
-        .map_err(|e| format!("zip oluşturulamadı ({}): {e}", dest.display()))?;
+    // Temp beside the destination; publish only after finish() succeeds so
+    // a previous export survives any failure untouched.
+    let dest_name = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "package.zip".to_owned());
+    let temp = dest.with_file_name(format!(
+        ".{dest_name}.uw-studio-{}-{}.tmp",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let dest_file = std::fs::File::create(&temp)
+        .map_err(|e| format!("zip oluşturulamadı ({}): {e}", temp.display()))?;
     let mut writer = zip::ZipWriter::new(dest_file);
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
@@ -1569,12 +1685,20 @@ pub(crate) fn package_zip_inner(root: &Path, dest: &Path) -> Result<String, Stri
     }
     if let Some(message) = failure {
         drop(writer);
-        let _ = std::fs::remove_file(dest);
+        let _ = std::fs::remove_file(&temp);
         return Err(message);
     }
-    writer
-        .finish()
-        .map_err(|e| format!("zip bitirilemedi: {e}"))?;
+    if let Err(e) = writer.finish() {
+        let _ = std::fs::remove_file(&temp);
+        return Err(format!("zip bitirilemedi: {e}"));
+    }
+    if dest.exists() {
+        std::fs::remove_file(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    }
+    std::fs::rename(&temp, dest).map_err(|e| {
+        let _ = std::fs::remove_file(&temp);
+        format!("zip hedefe taşınamadı ({}): {e}", dest.display())
+    })?;
     Ok(dest.display().to_string())
 }
 
@@ -2037,12 +2161,28 @@ pub(crate) fn project_records_inner(root: String) -> Result<ProjectRecordsOut, S
             }
             continue; // over the remaining budget; a later smaller file may still fit
         }
-        let text = match std::fs::read_to_string(&path) {
-            Ok(t) => t,
-            Err(e) => {
+        // Metadata denetimine ek olarak okumanın kendisi bütçeyle sınırlı:
+        // büyüyen bir dosya EOF'a okunmaz.
+        let remaining = (PROJECT_RECORDS_MAX_BYTES - total_bytes) as usize;
+        let text = match read_bytes_capped(&path, remaining) {
+            Some(bytes) => match String::from_utf8(bytes) {
+                Ok(t) => t,
+                Err(e) => {
+                    skipped_files += 1;
+                    if skipped_files <= 10 {
+                        warnings.push(format!("dosya okunamadı (UTF-8 değil ya da erişim yok), atlandı: {shown} ({e})"));
+                    }
+                    continue;
+                }
+            },
+            None => {
                 skipped_files += 1;
+                truncated = true;
                 if skipped_files <= 10 {
-                    warnings.push(format!("dosya okunamadı (UTF-8 değil ya da erişim yok), atlandı: {shown} ({e})"));
+                    warnings.push(format!(
+                        "dosya boyut bütçesini aşıyor (büyüdü), atlandı: {shown} ({} bayt)",
+                        meta.len()
+                    ));
                 }
                 continue;
             }
@@ -2285,7 +2425,9 @@ pub(crate) fn save_record_text_inner(
 
     let mut matches: Vec<(PathBuf, String, usize, usize)> = Vec::new();
     let mut skipped: Vec<String> = Vec::new();
-    for path in collect_uw_files(root_path) {
+    let (scan_files, scan_depth_truncated) = collect_uw_files_with_flags(root_path);
+    let scan_file_capped = scan_files.len() >= PROJECT_RECORDS_MAX_FILES;
+    for path in scan_files {
         let content = match std::fs::read_to_string(&path) {
             Ok(c) => c,
             Err(e) => {
@@ -2309,9 +2451,15 @@ pub(crate) fn save_record_text_inner(
             shown.join(", ")
         )
     };
+    // Tarama eksikse tek eşleşme de kanıtlanmış sayılmaz: ikinci kopya
+    // sınırın ötesinde (veya okunamayan dosyada) olabilir.
+    let scan_incomplete = scan_depth_truncated || scan_file_capped || !skipped.is_empty();
     match matches.len() {
         0 => Err(format!(
             "kayıt `{record_id}` içinde `{field}` alanı dosyada bulunamadı{skipped_note} — hiçbir .uw dosyası değiştirilmedi"
+        )),
+        1 if scan_incomplete => Err(format!(
+            "tarama tamamlanamadı{skipped_note} — tek eşleşme kanıtlanamadığı için yazma iptal edildi (dosya/derinlik sınırı dolduysa projeyi daraltın)"
         )),
         1 => {
             let (path, content, start, end) = matches.into_iter().next().expect("one match");
@@ -2597,9 +2745,26 @@ fn photocraft_download_and_extract(dir: &Path, url: &str, expected_sha256: Optio
         let _ = std::fs::remove_dir_all(&fresh);
         return Err("indirilen arşivde photocraft.exe bulunamadı — kurulum iptal edildi".into());
     }
+    // Promotion keeps the previous installation until the new one is in
+    // place: move it aside first, restore it if the rename fails.
     let app = dir.join("app");
-    let _ = std::fs::remove_dir_all(&app);
-    std::fs::rename(&fresh, &app).map_err(|e| format!("kurulum taşınamadı: {e}"))?;
+    let backup = dir.join("app_backup");
+    let _ = std::fs::remove_dir_all(&backup);
+    let had_app = app.exists();
+    if had_app {
+        std::fs::rename(&app, &backup).map_err(|e| format!("mevcut kurulum yedeklenemedi: {e}"))?;
+    }
+    match std::fs::rename(&fresh, &app) {
+        Ok(()) => {
+            let _ = std::fs::remove_dir_all(&backup);
+        }
+        Err(e) => {
+            if had_app {
+                let _ = std::fs::rename(&backup, &app);
+            }
+            return Err(format!("kurulum taşınamadı: {e}"));
+        }
+    }
     let _ = std::fs::remove_file(&zip);
     Ok(())
 }
@@ -2617,6 +2782,11 @@ pub(crate) async fn photocraft_ensure() -> Result<String, String> {
 }
 
 pub(crate) fn photocraft_ensure_inner() -> Result<String, String> {
+    // Serialize updates: marker read → download → extract → promote must be
+    // one critical section (two calls would share download.zip/app_new and
+    // one could delete the other's staging mid-flight).
+    static INSTALL_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _install_guard = INSTALL_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let (dir, exe, ver_file) = photocraft_managed_paths()?;
     let current = std::fs::read_to_string(&ver_file)
         .map(|s| s.trim().to_string())
@@ -2657,6 +2827,24 @@ pub(crate) fn photocraft_ensure_inner() -> Result<String, String> {
 // ---------------------------------------------------------------------------
 // BRF viewer: parse_brf_summary / parse_brf_mesh (docs/bilgi/brf-formati.md)
 // ---------------------------------------------------------------------------
+
+/// Reads at most `max + 1` bytes; `None` when the file is larger than `max`
+/// (or cannot be read). Scan budgets must bound the read itself, not just
+/// metadata checked beforehand — a growing file must not slurp to EOF.
+pub(crate) fn read_bytes_capped(path: &Path, max: usize) -> Option<Vec<u8>> {
+    use std::io::Read as _;
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut buf = Vec::new();
+    file.by_ref()
+        .take(max as u64 + 1)
+        .read_to_end(&mut buf)
+        .ok()?;
+    if buf.len() > max {
+        None
+    } else {
+        Some(buf)
+    }
+}
 
 /// Read a `.brf` file under the 256 MB guard: metadata pre-check, then a
 /// bounded read of at most limit+1 bytes (a file growing between the two
@@ -3605,7 +3793,13 @@ mod create_dir_tests {
     fn create_dir_creates_parents_and_rejects_empty_and_file_paths() {
         assert!(create_dir_inner("").is_err());
         assert!(create_dir_inner("   ").is_err());
-        assert!(create_dir_inner(r"C:\x\Module_system 1.171\y").is_err());
+        // Native components (backslash literals are one filename on Unix).
+        let kit_path = std::path::PathBuf::from("x")
+            .join("Module_system 1.171")
+            .join("y")
+            .to_string_lossy()
+            .into_owned();
+        assert!(create_dir_inner(&kit_path).is_err());
 
         let base = std::env::temp_dir().join(format!(
             "uw_studio_create_dir_{}_{}",
