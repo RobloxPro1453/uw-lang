@@ -270,8 +270,8 @@ export default function MapPanel(_props: IDockviewPanelProps) {
       const c = effectiveCoords(party);
       if (c) eat(c[0], c[1]);
     }
-    // No project party placed yet: frame the Native base instead.
-    if (!Number.isFinite(minX) && showBase) {
+    // Frame the full Calradia map when Native base is shown and the project has few parties.
+    if ((!Number.isFinite(minX) || placed.length < 3) && showBase) {
       for (const b of baseParties) eat(b.x, b.y);
     }
     if (!Number.isFinite(minX)) return;
@@ -401,37 +401,45 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     };
     const needle = filter.trim().toLowerCase();
     const dirtyKeySet = new Set(dirtyParties.map((p) => partyKey(p)));
-    // Native base layer (under project parties): small muted dots; labels
-    // only for search matches and the selected base party. A base party
-    // the project itself defines is drawn once — as the project party.
+    // Native base layer: distinguish towns (always labeled), castles, and villages.
     if (showBase) {
       const projectIds = new Set(parties.map((p) => p.id));
       for (const b of baseParties) {
         if (projectIds.has(b.id)) continue;
         const [sx, sy] = toScreen(b.x, b.y);
-        if (sx < -40 || sx > size.w + 40 || sy < -40 || sy > size.h + 40) continue;
+        if (sx < -60 || sx > size.w + 60 || sy < -40 || sy > size.h + 40) continue;
+        const isTown = b.id.startsWith("town_");
+        const isCastle = b.id.startsWith("castle_");
         const isBaseSelected = baseSelectedId === b.id;
         const matches =
           needle !== "" &&
           (b.id.toLowerCase().includes(needle) || b.name.toLowerCase().includes(needle));
-        ctx.globalAlpha = needle !== "" && !matches && !isBaseSelected ? 0.18 : 0.55;
+        const dimmed = needle !== "" && !matches && !isBaseSelected;
+        ctx.globalAlpha = dimmed ? 0.14 : isTown ? 0.92 : isCastle ? 0.65 : 0.36;
         ctx.beginPath();
-        ctx.arc(sx, sy, isBaseSelected ? 5 : 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = muted;
+        const r = isBaseSelected ? 6 : isTown ? 4.5 : isCastle ? 3.2 : 2.3;
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fillStyle = isTown ? "#eab308" : isCastle ? "#94a3b8" : muted;
         ctx.fill();
         ctx.globalAlpha = 1;
         if (isBaseSelected) {
           ctx.beginPath();
-          ctx.arc(sx, sy, 9, 0, Math.PI * 2);
+          ctx.arc(sx, sy, 10, 0, Math.PI * 2);
           ctx.strokeStyle = accent;
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
-        if (matches || isBaseSelected) {
-          ctx.fillStyle = muted;
-          ctx.font = "11px Inter, system-ui, sans-serif";
+        const showLabel =
+          isBaseSelected ||
+          matches ||
+          (isTown && !dimmed && view.scale >= 1.6) ||
+          (isCastle && !dimmed && view.scale >= 5.5) ||
+          (!isTown && !isCastle && !dimmed && view.scale >= 11);
+        if (showLabel) {
+          ctx.fillStyle = isBaseSelected ? textStrong : isTown ? "#e5e5ef" : muted;
+          ctx.font = isTown ? "500 11px Inter, system-ui, sans-serif" : "10.5px Inter, system-ui, sans-serif";
           ctx.textAlign = "center";
-          ctx.fillText(b.name, sx, sy + 18);
+          ctx.fillText(b.name, sx, sy + (isTown ? 15 : 13));
         }
       }
     }
@@ -902,21 +910,6 @@ export default function MapPanel(_props: IDockviewPanelProps) {
               }}
             >
               Yenileme başarısız, önceki konumlar gösteriliyor: {error}
-            </div>
-          ) : null}
-          {data.coreProject && parties.length > 0 ? (
-            <div
-              style={{
-                flexShrink: 0,
-                padding: "4px 12px",
-                borderBottom: "1px solid var(--border)",
-                color: "var(--faint)",
-                fontSize: 11.5,
-              }}
-            >
-              Gri noktalar Native tabanı (atlas; salt görüntüleme). Bir taban partisini
-              taşımak için projede tanımlayın ya da ezın (new/override) — o zaman
-              proje partisi olarak çizilir ve taşınabilir.
             </div>
           ) : null}
           {!data.coreProject && parties.length > 0 ? (

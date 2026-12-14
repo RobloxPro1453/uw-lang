@@ -1617,94 +1617,142 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   )}
                 </details>
 
-                <div style={{ marginTop: 18, padding: "14px 16px", border: "1px solid var(--border)", borderRadius: 4, background: "var(--surface)" }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>Nereden başlamalı?</div>
-                  <div style={{ fontSize: 12.5, color: "var(--text)", lineHeight: 1.7 }}>
-                    <div><strong>1.</strong> Menülerden oyunun akışını görün: soldan <strong>Menüler</strong> grubunu açın, bir ekranın seçeneklerine bakın.</div>
-                    <div><strong>2.</strong> Bir bloğu seçip üstteki <strong>“Bu ne?”</strong> açıklamasını okuyun, sonra koduna bakın; sağdaki “kim kullanıyor” listesi bağlantıları gösterir.</div>
-                    <div><strong>3.</strong> Kayıtlara bakın: <strong>Askerler / Eşyalar / Krallıklar</strong> gibi tablolar oyunun verileridir; bir kaydı değiştirmeden önce onu kim kullanıyor, ona bakın.</div>
-                    <div><strong>4.</strong> Aradığınızı biliyorsanız soldaki arama kutusuna adın bir parçasını yazın (örn. <span className="mono">town</span>), Enter ilk sonucu açar.</div>
-                  </div>
-                </div>
-
                 {mod.blockCount + mod.recordCount === 0 ? (
-                  <div style={{ marginTop: 18, fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
-                    Bu modda hiç blok ya da kayıt yok — decompile çıktısı boş görünüyor. Çıktuyu yeniden üretmek için:
+                  <div className="uw-card" style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
+                    Bu modda hiç blok ya da kayıt yok — decompile çıktısı boş görünüyor.
                     <div style={{ marginTop: 10 }}>
                       <button
                         type="button"
+                        className="uw-btn uw-btn-primary"
                         disabled={store.jobLabel !== null}
                         onClick={() => void store.runDecompile()}
                         title={store.jobLabel !== null ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}
-                        style={{
-                          height: 28,
-                          padding: "0 14px",
-                          borderRadius: 4,
-                          border: "none",
-                          background: "var(--accent)",
-                          color: "#fff",
-                          fontWeight: 600,
-                          fontSize: 12,
-                          cursor: store.jobLabel !== null ? "default" : "pointer",
-                          opacity: store.jobLabel !== null ? 0.55 : 1,
-                        }}
                       >
-                        <Layers size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
-                        {store.jobLabel !== null ? "Çalışıyor…" : "Decompile çalıştır"}
+                        <Layers size={13} />
+                        {store.jobLabel !== null ? "Çalışıyor…" : "Decompile Çalıştır"}
                       </button>
                     </div>
                   </div>
                 ) : (
                   <>
-                    <div style={{ ...headingStyle, marginTop: 20, marginBottom: 8 }}>
-                      Tablolar — karta tıklayınca soldaki listede o gruba gidilir
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 10 }}>
-                      {overviewTables.map((t) => (
-                        <button
-                          key={t.table}
-                          type="button"
-                          title={`${t.info.oneLiner} (${t.table})`}
-                          onClick={() => jumpToTable(t.table)}
-                          style={{
-                            textAlign: "left",
-                            padding: "12px 14px",
-                            borderRadius: 4,
-                            border: "1px solid var(--border)",
-                            background: "var(--surface)",
-                            color: "var(--text)",
-                            cursor: "pointer",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 5,
-                            minWidth: 0,
-                          }}
-                        >
-                          <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
-                            {t.blocks > 0 ? (
-                              <FileCode2 size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
-                            ) : (
-                              <Database size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
-                            )}
-                            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                              {t.info.title}
-                            </span>
-                            <span className="mono" style={{ fontSize: 10, color: "var(--faint)", flexShrink: 0 }}>
-                              {t.table}
-                            </span>
-                          </span>
-                          <span style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>{t.info.oneLiner}</span>
-                          <span className="mono" style={{ fontSize: 11, color: "var(--faint)" }}>
-                            {[
-                              t.blocks > 0 ? `${t.blocks} blok` : null,
-                              t.records > 0 ? `${t.records} kayıt` : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+                    {/* Ghidra-inspired unified memory/table slot map */}
+                    {(() => {
+                      const totalItems = Math.max(
+                        1,
+                        overviewTables.reduce((acc, t) => acc + t.blocks + t.records, 0),
+                      );
+                      const maxItems = Math.max(
+                        1,
+                        ...overviewTables.map((t) => t.blocks + t.records),
+                      );
+                      const slotColor = (t: (typeof overviewTables)[number], i: number) => {
+                        if (t.blocks > 0) {
+                          const codePalette = ["#3b82f6", "#6366f1", "#8b5cf6", "#0ea5e9", "#06b6d4"];
+                          return codePalette[i % codePalette.length];
+                        }
+                        const dataPalette = ["#10b981", "#f59e0b", "#14b8a6", "#eab308", "#84cc16"];
+                        return dataPalette[i % dataPalette.length];
+                      };
+                      return (
+                        <>
+                          <div className="uw-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                              <span className="uw-section-title" style={{ margin: 0 }}>
+                                Bütünleşik Tablo Haritası ({overviewTables.length} slot)
+                              </span>
+                              <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 11, color: "var(--muted)" }}>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                  <span style={{ width: 8, height: 8, borderRadius: 2, background: "#3b82f6" }} />
+                                  Kod Blokları
+                                </span>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                  <span style={{ width: 8, height: 8, borderRadius: 2, background: "#10b981" }} />
+                                  Veri Tabloları
+                                </span>
+                              </div>
+                            </div>
+                            <div
+                              style={{
+                                display: "flex",
+                                height: 22,
+                                borderRadius: 6,
+                                overflow: "hidden",
+                                border: "1px solid var(--border)",
+                                background: "var(--input-bg)",
+                                gap: 1,
+                              }}
+                            >
+                              {overviewTables.map((t, i) => {
+                                const count = t.blocks + t.records;
+                                const pct = Math.max(1.2, (count / totalItems) * 100);
+                                return (
+                                  <button
+                                    key={t.table}
+                                    type="button"
+                                    onClick={() => jumpToTable(t.table)}
+                                    title={`${t.info.title} (${t.table}) — ${count.toLocaleString("tr-TR")} öğe`}
+                                    style={{
+                                      flex: `${pct} 0 0`,
+                                      minWidth: 5,
+                                      border: "none",
+                                      padding: 0,
+                                      background: slotColor(t, i),
+                                      opacity: 0.85,
+                                      cursor: "pointer",
+                                    }}
+                                  />
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 10 }}>
+                            {overviewTables.map((t, i) => {
+                              const count = t.blocks + t.records;
+                              const barW = Math.max(4, Math.round((count / maxItems) * 100));
+                              const color = slotColor(t, i);
+                              return (
+                                <button
+                                  key={t.table}
+                                  type="button"
+                                  className="uw-card"
+                                  title={`${t.info.oneLiner} (${t.table})`}
+                                  onClick={() => jumpToTable(t.table)}
+                                  style={{
+                                    textAlign: "left",
+                                    padding: "11px 13px",
+                                    color: "var(--text)",
+                                    cursor: "pointer",
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: 6,
+                                    minWidth: 0,
+                                  }}
+                                >
+                                  <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                                    <span style={{ width: 7, height: 7, borderRadius: 2, background: color, flexShrink: 0 }} />
+                                    <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                      {t.info.title}
+                                    </span>
+                                    <span className="mono" style={{ fontSize: 11, color: "var(--muted)", flexShrink: 0 }}>
+                                      {count.toLocaleString("tr-TR")}
+                                    </span>
+                                  </span>
+                                  <div style={{ height: 4, borderRadius: 999, background: "var(--surface-hover)", overflow: "hidden" }}>
+                                    <div style={{ width: `${barW}%`, height: "100%", background: color, borderRadius: 999 }} />
+                                  </div>
+                                  <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                                    {t.table}
+                                    {t.blocks > 0 ? ` · ${t.blocks} blok` : ""}
+                                    {t.records > 0 ? ` · ${t.records} kayıt` : ""}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </>
                 )}
               </div>

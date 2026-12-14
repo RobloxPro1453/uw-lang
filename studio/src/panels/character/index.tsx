@@ -9,7 +9,6 @@
 // in the Table Editor — this panel is preview + inspection.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { Eye, EyeOff, RefreshCw, Search, Table, User } from "lucide-react";
 import {
@@ -27,31 +26,6 @@ import BrfMeshScene, { type BrfSceneMesh } from "../../components/BrfMeshScene";
 
 const TROOP_RENDER_CAP = 400;
 const BRF_SEARCH_CAP = 400;
-
-const btnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
-
-function rowHover(e: MouseEvent<HTMLDivElement>, on: boolean): void {
-  e.currentTarget.style.background = on ? "var(--surface-hover)" : "transparent";
-}
 
 function troopKey(r: TableRecord): string {
   return `${r.file}::${r.line}::${r.id}`;
@@ -378,6 +352,7 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
         <span style={{ flex: 1 }} />
         <button
           type="button"
+          className="uw-btn"
           disabled={!inTauri || !workspace || loading}
           title={
             !inTauri
@@ -386,16 +361,9 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
                 ? "Önce bir klasör açın"
                 : "Askerleri yeniden oku"
           }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || !workspace || loading ? 0.55 : 1,
-            cursor: !inTauri || !workspace || loading ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace || loading, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace || loading, false)}
           onClick={() => void load()}
         >
-          <RefreshCw size={13} />
+          <RefreshCw size={12} />
           Yenile
         </button>
       </div>
@@ -415,98 +383,38 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
       ) : !data ? (
         <CenterNote icon="info" title="Henüz okunmadı." />
       ) : (
-        <>
-          {/* Search row */}
-          <div
-            style={{
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              margin: "8px 12px 0",
-              background: "var(--input-bg)",
-              border: "1px solid var(--input-border)",
-              borderRadius: 4,
-              padding: "0 8px",
-              height: 27,
-            }}
-          >
-            <Search size={13} color="var(--muted)" />
-            <input
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="Asker ara (id ya da ad)"
-              style={{
-                flex: 1,
-                minWidth: 0,
-                background: "transparent",
-                border: "none",
-                outline: "none",
-                color: "var(--text)",
-                fontSize: 12.5,
-                fontFamily: "inherit",
-              }}
-            />
-          </div>
-
-          {!data.coreProject && troops.length === 0 ? (
-            <div
-              style={{
-                margin: "8px 12px 0",
-                padding: "6px 8px",
-                border: "1px solid var(--border)",
-                borderRadius: 4,
-                background: "var(--chrome)",
-                color: "var(--warning)",
-                fontSize: 12,
-                lineHeight: 1.5,
-              }}
-            >
-              Bu klasör bir UW projesi değil (kökte <span className="mono">main.uw</span> yok) —
-              derlenmiş ya da decompile klasörü görünüyor. Asker kayıtları,{" "}
-              <span className="mono">main.uw</span> + <span className="mono">features/</span>{" "}
-              yapısındaki UW projesinde listelenir.
+        <div className="uw-split">
+          {/* Left pane: troop roster */}
+          <div className="uw-pane-list" style={{ width: 242 }}>
+            <div style={{ padding: "10px 10px 8px", borderBottom: "1px solid var(--border)" }}>
+              <div className="uw-search">
+                <Search size={13} color="var(--faint)" style={{ flexShrink: 0 }} />
+                <input
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Asker ara…"
+                />
+              </div>
             </div>
-          ) : null}
-
-          <div style={{ flex: 1, minHeight: 0, display: "flex", marginTop: 8 }}>
-            {/* Troop list */}
-            <div
-              style={{
-                width: 252,
-                flexShrink: 0,
-                borderRight: "1px solid var(--border)",
-                overflowY: "auto",
-                padding: "4px 0",
-              }}
-            >
+            <div className="uw-scroll" style={{ padding: "6px 0" }}>
               {filteredTroops.length === 0 ? (
-                <div style={{ color: "var(--muted)", fontSize: 12, padding: "10px 12px" }}>
+                <div style={{ color: "var(--muted)", fontSize: 12, padding: "12px 14px" }}>
                   {troops.length === 0 ? "Projede asker kaydı yok." : "Eşleşen asker yok."}
                 </div>
               ) : (
                 filteredTroops.slice(0, TROOP_RENDER_CAP).map((t) => {
                   const key = troopKey(t);
                   const isSelected = selected !== null && troopKey(selected) === key;
+                  const tName = displayText(fieldOf(t, "name")) || t.id;
+                  const lvlChip = statChips(t).find((c) => c.label === "level");
                   return (
                     <div
                       key={key}
                       role="button"
                       tabIndex={0}
                       title={`${t.file}:${t.line}`}
-                      style={{
-                        display: "flex",
-                        alignItems: "baseline",
-                        gap: 6,
-                        padding: "4px 10px",
-                        cursor: "pointer",
-                        background: isSelected ? "var(--list-selected)" : "transparent",
-                        color: isSelected ? "var(--text-strong)" : "var(--text)",
-                      }}
-                      onMouseEnter={(e) => {
-                        if (!isSelected) rowHover(e, true);
-                      }}
-                      onMouseLeave={(e) => rowHover(e, false)}
+                      className={`uw-list-row ${isSelected ? "selected" : ""}`}
+                      style={{ flexDirection: "column", alignItems: "stretch", gap: 2 }}
                       onClick={() => setSelectedKey(key)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
@@ -515,271 +423,322 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
                         }
                       }}
                     >
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <span
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontSize: 12.5,
+                            fontWeight: 600,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {tName}
+                        </span>
+                        {lvlChip && (
+                          <span className="uw-badge" style={{ fontSize: 10.5, height: 18 }}>
+                            Sv.{lvlChip.value}
+                          </span>
+                        )}
+                      </div>
                       <span
                         className="mono"
                         style={{
-                          fontSize: 12,
-                          whiteSpace: "nowrap",
+                          fontSize: 11,
+                          color: "var(--faint)",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
-                          flex: 1,
-                          minWidth: 0,
+                          whiteSpace: "nowrap",
                         }}
                       >
                         {t.id}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 11.5,
-                          color: "var(--muted)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          maxWidth: 110,
-                        }}
-                      >
-                        {displayText(fieldOf(t, "name"))}
                       </span>
                     </div>
                   );
                 })
               )}
-              {filteredTroops.length > TROOP_RENDER_CAP ? (
-                <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "6px 12px" }}>
+              {filteredTroops.length > TROOP_RENDER_CAP && (
+                <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "6px 14px" }}>
                   +{filteredTroops.length - TROOP_RENDER_CAP} asker daha — aramayı daraltın.
                 </div>
-              ) : null}
-            </div>
-
-            {/* Detail */}
-            <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
-              {!selected ? (
-                <CenterNote icon="info" title="İnlemek için soldan bir asker seçin." />
-              ) : (
-                <>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px 2px" }}>
-                    <span className="mono" style={{ color: "var(--text-strong)", fontSize: 13.5, fontWeight: 600 }}>
-                      {selected.id}
-                    </span>
-                    <span style={{ color: "var(--text)", fontSize: 13 }}>
-                      {displayText(fieldOf(selected, "name"))}
-                    </span>
-                    <span style={{ flex: 1 }} />
-                    <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
-                      {selected.file}:{selected.line}
-                    </span>
-                    <button
-                      type="button"
-                      title="Bildirim satırını editörde aç"
-                      style={{ ...btnBase, height: 24, fontSize: 11.5 }}
-                      onMouseEnter={(e) => btnHover(e, false, true)}
-                      onMouseLeave={(e) => btnHover(e, false, false)}
-                      onClick={() => openEditor(resolveProjectFile(selected.file), selected.line)}
-                    >
-                      Aç
-                    </button>
-                    <button
-                      type="button"
-                      title="Bu kaydı Tablo Editöründe düzenle"
-                      style={{ ...btnBase, height: 24, fontSize: 11.5 }}
-                      onMouseEnter={(e) => btnHover(e, false, true)}
-                      onMouseLeave={(e) => btnHover(e, false, false)}
-                      onClick={() => openPanel("tables", { title: "Tablo Editörü" })}
-                    >
-                      <Table size={12} />
-                      Düzenle
-                    </button>
-                  </div>
-
-                  {selected.error ? (
-                    <div
-                      style={{
-                        margin: "6px 12px 0",
-                        padding: "6px 8px",
-                        border: "1px solid var(--border)",
-                        borderRadius: 4,
-                        background: "var(--chrome)",
-                        color: "var(--error)",
-                        fontSize: 12,
-                        userSelect: "text",
-                        whiteSpace: "pre-wrap",
-                      }}
-                    >
-                      {selected.error}
-                    </div>
-                  ) : null}
-
-                  {/* Stats */}
-                  <div style={{ display: "flex", gap: 14, flexWrap: "wrap", padding: "8px 12px 0" }}>
-                    {statChips(selected).map((chip) => (
-                      <span key={chip.label} style={{ fontSize: 12 }}>
-                        <span style={{ color: "var(--muted)" }}>{chip.label}</span>{" "}
-                        <span className="mono" style={{ color: "var(--text-strong)", fontWeight: 500 }}>
-                          {chip.value}
-                        </span>
-                      </span>
-                    ))}
-                    {(() => {
-                      const fmtFace = (raw: string) => {
-                        if (!raw) return "";
-                        if (/^[0-9]+(\.[0-9]+)?e\+[0-9]+$/i.test(raw)) return "özel yüz kodu";
-                        return raw.length > 22 ? `${raw.slice(0, 18)}…` : raw;
-                      };
-                      const f1 = displayText(fieldOf(selected, "face_code"));
-                      const f2 = displayText(fieldOf(selected, "face_code_2"));
-                      const full = [f1, f2].filter(Boolean).join(" / ");
-                      const shown = [fmtFace(f1), fmtFace(f2)].filter(Boolean).join(" / ") || "—";
-                      return (
-                        <span style={{ fontSize: 12 }} title={full || undefined}>
-                          <span style={{ color: "var(--muted)" }}>yüz</span>{" "}
-                          <span className="mono" style={{ color: "var(--text)", userSelect: "text" }}>
-                            {shown}
-                          </span>
-                        </span>
-                      );
-                    })()}
-                  </div>
-
-                  {/* Equipment preview scene */}
-                  <div style={{ padding: "12px 12px 0" }}>
-                    <div style={{ position: "relative" }}>
-                      <BrfMeshScene
-                        meshes={sceneMeshes}
-                        height={300}
-                        onError={(msg) => setSceneError(msg)}
-                      />
-                      {sceneMeshes.length === 0 ? (
-                        <div
-                          style={{
-                            position: "absolute",
-                            inset: 0,
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            color: "var(--muted)",
-                            fontSize: 12,
-                            pointerEvents: "none",
-                            textAlign: "center",
-                            padding: 12,
-                          }}
-                        >
-                          Ekipmandan “Önizle”ye basın — mesh, açık projedeki BRF dosyalarında aranır.
-                        </div>
-                      ) : null}
-                    </div>
-                    {sceneError ? (
-                      <div style={{ color: "var(--error)", fontSize: 12, padding: "6px 2px 0", userSelect: "text" }}>
-                        Sahne: {sceneError}
-                      </div>
-                    ) : null}
-                    <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "6px 2px 0", lineHeight: 1.5 }}>
-                      Statik bindirme: ekipman meshleri aynı uzayda üst üste gösterilir —
-                      iskelet pozu ve yüz morph önizlemesi bu sürümde yok (parser işi).
-                    </div>
-                  </div>
-
-                  {/* Inventory */}
-                  <div style={{ padding: "14px 12px 16px" }}>
-                    <span style={{ color: "var(--text-strong)", fontSize: 12.5, fontWeight: 500 }}>
-                      Ekipman ({refsOf(fieldOf(selected, "inventory")).length})
-                    </span>
-                    <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 2 }}>
-                      {refsOf(fieldOf(selected, "inventory")).map((ref, i) => {
-                        const item =
-                          itemsById.get(ref) ??
-                          itemIdCandidates(ref)
-                            .map((c) => itemsById.get(c))
-                            .find((v) => v !== undefined);
-                        const meshNames = meshNamesOf(item);
-                        const stats = item ? itemStatsLine(item) : "";
-                        return (
-                          <div
-                            key={`${ref}-${i}`}
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 8,
-                              padding: "4px 6px",
-                              borderRadius: 3,
-                            }}
-                            onMouseEnter={(e) => rowHover(e, true)}
-                            onMouseLeave={(e) => rowHover(e, false)}
-                          >
-                            <span className="mono" style={{ color: "var(--text)", fontSize: 12, minWidth: 0 }}>
-                              {item ? item.id : ref}
-                            </span>
-                            <span
-                              style={{
-                                color: "var(--muted)",
-                                fontSize: 12,
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                                flex: 1,
-                                minWidth: 0,
-                              }}
-                            >
-                              {item ? displayText(fieldOf(item, "name")) : "projede kayıt yok"}
-                              {stats ? ` · ${stats}` : ""}
-                            </span>
-                            {meshNames.slice(0, 3).map((meshName) => {
-                              const pkey = `${troopKey(selected)}::${ref}::${meshName}`;
-                              const state = previews[pkey];
-                              const isOn = state?.status === "found";
-                              const disabled = !item || state?.status === "searching";
-                              return (
-                                <button
-                                  key={meshName}
-                                  type="button"
-                                  disabled={disabled}
-                                  title={
-                                    !item
-                                      ? "Eşya kaydı projede yok"
-                                      : isOn
-                                        ? `Önizlemeyi kaldır (${meshName})`
-                                        : state?.status === "notfound"
-                                          ? `Mesh BRF'lerde bulunamadı: ${meshName}`
-                                          : state?.status === "error"
-                                            ? state.message
-                                            : `Mesh'i bul ve önizle: ${meshName}`
-                                  }
-                                  style={{
-                                    ...btnBase,
-                                    height: 24,
-                                    fontSize: 11.5,
-                                    opacity: disabled ? 0.55 : 1,
-                                    cursor: disabled ? "default" : "pointer",
-                                    color: isOn ? "var(--text-strong)" : "var(--text)",
-                                    fontWeight: isOn ? 600 : 500,
-                                  }}
-                                  onMouseEnter={(e) => btnHover(e, disabled, true)}
-                                  onMouseLeave={(e) => btnHover(e, disabled, false)}
-                                  onClick={() => void togglePreview(selected, ref, meshName)}
-                                >
-                                  {isOn ? <EyeOff size={12} /> : <Eye size={12} />}
-                                  {state?.status === "searching"
-                                    ? "aranıyor"
-                                    : state?.status === "notfound"
-                                      ? "yok"
-                                      : meshName}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        );
-                      })}
-                      {refsOf(fieldOf(selected, "inventory")).length === 0 ? (
-                        <div style={{ color: "var(--muted)", fontSize: 12, padding: "4px 6px" }}>
-                          Bu askerin kaydettiği ekipmanı (inventory) yok ya da okunamadı.
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                </>
               )}
             </div>
           </div>
-        </>
+
+          {/* Center + Right Inspector */}
+          {!selected ? (
+            <CenterNote icon="info" title="İncelemek için soldan bir asker seçin." />
+          ) : (
+            <>
+              {/* Center: clean 3D equipment stage */}
+              <div
+                className="uw-pane-detail"
+                style={{ position: "relative", padding: 14, gap: 10 }}
+              >
+                {!data.coreProject && troops.length === 0 && (
+                  <div className="uw-banner uw-banner-warn">
+                    Bu klasör bir UW projesi değil — asker kayıtları main.uw + features/ projesinde listelenir.
+                  </div>
+                )}
+                {selected.error && (
+                  <div className="uw-banner uw-banner-error" style={{ userSelect: "text" }}>
+                    {selected.error}
+                  </div>
+                )}
+                <div
+                  style={{
+                    flex: 1,
+                    minHeight: 280,
+                    position: "relative",
+                    borderRadius: 10,
+                    border: "1px solid var(--border)",
+                    overflow: "hidden",
+                    background: "var(--surface-subtle)",
+                  }}
+                >
+                  <BrfMeshScene
+                    meshes={sceneMeshes}
+                    height={520}
+                    onError={(msg) => setSceneError(msg)}
+                  />
+                  {/* Floating minimal title pill */}
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: 12,
+                      left: 12,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "6px 12px",
+                      borderRadius: 8,
+                      background: "rgba(17, 17, 20, 0.78)",
+                      backdropFilter: "blur(6px)",
+                      border: "1px solid var(--border)",
+                    }}
+                  >
+                    <span className="uw-heading" style={{ fontSize: 13.5 }}>
+                      {displayText(fieldOf(selected, "name")) || selected.id}
+                    </span>
+                    <span className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                      {selected.id}
+                    </span>
+                  </div>
+
+                  {sceneMeshes.length === 0 && (
+                    <div
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        pointerEvents: "none",
+                        padding: 24,
+                      }}
+                    >
+                      <div
+                        style={{
+                          padding: "10px 16px",
+                          borderRadius: 8,
+                          background: "rgba(17, 17, 20, 0.72)",
+                          border: "1px solid var(--border)",
+                          color: "var(--muted)",
+                          fontSize: 12,
+                          textAlign: "center",
+                        }}
+                      >
+                        Sağdaki ekipman listesinden özel BRF mesh'i olan bir eşyayı önizleyin.
+                      </div>
+                    </div>
+                  )}
+                </div>
+                {sceneError && (
+                  <div className="uw-banner uw-banner-error" style={{ userSelect: "text" }}>
+                    Sahne: {sceneError}
+                  </div>
+                )}
+              </div>
+
+              {/* Right: RPG Character Inspector */}
+              <div className="uw-pane-inspector" style={{ width: 344 }}>
+                <div className="uw-scroll" style={{ padding: "14px 14px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
+                  {/* Quick actions + source */}
+                  <div className="uw-card" style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                      <span className="mono" style={{ fontSize: 11.5, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {selected.file}:{selected.line}
+                      </span>
+                      <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          className="uw-btn uw-btn-sm"
+                          onClick={() => openEditor(resolveProjectFile(selected.file), selected.line)}
+                        >
+                          Kodu Aç
+                        </button>
+                        <button
+                          type="button"
+                          className="uw-btn uw-btn-primary uw-btn-sm"
+                          onClick={() => openPanel("tables", { title: "Tablo Editörü" })}
+                        >
+                          <Table size={11} />
+                          Düzenle
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* RPG Attributes 2x2 grid */}
+                  {(() => {
+                    const chips = statChips(selected);
+                    const LABELS: Record<string, string> = {
+                      strength: "Güç",
+                      agility: "Çeviklik",
+                      intelligence: "Zekâ",
+                      charisma: "Karizma",
+                    };
+                    const coreStats = chips.filter((c) => c.label in LABELS);
+                    const lvl = chips.find((c) => c.label === "level");
+                    const f1 = displayText(fieldOf(selected, "face_code"));
+                    const hasCustomFace = /^[0-9]+(\.[0-9]+)?e\+[0-9]+$/i.test(f1) || f1.length > 8;
+                    return (
+                      <div className="uw-card" style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                          <span className="uw-section-title" style={{ margin: 0 }}>Nitelikler</span>
+                          <div style={{ display: "flex", gap: 6 }}>
+                            {lvl && <span className="uw-badge uw-badge-accent">Seviye {lvl.value}</span>}
+                            {hasCustomFace && <span className="uw-badge" title={f1}>Özel Yüz</span>}
+                          </div>
+                        </div>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                          {coreStats.map((c) => {
+                            const num = Number(c.value) || 0;
+                            const pct = Math.max(4, Math.min(100, (num / 30) * 100));
+                            return (
+                              <div
+                                key={c.label}
+                                style={{
+                                  padding: "8px 10px",
+                                  borderRadius: 6,
+                                  background: "var(--input-bg)",
+                                  border: "1px solid var(--border)",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  gap: 5,
+                                }}
+                              >
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                                  <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{LABELS[c.label]}</span>
+                                  <span className="mono" style={{ fontSize: 14, fontWeight: 600, color: "var(--text-strong)" }}>
+                                    {c.value}
+                                  </span>
+                                </div>
+                                <div style={{ height: 4, borderRadius: 999, background: "var(--surface-hover)", overflow: "hidden" }}>
+                                  <div style={{ width: `${pct}%`, height: "100%", background: "var(--accent)", borderRadius: 999 }} />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Equipment slots card */}
+                  {(() => {
+                    const inv = refsOf(fieldOf(selected, "inventory"));
+                    const prettyItem = (id: string) =>
+                      id
+                        .replace(/^itm_/, "")
+                        .split("_")
+                        .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ""))
+                        .join(" ");
+                    return (
+                      <div className="uw-card" style={{ padding: 0, overflow: "hidden" }}>
+                        <div
+                          style={{
+                            padding: "10px 14px",
+                            borderBottom: "1px solid var(--border)",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                          }}
+                        >
+                          <span className="uw-section-title" style={{ margin: 0 }}>Ekipman Slotları</span>
+                          <span className="uw-badge">{inv.length} eşya</span>
+                        </div>
+                        <div style={{ padding: "6px 0" }}>
+                          {inv.length === 0 ? (
+                            <div style={{ color: "var(--muted)", fontSize: 12, padding: "10px 14px" }}>
+                              Tanımlı ekipman yok.
+                            </div>
+                          ) : (
+                            inv.map((ref, i) => {
+                              const item =
+                                itemsById.get(ref) ??
+                                itemIdCandidates(ref)
+                                  .map((c) => itemsById.get(c))
+                                  .find((v) => v !== undefined);
+                              const meshNames = meshNamesOf(item);
+                              const stats = item ? itemStatsLine(item) : "";
+                              const title = item ? displayText(fieldOf(item, "name")) || item.id : prettyItem(ref);
+                              return (
+                                <div
+                                  key={`${ref}-${i}`}
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 8,
+                                    padding: "6px 12px",
+                                    borderBottom: i < inv.length - 1 ? "1px solid var(--border)" : "none",
+                                  }}
+                                >
+                                  <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                      {title}
+                                    </div>
+                                    <div className="mono" style={{ fontSize: 11, color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                      {item ? item.id : ref}{stats ? ` · ${stats}` : ""}
+                                    </div>
+                                  </div>
+                                  {!item ? (
+                                    <span className="uw-badge" title="Native taban eşyası">Native</span>
+                                  ) : (
+                                    meshNames.slice(0, 2).map((meshName) => {
+                                      const pkey = `${troopKey(selected)}::${ref}::${meshName}`;
+                                      const state = previews[pkey];
+                                      const isOn = state?.status === "found";
+                                      const disabled = state?.status === "searching";
+                                      return (
+                                        <button
+                                          key={meshName}
+                                          type="button"
+                                          className={isOn ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
+                                          disabled={disabled}
+                                          onClick={() => void togglePreview(selected, ref, meshName)}
+                                        >
+                                          {isOn ? <EyeOff size={11} /> : <Eye size={11} />}
+                                          {state?.status === "searching" ? "…" : state?.status === "notfound" ? "Yok" : "Önizle"}
+                                        </button>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
       )}
     </div>
   );

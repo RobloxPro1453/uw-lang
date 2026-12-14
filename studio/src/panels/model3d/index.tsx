@@ -673,6 +673,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
         {info?.dir && (
           <div
             className="mono"
+            title={info.dir}
             style={{
               fontSize: 11,
               color: "var(--muted)",
@@ -681,7 +682,9 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               whiteSpace: "nowrap",
             }}
           >
-            {info.dir}
+            {workspace && info.dir.toLowerCase().startsWith(workspace.toLowerCase())
+              ? info.dir.slice(workspace.length).replace(/^[\\/]+/, "") || "."
+              : info.dir.split(/[\\/]/).slice(-2).join("/")}
           </div>
         )}
       </div>
@@ -739,16 +742,10 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
   const brfFileList = workspace && inTauri && (brfFiles.length > 0 || brfFilesError || brfListTruncated) && (
     <div style={{ textAlign: "left" }}>
       <div
-        style={{
-          fontSize: 11,
-          fontWeight: 600,
-          textTransform: "uppercase",
-          letterSpacing: 0.6,
-          color: "var(--muted)",
-          padding: "0 4px 6px",
-        }}
+        className="uw-section-title"
+        style={{ padding: "0 4px 6px", margin: 0 }}
       >
-        BRF dosyaları ({brfFiles.length}) — {workspace}
+        Projedeki BRF Dosyaları ({brfFiles.length})
       </div>
       {brfListTruncated ? (
         <div style={{ fontSize: 11.5, lineHeight: 1.5, color: "var(--warning)", padding: "0 4px 6px" }}>

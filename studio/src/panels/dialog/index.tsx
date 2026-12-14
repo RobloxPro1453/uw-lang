@@ -679,26 +679,7 @@ function DialogInner(_props: IDockviewPanelProps) {
             </button>
           </div>
 
-          {dialogCount === 0 ? (
-            <div
-              style={{
-                flexShrink: 0,
-                padding: "6px 12px",
-                borderBottom: "1px solid var(--border)",
-                background: "var(--chrome)",
-                color: "var(--muted)",
-                fontSize: 11.5,
-                lineHeight: 1.5,
-              }}
-            >
-              Bu projede çekirdek <span className="mono">dialog</span> düğümü yok — graf menü/betik
-              akışını gösteriyor. Diyalog durumları, projede <span className="mono">dialog</span>{" "}
-              bildirimi olduğunda düğüm olarak oluşur. Bu görünüm salt okumadır; düzenleme dosya /
-              Tablo Editörü üzerindendir.
-            </div>
-          ) : null}
-
-          <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+          <div className="uw-split">
             <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
               <ReactFlow
                 nodes={xyNodes}

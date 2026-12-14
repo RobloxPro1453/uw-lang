@@ -247,11 +247,15 @@ button {
   border-bottom: 1px solid var(--border);
   padding: 0 6px;
   gap: 2px;
+  overflow: visible !important;
+}
+.dockview-theme-dark .dv-tabs-container {
+  overflow: visible !important;
 }
 .dockview-theme-dark .dv-tab {
   border-radius: 6px 6px 0 0;
   margin-top: 4px;
-  padding: 0 10px;
+  padding: 0 11px;
   height: 32px !important;
   border: 1px solid transparent;
   border-bottom: none;
@@ -264,11 +268,24 @@ button {
   color: var(--text);
 }
 .dockview-theme-dark .dv-tab.dv-active-tab {
-  background: var(--bg);
+  position: relative;
+  z-index: 3;
+  height: 33px !important;
+  background: var(--bg) !important;
   border-color: var(--border);
-  border-bottom: 1px solid var(--bg);
+  border-bottom: 1px solid var(--bg) !important;
   margin-bottom: -1px;
   box-shadow: inset 0 2px 0 var(--accent);
+}
+.dockview-theme-dark .dv-tab.dv-active-tab::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 3px;
+  background: var(--bg);
+  pointer-events: none;
 }
 
 /* ── Focus rings ─────────────────────────────────────────────────────────── */
@@ -399,7 +416,7 @@ select:focus-visible,
   align-items: center;
   gap: 10px;
   padding: 6px 14px;
-  background: var(--surface-subtle);
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
 

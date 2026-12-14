@@ -6,7 +6,7 @@
 // guarded (dirty paths + an exit guard asking before discard).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent } from "react";
+import type { CSSProperties } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, RefreshCw, Save, Search, Table } from "lucide-react";
 import {
@@ -25,27 +25,6 @@ import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
 
 const RECORD_RENDER_CAP = 400;
-
-const btnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
 
 const inputStyle: CSSProperties = {
   flex: 1,
@@ -159,6 +138,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
   const [drafts, setDrafts] = useState<Drafts>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [onlyWritten, setOnlyWritten] = useState(false);
   const runRef = useRef(0);
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
@@ -404,90 +384,133 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
     const schemaField = selectedSchema?.fields.find((f) => f.name === field.name);
     const isBits = field.ty === "bits" && schemaField && schemaField.parts.length > 0;
     const parts = isBits ? partValues(field, schemaField) : null;
-    return (
-      <div key={field.name} style={{ padding: "4px 12px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span
-            className="mono"
-            style={{ color: "var(--text)", fontSize: 12, width: 170, flexShrink: 0 }}
-          >
-            {field.name}
-          </span>
-          <span
-            style={{
-              fontSize: 10.5,
-              color: field.written ? "var(--accent)" : "var(--faint)",
-              width: 52,
-              flexShrink: 0,
-            }}
-          >
-            {field.written ? "yazılan" : "kalıtım"}
-          </span>
-          {isBits ? (
-            <span
-              title={field.text || undefined}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                color: "var(--faint)",
-                fontSize: 11.5,
-                userSelect: "text",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {schemaField.parts.length} parça
+
+    if (isBits && parts) {
+      return (
+        <div
+          key={field.name}
+          className="uw-card"
+          style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span className="mono uw-heading" style={{ fontSize: 12.5 }}>
+              {field.name}
             </span>
-          ) : (
-            renderScalarEditor(record, field)
-          )}
-          <span
-            className="mono"
-            title={field.ty}
+            <span className={field.written ? "uw-badge uw-badge-accent" : "uw-badge"}>
+              {field.written ? "yazılan" : "kalıtım"}
+            </span>
+            <span className="uw-badge">{schemaField.parts.length} alan</span>
+            <span style={{ flex: 1 }} />
+            <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+              bits
+            </span>
+          </div>
+          <div
             style={{
-              color: "var(--faint)",
-              fontSize: 10.5,
-              flexShrink: 0,
-              maxWidth: 110,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              textAlign: "right",
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(168px, 1fr))",
+              gap: 8,
             }}
           >
-            {field.ty.startsWith("flags:") ? "flags" : field.ty}
-          </span>
-        </div>
-        {isBits && parts
-          ? schemaField.parts.map((part) => {
+            {schemaField.parts.map((part) => {
               const draftKey = `${field.name}.${part.name}`;
               return (
                 <div
                   key={part.name}
-                  style={{ display: "flex", alignItems: "center", gap: 8, padding: "3px 0 0 24px" }}
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 4,
+                    padding: "7px 9px",
+                    borderRadius: 6,
+                    background: "var(--input-bg)",
+                    border: "1px solid var(--border)",
+                  }}
                 >
-                  <span
-                    className="mono"
-                    style={{ color: "var(--muted)", fontSize: 11.5, width: 156, flexShrink: 0 }}
-                  >
-                    {part.name}
-                  </span>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                    <span
+                      className="mono"
+                      title={part.name}
+                      style={{
+                        color: "var(--muted)",
+                        fontSize: 11,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {part.name}
+                    </span>
+                    <span className="mono" style={{ color: "var(--faint)", fontSize: 10, flexShrink: 0 }}>
+                      {part.ty ?? "sayı"}
+                    </span>
+                  </div>
                   <input
                     value={draftValue(record, draftKey)}
                     disabled={record.mode === "decompile"}
                     onChange={(e) => setDraft(record, draftKey, e.target.value)}
-                    className="mono"
-                    style={{ ...inputStyle, maxWidth: 160 }}
+                    className="uw-input mono"
+                    style={{ height: 26, fontSize: 12, padding: "0 8px", width: "100%" }}
                     spellCheck={false}
                   />
-                  <span className="mono" style={{ color: "var(--faint)", fontSize: 10.5 }}>
-                    {part.ty ?? "sayı"}
-                  </span>
                 </div>
               );
-            })
-          : null}
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        key={field.name}
+        style={{
+          display: "grid",
+          gridTemplateColumns: "180px 68px minmax(0, 1fr) 92px",
+          alignItems: "center",
+          gap: 10,
+          padding: "8px 14px",
+          borderBottom: "1px solid var(--border)",
+        }}
+      >
+        <span
+          className="mono"
+          title={field.name}
+          style={{
+            color: "var(--text-strong)",
+            fontSize: 12,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {field.name}
+        </span>
+        <span>
+          <span
+            className={field.written ? "uw-badge uw-badge-accent" : "uw-badge"}
+            style={{ fontSize: 10.5, height: 18, padding: "0 6px" }}
+          >
+            {field.written ? "yazılan" : "kalıtım"}
+          </span>
+        </span>
+        <div style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
+          {renderScalarEditor(record, field)}
+        </div>
+        <span
+          className="mono"
+          title={field.ty}
+          style={{
+            color: "var(--faint)",
+            fontSize: 10.5,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            textAlign: "right",
+          }}
+        >
+          {field.ty.startsWith("flags:") ? "flags" : field.ty}
+        </span>
       </div>
     );
   };
@@ -783,40 +806,54 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
               {!selected ? (
                 <CenterNote icon="info" title="Düzenlemek için soldan bir kayıt seçin." />
               ) : (
-                <>
+                <div style={{ maxWidth: 960, display: "flex", flexDirection: "column", gap: 14 }}>
+                  {/* Record header card */}
                   <div
+                    className="uw-card"
                     style={{
                       display: "flex",
                       alignItems: "center",
-                      gap: 8,
-                      padding: "10px 12px 6px",
+                      gap: 10,
+                      flexWrap: "wrap",
+                      padding: "12px 16px",
                     }}
                   >
-                    <span
-                      className="mono"
-                      style={{ color: "var(--text-strong)", fontSize: 13.5, fontWeight: 600 }}
-                    >
+                    <span className="mono uw-heading" style={{ fontSize: 14.5 }}>
                       {selected.kind}.{selected.id}
                     </span>
-                    <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                    <span className="uw-badge uw-badge-accent">
                       {selected.mode === "new"
                         ? selected.like
                           ? `like ${selected.like}`
                           : "sıfırdan"
                         : selected.mode === "decompile"
-                          ? "decompile çıktısı"
+                          ? "decompile"
                           : "override"}
                     </span>
-                    <span style={{ flex: 1 }} />
+                    <div style={{ flex: 1 }} />
+                    <div style={{ display: "flex", gap: 4 }}>
+                      <button
+                        type="button"
+                        className={`uw-pill ${!onlyWritten ? "active" : ""}`}
+                        onClick={() => setOnlyWritten(false)}
+                      >
+                        Tümü ({selected.fields.length})
+                      </button>
+                      <button
+                        type="button"
+                        className={`uw-pill ${onlyWritten ? "active" : ""}`}
+                        onClick={() => setOnlyWritten(true)}
+                      >
+                        Yazılanlar ({selected.fields.filter((f) => f.written).length})
+                      </button>
+                    </div>
                     <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
                       {selected.file}:{selected.line}
                     </span>
                     <button
                       type="button"
+                      className="uw-btn uw-btn-sm"
                       title="Bildirim satırını editörde aç"
-                      style={{ ...btnBase, height: 24, fontSize: 11.5 }}
-                      onMouseEnter={(e) => btnHover(e, false, true)}
-                      onMouseLeave={(e) => btnHover(e, false, false)}
                       onClick={() =>
                         openEditor(
                           resolveProjectFile(selected.file, workspace),
@@ -824,67 +861,55 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                         )
                       }
                     >
-                      Aç
+                      Kodu Aç
                     </button>
                   </div>
 
                   {selected.error ? (
-                    <div
-                      style={{
-                        margin: "2px 12px 6px",
-                        padding: "6px 8px",
-                        border: "1px solid var(--border)",
-                        borderRadius: 4,
-                        background: "var(--chrome)",
-                        color: "var(--error)",
-                        fontSize: 12,
-                        userSelect: "text",
-                        whiteSpace: "pre-wrap",
-                      }}
-                    >
+                    <div className="uw-banner uw-banner-error" style={{ userSelect: "text", whiteSpace: "pre-wrap" }}>
                       {selected.error}
                     </div>
                   ) : null}
                   {saveError ? (
-                    <div
-                      style={{
-                        margin: "2px 12px 6px",
-                        padding: "6px 8px",
-                        border: "1px solid var(--border)",
-                        borderRadius: 4,
-                        background: "var(--chrome)",
-                        color: "var(--error)",
-                        fontSize: 12,
-                        userSelect: "text",
-                        whiteSpace: "pre-wrap",
-                      }}
-                    >
+                    <div className="uw-banner uw-banner-error" style={{ userSelect: "text", whiteSpace: "pre-wrap" }}>
                       Kaydedilemedi: {saveError}
                     </div>
                   ) : null}
                   {!data.atlasFound ? (
-                    <div
-                      style={{
-                        margin: "2px 12px 6px",
-                        padding: "6px 8px",
-                        color: "var(--warning)",
-                        fontSize: 12,
-                      }}
-                    >
-                      Atlas yok — yalnızca yazılan alanlar görünür; kaydetme doğrulaması
-                      atlas olmadan çalışmaz.
+                    <div className="uw-banner uw-banner-warn">
+                      Atlas yok — yalnızca yazılan alanlar görünür; kaydetme doğrulaması atlas olmadan çalışmaz.
                     </div>
                   ) : null}
 
-                  <div style={{ padding: "2px 0 14px" }}>
-                    {selected.fields.map((f) => renderField(selected, f))}
-                  </div>
-                  <div style={{ padding: "0 12px 14px", color: "var(--faint)", fontSize: 11.5, lineHeight: 1.5 }}>
-                    “yazılan” alanlar bu projede bildirimin içinde; “kalıtım” alanları like
-                    tabanından gelir (düzenlerseniz bildirime yazılır). Kaydet, dosyayı
-                    doğrulamadan geçirerek yazar.
-                  </div>
-                </>
+                  {(() => {
+                    const visibleFields = onlyWritten
+                      ? selected.fields.filter((f) => f.written)
+                      : selected.fields;
+                    const scalarFields = visibleFields.filter((f) => {
+                      const sf = selectedSchema?.fields.find((s) => s.name === f.name);
+                      return !(f.ty === "bits" && sf && sf.parts.length > 0);
+                    });
+                    const groupFields = visibleFields.filter((f) => {
+                      const sf = selectedSchema?.fields.find((s) => s.name === f.name);
+                      return f.ty === "bits" && sf && sf.parts.length > 0;
+                    });
+                    return (
+                      <>
+                        {scalarFields.length > 0 && (
+                          <div className="uw-card" style={{ padding: 0, overflow: "hidden" }}>
+                            <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
+                              <span className="uw-section-title" style={{ margin: 0 }}>
+                                Temel Özellikler ({scalarFields.length})
+                              </span>
+                            </div>
+                            {scalarFields.map((f) => renderField(selected, f))}
+                          </div>
+                        )}
+                        {groupFields.map((f) => renderField(selected, f))}
+                      </>
+                    );
+                  })()}
+                </div>
               )}
             </div>
           </div>
