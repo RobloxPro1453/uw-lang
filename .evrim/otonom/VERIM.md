@@ -1,19 +1,19 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-14 · kayıt: 133 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-14 · kayıt: 137 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| hedefli-test | 96 | 14.10 | 148 | 2087.5 |
-| tek-yurutucu | 79 | 13.41 | 148 | 1985.0 |
+| hedefli-test | 100 | 11.45 | 184 | 2105.9 |
+| tek-yurutucu | 83 | 10.89 | 184 | 2003.4 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
 | probe-dongusu | 2 | 0.94 | 37 | 34.7 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
-| tam-kapi | 16 | 0.44 | 148 | 65.1 |
+| tam-kapi | 20 | 0.45 | 184 | 83.5 |
 | ana-yalniz-birlestir | 1 | 0.36 | 83 | 29.5 |
 | paralel-worktree-4 | 1 | 0.36 | 83 | 29.5 |
 | sonnet-belge | 1 | 0.36 | 83 | 29.5 |
@@ -165,8 +165,12 @@ Tarih: 2026-12-14 · kayıt: 133 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 129 | 2026-12-14T04:38 | tek-yurutucu, tam-kapi, hedefli-test | 8 | 5.1 | 0.64 (tahmini) | viewer attempt rendering for unconditional try chains; lsp Read import fixed in test mod; gate 2296 |
 | 130 | 2026-12-14T05:07 | tek-yurutucu, tam-kapi, hedefli-test | 10 | 5.1 | 0.51 (tahmini) | slot families shared spaces: lowering+viewer read/write party.town_6.lord etc; view measure 48.1->48.3 (+199); gate 2297 |
 | 131 | 2026-12-14T05:31 | tek-yurutucu, tam-kapi, hedefli-test | 8 | 3.1 | 0.39 (tahmini) | viewer slot_eq/ge conditions read as slot comparisons; verify written ops 7156->7205, identical unchanged; gate 2298 |
+| 132 | 2026-12-14T05:54 | tek-yurutucu, tam-kapi, hedefli-test | 8 | 3.1 | 0.39 (tahmini) | viewer body conditions as require; verify fully-written blocks 46->64 sample; gate 2299 |
+| 133 | 2026-12-14T06:25 | tek-yurutucu, tam-kapi, hedefli-test | 10 | 5.1 | 0.51 (tahmini) | viewer let-form assigns + script_param call form; verify identical 2394->2661, assign mismatches 840->573; gate 2300 |
+| 134 | 2026-12-14T09:52 | tek-yurutucu, tam-kapi, hedefli-test | 10 | 5.1 | 0.51 (tahmini) | K1 milli_fixed rendering in kit-word/condition/getter/text paths; pinned relowering; gate 2301; verify sample unchanged 2661 |
+| 135 | 2026-12-14T10:17 | tek-yurutucu, tam-kapi, hedefli-test | 8 | 5.1 | 0.64 (tahmini) | K1 milli_fixed rendering + text-store dest drop; gate 2302; verify sample counts unchanged (semantic compile fixes) |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (14.10). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (11.45). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.
