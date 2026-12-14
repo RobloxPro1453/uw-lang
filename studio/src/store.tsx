@@ -32,7 +32,8 @@ export type PanelKind =
   | "references"
   | "tables"
   | "character"
-  | "dialog";
+  | "dialog"
+  | "map";
 
 export interface OpenPanelOpts {
   id?: string;
@@ -291,6 +292,7 @@ const CENTER_PREFERENCE = [
   "tables",
   "character",
   "dialog",
+  "map",
 ];
 
 function basePanelId(id: string): string {

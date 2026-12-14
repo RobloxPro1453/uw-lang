@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   Languages,
   Layers,
+  Map as MapIcon,
   MessageSquare,
   Play,
   Search,
@@ -172,7 +173,8 @@ export default function ActivityBar({
       | "references"
       | "tables"
       | "character"
-      | "dialog",
+      | "dialog"
+      | "map",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -299,6 +301,12 @@ export default function ActivityBar({
         icon={MessageSquare}
         active={effectiveActive === "dialog"}
         onClick={() => open("dialog", "Diyalog Grafı")}
+      />
+      <ActivityButton
+        title="Harita Editörü — parti konumları"
+        icon={MapIcon}
+        active={effectiveActive === "map"}
+        onClick={() => open("map", "Harita Editörü")}
       />
 
       <div style={{ flex: 1 }} />

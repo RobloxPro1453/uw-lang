@@ -39,6 +39,7 @@ const ReferencesPanel = lazy(() => import("./panels/references"));
 const TablesPanel = lazy(() => import("./panels/tables"));
 const CharacterPanel = lazy(() => import("./panels/character"));
 const DialogPanel = lazy(() => import("./panels/dialog"));
+const MapPanel = lazy(() => import("./panels/map"));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function wrapped(label: string, Panel: ComponentType<any>) {
@@ -81,6 +82,7 @@ const components = {
   tables: wrapped("Tablo Editörü", TablesPanel),
   character: wrapped("Karakter Stüdyosu", CharacterPanel),
   dialog: wrapped("Diyalog Grafı", DialogPanel),
+  map: wrapped("Harita Editörü", MapPanel),
 };
 
 const PhotoStandalone = PhotoPanel as unknown as ComponentType<{ params: { path?: string } }>;

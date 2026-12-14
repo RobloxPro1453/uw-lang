@@ -1673,6 +1673,54 @@ mod tests {
         assert!(first.fields.iter().any(|f| f.name == "attributes"));
     }
 
+    /// Map Editor save path: a party's `initial_coordinates` tuple splice.
+    #[test]
+    fn save_updates_party_coordinates() {
+        let root = std::env::temp_dir().join(format!(
+            "uw-table-records-test-{}-party",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("features")).unwrap();
+        std::fs::write(root.join("main.uw"), "fn main() {}\n").unwrap();
+        std::fs::write(
+            root.join("features").join("party.uw"),
+            "new party caravan_party like main_party {\n  initial_coordinates = (-95, 25)\n}\n",
+        )
+        .unwrap();
+
+        let fields = vec![TableSaveFieldIn {
+            name: "initial_coordinates".to_owned(),
+            text: "(-90.5, 26.25)".to_owned(),
+        }];
+        table_save_record_fields_inner(
+            &root,
+            "features/party.uw",
+            "new",
+            "party",
+            "caravan_party",
+            &fields,
+        )
+        .expect("coordinate save");
+
+        let text = std::fs::read_to_string(root.join("features").join("party.uw")).unwrap();
+        assert!(text.contains("(-90.5, 26.25)"), "{text}");
+
+        let read = table_project_records_inner(&root, Some("parties")).expect("read back");
+        let party = read.tables["parties"]
+            .iter()
+            .find(|r| r.id == "caravan_party")
+            .expect("caravan_party");
+        let coords = party
+            .fields
+            .iter()
+            .find(|f| f.name == "initial_coordinates")
+            .expect("coordinates field");
+        assert!(coords.written);
+        assert_eq!(coords.text, "(-90.5, 26.25)");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn record_milli_matches_compiler_layout() {
         // Same thousandths spelling the compiler's record layer writes.

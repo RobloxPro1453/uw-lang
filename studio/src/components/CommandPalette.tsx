@@ -14,6 +14,7 @@ import {
   Image as ImageIcon,
   Languages,
   Layers,
+  Map as MapIcon,
   MessageSquare,
   Play,
   Search,
@@ -148,6 +149,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
               <CmdItem value="Tablo Editörü paneli aç" icon={Table} label="Tablo Editörü paneli aç" hint="kayıtları düzenle" onSelect={run(() => openPanel("tables", { title: "Tablo Editörü" }))} />
               <CmdItem value="Karakter Stüdyosu paneli aç" icon={User} label="Karakter Stüdyosu paneli aç" hint="asker + ekipman" onSelect={run(() => openPanel("character", { title: "Karakter Stüdyosu" }))} />
               <CmdItem value="Diyalog Grafı paneli aç" icon={MessageSquare} label="Diyalog Grafı paneli aç" hint="konuşma akışı" onSelect={run(() => openPanel("dialog", { title: "Diyalog Grafı" }))} />
+              <CmdItem value="Harita Editörü paneli aç" icon={MapIcon} label="Harita Editörü paneli aç" hint="parti konumları" onSelect={run(() => openPanel("map", { title: "Harita Editörü" }))} />
               <CmdItem value="Sorunlar paneli" icon={Bug} label="Sorunlar paneli" onSelect={run(() => openPanel("problems", { title: "Sorunlar" }))} />
               <CmdItem value="Konsol paneli" icon={Terminal} label="Konsol paneli" onSelect={run(() => openPanel("console", { title: "Konsol" }))} />
               <CmdItem value="Hoş geldin paneli" icon={Sparkles} label="Hoş geldin paneli" onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))} />

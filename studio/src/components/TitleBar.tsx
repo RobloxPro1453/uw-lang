@@ -375,6 +375,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
         { label: "Tablo Editörü — kayıtları düzenle", onSelect: () => open("tables", "Tablo Editörü") },
         { label: "Karakter Stüdyosu — asker + ekipman", onSelect: () => open("character", "Karakter Stüdyosu") },
         { label: "Diyalog Grafı — konuşma akışı", onSelect: () => open("dialog", "Diyalog Grafı") },
+        { label: "Harita Editörü — parti konumları", onSelect: () => open("map", "Harita Editörü") },
         { label: "Ekip — değişiklikler + notlar", onSelect: () => open("team", "Ekip") },
         { separator: true },
         { label: "Sorunlar", onSelect: () => open("problems", "Sorunlar") },
