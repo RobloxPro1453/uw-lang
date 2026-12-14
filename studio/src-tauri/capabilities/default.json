@@ -19,6 +19,7 @@
     "core:path:default",
     "dialog:default",
     "dialog:allow-ask",
-    "opener:default"
+    "opener:default",
+    "opener:allow-open-path"
   ]
 }

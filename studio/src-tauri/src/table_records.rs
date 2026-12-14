@@ -194,11 +194,24 @@ fn find_base_entry<'a>(atlas: &'a Atlas, table: &str, reference: &str) -> Option
 /// "decompile" so the panel can lock editing. `atlas_found` reports true:
 /// values arrive typed, no atlas decode is needed.
 fn decompile_records_out(
+    root: &Path,
     loaded: &uw_studio::storage::LoadedMod,
     schemas: &[Schema],
     schema_infos: Vec<TableInfoOut>,
     only_table: Option<&str>,
 ) -> TableProjectRecordsOut {
+    // Kayıt dosyası yolu kök göreli: kök mod klasörü ise `uw/records/…`,
+    // kök `uw/` klasörünün kendisiyse `records/…`.
+    let rel_prefix = loaded
+        .uw_dir
+        .strip_prefix(root)
+        .map(|rel| {
+            rel.components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/")
+        })
+        .unwrap_or_default();
     let mut tables: BTreeMap<String, Vec<TableRecordOut>> = BTreeMap::new();
     let mut truncated = false;
     for (table, records) in &loaded.doc.records {
@@ -278,7 +291,11 @@ fn decompile_records_out(
                 id: bare_id,
                 mode: "decompile".to_owned(),
                 like: None,
-                file: format!("records/{table}.uw"),
+                file: if rel_prefix.is_empty() {
+                    format!("records/{table}.uw")
+                } else {
+                    format!("{rel_prefix}/records/{table}.uw")
+                },
                 line: 0,
                 error: None,
                 fields,
@@ -596,7 +613,8 @@ pub(crate) fn table_project_records_inner(
     if !core_project {
         if let Ok(loaded) = uw_studio::storage::load_folder(root) {
             if !loaded.doc.records.is_empty() {
-                let mut out = decompile_records_out(&loaded, &schemas, schema_infos, only_table);
+                let mut out =
+                    decompile_records_out(root, &loaded, &schemas, schema_infos, only_table);
                 out.warnings = warnings;
                 out.warnings.push(
                     "Decompile çıktısı okunuyor (salt görüntüleme) — düzenleme için \

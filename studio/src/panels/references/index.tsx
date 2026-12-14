@@ -5,7 +5,7 @@
 // bare id mentions (`swadian_recruit` as a ref). Clicking a row opens the
 // file at that line.
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, Info, Search } from "lucide-react";
@@ -98,6 +98,12 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const runRef = useRef(0);
+
+  useEffect(() => {
+    setHits(null);
+    setSearchedFor("");
+    setTruncated(false);
+  }, [workspace]);
 
   const needle = query.trim();
   const canSearch = inTauri && !!workspace && needle.length > 0 && !loading;
@@ -275,7 +281,11 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
         <CenterNote
           icon="info"
           title={`"${searchedFor}" hiçbir satırda geçmiyor.`}
-          body="Tam kelime eşleşmesi açıkken böyledir; Parça eşleşmeyi deneyin."
+          body={
+            truncated
+              ? "Tarama üst sınıra da ulaştı — sonuç eksik olabilir. Tam kelime yerine Parça eşleşmeyi deneyin."
+              : "Tam kelime eşleşmesi açıkken böyledir; Parça eşleşmeyi deneyin."
+          }
         />
       ) : (
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "4px" }}>

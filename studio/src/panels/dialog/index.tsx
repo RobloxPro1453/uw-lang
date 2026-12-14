@@ -374,9 +374,11 @@ function DialogInner(_props: IDockviewPanelProps) {
   const focusNode = (id: string) => {
     setSelectedId(id);
     if (!visibleIds.has(id)) setKindFilter("all");
-    requestAnimationFrame(() => {
+    // Filtre yeni değiştiyse düğümün girebilmesi için kısa bir nefes ver;
+    // rAF tek karede fitView boşuna gidiyordu (doğrulanmamış bulgu sınıfı).
+    window.setTimeout(() => {
       rf.fitView({ nodes: [{ id }], duration: 350, padding: 0.35 }).catch(() => undefined);
-    });
+    }, 80);
   };
 
   const runSearch = () => {

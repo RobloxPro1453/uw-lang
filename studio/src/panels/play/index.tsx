@@ -1076,12 +1076,21 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
                 1. “Derleyip kur”a basın: proje derlenir (uw build) ve çıktı, oyunun
                 Modules klasörünün altına{" "}
                 <span className="mono">
-                  Modules/{modTrimmed || baseName(workspace) || "<mod>"}
+                  Modules/{baseName(workspace) || "<mod>"}
                 </span>{" "}
-                olarak kurulur; çıktıyı Konsol panelinde izleyin.
+                olarak kurulur (klasör adı açık projeninkidir; aşağıdaki özel modül adı
+                kurulum yolunu değiştirmez); çıktıyı Konsol panelinde izleyin.
                 <br />
                 2. Modül adı, kurulan klasör adıyla aynı olmalı (genelde açık klasörün
                 adıdır).
+                {modTrimmed && baseName(workspace) && modTrimmed !== baseName(workspace) ? (
+                  <span style={{ color: "var(--warning)" }}>
+                    <br />
+                    Not: girdiğiniz özel modül adı ({modTrimmed}), kurulan klasör adından
+                    ({baseName(workspace)}) farklı — başlatma denetimi bu adı arar, kurulum
+                    klasör adını kullanır.
+                  </span>
+                ) : null}
                 <br />
                 3. Yukarıdaki listede modül klasörü ve module.ini ✓ olunca “Oyunu
                 başlat”a basın.

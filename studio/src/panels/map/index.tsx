@@ -184,6 +184,11 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    setDrafts({});
+    setSelectedKey(null);
+  }, [workspace]);
+
   const parties = useMemo(() => data?.tables.parties ?? [], [data]);
   const placed = useMemo(
     () =>

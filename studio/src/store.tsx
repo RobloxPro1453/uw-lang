@@ -367,6 +367,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // result. Without these, a slow load for folder A (or an older check)
   // finishing after folder B was opened would overwrite B's mod/diagnostics.
   const folderSeqRef = useRef(0);
+  const latestFolderRef = useRef("");
   const checkSeqRef = useRef(0);
   // Panel opens requested before the dock is ready (early clicks) are queued
   // and replayed once setDock lands, instead of silently vanishing.
@@ -822,6 +823,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const openFolder = useCallback(
     async (path: string) => {
       const seq = ++folderSeqRef.current;
+      latestFolderRef.current = path;
       setWorkspace(path);
       // Yetkili "son açılanlar" kaydı burada: panel kapalıyken açılan ve
       // hemen yerini yenisine bırakan klasör de buraya yazılır (panelin
@@ -845,7 +847,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // load_mod fails cleanly for plain UW projects; then just show files.
       try {
         const summary = await api.loadMod(path);
-        if (folderSeqRef.current !== seq) return; // a newer folder won
+        if (folderSeqRef.current !== seq) {
+          // Backend cache now holds THIS (stale) folder while the UI shows
+          // the winner: re-cache the winner so getBlockText/getRecordText
+          // (folder-less reads) serve the visible mod again.
+          const winner = latestFolderRef.current;
+          if (winner && winner !== path) {
+            void api.loadMod(winner).catch(() => undefined);
+          }
+          return;
+        }
         // An empty shell (uw/rawops.json exists but holds no blocks or
         // records — e.g. a UW project that once hosted a decompile) must
         // not be treated as the record source: Forge/Translate would

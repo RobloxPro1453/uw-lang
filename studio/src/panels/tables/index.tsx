@@ -230,6 +230,13 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
     void load();
   }, [load]);
 
+  // Klasör değişince eski projenin taslakları/seçimi yenisiyle karışmasın:
+  // kayıt öncesi iki projenin verisi aynı anda ekranda durur.
+  useEffect(() => {
+    setDrafts({});
+    setSelectedKey(null);
+  }, [workspace]);
+
   // Keep the table/record selection valid across reloads.
   useEffect(() => {
     if (!data) return;

@@ -1708,6 +1708,11 @@ function FlowInner(props: IDockviewPanelProps) {
               if (node.type !== "uwCluster") store.openDecompileBlock(`menus/${bareOf(node.id)}/enter`);
             }}
             onPaneClick={() => selectNode(null)}
+            onSelectionChange={({ nodes: selectedNodes }) => {
+              // Klavye seçimi (Enter/Space) click çağrısını tetiklemez;
+              // seçim değişimini de detaya yansıt.
+              if (selectedNodes.length === 1) selectNode(selectedNodes[0]?.id ?? null);
+            }}
           >
             <Controls showInteractive={false} />
           </ReactFlow>

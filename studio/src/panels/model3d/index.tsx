@@ -188,11 +188,13 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
   // `api.listFiles` taramasından gelir; tıklama `setPath` ile aynı yola düşer.
   const [brfFiles, setBrfFiles] = useState<FileEntry[]>([]);
   const [brfFilesError, setBrfFilesError] = useState<string | null>(null);
+  const [brfListTruncated, setBrfListTruncated] = useState(false);
   const workspace = store.workspace;
   useEffect(() => {
     if (!workspace || !inTauri) {
       setBrfFiles([]);
       setBrfFilesError(null);
+      setBrfListTruncated(false);
       return;
     }
     let cancelled = false;
@@ -201,6 +203,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
       .then((list) => {
         if (cancelled) return;
         setBrfFilesError(null);
+        setBrfListTruncated(list.truncated);
         setBrfFiles(
           list.entries.filter(
             (e) => e.kind === "file" && e.ext.replace(/^\./, "").toLowerCase() === "brf",
@@ -248,7 +251,12 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
 
   // Seçili mesh ayrıntısı (geometri + doku bağı).
   useEffect(() => {
-    if (!scenePath || !selectedMesh) return;
+    if (!scenePath || !selectedMesh) {
+      // Önceki mesh isteği cleanup'ta iptal olduysa finally'i atlar; yeni
+      // dosyada seçilecek mesh yokken "Yükleniyor" sonsuza takılmasın.
+      setDetailLoading(false);
+      return;
+    }
     let cancelled = false;
     setDetailLoading(true);
     setDetailError(null);
@@ -270,20 +278,18 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     };
   }, [scenePath, selectedMesh]);
 
-  const selectedMaterial = useMemo<BrfMaterial | null>(() => {
-    if (!summary) return null;
-    const matName = detail?.materialName ?? selectedMesh?.materialName;
-    if (!matName) return null;
-    return summary.materials.find((m) => m.name === matName) ?? null;
-  }, [summary, detail, selectedMesh]);
-
-  // Doku kaynağı: seçili mesh'in ayrıntısı geldiyse o baskındır (detail
-  // arrival overrides); gelmeden önce summary'nin aynı mesh için taşıdığı
-  // textureName/texturePath (W9-23) kullanılır — rozet ayrıntı yüklenirken
-  // de görünür. Ayrıntısı başka meshe ait eski `detail`, seçili mesh'in
-  // yerine geçmez.
+  // Ayrıntısı başka meshe ait eski `detail`, seçili mesh'in yerine geçmez:
+  // tüm türetmeler bu kimlik denetiminden geçmiş hâli kullanır (seçim
+  // değişince eski mesh'in malzemesi/uyarıları yeni seçimin altında görünmez).
   const detailForSelected =
     detail && selectedMesh && detail.name === selectedMesh.name ? detail : null;
+
+  const selectedMaterial = useMemo<BrfMaterial | null>(() => {
+    if (!summary) return null;
+    const matName = detailForSelected?.materialName ?? selectedMesh?.materialName;
+    if (!matName) return null;
+    return summary.materials.find((m) => m.name === matName) ?? null;
+  }, [summary, detailForSelected, selectedMesh]);
   const effectiveTextureName = detailForSelected
     ? detailForSelected.textureName
     : (selectedMesh?.textureName ?? null);
@@ -318,11 +324,11 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
   const allWarnings = useMemo<string[]>(() => {
     const list: string[] = [
       ...(summary?.warnings ?? []),
-      ...(detail?.warnings ?? []),
+      ...(detailForSelected?.warnings ?? []),
     ];
     // Standart dışı bayrak ayrıca kartta öne çıkarılır (backend uyarısı yoksa bile):
     // format bitleri (0x10000/0x20000) temizlendikten sonra taban 0 veya 1 olmalı.
-    const flagOf = detail?.flags ?? selectedMesh?.flags;
+    const flagOf = detailForSelected?.flags ?? selectedMesh?.flags;
     const flagBase = flagOf === undefined ? undefined : flagOf & ~0x30000;
     if (flagBase !== undefined && flagBase !== 0 && flagBase !== 1) {
       list.push(
@@ -344,7 +350,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
       if (!backendHasMissing) list.push(textureMissingText);
     }
     return [...new Set(list)];
-  }, [summary, detail, selectedMaterial, selectedMesh, textureWarning, textureMissingText, effectiveTextureName]);
+  }, [summary, detailForSelected, selectedMaterial, selectedMesh, textureWarning, textureMissingText, effectiveTextureName]);
 
   const flagWarnings = allWarnings.filter((w) => w.includes("not the standard"));
 
@@ -502,11 +508,13 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     const centerUp = center
       .clone()
       .applyEuler(new threeNs.Euler(-Math.PI / 2, 0, 0));
-    camera.position.set(
-      centerUp.x + radius * 1.3,
-      centerUp.y + radius * 0.9,
-      centerUp.z + radius * 1.7,
-    );
+    // Mesafe FOV'dan hesaplanır: küre, dikey/yatay yarı-açının küçüğüne
+    // sığmalıdır (sabit 2.32×yarıçap dar panellerde yatayda taşırıyordu).
+    const dirVec = new threeNs.Vector3(1.3, 0.9, 1.7).normalize();
+    const vHalf = threeNs.MathUtils.degToRad(camera.fov) / 2;
+    const hHalf = Math.atan(Math.tan(vHalf) * camera.aspect);
+    const fitDist = radius / Math.sin(Math.min(vHalf, hHalf));
+    camera.position.copy(centerUp).addScaledVector(dirVec, fitDist);
     camera.near = Math.max(0.001, radius / 1000);
     camera.far = Math.max(1000, radius * 100);
     camera.updateProjectionMatrix();
@@ -728,7 +736,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
 
   // Çalışma alanının BRF listesi: boş karşılama ekranında da sol sütunda da
   // aynı blok (aktif dosya vurgulu; tıklama dosyayı açar).
-  const brfFileList = workspace && inTauri && (brfFiles.length > 0 || brfFilesError) && (
+  const brfFileList = workspace && inTauri && (brfFiles.length > 0 || brfFilesError || brfListTruncated) && (
     <div style={{ textAlign: "left" }}>
       <div
         style={{
@@ -742,6 +750,12 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
       >
         BRF dosyaları ({brfFiles.length}) — {workspace}
       </div>
+      {brfListTruncated ? (
+        <div style={{ fontSize: 11.5, lineHeight: 1.5, color: "var(--warning)", padding: "0 4px 6px" }}>
+          Liste üst sınıra ulaştı (4000 öğe/derinlik) — bazı BRF'ler listede olmayabilir;
+          “Dosya seç” ile yine de açabilirsiniz.
+        </div>
+      ) : null}
       {brfFilesError ? (
         <div style={{ fontSize: 12, lineHeight: 1.6, color: "var(--error)", padding: "0 4px" }}>
           Liste okunamadı: {brfFilesError}
