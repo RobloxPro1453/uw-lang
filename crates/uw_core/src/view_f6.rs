@@ -31,8 +31,8 @@
 //! before the raw fallback in `Viewer::line`, and [`SlotView::access`] where an argument is
 //! rendered as a value. The `render` closure is `Viewer::arg` (object/value text). Two things
 //! this file cannot see and the integrator must mind: a UW field shadowing the same tail on the
-//! object's kind lowers as the field, not the kit slot (the lowering checks fields first), and
-//! a register/global destination is left to F4's naming, so a get into one stays raw.
+//! object's kind lowers as the field, not the kit slot (the lowering checks fields first).
+//! Register/global destinations read in F4's naming (`reg0 = …`, `global.g_x = …`).
 
 use std::collections::HashMap;
 
@@ -164,9 +164,10 @@ impl SlotView {
     }
 
     /// One slot operation as a line of the language: a set is `x.<slot> = <value>`, a get into a
-    /// local is `let <name> = x.<slot>`. `render` writes the object and value arguments (the
-    /// viewer's `arg`); when it cannot, or the destination is a register/global (F4's naming),
-    /// the line is `None` and stays in the kit's form.
+    /// local is `let <name> = x.<slot>`. Register and global destinations read in F4's naming
+    /// (`reg0 = x.<slot>`, `s5 = x.<slot>`, `global.g_x = x.<slot>` — the plain-Int destination
+    /// an atlas carries is the `s` register it names in the kit source). `render` writes the
+    /// object and value arguments (the viewer's `arg`); when it cannot, the line is `None`.
     pub fn line(&self, op: &Op, render: &dyn Fn(&Arg) -> Option<String>) -> Option<String> {
         if op.neg || op.this_or_next {
             return None;
@@ -174,10 +175,16 @@ impl SlotView {
         let (_, is_get) = slot_op(&op.name)?;
         if is_get {
             let [dest, object, slot] = op.args.as_slice() else { return None };
-            let Arg::Local(dest) = dest else { return None };
-            let dest = valid_tail(dest.trim_start_matches(':'))?;
+            let place = match dest {
+                Arg::Local(name) => format!("let {} = ", valid_tail(name.trim_start_matches(':'))?),
+                Arg::Reg(n) => format!("reg{n} = "),
+                Arg::Global(name) => format!("global.{} = ", valid_tail(name.strip_prefix('$').unwrap_or(name))?),
+                Arg::Name(name) if register_name(name) => format!("{name} = "),
+                Arg::Int(n) if (0..=63).contains(n) => format!("s{n} = "),
+                _ => return None,
+            };
             let access = self.access(&render(object)?, &op.name, slot)?;
-            Some(format!("let {dest} = {access}"))
+            Some(format!("{place}{access}"))
         } else {
             let [object, slot, value] = op.args.as_slice() else { return None };
             let access = self.access(&render(object)?, &op.name, slot)?;
@@ -195,6 +202,14 @@ fn push_distinct<K: Eq + std::hash::Hash>(map: &mut HashMap<K, Vec<String>>, key
 
 /// A slot tail the language can write after a dot: an identifier, so a digit-leading tail
 /// (`2ary_morality_type`) and anything with punctuation stay raw instead of unreadable.
+/// A kit register name as a written destination (`reg12`, `s5`): the prefix plus digits only.
+fn register_name(name: &str) -> bool {
+    let digits = name
+        .strip_prefix("reg")
+        .or_else(|| name.strip_prefix('s'));
+    matches!(digits, Some(d) if !d.is_empty() && d.chars().all(|c| c.is_ascii_digit()))
+}
+
 fn valid_tail(tail: &str) -> Option<&str> {
     let mut chars = tail.chars();
     match chars.next() {
@@ -379,11 +394,18 @@ mod tests {
     }
 
     #[test]
-    fn gets_into_registers_globals_and_negations_stay_raw() {
+    fn gets_into_registers_globals_read_as_places_negations_stay_raw() {
         let view = SlotView::new(&atlas());
-        for dest in [Arg::Reg(0), Arg::Global("$g_x".into()), Arg::Int(1)] {
+        // Register/global destinations read in F4's naming; a plain-Int destination is the
+        // `s` register the kit source names by number (s1 = 1).
+        for (dest, want) in [
+            (Arg::Reg(0), "reg0 = troop.player.renown"),
+            (Arg::Global("$g_x".into()), "global.g_x = troop.player.renown"),
+            (Arg::Int(1), "s1 = troop.player.renown"),
+            (name("s5"), "s5 = troop.player.renown"),
+        ] {
             let get = op("troop_get_slot", vec![dest, name("trp_player"), name("slot_troop_renown")]);
-            assert_eq!(view.line(&get, &render), None);
+            assert_eq!(view.line(&get, &render).as_deref(), Some(want));
         }
         let mut negated = op(
             "troop_set_slot",

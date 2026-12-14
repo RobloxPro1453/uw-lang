@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · Viewer: slot get'leri register hedefe de okunuyor
+`reg0/s5/global.g_x = x.<slot>` F4 yazımıyla; düz-Int hedef kit kaynağındaki s register'ı. Ölçü +73 satır (51,4% aynen). Tam kapı 2305 yeşil.
 ## 2026-12-14 · Viewer: `call_script` global/metin argümanları da okunuyor
 F5 arg yazımı Viewer::arg ile hizalandı: Native global `global.<ad>`, metin F8 kaçışıyla; register argümanı bilinçli ham. Ölçü %50,5→%51,4 (+765 satır). Tam kapı 2305 yeşil.
 ## 2026-12-14 · Viewer: register kodları `regN` olarak çözülüyor

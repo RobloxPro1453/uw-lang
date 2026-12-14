@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Slot gets into registers read as places (`uw view` / `uw decompile --core`):** a `*_get_slot` into a register or global now reads `reg0 = x.lord` / `s5 = x.lord` / `global.g_x = x.lord` in F4's naming instead of staying raw (the plain-integer destination an atlas carries is the `s` register the kit source names).
 - **Script calls take global and text arguments (`uw view` / `uw decompile --core`):** a `call_script` whose arguments include a Native global or a quoted text now reads as a script call (`script.decide_faction_ai(global.g_cheat_selected_faction)`) instead of staying raw; register arguments still stay raw (no spelling reads them back).
 - **Registers decode in core views (`uw view` / `uw decompile --core`):** atlas operands in the kit's register encoding (`72057594037927936 + N`) now read as `regN` instead of the bare magic number — a register destination is a writable place (`reg0 = …`) and a register check reads `reg0 == 0` rather than `72057594037927936 == 0` (hundreds of decompiled files carried the magic number).
 - **Text-store lines drop the destination register (`uw view` / `uw decompile --core`):** `str_store_*` now reads `text.store_troop_name(troop.player)` instead of `text.store_troop_name(5, troop.player)` — the language's text words take only their value arguments and deliver the text as a value, so the old form named no property and did not lower; the new form lowers to the same store.
