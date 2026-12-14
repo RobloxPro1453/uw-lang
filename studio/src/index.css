@@ -220,6 +220,11 @@ button {
 .dockview-theme-dark .dv-tab.dv-active-tab {
   border-top: 1px solid var(--border-strong);
 }
+/* Forge record list: keyboard focus must be visible (no outline removal). */
+.uw-forge-list:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
 
 /* xyflow: inherit theme */
 .react-flow {

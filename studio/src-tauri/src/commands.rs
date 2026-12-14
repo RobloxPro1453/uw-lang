@@ -135,11 +135,36 @@ pub(crate) fn hit_kind_name(kind: &uw_studio::engine::HitKind) -> &'static str {
 }
 
 #[tauri::command]
-pub(crate) fn list_records(table: String, state: State<'_, AppState>) -> Result<Vec<RecordRow>, String> {
+pub(crate) fn list_records(
+    table: String,
+    folder: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<RecordRow>, String> {
     let guard = lock_loaded(&state)?;
     let loaded = guard
         .as_ref()
         .ok_or_else(|| "no mod loaded yet (call load_mod first)".to_string())?;
+    // Folder binding: a late loadMod(A) can replace the backend cache after
+    // the UI already moved to B; serving A's rows under B's table list is
+    // the failure this guards (the store re-caches the winner, this is the
+    // belt under that suspender). No folder arg = legacy unguarded read.
+    if let Some(want) = folder.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let norm = |p: &str| p.replace('\\', "/").trim_end_matches('/').to_lowercase();
+        let have = if loaded.uw_dir.file_name().map(|n| n == "uw").unwrap_or(false) {
+            loaded
+                .uw_dir
+                .parent()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|| loaded.uw_dir.to_string_lossy().into_owned())
+        } else {
+            loaded.uw_dir.to_string_lossy().into_owned()
+        };
+        if norm(want) != norm(&have) {
+            return Err(format!(
+                "aktif mod değişti: kayıtlar {have} klasöründen, istenen {want}"
+            ));
+        }
+    }
     Ok(loaded
         .doc
         .records
@@ -1761,6 +1786,36 @@ pub(crate) fn normalize_record_header_line(line: &str) -> String {
         {
             plain(kind, id)
         }
+        // Core dotted forms: `override troop.<id> {`, `new troop.<id> {`,
+        // `troop.<id> like <base> {`, `new troop.<id> like <base> {` — the
+        // kind/id split is the first dot; without these the declaration
+        // lands under a naive table ("overrides") in the raw scan.
+        [prefix, dotted]
+            if (*prefix == "override" || *prefix == "new") =>
+        {
+            match dotted.split_once('.') {
+                Some((kind, id)) if known(kind) && is_ident(id) => plain(kind, id),
+                _ => line.to_string(),
+            }
+        }
+        [dotted, like, base] if *like == "like" => {
+            match dotted.split_once('.') {
+                Some((kind, id)) if known(kind) && is_ident(id) && is_ident(base) => {
+                    plain(kind, id)
+                }
+                _ => line.to_string(),
+            }
+        }
+        [prefix, dotted, like, base]
+            if (*prefix == "override" || *prefix == "new") && *like == "like" =>
+        {
+            match dotted.split_once('.') {
+                Some((kind, id)) if known(kind) && is_ident(id) && is_ident(base) => {
+                    plain(kind, id)
+                }
+                _ => line.to_string(),
+            }
+        }
         _ => line.to_string(),
     }
 }
@@ -2121,7 +2176,13 @@ pub(crate) fn field_literal_range(line: &str, field: &str) -> Option<(usize, usi
     if &line[after_indent..token_end] != field {
         return None;
     }
-    let lit_start = token_end + (line[token_end..].len() - line[token_end..].trim_start().len());
+    let mut lit_start =
+        token_end + (line[token_end..].len() - line[token_end..].trim_start().len());
+    // Core spelling `name = "..."`: one optional `=` before the literal.
+    if line[lit_start..].starts_with('=') {
+        let after_eq = lit_start + 1;
+        lit_start = after_eq + (line[after_eq..].len() - line[after_eq..].trim_start().len());
+    }
     if line[lit_start..].chars().next() != Some('"') {
         return None;
     }

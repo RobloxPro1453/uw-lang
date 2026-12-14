@@ -281,8 +281,8 @@ export const api = {
   xrefsFor(target: string): Promise<XrefHit[]> {
     return invoke("xrefs_for", { target });
   },
-  listRecords(table: string): Promise<RecordRow[]> {
-    return invoke("list_records", { table });
+  listRecords(table: string, folder?: string): Promise<RecordRow[]> {
+    return invoke("list_records", { table, folder: folder ?? null });
   },
   /** Flow graph projected from the cached mod (call after loadMod). */
   flowFromMod(): Promise<FlowData> {

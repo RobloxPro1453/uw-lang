@@ -673,7 +673,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     setRecords([]);
     setSelectedKey(null);
     api
-      .listRecords(effectiveTable)
+      .listRecords(effectiveTable, mod?.folder)
       .then((rows) => {
         if (!cancelled && seq === recordsSeqRef.current)
           setRecords(Array.isArray(rows) ? rows : []);

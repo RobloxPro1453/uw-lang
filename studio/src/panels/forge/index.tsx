@@ -214,12 +214,14 @@ function rowSearchText(row: RecordRow): string {
   const parts = [row.id.toLowerCase()];
   const strings: string[] = [];
   collectStrings(row.value, strings, 12);
-  for (const s of strings) parts.push(collapseWs(s).slice(0, 300).toLowerCase());
+  // İnsan metni Türkçe küçük harfle (I→ı): "IŞIK" araması da bulsun.
+  // Kimlikler ASCII küçük harfte kalır (teknik adlar öyle aranır).
+  for (const s of strings) parts.push(collapseWs(s).slice(0, 300).toLocaleLowerCase("tr-TR"));
   const nums: number[] = [];
   collectNumbers(row.value, nums, 12);
   if (nums.length) parts.push(nums.join(" "));
   const { headline, detail } = summarizeRecord(row);
-  parts.push(headline.toLowerCase(), detail.toLowerCase());
+  parts.push(headline.toLocaleLowerCase("tr-TR"), detail.toLocaleLowerCase("tr-TR"));
   return parts.join("\n");
 }
 
@@ -251,9 +253,14 @@ function editableTextFields(value: unknown): EditableTextField[] {
     if (typeof tok !== "string" || typeof next !== "string") continue;
     const field = tok.trim();
     if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(field)) continue;
-    const lit = next.trim();
+    // Çekirdek yazım `name = "..."`: arada `=` tokenı da kabul edilir
+    // (backend literal bulucu da iki biçimi destekler).
+    const afterEq = typeof next === "string" && next.trim() === "=" ? value[i + 2] : next;
+    const litIndex = typeof next === "string" && next.trim() === "=" ? i + 2 : i + 1;
+    if (typeof afterEq !== "string") continue;
+    const lit = afterEq.trim();
     if (lit.length >= 2 && lit.startsWith('"') && lit.endsWith('"')) {
-      out.push({ field, text: unescapeUwLiteral(lit.slice(1, -1)), tokenIndex: i + 1 });
+      out.push({ field, text: unescapeUwLiteral(lit.slice(1, -1)), tokenIndex: litIndex });
     }
   }
   return out;
@@ -334,11 +341,15 @@ const NATIVE_HINT =
 
 const ARRAY_RENDER_CAP = 200;
 
-/** Tipli kaydı ham satır kimliğine eşler (atlas `trp_player` ↔ proje `player`). */
+/** Tipli kaydı ham satır kimliğine eşler (atlas `trp_player` ↔ proje `player`).
+ *  Tam kimlik önce aranır: çıplak eşleşme tek geçişte yapılırsa `guard`,
+ *  `royal_guard` seçiliyken önce gelen çıplakla eşleşip yanlış kaydı verir. */
 function findTypedRecord(records: TableRecord[], rowId: string): TableRecord | undefined {
+  const exact = records.find((r) => r.id === rowId);
+  if (exact) return exact;
   const bare = rowId.replace(/^[a-z]+_/, "");
   return (
-    records.find((r) => r.id === rowId || r.id === bare) ??
+    records.find((r) => r.id === bare) ??
     records.find((r) => rowId.endsWith(`_${r.id}`))
   );
 }
@@ -674,6 +685,8 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   const [projLoading, setProjLoading] = useState(false);
   const [projError, setProjError] = useState<string | null>(null);
   const [projWarnings, setProjWarnings] = useState<string[]>([]);
+  const [projTruncated, setProjTruncated] = useState(false);
+  const [typedNonce, setTypedNonce] = useState(0);
   // Tipli kayıtlar (Tablo Editörü backend'i): seçili tablonun şema-alanlı
   // hâli; detayda ham konum dökümü yerine alan adlarıyla gösterilir.
   const [typedRecords, setTypedRecords] = useState<TableRecord[]>([]);
@@ -690,6 +703,9 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   const rowRefs = useRef(new Map<string, HTMLButtonElement | null>());
 
   const workspace = store.workspace;
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+  const busyRef = useRef(false);
   const sourceKey = store.mod ? `mod:${store.mod.folder}` : workspace ? `uw:${workspace}` : "none";
   const isUwSource = !store.mod && workspace !== null;
 
@@ -743,7 +759,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
       .catch(() => {
         if (typedSeqRef.current === seq) setTypedRecords([]);
       });
-  }, [workspace, effectiveTable, sourceKey]);
+  }, [workspace, effectiveTable, sourceKey, typedNonce]);
 
   // Kayıt değişince yarım taslaklar ve kaydetme notları sıfırlanır.
   useEffect(() => {
@@ -833,6 +849,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
         setProjData(norm);
         // Tarama eksikse (atlanan dosyalar/sınırlar) sessizce yutma: başlıkta göster.
         setProjWarnings(Array.isArray(data?.warnings) ? data.warnings : []);
+        setProjTruncated(data?.truncated === true);
       })
       .catch((e: unknown) => {
         if (cancelled || seq !== projSeqRef.current) return;
@@ -871,7 +888,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
     setRows([]);
     setSelectedId(null);
     api
-      .listRecords(effectiveTable)
+      .listRecords(effectiveTable, store.mod?.folder)
       .then((r) => {
         if (!cancelled && seq === recordsSeqRef.current) setRows(Array.isArray(r) ? r : []);
       })
@@ -901,11 +918,12 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   );
 
   const filtered = useMemo(() => {
-    const q = deferredSearch.trim().toLowerCase();
-    if (!q) return rows;
+    const qTr = deferredSearch.trim().toLocaleLowerCase("tr-TR");
+    const qAscii = deferredSearch.trim().toLowerCase();
+    if (!qTr) return rows;
     const out: RecordRow[] = [];
     for (const it of searchIndex) {
-      if (it.hay.includes(q)) out.push(it.row);
+      if (it.hay.includes(qTr) || it.row.id.toLowerCase().includes(qAscii)) out.push(it.row);
     }
     return out;
   }, [rows, searchIndex, deferredSearch]);
@@ -958,6 +976,12 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
 
   const saveEditableField = async (ef: EditableTextField) => {
     if (!selected || !workspace || !effectiveTable || !isUwSource) return;
+    // Aynı dosyaya eşzamanlı kayıtlar backend'in oku-değiştir-yaz'ında
+    // birbirini ezer (son yazan kazanır, ilkinin düzenlemesi kaybolur):
+    // tek uçuş izni.
+    if (saveBusyKey !== null || busyRef.current) return;
+    busyRef.current = true;
+    const wsAtStart = workspace;
     const key = `${ef.field}:${ef.tokenIndex}`;
     const draft = drafts[key] ?? ef.text;
     setSaveBusyKey(key);
@@ -973,6 +997,9 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
     });
     try {
       const path = await api.saveRecordText(workspace, effectiveTable, selected.id, ef.field, draft);
+      // Tamamlanma yalnız başlatan projeye uygulanır: başka klasöre geçildiyse
+      // onun durumu (projData/taslaklar/tipli görünüm) eski kayıtla ezilemez.
+      if (workspaceRef.current !== wsAtStart) return;
       // Önizleme kaydedilen değerle yerel olarak yenilenir (seçim korunur).
       setProjData((prev) => {
         if (!prev) return prev;
@@ -998,10 +1025,12 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
         return next;
       });
       setSaveMsg((m) => ({ ...m, [key]: `Kaydedildi: ${path}` }));
+      setTypedNonce((n) => n + 1); // tipli detay eski değeri göstermesin
       store.pushConsole(`Kaydedildi: ${selected.id} · ${ef.field} alanı (${path})`);
     } catch (e) {
       setSaveErr((m) => ({ ...m, [key]: String(e) }));
     } finally {
+      busyRef.current = false;
       setSaveBusyKey(null);
     }
   };
@@ -1165,7 +1194,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
     <div style={rootStyle}>
       {styleTag}
 
-      {projWarnings.length > 0 && (
+      {(projWarnings.length > 0 || projTruncated) && (
         <div
           role="status"
           style={{
@@ -1178,7 +1207,11 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
             lineHeight: 1.5,
           }}
         >
-          Tarama eksik olabilir — {projWarnings.join(" • ")}
+          Tarama eksik olabilir
+          {projWarnings.length > 0 ? ` — ${projWarnings.join(" • ")}` : ""}
+          {projTruncated && !projWarnings.some((w) => w.includes("kısalt") || w.includes("sınır"))
+            ? " — liste kısaltıldı (dosya/boyut sınırı)"
+            : ""}
         </div>
       )}
 
@@ -1399,7 +1432,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
             aria-label="Kayıt listesi — yukarı ve aşağı ok tuşlarıyla gezebilirsiniz"
             title="Yukarı / aşağı ok tuşlarıyla kayıtlar arasında gezebilirsiniz"
             onKeyDown={onListKeyDown}
-            style={{ flex: 1, overflowY: "auto", minHeight: 0, outline: "none" }}
+            style={{ flex: 1, overflowY: "auto", minHeight: 0 }}
           >
             {displayLoading ? (
               <div
@@ -1705,7 +1738,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                         const draft = drafts[key] ?? ef.text;
                         const duplicated = (editableFieldCounts.get(ef.field) ?? 0) > 1;
                         const dirty = draft !== ef.text;
-                        const disabled = duplicated || saveBusyKey === key || !dirty;
+                        const disabled = duplicated || saveBusyKey !== null || !dirty;
                         return (
                           <div
                             key={key}
