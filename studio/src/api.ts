@@ -11,7 +11,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { ask as askDialog, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 
 export interface ModBlockRef {
@@ -568,6 +568,11 @@ export const dialogs = {
   },
   saveFile(title?: string, defaultPath?: string): Promise<string | null> {
     return saveDialog({ title, defaultPath }) as Promise<string | null>;
+  },
+  /** Warning confirmation (exit guards): resolves true when the user agrees
+   *  to discard unsaved work. Panels reach the dialog plugin only here. */
+  confirm(message: string, title = "UW Studio"): Promise<boolean> {
+    return askDialog(message, { title, kind: "warning" });
   },
 };
 

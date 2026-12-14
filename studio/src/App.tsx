@@ -36,6 +36,7 @@ const TeamPanel = lazy(() => import("./panels/team"));
 const AssetsPanel = lazy(() => import("./panels/assets"));
 const CoveragePanel = lazy(() => import("./panels/coverage"));
 const ReferencesPanel = lazy(() => import("./panels/references"));
+const TablesPanel = lazy(() => import("./panels/tables"));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function wrapped(label: string, Panel: ComponentType<any>) {
@@ -75,6 +76,7 @@ const components = {
   assets: wrapped("Varlıklar", AssetsPanel),
   coverage: wrapped("Kapsam", CoveragePanel),
   references: wrapped("Referanslar", ReferencesPanel),
+  tables: wrapped("Tablo Editörü", TablesPanel),
 };
 
 const PhotoStandalone = PhotoPanel as unknown as ComponentType<{ params: { path?: string } }>;

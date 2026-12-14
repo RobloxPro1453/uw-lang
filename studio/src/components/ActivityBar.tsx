@@ -16,6 +16,7 @@ import {
   Play,
   Search,
   Shapes,
+  Table,
   Terminal,
   Users,
   Workflow,
@@ -166,7 +167,8 @@ export default function ActivityBar({
       | "team"
       | "assets"
       | "coverage"
-      | "references",
+      | "references"
+      | "tables",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -275,6 +277,12 @@ export default function ActivityBar({
         icon={Search}
         active={effectiveActive === "references"}
         onClick={() => open("references", "Referanslar")}
+      />
+      <ActivityButton
+        title="Tablo Editörü — kayıtları düzenle"
+        icon={Table}
+        active={effectiveActive === "tables"}
+        onClick={() => open("tables", "Tablo Editörü")}
       />
 
       <div style={{ flex: 1 }} />

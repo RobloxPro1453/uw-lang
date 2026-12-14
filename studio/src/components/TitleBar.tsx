@@ -372,6 +372,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
         { label: "Varlıklar — BRF/doku/ses", onSelect: () => open("assets", "Varlıklar") },
         { label: "Kapsam — kapsama durumu", onSelect: () => open("coverage", "Kapsam") },
         { label: "Referanslar — nerede kullanılıyor", onSelect: () => open("references", "Referanslar") },
+        { label: "Tablo Editörü — kayıtları düzenle", onSelect: () => open("tables", "Tablo Editörü") },
         { label: "Ekip — değişiklikler + notlar", onSelect: () => open("team", "Ekip") },
         { separator: true },
         { label: "Sorunlar", onSelect: () => open("problems", "Sorunlar") },

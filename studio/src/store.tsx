@@ -29,7 +29,8 @@ export type PanelKind =
   | "team"
   | "assets"
   | "coverage"
-  | "references";
+  | "references"
+  | "tables";
 
 export interface OpenPanelOpts {
   id?: string;
@@ -273,6 +274,7 @@ const CENTER_PREFERENCE = [
   "model3d",
   "coverage",
   "references",
+  "tables",
 ];
 
 function basePanelId(id: string): string {
