@@ -18,6 +18,7 @@ import {
   Shapes,
   Table,
   Terminal,
+  User,
   Users,
   Workflow,
   type LucideIcon,
@@ -168,7 +169,8 @@ export default function ActivityBar({
       | "assets"
       | "coverage"
       | "references"
-      | "tables",
+      | "tables"
+      | "character",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -283,6 +285,12 @@ export default function ActivityBar({
         icon={Table}
         active={effectiveActive === "tables"}
         onClick={() => open("tables", "Tablo Editörü")}
+      />
+      <ActivityButton
+        title="Karakter Stüdyosu — asker + ekipman"
+        icon={User}
+        active={effectiveActive === "character"}
+        onClick={() => open("character", "Karakter Stüdyosu")}
       />
 
       <div style={{ flex: 1 }} />

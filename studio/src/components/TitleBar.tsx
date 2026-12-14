@@ -373,6 +373,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
         { label: "Kapsam — kapsama durumu", onSelect: () => open("coverage", "Kapsam") },
         { label: "Referanslar — nerede kullanılıyor", onSelect: () => open("references", "Referanslar") },
         { label: "Tablo Editörü — kayıtları düzenle", onSelect: () => open("tables", "Tablo Editörü") },
+        { label: "Karakter Stüdyosu — asker + ekipman", onSelect: () => open("character", "Karakter Stüdyosu") },
         { label: "Ekip — değişiklikler + notlar", onSelect: () => open("team", "Ekip") },
         { separator: true },
         { label: "Sorunlar", onSelect: () => open("problems", "Sorunlar") },

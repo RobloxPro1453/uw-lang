@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Studio gets a Character Studio (Karakter Stüdyosu):** browse the project's troops with stats and equipment, and preview equipment meshes as a static BRF overlay (mesh → workspace BRF search, shared `BrfMeshScene` viewport). Face codes shown read-only; posing/face morphs are not in this version.
 - **Studio gets a Table Editor (Tablo Editörü):** schema-typed editing of a UW project's record declarations — pick a table, edit fields (text, numbers, thousandths, booleans, refs, packed `bits` parts), and save; saves splice the source file and are validated by the record layer before anything is written. Inherited (`like` base) values show as "kalıtım", written ones as "yazılan".
 - **Studio gets a References panel (Referanslar):** "where is this used" for the open project — `uw find` over record texts and `languages/*.csv` rows via a thin `find_json` command; whole-word by default with a "Parça eşleşme" (partial) toggle, click a hit to open the file at that line.
 - **Studio gets a Coverage panel (Kapsam):** `uw coverage --json` now has a home in UW Studio — per-section filled/total bars (ops, tables, hooks, core words), golden-cell names, and a searchable empty-cell list (click copies the cell name). "Tüm hücreler" re-measures with `--all`. First program installed under the single-workbench Studio platform.
