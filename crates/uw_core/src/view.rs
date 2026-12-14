@@ -298,6 +298,31 @@ impl Viewer {
         Some(format!("{access} {} {value}", if op.neg { negated } else { sign }))
     }
 
+    /// A condition standing in a body (not at an arm's head) as `require <condition>`: its
+    /// failure ends the enclosing block in Native exactly as a failing `require` ends the
+    /// core block — in a loop body (next turn), an if/attempt arm, or the script body. The
+    /// reading relowers to the same condition operation in the same place.
+    ///
+    /// Deliberately not rendered: a `this_or_next` condition or the second half of one (the
+    /// `or` grouping is the head joiner's, and a lone `require` would silently turn `or` into
+    /// `and`), and a condition over the atlas' magic reg0 constant
+    /// (`72057594037927936` — the dump's encoding of the register, not a number a reader or
+    /// the relowering can use; the fused call reading owns that idiom).
+    fn require_line(&self, atlas: &Atlas, ops: &[Op], at: usize) -> Option<String> {
+        let op = &ops[at];
+        if op.this_or_next || ops.get(at.wrapping_sub(1)).is_some_and(|prev| prev.this_or_next) {
+            return None;
+        }
+        if !Self::is_condition(atlas, op) {
+            return None;
+        }
+        let text = self.condition(atlas, op)?;
+        if text.contains("72057594037927936") {
+            return None;
+        }
+        Some(format!("require {text}"))
+    }
+
     /// A whole operation block as lines of the language: `try_begin … else_try … try_end` become
     /// `if … { } else if … { } else { }`, `this_or_next` conditions join with `or`. What the language
     /// cannot write stays in the kit's form, one line each, so nothing is hidden.
@@ -350,7 +375,10 @@ impl Viewer {
                             continue;
                         }
                     }
-                    let text = scope.line(&self.f4, atlas, op).or_else(|| self.line(atlas, op));
+                    let text = scope
+                        .line(&self.f4, atlas, op)
+                        .or_else(|| self.line(atlas, op))
+                        .or_else(|| self.require_line(atlas, ops, *i));
                     out.push(Line { depth, written: text.is_some(), text: text.unwrap_or_else(|| raw(op)) });
                     *i += 1;
                 }

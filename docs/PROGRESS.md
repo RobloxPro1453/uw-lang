@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · Viewer: gövde-içi koşullar `require` olarak okunuyor
+Kol başını geçmiş koşul satırları (Native betiklerinin döngü-içi bekçileri) `require <koşul>` yazılıyor ve aynı yere aynı koşulla geri iniyor; `this_or_next` çiftleri ve magic reg0'lı koşullar ham kalıyor. L&D örnekleri (assign_troop_love_interests) artık okunaklı.
 ## 2026-12-14 · Viewer: slot_eq/ge koşulları slot karşılaştırması olarak okunuyor
 `party_slot_eq` → `party.town_6.lord == 5` (neg ge → `<`), geri-derleme get+compare ile aynı hücreyi sınıyor; sayı motor biriminde, ölçek probu yeşil (`eq` + 5). Satır ölçüsü koşulları saymadığı için %48,3 aynen; kazanç blok okunabilirliğinde.
 ## 2026-12-14 · Slot aileleri: `party.town_6.lord` artık okunup yazılıyor

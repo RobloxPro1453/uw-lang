@@ -306,3 +306,58 @@ fn slot_tests_read_as_slot_comparisons_and_lower_to_a_get_and_compare() {
         "{body:?}"
     );
 }
+
+/// A condition standing in a body (past an arm's head) reads as `require <condition>` — its
+/// failure ends the enclosing block in Native exactly as in the core — and relowers to the
+/// same condition in the same place. A `this_or_next` pair and a condition over the dump's
+/// magic reg0 constant stay in the kit's form instead of silently changing meaning.
+#[test]
+fn body_conditions_read_as_require_and_lower_back() {
+    let viewer = Viewer::new();
+    let mut ton = op("eq", vec![Arg::Local(":x".into()), Arg::Int(7)]);
+    ton.this_or_next = true;
+    let ops = vec![
+        op("assign", vec![Arg::Local(":x".into()), Arg::Int(0)]),
+        op("try_begin", vec![]),
+        op("eq", vec![Arg::Local(":x".into()), Arg::Int(0)]),
+        op("assign", vec![Arg::Local(":x".into()), Arg::Int(1)]),
+        op("eq", vec![Arg::Local(":x".into()), Arg::Int(1)]),
+        op("assign", vec![Arg::Local(":x".into()), Arg::Int(2)]),
+        op("eq", vec![Arg::Int(72057594037927936), Arg::Int(0)]),
+        ton,
+        op("eq", vec![Arg::Local(":x".into()), Arg::Int(7)]),
+        op("else_try", vec![]),
+        op("assign", vec![Arg::Local(":x".into()), Arg::Int(3)]),
+        op("try_end", vec![]),
+    ];
+    let lines = viewer.block(&atlas(), &ops);
+    let rendered: Vec<(usize, &str, bool)> =
+        lines.iter().map(|l| (l.depth, l.text.as_str(), l.written)).collect();
+    assert_eq!(
+        rendered,
+        vec![
+            (0, "let x = 0", true),
+            (0, "if x == 0 {", true),
+            (1, "x = 1", true),
+            (1, "require x == 1", true),
+            (1, "x = 2", true),
+            (1, "(eq, 72057594037927936, 0)", false),
+            (1, "(this_or_next|eq, :x, 7)", false),
+            (1, "(eq, :x, 7)", false),
+            (0, "} else {", true),
+            (1, "x = 3", true),
+            (0, "}", true),
+        ],
+        "{lines:?}"
+    );
+    // The written reading (without the kit-form lines) relowers with the same guard in place:
+    let written: String = lines
+        .iter()
+        .filter(|l| l.written)
+        .map(|l| format!("{}{}\n", "  ".repeat(l.depth), l.text))
+        .collect();
+    let lowered = lower_ok(&[("m", &format!("fn probe() {{\n{written}}}\n"))]);
+    let body = &lowered.scripts[0].1;
+    let guards = body.iter().filter(|op| op.name == "eq").count();
+    assert_eq!(guards, 2, "head and require both lower to eq: {body:?}");
+}
