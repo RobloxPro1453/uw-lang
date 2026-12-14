@@ -190,6 +190,23 @@ fn choose_block_text(atlas: &uw_atlas::Atlas, ops: &[RawOp]) -> (String, Choice)
     }
 }
 
+/// The entry a block label belongs to (`scripts/game_start` -> `game_start`,
+/// `menus/camp/resume_travelling/condition` -> `camp`,
+/// `mission_templates/town_center/trigger 0/condition` -> `town_center`), sanitized
+/// for use as a file name. A label without an entry segment (`scripts` alone) has
+/// no per-entry file.
+fn entry_of_label(label: &str) -> Option<String> {
+    let entry = label.split('/').nth(1)?.trim();
+    if entry.is_empty() {
+        return None;
+    }
+    let sanitized: String = entry
+        .chars()
+        .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' })
+        .collect();
+    (!sanitized.is_empty()).then_some(sanitized)
+}
+
 /// Per-table operation counts for `REPORT.txt` and the stdout summary.
 #[derive(Debug, Default)]
 struct TableStats {
@@ -1033,6 +1050,10 @@ pub fn cmd(args: &[String]) -> ExitCode {
     let mut unknown: BTreeMap<u64, usize> = BTreeMap::new();
     let mut placeholders: usize = 0;
     let mut table_texts: BTreeMap<String, String> = BTreeMap::new();
+    // The same block texts split per entry (`uw/scripts/<name>.uw`): one giant table file
+    // per operation table reads like a dump, not a project — the per-entry files are the
+    // browsable form (the table files stay, for the tools that read them by table).
+    let mut entry_texts: BTreeMap<(String, String), String> = BTreeMap::new();
     for table in &parsed_tables {
         table_texts.entry(table.clone()).or_default();
         stats.entry(table.clone()).or_default();
@@ -1054,6 +1075,15 @@ pub fn cmd(args: &[String]) -> ExitCode {
             out_text.push('\n');
         }
         out_text.push('\n');
+        if let Some(entry) = entry_of_label(&block.label) {
+            let entry_text = entry_texts.entry((block.table.clone(), entry)).or_default();
+            let _ = writeln!(entry_text, "// {}", block.label);
+            if !text.trim().is_empty() {
+                entry_text.push_str(text.trim_end());
+                entry_text.push('\n');
+            }
+            entry_text.push('\n');
+        }
         for op in &block.ops {
             let base = op.code & !flag_mask;
             if atlas.op_for_code(base).is_none() {
@@ -1080,6 +1110,18 @@ pub fn cmd(args: &[String]) -> ExitCode {
             &counts,
         );
         plan_text(&mut planned, &out.join(format!("{table}.uw")), &format!("{header}{text}"));
+    }
+    for ((table, entry), text) in &entry_texts {
+        let header = file_header(
+            &format!("{} — {}", entry, table_description(table)),
+            &source_name(table),
+            "",
+        );
+        plan_text(
+            &mut planned,
+            &out.join(table).join(format!("{entry}.uw")),
+            &format!("{header}{text}"),
+        );
     }
 
     // Record UW text for every table that has a schema; operation blocks inside a record
@@ -1472,6 +1514,60 @@ mod tests {
         // counts — the `$g#9` inside its block copy is already in the op-block count.
         assert_eq!(count_record_placeholders(&atlas, &records, &op_tables), 3);
         assert_eq!(count_placeholder_strings(&serde_json::json!({"list": ["a#b", "@Candidate #1: x"]})), 0);
+    }
+
+    #[test]
+    fn entry_of_label_takes_the_second_segment_sanitized() {
+        assert_eq!(entry_of_label("scripts/game_start").as_deref(), Some("game_start"));
+        assert_eq!(entry_of_label("menus/camp/resume_travelling/condition").as_deref(), Some("camp"));
+        assert_eq!(
+            entry_of_label("mission_templates/town_center/trigger 0/condition").as_deref(),
+            Some("town_center")
+        );
+        assert_eq!(entry_of_label("triggers/12/condition").as_deref(), Some("12"));
+        assert_eq!(entry_of_label("scripts"), None, "no entry segment, no per-entry file");
+        assert_eq!(entry_of_label("scripts/"), None);
+        assert_eq!(entry_of_label("dialogs/dlga talk:1/x").as_deref(), Some("dlga_talk_1"));
+    }
+
+    #[test]
+    fn decompile_writes_per_entry_files_beside_the_table_files() {
+        // Two one-op scripts in a synthetic compiled folder: the table file stays,
+        // and each script also lands in its own browsable file.
+        let base = std::env::temp_dir().join(format!("uw-decompile-per-entry-{}", std::process::id()));
+        let folder = base.join("mod");
+        let out = base.join("out");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&folder).expect("temp mod folder");
+        std::fs::write(folder.join("variables.txt"), "g_only\n").expect("variables");
+        let global_9 = (2i64 << 56) | 9;
+        std::fs::write(
+            folder.join("scripts.txt"),
+            &format!(
+                "scriptsfile version 1\n2\nfirst_script -1\n 1 2133 2 {global_9} 42\nsecond_script -1\n 1 2133 2 {global_9} 43\n"
+            ),
+        )
+        .expect("scripts");
+        let atlas = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/atlas_golden.json");
+        let args = words(&[
+            folder.to_str().expect("folder path is utf8"),
+            "--out",
+            out.to_str().expect("out path is utf8"),
+            "--atlas",
+            atlas.to_str().expect("atlas path is utf8"),
+        ]);
+        let code = cmd(&args);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let table = std::fs::read_to_string(out.join("scripts.uw")).expect("the table file stays");
+        assert!(table.contains("// scripts/first_script"), "{table}");
+        assert!(table.contains("// scripts/second_script"), "{table}");
+        for name in ["first_script", "second_script"] {
+            let entry = std::fs::read_to_string(out.join("scripts").join(format!("{name}.uw")))
+                .unwrap_or_else(|e| panic!("per-entry file for {name}: {e}"));
+            assert!(entry.contains(&format!("// scripts/{name}")), "{entry}");
+            assert!(!entry.contains("second_script") || name == "second_script", "{entry}");
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

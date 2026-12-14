@@ -73,6 +73,18 @@ function registerUwLanguage(): void {
   const controlRe = new RegExp(`\\b(${CONTROL_KEYWORDS.join("|")})\\b`);
   const keywordRe = new RegExp(`\\b(${KEYWORDS.join("|")})\\b`);
 
+  // The kit reference prefixes (`p_town_6`, `fac_kingdom_1`, `slot_troop_renown` is a
+  // constant of another shape): the atlas tables' ref_tags (kit-meta atlas dump),
+  // plus `slot_`/`ai_bhvr_`/`slto_` kit constant families. In decompiled (raw-dialect)
+  // text almost every bare name is one of these — coloring them as constants is what
+  // makes a dump readable instead of a wall of white.
+  const CONSTANT_PREFIXES = [
+    "anim", "fac", "icon", "itm", "mesh", "mnu", "mt", "p", "prsnt", "psys", "pt",
+    "qst", "scn", "script", "skl", "snd", "spr", "str", "tableau", "track", "trp",
+    "slot", "slto", "ai_bhvr",
+  ];
+  const constantRe = new RegExp(`\\b(${CONSTANT_PREFIXES.join("|")})_[a-z0-9_]+`);
+
   monaco.languages.setMonarchTokensProvider(UW_LANG, {
     defaultToken: "",
     tokenPostfix: "",
@@ -90,6 +102,15 @@ function registerUwLanguage(): void {
         [/0x[0-9a-fA-F_]+/, "number"],
         [/\d[\d_]*(\.\d+)?([eE][+-]?\d+)?/, "number"],
         [/\.\d+/, "number"],
+
+        // Raw-dialect shapes (decompile output): kit locals/globals, engine
+        // registers, flag prefixes and kit constants — before the generic rules
+        // below swallow them as plain identifiers/operators.
+        [/:[A-Za-z_][A-Za-z0-9_]*/, "variable.local"],
+        [/\$[A-Za-z_][A-Za-z0-9_]*/, "variable.global"],
+        [/\b(reg\d+|s\d+|pos\d+)\b/, "register"],
+        [/\b(neg|this_or_next)\|/, "keyword.control"],
+        [constantRe, "constant"],
 
         // Keywords before the function-call rule so `if (` stays a keyword.
         [controlRe, "keyword.control"],
@@ -170,6 +191,10 @@ function defineThemes(): void {
       { token: "string", foreground: "CE9178" },
       { token: "string.escape", foreground: "CE9178" },
       { token: "number", foreground: "B5CEA8" },
+      { token: "variable.local", foreground: "E8A33D" },
+      { token: "variable.global", foreground: "4FC1FF" },
+      { token: "register", foreground: "C586C0" },
+      { token: "constant", foreground: "4EC9B0" },
       { token: "comment", foreground: "6A9955", fontStyle: "italic" },
       { token: "identifier", foreground: "CCCCCC" },
       { token: "operator", foreground: "CCCCCC" },
@@ -204,6 +229,10 @@ function defineThemes(): void {
       { token: "string", foreground: "A31515" },
       { token: "string.escape", foreground: "A31515" },
       { token: "number", foreground: "098658" },
+      { token: "variable.local", foreground: "9A5B00" },
+      { token: "variable.global", foreground: "0066CC" },
+      { token: "register", foreground: "7B2CBF" },
+      { token: "constant", foreground: "267F99" },
       { token: "comment", foreground: "008000", fontStyle: "italic" },
       { token: "identifier", foreground: "3B3B3B" },
       { token: "operator", foreground: "3B3B3B" },

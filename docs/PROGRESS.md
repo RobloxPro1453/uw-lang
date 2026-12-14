@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · Decompile okunabilirliği: giriş başına dosyalar + ham-dialekt renklendirmesi
+`uw decompile` artık `uw/<tablo>/<giriş>.uw` dosyaları da yazıyor (L&D: 4.116 dosya, eski dosyalar .bak'landı); Studio Monarch'ı ham dialekti de boyuyor (`:yerel`, `$global`, yazmaçlar, `neg|`, sabitler). L&D dökümü yenilendi, exe yeniden derlendi.
 ## 2026-12-14 · Sim: parti-AI current çifti kayıtlı dispatch'ten okunuyor
 `get_party_ai_current_behavior/object` artık destekli (327/326); sapma kuralı kanıtsız olduğu için entegre hareket yok — hız/yol motorun, atlas'ta pass_time/hız işlemi de yok. CHECKUP tekrarları için yeni ekran görüntüsü bulunamadı (sahip bekliyor).
 ## 2026-12-14 · Başlık yeniden ölçüldü: %45,1 → %45,5 (çekirdek %67,8)
