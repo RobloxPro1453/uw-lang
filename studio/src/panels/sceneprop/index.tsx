@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, Boxes, Check, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, Boxes, RefreshCw, Search } from "lucide-react";
 import {
   api,
   inTauri,
@@ -231,31 +231,8 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
   const coreProject = propsResult?.coreProject ?? scenesResult?.coreProject ?? true;
   const loaded = propsResult !== null && scenesResult !== null;
 
-  const meshBadge = (r: TableRecord) => {
-    if (r.kind !== "scene_prop") return null;
-    const name = meshNameOf(r);
-    if (!name) return <span style={{ color: "var(--faint)", fontSize: 11 }}>mesh yok</span>;
-    if (meshSet === null)
-      return <span style={{ color: "var(--faint)", fontSize: 11 }} title="Mesh denetimi sürüyor">…</span>;
-    if (meshSet.has(name)) {
-      return (
-        <span title="Mesh BRF'lerde bulundu" style={{ color: "var(--success)", display: "inline-flex" }}>
-          <Check size={13} />
-        </span>
-      );
-    }
-    // Unmatched reads "missing" only on a complete scan; a capped or
-    // partially failed scan honestly reads unknown.
-    return meshScanComplete ? (
-      <span title="Mesh hiçbir BRF'de yok" style={{ color: "var(--error)", display: "inline-flex" }}>
-        <X size={13} />
-      </span>
-    ) : (
-      <span title="Mesh denetimi eksik — varlık bilinmiyor" style={{ color: "var(--faint)", display: "inline-flex" }}>
-        <X size={13} />
-      </span>
-    );
-  };
+  void meshScanComplete;
+  void meshSet;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--bg)" }}>
@@ -469,12 +446,9 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
                             <span style={{ color: "var(--faint)", fontSize: 11 }}> · {mesh}</span>
                           ) : null}
                         </span>
-                        {r.mode === "decompile" ? (
-                          <span style={{ color: "var(--faint)", fontSize: 10 }}>decompile</span>
-                        ) : r.mode === "override" ? (
+                        {r.mode === "override" ? (
                           <span style={{ color: "var(--muted)", fontSize: 10 }}>override</span>
                         ) : null}
-                        {meshBadge(r)}
                         {r.error ? (
                           <span title={r.error} style={{ color: "var(--error)", display: "inline-flex" }}>
                             <AlertTriangle size={13} />

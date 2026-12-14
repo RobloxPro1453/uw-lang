@@ -680,6 +680,55 @@ function DialogInner(_props: IDockviewPanelProps) {
           </div>
 
           <div className="uw-split">
+            {/* Sol: okunabilir düğüm listesi — 558 kutucuk arasında kaybolmadan anında odaklan */}
+            <div className="uw-pane-list" style={{ width: 250 }}>
+              <div className="uw-scroll" style={{ padding: "6px 0" }}>
+                {xyNodes.slice(0, 250).map((n) => {
+                  const data = n.data as { id?: string; kind?: string; label?: string };
+                  const isSel = selectedId === n.id;
+                  return (
+                    <div
+                      key={n.id}
+                      role="button"
+                      tabIndex={0}
+                      className={`uw-list-row ${isSel ? "selected" : ""}`}
+                      onClick={() => focusNode(n.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          focusNode(n.id);
+                        }
+                      }}
+                    >
+                      <span
+                        className="mono"
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: 11.5,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {data.label || n.id}
+                      </span>
+                      {data.kind && (
+                        <span style={{ fontSize: 10, color: "var(--faint)", flexShrink: 0 }}>
+                          {kindLabel(data.kind)}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+                {xyNodes.length > 250 && (
+                  <div style={{ padding: "6px 12px", fontSize: 11, color: "var(--faint)" }}>
+                    +{xyNodes.length - 250} düğüm daha — yukarıdan arayın.
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
               <ReactFlow
                 nodes={xyNodes}

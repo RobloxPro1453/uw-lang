@@ -10,7 +10,7 @@ import type { IDockviewPanelProps } from "dockview-react";
 // yüklenir (bkz. loadThree) — BRF paneli açılmadan three chunk'ı indirilmez.
 import type * as THREE from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { AlertTriangle, Box, ExternalLink, FolderOpen, Info } from "lucide-react";
+import { AlertTriangle, Box, ExternalLink, FolderOpen } from "lucide-react";
 import { api, dialogs, inTauri, opener, type BrfSummary, type BrfMeshDetail, type BrfMaterial, type BrfMeshSummary, type FileEntry } from "../../api";
 import { PHOTO_PANEL_HIDDEN, useStudio } from "../../store";
 import { buildMesh, loadThree, type ThreeModule } from "../../lib/brfThree";
@@ -22,21 +22,6 @@ const fetchBrfSummary = (path: string): Promise<BrfSummary> => api.parseBrfSumma
 const fetchBrfMesh = (path: string, name: string): Promise<BrfMeshDetail> => api.parseBrfMesh(path, name);
 
 // --- Küçük yardımcılar ---
-
-const btnPrimary: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  padding: "6px 14px",
-  fontSize: 12.5,
-  fontWeight: 600,
-  color: "#fff",
-  background: "var(--accent)",
-  border: "1px solid var(--accent)",
-  borderRadius: 4,
-  cursor: "pointer",
-  whiteSpace: "nowrap",
-};
 
 const btnSecondary: React.CSSProperties = {
   display: "inline-flex",
@@ -187,14 +172,13 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
   // dosya seçiciyle tek tek uğraşılmasın. Liste, Varlıklar paneliyle aynı
   // `api.listFiles` taramasından gelir; tıklama `setPath` ile aynı yola düşer.
   const [brfFiles, setBrfFiles] = useState<FileEntry[]>([]);
-  const [brfFilesError, setBrfFilesError] = useState<string | null>(null);
-  const [brfListTruncated, setBrfListTruncated] = useState(false);
+  const [meshSearch, setMeshSearch] = useState("");
+  const [hideLod, setHideLod] = useState(true);
+  const [showInspector, setShowInspector] = useState(true);
   const workspace = store.workspace;
   useEffect(() => {
     if (!workspace || !inTauri) {
       setBrfFiles([]);
-      setBrfFilesError(null);
-      setBrfListTruncated(false);
       return;
     }
     let cancelled = false;
@@ -202,18 +186,15 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
       .listFiles(workspace)
       .then((list) => {
         if (cancelled) return;
-        setBrfFilesError(null);
-        setBrfListTruncated(list.truncated);
         setBrfFiles(
           list.entries.filter(
             (e) => e.kind === "file" && e.ext.replace(/^\./, "").toLowerCase() === "brf",
           ),
         );
       })
-      .catch((e: unknown) => {
+      .catch(() => {
         if (cancelled) return;
         setBrfFiles([]);
-        setBrfFilesError(String(e));
       });
     return () => {
       cancelled = true;
@@ -655,59 +636,72 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
         flexShrink: 0,
       }}
     >
-      <Box size={18} style={{ color: "var(--faint)", flexShrink: 0 }} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: "var(--text-strong)",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
+      <Box size={16} style={{ color: "var(--muted)", flexShrink: 0 }} />
+      {brfFiles.length > 0 ? (
+        <select
+          aria-label="BRF dosyası seç"
+          value={path && brfFiles.some((b) => b.path === path) ? path : ""}
+          onChange={(e) => {
+            if (e.target.value) setPath(e.target.value);
           }}
-          title={path}
+          className="uw-input mono"
+          style={{ height: 28, maxWidth: 320, fontSize: 12, padding: "0 8px" }}
         >
-          {info ? info.name : "3B Model Görüntüleyici"}
-        </div>
-        {info?.dir && (
-          <div
-            className="mono"
-            title={info.dir}
-            style={{
-              fontSize: 11,
-              color: "var(--muted)",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
+          {!path && <option value="">BRF dosyası seçin ({brfFiles.length})…</option>}
+          {path && !brfFiles.some((b) => b.path === path) && (
+            <option value="">{info ? info.name : path}</option>
+          )}
+          {brfFiles.map((e) => (
+            <option key={e.path} value={e.path}>
+              {e.rel || e.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>
+          {info ? info.name : "3B Model"}
+        </span>
+      )}
+      <span style={{ flex: 1 }} />
+      {isBrf && summary && (
+        <>
+          <button
+            type="button"
+            className={`uw-pill ${hideLod ? "active" : ""}`}
+            onClick={() => setHideLod((v) => !v)}
+            title="LOD kopyalarını (.lod1, .lod2...) gizle veya göster"
+            style={{ height: 24, fontSize: 11.5 }}
           >
-            {workspace && info.dir.toLowerCase().startsWith(workspace.toLowerCase())
-              ? info.dir.slice(workspace.length).replace(/^[\\/]+/, "") || "."
-              : info.dir.split(/[\\/]/).slice(-2).join("/")}
-          </div>
-        )}
-      </div>
+            LOD gizle
+          </button>
+          <button
+            type="button"
+            className={`uw-pill ${showInspector ? "active" : ""}`}
+            onClick={() => setShowInspector((v) => !v)}
+            title="Sağ bilgi panelini aç / kapat"
+            style={{ height: 24, fontSize: 11.5 }}
+          >
+            Bilgi
+          </button>
+        </>
+      )}
       <button
         type="button"
-        className="uw-model3d-btn-secondary"
-        aria-label={path ? "Değiştir" : "Dosya seç"}
-        title={path ? "Değiştir" : "Dosya seç"}
-        style={{ ...btnSecondary, width: 26, height: 26, padding: 0, justifyContent: "center", border: "none", background: "transparent" }}
+        className="uw-btn uw-btn-sm"
+        title="Başka BRF dosyası aç"
         onClick={() => void pick()}
       >
-        <FolderOpen size={15} />
+        <FolderOpen size={13} />
+        Aç
       </button>
       <button
         type="button"
-        className="uw-model3d-btn-primary"
-        aria-label="Dışarıda aç"
+        className="uw-btn uw-btn-ghost uw-btn-sm"
         title="Dışarıda aç"
-        style={{ ...btnPrimary, width: 26, height: 26, padding: 0, justifyContent: "center", border: "none", background: "transparent", color: path ? "var(--accent)" : "var(--faint)", opacity: path ? 1 : 0.55 }}
         disabled={!path}
         onClick={() => void openExternal()}
       >
-        <ExternalLink size={15} />
+        <ExternalLink size={13} />
       </button>
     </div>
   );
@@ -737,98 +731,60 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     </div>
   );
 
-  // Çalışma alanının BRF listesi: boş karşılama ekranında da sol sütunda da
-  // aynı blok (aktif dosya vurgulu; tıklama dosyayı açar).
-  const brfFileList = workspace && inTauri && (brfFiles.length > 0 || brfFilesError || brfListTruncated) && (
-    <div style={{ textAlign: "left" }}>
-      <div
-        className="uw-section-title"
-        style={{ padding: "0 4px 6px", margin: 0 }}
-      >
-        Projedeki BRF Dosyaları ({brfFiles.length})
-      </div>
-      {brfListTruncated ? (
-        <div style={{ fontSize: 11.5, lineHeight: 1.5, color: "var(--warning)", padding: "0 4px 6px" }}>
-          Liste üst sınıra ulaştı (4000 öğe/derinlik) — bazı BRF'ler listede olmayabilir;
-          “Dosya seç” ile yine de açabilirsiniz.
-        </div>
-      ) : null}
-      {brfFilesError ? (
-        <div style={{ fontSize: 12, lineHeight: 1.6, color: "var(--error)", padding: "0 4px" }}>
-          Liste okunamadı: {brfFilesError}
-        </div>
-      ) : (
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 2,
-            maxHeight: 220,
-            overflow: "auto",
-          }}
-        >
-          {brfFiles.map((e) => {
-            const active = !!path && e.path === path;
-            return (
-              <button
-                key={e.path}
-                type="button"
-                onClick={() => setPath(e.path)}
-                title={e.path}
-                style={{
-                  textAlign: "left",
-                  padding: "4px 8px",
-                  borderRadius: 3,
-                  border: "1px solid transparent",
-                  background: active ? "var(--list-selected)" : "transparent",
-                  color: "var(--text)",
-                  cursor: "pointer",
-                  minWidth: 0,
-                }}
-              >
-                <span
-                  className="mono"
-                  style={{
-                    display: "block",
-                    fontSize: 12,
-                    fontWeight: active ? 600 : 400,
-                    color: active ? "var(--text-strong)" : "var(--text)",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {e.rel || e.name}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-
   let body: React.ReactNode;
 
   if (!path) {
-    body = placeholder(
-      <>
-        <p style={{ fontSize: 13, lineHeight: 1.65, color: "var(--muted)", margin: "12px 0 0" }}>
-          BRF dosyası seçin — mesh listesi, 3B önizleme ve malzeme/doku kartı burada açılır.
-        </p>
-        <div style={{ marginTop: 16, display: "flex", justifyContent: "center" }}>
-          <button
-            type="button"
-            className="uw-model3d-btn-secondary"
-            style={btnSecondary}
-            onClick={() => void pick()}
-          >
-            <FolderOpen size={14} />
-            Dosya seç
+    body = (
+      <div className="uw-scroll" style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: 32 }}>
+        <div style={{ maxWidth: 560, width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
+          <Box size={32} strokeWidth={1.3} style={{ color: "var(--muted)" }} />
+          <div className="uw-heading" style={{ fontSize: 15 }}>BRF Dosyası Aç</div>
+          <div style={{ fontSize: 12.5, color: "var(--muted)", textAlign: "center" }}>
+            {brfFiles.length > 0
+              ? `Projede ${brfFiles.length} BRF dosyası bulundu — aşağıdan seçin veya diskten açın.`
+              : "Mesh, malzeme ve doku önizlemesi için bir .brf dosyası seçin."}
+          </div>
+          <button type="button" className="uw-btn uw-btn-primary" onClick={() => void pick()}>
+            <FolderOpen size={13} />
+            Diskten Dosya Seç
           </button>
+          {brfFiles.length > 0 && (
+            <div
+              style={{
+                width: "100%",
+                marginTop: 8,
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                gap: 6,
+                maxHeight: 280,
+                overflowY: "auto",
+              }}
+            >
+              {brfFiles.map((e) => (
+                <button
+                  key={e.path}
+                  type="button"
+                  onClick={() => setPath(e.path)}
+                  title={e.rel || e.name}
+                  className="uw-btn"
+                  style={{
+                    justifyContent: "flex-start",
+                    height: 30,
+                    padding: "0 10px",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  <Box size={12} color="var(--muted)" style={{ flexShrink: 0 }} />
+                  <span className="mono" style={{ fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {e.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {brfFileList && <div style={{ marginTop: 18 }}>{brfFileList}</div>}
-      </>,
+      </div>
     );
   } else if (!isBrf) {
     body = placeholder(
@@ -866,36 +822,28 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
   } else {
     body = (
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
-        {/* Sol: mesh listesi */}
+        {/* Sol: yalnızca mesh arama + temiz mesh listesi */}
         <aside
+          className="uw-pane-list"
           style={{
-            width: 232,
+            width: 236,
             flexShrink: 0,
-            borderRight: "1px solid var(--border)",
-            overflow: "auto",
-            padding: "8px 6px",
+            overflow: "hidden",
           }}
         >
-          {brfFileList && (
-            <div style={{ marginBottom: 10, paddingBottom: 10, borderBottom: "1px solid var(--border)" }}>
-              {brfFileList}
-            </div>
-          )}
-          <div
-            style={{
-              fontSize: 11,
-              fontWeight: 600,
-              textTransform: "uppercase",
-              letterSpacing: 0.6,
-              color: "var(--muted)",
-              padding: "0 4px 8px",
-            }}
-          >
-            Meshler{summary ? ` (${summary.meshes.length})` : ""}
+          <div style={{ padding: "8px 10px", borderBottom: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 6 }}>
+            <input
+              className="uw-input"
+              value={meshSearch}
+              onChange={(e) => setMeshSearch(e.target.value)}
+              placeholder={`Mesh ara${summary ? ` (${summary.meshes.length})` : ""}…`}
+              style={{ width: "100%", height: 27, fontSize: 12 }}
+            />
           </div>
+          <div className="uw-scroll" style={{ padding: "6px 6px" }}>
           {summaryLoading && (
-            <div style={{ fontSize: 12, color: "var(--muted)", padding: "4px 8px" }}>
-              Özet yükleniyor…
+            <div style={{ fontSize: 12, color: "var(--muted)", padding: "6px 8px" }}>
+              Yükleniyor…
             </div>
           )}
           {summaryError && (
@@ -917,7 +865,13 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             </div>
           )}
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            {(summary?.meshes ?? []).map((m) => {
+            {(summary?.meshes ?? [])
+              .filter((m) => {
+                if (hideLod && /\.lod\d+$/i.test(m.name)) return false;
+                const q = meshSearch.trim().toLowerCase();
+                return !q || m.name.toLowerCase().includes(q);
+              })
+              .map((m) => {
               const active = selectedMesh?.name === m.name;
               const flagBase = m.flags & ~0x30000;
               const flagBad = flagBase !== 0 && flagBase !== 1;
@@ -989,6 +943,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 </button>
               );
             })}
+          </div>
           </div>
         </aside>
 
@@ -1084,8 +1039,10 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
 
         {/* Sağ: malzeme / doku / uyarılar */}
         <aside
+          className="uw-pane-inspector"
           style={{
-            width: 276,
+            display: showInspector ? "block" : "none",
+            width: 264,
             flexShrink: 0,
             borderLeft: "1px solid var(--border)",
             overflow: "auto",
@@ -1165,42 +1122,33 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
           )}
 
           <SectionTitle>Doku</SectionTitle>
-          {/* Ayrıntı gelmeden summary değerleri, gelince ayrıntınınkiler (effective). */}
           <Row label="Ad" value={effectiveTextureName ?? "—"} />
-          <Row label="Yol" value={effectiveTexturePath ?? "—"} />
+          <Row
+            label="Dosya"
+            value={effectiveTexturePath ? effectiveTexturePath.split(/[\\/]/).pop() ?? effectiveTexturePath : "—"}
+          />
           {textureIssueText && (
             <div style={{ marginTop: 8 }}>
               <TextureIssueBadge text={textureIssueText} />
             </div>
           )}
 
-          <SectionTitle>Uyarılar</SectionTitle>
-          {allWarnings.length > 0 ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {allWarnings.map((w) => (
-                <div
-                  key={w}
-                  style={{
-                    display: "flex",
-                    gap: 8,
-                    alignItems: "flex-start",
-                    fontSize: 12,
-                    lineHeight: 1.6,
-                    color:
-                      w.includes("not the standard") ||
-                      w.startsWith("doku ") ||
-                      /texture .*not found/i.test(w)
-                        ? "var(--warning)"
-                        : "var(--muted)",
-                  }}
-                >
-                  <Info size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <span style={{ overflowWrap: "anywhere" }}>{w}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>Uyarı yok.</div>
+          {allWarnings.length > 0 && (
+            <details style={{ marginTop: 12 }}>
+              <summary style={{ cursor: "pointer", fontSize: 11.5, color: "var(--muted)" }}>
+                Uyarılar ({allWarnings.length})
+              </summary>
+              <div style={{ display: "flex", flexDirection: "column", gap: 5, marginTop: 6 }}>
+                {allWarnings.slice(0, 20).map((w) => (
+                  <div key={w} style={{ fontSize: 11, lineHeight: 1.45, color: "var(--muted)", overflowWrap: "anywhere" }}>
+                    {w}
+                  </div>
+                ))}
+                {allWarnings.length > 20 && (
+                  <div style={{ fontSize: 11, color: "var(--faint)" }}>+{allWarnings.length - 20} uyarı daha</div>
+                )}
+              </div>
+            </details>
           )}
 
           {summary && (

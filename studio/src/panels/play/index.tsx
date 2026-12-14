@@ -371,6 +371,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   // Panel açıkken günlük kendiliğinden yenilenir (1,5 sn); istenirse durdurulur.
   const [live, setLive] = useState(inTauri);
   const [logLines, setLogLines] = useState<string[]>([]);
+  const [onlyErrors, setOnlyErrors] = useState(false);
   const [logError, setLogError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [showPreviousRuns, setShowPreviousRuns] = useState(false);
@@ -715,7 +716,13 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
 
   const runStart = currentRunStart(logLines);
   const currentRunLines = logLines.slice(runStart);
-  const visibleLines = showPreviousRuns ? logLines : currentRunLines;
+  const rawVisibleLines = showPreviousRuns ? logLines : currentRunLines;
+  const visibleLines = onlyErrors
+    ? rawVisibleLines.filter((l) => {
+        const low = l.toLowerCase();
+        return (low.includes("error") || low.includes("assert") || low.includes("failed")) && !low.includes("rgl_post_warning_line");
+      })
+    : rawVisibleLines;
 
   // Yalnız güncel çalıştırmanın satırları kopyalanır (önceki çalıştırmalar
   // açıkken bile); pano yoksa kullanıcıya Konsol üzerinden söylenir.
@@ -1213,6 +1220,16 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         </span>
         <button
           type="button"
+          className={`uw-pill ${onlyErrors ? "active" : ""}`}
+          aria-pressed={onlyErrors}
+          onClick={() => setOnlyErrors((v) => !v)}
+          title="Yalnız gerçek hata satırlarını göster (rgl_post_warning spam'ini gizle)"
+          style={{ height: 24, fontSize: 11.5 }}
+        >
+          Sadece hatalar
+        </button>
+        <button
+          type="button"
           className="uw-play-btn uw-play-live"
           data-on={live ? "true" : "false"}
           aria-pressed={live}
@@ -1244,6 +1261,16 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           onClick={() => void fetchLog()}
         >
           <RefreshCw size={14} />
+        </button>
+        <button
+          type="button"
+          className={`uw-pill ${onlyErrors ? "active" : ""}`}
+          aria-pressed={onlyErrors}
+          onClick={() => setOnlyErrors((v) => !v)}
+          title="Yalnız gerçek hata satırlarını göster (rgl_post_warning spam'ini gizle)"
+          style={{ height: 24, fontSize: 11.5 }}
+        >
+          Sadece hatalar
         </button>
         <button
           type="button"

@@ -451,6 +451,8 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const [saveMsg, setSaveMsg] = useState<Record<number, string>>({});
   const [saveErr, setSaveErr] = useState<Record<number, string>>({});
   const [showIntro, setShowIntro] = useState(false);
+  const [showTableCol, setShowTableCol] = useState(true);
+  const [showRecordCol, setShowRecordCol] = useState(true);
   // Sütun genişlikleri (sürüklenebilir, localStorage'da hatırlanır).
   const [colWidths, setColWidths] = useState<{ w1: number; w3: number }>(() => {
     try {
@@ -1081,6 +1083,24 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           </span>
         </nav>
         <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          className={`uw-pill ${showTableCol ? "active" : ""}`}
+          onClick={() => setShowTableCol((v) => !v)}
+          title="Tablo listesini aç / kapat"
+          style={{ height: 24, fontSize: 11.5 }}
+        >
+          Tablolar
+        </button>
+        <button
+          type="button"
+          className={`uw-pill ${showRecordCol ? "active" : ""}`}
+          onClick={() => setShowRecordCol((v) => !v)}
+          title="Kayıt listesini aç / kapat"
+          style={{ height: 24, fontSize: 11.5 }}
+        >
+          Kayıtlar
+        </button>
         <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>{sourceSentence}</span>
         <button
           type="button"
@@ -1164,9 +1184,9 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         {/* 1 · Tablo seç */}
         <div
           style={{
-            width: colWidths.w1,
+            width: showTableCol ? colWidths.w1 : 0,
             flexShrink: 0,
-            display: "flex",
+            display: showTableCol ? "flex" : "none",
             flexDirection: "column",
             minHeight: 0,
             borderRight: "1px solid var(--border)",
@@ -1250,9 +1270,9 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         {/* 2 · Kaydı bul */}
         <div
           style={{
-            flex: "0 0 320px",
-            minWidth: 240,
-            display: "flex",
+            flex: showRecordCol ? "0 0 310px" : "0 0 0px",
+            minWidth: showRecordCol ? 230 : 0,
+            display: showRecordCol ? "flex" : "none",
             flexDirection: "column",
             minHeight: 0,
           }}
@@ -1541,23 +1561,12 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                 </button>
               </div>
 
-              <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "10px 12px 12px" }}>
-                <div
-                  style={{
-                    fontSize: 12,
-                    lineHeight: 1.5,
-                    color: isUwSource ? "var(--success)" : "var(--warning)",
-                    background: "var(--btn-secondary)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 6,
-                    padding: "7px 10px",
-                    marginBottom: 12,
-                  }}
-                >
-                  {isUwSource
-                    ? "Kaydet, değişikliği .uw kaynağına yazar. Aynı kayıt/alan birden çok yerde geçerse güvenli olması için yazma reddedilir."
-                    : "Salt görüntüleme — decompile kaynağına yazılamaz. Düzenleme için UW projesi (.uw) açın."}
-                </div>
+              <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px 16px 16px" }}>
+                {!isUwSource && (
+                  <div className="uw-banner uw-banner-warn" style={{ marginBottom: 12 }}>
+                    Salt görüntüleme — decompile kaynağına yazılamaz.
+                  </div>
+                )}
 
                 {selectedFields.length === 0 ? (
                   <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginBottom: 12 }}>

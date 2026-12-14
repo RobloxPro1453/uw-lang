@@ -324,68 +324,9 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     const textStrong = cs.getPropertyValue("--text-strong").trim() || "#eee";
     const accent = cs.getPropertyValue("--accent").trim() || "#4db3ff";
 
-    // ── Calradia strategic map background: deep sea + coastline + 6 biome regions ──
-    ctx.fillStyle = "#0b1522";
+    // Clean minimal coordinate canvas (no fake polygon)
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, size.w, size.h);
-
-    // Calradia landmass polygon in Warband world coordinates (approximated from Native settlements)
-    const landmass: [number, number][] = [
-      [-155, -62], [-146, -24], [-138, 18], [-118, 56], [-85, 92],
-      [-32, 118], [26, 128], [88, 125], [148, 92], [176, 36],
-      [178, -28], [182, -88], [164, -124], [108, -128], [46, -124],
-      [-18, -126], [-78, -112], [-124, -92],
-    ];
-    const drawPoly = (pts: [number, number][]) => {
-      ctx.beginPath();
-      pts.forEach(([x, y], idx) => {
-        const [sx, sy] = toScreen(x, y);
-        if (idx === 0) ctx.moveTo(sx, sy);
-        else ctx.lineTo(sx, sy);
-      });
-      ctx.closePath();
-    };
-
-    // Shallow coastal water glow
-    drawPoly(landmass);
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(56, 139, 253, 0.16)";
-    ctx.lineWidth = Math.max(10, 14 * Math.min(2, view.scale / 2));
-    ctx.stroke();
-
-    // Main landmass fill + clip for biome washes
-    ctx.save();
-    drawPoly(landmass);
-    ctx.fillStyle = "#192229";
-    ctx.fill();
-    ctx.clip();
-
-    // 6 soft biome washes (Nord, Vaegir snow, Swadia plains, Rhodok highlands, Khergit steppe, Sarranid desert)
-    const biomes: { x: number; y: number; r: number; color: string }[] = [
-      { x: -35, y: 88, r: 85, color: "rgba(59, 130, 246, 0.13)" },   // Nord
-      { x: 65, y: 72, r: 95, color: "rgba(226, 232, 240, 0.14)" },   // Vaegir tundra/snow
-      { x: -55, y: 12, r: 85, color: "rgba(34, 197, 94, 0.11)" },    // Swadia green plains
-      { x: -95, y: -62, r: 78, color: "rgba(16, 185, 129, 0.12)" },  // Rhodok highlands
-      { x: 112, y: -18, r: 88, color: "rgba(180, 140, 60, 0.13)" },  // Khergit steppe
-      { x: 68, y: -102, r: 98, color: "rgba(234, 179, 8, 0.15)" },   // Sarranid desert
-    ];
-    for (const bm of biomes) {
-      const [bx, by] = toScreen(bm.x, bm.y);
-      const br = bm.r * view.scale;
-      if (br > 4) {
-        const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
-        g.addColorStop(0, bm.color);
-        g.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(bx - br, by - br, br * 2, br * 2);
-      }
-    }
-    ctx.restore();
-
-    // Crisp coastline stroke
-    drawPoly(landmass);
-    ctx.strokeStyle = "rgba(148, 179, 214, 0.34)";
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
 
     const [wx0, wy1] = toWorld(0, 0);
     const [wx1, wy0] = toWorld(size.w, size.h);
@@ -398,7 +339,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     for (let gx = Math.ceil(wx0 / step) * step; gx <= wx1; gx += step) {
       const [sx] = toScreen(gx, 0);
       ctx.strokeStyle = border;
-      ctx.globalAlpha = 0.25;
+      ctx.globalAlpha = gx === 0 ? 0.55 : 0.28;
       ctx.beginPath();
       ctx.moveTo(sx, 0);
       ctx.lineTo(sx, size.h);
@@ -408,7 +349,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     for (let gy = Math.ceil(wy0 / step) * step; gy <= wy1; gy += step) {
       const [, sy] = toScreen(0, gy);
       ctx.strokeStyle = border;
-      ctx.globalAlpha = 0.25;
+      ctx.globalAlpha = gy === 0 ? 0.55 : 0.28;
       ctx.beginPath();
       ctx.moveTo(0, sy);
       ctx.lineTo(size.w, sy);
