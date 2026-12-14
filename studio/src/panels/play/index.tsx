@@ -371,6 +371,10 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   const [autoScroll, setAutoScroll] = useState(true);
   const [copiedLog, setCopiedLog] = useState(false);
   const [logStale, setLogStale] = useState(false);
+  // Bu oturumda oyun başlatılmadı ama günlükte eski koşunun kayıtları var:
+  // "Son güncelleme" yoklama saati değil, günlüğün son değişim anıdır.
+  const [logFromPreviousRun, setLogFromPreviousRun] = useState(false);
+  const prevLogTextRef = useRef("");
   const [building, setBuilding] = useState(false);
   const [preflightTick, setPreflightTick] = useState(0);
   const [preflight, setPreflight] = useState<{
@@ -539,6 +543,14 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         normalized.length === 0 ? [] : normalized.replace(/\n$/, "").split("\n");
       setLogLines(lines);
       logLinesRef.current = lines;
+      const joinedNow = lines.join("\n");
+      if (joinedNow !== prevLogTextRef.current) {
+        prevLogTextRef.current = joinedNow;
+        setLastUpdated(new Date().toLocaleTimeString("tr-TR"));
+      }
+      if (launchedAtRef.current === 0) {
+        setLogFromPreviousRun(lines.length > 0);
+      }
       // Başlatma sonrası günlük hiç değişmediyse eski kayıt gösteriliyor demektir.
       if (launchedAtRef.current > 0) {
         if (lines.join("\n") !== launchSnapshotRef.current) {
@@ -549,7 +561,6 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         }
       }
       setLogError(null);
-      setLastUpdated(new Date().toLocaleTimeString("tr-TR"));
     } catch (e) {
       if (seq !== fetchSeqRef.current || logPathRef.current.trim() !== target) return;
       const detail = String(e).trim();
@@ -653,6 +664,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
     // "eski kayıt" uyarısı gösterilir (yeni çalıştırma başlamamış demektir).
     launchSnapshotRef.current = logLinesRef.current.join("\n");
     launchedAtRef.current = Date.now();
+    setLogFromPreviousRun(false);
     setLogStale(false);
     setShowPreviousRuns(false);
     try {
@@ -1343,6 +1355,27 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           </button>
         </div>
       )}
+
+      {/* Önceki koşunun günlüğü (bu oturumda başlatılmadı) */}
+      {logFromPreviousRun && !logStale ? (
+        <div
+          style={{
+            flexShrink: 0,
+            margin: "8px 16px 0",
+            border: "1px solid var(--border)",
+            borderLeft: "3px solid var(--muted)",
+            borderRadius: 2,
+            background: "var(--surface)",
+            padding: "9px 11px",
+            fontSize: 12,
+            color: "var(--muted)",
+            lineHeight: 1.5,
+          }}
+        >
+          Bu günlük son oyun koşusundan (bu oturumda oyun başlatılmadı) — eski kayıtlar
+          yanlış yönlendirebilir. Yeni koşu başlatınca bu yazı kaybolur.
+        </div>
+      ) : null}
 
       {/* İnsan dilinde hata açıklaması / bayat günlük uyarısı */}
       {diagnosis ? (

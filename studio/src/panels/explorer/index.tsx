@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { api, inTauri, validateCreateName, type FileEntry } from "../../api";
-import { loadRecentFolders, normalizePath, rememberRecentFolder, useStudio } from "../../store";
+import { forgetRecentFolder, loadRecentFolders, normalizePath, rememberRecentFolder, useStudio } from "../../store";
 
 const MODEL_EXTS = new Set(["brf", "obj", "gltf", "glb"]);
 const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp", "gif"]);
@@ -123,6 +123,7 @@ function Row({
   title,
   onClick,
   expanded,
+  trailing,
   children,
 }: {
   depth: number;
@@ -130,6 +131,7 @@ function Row({
   onClick: () => void;
   /** Set for directories: enables aria-expanded. */
   expanded?: boolean;
+  trailing?: ReactNode;
   children: ReactNode;
 }) {
   const [hover, setHover] = useState(false);
@@ -156,7 +158,7 @@ function Row({
         display: "flex",
         alignItems: "center",
         gap: 6,
-        paddingLeft: 6 + depth * 14,
+        paddingLeft: 6,
         paddingRight: 8,
         fontSize: 13,
         color: "var(--text)",
@@ -168,24 +170,52 @@ function Row({
         outlineOffset: -1,
       }}
     >
+      {/* Indent guides (VS Code style hairlines, one per depth level). */}
+      {Array.from({ length: depth }, (_, i) => (
+        <span
+          key={i}
+          aria-hidden
+          style={{
+            width: 14,
+            height: "100%",
+            flexShrink: 0,
+            borderLeft: "1px solid var(--border)",
+            opacity: 0.55,
+          }}
+        />
+      ))}
       {children}
+      {trailing ? <span style={{ marginLeft: "auto", display: "inline-flex" }}>{trailing}</span> : null}
     </div>
   );
 }
 
 /** "Son açılanlar" bölümü: en yeni en üstte; tıklayınca store'un
- *  mevcut openFolder eylemiyle yeniden açılır (state panel-yerel). */
+ *  mevcut openFolder eylemiyle yeniden açılır (state panel-yerel).
+ *  Katlanabilir başlık (çalışma alanı açıkken varsayılan kapalı) ve satır
+ *  başına kaldır (×) düğmesi. */
 function RecentFoldersSection({
   folders,
+  defaultOpen,
   onOpen,
+  onRemove,
 }: {
   folders: string[];
+  defaultOpen: boolean;
   onOpen: (path: string) => void;
+  onRemove: (path: string) => void;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
+  useEffect(() => {
+    setOpen(defaultOpen);
+  }, [defaultOpen]);
   if (folders.length === 0) return null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-      <div
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
         style={{
           display: "flex",
           alignItems: "center",
@@ -195,17 +225,60 @@ function RecentFoldersSection({
           fontWeight: 600,
           letterSpacing: "0.04em",
           color: "var(--muted)",
+          background: "transparent",
+          border: "none",
+          cursor: "pointer",
+          fontFamily: "inherit",
+          textAlign: "left",
         }}
       >
+        {open ? (
+          <ChevronDown size={13} style={{ color: "var(--faint)", flexShrink: 0 }} />
+        ) : (
+          <ChevronRight size={13} style={{ color: "var(--faint)", flexShrink: 0 }} />
+        )}
         <History size={12} style={{ color: "var(--faint)", flexShrink: 0 }} />
-        Son açılanlar
-      </div>
-      {folders.map((path) => (
-        <Row key={normalizePath(path)} depth={0} title={path} onClick={() => onOpen(path)}>
-          <Folder size={15} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{folderDisplayName(path)}</span>
-        </Row>
-      ))}
+        Son açılanlar ({folders.length})
+      </button>
+      {open
+        ? folders.map((path) => (
+            <Row
+              key={normalizePath(path)}
+              depth={0}
+              title={path}
+              onClick={() => onOpen(path)}
+              trailing={
+                <button
+                  type="button"
+                  aria-label="Son açılanlardan kaldır"
+                  title="Listeden kaldır"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRemove(path);
+                  }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: 20,
+                    height: 20,
+                    borderRadius: 3,
+                    border: "none",
+                    background: "transparent",
+                    color: "var(--muted)",
+                    cursor: "pointer",
+                    padding: 0,
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              }
+            >
+              <Folder size={15} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{folderDisplayName(path)}</span>
+            </Row>
+          ))
+        : null}
     </div>
   );
 }
@@ -405,7 +478,12 @@ export default function Explorer() {
   );
   const recentSection =
     visibleRecentFolders.length > 0 ? (
-      <RecentFoldersSection folders={visibleRecentFolders} onOpen={(p) => void openFolder(p)} />
+      <RecentFoldersSection
+        folders={visibleRecentFolders}
+        defaultOpen={!workspace}
+        onOpen={(p) => void openFolder(p)}
+        onRemove={(p) => setRecentFolders(forgetRecentFolder(p))}
+      />
     ) : null;
 
   if (!workspace) {
@@ -720,9 +798,7 @@ export default function Explorer() {
             {rowsTruncated
               ? ` • ilk ${rendered.length} satır gösteriliyor (${visible.length} satırdan)`
               : ""}
-            {backendMayTruncate
-              ? ` • liste sınırları nedeniyle kısaltıldı; bazı dosyalar eksik olabilir`
-              : ""}
+            {backendMayTruncate ? ` • liste kısaltıldı` : ""}
           </span>
           {rowsTruncated && !showAllRows ? (
             <button
