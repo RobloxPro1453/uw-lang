@@ -1,13 +1,13 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-14 · kayıt: 153 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-14 · kayıt: 158 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| hedefli-test | 115 | 7.55 | 286 | 2158.4 |
-| tek-yurutucu | 99 | 7.09 | 290 | 2055.9 |
+| hedefli-test | 120 | 7.10 | 306 | 2173.9 |
+| tek-yurutucu | 104 | 6.68 | 310 | 2071.4 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
@@ -186,8 +186,13 @@ Tarih: 2026-12-14 · kayıt: 153 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 149 | 2026-12-14T15:49 | tek-yurutucu, hedefli-test | 5 | 3.1 | 0.62 (tahmini) | Table Editor panel sub-slice C + registration + dirty guard + dialogs.confirm; frontend build green, exe rebuilt 26.1MB |
 | 150 | 2026-12-14T15:56 | tek-yurutucu, hedefli-test | 5 | 3.1 | 0.62 (tahmini) | Character Studio: brfThree extraction + BrfMeshScene + character panel; frontend build green |
 | 151 | 2026-12-14T16:03 | tek-yurutucu, hedefli-test | 5 | 3.1 | 0.62 (tahmini) | Dialog Graph panel: graph_flow_json backend + xyflow panel; backend 68 + frontend build + merchant live graph smoke |
+| 152 | 2026-12-14T16:46 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Fix pack 2: decompile read-only listing in Table Editor/Character, Welcome polish, Translate splitters; backend 70 |
+| 153 | 2026-12-14T16:55 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Fix pack 3: Explorer recents collapse/guides/remove, Play previous-run log honesty; frontend build green |
+| 154 | 2026-12-14T17:20 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Fix pack 4: Flow barycenter layout + visible-only rendering, editor plaintext, softened dockview indicators, persisted sidebar/layout, Welcome hero, Forge typed detail |
+| 155 | 2026-12-14T17:32 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Map Editor panel + coordinate save test; frontend build green |
+| 156 | 2026-12-14T17:38 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Asset Audit panel (frontend-only over existing commands); build green |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (7.55). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (7.10). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.
