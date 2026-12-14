@@ -9,6 +9,7 @@ import {
   Box,
   Bug,
   FolderTree,
+  Gauge,
   Image as ImageIcon,
   Languages,
   Layers,
@@ -162,7 +163,8 @@ export default function ActivityBar({
       | "translate"
       | "atlas"
       | "team"
-      | "assets",
+      | "assets"
+      | "coverage",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -259,6 +261,12 @@ export default function ActivityBar({
         icon={Shapes}
         active={effectiveActive === "assets"}
         onClick={() => open("assets", "Varlıklar")}
+      />
+      <ActivityButton
+        title="Kapsam — derleyici kapsama durumu"
+        icon={Gauge}
+        active={effectiveActive === "coverage"}
+        onClick={() => open("coverage", "Kapsam")}
       />
 
       <div style={{ flex: 1 }} />

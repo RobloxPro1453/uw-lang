@@ -1296,6 +1296,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /** True when `text` carries an ISO-like `YYYY-MM-DD` date. Bare-substring
+     *  checks (`"1970"`) false-positive on temp folder names that embed the
+     *  pid (`uw-report-test-19704-...`), which made this test fail whenever
+     *  the pid happened to contain the substring — the intent is only that
+     *  the rendered document embeds no generation date. */
+    fn has_iso_date(text: &str) -> bool {
+        let b = text.as_bytes();
+        b.windows(10).any(|w| {
+            w[4] == b'-'
+                && w[7] == b'-'
+                && w.iter()
+                    .enumerate()
+                    .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+        })
+    }
+
     #[test]
     fn report_llm_document_has_pointers_traps_and_no_personal_paths() {
         let root = core_project("llmdoc");
@@ -1310,10 +1326,7 @@ mod tests {
         assert!(text.contains("tuzak-1 #2:"), "{text}");
         assert!(text.contains("set_relation"), "{text}");
         assert!(text.contains("UW should:"), "{text}");
-        assert!(
-            !text.contains("1970") && !text.contains("2026-"),
-            "no dates:\n{text}"
-        );
+        assert!(!has_iso_date(&text), "no dates:\n{text}");
         assert_no_personal_paths(&text, &root);
         let _ = std::fs::remove_dir_all(&root);
     }

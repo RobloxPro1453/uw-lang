@@ -381,6 +381,11 @@ export const api = {
   atlasWords(): Promise<string> {
     return invoke("atlas_words_json");
   },
+  /** `uw coverage --json` stdout (single JSON object, Coverage panel).
+   *  `all` adds `--all`: the empty list then also carries hook/op cells. */
+  coverageJson(all: boolean): Promise<string> {
+    return invoke("coverage_json", { all });
+  },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
@@ -400,6 +405,42 @@ export interface CaptureResult {
   code: number;
   stdout: string;
   stderr: string;
+}
+
+/** One coverage section (`uw coverage --json`: ops/tables/hooks/game_hooks). */
+export interface CoverageSection {
+  filled: number;
+  total: number;
+  percent: number;
+  gold?: number;
+}
+
+/** Core-word coverage sub-object of the coverage report. */
+export interface CoverageCore {
+  words: number;
+  reachable: number;
+  total: number;
+  percent: number;
+  lowered: number;
+  skipped: number;
+}
+
+/**
+ * Parsed `uw coverage --json` report (crates/uw_cli/src/coverage.rs).
+ * Fields the panel does not read (atlas paths, golden file names) stay
+ * untyped extras; `empty` holds the unproven cell names (table cells, plus
+ * hooks/ops cells when measured with `--all`).
+ */
+export interface CoverageReport {
+  overall: number;
+  ops: CoverageSection;
+  tables: CoverageSection;
+  hooks: CoverageSection;
+  game_hooks: CoverageSection;
+  core: CoverageCore;
+  gold_cells: string[];
+  empty: string[];
+  tags_without_proof?: Array<{ test: string; cell: string; reason: string }>;
 }
 
 /**

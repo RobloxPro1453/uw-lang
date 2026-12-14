@@ -27,7 +27,8 @@ export type PanelKind =
   | "translate"
   | "atlas"
   | "team"
-  | "assets";
+  | "assets"
+  | "coverage";
 
 export interface OpenPanelOpts {
   id?: string;
@@ -269,6 +270,7 @@ const CENTER_PREFERENCE = [
   "team",
   "assets",
   "model3d",
+  "coverage",
 ];
 
 function basePanelId(id: string): string {

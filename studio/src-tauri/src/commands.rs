@@ -1159,31 +1159,39 @@ pub(crate) async fn run_capture_prog(
 /// `uw words --json` run from a directory that actually has the atlas
 /// (`target/uw-staging/atlas.json` in it or a parent). The workspace folder
 /// usually has none, so we search upward from the uw binary location first.
+/** Repo root holding the staging atlas (the dir `uw coverage`/`uw words`
+ *  resolve their atlas from). Candidates derived from this exe's location
+ *  (`<repo>/target/<profile>/uw-studio.exe` -> repo root is two levels up)
+ *  plus the process cwd; falls back to the first candidate. Shared by the
+ *  capture commands that must run `uw` against the repo atlas. */
+fn staging_atlas_cwd() -> PathBuf {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Ok(current) = std::env::current_exe() {
+        if let Some(target_dir) = current.parent() {
+            if let Some(profile) = target_dir.parent() {
+                if let Some(repo) = profile.parent() {
+                    roots.push(repo.to_path_buf());
+                }
+                roots.push(profile.to_path_buf());
+            }
+            roots.push(target_dir.to_path_buf());
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        roots.push(cwd);
+    }
+    roots
+        .iter()
+        .find(|r| r.join("target").join("uw-staging").join("atlas.json").is_file())
+        .cloned()
+        .unwrap_or_else(|| roots.first().cloned().unwrap_or_else(|| PathBuf::from(".")))
+}
+
 #[tauri::command]
 pub(crate) async fn atlas_words_json() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let exe = locate_uw_inner()?;
-        let mut roots: Vec<PathBuf> = Vec::new();
-        if let Ok(current) = std::env::current_exe() {
-            // exe in <repo>/target/<profile>/uw.exe -> repo root is two up.
-            if let Some(target_dir) = current.parent() {
-                if let Some(profile) = target_dir.parent() {
-                    if let Some(repo) = profile.parent() {
-                        roots.push(repo.to_path_buf());
-                    }
-                    roots.push(profile.to_path_buf());
-                }
-                roots.push(target_dir.to_path_buf());
-            }
-        }
-        if let Ok(cwd) = std::env::current_dir() {
-            roots.push(cwd);
-        }
-        let cwd = roots
-            .iter()
-            .find(|r| r.join("target").join("uw-staging").join("atlas.json").is_file())
-            .cloned()
-            .unwrap_or_else(|| roots.first().cloned().unwrap_or_else(|| PathBuf::from(".")));
+        let cwd = staging_atlas_cwd();
         let mut cmd = Command::new(&exe);
         cmd.args(["words", "--json"])
             .current_dir(&cwd)
@@ -1195,6 +1203,37 @@ pub(crate) async fn atlas_words_json() -> Result<String, String> {
         if !out.status.success() {
             return Err(format!(
                 "uw words --json çıkış {}: {}",
+                out.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
+/** `uw coverage --json` captured as one string (Coverage panel). Runs in the
+ *  staging-atlas repo root like `atlas_words_json`; `all` adds `--all` so the
+ *  empty list also carries hook/op cells (bigger output — opt-in from the UI). */
+#[tauri::command]
+pub(crate) async fn coverage_json(all: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let exe = locate_uw_inner()?;
+        let cwd = staging_atlas_cwd();
+        let mut cmd = Command::new(&exe);
+        cmd.arg("coverage").arg("--json");
+        if all {
+            cmd.arg("--all");
+        }
+        cmd.current_dir(&cwd).stdin(Stdio::null());
+        hide_window(&mut cmd);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("uw coverage çalıştırılamadı: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "uw coverage --json çıkış {}: {}",
                 out.status.code().unwrap_or(-1),
                 String::from_utf8_lossy(&out.stderr).trim()
             ));
