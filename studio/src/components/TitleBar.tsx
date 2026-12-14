@@ -382,6 +382,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
         { label: "Watch — otomatik kontrol", onSelect: () => open("watch", "Watch") },
         { label: "Paketleme — yayın zip'i", onSelect: () => open("package", "Paketleme") },
         { label: "Akademi — öğrenme yolu", onSelect: () => open("academy", "Akademi") },
+        { label: "Sahne / Prop — sahne kayıtları", onSelect: () => open("sceneprop", "Sahne / Prop") },
         { label: "Ekip — değişiklikler + notlar", onSelect: () => open("team", "Ekip") },
         { separator: true },
         { label: "Sorunlar", onSelect: () => open("problems", "Sorunlar") },

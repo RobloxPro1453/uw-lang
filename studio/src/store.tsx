@@ -37,7 +37,8 @@ export type PanelKind =
   | "audit"
   | "watch"
   | "package"
-  | "academy";
+  | "academy"
+  | "sceneprop";
 
 export interface OpenPanelOpts {
   id?: string;
@@ -301,6 +302,7 @@ const CENTER_PREFERENCE = [
   "watch",
   "package",
   "academy",
+  "sceneprop",
 ];
 
 function basePanelId(id: string): string {

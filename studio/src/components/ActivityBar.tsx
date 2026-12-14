@@ -7,6 +7,7 @@ import {
   Anvil,
   BookOpen,
   Box,
+  Boxes,
   Bug,
   ClipboardCheck,
   Eye,
@@ -182,7 +183,8 @@ export default function ActivityBar({
       | "audit"
       | "watch"
       | "package"
-      | "academy",
+      | "academy"
+      | "sceneprop",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -353,6 +355,12 @@ export default function ActivityBar({
         icon={GraduationCap}
         active={effectiveActive === "academy"}
         onClick={() => open("academy", "Akademi")}
+      />
+      <ActivityButton
+        title="Sahne / Prop — sahne kayıtları ve proplar"
+        icon={Boxes}
+        active={effectiveActive === "sceneprop"}
+        onClick={() => open("sceneprop", "Sahne / Prop")}
       />
 
       </div>
