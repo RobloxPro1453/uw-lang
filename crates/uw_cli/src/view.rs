@@ -157,8 +157,10 @@ pub struct VerifyReport {
     pub full_verified: usize,
     /// `.txt` files of a `--txt` folder that could not be parsed (empty when the corpus is the atlas).
     pub skipped_files: Vec<String>,
-    /// First mismatches, one line each (bounded): `label: op: view `line` -> reason`.
-    pub samples: Vec<String>,
+    /// First line mismatch per operation name: `label: op: view `line` -> reason`.
+    pub samples: BTreeMap<String, String>,
+    /// First fully-written-block mismatches (bounded): the first differing operation.
+    pub block_samples: Vec<String>,
 }
 
 impl VerifyReport {
@@ -181,9 +183,9 @@ fn note_mismatch(
     sample: String,
 ) {
     *report.mismatched.entry(op_name.to_owned()).or_default() += 1;
-    if report.samples.len() < MAX_SAMPLES {
-        report.samples.push(sample);
-    }
+    // One sample per operation name, so the head of the corpus (the first blocks) cannot
+    // crowd out every later operation's reason.
+    report.samples.entry(op_name.to_owned()).or_insert(sample);
 }
 
 /// Verifies `blocks` (label + raw operations) against the viewer; `limit` caps the block count
@@ -255,17 +257,25 @@ pub fn verify_blocks(
         match got {
             Ok(ops) if *ops == core_ops => report.full_verified += 1,
             Ok(ops) => {
-                if report.samples.len() < MAX_SAMPLES {
-                    report.samples.push(format!(
-                        "{label}: block -> {} op(s) back, {} expected",
-                        ops.len(),
-                        core_ops.len()
-                    ));
+                if report.block_samples.len() < MAX_SAMPLES {
+                    let detail = match ops.iter().zip(core_ops.iter()).position(|(got, want)| got != want) {
+                        Some(at) => format!(
+                            "{label}: first differs at op {at}: expected {}, got {}",
+                            uw_core::view::raw(&core_ops[at]),
+                            uw_core::view::raw(&ops[at])
+                        ),
+                        None => format!(
+                            "{label}: block -> {} op(s) back, {} expected (common prefix identical)",
+                            ops.len(),
+                            core_ops.len()
+                        ),
+                    };
+                    report.block_samples.push(detail);
                 }
             }
             Err(reason) => {
-                if report.samples.len() < MAX_SAMPLES {
-                    report.samples.push(format!("{label}: block -> does not compile: {reason}"));
+                if report.block_samples.len() < MAX_SAMPLES {
+                    report.block_samples.push(format!("{label}: block -> does not compile: {reason}"));
                 }
             }
         }
@@ -748,8 +758,14 @@ fn print_verify_report(source: &str, report: &VerifyReport, top: usize) {
         }
     }
     if !report.samples.is_empty() {
-        println!("sample mismatches:");
-        for sample in &report.samples {
+        println!("sample mismatches (first per operation):");
+        for sample in report.samples.values() {
+            println!("  {sample}");
+        }
+    }
+    if !report.block_samples.is_empty() {
+        println!("block mismatches (first differing operation):");
+        for sample in &report.block_samples {
             println!("  {sample}");
         }
     }
@@ -898,5 +914,19 @@ mod tests {
                 Arg::Local(":x".into()),
             ]
         );
+    }
+
+    /// Line samples keep the first reason per operation name (counts still increment), so
+    /// early blocks cannot crowd out later operations' mismatch reasons.
+    #[test]
+    fn mismatch_samples_keep_the_first_per_operation() {
+        let mut report = VerifyReport::default();
+        note_mismatch(&mut report, "assign", "first".into());
+        note_mismatch(&mut report, "assign", "second".into());
+        note_mismatch(&mut report, "val_add", "other".into());
+        assert_eq!(report.mismatched.get("assign"), Some(&2));
+        assert_eq!(report.samples.get("assign").map(String::as_str), Some("first"));
+        assert_eq!(report.samples.get("val_add").map(String::as_str), Some("other"));
+        assert_eq!(report.samples.len(), 2);
     }
 }

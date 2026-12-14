@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · `uw view --verify` raporu: işlem başına ilk örnek + blokta ilk fark
+Küresel ilk-10 örneği yerine işlem başına ilk neden ve blok ilk-farkı basılıyor; tanı: typesiz yerel obje kullanımları (`faction_no.banner` vb.) blok derleme hatalarının baskın kökü — kind çıkarımı ayrı tasarım işi olarak DEVIR'da kayıtlı.
 ## 2026-12-14 · Viewer: slot get'leri register hedefe de okunuyor
 `reg0/s5/global.g_x = x.<slot>` F4 yazımıyla; düz-Int hedef kit kaynağındaki s register'ı. Ölçü +73 satır (51,4% aynen). Tam kapı 2305 yeşil.
 ## 2026-12-14 · Viewer: `call_script` global/metin argümanları da okunuyor
