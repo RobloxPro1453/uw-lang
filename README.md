@@ -133,9 +133,9 @@ The first build downloads the Module System from TaleWorlds and checks it. The m
 ## Where we are
 
 The design of v1 is frozen and the compiler is catching up with it. Progress is measured by the weighted standard in
-`docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **45.5% of v1 capability, 67.8% of the S–D core**,
-official measurement 2026-12-14, base `4f94b315`, range 40.7–50.3%). The coverage axis is separate and is
-not added to the headline: measured 2026-12-13 with `uw coverage --json`, overall **78.1%** — operations 1055/1060
+`docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **45.8% of v1 capability, 67.9% of the S–D core**,
+official measurement 2026-12-14, base `4c5745f0`, range 40.8–51.0%). The coverage axis is separate and is
+not added to the headline: measured 2026-12-14 with `uw coverage --json`, overall **78.1%** — operations 1055/1060
 (99.5%; the five empty cells are by design: deprecated aliases, no written form, no signature evidence anywhere in
 the kit), tables 76/135 (56.3%), `ti_*` hooks 45/45 (100%), `game_*` hooks 49/49 (100%); gold cells still 3. The
 fn-value slice 1 is in (indirect calls through fn-typed parameters/locals; the in-game half is the owner's CHECKUP
