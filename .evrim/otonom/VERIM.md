@@ -1,13 +1,13 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-14 · kayıt: 162 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-14 · kayıt: 166 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| hedefli-test | 124 | 6.80 | 322 | 2188.3 |
-| tek-yurutucu | 108 | 6.40 | 326 | 2085.8 |
+| hedefli-test | 128 | 6.47 | 340 | 2200.7 |
+| tek-yurutucu | 112 | 6.10 | 344 | 2098.2 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
@@ -195,8 +195,12 @@ Tarih: 2026-12-14 · kayıt: 162 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 158 | 2026-12-14T17:55 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Packaging wizard: package_zip backend (tested) + checklist/version/zip panel; backend 73 |
 | 159 | 2026-12-14T18:02 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Academy panel (8 lessons, verified syntax snippets, live actions, persisted progress); build green |
 | 160 | 2026-12-14T18:22 | tek-yurutucu, hedefli-test | 4 | 5.1 | 1.27 (tahmini) | Owner screenshot round: console persistence/clamp, scrollable activity rail, per-table record caps (map 0-parties root cause) |
+| 161 | 2026-12-14T20:03 | tek-yurutucu, hedefli-test | 6 | 3.1 | 0.52 (tahmini) | CodeRabbit part 10 backend fixes verified+fixed (13 major+4 minor); 10-part CR audit closed; backend 74 passed; exe rebuilt Built application |
+| 162 | 2026-12-14T20:20 | tek-yurutucu, hedefli-test | 3 | 3.1 | 1.03 (tahmini) | claudevolution 3.0.7 inspected+synced; Map editor grid/fit/scope-band fixes (owner screenshot); frontend build green; lane roadmap recorded in DEVIR |
+| 163 | 2026-12-14T20:32 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Scene/Prop panel slice: scene_props+scenes browse over table_project_records, BRF mesh check, .sco inventory; frontend build green; roadmap step 2 done |
+| 164 | 2026-12-14T20:43 | tek-yurutucu, hedefli-test | 5 | 3.1 | 0.62 (tahmini) | Dialog write side: talk_line_save backend (2 tests, backend 76) + lines[] rendering/editing in Dialog panel; corrected record-id premise to source-line targeting |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (6.80). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (6.47). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.
