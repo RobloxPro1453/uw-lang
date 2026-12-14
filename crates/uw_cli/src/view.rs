@@ -25,10 +25,16 @@ pub fn core_op(atlas: &Atlas, raw: &RawOp) -> Option<Op> {
     })
 }
 
+/// The kit's register encoding (`header_common.py`: `reg0 = opmask_register = 72057594037927936`,
+/// `regN = reg0 + N` for N in 0..64 — the same values `kit-meta/easy/constants.json` carries).
+/// An atlas operand in that range is a register reference, never a game number that large.
+const REG0_CODE: i64 = 72057594037927936;
+
 fn core_args(raw: &RawOp) -> Vec<Arg> {
     raw.args
         .iter()
         .map(|arg| match arg {
+            RawArg::Int(n) if (REG0_CODE..REG0_CODE + 64).contains(n) => Arg::Reg((n - REG0_CODE) as u8),
             RawArg::Int(n) => Arg::Int(*n),
             RawArg::Str(s) if s.starts_with(':') => Arg::Local(s.clone()),
             RawArg::Str(s) if s.starts_with('$') => Arg::Global(s.clone()),
@@ -859,4 +865,38 @@ pub fn cmd(args: &[String]) -> Result<(), String> {
         println!("  {count:>6}  {name}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The atlas encodes registers as `reg0 + N` (`72057594037927936 + N`); those operands
+    /// decode to `Arg::Reg` (so a register destination is a place and a register operand
+    /// reads `regN`), while neighbouring integers stay plain numbers.
+    #[test]
+    fn register_codes_decode_to_registers() {
+        let raw = |args: Vec<RawArg>| RawOp { code: 0, args };
+        let decoded = core_args(&raw(vec![
+            RawArg::Int(REG0_CODE),
+            RawArg::Int(REG0_CODE + 3),
+            RawArg::Int(REG0_CODE + 63),
+            RawArg::Int(REG0_CODE + 64),
+            RawArg::Int(REG0_CODE - 1),
+            RawArg::Int(5),
+            RawArg::Str(":x".into()),
+        ]));
+        assert_eq!(
+            decoded,
+            vec![
+                Arg::Reg(0),
+                Arg::Reg(3),
+                Arg::Reg(63),
+                Arg::Int(REG0_CODE + 64),
+                Arg::Int(REG0_CODE - 1),
+                Arg::Int(5),
+                Arg::Local(":x".into()),
+            ]
+        );
+    }
 }

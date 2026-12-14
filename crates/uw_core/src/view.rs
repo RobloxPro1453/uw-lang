@@ -324,12 +324,16 @@ impl Viewer {
     ///
     /// Deliberately not rendered: a `this_or_next` condition or the second half of one (the
     /// `or` grouping is the head joiner's, and a lone `require` would silently turn `or` into
-    /// `and`), and a condition over the atlas' magic reg0 constant
-    /// (`72057594037927936` — the dump's encoding of the register, not a number a reader or
-    /// the relowering can use; the fused call reading owns that idiom).
+    /// `and`), a condition over a register operand (`reg0` is a place the fused call reading
+    /// owns, not a value a `require` can name), and a condition over the atlas' magic reg0
+    /// constant (`72057594037927936` — the dump's encoding of the register, not a number a
+    /// reader or the relowering can use; the fused call reading owns that idiom).
     fn require_line(&self, atlas: &Atlas, ops: &[Op], at: usize) -> Option<String> {
         let op = &ops[at];
         if op.this_or_next || ops.get(at.wrapping_sub(1)).is_some_and(|prev| prev.this_or_next) {
+            return None;
+        }
+        if op.args.iter().any(|arg| matches!(arg, Arg::Reg(_))) {
             return None;
         }
         if !Self::is_condition(atlas, op) {
