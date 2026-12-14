@@ -3,8 +3,9 @@
 // project writes core `dialog` declarations), scripts, screens. Layout is
 // BFS levels from the doc roots; unreachable nodes sit on their own level.
 // Clicking a node shows its text, options, and jump targets in the side
-// pane. This version is view-only: editing stays in the files / Table
-// Editor, and the panel says so.
+// pane. Write side: a dialog node that resolves to a project `dialogs`
+// record gets an editable `dialogue_text` (validated save through
+// `table_save_record_fields`); Native-base nodes stay view-only.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
@@ -24,7 +25,7 @@ import {
 } from "@xyflow/react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, Info, MessageSquare, RefreshCw, Search } from "lucide-react";
-import { api, inTauri, type FlowGraphDoc, type FlowGraphNode } from "../../api";
+import { api, inTauri, type FlowGraphDoc, type FlowGraphLine, type FlowGraphNode } from "../../api";
 import { useStudio } from "../../store";
 
 const KIND_LABELS: Record<string, string> = {
@@ -41,6 +42,41 @@ const KIND_ORDER = ["dialog", "menu", "script", "screen", "presentation", "missi
 
 function kindLabel(kind: string): string {
   return KIND_LABELS[kind] ?? kind;
+}
+
+function unquoteKitText(text: string): string {
+  const t = text.trim();
+  if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
+    return t
+      .slice(1, -1)
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t")
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, "\\");
+  }
+  return t;
+}
+
+/** First quoted literal of a source line, unquoted (escape-aware). */
+function literalOfLine(sourceLine: string): string | null {
+  const open = sourceLine.indexOf('"');
+  if (open < 0) return null;
+  let i = open + 1;
+  while (i < sourceLine.length) {
+    const c = sourceLine[i];
+    if (c === "\\") i += 2;
+    else if (c === '"') return unquoteKitText(sourceLine.slice(open, i + 1));
+    else i += 1;
+  }
+  return null;
+}
+
+/** Graph line origin (`file:line`) -> parts, or null when not a file origin. */
+function parseOrigin(origin: string | undefined): { file: string; line: number } | null {
+  if (!origin) return null;
+  const m = /^(.+):(\d+)$/.exec(origin.trim());
+  if (!m) return null;
+  return { file: m[1] as string, line: Number.parseInt(m[2] as string, 10) };
 }
 
 function kindColor(kind: string): string {
@@ -246,6 +282,14 @@ function DialogInner(_props: IDockviewPanelProps) {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [xyNodes, setXyNodes] = useState<GraphNodeT[]>([]);
+  // Write side: editing one talk/reply line's source text (graph dialog
+  // nodes are states; their lines carry file:line origins). One editor at
+  // a time, keyed by line id + origin.
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [lineDraft, setLineDraft] = useState("");
+  const [lineInitial, setLineInitial] = useState("");
+  const [lineSaving, setLineSaving] = useState(false);
+  const [lineError, setLineError] = useState<string | null>(null);
   const runRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -262,6 +306,7 @@ function DialogInner(_props: IDockviewPanelProps) {
       setDoc(result);
       setError(null);
       setSelectedId(null);
+      setEditingKey(null);
     } catch (e: unknown) {
       if (!stale()) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -370,6 +415,54 @@ function DialogInner(_props: IDockviewPanelProps) {
   const rootWhy = selectedNode
     ? doc?.roots.find((r) => r.id === selectedNode.id)?.why
     : undefined;
+
+  // --- talk/reply line write side -----------------------------------------
+  const absOf = (file: string): string => {
+    if (!workspace) return file;
+    const norm = file.replace(/\\/g, "/");
+    const ws = workspace.replace(/\\/g, "/").replace(/\/+$/, "");
+    return /^[a-zA-Z]:\//.test(norm) || norm.startsWith("/") ? norm : `${ws}/${norm}`;
+  };
+
+  const startEditLine = async (line: FlowGraphLine) => {
+    const origin = parseOrigin(line.origin);
+    if (!origin || !workspace) return;
+    const key = `${line.id}@${line.origin}`;
+    setEditingKey(key);
+    setLineError(null);
+    setLineInitial(line.text ?? "");
+    setLineDraft(line.text ?? "");
+    try {
+      const content = await api.readTextFile(absOf(origin.file));
+      const sourceLine = content.split("\n")[origin.line - 1] ?? "";
+      const literal = literalOfLine(sourceLine);
+      if (literal !== null) {
+        setLineDraft(literal);
+        setLineInitial(literal);
+      }
+    } catch {
+      // Prefill falls back to the graph text; saving still validates the line.
+    }
+  };
+
+  const saveEditLine = async (line: FlowGraphLine) => {
+    const origin = parseOrigin(line.origin);
+    if (!origin || !workspace || lineSaving) return;
+    setLineSaving(true);
+    setLineError(null);
+    try {
+      await api.talkLineSave(workspace, origin.file, origin.line, lineDraft);
+      pushConsole(`✔ Konuşma satırı kaydedildi: ${origin.file}:${origin.line}`);
+      setEditingKey(null);
+      await load();
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : String(e);
+      setLineError(message);
+      pushConsole(`✖ Konuşma satırı kaydedilemedi: ${message}`);
+    } finally {
+      setLineSaving(false);
+    }
+  };
 
   const focusNode = (id: string) => {
     setSelectedId(id);
@@ -657,6 +750,119 @@ function DialogInner(_props: IDockviewPanelProps) {
                   {selectedNode.stub ? (
                     <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
                       Taslak düğüm (hedef yalnızca adı var).
+                    </div>
+                  ) : null}
+                  {selectedNode.kind === "dialog" && (selectedNode.lines?.length ?? 0) > 0 ? (
+                    <div style={{ marginTop: 12 }}>
+                      <div style={{ color: "var(--text-strong)", fontSize: 12, fontWeight: 500 }}>
+                        Konuşma satırları
+                      </div>
+                      {(selectedNode.lines ?? []).map((line) => {
+                        const origin = parseOrigin(line.origin);
+                        const key = `${line.id}@${line.origin ?? ""}`;
+                        const editing = editingKey === key;
+                        const canEdit = origin !== null && doc?.core === true;
+                        return (
+                          <div key={key} style={{ padding: "6px 0 0" }}>
+                            <div style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
+                              <span
+                                style={{
+                                  color: line.player ? "var(--success)" : "var(--accent)",
+                                  fontSize: 10.5,
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {line.player ? "OYUNCU" : "NPC"}
+                              </span>
+                              <span className="mono" style={{ color: "var(--faint)", fontSize: 10.5 }}>
+                                -&gt; {line.to}
+                              </span>
+                              {line.conditional ? (
+                                <span style={{ color: "var(--warning)", fontSize: 10.5 }}>koşullu</span>
+                              ) : null}
+                              <span style={{ flex: 1 }} />
+                              {canEdit && !editing ? (
+                                <button
+                                  type="button"
+                                  title="Bu satırın kaynağını düzenle"
+                                  style={{ ...btnBase, height: 22, fontSize: 11, padding: "0 7px" }}
+                                  onMouseEnter={(e) => btnHover(e, false, true)}
+                                  onMouseLeave={(e) => btnHover(e, false, false)}
+                                  onClick={() => void startEditLine(line)}
+                                >
+                                  Düzenle
+                                </button>
+                              ) : null}
+                            </div>
+                            {editing ? (
+                              <div style={{ marginTop: 4 }}>
+                                <textarea
+                                  value={lineDraft}
+                                  onChange={(e) => setLineDraft(e.target.value)}
+                                  rows={3}
+                                  spellCheck={false}
+                                  style={{
+                                    width: "100%",
+                                    boxSizing: "border-box",
+                                    background: "var(--input-bg)",
+                                    border: "1px solid var(--input-border)",
+                                    borderRadius: 4,
+                                    color: "var(--text)",
+                                    fontSize: 12.5,
+                                    fontFamily: "inherit",
+                                    lineHeight: 1.5,
+                                    padding: "6px 8px",
+                                    resize: "vertical",
+                                  }}
+                                />
+                                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                                  <button
+                                    type="button"
+                                    disabled={!workspace || lineSaving || lineDraft === lineInitial}
+                                    title={lineDraft === lineInitial ? "Değişiklik yok" : "Satır metnini kaynağa yaz (doğrulamalı)"}
+                                    style={{
+                                      ...btnBase,
+                                      height: 24,
+                                      fontSize: 11.5,
+                                      opacity: !workspace || lineSaving || lineDraft === lineInitial ? 0.55 : 1,
+                                      cursor: !workspace || lineSaving || lineDraft === lineInitial ? "default" : "pointer",
+                                    }}
+                                    onMouseEnter={(e) => btnHover(e, !workspace || lineSaving || lineDraft === lineInitial, true)}
+                                    onMouseLeave={(e) => btnHover(e, !workspace || lineSaving || lineDraft === lineInitial, false)}
+                                    onClick={() => void saveEditLine(line)}
+                                  >
+                                    {lineSaving ? "Kaydediliyor…" : "Kaydet"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={lineSaving}
+                                    style={{ ...btnBase, height: 24, fontSize: 11.5, opacity: lineSaving ? 0.55 : 1 }}
+                                    onMouseEnter={(e) => btnHover(e, lineSaving, true)}
+                                    onMouseLeave={(e) => btnHover(e, lineSaving, false)}
+                                    onClick={() => setEditingKey(null)}
+                                  >
+                                    Vazgeç
+                                  </button>
+                                </div>
+                                {lineError ? (
+                                  <div style={{ color: "var(--error)", fontSize: 12, marginTop: 6, userSelect: "text", whiteSpace: "pre-wrap" }}>
+                                    {lineError}
+                                  </div>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <div style={{ color: "var(--text)", fontSize: 12.5, lineHeight: 1.45, userSelect: "text", whiteSpace: "pre-wrap" }}>
+                                {line.text}
+                              </div>
+                            )}
+                            {line.origin ? (
+                              <div className="mono" style={{ color: "var(--faint)", fontSize: 10.5, marginTop: 2 }}>
+                                {line.origin}
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
                     </div>
                   ) : null}
                   {selectedNode.text?.trim() ? (

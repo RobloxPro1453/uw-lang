@@ -2493,6 +2493,119 @@ pub(crate) async fn save_record_text(
         .map_err(|e| format!("save task panicked: {e}"))?
 }
 
+/** Replaces the quoted text of one `talk`/`reply` line in a project source
+ *  file (Dialog Graph write side: graph dialog nodes are states, their
+ *  lines' `origin` points at these source lines). The target line must
+ *  still be a `talk`/`reply` line — drifted line numbers are refused
+ *  instead of editing whatever moved there. The candidate file is
+ *  re-parsed with the core parser before the atomic write; `{hole}`
+ *  expression text passes through untouched (only quote/backslash/newline
+ *  are escaped). Returns the saved file's path. */
+pub(crate) fn talk_line_save_inner(
+    root: &str,
+    file: &str,
+    line_no: usize,
+    text: &str,
+) -> Result<String, String> {
+    let root_path = Path::new(root);
+    if !root_path.is_dir() {
+        return Err(format!("not a folder: {root}"));
+    }
+    let rel = Path::new(file);
+    if rel.is_absolute() || file.trim().is_empty() {
+        return Err(format!("geçersiz dosya yolu: {file}"));
+    }
+    if line_no == 0 {
+        return Err("satır numarası 0 olamaz".to_string());
+    }
+    let path = root_path.join(rel);
+    let root_canon = root_path
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", root_path.display()))?;
+    let canon = path
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if !canon.starts_with(&root_canon) {
+        return Err(format!("dosya proje klasörünün dışında: {file}"));
+    }
+    let path_str = path.to_string_lossy().into_owned();
+    ensure_write_allowed(&path_str)?;
+    let bytes = read_bytes_capped(&path, 8 * 1024 * 1024)
+        .ok_or_else(|| format!("dosya okunamadı ya da 8 MB üst sınırını aşıyor: {file}"))?;
+    let content = String::from_utf8(bytes)
+        .map_err(|e| format!("dosya UTF-8 değil ({}): {e}", path.display()))?;
+
+    let mut chunks: Vec<&str> = content.split_inclusive('\n').collect();
+    if line_no > chunks.len() {
+        return Err(format!(
+            "satır {line_no} dosyada yok ({} satır): {file}",
+            chunks.len()
+        ));
+    }
+    let line = chunks[line_no - 1];
+    let trimmed = line.trim_start();
+    let is_talk = trimmed.starts_with("talk ") || trimmed.starts_with("talk\t");
+    let is_reply = trimmed.starts_with("reply ") || trimmed.starts_with("reply\t");
+    if !is_talk && !is_reply {
+        return Err(format!(
+            "satır {line_no} bir talk/reply satırı değil — yazma iptal (satırlar kaymış olabilir)"
+        ));
+    }
+    // First quoted literal of the line (escape-aware).
+    let bytes_line = line.as_bytes();
+    let Some(open) = bytes_line.iter().position(|&b| b == b'"') else {
+        return Err(format!("satır {line_no} içinde tırnaklı metin bulunamadı"));
+    };
+    let mut i = open + 1;
+    let mut close: Option<usize> = None;
+    while i < bytes_line.len() {
+        match bytes_line[i] {
+            b'\\' => i += 2,
+            b'"' => {
+                close = Some(i);
+                break;
+            }
+            _ => i += 1,
+        }
+    }
+    let Some(close) = close else {
+        return Err(format!("satır {line_no} içinde kapanmamış tırnaklı metin"));
+    };
+    let mut new_line = String::with_capacity(line.len() + text.len());
+    new_line.push_str(&line[..open]);
+    new_line.push_str(&escape_uw_string_literal(text));
+    new_line.push_str(&line[close + 1..]);
+    chunks[line_no - 1] = &new_line;
+    let candidate: String = chunks.concat();
+    let stem = rel
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if let Err(errors) = uw_core::parse(&stem, file, &candidate) {
+        let first = errors
+            .first()
+            .map(|e| e.message.clone())
+            .unwrap_or_else(|| "bilinmeyen ayrıştırma hatası".to_owned());
+        return Err(format!("aday metin ayrıştırılamadı, yazma iptal: {first}"));
+    }
+    write_text_atomically(&path, &candidate)?;
+    Ok(path_str)
+}
+
+/// Replaces the quoted text of one `talk`/`reply` source line (Dialog
+/// Graph write side). See `talk_line_save_inner`.
+#[tauri::command]
+pub(crate) async fn talk_line_save(
+    root: String,
+    file: String,
+    line: usize,
+    text: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || talk_line_save_inner(&root, &file, line, &text))
+        .await
+        .map_err(|e| format!("save task panicked: {e}"))?
+}
+
 /// First existing file named like the `where`/`which` lookup for `name`.
 pub(crate) fn which_program(name: &str) -> Option<PathBuf> {
     let finder = if cfg!(windows) { "where" } else { "which" };
@@ -3659,6 +3772,67 @@ pub(crate) fn parse_brf_mesh_with_parser(
         texture_path: texture_path.map(|p| p.to_string_lossy().into_owned()),
         warnings,
     })
+}
+
+#[cfg(test)]
+mod talk_line_tests {
+    use super::talk_line_save_inner;
+    use std::path::PathBuf;
+
+    fn project(tag: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "uw-talk-line-test-{}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("features")).unwrap();
+        std::fs::write(root.join("main.uw"), "fn main() {}\n").unwrap();
+        std::fs::write(
+            root.join("features").join("demo.uw"),
+            "var gold = 5\ntalk start -> lord_start \"Selam, {gold} altın!\" when gold > 0 {\n  gold += 1\n}\nreply lord_start -> close_window \"Hoşça kal.\"\n",
+        )
+        .unwrap();
+        root
+    }
+
+    #[test]
+    fn talk_line_text_is_replaced_and_escaped() {
+        let root = project("save");
+        let root_s = root.to_string_lossy().into_owned();
+        talk_line_save_inner(
+            &root_s,
+            "features/demo.uw",
+            2,
+            "Merhaba \"dostum\", {gold} altınla hoş geldin!",
+        )
+        .expect("talk line save");
+        let text = std::fs::read_to_string(root.join("features").join("demo.uw")).unwrap();
+        assert!(
+            text.contains("Merhaba \\\"dostum\\\", {gold} altınla hoş geldin!"),
+            "{text}"
+        );
+        // The rest of the line (condition/body) is untouched.
+        assert!(text.contains("when gold > 0"), "{text}");
+        assert!(text.contains("reply lord_start -> close_window \"Hoşça kal.\""), "{text}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn non_talk_line_is_refused_without_touching_the_file() {
+        let root = project("refuse");
+        let root_s = root.to_string_lossy().into_owned();
+        let before = std::fs::read_to_string(root.join("features").join("demo.uw")).unwrap();
+        // Line 1 is `var gold = 5` — a drifted line number must not edit it.
+        assert!(talk_line_save_inner(&root_s, "features/demo.uw", 1, "x").is_err());
+        // Absolute paths are refused too.
+        let abs = root.join("features").join("demo.uw");
+        assert!(
+            talk_line_save_inner(&root_s, &abs.to_string_lossy(), 2, "x").is_err()
+        );
+        let after = std::fs::read_to_string(root.join("features").join("demo.uw")).unwrap();
+        assert_eq!(before, after);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
 
 #[cfg(test)]

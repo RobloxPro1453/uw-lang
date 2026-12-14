@@ -66,6 +66,7 @@ pub fn run() {
             graph_flow_json,
             project_records,
             save_record_text,
+            talk_line_save,
             photocraft_path,
             photocraft_ensure,
             parse_brf_summary,

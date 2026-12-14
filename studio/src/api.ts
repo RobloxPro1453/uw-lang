@@ -298,6 +298,12 @@ export const api = {
   readTextFile(path: string): Promise<string> {
     return invoke("read_text_file", { path });
   },
+  /** Replaces the quoted text of one `talk`/`reply` source line (Dialog
+   *  Graph write side; line must still be a talk/reply line, candidate is
+   *  re-parsed before the atomic write). */
+  talkLineSave(root: string, file: string, line: number, text: string): Promise<string> {
+    return invoke("talk_line_save", { root, file, line, text });
+  },
   writeTextFile(path: string, content: string): Promise<void> {
     return invoke("write_text_file", { path, content });
   },
@@ -554,6 +560,7 @@ export interface FlowGraphNode {
   on_enter_goes_to?: Array<{ op: string; to: string }>;
   on_enter_does?: unknown;
   options?: FlowGraphOption[];
+  lines?: FlowGraphLine[];
 }
 
 export interface FlowGraphEdge {
@@ -566,6 +573,19 @@ export interface FlowGraphEdge {
 }
 
 /** The `uw-flow/1` document `uw graph --project --json` writes. */
+/** One `talk`/`reply` line of a dialog graph node (`uw-flow/1` lines[]). */
+export interface FlowGraphLine {
+  index: number;
+  id: string;
+  player: boolean;
+  from: string;
+  to: string;
+  text: string;
+  conditional?: boolean;
+  origin?: string;
+  goes_to?: Array<{ op: string; to: string }>;
+}
+
 export interface FlowGraphDoc {
   format: string;
   generator?: string;
