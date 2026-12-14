@@ -461,7 +461,7 @@ fn percent(part: usize, whole: usize) -> f64 {
 }
 
 /// Formats one block of Native operations through [`Viewer`] with indentation.
-fn render_ops(atlas: &Atlas, viewer: &Viewer, raw_ops: &[RawOp], indent: &str) -> String {
+pub(crate) fn render_ops(atlas: &Atlas, viewer: &Viewer, raw_ops: &[RawOp], indent: &str) -> String {
     let mut out = String::new();
     let core_ops: Vec<Op> = raw_ops
         .iter()

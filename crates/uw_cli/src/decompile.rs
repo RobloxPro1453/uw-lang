@@ -1,9 +1,12 @@
-//! `uw decompile [folder] [--out <dir>] [--atlas <atlas.json>]`: a compiled `.txt` mod folder -> UW text project.
+//! `uw decompile [folder] [--out <dir>] [--atlas <atlas.json>] [--core]`: a compiled `.txt` mod folder -> UW text project.
 //! Reads the folder's `module_*.txt` files (no kit Python), writes `<folder>/uw/` with one
-//! `<table>.uw` per operation table, `records/<table>.uw` for schema tables, a comment-only
+//! `<table>.uw` per operation table, `<table>/<entry>.uw` per entry beside them,
+//! `records/<table>.uw` for schema tables, a comment-only
 //! `mod.uw` manifest, the GUI-ready `rawops.json` dump at the root, and `REPORT.txt` plus the
 //! retire manifest inside a `.decompile/` subfolder (keeps the project root readable; UW Studio
-//! and `uw build` read the old root locations as a fallback).
+//! and `uw build` read the old root locations as a fallback). With `--core` it also writes the
+//! readable core-dialect view of every entry under `core/<table>/<entry>.uw` (the `uw view`
+//! rendering — for reading; the verbatim raw text above stays the rebuildable form).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -103,6 +106,8 @@ struct Args {
     folder: PathBuf,
     out: Option<PathBuf>,
     atlas: Option<PathBuf>,
+    /// `--core`: also write the readable core-dialect view per entry (`core/<table>/<entry>.uw`).
+    core: bool,
 }
 
 /// `uw decompile [folder] [--out <dir>] [--atlas <atlas.json>]`; the folder defaults to `.`.
@@ -110,9 +115,11 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut folder: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
     let mut atlas: Option<PathBuf> = None;
+    let mut core = false;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
+            "--core" => core = true,
             "--out" => match it.next() {
                 Some(path) => out = Some(PathBuf::from(path)),
                 None => return Err("--out needs a directory".to_string()),
@@ -130,6 +137,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         folder: folder.unwrap_or_else(|| PathBuf::from(".")),
         out,
         atlas,
+        core,
     })
 }
 
@@ -1054,6 +1062,10 @@ pub fn cmd(args: &[String]) -> ExitCode {
     // per operation table reads like a dump, not a project — the per-entry files are the
     // browsable form (the table files stay, for the tools that read them by table).
     let mut entry_texts: BTreeMap<(String, String), String> = BTreeMap::new();
+    // `--core`: the same entries rendered in the core dialect (`uw view`'s rendering),
+    // for reading. Built only on request (the viewer maps the whole kit vocabulary).
+    let core_viewer = opts.core.then(uw_core::view::Viewer::new);
+    let mut core_entry_texts: BTreeMap<(String, String), String> = BTreeMap::new();
     for table in &parsed_tables {
         table_texts.entry(table.clone()).or_default();
         stats.entry(table.clone()).or_default();
@@ -1076,13 +1088,21 @@ pub fn cmd(args: &[String]) -> ExitCode {
         }
         out_text.push('\n');
         if let Some(entry) = entry_of_label(&block.label) {
-            let entry_text = entry_texts.entry((block.table.clone(), entry)).or_default();
+            let entry_text = entry_texts.entry((block.table.clone(), entry.clone())).or_default();
             let _ = writeln!(entry_text, "// {}", block.label);
             if !text.trim().is_empty() {
                 entry_text.push_str(text.trim_end());
                 entry_text.push('\n');
             }
             entry_text.push('\n');
+            if let Some(viewer) = &core_viewer {
+                let core_text = crate::view::render_ops(&atlas, viewer, &block.ops, "");
+                let core_entry = core_entry_texts.entry((block.table.clone(), entry)).or_default();
+                let _ = writeln!(core_entry, "// {}", block.label);
+                core_entry.push_str(core_text.trim_end());
+                core_entry.push('\n');
+                core_entry.push('\n');
+            }
         }
         for op in &block.ops {
             let base = op.code & !flag_mask;
@@ -1121,6 +1141,22 @@ pub fn cmd(args: &[String]) -> ExitCode {
             &mut planned,
             &out.join(table).join(format!("{entry}.uw")),
             &format!("{header}{text}"),
+        );
+    }
+    for ((table, entry), text) in &core_entry_texts {
+        let header = file_header(
+            &format!("{} — {} (çekirdek görünüm)", entry, table_description(table)),
+            &source_name(table),
+            "",
+        );
+        plan_text(
+            &mut planned,
+            &out.join("core").join(table).join(format!("{entry}.uw")),
+            &format!(
+                "{header}// Çekirdek-dil görünümü: okumak için. Birebir geri-derleme \
+                 garantisi yoktur (yerel numaraları değişebilir); asıl döküm \
+                 üst klasördeki tablo dosyalarındadır.\n{text}"
+            ),
         );
     }
 
@@ -1567,6 +1603,45 @@ mod tests {
             assert!(entry.contains(&format!("// scripts/{name}")), "{entry}");
             assert!(!entry.contains("second_script") || name == "second_script", "{entry}");
         }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn decompile_core_flag_writes_the_readable_view_beside_the_dump() {
+        // --core off by default, on with the flag.
+        assert!(!parse_args(&[]).expect("parses").core);
+        assert!(parse_args(&words(&["--core"])).expect("parses").core);
+
+        let base = std::env::temp_dir().join(format!("uw-decompile-core-{}", std::process::id()));
+        let folder = base.join("mod");
+        let out = base.join("out");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&folder).expect("temp mod folder");
+        std::fs::write(folder.join("variables.txt"), "g_only\n").expect("variables");
+        let global_9 = (2i64 << 56) | 9;
+        std::fs::write(
+            folder.join("scripts.txt"),
+            &format!("scriptsfile version 1\n1\nfirst_script -1\n 1 2133 2 {global_9} 42\n"),
+        )
+        .expect("scripts");
+        let atlas = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/atlas_golden.json");
+        let args = words(&[
+            folder.to_str().expect("folder path is utf8"),
+            "--out",
+            out.to_str().expect("out path is utf8"),
+            "--atlas",
+            atlas.to_str().expect("atlas path is utf8"),
+            "--core",
+        ]);
+        assert_eq!(cmd(&args), ExitCode::SUCCESS);
+        let core = std::fs::read_to_string(out.join("core/scripts/first_script.uw"))
+            .expect("the core-view entry file exists");
+        assert!(core.contains("// scripts/first_script"), "{core}");
+        assert!(core.contains("Çekirdek-dil görünümü"), "{core}");
+        assert!(core.lines().count() > 5, "the view carries the block's operations: {core}");
+        // The verbatim dump is untouched by the flag.
+        assert!(out.join("scripts.uw").is_file());
+        assert!(out.join("scripts/first_script.uw").is_file());
         let _ = std::fs::remove_dir_all(&base);
     }
 

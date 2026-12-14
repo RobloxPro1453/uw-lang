@@ -127,9 +127,11 @@ const USAGE: &str = "usage:
       one per line: --json gives {\"label\",\"kind\",\"detail\"} (kind: name|word|field|keyword)
   uw easy [--atlas <atlas.json>] [--header <header_operations.py>] [--out <dir>]
       generate the easy vocabulary for every kit operation (writes kit-meta/easy)
-  uw decompile [folder] [--out <dir>] [--atlas <atlas.json>]
+  uw decompile [folder] [--out <dir>] [--atlas <atlas.json>] [--core]
       read a compiled mod folder's .txt files (scripts.txt, troops.txt, ...) and write UW text
-      into <folder>/uw (one <table>.uw per table, rawops.json, REPORT.txt); no kit Python needed
+      into <folder>/uw (one <table>.uw per table plus <table>/<entry>.uw per entry, rawops.json,
+      REPORT.txt); no kit Python needed; --core also writes the readable core-dialect view
+      per entry under uw/core/
   uw roundtrip [--atlas <atlas.json>] [--out <dir>] [--failures N] [--schemas <dir>] [--names]
       decompile every Native operation block to UW, compile it back and compare;
       prints the share that comes back identical, writes the text to target/uw-native;
