@@ -1,13 +1,13 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-14 · kayıt: 166 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-14 · kayıt: 170 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| hedefli-test | 128 | 6.47 | 340 | 2200.7 |
-| tek-yurutucu | 112 | 6.10 | 344 | 2098.2 |
+| hedefli-test | 132 | 6.20 | 357 | 2213.1 |
+| tek-yurutucu | 116 | 5.85 | 361 | 2110.6 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
@@ -199,8 +199,12 @@ Tarih: 2026-12-14 · kayıt: 166 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 162 | 2026-12-14T20:20 | tek-yurutucu, hedefli-test | 3 | 3.1 | 1.03 (tahmini) | claudevolution 3.0.7 inspected+synced; Map editor grid/fit/scope-band fixes (owner screenshot); frontend build green; lane roadmap recorded in DEVIR |
 | 163 | 2026-12-14T20:32 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Scene/Prop panel slice: scene_props+scenes browse over table_project_records, BRF mesh check, .sco inventory; frontend build green; roadmap step 2 done |
 | 164 | 2026-12-14T20:43 | tek-yurutucu, hedefli-test | 5 | 3.1 | 0.62 (tahmini) | Dialog write side: talk_line_save backend (2 tests, backend 76) + lines[] rendering/editing in Dialog panel; corrected record-id premise to source-line targeting |
+| 165 | 2026-12-14T20:49 | tek-yurutucu, hedefli-test | 3 | 3.1 | 1.03 (tahmini) | Shape-B honest subset: old-syntax detection + scope warning; feature records listed (pinned test); full old grammar parked to compiler lane |
+| 166 | 2026-12-14T21:04 | tek-yurutucu, hedefli-test | 6 | 3.1 | 0.52 (tahmini) | Sim panel: project lowering + uw_sim Vm run (sim_project/sim_run); backend 79 passed incl. real lower+run test; roadmap steps 2-5 all closed |
+| 167 | 2026-12-14T21:28 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | CodeRabbit on new code (sim/sceneprop/dialog): 13 findings verified+fixed (workspace isolation, tokens, refresh-error bands, cache/scan honesty, single-pass unquote); build green |
+| 168 | 2026-12-14T21:39 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Map Native base layer from atlas (240 parties, kit slot order verified in module_parties.py; Praven pinned test); backend 80 passed |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (6.47). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (6.20). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.
