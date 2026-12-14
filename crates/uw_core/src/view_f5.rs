@@ -8,8 +8,9 @@
 //! - The script operand must be a name the atlas resolves in its `scripts` table; the written name is
 //!   the entry's own name after `script_`. Nothing is invented: an unknown script, a register or
 //!   number operand (the indirect-call shape of probe B-fnv), or an argument the language cannot
-//!   write yet (a Native global, a register, an unnameable constant) gives `None`, and the caller
-//!   shows the kit's raw form.
+//!   write yet (a register value, an unnameable constant) gives `None`, and the caller
+//!   shows the kit's raw form. A Native global reads `global.<name>` and a text reads through
+//!   the F8 escaping, exactly as `Viewer::arg` writes them.
 //! - A statement call is `script.<ad>(…)`; as a value its answer is `reg0`, as the engine holds it
 //!   (`lower::expr` reads a kit script's answer from `reg0`). Where the kit knows the exit channel
 //!   (`kit::engine_hook`, `hooks.toml`) and it is `reg0`/`trigger_result` — which Native reads back
@@ -77,13 +78,19 @@ fn constant_names() -> &'static HashMap<String, String> {
 }
 
 /// One argument as the language writes it — the same shapes `view::Viewer::arg` accepts (a kit
-/// thing, a kit constant, a number, a quick string, a block local); `None` for the rest.
+/// thing, a kit constant, a number, a quick string through the F8 escaping, a block local, a
+/// Native global as `global.<name>`); `None` for the rest (a register value has no spelling
+/// the language reads back as an argument).
 fn arg_text(atlas: &Atlas, arg: &Arg) -> Option<String> {
     match arg {
         Arg::Int(n) => Some(n.to_string()),
-        Arg::Text(text) => {
-            let text = text.strip_prefix('@')?;
-            (!text.contains(['"', '{'])).then(|| format!("\"{text}\""))
+        Arg::Text(_) => crate::view_text::TextPosView.text_arg(arg),
+        Arg::Global(name) => {
+            let name = name.strip_prefix('$').unwrap_or(name.as_str());
+            let mut chars = name.chars();
+            let ident = matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            ident.then(|| format!("global.{name}"))
         }
         Arg::Name(name) => {
             if let Some(easy) = constant_names().get(name) {
@@ -101,7 +108,7 @@ fn arg_text(atlas: &Atlas, arg: &Arg) -> Option<String> {
         }
         // A local of the block (`:town` → `town`).
         Arg::Local(name) => Some(name.trim_start_matches(':').to_owned()),
-        Arg::Global(_) | Arg::Reg(_) | Arg::ScriptIndex(_) => None,
+        Arg::Reg(_) | Arg::ScriptIndex(_) => None,
     }
 }
 
@@ -332,6 +339,36 @@ mod tests {
     }
 
     #[test]
+    /// A Native global argument reads `global.<name>` and a text with quotes reads through
+    /// the F8 escaping, exactly as `Viewer::arg` writes them; a register value still gives
+    /// `None` (no spelling the language reads back as an argument).
+    #[test]
+    fn global_and_text_arguments_read_like_the_viewer() {
+        let atlas = atlas();
+        let with_global = call(
+            "script_change_troop_renown",
+            vec![name("trp_player"), Arg::Global("$g_cheat_mode".into())],
+        );
+        assert_eq!(
+            call_script_line(&atlas, &with_global).as_deref(),
+            Some("script.change_troop_renown(troop.player, global.g_cheat_mode)")
+        );
+        let with_text = call(
+            "script_change_troop_renown",
+            vec![name("trp_player"), Arg::Text("@Say \"hi\" now".into())],
+        );
+        assert_eq!(
+            call_script_line(&atlas, &with_text).as_deref(),
+            Some("script.change_troop_renown(troop.player, \"Say \\\"hi\\\" now\")")
+        );
+        let with_register = call(
+            "script_change_troop_renown",
+            vec![name("trp_player"), Arg::Reg(0)],
+        );
+        assert_eq!(call_script_line(&atlas, &with_register), None);
+    }
+
+    #[test]
     fn a_reg0_assign_fuses_only_behind_a_known_channel() {
         let atlas = atlas();
         // module_game_menus.py:533-534: `game_get_party_companion_limit` is a hook whose answer
@@ -389,10 +426,11 @@ mod tests {
     #[test]
     fn what_the_language_cannot_write_stays_unwritten() {
         let atlas = atlas();
-        // module_game_menus.py:2652: a Native global argument (`$g_cheat_selected_faction`).
+        // module_game_menus.py:2652: a Native global argument reads `global.<name>`, as
+        // `Viewer::arg` writes it (see `global_and_text_arguments_read_like_the_viewer`).
         assert_eq!(
-            call_script_line(&atlas, &call("script_decide_faction_ai", vec![Arg::Global("$g_cheat_selected_faction".into())])),
-            None
+            call_script_line(&atlas, &call("script_decide_faction_ai", vec![Arg::Global("$g_cheat_selected_faction".into())])).as_deref(),
+            Some("script.decide_faction_ai(global.g_cheat_selected_faction)")
         );
         // module_game_menus.py:2561: `kingdoms_end` is in no easy-constant list and no table —
         // naming it would invent a word, so the call stays raw.

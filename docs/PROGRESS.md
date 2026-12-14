@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · Viewer: `call_script` global/metin argümanları da okunuyor
+F5 arg yazımı Viewer::arg ile hizalandı: Native global `global.<ad>`, metin F8 kaçışıyla; register argümanı bilinçli ham. Ölçü %50,5→%51,4 (+765 satır). Tam kapı 2305 yeşil.
 ## 2026-12-14 · Viewer: register kodları `regN` olarak çözülüyor
 Atlas'taki `72057594037927936+N` operandları artık `regN` okunuyor (yer yazılabilir, karşılaştırma okunaklı); `require` renderı register operandında hâlâ ham kalıyor. Ölçü %48,3→%50,5 (+1798 satır); L&D'de magic sayı 715 dosyadan 0'a indi. Tam kapı 2303 yeşil.
 ## 2026-12-14 · Başlık yeniden ölçüldü: %45,5 → %45,8 (çekirdek %67,9)
