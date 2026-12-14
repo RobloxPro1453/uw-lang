@@ -14,6 +14,7 @@ import {
   Languages,
   Layers,
   Play,
+  Search,
   Shapes,
   Terminal,
   Users,
@@ -164,7 +165,8 @@ export default function ActivityBar({
       | "atlas"
       | "team"
       | "assets"
-      | "coverage",
+      | "coverage"
+      | "references",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -267,6 +269,12 @@ export default function ActivityBar({
         icon={Gauge}
         active={effectiveActive === "coverage"}
         onClick={() => open("coverage", "Kapsam")}
+      />
+      <ActivityButton
+        title="Referanslar — nerede kullanılıyor"
+        icon={Search}
+        active={effectiveActive === "references"}
+        onClick={() => open("references", "Referanslar")}
       />
 
       <div style={{ flex: 1 }} />

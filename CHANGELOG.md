@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Studio gets a References panel (Referanslar):** "where is this used" for the open project — `uw find` over record texts and `languages/*.csv` rows via a thin `find_json` command; whole-word by default with a "Parça eşleşme" (partial) toggle, click a hit to open the file at that line.
 - **Studio gets a Coverage panel (Kapsam):** `uw coverage --json` now has a home in UW Studio — per-section filled/total bars (ops, tables, hooks, core words), golden-cell names, and a searchable empty-cell list (click copies the cell name). "Tüm hücreler" re-measures with `--all`. First program installed under the single-workbench Studio platform.
 - **Call-form getters read dotted (`uw view` / `uw decompile --core`):** a getter whose subject-id argument is the object (`store_skill_level`) now reads `sk.level(t)` instead of the namespace call `skill.level(sk, t)` that does not lower.
 - **Atlas globals are the export list (`uw setup`):** `atlas_dump` now reads the export `variables.txt` a kit build leaves behind (which `process_scripts` completes with every global its scripts use) instead of the kit source seed — 50 globals the scripts assign (e.g. `g_multiplayer_is_game_type_captain`) are now known to the compiler instead of refused as unknown.

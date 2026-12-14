@@ -386,6 +386,10 @@ export const api = {
   coverageJson(all: boolean): Promise<string> {
     return invoke("coverage_json", { all });
   },
+  /** `uw find "<text>" <root> [--part] --json` stdout (NDJSON, References panel). */
+  findJson(text: string, root: string, part: boolean): Promise<string> {
+    return invoke("find_json", { text, root, part });
+  },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
@@ -413,6 +417,17 @@ export interface CoverageSection {
   total: number;
   percent: number;
   gold?: number;
+}
+
+/** One `uw find --json` hit (crates/uw_cli/src/find.rs): a quoted text in a
+ *  project `.uw` record or a `languages/*.csv` row that contains the needle.
+ *  `file` is relative to the searched root. */
+export interface FindHit {
+  file: string;
+  line: number;
+  record: string;
+  field: string;
+  text: string;
 }
 
 /** Core-word coverage sub-object of the coverage report. */

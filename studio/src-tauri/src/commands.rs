@@ -1244,6 +1244,36 @@ pub(crate) async fn coverage_json(all: bool) -> Result<String, String> {
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?
 }
 
+/** `uw find "<text>" <root> [--part] --json` captured as NDJSON text
+ *  (References panel). `uw find` exits 0 even with zero hits (empty stdout),
+ *  so a nonzero exit here is a real failure (bad folder, unreadable file). */
+#[tauri::command]
+pub(crate) async fn find_json(text: String, root: String, part: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let exe = locate_uw_inner()?;
+        let mut cmd = Command::new(&exe);
+        cmd.arg("find").arg(&text).arg(&root);
+        if part {
+            cmd.arg("--part");
+        }
+        cmd.arg("--json").stdin(Stdio::null());
+        hide_window(&mut cmd);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("uw find çalıştırılamadı: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "uw find çıkış {}: {}",
+                out.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
 // ---------------------------------------------------------------------------
 // Project records (UW sources) and PhotoCraft detection
 // ---------------------------------------------------------------------------

@@ -56,6 +56,7 @@ pub fn run() {
             run_capture_prog,
             atlas_words_json,
             coverage_json,
+            find_json,
             project_records,
             save_record_text,
             photocraft_path,

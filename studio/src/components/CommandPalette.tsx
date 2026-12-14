@@ -15,6 +15,7 @@ import {
   Languages,
   Layers,
   Play,
+  Search,
   Shapes,
   Sparkles,
   Sun,
@@ -140,6 +141,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
               <CmdItem value="Ekip paneli aç" icon={Users} label="Ekip paneli aç" onSelect={run(() => openPanel("team", { title: "Ekip" }))} />
               <CmdItem value="Varlıklar paneli aç" icon={Shapes} label="Varlıklar paneli aç" onSelect={run(() => openPanel("assets", { title: "Varlıklar" }))} />
               <CmdItem value="Kapsam paneli aç" icon={Gauge} label="Kapsam paneli aç" hint="kapsama durumu" onSelect={run(() => openPanel("coverage", { title: "Kapsam" }))} />
+              <CmdItem value="Referanslar paneli aç" icon={Search} label="Referanslar paneli aç" hint="nerede kullanılıyor" onSelect={run(() => openPanel("references", { title: "Referanslar" }))} />
               <CmdItem value="Sorunlar paneli" icon={Bug} label="Sorunlar paneli" onSelect={run(() => openPanel("problems", { title: "Sorunlar" }))} />
               <CmdItem value="Konsol paneli" icon={Terminal} label="Konsol paneli" onSelect={run(() => openPanel("console", { title: "Konsol" }))} />
               <CmdItem value="Hoş geldin paneli" icon={Sparkles} label="Hoş geldin paneli" onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))} />
