@@ -110,9 +110,16 @@ function extractHumanFields(value: unknown): HumanField[] {
   const consider = (raw: string, hint: string | null, field: string | null, force = false) => {
     if (found.length >= 100) return;
     const { text, quoted } = cleanToken(raw);
-    if (text.length <= 3) return;
+    if (text.length === 0) return;
     if (!/\p{L}/u.test(text)) return;
     if (/\s/.test(text)) {
+      found.push({ text, hint, field });
+      return;
+    }
+    // Tırnaklı metin kimlik denetiminden ÖNCE kabul edilir: "Continue...",
+    // "EXIT", "OK" gibi değerler nokta/büyük-harf yüzünden eleniyordu.
+    // Kısa metin de tırnaklıysa (ya da anlamlı alan adıyla geliyorsa) yaşar.
+    if (quoted || (hint !== null && NAME_KEYS.has(hint))) {
       found.push({ text, hint, field });
       return;
     }
@@ -120,10 +127,8 @@ function extractHumanFields(value: unknown): HumanField[] {
       found.push({ text, hint, field });
       return;
     }
+    if (text.length <= 3) return;
     if (looksLikeIdentifier(text)) return;
-    if (quoted || (hint !== null && NAME_KEYS.has(hint))) {
-      found.push({ text, hint, field });
-    }
   };
 
   const walk = (v: unknown, hint: string | null, depth: number, isRootString: boolean) => {
@@ -288,7 +293,8 @@ function ColSplitter(props: {
           const dx = ev.clientX - startX;
           props.onDrag(
             which === "w1" ? baseW1 + dx : baseW1,
-            which === "w3" ? baseW3 + dx : baseW3,
+            // Sağ ayırıcı: sağa sürüklemek sağ sütunu DARALTIR.
+            which === "w3" ? baseW3 - dx : baseW3,
           );
         };
         const up = () => {
@@ -477,6 +483,9 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const copiedTimer = useRef<number | undefined>(undefined);
   const recordsSeqRef = useRef(0);
   const projSeqRef = useRef(0);
+  const sourceKeyRef = useRef(sourceKey);
+  sourceKeyRef.current = sourceKey;
+  const saveBusyRef = useRef<string | null>(null);
   // UW-project fallback (mod yokken): .uw kaynaklarından kayıtlar.
   const [projData, setProjData] = useState<Record<string, RecordRow[]> | null>(null);
   const [projLoading, setProjLoading] = useState(false);
@@ -689,12 +698,17 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     };
   }, [mod, effectiveTable, reloadNonce]);
 
-  // UW kaynağı: satırlar tablodan yerel türetilir.
+  // UW kaynağı: satırlar tablodan yerel türetilir. Seçim korunur:
+  // kayıt sonrası projData değişimi seçimi düşürmesin (taslaklar da öylece yaşar);
+  // seçim yalnız kayıt artık yoksa düşer.
   useEffect(() => {
     if (mod) return;
-    setRecords(effectiveTable && projData ? (projData[effectiveTable] ?? []) : []);
+    const nextRows = effectiveTable && projData ? (projData[effectiveTable] ?? []) : [];
+    setRecords(nextRows);
     setLoadError(null);
-    setSelectedKey(null);
+    setSelectedKey((prev) =>
+      prev && nextRows.some((r, i) => `${i}:${r.id}` === prev) ? prev : null,
+    );
   }, [mod, effectiveTable, projData]);
 
   // İnsan metinleri/arama indeksi kayıt yüklenince bir kez hesaplanır.
@@ -791,6 +805,12 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
       const entry = selectedEntry;
       const f = entry?.fields[idx];
       if (!entry || !f || f.field === null || !workspace || !effectiveTable || !isUwSource) return;
+      // Aynı anda tek kayıt: arka arkaya iki save_record_text çağrısı aynı
+      // dosyayı oku-değiştir-yaz yarışına sokar (son yazan kazanır).
+      if (saveBusyRef.current !== null) return;
+      const sourceAtStart = sourceKey;
+      const busyId = `${sourceKey}:${entry.key}:${idx}`;
+      saveBusyRef.current = busyId;
       const draft = drafts[idx] ?? f.text;
       setSaveBusy(idx);
       setSaveErr((m) => {
@@ -805,6 +825,13 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
       });
       try {
         const path = await api.saveRecordText(workspace, effectiveTable, entry.row.id, f.field, draft);
+        // Tamamlanma yalnız başlatan kaynağa uygulanır: bu arada başka
+        // projeye geçildiyse onun verisi/taslakları eski kayıtla ezilemez.
+        const stillMine = sourceKeyRef.current === sourceAtStart;
+        if (!stillMine) {
+          store.pushConsole(`Kaydedildi (önceki proje): ${entry.row.id} · ${f.field} alanı (${path})`);
+          return;
+        }
         // Ön izleme, kaydedilen değerle yerel olarak yenilenir (seçim korunur).
         setProjData((prev) => {
           if (!prev) return prev;
@@ -830,12 +857,17 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         setSaveMsg((m) => ({ ...m, [idx]: `Kaydedildi: ${path}` }));
         store.pushConsole(`Kaydedildi: ${entry.row.id} · ${f.field} alanı (${path})`);
       } catch (e) {
-        setSaveErr((m) => ({ ...m, [idx]: String(e) }));
+        if (sourceKeyRef.current === sourceAtStart) {
+          setSaveErr((m) => ({ ...m, [idx]: String(e) }));
+        }
       } finally {
-        setSaveBusy(null);
+        if (saveBusyRef.current === busyId) {
+          saveBusyRef.current = null;
+          setSaveBusy(null);
+        }
       }
     },
-    [selectedEntry, drafts, workspace, effectiveTable, isUwSource, store],
+    [selectedEntry, drafts, workspace, effectiveTable, isUwSource, store, sourceKey],
   );
 
   const changeTable = useCallback((table: string) => {
