@@ -172,6 +172,24 @@ pub(crate) struct ReferencesOut {
     pub(crate) truncated: bool,
 }
 
+/// One watched file's identity (`watch_snapshot` row): project-relative
+/// path, modification time (epoch seconds), and size — the Watch panel
+/// diffs snapshots itself, so the backend stays stateless.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WatchEntryOut {
+    pub(crate) path: String,
+    pub(crate) mtime: u64,
+    pub(crate) len: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WatchSnapshotOut {
+    pub(crate) entries: Vec<WatchEntryOut>,
+    pub(crate) truncated: bool,
+}
+
 /// One edited field for `table_save_record_fields`: the field (or packed
 /// `bits` part) name and its new kit-layout value text.
 #[derive(Deserialize)]

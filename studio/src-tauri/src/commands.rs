@@ -1389,6 +1389,74 @@ pub(crate) async fn references_search(
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?
 }
 
+/** Stateless snapshot of the project's `.uw` files (path + mtime + size)
+ *  for the Watch panel's poll-diff loop. Same walk discipline as
+ *  `references_search` (skip target/node_modules/dot-dirs), capped. */
+pub(crate) fn watch_snapshot_inner(root: &Path) -> Result<crate::dto::WatchSnapshotOut, String> {
+    const MAX_FILES: usize = 6000;
+
+    fn collect(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if matches!(name.as_str(), "target" | "node_modules" | ".git")
+                    || name.starts_with('.')
+                {
+                    continue;
+                }
+                collect(&path, root, out);
+            } else if path.extension().is_some_and(|x| x == "uw") {
+                out.push(path);
+            }
+        }
+    }
+
+    if !root.is_dir() {
+        return Err(format!("{} bir klasör değil", root.display()));
+    }
+    let mut files: Vec<PathBuf> = Vec::new();
+    collect(root, root, &mut files);
+    files.sort();
+    let truncated = files.len() > MAX_FILES;
+    let mut entries: Vec<crate::dto::WatchEntryOut> = Vec::new();
+    for path in files.iter().take(MAX_FILES) {
+        let Ok(meta) = std::fs::metadata(path) else {
+            continue;
+        };
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        entries.push(crate::dto::WatchEntryOut {
+            path: path
+                .strip_prefix(root)
+                .unwrap_or(path.as_path())
+                .to_string_lossy()
+                .replace('\\', "/"),
+            mtime,
+            len: meta.len(),
+        });
+    }
+    Ok(crate::dto::WatchSnapshotOut { entries, truncated })
+}
+
+#[tauri::command]
+pub(crate) async fn watch_snapshot(
+    root: String,
+) -> Result<crate::dto::WatchSnapshotOut, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        watch_snapshot_inner(std::path::Path::new(&root))
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
 /** Typed record declarations of a UW project for the Table Editor panel:
  *  schema fields with written flags, effective (atlas-decoded) values, and
  *  per-record validation verdicts. Logic lives in `table_records`. */
@@ -3277,6 +3345,43 @@ mod references_search_tests {
         assert_eq!(part.hits.len(), 2);
 
         assert!(references_search_inner(Path::new(&base), "  ", false).is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod watch_snapshot_tests {
+    use super::watch_snapshot_inner;
+    use std::path::Path;
+
+    #[test]
+    fn snapshot_lists_uw_files_and_notices_changes() {
+        let base = std::env::temp_dir().join(format!(
+            "uw_studio_watch_snap_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("features")).unwrap();
+        std::fs::write(base.join("main.uw"), "fn main() {}\n").unwrap();
+        std::fs::write(base.join("features").join("a.uw"), "fn a() {}\n").unwrap();
+        std::fs::write(base.join("notes.txt"), "not watched\n").unwrap();
+
+        let first = watch_snapshot_inner(Path::new(&base)).expect("snapshot");
+        let paths: Vec<&str> = first.entries.iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(paths, ["features/a.uw", "main.uw"]);
+        assert!(!first.truncated);
+
+        std::fs::write(
+            base.join("features").join("a.uw"),
+            "fn a() { let x = 1 }\n",
+        )
+        .unwrap();
+        let second = watch_snapshot_inner(Path::new(&base)).expect("snapshot after edit");
+        let before = first.entries.iter().find(|e| e.path == "features/a.uw").unwrap();
+        let after = second.entries.iter().find(|e| e.path == "features/a.uw").unwrap();
+        assert_ne!(before.len, after.len, "size change must be visible to the poll diff");
+
+        assert!(watch_snapshot_inner(Path::new(&base.join("missing"))).is_err());
         let _ = std::fs::remove_dir_all(&base);
     }
 }

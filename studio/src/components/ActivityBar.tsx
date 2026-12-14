@@ -9,6 +9,7 @@ import {
   Box,
   Bug,
   ClipboardCheck,
+  Eye,
   FolderTree,
   Gauge,
   Image as ImageIcon,
@@ -176,7 +177,8 @@ export default function ActivityBar({
       | "character"
       | "dialog"
       | "map"
-      | "audit",
+      | "audit"
+      | "watch",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -315,6 +317,12 @@ export default function ActivityBar({
         icon={ClipboardCheck}
         active={effectiveActive === "audit"}
         onClick={() => open("audit", "Varlık Denetimi")}
+      />
+      <ActivityButton
+        title="Watch — otomatik kontrol/derleme"
+        icon={Eye}
+        active={effectiveActive === "watch"}
+        onClick={() => open("watch", "Watch")}
       />
 
       <div style={{ flex: 1 }} />

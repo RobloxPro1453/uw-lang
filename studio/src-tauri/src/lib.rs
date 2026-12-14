@@ -59,6 +59,7 @@ pub fn run() {
             atlas_words_json,
             coverage_json,
             references_search,
+            watch_snapshot,
             table_project_records,
             table_save_record_fields,
             graph_flow_json,

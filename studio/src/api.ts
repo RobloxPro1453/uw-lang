@@ -392,6 +392,10 @@ export const api = {
   referencesSearch(root: string, needle: string, part: boolean): Promise<ReferencesResult> {
     return invoke("references_search", { root, needle, part });
   },
+  /** Stateless `.uw` snapshot (path+mtime+size) for the Watch poll loop. */
+  watchSnapshot(root: string): Promise<WatchSnapshotResult> {
+    return invoke("watch_snapshot", { root });
+  },
   /** Typed record declarations of a UW project (Table Editor panel):
    *  schema fields with written flags + atlas-decoded effective values. */
   tableProjectRecords(root: string, table?: string): Promise<TableProjectRecordsResult> {
@@ -454,6 +458,17 @@ export interface ReferenceHit {
 
 export interface ReferencesResult {
   hits: ReferenceHit[];
+  truncated: boolean;
+}
+
+export interface WatchEntry {
+  path: string;
+  mtime: number;
+  len: number;
+}
+
+export interface WatchSnapshotResult {
+  entries: WatchEntry[];
   truncated: boolean;
 }
 
