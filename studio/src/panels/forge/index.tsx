@@ -8,7 +8,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, Anvil, Copy, Eye, Loader2, Search, X } from "lucide-react";
-import { api, inTauri, type RecordRow } from "../../api";
+import { api, inTauri, type RecordRow, type TableField, type TableRecord } from "../../api";
 import { useStudio } from "../../store";
 
 const ROW_CAP = 250;
@@ -334,6 +334,72 @@ const NATIVE_HINT =
 
 const ARRAY_RENDER_CAP = 200;
 
+/** Tipli kaydı ham satır kimliğine eşler (atlas `trp_player` ↔ proje `player`). */
+function findTypedRecord(records: TableRecord[], rowId: string): TableRecord | undefined {
+  const bare = rowId.replace(/^[a-z]+_/, "");
+  return (
+    records.find((r) => r.id === rowId || r.id === bare) ??
+    records.find((r) => rowId.endsWith(`_${r.id}`))
+  );
+}
+
+/** Tipli alan değeri: metin cümle kutusu, sayı mono, bits struct metni. */
+function TypedFieldValue({ field }: { field: TableField }) {
+  const v = field.value;
+  if (field.ty === "bits" && field.text.trim()) {
+    return (
+      <span className="mono" style={{ fontSize: 12.5, color: "var(--text)", overflowWrap: "anywhere" }}>
+        {field.text}
+      </span>
+    );
+  }
+  if (typeof v === "string") {
+    const isSentence = v.length > 80 || (v.length > 40 && v.includes(" "));
+    if (isSentence) {
+      return (
+        <div
+          style={{
+            fontSize: 13,
+            lineHeight: 1.65,
+            color: "var(--text)",
+            background: "var(--surface)",
+            border: "1px solid var(--border)",
+            borderRadius: 4,
+            padding: "10px 12px",
+            whiteSpace: "pre-wrap",
+            overflowWrap: "anywhere",
+          }}
+        >
+          {v}
+        </div>
+      );
+    }
+    return (
+      <span style={{ fontSize: 12.5, color: "var(--text)", overflowWrap: "anywhere" }}>
+        {v === "" ? <span style={{ color: "var(--faint)" }}>(boş metin)</span> : v}
+      </span>
+    );
+  }
+  if (typeof v === "number") {
+    return (
+      <span className="mono" style={{ fontSize: 12.5, color: "var(--text)" }}>
+        {String(v)}
+      </span>
+    );
+  }
+  if (typeof v === "boolean") {
+    return <span style={{ fontSize: 12.5, color: "var(--text)" }}>{v ? "Evet" : "Hayır"}</span>;
+  }
+  if (v !== null && v !== undefined && typeof v === "object") {
+    return <ValueView value={v} depth={1} />;
+  }
+  return (
+    <span style={{ fontSize: 12.5, color: "var(--text)", overflowWrap: "anywhere" }}>
+      {field.text.trim() ? field.text : <span style={{ color: "var(--faint)" }}>— (boş)</span>}
+    </span>
+  );
+}
+
 function ValueView({ value, depth }: { value: unknown; depth: number }) {
   if (value === null || value === undefined) {
     return <span style={{ color: "var(--faint)", fontSize: 12.5 }}>— (boş)</span>;
@@ -608,6 +674,10 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   const [projLoading, setProjLoading] = useState(false);
   const [projError, setProjError] = useState<string | null>(null);
   const [projWarnings, setProjWarnings] = useState<string[]>([]);
+  // Tipli kayıtlar (Tablo Editörü backend'i): seçili tablonun şema-alanlı
+  // hâli; detayda ham konum dökümü yerine alan adlarıyla gösterilir.
+  const [typedRecords, setTypedRecords] = useState<TableRecord[]>([]);
+  const typedSeqRef = useRef(0);
   const [hasTxt, setHasTxt] = useState<boolean | null>(null);
   const [hasUw, setHasUw] = useState<boolean | null>(null);
   // Düzenleme taslakları: `${field}:${tokenIndex}` -> yazılmakta olan metin.
@@ -655,6 +725,25 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
   useEffect(() => {
     setSelectedId(null);
   }, [effectiveTable, sourceKey]);
+
+  // Seçili tablonun tipli kayıtlarını al (başarısızsa detay ham görünüme düşer).
+  useEffect(() => {
+    if (!workspace || !effectiveTable || !inTauri) {
+      setTypedRecords([]);
+      return;
+    }
+    const seq = ++typedSeqRef.current;
+    setTypedRecords([]);
+    api
+      .tableProjectRecords(workspace, effectiveTable)
+      .then((result) => {
+        if (typedSeqRef.current !== seq) return;
+        setTypedRecords(result.tables[effectiveTable] ?? []);
+      })
+      .catch(() => {
+        if (typedSeqRef.current === seq) setTypedRecords([]);
+      });
+  }, [workspace, effectiveTable, sourceKey]);
 
   // Kayıt değişince yarım taslaklar ve kaydetme notları sıfırlanır.
   useEffect(() => {
@@ -853,6 +942,9 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
 
   const selected = selectedId !== null ? (rowsById.get(selectedId) ?? null) : null;
   const selectedSummary = selected ? summarizeRecord(selected) : null;
+  const typedRecord: TableRecord | null = selected
+    ? (findTypedRecord(typedRecords, selected.id) ?? null)
+    : null;
 
   const selectedEditable = useMemo(
     () => (isUwSource && selected ? editableTextFields(selected.value) : []),
@@ -1695,7 +1787,46 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                     )}
                   </div>
                 )}
-                <ValueView value={selected.value} depth={0} />
+                {typedRecord ? (
+                  <div>
+                    {typedRecord.fields.map((f) => (
+                      <div
+                        key={f.name}
+                        style={{
+                          display: "flex",
+                          gap: 14,
+                          alignItems: "flex-start",
+                          padding: "7px 0",
+                          borderBottom: "1px solid var(--border)",
+                        }}
+                      >
+                        <div style={{ flex: "0 0 190px", minWidth: 0 }}>
+                          <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>
+                            {humanizeKey(f.name)}
+                          </div>
+                          <div
+                            className="mono"
+                            title={`${f.name} · ${f.ty}${f.written ? " · yazılan" : " · kalıtım"}`}
+                            style={{
+                              fontSize: 10.5,
+                              color: f.written ? "var(--accent)" : "var(--faint)",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {f.name} · {f.ty}
+                          </div>
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <TypedFieldValue field={f} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <ValueView value={selected.value} depth={0} />
+                )}
 
                 <details style={{ marginTop: 18 }}>
                   <summary

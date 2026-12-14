@@ -14,6 +14,14 @@ import { api, inTauri, severityOf } from "../../api";
 import { useStudio } from "../../store";
 import { ensureMonaco, UW_LANG } from "../../monacoSetup";
 
+/** Only `.uw` sources get the UW dialect; every other file (txt/md/csv/…)
+ *  is plain text — the UW Monarch keywords must not paint plain prose
+ *  (a README's "You" came out highlighted). */
+function languageForPath(path: string | null | undefined): string {
+  if (!path) return UW_LANG;
+  return path.toLowerCase().endsWith(".uw") ? UW_LANG : "plaintext";
+}
+
 export interface EditorPanelParams {
   path?: string;
   content?: string;
@@ -555,7 +563,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     try {
       editor = monaco.editor.create(host, {
       value: initialContentRef.current,
-      language: UW_LANG,
+      language: languageForPath(path),
       theme: initialThemeRef.current === "light" ? "uw-light" : "uw-dark",
       readOnly: initialReadOnlyRef.current,
       domReadOnly: initialReadOnlyRef.current,
@@ -696,7 +704,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       let resultDirty: boolean;
       let next = modelsRef.current.get(key);
       if (!next) {
-        next = monaco.editor.createModel(value, UW_LANG);
+        next = monaco.editor.createModel(value, languageForPath(path));
         modelsRef.current.set(key, next);
         resultDirty = false;
       } else if (next !== prevModel) {

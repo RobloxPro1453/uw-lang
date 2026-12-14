@@ -149,7 +149,26 @@ export default function App() {
     dirtyPaths,
     consultGuards,
   } = useStudio();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Sidebar visibility persists across sessions (VS Code keeps it; ours
+  // reset to open every launch, which read as "ayarlarım tutulmuyo").
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("uw-sidebar-open") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("uw-sidebar-open", sidebarOpen ? "1" : "0");
+    } catch {
+      /* best-effort */
+    }
+    // Let the dock re-measure once the width transition settles (closing
+    // the sidebar used to leave a grey gap until the next manual resize).
+    const id = window.setTimeout(() => window.dispatchEvent(new Event("resize")), 210);
+    return () => window.clearTimeout(id);
+  }, [sidebarOpen]);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   // Photo bench unmounts nothing: when returning to code, re-measure the dock.
@@ -358,17 +377,22 @@ export default function App() {
           /* budama best-effort */
         }
         // Save layout on changes (throttled): panel open/close, moves, resizes.
+        // Also flush synchronously on window close — the throttle timer
+        // alone lost the last change when the app was closed quickly
+        // ("ayarlarım tutulmuyo" half of it).
+        const saveLayoutNow = () => {
+          try {
+            window.localStorage.setItem("uw-dock-layout-v1", JSON.stringify(api.toJSON()));
+          } catch {
+            /* storage full/unavailable: layout just does not persist */
+          }
+        };
         let saveTimer: number | undefined;
         api.onDidLayoutChange(() => {
           window.clearTimeout(saveTimer);
-          saveTimer = window.setTimeout(() => {
-            try {
-              window.localStorage.setItem("uw-dock-layout-v1", JSON.stringify(api.toJSON()));
-            } catch {
-              /* storage full/unavailable: layout just does not persist */
-            }
-          }, 400);
+          saveTimer = window.setTimeout(saveLayoutNow, 250);
         });
+        window.addEventListener("beforeunload", saveLayoutNow);
         // onReady can fire again on a remount (StrictMode dev): reuse what
         // exists, but still ensure the bottom panels — the old early return
         // left a welcome-only dock if the first attempt died halfway.

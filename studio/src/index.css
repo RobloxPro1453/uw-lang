@@ -203,14 +203,14 @@ button {
   --dv-activegroup-hiddenpanel-tab-color: var(--tab-inactive-fg);
   --dv-inactivegroup-visiblepanel-tab-color: var(--tab-inactive-fg);
   --dv-inactivegroup-hiddenpanel-tab-color: var(--tab-inactive-fg);
-  --dv-active-sash-color: var(--accent);
+  --dv-active-sash-color: var(--border-strong);
   --dv-separator-border: var(--border);
   --dv-paneview-active-header-color: var(--text);
   --dv-paneview-inactive-header-color: var(--muted);
   --dv-icon-hover-background-color: var(--surface-hover);
   --dv-dropdown-background-color: var(--surface);
-  --dv-activegroup-visiblepanel-tab-top-indicator-height: 1px;
-  --dv-activegroup-visiblepanel-tab-top-indicator-color: var(--accent);
+  --dv-activegroup-visiblepanel-tab-top-indicator-height: 0px;
+  --dv-activegroup-visiblepanel-tab-top-indicator-color: transparent;
   font-family: "Inter", "Segoe UI", system-ui, sans-serif;
   font-size: 13px;
 }
@@ -218,7 +218,7 @@ button {
   border-radius: 6px 6px 0 0;
 }
 .dockview-theme-dark .dv-tab.dv-active-tab {
-  border-top: 1px solid var(--accent);
+  border-top: 1px solid var(--border-strong);
 }
 
 /* xyflow: inherit theme */

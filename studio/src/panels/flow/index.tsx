@@ -565,7 +565,10 @@ interface RepInfo {
   header?: boolean;
 }
 
-function layoutReps(reps: RepInfo[]): Map<string, { x: number; y: number }> {
+function layoutReps(
+  reps: RepInfo[],
+  repEdges: ReadonlyArray<readonly [string, string]> = [],
+): Map<string, { x: number; y: number }> {
   const pos = new Map<string, { x: number; y: number }>();
   const byLevel = new Map<number, RepInfo[]>();
   for (const r of reps) {
@@ -573,14 +576,60 @@ function layoutReps(reps: RepInfo[]): Map<string, { x: number; y: number }> {
     arr.push(r);
     byLevel.set(r.level, arr);
   }
-  for (const [level, arr] of [...byLevel.entries()].sort((a, b) => a[0] - b[0])) {
-    // Açık küme başlığı başlığa göre sıralanmaz: sütunun en üstünde,
-    // üyelerden (ve o sütundaki her şeyden) önce durur; kenarsız kart
-    // üye düğümlerin arasında kaybolmaz.
+  const levels = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([, arr]) => arr);
+  // İlk sıra: açık küme başlığı en üstte, gerisi adına göre (başlangıç düzeni).
+  for (const arr of levels) {
     arr.sort((a, b) => {
       if (!!a.header !== !!b.header) return a.header ? -1 : 1;
       return a.sortKey.localeCompare(b.sortKey, "tr");
     });
+  }
+  // Kenar kesişimlerini azaltan barycenter taramaları (Sugiyama-lite):
+  // her katman, komşularının önceki/sonraki katmandaki ortalama konumuna
+  // göre yeniden sıralanır. Başlık kartları sabit üstte kalır.
+  const repIds = new Set(reps.map((r) => r.id));
+  const preds = new Map<string, string[]>();
+  const succs = new Map<string, string[]>();
+  for (const [from, to] of repEdges) {
+    if (!repIds.has(from) || !repIds.has(to) || from === to) continue;
+    const p = preds.get(to) ?? [];
+    p.push(from);
+    preds.set(to, p);
+    const s = succs.get(from) ?? [];
+    s.push(to);
+    succs.set(from, s);
+  }
+  const indexIn = new Map<string, number>();
+  const rebuildIndex = (arr: RepInfo[]) => {
+    arr.forEach((r, i) => indexIn.set(r.id, i));
+  };
+  const sweep = (li: number, neighborLevel: number, neighbors: Map<string, string[]>) => {
+    const arr = levels[li];
+    const neighborArr = levels[neighborLevel];
+    if (!arr || !neighborArr) return;
+    rebuildIndex(neighborArr);
+    const headers = arr.filter((r) => r.header);
+    const rest = arr.filter((r) => !r.header);
+    if (rest.length < 2) return;
+    const keys = new Map<string, number>();
+    rest.forEach((r, i) => {
+      const own = arr.indexOf(r);
+      const seen = (neighbors.get(r.id) ?? []).filter((n) => indexIn.has(n));
+      const bary =
+        seen.length > 0
+          ? seen.reduce((sum, n) => sum + (indexIn.get(n) ?? own), 0) / seen.length
+          : own;
+      keys.set(r.id, bary * 100000 + i * 0.001);
+    });
+    rest.sort((a, b) => (keys.get(a.id) ?? 0) - (keys.get(b.id) ?? 0));
+    arr.splice(0, arr.length, ...headers, ...rest);
+  };
+  for (let round = 0; round < 3; round++) {
+    for (let li = 1; li < levels.length; li++) sweep(li, li - 1, preds);
+    for (let li = levels.length - 2; li >= 0; li--) sweep(li, li + 1, succs);
+  }
+
+  for (const [level, arr] of [...byLevel.entries()].sort((a, b) => a[0] - b[0])) {
     let y = 0;
     for (const r of arr) {
       pos.set(r.id, { x: level * LEVEL_X, y });
@@ -1259,7 +1308,19 @@ function FlowInner(props: IDockviewPanelProps) {
         }
       }
     }
-    const layout = layoutReps(reps);
+    // Barycenter sıralaması için temsilci kenarları (düğüm çiftlerinden).
+    const repEdgeSeen = new Set<string>();
+    const repEdges: Array<[string, string]> = [];
+    for (const [from, to] of model.pairs) {
+      const rfId = repIdFor(from, model, expandedSet);
+      const rtId = repIdFor(to, model, expandedSet);
+      if (rfId === rtId) continue;
+      const key = `${rfId}→${rtId}`;
+      if (repEdgeSeen.has(key)) continue;
+      repEdgeSeen.add(key);
+      repEdges.push([rfId, rtId]);
+    }
+    const layout = layoutReps(reps, repEdges);
     const repById = new Map(reps.map((r) => [r.id, r]));
 
     // Küme kenarları: uçları temsilciye çevir, aynı çifti tekilleştir (sayı saklı).
@@ -1614,6 +1675,7 @@ function FlowInner(props: IDockviewPanelProps) {
             edges={view.displayEdges}
             onNodesChange={onNodesChange}
             nodeTypes={nodeTypes}
+            onlyRenderVisibleElements
             minZoom={0.1}
             maxZoom={2}
             colorMode={store.theme}

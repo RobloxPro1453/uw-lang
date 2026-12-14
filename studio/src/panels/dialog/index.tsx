@@ -588,6 +588,7 @@ function DialogInner(_props: IDockviewPanelProps) {
                 nodes={xyNodes}
                 edges={xyEdges}
                 onNodesChange={onNodesChange}
+                onlyRenderVisibleElements
                 onNodeClick={(_e, node) => setSelectedId(node.id)}
                 onPaneClick={() => setSelectedId(null)}
                 nodeTypes={nodeTypes}

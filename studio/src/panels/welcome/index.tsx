@@ -4,7 +4,6 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { FolderOpen, Hammer, Info, Layers, Play, Workflow, X, type LucideIcon } from "lucide-react";
 import { api, dialogs, inTauri } from "../../api";
 import { forgetRecentFolder, loadRecentFolders, useStudio } from "../../store";
-import sealUrl from "../../assets/seal.png";
 import bannerUrl from "../../assets/banner.jpg";
 
 // The `uw new --empty` skeleton, byte for byte (crates/uw_cli/src/new.rs): the Studio writes
@@ -197,22 +196,8 @@ export default function WelcomePanel() {
         position: "relative",
       }}
     >
-      {/* Sahibinin parşömen banner'ı, düşük opaklıkta marka dokusu olarak */}
-      <div
-        aria-hidden
-        style={{
-          position: "absolute",
-          inset: 0,
-          backgroundImage: `url(${bannerUrl})`,
-          backgroundSize: "min(620px, 90%) auto",
-          backgroundRepeat: "no-repeat",
-          backgroundPosition: "center 130px",
-          opacity: 0.04,
-          maskImage: "radial-gradient(ellipse at center, black 35%, transparent 72%)",
-          WebkitMaskImage: "radial-gradient(ellipse at center, black 35%, transparent 72%)",
-          pointerEvents: "none",
-        }}
-      />
+      {/* Sahibinin parşömen banner'ı: altta zemine eriyen tam genişlik hero şeridi.
+          (Eski daire mühür + dikdörtgen filigran kaldırıldı — kenarları belli oluyordu.) */}
       <div
         style={{
           width: "100%",
@@ -224,19 +209,23 @@ export default function WelcomePanel() {
           position: "relative",
         }}
       >
-        <img
-          src={sealUrl}
-          alt="UW mührü"
-          width={76}
-          height={76}
+        <div
+          aria-hidden
           style={{
-            alignSelf: "center",
-            borderRadius: "50%",
-            objectFit: "cover",
-            boxShadow: "0 6px 24px rgba(0,0,0,0.45), 0 0 0 1px var(--border-strong)",
-            marginBottom: 14,
+            alignSelf: "stretch",
+            borderRadius: 8,
+            overflow: "hidden",
+            marginBottom: 16,
+            WebkitMaskImage: "linear-gradient(to bottom, black 52%, transparent 98%)",
+            maskImage: "linear-gradient(to bottom, black 52%, transparent 98%)",
           }}
-        />
+        >
+          <img
+            src={bannerUrl}
+            alt=""
+            style={{ width: "100%", height: 172, objectFit: "cover", display: "block", opacity: 0.9 }}
+          />
+        </div>
         <h1
           style={{
             margin: 0,
