@@ -385,9 +385,11 @@ function buildModel(data: FlowData): GraphModel {
     }
     const flaggedOrphans = nodes.filter((n) => n.is_orphan === true).map((n) => n.id);
     const hasBackendOrphanField = nodes.some((n) => n.is_orphan !== undefined);
-    if (summaryOrphans.length > 0) {
+    // Backend sonucu varlığına göre seçilir, sayısına göre değil: açıkça
+    // verilen boş yetim listesi (herkes false) istemci çıkarımına düşmez.
+    if (Array.isArray(rawOrphans)) {
       for (const id of summaryOrphans) orphanSet.add(id);
-    } else if (hasBackendOrphanField && flaggedOrphans.length > 0) {
+    } else if (hasBackendOrphanField) {
       for (const id of flaggedOrphans) orphanSet.add(id);
     } else {
       for (const n of nodes) {
@@ -1308,12 +1310,22 @@ function FlowInner(props: IDockviewPanelProps) {
         }
       }
     }
+    // "Tüm düğümler" modunda uçlar düğüm kimlikleridir; küme çevirisi
+    // yalnız küme modunda uygulanır (yoksa aynı kümedeki iki düğümün
+    // kenarı kendine döner ve silinirdi).
+    const repEnd = (id: string): string =>
+      mode === "all" ? id : repIdFor(id, model, expandedSet);
+    const isIndividualRep = (nodeId: string): boolean => {
+      if (mode === "all") return true;
+      const ck = model.clusterOf.get(nodeId);
+      return ck === undefined || expandedSet.has(ck);
+    };
     // Barycenter sıralaması için temsilci kenarları (düğüm çiftlerinden).
     const repEdgeSeen = new Set<string>();
     const repEdges: Array<[string, string]> = [];
     for (const [from, to] of model.pairs) {
-      const rfId = repIdFor(from, model, expandedSet);
-      const rtId = repIdFor(to, model, expandedSet);
+      const rfId = repEnd(from);
+      const rtId = repEnd(to);
       if (rfId === rtId) continue;
       const key = `${rfId}→${rtId}`;
       if (repEdgeSeen.has(key)) continue;
@@ -1327,9 +1339,11 @@ function FlowInner(props: IDockviewPanelProps) {
     // Küme kenarı, altındaki kenarlardan biri koşulluysa kesikli çizilir.
     const agg = new Map<string, { from: string; to: string; count: number; viaCondition: boolean }>();
     for (const [from, to] of model.pairs) {
-      const rfId = repIdFor(from, model, expandedSet);
-      const rtId = repIdFor(to, model, expandedSet);
-      if (rfId === rtId) continue;
+      const rfId = repEnd(from);
+      const rtId = repEnd(to);
+      // Eşit uçlar: yalnız daraltılmış küme içi bağlantı atlanır; tekil
+      // düğümün kendi geçişi (A→A) grafikte kalır.
+      if (rfId === rtId && !isIndividualRep(from)) continue;
       const key = `${rfId}→${rtId}`;
       const viaCondition = model.pairViaCondition.get(`${from}→${to}`) === true;
       const prev = agg.get(key);
@@ -1342,7 +1356,7 @@ function FlowInner(props: IDockviewPanelProps) {
     // Odak komşuluğu (temsilci grafi üzerinde, yönsüz BFS).
     const focusRepId = selectedId
       ? model.byId.has(selectedId)
-        ? repIdFor(selectedId, model, expandedSet)
+        ? repEnd(selectedId)
         : repById.has(selectedId)
           ? selectedId
           : null
