@@ -72,11 +72,20 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
         ? "önce klasör açın"
         : undefined;
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    prevFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const t = window.setTimeout(() => inputRef.current?.focus(), 0);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      // Kronolojik: kapanışta odağı geldiği elemana geri ver.
+      const prev = prevFocusRef.current;
+      if (prev && prev.isConnected) prev.focus();
+      prevFocusRef.current = null;
+    };
   }, [open]);
 
   useEffect(() => {
@@ -111,7 +120,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="uw-palette-box">
+      <div className="uw-palette-box" role="dialog" aria-modal="true" aria-label="Komut paleti">
         <Command className="uw-cmdk" label="Komutlar">
           <CommandInput ref={inputRef} autoFocus placeholder="Bir komut yazın..." />
           <CommandList>

@@ -10,6 +10,7 @@ export default function SideBar({ hidden = false }: { hidden?: boolean }) {
   return (
     <aside
       aria-hidden={hidden || undefined}
+      inert={hidden}
       style={{
         width: hidden ? 0 : 280,
         flexShrink: 0,

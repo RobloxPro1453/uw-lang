@@ -262,10 +262,12 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
         setOpenMenu(null);
       }
     };
-    document.addEventListener("mousedown", onDown);
+    // Capture phase: React synthetic stopPropagation (root listener) must
+    // not be able to hide the event from the outside-click closer.
+    document.addEventListener("mousedown", onDown, true);
     document.addEventListener("keydown", onKey, true);
     return () => {
-      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("mousedown", onDown, true);
       document.removeEventListener("keydown", onKey, true);
     };
   }, [createKind, helpDialog, openMenu]);
@@ -630,6 +632,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
       {createKind && (
         <div
           style={overlayStyle}
+          onDoubleClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => {
             e.stopPropagation();
             if (e.target === e.currentTarget) {
@@ -728,6 +731,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
       {helpDialog && (
         <div
           style={overlayStyle}
+          onDoubleClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => {
             e.stopPropagation();
             if (e.target === e.currentTarget) setHelpDialog(null);

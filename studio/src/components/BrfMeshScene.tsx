@@ -146,11 +146,12 @@ export default function BrfMeshScene({ meshes, height, onError }: Props) {
         setSceneReady(true);
         setLoading(false);
       })
-      .catch(() => {
+      .catch((e: unknown) => {
         if (cancelled) return;
         threeRef.current = null;
         setSceneReady(false);
         setLoading(false);
+        onError?.(`Sahne başlatılamadı: ${e instanceof Error ? e.message : String(e)}`);
       });
 
     return () => {
@@ -181,6 +182,7 @@ export default function BrfMeshScene({ meshes, height, onError }: Props) {
     clearAdded();
 
     if (meshes.length === 0) {
+      setLoading(false);
       onError?.(null);
       return;
     }
@@ -197,6 +199,9 @@ export default function BrfMeshScene({ meshes, height, onError }: Props) {
           mesh.name = item.key;
           group.add(mesh);
           added.push(mesh);
+          // Register immediately: a load cancelled mid-flight must still be
+          // removable by cleanup (the post-loop assignment missed those).
+          addedRef.current = [...addedRef.current, mesh];
           if (detail.texturePath) {
             const texturePath = detail.texturePath;
             void api
@@ -233,7 +238,6 @@ export default function BrfMeshScene({ meshes, height, onError }: Props) {
           }
         }
       }
-      addedRef.current = added;
       if (cancelled) return;
       setLoading(false);
       onError?.(firstError);
