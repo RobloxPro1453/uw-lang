@@ -201,13 +201,15 @@ fn decompile_records_out(
 ) -> TableProjectRecordsOut {
     let mut tables: BTreeMap<String, Vec<TableRecordOut>> = BTreeMap::new();
     let mut truncated = false;
-    let mut count = 0usize;
     for (table, records) in &loaded.doc.records {
         if let Some(only) = only_table {
             if only != table {
                 continue;
             }
         }
+        // Per-table cap: a global cap starved alphabetically-late tables
+        // (parties/troops behind dialogs), which read back as "0 parti".
+        let mut count = 0usize;
         let schema = schemas.iter().find(|s| s.table == *table);
         for record in records {
             if count >= MAX_RECORDS {
@@ -281,9 +283,6 @@ fn decompile_records_out(
                 error: None,
                 fields,
             });
-        }
-        if truncated {
-            break;
         }
     }
     TableProjectRecordsOut {
@@ -611,7 +610,7 @@ pub(crate) fn table_project_records_inner(
 
     let files = read_project_files(root, &mut warnings, &mut truncated);
     let mut tables: BTreeMap<String, Vec<TableRecordOut>> = BTreeMap::new();
-    let mut record_count = 0usize;
+    let mut per_table_count: BTreeMap<String, usize> = BTreeMap::new();
 
     for (stem, shown, text) in &files {
         let parsed = match uw_core::parse(stem, shown, text) {
@@ -697,11 +696,12 @@ pub(crate) fn table_project_records_inner(
                     continue;
                 }
             }
-            if record_count >= MAX_RECORDS {
+            let table_count = per_table_count.entry(table_name.clone()).or_insert(0);
+            if *table_count >= MAX_RECORDS {
                 truncated = true;
-                break;
+                continue;
             }
-            record_count += 1;
+            *table_count += 1;
 
             let origin = format!("{shown}:{line}");
             let (effective, error, final_texts) = match (&atlas, schema) {
@@ -743,13 +743,10 @@ pub(crate) fn table_project_records_inner(
                 fields,
             });
         }
-        if truncated {
-            break;
-        }
     }
     if truncated {
         warnings.push(format!(
-            "Kayıt taraması üst sınıra ulaştı ({MAX_RECORDS} kayıt / {MAX_FILES} dosya / 8 MB)."
+            "Kayıt taraması üst sınıra ulaştı (tablo başına {MAX_RECORDS} kayıt / {MAX_FILES} dosya / 8 MB)."
         ));
     }
 

@@ -397,11 +397,11 @@ export default function App() {
             /* storage full/unavailable: layout just does not persist */
           }
         };
-        let saveTimer: number | undefined;
-        api.onDidLayoutChange(() => {
-          window.clearTimeout(saveTimer);
-          saveTimer = window.setTimeout(saveLayoutNow, 250);
-        });
+        // Write immediately on every layout change: the throttled version
+        // lost closes made right before exit (console kept resurrecting at
+        // half height). toJSON on this dock is small; beforeunload is a
+        // second belt, not the only one.
+        api.onDidLayoutChange(saveLayoutNow);
         window.addEventListener("beforeunload", saveLayoutNow);
         // onReady can fire again on a remount (StrictMode dev): reuse what
         // exists, but still ensure the bottom panels — the old early return
@@ -420,7 +420,10 @@ export default function App() {
         // Positioning extras are best-effort; any failure falls back to a
         // plain addPanel so the dock always ends up usable.
         let consolePanel = api.getPanel("console");
-        if (!consolePanel) {
+        // A restored layout is respected as-is: if the user closed the
+        // console last session it stays closed (re-adding it every launch
+        // was the "ayarlarım tutulmuyo" bug's other half).
+        if (!consolePanel && !restored) {
           try {
             consolePanel = api.addPanel({
               id: "console",
@@ -436,7 +439,7 @@ export default function App() {
           }
         }
 
-        if (!api.getPanel("problems")) {
+        if (!restored && !api.getPanel("problems")) {
           try {
             api.addPanel({
               id: "problems",
@@ -454,6 +457,18 @@ export default function App() {
               }
             }
           }
+        }
+
+        // A restored bottom group from an older layout can come back at
+        // half the window height; clamp it to a slim panel once.
+        try {
+          const bottom = api.getPanel("console") ?? api.getPanel("problems");
+          const grp = bottom?.group?.api as { height?: number; setSize?: (s: { height: number }) => void } | undefined;
+          if (grp && typeof grp.height === "number" && grp.height > 260) {
+            grp.setSize?.({ height: 200 });
+          }
+        } catch {
+          /* best-effort */
         }
 
         // Bottom group should start as a slim panel (~190px), not half the window.

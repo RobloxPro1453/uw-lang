@@ -169,7 +169,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     const stale = () => runRef.current !== run;
     setLoading(true);
     try {
-      const result = await api.tableProjectRecords(workspace);
+      const result = await api.tableProjectRecords(workspace, "parties");
       if (stale()) return;
       setData(result);
       setError(null);

@@ -212,6 +212,20 @@ export default function ActivityBar({
         padding: "4px 0 6px",
       }}
     >
+      {/* Scrollable middle: 20+ program icons overflow a short window
+          instead of pushing the pinned bottom group off-screen. */}
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          width: "100%",
+          overflowY: "auto",
+          overflowX: "hidden",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+        }}
+      >
       <ActivityButton
         title="Gezgin"
         icon={FolderTree}
@@ -341,7 +355,7 @@ export default function ActivityBar({
         onClick={() => open("academy", "Akademi")}
       />
 
-      <div style={{ flex: 1 }} />
+      </div>
       <span aria-hidden style={{ width: 24, height: 1, background: "var(--border)", margin: "4px 0" }} />
       <ActivityButton
         title="Sorunlar"
