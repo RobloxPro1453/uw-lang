@@ -11,6 +11,7 @@ import {
   Bug,
   ClipboardCheck,
   Eye,
+  FlaskConical,
   FolderTree,
   Gauge,
   GraduationCap,
@@ -184,7 +185,8 @@ export default function ActivityBar({
       | "watch"
       | "package"
       | "academy"
-      | "sceneprop",
+      | "sceneprop"
+      | "sim",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -361,6 +363,12 @@ export default function ActivityBar({
         icon={Boxes}
         active={effectiveActive === "sceneprop"}
         onClick={() => open("sceneprop", "Sahne / Prop")}
+      />
+      <ActivityButton
+        title="Simülasyon — betiği Vm'de koş"
+        icon={FlaskConical}
+        active={effectiveActive === "sim"}
+        onClick={() => open("sim", "Simülasyon")}
       />
 
       </div>

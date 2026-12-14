@@ -340,3 +340,40 @@ pub(crate) struct BrfMeshDetailOut {
     pub(crate) texture_path: Option<String>,
     pub(crate) warnings: Vec<String>,
 }
+
+/// One lowered script of the open project (Sim panel list).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SimScriptOut {
+    pub(crate) name: String,
+    pub(crate) ops: usize,
+    pub(crate) origin: Option<String>,
+}
+
+/// The project's lowered scripts (`sim_project`): every `fn` the core
+/// compiler lowered, with op counts. Running one feeds the `uw_sim` Vm.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SimProjectOut {
+    pub(crate) scripts: Vec<SimScriptOut>,
+    pub(crate) warnings: Vec<String>,
+}
+
+/// Observable end state of one sim run (`sim_run`). `completed` is `None`
+/// when the run errored (`error` set); caps bound the wire payload.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SimRunOut {
+    pub(crate) script: String,
+    pub(crate) completed: Option<bool>,
+    pub(crate) error: Option<String>,
+    pub(crate) steps: usize,
+    pub(crate) messages: Vec<String>,
+    pub(crate) log_messages: Vec<String>,
+    /// `(name, value)` global pairs, sorted by name, capped.
+    pub(crate) globals: Vec<(String, i64)>,
+    pub(crate) current_menu: Option<i64>,
+    pub(crate) current_scene: Option<i64>,
+    pub(crate) trigger_result: i64,
+    pub(crate) unbound_names: Vec<String>,
+}

@@ -11,6 +11,7 @@ import {
   Bug,
   ClipboardCheck,
   Eye,
+  FlaskConical,
   FolderOpen,
   Gauge,
   GraduationCap,
@@ -169,6 +170,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
               <CmdItem value="Paketleme paneli aç" icon={Package} label="Paketleme paneli aç" hint="yayın zip'i" onSelect={run(() => openPanel("package", { title: "Paketleme" }))} />
               <CmdItem value="Akademi paneli aç" icon={GraduationCap} label="Akademi paneli aç" hint="öğrenme yolu" onSelect={run(() => openPanel("academy", { title: "Akademi" }))} />
               <CmdItem value="Sahne Prop paneli aç" icon={Boxes} label="Sahne / Prop paneli aç" hint="sahne kayıtları" onSelect={run(() => openPanel("sceneprop", { title: "Sahne / Prop" }))} />
+              <CmdItem value="Simülasyon paneli aç" icon={FlaskConical} label="Simülasyon paneli aç" hint="betiği Vm'de koş" onSelect={run(() => openPanel("sim", { title: "Simülasyon" }))} />
               <CmdItem value="Sorunlar paneli" icon={Bug} label="Sorunlar paneli" onSelect={run(() => openPanel("problems", { title: "Sorunlar" }))} />
               <CmdItem value="Konsol paneli" icon={Terminal} label="Konsol paneli" onSelect={run(() => openPanel("console", { title: "Konsol" }))} />
               <CmdItem value="Hoş geldin paneli" icon={Sparkles} label="Hoş geldin paneli" onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))} />

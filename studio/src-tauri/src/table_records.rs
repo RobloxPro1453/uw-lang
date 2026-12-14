@@ -92,7 +92,7 @@ pub(crate) fn find_atlas(root: &Path) -> Option<PathBuf> {
 /// then every `.uw` under `features/` and `lib/` sorted by shown path —
 /// the walk `uw_cli`'s `read_project` performs (without its stem-clash
 /// errors: an editor lists what is on disk, clashes and all).
-fn read_project_files(
+pub(crate) fn read_project_files(
     root: &Path,
     warnings: &mut Vec<String>,
     truncated: &mut bool,

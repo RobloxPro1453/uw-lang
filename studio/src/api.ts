@@ -430,6 +430,14 @@ export const api = {
   graphFlowJson(root: string): Promise<FlowGraphDoc> {
     return invoke("graph_flow_json", { root });
   },
+  /** The open project's lowered scripts (Sim panel list). */
+  simProject(root: string): Promise<SimProjectResult> {
+    return invoke("sim_project", { root });
+  },
+  /** Runs one lowered script on the headless Vm and returns the end state. */
+  simRun(root: string, script: string, params: number[]): Promise<SimRunResult> {
+    return invoke("sim_run", { root, script, params });
+  },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
@@ -573,6 +581,33 @@ export interface FlowGraphEdge {
 }
 
 /** The `uw-flow/1` document `uw graph --project --json` writes. */
+/** One lowered script of the open project (Sim panel). */
+export interface SimScript {
+  name: string;
+  ops: number;
+  origin: string | null;
+}
+
+export interface SimProjectResult {
+  scripts: SimScript[];
+  warnings: string[];
+}
+
+/** Observable end state of one sim run. `completed` is null on error. */
+export interface SimRunResult {
+  script: string;
+  completed: boolean | null;
+  error: string | null;
+  steps: number;
+  messages: string[];
+  logMessages: string[];
+  globals: Array<[string, number]>;
+  currentMenu: number | null;
+  currentScene: number | null;
+  triggerResult: number;
+  unboundNames: string[];
+}
+
 /** One `talk`/`reply` line of a dialog graph node (`uw-flow/1` lines[]). */
 export interface FlowGraphLine {
   index: number;

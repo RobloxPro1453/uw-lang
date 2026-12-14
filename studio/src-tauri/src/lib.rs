@@ -6,6 +6,7 @@
 
 mod commands;
 mod dto;
+mod sim;
 mod platform;
 mod state;
 mod table_records;
@@ -14,6 +15,8 @@ mod table_schemas;
 use commands::*;
 #[allow(unused_imports)]
 use dto::*;
+#[allow(unused_imports)]
+use sim::{sim_project, sim_run};
 #[allow(unused_imports)]
 use platform::*;
 use state::*;
@@ -67,6 +70,8 @@ pub fn run() {
             project_records,
             save_record_text,
             talk_line_save,
+            sim_project,
+            sim_run,
             photocraft_path,
             photocraft_ensure,
             parse_brf_summary,
