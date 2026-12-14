@@ -61,7 +61,7 @@ pub(crate) fn find_atlas(root: &Path) -> Option<PathBuf> {
         }
     }
     let staging = format!("target{}uw-staging{}atlas.json", std::path::MAIN_SEPARATOR, std::path::MAIN_SEPARATOR);
-    for base in [root.to_path_buf(), crate::commands::staging_atlas_cwd()] {
+    for base in [root.to_path_buf(), crate::workspace_tools::staging_atlas_cwd()] {
         for ancestor in base.ancestors() {
             let candidate = ancestor.join(&staging);
             if candidate.is_file() {

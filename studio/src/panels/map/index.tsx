@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, Info, Map as MapIcon, RefreshCw, Save, Search } from "lucide-react";
+import { Map as MapIcon, RefreshCw, Save, Search } from "lucide-react";
 import {
   api,
   dialogs,
@@ -23,6 +23,7 @@ import {
   type TableRecord,
 } from "../../api";
 import { useStudio } from "../../store";
+import CenterNote from "../../components/CenterNote";
 
 const btnBase: CSSProperties = {
   display: "inline-flex",
@@ -110,31 +111,6 @@ function displayName(record: TableRecord): string {
   return record.id;
 }
 
-function CenterNote({ icon, title, body }: { icon: "info" | "error"; title: string; body?: string }) {
-  const Icon = icon === "error" ? AlertTriangle : Info;
-  return (
-    <div
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        padding: 16,
-        textAlign: "center",
-      }}
-    >
-      <Icon size={20} color={icon === "error" ? "var(--error)" : "var(--muted)"} />
-      <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500, maxWidth: 440 }}>{title}</span>
-      {body ? (
-        <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 440, userSelect: "text", lineHeight: 1.5 }}>
-          {body}
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 interface View {
   cx: number;

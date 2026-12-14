@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, Info, RefreshCw, Save, Search, Table } from "lucide-react";
+import { AlertTriangle, RefreshCw, Save, Search, Table } from "lucide-react";
 import {
   api,
   dialogs,
@@ -22,6 +22,7 @@ import {
 } from "../../api";
 import { quoteKitText, unquoteKitText } from "../../lib/kitText";
 import { useStudio } from "../../store";
+import CenterNote from "../../components/CenterNote";
 
 const RECORD_RENDER_CAP = 400;
 
@@ -148,29 +149,6 @@ function partValues(field: TableField, schemaField: TableSchemaField): Map<strin
   return parseStructText(field.text);
 }
 
-function CenterNote({ icon, title, body }: { icon: "info" | "error"; title: string; body?: string }) {
-  const Icon = icon === "error" ? AlertTriangle : Info;
-  return (
-    <div
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        padding: 16,
-        textAlign: "center",
-      }}
-    >
-      <Icon size={20} color={icon === "error" ? "var(--error)" : "var(--muted)"} />
-      <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500, maxWidth: 440 }}>{title}</span>
-      {body ? (
-        <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 440, userSelect: "text" }}>{body}</span>
-      ) : null}
-    </div>
-  );
-}
 
 type Drafts = Record<string, Record<string, string>>;
 

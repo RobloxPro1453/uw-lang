@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, FlaskConical, Info, Play, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, FlaskConical, Play, RefreshCw, Search } from "lucide-react";
 import {
   api,
   inTauri,
@@ -20,6 +20,7 @@ import {
   type SimScript,
 } from "../../api";
 import { useStudio } from "../../store";
+import CenterNote from "../../components/CenterNote";
 
 const btnBase: CSSProperties = {
   display: "inline-flex",
@@ -46,31 +47,6 @@ function rowHover(e: MouseEvent<HTMLDivElement>, on: boolean): void {
   e.currentTarget.style.background = on ? "var(--surface-hover)" : "transparent";
 }
 
-function CenterNote({ icon, title, body }: { icon: "info" | "error"; title: string; body?: string }) {
-  const Icon = icon === "error" ? AlertTriangle : Info;
-  return (
-    <div
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        padding: 16,
-        textAlign: "center",
-      }}
-    >
-      <Icon size={20} color={icon === "error" ? "var(--error)" : "var(--muted)"} />
-      <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500, maxWidth: 440 }}>{title}</span>
-      {body ? (
-        <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 440, userSelect: "text", lineHeight: 1.5 }}>
-          {body}
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 function SectionTitle({ children }: { children: ReactNode }) {
   return (

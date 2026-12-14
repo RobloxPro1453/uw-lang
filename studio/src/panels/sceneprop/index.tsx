@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, Boxes, Check, Info, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, Boxes, Check, RefreshCw, Search, X } from "lucide-react";
 import {
   api,
   inTauri,
@@ -18,6 +18,7 @@ import {
   type TableRecord,
 } from "../../api";
 import { useStudio } from "../../store";
+import CenterNote from "../../components/CenterNote";
 
 const btnBase: CSSProperties = {
   display: "inline-flex",
@@ -78,31 +79,6 @@ function valueShort(v: unknown): string {
   }
 }
 
-function CenterNote({ icon, title, body }: { icon: "info" | "error"; title: string; body?: string }) {
-  const Icon = icon === "error" ? AlertTriangle : Info;
-  return (
-    <div
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        padding: 16,
-        textAlign: "center",
-      }}
-    >
-      <Icon size={20} color={icon === "error" ? "var(--error)" : "var(--muted)"} />
-      <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500, maxWidth: 440 }}>{title}</span>
-      {body ? (
-        <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 440, userSelect: "text", lineHeight: 1.5 }}>
-          {body}
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 export default function ScenePropPanel(_props: IDockviewPanelProps) {
   const { workspace, openEditor } = useStudio();

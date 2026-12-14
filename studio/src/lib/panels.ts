@@ -52,6 +52,8 @@ export type RailPlacement = "primary-top" | "primary-mid" | "overflow" | "bottom
 export interface PanelMeta {
   kind: PanelKind;
   title: string;
+  /** Compact 1-word label displayed under the icon on the left rail. */
+  shortLabel: string;
   /** Tooltip / menu label. */
   label: string;
   /** Short 2–4 word hint shown in the launcher popover and command palette. */
@@ -67,6 +69,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "tables",
     title: "Tablo Editörü",
+    shortLabel: "Tablo",
     label: "Tablo Editörü — kayıtları düzenle",
     hint: "asker, eşya, parti kayıtları",
     icon: Table,
@@ -76,6 +79,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "character",
     title: "Karakter Stüdyosu",
+    shortLabel: "Karakter",
     label: "Karakter Stüdyosu — asker + ekipman",
     hint: "asker istatistik ve ekipmanı",
     icon: User,
@@ -85,6 +89,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "dialog",
     title: "Diyalog Grafı",
+    shortLabel: "Diyalog",
     label: "Diyalog Grafı — konuşma ve menü akışı",
     hint: "konuşma ve menü akışı",
     icon: MessageSquare,
@@ -94,6 +99,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "map",
     title: "Harita Editörü",
+    shortLabel: "Harita",
     label: "Harita Editörü — Calradia parti konumları",
     hint: "parti konumlarını düzenle",
     icon: MapIcon,
@@ -103,6 +109,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "sceneprop",
     title: "Sahne / Prop",
+    shortLabel: "Sahne",
     label: "Sahne / Prop — sahne kayıtları ve proplar",
     hint: "sahne kayıtları ve .sco",
     icon: Boxes,
@@ -112,6 +119,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "translate",
     title: "Çeviri",
+    shortLabel: "Çeviri",
     label: "Çeviri — strings tablosu",
     hint: "strings ve dil CSV dosyaları",
     icon: Languages,
@@ -123,6 +131,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "model3d",
     title: "3B Model",
+    shortLabel: "3B",
     label: "3B Model — BRF ağ önizleme",
     hint: "BRF 3B ağ önizleme",
     icon: Box,
@@ -132,6 +141,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "assets",
     title: "Varlıklar",
+    shortLabel: "Varlık",
     label: "Varlıklar — BRF / doku / ses",
     hint: "BRF, doku ve ses tarayıcı",
     icon: Shapes,
@@ -141,6 +151,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "audit",
     title: "Varlık Denetimi",
+    shortLabel: "Denetim",
     label: "Varlık Denetimi — eksik mesh / doku / ses",
     hint: "eksik mesh, doku, ses tara",
     icon: ClipboardCheck,
@@ -150,6 +161,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "photo",
     title: "Fotoğraf",
+    shortLabel: "Foto",
     label: "Fotoğraf tezgâhı (tam ekran)",
     hint: "doku düzenleyici",
     icon: ImageIcon,
@@ -162,6 +174,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "play",
     title: "Oyna",
+    shortLabel: "Oyna",
     label: "Oyna — oyunu başlat + log",
     hint: "Warband başlat ve rgl_log izle",
     icon: Play,
@@ -171,6 +184,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "watch",
     title: "Watch",
+    shortLabel: "Watch",
     label: "Watch — otomatik kontrol / derleme",
     hint: "kayıt sonrası otomatik kontrol",
     icon: Eye,
@@ -180,6 +194,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "sim",
     title: "Simülasyon",
+    shortLabel: "Sim",
     label: "Simülasyon — betiği VM'de koş",
     hint: "betiği sanal makinede dene",
     icon: FlaskConical,
@@ -189,6 +204,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "package",
     title: "Paketleme",
+    shortLabel: "Paket",
     label: "Paketleme — yayın zip'i oluştur",
     hint: "modu yayın için paketle",
     icon: Package,
@@ -200,6 +216,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "references",
     title: "Referanslar",
+    shortLabel: "Ara",
     label: "Referanslar — nerede kullanılıyor",
     hint: "projede metin / sembol ara",
     icon: Search,
@@ -209,6 +226,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "atlas",
     title: "Atlas",
+    shortLabel: "Atlas",
     label: "Atlas — UW sözlük ve işlemler",
     hint: "UW dil sözlüğü",
     icon: BookOpen,
@@ -218,6 +236,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "flow",
     title: "Flow",
+    shortLabel: "Flow",
     label: "Flow şeması — mod akış grafı",
     hint: "mod akış grafı",
     icon: Workflow,
@@ -227,6 +246,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "forge",
     title: "Forge",
+    shortLabel: "Forge",
     label: "Forge — kayıt ızgarası",
     hint: "decompile kayıt ızgarası",
     icon: Anvil,
@@ -236,6 +256,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "decompile",
     title: "Decompile",
+    shortLabel: "Decomp",
     label: "Decompile blokları",
     hint: "geri derlenmiş kod blokları",
     icon: Layers,
@@ -245,6 +266,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "team",
     title: "Ekip",
+    shortLabel: "Ekip",
     label: "Ekip — değişiklikler ve notlar",
     hint: "git değişiklikleri ve notlar",
     icon: Users,
@@ -254,6 +276,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "academy",
     title: "Akademi",
+    shortLabel: "Akademi",
     label: "Akademi — UW öğrenme yolu",
     hint: "adım adım UW dersleri",
     icon: GraduationCap,
@@ -263,6 +286,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "coverage",
     title: "Kapsam",
+    shortLabel: "Kapsam",
     label: "Kapsam — derleyici kapsama durumu",
     hint: "geliştirici kapsam ölçümü",
     icon: Gauge,
@@ -274,6 +298,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "problems",
     title: "Sorunlar",
+    shortLabel: "Sorunlar",
     label: "Sorunlar",
     hint: "derleyici uyarı ve hataları",
     icon: Bug,
@@ -283,6 +308,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
   {
     kind: "console",
     title: "Konsol",
+    shortLabel: "Konsol",
     label: "Konsol",
     hint: "çalışma günlüğü",
     icon: Terminal,

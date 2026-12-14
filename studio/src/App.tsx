@@ -156,6 +156,8 @@ export default function App() {
     workspace,
     setDock,
     openFolder,
+    openPanel,
+    runBuild,
     pushConsole,
     workMode,
     photoPath,
@@ -239,35 +241,39 @@ export default function App() {
     };
   }, [pushConsole]);
 
-  // Ctrl+K / Ctrl+Shift+P toggles the command palette; Escape closes it.
+  // Global IDE shortcuts: Ctrl+K / Ctrl+Shift+P (palette), Ctrl+B (sidebar),
+  // Ctrl+Shift+F (global references search), Ctrl+Shift+B (build), Escape.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
-      if (e.repeat) return; // holding Ctrl+K must not flip the palette rapidly
+      if (e.repeat) return;
       if (mod && !e.shiftKey && key === "k") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
       } else if (mod && e.shiftKey && key === "p") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+      } else if (mod && !e.shiftKey && key === "b") {
+        e.preventDefault();
+        setSidebarOpen((v) => !v);
+      } else if (mod && e.shiftKey && key === "f") {
+        e.preventDefault();
+        openPanel("references", { title: "Referanslar" });
+      } else if (mod && e.shiftKey && key === "b") {
+        e.preventDefault();
+        void runBuild();
       } else if (e.key === "Escape") {
-        // Palette open: Esc belongs to the palette only (it also stops
-        // propagation) — do not also exit photo mode on the same press.
         if (paletteOpen) return;
         setPaletteOpen(false);
         if (workMode === "photo") {
-          // Fotoğraf tezgâhından Esc ile koda dön: setWorkMode photo-exit
-          // koruyucularını tek kez sorar (kirliyken onay orada gösterilir),
-          // reddederse burada kalınır. Ayrıca consultGuards sormak çift
-          // onay çıkarırdı.
           void setWorkMode("code");
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, workMode, setWorkMode]);
+  }, [paletteOpen, workMode, setWorkMode, openPanel, runBuild]);
 
   // Tauri pencere kapatma koruması: × düğmesi ve Dosya → Çıkış, webview
   // dışından pencereyi kapatmaya çalışır; beforeunload bunu göremez.

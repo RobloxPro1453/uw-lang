@@ -11,7 +11,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Hammer, Minus, Moon, Play, Search, Square, Sun, X } from "lucide-react";
+import { CheckCircle2, FolderOpen, Hammer, Loader2, Minus, Moon, Play, Search, Square, Sun, X } from "lucide-react";
 import { api, inTauri, validateCreateName } from "../api";
 import { PANEL_CATEGORIES, panelsByCategory } from "../lib/panels";
 import { baseName, joinUnder, normalizePath } from "../lib/paths";
@@ -65,6 +65,61 @@ function IconButton({
       }}
     >
       {children}
+    </button>
+  );
+}
+
+function ActionPill({
+  title,
+  label,
+  disabled,
+  accent,
+  onClick,
+  children,
+}: {
+  title: string;
+  label: string;
+  disabled?: boolean;
+  accent?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  const [hover, setHover] = useState(false);
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      disabled={disabled}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={onClick}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{
+        height: 24,
+        padding: "0 8px",
+        flexShrink: 0,
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 5,
+        border: accent ? "none" : "1px solid var(--border-strong)",
+        borderRadius: 4,
+        background: accent
+          ? hover && !disabled
+            ? "var(--accent-hover)"
+            : "var(--accent)"
+          : hover && !disabled
+            ? "var(--surface-hover)"
+            : "var(--surface)",
+        color: accent ? "#fff" : "var(--text-strong)",
+        fontSize: 11.5,
+        fontWeight: 500,
+        opacity: disabled ? 0.45 : 1,
+        cursor: disabled ? "not-allowed" : "pointer",
+      }}
+    >
+      {children}
+      <span>{label}</span>
     </button>
   );
 }
@@ -197,6 +252,7 @@ const secondaryBtnStyle: CSSProperties = {
 export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const {
     workspace,
+    jobLabel,
     theme,
     setTheme,
     runCheck,
@@ -209,6 +265,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
     workMode,
     pushConsole,
   } = useStudio();
+  const canRunProject = inTauri && workspace !== null && jobLabel === null;
   const [searchHover, setSearchHover] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [createKind, setCreateKind] = useState<"dir" | "file" | null>(null);
@@ -441,21 +498,31 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
           <span style={{ fontWeight: 600, fontSize: 13, color: "var(--text-strong)", whiteSpace: "nowrap" }}>
             UW Studio
           </span>
-          {workspace && (
-            <span
-              title={workspace}
-              style={{
-                color: "var(--muted)",
-                fontSize: 12,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                maxWidth: "20vw",
-              }}
-            >
-              {baseName(workspace)}
+          <button
+            type="button"
+            title={workspace ? `${workspace} — klasör değiştirmek için tıklayın` : "Mod klasörü aç"}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => void openFolderDialog()}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              height: 22,
+              maxWidth: "20vw",
+              padding: "0 7px",
+              borderRadius: 4,
+              border: "1px solid var(--border)",
+              background: "var(--surface)",
+              color: workspace ? "var(--text)" : "var(--muted)",
+              fontSize: 11.5,
+              cursor: "pointer",
+            }}
+          >
+            <FolderOpen size={12} style={{ flexShrink: 0, color: "var(--link)" }} />
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {workspace ? baseName(workspace) : "Klasör aç…"}
             </span>
-          )}
+          </button>
         </div>
 
         {/* center: VS Code style command-center input */}
@@ -506,20 +573,38 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
         </div>
 
         {/* right: quick actions + window controls */}
-        <div style={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
-          <IconButton title="Kontrol (uw check)" onClick={() => void runCheck()}>
-            <Play size={15} />
-          </IconButton>
-          <IconButton title="Derle (uw build)" onClick={() => void runBuild()}>
-            <Hammer size={15} />
-          </IconButton>
+        <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+          <ActionPill
+            title={canRunProject ? "Kontrol et (uw check)" : "Önce bir mod klasörü açın"}
+            label="Kontrol"
+            disabled={!canRunProject}
+            onClick={() => void runCheck()}
+          >
+            {jobLabel ? <Loader2 size={13} className="uw-spin" /> : <CheckCircle2 size={13} />}
+          </ActionPill>
+          <ActionPill
+            title={canRunProject ? "Derle (uw build · Ctrl+Shift+B)" : "Önce bir mod klasörü açın"}
+            label="Derle"
+            accent
+            disabled={!canRunProject}
+            onClick={() => void runBuild()}
+          >
+            <Hammer size={13} />
+          </ActionPill>
+          <ActionPill
+            title="Oyna panelini aç (Warband + rgl_log)"
+            label="Oyna"
+            onClick={() => open("play", "Oyna")}
+          >
+            <Play size={13} />
+          </ActionPill>
           <IconButton
             title={theme === "dark" ? "Açık temaya geç" : "Koyu temaya geç"}
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
           >
             {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
           </IconButton>
-          <span aria-hidden style={{ width: 1, height: 16, background: "var(--border)", margin: "0 6px", flexShrink: 0 }} />
+          <span aria-hidden style={{ width: 1, height: 16, background: "var(--border)", margin: "0 4px", flexShrink: 0 }} />
           <IconButton title="Simge durumuna küçült" onClick={() => act(win()?.minimize())}>
             <Minus size={16} />
           </IconButton>
@@ -567,6 +652,8 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
                   top: "calc(100% + 3px)",
                   left: 0,
                   minWidth: 230,
+                  maxHeight: "75vh",
+                  overflowY: "auto",
                   zIndex: 130,
                   background: "var(--surface)",
                   border: "1px solid var(--border-strong)",
@@ -725,8 +812,16 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
                     <kbd>Ctrl+K</kbd> veya <kbd>Ctrl+Shift+P</kbd> — komut paletini aç/kapat
                   </span>
                   <span>
-                    <kbd>Esc</kbd> — komut paletini, menüyü ya da bu pencereyi kapatır; fotoğraf tezgâhındayken
-                    kod görünümüne döner
+                    <kbd>Ctrl+B</kbd> — Gezgin kenar çubuğunu aç/kapat
+                  </span>
+                  <span>
+                    <kbd>Ctrl+Shift+F</kbd> — Referanslar (projede ara) panelini aç
+                  </span>
+                  <span>
+                    <kbd>Ctrl+Shift+B</kbd> — projeyi derle (uw build)
+                  </span>
+                  <span>
+                    <kbd>Esc</kbd> — komut paletini, menüyü ya da bu pencereyi kapatır
                   </span>
                   <span>
                     <kbd>Enter</kbd> / <kbd>Esc</kbd> — Gezgin'de yeni öğe oluşturur / vazgeçer

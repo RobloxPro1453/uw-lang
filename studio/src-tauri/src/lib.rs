@@ -13,12 +13,14 @@ mod platform;
 mod state;
 mod table_records;
 mod table_schemas;
+mod workspace_tools;
 
 use brf::*;
 use commands::*;
 #[allow(unused_imports)]
 use dto::*;
 use image_dds::*;
+use workspace_tools::*;
 #[allow(unused_imports)]
 use sim::{sim_project, sim_run};
 #[allow(unused_imports)]

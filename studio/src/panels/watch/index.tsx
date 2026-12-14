@@ -6,9 +6,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, Eye, Info, Play, Square } from "lucide-react";
+import { Eye, Play, Square } from "lucide-react";
 import { api, inTauri, type WatchEntry } from "../../api";
 import { useStudio } from "../../store";
+import CenterNote from "../../components/CenterNote";
 
 const POLL_MS = 2000;
 const DEBOUNCE_MS = 900;
@@ -41,31 +42,6 @@ interface WatchEvent {
   total: number;
 }
 
-function CenterNote({ icon, title, body }: { icon: "info" | "error"; title: string; body?: string }) {
-  const Icon = icon === "error" ? AlertTriangle : Info;
-  return (
-    <div
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        padding: 16,
-        textAlign: "center",
-      }}
-    >
-      <Icon size={20} color={icon === "error" ? "var(--error)" : "var(--muted)"} />
-      <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500, maxWidth: 440 }}>{title}</span>
-      {body ? (
-        <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 440, userSelect: "text", lineHeight: 1.5 }}>
-          {body}
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 export default function WatchPanel(_props: IDockviewPanelProps) {
   const { workspace, openEditor, runCheck, runBuild, checkState, pushConsole } = useStudio();

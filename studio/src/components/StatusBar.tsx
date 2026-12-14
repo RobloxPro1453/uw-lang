@@ -4,11 +4,8 @@
 import { useState, type CSSProperties } from "react";
 import { AlertTriangle, Check, FolderOpen, Info, Loader2, XCircle } from "lucide-react";
 import { severityOf } from "../api";
+import { baseName } from "../lib/paths";
 import { useStudio } from "../store";
-
-function baseName(p: string): string {
-  return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
-}
 
 const segment: CSSProperties = {
   display: "flex",
@@ -18,7 +15,7 @@ const segment: CSSProperties = {
 };
 
 export default function StatusBar() {
-  const { workspace, mod, diagnostics, checkState, jobLabel, theme, openPanel } = useStudio();
+  const { workspace, mod, diagnostics, checkState, jobLabel, theme, setTheme, openPanel, openFolderDialog } = useStudio();
   const [hover, setHover] = useState(false);
 
   // Şiddet normalizasyonu tek kaynaktan (`api.severityOf`): Problems paneli,
@@ -53,12 +50,28 @@ export default function StatusBar() {
 
       {/* left */}
       <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 0 }}>
-        <span style={{ ...segment, color: workspace ? "var(--text)" : "var(--faint)", minWidth: 0 }}>
+        <button
+          type="button"
+          title={workspace ? `${workspace} — klasör değiştirmek için tıklayın` : "Mod klasörü aç"}
+          onClick={() => void openFolderDialog()}
+          style={{
+            ...segment,
+            border: "none",
+            background: "transparent",
+            padding: "0 4px",
+            height: 22,
+            borderRadius: 3,
+            color: workspace ? "var(--text)" : "var(--faint)",
+            fontSize: 12,
+            cursor: "pointer",
+            minWidth: 0,
+          }}
+        >
           <FolderOpen size={13} style={{ flexShrink: 0 }} />
           <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
             {workspace ? baseName(workspace) : "Klasör açılmadı"}
           </span>
-        </span>
+        </button>
         {mod && (
           <span style={segment}>
             {mod.blockCount} blok • {mod.recordCount} kayıt
@@ -137,7 +150,23 @@ export default function StatusBar() {
             )}
           </button>
         )}
-        <span style={segment}>{theme === "dark" ? "Koyu tema" : "Açık tema"}</span>
+        <button
+          type="button"
+          title="Temayı değiştir"
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          style={{
+            ...segment,
+            border: "none",
+            background: "transparent",
+            padding: "0 4px",
+            height: 22,
+            color: "var(--muted)",
+            fontSize: 12,
+            cursor: "pointer",
+          }}
+        >
+          {theme === "dark" ? "Koyu tema" : "Açık tema"}
+        </button>
         <span style={{ ...segment, fontWeight: 700, fontSize: 11, letterSpacing: "0.04em" }}>UW</span>
       </div>
     </footer>
