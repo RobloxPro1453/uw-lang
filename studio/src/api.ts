@@ -407,6 +407,12 @@ export const api = {
   ): Promise<string> {
     return invoke("table_save_record_fields", { root, file, mode, kind, id, fields });
   },
+  /** `uw graph --project <root> --json` document (`uw-flow/1`, Dialog Graph
+   *  panel). The backend runs the CLI against a temp file and returns the
+   *  parsed document. */
+  graphFlowJson(root: string): Promise<FlowGraphDoc> {
+    return invoke("graph_flow_json", { root });
+  },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
@@ -496,6 +502,53 @@ export interface TableProjectRecordsResult {
   warnings: string[];
   atlasFound: boolean;
   truncated: boolean;
+}
+
+/** One option of an `uw-flow/1` graph node (crates/uw_cli/src/flow_json.rs). */
+export interface FlowGraphOption {
+  index: number;
+  id: string;
+  text: string;
+  conditional: boolean;
+  goes_to: Array<{ op: string; to: string }>;
+  condition?: unknown;
+  does?: unknown;
+}
+
+/** One `uw-flow/1` node: a menu, dialog state, script, screen, scene… */
+export interface FlowGraphNode {
+  id: string;
+  kind: string;
+  index: number;
+  text?: string;
+  source?: string;
+  stub?: boolean;
+  detail_tr?: string;
+  confidence?: string;
+  on_enter_goes_to?: Array<{ op: string; to: string }>;
+  on_enter_does?: unknown;
+  options?: FlowGraphOption[];
+}
+
+export interface FlowGraphEdge {
+  from: string;
+  to: string;
+  op: string;
+  via_option?: string | null;
+  option_index?: number;
+  via_condition?: boolean;
+}
+
+/** The `uw-flow/1` document `uw graph --project --json` writes. */
+export interface FlowGraphDoc {
+  format: string;
+  generator?: string;
+  kit_hash?: string | null;
+  roots: Array<{ id: string; why: string }>;
+  nodes: FlowGraphNode[];
+  edges: FlowGraphEdge[];
+  unreachable?: string[];
+  core?: boolean;
 }
 
 /** One edited field for `tableSaveRecordFields` (kit-layout value text). */

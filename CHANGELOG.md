@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Studio gets a Dialog Graph (Diyalog Grafı):** the open project's conversation/menu flow as an interactive graph (`uw graph --project`): BFS-layered nodes, kind filter (dialog/menu/script/…), unreachable highlighting, search-and-center, and a detail pane with options and clickable jump targets. View-only in this version.
 - **Studio gets a Character Studio (Karakter Stüdyosu):** browse the project's troops with stats and equipment, and preview equipment meshes as a static BRF overlay (mesh → workspace BRF search, shared `BrfMeshScene` viewport). Face codes shown read-only; posing/face morphs are not in this version.
 - **Studio gets a Table Editor (Tablo Editörü):** schema-typed editing of a UW project's record declarations — pick a table, edit fields (text, numbers, thousandths, booleans, refs, packed `bits` parts), and save; saves splice the source file and are validated by the record layer before anything is written. Inherited (`like` base) values show as "kalıtım", written ones as "yazılan".
 - **Studio gets a References panel (Referanslar):** "where is this used" for the open project — `uw find` over record texts and `languages/*.csv` rows via a thin `find_json` command; whole-word by default with a "Parça eşleşme" (partial) toggle, click a hit to open the file at that line.

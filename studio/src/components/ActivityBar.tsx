@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   Languages,
   Layers,
+  MessageSquare,
   Play,
   Search,
   Shapes,
@@ -170,7 +171,8 @@ export default function ActivityBar({
       | "coverage"
       | "references"
       | "tables"
-      | "character",
+      | "character"
+      | "dialog",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -291,6 +293,12 @@ export default function ActivityBar({
         icon={User}
         active={effectiveActive === "character"}
         onClick={() => open("character", "Karakter Stüdyosu")}
+      />
+      <ActivityButton
+        title="Diyalog Grafı — konuşma/menü akışı"
+        icon={MessageSquare}
+        active={effectiveActive === "dialog"}
+        onClick={() => open("dialog", "Diyalog Grafı")}
       />
 
       <div style={{ flex: 1 }} />

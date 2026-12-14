@@ -61,6 +61,7 @@ pub fn run() {
             find_json,
             table_project_records,
             table_save_record_fields,
+            graph_flow_json,
             project_records,
             save_record_text,
             photocraft_path,

@@ -1,0 +1,764 @@
+// Dialog Graph panel: the open project's `uw graph --project` flow
+// (`uw-flow/1`) as an interactive graph — menus, dialog states (when the
+// project writes core `dialog` declarations), scripts, screens. Layout is
+// BFS levels from the doc roots; unreachable nodes sit on their own level.
+// Clicking a node shows its text, options, and jump targets in the side
+// pane. This version is view-only: editing stays in the files / Table
+// Editor, and the panel says so.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, MouseEvent } from "react";
+import {
+  Controls,
+  Handle,
+  Position,
+  ReactFlow,
+  ReactFlowProvider,
+  applyNodeChanges,
+  useReactFlow,
+  type Edge,
+  type Node,
+  type NodeChange,
+  type NodeProps,
+  type NodeTypes,
+} from "@xyflow/react";
+import type { IDockviewPanelProps } from "dockview-react";
+import { AlertTriangle, Info, MessageSquare, RefreshCw, Search } from "lucide-react";
+import { api, inTauri, type FlowGraphDoc, type FlowGraphNode } from "../../api";
+import { useStudio } from "../../store";
+
+const KIND_LABELS: Record<string, string> = {
+  dialog: "Diyalog",
+  menu: "Menü",
+  script: "Betik",
+  screen: "Ekran",
+  presentation: "Sunum",
+  mission_template: "Görev",
+  scene: "Sahne",
+};
+
+const KIND_ORDER = ["dialog", "menu", "script", "screen", "presentation", "mission_template", "scene"];
+
+function kindLabel(kind: string): string {
+  return KIND_LABELS[kind] ?? kind;
+}
+
+function kindColor(kind: string): string {
+  switch (kind) {
+    case "dialog":
+      return "var(--accent)";
+    case "menu":
+      return "var(--success)";
+    case "script":
+      return "var(--link)";
+    default:
+      return "var(--border-strong)";
+  }
+}
+
+const btnBase: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  height: 27,
+  padding: "0 10px",
+  borderRadius: 4,
+  border: "1px solid var(--border)",
+  background: "var(--btn-secondary)",
+  color: "var(--text)",
+  fontSize: 12.5,
+  fontWeight: 500,
+  whiteSpace: "nowrap",
+  flexShrink: 0,
+};
+
+function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
+  if (disabled) return;
+  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
+}
+
+type GraphNodeData = {
+  title: string;
+  sub: string;
+  kind: string;
+  unreachable: boolean;
+  dimmed: boolean;
+};
+
+type GraphNodeT = Node<GraphNodeData, "uwGraph">;
+
+function GraphNode(props: NodeProps<GraphNodeT>) {
+  const d = props.data;
+  return (
+    <div
+      style={{
+        width: 232,
+        padding: "7px 10px",
+        background: "var(--surface)",
+        border: "1px solid var(--border)",
+        borderLeft: `3px solid ${kindColor(d.kind)}`,
+        borderRadius: 4,
+        opacity: d.dimmed ? 0.35 : 1,
+        boxShadow: props.selected ? "0 0 0 1px var(--accent)" : undefined,
+      }}
+    >
+      <Handle type="target" position={Position.Left} style={{ opacity: 0 }} />
+      <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+        <span style={{ fontSize: 9.5, color: kindColor(d.kind), fontWeight: 600, flexShrink: 0 }}>
+          {kindLabel(d.kind).toUpperCase()}
+        </span>
+        <span
+          className="mono"
+          title={d.title}
+          style={{
+            fontSize: 11.5,
+            color: "var(--text-strong)",
+            fontWeight: 500,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          {d.title}
+        </span>
+        {d.unreachable ? (
+          <span style={{ fontSize: 9.5, color: "var(--warning)", flexShrink: 0 }}>erişilemez</span>
+        ) : null}
+      </div>
+      {d.sub ? (
+        <div
+          title={d.sub}
+          style={{
+            fontSize: 11,
+            color: "var(--muted)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            marginTop: 2,
+          }}
+        >
+          {d.sub}
+        </div>
+      ) : null}
+      <Handle type="source" position={Position.Right} style={{ opacity: 0 }} />
+    </div>
+  );
+}
+
+const nodeTypes = { uwGraph: GraphNode } satisfies NodeTypes;
+
+/** BFS levels from the doc roots over directed edges; unvisited nodes get
+ *  one extra level at the bottom. Within a level, doc order is kept. */
+function layoutLevels(doc: FlowGraphDoc, visible: Set<string>): Map<string, { x: number; y: number }> {
+  const adjacency = new Map<string, string[]>();
+  for (const e of doc.edges) {
+    if (!visible.has(e.from) || !visible.has(e.to)) continue;
+    const list = adjacency.get(e.from) ?? [];
+    list.push(e.to);
+    adjacency.set(e.from, list);
+  }
+  const level = new Map<string, number>();
+  const queue: string[] = [];
+  for (const root of doc.roots) {
+    if (visible.has(root.id) && !level.has(root.id)) {
+      level.set(root.id, 0);
+      queue.push(root.id);
+    }
+  }
+  let maxLevel = 0;
+  for (let head = 0; head < queue.length; head++) {
+    const id = queue[head] as string;
+    const lv = level.get(id) ?? 0;
+    for (const to of adjacency.get(id) ?? []) {
+      if (!level.has(to)) {
+        level.set(to, lv + 1);
+        maxLevel = Math.max(maxLevel, lv + 1);
+        queue.push(to);
+      }
+    }
+  }
+  const byLevel = new Map<number, FlowGraphNode[]>();
+  for (const node of doc.nodes) {
+    if (!visible.has(node.id)) continue;
+    const lv = level.get(node.id) ?? maxLevel + 1;
+    const list = byLevel.get(lv) ?? [];
+    list.push(node);
+    byLevel.set(lv, list);
+  }
+  const positions = new Map<string, { x: number; y: number }>();
+  for (const [lv, nodes] of byLevel) {
+    nodes.forEach((node, i) => {
+      positions.set(node.id, { x: i * 258, y: lv * 116 });
+    });
+  }
+  return positions;
+}
+
+function CenterNote({ icon, title, body }: { icon: "info" | "error"; title: string; body?: string }) {
+  const Icon = icon === "error" ? AlertTriangle : Info;
+  return (
+    <div
+      style={{
+        flex: 1,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        padding: 16,
+        textAlign: "center",
+      }}
+    >
+      <Icon size={20} color={icon === "error" ? "var(--error)" : "var(--muted)"} />
+      <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500, maxWidth: 440 }}>{title}</span>
+      {body ? (
+        <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 440, userSelect: "text", lineHeight: 1.5 }}>
+          {body}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function DialogInner(_props: IDockviewPanelProps) {
+  const { workspace, pushConsole } = useStudio();
+  const rf = useReactFlow();
+  const [doc, setDoc] = useState<FlowGraphDoc | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [kindFilter, setKindFilter] = useState<string>("all");
+  const [showEdges, setShowEdges] = useState(true);
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [xyNodes, setXyNodes] = useState<GraphNodeT[]>([]);
+  const runRef = useRef(0);
+
+  const load = useCallback(async () => {
+    if (!inTauri || !workspace) return;
+    const run = ++runRef.current;
+    const stale = () => runRef.current !== run;
+    setLoading(true);
+    try {
+      const result = await api.graphFlowJson(workspace);
+      if (stale()) return;
+      if (!result || result.format !== "uw-flow/1" || !Array.isArray(result.nodes)) {
+        throw new Error("Graf belgesi tanınmadı (uw-flow/1 bekleniyor).");
+      }
+      setDoc(result);
+      setError(null);
+      setSelectedId(null);
+    } catch (e: unknown) {
+      if (!stale()) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (!stale()) setLoading(false);
+    }
+  }, [workspace]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const kindCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const node of doc?.nodes ?? []) {
+      counts.set(node.kind, (counts.get(node.kind) ?? 0) + 1);
+    }
+    return counts;
+  }, [doc]);
+
+  const presentKinds = useMemo(() => {
+    const kinds = [...kindCounts.keys()];
+    const ordered = KIND_ORDER.filter((k) => kinds.includes(k));
+    const rest = kinds.filter((k) => !KIND_ORDER.includes(k)).sort();
+    return [...ordered, ...rest];
+  }, [kindCounts]);
+
+  const visibleIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const node of doc?.nodes ?? []) {
+      if (kindFilter === "all" || node.kind === kindFilter) set.add(node.id);
+    }
+    return set;
+  }, [doc, kindFilter]);
+
+  const unreachableSet = useMemo(() => new Set(doc?.unreachable ?? []), [doc]);
+
+  const neighborsOf = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const e of doc?.edges ?? []) {
+      if (!map.has(e.from)) map.set(e.from, new Set());
+      if (!map.has(e.to)) map.set(e.to, new Set());
+      map.get(e.from)?.add(e.to);
+      map.get(e.to)?.add(e.from);
+    }
+    return map;
+  }, [doc]);
+
+  // Rebuild xyflow nodes on doc/filter/selection changes, preserving any
+  // user-dragged positions by id.
+  useEffect(() => {
+    if (!doc) {
+      setXyNodes([]);
+      return;
+    }
+    const positions = layoutLevels(doc, visibleIds);
+    const previous = new Map(xyNodes.map((n) => [n.id, n.position]));
+    const neighbors = selectedId ? (neighborsOf.get(selectedId) ?? new Set<string>()) : null;
+    const nodes: GraphNodeT[] = doc.nodes
+      .filter((node) => visibleIds.has(node.id))
+      .map((node) => {
+        const dimmed =
+          neighbors !== null && node.id !== selectedId && !neighbors.has(node.id);
+        return {
+          id: node.id,
+          type: "uwGraph",
+          position: previous.get(node.id) ?? positions.get(node.id) ?? { x: 0, y: 0 },
+          selected: node.id === selectedId,
+          data: {
+            title: node.id,
+            sub: (node.text ?? node.options?.[0]?.text ?? "").trim(),
+            kind: node.kind,
+            unreachable: unreachableSet.has(node.id),
+            dimmed,
+          },
+        };
+      });
+    setXyNodes(nodes);
+    // xyNodes intentionally read for positions only; selection/doc/filter drive rebuilds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, visibleIds, selectedId, neighborsOf, unreachableSet]);
+
+  const xyEdges: Edge[] = useMemo(() => {
+    if (!doc || !showEdges) return [];
+    const out: Edge[] = [];
+    doc.edges.forEach((e, i) => {
+      if (!visibleIds.has(e.from) || !visibleIds.has(e.to)) return;
+      const touches = selectedId === null || e.from === selectedId || e.to === selectedId;
+      out.push({
+        id: `${e.from}->${e.to}#${i}`,
+        source: e.from,
+        target: e.to,
+        style: touches
+          ? { stroke: selectedId ? "var(--accent)" : "var(--border-strong)", strokeWidth: selectedId ? 1.6 : 1 }
+          : { stroke: "var(--border-strong)", opacity: 0.25 },
+      });
+    });
+    return out;
+  }, [doc, visibleIds, showEdges, selectedId]);
+
+  const onNodesChange = useCallback((changes: NodeChange<GraphNodeT>[]) => {
+    setXyNodes((nds) => applyNodeChanges(changes, nds));
+  }, []);
+
+  const selectedNode: FlowGraphNode | null =
+    doc?.nodes.find((n) => n.id === selectedId) ?? null;
+  const rootWhy = selectedNode
+    ? doc?.roots.find((r) => r.id === selectedNode.id)?.why
+    : undefined;
+
+  const focusNode = (id: string) => {
+    setSelectedId(id);
+    if (!visibleIds.has(id)) setKindFilter("all");
+    requestAnimationFrame(() => {
+      rf.fitView({ nodes: [{ id }], duration: 350, padding: 0.35 }).catch(() => undefined);
+    });
+  };
+
+  const runSearch = () => {
+    if (!doc) return;
+    const needle = query.trim().toLowerCase();
+    if (!needle) return;
+    const hit = doc.nodes.find(
+      (n) =>
+        visibleIds.has(n.id) &&
+        (n.id.toLowerCase().includes(needle) || (n.text ?? "").toLowerCase().includes(needle)),
+    );
+    if (hit) {
+      focusNode(hit.id);
+    } else {
+      pushConsole(`Grafta bulunamadı: ${query.trim()}`);
+    }
+  };
+
+  const dialogCount = kindCounts.get("dialog") ?? 0;
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        minHeight: 0,
+        background: "var(--bg)",
+      }}
+    >
+      {/* Header */}
+      <div
+        style={{
+          height: 28,
+          flexShrink: 0,
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "0 8px",
+          background: "var(--chrome)",
+          borderBottom: "1px solid var(--border)",
+          fontSize: 12,
+        }}
+      >
+        <MessageSquare size={13} color="var(--muted)" />
+        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Diyalog Grafı</span>
+        {doc ? (
+          <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
+            {doc.nodes.length} düğüm · {doc.edges.length} kenar
+            {dialogCount > 0 ? ` · ${dialogCount} diyalog` : ""}
+          </span>
+        ) : null}
+        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          disabled={!inTauri || !workspace || loading}
+          title={
+            !inTauri
+              ? "Tarayıcı modunda çalışmaz — masaüstü uygulamasında açın"
+              : !workspace
+                ? "Önce bir klasör açın"
+                : "Projeden grafı yeniden çiz (uw graph --project)"
+          }
+          style={{
+            ...btnBase,
+            opacity: !inTauri || !workspace || loading ? 0.55 : 1,
+            cursor: !inTauri || !workspace || loading ? "default" : "pointer",
+          }}
+          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace || loading, true)}
+          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace || loading, false)}
+          onClick={() => void load()}
+        >
+          <RefreshCw size={13} />
+          Yenile
+        </button>
+      </div>
+
+      {!inTauri ? (
+        <CenterNote icon="info" title="Tarayıcı modunda diyalog grafı çalışmaz — masaüstü uygulamasında açın." />
+      ) : !workspace ? (
+        <CenterNote
+          icon="info"
+          title="Önce bir klasör açın."
+          body="Graf, açık UW projesinden uw graph --project ile çizilir (menüler, diyalog durumları, betikler)."
+        />
+      ) : loading && !doc ? (
+        <CenterNote icon="info" title="Graf çiziliyor…" body="uw graph projeyi indirip akışı çıkarıyor; büyük projede sürebilir." />
+      ) : error && !doc ? (
+        <CenterNote icon="error" title="Graf çizilemedi." body={error} />
+      ) : !doc ? (
+        <CenterNote icon="info" title="Henüz çizilmedi." />
+      ) : (
+        <>
+          {/* Toolbar: search + kind filter + edges toggle */}
+          <div
+            style={{
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "8px 12px",
+              borderBottom: "1px solid var(--border)",
+              flexWrap: "wrap",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                background: "var(--input-bg)",
+                border: "1px solid var(--input-border)",
+                borderRadius: 4,
+                padding: "0 8px",
+                height: 27,
+                width: 240,
+              }}
+            >
+              <Search size={13} color="var(--muted)" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") runSearch();
+                }}
+                placeholder="Düğüm ara (id ya da metin)"
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  background: "transparent",
+                  border: "none",
+                  outline: "none",
+                  color: "var(--text)",
+                  fontSize: 12.5,
+                  fontFamily: "inherit",
+                }}
+              />
+            </div>
+            {[
+              { key: "all", label: `Tümü (${doc.nodes.length})` },
+              ...presentKinds.map((k) => ({
+                key: k,
+                label: `${kindLabel(k)} (${kindCounts.get(k) ?? 0})`,
+              })),
+            ].map((chip) => {
+              const active = kindFilter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  aria-pressed={active}
+                  style={{
+                    ...btnBase,
+                    height: 24,
+                    fontSize: 11.5,
+                    color: active ? "var(--text-strong)" : "var(--text)",
+                    fontWeight: active ? 600 : 500,
+                  }}
+                  onMouseEnter={(e) => btnHover(e, false, true)}
+                  onMouseLeave={(e) => btnHover(e, false, false)}
+                  onClick={() => setKindFilter(chip.key)}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+            <span style={{ flex: 1 }} />
+            <button
+              type="button"
+              aria-pressed={showEdges}
+              title="Kenarları göster/gizle (yoğun grafikte okunaklılık için)"
+              style={{
+                ...btnBase,
+                height: 24,
+                fontSize: 11.5,
+                color: showEdges ? "var(--text-strong)" : "var(--text)",
+                fontWeight: showEdges ? 600 : 500,
+              }}
+              onMouseEnter={(e) => btnHover(e, false, true)}
+              onMouseLeave={(e) => btnHover(e, false, false)}
+              onClick={() => setShowEdges((v) => !v)}
+            >
+              Kenarlar
+            </button>
+          </div>
+
+          {dialogCount === 0 ? (
+            <div
+              style={{
+                flexShrink: 0,
+                padding: "6px 12px",
+                borderBottom: "1px solid var(--border)",
+                background: "var(--chrome)",
+                color: "var(--muted)",
+                fontSize: 11.5,
+                lineHeight: 1.5,
+              }}
+            >
+              Bu projede çekirdek <span className="mono">dialog</span> düğümü yok — graf menü/betik
+              akışını gösteriyor. Diyalog durumları, projede <span className="mono">dialog</span>{" "}
+              bildirimi olduğunda düğüm olarak oluşur. Bu görünüm salt okumadır; düzenleme dosya /
+              Tablo Editörü üzerindendir.
+            </div>
+          ) : null}
+
+          <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+            <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
+              <ReactFlow
+                nodes={xyNodes}
+                edges={xyEdges}
+                onNodesChange={onNodesChange}
+                onNodeClick={(_e, node) => setSelectedId(node.id)}
+                onPaneClick={() => setSelectedId(null)}
+                nodeTypes={nodeTypes}
+                fitView
+                proOptions={{ hideAttribution: true }}
+                style={{ background: "var(--bg)" }}
+              >
+                <Controls showInteractive={false} />
+              </ReactFlow>
+            </div>
+
+            {/* Detail pane */}
+            <div
+              style={{
+                width: 300,
+                flexShrink: 0,
+                borderLeft: "1px solid var(--border)",
+                overflowY: "auto",
+                padding: "10px 12px",
+              }}
+            >
+              {!selectedNode ? (
+                <div style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.55 }}>
+                  Bir düğüme tıklayın: metni, seçenekleri ve atlama hedefleri burada görünür.
+                  Hedef adına tıklamak grafı oraya taşır.
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                    <span
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 600,
+                        color: kindColor(selectedNode.kind),
+                      }}
+                    >
+                      {kindLabel(selectedNode.kind).toUpperCase()}
+                    </span>
+                    <span
+                      className="mono"
+                      style={{
+                        color: "var(--text-strong)",
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {selectedNode.id}
+                    </span>
+                  </div>
+                  {unreachableSet.has(selectedNode.id) ? (
+                    <div style={{ color: "var(--warning)", fontSize: 12, marginTop: 4 }}>
+                      Bu düğüme köklerden ulaşılamıyor.
+                    </div>
+                  ) : null}
+                  {rootWhy ? (
+                    <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>{rootWhy}</div>
+                  ) : null}
+                  {selectedNode.source ? (
+                    <div className="mono" style={{ color: "var(--faint)", fontSize: 11, marginTop: 4 }}>
+                      {selectedNode.source}
+                    </div>
+                  ) : null}
+                  {selectedNode.stub ? (
+                    <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
+                      Taslak düğüm (hedef yalnızca adı var).
+                    </div>
+                  ) : null}
+                  {selectedNode.text?.trim() ? (
+                    <div
+                      style={{
+                        color: "var(--text)",
+                        fontSize: 12.5,
+                        lineHeight: 1.55,
+                        marginTop: 8,
+                        userSelect: "text",
+                        whiteSpace: "pre-wrap",
+                      }}
+                    >
+                      {selectedNode.text}
+                    </div>
+                  ) : null}
+                  {selectedNode.detail_tr?.trim() ? (
+                    <div
+                      style={{
+                        color: "var(--muted)",
+                        fontSize: 12,
+                        lineHeight: 1.55,
+                        marginTop: 8,
+                        userSelect: "text",
+                      }}
+                    >
+                      {selectedNode.detail_tr}
+                    </div>
+                  ) : null}
+
+                  {(selectedNode.options?.length ?? 0) > 0 ? (
+                    <div style={{ marginTop: 12 }}>
+                      <div style={{ color: "var(--text-strong)", fontSize: 12, fontWeight: 500 }}>
+                        Seçenekler
+                      </div>
+                      {(selectedNode.options ?? []).map((opt) => (
+                        <div key={`${opt.index}-${opt.id}`} style={{ padding: "6px 0 0" }}>
+                          <div style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
+                            <span className="mono" style={{ color: "var(--faint)", fontSize: 10.5 }}>
+                              #{opt.index}
+                            </span>
+                            {opt.conditional ? (
+                              <span style={{ color: "var(--warning)", fontSize: 10.5 }}>koşullu</span>
+                            ) : null}
+                          </div>
+                          <div style={{ color: "var(--text)", fontSize: 12.5, lineHeight: 1.45 }}>
+                            {opt.text || opt.id}
+                          </div>
+                          {opt.goes_to.length > 0 ? (
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
+                              {opt.goes_to.map((g, i) => (
+                                <button
+                                  key={`${g.to}-${i}`}
+                                  type="button"
+                                  className="mono"
+                                  title={`${g.op} → ${g.to}`}
+                                  style={{
+                                    ...btnBase,
+                                    height: 22,
+                                    fontSize: 11,
+                                    padding: "0 7px",
+                                    color: "var(--link)",
+                                  }}
+                                  onMouseEnter={(e) => btnHover(e, false, true)}
+                                  onMouseLeave={(e) => btnHover(e, false, false)}
+                                  onClick={() => focusNode(g.to)}
+                                >
+                                  {g.to}
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {(selectedNode.on_enter_goes_to?.length ?? 0) > 0 ? (
+                    <div style={{ marginTop: 12 }}>
+                      <div style={{ color: "var(--text-strong)", fontSize: 12, fontWeight: 500 }}>
+                        Açılışta atlar
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
+                        {(selectedNode.on_enter_goes_to ?? []).map((g, i) => (
+                          <button
+                            key={`${g.to}-${i}`}
+                            type="button"
+                            className="mono"
+                            title={`${g.op} → ${g.to}`}
+                            style={{
+                              ...btnBase,
+                              height: 22,
+                              fontSize: 11,
+                              padding: "0 7px",
+                              color: "var(--link)",
+                            }}
+                            onMouseEnter={(e) => btnHover(e, false, true)}
+                            onMouseLeave={(e) => btnHover(e, false, false)}
+                            onClick={() => focusNode(g.to)}
+                          >
+                            {g.to}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function DialogPanel(props: IDockviewPanelProps) {
+  return (
+    <ReactFlowProvider>
+      <DialogInner {...props} />
+    </ReactFlowProvider>
+  );
+}

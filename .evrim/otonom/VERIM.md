@@ -1,13 +1,13 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-14 · kayıt: 149 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-14 · kayıt: 153 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| hedefli-test | 111 | 8.09 | 265 | 2144.0 |
-| tek-yurutucu | 95 | 7.59 | 269 | 2041.5 |
+| hedefli-test | 115 | 7.55 | 286 | 2158.4 |
+| tek-yurutucu | 99 | 7.09 | 290 | 2055.9 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
@@ -182,8 +182,12 @@ Tarih: 2026-12-14 · kayıt: 149 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 145 | 2026-12-14T15:15 | tek-yurutucu, tam-kapi, hedefli-test, paralel-ajan | 8 | 5.1 | 0.64 (tahmini) | Studio Coverage panel slice 1 + flaky report test fix; gate 2308 |
 | 146 | 2026-12-14T15:23 | tek-yurutucu, hedefli-test | 6 | 3.1 | 0.52 (tahmini) | Studio References panel slice 2; backend 64 + frontend build + live uw find smoke; workspace untouched so no full gate repeat |
 | 147 | 2026-12-14T15:34 | tek-yurutucu, hedefli-test, paralel-ajan | 7 | 5.1 | 0.73 (tahmini) | Table Editor sub-slice A typed read backend: deps+embedded schemas+table_project_records; studio backend 67 |
+| 148 | 2026-12-14T15:42 | tek-yurutucu, hedefli-test | 6 | 5.1 | 0.85 (tahmini) | Table Editor sub-slice B save command: span splice + patch validation; studio backend 68 |
+| 149 | 2026-12-14T15:49 | tek-yurutucu, hedefli-test | 5 | 3.1 | 0.62 (tahmini) | Table Editor panel sub-slice C + registration + dirty guard + dialogs.confirm; frontend build green, exe rebuilt 26.1MB |
+| 150 | 2026-12-14T15:56 | tek-yurutucu, hedefli-test | 5 | 3.1 | 0.62 (tahmini) | Character Studio: brfThree extraction + BrfMeshScene + character panel; frontend build green |
+| 151 | 2026-12-14T16:03 | tek-yurutucu, hedefli-test | 5 | 3.1 | 0.62 (tahmini) | Dialog Graph panel: graph_flow_json backend + xyflow panel; backend 68 + frontend build + merchant live graph smoke |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (8.09). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (7.55). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.

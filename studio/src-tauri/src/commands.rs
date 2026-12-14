@@ -1318,6 +1318,50 @@ pub(crate) async fn table_save_record_fields(
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?
 }
 
+/** `uw graph --project <root> --json <temp>` captured as an `uw-flow/1`
+ *  document (Dialog Graph panel). The CLI writes the document to a file
+ *  (stdout carries only a summary line), so: temp file → run → read back →
+ *  parse → delete. Returns the document as generic JSON. */
+#[tauri::command]
+pub(crate) async fn graph_flow_json(root: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let exe = locate_uw_inner()?;
+        let temp = std::env::temp_dir().join(format!(
+            "uw-flow-{}-{}.json",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut cmd = Command::new(&exe);
+        cmd.arg("graph")
+            .arg("--project")
+            .arg(&root)
+            .arg("--json")
+            .arg(&temp)
+            .stdin(Stdio::null());
+        hide_window(&mut cmd);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("uw graph çalıştırılamadı: {e}"))?;
+        if !out.status.success() {
+            let _ = std::fs::remove_file(&temp);
+            return Err(format!(
+                "uw graph çıkış {}: {}",
+                out.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        let text = std::fs::read_to_string(&temp)
+            .map_err(|e| format!("graf dosyası okunamadı ({}): {e}", temp.display()));
+        let _ = std::fs::remove_file(&temp);
+        let text = text?;
+        serde_json::from_str(&text).map_err(|e| format!("graf belgesi çözümlenemedi: {e}"))
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
 // ---------------------------------------------------------------------------
 // Project records (UW sources) and PhotoCraft detection
 // ---------------------------------------------------------------------------
