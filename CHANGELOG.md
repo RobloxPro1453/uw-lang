@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Untyped locals infer their object's kind (`uw build`/`uw check`):** a bare local used as an object (`player_agent.equip_item(0)`, `killer_agent_no.group`) now takes the kind of the unique subject carrying that property — the shapes Native script bodies are full of, previously "unknown property" errors. A tail several subjects carry (`position`) stays refused, and a typed local's kind is never overridden.
 - **Richer `uw view --verify` samples:** line mismatches now keep the first sample per operation (the first blocks no longer crowd out every later operation's reason) and block mismatches name the first differing operation — the report now shows, for example, that untyped locals used as objects (`faction_no.banner`, `troop_id.is_mounted`) are the dominant block-compile failure.
 - **Slot gets into registers read as places (`uw view` / `uw decompile --core`):** a `*_get_slot` into a register or global now reads `reg0 = x.lord` / `s5 = x.lord` / `global.g_x = x.lord` in F4's naming instead of staying raw (the plain-integer destination an atlas carries is the `s` register the kit source names).
 - **Script calls take global and text arguments (`uw view` / `uw decompile --core`):** a `call_script` whose arguments include a Native global or a quoted text now reads as a script call (`script.decide_faction_ai(global.g_cheat_selected_faction)`) instead of staying raw; register arguments still stay raw (no spelling reads them back).

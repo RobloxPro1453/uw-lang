@@ -145,7 +145,55 @@ impl Ctx<'_> {
                 best = Some((index, pattern.len()));
             }
         }
+        if best.is_none() {
+            // Bare-local kind inference: a path on one untyped local (`player_agent.equip_item`)
+            // whose tail names exactly one subject's property takes that subject — the local
+            // is read as holding that kind for this lookup (stateless: the same inference
+            // re-derives at every use). A tail several subjects carry (`position`, `name`)
+            // stays unknown, and a typed local is never overridden.
+            if let Some(hit) = self.infer_bare_local_property(parts, arity) {
+                return Some(hit);
+            }
+        }
         best.map(|(prop, _)| Hit { prop })
+    }
+
+    /// The unique-subject property a bare untyped local's tail names, if exactly one subject
+    /// carries that tail (after the same arity rule as [`Self::find_property`]).
+    fn infer_bare_local_property(&self, parts: &[String], arity: Option<usize>) -> Option<Hit> {
+        let [name, tail] = parts else { return None };
+        if self.local(name).is_none() || self.local_kind(name).is_some() {
+            return None;
+        }
+        let mut found: Option<(usize, &str)> = None;
+        for (index, prop) in self.data.properties.iter().enumerate() {
+            let pattern: Vec<&str> = prop.path.split('.').collect();
+            let (word, count) = match pattern.last() {
+                Some(last) => match call_signature(last) {
+                    Some((name, count)) => (name, count),
+                    None => ((*last).to_owned(), 0),
+                },
+                None => continue,
+            };
+            if word != *tail || pattern.len() != 2 {
+                continue;
+            }
+            match arity {
+                Some(arity) if arity != count => continue,
+                None if pattern.last().is_some_and(|last| last.contains('(')) => continue,
+                _ => {}
+            }
+            let subject = pattern[0];
+            match found {
+                None => found = Some((index, subject)),
+                Some((_, known)) if known == subject => {
+                    // A second property of the same subject with the same tail: ambiguous.
+                    return None;
+                }
+                Some(_) => return None,
+            }
+        }
+        found.map(|(prop, _)| Hit { prop })
     }
 
     /// Emits the operations of a property entry.

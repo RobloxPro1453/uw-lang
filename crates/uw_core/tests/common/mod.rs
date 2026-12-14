@@ -263,6 +263,9 @@ pub fn atlas() -> Atlas {
         // K1 scale rendering tests (milli fixed setter + raw time_hours setter)
         "agent_set_animation_progress",
         "scene_set_day_time",
+        // bare-local kind inference tests (unique-property subjects)
+        "agent_equip_item",
+        "agent_get_group",
     ];
     let mut ops = Vec::new();
     let mut code = 1;

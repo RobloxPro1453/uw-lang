@@ -4,7 +4,7 @@ use uw_core::view::Viewer;
 use uw_core::{Arg, Op};
 
 mod common;
-use common::{atlas, lower_ok};
+use common::{atlas, lower_ok, try_lower};
 
 fn op(name: &str, args: Vec<Arg>) -> Op {
     Op { name: name.to_owned(), args, neg: false, this_or_next: false }
@@ -438,5 +438,33 @@ fn body_conditions_read_as_require_and_lower_back() {
     let body = &lowered.scripts[0].1;
     let guards = body.iter().filter(|op| op.name == "eq").count();
     assert_eq!(guards, 2, "head and require both lower to eq: {body:?}");
+}
+
+/// Bare-local kind inference: an untyped local used as an object takes the kind of the
+/// unique subject carrying that property tail (`player_agent.equip_item`, `killer_agent_no.group`
+/// — the shapes Native script bodies are full of). A tail several subjects carry (`position`)
+/// stays refused, and the inference never overrides a typed local.
+#[test]
+fn untyped_locals_infer_the_unique_property_subject() {
+    let lowered = lower_ok(&[(
+        "m",
+        "fn probe() {\n  let player_agent = 0\n  player_agent.equip_item(0)\n}\n",
+    )]);
+    assert!(
+        lowered.scripts[0].1.iter().any(|op| op.name == "agent_equip_item"),
+        "{:?}",
+        lowered.scripts[0].1
+    );
+    let lowered = lower_ok(&[(
+        "m",
+        "fn probe() {\n  let killer_agent_no = 0\n  let g = killer_agent_no.group\n}\n",
+    )]);
+    assert!(
+        lowered.scripts[0].1.iter().any(|op| op.name == "agent_get_group"),
+        "{:?}",
+        lowered.scripts[0].1
+    );
+    let refused = try_lower(&[("m", "fn probe() {\n  let x = 0\n  let y = x.position\n}\n")]);
+    assert!(refused.is_err(), "ambiguous tail stays refused: {refused:?}");
 }
 
