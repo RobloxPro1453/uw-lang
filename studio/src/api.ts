@@ -301,8 +301,16 @@ export const api = {
   /** Replaces the quoted text of one `talk`/`reply` source line (Dialog
    *  Graph write side; line must still be a talk/reply line, candidate is
    *  re-parsed before the atomic write). */
-  talkLineSave(root: string, file: string, line: number, text: string): Promise<string> {
-    return invoke("talk_line_save", { root, file, line, text });
+  talkLineSave(
+    root: string,
+    file: string,
+    line: number,
+    text: string,
+    fromState: string,
+    toState: string,
+    player: boolean,
+  ): Promise<string> {
+    return invoke("talk_line_save", { root, file, line, text, fromState, toState, player });
   },
   writeTextFile(path: string, content: string): Promise<void> {
     return invoke("write_text_file", { path, content });

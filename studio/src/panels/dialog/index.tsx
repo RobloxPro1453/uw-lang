@@ -494,7 +494,7 @@ function DialogInner(_props: IDockviewPanelProps) {
       // The write itself is workspace-scoped in the backend and completes
       // even if the user switched away mid-save; only panel effects are
       // guarded (a stale `load()` here would clobber the new workspace).
-      await api.talkLineSave(workspace, origin.file, origin.line, lineDraft);
+      await api.talkLineSave(workspace, origin.file, origin.line, lineDraft, line.from, line.to, line.player);
       if (stale()) return;
       pushConsole(`✔ Konuşma satırı kaydedildi: ${origin.file}:${origin.line}`);
       setEditingKey(null);

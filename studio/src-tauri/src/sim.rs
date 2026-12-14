@@ -63,7 +63,7 @@ fn core_ops_to_sim(ops: &[uw_core::Op]) -> Vec<SimOp> {
 /// Parses and lowers the whole project (same file walk + budgets as the
 /// Table Editor). Any parse/lower failure refuses the run with the first
 /// diagnostic — a partially lowered project must not run half-blind.
-fn lower_project(root: &Path) -> Result<(uw_core::Lowered, Vec<String>), String> {
+fn lower_project(root: &Path) -> Result<(uw_core::Lowered, Vec<String>, bool), String> {
     if !root.is_dir() {
         return Err(format!("{} bir klasör değil", root.display()));
     }
@@ -81,6 +81,7 @@ fn lower_project(root: &Path) -> Result<(uw_core::Lowered, Vec<String>), String>
     if truncated {
         warnings.push("Proje dosyası taraması üst sınıra ulaştı; sim kısmi olabilir.".to_owned());
     }
+    let scan_truncated = truncated;
     let mut parsed = Vec::with_capacity(files.len());
     for (stem, shown, text) in &files {
         match uw_core::parse(stem, shown, text) {
@@ -103,11 +104,11 @@ fn lower_project(root: &Path) -> Result<(uw_core::Lowered, Vec<String>), String>
                 .unwrap_or_else(|| "bilinmeyen indirme hatası".to_owned());
             format!("Proje indirilemedi (lower), sim çalıştırılmadı: {detail}")
         })?;
-    Ok((lowered, warnings))
+    Ok((lowered, warnings, scan_truncated))
 }
 
 pub(crate) fn sim_project_inner(root: &Path) -> Result<SimProjectOut, String> {
-    let (lowered, warnings) = lower_project(root)?;
+    let (lowered, warnings, _truncated) = lower_project(root)?;
     let origins: BTreeMap<String, String> = lowered
         .script_origins
         .iter()
@@ -139,7 +140,16 @@ pub(crate) fn sim_run_inner(
     script: &str,
     params: &[i64],
 ) -> Result<SimRunOut, String> {
-    let (lowered, _warnings) = lower_project(root)?;
+    let (lowered, _warnings, truncated) = lower_project(root)?;
+    // An incomplete scan must not report a successful run: scripts/files
+    // past the cap may carry the very state being inspected.
+    if truncated {
+        return Err(
+            "Proje taraması üst sınıra ulaştı (dosya/bayt); indirilen küme eksik olabilir — \
+             koşu iptal edildi (projeyi daraltın ya da Yenile ile yeniden deneyin)."
+                .to_owned(),
+        );
+    }
     let mut vm = Vm::new();
     for (name, ops) in &lowered.scripts {
         vm.scripts.insert(

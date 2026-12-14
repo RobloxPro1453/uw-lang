@@ -149,7 +149,16 @@ pub(crate) fn list_records(
     // the failure this guards (the store re-caches the winner, this is the
     // belt under that suspender). No folder arg = legacy unguarded read.
     if let Some(want) = folder.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let norm = |p: &str| p.replace('\\', "/").trim_end_matches('/').to_lowercase();
+        // Case-fold only where the filesystem is case-insensitive: on
+        // case-sensitive systems `Mod` and `mod` are different folders.
+        let norm = |p: &str| {
+            let base = p.replace('\\', "/").trim_end_matches('/').to_owned();
+            if cfg!(windows) {
+                base.to_lowercase()
+            } else {
+                base
+            }
+        };
         let have = if loaded.uw_dir.file_name().map(|n| n == "uw").unwrap_or(false) {
             loaded
                 .uw_dir
@@ -477,12 +486,12 @@ pub(crate) fn parse_check_output(stdout: &str, stderr: &str, code: Option<i32>) 
             }
         };
         if let Some(summary) = value.get("summary") {
-            summary_errors = Some(
-                summary
-                    .get("errors")
-                    .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(0),
-            );
+            // A present-but-invalid error count is malformed output, not 0:
+            // the reconciliation below must not bless a corrupt summary.
+            match summary.get("errors").and_then(serde_json::Value::as_u64) {
+                Some(n) => summary_errors = Some(n),
+                None => malformed += 1,
+            }
             continue;
         }
         if value.get("message").is_none() {
@@ -691,6 +700,12 @@ pub(crate) fn decode_image_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {
         Err(e) => {
             if bytes.starts_with(b"DDS ") {
                 decode_uncompressed_dds(bytes).map_err(|fe| format!("{e} ({fe})"))
+            } else if let Ok(img) =
+                image::load_from_memory_with_format(bytes, image::ImageFormat::Tga)
+            {
+                // TGA has no magic bytes for the format guesser; try it
+                // explicitly before giving up.
+                Ok(img)
             } else {
                 Err(e.to_string())
             }
@@ -965,6 +980,11 @@ pub(crate) fn dds_channel(px: u32, mask: u32) -> u8 {
     }
     let shift = mask.trailing_zeros();
     let bits = mask.count_ones();
+    if bits >= 32 {
+        // A corrupt/clamped mask with all bits set would overflow the
+        // (1 << bits) computation below; the channel is the raw byte.
+        return (px & mask) as u8;
+    }
     let max = (1u32 << bits) - 1;
     if max == 0 {
         return 255;
@@ -1119,7 +1139,11 @@ pub(crate) fn read_log_tail_inner(path: String, lines: usize) -> Result<String, 
         std::fs::File::open(&path).map_err(|e| format!("log okunamadı ({path}): {e}"))?;
     let mut reader = BufReader::new(file);
     let want = lines.clamp(1, MAX_LOG_TAIL_LINES);
+    // Byte budget alongside the line budget: one huge newline-less line
+    // must not grow `buf` to the whole file length either.
+    const MAX_TAIL_BYTES: usize = 4 * 1024 * 1024;
     let mut tail: VecDeque<Vec<u8>> = VecDeque::new();
+    let mut tail_bytes: usize = 0;
     let mut buf: Vec<u8> = Vec::new();
     loop {
         buf.clear();
@@ -1132,9 +1156,17 @@ pub(crate) fn read_log_tail_inner(path: String, lines: usize) -> Result<String, 
         while matches!(buf.last(), Some(b'\n' | b'\r')) {
             buf.pop();
         }
+        if buf.len() > MAX_TAIL_BYTES {
+            let keep = buf.len() - MAX_TAIL_BYTES;
+            buf.drain(..keep);
+        }
+        tail_bytes += buf.len();
         tail.push_back(buf.clone());
-        if tail.len() > want {
-            tail.pop_front();
+        while tail.len() > want || tail_bytes > MAX_TAIL_BYTES {
+            match tail.pop_front() {
+                Some(front) => tail_bytes -= front.len(),
+                None => break,
+            }
         }
     }
     Ok(tail
@@ -1376,16 +1408,28 @@ pub(crate) fn references_search_inner(
                 if before_ok && after_ok {
                     return true;
                 }
-                start = at + 1;
+                // Advance by one CHAR, not one byte: at+1 can land inside a
+                // multibyte character and the next slice would panic.
+                start = at + line_lower[at..].chars().next().map_or(1, char::len_utf8);
             }
             false
         }
 
         fn collect(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) {
+            // Bound the walk itself, not just the reads: an unbounded tree
+            // (wrong folder picked) must terminate promptly. The caller
+            // reads at most MAX_FILES anyway and reports truncation.
+            const COLLECT_CAP: usize = 20_000;
+            if out.len() >= COLLECT_CAP {
+                return;
+            }
             let Ok(entries) = std::fs::read_dir(dir) else {
                 return;
             };
             for entry in entries.flatten() {
+                if out.len() >= COLLECT_CAP {
+                    return;
+                }
                 let path = entry.path();
                 let name = entry.file_name().to_string_lossy().into_owned();
                 if path.is_dir() {
@@ -1568,6 +1612,7 @@ pub(crate) fn package_zip_inner(root: &Path, dest: &Path) -> Result<String, Stri
     fn collect(
         dir: &Path,
         root_canon: &Path,
+        dest_canon: Option<&Path>,
         out: &mut Vec<PathBuf>,
     ) -> Result<(), String> {
         let entries = std::fs::read_dir(dir)
@@ -1591,11 +1636,16 @@ pub(crate) fn package_zip_inner(root: &Path, dest: &Path) -> Result<String, Stri
                 {
                     continue;
                 }
-                collect(&path, root_canon, out)?;
+                collect(&path, root_canon, dest_canon, out)?;
             } else {
                 let canon = path
                     .canonicalize()
                     .map_err(|e| format!("{}: {e}", path.display()))?;
+                // The destination itself (when it lives inside the module
+                // folder) is an output, never an input.
+                if dest_canon == Some(canon.as_path()) {
+                    continue;
+                }
                 if !canon.starts_with(root_canon) {
                     return Err(format!(
                         "kayıt modül dışında bir dosyaya çözülüyor: {}",
@@ -1620,8 +1670,14 @@ pub(crate) fn package_zip_inner(root: &Path, dest: &Path) -> Result<String, Stri
     let root_canon = root
         .canonicalize()
         .map_err(|e| format!("{}: {e}", root.display()))?;
+    let dest_canon_owned: Option<PathBuf> = dest.canonicalize().ok().or_else(|| {
+        // Destination may not exist yet: canonical parent + file name.
+        let parent = dest.parent()?;
+        let name = dest.file_name()?;
+        Some(parent.canonicalize().ok()?.join(name))
+    });
     let mut files: Vec<PathBuf> = Vec::new();
-    collect(root, &root_canon, &mut files)?;
+    collect(root, &root_canon, dest_canon_owned.as_deref(), &mut files)?;
     files.sort();
     if files.len() > MAX_FILES {
         return Err(format!(
@@ -1692,13 +1748,31 @@ pub(crate) fn package_zip_inner(root: &Path, dest: &Path) -> Result<String, Stri
         let _ = std::fs::remove_file(&temp);
         return Err(format!("zip bitirilemedi: {e}"));
     }
-    if dest.exists() {
-        std::fs::remove_file(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    // Replace without a delete-first window: move the previous export
+    // aside, move the new archive in, then drop the backup. A failed
+    // publish restores the previous export untouched.
+    let backup = dest.with_file_name(format!(
+        ".{dest_name}.uw-studio-{}.bak",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&backup);
+    let had_dest = dest.exists();
+    if had_dest {
+        std::fs::rename(dest, &backup)
+            .map_err(|e| format!("önceki zip yedeklenemedi ({}): {e}", dest.display()))?;
     }
-    std::fs::rename(&temp, dest).map_err(|e| {
-        let _ = std::fs::remove_file(&temp);
-        format!("zip hedefe taşınamadı ({}): {e}", dest.display())
-    })?;
+    match std::fs::rename(&temp, dest) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&backup);
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&temp);
+            if had_dest {
+                let _ = std::fs::rename(&backup, dest);
+            }
+            return Err(format!("zip hedefe taşınamadı ({}): {e}", dest.display()));
+        }
+    }
     Ok(dest.display().to_string())
 }
 
@@ -2044,13 +2118,22 @@ pub(crate) fn record_body_tokens(chunk: &str) -> Vec<String> {
 /// Collects `.uw` files under `root` (depth <= 4, skipping target /
 /// node_modules / .git, at most 200 files), in deterministic path order.
 /// Canonicalized directories are visited once, so symlink cycles cannot loop.
-/// Returns the files plus whether the depth cap hid any `.uw` file.
-pub(crate) fn collect_uw_files_with_flags(root: &Path) -> (Vec<PathBuf>, bool) {
+/// Returns the files plus whether the depth cap hid any `.uw` file, plus
+/// whether any directory could not be read (both mark a scan incomplete).
+pub(crate) fn collect_uw_files_with_flags(root: &Path) -> (Vec<PathBuf>, bool, bool) {
     let mut out = Vec::new();
     let mut visited: BTreeSet<PathBuf> = BTreeSet::new();
     let mut depth_truncated = false;
-    collect_uw_files_rec(root, 1, &mut visited, &mut out, &mut depth_truncated);
-    (out, depth_truncated)
+    let mut had_error = false;
+    collect_uw_files_rec(
+        root,
+        1,
+        &mut visited,
+        &mut out,
+        &mut depth_truncated,
+        &mut had_error,
+    );
+    (out, depth_truncated, had_error)
 }
 
 pub(crate) fn collect_uw_files(root: &Path) -> Vec<PathBuf> {
@@ -2063,17 +2146,41 @@ pub(crate) fn collect_uw_files_rec(
     visited: &mut BTreeSet<PathBuf>,
     out: &mut Vec<PathBuf>,
     depth_truncated: &mut bool,
+    had_error: &mut bool,
 ) {
     if depth > PROJECT_RECORDS_MAX_DEPTH {
-        // Only counts as truncation when a .uw file actually sits below.
-        if let Ok(rd) = std::fs::read_dir(dir) {
-            if rd.filter_map(|e| e.ok()).any(|e| {
-                e.path()
+        // Only counts as truncation when a .uw file actually sits below —
+        // at ANY depth below the prune point, not just direct children.
+        fn any_uw_below(dir: &Path, budget: usize, seen: &mut BTreeSet<PathBuf>) -> bool {
+            if budget == 0 {
+                return false;
+            }
+            if let Ok(canon) = dir.canonicalize() {
+                if !seen.insert(canon) {
+                    return false;
+                }
+            }
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return false;
+            };
+            for entry in rd.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if path.is_dir() {
+                    if any_uw_below(&path, budget - 1, seen) {
+                        return true;
+                    }
+                } else if path
                     .extension()
                     .is_some_and(|x| x.to_string_lossy().eq_ignore_ascii_case("uw"))
-            }) {
-                *depth_truncated = true;
+                {
+                    return true;
+                }
             }
+            false
+        }
+        let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
+        if any_uw_below(dir, 64, &mut seen) {
+            *depth_truncated = true;
         }
         return;
     }
@@ -2087,7 +2194,12 @@ pub(crate) fn collect_uw_files_rec(
     }
     let mut paths: Vec<PathBuf> = match std::fs::read_dir(dir) {
         Ok(rd) => rd.filter_map(|e| e.ok().map(|e| e.path())).collect(),
-        Err(_) => return,
+        Err(_) => {
+            // An unreadable directory makes the scan incomplete; callers
+            // that write must refuse on this flag instead of guessing.
+            *had_error = true;
+            return;
+        }
     };
     paths.sort();
     for path in paths {
@@ -2100,7 +2212,7 @@ pub(crate) fn collect_uw_files_rec(
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             if !PROJECT_RECORDS_SKIP_DIRS.contains(&name.as_str()) {
-                collect_uw_files_rec(&path, depth + 1, visited, out, depth_truncated);
+                collect_uw_files_rec(&path, depth + 1, visited, out, depth_truncated, had_error);
             }
         } else if path
             .extension()
@@ -2135,12 +2247,18 @@ pub(crate) fn project_records_inner(root: String) -> Result<ProjectRecordsOut, S
     let mut skipped_files: usize = 0;
     let mut truncated = false;
     let mut total_bytes: u64 = 0;
-    let (files, depth_truncated) = collect_uw_files_with_flags(root_path);
+    let (files, depth_truncated, scan_had_error) = collect_uw_files_with_flags(root_path);
     if depth_truncated {
         truncated = true;
         warnings.push(format!(
             "bazı .uw dosyaları derinlik sınırının altında kaldı (en fazla {PROJECT_RECORDS_MAX_DEPTH} katman taranır)"
         ));
+    }
+    if scan_had_error {
+        truncated = true;
+        warnings.push(
+            "Bazı klasörler okunamadı; kayıt listesi eksik olabilir.".to_owned(),
+        );
     }
     if files.len() >= PROJECT_RECORDS_MAX_FILES {
         truncated = true;
@@ -2439,7 +2557,8 @@ pub(crate) fn save_record_text_inner(
 
     let mut matches: Vec<(PathBuf, String, usize, usize)> = Vec::new();
     let mut skipped: Vec<String> = Vec::new();
-    let (scan_files, scan_depth_truncated) = collect_uw_files_with_flags(root_path);
+    let (scan_files, scan_depth_truncated, scan_had_error) =
+        collect_uw_files_with_flags(root_path);
     let scan_file_capped = scan_files.len() >= PROJECT_RECORDS_MAX_FILES;
     for path in scan_files {
         let content = match std::fs::read_to_string(&path) {
@@ -2467,7 +2586,8 @@ pub(crate) fn save_record_text_inner(
     };
     // Tarama eksikse tek eşleşme de kanıtlanmış sayılmaz: ikinci kopya
     // sınırın ötesinde (veya okunamayan dosyada) olabilir.
-    let scan_incomplete = scan_depth_truncated || scan_file_capped || !skipped.is_empty();
+    let scan_incomplete =
+        scan_depth_truncated || scan_file_capped || scan_had_error || !skipped.is_empty();
     match matches.len() {
         0 => Err(format!(
             "kayıt `{record_id}` içinde `{field}` alanı dosyada bulunamadı{skipped_note} — hiçbir .uw dosyası değiştirilmedi"
@@ -2520,6 +2640,9 @@ pub(crate) fn talk_line_save_inner(
     file: &str,
     line_no: usize,
     text: &str,
+    from_state: &str,
+    to_state: &str,
+    player: bool,
 ) -> Result<String, String> {
     let root_path = Path::new(root);
     if !root_path.is_dir() {
@@ -2563,6 +2686,20 @@ pub(crate) fn talk_line_save_inner(
     if !is_talk && !is_reply {
         return Err(format!(
             "satır {line_no} bir talk/reply satırı değil — yazma iptal (satırlar kaymış olabilir)"
+        ));
+    }
+    // Identity, not just shape: the drifted line could be a DIFFERENT
+    // talk/reply. `talk <from> -> <to> "…"` / `reply <from> -> <to> "…"`
+    // must match the state pair (and speaker) the editor opened.
+    let tokens: Vec<&str> = trimmed.split_whitespace().collect();
+    let identity_ok = tokens.len() >= 4
+        && tokens[0] == if player { "reply" } else { "talk" }
+        && tokens[1] == from_state
+        && tokens[2] == "->"
+        && tokens[3] == to_state;
+    if !identity_ok {
+        return Err(format!(
+            "satır {line_no} beklenen konuşma satırı değil ({from_state} -> {to_state}) — yazma iptal (satırlar kaymış olabilir)"
         ));
     }
     // First quoted literal of the line (escape-aware).
@@ -2614,10 +2751,15 @@ pub(crate) async fn talk_line_save(
     file: String,
     line: usize,
     text: String,
+    from_state: String,
+    to_state: String,
+    player: bool,
 ) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || talk_line_save_inner(&root, &file, line, &text))
-        .await
-        .map_err(|e| format!("save task panicked: {e}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        talk_line_save_inner(&root, &file, line, &text, &from_state, &to_state, player)
+    })
+    .await
+    .map_err(|e| format!("save task panicked: {e}"))?
 }
 
 /// First existing file named like the `where`/`which` lookup for `name`.
@@ -2943,7 +3085,10 @@ pub(crate) fn photocraft_ensure_inner() -> Result<String, String> {
             }
         }
     }
-    if exe.exists() {
+    // The returned path must be the executable FILE itself — an extracted
+    // layout that nests it deeper (or a stray directory of that name)
+    // must not read as a successful install.
+    if exe.is_file() {
         Ok(exe.to_string_lossy().into_owned())
     } else {
         Err("Photocraft kurulamadı".into())
@@ -3818,6 +3963,9 @@ mod talk_line_tests {
             "features/demo.uw",
             2,
             "Merhaba \"dostum\", {gold} altınla hoş geldin!",
+            "start",
+            "lord_start",
+            false,
         )
         .expect("talk line save");
         let text = std::fs::read_to_string(root.join("features").join("demo.uw")).unwrap();
@@ -3837,11 +3985,15 @@ mod talk_line_tests {
         let root_s = root.to_string_lossy().into_owned();
         let before = std::fs::read_to_string(root.join("features").join("demo.uw")).unwrap();
         // Line 1 is `var gold = 5` — a drifted line number must not edit it.
-        assert!(talk_line_save_inner(&root_s, "features/demo.uw", 1, "x").is_err());
+        assert!(talk_line_save_inner(&root_s, "features/demo.uw", 1, "x", "start", "lord_start", false).is_err());
+        // Right line, wrong identity (state pair / speaker) also refuses.
+        assert!(talk_line_save_inner(&root_s, "features/demo.uw", 2, "x", "start", "lord_start", true).is_err());
+        assert!(talk_line_save_inner(&root_s, "features/demo.uw", 2, "x", "other", "lord_start", false).is_err());
+        assert!(talk_line_save_inner(&root_s, "features/demo.uw", 4, "x", "start", "lord_start", false).is_err());
         // Absolute paths are refused too.
         let abs = root.join("features").join("demo.uw");
         assert!(
-            talk_line_save_inner(&root_s, &abs.to_string_lossy(), 2, "x").is_err()
+            talk_line_save_inner(&root_s, &abs.to_string_lossy(), 2, "x", "start", "lord_start", false).is_err()
         );
         let after = std::fs::read_to_string(root.join("features").join("demo.uw")).unwrap();
         assert_eq!(before, after);
@@ -5092,7 +5244,12 @@ mod check_output_and_guards_tests {
         };
         assert!(ok("git", &["status", "--porcelain"]));
         assert!(ok("git.exe", &["diff", "--", "x.uw"]));
-        assert!(ok(r"C:\tools\git.exe", &["log", "-1"]));
+        // Native path components (a backslash literal is one filename on Unix).
+        let git_path = std::path::PathBuf::from("tools")
+            .join("git.exe")
+            .to_string_lossy()
+            .into_owned();
+        assert!(ok(&git_path, &["log", "-1"]));
         assert!(!ok("powershell", &["-Command", "x"]));
         assert!(!ok("git", &["push"]));
         assert!(!ok("git", &["checkout", "."]));
