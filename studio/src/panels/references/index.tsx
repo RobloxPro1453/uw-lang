@@ -1,13 +1,15 @@
-// References panel ("nerede kullanılıyor"): `uw find` over the open project —
-// every quoted record text (and languages/*.csv row) containing the needle,
-// grouped as file:line rows; clicking a row opens the file at that line.
-// Scope is honest: find searches project texts, not code usages.
+// References panel ("nerede kullanılıyor"): raw line search over the open
+// project's `.uw` sources and `languages/*.csv` rows (backend
+// `references_search`) — every line containing the needle, whole-word by
+// default. Unlike `uw find` (quoted record texts only), this also finds
+// bare id mentions (`swadian_recruit` as a ref). Clicking a row opens the
+// file at that line.
 
 import { useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, Info, Search } from "lucide-react";
-import { api, inTauri, type FindHit } from "../../api";
+import { api, inTauri, type ReferenceHit } from "../../api";
 import { useStudio } from "../../store";
 
 const RENDER_CAP = 300;
@@ -90,7 +92,8 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
   const { workspace, openEditor } = useStudio();
   const [query, setQuery] = useState("");
   const [part, setPart] = useState(false);
-  const [hits, setHits] = useState<FindHit[] | null>(null);
+  const [hits, setHits] = useState<ReferenceHit[] | null>(null);
+  const [truncated, setTruncated] = useState(false);
   const [searchedFor, setSearchedFor] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,15 +109,10 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
     setLoading(true);
     setError(null);
     try {
-      const text = await api.findJson(needle, workspace, part);
+      const result = await api.referencesSearch(workspace, needle, part);
       if (stale()) return;
-      const parsed: FindHit[] = [];
-      for (const line of text.split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        parsed.push(JSON.parse(trimmed) as FindHit);
-      }
-      setHits(parsed);
+      setHits(result.hits);
+      setTruncated(result.truncated);
       setSearchedFor(needle);
     } catch (e: unknown) {
       if (!stale()) setError(e instanceof Error ? e.message : String(e));
@@ -127,7 +125,7 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
     if (e.key === "Enter") void search();
   };
 
-  const openHit = (hit: FindHit) => {
+  const openHit = (hit: ReferenceHit) => {
     const file = resolveHitFile(hit.file, workspace);
     if (file === "") return;
     openEditor(file, hit.line >= 1 ? hit.line : undefined);
@@ -271,12 +269,12 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
         <CenterNote
           icon="info"
           title="Nerede kullanılıyor, burada görünür."
-          body="Bir kayıt adını ya da kelimeyi yazın; bulunan kayıt metinlerine tıklayınca dosya o satırda açılır. Arama kod kullanımlarını değil, kayıt metinlerini ve çevirileri tarar."
+          body="Bir kayıt adını ya da kelimeyi yazın; .uw kaynaklarında ve languages çevirilerinde geçen satırlar listelenir, tıklayınca dosya o satırda açılır."
         />
       ) : hits.length === 0 ? (
         <CenterNote
           icon="info"
-          title={`"${searchedFor}" hiçbir kayıt metninde geçmiyor.`}
+          title={`"${searchedFor}" hiçbir satırda geçmiyor.`}
           body="Tam kelime eşleşmesi açıkken böyledir; Parça eşleşmeyi deneyin."
         />
       ) : (
@@ -315,31 +313,12 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
                 }
               }}
             >
-              <div style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0 }}>
-                <span
-                  className="mono"
-                  style={{
-                    color: "var(--text)",
-                    fontSize: 12,
-                    fontWeight: 500,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {hit.record}
-                </span>
-                <span style={{ color: "var(--faint)", fontSize: 11.5 }}>{hit.field}</span>
-                <span style={{ flex: 1 }} />
-                <span className="mono" style={{ color: "var(--muted)", fontSize: 11, whiteSpace: "nowrap" }}>
-                  {hit.file}:{hit.line}
-                </span>
-              </div>
               <div
+                className="mono"
+                title={hit.text}
                 style={{
-                  color: "var(--muted)",
+                  color: "var(--text)",
                   fontSize: 12,
-                  marginTop: 1,
                   whiteSpace: "nowrap",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
@@ -347,11 +326,22 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
               >
                 {hit.text}
               </div>
+              <div
+                className="mono"
+                style={{ color: "var(--muted)", fontSize: 11, marginTop: 1, whiteSpace: "nowrap" }}
+              >
+                {hit.file}:{hit.line}
+              </div>
             </div>
           ))}
           {hits.length > RENDER_CAP ? (
             <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "6px 8px" }}>
               +{hits.length - RENDER_CAP} sonuç daha — aramayı daraltın.
+            </div>
+          ) : null}
+          {truncated ? (
+            <div style={{ color: "var(--warning)", fontSize: 11.5, padding: "2px 8px 6px" }}>
+              Tarama üst sınıra ulaştı (dosya/boyut); sonuçlar eksik olabilir.
             </div>
           ) : null}
         </div>

@@ -684,6 +684,25 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
             </span>
           </div>
 
+          {!data.coreProject ? (
+            <div
+              style={{
+                flexShrink: 0,
+                padding: "6px 12px",
+                borderBottom: "1px solid var(--border)",
+                background: "var(--chrome)",
+                color: "var(--warning)",
+                fontSize: 12,
+                lineHeight: 1.5,
+              }}
+            >
+              Bu klasör bir UW projesi değil (kökte <span className="mono">main.uw</span> yok) —
+              derlenmiş ya da decompile klasörü görünüyor. Kayıt düzenleme,{" "}
+              <span className="mono">main.uw</span> + <span className="mono">features/</span>{" "}
+              yapısındaki UW projesinde çalışır.
+            </div>
+          ) : null}
+
           {data.warnings.length > 0 ? (
             <div
               style={{

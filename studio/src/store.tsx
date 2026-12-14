@@ -836,8 +836,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         pushConsole(
           `Decompile çıktısı yüklendi: ${summary.blockCount} blok, ${summary.recordCount} kayıt`,
         );
-        openPanel("decompile", { params: {} });
-        openPanel("flow", { params: {} });
+        // Panels are NOT auto-opened on folder open (owner, 2026-12-14):
+        // the user opens Flow/Decompile from the rail when they want them.
       } catch (e) {
         if (folderSeqRef.current !== seq) return;
         const message = e instanceof Error ? e.message : String(e);

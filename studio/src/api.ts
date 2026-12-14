@@ -386,9 +386,11 @@ export const api = {
   coverageJson(all: boolean): Promise<string> {
     return invoke("coverage_json", { all });
   },
-  /** `uw find "<text>" <root> [--part] --json` stdout (NDJSON, References panel). */
-  findJson(text: string, root: string, part: boolean): Promise<string> {
-    return invoke("find_json", { text, root, part });
+  /** Raw line search over the project's `.uw` sources + languages CSVs
+   *  (References panel): every line containing the needle, whole-word by
+   *  default, substring with `part`. */
+  referencesSearch(root: string, needle: string, part: boolean): Promise<ReferencesResult> {
+    return invoke("references_search", { root, needle, part });
   },
   /** Typed record declarations of a UW project (Table Editor panel):
    *  schema fields with written flags + atlas-decoded effective values. */
@@ -442,15 +444,17 @@ export interface CoverageSection {
   gold?: number;
 }
 
-/** One `uw find --json` hit (crates/uw_cli/src/find.rs): a quoted text in a
- *  project `.uw` record or a `languages/*.csv` row that contains the needle.
- *  `file` is relative to the searched root. */
-export interface FindHit {
+/** One `references_search` hit: a project-relative file + line containing
+ *  the needle (the trimmed line text). */
+export interface ReferenceHit {
   file: string;
   line: number;
-  record: string;
-  field: string;
   text: string;
+}
+
+export interface ReferencesResult {
+  hits: ReferenceHit[];
+  truncated: boolean;
 }
 
 /** One schema-typed field of a project record (Table Editor). `value` is the
@@ -502,6 +506,8 @@ export interface TableProjectRecordsResult {
   warnings: string[];
   atlasFound: boolean;
   truncated: boolean;
+  /** True when the folder is a core UW project (main.uw, not old-syntax mod). */
+  coreProject: boolean;
 }
 
 /** One option of an `uw-flow/1` graph node (crates/uw_cli/src/flow_json.rs). */

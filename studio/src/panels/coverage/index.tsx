@@ -44,6 +44,36 @@ function rowHover(e: MouseEvent<HTMLDivElement>, on: boolean): void {
   e.currentTarget.style.background = on ? "var(--surface-hover)" : "transparent";
 }
 
+/** Last successful report, shown instantly while a fresh measurement runs
+ *  (a measurement can take over a minute on this repo — never a blank
+ *  "ölçülüyor" wall). */
+const CACHE_KEY = "uw-coverage-cache-v1";
+
+interface CachedCoverage {
+  at: number;
+  all: boolean;
+  report: CoverageReport;
+}
+
+function readCache(): CachedCoverage | null {
+  try {
+    const raw = window.localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedCoverage;
+    return parsed && parsed.report && typeof parsed.at === "number" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(all: boolean, report: CoverageReport): void {
+  try {
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), all, report }));
+  } catch {
+    /* storage full/unavailable: cache is best-effort */
+  }
+}
+
 interface SectionRow {
   label: string;
   filled: number;
@@ -112,6 +142,9 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [measuredAt, setMeasuredAt] = useState<Date | null>(null);
   const [filter, setFilter] = useState("");
+  const [elapsed, setElapsed] = useState(0);
+  const [fromCache, setFromCache] = useState(false);
+  const startedRef = useRef(0);
 
   // One measurement path for mount, `all` toggle and Yenile. `isCancelled`
   // lets the mount effect drop its result on unmount / StrictMode remount;
@@ -122,6 +155,7 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
     async (isCancelled: () => boolean) => {
       const run = ++runRef.current;
       const stale = () => isCancelled() || runRef.current !== run;
+      startedRef.current = Date.now();
       setLoading(true);
       try {
         const text = await api.coverageJson(all);
@@ -132,6 +166,8 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
         }
         setData(parsed);
         setMeasuredAt(new Date());
+        setFromCache(false);
+        writeCache(all, parsed);
         setError(null);
       } catch (e: unknown) {
         if (!stale()) setError(e instanceof Error ? e.message : String(e));
@@ -142,6 +178,16 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
     [all],
   );
 
+  // Show the cached report instantly (if any), then measure fresh behind it.
+  useEffect(() => {
+    const cached = readCache();
+    if (cached) {
+      setData(cached.report);
+      setMeasuredAt(new Date(cached.at));
+      setFromCache(true);
+    }
+  }, []);
+
   useEffect(() => {
     if (!inTauri) return;
     let cancelled = false;
@@ -150,6 +196,19 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
       cancelled = true;
     };
   }, [measure]);
+
+  // Live elapsed counter while a measurement runs (it can take a minute+).
+  useEffect(() => {
+    if (!loading) {
+      setElapsed(0);
+      return;
+    }
+    const tick = () =>
+      setElapsed(Math.max(0, Math.floor((Date.now() - startedRef.current) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [loading]);
 
   const refresh = () => {
     if (!inTauri || loading) return;
@@ -282,7 +341,11 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
           title="Tarayıcı modunda kapsam ölçülemez — masaüstü uygulamasında açın."
         />
       ) : loading && !data ? (
-        <CenterNote icon="info" title="Kapsam ölçülüyor…" body="uw coverage çalışıyor." />
+        <CenterNote
+          icon="info"
+          title={`Kapsam ölçülüyor… (${elapsed}s)`}
+          body="uw coverage çalışıyor; bu depoda bir dakikayı bulabilir. Sonuç gelince otomatik görünür."
+        />
       ) : !data ? (
         <CenterNote
           icon="error"
@@ -291,6 +354,19 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
         />
       ) : (
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+          {fromCache && loading ? (
+            <div
+              style={{
+                padding: "6px 12px",
+                background: "var(--chrome)",
+                borderBottom: "1px solid var(--border)",
+                color: "var(--muted)",
+                fontSize: 12,
+              }}
+            >
+              Önceki ölçüm gösteriliyor; yenisi arka planda ölçülüyor ({elapsed}s)…
+            </div>
+          ) : null}
           {error ? (
             <div
               style={{

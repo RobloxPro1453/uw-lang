@@ -1244,31 +1244,146 @@ pub(crate) async fn coverage_json(all: bool) -> Result<String, String> {
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?
 }
 
-/** `uw find "<text>" <root> [--part] --json` captured as NDJSON text
- *  (References panel). `uw find` exits 0 even with zero hits (empty stdout),
- *  so a nonzero exit here is a real failure (bad folder, unreadable file). */
+/** Raw line search over the open project's `.uw` sources and
+ *  `languages/**/*.csv` (References panel): every line containing the
+ *  needle — whole word by default (word chars are `[A-Za-z0-9_]`), plain
+ *  substring with `part`. This replaces shelling to `uw find`, which only
+ *  scans *quoted* record texts and so misses id mentions entirely
+ *  (`swadian_recruit` in a decompiled mod: 0 hits there, found here).
+ *  Caps keep huge decompile trees responsive; `truncated` says when hit. */
+pub(crate) fn references_search_inner(
+    root: &Path,
+    needle: &str,
+    part: bool,
+) -> Result<crate::dto::ReferencesOut, String> {
+    {
+        const MAX_FILES: usize = 6000;
+        const MAX_BYTES: usize = 96 * 1024 * 1024;
+        const SNIPPET: usize = 220;
+
+        fn word_boundary_match(line_lower: &str, needle_lower: &str) -> bool {
+            let is_word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+            let bytes = line_lower.as_bytes();
+            let n = needle_lower.len();
+            if n == 0 || bytes.len() < n {
+                return false;
+            }
+            let mut start = 0usize;
+            while let Some(found) = line_lower[start..].find(needle_lower) {
+                let at = start + found;
+                let before_ok = at == 0 || !is_word(bytes[at - 1]);
+                let after = at + n;
+                let after_ok = after >= bytes.len() || !is_word(bytes[after]);
+                if before_ok && after_ok {
+                    return true;
+                }
+                start = at + 1;
+            }
+            false
+        }
+
+        fn collect(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if path.is_dir() {
+                    if matches!(name.as_str(), "target" | "node_modules" | ".git")
+                        || name.starts_with('.')
+                    {
+                        continue;
+                    }
+                    collect(&path, root, out);
+                } else {
+                    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                    let in_languages = path
+                        .strip_prefix(root)
+                        .map(|rel| {
+                            rel.components()
+                                .next()
+                                .map(|c| c.as_os_str() == "languages")
+                                .unwrap_or(false)
+                        })
+                        .unwrap_or(false);
+                    if ext == "uw" || (ext == "csv" && in_languages) {
+                        out.push(path);
+                    }
+                }
+            }
+        }
+
+        let root_path = root;
+        if !root_path.is_dir() {
+            return Err(format!("{} bir klasör değil", root_path.display()));
+        }
+        let needle_trimmed = needle.trim();
+        if needle_trimmed.is_empty() {
+            return Err("aranacak metin boş".to_owned());
+        }
+        let needle_lower = needle_trimmed.to_lowercase();
+
+        let mut files: Vec<PathBuf> = Vec::new();
+        collect(root_path, root_path, &mut files);
+        files.sort();
+        let total_files = files.len();
+
+        let mut hits: Vec<crate::dto::ReferenceHitOut> = Vec::new();
+        let mut truncated = false;
+        let mut bytes_read = 0usize;
+        for (index, path) in files.iter().enumerate() {
+            if index >= MAX_FILES || bytes_read > MAX_BYTES {
+                truncated = true;
+                break;
+            }
+            let Ok(bytes) = std::fs::read(path) else {
+                continue;
+            };
+            bytes_read += bytes.len();
+            if bytes_read > MAX_BYTES {
+                truncated = true;
+                break;
+            }
+            let text = String::from_utf8_lossy(&bytes);
+            let relative = path
+                .strip_prefix(root_path)
+                .unwrap_or(path.as_path())
+                .to_string_lossy()
+                .replace('\\', "/");
+            for (line_no, line) in text.lines().enumerate() {
+                let lower = line.to_lowercase();
+                let matched = if part {
+                    lower.contains(&needle_lower)
+                } else {
+                    word_boundary_match(&lower, &needle_lower)
+                };
+                if matched {
+                    let trimmed = line.trim();
+                    let snippet: String = trimmed.chars().take(SNIPPET).collect();
+                    hits.push(crate::dto::ReferenceHitOut {
+                        file: relative.clone(),
+                        line: (line_no + 1) as u64,
+                        text: snippet,
+                    });
+                }
+            }
+        }
+        if total_files > MAX_FILES {
+            truncated = true;
+        }
+        Ok(crate::dto::ReferencesOut { hits, truncated })
+    }
+}
+
 #[tauri::command]
-pub(crate) async fn find_json(text: String, root: String, part: bool) -> Result<String, String> {
+pub(crate) async fn references_search(
+    root: String,
+    needle: String,
+    part: bool,
+) -> Result<crate::dto::ReferencesOut, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let exe = locate_uw_inner()?;
-        let mut cmd = Command::new(&exe);
-        cmd.arg("find").arg(&text).arg(&root);
-        if part {
-            cmd.arg("--part");
-        }
-        cmd.arg("--json").stdin(Stdio::null());
-        hide_window(&mut cmd);
-        let out = cmd
-            .output()
-            .map_err(|e| format!("uw find çalıştırılamadı: {e}"))?;
-        if !out.status.success() {
-            return Err(format!(
-                "uw find çıkış {}: {}",
-                out.status.code().unwrap_or(-1),
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
-        }
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        references_search_inner(std::path::Path::new(&root), &needle, part)
     })
     .await
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?
@@ -3122,6 +3237,48 @@ pub(crate) fn parse_brf_mesh_with_parser(
         texture_path: texture_path.map(|p| p.to_string_lossy().into_owned()),
         warnings,
     })
+}
+
+#[cfg(test)]
+mod references_search_tests {
+    use super::references_search_inner;
+    use std::path::Path;
+
+    #[test]
+    fn finds_bare_id_mentions_whole_word_and_part() {
+        let base = std::env::temp_dir().join(format!(
+            "uw_studio_ref_search_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("features")).unwrap();
+        std::fs::write(
+            base.join("features").join("demo.uw"),
+            "new troop veteran like swadian_recruit {\n  upgrade_1 = troop.swadian_recruit\n  name = \"Veteran\"\n}\n",
+        )
+        .unwrap();
+
+        // Whole word: the bare ref mention is found (this is what `uw find`
+        // missed — it only scans quoted texts).
+        let whole = references_search_inner(Path::new(&base), "swadian_recruit", false)
+            .expect("whole-word search");
+        assert_eq!(whole.hits.len(), 2);
+        assert_eq!(whole.hits[0].file, "features/demo.uw");
+        assert_eq!(whole.hits[0].line, 1);
+        assert_eq!(whole.hits[1].line, 2);
+
+        // Whole word must not match inside a longer word.
+        let partial_word =
+            references_search_inner(Path::new(&base), "swadian", false).expect("no partial hit");
+        assert!(partial_word.hits.is_empty());
+
+        // Part mode matches the substring.
+        let part = references_search_inner(Path::new(&base), "swadian", true).expect("part search");
+        assert_eq!(part.hits.len(), 2);
+
+        assert!(references_search_inner(Path::new(&base), "  ", false).is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }
 
 #[cfg(test)]

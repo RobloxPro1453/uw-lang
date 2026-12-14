@@ -178,9 +178,14 @@ function layoutLevels(doc: FlowGraphDoc, visible: Set<string>): Map<string, { x:
     }
   }
   const byLevel = new Map<number, FlowGraphNode[]>();
+  const unvisited: FlowGraphNode[] = [];
   for (const node of doc.nodes) {
     if (!visible.has(node.id)) continue;
-    const lv = level.get(node.id) ?? maxLevel + 1;
+    const lv = level.get(node.id);
+    if (lv === undefined) {
+      unvisited.push(node);
+      continue;
+    }
     const list = byLevel.get(lv) ?? [];
     list.push(node);
     byLevel.set(lv, list);
@@ -191,6 +196,16 @@ function layoutLevels(doc: FlowGraphDoc, visible: Set<string>): Map<string, { x:
       positions.set(node.id, { x: i * 258, y: lv * 116 });
     });
   }
+  // Unreachable nodes get a wrapped grid block below the reachable levels
+  // (one giant row would fitView into an unreadable strip).
+  const startLevel = level.size > 0 ? maxLevel + 2 : 0;
+  const cols = 8;
+  unvisited.forEach((node, i) => {
+    positions.set(node.id, {
+      x: (i % cols) * 258,
+      y: (startLevel + Math.floor(i / cols)) * 116,
+    });
+  });
   return positions;
 }
 

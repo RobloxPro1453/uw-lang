@@ -483,6 +483,26 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
             />
           </div>
 
+          {!data.coreProject ? (
+            <div
+              style={{
+                margin: "8px 12px 0",
+                padding: "6px 8px",
+                border: "1px solid var(--border)",
+                borderRadius: 4,
+                background: "var(--chrome)",
+                color: "var(--warning)",
+                fontSize: 12,
+                lineHeight: 1.5,
+              }}
+            >
+              Bu klasör bir UW projesi değil (kökte <span className="mono">main.uw</span> yok) —
+              derlenmiş ya da decompile klasörü görünüyor. Asker kayıtları,{" "}
+              <span className="mono">main.uw</span> + <span className="mono">features/</span>{" "}
+              yapısındaki UW projesinde listelenir.
+            </div>
+          ) : null}
+
           <div style={{ flex: 1, minHeight: 0, display: "flex", marginTop: 8 }}>
             {/* Troop list */}
             <div

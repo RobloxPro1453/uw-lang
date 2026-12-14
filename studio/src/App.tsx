@@ -175,6 +175,9 @@ export default function App() {
   // Ref guard: StrictMode runs effects twice in dev — without it the same
   // folder would be loaded twice on startup.
   const initialFolderStartedRef = useRef(false);
+  // Latest workspace for the (once-only) dock-ready restore prune below.
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
   useEffect(() => {
     if (!inTauri || initialFolderStartedRef.current) return;
     initialFolderStartedRef.current = true;
@@ -324,6 +327,35 @@ export default function App() {
         } catch {
           /* bozuk/eski düzen: varsayılanlarla devam */
           restored = false;
+        }
+        // Restored editor tabs from a previous session point at files of
+        // whatever folder was open then. With no workspace (or a different
+        // one) they open as dead tabs over the welcome screen — prune them.
+        try {
+          const ws = workspaceRef.current
+            ?.replace(/\\/g, "/")
+            .replace(/\/+$/, "")
+            .toLowerCase();
+          for (const panel of [...api.panels]) {
+            const paramsPath = (panel.params as { path?: unknown } | undefined)?.path;
+            const path =
+              typeof paramsPath === "string"
+                ? paramsPath
+                : panel.id.startsWith("editor:")
+                  ? panel.id.slice("editor:".length)
+                  : undefined;
+            if (!path) continue;
+            const norm = path.replace(/\\/g, "/").toLowerCase();
+            if (!ws || !norm.startsWith(`${ws}/`)) {
+              try {
+                panel.api.close();
+              } catch {
+                /* tek panel hatası süpürmeyi durdurmaz */
+              }
+            }
+          }
+        } catch {
+          /* budama best-effort */
         }
         // Save layout on changes (throttled): panel open/close, moves, resizes.
         let saveTimer: number | undefined;

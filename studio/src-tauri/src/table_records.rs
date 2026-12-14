@@ -42,6 +42,15 @@ const MAX_FILES: usize = 200;
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const MAX_RECORDS: usize = 4000;
 
+/// True when `root` is a core UW project: a `main.uw` that is not an
+/// old-syntax mod file (mirrors `uw_cli`'s `is_core_project`).
+fn is_core_project_folder(root: &Path) -> bool {
+    match std::fs::read_to_string(root.join("main.uw")) {
+        Ok(text) => !text.lines().any(|line| line.trim_start().starts_with("mod ")),
+        Err(_) => false,
+    }
+}
+
 /// Locates an atlas for typed decode, mirroring `uw`'s own search
 /// (`UW_ATLAS` → ancestors' `target/uw-staging/atlas.json` → UW_HOME /
 /// `%LOCALAPPDATA%\uw\atlas.json`). `None` means degrade to written-only.
@@ -621,6 +630,7 @@ pub(crate) fn table_project_records_inner(
         atlas_found: atlas.is_some(),
         warnings,
         truncated,
+        core_project: is_core_project_folder(root),
     })
 }
 

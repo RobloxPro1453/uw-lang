@@ -149,6 +149,27 @@ pub(crate) struct TableProjectRecordsOut {
     pub(crate) warnings: Vec<String>,
     pub(crate) atlas_found: bool,
     pub(crate) truncated: bool,
+    /// True when the folder is a core UW project (`main.uw` present and not
+    /// an old-syntax `mod …` file) — the shape this reader understands.
+    pub(crate) core_project: bool,
+}
+
+/// One line containing the needle (`references_search` result row).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReferenceHitOut {
+    pub(crate) file: String,
+    pub(crate) line: u64,
+    pub(crate) text: String,
+}
+
+/// `references_search` result: matching lines plus whether the scan caps
+/// (files/bytes) cut the walk short, so a partial scan never reads complete.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReferencesOut {
+    pub(crate) hits: Vec<ReferenceHitOut>,
+    pub(crate) truncated: bool,
 }
 
 /// One edited field for `table_save_record_fields`: the field (or packed
