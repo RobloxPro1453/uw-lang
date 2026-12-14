@@ -165,24 +165,30 @@ export default function MapPanel(_props: IDockviewPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const runRef = useRef(0);
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
   const dragRef = useRef<
-    | { kind: "pan"; startX: number; startY: number; baseCx: number; baseCy: number }
-    | { kind: "node"; key: string; offX: number; offY: number }
+    | { pointerId: number; kind: "pan"; startX: number; startY: number; baseCx: number; baseCy: number }
+    | { pointerId: number; kind: "node"; key: string; offX: number; offY: number }
     | null
   >(null);
 
-  const load = useCallback(async () => {
-    if (!inTauri || !workspace) return;
+  // Resolves true when the project read succeeded (save flow keeps drafts
+  // until then, so a failed reload never silently reverts saved positions).
+  const load = useCallback(async (): Promise<boolean> => {
+    if (!inTauri || !workspace) return false;
     const run = ++runRef.current;
     const stale = () => runRef.current !== run;
     setLoading(true);
+    let ok = false;
     try {
       const result = await api.tableProjectRecords(workspace, "parties");
-      if (stale()) return;
+      if (stale()) return false;
       setData(result);
       setError(null);
+      ok = true;
     } catch (e: unknown) {
       if (!stale()) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -195,6 +201,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     } catch {
       if (!stale()) setBaseParties([]);
     }
+    return ok;
   }, [workspace]);
 
   useEffect(() => {
@@ -257,9 +264,13 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     return () => setDirtyPaths("map", []);
   }, [dirtyParties, setDirtyPaths, workspace]);
 
+  // The exit guard uses the same saveable-change predicate as Save (a
+  // draft moved back onto the original coordinates is not dirty).
+  const dirtyRef = useRef(dirtyParties);
+  dirtyRef.current = dirtyParties;
   useEffect(() => {
     const unregister = registerGuard(async () => {
-      if (Object.keys(draftsRef.current).length === 0) return true;
+      if (dirtyRef.current.length === 0) return true;
       return dialogs.confirm(
         "Haritada kaydedilmemiş konum değişiklikleri var.\nAtılırlarsa sürüklediğiniz partilerin konumları eski hâline döner. Yine de devam etmek istiyor musun?",
       );
@@ -291,10 +302,18 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     const spanX = Math.max(10, maxX - minX);
     const spanY = Math.max(10, maxY - minY);
     const scale = Math.min(size.w / (spanX * 1.18), size.h / (spanY * 1.18));
-    setView({ cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, scale: Math.max(0.05, scale) });
+    // Same zoom ceiling as the wheel (40) — otherwise the first wheel tick
+    // after fitting a single point would jump the scale back down.
+    setView({
+      cx: (minX + maxX) / 2,
+      cy: (minY + maxY) / 2,
+      scale: Math.min(40, Math.max(0.05, scale)),
+    });
   }, [placed, effectiveCoords, size, baseParties, showBase]);
 
-  // Fit once per data load / first size availability.
+  // Auto-fit policy (deliberate): once per workspace, when points first
+  // appear. Refresh keeps the current viewport (use Sığdır to reframe) so
+  // a reload after saving never yanks the user's pan/zoom away.
   const fittedRef = useRef(false);
   useEffect(() => {
     const hasPoints = placed.length > 0 || (showBase && baseParties.length > 0);
@@ -304,7 +323,10 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     }
   }, [data, size.w, placed.length, baseParties.length, showBase, fitAll]);
 
-  // Canvas sizing (ResizeObserver on the wrapper).
+  // Canvas sizing (ResizeObserver on the wrapper). The wrapper only mounts
+  // in the loaded branch, so the effect keys on `data`: on first open the
+  // wrapper is absent and a mount-only effect would never attach (size
+  // stuck at 0, map never painted).
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -315,7 +337,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [data]);
 
   const toScreen = useCallback(
     (x: number, y: number): [number, number] => [
@@ -402,6 +424,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
       village: cs.getPropertyValue("--link").trim(),
     };
     const needle = filter.trim().toLowerCase();
+    const dirtyKeySet = new Set(dirtyParties.map((p) => partyKey(p)));
     // Native base layer (under project parties): small muted dots; labels
     // only for search matches and the selected base party. A base party
     // the project itself defines is drawn once — as the project party.
@@ -461,7 +484,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
         ctx.strokeStyle = accent;
         ctx.stroke();
       }
-      if (drafts[partyKey(party)]) {
+      if (dirtyKeySet.has(partyKey(party))) {
         ctx.beginPath();
         ctx.arc(sx + 8, sy - 8, 3, 0, Math.PI * 2);
         ctx.fillStyle = accent;
@@ -473,7 +496,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
       ctx.fillText(displayName(party), sx, sy + 20);
       ctx.globalAlpha = 1;
     }
-  }, [size, view, placed, parties, baseParties, showBase, baseSelectedId, effectiveCoords, selected, drafts, filter, toScreen, toWorld]);
+  }, [size, view, placed, parties, dirtyParties, baseParties, showBase, baseSelectedId, effectiveCoords, selected, filter, toScreen, toWorld]);
 
   // --- pointer interaction ----------------------------------------------------
   const canvasPos = (e: ReactPointerEvent<HTMLCanvasElement>): [number, number] => {
@@ -499,15 +522,32 @@ export default function MapPanel(_props: IDockviewPanelProps) {
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    // One active drag at a time, bound to the pointer that started it: a
+    // second touch must not hijack or end the first touch's drag.
+    if (dragRef.current) return;
     (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
     const [sx, sy] = canvasPos(e);
     const hit = hitParty(sx, sy);
     if (hit) {
       setBaseSelectedId(null);
       setSelectedKey(partyKey(hit));
+      if (hit.mode === "decompile") {
+        // Read-only records select for inspection but never start a node
+        // drag (the save would only reject the draft afterwards).
+        dragRef.current = {
+          pointerId: e.pointerId,
+          kind: "pan",
+          startX: sx,
+          startY: sy,
+          baseCx: view.cx,
+          baseCy: view.cy,
+        };
+        return;
+      }
       const c = effectiveCoords(hit);
       const [wx, wy] = toWorld(sx, sy);
       dragRef.current = {
+        pointerId: e.pointerId,
         kind: "node",
         key: partyKey(hit),
         offX: c ? c[0] - wx : 0,
@@ -533,13 +573,20 @@ export default function MapPanel(_props: IDockviewPanelProps) {
           setSelectedKey(null);
         }
       }
-      dragRef.current = { kind: "pan", startX: sx, startY: sy, baseCx: view.cx, baseCy: view.cy };
+      dragRef.current = {
+        pointerId: e.pointerId,
+        kind: "pan",
+        startX: sx,
+        startY: sy,
+        baseCx: view.cx,
+        baseCy: view.cy,
+      };
     }
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== e.pointerId) return;
     const [sx, sy] = canvasPos(e);
     if (drag.kind === "pan") {
       setView((v) => ({
@@ -555,8 +602,8 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     }
   };
 
-  const onPointerUp = () => {
-    dragRef.current = null;
+  const onPointerUp = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (dragRef.current?.pointerId === e.pointerId) dragRef.current = null;
   };
 
   const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
@@ -573,9 +620,13 @@ export default function MapPanel(_props: IDockviewPanelProps) {
   // --- save -------------------------------------------------------------------
   const saveAll = async () => {
     if (!workspace || saving || dirtyParties.length === 0) return;
+    const wsAtStart = workspace;
     setSaving(true);
     setSaveError(null);
     const failures: string[] = [];
+    // What was actually submitted, per party — only these drafts may be
+    // dropped afterwards, and only if they were not edited again meanwhile.
+    const submitted = new Map<string, [number, number]>();
     let saved = 0;
     for (const party of dirtyParties) {
       if (party.mode === "decompile") {
@@ -591,6 +642,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
             text: `(${fmtMilli(Math.round(draft[0] * 1000))}, ${fmtMilli(Math.round(draft[1] * 1000))})`,
           },
         ]);
+        submitted.set(partyKey(party), draft);
         saved += 1;
       } catch (e: unknown) {
         failures.push(`${party.id}: ${e instanceof Error ? e.message : String(e)}`);
@@ -599,12 +651,32 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     setSaving(false);
     if (saved > 0) {
       pushConsole(`✔ Harita: ${saved} parti konumu kaydedildi`);
-      if (failures.length === 0) setDrafts({});
     }
     if (failures.length > 0) {
       setSaveError(failures.join("\n"));
     }
-    if (saved > 0) await load();
+    if (saved > 0) {
+      // Reload first; only then drop the submitted drafts (still matching
+      // what was sent). A failed reload keeps the drafts — they show the
+      // saved positions instead of silently reverting to the old ones —
+      // and surfaces through the refresh-error band. If the workspace
+      // switched mid-save, the writes already landed in the old workspace;
+      // the new workspace's panel state must not be touched at all.
+      if (workspaceRef.current !== wsAtStart) return;
+      const ok = await load();
+      if (ok) {
+        setDrafts((prev) => {
+          const next = { ...prev };
+          for (const [key, sent] of submitted) {
+            const cur = next[key];
+            if (cur && Math.abs(cur[0] - sent[0]) < 0.0005 && Math.abs(cur[1] - sent[1]) < 0.0005) {
+              delete next[key];
+            }
+          }
+          return next;
+        });
+      }
+    }
   };
 
   const selectedCoords = selected ? effectiveCoords(selected) : null;
@@ -785,9 +857,64 @@ export default function MapPanel(_props: IDockviewPanelProps) {
               </span>
             ) : null}
             {selected && selectedCoords ? (
-              <span className="mono" style={{ color: "var(--muted)", fontSize: 12 }}>
-                {displayName(selected)} · ({selectedCoords[0].toFixed(1)}, {selectedCoords[1].toFixed(1)})
-              </span>
+              selected.mode === "decompile" ? (
+                <span className="mono" style={{ color: "var(--muted)", fontSize: 12 }}>
+                  {displayName(selected)} · ({selectedCoords[0].toFixed(1)}, {selectedCoords[1].toFixed(1)})
+                </span>
+              ) : (
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--muted)", fontSize: 12 }}>
+                  <span>{displayName(selected)}</span>
+                  <form
+                    key={`${partyKey(selected)}:${Math.round(selectedCoords[0] * 100)},${Math.round(selectedCoords[1] * 100)}`}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const fd = new FormData(e.currentTarget);
+                      const x = Number.parseFloat(String(fd.get("x") ?? ""));
+                      const y = Number.parseFloat(String(fd.get("y") ?? ""));
+                      if (Number.isFinite(x) && Number.isFinite(y)) {
+                        setDrafts((prev) => ({ ...prev, [partyKey(selected)]: [x, y] }));
+                      }
+                    }}
+                  >
+                    <input
+                      name="x"
+                      aria-label="Koordinat X"
+                      defaultValue={selectedCoords[0].toFixed(2)}
+                      className="mono"
+                      style={{
+                        width: 64,
+                        height: 24,
+                        background: "var(--input-bg)",
+                        border: "1px solid var(--input-border)",
+                        borderRadius: 4,
+                        color: "var(--text)",
+                        fontSize: 12,
+                        padding: "0 6px",
+                        fontFamily: "inherit",
+                      }}
+                    />
+                    <span>,</span>
+                    <input
+                      name="y"
+                      aria-label="Koordinat Y"
+                      defaultValue={selectedCoords[1].toFixed(2)}
+                      className="mono"
+                      style={{
+                        width: 64,
+                        height: 24,
+                        background: "var(--input-bg)",
+                        border: "1px solid var(--input-border)",
+                        borderRadius: 4,
+                        color: "var(--text)",
+                        fontSize: 12,
+                        padding: "0 6px",
+                        fontFamily: "inherit",
+                      }}
+                    />
+                  </form>
+                </span>
+              )
             ) : null}
             <span style={{ flex: 1 }} />
             <span style={{ color: "var(--faint)", fontSize: 11.5 }}>
@@ -795,6 +922,24 @@ export default function MapPanel(_props: IDockviewPanelProps) {
             </span>
           </div>
 
+          {error ? (
+            <div
+              style={{
+                flexShrink: 0,
+                margin: "8px 12px 0",
+                padding: "6px 8px",
+                border: "1px solid var(--border)",
+                borderRadius: 4,
+                background: "var(--chrome)",
+                color: "var(--error)",
+                fontSize: 12,
+                userSelect: "text",
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              Yenileme başarısız, önceki konumlar gösteriliyor: {error}
+            </div>
+          ) : null}
           {data.coreProject && parties.length > 0 ? (
             <div
               style={{
