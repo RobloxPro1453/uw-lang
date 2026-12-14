@@ -78,10 +78,25 @@ impl F4Viewer {
     }
 
     /// One assignment/arithmetic operation as a line of the language, or `None` when this family
-    /// cannot write it (see the module table). A first write to a local is plain `=`, never `let`:
-    /// declaration is block state, which [`Scope`] owns.
+    /// cannot write it (see the module table). Standalone, a declaring write (`assign`/`store_*`)
+    /// to a local carries its own `let` — a bare `x = …` names no place outside a block that
+    /// declared `x` (`Scope` still owns block rendering and suppresses the repeat `let`s there;
+    /// a second `let` in one block is harmless: it re-assigns the same local).
     pub fn line(&self, atlas: &Atlas, op: &Op) -> Option<String> {
-        self.render(atlas, op, false)
+        let declares = matches!(
+            op.name.as_str(),
+            "assign"
+                | "store_add"
+                | "store_sub"
+                | "store_mul"
+                | "store_div"
+                | "store_mod"
+                | "store_and"
+                | "store_or"
+                | "store_random_in_range"
+        );
+        let local_dest = matches!(op.args.first(), Some(Arg::Local(_)));
+        self.render(atlas, op, declares && local_dest)
     }
 
     fn render(&self, atlas: &Atlas, op: &Op, let_first: bool) -> Option<String> {
@@ -263,10 +278,12 @@ mod tests {
         Arg::Name(s.to_owned())
     }
 
-    /// (operation, expected line): every row of the module table, golden.
+    /// (operation, expected line): every row of the module table, golden. A declaring write
+    /// (`assign`/`store_*`) to a local carries its `let` standalone; a compound `val_*` write
+    /// never does (it reads a value the block already holds).
     fn golden() -> Vec<(Op, &'static str)> {
         vec![
-            (op("assign", vec![local("x"), Arg::Int(5)]), "x = 5"),
+            (op("assign", vec![local("x"), Arg::Int(5)]), "let x = 5"),
             (op("assign", vec![global("g_x"), local("y")]), "global.g_x = y"),
             (op("assign", vec![Arg::Reg(0), Arg::Int(1)]), "reg0 = 1"),
             (op("val_add", vec![local("x"), Arg::Int(5)]), "x += 5"),
@@ -281,18 +298,18 @@ mod tests {
             (op("val_min", vec![local("x"), Arg::Int(10)]), "x = math.min(x, 10)"),
             (op("val_max", vec![local("x"), Arg::Int(10)]), "x = math.max(x, 10)"),
             (op("val_clamp", vec![local("x"), Arg::Int(0), Arg::Int(100)]), "x = math.clamp(x, 0, 100)"),
-            (op("store_add", vec![local("x"), local("a"), local("b")]), "x = a + b"),
-            (op("store_sub", vec![local("x"), local("a"), Arg::Int(1)]), "x = a - 1"),
-            (op("store_mul", vec![local("x"), local("a"), Arg::Int(3)]), "x = a * 3"),
-            (op("store_div", vec![local("x"), local("a"), Arg::Int(2)]), "x = a / 2"),
-            (op("store_mod", vec![local("x"), local("a"), Arg::Int(7)]), "x = a % 7"),
-            (op("store_and", vec![local("x"), local("a"), local("b")]), "x = a & b"),
-            (op("store_or", vec![local("x"), local("a"), local("b")]), "x = a | b"),
-            (op("store_random_in_range", vec![local("r"), Arg::Int(1), Arg::Int(10)]), "r = math.random_in_range(1, 10)"),
+            (op("store_add", vec![local("x"), local("a"), local("b")]), "let x = a + b"),
+            (op("store_sub", vec![local("x"), local("a"), Arg::Int(1)]), "let x = a - 1"),
+            (op("store_mul", vec![local("x"), local("a"), Arg::Int(3)]), "let x = a * 3"),
+            (op("store_div", vec![local("x"), local("a"), Arg::Int(2)]), "let x = a / 2"),
+            (op("store_mod", vec![local("x"), local("a"), Arg::Int(7)]), "let x = a % 7"),
+            (op("store_and", vec![local("x"), local("a"), local("b")]), "let x = a & b"),
+            (op("store_or", vec![local("x"), local("a"), local("b")]), "let x = a | b"),
+            (op("store_random_in_range", vec![local("r"), Arg::Int(1), Arg::Int(10)]), "let r = math.random_in_range(1, 10)"),
             // no fusion: a store whose destination is an operand stays the binary form
-            (op("store_add", vec![local("x"), local("x"), Arg::Int(5)]), "x = x + 5"),
+            (op("store_add", vec![local("x"), local("x"), Arg::Int(5)]), "let x = x + 5"),
             // name operands read as the easy constant / record path, like `Viewer::line`
-            (op("assign", vec![local("s"), named("ca_strength")]), "s = ca.strength"),
+            (op("assign", vec![local("s"), named("ca_strength")]), "let s = ca.strength"),
             (op("val_add", vec![local("x"), named("p_town_6")]), "x += party.town_6"),
         ]
     }

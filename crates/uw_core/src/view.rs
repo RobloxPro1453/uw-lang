@@ -160,7 +160,9 @@ impl Viewer {
             Some(object) => {
                 // The object must be a thing of the word's own kind (`troop.player` for `troop.*`); a bare
                 // local (`:t` → `t`) carries no kind to check, as in `condition` below.
-                if object.split('.').next() != Some(subject) && object.contains('.') {
+                if (object.split('.').next() != Some(subject) && object.contains('.'))
+                    || object.chars().next().is_some_and(|c| c.is_ascii_digit())
+                {
                     return None;
                 }
                 format!("{object}.{name}")
@@ -259,7 +261,9 @@ impl Viewer {
                 let (subject, word) = pattern.rsplit_once('.')?;
                 let target = match object {
                     Some(object) => {
-                        if object.split('.').next() != Some(subject) && object.contains('.') {
+                        if (object.split('.').next() != Some(subject) && object.contains('.'))
+                            || object.chars().next().is_some_and(|c| c.is_ascii_digit())
+                        {
                             return None;
                         }
                         format!("{object}.{word}")

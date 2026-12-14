@@ -187,9 +187,12 @@ pub fn place_spelling(arg: &Arg) -> Option<String> {
 }
 
 /// The object-kind guard `Viewer` applies: an object written with a kind prefix (`troop.player`)
-/// must be of the word's own kind; a bare local carries no kind to check.
+/// must be of the word's own kind; a bare local carries no kind to check. A number is never an
+/// object (`1.script_param` is not a spelling the language reads — a misclassified numeric
+/// parameter must not become a dotted path).
 fn object_ok(subject: &str, object: &str) -> bool {
-    object.split('.').next() == Some(subject) || !object.contains('.')
+    object.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && (object.split('.').next() == Some(subject) || !object.contains('.'))
 }
 
 /// The arithmetic family SAL-B02/F4 owns (mirrors `view_f4::ARITH_OPS`): the generated easy
@@ -438,21 +441,42 @@ impl H1Viewer {
                     .iter()
                     .enumerate()
                     .any(|(at, t)| at != dest_at && Some(at) != object_at && t != "{dest}");
-                if has_other {
-                    continue;
-                }
                 match object_at {
-                    Some(at) => {
-                        let object = &rendered[at];
-                        if !object_ok(subject, object) {
+                    Some(at) if object_ok(subject, &rendered[at]) => {
+                        if has_other {
                             continue;
                         }
-                        format!("{object}.{name}")
+                        format!("{}.{name}", rendered[at])
                     }
-                    None => pattern.to_owned(),
+                    // A number the vocabulary classified as the object (`store_script_param`'s
+                    // script_param_no): the word's call form is the spelling that lowers
+                    // (`game.script_param(1)`), never a dotted path on a literal.
+                    Some(at) if rendered[at].chars().next().is_some_and(|c| c.is_ascii_digit()) => {
+                        let call_args: Vec<String> = rendered
+                            .iter()
+                            .enumerate()
+                            .filter(|(i, _)| *i != dest_at)
+                            .map(|(_, text)| text.clone())
+                            .collect();
+                        format!("{pattern}({})", call_args.join(", "))
+                    }
+                    Some(_) => continue,
+                    None => {
+                        if has_other {
+                            continue;
+                        }
+                        pattern.to_owned()
+                    }
                 }
             };
-            return Some(format!("{dest} = {rhs}"));
+            // A local destination carries its own `let` (as F4's declaring writes do): a bare
+            // `x = …` names no place until something declared `x`, and a repeat `let` in a
+            // block simply re-assigns the same local.
+            return Some(if matches!(op.args[dest_at], Arg::Local(_)) {
+                format!("let {dest} = {rhs}")
+            } else {
+                format!("{dest} = {rhs}")
+            });
         }
         None
     }
@@ -626,8 +650,8 @@ mod tests {
             // getters read as one assignment, to a register, a register name, and a local
             (op("agent_get_team", vec![Arg::Reg(0), local("a")]), "reg0 = a.team"),
             (op("agent_get_team", vec![named("reg3"), local("a")]), "reg3 = a.team"),
-            (op("agent_get_team", vec![local("t"), local("a")]), "t = a.team"),
-            (op("get_player_agent_no", vec![local("a")]), "a = game.player_agent_no"),
+            (op("agent_get_team", vec![local("t"), local("a")]), "let t = a.team"),
+            (op("get_player_agent_no", vec![local("a")]), "let a = game.player_agent_no"),
         ]
     }
 

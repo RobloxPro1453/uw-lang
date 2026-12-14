@@ -246,6 +246,26 @@ fn shared_family_slots_read_and_lower_through_their_space() {
     find_slot("party_get_slot", "slot_town_elder");
 }
 
+/// `store_script_param`'s second operand is a number the vocabulary classified as the object;
+/// the reading is the word's call form (`let l0 = game.script_param(1)`), never a dotted path
+/// on a literal (`1.script_param` does not lower). The call form relowers to the same store.
+#[test]
+fn script_param_reads_as_a_call_not_a_dotted_number() {
+    let viewer = Viewer::new();
+    let ops = vec![op(
+        "store_script_param",
+        vec![Arg::Local(":l0".into()), Arg::Int(1)],
+    )];
+    let line = viewer.line(&atlas(), &ops[0]).expect("store_script_param reads");
+    assert_eq!(line, "let l0 = game.script_param(1)");
+    let lowered = lower_ok(&[("m", &format!("fn probe() {{\n  {line}\n}}\n"))]);
+    let body = &lowered.scripts[0].1;
+    assert!(
+        body.iter().any(|op| op.name == "store_script_param" && matches!(op.args.get(1), Some(Arg::Int(1)))),
+        "{body:?}"
+    );
+}
+
 /// A `party_slot_eq`/`party_slot_ge` condition reads as a comparison of the slot's value
 /// (`party.town_6.lord == 5`; `neg|` on the ge flips it to `<`), and the reading lowers to a
 /// get plus a compare of the same cell — with the compared number in engine units, not
@@ -361,3 +381,4 @@ fn body_conditions_read_as_require_and_lower_back() {
     let guards = body.iter().filter(|op| op.name == "eq").count();
     assert_eq!(guards, 2, "head and require both lower to eq: {body:?}");
 }
+
