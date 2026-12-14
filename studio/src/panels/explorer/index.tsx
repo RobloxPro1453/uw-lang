@@ -144,6 +144,8 @@ function Row({
       aria-expanded={expanded}
       onClick={onClick}
       onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+        // Satır içi kontrollerde (kaldır × düğmesi) Enter/Space düğmeye aittir.
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onClick();
@@ -301,6 +303,8 @@ export default function Explorer() {
   // klasörünün geç gelen listesi, B'ye geçilmiş ağacın üzerine yazamaz
   // (store.folderSeqRef / Play deseni).
   const loadSeqRef = useRef(0);
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
   const [listTruncated, setListTruncated] = useState(false);
 
   const load = useCallback(async () => {
@@ -342,6 +346,9 @@ export default function Explorer() {
     setCreateKind(null);
     setCreateName("");
     setCreateError(null);
+    // Önceki klasörün girdileri yeni yükleme bitene dek tıklanabilir kalmasın.
+    setEntries([]);
+    setListTruncated(false);
     void load();
   }, [workspace, load]);
 
@@ -397,6 +404,7 @@ export default function Explorer() {
       return;
     }
     const kind = createKind;
+    const wsAtStart = workspace;
     setCreating(true);
     setCreateError(null);
     try {
@@ -407,13 +415,16 @@ export default function Explorer() {
         await api.writeTextFile(path, "");
         pushConsole(`✔ Dosya oluşturuldu: ${name}`);
       }
+      // Kullanıcı bu arada başka klasöre geçtiyse: bu panel B'nin listesini
+      // A'nın yüklemesiyle ezmemeli, B'de editör de açmamalı.
+      if (workspaceRef.current !== wsAtStart) return;
       setCreateKind(null);
       setCreateName("");
       await load();
       if (kind === "file") openEditor(path);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      setCreateError(msg);
+      if (workspaceRef.current === wsAtStart) setCreateError(msg);
       pushConsole(`✖ Oluşturulamadı: ${msg}`);
     } finally {
       setCreating(false);
