@@ -1164,7 +1164,7 @@ pub(crate) async fn run_capture_prog(
  *  (`<repo>/target/<profile>/uw-studio.exe` -> repo root is two levels up)
  *  plus the process cwd; falls back to the first candidate. Shared by the
  *  capture commands that must run `uw` against the repo atlas. */
-fn staging_atlas_cwd() -> PathBuf {
+pub(crate) fn staging_atlas_cwd() -> PathBuf {
     let mut roots: Vec<PathBuf> = Vec::new();
     if let Ok(current) = std::env::current_exe() {
         if let Some(target_dir) = current.parent() {
@@ -1269,6 +1269,24 @@ pub(crate) async fn find_json(text: String, root: String, part: bool) -> Result<
             ));
         }
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
+/** Typed record declarations of a UW project for the Table Editor panel:
+ *  schema fields with written flags, effective (atlas-decoded) values, and
+ *  per-record validation verdicts. Logic lives in `table_records`. */
+#[tauri::command]
+pub(crate) async fn table_project_records(
+    root: String,
+    table: Option<String>,
+) -> Result<crate::dto::TableProjectRecordsOut, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::table_records::table_project_records_inner(
+            std::path::Path::new(&root),
+            table.as_deref(),
+        )
     })
     .await
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?

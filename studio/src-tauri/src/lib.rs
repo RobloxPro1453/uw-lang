@@ -8,6 +8,8 @@ mod commands;
 mod dto;
 mod platform;
 mod state;
+mod table_records;
+mod table_schemas;
 
 use commands::*;
 #[allow(unused_imports)]
@@ -57,6 +59,7 @@ pub fn run() {
             atlas_words_json,
             coverage_json,
             find_json,
+            table_project_records,
             project_records,
             save_record_text,
             photocraft_path,

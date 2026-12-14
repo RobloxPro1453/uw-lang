@@ -1,19 +1,20 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-14 · kayıt: 145 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-14 · kayıt: 149 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| hedefli-test | 108 | 8.73 | 244 | 2130.7 |
-| tek-yurutucu | 91 | 8.31 | 244 | 2028.1 |
+| hedefli-test | 111 | 8.09 | 265 | 2144.0 |
+| tek-yurutucu | 95 | 7.59 | 269 | 2041.5 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | tek-akis | 8 | 1.52 | 60 | 91.2 |
 | probe-dongusu | 2 | 0.94 | 37 | 34.7 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
-| tam-kapi | 27 | 0.45 | 238 | 108.2 |
+| paralel-ajan | 2 | 0.68 | 15 | 10.2 |
+| tam-kapi | 28 | 0.46 | 246 | 113.3 |
 | ana-yalniz-birlestir | 1 | 0.36 | 83 | 29.5 |
 | paralel-worktree-4 | 1 | 0.36 | 83 | 29.5 |
 | sonnet-belge | 1 | 0.36 | 83 | 29.5 |
@@ -177,8 +178,12 @@ Tarih: 2026-12-14 · kayıt: 145 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 141 | 2026-12-14T12:47 | tek-yurutucu, tam-kapi, hedefli-test | 10 | 3.1 | 0.31 (tahmini) | bare-local unique-property kind inference in find_property; pinned; uw_core goldens unchanged; gate 2307 |
 | 142 | 2026-12-14T14:25 | tek-yurutucu, tam-kapi, hedefli-test | 6 | 5.1 | 0.85 (tahmini) | atlas globals from export variables.txt (+50 globals); fixture refreshed, freshness green; gate 2307 |
 | 143 | 2026-12-14T14:42 | tek-yurutucu, tam-kapi, hedefli-test | 6 | 3.1 | 0.52 (tahmini) | H1 call-form getters dotted on subject argument; gate 2308 |
+| 144 | 2026-12-14T14:44 | tek-yurutucu | 4 | 0.0 | 0.01 (tahmini) | permanent notes: Studio single-workbench platform vision + division of labor + design-safety + handover discipline (owner decision 2026-12-14); awaiting attack order after compact |
+| 145 | 2026-12-14T15:15 | tek-yurutucu, tam-kapi, hedefli-test, paralel-ajan | 8 | 5.1 | 0.64 (tahmini) | Studio Coverage panel slice 1 + flaky report test fix; gate 2308 |
+| 146 | 2026-12-14T15:23 | tek-yurutucu, hedefli-test | 6 | 3.1 | 0.52 (tahmini) | Studio References panel slice 2; backend 64 + frontend build + live uw find smoke; workspace untouched so no full gate repeat |
+| 147 | 2026-12-14T15:34 | tek-yurutucu, hedefli-test, paralel-ajan | 7 | 5.1 | 0.73 (tahmini) | Table Editor sub-slice A typed read backend: deps+embedded schemas+table_project_records; studio backend 67 |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (8.73). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (8.09). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.

@@ -20,5 +20,10 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uw_studio = { path = "../../crates/uw_studio" }
+uw_core = { path = "../../crates/uw_core" }
+uw_atlas = { path = "../../crates/uw_atlas" }
+uw_decomp = { path = "../../crates/uw_decomp" }
+uw_record_patch = { path = "../../crates/uw_record_patch" }
+uw_patch = { path = "../../crates/uw_patch" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tga", "dds"] }
 base64 = "0.22"

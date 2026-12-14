@@ -390,6 +390,11 @@ export const api = {
   findJson(text: string, root: string, part: boolean): Promise<string> {
     return invoke("find_json", { text, root, part });
   },
+  /** Typed record declarations of a UW project (Table Editor panel):
+   *  schema fields with written flags + atlas-decoded effective values. */
+  tableProjectRecords(root: string, table?: string): Promise<TableProjectRecordsResult> {
+    return invoke("table_project_records", { root, table: table ?? null });
+  },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
@@ -428,6 +433,57 @@ export interface FindHit {
   record: string;
   field: string;
   text: string;
+}
+
+/** One schema-typed field of a project record (Table Editor). `value` is the
+ *  effective JSON value (atlas-decoded when possible, else the written
+ *  literal); `text` is its kit-layout spelling. */
+export interface TableField {
+  name: string;
+  ty: string;
+  written: boolean;
+  value: unknown;
+  text: string;
+}
+
+/** One `new … like …` / record `override …` declaration in a project. */
+export interface TableRecord {
+  kind: string;
+  id: string;
+  mode: "new" | "override";
+  like: string | null;
+  file: string;
+  line: number;
+  error: string | null;
+  fields: TableField[];
+}
+
+export interface TableSchemaPart {
+  name: string;
+  ty: string | null;
+  shift: number;
+  width: number;
+}
+
+export interface TableSchemaField {
+  name: string;
+  ty: string;
+  optional: boolean;
+  parts: TableSchemaPart[];
+}
+
+export interface TableInfo {
+  table: string;
+  kind: string;
+  fields: TableSchemaField[];
+}
+
+export interface TableProjectRecordsResult {
+  tables: Record<string, TableRecord[]>;
+  schemas: TableInfo[];
+  warnings: string[];
+  atlasFound: boolean;
+  truncated: boolean;
 }
 
 /** Core-word coverage sub-object of the coverage report. */

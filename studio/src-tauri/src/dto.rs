@@ -82,6 +82,75 @@ pub(crate) struct ProjectRecordsOut {
     pub(crate) truncated: bool,
 }
 
+/// One field of a `table_project_records` record: schema type text, whether
+/// the project file writes it, the effective value (decoded JSON when the
+/// atlas base could be read, else the written literal), and its kit-layout
+/// text (what a later save writes back).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableFieldOut {
+    pub(crate) name: String,
+    pub(crate) ty: String,
+    pub(crate) written: bool,
+    pub(crate) value: serde_json::Value,
+    pub(crate) text: String,
+}
+
+/// One project record declaration (`new … like …` or `override …`) with its
+/// fields. `error` carries the record-layer validation verdict when one ran.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableRecordOut {
+    pub(crate) kind: String,
+    pub(crate) id: String,
+    pub(crate) mode: String,
+    pub(crate) like: Option<String>,
+    pub(crate) file: String,
+    pub(crate) line: u64,
+    pub(crate) error: Option<String>,
+    pub(crate) fields: Vec<TableFieldOut>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableSchemaPartOut {
+    pub(crate) name: String,
+    pub(crate) ty: Option<String>,
+    pub(crate) shift: u32,
+    pub(crate) width: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableSchemaFieldOut {
+    pub(crate) name: String,
+    pub(crate) ty: String,
+    pub(crate) optional: bool,
+    pub(crate) parts: Vec<TableSchemaPartOut>,
+}
+
+/// One record table's schema descriptor (kind word + ordered fields).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableInfoOut {
+    pub(crate) table: String,
+    pub(crate) kind: String,
+    pub(crate) fields: Vec<TableSchemaFieldOut>,
+}
+
+/// `table_project_records` result. `atlasFound=false` means typed decode was
+/// impossible (no atlas reachable): fields then carry written values only
+/// and `warnings` says so — inherited values are never fabricated.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableProjectRecordsOut {
+    pub(crate) tables: std::collections::BTreeMap<String, Vec<TableRecordOut>>,
+    pub(crate) schemas: Vec<TableInfoOut>,
+    pub(crate) warnings: Vec<String>,
+    pub(crate) atlas_found: bool,
+    pub(crate) truncated: bool,
+}
+
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Diagnostic {

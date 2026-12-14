@@ -1,0 +1,954 @@
+//! Typed project-record reading for the Table Editor (backend side).
+//!
+//! Walks a core UW project (`main.uw` + `features/**/*.uw` + `lib/**/*.uw`,
+//! the same file set the compiler builds), parses each file with
+//! `uw_core::parse`, and reports every `new … like …` / record `override …`
+//! declaration with schema-typed fields. Effective values are decoded the
+//! compiler's own way: print the atlas base record
+//! (`uw_decomp::records::print_with_blocks`), substitute the written fields
+//! (whole-field lines, or packed `bits` parts via `uw_patch::record::set_part`),
+//! then read the result back with `uw_record_patch::read_record_value`.
+//! Validation reruns the record layer (`patch_new_record` /
+//! `patch_record_entry`) so an editor row carries the same verdict the build
+//! would give. Without a reachable atlas the decode is skipped honestly:
+//! written fields only, plus a warning — inherited values are never invented.
+//!
+//! Kit-layout rendering of written expressions mirrors
+//! `uw_core::lower::declare::record_value_text` (same algorithm, replicated
+//! here because the original is private): numbers via `record_milli`, text
+//! quoted/escaped, paths dotted, tuples bracketed as written, records as
+//! `{field value, …}` struct text. Fields whose written value the record
+//! layer cannot encode surface through the per-record `error` instead of
+//! being silently dropped.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value as Json};
+use uw_atlas::schema::Schema;
+use uw_atlas::{Atlas, Entry};
+use uw_core::ast::{BinOp, Expr, Item, TextPart};
+use uw_decomp::records::print_with_blocks;
+use uw_patch::record::{parse_record_fields, printed_field, set_part};
+use uw_record_patch::{patch_new_record, patch_record_entry, read_record_value};
+
+use crate::dto::{
+    TableFieldOut, TableInfoOut, TableProjectRecordsOut, TableRecordOut, TableSchemaFieldOut,
+    TableSchemaPartOut,
+};
+use crate::table_schemas::{load_embedded_schemas, table_for_kind};
+
+const MAX_FILES: usize = 200;
+const MAX_BYTES: usize = 8 * 1024 * 1024;
+const MAX_RECORDS: usize = 4000;
+
+/// Locates an atlas for typed decode, mirroring `uw`'s own search
+/// (`UW_ATLAS` → ancestors' `target/uw-staging/atlas.json` → UW_HOME /
+/// `%LOCALAPPDATA%\uw\atlas.json`). `None` means degrade to written-only.
+pub(crate) fn find_atlas(root: &Path) -> Option<PathBuf> {
+    if let Ok(path) = std::env::var("UW_ATLAS") {
+        if !path.is_empty() && Path::new(&path).is_file() {
+            return Some(PathBuf::from(path));
+        }
+    }
+    let staging = format!("target{}uw-staging{}atlas.json", std::path::MAIN_SEPARATOR, std::path::MAIN_SEPARATOR);
+    for base in [root.to_path_buf(), crate::commands::staging_atlas_cwd()] {
+        for ancestor in base.ancestors() {
+            let candidate = ancestor.join(&staging);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    if let Ok(home) = std::env::var("UW_HOME") {
+        if !home.is_empty() {
+            let candidate = Path::new(&home).join("atlas.json");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        if !local.is_empty() {
+            let candidate = Path::new(&local).join("uw").join("atlas.json");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// The project's files as (feature stem, shown path, text): `main.uw` first,
+/// then every `.uw` under `features/` and `lib/` sorted by shown path —
+/// the walk `uw_cli`'s `read_project` performs (without its stem-clash
+/// errors: an editor lists what is on disk, clashes and all).
+fn read_project_files(
+    root: &Path,
+    warnings: &mut Vec<String>,
+    truncated: &mut bool,
+) -> Vec<(String, String, String)> {
+    let mut files: Vec<(String, String, String)> = Vec::new();
+    let mut found: Vec<(String, PathBuf)> = Vec::new();
+    for folder in ["features", "lib"] {
+        let path = root.join(folder);
+        if path.is_dir() {
+            collect_uw(&path, folder, &mut found);
+        }
+    }
+    found.sort();
+    let main_path = root.join("main.uw");
+    let mut candidates: Vec<(String, String, PathBuf)> = Vec::new();
+    if main_path.is_file() {
+        candidates.push(("main".to_owned(), "main.uw".to_owned(), main_path));
+    }
+    for (shown, path) in found {
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_owned();
+        candidates.push((stem, shown, path));
+    }
+    let mut bytes = 0usize;
+    for (stem, shown, path) in candidates {
+        if files.len() >= MAX_FILES {
+            *truncated = true;
+            break;
+        }
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                bytes += text.len();
+                if bytes > MAX_BYTES {
+                    *truncated = true;
+                    warnings.push(format!(
+                        "{shown}: tarama üst sınırı (8 MB) doldu; kalan dosyalar atlandı."
+                    ));
+                    break;
+                }
+                files.push((stem, shown, text));
+            }
+            Err(e) => warnings.push(format!("{}: {e}", path.display())),
+        }
+    }
+    files
+}
+
+fn collect_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if path.is_dir() {
+            collect_uw(&path, &format!("{shown}/{name}"), out);
+        } else if path.extension().is_some_and(|ext| ext == "uw") {
+            out.push((format!("{shown}/{name}"), path));
+        }
+    }
+}
+
+/// One written field of a declaration: name, kit-layout text, and a literal
+/// JSON decomposition of the written expression (best effort).
+struct WrittenField {
+    name: String,
+    text: String,
+    value: Json,
+}
+
+/// The atlas base entry a `like` ref / override target names: `name` or
+/// `name#n` (1-based occurrence), matching by entry name or id.
+fn find_base_entry<'a>(atlas: &'a Atlas, table: &str, reference: &str) -> Option<&'a Entry> {
+    let (name, nth) = match reference.split_once('#') {
+        Some((name, n)) => (name, n.parse::<usize>().ok().filter(|n| *n >= 1).unwrap_or(1)),
+        None => (reference, 1),
+    };
+    let table = atlas.tables.get(table)?;
+    let mut seen = 0usize;
+    for entry in &table.entries {
+        let matches = entry.name.as_deref() == Some(name) || entry.id.as_deref() == Some(name);
+        if matches {
+            seen += 1;
+            if seen == nth {
+                return Some(entry);
+            }
+        }
+    }
+    None
+}
+
+/// Positional record values of a decoded record JSON, unwrapping the
+/// `{"list": [...]}` list-table wrapper (`read_record_value` output shape).
+fn positional_values(value: &Json) -> Vec<Json> {
+    match value {
+        Json::Object(map) => match map.get("list") {
+            Some(Json::Array(items)) => items.clone(),
+            _ => vec![value.clone()],
+        },
+        Json::Array(items) => items.clone(),
+        other => vec![other.clone()],
+    }
+}
+
+/// The printed value part of a `  <field> <value>` line (after the name).
+fn printed_value_text<'a>(line: &'a str, field: &str) -> &'a str {
+    line.trim_start()
+        .strip_prefix(field)
+        .map(str::trim_start)
+        .unwrap_or("")
+}
+
+/// Effective typed values for one record: decode the substituted printed
+/// base (when there is one) and validate through the record layer. Returns
+/// the per-schema-field effective values, an optional error note, and the
+/// final substituted printed lines (the panel's inherited texts).
+#[allow(clippy::too_many_arguments)]
+fn decode_and_validate(
+    atlas: &Atlas,
+    schemas: &[Schema],
+    schema: &Schema,
+    kind: &str,
+    mode: &str,
+    record_id: &str,
+    like: Option<&str>,
+    written: &[WrittenField],
+    origin: &str,
+) -> (BTreeMap<String, Json>, Option<String>, Option<Vec<String>>) {
+    let mut error: Option<String> = None;
+    let mut effective: BTreeMap<String, Json> = BTreeMap::new();
+
+    let base_reference: Option<String> = match mode {
+        "override" => Some(record_id.to_owned()),
+        _ => like.map(str::to_owned),
+    };
+
+    let mut final_lines: Option<Vec<String>> = None;
+    if let Some(reference) = &base_reference {
+        match find_base_entry(atlas, &schema.table, reference) {
+            Some(base) => {
+                let printed = print_with_blocks(atlas, schema, base, &[], &mut |_| String::new());
+                let mut lines: Vec<String> = printed.lines().map(str::to_owned).collect();
+                // Substitute written fields: whole-field line first, then a
+                // packed `bits` part, mirroring `apply_record_fields`.
+                for field in written {
+                    apply_written_line(&mut lines, schema, &field.name, &field.text);
+                }
+                match read_record_value(atlas, kind, schema, &format!("{}\n", lines.join("\n"))) {
+                    Ok(value) => {
+                        for (field, decoded) in schema.fields.iter().zip(positional_values(&value)) {
+                            effective.insert(field.name.clone(), decoded);
+                        }
+                    }
+                    Err(message) => {
+                        error = Some(format!("tipli okuma başarısız: {message}"));
+                    }
+                }
+                final_lines = Some(lines);
+            }
+            None => {
+                error = Some(format!("taban kayıt bulunamadı: {reference}"));
+            }
+        }
+    }
+
+    // Validation through the record layer (its own base printing) — the same
+    // verdict `uw build` would produce for this declaration.
+    // The record layer takes the id from the header, never a field line
+    // (`apply_record_fields` refuses an `id` field with E0208) — the printed
+    // base carries one, so validation bodies drop it.
+    let body = match &final_lines {
+        Some(lines) if lines.len() >= 2 => lines[1..lines.len() - 1]
+            .iter()
+            .filter(|l| printed_field(l) != Some("id"))
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => written
+            .iter()
+            .map(|f| format!("  {} {}", f.name, f.text))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    };
+    let verdict = if mode == "override" {
+        patch_record_entry(atlas, schemas, &schema.table, record_id, kind, &body, origin)
+            .err()
+    } else {
+        patch_new_record(
+            atlas,
+            schemas,
+            &schema.table,
+            like.unwrap_or("none"),
+            kind,
+            record_id,
+            &body,
+            origin,
+        )
+        .err()
+    };
+    if let Some(message) = verdict {
+        if error.is_none() {
+            error = Some(message);
+        }
+    }
+
+    (effective, error, final_lines)
+}
+
+/// Substitutes one written field into printed record lines: whole-field
+/// replacement, else a packed part via `set_part`, else a new line before
+/// the closing brace (validation will name the unknown field).
+fn apply_written_line(lines: &mut Vec<String>, schema: &Schema, name: &str, text: &str) {
+    if schema.fields.iter().any(|f| f.name == name) {
+        if let Some(line) = lines.iter_mut().find(|l| printed_field(l) == Some(name)) {
+            *line = format!("  {name} {text}");
+            return;
+        }
+    }
+    for pack in schema.fields.iter().filter(|f| f.ty == "bits") {
+        if pack.parts.iter().any(|p| p.name == name) {
+            if let Some(idx) = lines.iter().position(|l| printed_field(l) == Some(pack.name.as_str())) {
+                if let Some(updated) = set_part(&lines[idx].clone(), name, text) {
+                    lines[idx] = updated;
+                    return;
+                }
+            }
+        }
+    }
+    let insert_at = lines.len().saturating_sub(1).max(1);
+    lines.insert(insert_at, format!("  {name} {text}"));
+}
+
+/// Builds the DTO field list for one record: every schema field in order
+/// (written flag + effective/written value + kit text), then written fields
+/// the schema does not know.
+fn build_fields(
+    schema: Option<&Schema>,
+    written: &[WrittenField],
+    effective: &BTreeMap<String, Json>,
+    final_texts: &BTreeMap<String, String>,
+) -> Vec<TableFieldOut> {
+    let written_map: BTreeMap<&str, &WrittenField> =
+        written.iter().map(|f| (f.name.as_str(), f)).collect();
+    let mut out: Vec<TableFieldOut> = Vec::new();
+    if let Some(schema) = schema {
+        for field in &schema.fields {
+            let whole = written_map.get(field.name.as_str());
+            let part_written = field.ty == "bits"
+                && field.parts.iter().any(|p| written_map.contains_key(p.name.as_str()));
+            let is_written = whole.is_some() || part_written;
+            // Bits written only through parts (no whole struct, no atlas
+            // base to print): synthesize the struct text from the written
+            // parts in schema order so the panel still shows what was set.
+            let synthesized = if whole.is_none() && part_written {
+                let pairs: Vec<String> = field
+                    .parts
+                    .iter()
+                    .filter_map(|p| written_map.get(p.name.as_str()))
+                    .map(|w| format!("{} {}", w.name, w.text))
+                    .collect();
+                Some(format!("{{{}}}", pairs.join(", ")))
+            } else {
+                None
+            };
+            let value = if let Some(decoded) = effective.get(&field.name) {
+                decoded.clone()
+            } else if let Some(w) = whole {
+                w.value.clone()
+            } else if let Some(text) = final_texts.get(&field.name) {
+                Json::String(text.clone())
+            } else if let Some(text) = &synthesized {
+                Json::String(text.clone())
+            } else {
+                Json::Null
+            };
+            let text = if let Some(w) = whole {
+                w.text.clone()
+            } else if let Some(text) = final_texts.get(&field.name) {
+                text.clone()
+            } else {
+                synthesized.unwrap_or_default()
+            };
+            out.push(TableFieldOut {
+                name: field.name.clone(),
+                ty: field.ty.clone(),
+                written: is_written,
+                value,
+                text,
+            });
+        }
+        for w in written {
+            if !schema.fields.iter().any(|f| f.name == w.name)
+                && !schema
+                    .fields
+                    .iter()
+                    .flat_map(|f| f.parts.iter())
+                    .any(|p| p.name == w.name)
+            {
+                out.push(TableFieldOut {
+                    name: w.name.clone(),
+                    ty: "raw".to_owned(),
+                    written: true,
+                    value: w.value.clone(),
+                    text: w.text.clone(),
+                });
+            }
+        }
+    } else {
+        for w in written {
+            out.push(TableFieldOut {
+                name: w.name.clone(),
+                ty: "raw".to_owned(),
+                written: true,
+                value: w.value.clone(),
+                text: w.text.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// Reads all record declarations of the project at `root` (optionally only
+/// one table) with schema-typed fields. See the module docs for the decode
+/// strategy and the atlas-less degrade mode.
+pub(crate) fn table_project_records_inner(
+    root: &Path,
+    only_table: Option<&str>,
+) -> Result<TableProjectRecordsOut, String> {
+    if !root.is_dir() {
+        return Err(format!("{} bir klasör değil", root.display()));
+    }
+    let schemas = load_embedded_schemas()?;
+    let mut warnings: Vec<String> = Vec::new();
+    let mut truncated = false;
+
+    let atlas_path = find_atlas(root);
+    let atlas: Option<Atlas> = match &atlas_path {
+        Some(path) => match Atlas::from_path(path) {
+            Ok(atlas) => Some(atlas),
+            Err(e) => {
+                warnings.push(format!(
+                    "Atlas okunamadı ({}): {e} — kalıtım değerleri gösterilemiyor.",
+                    path.display()
+                ));
+                None
+            }
+        },
+        None => {
+            warnings.push(
+                "Atlas bulunamadı — kalıtım (like tabanı) değerleri gösterilemiyor; \
+                 `uw setup` çalıştırın ya da UW_ATLAS ortam değişkenini işaretleyin."
+                    .to_owned(),
+            );
+            None
+        }
+    };
+
+    let schema_infos: Vec<TableInfoOut> = schemas
+        .iter()
+        .map(|s| TableInfoOut {
+            table: s.table.clone(),
+            kind: s.kind.clone(),
+            fields: s
+                .fields
+                .iter()
+                .map(|f| TableSchemaFieldOut {
+                    name: f.name.clone(),
+                    ty: f.ty.clone(),
+                    optional: f.optional,
+                    parts: f
+                        .parts
+                        .iter()
+                        .map(|p| TableSchemaPartOut {
+                            name: p.name.clone(),
+                            ty: p.ty.clone(),
+                            shift: p.shift,
+                            width: p.width,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
+        .collect();
+
+    let files = read_project_files(root, &mut warnings, &mut truncated);
+    let mut tables: BTreeMap<String, Vec<TableRecordOut>> = BTreeMap::new();
+    let mut record_count = 0usize;
+
+    for (stem, shown, text) in &files {
+        let parsed = match uw_core::parse(stem, shown, text) {
+            Ok(file) => file,
+            Err(errors) => {
+                if let Some(first) = errors.first() {
+                    warnings.push(format!("{shown}:{}: {}", first.line, first.message));
+                }
+                continue;
+            }
+        };
+        for item in &parsed.items {
+            let (mode, kind, record_id, like, written, line) = match item {
+                Item::NewRecord {
+                    kind,
+                    id,
+                    like,
+                    body,
+                    span,
+                    ..
+                } => {
+                    let written = body
+                        .iter()
+                        .map(|(name, expr)| WrittenField {
+                            name: name.text.clone(),
+                            text: record_value_text(text, expr),
+                            value: literal_value(text, expr),
+                        })
+                        .collect::<Vec<_>>();
+                    let like = if like.text == "none" {
+                        None
+                    } else {
+                        Some(like.text.clone())
+                    };
+                    ("new", kind.text.clone(), id.text.clone(), like, written, span.line)
+                }
+                Item::Override {
+                    target,
+                    index,
+                    record: Some(body_text),
+                    span,
+                    ..
+                } => {
+                    if index.is_some() || target.parts.len() < 2 {
+                        continue;
+                    }
+                    let written = match parse_record_fields(body_text) {
+                        Ok(fields) => fields
+                            .into_iter()
+                            .map(|(name, value_text, _, _)| {
+                                let trimmed = value_text.trim().to_owned();
+                                WrittenField {
+                                    name,
+                                    value: Json::String(trimmed.clone()),
+                                    text: trimmed,
+                                }
+                            })
+                            .collect::<Vec<_>>(),
+                        Err(message) => {
+                            warnings.push(format!(
+                                "{shown}:{}: override gövdesi ayrıştırılamadı: {message}",
+                                span.line
+                            ));
+                            Vec::new()
+                        }
+                    };
+                    (
+                        "override",
+                        target.parts[0].text.clone(),
+                        target.parts[1].text.clone(),
+                        None,
+                        written,
+                        span.line,
+                    )
+                }
+                _ => continue,
+            };
+
+            let schema = table_for_kind(&schemas, &kind);
+            let table_name = schema.map(|s| s.table.clone()).unwrap_or_else(|| kind.clone());
+            if let Some(only) = only_table {
+                if only != table_name {
+                    continue;
+                }
+            }
+            if record_count >= MAX_RECORDS {
+                truncated = true;
+                break;
+            }
+            record_count += 1;
+
+            let origin = format!("{shown}:{line}");
+            let (effective, error, final_texts) = match (&atlas, schema) {
+                (Some(atlas), Some(schema)) => {
+                    let (effective, error, final_lines) = decode_and_validate(
+                        atlas,
+                        &schemas,
+                        schema,
+                        &kind,
+                        mode,
+                        &record_id,
+                        like.as_deref(),
+                        &written,
+                        &origin,
+                    );
+                    let mut final_texts = BTreeMap::new();
+                    if let Some(lines) = &final_lines {
+                        for line in lines {
+                            if let Some(name) = printed_field(line) {
+                                final_texts
+                                    .insert(name.to_owned(), printed_value_text(line, name).to_owned());
+                            }
+                        }
+                    }
+                    (effective, error, final_texts)
+                }
+                _ => (BTreeMap::new(), None, BTreeMap::new()),
+            };
+
+            let fields = build_fields(schema, &written, &effective, &final_texts);
+            tables.entry(table_name).or_default().push(TableRecordOut {
+                kind,
+                id: record_id,
+                mode: mode.to_owned(),
+                like,
+                file: shown.clone(),
+                line: u64::from(line),
+                error,
+                fields,
+            });
+        }
+        if truncated {
+            break;
+        }
+    }
+    if truncated {
+        warnings.push(format!(
+            "Kayıt taraması üst sınıra ulaştı ({MAX_RECORDS} kayıt / {MAX_FILES} dosya / 8 MB)."
+        ));
+    }
+
+    Ok(TableProjectRecordsOut {
+        tables,
+        schemas: schema_infos,
+        atlas_found: atlas.is_some(),
+        warnings,
+        truncated,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Kit-layout rendering of written expressions (mirrors
+// `uw_core::lower::declare::record_value_text`; see module docs).
+// ---------------------------------------------------------------------------
+
+fn record_milli(milli: i64) -> String {
+    if milli % 1000 == 0 {
+        return (milli / 1000).to_string();
+    }
+    let sign = if milli < 0 { "-" } else { "" };
+    let abs = milli.unsigned_abs();
+    let frac = format!("{:03}", abs % 1000);
+    format!("{sign}{}.{}", abs / 1000, frac.trim_end_matches('0'))
+}
+
+fn record_value_text(source: &str, expr: &Expr) -> String {
+    match expr {
+        Expr::Number { milli, .. } => record_milli(*milli),
+        Expr::Percent { value, .. } => format!("{value}%"),
+        Expr::Rate { milli, unit, .. } => {
+            let unit = match unit {
+                uw_core::ast::RateUnit::Second => "second",
+                uw_core::ast::RateUnit::Minute => "minute",
+                uw_core::ast::RateUnit::Hour => "hour",
+            };
+            format!("{} per {unit}", record_milli(*milli))
+        }
+        Expr::Duration { milli, unit, .. } => format!("{} {}", record_milli(*milli), unit.word()),
+        Expr::Color { rgb, .. } => format!("#{rgb:06X}"),
+        Expr::Bool { value, .. } => {
+            if *value {
+                "true".to_owned()
+            } else {
+                "false".to_owned()
+            }
+        }
+        Expr::Text { parts, .. } => {
+            let mut out = String::from("\"");
+            for part in parts {
+                match part {
+                    TextPart::Literal(text) => {
+                        for c in text.chars() {
+                            match c {
+                                '"' => out.push_str("\\\""),
+                                '\\' => out.push_str("\\\\"),
+                                '\n' => out.push_str("\\n"),
+                                '\t' => out.push_str("\\t"),
+                                '\r' => out.push_str("\\r"),
+                                other => out.push(other),
+                            }
+                        }
+                    }
+                    TextPart::Expr(inner) => {
+                        out.push('{');
+                        out.push_str(&record_value_text(source, inner));
+                        out.push('}');
+                    }
+                }
+            }
+            out.push('"');
+            out
+        }
+        Expr::Path(path) => record_path(path),
+        Expr::Record { fields, .. } => {
+            let pairs: Vec<String> = fields
+                .iter()
+                .map(|(name, value)| format!("{} {}", name.text, record_value_text(source, value)))
+                .collect();
+            format!("{{{}}}", pairs.join(", "))
+        }
+        Expr::Tuple { items, span } => {
+            let (open, close) = if source.as_bytes().get(span.start) == Some(&b'[') {
+                ("[", "]")
+            } else {
+                ("(", ")")
+            };
+            let items: Vec<String> = items
+                .iter()
+                .map(|item| record_value_text(source, item))
+                .collect();
+            format!("{open}{}{close}", items.join(", "))
+        }
+        Expr::Index { list, index, .. } => format!(
+            "{}[{}]",
+            record_path(list),
+            record_value_text(source, index)
+        ),
+        Expr::Call(call) => {
+            let written = source
+                .get(call.span.start..call.span.end)
+                .unwrap_or_default();
+            if call.callee.parts.len() == 1
+                && call.callee.parts[0].text == "rest"
+                && !written.contains('(')
+            {
+                if let [arg] = call.args.as_slice() {
+                    return format!("rest {}", record_value_text(source, arg));
+                }
+            }
+            let mut args = Vec::new();
+            for (arg, name) in call.args.iter().zip(&call.names) {
+                match name {
+                    Some(name) => args.push(format!(
+                        "{} = {}",
+                        name.text,
+                        record_value_text(source, arg)
+                    )),
+                    None => args.push(record_value_text(source, arg)),
+                }
+            }
+            format!("{}({})", record_path(&call.callee), args.join(", "))
+        }
+        Expr::Unary { neg, expr, .. } => {
+            if *neg {
+                format!("-{}", record_value_text(source, expr))
+            } else {
+                format!("not {}", record_value_text(source, expr))
+            }
+        }
+        Expr::Binary {
+            op, left, right, ..
+        } => format!(
+            "{} {} {}",
+            record_operand(source, left),
+            record_op(*op),
+            record_operand(source, right)
+        ),
+        Expr::Aggregate { span, .. }
+        | Expr::Start { span, .. }
+        | Expr::Wait { span, .. }
+        | Expr::After { span, .. } => source
+            .get(span.start..span.end)
+            .unwrap_or_default()
+            .to_owned(),
+    }
+}
+
+fn record_operand(source: &str, expr: &Expr) -> String {
+    let text = record_value_text(source, expr);
+    if matches!(expr, Expr::Binary { .. }) {
+        format!("({text})")
+    } else {
+        text
+    }
+}
+
+fn record_path(path: &uw_core::ast::Path) -> String {
+    path.parts
+        .iter()
+        .map(|p| p.text.as_str())
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+fn record_op(op: BinOp) -> &'static str {
+    match op {
+        BinOp::Or => "or",
+        BinOp::And => "and",
+        BinOp::Eq => "==",
+        BinOp::Ne => "!=",
+        BinOp::Lt => "<",
+        BinOp::Le => "<=",
+        BinOp::Gt => ">",
+        BinOp::Ge => ">=",
+        BinOp::Add => "+",
+        BinOp::Sub => "-",
+        BinOp::Mul => "*",
+        BinOp::Div => "/",
+        BinOp::Rem => "%",
+        BinOp::BitAnd => "&",
+        BinOp::BitOr => "|",
+        BinOp::BitXor => "^",
+        BinOp::Shl => "<<",
+        BinOp::Shr => ">>",
+    }
+}
+
+/// Best-effort literal decomposition of a written expression for display:
+/// plain literals become typed JSON; anything computed keeps its kit-layout
+/// text as a string (the panel then shows exactly what was written).
+fn literal_value(source: &str, expr: &Expr) -> Json {
+    match expr {
+        Expr::Number { milli, .. } => {
+            if milli % 1000 == 0 {
+                Json::Number((*milli / 1000).into())
+            } else {
+                serde_json::Number::from_f64(*milli as f64 / 1000.0)
+                    .map(Json::Number)
+                    .unwrap_or_else(|| Json::String(record_value_text(source, expr)))
+            }
+        }
+        Expr::Percent { value, .. } => Json::Number((*value).into()),
+        Expr::Bool { value, .. } => Json::Bool(*value),
+        Expr::Text { parts, .. } => {
+            let mut text = String::new();
+            for part in parts {
+                match part {
+                    TextPart::Literal(lit) => text.push_str(lit),
+                    TextPart::Expr(_) => return Json::String(record_value_text(source, expr)),
+                }
+            }
+            Json::String(text)
+        }
+        Expr::Path(_) => Json::String(record_value_text(source, expr)),
+        Expr::Tuple { items, .. } => {
+            Json::Array(items.iter().map(|item| literal_value(source, item)).collect())
+        }
+        Expr::Record { fields, .. } => {
+            let mut map = Map::new();
+            for (name, value) in fields {
+                map.insert(name.text.clone(), literal_value(source, value));
+            }
+            Json::Object(map)
+        }
+        Expr::Unary { neg: true, expr, .. } => match literal_value(source, expr) {
+            Json::Number(n) => Json::Number((-n.as_i64().unwrap_or(0)).into()),
+            other => other,
+        },
+        _ => Json::String(record_value_text(source, expr)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_project(tag: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "uw-table-records-test-{}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("features")).unwrap();
+        std::fs::write(
+            root.join("main.uw"),
+            "fn main() {}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("features").join("demo.uw"),
+            "new troop guard_one like swadian_recruit {\n  name \"Guard One\"\n  level 9\n}\n\n\
+             override troop.swadian_crossbowman {\n  name \"Elite Guard\"\n}\n\n\
+             new item test_sword like practice_sword {\n  name = \"Test Sword\"\n}\n",
+        )
+        .unwrap();
+        root
+    }
+
+    #[test]
+    fn reads_new_and_override_records_with_schema_fields() {
+        let root = temp_project("read");
+        let out = table_project_records_inner(&root, None).expect("project records read");
+
+        let troops = out.tables.get("troops").unwrap_or_else(|| {
+            panic!(
+                "troops table present (tables: {:?}, warnings: {:?}, atlas_found: {})",
+                out.tables.keys().collect::<Vec<_>>(),
+                out.warnings,
+                out.atlas_found
+            )
+        });
+        assert_eq!(troops.len(), 2);
+
+        let guard = troops.iter().find(|r| r.id == "guard_one").expect("guard_one");
+        assert_eq!(guard.kind, "troop");
+        assert_eq!(guard.mode, "new");
+        assert_eq!(guard.like.as_deref(), Some("swadian_recruit"));
+        assert_eq!(guard.file, "features/demo.uw");
+        let name = guard.fields.iter().find(|f| f.name == "name").expect("name field");
+        assert!(name.written);
+        assert_eq!(name.text, "\"Guard One\"");
+        assert_eq!(name.value, Json::String("Guard One".to_owned()));
+        let attributes = guard
+            .fields
+            .iter()
+            .find(|f| f.name == "attributes")
+            .expect("attributes field");
+        assert!(attributes.written, "a written part marks its bits field written");
+        assert!(
+            attributes.text.contains("level 9"),
+            "bits text carries the written part: {}",
+            attributes.text
+        );
+
+        let over = troops
+            .iter()
+            .find(|r| r.id == "swadian_crossbowman")
+            .expect("override record");
+        assert_eq!(over.mode, "override");
+        let over_name = over.fields.iter().find(|f| f.name == "name").expect("name field");
+        assert!(over_name.written);
+        assert_eq!(over_name.text, "\"Elite Guard\"");
+
+        let items = out.tables.get("items").expect("items table present");
+        let sword = items.iter().find(|r| r.id == "test_sword").expect("test_sword");
+        let sword_name = sword.fields.iter().find(|f| f.name == "name").expect("name field");
+        assert!(sword_name.written);
+        assert_eq!(sword_name.text, "\"Test Sword\"");
+
+        // Schema descriptors ride along for the panel's table picker.
+        let troops_schema = out.schemas.iter().find(|s| s.table == "troops").expect("troops schema");
+        assert_eq!(troops_schema.fields[0].name, "id");
+
+        if out.atlas_found {
+            // Inherited decode: swadian_recruit's packed attributes arrive
+            // typed (a number), and validation found nothing to refuse.
+            assert!(attributes.value.is_number(), "decoded attributes: {}", attributes.value);
+            assert!(guard.error.is_none(), "guard validation: {:?}", guard.error);
+        } else {
+            assert!(
+                out.warnings.iter().any(|w| w.contains("Atlas")),
+                "degrade warning present: {:?}",
+                out.warnings
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn record_milli_matches_compiler_layout() {
+        // Same thousandths spelling the compiler's record layer writes.
+        assert_eq!(record_milli(9000), "9");
+        assert_eq!(record_milli(1250), "1.25");
+        assert_eq!(record_milli(-500), "-0.5");
+        assert_eq!(record_milli(0), "0");
+    }
+}
