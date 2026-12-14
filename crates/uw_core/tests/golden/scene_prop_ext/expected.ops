@@ -1,0 +1,43 @@
+OK
+
+== script_append game_start
+  assign $uw_scene_prop_ext_total, 0
+
+== script uw_scene_prop_ext_inspect
+  store_script_param :p, 1
+  scene_prop_get_visibility :_uw0, :p
+  val_mul :_uw0, 1000
+  assign $uw_scene_prop_ext_total, :_uw0
+  scene_prop_set_visibility :p, 1
+  scene_prop_get_team :_uw1, :p
+  val_mul :_uw1, 1000
+  assign $uw_scene_prop_ext_total, :_uw1
+  scene_prop_set_team :p, 1
+  scene_prop_set_cur_hit_points :p, 50
+  scene_prop_get_max_hit_points :_uw2, :p
+  val_mul :_uw2, 1000
+  assign $uw_scene_prop_ext_total, :_uw2
+  scene_prop_fade_in :p, 100
+  scene_prop_fade_out :p, 100
+  scene_prop_enable_after_time :p, 5
+  scene_prop_get_num_instances :_uw3, :p
+  val_mul :_uw3, 1000
+  assign $uw_scene_prop_ext_total, :_uw3
+  try_begin
+    prop_instance_is_valid :p
+    assign $uw_scene_prop_ext_total, 1000
+  try_end
+  prop_instance_get_scene_prop_kind :_uw4, :p
+  val_mul :_uw4, 1000
+  assign :kind, :_uw4
+  prop_instance_get_scale pos53, :p
+
+== script uw_scene_prop_ext_instances
+  store_script_param :p, 1
+  scene_prop_get_instance :_uw5, :p, 0
+  val_mul :_uw5, 1000
+  assign :inst, :_uw5
+
+== script_origins
+  uw_scene_prop_ext_inspect features/scene_prop_ext.uw:5 [store_script_param:5 scene_prop_get_visibility:6 val_mul:6 assign:6 scene_prop_set_visibility:7 scene_prop_get_team:8 val_mul:8 assign:8 scene_prop_set_team:9 scene_prop_set_cur_hit_points:10 scene_prop_get_max_hit_points:11 val_mul:11 assign:11 scene_prop_fade_in:12 scene_prop_fade_out:13 scene_prop_enable_after_time:14 scene_prop_get_num_instances:15 val_mul:15 assign:15 try_begin:16 prop_instance_is_valid:16 assign:17 try_end:16 prop_instance_get_scene_prop_kind:19 val_mul:19 assign:19 prop_instance_get_scale:20]
+  uw_scene_prop_ext_instances features/scene_prop_ext.uw:23 [store_script_param:23 scene_prop_get_instance:24 val_mul:24 assign:24]

@@ -1,0 +1,59 @@
+OK
+
+== script_append game_start
+  assign $uw_pos_family_ext_total, 0
+
+== script uw_pos_family_ext_spin
+  store_script_param :_uwpos_c_x, 1
+  store_script_param :_uwpos_c_y, 2
+  store_script_param :_uwpos_c_z, 3
+  store_script_param :_uwpos_c_rot_z, 4
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uwpos_c_x
+  position_set_y pos53, :_uwpos_c_y
+  position_set_z pos53, :_uwpos_c_z
+  position_rotate_z pos53, :_uwpos_c_rot_z
+  store_script_param :_uwpos_d_x, 5
+  store_script_param :_uwpos_d_y, 6
+  store_script_param :_uwpos_d_z, 7
+  store_script_param :_uwpos_d_rot_z, 8
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, :_uwpos_d_x
+  position_set_y pos54, :_uwpos_d_y
+  position_set_z pos54, :_uwpos_d_z
+  position_rotate_z pos54, :_uwpos_d_rot_z
+  position_rotate_x pos53, 90
+  position_rotate_x_floating pos53, 90
+  position_rotate_y_floating pos53, 90
+  position_rotate_z_floating pos53, 90
+  position_copy_origin pos53, pos54
+  position_copy_rotation pos53, pos54
+  set_fixed_point_multiplier 1000
+  position_get_scale_x :_uw0, pos53
+  assign $uw_pos_family_ext_total, :_uw0
+  set_fixed_point_multiplier 1000
+  position_get_scale_y :_uw1, pos53
+  assign $uw_pos_family_ext_total, :_uw1
+  set_fixed_point_multiplier 1000
+  position_get_scale_z :_uw2, pos53
+  assign $uw_pos_family_ext_total, :_uw2
+  position_set_scale_x pos53, 2000
+  position_set_scale_y pos53, 2000
+  position_set_scale_z pos53, 2000
+  position_get_rotation_around_x :_uw3, pos53
+  val_mul :_uw3, 1000
+  assign $uw_pos_family_ext_total, :_uw3
+  position_get_rotation_around_y :_uw4, pos53
+  val_mul :_uw4, 1000
+  assign $uw_pos_family_ext_total, :_uw4
+  position_get_distance_to_ground_level :_uw5, pos53
+  val_mul :_uw5, 1000
+  assign $uw_pos_family_ext_total, :_uw5
+  set_fixed_point_multiplier 1000
+  position_get_distance_to_terrain :_uw6, pos53
+  assign $uw_pos_family_ext_total, :_uw6
+
+== script_origins
+  uw_pos_family_ext_spin features/pos_family_ext.uw:5 [store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 init_position:5 set_fixed_point_multiplier:5 position_set_x:5 position_set_y:5 position_set_z:5 position_rotate_z:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 init_position:5 set_fixed_point_multiplier:5 position_set_x:5 position_set_y:5 position_set_z:5 position_rotate_z:5 position_rotate_x:6 position_rotate_x_floating:7 position_rotate_y_floating:8 position_rotate_z_floating:9 position_copy_origin:10 position_copy_rotation:11 set_fixed_point_multiplier:12 position_get_scale_x:12 assign:12 set_fixed_point_multiplier:13 position_get_scale_y:13 assign:13 set_fixed_point_multiplier:14 position_get_scale_z:14 assign:14 position_set_scale_x:15 position_set_scale_y:16 position_set_scale_z:17 position_get_rotation_around_x:18 val_mul:18 assign:18 position_get_rotation_around_y:19 val_mul:19 assign:19 position_get_distance_to_ground_level:20 val_mul:20 assign:20 set_fixed_point_multiplier:21 position_get_distance_to_terrain:21 assign:21]

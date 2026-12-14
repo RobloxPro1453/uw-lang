@@ -1,0 +1,8 @@
+new troop river_tracker like swadian_recruit {
+  name "River Tracker"
+  plural_name "River Trackers"
+  scene = { site = scn_town_6_center, entry = 3 }
+  inventory = [itm_pilgrim_hood, itm_practice_staff]
+  attributes = { strength = 12, agility = 14, intelligence = 8, charisma = 6, level = 20 }
+  weapon_proficiencies = { one_handed = 80 two_handed = 40 polearm = 30 archery = 90 crossbow = 120 throwing = 60 firearm = 0 }
+}

@@ -1,0 +1,8 @@
+// ti_on_weapon_attack (items table only, header_triggers.py:73): param_1 = the
+// attacking agent, the weapon's position rides pos1 (kit use at
+// module_items.py:1168, the flintlock's smoke burst).
+var n = 0
+on item.practice_sword.weapon_attack(a: agent) {
+  n = 1
+}
+// covers: hook.ti_on_weapon_attack

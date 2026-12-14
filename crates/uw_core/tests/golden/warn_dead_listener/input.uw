@@ -1,0 +1,19 @@
+// C2.5: listeners that can never do anything are named
+var n = 0
+
+when n > 0 {
+}
+
+when n > 1 {
+    on mission.escape_pressed {
+    }
+    every 2 seconds {
+        n = 0
+    }
+}
+
+when false {
+    every 1 seconds {
+        n += 1
+    }
+}

@@ -1,0 +1,9 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_cheat_mode_cheat_seen, 0
+
+== script_append game_get_cheat_mode
+  try_begin
+    assign $uw_game_hook_cheat_mode_cheat_seen, 1000
+  try_end

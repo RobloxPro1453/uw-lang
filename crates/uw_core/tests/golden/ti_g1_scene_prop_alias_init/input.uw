@@ -1,0 +1,8 @@
+new scene_prop ti_g1_gate like tree_a01 {
+  scene_prop_flags [sokf_moveable, sokf_destructible]
+}
+
+on scene_prop.ti_g1_gate.on_init(p: prop) {
+  p.hit_points = 100
+}
+// covers: hook.ti_on_init_scene_prop

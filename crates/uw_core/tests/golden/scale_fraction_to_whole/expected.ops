@@ -1,0 +1,18 @@
+OK
+
+== script uw_scale_fraction_to_whole_f
+  store_script_param :a, 1
+  agent_set_speed_modifier :a, 1
+  agent_set_speed_modifier :a, 2
+
+== script_origins
+  uw_scale_fraction_to_whole_f features/scale_fraction_to_whole.uw:4 [store_script_param:4 agent_set_speed_modifier:5 agent_set_speed_modifier:6]
+
+== diagnostics
+warning[W0302]: fractional constant goes to a whole-number property (`speed_modifier`): the fraction is cut off
+ --> features/scale_fraction_to_whole.uw:5:22
+  |
+5 |   a.speed_modifier = 1.5
+  |                      ^^^
+  |
+  = help: write a whole number here, or scale the value for a milli parameter

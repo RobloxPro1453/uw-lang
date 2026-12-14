@@ -1,0 +1,47 @@
+// Tur26 wave 18: agent property reads/writes and conditions (easy words from
+// kit-meta/easy/ops.json) over an agent parameter.
+var total = 0
+
+fn inspect(a: agent) {
+  total = a.accuracy_modifier
+  total = a.damage_modifier
+  total = a.reload_speed_modifier
+  total = a.use_speed_modifier
+  total = a.speed_modifier
+  total = a.class
+  total = a.entry_no
+  total = a.group
+  total = a.ammo(1)
+  total = a.ammo_for_slot(0)
+  total = a.kill_count(0)
+  total = a.item_id
+  total = a.item_cur_ammo(0)
+  total = a.number_of_enemies_following
+  total = a.animation(0)
+  a.accuracy_modifier = 2
+  a.damage_modifier = 2
+  a.reload_speed_modifier = 2
+  a.use_speed_modifier = 2
+  a.group = 2
+  a.visibility = 0.5
+  if a.is_wounded {
+    total = 1
+  }
+  if a.is_routed {
+    total = 2
+  }
+  if a.is_defender {
+    total = 3
+  }
+  if a.is_non_player {
+    total = 4
+  }
+}
+
+fn gear(a: agent) {
+  let w = a.wielded_item(0)
+  let p = a.party_id
+  let r = a.rider
+}
+
+// covers: op.agent_get_accuracy_modifier, op.agent_get_damage_modifier, op.agent_get_reload_speed_modifier, op.agent_get_use_speed_modifier, op.agent_get_speed_modifier, op.agent_get_class, op.agent_get_entry_no, op.agent_get_group, op.agent_get_ammo, op.agent_get_ammo_for_slot, op.agent_get_kill_count, op.agent_get_item_id, op.agent_get_item_cur_ammo, op.agent_get_number_of_enemies_following, op.agent_get_animation, op.agent_set_accuracy_modifier, op.agent_set_damage_modifier, op.agent_set_reload_speed_modifier, op.agent_set_use_speed_modifier, op.agent_set_group, op.agent_set_visibility, op.agent_is_wounded, op.agent_is_routed, op.agent_is_defender, op.agent_is_non_player, op.agent_get_wielded_item, op.agent_get_party_id, op.agent_get_rider

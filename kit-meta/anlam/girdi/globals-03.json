@@ -1,0 +1,2595 @@
+[
+ {
+  "name": "$g_presentation_obj_admin_panel_6",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1753 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2503 create_number_box_overlay",
+   "module_presentations.py:2506 overlay_set_position",
+   "module_presentations.py:2507 overlay_set_val",
+   "module_presentations.py:2779 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_7",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:1754 assign",
+   "module_presentations.py:2358 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2352 create_number_box_overlay",
+   "module_presentations.py:2355 overlay_set_position",
+   "module_presentations.py:2356 overlay_set_val",
+   "module_presentations.py:2782 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_8",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1755 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2449 create_number_box_overlay",
+   "module_presentations.py:2452 overlay_set_position",
+   "module_presentations.py:2453 overlay_set_val",
+   "module_presentations.py:2785 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_9",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1756 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1992 create_simple_text_box_overlay",
+   "module_presentations.py:1995 overlay_set_position",
+   "module_presentations.py:1997 overlay_set_text",
+   "module_presentations.py:2788 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_container",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:1923 create_text_overlay",
+   "module_presentations.py:1926 overlay_set_position",
+   "module_presentations.py:1929 overlay_set_area_size",
+   "module_presentations.py:1930 set_container_overlay"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_arena_training_1",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:11634 create_text_overlay",
+   "module_presentations.py:11635 overlay_set_color",
+   "module_presentations.py:11638 overlay_set_position",
+   "module_presentations.py:11651 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_arena_training_2",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:11641 create_text_overlay",
+   "module_presentations.py:11642 overlay_set_color",
+   "module_presentations.py:11645 overlay_set_position",
+   "module_presentations.py:11661 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_assign_drop_container",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:13298 create_text_overlay",
+   "module_presentations.py:13301 overlay_set_position",
+   "module_presentations.py:13304 overlay_set_area_size",
+   "module_presentations.py:13305 set_container_overlay"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_banner_selection_1",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:8654 store_add"
+  ],
+  "readers": [
+   "module_presentations.py:8640 create_button_overlay",
+   "module_presentations.py:8643 overlay_set_position",
+   "module_presentations.py:8673 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_10",
+  "ref_count": 10,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10224 create_listbox_overlay",
+   "module_presentations.py:10229 overlay_add_item",
+   "module_presentations.py:10234 overlay_add_item",
+   "module_presentations.py:10235 overlay_add_item",
+   "module_presentations.py:10236 overlay_add_item"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_11",
+  "ref_count": 8,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10225 create_listbox_overlay",
+   "module_presentations.py:10289 overlay_add_item",
+   "module_presentations.py:10290 overlay_add_item",
+   "module_presentations.py:10294 overlay_set_size",
+   "module_presentations.py:10298 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_12",
+  "ref_count": 8,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10226 create_listbox_overlay",
+   "module_presentations.py:10305 overlay_add_item",
+   "module_presentations.py:10306 overlay_add_item",
+   "module_presentations.py:10310 overlay_set_size",
+   "module_presentations.py:10314 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_13",
+  "ref_count": 8,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10227 create_listbox_overlay",
+   "module_presentations.py:10321 overlay_add_item",
+   "module_presentations.py:10322 overlay_add_item",
+   "module_presentations.py:10326 overlay_set_size",
+   "module_presentations.py:10332 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_14",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10238 create_button_overlay",
+   "module_presentations.py:10239 overlay_set_color",
+   "module_presentations.py:10263 overlay_set_position",
+   "module_presentations.py:10378 overlay_set_size",
+   "module_presentations.py:11091 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_15",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10240 create_button_overlay",
+   "module_presentations.py:10241 overlay_set_color",
+   "module_presentations.py:10270 overlay_set_position",
+   "module_presentations.py:10379 overlay_set_size",
+   "module_presentations.py:11094 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_16",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10242 create_button_overlay",
+   "module_presentations.py:10243 overlay_set_color",
+   "module_presentations.py:10277 overlay_set_position",
+   "module_presentations.py:10380 overlay_set_size",
+   "module_presentations.py:11097 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_17",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10244 create_button_overlay",
+   "module_presentations.py:10245 overlay_set_color",
+   "module_presentations.py:10284 overlay_set_position",
+   "module_presentations.py:10381 overlay_set_size",
+   "module_presentations.py:11100 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_22",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10339 create_text_overlay",
+   "module_presentations.py:10383 overlay_set_size",
+   "module_presentations.py:10425 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_23",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10340 create_text_overlay",
+   "module_presentations.py:10384 overlay_set_size",
+   "module_presentations.py:10428 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_24",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10341 create_text_overlay",
+   "module_presentations.py:10385 overlay_set_size",
+   "module_presentations.py:10431 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_25",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10342 create_text_overlay",
+   "module_presentations.py:10386 overlay_set_size",
+   "module_presentations.py:10410 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_26",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10343 create_text_overlay",
+   "module_presentations.py:10387 overlay_set_size",
+   "module_presentations.py:10413 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_27",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10345 create_text_overlay",
+   "module_presentations.py:10388 overlay_set_size",
+   "module_presentations.py:10419 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_28",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10344 create_text_overlay",
+   "module_presentations.py:10389 overlay_set_size",
+   "module_presentations.py:10416 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_but0",
+  "ref_count": 21,
+  "writers": [
+   "module_presentations.py:9808 assign"
+  ],
+  "readers": [
+   "module_presentations.py:9929 create_image_button_overlay",
+   "module_presentations.py:9932 overlay_set_position",
+   "module_presentations.py:9937 overlay_set_size",
+   "module_presentations.py:9938 overlay_set_alpha",
+   "module_presentations.py:9939 overlay_set_color"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_but1",
+  "ref_count": 21,
+  "writers": [
+   "module_presentations.py:9809 assign"
+  ],
+  "readers": [
+   "module_presentations.py:9960 create_image_button_overlay",
+   "module_presentations.py:9963 overlay_set_position",
+   "module_presentations.py:9968 overlay_set_size",
+   "module_presentations.py:9969 overlay_set_alpha",
+   "module_presentations.py:9970 overlay_set_color"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_but2",
+  "ref_count": 21,
+  "writers": [
+   "module_presentations.py:9810 assign"
+  ],
+  "readers": [
+   "module_presentations.py:9990 create_image_button_overlay",
+   "module_presentations.py:9993 overlay_set_position",
+   "module_presentations.py:9998 overlay_set_size",
+   "module_presentations.py:9999 overlay_set_alpha",
+   "module_presentations.py:10000 overlay_set_color"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_but3",
+  "ref_count": 21,
+  "writers": [
+   "module_presentations.py:9811 assign"
+  ],
+  "readers": [
+   "module_presentations.py:10020 create_image_button_overlay",
+   "module_presentations.py:10023 overlay_set_position",
+   "module_presentations.py:10028 overlay_set_size",
+   "module_presentations.py:10029 overlay_set_alpha",
+   "module_presentations.py:10030 overlay_set_color"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_but4",
+  "ref_count": 21,
+  "writers": [
+   "module_presentations.py:9812 assign"
+  ],
+  "readers": [
+   "module_presentations.py:10050 create_image_button_overlay",
+   "module_presentations.py:10053 overlay_set_position",
+   "module_presentations.py:10058 overlay_set_size",
+   "module_presentations.py:10059 overlay_set_alpha",
+   "module_presentations.py:10060 overlay_set_color"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_but5",
+  "ref_count": 21,
+  "writers": [
+   "module_presentations.py:9813 assign"
+  ],
+  "readers": [
+   "module_presentations.py:10080 create_image_button_overlay",
+   "module_presentations.py:10083 overlay_set_position",
+   "module_presentations.py:10088 overlay_set_size",
+   "module_presentations.py:10089 overlay_set_alpha",
+   "module_presentations.py:10090 overlay_set_color"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_but6",
+  "ref_count": 21,
+  "writers": [
+   "module_presentations.py:9814 assign"
+  ],
+  "readers": [
+   "module_presentations.py:10110 create_image_button_overlay",
+   "module_presentations.py:10113 overlay_set_position",
+   "module_presentations.py:10118 overlay_set_size",
+   "module_presentations.py:10119 overlay_set_alpha",
+   "module_presentations.py:10120 overlay_set_color"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_but7",
+  "ref_count": 21,
+  "writers": [
+   "module_presentations.py:9815 assign"
+  ],
+  "readers": [
+   "module_presentations.py:10140 create_image_button_overlay",
+   "module_presentations.py:10143 overlay_set_position",
+   "module_presentations.py:10148 overlay_set_size",
+   "module_presentations.py:10149 overlay_set_alpha",
+   "module_presentations.py:10150 overlay_set_color"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_but8",
+  "ref_count": 21,
+  "writers": [
+   "module_presentations.py:9816 assign"
+  ],
+  "readers": [
+   "module_presentations.py:10170 create_image_button_overlay",
+   "module_presentations.py:10173 overlay_set_position",
+   "module_presentations.py:10178 overlay_set_size",
+   "module_presentations.py:10179 overlay_set_alpha",
+   "module_presentations.py:10180 overlay_set_color"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_check0",
+  "ref_count": 14,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9941 create_check_box_overlay",
+   "module_presentations.py:9944 overlay_set_position",
+   "module_presentations.py:10489 eq",
+   "module_presentations.py:10592 overlay_set_val",
+   "module_presentations.py:10653 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_check1",
+  "ref_count": 14,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9972 create_check_box_overlay",
+   "module_presentations.py:9975 overlay_set_position",
+   "module_presentations.py:10500 eq",
+   "module_presentations.py:10597 overlay_set_val",
+   "module_presentations.py:10648 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_check2",
+  "ref_count": 14,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10002 create_check_box_overlay",
+   "module_presentations.py:10005 overlay_set_position",
+   "module_presentations.py:10511 eq",
+   "module_presentations.py:10603 overlay_set_val",
+   "module_presentations.py:10659 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_check3",
+  "ref_count": 14,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10032 create_check_box_overlay",
+   "module_presentations.py:10035 overlay_set_position",
+   "module_presentations.py:10522 eq",
+   "module_presentations.py:10609 overlay_set_val",
+   "module_presentations.py:10665 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_check4",
+  "ref_count": 14,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10062 create_check_box_overlay",
+   "module_presentations.py:10065 overlay_set_position",
+   "module_presentations.py:10533 eq",
+   "module_presentations.py:10615 overlay_set_val",
+   "module_presentations.py:10671 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_check5",
+  "ref_count": 14,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10092 create_check_box_overlay",
+   "module_presentations.py:10095 overlay_set_position",
+   "module_presentations.py:10544 eq",
+   "module_presentations.py:10621 overlay_set_val",
+   "module_presentations.py:10677 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_check6",
+  "ref_count": 14,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10122 create_check_box_overlay",
+   "module_presentations.py:10125 overlay_set_position",
+   "module_presentations.py:10555 eq",
+   "module_presentations.py:10627 overlay_set_val",
+   "module_presentations.py:10683 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_check7",
+  "ref_count": 14,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10152 create_check_box_overlay",
+   "module_presentations.py:10155 overlay_set_position",
+   "module_presentations.py:10566 eq",
+   "module_presentations.py:10633 overlay_set_val",
+   "module_presentations.py:10689 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_check8",
+  "ref_count": 14,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10182 create_check_box_overlay",
+   "module_presentations.py:10185 overlay_set_position",
+   "module_presentations.py:10577 eq",
+   "module_presentations.py:10639 overlay_set_val",
+   "module_presentations.py:10695 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_name0",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9947 create_text_overlay",
+   "module_presentations.py:9950 overlay_set_position",
+   "module_presentations.py:11311 overlay_animate_to_color",
+   "module_presentations.py:11316 overlay_animate_to_color",
+   "module_scripts.py:30763 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_name1",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9978 create_text_overlay",
+   "module_presentations.py:9981 overlay_set_position",
+   "module_presentations.py:11325 overlay_animate_to_color",
+   "module_presentations.py:11330 overlay_animate_to_color",
+   "module_scripts.py:30768 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_name2",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10008 create_text_overlay",
+   "module_presentations.py:10011 overlay_set_position",
+   "module_presentations.py:11339 overlay_animate_to_color",
+   "module_presentations.py:11344 overlay_animate_to_color",
+   "module_scripts.py:30773 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_name3",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10038 create_text_overlay",
+   "module_presentations.py:10041 overlay_set_position",
+   "module_presentations.py:11353 overlay_animate_to_color",
+   "module_presentations.py:11358 overlay_animate_to_color",
+   "module_scripts.py:30778 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_name4",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10068 create_text_overlay",
+   "module_presentations.py:10071 overlay_set_position",
+   "module_presentations.py:11367 overlay_animate_to_color",
+   "module_presentations.py:11372 overlay_animate_to_color",
+   "module_scripts.py:30783 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_name5",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10098 create_text_overlay",
+   "module_presentations.py:10101 overlay_set_position",
+   "module_presentations.py:11381 overlay_animate_to_color",
+   "module_presentations.py:11386 overlay_animate_to_color",
+   "module_scripts.py:30788 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_name6",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10128 create_text_overlay",
+   "module_presentations.py:10131 overlay_set_position",
+   "module_presentations.py:11395 overlay_animate_to_color",
+   "module_presentations.py:11400 overlay_animate_to_color",
+   "module_scripts.py:30793 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_name7",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10158 create_text_overlay",
+   "module_presentations.py:10161 overlay_set_position",
+   "module_presentations.py:11409 overlay_animate_to_color",
+   "module_presentations.py:11414 overlay_animate_to_color",
+   "module_scripts.py:30798 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_battle_name8",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10188 create_text_overlay",
+   "module_presentations.py:10191 overlay_set_position",
+   "module_presentations.py:11423 overlay_animate_to_color",
+   "module_presentations.py:11428 overlay_animate_to_color",
+   "module_scripts.py:30803 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_budget_report_1",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:12955 create_button_overlay",
+   "module_presentations.py:12958 overlay_set_position",
+   "module_presentations.py:12981 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_bugdet_report_container",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:12380 create_text_overlay",
+   "module_presentations.py:12383 overlay_set_position",
+   "module_presentations.py:12386 overlay_set_area_size",
+   "module_presentations.py:12387 set_container_overlay"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_assign_drop_companion_1",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:13383 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:13384 overlay_set_tooltip",
+   "module_presentations.py:13388 overlay_set_position",
+   "module_presentations.py:13391 overlay_set_size",
+   "module_presentations.py:13434 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_assign_drop_companion_2",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:13402 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:13403 overlay_set_tooltip",
+   "module_presentations.py:13407 overlay_set_position",
+   "module_presentations.py:13410 overlay_set_size",
+   "module_presentations.py:13438 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_assign_drop_noone",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:13417 create_button_overlay",
+   "module_presentations.py:13418 overlay_set_color",
+   "module_presentations.py:13421 overlay_set_position",
+   "module_presentations.py:13442 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_assign_drop_player",
+  "ref_count": 6,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:13365 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:13366 overlay_set_tooltip",
+   "module_presentations.py:13367 overlay_set_color",
+   "module_presentations.py:13370 overlay_set_position",
+   "module_presentations.py:13373 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_0",
+  "ref_count": 16,
+  "writers": [
+   "module_mission_templates.py:13686 store_random_in_range",
+   "module_presentations.py:4718 assign",
+   "module_presentations.py:4775 assign",
+   "module_presentations.py:4811 assign",
+   "module_presentations.py:4816 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:13689 eq",
+   "module_mission_templates.py:13697 store_sub",
+   "module_presentations.py:4071 store_sub",
+   "module_presentations.py:4084 str_store_troop_name",
+   "module_presentations.py:4149 store_sub"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_1",
+  "ref_count": 19,
+  "writers": [
+   "module_mission_templates.py:13687 store_random_in_range",
+   "module_mission_templates.py:13690 val_add",
+   "module_mission_templates.py:13694 assign",
+   "module_presentations.py:4762 assign",
+   "module_presentations.py:4781 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:13689 eq",
+   "module_mission_templates.py:13693 ge",
+   "module_mission_templates.py:13702 store_sub",
+   "module_presentations.py:4074 store_sub",
+   "module_presentations.py:4095 str_store_troop_name"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_class_0",
+  "ref_count": 15,
+  "writers": [
+   "module_mission_templates.py:13700 assign",
+   "module_presentations.py:4724 assign",
+   "module_presentations.py:4775 assign",
+   "module_presentations.py:4811 assign",
+   "module_presentations.py:4816 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4272 eq",
+   "module_presentations.py:4298 eq",
+   "module_presentations.py:4316 eq",
+   "module_presentations.py:4334 eq",
+   "module_presentations.py:4720 is_between"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_class_1",
+  "ref_count": 14,
+  "writers": [
+   "module_mission_templates.py:13705 assign",
+   "module_presentations.py:4768 assign",
+   "module_presentations.py:4781 assign",
+   "module_presentations.py:4874 assign",
+   "module_presentations.py:4879 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4277 eq",
+   "module_presentations.py:4304 eq",
+   "module_presentations.py:4322 eq",
+   "module_presentations.py:4340 eq",
+   "module_presentations.py:4764 is_between"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_class_select_0_default",
+  "ref_count": 9,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:4189 create_image_button_overlay",
+   "module_presentations.py:4199 overlay_set_size",
+   "module_presentations.py:4208 overlay_set_tooltip",
+   "module_presentations.py:4216 overlay_set_position",
+   "module_presentations.py:4253 overlay_set_color"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_class_select_0_infantry",
+  "ref_count": 12,
+  "writers": [
+   "module_presentations.py:4819 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4191 create_image_button_overlay",
+   "module_presentations.py:4201 overlay_set_size",
+   "module_presentations.py:4220 overlay_set_position",
+   "module_presentations.py:4255 overlay_set_color",
+   "module_presentations.py:4264 overlay_set_alpha"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_class_select_0_mounted",
+  "ref_count": 12,
+  "writers": [
+   "module_presentations.py:4825 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4195 create_image_button_overlay",
+   "module_presentations.py:4205 overlay_set_size",
+   "module_presentations.py:4228 overlay_set_position",
+   "module_presentations.py:4259 overlay_set_color",
+   "module_presentations.py:4268 overlay_set_alpha"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_class_select_0_ranged",
+  "ref_count": 12,
+  "writers": [
+   "module_presentations.py:4822 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4193 create_image_button_overlay",
+   "module_presentations.py:4203 overlay_set_size",
+   "module_presentations.py:4224 overlay_set_position",
+   "module_presentations.py:4257 overlay_set_color",
+   "module_presentations.py:4266 overlay_set_alpha"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_class_select_1_default",
+  "ref_count": 9,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:4190 create_image_button_overlay",
+   "module_presentations.py:4200 overlay_set_size",
+   "module_presentations.py:4209 overlay_set_tooltip",
+   "module_presentations.py:4232 overlay_set_position",
+   "module_presentations.py:4254 overlay_set_color"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_class_select_1_infantry",
+  "ref_count": 12,
+  "writers": [
+   "module_presentations.py:4882 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4192 create_image_button_overlay",
+   "module_presentations.py:4202 overlay_set_size",
+   "module_presentations.py:4236 overlay_set_position",
+   "module_presentations.py:4256 overlay_set_color",
+   "module_presentations.py:4265 overlay_set_alpha"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_class_select_1_mounted",
+  "ref_count": 12,
+  "writers": [
+   "module_presentations.py:4888 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4196 create_image_button_overlay",
+   "module_presentations.py:4206 overlay_set_size",
+   "module_presentations.py:4244 overlay_set_position",
+   "module_presentations.py:4260 overlay_set_color",
+   "module_presentations.py:4269 overlay_set_alpha"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_class_select_1_ranged",
+  "ref_count": 12,
+  "writers": [
+   "module_presentations.py:4885 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4194 create_image_button_overlay",
+   "module_presentations.py:4204 overlay_set_size",
+   "module_presentations.py:4240 overlay_set_position",
+   "module_presentations.py:4258 overlay_set_color",
+   "module_presentations.py:4267 overlay_set_alpha"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_random_select_0",
+  "ref_count": 8,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:4173 create_image_button_overlay",
+   "module_presentations.py:4176 overlay_set_size",
+   "module_presentations.py:4179 overlay_set_position",
+   "module_presentations.py:4689 ",
+   "module_presentations.py:4692 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_random_select_1",
+  "ref_count": 8,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:4181 create_image_button_overlay",
+   "module_presentations.py:4184 overlay_set_size",
+   "module_presentations.py:4187 overlay_set_position",
+   "module_presentations.py:4733 ",
+   "module_presentations.py:4736 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_select_0",
+  "ref_count": 7,
+  "writers": [
+   "module_presentations.py:4042 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4047 create_combo_label_overlay",
+   "module_presentations.py:4051 overlay_set_size",
+   "module_presentations.py:4054 overlay_set_position",
+   "module_presentations.py:4067 overlay_add_item",
+   "module_presentations.py:4072 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_select_1",
+  "ref_count": 7,
+  "writers": [
+   "module_presentations.py:4043 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4056 create_combo_label_overlay",
+   "module_presentations.py:4060 overlay_set_size",
+   "module_presentations.py:4063 overlay_set_position",
+   "module_presentations.py:4068 overlay_add_item",
+   "module_presentations.py:4075 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_coop_companion_select_done",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:4366 create_button_overlay",
+   "module_presentations.py:4369 overlay_set_position",
+   "module_presentations.py:4370 overlay_set_color",
+   "module_presentations.py:4676 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_1",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8787 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:9011 overlay_set_position",
+   "module_presentations.py:9051 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_10",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8936 create_button_overlay",
+   "module_presentations.py:8938 overlay_set_position",
+   "module_presentations.py:9088 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_11",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8939 create_button_overlay",
+   "module_presentations.py:8941 overlay_set_position",
+   "module_presentations.py:9095 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_12",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8975 create_button_overlay",
+   "module_presentations.py:8977 overlay_set_position",
+   "module_presentations.py:9102 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_13",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8978 create_button_overlay",
+   "module_presentations.py:8980 overlay_set_position",
+   "module_presentations.py:9109 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_14",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8849 create_button_overlay",
+   "module_presentations.py:8852 overlay_set_position",
+   "module_presentations.py:9116 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_15",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:8827 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8822 create_button_overlay",
+   "module_presentations.py:8825 overlay_set_position",
+   "module_presentations.py:9120 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_16",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8776 create_button_overlay",
+   "module_presentations.py:9027 overlay_set_position",
+   "module_presentations.py:9134 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_17",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8777 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:8798 overlay_set_position",
+   "module_presentations.py:8804 overlay_set_size",
+   "module_presentations.py:9138 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_18",
+  "ref_count": 6,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8780 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:8783 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:8785 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:8801 overlay_set_position",
+   "module_presentations.py:8807 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_19",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8773 create_button_overlay",
+   "module_presentations.py:9024 overlay_set_position",
+   "module_presentations.py:9146 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_2",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8769 create_button_overlay",
+   "module_presentations.py:9014 overlay_set_position",
+   "module_presentations.py:9038 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_20",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8774 create_button_overlay",
+   "module_presentations.py:9030 overlay_set_position",
+   "module_presentations.py:9254 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_21",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:8836 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8831 create_button_overlay",
+   "module_presentations.py:8834 overlay_set_position",
+   "module_presentations.py:9127 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_22",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8757 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:8761 overlay_set_position",
+   "module_presentations.py:8766 overlay_set_size",
+   "module_presentations.py:9039 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_23",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8758 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:8763 overlay_set_position",
+   "module_presentations.py:8767 overlay_set_size",
+   "module_presentations.py:9045 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_24",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8867 create_image_button_overlay",
+   "module_presentations.py:8870 overlay_set_position",
+   "module_presentations.py:8873 overlay_set_size",
+   "module_presentations.py:9061 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_25",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8906 create_image_button_overlay",
+   "module_presentations.py:8909 overlay_set_position",
+   "module_presentations.py:8912 overlay_set_size",
+   "module_presentations.py:9075 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_26",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8945 create_image_button_overlay",
+   "module_presentations.py:8948 overlay_set_position",
+   "module_presentations.py:8951 overlay_set_size",
+   "module_presentations.py:9089 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_27",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8984 create_image_button_overlay",
+   "module_presentations.py:8987 overlay_set_position",
+   "module_presentations.py:8990 overlay_set_size",
+   "module_presentations.py:9103 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_28",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8875 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:8878 overlay_set_position",
+   "module_presentations.py:8881 overlay_set_size",
+   "module_presentations.py:9068 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_29",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8914 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:8917 overlay_set_position",
+   "module_presentations.py:8920 overlay_set_size",
+   "module_presentations.py:9082 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_3",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8770 create_button_overlay",
+   "module_presentations.py:9016 overlay_set_position",
+   "module_presentations.py:9044 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_30",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8953 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:8956 overlay_set_position",
+   "module_presentations.py:8959 overlay_set_size",
+   "module_presentations.py:9096 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_31",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8992 create_image_button_overlay_with_tableau_material",
+   "module_presentations.py:8995 overlay_set_position",
+   "module_presentations.py:8998 overlay_set_size",
+   "module_presentations.py:9110 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_32",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8883 create_button_overlay",
+   "module_presentations.py:8886 overlay_set_position",
+   "module_presentations.py:9150 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_33",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8887 create_button_overlay",
+   "module_presentations.py:8889 overlay_set_position",
+   "module_presentations.py:9210 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_34",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8922 create_button_overlay",
+   "module_presentations.py:8925 overlay_set_position",
+   "module_presentations.py:9165 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_35",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8926 create_button_overlay",
+   "module_presentations.py:8928 overlay_set_position",
+   "module_presentations.py:9221 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_36",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8961 create_button_overlay",
+   "module_presentations.py:8964 overlay_set_position",
+   "module_presentations.py:9180 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_37",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8965 create_button_overlay",
+   "module_presentations.py:8967 overlay_set_position",
+   "module_presentations.py:9232 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_38",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9000 create_button_overlay",
+   "module_presentations.py:9003 overlay_set_position",
+   "module_presentations.py:9195 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_39",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9004 create_button_overlay",
+   "module_presentations.py:9006 overlay_set_position",
+   "module_presentations.py:9243 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_4",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8771 create_button_overlay",
+   "module_presentations.py:9019 overlay_set_position",
+   "module_presentations.py:9050 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_5",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8772 create_button_overlay",
+   "module_presentations.py:9022 overlay_set_position",
+   "module_presentations.py:9055 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_6",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8858 create_button_overlay",
+   "module_presentations.py:8860 overlay_set_position",
+   "module_presentations.py:9060 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_7",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8861 create_button_overlay",
+   "module_presentations.py:8863 overlay_set_position",
+   "module_presentations.py:9067 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_8",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8897 create_button_overlay",
+   "module_presentations.py:8899 overlay_set_position",
+   "module_presentations.py:9074 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_banner_9",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8900 create_button_overlay",
+   "module_presentations.py:8902 overlay_set_position",
+   "module_presentations.py:9081 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_1",
+  "ref_count": 10,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:467 create_combo_label_overlay",
+   "module_presentations.py:470 overlay_set_size",
+   "module_presentations.py:473 overlay_set_position",
+   "module_presentations.py:479 overlay_add_item",
+   "module_presentations.py:484 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_10",
+  "ref_count": 12,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:733 create_slider_overlay",
+   "module_presentations.py:734 overlay_set_val",
+   "module_presentations.py:737 overlay_set_size",
+   "module_presentations.py:740 overlay_set_position",
+   "module_presentations.py:1392 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_10_last_value",
+  "ref_count": 50,
+  "writers": [
+   "module_presentations.py:644 assign",
+   "module_presentations.py:742 assign",
+   "module_presentations.py:984 assign",
+   "module_presentations.py:988 assign",
+   "module_presentations.py:992 assign"
+  ],
+  "readers": [
+   "module_presentations.py:638 eq",
+   "module_presentations.py:734 overlay_set_val",
+   "module_presentations.py:1017 store_sub",
+   "module_presentations.py:1030 store_sub",
+   "module_presentations.py:1382 gt"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_10_locked",
+  "ref_count": 11,
+  "writers": [
+   "module_presentations.py:650 assign",
+   "module_presentations.py:1713 assign",
+   "module_presentations.py:1723 assign",
+   "module_presentations.py:1726 assign",
+   "module_presentations.py:1733 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1360 eq",
+   "module_presentations.py:1398 eq",
+   "module_presentations.py:1441 eq",
+   "module_presentations.py:1538 eq",
+   "module_presentations.py:1576 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_11",
+  "ref_count": 12,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:781 create_slider_overlay",
+   "module_presentations.py:782 overlay_set_val",
+   "module_presentations.py:785 overlay_set_size",
+   "module_presentations.py:788 overlay_set_position",
+   "module_presentations.py:1393 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_11_last_value",
+  "ref_count": 49,
+  "writers": [
+   "module_presentations.py:645 assign",
+   "module_presentations.py:790 assign",
+   "module_presentations.py:985 assign",
+   "module_presentations.py:987 assign",
+   "module_presentations.py:996 assign"
+  ],
+  "readers": [
+   "module_presentations.py:639 eq",
+   "module_presentations.py:782 overlay_set_val",
+   "module_presentations.py:1387 gt",
+   "module_presentations.py:1388 store_sub",
+   "module_presentations.py:1393 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_11_locked",
+  "ref_count": 11,
+  "writers": [
+   "module_presentations.py:651 assign",
+   "module_presentations.py:1714 assign",
+   "module_presentations.py:1724 assign",
+   "module_presentations.py:1734 assign",
+   "module_presentations.py:1736 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1364 eq",
+   "module_presentations.py:1402 eq",
+   "module_presentations.py:1453 eq",
+   "module_presentations.py:1491 eq",
+   "module_presentations.py:1530 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_12",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:680 create_text_overlay",
+   "module_presentations.py:683 overlay_set_position",
+   "module_presentations.py:1165 overlay_set_text",
+   "module_presentations.py:1254 overlay_set_text",
+   "module_presentations.py:1343 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_13",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:728 create_text_overlay",
+   "module_presentations.py:731 overlay_set_position",
+   "module_presentations.py:1167 overlay_set_text",
+   "module_presentations.py:1256 overlay_set_text",
+   "module_presentations.py:1345 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_14",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:776 create_text_overlay",
+   "module_presentations.py:779 overlay_set_position",
+   "module_presentations.py:1169 overlay_set_text",
+   "module_presentations.py:1258 overlay_set_text",
+   "module_presentations.py:1347 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_15",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:695 create_text_overlay",
+   "module_presentations.py:698 overlay_set_position",
+   "module_presentations.py:1432 overlay_set_text",
+   "module_presentations.py:1521 overlay_set_text",
+   "module_presentations.py:1610 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_16",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:743 create_text_overlay",
+   "module_presentations.py:746 overlay_set_position",
+   "module_presentations.py:1434 overlay_set_text",
+   "module_presentations.py:1523 overlay_set_text",
+   "module_presentations.py:1612 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_17",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:791 create_text_overlay",
+   "module_presentations.py:794 overlay_set_position",
+   "module_presentations.py:1436 overlay_set_text",
+   "module_presentations.py:1525 overlay_set_text",
+   "module_presentations.py:1614 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_18",
+  "ref_count": 6,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:393 create_combo_label_overlay",
+   "module_presentations.py:396 overlay_set_size",
+   "module_presentations.py:399 overlay_set_position",
+   "module_presentations.py:402 overlay_add_item",
+   "module_presentations.py:405 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_19",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:848 create_game_button_overlay",
+   "module_presentations.py:851 overlay_set_position",
+   "module_presentations.py:1617 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_2",
+  "ref_count": 7,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:816 create_slider_overlay",
+   "module_presentations.py:817 overlay_set_boundaries",
+   "module_presentations.py:818 overlay_set_val",
+   "module_presentations.py:821 overlay_set_size",
+   "module_presentations.py:824 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_20",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:853 create_game_button_overlay",
+   "module_presentations.py:856 overlay_set_position",
+   "module_presentations.py:1645 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_21",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:827 create_text_overlay",
+   "module_presentations.py:830 overlay_set_position",
+   "module_presentations.py:1045 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_22",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:843 create_text_overlay",
+   "module_presentations.py:846 overlay_set_position",
+   "module_presentations.py:1056 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_23",
+  "ref_count": 8,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:524 create_combo_label_overlay",
+   "module_presentations.py:527 overlay_set_size",
+   "module_presentations.py:530 overlay_set_position",
+   "module_presentations.py:531 overlay_add_item",
+   "module_presentations.py:532 overlay_add_item"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_24",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:536 create_game_button_overlay",
+   "module_presentations.py:539 overlay_set_position",
+   "module_presentations.py:881 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_3",
+  "ref_count": 7,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:832 create_slider_overlay",
+   "module_presentations.py:833 overlay_set_boundaries",
+   "module_presentations.py:834 overlay_set_val",
+   "module_presentations.py:837 overlay_set_size",
+   "module_presentations.py:840 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_4",
+  "ref_count": 9,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:557 create_combo_label_overlay",
+   "module_presentations.py:563 overlay_set_position",
+   "module_presentations.py:567 overlay_add_item",
+   "module_presentations.py:570 overlay_add_item",
+   "module_presentations.py:574 overlay_add_item"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_5",
+  "ref_count": 9,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:588 create_combo_label_overlay",
+   "module_presentations.py:594 overlay_set_position",
+   "module_presentations.py:598 overlay_add_item",
+   "module_presentations.py:601 overlay_add_item",
+   "module_presentations.py:605 overlay_add_item"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_6",
+  "ref_count": 12,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:670 create_slider_overlay",
+   "module_presentations.py:671 overlay_set_val",
+   "module_presentations.py:674 overlay_set_size",
+   "module_presentations.py:677 overlay_set_position",
+   "module_presentations.py:1083 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_6_last_value",
+  "ref_count": 50,
+  "writers": [
+   "module_presentations.py:640 assign",
+   "module_presentations.py:679 assign",
+   "module_presentations.py:942 assign",
+   "module_presentations.py:956 assign",
+   "module_presentations.py:960 assign"
+  ],
+  "readers": [
+   "module_presentations.py:634 eq",
+   "module_presentations.py:671 overlay_set_val",
+   "module_presentations.py:1020 store_sub",
+   "module_presentations.py:1027 store_sub",
+   "module_presentations.py:1086 neq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_6_locked",
+  "ref_count": 11,
+  "writers": [
+   "module_presentations.py:646 assign",
+   "module_presentations.py:1682 assign",
+   "module_presentations.py:1686 assign",
+   "module_presentations.py:1692 assign",
+   "module_presentations.py:1702 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1085 eq",
+   "module_presentations.py:1182 eq",
+   "module_presentations.py:1220 eq",
+   "module_presentations.py:1275 eq",
+   "module_presentations.py:1313 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_7",
+  "ref_count": 12,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:718 create_slider_overlay",
+   "module_presentations.py:719 overlay_set_val",
+   "module_presentations.py:722 overlay_set_size",
+   "module_presentations.py:725 overlay_set_position",
+   "module_presentations.py:1125 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_7_last_value",
+  "ref_count": 50,
+  "writers": [
+   "module_presentations.py:641 assign",
+   "module_presentations.py:727 assign",
+   "module_presentations.py:945 assign",
+   "module_presentations.py:949 assign",
+   "module_presentations.py:953 assign"
+  ],
+  "readers": [
+   "module_presentations.py:635 eq",
+   "module_presentations.py:719 overlay_set_val",
+   "module_presentations.py:1020 store_sub",
+   "module_presentations.py:1027 store_sub",
+   "module_presentations.py:1115 gt"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_7_locked",
+  "ref_count": 11,
+  "writers": [
+   "module_presentations.py:647 assign",
+   "module_presentations.py:1683 assign",
+   "module_presentations.py:1693 assign",
+   "module_presentations.py:1696 assign",
+   "module_presentations.py:1703 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1093 eq",
+   "module_presentations.py:1131 eq",
+   "module_presentations.py:1174 eq",
+   "module_presentations.py:1271 eq",
+   "module_presentations.py:1309 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_8",
+  "ref_count": 12,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:766 create_slider_overlay",
+   "module_presentations.py:767 overlay_set_val",
+   "module_presentations.py:770 overlay_set_size",
+   "module_presentations.py:773 overlay_set_position",
+   "module_presentations.py:1126 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_8_last_value",
+  "ref_count": 49,
+  "writers": [
+   "module_presentations.py:642 assign",
+   "module_presentations.py:775 assign",
+   "module_presentations.py:946 assign",
+   "module_presentations.py:948 assign",
+   "module_presentations.py:957 assign"
+  ],
+  "readers": [
+   "module_presentations.py:636 eq",
+   "module_presentations.py:767 overlay_set_val",
+   "module_presentations.py:1120 gt",
+   "module_presentations.py:1121 store_sub",
+   "module_presentations.py:1126 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_8_locked",
+  "ref_count": 11,
+  "writers": [
+   "module_presentations.py:648 assign",
+   "module_presentations.py:1684 assign",
+   "module_presentations.py:1694 assign",
+   "module_presentations.py:1704 assign",
+   "module_presentations.py:1706 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1097 eq",
+   "module_presentations.py:1135 eq",
+   "module_presentations.py:1186 eq",
+   "module_presentations.py:1224 eq",
+   "module_presentations.py:1263 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_9",
+  "ref_count": 12,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:685 create_slider_overlay",
+   "module_presentations.py:686 overlay_set_val",
+   "module_presentations.py:689 overlay_set_size",
+   "module_presentations.py:692 overlay_set_position",
+   "module_presentations.py:1350 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_9_last_value",
+  "ref_count": 50,
+  "writers": [
+   "module_presentations.py:643 assign",
+   "module_presentations.py:694 assign",
+   "module_presentations.py:981 assign",
+   "module_presentations.py:995 assign",
+   "module_presentations.py:999 assign"
+  ],
+  "readers": [
+   "module_presentations.py:637 eq",
+   "module_presentations.py:686 overlay_set_val",
+   "module_presentations.py:1017 store_sub",
+   "module_presentations.py:1030 store_sub",
+   "module_presentations.py:1353 neq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_designer_9_locked",
+  "ref_count": 11,
+  "writers": [
+   "module_presentations.py:649 assign",
+   "module_presentations.py:1712 assign",
+   "module_presentations.py:1716 assign",
+   "module_presentations.py:1722 assign",
+   "module_presentations.py:1732 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1352 eq",
+   "module_presentations.py:1449 eq",
+   "module_presentations.py:1487 eq",
+   "module_presentations.py:1542 eq",
+   "module_presentations.py:1580 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_custom_battle_last_mouse_over_object",
+  "ref_count": 10,
+  "writers": [
+   "module_presentations.py:1663 assign",
+   "module_presentations.py:1666 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1662 eq",
+   "module_presentations.py:1677 neq",
+   "module_presentations.py:1679 eq",
+   "module_presentations.py:1689 eq",
+   "module_presentations.py:1699 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_1",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:7652 create_button_overlay",
+   "module_presentations.py:7653 overlay_set_color",
+   "module_presentations.py:7739 overlay_set_position",
+   "module_presentations.py:7802 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_10",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:7661 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7734 create_button_overlay",
+   "module_presentations.py:7735 overlay_set_color",
+   "module_presentations.py:7796 overlay_set_position",
+   "module_presentations.py:7842 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_11",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:7662 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7716 create_button_overlay",
+   "module_presentations.py:7717 overlay_set_color",
+   "module_presentations.py:7787 overlay_set_position",
+   "module_presentations.py:7846 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_12",
+  "ref_count": 7,
+  "writers": [
+   "module_presentations.py:7663 assign",
+   "module_presentations.py:7720 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7730 create_button_overlay",
+   "module_presentations.py:7731 overlay_set_color",
+   "module_presentations.py:7789 ge",
+   "module_presentations.py:7792 overlay_set_position",
+   "module_presentations.py:7851 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_13",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:7664 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7681 create_button_overlay",
+   "module_presentations.py:7682 overlay_set_color",
+   "module_presentations.py:7760 overlay_set_position",
+   "module_presentations.py:7856 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_2",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:7655 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7667 create_button_overlay",
+   "module_presentations.py:7668 overlay_set_color",
+   "module_presentations.py:7741 ge",
+   "module_presentations.py:7744 overlay_set_position",
+   "module_presentations.py:7806 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_3",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:7656 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7672 create_button_overlay",
+   "module_presentations.py:7673 overlay_set_color",
+   "module_presentations.py:7747 ge",
+   "module_presentations.py:7750 overlay_set_position",
+   "module_presentations.py:7810 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_4",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:7676 create_button_overlay",
+   "module_presentations.py:7677 overlay_set_color",
+   "module_presentations.py:7754 overlay_set_position",
+   "module_presentations.py:7815 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_5",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:7678 create_button_overlay",
+   "module_presentations.py:7679 overlay_set_color",
+   "module_presentations.py:7757 overlay_set_position",
+   "module_presentations.py:7819 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_6",
+  "ref_count": 8,
+  "writers": [
+   "module_presentations.py:7657 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7691 create_button_overlay",
+   "module_presentations.py:7692 overlay_set_color",
+   "module_presentations.py:7699 overlay_set_color",
+   "module_presentations.py:7700 overlay_set_hilight_color",
+   "module_presentations.py:7762 ge"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_6_available",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:7693 assign",
+   "module_presentations.py:7701 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7824 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_7",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:7658 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7708 create_button_overlay",
+   "module_presentations.py:7709 overlay_set_color",
+   "module_presentations.py:7768 ge",
+   "module_presentations.py:7771 overlay_set_position",
+   "module_presentations.py:7828 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_8",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:7659 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7710 create_button_overlay",
+   "module_presentations.py:7711 overlay_set_color",
+   "module_presentations.py:7774 ge",
+   "module_presentations.py:7777 overlay_set_position",
+   "module_presentations.py:7832 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_9",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:7660 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7712 create_button_overlay",
+   "module_presentations.py:7713 overlay_set_color",
+   "module_presentations.py:7780 ge",
+   "module_presentations.py:7783 overlay_set_position",
+   "module_presentations.py:7837 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_escape_menu_container",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:7634 create_text_overlay",
+   "module_presentations.py:7637 overlay_set_position",
+   "module_presentations.py:7640 overlay_set_area_size",
+   "module_presentations.py:7641 set_container_overlay"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_flag_projection_display_1",
+  "ref_count": 33,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:5893 create_mesh_overlay",
+   "module_presentations.py:5915 overlay_set_size",
+   "module_presentations.py:5919 overlay_set_display",
+   "module_presentations.py:5970 overlay_set_position",
+   "module_presentations.py:5971 overlay_set_display"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_flag_projection_display_2",
+  "ref_count": 20,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:5896 create_mesh_overlay",
+   "module_presentations.py:5916 overlay_set_size",
+   "module_presentations.py:5920 overlay_set_display",
+   "module_presentations.py:5972 overlay_set_display",
+   "module_presentations.py:5984 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_flag_projection_display_3",
+  "ref_count": 16,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:5902 create_mesh_overlay",
+   "module_presentations.py:5908 create_mesh_overlay",
+   "module_presentations.py:5917 overlay_set_size",
+   "module_presentations.py:5921 overlay_set_display",
+   "module_presentations.py:6023 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_flag_projection_display_4",
+  "ref_count": 9,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:5905 create_mesh_overlay",
+   "module_presentations.py:5910 create_mesh_overlay",
+   "module_presentations.py:5918 overlay_set_size",
+   "module_presentations.py:5922 overlay_set_display",
+   "module_presentations.py:6025 overlay_set_display"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_1",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:3538 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3567 create_image_button_overlay",
+   "module_presentations.py:3574 create_image_button_overlay",
+   "module_presentations.py:3578 overlay_set_size",
+   "module_presentations.py:3581 overlay_set_position",
+   "module_presentations.py:4408 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_10",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:3547 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3760 create_in_game_button_overlay",
+   "module_presentations.py:3761 overlay_set_color",
+   "module_presentations.py:3764 overlay_set_position",
+   "module_presentations.py:4923 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_11",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:3548 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3766 create_in_game_button_overlay",
+   "module_presentations.py:3767 overlay_set_color",
+   "module_presentations.py:3770 overlay_set_position",
+   "module_presentations.py:4929 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_12",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:3549 assign",
+   "module_presentations.py:3930 store_add"
+  ],
+  "readers": [
+   "module_presentations.py:3919 create_text_overlay",
+   "module_presentations.py:3922 overlay_set_color",
+   "module_presentations.py:3924 overlay_set_color",
+   "module_presentations.py:3928 overlay_set_position",
+   "module_scripts.py:49431 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_13",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3550 assign",
+   "module_presentations.py:3885 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4957 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_14",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3551 assign",
+   "module_presentations.py:3889 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4961 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_15",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3552 assign",
+   "module_presentations.py:3893 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4965 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_16",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:3553 assign",
+   "module_presentations.py:3896 assign"
+  ],
+  "readers": [
+   "module_presentations.py:4969 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_17",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:3555 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3824 create_in_game_button_overlay",
+   "module_presentations.py:3825 overlay_set_color",
+   "module_presentations.py:3828 overlay_set_position",
+   "module_presentations.py:4642 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_2",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:3539 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3587 create_image_button_overlay",
+   "module_presentations.py:3594 create_image_button_overlay",
+   "module_presentations.py:3598 overlay_set_size",
+   "module_presentations.py:3601 overlay_set_position",
+   "module_presentations.py:4415 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_3",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:3540 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3607 create_image_button_overlay",
+   "module_presentations.py:3614 create_image_button_overlay",
+   "module_presentations.py:3618 overlay_set_size",
+   "module_presentations.py:3621 overlay_set_position",
+   "module_presentations.py:4422 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_4",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:3541 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3627 create_image_button_overlay",
+   "module_presentations.py:3634 create_image_button_overlay",
+   "module_presentations.py:3638 overlay_set_size",
+   "module_presentations.py:3641 overlay_set_position",
+   "module_presentations.py:4429 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_5",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:3542 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3647 create_image_button_overlay",
+   "module_presentations.py:3654 create_image_button_overlay",
+   "module_presentations.py:3658 overlay_set_size",
+   "module_presentations.py:3661 overlay_set_position",
+   "module_presentations.py:4436 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_6",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:3543 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3667 create_image_button_overlay",
+   "module_presentations.py:3674 create_image_button_overlay",
+   "module_presentations.py:3678 overlay_set_size",
+   "module_presentations.py:3681 overlay_set_position",
+   "module_presentations.py:4443 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_7",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:3544 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3687 create_image_button_overlay",
+   "module_presentations.py:3694 create_image_button_overlay",
+   "module_presentations.py:3698 overlay_set_size",
+   "module_presentations.py:3701 overlay_set_position",
+   "module_presentations.py:4450 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_8",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:3545 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3707 create_image_button_overlay",
+   "module_presentations.py:3714 create_image_button_overlay",
+   "module_presentations.py:3718 overlay_set_size",
+   "module_presentations.py:3721 overlay_set_position",
+   "module_presentations.py:4457 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_9",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:3546 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3728 create_image_button_overlay",
+   "module_presentations.py:3735 create_image_button_overlay",
+   "module_presentations.py:3739 overlay_set_size",
+   "module_presentations.py:3742 overlay_set_position",
+   "module_presentations.py:4464 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_item_select_next",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:3930 store_add"
+  ],
+  "readers": [
+   "module_presentations.py:4397 ge",
+   "module_presentations.py:4398 store_sub",
+   "module_presentations.py:4493 ge",
+   "module_presentations.py:4494 store_sub",
+   "module_presentations.py:4652 store_sub"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_marshall_selection_1",
+  "ref_count": 8,
+  "writers": [
+   "module_presentations.py:9579 assign"
+  ],
+  "readers": [
+   "module_presentations.py:9627 create_button_overlay",
+   "module_presentations.py:9630 overlay_set_position",
+   "module_presentations.py:9706 create_button_overlay",
+   "module_presentations.py:9709 overlay_set_position",
+   "module_presentations.py:9741 create_button_overlay"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_marshall_selection_2",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:9580 assign"
+  ],
+  "readers": [
+   "module_presentations.py:9680 create_button_overlay",
+   "module_presentations.py:9683 overlay_set_position",
+   "module_presentations.py:9753 eq",
+   "module_presentations.py:9765 "
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_marshall_selection_3",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:9581 assign"
+  ],
+  "readers": [
+   "module_presentations.py:9685 create_button_overlay",
+   "module_presentations.py:9688 overlay_set_position",
+   "module_presentations.py:9758 eq",
+   "module_presentations.py:9766 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_name_kingdom_1",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8596 create_simple_text_box_overlay",
+   "module_presentations.py:8599 overlay_set_position",
+   "module_presentations.py:8603 overlay_set_text",
+   "module_presentations.py:8606 overlay_set_text",
+   "module_presentations.py:8619 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_name_kingdom_2",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8610 create_button_overlay",
+   "module_presentations.py:8613 overlay_set_position",
+   "module_presentations.py:8622 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_poll_1",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8487 create_text_overlay",
+   "module_presentations.py:8488 overlay_set_color",
+   "module_presentations.py:8491 overlay_set_position",
+   "module_presentations.py:8525 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_poll_menu_1",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:7894 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7911 create_button_overlay",
+   "module_presentations.py:7912 overlay_set_color",
+   "module_presentations.py:7914 overlay_set_position",
+   "module_presentations.py:7954 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_poll_menu_2",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:7935 create_button_overlay",
+   "module_presentations.py:7936 overlay_set_color",
+   "module_presentations.py:7938 overlay_set_position",
+   "module_presentations.py:7959 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_poll_menu_3",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:7943 create_button_overlay",
+   "module_presentations.py:7944 overlay_set_color",
+   "module_presentations.py:7946 overlay_set_position",
+   "module_presentations.py:7964 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_poll_menu_4",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:7895 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7919 create_button_overlay",
+   "module_presentations.py:7920 overlay_set_color",
+   "module_presentations.py:7922 overlay_set_position",
+   "module_presentations.py:7969 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_poll_menu_5",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:7896 assign"
+  ],
+  "readers": [
+   "module_presentations.py:7927 create_button_overlay",
+   "module_presentations.py:7928 overlay_set_color",
+   "module_presentations.py:7930 overlay_set_position",
+   "module_presentations.py:7974 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_poll_menu_container",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:7885 create_text_overlay",
+   "module_presentations.py:7888 overlay_set_position",
+   "module_presentations.py:7891 overlay_set_area_size",
+   "module_presentations.py:7892 set_container_overlay"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_profile_banner_selection_1",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:287 create_button_overlay",
+   "module_presentations.py:290 overlay_set_position",
+   "module_presentations.py:331 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_profile_banner_selection_2",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:301 store_add"
+  ],
+  "readers": [
+   "module_presentations.py:292 create_button_overlay",
+   "module_presentations.py:295 overlay_set_position",
+   "module_presentations.py:337 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_retirement_1",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:11671 create_button_overlay",
+   "module_presentations.py:11675 overlay_set_position",
+   "module_presentations.py:12347 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_retirement_2",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:11672 create_button_overlay",
+   "module_presentations.py:11677 overlay_set_position",
+   "module_presentations.py:12351 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_show_factions_list_menu_container",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8237 create_text_overlay",
+   "module_presentations.py:8240 overlay_set_position",
+   "module_presentations.py:8243 overlay_set_area_size",
+   "module_presentations.py:8244 set_container_overlay"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_show_maps_list_menu_container",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8145 create_text_overlay",
+   "module_presentations.py:8148 overlay_set_position",
+   "module_presentations.py:8151 overlay_set_area_size",
+   "module_presentations.py:8152 set_container_overlay"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_show_number_of_bots_list_menu_container",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8332 create_text_overlay",
+   "module_presentations.py:8335 overlay_set_position",
+   "module_presentations.py:8338 overlay_set_area_size",
+   "module_presentations.py:8339 set_container_overlay"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_show_players_1",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:8004 create_text_overlay",
+   "module_presentations.py:8007 overlay_set_position",
+   "module_presentations.py:8010 overlay_set_area_size",
+   "module_presentations.py:8011 set_container_overlay"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_sliders_1",
+  "ref_count": 6,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:11474 create_slider_overlay",
+   "module_presentations.py:11485 overlay_set_val",
+   "module_presentations.py:11494 overlay_set_position",
+   "module_presentations.py:11521 eq",
+   "module_presentations.py:11576 neq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_sliders_1_val",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:11484 assign",
+   "module_presentations.py:11524 assign",
+   "module_presentations.py:11552 val_add",
+   "module_presentations.py:11557 assign",
+   "module_presentations.py:11577 val_sub"
+  ],
+  "readers": [
+   "module_presentations.py:11523 neq",
+   "module_presentations.py:11608 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_sliders_2",
+  "ref_count": 6,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:11475 create_slider_overlay",
+   "module_presentations.py:11487 overlay_set_val",
+   "module_presentations.py:11496 overlay_set_position",
+   "module_presentations.py:11528 eq",
+   "module_presentations.py:11583 neq"
+  ]
+ }
+]

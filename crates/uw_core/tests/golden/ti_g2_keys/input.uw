@@ -1,0 +1,20 @@
+var tabs = 0
+var inventories = 0
+var escapes = 0
+
+on mission.tab_pressed {
+  tabs += 1
+  game.trigger_result = 1
+}
+// covers: hook.ti_tab_pressed
+
+on mission.inventory_key_pressed {
+  inventories += 1
+  game.trigger_result = 1
+}
+// covers: hook.ti_inventory_key_pressed
+
+on mission.escape_pressed when escapes == 0 {
+  escapes += 1
+}
+// covers: hook.ti_escape_pressed

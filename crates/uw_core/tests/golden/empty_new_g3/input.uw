@@ -1,0 +1,16 @@
+// Tur26 wave 27: `like none` (from-scratch) records for tables whose .new cell is
+// still empty, in the empty_new_g2 shape (kit_atlas marker below). The reachability
+// check: info_pages/postfx_params/skins/dialogs/simple_triggers/triggers have no
+// atlas ref_tag, so declare.rs cannot register them as record kinds at all.
+
+new string en_greeting2 like none {
+  text = "Hello"
+}
+
+new skill en_meditation like none {
+  name = "Meditation"
+  maximum_level = 5
+  description = "Calm mind"
+}
+
+// covers: strings.new, skills.new

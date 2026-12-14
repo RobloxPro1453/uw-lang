@@ -1,0 +1,58 @@
+OK
+
+== script_append game_start
+  assign $uw_troop_rest_ext_total, 0
+
+== script uw_troop_rest_ext_rest
+  store_script_param :t, 1
+  store_script_param :t2, 2
+  store_script_param :f, 3
+  store_script_param :p, 4
+  troop_get_class :_uw0, :t
+  val_mul :_uw0, 1000
+  assign $uw_troop_rest_ext_total, :_uw0
+  troop_get_xp :_uw1, :t
+  val_mul :_uw1, 1000
+  assign $uw_troop_rest_ext_total, :_uw1
+  troop_get_upgrade_troop :_uw2, :t, 0
+  val_mul :_uw2, 1000
+  assign :up, :_uw2
+  try_begin
+    troop_has_item_equipped :t, itm_linen_tunic
+    assign $uw_troop_rest_ext_total, 1000
+  try_end
+  try_begin
+    troop_is_guarantee_horse :t
+    assign $uw_troop_rest_ext_total, 2000
+  try_end
+  try_begin
+    troop_is_guarantee_ranged :t
+    assign $uw_troop_rest_ext_total, 3000
+  try_end
+  try_begin
+    troop_is_mounted :t
+    assign $uw_troop_rest_ext_total, 4000
+  try_end
+  try_begin
+    troop_is_wounded :t
+    assign $uw_troop_rest_ext_total, 5000
+  try_end
+  troop_add_merchandise_with_faction :t, :f, itm_linen_tunic, 5
+  troop_add_proficiency_points :t, 10
+  troop_join :t
+  troop_join_as_prisoner :t
+  troop_loot_troop :t, :t2, 50
+  troop_raise_proficiency :t, 0, 10
+  troop_raise_proficiency_linear
+  troop_set_age :t, 30
+  troop_set_auto_equip :t, 1
+  troop_set_class :t, 1
+  troop_set_faction :t, :f
+  troop_set_health :t, 50
+  troop_set_note_available :t, 1
+  str_store_string s27, "@Guards"
+  troop_set_plural_name :t, s27
+  troop_set_face_key_from_current_profile 1000
+
+== script_origins
+  uw_troop_rest_ext_rest features/troop_rest_ext.uw:6 [store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 troop_get_class:7 val_mul:7 assign:7 troop_get_xp:8 val_mul:8 assign:8 troop_get_upgrade_troop:9 val_mul:9 assign:9 try_begin:10 troop_has_item_equipped:10 assign:11 try_end:10 try_begin:13 troop_is_guarantee_horse:13 assign:14 try_end:13 try_begin:16 troop_is_guarantee_ranged:16 assign:17 try_end:16 try_begin:19 troop_is_mounted:19 assign:20 try_end:19 try_begin:22 troop_is_wounded:22 assign:23 try_end:22 troop_add_merchandise_with_faction:25 troop_add_proficiency_points:26 troop_join:27 troop_join_as_prisoner:28 troop_loot_troop:29 troop_raise_proficiency:30 troop_raise_proficiency_linear:31 troop_set_age:32 troop_set_auto_equip:33 troop_set_class:34 troop_set_faction:35 troop_set_health:36 troop_set_note_available:37 str_store_string:38 troop_set_plural_name:38 troop_set_face_key_from_current_profile:39]

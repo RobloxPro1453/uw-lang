@@ -1,0 +1,392 @@
+[
+ {
+  "name": "process_alarms",
+  "lines": [
+   22437,
+   22648
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg3",
+   "reg4"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "add_notification_menu",
+   "party_set_ai_state"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "allow_vassals_to_join_indoor_battle",
+  "lines": [
+   22649,
+   22747
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "party_set_ai_state"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "party_set_ai_state",
+  "lines": [
+   22748,
+   23053
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "troop_does_business_in_center"
+  ],
+  "called_from_count": 32
+ },
+ {
+  "name": "cf_party_under_player_suggestion",
+  "lines": [
+   23054,
+   23074
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "troop_does_business_in_center",
+  "lines": [
+   23075,
+   23150
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "courtship_event_troop_court_lady",
+   "lord_get_home_center"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "process_kingdom_parties_ai",
+  "lines": [
+   23151,
+   23167
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "process_hero_ai"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "process_hero_ai",
+  "lines": [
+   23168,
+   23305
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s1",
+   "s2",
+   "s3"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "add_notification_menu",
+   "party_set_ai_state",
+   "village_set_state"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "begin_assault_on_center",
+  "lines": [
+   23306,
+   23343
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "party_set_ai_state"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "select_faction_marshall",
+  "lines": [
+   23344,
+   23534
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "get_center_faction_relation_including_player",
+  "lines": [
+   23535,
+   23637
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "game_get_date_text"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "decide_faction_ai",
+  "lines": [
+   23638,
+   24331
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg4",
+   "reg5",
+   "reg7"
+  ],
+  "writes_s": [
+   "s1",
+   "s2"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "abort_quest",
+   "add_notification_menu",
+   "appoint_faction_marshall",
+   "change_troop_renown",
+   "check_and_finish_active_army_quests_for_faction",
+   "faction_conclude_feast",
+   "give_center_to_lord",
+   "npc_decision_checklist_faction_ai_alt",
+   "npc_decision_checklist_party_ai",
+   "npc_decision_checklist_troop_follow_or_not",
+   "party_set_ai_state",
+   "troop_get_relation_with_troop"
+  ],
+  "called_from_count": 7
+ },
+ {
+  "name": "check_and_finish_active_army_quests_for_faction",
+  "lines": [
+   24332,
+   24406
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cancel_quest",
+   "end_quest",
+   "troop_change_relation_with_troop"
+  ],
+  "called_from_count": 6
+ },
+ {
+  "name": "change_troop_renown",
+  "lines": [
+   24407,
+   24464
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg12",
+   "reg4",
+   "reg5"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "update_troop_notes"
+  ],
+  "called_from_count": 29
+ },
+ {
+  "name": "change_player_relation_with_troop",
+  "lines": [
+   24465,
+   24513
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg1",
+   "reg2"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "setup_talk_info",
+   "troop_get_player_relation",
+   "update_troop_notes"
+  ],
+  "called_from_count": 107
+ },
+ {
+  "name": "change_player_relation_with_center",
+  "lines": [
+   24514,
+   24556
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg1",
+   "reg2"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "setup_talk_info",
+   "update_volunteer_troops_in_village"
+  ],
+  "called_from_count": 50
+ },
+ {
+  "name": "change_player_relation_with_faction",
+  "lines": [
+   24557,
+   24588
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg1",
+   "reg2"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "update_all_notes"
+  ],
+  "called_from_count": 7
+ },
+ {
+  "name": "set_player_relation_with_faction",
+  "lines": [
+   24589,
+   24604
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "change_player_relation_with_faction"
+  ],
+  "called_from_count": 16
+ },
+ {
+  "name": "change_player_relation_with_faction_ex",
+  "lines": [
+   24605,
+   24648
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg1",
+   "reg2"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "update_faction_notes"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "cf_get_random_active_faction_except_player_faction_and_faction",
+  "lines": [
+   24649,
+   24676
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "make_kingdom_hostile_to_player",
+  "lines": [
+   24677,
+   24693
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "set_player_relation_with_faction"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "change_player_honor",
+  "lines": [
+   24694,
+   24735
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 24
+ },
+ {
+  "name": "change_player_party_morale",
+  "lines": [
+   24736,
+   24759
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 7
+ }
+]

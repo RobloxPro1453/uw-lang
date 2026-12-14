@@ -1,0 +1,400 @@
+//! Payload shapes shared with the frontend (must match `studio/src/api.ts`).
+
+use serde::{Deserialize, Serialize};
+
+// ---------------------------------------------------------------------------
+// Payload shapes (must match `studio/src/api.ts`)
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+pub(crate) struct ModBlockRef {
+    pub(crate) id: String,
+    pub(crate) label: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct ModRecordRef {
+    pub(crate) id: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct ModTableInfo {
+    pub(crate) blocks: Vec<ModBlockRef>,
+    pub(crate) records: Vec<ModRecordRef>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ModSummary {
+    pub(crate) folder: String,
+    pub(crate) uw_dir: String,
+    pub(crate) tables: std::collections::BTreeMap<String, ModTableInfo>,
+    pub(crate) variables: Vec<String>,
+    pub(crate) report: Option<String>,
+    pub(crate) block_count: usize,
+    pub(crate) record_count: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct XrefHitOut {
+    pub(crate) kind: String,
+    pub(crate) op_name: String,
+    pub(crate) block_label: String,
+    pub(crate) table: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct RecordRow {
+    pub(crate) id: String,
+    pub(crate) value: serde_json::Value,
+}
+
+#[derive(Serialize)]
+pub(crate) struct FileEntry {
+    pub(crate) path: String,
+    pub(crate) rel: String,
+    pub(crate) name: String,
+    pub(crate) kind: &'static str,
+    pub(crate) ext: String,
+}
+
+/// `list_files` result: the entries plus whether the backend caps
+/// (4000 entries / depth 6) cut the listing short, so the tree can say
+/// "liste kısaltıldı" instead of silently showing a partial folder.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ListFilesOut {
+    pub(crate) entries: Vec<FileEntry>,
+    pub(crate) truncated: bool,
+}
+
+/// `project_records` result: the tables plus what the scan had to skip or
+/// cut, so Forge/Translate never present a partial scan as the whole
+/// project. `warnings` names skipped files (capped in the backend message)
+/// and the budget/cap notes.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProjectRecordsOut {
+    pub(crate) tables: std::collections::BTreeMap<String, Vec<RecordRow>>,
+    pub(crate) warnings: Vec<String>,
+    pub(crate) skipped_files: usize,
+    pub(crate) truncated: bool,
+}
+
+/// One field of a `table_project_records` record: schema type text, whether
+/// the project file writes it, the effective value (decoded JSON when the
+/// atlas base could be read, else the written literal), and its kit-layout
+/// text (what a later save writes back).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableFieldOut {
+    pub(crate) name: String,
+    pub(crate) ty: String,
+    pub(crate) written: bool,
+    pub(crate) value: serde_json::Value,
+    pub(crate) text: String,
+}
+
+/// One project record declaration (`new … like …` or `override …`) with its
+/// fields. `error` carries the record-layer validation verdict when one ran.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableRecordOut {
+    pub(crate) kind: String,
+    pub(crate) id: String,
+    pub(crate) mode: String,
+    pub(crate) like: Option<String>,
+    pub(crate) file: String,
+    pub(crate) line: u64,
+    pub(crate) error: Option<String>,
+    pub(crate) fields: Vec<TableFieldOut>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableSchemaPartOut {
+    pub(crate) name: String,
+    pub(crate) ty: Option<String>,
+    pub(crate) shift: u32,
+    pub(crate) width: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableSchemaFieldOut {
+    pub(crate) name: String,
+    pub(crate) ty: String,
+    pub(crate) optional: bool,
+    pub(crate) parts: Vec<TableSchemaPartOut>,
+}
+
+/// One record table's schema descriptor (kind word + ordered fields).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableInfoOut {
+    pub(crate) table: String,
+    pub(crate) kind: String,
+    pub(crate) fields: Vec<TableSchemaFieldOut>,
+}
+
+/// `table_project_records` result. `atlasFound=false` means typed decode was
+/// impossible (no atlas reachable): fields then carry written values only
+/// and `warnings` says so — inherited values are never fabricated.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableProjectRecordsOut {
+    pub(crate) tables: std::collections::BTreeMap<String, Vec<TableRecordOut>>,
+    pub(crate) schemas: Vec<TableInfoOut>,
+    pub(crate) warnings: Vec<String>,
+    pub(crate) atlas_found: bool,
+    pub(crate) truncated: bool,
+    /// True when the folder is a core UW project (`main.uw` present and not
+    /// an old-syntax `mod …` file) — the shape this reader understands.
+    pub(crate) core_project: bool,
+}
+
+/// One line containing the needle (`references_search` result row).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReferenceHitOut {
+    pub(crate) file: String,
+    pub(crate) line: u64,
+    pub(crate) text: String,
+}
+
+/// `references_search` result: matching lines plus whether the scan caps
+/// (files/bytes) cut the walk short, so a partial scan never reads complete.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReferencesOut {
+    pub(crate) hits: Vec<ReferenceHitOut>,
+    pub(crate) truncated: bool,
+}
+
+/// One watched file's identity (`watch_snapshot` row): project-relative
+/// path, modification time (epoch seconds), and size — the Watch panel
+/// diffs snapshots itself, so the backend stays stateless.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WatchEntryOut {
+    pub(crate) path: String,
+    pub(crate) mtime: u64,
+    pub(crate) len: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WatchSnapshotOut {
+    pub(crate) entries: Vec<WatchEntryOut>,
+    pub(crate) truncated: bool,
+}
+
+/// One edited field for `table_save_record_fields`: the field (or packed
+/// `bits` part) name and its new kit-layout value text.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableSaveFieldIn {
+    pub(crate) name: String,
+    pub(crate) text: String,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Diagnostic {
+    pub(crate) file: String,
+    pub(crate) line: u64,
+    pub(crate) column: u64,
+    pub(crate) end_line: u64,
+    pub(crate) end_column: u64,
+    pub(crate) severity: String,
+    pub(crate) code: String,
+    pub(crate) message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) help: Option<String>,
+}
+
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CaptureResult {
+    pub(crate) code: i32,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
+}
+
+// ---------------------------------------------------------------------------
+// BRF (parse_brf_summary / parse_brf_mesh) — see `docs/bilgi/brf-formati.md`
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfBboxOut {
+    pub(crate) min: [f32; 3],
+    pub(crate) max: [f32; 3],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfMeshSummaryOut {
+    pub(crate) name: String,
+    pub(crate) material_name: String,
+    pub(crate) flags: u32,
+    pub(crate) vertex_count: usize,
+    pub(crate) position_count: usize,
+    pub(crate) triangle_count: usize,
+    pub(crate) extra_frames: u32,
+    pub(crate) bone_groups: u32,
+    pub(crate) bbox: Option<BrfBboxOut>,
+    pub(crate) has_tangents: bool,
+    pub(crate) warband_format: bool,
+    /// The mesh material's `diffuse_a` texture name, when resolvable —
+    /// local material first, then the summary's sibling resolution
+    /// (`resolution.found`), exactly as in mesh detail; `null` when the
+    /// mesh has no material, the material is unknown, or `diffuse_a`
+    /// is empty.
+    pub(crate) texture_name: Option<String>,
+    /// First existing `<name>.dds` next to the origin `.brf`
+    /// (resolution order in `commands::resolve_brf_texture_path`);
+    /// `null` when none exists (or `texture_name` is `null`). Lets the
+    /// panel badge a missing texture before mesh detail loads.
+    pub(crate) texture_path: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfMaterialOut {
+    pub(crate) name: String,
+    pub(crate) flags: u32,
+    pub(crate) shader_name: String,
+    pub(crate) diffuse_a: String,
+    pub(crate) diffuse_b: String,
+    pub(crate) bump: String,
+    pub(crate) environ: String,
+    pub(crate) specular: String,
+    pub(crate) specular_coeff: f32,
+    pub(crate) specular_color: [f32; 3],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfSummaryOut {
+    pub(crate) path: String,
+    pub(crate) file_name: String,
+    pub(crate) size_bytes: u64,
+    pub(crate) warband: bool,
+    pub(crate) rfver: Option<u32>,
+    pub(crate) meshes: Vec<BrfMeshSummaryOut>,
+    /// This file's own materials first, then — appended in first-reference
+    /// order — sibling-resolved materials that this file's meshes reference
+    /// but that live in another `.brf` in the same folder (e.g.
+    /// `materials.brf`; lane W6-4). No shape change: the frontend already
+    /// treats this as a plain material list. Unreferenced sibling materials
+    /// are not included; provenance is in `warnings`.
+    pub(crate) materials: Vec<BrfMaterialOut>,
+    pub(crate) textures: Vec<String>,
+    pub(crate) shaders: Vec<String>,
+    pub(crate) skeletons: Vec<String>,
+    pub(crate) skeleton_anims: Vec<String>,
+    pub(crate) bodies: Vec<String>,
+    pub(crate) warnings: Vec<String>,
+}
+
+/// One expanded mesh (base frame). Buffer fields are base64-encoded
+/// little-endian: `positions`/`normals`/`tangents` are `f32` triples per
+/// vertex, `uvs` are raw `f32` pairs per vertex, `indices` are `u32` per
+/// triangle corner, `colors` (when present) are `u32` per vertex and
+/// `tangent_handedness` (when present) is one `u8` per vertex.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfMeshDetailOut {
+    pub(crate) path: String,
+    pub(crate) file_name: String,
+    pub(crate) name: String,
+    pub(crate) material_name: String,
+    pub(crate) flags: u32,
+    pub(crate) vertex_count: usize,
+    pub(crate) triangle_count: usize,
+    pub(crate) bbox: Option<BrfBboxOut>,
+    /// Expanded positions: `pos[vertex.pos_idx]` per vertex (base frame).
+    pub(crate) positions: String,
+    pub(crate) normals: String,
+    /// Raw BRF UVs — `v` is deliberately NOT flipped; the flip decision is
+    /// pending a Phase-0 screenshot check (k-item, see
+    /// `docs/bilgi/brf-formati.md` §5).
+    pub(crate) uvs: String,
+    pub(crate) indices: String,
+    /// Per-vertex colors, present only when at least one stored color is not
+    /// opaque white (`0xFFFFFFFF`); `null` otherwise.
+    pub(crate) colors: Option<String>,
+    /// Per-vertex tangents, present only for Warband tangent-space meshes.
+    pub(crate) tangents: Option<String>,
+    /// Per-vertex tangent handedness byte, paired with `tangents`.
+    pub(crate) tangent_handedness: Option<String>,
+    /// The mesh material's `diffuse_a` texture name, when resolvable —
+    /// including when the material itself was resolved from a sibling
+    /// `.brf` in the same folder (see `warnings` for the source file).
+    pub(crate) texture_name: Option<String>,
+    /// First existing `<name>.dds` next to the `.brf` (resolution order in
+    /// `commands::resolve_brf_texture_path`); `null` when none exists.
+    pub(crate) texture_path: Option<String>,
+    pub(crate) warnings: Vec<String>,
+}
+
+/// One lowered script of the open project (Sim panel list).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SimScriptOut {
+    pub(crate) name: String,
+    pub(crate) ops: usize,
+    pub(crate) origin: Option<String>,
+}
+
+/// The project's lowered scripts (`sim_project`): every `fn` the core
+/// compiler lowered, with op counts. Running one feeds the `uw_sim` Vm.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SimProjectOut {
+    pub(crate) scripts: Vec<SimScriptOut>,
+    pub(crate) warnings: Vec<String>,
+}
+
+/// One Native-base party from the atlas (Map Editor overlay): bare id,
+/// display name, kind from the id prefix (`town`/`castle`/`village`, else
+/// `party`), and world coordinates.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativePartyOut {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) kind: String,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+}
+
+/// Atlas Native parties for the Map Editor base layer (`native_parties`).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativePartiesOut {
+    pub(crate) parties: Vec<NativePartyOut>,
+    pub(crate) skipped: usize,
+}
+
+/// Observable end state of one sim run (`sim_run`). `completed` is `None`
+/// when the run errored (`error` set); caps bound the wire payload.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SimRunOut {
+    pub(crate) script: String,
+    pub(crate) completed: Option<bool>,
+    pub(crate) error: Option<String>,
+    pub(crate) steps: usize,
+    pub(crate) messages: Vec<String>,
+    pub(crate) log_messages: Vec<String>,
+    /// `(name, value)` global pairs, sorted by name, capped.
+    pub(crate) globals: Vec<(String, i64)>,
+    pub(crate) current_menu: Option<i64>,
+    pub(crate) current_scene: Option<i64>,
+    pub(crate) trigger_result: i64,
+    pub(crate) unbound_names: Vec<String>,
+}

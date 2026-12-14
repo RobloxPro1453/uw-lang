@@ -1,0 +1,23 @@
+// T34 carry-over of the legacy golden `new_menu` (crates/uw_cli/tests/golden/new_menu),
+// rewritten without bare `$global`s (`var asked`, `var north`): a brand new menu record in
+// core words (`menu ask { … }`), opened from another file with a jump as in `menu_new_menu`.
+// Measured boundary: the legacy `before north` placement clause has no core spelling for a
+// new menu's own options (they keep written order), so `south` follows `north` here.
+// troop_add_gold needs the kit atlas; the kit_atlas marker picks the stripped kit atlas.
+var asked = 0
+var north = 0
+
+menu ask {
+    text = "Where are you from?"
+    on enter {
+        asked = 1
+        display.message("UW: a new menu opened.")
+    }
+    option north "From the north." when north == 0 {
+        player.add_gold(100)
+        display.message("UW: the north is cold.")
+    }
+    option south "From the south." {
+        display.message("UW: the south is warm.")
+    }
+}

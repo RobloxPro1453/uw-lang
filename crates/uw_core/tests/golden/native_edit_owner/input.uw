@@ -1,0 +1,10 @@
+//== feature first
+// E3 (K6): one override owns a script, whatever its form
+override script.game_event_party_encounter {
+}
+override script.game_event_simulate_battle when false
+//== feature second
+override script.game_event_party_encounter {
+}
+override script.game_event_simulate_battle {
+}

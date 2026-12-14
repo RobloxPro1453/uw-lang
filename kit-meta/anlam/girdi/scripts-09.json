@@ -1,0 +1,464 @@
+[
+ {
+  "name": "multiplayer_find_bot_troop_and_group_for_spawn",
+  "lines": [
+   12912,
+   12958
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_find_player_leader_for_bot"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "multiplayer_change_leader_of_bot",
+  "lines": [
+   12959,
+   12967
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_find_player_leader_for_bot"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "multiplayer_find_spawn_point",
+  "lines": [
+   12968,
+   13052
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 13
+ },
+ {
+  "name": "multiplayer_find_spawn_point_2",
+  "lines": [
+   13053,
+   13553
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "multiplayer_buy_agent_equipment",
+  "lines": [
+   13554,
+   13753
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_multiplayer_is_item_default_for_troop",
+   "multiplayer_calculate_cur_selected_items_cost",
+   "multiplayer_get_item_value_for_troop",
+   "multiplayer_get_previous_item_for_item_and_troop",
+   "multiplayer_get_troop_class"
+  ],
+  "called_from_count": 9
+ },
+ {
+  "name": "party_get_ideal_size",
+  "lines": [
+   13754,
+   13816
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "game_get_party_prisoner_limit",
+  "lines": [
+   13817,
+   13832
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_item_extra_text",
+  "lines": [
+   13833,
+   13895
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg1"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": true,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_on_disembark",
+  "lines": [
+   13896,
+   13904
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_context_menu_get_buttons",
+  "lines": [
+   13905,
+   13941
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_event_context_menu_button_clicked",
+  "lines": [
+   13942,
+   13958
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_skill_modifier_for_troop",
+  "lines": [
+   13959,
+   14011
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": true,
+  "calls": [
+   "get_troop_item_amount"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "npc_get_troop_wage",
+  "lines": [
+   14012,
+   14031
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "setup_talk_info",
+  "lines": [
+   14032,
+   14046
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "describe_relation_to_s63"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "setup_talk_info_companions",
+  "lines": [
+   14047,
+   14065
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "npc_morale"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "update_party_creation_random_limits",
+  "lines": [
+   14066,
+   14079
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "set_trade_route_between_centers",
+  "lines": [
+   14080,
+   14142
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 93
+ },
+ {
+  "name": "average_trade_good_prices",
+  "lines": [
+   14143,
+   14180
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "average_trade_good_prices_2",
+  "lines": [
+   14181,
+   14240
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "average_trade_good_productions",
+  "lines": [
+   14241,
+   14278
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "normalize_trade_good_productions",
+  "lines": [
+   14279,
+   14308
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "update_trade_good_prices",
+  "lines": [
+   14309,
+   14362
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "update_trade_good_price_for_party"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "update_trade_good_price_for_party",
+  "lines": [
+   14363,
+   14466
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "center_get_consumption",
+   "center_get_production"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "center_get_production",
+  "lines": [
+   14467,
+   14735
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0",
+   "reg1",
+   "reg2"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "good_price_affects_good_production"
+  ],
+  "called_from_count": 19
+ },
+ {
+  "name": "center_get_consumption",
+  "lines": [
+   14736,
+   14843
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0",
+   "reg1",
+   "reg2"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "get_enterprise_name",
+  "lines": [
+   14844,
+   14880
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "do_merchant_town_trade",
+  "lines": [
+   14881,
+   14943
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg1",
+   "reg4",
+   "reg5"
+  ],
+  "writes_s": [
+   "s1",
+   "s2"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "add_log_entry",
+   "center_get_goods_availability",
+   "change_center_prosperity",
+   "do_party_center_trade"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "party_calculate_regular_strength",
+  "lines": [
+   14944,
+   14971
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "party_calculate_strength",
+  "lines": [
+   14972,
+   15010
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 32
+ },
+ {
+  "name": "loot_player_items",
+  "lines": [
+   15011,
+   15067
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ }
+]

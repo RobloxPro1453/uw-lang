@@ -1,0 +1,24 @@
+OK
+
+== script uw_dialog_fn_condition_is_lord
+  store_script_param :t, 1
+  assign :_uw0, 0
+  try_begin
+    troop_get_slot :_uw1, :t, slot_troop_occupation
+    eq :_uw1, slto_kingdom_hero
+    assign :_uw0, 1000
+  try_end
+  assign reg0, :_uw0
+
+== script uw_dialog_fn_condition_f
+  try_begin
+    call_script script_uw_dialog_fn_condition_is_lord, trp_player
+    assign :_uw2, reg0
+    eq :_uw2, 1000
+    str_store_string s27, "@lord"
+    display_message s27
+  try_end
+
+== script_origins
+  uw_dialog_fn_condition_is_lord features/dialog_fn_condition.uw:1 [store_script_param:1 assign:2 try_begin:2 troop_get_slot:2 eq:2 assign:2 try_end:2 assign:2]
+  uw_dialog_fn_condition_f features/dialog_fn_condition.uw:4 [try_begin:5 call_script:5 assign:5 eq:5 str_store_string:6 display_message:6 try_end:5]

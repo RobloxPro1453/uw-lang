@@ -1,0 +1,69 @@
+//== feature headcount
+// features/headcount.uw — who is still standing: every living person in the scene, friend or foe.
+// No context word: `agent` is every agent there is, filtered with `where`; "person" and "friend" are the
+// kit's own words (agent.is_human, agent.is_ally), and the counting is this file's code.
+import cinema   // hidden while a cinematic plays
+var friends = 0
+var foes = 0
+
+every 1 second {
+    friends = 0
+    foes = 0
+    for a in agent where a.is_alive and a.is_human {
+        if a.is_ally {
+            friends += 1
+        } else {
+            foes += 1
+        }
+    }
+}
+
+// The count is one always-up screen (`std/ui.uw`'s text helper at the old top_left anchor, (0.2, 0.02)
+// wide), its text rewritten in `on run` as the numbers move; the keep-alive waits out a cinematic
+// (`cinema.playing`): a screen cannot name another feature's screen, so the cinematic's own flag is
+// the deferral.
+var headcount_t: ui
+
+screen headcount_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        let (x, y) = ui.top_left(0.2, 0.02)
+        headcount_t = ui.text_at("Friends: {friends}   Foes: {foes}", x, y)
+        headcount_t.color = #E8D9A0
+    }
+    on run {
+        headcount_t.text = "Friends: {friends}   Foes: {foes}"
+        ui.show(headcount_t, cinema.playing == 0)
+    }
+}
+
+every frame {
+    if cinema.playing == 0 {
+        ui.keep_alive(headcount_hud)
+    }
+}
+//== feature cinema
+var playing = 0   // features/cinema.uw — the cinematic exam: numpad 3 in a scene starts the shot; the camera rises behind you, glides forward 6 seconds under a chapter title, then hands the view back. No cinematic word in the language: kit camera words + a wait flow.
+fn shot() { let p = player.agent.position
+    pos.move_y(p, -800) pos.move_z(p, 400)                    // 8 m behind, 4 m up (the kit counts centimetres)
+    mission.cam_set_mode(1, 0, 0) mission.cam_set_position(p) // camera mode 1: the script moves the camera
+    pos.move_y(p, 1600) mission.cam_animate_to_position(p, 6000, 0)   // glide 16 m forward in 6000 ms
+    player.agent.no_dynamics = 1 playing = 1 chapter_title.start()   // freeze the player; the title screen comes up with the shot
+    wait 6 seconds
+    mission.cam_set_mode(0, 500, 0) player.agent.no_dynamics = 0 playing = 0 presentation.duration = 0   // back to the normal camera, title away
+}
+on key.pressed(numpad_3) when playing == 0 { start shot() }
+// The chapter title is a one-shot screen, not an always-on HUD line: `shot()` starts it and
+// closes it when the camera hands back, so the std text helper at the HUD's old top-center
+// anchor is the whole of it (the `ui.text` item's position, colour and 150% size).
+screen chapter_title {
+    on load {
+        let (x, y) = ui.top_center(0.2, 0.02)
+        let t = ui.text_at("Chapter I - The Road to Praven", x, y)
+        t.color = #FFFFFF
+        t.size = (1.5, 1.5)
+    }
+}
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.agent_is_alive, op.agent_is_ally, op.agent_is_human, op.agent_set_no_dynamics, op.create_text_overlay, op.is_presentation_active, op.key_clicked, op.mission_cam_animate_to_position, op.mission_cam_set_mode, op.mission_cam_set_position, op.overlay_set_color, op.overlay_set_display, op.overlay_set_position, op.overlay_set_size, op.overlay_set_text, op.position_move_z, op.presentation_set_duration, op.start_presentation, op.store_mission_timer_c_msec, op.val_mod

@@ -1,0 +1,10 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_sell_item_sold, 0
+
+== script_append game_event_sell_item
+  try_begin
+    store_script_param :i, 1
+    assign $uw_game_hook_sell_item_sold, 1000
+  try_end

@@ -1,0 +1,7 @@
+// scene_new_j5 — SAL-D05 (ROADMAP J5) example: a new scene record bound to its scene file.
+// Build with `uw build examples/scene_new_j5` (see README.md in this folder).
+import yard
+
+on game.start {
+    display.message("scene_new_j5 loaded")
+}

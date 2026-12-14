@@ -1,0 +1,10 @@
+OK
+
+== script_append game_get_item_buy_price_factor
+  try_begin
+    store_script_param :i, 1
+    assign :_uw_hook_ret, 5000
+    store_div :_uw_hook_whole, :_uw_hook_ret, 1000
+    set_trigger_result :_uw_hook_whole
+    assign reg0, :_uw_hook_whole
+  try_end

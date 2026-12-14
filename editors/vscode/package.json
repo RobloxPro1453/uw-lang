@@ -1,0 +1,68 @@
+{
+  "name": "uw-lang",
+  "displayName": "UW (Universal Warband)",
+  "description": "Mount & Blade Warband modding language UW: highlighting, completion, hover with kit notes, diagnostics on save, snippets.",
+  "version": "0.3.0",
+  "publisher": "uw-lang",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:uw"
+  ],
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "contributes": {
+    "configuration": {
+      "title": "UW",
+      "properties": {
+        "uw.path": {
+          "type": "string",
+          "default": "uw",
+          "description": "Path to the `uw` command. Default `uw` (must be on PATH). Example: %USERPROFILE%\\.cargo\\bin\\uw.exe"
+        }
+      }
+    },
+    "languages": [
+      {
+        "id": "uw",
+        "aliases": [
+          "UW",
+          "uw"
+        ],
+        "extensions": [
+          ".uw"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/uw.svg",
+          "dark": "./icons/uw.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "uw",
+        "scopeName": "source.uw",
+        "path": "./syntaxes/uw.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "uw",
+        "path": "./snippets/uw.json"
+      }
+    ]
+  },
+  "icon": "icons/uw.png",
+  "keywords": [
+    "uw",
+    "warband",
+    "mount and blade",
+    "modding"
+  ]
+}

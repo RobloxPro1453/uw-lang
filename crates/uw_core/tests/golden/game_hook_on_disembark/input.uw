@@ -1,0 +1,9 @@
+// Tur26 wave 14: the `game_on_disembark` hook cell. Native body (module_scripts.py:13896)
+// only jumps to the disembark menu; its input is the pos0 register, not a script parameter.
+var landed = 0
+override script.game_on_disembark() {
+  native()
+  landed = 1
+}
+
+// covers: game_hook.game_on_disembark

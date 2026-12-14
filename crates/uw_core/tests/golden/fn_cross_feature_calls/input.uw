@@ -1,0 +1,16 @@
+//== feature math_util
+fn double_plus(a, b) {
+  return a * 2 + b
+}
+fn do_nothing(a) {
+  let t = a
+}
+//== feature main
+var total = 0
+fn local_helper(v) {
+  return math_util.double_plus(v, 5)
+}
+on game.start {
+  math_util.do_nothing(1)
+  total = local_helper(10)
+}

@@ -1,0 +1,126 @@
+// features/overlay_full.uw — SAL-C06 exam: every kit overlay creation placed through the std/ui.uw
+// helpers (mesh, image button, interactive slider, progress, combo button/label, both text entries,
+// number entry, list box, game/in-game buttons, item mesh, both tableau-material creations, the
+// scrollable area), plus the direct overlay words on the returned parts (hilight, boundaries,
+// mesh_rotation, material, additional render height, tooltip, add_item, obtain_focus, the six
+// animate_to_* methods, container_overlay both spellings, show_object_details, position read-back).
+// Esc or the in-game Close button ends it; the list box/slider/number/combo values and the typed
+// entry text land in the vars below through `trigger.param_2` / `trigger.text`.
+var slider_o: ui
+var entry_o: ui
+var list_o: ui
+var close: ui
+var level = 40
+var qty = 10
+var picked = 0
+var said: text = "Calradia"
+
+screen overlay_full {
+    on load {
+        let bg = ui.panel(0.05, 0.04, 0.95, 0.72)
+        bg.color = #141923
+        bg.alpha = 230
+        let title = ui.text_at("Overlay full list", 0.08, 0.66)
+        title.color = #E8D9A0
+        let swatch = ui.mesh_at(mesh.white_plane, 0.08, 0.58)
+        swatch.color = #3FA34D
+        swatch.size = (2.0, 2.0)
+        swatch.mesh_rotation = (0, 0, 15)
+        swatch.material = "str_swath"
+        swatch.additional_render_height = 5
+        let sword = ui.mesh_with_item_at(item.practice_sword, 0.18, 0.56)
+        sword.size = (0.08, 0.08)
+        let face = ui.mesh_tableau_at(-1, tableau_material.troop_note_mesh, troop.npc1, 0.26, 0.50)
+        face.size = (0.55, 0.55)
+        let face_btn = ui.image_button_tableau_at(-1, tableau_material.troop_note_mesh, troop.npc1, 0.36, 0.50)
+        face_btn.size = (0.20, 0.20)
+        let img_btn = ui.image_button_at(mesh.white_plane, mesh.white_plane, 0.46, 0.58)
+        img_btn.size = (2.5, 1.5)
+        img_btn.color = #2F5D8A
+        img_btn.hilight_color = #4E8AC4
+        img_btn.hilight_alpha = 200
+        img_btn.tooltip = "Image button"
+        img_btn.animate_to_color(250, #3FA34D)
+        img_btn.animate_to_alpha(250, 180)
+        img_btn.animate_to_highlight_color(250, #FFFFFF)
+        img_btn.animate_to_highlight_alpha(250, 255)
+        img_btn.animate_to_size(250, (3.0, 2.0))
+        img_btn.animate_to_position(250, (0.46, 0.57))
+        let washed = img_btn.position
+        img_btn.position = washed
+        slider_o = ui.interactive_slider_at(0, 100, 0.08, 0.44)
+        slider_o.boundaries(0, 200)
+        slider_o.val = level
+        slider_o.tooltip = "Drag"
+        let prog = ui.progress_at(0, 200, 0.08, 0.39)
+        prog.val = level
+        let combo = ui.combo_button_at(0.34, 0.44)
+        combo.add_item("Swadia")
+        combo.add_item("Vaegirs")
+        let clabel = ui.combo_label_at(0.60, 0.44)
+        clabel.add_item("Low")
+        clabel.add_item("High")
+        entry_o = ui.text_box_at(0.08, 0.32)
+        entry_o.text = "{said}"
+        entry_o.obtain_focus()
+        let simple = ui.simple_text_box_at(0.34, 0.32)
+        simple.text = "Simple box"
+        let number = ui.number_box_at(1, 50, 0.60, 0.32)
+        number.val = qty
+        list_o = ui.listbox_at(0.08, 0.12)
+        list_o.add_item("Praven")
+        list_o.add_item("Suno")
+        list_o.size = (0.25, 0.10)
+        let scroll = ui.scrollable_at(0.40, 0.12, 0.30, 0.16)
+        game.container_overlay = scroll
+        let row1 = ui.text("Scroll item 1")
+        row1.position = (0.01, 0.12)
+        let row2 = ui.text("Scroll item 2")
+        row2.position = (0.01, 0.07)
+        game.container_overlay = none
+        row2.container_overlay = scroll
+        let gbtn = ui.game_button_at("Camp", 0.74, 0.32)
+        gbtn.color = #FFFFFF
+        let tick = ui.checkbox(0.74, 0.44, "Tick", true)
+        tick.color = #FFFFFF
+        let plain = ui.button_at("Plain", 0.74, 0.50)
+        plain.color = #FFFFFF
+        close = ui.in_game_button_at("Close", 0.50, 0.06)
+        ui.show_object_details(1)
+        ui.show(bg, true)
+    }
+    on event_state_change(o) {
+        if o == slider_o {
+            level = trigger.param_2
+        }
+        if o == entry_o {
+            said = trigger.text
+        }
+        if o == list_o {
+            picked = trigger.param_2
+        }
+        if o == close {
+            presentation.duration = 0
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(overlay_full) {
+    presentation.duration = 0
+}
+
+on key.pressed(numpad_0) {
+    overlay_full.start()
+}
+
+on key.pressed(numpad_9) {
+    overlay_full.start_background()
+}
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.create_check_box_overlay, op.create_combo_button_overlay, op.create_combo_label_overlay, op.create_game_button_overlay, op.create_image_button_overlay, op.create_image_button_overlay_with_tableau_material, op.create_in_game_button_overlay, op.create_listbox_overlay, op.create_mesh_overlay_with_item_id, op.create_progress_overlay, op.create_simple_text_box_overlay, op.create_slider_overlay, op.create_text_box_overlay, op.overlay_add_item, op.overlay_animate_to_alpha, op.overlay_animate_to_color, op.overlay_animate_to_highlight_alpha, op.overlay_animate_to_highlight_color, op.overlay_animate_to_position, op.overlay_animate_to_size, op.overlay_get_position, op.overlay_obtain_focus, op.overlay_set_additional_render_height, op.overlay_set_area_size, op.overlay_set_boundaries, op.overlay_set_container_overlay, op.overlay_set_hilight_alpha, op.overlay_set_hilight_color, op.overlay_set_material, op.overlay_set_mesh_rotation, op.overlay_set_tooltip, op.set_container_overlay, op.show_object_details_overlay, op.start_background_presentation

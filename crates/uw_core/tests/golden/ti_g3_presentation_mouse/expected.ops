@@ -1,0 +1,30 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_presentation_mouse_seen, 0
+  assign $uw_ti_g3_presentation_mouse_button, 0
+  assign $uw_ti_g3_presentation_mouse_entered, 0
+
+== script uw_ti_g3_presentation_mouse_open
+  start_presentation prsnt_uw_ti_g3_presentation_mouse_mouse_probe
+
+== presentation uw_ti_g3_presentation_mouse_mouse_probe flags [] mesh None ti_on_presentation_load
+  on_load:
+    presentation_set_duration 999999
+    assign $uw_ti_g3_presentation_mouse_seen, 1000
+  on_run:
+    (none)
+  ti_on_presentation_mouse_press:
+    store_trigger_param_1 :o
+    store_trigger_param_2 :_uw0
+    val_mul :_uw0, 1000
+    assign $uw_ti_g3_presentation_mouse_button, :_uw0
+    assign $uw_ti_g3_presentation_mouse_seen, 2000
+  ti_on_presentation_mouse_enter_leave:
+    store_trigger_param_1 :o
+    store_trigger_param_2 :_uw1
+    val_mul :_uw1, 1000
+    assign $uw_ti_g3_presentation_mouse_entered, :_uw1
+
+== script_origins
+  uw_ti_g3_presentation_mouse_open features/ti_g3_presentation_mouse.uw:21 [start_presentation:22]

@@ -1,0 +1,14 @@
+OK
+
+== script_append game_start
+  assign $uw_event_agent_hit_hits, 0
+
+== mission_trigger 0 (event ti_on_agent_hit) -> with_player
+  conditions:
+    store_trigger_param_1 :a
+    agent_is_alive :a
+  body:
+    store_trigger_param_1 :a
+    store_agent_hit_points :_uw0, :a
+    val_mul :_uw0, 1000
+    val_add $uw_event_agent_hit_hits, :_uw0

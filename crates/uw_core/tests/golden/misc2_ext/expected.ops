@@ -1,0 +1,108 @@
+OK
+
+== script_append game_start
+  assign $uw_misc2_ext_total, 0
+
+== script uw_misc2_ext_notes
+  store_script_param :t, 1
+  store_script_param :f, 2
+  store_script_param :p, 3
+  store_script_param :q, 4
+  store_script_param :tm, 5
+  add_troop_note_from_dialog :t, 0, 1
+  str_store_string s27, "@note"
+  add_troop_note_from_sreg :t, 0, s27, 1
+  add_troop_note_tableau_mesh :t, :tm
+  add_faction_note_from_dialog :f, 0, 1
+  str_store_string s27, "@note"
+  add_faction_note_from_sreg :f, 0, s27, 1
+  add_faction_note_tableau_mesh :f, :tm
+  add_party_note_from_dialog :p, 0, 1
+  str_store_string s27, "@note"
+  add_party_note_from_sreg :p, 0, s27, 1
+  add_party_note_tableau_mesh :p, :tm
+  add_quest_note_from_dialog :q, 0, 1
+  str_store_string s27, "@note"
+  add_quest_note_from_sreg :q, 0, s27, 1
+  add_quest_note_tableau_mesh :q, :tm
+
+== script uw_misc2_ext_gains
+  store_script_param :t, 1
+  store_script_param :p, 2
+  add_companion_party :t
+  add_gold_as_xp 100, :t
+  add_gold_to_party 100, :p
+  add_xp_as_reward 100
+  add_xp_to_troop 100
+
+== script uw_misc2_ext_spawns
+  store_script_param :a, 1
+  store_script_param :t, 2
+  store_script_param :s, 3
+  store_script_param :_uwpos_pos_x, 4
+  store_script_param :_uwpos_pos_y, 5
+  store_script_param :_uwpos_pos_z, 6
+  store_script_param :_uwpos_pos_rot_z, 7
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uwpos_pos_x
+  position_set_y pos53, :_uwpos_pos_y
+  position_set_z pos53, :_uwpos_pos_z
+  position_rotate_z pos53, :_uwpos_pos_rot_z
+  add_point_light 1, 100
+  add_point_light_to_entity 1, 100
+  add_visitors_to_current_scene 0, :t, 1, 0, 0
+
+== script uw_misc2_ext_faces
+  face_keys_get_age :_uw0, s37
+  val_mul :_uw0, 1000
+  assign $uw_misc2_ext_total, :_uw0
+  face_keys_set_age s37, 30
+  face_keys_get_beard :_uw1, s37
+  val_mul :_uw1, 1000
+  assign $uw_misc2_ext_total, :_uw1
+  face_keys_set_beard s37, 2
+  face_keys_get_face_texture :_uw2, s37
+  val_mul :_uw2, 1000
+  assign $uw_misc2_ext_total, :_uw2
+  face_keys_set_face_texture s37, 3
+  face_keys_get_hair :_uw3, s37
+  val_mul :_uw3, 1000
+  assign $uw_misc2_ext_total, :_uw3
+  face_keys_set_hair s37, 4
+  face_keys_get_hair_color :_uw4, s37
+  val_mul :_uw4, 1000
+  assign $uw_misc2_ext_total, :_uw4
+  face_keys_set_hair_color s37, 5
+  face_keys_get_hair_texture :_uw5, s37
+  val_mul :_uw5, 1000
+  assign $uw_misc2_ext_total, :_uw5
+  face_keys_set_hair_texture s37, 6
+  face_keys_get_morph_key :_uw6, s37, 0
+  val_mul :_uw6, 1000
+  assign $uw_misc2_ext_total, :_uw6
+  face_keys_set_morph_key s37, 0, 7
+  face_keys_get_skin_color :_uw7, s37
+  val_mul :_uw7, 1000
+  assign $uw_misc2_ext_total, :_uw7
+  face_keys_set_skin_color s37, 8
+
+== script uw_misc2_ext_vals
+  val_abs :_uw8
+  val_and :_uw9, 1
+  val_lshift :_uw10, 1
+  val_min :_uw11, 1
+  val_or :_uw12, 1
+  val_rshift :_uw13, 1
+
+== script uw_misc2_ext_setters
+  store_script_param :q, 1
+  set_shader_param_float4 "@x", 1, 1, 1, 1
+
+== script_origins
+  uw_misc2_ext_notes features/misc2_ext.uw:6 [store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 add_troop_note_from_dialog:7 str_store_string:8 add_troop_note_from_sreg:8 add_troop_note_tableau_mesh:9 add_faction_note_from_dialog:10 str_store_string:11 add_faction_note_from_sreg:11 add_faction_note_tableau_mesh:12 add_party_note_from_dialog:13 str_store_string:14 add_party_note_from_sreg:14 add_party_note_tableau_mesh:15 add_quest_note_from_dialog:16 str_store_string:17 add_quest_note_from_sreg:17 add_quest_note_tableau_mesh:18]
+  uw_misc2_ext_gains features/misc2_ext.uw:21 [store_script_param:21 store_script_param:21 add_companion_party:22 add_gold_as_xp:23 add_gold_to_party:24 add_xp_as_reward:25 add_xp_to_troop:26]
+  uw_misc2_ext_spawns features/misc2_ext.uw:29 [store_script_param:29 store_script_param:29 store_script_param:29 store_script_param:29 store_script_param:29 store_script_param:29 store_script_param:29 init_position:29 set_fixed_point_multiplier:29 position_set_x:29 position_set_y:29 position_set_z:29 position_rotate_z:29 add_point_light:30 add_point_light_to_entity:31 add_visitors_to_current_scene:32]
+  uw_misc2_ext_faces features/misc2_ext.uw:35 [face_keys_get_age:36 val_mul:36 assign:36 face_keys_set_age:37 face_keys_get_beard:38 val_mul:38 assign:38 face_keys_set_beard:39 face_keys_get_face_texture:40 val_mul:40 assign:40 face_keys_set_face_texture:41 face_keys_get_hair:42 val_mul:42 assign:42 face_keys_set_hair:43 face_keys_get_hair_color:44 val_mul:44 assign:44 face_keys_set_hair_color:45 face_keys_get_hair_texture:46 val_mul:46 assign:46 face_keys_set_hair_texture:47 face_keys_get_morph_key:48 val_mul:48 assign:48 face_keys_set_morph_key:49 face_keys_get_skin_color:50 val_mul:50 assign:50 face_keys_set_skin_color:51]
+  uw_misc2_ext_vals features/misc2_ext.uw:54 [val_abs:55 val_and:56 val_lshift:57 val_min:58 val_or:59 val_rshift:60]
+  uw_misc2_ext_setters features/misc2_ext.uw:63 [store_script_param:63 set_shader_param_float4:64]

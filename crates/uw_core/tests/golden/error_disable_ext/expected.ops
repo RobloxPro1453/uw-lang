@@ -1,0 +1,4 @@
+ERRORS
+parse features/error_disable_ext.uw:3: a record override takes its fields in braces: `override troop.x { level 22 }` (a record is never turned off: saved games count records by place)
+parse features/error_disable_ext.uw:5: a record override takes its fields in braces: `override troop.x { level 22 }` (a record is never turned off: saved games count records by place)
+parse features/error_disable_ext.uw:7: a record override takes its fields in braces: `override troop.x { level 22 }` (a record is never turned off: saved games count records by place)

@@ -1,0 +1,128 @@
+OK
+
+== new animation animations en_stand like stand (empty_new_g2:23)
+  
+  animation_master_flags 0
+
+
+== new faction factions en_empire like kingdom_1 (empty_new_g2:27)
+  
+  name "Empty Empire"
+
+
+== new item items en_sword like practice_sword (empty_new_g2:31)
+  
+  name "Empty Sword"
+
+
+== new map_icon map_icons en_banner like player (empty_new_g2:35)
+  
+  mesh_name "map_town_a"
+
+
+== new menu menus en_camp like camp (empty_new_g2:39)
+  
+  text "Empty Camp"
+
+
+== new mesh meshes en_pic like pic_bandits (empty_new_g2:43)
+  
+  resource_name "pic_bandits"
+
+
+== new mission_template mission_templates en_match like town_center (empty_new_g2:47)
+  
+  description "Empty match"
+
+
+== new music music en_theme like mount_and_blade_title_screen (empty_new_g2:51)
+  
+  track_flags 0
+
+
+== new particle_system particle_systems en_rain like game_rain (empty_new_g2:55)
+  
+  number_particles_per_second 1
+
+
+== new party parties en_courier like main_party (empty_new_g2:59)
+  
+  name "Empty Courier"
+
+
+== new party_template party_templates en_host like none (empty_new_g2:63)
+  
+  name "Empty Host"
+
+
+== new presentation presentations en_credits like game_credits (empty_new_g2:67)
+  
+  presentation_flags 0
+
+
+== new quest quests en_errand like deliver_message (empty_new_g2:71)
+  
+  quest_name "Empty Errand"
+
+
+== new scene_prop scene_props en_table like table_tavern (empty_new_g2:75)
+  
+  mesh_name "table_tavern"
+
+
+== new scene scenes en_center like town_6_center (empty_new_g2:79)
+  
+  scene_flags 0
+
+
+== new script scripts en_helper like game_start (empty_new_g2:83)
+  
+
+== new skill skills en_trade like trade (empty_new_g2:86)
+  
+  name "Empty Skill"
+
+
+== new sound sounds en_click like click (empty_new_g2:90)
+  
+  field_2 0
+
+
+== new string strings en_greeting like no_string (empty_new_g2:94)
+  
+  field_2 "Empty greeting"
+
+
+== new tableau_material tableau_materials en_sheet like game_character_sheet (empty_new_g2:98)
+  
+  width 100
+
+
+== new troop troops en_guard like swadian_recruit (empty_new_g2:102)
+  
+  name "Empty Guard"
+  plural_name "Empty Guards"
+
+
+== appended
+  animations en_stand
+  factions en_empire
+  items en_sword
+  map_icons en_banner
+  menus en_camp
+  meshes en_pic
+  mission_templates en_match
+  music en_theme
+  particle_systems en_rain
+  parties en_courier
+  party_templates en_host
+  presentations en_credits
+  quests en_errand
+  scene_props en_table
+  scenes en_center
+  scripts en_helper
+  skills en_trade
+  sounds en_click
+  strings en_greeting
+  tableau_materials en_sheet
+  troops en_guard

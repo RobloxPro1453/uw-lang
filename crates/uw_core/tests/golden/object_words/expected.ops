@@ -1,0 +1,30 @@
+OK
+
+== script_append game_start
+  assign $uw_object_words_total, 0
+  assign $uw_object_words_level, 0
+  try_begin
+    troop_add_gold trp_player, 1000
+    troop_remove_gold trp_player, 50
+    assign $uw_object_words_level, 5000
+    store_troop_gold :_uw0, trp_player
+    val_mul :_uw0, 1000
+    store_add :_uw1, :_uw0, 1000
+    assign $uw_object_words_total, :_uw1
+    try_begin
+      store_troop_gold :_uw2, trp_player
+      val_mul :_uw2, 1000
+      ge :_uw2, 100000
+      str_store_string s27, "@Still rich."
+      display_message s27
+    try_end
+  try_end
+
+== extend menu start_phase_2
+  option uw_object_words_rich "Ask for gold."
+    condition:
+      store_troop_gold :_uw3, trp_player
+      val_mul :_uw3, 1000
+      ge :_uw3, 1000000
+    consequence:
+      troop_add_gold trp_player, 100

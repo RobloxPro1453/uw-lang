@@ -1,0 +1,95 @@
+OK
+
+== script_append game_start
+  assign $uw_on_max_one_wait_seen, 0
+
+== script uw_on_max_one_wait_on_done_1__step
+  assign :_uw_flow_state, $uw_on_max_one_wait_on_done_1__state
+  try_begin
+    eq :_uw_flow_state, 1
+    store_current_hours :_uw2
+    store_time_of_day :_uw3
+    val_max :_uw2, :_uw3
+    ge :_uw2, $uw_on_max_one_wait_on_done_1__due
+    assign $uw_on_max_one_wait_on_done_1__state, -1
+    assign $uw_on_max_one_wait_seen, 9000
+  try_end
+  try_begin
+    lt $uw_on_max_one_wait_on_done_1__state, 0
+    assign $uw_on_max_one_wait_on_done_1__state, 0
+  try_end
+
+== script uw_on_max_one_wait_on_done_1
+  store_script_param :q, 1
+  try_begin
+    try_begin
+      eq $uw_on_max_one_wait_on_done_1__state, 0
+      assign $uw_on_max_one_wait_on_done_1__state, -2
+      val_add $uw_on_max_one_wait_on_done_1__gen, 1
+      val_mod $uw_on_max_one_wait_on_done_1__gen, 32768
+      store_mul :_uw_flow_handle, $uw_on_max_one_wait_on_done_1__gen, 65536
+      val_add :_uw_flow_handle, 1
+      try_begin
+        assign $uw_on_max_one_wait_seen, :q
+        try_begin
+          eq $uw_on_max_one_wait_on_done_1__state, -2
+          assign $uw_on_max_one_wait_on_done_1__state, 1
+          store_current_hours :_uw0
+          store_time_of_day :_uw1
+          val_max :_uw0, :_uw1
+          store_add $uw_on_max_one_wait_on_done_1__due, :_uw0, 1
+        try_end
+      try_end
+      try_begin
+        lt $uw_on_max_one_wait_on_done_1__state, 0
+        assign $uw_on_max_one_wait_on_done_1__state, 0
+      try_end
+      assign reg0, :_uw_flow_handle
+    else_try
+      assign reg0, -1
+    try_end
+  try_end
+
+== script uw_on_max_one_wait_go
+  call_script script_uw_on_max_one_wait_done, 3000
+
+== script uw_on_max_one_wait_done
+  store_script_param :_uw_value1, 1
+  call_script script_uw_on_max_one_wait_on_done_1, :_uw_value1
+
+== script uw_flow_step
+  call_script script_uw_on_max_one_wait_on_done_1__step
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_step
+
+== scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
+  kind Continuous phase 0 ops 2
+
+== script_origins
+  uw_on_max_one_wait_on_done_1 features/on_max_one_wait.uw:3 [store_script_param:3 try_begin:3 try_begin:3 eq:3 assign:3 val_add:3 val_mod:3 store_mul:3 val_add:3 try_begin:3 assign:4 try_begin:5 eq:5 assign:5 store_current_hours:5 store_time_of_day:5 val_max:5 store_add:5 try_end:5 try_end:3 try_begin:3 lt:3 assign:3 try_end:3 assign:3 else_try:3 assign:3 try_end:3 try_end:3]
+  uw_on_max_one_wait_go features/on_max_one_wait.uw:8 [call_script:9]
+  uw_on_max_one_wait_done features/on_max_one_wait.uw:2 [store_script_param:2 call_script:2]

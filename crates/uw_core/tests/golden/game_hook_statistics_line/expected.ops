@@ -1,0 +1,9 @@
+OK
+
+== script_append game_get_statistics_line
+  try_begin
+    store_script_param :a, 1
+    val_mul :a, 1000
+    str_store_string s37, "@Stat"
+    set_result_string s37
+  try_end

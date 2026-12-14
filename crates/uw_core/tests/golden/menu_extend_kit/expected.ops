@@ -1,0 +1,9 @@
+OK
+
+== extend menu start_phase_2
+  option uw_menu_extend_kit_skip "Skip"
+    condition:
+      (none)
+    consequence:
+      str_store_string s27, "@skipped"
+      display_message s27

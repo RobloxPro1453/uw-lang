@@ -1,0 +1,8 @@
+//== feature stamina
+fn drain() {
+}
+//== feature hud
+import sistemler.stamina as hud_tools
+import lib.other as stamina
+fn hud_tools() {
+}

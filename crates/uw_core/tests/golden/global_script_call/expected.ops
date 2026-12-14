@@ -1,0 +1,13 @@
+OK
+
+== script_append game_start
+  assign $uw_global_script_call_n, 0
+
+== script uw_global_script_call_f
+  call_script script_game_start
+  call_script script_game_start, $current_town, 2
+  assign :_uw0, reg0
+  assign $uw_global_script_call_n, :_uw0
+
+== script_origins
+  uw_global_script_call_f features/global_script_call.uw:2 [call_script:3 call_script:4 assign:4 assign:4]

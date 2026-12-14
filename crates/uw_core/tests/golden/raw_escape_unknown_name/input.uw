@@ -1,0 +1,9 @@
+// O0.5 kaçış kapısı, unmapped name argument: a path that names nothing the
+// compiler knows (no UW local/global, no kit global/constant/record/property)
+// is an "unknown name" error at the argument — the raw block is verbatim about
+// operations, not about invented names.
+fn probe(a: agent) {
+    ms {
+        (assign, reg0, nowhere_man)
+    }
+}

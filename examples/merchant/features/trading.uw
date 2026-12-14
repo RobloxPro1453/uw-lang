@@ -1,0 +1,291 @@
+const ROUTE_DAYS = 7
+const ROUTE_COUNT = 3
+
+var merchant_step = 0 in 0..2
+var merchant_active = 0
+var merchant_late = 0
+var merchant_days = 0 in 0..ROUTE_DAYS
+var merchant_origin: party
+var merchant_destination: party
+var merchant_cargo: item
+var merchant_purchase_cost = 0
+var merchant_delivery_pay = 0
+var merchant_reputation = 0 in 0..100
+var merchant_deliveries = 0
+var merchant_cycles = 0 in 0..99
+var merchant_income = 0
+var merchant_expenses = 0
+var merchant_late_deliveries = 0
+var merchant_day_count = 0   // days since the first route (saved; drives price drift)
+var merchant_status: text    // last important word, kept (AA1: display_message scrolls away)
+var merchant_route_line: text    // routine route reminder, separate from status (CR fix: ledger entry must not clobber action feedback)
+var merchant_hud: ui
+var merchant_hud_on = 0
+
+fn set_status(s: text) {
+    merchant_status = s
+    if merchant_hud_on == 1 {
+        merchant_hud.text = s
+    }
+}
+
+screen merchant_status_screen {
+    on load {
+        merchant_hud = ui.text("")
+        merchant_hud.position = (0.02, 0.94)
+        merchant_hud_on = 1
+        merchant_hud.text = merchant_status
+    }
+}
+
+on game.start {
+    merchant_status_screen.start()
+}
+var merchant_caravan_trips = 0   // completed guild-caravan round trips (booked by caravan.uw)
+
+fn price_drift() -> number {
+    // Deterministic daily drift in [-10, +10] percent from the day counter (no RNG state,
+    // so a save/load cannot re-roll a price).
+    return (merchant_day_count * 37) % 21 - 10
+}
+
+fn route_origin(step: number) -> party {
+    if step == 0 {
+        return party.town_6
+    } else if step == 1 {
+        return party.town_4
+    }
+    return party.town_2
+}
+
+fn route_destination(step: number) -> party {
+    if step == 0 {
+        return party.town_4
+    } else if step == 1 {
+        return party.town_2
+    }
+    return party.town_6
+}
+
+fn route_cargo(step: number) -> item {
+    if step == 0 {
+        return item.oil
+    } else if step == 1 {
+        return item.wool
+    }
+    return item.ale
+}
+
+fn route_cost(step: number) -> number {
+    if step == 0 {
+        return 40 + merchant_cycles * 10
+    } else if step == 1 {
+        return 100 + merchant_cycles * 15
+    }
+    return 175 + merchant_cycles * 20
+}
+
+fn route_pay(step: number) -> number {
+    if step == 0 {
+        return 120 + merchant_cycles * 20
+    } else if step == 1 {
+        return 250 + merchant_cycles * 30
+    }
+    return 400 + merchant_cycles * 40
+}
+
+fn merchant_rank() -> text {
+    if merchant_reputation >= 75 {
+        return "Kalradya'nın Tacı"
+    } else if merchant_reputation >= 45 {
+        return "Lonca Ortağı"
+    } else if merchant_reputation >= 20 {
+        return "Pazar Simsarı"
+    } else if merchant_reputation >= 5 {
+        return "Yol Kâtibi"
+    }
+    return "Yeni Başlayan"
+}
+
+fn town_percent(town: party) -> number {
+    // City price flavour (U2): Suno is dear, Tihr is cheap, Praven is the reference.
+    if town == party.town_4 {
+        return 120
+    } else if town == party.town_2 {
+        return 90
+    }
+    return 100
+}
+
+fn route_cost_at(step: number, town: party) -> number {
+    return route_cost(step) * town_percent(town) * (100 + price_drift()) / 10000
+}
+
+fn route_pay_at(step: number, town: party) -> number {
+    return route_pay(step) * town_percent(town) * (100 + price_drift()) / 10000
+}
+
+fn accept_route() {
+    if merchant_active == 1 {
+        set_status("Önce elindeki yükü teslim et; lonca aynı anda iki mühürlü senet vermez.")
+        return
+    }
+    if global.current_town != route_origin(merchant_step) {
+        set_status("Bu seferin çıkış şehri burada değil. Defterde yazan şehre git.")
+        return
+    }
+    let cost = route_cost_at(merchant_step, route_origin(merchant_step))
+    if player.gold < cost {
+        set_status("Loncanın istediği {cost} dinar sende yok. Önce biraz sermaye biriktir.")
+        return
+    }
+
+    merchant_origin = route_origin(merchant_step)
+    merchant_destination = route_destination(merchant_step)
+    merchant_cargo = route_cargo(merchant_step)
+    merchant_purchase_cost = cost
+    merchant_delivery_pay = route_pay_at(merchant_step, route_destination(merchant_step))
+    merchant_days = 0
+    merchant_late = 0
+
+    player.remove_gold(cost)
+    player.add_item(merchant_cargo)
+    merchant_expenses += cost
+    merchant_active = 1
+
+    if merchant_step == 0 {
+        set_status("Mühürlü yağ testisi heybenizde. Praven'den Suno'ya gidin; yedi gün içinde varırsanız tam ücret alırsınız.")
+    } else if merchant_step == 1 {
+        set_status("Yün balyası teslim alındı. Suno'dan Tihr'e doğru yola çıkın; bu rota daha uzun, ama lonca daha iyi ödüyor.")
+    } else {
+        set_status("Bira fıçısı senede işlendi. Tihr'den Praven'e dönün; ilk üç seferin defteri orada kapanacak.")
+    }
+}
+
+fn replace_lost_cargo() {
+    if merchant_active == 0 {
+        return
+    }
+    if global.current_town != merchant_origin {
+        set_status("Yükü yenilemek için çıkış şehrine dönmelisin.")
+        return
+    }
+    if player.has_item(merchant_cargo) {
+        set_status("Yük hâlâ sende; yeni bir tane almana gerek yok.")
+        return
+    }
+    if player.gold < merchant_purchase_cost {
+        set_status("Yedek yük {merchant_purchase_cost} dinar tutuyor; şu an paran yetmiyor.")
+        return
+    }
+    player.remove_gold(merchant_purchase_cost)
+    player.add_item(merchant_cargo)
+    merchant_expenses += merchant_purchase_cost
+    set_status("Eksik yük yeniden alındı. Lonca defterine ikinci masraf da işlendi.")
+}
+
+fn book_caravan_income(amount) {
+    // The guild caravan's takings land in the same ledger (flagship integration, Tur17-W2);
+    // each booked arrival also counts one caravan round trip (Tur18-X2).
+    merchant_income += amount
+    merchant_caravan_trips += 1
+}
+
+fn book_caravan_fee(amount) {
+    merchant_expenses += amount
+}
+
+fn settle_route() {
+    if merchant_active == 0 or global.current_town != merchant_destination {
+        return
+    }
+    if not player.has_item(merchant_cargo) {
+        set_status("Alıcı şehirde, fakat mühürlü yük sende değil. Çıkış şehrine dönüp yedek alabilirsin.")
+        return
+    }
+
+    player.remove_item(merchant_cargo)
+    let payout = merchant_delivery_pay
+    if merchant_late == 1 {
+        payout = payout * 3 / 4
+        merchant_late_deliveries += 1
+        merchant_reputation += 3
+        set_status("Yük ulaştı ama mühür süresi geçti. Lonca ücretin dörtte birini kesti; söz yine de yerine geldi.")
+    } else {
+        merchant_reputation += 10
+        set_status("Yük vaktinde teslim edildi. Alıcı parayı saydı, lonca adını deftere temiz yazdı.")
+    }
+
+    player.add_gold(payout)
+    merchant_income += payout
+    merchant_active = 0
+    merchant_deliveries += 1
+
+    if merchant_reputation > 100 {
+        merchant_reputation = 100
+    }
+    if merchant_step == ROUTE_COUNT - 1 {
+        merchant_step = 0
+        merchant_cycles += 1
+        set_status("Praven'e döndün. Üç şehrin mührü tamam: artık lonca sana daha değerli yükler emanet ediyor.")
+    } else {
+        merchant_step += 1
+    }
+}
+
+every 1 day {
+    merchant_day_count += 1
+    if merchant_active == 1 and merchant_late == 0 {
+        merchant_days += 1
+        if merchant_days >= ROUTE_DAYS {
+            merchant_late = 1
+            set_status("Yedi gün doldu. Loncanın mührü solmaya başladı; geç teslimat ücretini düşürecek.")
+        }
+    }
+}
+
+menu merchant_ledger {
+    text = "KALRADYA — YOL DEFTERİ^Mühür, kervandan önce gelir.^Sermaye: {player.gold} dinar   İtibar: {merchant_reputation}   Rütbe: {merchant_rank()}^Teslimat: {merchant_deliveries}   Tamamlanan üçlü rota: {merchant_cycles}^Gelir: {merchant_income}   Masraf: {merchant_expenses}   Geç teslimat: {merchant_late_deliveries}^Durum: {merchant_status}^Yük rotası: {merchant_route_line}"
+
+    on enter {
+        settle_route()
+        // a delivery made just now is no longer active; `settle_route` has already said so
+        // Routine route reminder lives in its own line (merchant_route_line): it must not
+        // overwrite the last action feedback (status) on every ledger entry.
+        if merchant_active == 1 and global.current_town != merchant_destination {
+            merchant_route_line = "Mühürlü yük: {merchant_destination.name}. Kervan yok; bu yol senin ve yükünün."
+        } else {
+            merchant_route_line = "Aktif sefer yok."
+        }
+    }
+
+    option merchant_take_oil "Praven → Suno: yağ testisi ({route_cost_at(0, party.town_6)} dinar)" when merchant_active == 0 and merchant_step == 0 and global.current_town == party.town_6 and player.gold >= route_cost_at(0, party.town_6) {
+        accept_route()
+        merchant_ledger.jump()
+    }
+    option merchant_take_wool "Suno → Tihr: yün balyası ({route_cost_at(1, party.town_4)} dinar)" when merchant_active == 0 and merchant_step == 1 and global.current_town == party.town_4 and player.gold >= route_cost_at(1, party.town_4) {
+        accept_route()
+        merchant_ledger.jump()
+    }
+    option merchant_take_ale "Tihr → Praven: bira fıçısı ({route_cost_at(2, party.town_2)} dinar)" when merchant_active == 0 and merchant_step == 2 and global.current_town == party.town_2 and player.gold >= route_cost_at(2, party.town_2) {
+        accept_route()
+        merchant_ledger.jump()
+    }
+    option merchant_replace "Çıkış şehrinde kayıp yükü yenile ({merchant_purchase_cost} dinar)" when merchant_active == 1 and global.current_town == merchant_origin and not player.has_item(merchant_cargo) and player.gold >= merchant_purchase_cost {
+        replace_lost_cargo()
+        merchant_ledger.jump()
+    }
+    option merchant_balance "Defter özeti" {
+        set_status("Defter: gelir {merchant_income} dinar, masraf {merchant_expenses} dinar, fark {merchant_income - merchant_expenses} dinar. Tamamlanan sefer {merchant_deliveries}, kervan seferi {merchant_caravan_trips}, geç teslimat {merchant_late_deliveries}.")
+        merchant_ledger.jump()
+    }
+    option merchant_wait "Defteri kapat; yola devam et" {
+        menu.town.jump()
+    }
+}
+
+extend menu.town {
+    option merchant_open_ledger "Lonca defteri ve mühürlü seferler" {
+        merchant_ledger.jump()
+    }
+}

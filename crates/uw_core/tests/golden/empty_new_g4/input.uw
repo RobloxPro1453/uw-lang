@@ -1,0 +1,39 @@
+// Tur26 wave 29: from-scratch (`like none`) records for tables whose .new cell is
+// still empty, fields per the atlas tuple shapes (field_N = positional field).
+
+new music en_theme2 like none {
+  field_2 = "theme.ogg"
+  track_flags = 0
+  field_4 = 0
+}
+
+new sound en_click2 like none {
+  field_2 = 0
+  field_3 = ["click.ogg"]
+}
+
+new map_icon en_banner2 like none {
+  field_2 = 0
+  mesh_name = "map_town_a"
+  field_4 = 0
+  field_5 = 17
+  field_6 = 0
+  field_7 = 0
+  field_8 = 0
+}
+
+new mesh en_pic2 like none {
+  field_2 = 0
+  resource_name = "pic_bandits"
+  field_4 = 0
+  field_5 = 0
+  field_6 = 0
+  field_7 = 0
+  field_8 = 0
+  field_9 = 0
+  field_10 = 1
+  field_11 = 1
+  field_12 = 1
+}
+
+// covers: music.new, sounds.new, map_icons.new, meshes.new

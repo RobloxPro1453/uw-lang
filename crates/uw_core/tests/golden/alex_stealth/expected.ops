@@ -1,0 +1,356 @@
+OK
+
+== script_append game_start
+  assign $uw_stealth_seen, 0
+  assign $uw_stealth_foes, 0
+  assign $uw_stealth_lost_at, -1000000
+  assign $uw_cinema_playing, 0
+
+== script uw_stealth_sight_range
+  assign :_uw_ret, 0
+  try_begin
+    get_player_agent_no :_uw1
+    agent_get_crouch_mode :_uw0, :_uw1
+    val_mul :_uw0, 1000
+    neg|eq :_uw0, 0
+    assign reg0, 8000
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign reg0, 25000
+  try_end
+
+== script uw_cinema_shot__step
+  try_begin
+    eq $uw_in_mission, 1
+    assign :_uw_flow_state, $uw_cinema_shot__state
+    try_begin
+      eq :_uw_flow_state, 1
+      ge $uw_clock_ms, $uw_cinema_shot__due
+      assign $uw_cinema_shot__state, -1
+      mission_cam_set_mode 0, 500, 0
+      get_player_agent_no :_uw31
+      agent_set_no_dynamics :_uw31, 0
+      assign $uw_cinema_playing, 0
+      presentation_set_duration 0
+    try_end
+    try_begin
+      neg|ge $uw_cinema_shot__state, 0
+      assign $uw_cinema_shot__state, 0
+    try_end
+  try_end
+
+== script uw_cinema_shot
+  try_begin
+    eq $uw_cinema_shot__state, 0
+    assign $uw_cinema_shot__state, -2
+    val_add $uw_cinema_shot__gen, 1
+    val_mod $uw_cinema_shot__gen, 32768
+    store_mul :_uw_flow_handle, $uw_cinema_shot__gen, 65536
+    val_add :_uw_flow_handle, 1
+    try_begin
+      get_player_agent_no :_uw29
+      agent_get_position pos53, :_uw29
+      position_move_y pos53, -800
+      position_move_z pos53, 400
+      mission_cam_set_mode 1, 0, 0
+      mission_cam_set_position pos53
+      position_move_y pos53, 1600
+      mission_cam_animate_to_position pos53, 6000, 0
+      get_player_agent_no :_uw30
+      agent_set_no_dynamics :_uw30, 1
+      assign $uw_cinema_playing, 1000
+      start_presentation prsnt_uw_cinema_chapter_title
+      try_begin
+        eq $uw_cinema_shot__state, -2
+        assign $uw_cinema_shot__state, 1
+        store_add $uw_cinema_shot__due, $uw_clock_ms, 6000
+      try_end
+    try_end
+    try_begin
+      neg|ge $uw_cinema_shot__state, 0
+      assign $uw_cinema_shot__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_ui_top_center
+  store_script_param :w, 1
+  store_script_param :h, 2
+  store_sub :_uw91, 1000, :w
+  store_mul :_uw92, :_uw91, 1000
+  val_div :_uw92, 2000
+  assign :_uw93, :_uw92
+  store_sub :_uw94, 730, :h
+  assign :_uw95, :_uw94
+  assign reg52, :_uw93
+  assign reg53, :_uw95
+
+== script uw_ui_text_at
+  store_script_param :x, 1
+  store_script_param :y, 2
+  create_text_overlay :_uw122, s37
+  assign :t, :_uw122
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :x
+  position_set_y pos53, :y
+  overlay_set_position :t, pos53
+  assign reg0, :t
+
+== script uw_ui_show
+  store_script_param :p, 1
+  store_script_param :on, 2
+  store_div :_uw124, :on, 1000
+  overlay_set_display :p, :_uw124
+
+== script uw_ui_keep_alive
+  store_script_param :p, 1
+  try_begin
+    neg|is_presentation_active :p
+    start_presentation :p
+  try_end
+
+== script uw_flow_step
+  call_script script_uw_cinema_shot__step
+
+== script uw_flow_map
+  try_begin
+    eq $uw_in_mission, 1
+    assign $uw_cinema_shot__state, 0
+    assign $uw_in_mission, 0
+  try_end
+  call_script script_uw_flow_step
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  try_begin
+    eq $uw_stealth_every0, 0
+    store_add $uw_stealth_every0, $uw_clock_ms, 0
+  try_end
+  try_begin
+    ge $uw_clock_ms, $uw_stealth_every0
+    store_add $uw_stealth_every0, $uw_clock_ms, 500
+    assign :now, 0
+    assign :count, 0
+    call_script script_uw_stealth_sight_range
+    assign :_uw2, reg0
+    assign :range, :_uw2
+    get_player_agent_no :_uw4
+    agent_get_team :_uw3, :_uw4
+    val_mul :_uw3, 1000
+    assign :mine, :_uw3
+    try_for_agents :a
+      agent_is_alive :a
+      agent_is_human :a
+      agent_get_team :_uw5, :a
+      store_div :_uw6, :mine, 1000
+      teams_are_enemies :_uw5, :_uw6
+      val_add :count, 1000
+      agent_get_position pos53, :a
+      get_player_agent_no :_uw7
+      agent_get_position pos54, :_uw7
+      get_distance_between_positions_in_meters :_uw8, pos53, pos54
+      val_mul :_uw8, 1000
+      assign :d, :_uw8
+      try_begin
+        neg|ge :d, :range
+        get_player_agent_no :_uw9
+        agent_get_position pos55, :_uw9
+        agent_is_in_line_of_sight :a, pos55
+        assign :now, 1000
+      try_end
+    try_end
+    try_begin
+      eq :now, 1000
+      eq $uw_stealth_seen, 0
+      str_store_string s27, "@You have been seen!"
+      display_message s27
+    try_end
+    try_begin
+      eq :now, 0
+      eq $uw_stealth_seen, 1000
+      assign :_uw10, $uw_clock_ms
+      assign $uw_stealth_lost_at, :_uw10
+    try_end
+    assign $uw_stealth_seen, :now
+    assign $uw_stealth_foes, :count
+  try_end
+  try_begin
+    try_begin
+      eq $uw_cinema_playing, 0
+      call_script script_uw_ui_keep_alive, prsnt_uw_stealth_stealth_hud
+    try_end
+  try_end
+  try_begin
+    key_clicked key_numpad_3
+    eq $uw_cinema_playing, 0
+    call_script script_uw_cinema_shot
+  try_end
+  assign $uw_in_mission, 1
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_map
+
+== scheduled stealth:20 Mission every 0.5 seconds
+  kind Every { period: 500 } phase 0 ops 52
+
+== scheduled stealth:77 Mission every frame
+  kind Continuous phase 0 ops 6
+
+== scheduled cinema:10 Mission on key.pressed(numpad_3)
+  kind Continuous phase 0 ops 5
+
+== scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
+  kind Continuous phase 0 ops 3
+
+== presentation uw_stealth_stealth_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None ti_on_presentation_load ti_on_presentation_run
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_top_center, 200, 20
+    assign :_uw11, reg52
+    assign :_uw12, reg53
+    assign :x, :_uw11
+    assign :y, :_uw12
+    str_store_string s28, "@EXPOSED"
+    str_store_string_reg s37, s28
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw13, reg0
+    assign $uw_stealth_exposed_t, :_uw13
+    overlay_set_color $uw_stealth_exposed_t, 14695473
+    init_position pos56
+    set_fixed_point_multiplier 1000
+    position_set_x pos56, 1500
+    position_set_y pos56, 1500
+    overlay_set_size $uw_stealth_exposed_t, pos56
+    str_store_string s29, "@SEARCHING"
+    str_store_string_reg s37, s29
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw14, reg0
+    assign $uw_stealth_searching_t, :_uw14
+    overlay_set_color $uw_stealth_searching_t, 15764004
+    init_position pos57
+    set_fixed_point_multiplier 1000
+    position_set_x pos57, 1500
+    position_set_y pos57, 1500
+    overlay_set_size $uw_stealth_searching_t, pos57
+    str_store_string s36, "@CAUTIOUS"
+    str_store_string_reg s37, s36
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw15, reg0
+    assign $uw_stealth_cautious_t, :_uw15
+    overlay_set_color $uw_stealth_cautious_t, 15913784
+    init_position pos58
+    set_fixed_point_multiplier 1000
+    position_set_x pos58, 1500
+    position_set_y pos58, 1500
+    overlay_set_size $uw_stealth_cautious_t, pos58
+    str_store_string s37, "@HIDDEN"
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw16, reg0
+    assign $uw_stealth_hidden_t, :_uw16
+    overlay_set_color $uw_stealth_hidden_t, 4891632
+    init_position pos59
+    set_fixed_point_multiplier 1000
+    position_set_x pos59, 1500
+    position_set_y pos59, 1500
+    overlay_set_size $uw_stealth_hidden_t, pos59
+  on_run:
+    assign :_uw17, 0
+    try_begin
+      gt $uw_stealth_foes, 0
+      eq $uw_cinema_playing, 0
+      eq $uw_stealth_seen, 1000
+      assign :_uw17, 1000
+    try_end
+    call_script script_uw_ui_show, $uw_stealth_exposed_t, :_uw17
+    assign :_uw18, 0
+    try_begin
+      gt $uw_stealth_foes, 0
+      eq $uw_cinema_playing, 0
+      eq $uw_stealth_seen, 0
+      assign :_uw19, $uw_clock_ms
+      store_add :_uw20, $uw_stealth_lost_at, 10000
+      neg|ge :_uw19, :_uw20
+      assign :_uw18, 1000
+    try_end
+    call_script script_uw_ui_show, $uw_stealth_searching_t, :_uw18
+    assign :_uw21, 0
+    try_begin
+      gt $uw_stealth_foes, 0
+      eq $uw_cinema_playing, 0
+      eq $uw_stealth_seen, 0
+      assign :_uw22, $uw_clock_ms
+      store_add :_uw23, $uw_stealth_lost_at, 10000
+      ge :_uw22, :_uw23
+      assign :_uw24, $uw_clock_ms
+      store_add :_uw25, $uw_stealth_lost_at, 40000
+      neg|ge :_uw24, :_uw25
+      assign :_uw21, 1000
+    try_end
+    call_script script_uw_ui_show, $uw_stealth_cautious_t, :_uw21
+    assign :_uw26, 0
+    try_begin
+      gt $uw_stealth_foes, 0
+      eq $uw_cinema_playing, 0
+      eq $uw_stealth_seen, 0
+      assign :_uw27, $uw_clock_ms
+      store_add :_uw28, $uw_stealth_lost_at, 40000
+      ge :_uw27, :_uw28
+      assign :_uw26, 1000
+    try_end
+    call_script script_uw_ui_show, $uw_stealth_hidden_t, :_uw26
+
+== presentation uw_cinema_chapter_title flags [] mesh None ti_on_presentation_load
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_top_center, 200, 20
+    assign :_uw32, reg52
+    assign :_uw33, reg53
+    assign :x, :_uw32
+    assign :y, :_uw33
+    str_store_string s27, "@Chapter I - The Road to Praven"
+    str_store_string_reg s37, s27
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw34, reg0
+    assign :t, :_uw34
+    overlay_set_color :t, 16777215
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 1500
+    position_set_y pos53, 1500
+    overlay_set_size :t, pos53
+  on_run:
+    (none)
+
+== script_origins
+  uw_stealth_sight_range features/stealth.uw:13 [assign:14 try_begin:14 get_player_agent_no:14 agent_get_crouch_mode:14 val_mul:14 eq:14 assign:15 assign:15 try_end:14 try_begin:14 eq:14 assign:17 try_end:17]
+  uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 assign:6 start_presentation:6 try_begin:7 eq:7 assign:7 store_add:7 try_end:7 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
+  uw_ui_top_center std/ui.uw:50 [store_script_param:50 store_script_param:50 store_sub:51 store_mul:51 val_div:51 assign:51 store_sub:51 assign:51 assign:51 assign:51]
+  uw_ui_text_at std/ui.uw:94 [store_script_param:94 store_script_param:94 create_text_overlay:95 assign:95 init_position:96 set_fixed_point_multiplier:96 position_set_x:96 position_set_y:96 overlay_set_position:96 assign:97]
+  uw_ui_show std/ui.uw:110 [store_script_param:110 store_script_param:110 store_div:111 overlay_set_display:111]
+  uw_ui_keep_alive std/ui.uw:123 [store_script_param:123 try_begin:124 is_presentation_active:124 start_presentation:125 try_end:124]

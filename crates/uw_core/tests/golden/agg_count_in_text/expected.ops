@@ -1,0 +1,15 @@
+OK
+
+== script uw_agg_count_in_text_f
+  assign :_uw0, 0
+  try_for_agents :_uw1_a
+    agent_is_alive :_uw1_a
+    val_add :_uw0, 1000
+  try_end
+  store_div :_uw2, :_uw0, 1000
+  assign reg52, :_uw2
+  str_store_string s27, "@{reg52} alive"
+  display_message s27
+
+== script_origins
+  uw_agg_count_in_text_f features/agg_count_in_text.uw:1 [assign:2 try_for_agents:2 agent_is_alive:2 val_add:2 try_end:2 store_div:2 assign:2 str_store_string:2 display_message:2]

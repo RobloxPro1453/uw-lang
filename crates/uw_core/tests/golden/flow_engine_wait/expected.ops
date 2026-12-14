@@ -1,0 +1,282 @@
+OK
+
+== script_append game_start
+  assign $uw_flow_engine_wait_seen, 0
+  assign $uw_flow_engine_wait_party_seen, 0
+
+== script uw_flow_engine_wait_patrol__step
+  try_begin
+    eq $uw_in_mission, 1
+    assign :_uw_flow_state, $uw_flow_engine_wait_patrol__state
+    assign :_uw_flow_turns, 100
+    try_for_range :unused_uw_flow_turn, 0, :_uw_flow_turns
+      assign :_uw_flow_turns, 0
+      try_begin
+        eq :_uw_flow_state, 1
+        assign :_uw_flow6_n, $uw_flow_engine_wait_patrol__l__uw_flow6_n
+        assign :_uw_flow7_end, $uw_flow_engine_wait_patrol__l__uw_flow7_end
+        assign $uw_flow_engine_wait_patrol__state, -1
+        try_begin
+          lt :_uw_flow6_n, :_uw_flow7_end
+          try_begin
+            assign :a, -1
+            assign :_uw_flow8_found, 0
+            assign :_uw3, 0
+            try_for_agents :_uw2
+              try_begin
+                eq :_uw_flow8_found, 0
+                eq :_uw3, :_uw_flow6_n
+                assign :a, :_uw2
+                assign :_uw_flow8_found, 1000
+              try_end
+              val_add :_uw3, 1000
+            try_end
+            try_begin
+              eq :_uw_flow8_found, 1000
+              try_begin
+                try_begin
+                  agent_is_alive :a
+                  try_begin
+                    val_add $uw_flow_engine_wait_seen, 1000
+                    try_begin
+                      eq $uw_flow_engine_wait_patrol__state, -1
+                      assign $uw_flow_engine_wait_patrol__state, 2
+                      store_add $uw_flow_engine_wait_patrol__due, $uw_clock_ms, 1000
+                      assign $uw_flow_engine_wait_patrol__l__uw_flow6_n, :_uw_flow6_n
+                      assign $uw_flow_engine_wait_patrol__l__uw_flow7_end, :_uw_flow7_end
+                    try_end
+                  try_end
+                else_try
+                  try_begin
+                    eq $uw_flow_engine_wait_patrol__state, -1
+                    assign $uw_flow_engine_wait_patrol__state, 3
+                    assign $uw_flow_engine_wait_patrol__l__uw_flow6_n, :_uw_flow6_n
+                    assign $uw_flow_engine_wait_patrol__l__uw_flow7_end, :_uw_flow7_end
+                    assign :_uw_flow_state, 3
+                  try_end
+                try_end
+              try_end
+            else_try
+              try_begin
+                eq $uw_flow_engine_wait_patrol__state, -1
+                assign $uw_flow_engine_wait_patrol__state, 3
+                assign $uw_flow_engine_wait_patrol__l__uw_flow6_n, :_uw_flow6_n
+                assign $uw_flow_engine_wait_patrol__l__uw_flow7_end, :_uw_flow7_end
+                assign :_uw_flow_state, 3
+              try_end
+            try_end
+          try_end
+        else_try
+          try_begin
+            eq $uw_flow_engine_wait_patrol__state, -1
+            assign $uw_flow_engine_wait_patrol__state, 4
+            assign :_uw_flow_state, 4
+          try_end
+        try_end
+      try_end
+      try_begin
+        eq :_uw_flow_state, 2
+        assign :_uw_flow6_n, $uw_flow_engine_wait_patrol__l__uw_flow6_n
+        assign :_uw_flow7_end, $uw_flow_engine_wait_patrol__l__uw_flow7_end
+        ge $uw_clock_ms, $uw_flow_engine_wait_patrol__due
+        assign $uw_flow_engine_wait_patrol__state, -2
+        try_begin
+          eq $uw_flow_engine_wait_patrol__state, -2
+          assign $uw_flow_engine_wait_patrol__state, 3
+          assign $uw_flow_engine_wait_patrol__l__uw_flow6_n, :_uw_flow6_n
+          assign $uw_flow_engine_wait_patrol__l__uw_flow7_end, :_uw_flow7_end
+          assign :_uw_flow_state, 3
+        try_end
+      try_end
+      try_begin
+        eq :_uw_flow_state, 3
+        assign :_uw_flow6_n, $uw_flow_engine_wait_patrol__l__uw_flow6_n
+        assign :_uw_flow7_end, $uw_flow_engine_wait_patrol__l__uw_flow7_end
+        assign $uw_flow_engine_wait_patrol__state, -3
+        val_add :_uw_flow6_n, 1000
+        try_begin
+          eq $uw_flow_engine_wait_patrol__state, -3
+          assign $uw_flow_engine_wait_patrol__state, 1
+          assign $uw_flow_engine_wait_patrol__l__uw_flow6_n, :_uw_flow6_n
+          assign $uw_flow_engine_wait_patrol__l__uw_flow7_end, :_uw_flow7_end
+          assign :_uw_flow_state, 1
+          assign :_uw_flow_turns, 100
+        try_end
+      try_end
+      try_begin
+        eq :_uw_flow_state, 4
+        assign $uw_flow_engine_wait_patrol__state, -4
+        assign :_uw_flow1_walk, 0
+        try_for_parties :_uw4
+          val_add :_uw_flow1_walk, 1000
+        try_end
+        store_mul :_uw_flow2_n, 0, 1000
+        store_div :_uw5, :_uw_flow1_walk, 1000
+        store_mul :_uw_flow3_end, :_uw5, 1000
+        try_begin
+          eq $uw_flow_engine_wait_patrol__state, -4
+          assign $uw_flow_engine_wait_patrol__state, 5
+          assign $uw_flow_engine_wait_patrol__l__uw_flow2_n, :_uw_flow2_n
+          assign $uw_flow_engine_wait_patrol__l__uw_flow3_end, :_uw_flow3_end
+          assign :_uw_flow_state, 5
+        try_end
+      try_end
+      try_begin
+        eq :_uw_flow_state, 5
+        assign :_uw_flow2_n, $uw_flow_engine_wait_patrol__l__uw_flow2_n
+        assign :_uw_flow3_end, $uw_flow_engine_wait_patrol__l__uw_flow3_end
+        assign $uw_flow_engine_wait_patrol__state, -5
+        try_begin
+          lt :_uw_flow2_n, :_uw_flow3_end
+          assign :p, -1
+          assign :_uw_flow4_found, 0
+          assign :_uw7, 0
+          try_for_parties :_uw6
+            try_begin
+              eq :_uw_flow4_found, 0
+              eq :_uw7, :_uw_flow2_n
+              assign :p, :_uw6
+              assign :_uw_flow4_found, 1000
+            try_end
+            val_add :_uw7, 1000
+          try_end
+          try_begin
+            eq :_uw_flow4_found, 1000
+            try_begin
+              val_add $uw_flow_engine_wait_party_seen, 1000
+              try_begin
+                eq $uw_flow_engine_wait_patrol__state, -5
+                assign $uw_flow_engine_wait_patrol__state, 6
+                store_add $uw_flow_engine_wait_patrol__due, $uw_clock_ms, 1000
+                assign $uw_flow_engine_wait_patrol__l__uw_flow2_n, :_uw_flow2_n
+                assign $uw_flow_engine_wait_patrol__l__uw_flow3_end, :_uw_flow3_end
+              try_end
+            try_end
+          else_try
+            try_begin
+              eq $uw_flow_engine_wait_patrol__state, -5
+              assign $uw_flow_engine_wait_patrol__state, 7
+              assign $uw_flow_engine_wait_patrol__l__uw_flow2_n, :_uw_flow2_n
+              assign $uw_flow_engine_wait_patrol__l__uw_flow3_end, :_uw_flow3_end
+              assign :_uw_flow_state, 7
+            try_end
+          try_end
+        try_end
+      try_end
+      try_begin
+        eq :_uw_flow_state, 6
+        assign :_uw_flow2_n, $uw_flow_engine_wait_patrol__l__uw_flow2_n
+        assign :_uw_flow3_end, $uw_flow_engine_wait_patrol__l__uw_flow3_end
+        ge $uw_clock_ms, $uw_flow_engine_wait_patrol__due
+        assign $uw_flow_engine_wait_patrol__state, -6
+        try_begin
+          eq $uw_flow_engine_wait_patrol__state, -6
+          assign $uw_flow_engine_wait_patrol__state, 7
+          assign $uw_flow_engine_wait_patrol__l__uw_flow2_n, :_uw_flow2_n
+          assign $uw_flow_engine_wait_patrol__l__uw_flow3_end, :_uw_flow3_end
+          assign :_uw_flow_state, 7
+        try_end
+      try_end
+      try_begin
+        eq :_uw_flow_state, 7
+        assign :_uw_flow2_n, $uw_flow_engine_wait_patrol__l__uw_flow2_n
+        assign :_uw_flow3_end, $uw_flow_engine_wait_patrol__l__uw_flow3_end
+        assign $uw_flow_engine_wait_patrol__state, -7
+        val_add :_uw_flow2_n, 1000
+        try_begin
+          eq $uw_flow_engine_wait_patrol__state, -7
+          assign $uw_flow_engine_wait_patrol__state, 5
+          assign $uw_flow_engine_wait_patrol__l__uw_flow2_n, :_uw_flow2_n
+          assign $uw_flow_engine_wait_patrol__l__uw_flow3_end, :_uw_flow3_end
+          assign :_uw_flow_state, 5
+          assign :_uw_flow_turns, 100
+        try_end
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_engine_wait_patrol__state, 0
+      assign $uw_flow_engine_wait_patrol__state, 0
+    try_end
+  try_end
+
+== script uw_flow_engine_wait_patrol
+  try_begin
+    eq $uw_flow_engine_wait_patrol__state, 0
+    assign $uw_flow_engine_wait_patrol__state, -8
+    val_add $uw_flow_engine_wait_patrol__gen, 1
+    val_mod $uw_flow_engine_wait_patrol__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_engine_wait_patrol__gen, 65536
+    val_add :_uw_flow_handle, 1
+    try_begin
+      assign :_uw_flow5_walk, 0
+      try_for_agents :_uw0
+        val_add :_uw_flow5_walk, 1000
+      try_end
+      store_mul :_uw_flow6_n, 0, 1000
+      store_div :_uw1, :_uw_flow5_walk, 1000
+      store_mul :_uw_flow7_end, :_uw1, 1000
+      try_begin
+        eq $uw_flow_engine_wait_patrol__state, -8
+        assign $uw_flow_engine_wait_patrol__state, 1
+        assign $uw_flow_engine_wait_patrol__l__uw_flow6_n, :_uw_flow6_n
+        assign $uw_flow_engine_wait_patrol__l__uw_flow7_end, :_uw_flow7_end
+        call_script script_uw_flow_engine_wait_patrol__step
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_engine_wait_patrol__state, 0
+      assign $uw_flow_engine_wait_patrol__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_engine_wait_begin
+  call_script script_uw_flow_engine_wait_patrol
+
+== script uw_flow_step
+  call_script script_uw_flow_engine_wait_patrol__step
+
+== script uw_flow_map
+  try_begin
+    eq $uw_in_mission, 1
+    assign $uw_flow_engine_wait_patrol__state, 0
+    assign $uw_in_mission, 0
+  try_end
+  call_script script_uw_flow_step
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  assign $uw_in_mission, 1
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_map
+
+== scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
+  kind Continuous phase 0 ops 3
+
+== script_origins
+  uw_flow_engine_wait_patrol features/flow_engine_wait.uw:9 [try_begin:9 eq:9 assign:9 val_add:9 val_mod:9 store_mul:9 val_add:9 try_begin:9 assign:10 try_for_agents:10 val_add:10 try_end:10 store_mul:10 store_div:10 store_mul:10 try_begin:10 eq:10 assign:10 assign:10 assign:10 call_script:10 try_end:10 try_end:9 try_begin:9 lt:9 assign:9 try_end:9 assign:9 else_try:9 assign:9 try_end:9]
+  uw_flow_engine_wait_begin features/flow_engine_wait.uw:20 [call_script:21]

@@ -1,0 +1,2838 @@
+[
+ {
+  "name": "$g_multiplayer_last_round_time_counter_value",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:5746 assign",
+   "module_presentations.py:5765 assign"
+  ],
+  "readers": [
+   "module_presentations.py:5764 neq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_maps_list_action_type",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:7956 assign",
+   "module_presentations.py:7971 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8196 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_maps_voteable",
+  "ref_count": 10,
+  "writers": [
+   "module_scripts.py:1070 assign",
+   "module_scripts.py:2562 assign",
+   "module_scripts.py:10057 assign",
+   "module_scripts.py:10574 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2598 overlay_set_val",
+   "module_presentations.py:7686 ",
+   "module_presentations.py:7910 eq",
+   "module_scripts.py:2553 eq",
+   "module_scripts.py:9853 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_max_num_bots",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:2625 val_min",
+   "module_scripts.py:1068 assign",
+   "module_scripts.py:2539 store_add",
+   "module_scripts.py:10554 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2193 create_number_box_overlay",
+   "module_presentations.py:2207 create_number_box_overlay",
+   "module_scripts.py:9433 is_between",
+   "module_scripts.py:9815 multiplayer_send_int_to_player",
+   "module_scripts.py:10025 is_between"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_message_1",
+  "ref_count": 52,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:5155 create_text_overlay",
+   "module_presentations.py:5156 overlay_set_color",
+   "module_presentations.py:5165 overlay_set_position",
+   "module_presentations.py:5168 overlay_set_size",
+   "module_presentations.py:5202 create_text_overlay"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_message_2",
+  "ref_count": 8,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:5672 create_text_overlay",
+   "module_presentations.py:5673 overlay_set_color",
+   "module_presentations.py:5677 overlay_set_position",
+   "module_presentations.py:5680 overlay_set_size",
+   "module_presentations.py:5697 create_text_overlay"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_message_3",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:5726 create_text_overlay",
+   "module_presentations.py:5727 overlay_set_color",
+   "module_presentations.py:5731 overlay_set_position",
+   "module_presentations.py:5734 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_message_type",
+  "ref_count": 26,
+  "writers": [
+   "module_scripts.py:5291 assign",
+   "module_scripts.py:8623 assign",
+   "module_scripts.py:8933 assign",
+   "module_scripts.py:9059 assign",
+   "module_scripts.py:9090 assign"
+  ],
+  "readers": [
+   "module_presentations.py:5125 eq",
+   "module_presentations.py:5171 eq",
+   "module_presentations.py:5213 eq",
+   "module_presentations.py:5252 eq",
+   "module_presentations.py:5288 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_message_value_1",
+  "ref_count": 41,
+  "writers": [
+   "module_presentations.py:5126 assign",
+   "module_presentations.py:5222 val_add",
+   "module_presentations.py:5223 val_mul",
+   "module_presentations.py:5224 assign",
+   "module_presentations.py:5427 assign"
+  ],
+  "readers": [
+   "module_presentations.py:5173 agent_get_team",
+   "module_presentations.py:5216 ge",
+   "module_presentations.py:5217 agent_get_team",
+   "module_presentations.py:5254 agent_get_team",
+   "module_presentations.py:5290 store_div"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_message_value_3",
+  "ref_count": 2,
+  "writers": [
+   "module_scripts.py:8970 assign"
+  ],
+  "readers": [
+   "module_presentations.py:5721 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_mission_end_screen",
+  "ref_count": 12,
+  "writers": [
+   "module_scripts.py:1077 assign",
+   "module_scripts.py:2433 assign",
+   "module_scripts.py:8199 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:8163 eq",
+   "module_mission_templates.py:8445 eq",
+   "module_mission_templates.py:9469 eq",
+   "module_mission_templates.py:10148 eq",
+   "module_mission_templates.py:11142 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_next_team_1_faction",
+  "ref_count": 11,
+  "writers": [
+   "module_presentations.py:2813 store_add",
+   "module_scripts.py:1062 assign",
+   "module_scripts.py:9713 assign",
+   "module_scripts.py:10437 assign",
+   "module_scripts.py:11973 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2131 call_script",
+   "module_presentations.py:2150 call_script",
+   "module_presentations.py:2818 multiplayer_send_2_int_to_server",
+   "module_scripts.py:9401 team_set_faction",
+   "module_scripts.py:9730 multiplayer_send_2_int_to_player"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_next_team_2_faction",
+  "ref_count": 17,
+  "writers": [
+   "module_presentations.py:2805 assign",
+   "module_presentations.py:2826 assign",
+   "module_presentations.py:2829 assign",
+   "module_presentations.py:2831 store_add",
+   "module_scripts.py:1063 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2131 call_script",
+   "module_presentations.py:2150 call_script",
+   "module_presentations.py:2804 ge",
+   "module_presentations.py:2806 multiplayer_send_2_int_to_server",
+   "module_presentations.py:2838 multiplayer_send_2_int_to_server"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_num_bots_required_team_1",
+  "ref_count": 25,
+  "writers": [
+   "module_mission_templates.py:349 store_add",
+   "module_mission_templates.py:376 val_sub",
+   "module_mission_templates.py:486 val_sub",
+   "module_mission_templates.py:8081 val_max",
+   "module_mission_templates.py:8089 store_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:8079 store_sub",
+   "module_mission_templates.py:8424 store_sub",
+   "module_mission_templates.py:9448 store_sub",
+   "module_mission_templates.py:9871 store_sub",
+   "module_mission_templates.py:11128 store_sub"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_num_bots_required_team_2",
+  "ref_count": 22,
+  "writers": [
+   "module_mission_templates.py:349 store_add",
+   "module_mission_templates.py:489 val_sub",
+   "module_mission_templates.py:8082 val_max",
+   "module_mission_templates.py:8089 store_add",
+   "module_mission_templates.py:8102 val_sub"
+  ],
+  "readers": [
+   "module_mission_templates.py:8080 store_sub",
+   "module_mission_templates.py:8425 store_sub",
+   "module_mission_templates.py:9449 store_sub",
+   "module_mission_templates.py:9872 store_sub",
+   "module_mission_templates.py:11129 store_sub"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_num_bots_team_1",
+  "ref_count": 31,
+  "writers": [
+   "module_mission_templates.py:10594 assign",
+   "module_mission_templates.py:11310 assign",
+   "module_mission_templates.py:12182 assign",
+   "module_mission_templates.py:12199 assign",
+   "module_mission_templates.py:12506 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:8079 store_sub",
+   "module_mission_templates.py:8424 store_sub",
+   "module_mission_templates.py:9448 store_sub",
+   "module_mission_templates.py:9871 store_sub",
+   "module_mission_templates.py:11128 store_sub"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_num_bots_team_2",
+  "ref_count": 31,
+  "writers": [
+   "module_mission_templates.py:10595 assign",
+   "module_mission_templates.py:11311 assign",
+   "module_mission_templates.py:12183 assign",
+   "module_mission_templates.py:12200 assign",
+   "module_mission_templates.py:12507 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:8080 store_sub",
+   "module_mission_templates.py:8425 store_sub",
+   "module_mission_templates.py:9449 store_sub",
+   "module_mission_templates.py:9872 store_sub",
+   "module_mission_templates.py:11129 store_sub"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_num_bots_voteable",
+  "ref_count": 12,
+  "writers": [
+   "module_presentations.py:8342 store_add",
+   "module_scripts.py:1067 assign",
+   "module_scripts.py:2532 assign",
+   "module_scripts.py:2538 assign",
+   "module_scripts.py:2540 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2630 overlay_set_val",
+   "module_presentations.py:7688 ",
+   "module_presentations.py:7926 gt",
+   "module_scripts.py:11825 multiplayer_send_int_to_player"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_number_of_bots_list_action_type",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:7976 assign",
+   "module_presentations.py:8354 assign",
+   "module_presentations.py:8406 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8396 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_number_of_respawn_count",
+  "ref_count": 24,
+  "writers": [
+   "module_mission_templates.py:10278 assign",
+   "module_scripts.py:1066 assign",
+   "module_scripts.py:2872 assign",
+   "module_scripts.py:2884 assign",
+   "module_scripts.py:2885 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:10430 ge",
+   "module_mission_templates.py:10431 gt",
+   "module_mission_templates.py:11039 gt",
+   "module_mission_templates.py:11043 ge",
+   "module_mission_templates.py:11062 ge"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_player_respawn_as_bot",
+  "ref_count": 14,
+  "writers": [
+   "module_scripts.py:1075 assign",
+   "module_scripts.py:2616 assign",
+   "module_scripts.py:9597 assign",
+   "module_scripts.py:10498 assign",
+   "module_scripts.py:11120 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:12286 eq",
+   "module_mission_templates.py:13341 eq",
+   "module_presentations.py:2398 overlay_set_val",
+   "module_scripts.py:2607 eq",
+   "module_scripts.py:9755 multiplayer_send_int_to_player"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_players_list_action_type",
+  "ref_count": 20,
+  "writers": [
+   "module_presentations.py:7834 assign",
+   "module_presentations.py:7839 assign",
+   "module_presentations.py:7848 assign",
+   "module_presentations.py:7853 assign",
+   "module_presentations.py:7961 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8023 neq",
+   "module_presentations.py:8024 neq",
+   "module_presentations.py:8027 eq",
+   "module_presentations.py:8033 eq",
+   "module_presentations.py:8058 neq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_point_gained_from_capturing_flag",
+  "ref_count": 11,
+  "writers": [
+   "module_mission_templates.py:9996 val_add",
+   "module_scripts.py:1058 assign",
+   "module_scripts.py:2830 assign",
+   "module_scripts.py:2836 assign",
+   "module_scripts.py:2837 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2490 overlay_set_val",
+   "module_scripts.py:9758 multiplayer_send_int_to_player",
+   "module_scripts.py:9810 multiplayer_send_int_to_player"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_point_gained_from_flags",
+  "ref_count": 14,
+  "writers": [
+   "module_mission_templates.py:9290 val_mul",
+   "module_mission_templates.py:9292 val_mul",
+   "module_mission_templates.py:9325 val_mul",
+   "module_mission_templates.py:9327 val_mul",
+   "module_scripts.py:1057 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2471 overlay_set_val",
+   "module_scripts.py:9757 multiplayer_send_int_to_player",
+   "module_scripts.py:9809 multiplayer_send_int_to_player"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_client_end_time",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:10670 store_add"
+  ],
+  "readers": [
+   "module_presentations.py:8484 store_sub",
+   "module_presentations.py:8515 store_sub"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_end_time",
+  "ref_count": 2,
+  "writers": [
+   "module_scripts.py:9945 store_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:525 gt"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_ended",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:9925 assign",
+   "module_scripts.py:10934 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:521 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_for_map_and_faction_data_faction_1",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:8302 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8265 neq",
+   "module_presentations.py:8289 ge",
+   "module_presentations.py:8295 multiplayer_send_4_int_to_server"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_for_map_and_faction_data_map",
+  "ref_count": 2,
+  "writers": [
+   "module_presentations.py:8207 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8295 multiplayer_send_4_int_to_server"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_last_written_seconds_left",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:8485 assign",
+   "module_presentations.py:8523 assign",
+   "module_presentations.py:8524 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8484 store_sub",
+   "module_presentations.py:8517 neq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_no_count",
+  "ref_count": 4,
+  "writers": [
+   "module_mission_templates.py:523 store_add",
+   "module_scripts.py:9928 assign",
+   "module_scripts.py:9966 val_add",
+   "module_scripts.py:10935 store_add"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_multiplayer_poll_num_sent",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:9926 assign",
+   "module_scripts.py:9950 val_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:524 ",
+   "module_scripts.py:10936 store_sub"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_number_of_bots_team_1",
+  "ref_count": 2,
+  "writers": [
+   "module_presentations.py:8407 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8400 multiplayer_send_3_int_to_server"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_running",
+  "ref_count": 7,
+  "writers": [
+   "module_mission_templates.py:529 assign",
+   "module_scripts.py:9924 assign",
+   "module_scripts.py:10971 assign",
+   "module_scripts.py:11966 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:520 eq",
+   "module_scripts.py:9830 eq",
+   "module_scripts.py:9959 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_to_show",
+  "ref_count": 15,
+  "writers": [
+   "module_scripts.py:9929 assign",
+   "module_scripts.py:10665 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:531 ",
+   "module_mission_templates.py:532 eq",
+   "module_presentations.py:8439 eq",
+   "module_presentations.py:8445 eq",
+   "module_presentations.py:8449 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_value_2_to_show",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:8462 assign",
+   "module_scripts.py:9933 assign",
+   "module_scripts.py:9937 assign",
+   "module_scripts.py:9940 assign",
+   "module_scripts.py:10667 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8457 str_store_faction_name",
+   "module_scripts.py:9951 multiplayer_send_4_int_to_player",
+   "module_scripts.py:10957 team_set_faction"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_value_3_to_show",
+  "ref_count": 7,
+  "writers": [
+   "module_scripts.py:9934 assign",
+   "module_scripts.py:9938 assign",
+   "module_scripts.py:9941 assign",
+   "module_scripts.py:10668 assign"
+  ],
+  "readers": [
+   "module_presentations.py:8458 str_store_faction_name",
+   "module_scripts.py:9951 multiplayer_send_4_int_to_player",
+   "module_scripts.py:10958 team_set_faction"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_value_to_show",
+  "ref_count": 12,
+  "writers": [
+   "module_presentations.py:8461 assign",
+   "module_scripts.py:9930 assign",
+   "module_scripts.py:10666 assign",
+   "module_scripts.py:10961 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:534 start_multiplayer_mission",
+   "module_presentations.py:8440 store_sub",
+   "module_presentations.py:8446 str_store_player_username",
+   "module_presentations.py:8450 str_store_player_username",
+   "module_presentations.py:8454 store_sub"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_poll_yes_count",
+  "ref_count": 5,
+  "writers": [
+   "module_mission_templates.py:523 store_add",
+   "module_scripts.py:9927 assign",
+   "module_scripts.py:9969 val_add",
+   "module_scripts.py:10935 store_add"
+  ],
+  "readers": [
+   "module_scripts.py:10941 store_mul"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_ready_for_spawning_agent",
+  "ref_count": 16,
+  "writers": [
+   "module_mission_templates.py:482 assign",
+   "module_mission_templates.py:7940 assign",
+   "module_mission_templates.py:8137 assign",
+   "module_mission_templates.py:8293 assign",
+   "module_mission_templates.py:8598 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:348 eq",
+   "module_mission_templates.py:8088 eq",
+   "module_mission_templates.py:15903 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_renaming_server_allowed",
+  "ref_count": 7,
+  "writers": [
+   "module_scripts.py:10422 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1971 eq",
+   "module_scripts.py:1055 server_get_renaming_server_allowed",
+   "module_scripts.py:9669 server_get_renaming_server_allowed",
+   "module_scripts.py:9670 eq",
+   "module_scripts.py:9776 server_get_renaming_server_allowed"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_respawn_counter_overlay",
+  "ref_count": 15,
+  "writers": [
+   "module_presentations.py:6212 assign",
+   "module_presentations.py:13468 assign"
+  ],
+  "readers": [
+   "module_presentations.py:6226 create_text_overlay",
+   "module_presentations.py:6227 overlay_set_color",
+   "module_presentations.py:6230 overlay_set_position",
+   "module_presentations.py:6233 overlay_set_size",
+   "module_presentations.py:6250 ge"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_respawn_period",
+  "ref_count": 32,
+  "writers": [
+   "module_mission_templates.py:11009 assign",
+   "module_mission_templates.py:11025 assign",
+   "module_mission_templates.py:11419 assign",
+   "module_mission_templates.py:12593 assign",
+   "module_presentations.py:6263 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:563 store_sub",
+   "module_mission_templates.py:8030 gt",
+   "module_mission_templates.py:8066 le",
+   "module_mission_templates.py:8375 gt",
+   "module_mission_templates.py:8411 le"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_respawn_remained_overlay",
+  "ref_count": 11,
+  "writers": [
+   "module_presentations.py:6213 assign",
+   "module_presentations.py:13469 assign"
+  ],
+  "readers": [
+   "module_presentations.py:6236 create_text_overlay",
+   "module_presentations.py:6237 overlay_set_color",
+   "module_presentations.py:6240 overlay_set_position",
+   "module_presentations.py:6243 overlay_set_size",
+   "module_presentations.py:6309 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_respawn_start_time",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:4953 store_mission_timer_a",
+   "module_presentations.py:6260 store_sub",
+   "module_scripts.py:12018 store_mission_timer_a",
+   "module_scripts.py:12078 store_mission_timer_a"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_respawn_wave_hint_overlay",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:13493 create_text_overlay",
+   "module_presentations.py:13494 overlay_set_color",
+   "module_presentations.py:13497 overlay_set_position",
+   "module_presentations.py:13500 overlay_set_size",
+   "module_presentations.py:13543 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_round_earnings_multiplier",
+  "ref_count": 15,
+  "writers": [
+   "module_mission_templates.py:10857 val_mul",
+   "module_mission_templates.py:12105 val_mul",
+   "module_mission_templates.py:13165 val_mul",
+   "module_mission_templates.py:13175 val_mul",
+   "module_mission_templates.py:13177 val_mul"
+  ],
+  "readers": [
+   "module_presentations.py:2553 overlay_set_val",
+   "module_scripts.py:9761 multiplayer_send_int_to_player",
+   "module_scripts.py:9813 multiplayer_send_int_to_player"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_round_max_seconds",
+  "ref_count": 18,
+  "writers": [
+   "module_scripts.py:1051 assign",
+   "module_scripts.py:2499 assign",
+   "module_scripts.py:2506 assign",
+   "module_scripts.py:9582 assign",
+   "module_scripts.py:10494 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:10627 ge",
+   "module_mission_templates.py:11485 ge",
+   "module_mission_templates.py:11634 store_div",
+   "module_mission_templates.py:11651 store_sub",
+   "module_mission_templates.py:11741 store_sub"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_round_max_seconds_div_2",
+  "ref_count": 2,
+  "writers": [],
+  "readers": [
+   "module_mission_templates.py:11634 store_div",
+   "module_mission_templates.py:11635 ge"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_round_time_counter_overlay",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:5748 create_text_overlay",
+   "module_presentations.py:5749 overlay_set_color",
+   "module_presentations.py:5752 overlay_set_position",
+   "module_presentations.py:5755 overlay_set_size",
+   "module_presentations.py:5772 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_selected_map",
+  "ref_count": 35,
+  "writers": [
+   "module_presentations.py:2751 assign",
+   "module_scripts.py:1049 assign",
+   "module_scripts.py:9400 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:624 start_multiplayer_mission",
+   "module_mission_templates.py:8155 start_multiplayer_mission",
+   "module_mission_templates.py:15970 start_multiplayer_mission",
+   "module_presentations.py:1793 eq",
+   "module_presentations.py:1796 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_show_server_rules",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:3145 assign",
+   "module_scripts.py:10538 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2991 eq",
+   "module_presentations.py:3122 neq",
+   "module_presentations.py:3144 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_stats_chart_opened_manually",
+  "ref_count": 23,
+  "writers": [
+   "module_mission_templates.py:7978 assign",
+   "module_mission_templates.py:8164 assign",
+   "module_mission_templates.py:8323 assign",
+   "module_mission_templates.py:8446 assign",
+   "module_mission_templates.py:8836 assign"
+  ],
+  "readers": [
+   "module_presentations.py:6967 eq",
+   "module_presentations.py:7605 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_team_1_faction",
+  "ref_count": 20,
+  "writers": [
+   "module_scripts.py:1060 assign",
+   "module_scripts.py:1062 assign",
+   "module_scripts.py:11053 assign",
+   "module_scripts.py:11973 assign"
+  ],
+  "readers": [
+   "module_presentations.py:5801 eq",
+   "module_presentations.py:5804 eq",
+   "module_presentations.py:5807 eq",
+   "module_presentations.py:5810 eq",
+   "module_presentations.py:5813 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_team_1_first_spawn",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:11964 assign",
+   "module_scripts.py:13136 assign"
+  ],
+  "readers": [
+   "module_scripts.py:13134 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_team_1_last_displayed_score",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:5780 assign",
+   "module_presentations.py:5865 assign"
+  ],
+  "readers": [
+   "module_presentations.py:5863 "
+  ]
+ },
+ {
+  "name": "$g_multiplayer_team_1_score_display_overlay",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:5783 create_text_overlay",
+   "module_presentations.py:5784 overlay_set_color",
+   "module_presentations.py:5787 overlay_set_position",
+   "module_presentations.py:5790 overlay_set_size",
+   "module_presentations.py:5870 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_team_2_faction",
+  "ref_count": 30,
+  "writers": [
+   "module_scripts.py:1061 assign",
+   "module_scripts.py:1063 assign",
+   "module_scripts.py:11057 assign",
+   "module_scripts.py:11974 assign"
+  ],
+  "readers": [
+   "module_presentations.py:5828 eq",
+   "module_presentations.py:5831 eq",
+   "module_presentations.py:5834 eq",
+   "module_presentations.py:5837 eq",
+   "module_presentations.py:5840 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_team_2_first_spawn",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:11965 assign",
+   "module_scripts.py:13141 assign"
+  ],
+  "readers": [
+   "module_scripts.py:13139 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_team_2_last_displayed_score",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:5781 assign",
+   "module_presentations.py:5866 assign"
+  ],
+  "readers": [
+   "module_presentations.py:5864 neq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_team_2_score_display_overlay",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:5791 create_text_overlay",
+   "module_presentations.py:5792 overlay_set_color",
+   "module_presentations.py:5795 overlay_set_position",
+   "module_presentations.py:5798 overlay_set_size",
+   "module_presentations.py:5873 overlay_set_text"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_team_select_1_available",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:3195 assign",
+   "module_presentations.py:3199 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3379 eq",
+   "module_presentations.py:3385 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_team_select_2_available",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:3224 assign",
+   "module_presentations.py:3231 assign"
+  ],
+  "readers": [
+   "module_presentations.py:3392 eq",
+   "module_presentations.py:3398 eq"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_valid_vote_ratio",
+  "ref_count": 9,
+  "writers": [
+   "module_scripts.py:1073 assign",
+   "module_scripts.py:2687 assign",
+   "module_scripts.py:2693 assign",
+   "module_scripts.py:10000 assign",
+   "module_scripts.py:10550 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2645 overlay_set_val",
+   "module_scripts.py:9762 multiplayer_send_int_to_player",
+   "module_scripts.py:9814 multiplayer_send_int_to_player",
+   "module_scripts.py:10944 ge"
+  ]
+ },
+ {
+  "name": "$g_multiplayer_welcome_message_shown",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:3139 assign",
+   "module_scripts.py:1079 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2975 eq",
+   "module_presentations.py:3124 eq"
+  ]
+ },
+ {
+  "name": "$g_my_spawn_count",
+  "ref_count": 18,
+  "writers": [
+   "module_mission_templates.py:10295 assign",
+   "module_mission_templates.py:10297 assign",
+   "module_mission_templates.py:10409 assign",
+   "module_mission_templates.py:10427 val_add",
+   "module_mission_templates.py:10435 assign"
+  ],
+  "readers": [
+   "module_mission_templates.py:10430 ge",
+   "module_presentations.py:4938 ge",
+   "module_presentations.py:4944 ge",
+   "module_presentations.py:6286 store_sub",
+   "module_scripts.py:10809 gt"
+  ]
+ },
+ {
+  "name": "$g_next_menu",
+  "ref_count": 36,
+  "writers": [
+   "module_game_menus.py:3863 assign",
+   "module_game_menus.py:3886 assign",
+   "module_game_menus.py:3975 assign",
+   "module_game_menus.py:5048 assign",
+   "module_game_menus.py:5085 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:299 eq",
+   "module_dialogs.py:300 jump_to_menu",
+   "module_dialogs.py:402 eq",
+   "module_dialogs.py:403 jump_to_menu",
+   "module_dialogs.py:526 eq"
+  ]
+ },
+ {
+  "name": "$g_notification_menu_var1",
+  "ref_count": 79,
+  "writers": [
+   "module_game_menus.py:12696 assign",
+   "module_game_menus.py:12719 assign",
+   "module_game_menus.py:12762 assign",
+   "module_game_menus.py:13541 assign",
+   "module_game_menus.py:13676 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:12585 str_store_faction_name",
+   "module_game_menus.py:12590 set_game_menu_tableau_mesh",
+   "module_game_menus.py:12595 call_script",
+   "module_game_menus.py:12600 call_script",
+   "module_game_menus.py:12611 str_store_faction_name"
+  ]
+ },
+ {
+  "name": "$g_notification_menu_var2",
+  "ref_count": 27,
+  "writers": [
+   "module_game_menus.py:12697 assign",
+   "module_game_menus.py:12720 assign",
+   "module_game_menus.py:12763 assign",
+   "module_game_menus.py:13677 assign",
+   "module_game_menus.py:14194 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:12612 str_store_faction_name",
+   "module_game_menus.py:12649 party_stack_get_troop_id",
+   "module_game_menus.py:12671 str_store_faction_name",
+   "module_game_menus.py:13162 str_store_party_name",
+   "module_game_menus.py:13184 str_store_party_name"
+  ]
+ },
+ {
+  "name": "$g_number_of_flags",
+  "ref_count": 30,
+  "writers": [
+   "module_mission_templates.py:8600 assign",
+   "module_mission_templates.py:8615 store_add",
+   "module_mission_templates.py:8617 val_add",
+   "module_mission_templates.py:8630 store_add",
+   "module_mission_templates.py:8632 val_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:8692 try_for_range",
+   "module_mission_templates.py:8798 try_for_range",
+   "module_mission_templates.py:8881 try_for_range",
+   "module_mission_templates.py:8906 try_for_range",
+   "module_mission_templates.py:9005 try_for_range"
+  ]
+ },
+ {
+  "name": "$g_number_of_initial_team_1_flags",
+  "ref_count": 3,
+  "writers": [
+   "module_mission_templates.py:8689 assign",
+   "module_mission_templates.py:8758 val_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:9259 store_sub"
+  ]
+ },
+ {
+  "name": "$g_number_of_initial_team_2_flags",
+  "ref_count": 3,
+  "writers": [
+   "module_mission_templates.py:8690 assign",
+   "module_mission_templates.py:8769 val_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:9259 store_sub"
+  ]
+ },
+ {
+  "name": "$g_number_of_targets_destroyed",
+  "ref_count": 21,
+  "writers": [
+   "module_mission_templates.py:12503 assign",
+   "module_mission_templates.py:12662 assign",
+   "module_scene_props.py:405 val_add",
+   "module_scene_props.py:416 val_add",
+   "module_scene_props.py:1790 val_add"
+  ],
+  "readers": [
+   "module_mission_templates.py:12609 store_sub",
+   "module_mission_templates.py:12628 store_sub",
+   "module_mission_templates.py:12645 store_sub",
+   "module_mission_templates.py:12702 eq",
+   "module_mission_templates.py:12733 store_sub"
+  ]
+ },
+ {
+  "name": "$g_one_faction_left_notification_shown",
+  "ref_count": 2,
+  "writers": [
+   "module_simple_triggers.py:2866 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:2865 eq"
+  ]
+ },
+ {
+  "name": "$g_other_lord",
+  "ref_count": 12,
+  "writers": [
+   "module_dialogs.py:7659 assign",
+   "module_dialogs.py:7665 assign",
+   "module_dialogs.py:7920 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:7670 str_store_troop_name",
+   "module_dialogs.py:7983 call_script",
+   "module_dialogs.py:7987 call_script",
+   "module_dialogs.py:8020 str_store_troop_name",
+   "module_dialogs.py:8035 str_store_troop_name"
+  ]
+ },
+ {
+  "name": "$g_other_quest",
+  "ref_count": 5,
+  "writers": [
+   "module_dialogs.py:12646 assign",
+   "module_dialogs.py:12650 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:12676 gt",
+   "module_dialogs.py:12677 call_script",
+   "module_dialogs.py:12678 call_script"
+  ]
+ },
+ {
+  "name": "$g_permitted_to_center",
+  "ref_count": 8,
+  "writers": [
+   "module_dialogs.py:18793 assign",
+   "module_dialogs.py:18807 assign",
+   "module_dialogs.py:18814 assign",
+   "module_dialogs.py:18823 assign",
+   "module_game_menus.py:5617 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:5672 "
+  ]
+ },
+ {
+  "name": "$g_persuasion_failure_chance",
+  "ref_count": 6,
+  "writers": [
+   "module_dialogs.py:17390 assign",
+   "module_dialogs.py:17393 val_div",
+   "module_dialogs.py:17395 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:17392 store_mul",
+   "module_dialogs.py:17396 store_sub",
+   "module_dialogs.py:17416 lt"
+  ]
+ },
+ {
+  "name": "$g_persuasion_trump_used",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:9263 assign",
+   "module_dialogs.py:9353 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:9352 eq"
+  ]
+ },
+ {
+  "name": "$g_placing_initial_flags",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:11925 assign",
+   "module_scripts.py:11935 assign"
+  ],
+  "readers": [
+   "module_scripts.py:8032 eq"
+  ]
+ },
+ {
+  "name": "$g_player_banner_granted",
+  "ref_count": 4,
+  "writers": [
+   "module_dialogs.py:13562 assign",
+   "module_scripts.py:31560 assign",
+   "module_simple_triggers.py:394 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:403 eq"
+  ]
+ },
+ {
+  "name": "$g_player_besiege_town",
+  "ref_count": 19,
+  "writers": [
+   "module_game_menus.py:5525 assign",
+   "module_game_menus.py:5771 assign",
+   "module_game_menus.py:5798 assign",
+   "module_game_menus.py:6200 assign",
+   "module_game_menus.py:6582 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:5521 gt",
+   "module_game_menus.py:5522 neq",
+   "module_game_menus.py:5523 party_slot_eq",
+   "module_game_menus.py:5524 call_script",
+   "module_game_menus.py:5680 eq"
+  ]
+ },
+ {
+  "name": "$g_player_bride",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_dialogs.py:6232 quest_get_slot",
+   "module_dialogs.py:15848 call_script",
+   "module_dialogs.py:15849 call_script",
+   "module_dialogs.py:15850 str_store_troop_name",
+   "module_dialogs.py:15857 troop_set_slot"
+  ]
+ },
+ {
+  "name": "$g_player_court",
+  "ref_count": 46,
+  "writers": [
+   "module_dialogs.py:16001 assign",
+   "module_game_menus.py:12857 assign",
+   "module_game_menus.py:13066 assign",
+   "module_game_menus.py:13079 assign",
+   "module_game_menus.py:13096 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:275 is_between",
+   "module_dialogs.py:276 store_faction_of_party",
+   "module_dialogs.py:2796 neq",
+   "module_dialogs.py:3846 neq",
+   "module_dialogs.py:4726 is_between"
+  ]
+ },
+ {
+  "name": "$g_player_current_own_troop_kills",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:27757 val_sub",
+   "module_scripts.py:27758 val_add"
+  ],
+  "readers": [
+   "module_scripts.py:27756 neq"
+  ]
+ },
+ {
+  "name": "$g_player_days_as_marshal",
+  "ref_count": 7,
+  "writers": [
+   "module_game_menus.py:14480 assign",
+   "module_game_menus.py:14491 assign",
+   "module_simple_triggers.py:3991 val_add",
+   "module_simple_triggers.py:3993 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:14484 store_div",
+   "module_game_menus.py:14486 store_mul",
+   "module_scripts.py:23680 gt"
+  ]
+ },
+ {
+  "name": "$g_player_debt_to_party_members",
+  "ref_count": 7,
+  "writers": [
+   "module_presentations.py:12837 val_sub",
+   "module_presentations.py:12962 assign"
+  ],
+  "readers": [
+   "module_presentations.py:12457 gt",
+   "module_presentations.py:12836 gt",
+   "module_presentations.py:12845 store_mul",
+   "module_scripts.py:24835 gt",
+   "module_scripts.py:24838 store_mul"
+  ]
+ },
+ {
+  "name": "$g_player_eligible_feast_center_no",
+  "ref_count": 8,
+  "writers": [
+   "module_game_menus.py:2619 assign",
+   "module_game_menus.py:10135 assign",
+   "module_scripts.py:24161 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:18633 neq",
+   "module_game_menus.py:2618 eq",
+   "module_game_menus.py:8767 neq",
+   "module_game_menus.py:8819 neq",
+   "module_scripts.py:24160 eq"
+  ]
+ },
+ {
+  "name": "$g_player_entry_point",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:24636 store_random_in_range"
+  ],
+  "readers": [
+   "module_dialogs.py:24637 set_visitor",
+   "module_mission_templates.py:1205 neq"
+  ]
+ },
+ {
+  "name": "$g_player_faction_last_marshal_appointment",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:3409 val_sub",
+   "module_dialogs.py:3514 assign",
+   "module_dialogs.py:3565 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_player_follow_army_warnings",
+  "ref_count": 11,
+  "writers": [
+   "module_dialogs.py:6785 assign",
+   "module_dialogs.py:6814 assign",
+   "module_dialogs.py:6907 assign",
+   "module_game_menus.py:5446 assign",
+   "module_game_menus.py:5490 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:3300 lt",
+   "module_simple_triggers.py:3302 store_mod",
+   "module_simple_triggers.py:3306 lt"
+  ]
+ },
+ {
+  "name": "$g_player_icon_state",
+  "ref_count": 13,
+  "writers": [
+   "module_game_menus.py:3002 assign",
+   "module_game_menus.py:3020 assign",
+   "module_game_menus.py:3123 assign",
+   "module_game_menus.py:9887 assign",
+   "module_game_menus.py:10839 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:2385 eq",
+   "module_simple_triggers.py:2393 eq",
+   "module_simple_triggers.py:2396 eq"
+  ]
+ },
+ {
+  "name": "$g_player_is_captive",
+  "ref_count": 34,
+  "writers": [
+   "module_game_menus.py:12037 assign",
+   "module_game_menus.py:12053 assign",
+   "module_game_menus.py:12065 assign",
+   "module_game_menus.py:12086 assign",
+   "module_game_menus.py:12098 assign"
+  ],
+  "readers": [
+   "module_presentations.py:9642 eq",
+   "module_scripts.py:22198 eq",
+   "module_scripts.py:22589 eq",
+   "module_scripts.py:23665 eq",
+   "module_scripts.py:46250 eq"
+  ]
+ },
+ {
+  "name": "$g_player_luck",
+  "ref_count": 6,
+  "writers": [
+   "module_game_menus.py:3498 assign",
+   "module_scripts.py:34 assign",
+   "module_scripts.py:35 assign",
+   "module_simple_triggers.py:377 val_sub",
+   "module_simple_triggers.py:378 val_max"
+  ],
+  "readers": [
+   "module_game_menus.py:4859 ge"
+  ]
+ },
+ {
+  "name": "$g_player_minister",
+  "ref_count": 74,
+  "writers": [
+   "module_dialogs.py:1749 assign",
+   "module_game_menus.py:12878 assign",
+   "module_game_menus.py:12887 assign",
+   "module_game_menus.py:12895 assign",
+   "module_game_menus.py:12903 assign"
+  ],
+  "readers": [
+   "module_dialogs.py:1536 eq",
+   "module_dialogs.py:1541 neq",
+   "module_dialogs.py:1748 eq",
+   "module_dialogs.py:3238 quest_set_slot",
+   "module_dialogs.py:3271 "
+  ]
+ },
+ {
+  "name": "$g_player_party_icon",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:42 assign",
+   "module_simple_triggers.py:2400 assign"
+  ],
+  "readers": [
+   "module_simple_triggers.py:2399 neq"
+  ]
+ },
+ {
+  "name": "$g_player_party_morale_modifier_debt",
+  "ref_count": 7,
+  "writers": [
+   "module_game_menus.py:2059 assign",
+   "module_scripts.py:24833 assign",
+   "module_scripts.py:24840 val_div",
+   "module_scripts.py:24841 val_clamp",
+   "module_scripts.py:24842 val_sub"
+  ],
+  "readers": [
+   "module_game_menus.py:2058 gt",
+   "module_scripts.py:24838 store_mul"
+  ]
+ },
+ {
+  "name": "$g_player_party_morale_modifier_food",
+  "ref_count": 5,
+  "writers": [
+   "module_game_menus.py:2049 assign",
+   "module_scripts.py:24813 assign",
+   "module_scripts.py:24821 val_add",
+   "module_scripts.py:24823 val_add"
+  ],
+  "readers": [
+   "module_scripts.py:24826 eq"
+  ]
+ },
+ {
+  "name": "$g_player_party_morale_modifier_leadership",
+  "ref_count": 4,
+  "writers": [
+   "module_game_menus.py:2034 assign",
+   "module_scripts.py:24808 assign"
+  ],
+  "readers": [
+   "module_scripts.py:24803 store_mul",
+   "module_scripts.py:24805 store_mul"
+  ]
+ },
+ {
+  "name": "$g_player_party_morale_modifier_no_food",
+  "ref_count": 5,
+  "writers": [
+   "module_game_menus.py:2044 assign",
+   "module_scripts.py:24827 assign",
+   "module_scripts.py:24828 val_sub",
+   "module_scripts.py:24830 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:2043 gt"
+  ]
+ },
+ {
+  "name": "$g_player_party_morale_modifier_party_size",
+  "ref_count": 3,
+  "writers": [
+   "module_game_menus.py:2026 assign",
+   "module_scripts.py:24795 assign",
+   "module_scripts.py:24809 val_sub"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_player_raid_complete",
+  "ref_count": 5,
+  "writers": [
+   "module_game_menus.py:7498 assign",
+   "module_simple_triggers.py:326 assign",
+   "module_simple_triggers.py:333 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:7472 neq",
+   "module_game_menus.py:7497 eq"
+  ]
+ },
+ {
+  "name": "$g_player_raiding_village",
+  "ref_count": 15,
+  "writers": [
+   "module_game_menus.py:3767 assign",
+   "module_game_menus.py:7360 assign",
+   "module_game_menus.py:8346 assign",
+   "module_game_menus.py:8510 assign",
+   "module_simple_triggers.py:316 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:3766 gt",
+   "module_game_menus.py:7359 neq",
+   "module_simple_triggers.py:312 ge",
+   "module_simple_triggers.py:321 ",
+   "module_simple_triggers.py:322 party_slot_eq"
+  ]
+ },
+ {
+  "name": "$g_player_reading_book",
+  "ref_count": 21,
+  "writers": [
+   "module_game_menus.py:2703 assign",
+   "module_game_menus.py:3479 assign",
+   "module_simple_triggers.py:3007 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:2698 gt",
+   "module_game_menus.py:2699 player_has_item",
+   "module_game_menus.py:2700 str_store_item_name",
+   "module_simple_triggers.py:2956 gt",
+   "module_simple_triggers.py:2957 player_has_item"
+  ]
+ },
+ {
+  "name": "$g_player_surrenders",
+  "ref_count": 9,
+  "writers": [
+   "module_dialogs.py:5430 assign",
+   "module_dialogs.py:25567 assign",
+   "module_game_menus.py:4039 assign",
+   "module_scripts.py:2990 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:3884 eq",
+   "module_game_menus.py:4857 neq",
+   "module_game_menus.py:5064 eq",
+   "module_game_menus.py:7152 eq",
+   "module_game_menus.py:12039 eq"
+  ]
+ },
+ {
+  "name": "$g_player_tournament_placement",
+  "ref_count": 16,
+  "writers": [
+   "module_dialogs.py:17094 val_sub",
+   "module_dialogs.py:17095 val_mul",
+   "module_dialogs.py:17097 assign",
+   "module_dialogs.py:17102 val_div",
+   "module_dialogs.py:17106 val_mul"
+  ],
+  "readers": [
+   "module_dialogs.py:16540 gt",
+   "module_dialogs.py:16594 gt",
+   "module_dialogs.py:17086 gt",
+   "module_dialogs.py:17093 gt",
+   "module_dialogs.py:17116 call_script"
+  ]
+ },
+ {
+  "name": "$g_player_troop",
+  "ref_count": 24,
+  "writers": [
+   "module_game_menus.py:479 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:480 troop_raise_attribute",
+   "module_game_menus.py:481 troop_raise_attribute",
+   "module_game_menus.py:482 troop_raise_attribute",
+   "module_game_menus.py:483 troop_raise_skill",
+   "module_game_menus.py:484 troop_raise_skill"
+  ]
+ },
+ {
+  "name": "$g_pointer_arrow_height_adder",
+  "ref_count": 11,
+  "writers": [
+   "module_mission_templates.py:5007 assign",
+   "module_mission_templates.py:5334 assign",
+   "module_mission_templates.py:5398 assign",
+   "module_mission_templates.py:5430 assign",
+   "module_mission_templates.py:5447 assign"
+  ],
+  "readers": [
+   "module_scripts.py:46446 position_move_z"
+  ]
+ },
+ {
+  "name": "$g_position_to_use_for_replacing_scene_items",
+  "ref_count": 4,
+  "writers": [
+   "module_mission_templates.py:4980 assign",
+   "module_scripts.py:46394 val_add"
+  ],
+  "readers": [
+   "module_scripts.py:46390 prop_instance_get_position",
+   "module_scripts.py:46392 item_set_slot"
+  ]
+ },
+ {
+  "name": "$g_presentation_banner_start",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:301 store_add",
+   "module_presentations.py:8654 store_add"
+  ],
+  "readers": [
+   "module_presentations.py:341 store_sub",
+   "module_presentations.py:8678 store_sub"
+  ]
+ },
+ {
+  "name": "$g_presentation_but0_movement",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9954 create_text_overlay",
+   "module_presentations.py:11308 overlay_animate_to_color",
+   "module_presentations.py:11313 overlay_animate_to_color",
+   "module_scripts.py:30170 overlay_set_text",
+   "module_scripts.py:30255 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but0_riding",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9955 create_text_overlay",
+   "module_presentations.py:11309 overlay_animate_to_color",
+   "module_presentations.py:11314 overlay_animate_to_color",
+   "module_scripts.py:30172 overlay_set_text",
+   "module_scripts.py:30257 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but0_weapon_usage",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9956 create_text_overlay",
+   "module_presentations.py:11310 overlay_animate_to_color",
+   "module_presentations.py:11315 overlay_animate_to_color",
+   "module_scripts.py:30174 overlay_set_text",
+   "module_scripts.py:30259 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but1_movement",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9984 create_text_overlay",
+   "module_presentations.py:11322 overlay_animate_to_color",
+   "module_presentations.py:11327 overlay_animate_to_color",
+   "module_scripts.py:30179 overlay_set_text",
+   "module_scripts.py:30266 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but1_riding",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9985 create_text_overlay",
+   "module_presentations.py:11323 overlay_animate_to_color",
+   "module_presentations.py:11328 overlay_animate_to_color",
+   "module_scripts.py:30181 overlay_set_text",
+   "module_scripts.py:30268 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but1_weapon_usage",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:9986 create_text_overlay",
+   "module_presentations.py:11324 overlay_animate_to_color",
+   "module_presentations.py:11329 overlay_animate_to_color",
+   "module_scripts.py:30183 overlay_set_text",
+   "module_scripts.py:30270 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but2_movement",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10014 create_text_overlay",
+   "module_presentations.py:11336 overlay_animate_to_color",
+   "module_presentations.py:11341 overlay_animate_to_color",
+   "module_scripts.py:30188 overlay_set_text",
+   "module_scripts.py:30277 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but2_riding",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10015 create_text_overlay",
+   "module_presentations.py:11337 overlay_animate_to_color",
+   "module_presentations.py:11342 overlay_animate_to_color",
+   "module_scripts.py:30190 overlay_set_text",
+   "module_scripts.py:30279 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but2_weapon_usage",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10016 create_text_overlay",
+   "module_presentations.py:11338 overlay_animate_to_color",
+   "module_presentations.py:11343 overlay_animate_to_color",
+   "module_scripts.py:30192 overlay_set_text",
+   "module_scripts.py:30281 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but3_movement",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10044 create_text_overlay",
+   "module_presentations.py:11350 overlay_animate_to_color",
+   "module_presentations.py:11355 overlay_animate_to_color",
+   "module_scripts.py:30197 overlay_set_text",
+   "module_scripts.py:30288 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but3_riding",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10045 create_text_overlay",
+   "module_presentations.py:11351 overlay_animate_to_color",
+   "module_presentations.py:11356 overlay_animate_to_color",
+   "module_scripts.py:30199 overlay_set_text",
+   "module_scripts.py:30290 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but3_weapon_usage",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10046 create_text_overlay",
+   "module_presentations.py:11352 overlay_animate_to_color",
+   "module_presentations.py:11357 overlay_animate_to_color",
+   "module_scripts.py:30201 overlay_set_text",
+   "module_scripts.py:30292 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but4_movement",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10074 create_text_overlay",
+   "module_presentations.py:11364 overlay_animate_to_color",
+   "module_presentations.py:11369 overlay_animate_to_color",
+   "module_scripts.py:30206 overlay_set_text",
+   "module_scripts.py:30299 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but4_riding",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10075 create_text_overlay",
+   "module_presentations.py:11365 overlay_animate_to_color",
+   "module_presentations.py:11370 overlay_animate_to_color",
+   "module_scripts.py:30208 overlay_set_text",
+   "module_scripts.py:30301 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but4_weapon_usage",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10076 create_text_overlay",
+   "module_presentations.py:11366 overlay_animate_to_color",
+   "module_presentations.py:11371 overlay_animate_to_color",
+   "module_scripts.py:30210 overlay_set_text",
+   "module_scripts.py:30303 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but5_movement",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10104 create_text_overlay",
+   "module_presentations.py:11378 overlay_animate_to_color",
+   "module_presentations.py:11383 overlay_animate_to_color",
+   "module_scripts.py:30215 overlay_set_text",
+   "module_scripts.py:30310 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but5_riding",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10105 create_text_overlay",
+   "module_presentations.py:11379 overlay_animate_to_color",
+   "module_presentations.py:11384 overlay_animate_to_color",
+   "module_scripts.py:30217 overlay_set_text",
+   "module_scripts.py:30312 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but5_weapon_usage",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10106 create_text_overlay",
+   "module_presentations.py:11380 overlay_animate_to_color",
+   "module_presentations.py:11385 overlay_animate_to_color",
+   "module_scripts.py:30219 overlay_set_text",
+   "module_scripts.py:30314 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but6_movement",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10134 create_text_overlay",
+   "module_presentations.py:11392 overlay_animate_to_color",
+   "module_presentations.py:11397 overlay_animate_to_color",
+   "module_scripts.py:30224 overlay_set_text",
+   "module_scripts.py:30321 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but6_riding",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10135 create_text_overlay",
+   "module_presentations.py:11393 overlay_animate_to_color",
+   "module_presentations.py:11398 overlay_animate_to_color",
+   "module_scripts.py:30226 overlay_set_text",
+   "module_scripts.py:30323 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but6_weapon_usage",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10136 create_text_overlay",
+   "module_presentations.py:11394 overlay_animate_to_color",
+   "module_presentations.py:11399 overlay_animate_to_color",
+   "module_scripts.py:30228 overlay_set_text",
+   "module_scripts.py:30325 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but7_movement",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10164 create_text_overlay",
+   "module_presentations.py:11406 overlay_animate_to_color",
+   "module_presentations.py:11411 overlay_animate_to_color",
+   "module_scripts.py:30233 overlay_set_text",
+   "module_scripts.py:30332 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but7_riding",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10165 create_text_overlay",
+   "module_presentations.py:11407 overlay_animate_to_color",
+   "module_presentations.py:11412 overlay_animate_to_color",
+   "module_scripts.py:30235 overlay_set_text",
+   "module_scripts.py:30334 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but7_weapon_usage",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10166 create_text_overlay",
+   "module_presentations.py:11408 overlay_animate_to_color",
+   "module_presentations.py:11413 overlay_animate_to_color",
+   "module_scripts.py:30237 overlay_set_text",
+   "module_scripts.py:30336 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but8_movement",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10194 create_text_overlay",
+   "module_presentations.py:11420 overlay_animate_to_color",
+   "module_presentations.py:11425 overlay_animate_to_color",
+   "module_scripts.py:30242 overlay_set_text",
+   "module_scripts.py:30343 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but8_riding",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10195 create_text_overlay",
+   "module_presentations.py:11421 overlay_animate_to_color",
+   "module_presentations.py:11426 overlay_animate_to_color",
+   "module_scripts.py:30244 overlay_set_text",
+   "module_scripts.py:30345 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_but8_weapon_usage",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_presentations.py:10196 create_text_overlay",
+   "module_presentations.py:11422 overlay_animate_to_color",
+   "module_presentations.py:11427 overlay_animate_to_color",
+   "module_scripts.py:30246 overlay_set_text",
+   "module_scripts.py:30347 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_1",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:21 assign"
+  ],
+  "readers": [
+   "module_presentations.py:60 lt",
+   "module_presentations.py:62 create_text_overlay",
+   "module_presentations.py:63 overlay_set_color",
+   "module_presentations.py:64 overlay_set_alpha",
+   "module_presentations.py:67 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_10",
+  "ref_count": 8,
+  "writers": [
+   "module_presentations.py:30 assign"
+  ],
+  "readers": [
+   "module_presentations.py:226 create_text_overlay",
+   "module_presentations.py:227 overlay_set_color",
+   "module_presentations.py:228 overlay_set_alpha",
+   "module_presentations.py:231 overlay_set_size",
+   "module_presentations.py:234 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_11",
+  "ref_count": 8,
+  "writers": [
+   "module_presentations.py:31 assign"
+  ],
+  "readers": [
+   "module_presentations.py:238 create_text_overlay",
+   "module_presentations.py:239 overlay_set_color",
+   "module_presentations.py:240 overlay_set_alpha",
+   "module_presentations.py:243 overlay_set_size",
+   "module_presentations.py:246 overlay_set_position"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_12",
+  "ref_count": 8,
+  "writers": [
+   "module_presentations.py:32 assign"
+  ],
+  "readers": [
+   "module_presentations.py:257 lt",
+   "module_presentations.py:259 create_text_overlay",
+   "module_presentations.py:260 overlay_set_color",
+   "module_presentations.py:261 overlay_set_alpha",
+   "module_presentations.py:264 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_1_alpha",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:33 assign",
+   "module_presentations.py:75 assign"
+  ],
+  "readers": [
+   "module_presentations.py:74 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_2",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:22 assign"
+  ],
+  "readers": [
+   "module_presentations.py:79 lt",
+   "module_presentations.py:81 create_text_overlay",
+   "module_presentations.py:82 overlay_set_color",
+   "module_presentations.py:83 overlay_set_alpha",
+   "module_presentations.py:86 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_2_alpha",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:34 assign",
+   "module_presentations.py:94 assign"
+  ],
+  "readers": [
+   "module_presentations.py:93 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_3",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:23 assign"
+  ],
+  "readers": [
+   "module_presentations.py:98 lt",
+   "module_presentations.py:100 create_text_overlay",
+   "module_presentations.py:101 overlay_set_color",
+   "module_presentations.py:102 overlay_set_alpha",
+   "module_presentations.py:105 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_3_alpha",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:35 assign",
+   "module_presentations.py:113 assign"
+  ],
+  "readers": [
+   "module_presentations.py:112 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_4",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:24 assign"
+  ],
+  "readers": [
+   "module_presentations.py:117 lt",
+   "module_presentations.py:119 create_text_overlay",
+   "module_presentations.py:120 overlay_set_color",
+   "module_presentations.py:121 overlay_set_alpha",
+   "module_presentations.py:124 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_4_alpha",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:36 assign",
+   "module_presentations.py:132 assign"
+  ],
+  "readers": [
+   "module_presentations.py:131 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_5",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:25 assign"
+  ],
+  "readers": [
+   "module_presentations.py:136 lt",
+   "module_presentations.py:138 create_text_overlay",
+   "module_presentations.py:139 overlay_set_color",
+   "module_presentations.py:140 overlay_set_alpha",
+   "module_presentations.py:143 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_5_alpha",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:37 assign",
+   "module_presentations.py:151 assign"
+  ],
+  "readers": [
+   "module_presentations.py:150 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_6",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:26 assign"
+  ],
+  "readers": [
+   "module_presentations.py:155 lt",
+   "module_presentations.py:157 create_text_overlay",
+   "module_presentations.py:158 overlay_set_color",
+   "module_presentations.py:159 overlay_set_alpha",
+   "module_presentations.py:162 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_6_alpha",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:38 assign",
+   "module_presentations.py:170 assign"
+  ],
+  "readers": [
+   "module_presentations.py:169 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_7",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:27 assign"
+  ],
+  "readers": [
+   "module_presentations.py:174 lt",
+   "module_presentations.py:176 create_text_overlay",
+   "module_presentations.py:177 overlay_set_color",
+   "module_presentations.py:178 overlay_set_alpha",
+   "module_presentations.py:181 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_7_alpha",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:39 assign",
+   "module_presentations.py:189 assign"
+  ],
+  "readers": [
+   "module_presentations.py:188 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_8",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:28 assign"
+  ],
+  "readers": [
+   "module_presentations.py:193 lt",
+   "module_presentations.py:195 create_text_overlay",
+   "module_presentations.py:196 overlay_set_color",
+   "module_presentations.py:197 overlay_set_alpha",
+   "module_presentations.py:200 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_8_alpha",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:40 assign",
+   "module_presentations.py:208 assign"
+  ],
+  "readers": [
+   "module_presentations.py:207 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_9",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:29 assign"
+  ],
+  "readers": [
+   "module_presentations.py:212 lt",
+   "module_presentations.py:214 create_text_overlay",
+   "module_presentations.py:215 overlay_set_color",
+   "module_presentations.py:216 overlay_set_alpha",
+   "module_presentations.py:219 overlay_set_size"
+  ]
+ },
+ {
+  "name": "$g_presentation_credits_obj_9_alpha",
+  "ref_count": 3,
+  "writers": [
+   "module_presentations.py:41 assign",
+   "module_presentations.py:251 assign"
+  ],
+  "readers": [
+   "module_presentations.py:250 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_input",
+  "ref_count": 2,
+  "writers": [
+   "module_presentations.py:9613 assign",
+   "module_presentations.py:9614 val_add"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_presentation_lines_to_display_begin",
+  "ref_count": 1,
+  "writers": [
+   "module_simple_triggers.py:340 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_presentation_lines_to_display_end",
+  "ref_count": 1,
+  "writers": [
+   "module_simple_triggers.py:341 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_presentation_marshall_selection_1_vote",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:9695 val_add",
+   "module_presentations.py:9714 assign",
+   "module_presentations.py:9754 val_add"
+  ],
+  "readers": [
+   "module_presentations.py:9728 gt"
+  ]
+ },
+ {
+  "name": "$g_presentation_marshall_selection_2_vote",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:9698 val_add",
+   "module_presentations.py:9719 assign",
+   "module_presentations.py:9759 val_add"
+  ],
+  "readers": [
+   "module_presentations.py:9728 gt"
+  ]
+ },
+ {
+  "name": "$g_presentation_marshall_selection_ended",
+  "ref_count": 2,
+  "writers": [
+   "module_presentations.py:9789 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:11965 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_marshall_selection_max_renown_1",
+  "ref_count": 3,
+  "writers": [
+   "module_game_menus.py:11985 assign",
+   "module_presentations.py:9585 store_add",
+   "module_presentations.py:9692 val_sub"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_presentation_marshall_selection_max_renown_1_troop",
+  "ref_count": 15,
+  "writers": [
+   "module_game_menus.py:11986 assign",
+   "module_presentations.py:9729 assign",
+   "module_presentations.py:9730 assign"
+  ],
+  "readers": [
+   "module_presentations.py:9588 str_store_troop_name",
+   "module_presentations.py:9598 create_mesh_overlay_with_tableau_material",
+   "module_presentations.py:9618 str_store_troop_name",
+   "module_presentations.py:9657 neq",
+   "module_presentations.py:9679 str_store_troop_name"
+  ]
+ },
+ {
+  "name": "$g_presentation_marshall_selection_max_renown_2",
+  "ref_count": 4,
+  "writers": [
+   "module_game_menus.py:11982 assign",
+   "module_game_menus.py:11985 assign",
+   "module_game_menus.py:11987 assign",
+   "module_presentations.py:9585 store_add"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_presentation_marshall_selection_max_renown_2_troop",
+  "ref_count": 15,
+  "writers": [
+   "module_game_menus.py:11983 assign",
+   "module_game_menus.py:11986 assign",
+   "module_game_menus.py:11988 assign",
+   "module_presentations.py:9730 assign",
+   "module_presentations.py:9731 assign"
+  ],
+  "readers": [
+   "module_game_menus.py:11981 eq",
+   "module_presentations.py:9593 str_store_troop_name",
+   "module_presentations.py:9605 create_mesh_overlay_with_tableau_material",
+   "module_presentations.py:9619 str_store_troop_name",
+   "module_presentations.py:9658 neq"
+  ]
+ },
+ {
+  "name": "$g_presentation_marshall_selection_max_renown_3",
+  "ref_count": 2,
+  "writers": [
+   "module_game_menus.py:11982 assign",
+   "module_game_menus.py:11987 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_presentation_marshall_selection_max_renown_3_troop",
+  "ref_count": 2,
+  "writers": [
+   "module_game_menus.py:11983 assign",
+   "module_game_menus.py:11988 assign"
+  ],
+  "readers": []
+ },
+ {
+  "name": "$g_presentation_next_presentation",
+  "ref_count": 34,
+  "writers": [
+   "module_presentations.py:9040 assign",
+   "module_presentations.py:9046 assign",
+   "module_presentations.py:9052 assign",
+   "module_presentations.py:9056 assign",
+   "module_presentations.py:9062 assign"
+  ],
+  "readers": [
+   "module_presentations.py:9313 gt",
+   "module_presentations.py:9314 start_presentation",
+   "module_presentations.py:9363 gt",
+   "module_presentations.py:9364 start_presentation",
+   "module_presentations.py:9409 gt"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_1",
+  "ref_count": 8,
+  "writers": [
+   "module_presentations.py:1748 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2026 create_combo_label_overlay",
+   "module_presentations.py:2028 create_combo_button_overlay",
+   "module_presentations.py:2032 overlay_set_size",
+   "module_presentations.py:2040 overlay_set_position",
+   "module_presentations.py:2049 overlay_add_item"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_10",
+  "ref_count": 8,
+  "writers": [
+   "module_presentations.py:1757 assign",
+   "module_presentations.py:2081 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2067 create_combo_button_overlay",
+   "module_presentations.py:2070 overlay_set_size",
+   "module_presentations.py:2073 overlay_set_position",
+   "module_presentations.py:2077 overlay_add_item",
+   "module_presentations.py:2079 overlay_set_val"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_11",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:1758 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2124 create_combo_button_overlay",
+   "module_presentations.py:2127 overlay_set_size",
+   "module_presentations.py:2130 overlay_set_position",
+   "module_presentations.py:2131 call_script",
+   "module_presentations.py:2812 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_12",
+  "ref_count": 7,
+  "writers": [
+   "module_presentations.py:1759 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2143 create_combo_button_overlay",
+   "module_presentations.py:2146 overlay_set_size",
+   "module_presentations.py:2149 overlay_set_position",
+   "module_presentations.py:2150 call_script",
+   "module_presentations.py:2822 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_13",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1760 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2731 create_button_overlay",
+   "module_presentations.py:2734 overlay_set_position",
+   "module_presentations.py:2737 overlay_set_size",
+   "module_presentations.py:2842 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_14",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1761 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1938 create_check_box_overlay",
+   "module_presentations.py:1942 overlay_set_position",
+   "module_presentations.py:1944 overlay_set_val",
+   "module_presentations.py:2845 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_15",
+  "ref_count": 8,
+  "writers": [
+   "module_presentations.py:1762 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2306 create_combo_button_overlay",
+   "module_presentations.py:2309 overlay_set_size",
+   "module_presentations.py:2312 overlay_set_position",
+   "module_presentations.py:2313 overlay_add_item",
+   "module_presentations.py:2314 overlay_add_item"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_16",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:1763 assign",
+   "module_presentations.py:2379 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2373 create_number_box_overlay",
+   "module_presentations.py:2376 overlay_set_position",
+   "module_presentations.py:2377 overlay_set_val",
+   "module_presentations.py:2851 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_17",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:1764 assign",
+   "module_presentations.py:2473 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2467 create_number_box_overlay",
+   "module_presentations.py:2470 overlay_set_position",
+   "module_presentations.py:2471 overlay_set_val",
+   "module_presentations.py:2854 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_18",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:1765 assign",
+   "module_presentations.py:2492 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2486 create_number_box_overlay",
+   "module_presentations.py:2489 overlay_set_position",
+   "module_presentations.py:2490 overlay_set_val",
+   "module_presentations.py:2857 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_19",
+  "ref_count": 10,
+  "writers": [
+   "module_presentations.py:1766 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2285 create_combo_button_overlay",
+   "module_presentations.py:2288 overlay_set_size",
+   "module_presentations.py:2291 overlay_set_position",
+   "module_presentations.py:2292 overlay_add_item",
+   "module_presentations.py:2293 overlay_add_item"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_2",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1749 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2739 create_button_overlay",
+   "module_presentations.py:2742 overlay_set_position",
+   "module_presentations.py:2745 overlay_set_size",
+   "module_presentations.py:2767 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_20",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:1767 assign",
+   "module_presentations.py:1978 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1972 create_simple_text_box_overlay",
+   "module_presentations.py:1975 overlay_set_position",
+   "module_presentations.py:1976 overlay_set_text",
+   "module_presentations.py:2863 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_21",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:1768 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2165 create_number_box_overlay",
+   "module_presentations.py:2173 create_number_box_overlay",
+   "module_presentations.py:2179 overlay_set_position",
+   "module_presentations.py:2181 overlay_set_val",
+   "module_presentations.py:2866 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_22",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1769 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2626 create_number_box_overlay",
+   "module_presentations.py:2629 overlay_set_position",
+   "module_presentations.py:2630 overlay_set_val",
+   "module_presentations.py:2880 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_23",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1770 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2607 create_check_box_overlay",
+   "module_presentations.py:2611 overlay_set_position",
+   "module_presentations.py:2612 overlay_set_val",
+   "module_presentations.py:2883 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_24",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1771 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2593 create_check_box_overlay",
+   "module_presentations.py:2597 overlay_set_position",
+   "module_presentations.py:2598 overlay_set_val",
+   "module_presentations.py:2886 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_25",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:1772 assign",
+   "module_presentations.py:2400 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2393 create_check_box_overlay",
+   "module_presentations.py:2397 overlay_set_position",
+   "module_presentations.py:2398 overlay_set_val",
+   "module_presentations.py:2889 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_26",
+  "ref_count": 11,
+  "writers": [
+   "module_presentations.py:1773 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2325 create_combo_button_overlay",
+   "module_presentations.py:2328 overlay_set_size",
+   "module_presentations.py:2331 overlay_set_position",
+   "module_presentations.py:2332 overlay_add_item",
+   "module_presentations.py:2333 overlay_add_item"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_27",
+  "ref_count": 13,
+  "writers": [
+   "module_presentations.py:1774 assign",
+   "module_presentations.py:2436 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2413 create_combo_button_overlay",
+   "module_presentations.py:2416 overlay_set_size",
+   "module_presentations.py:2419 overlay_set_position",
+   "module_presentations.py:2421 overlay_add_item",
+   "module_presentations.py:2423 overlay_add_item"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_28",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1775 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2565 create_check_box_overlay",
+   "module_presentations.py:2569 overlay_set_position",
+   "module_presentations.py:2570 overlay_set_val",
+   "module_presentations.py:2899 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_29",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1776 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2579 create_check_box_overlay",
+   "module_presentations.py:2583 overlay_set_position",
+   "module_presentations.py:2584 overlay_set_val",
+   "module_presentations.py:2902 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_3",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1750 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2193 create_number_box_overlay",
+   "module_presentations.py:2196 overlay_set_position",
+   "module_presentations.py:2197 overlay_set_val",
+   "module_presentations.py:2770 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_30",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1777 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2641 create_number_box_overlay",
+   "module_presentations.py:2644 overlay_set_position",
+   "module_presentations.py:2645 overlay_set_val",
+   "module_presentations.py:2905 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_31",
+  "ref_count": 13,
+  "writers": [
+   "module_presentations.py:1778 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2658 create_combo_button_overlay",
+   "module_presentations.py:2661 overlay_set_size",
+   "module_presentations.py:2664 overlay_set_position",
+   "module_presentations.py:2665 overlay_add_item",
+   "module_presentations.py:2667 overlay_add_item"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_32",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1779 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2006 create_simple_text_box_overlay",
+   "module_presentations.py:2009 overlay_set_position",
+   "module_presentations.py:2011 overlay_set_text",
+   "module_presentations.py:2917 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_33",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1780 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2518 create_number_box_overlay",
+   "module_presentations.py:2521 overlay_set_position",
+   "module_presentations.py:2522 overlay_set_val",
+   "module_presentations.py:2921 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_34",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1781 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2531 create_number_box_overlay",
+   "module_presentations.py:2534 overlay_set_position",
+   "module_presentations.py:2535 overlay_set_val",
+   "module_presentations.py:2924 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_35",
+  "ref_count": 6,
+  "writers": [
+   "module_presentations.py:1782 assign",
+   "module_presentations.py:2555 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2549 create_number_box_overlay",
+   "module_presentations.py:2552 overlay_set_position",
+   "module_presentations.py:2553 overlay_set_val",
+   "module_presentations.py:2927 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_36",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1783 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2241 create_check_box_overlay",
+   "module_presentations.py:2245 overlay_set_position",
+   "module_presentations.py:2247 overlay_set_val",
+   "module_presentations.py:2930 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_37",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1784 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2257 create_number_box_overlay",
+   "module_presentations.py:2260 overlay_set_position",
+   "module_presentations.py:2262 overlay_set_val",
+   "module_presentations.py:2933 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_38",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1785 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2271 create_number_box_overlay",
+   "module_presentations.py:2274 overlay_set_position",
+   "module_presentations.py:2276 overlay_set_val",
+   "module_presentations.py:2936 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_39",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1786 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2694 create_check_box_overlay",
+   "module_presentations.py:2698 overlay_set_position",
+   "module_presentations.py:2699 overlay_set_val",
+   "module_presentations.py:2939 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_4",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1751 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2207 create_number_box_overlay",
+   "module_presentations.py:2210 overlay_set_position",
+   "module_presentations.py:2211 overlay_set_val",
+   "module_presentations.py:2773 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_40",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1787 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2722 create_check_box_overlay",
+   "module_presentations.py:2726 overlay_set_position",
+   "module_presentations.py:2727 overlay_set_val",
+   "module_presentations.py:2942 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_41",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1788 assign"
+  ],
+  "readers": [
+   "module_presentations.py:1953 create_check_box_overlay",
+   "module_presentations.py:1957 overlay_set_position",
+   "module_presentations.py:1959 overlay_set_val",
+   "module_presentations.py:2945 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_42",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1789 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2708 create_check_box_overlay",
+   "module_presentations.py:2712 overlay_set_position",
+   "module_presentations.py:2713 overlay_set_val",
+   "module_presentations.py:2948 eq"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_43",
+  "ref_count": 9,
+  "writers": [
+   "module_presentations.py:1790 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2100 create_combo_button_overlay",
+   "module_presentations.py:2103 overlay_set_size",
+   "module_presentations.py:2106 overlay_set_position",
+   "module_presentations.py:2108 overlay_add_item",
+   "module_presentations.py:2109 overlay_add_item"
+  ]
+ },
+ {
+  "name": "$g_presentation_obj_admin_panel_5",
+  "ref_count": 5,
+  "writers": [
+   "module_presentations.py:1752 assign"
+  ],
+  "readers": [
+   "module_presentations.py:2226 create_check_box_overlay",
+   "module_presentations.py:2230 overlay_set_position",
+   "module_presentations.py:2232 overlay_set_val",
+   "module_presentations.py:2776 eq"
+  ]
+ }
+]

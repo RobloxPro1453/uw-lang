@@ -1,0 +1,7 @@
+// B1.2 W2 (check): `1.5` goes into `agent.speed_modifier`, whose setter value is Raw in the
+// kit data, so the fraction is cut off — the lowering writes `1` below and the checker warns
+// (W2) where the loss is certain. The whole `2` after it loses nothing and does not warn.
+fn f(a: agent) {
+  a.speed_modifier = 1.5
+  a.speed_modifier = 2
+}

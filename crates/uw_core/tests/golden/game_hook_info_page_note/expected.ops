@@ -1,0 +1,17 @@
+OK
+
+== script uw_game_hook_info_page_note_override__game_get_info_page_note
+  store_script_param :p, 1
+  store_script_param :idx, 2
+  str_store_string s37, "@A note"
+
+== override scripts game_get_info_page_note
+  store_script_param :p, 1
+  store_script_param :idx, 2
+  val_mul :idx, 1000
+  call_script script_uw_game_hook_info_page_note_override__game_get_info_page_note, :p, :idx
+  str_store_string_reg s0, s37
+  set_trigger_result 1
+
+== script_origins
+  uw_game_hook_info_page_note_override__game_get_info_page_note features/game_hook_info_page_note.uw:3 [store_script_param:3 store_script_param:3 str_store_string:4]

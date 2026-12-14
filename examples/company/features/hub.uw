@@ -1,0 +1,213 @@
+// features/hub.uw — the company's front door. One screen reaches every system of the mod, and there are three
+// ways to it (modding has no single road): K in any scene, the pay desk in the company's office in Praven (walk to
+// it and use it), and "Company quarters" in the town and camp menus on the map.
+// No hub word in the language: a screen (the kit's presentation), the kit's buttons and texts, a list of buttons,
+// a new scene prop copied from the kit's tavern table with a use time, its own `use` event, and each system's own
+// `open` function (economy.open(), story.open() …).
+
+new scene_prop company_desk like table_tavern {
+  scene_prop_flags [sokf_moveable, rest 268435456]   // rest = the kit's spr_use_time(1): 1 << 28 (header_scene_props.py:37,45)
+}
+
+// The hub's buttons, top to bottom (each one opens one system: `press`).
+var b_sheet: ui
+var b_ledger: ui
+var b_contract: ui
+var b_story: ui
+var b_roads: ui
+var b_course: ui
+var b_records: ui
+var b_dice: ui
+var b_cry: ui
+var b_banner: ui
+var close: ui
+var sub: ui
+var hub_in_mission = 0   // 1 when opened from a scene/mission, 0 when opened from a campaign map menu
+
+// The rank as a name (a text is shown where it is written: one line per rank).
+fn rank_title(t: ui) {
+    let r = company.rank()
+    if r == 0 {
+        t.text = "Rabble - a handful of blades and a borrowed banner"
+    } else if r == 1 {
+        t.text = "Free Lances - the inns know your name"
+    } else if r == 2 {
+        t.text = "Sellswords - lords send for you"
+    } else if r == 3 {
+        t.text = "Company of the Blade - towns pay to keep you away"
+    } else if r == 4 {
+        t.text = "Banner of Renown - kings bargain with you"
+    } else {
+        t.text = "Legend of Calradia"
+    }
+}
+
+// Full-window parchment overlay drawn inside `on load` instead of presentation field 2 (`background_mesh`).
+// Native only uses `background_mesh = mesh_load_window` on map/menu screens; inside a 3D mission scene with an
+// active HUD, an overlay closes cleanly when `presentation.duration = 0` runs.
+fn parchment() {
+    let bg = ui.mesh(mesh.load_window)
+    bg.position = (0.0, 0.0)
+    bg.size = (1.0, 1.0)
+}
+
+fn open() {
+    company_hub.start()
+}
+
+fn set_map_mode() {
+    hub_in_mission = 0
+}
+
+// A button in the left or right column of the parchment, row `row` from the top.
+fn place(b: ui, col, row) {
+    b.position = (0.12 + col * 0.42, 0.515 - row * 0.062)
+}
+
+screen company_hub {
+    on load {
+        parchment()
+        let title = ui.text("The Free Company of Calradia")
+        title.position = (0.12, 0.66)
+        title.color = #5A1E12
+        title.size = (1.4, 1.4)
+        sub = ui.text("")
+        sub.position = (0.12, 0.61)
+        sub.color = #3A2410
+        rank_title(sub)
+        let stats = ui.text("Renown {company.renown} of 1000     Morale {company.morale} of 100     Day {company.day}     Purse {player.gold} denars")
+        stats.position = (0.12, 0.575)
+        stats.color = #1E140A
+        stats.size = (0.85, 0.85)
+        let left_head = ui.text("The company")
+        left_head.position = (0.12, 0.535)
+        left_head.color = #5C4A32
+        let right_head = ui.text("The field")
+        right_head.position = (0.54, 0.535)
+        right_head.color = #5C4A32
+        b_sheet = ui.button("Company sheet")
+        place(b_sheet, 0, 1)
+        b_ledger = ui.button("Pay ledger")
+        place(b_ledger, 0, 2)
+        b_contract = ui.button("Active contract")
+        place(b_contract, 0, 3)
+        b_story = ui.button("Story journal")
+        place(b_story, 0, 4)
+        b_roads = ui.button("Word on the roads")
+        place(b_roads, 0, 5)
+        b_banner = ui.button("Show or hide the banner (HUD)")
+        place(b_banner, 0, 6)
+        if hub_in_mission == 1 {
+            b_course = ui.button("Run the training course")
+            place(b_course, 1, 1)
+            b_records = ui.button("Training records")
+            place(b_records, 1, 2)
+            b_dice = ui.button("Dice with the men")
+            place(b_dice, 1, 3)
+            b_cry = ui.button("Battle record (V = cry)")
+            place(b_cry, 1, 4)
+        } else {
+            b_records = ui.button("Training records")
+            place(b_records, 1, 1)
+            b_cry = ui.button("Battle record")
+            place(b_cry, 1, 2)
+            let field_note = ui.text("Course and dice are only available in a scene; press V in battle for the cry.")
+            field_note.position = (0.54, 0.30)
+            field_note.color = #5C4A32
+            field_note.size = (0.8, 0.8)
+        }
+        let hint = ui.text("K opens this book in any scene; V raises the battle cry in combat.")
+        hint.position = (0.12, 0.055)
+        hint.color = #5C4A32
+        hint.size = (0.8, 0.8)
+        close = ui.button("Close")
+        close.position = (0.84, 0.055)
+    }
+    on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        } else if o == b_sheet {
+            presentation.duration = 0
+            hud.open_sheet()
+        } else if o == b_ledger {
+            presentation.duration = 0
+            economy.open()
+        } else if o == b_contract {
+            presentation.duration = 0
+            contracts.open()
+        } else if o == b_story {
+            presentation.duration = 0
+            story.open()
+        } else if o == b_roads {
+            presentation.duration = 0
+            world.open()
+        } else if o == b_banner {
+            presentation.duration = 0
+            hud.toggle()
+        } else if hub_in_mission == 1 and o == b_course {
+            presentation.duration = 0
+            training.start_course()
+        } else if o == b_records {
+            presentation.duration = 0
+            training.open_board()
+        } else if hub_in_mission == 1 and o == b_dice {
+            presentation.duration = 0
+            camp.open_dice()
+        } else if o == b_cry {
+            presentation.duration = 0
+            battle.open_report()
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(company_hub) {
+    presentation.duration = 0
+}
+
+// Way 1: K in any scene.
+on key.pressed(k) when not game.is_presentation_active(company_hub) {
+    hub_in_mission = 1
+    company_hub.start()
+}
+
+// Way 2: the company's office in Praven. When a scene of Praven opens, the pay desk is set a few steps from where
+// the player comes in; walking to it and using it opens the hub.
+on mission.after_mission_start when game.current_scene == scene.town_6_center {
+    let p = player.agent.position
+    pos.move_y(p, 400)                       // four metres ahead (the kit counts centimetres)
+    pos.z_to_ground_level = p
+    pos.spawn = p
+    prop.spawn(scene_prop.company_desk)
+    display.message("The company's pay desk stands in Praven's square. Walk to it and use it.")
+}
+
+on scene_prop.company_desk.use(a: agent) {
+    if a == player.agent {
+        hub_in_mission = 1
+        company_hub.start()
+    }
+}
+
+// Way 3: on the map, the town and the camp menus.
+menu quarters {
+    text = "Company quarters. Renown {company.renown}, morale {company.morale}, day {company.day}. Most of the company's business is done in the field: press K in any scene, or use the pay desk in Praven."
+    option ledger "Open the company hub" {
+        set_map_mode()
+        company_hub.start()
+    }
+    option leave "Leave" {
+        screen.return()
+    }
+}
+
+extend menu.town {
+    option quarters_town "Company quarters" {
+        quarters.jump()
+    }
+}
+
+extend menu.camp {
+    option quarters_camp "Company quarters" {
+        quarters.jump()
+    }
+}

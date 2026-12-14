@@ -1,0 +1,57 @@
+OK
+
+== script_append game_start
+  assign $uw_prop_instance_ext_total, 0
+
+== script uw_prop_instance_ext_drive
+  store_script_param :p, 1
+  store_script_param :q, 2
+  store_script_param :a, 3
+  store_script_param :_uwpos_pos_x, 4
+  store_script_param :_uwpos_pos_y, 5
+  store_script_param :_uwpos_pos_z, 6
+  store_script_param :_uwpos_pos_rot_z, 7
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uwpos_pos_x
+  position_set_y pos53, :_uwpos_pos_y
+  position_set_z pos53, :_uwpos_pos_z
+  position_rotate_z pos53, :_uwpos_pos_rot_z
+  prop_instance_add_particle_system :p, psys_game_rain, pos53
+  prop_instance_animate_to_position :p, pos53, 100
+  prop_instance_clear_attached_missiles :p
+  prop_instance_dynamics_apply_impulse :p, 10
+  prop_instance_dynamics_set_omega :p, 1
+  prop_instance_dynamics_set_properties :p, 1
+  prop_instance_dynamics_set_velocity :p, 1
+  prop_instance_enable_physics :p, 1
+  prop_instance_initialize_rotation_angles :p
+  prop_instance_play_sound :p, 0, 0
+  prop_instance_receive_damage :p, :a, 10
+  prop_instance_refill_hit_points :p
+  prop_instance_stop_all_particle_systems :p
+  prop_instance_stop_animating :p
+  prop_instance_stop_sound :p
+  prop_instance_get_animation_target_position pos54, :p
+  prop_instance_get_current_deform_frame :_uw0, :p
+  val_mul :_uw0, 1000
+  assign $uw_prop_instance_ext_total, :_uw0
+  prop_instance_get_current_deform_progress :_uw1, :p
+  val_mul :_uw1, 1000
+  assign $uw_prop_instance_ext_total, :_uw1
+  prop_instance_get_starting_position pos55, :p
+  prop_instance_get_variation_id :_uw2, :p
+  val_mul :_uw2, 1000
+  assign $uw_prop_instance_ext_total, :_uw2
+  prop_instance_get_variation_id_2 :_uw3, :p
+  val_mul :_uw3, 1000
+  assign $uw_prop_instance_ext_total, :_uw3
+  prop_instance_set_position :p, pos53
+  prop_instance_set_scale :p, 1000, 1000, 1000
+  try_begin
+    prop_instance_intersects_with_prop_instance :p, :q
+    assign $uw_prop_instance_ext_total, 1000
+  try_end
+
+== script_origins
+  uw_prop_instance_ext_drive features/prop_instance_ext.uw:6 [store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 init_position:6 set_fixed_point_multiplier:6 position_set_x:6 position_set_y:6 position_set_z:6 position_rotate_z:6 prop_instance_add_particle_system:7 prop_instance_animate_to_position:8 prop_instance_clear_attached_missiles:9 prop_instance_dynamics_apply_impulse:10 prop_instance_dynamics_set_omega:11 prop_instance_dynamics_set_properties:12 prop_instance_dynamics_set_velocity:13 prop_instance_enable_physics:14 prop_instance_initialize_rotation_angles:15 prop_instance_play_sound:16 prop_instance_receive_damage:17 prop_instance_refill_hit_points:18 prop_instance_stop_all_particle_systems:19 prop_instance_stop_animating:20 prop_instance_stop_sound:21 prop_instance_get_animation_target_position:22 prop_instance_get_current_deform_frame:23 val_mul:23 assign:23 prop_instance_get_current_deform_progress:24 val_mul:24 assign:24 prop_instance_get_starting_position:25 prop_instance_get_variation_id:26 val_mul:26 assign:26 prop_instance_get_variation_id_2:27 val_mul:27 assign:27 prop_instance_set_position:28 prop_instance_set_scale:29 try_begin:30 prop_instance_intersects_with_prop_instance:30 assign:31 try_end:30]

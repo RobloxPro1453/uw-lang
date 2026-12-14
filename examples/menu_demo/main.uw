@@ -1,0 +1,31 @@
+// menu_demo (core language): after character creation the game opens menu.start_phase_2
+// ("You hear about Calradia ..."), whose Native options town_1 ... town_6 pick the starting
+// town. This mod changes the menu text, renames one option, hides one, and adds a new option
+// right after town_1 that uses a condition, the kit's object words and if. Every word is the
+// kit's own (kit-meta/easy): player.add_gold / player.remove_gold, script.change_*,
+// player.relocate_near_party(party.town_6, 1) (= Praven), display.message, screen.map().
+// In-game appearance check: Deney 9 (docs/CHECKUP.md).
+
+var rich_used = 0   // 1 once the rich start was picked; the new option is then hidden
+
+override menu.start_phase_2 "UW demo: where do you want to start your journey?"
+
+override menu.start_phase_2.town_1 "join a caravan to Praven (changed by UW)."
+
+override menu.start_phase_2.town_6 when false
+
+new menu.start_phase_2.uw_rich after menu.start_phase_2.town_1 when rich_used == 0 {
+    text = "Start rich: 1000 denars, next to Praven."
+    on pick {
+        player.add_gold(1000)
+        rich_used = 1
+        if player.gold >= 100 {
+            player.remove_gold(50) // the fee the town takes
+            script.change_troop_renown(troop.player, 10)
+            script.change_player_honor(1)
+            display.message("UW: player.gold, renown and honor work.")
+        }
+        player.relocate_near_party(party.town_6, 1)
+        screen.map()
+    }
+}

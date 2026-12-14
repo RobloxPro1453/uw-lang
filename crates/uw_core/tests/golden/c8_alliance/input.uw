@@ -1,0 +1,271 @@
+// C8 (ROADMAP, R5 stretch): the Diplomacy alliance slice - the alliance
+// offer question (dplmc_question_alliance_offer) and the start-alliance
+// script, on the deny_terms notification queue, in UW. This input carries
+// the two example feature files under //== feature markers, verbatim:
+// deny_terms (the queue) then alliance (the offer + treaty function); the
+// golden feature names are the markers, so lowered names carry the
+// uw_<feature>_ prefix per feature.
+// Diplomacy source (11-diplado, read-only):
+//   module_game_menus.py:19157-19181    dplmc_question_alliance_offer
+//   module_scripts.py:59290-59404       dplmc_start_alliance_between_kingdoms
+//   module_constants.py:212-220,253     treaty slot range, alliance days (80)
+//== feature deny_terms
+// features/deny_terms.uw - the Diplomacy slice (ROADMAP C8, night audit R5):
+// the smallest Diplomacy menu, dplmc_deny_terms, on its notification queue.
+// Golden twin: crates/uw_core/tests/golden/c8_deny_terms/input.uw (same body;
+// the golden feature name is its folder, so lowered names differ only there).
+//
+// Diplomacy source (11-diplado, read-only corpus, not taken as kit words):
+//   module_game_menus.py:19458-19468    dplmc_deny_terms (menu)
+//   module_scripts.py:30685-30704       add_notification_menu (producer)
+//   module_simple_triggers.py:176-197   pop trigger (interval 0)
+//
+// Every engine word below is the kit's own (menu, faction, tableau_material,
+// game.game_menu_tableau_mesh, screen.return, the hourly clock); the queue
+// shape is plain UW - there is no notice-queue word in the language.
+
+// The queue: MS keeps three troop slot arrays (trp_notification_menu_types /
+// _var1 / _var2); UW keeps one class holding the same three lists.
+// Deviation: the lists are capped at 16 - MS scans for the first free slot
+// without a bound, UW drops the notice when the queue is full (see notify).
+// Deviation: var1/var2 are typed faction in this slice because deny_terms is
+// its only menu and reads var1 as a faction; MS stores untyped slot values
+// (other menus keep troop/party ids there). Widening is a k-item.
+class NoticeQueue max 1 {
+  menus: list[16] of menu
+  var1: list[16] of faction
+  var2: list[16] of faction
+}
+
+var notices: NoticeQueue   // the one queue row; built at game start (below)
+var notice_count = 0   // entries queued; MS finds the free slot by scanning, UW counts
+var denied_faction: faction
+var denied_second: faction
+
+// script_add_notification_menu(menu, var1, var2), minus the MS guard
+// ($g_infinite_camping is a Diplomacy global; this slice has no camping).
+fn notify(m: menu, v1: faction, v2: faction) {
+  if notice_count >= 16 {
+    return
+  }
+  notices.menus[notice_count] = m
+  notices.var1[notice_count] = v1
+  notices.var2[notice_count] = v2
+  notice_count += 1
+}
+
+menu deny_terms {
+  // MS flags (menu_text_color(0xFF000000)|mnf_disable_all_keys), in UW form.
+  // The text hole is {denied_faction.name} (str_store_faction_name), set
+  // explicitly by the pop below - MS {s1} is set by the calling menu and
+  // would be stale here.
+  flags = (mnf.disable_all_keys, text_color(#000000))
+  text = "The {denied_faction.name} refuses your terms and is breaking off of negotiations."
+  on enter {
+    game.game_menu_tableau_mesh(tableau_material.faction_note_mesh_banner, denied_faction, (0, 0, 0))
+  }
+  option continue "Continue" {
+    screen.return()
+  }
+}
+
+// The MS caller jumps straight to mnu_dplmc_deny_terms; the queue slice
+// enqueues the menu instead, so the pop can show it in order.
+fn refuse_terms(f: faction) {
+  notify(deny_terms, f, f)
+}
+
+// The pop trigger (module_simple_triggers.py:176-197), UW order: copy slot 0
+// into the denied_* globals (MS $g_notification_menu_var1/2, set before the
+// jump), shift every later entry down one, then jump to the popped menu.
+fn pop_notice() {
+  if notice_count == 0 {
+    return
+  }
+  denied_faction = notices.var1[0]
+  denied_second = notices.var2[0]
+  let head = notices.menus[0]
+  for i in 1..notice_count {
+    notices.menus[i - 1] = notices.menus[i]
+    notices.var1[i - 1] = notices.var1[i]
+    notices.var2[i - 1] = notices.var2[i]
+  }
+  notice_count -= 1
+  head.jump()
+}
+
+// Deviation (R2): UW has no interval-0 simple trigger, so the pop runs on
+// the hourly dispatcher instead of every frame; a notice may wait up to an
+// hour of game time.
+every 1 hour {
+  pop_notice()
+}
+
+// One sample refusal queued at game start (faction.kingdom_1 is Swadia in
+// Native), so the slice is visible in play within the first hour.
+on game.start {
+  notices = NoticeQueue()
+  refuse_terms(faction.kingdom_1)
+}
+
+//== feature alliance
+// features/alliance.uw - Diplomacy alliance slice (ROADMAP C8, R5 stretch):
+// the alliance offer question and the start-alliance script. The offer menu
+// rides the same notification queue as deny_terms (features/deny_terms.uw):
+// the pop copies the offering faction into deny_terms.denied_faction before
+// the jump, and the menu mirrors it into its own offering on enter (a text
+// hole cannot name another feature variable).
+// Golden twin: crates/uw_core/tests/golden/c8_alliance/input.uw (the two
+// feature files, deny_terms then this one, under //== feature markers).
+//
+// Diplomacy source (11-diplado, read-only corpus, not taken as kit words):
+//   module_game_menus.py:19157-19181    dplmc_question_alliance_offer (menu)
+//   module_scripts.py:59290-59404       dplmc_start_alliance_between_kingdoms
+//   module_constants.py:212-220,253     treaty slot range, alliance days (80)
+//
+// Every engine word below is the kit's own (faction.slot = faction_set_slot /
+// faction_get_slot, game.relation, the native scripts, sfs.active); the
+// treaty lengths and slot-range bases are plain UW consts holding the
+// Diplomacy constants' values (the slot bases 120/140 are also the kit's
+// slot_faction_truce_days_with_factions_begin / _war_damage_..._begin).
+//
+// Deviations from the MS script, each forced by this slice's reach:
+// - The opening translate step (calling script_dplmc_translate_..._2, which
+//   itself calls script_dplmc_get_troop_standing_in_faction) is omitted:
+//   both are Diplomacy-only scripts, absent from the kit atlas, so there is
+//   no kit word to call. Callers pass real kingdom ids (the accept option
+//   passes fac_player_supporters_faction, as MS does).
+// - The initializing branch does not enqueue mnu_dplmc_notification_alliance_
+//   declared (module_game_menus.py:19051-19068): its tableau material is
+//   named tableau_2_factions_mesh, and a UW name may not start with a digit,
+//   so the material cannot be written; the menu is a k-item.
+// - The log line uses plain faction names where MS writes linked names
+//   (str_store_faction_name_link); UW text holes have no name-link form
+//   (a {f.name_link} hole is an unknown-name error).
+// - The war-damage reads are dropped: MS reads each slot into a var only to
+//   test it (< 100) inside an empty try block, then writes 0 either way.
+// - Share-wars calls script.diplomacy_* by their kit names (they are in the
+//   kit's script table); the Diplomacy mod overrides both scripts, so the
+//   kit bodies may differ from the mod's - porting them is a k-item.
+// - The share-wars loops walk every faction (for f in faction, the whole
+//   table) where MS walks kingdoms_begin..kingdoms_end; the sfs.active
+//   guard is kept, the range guard is not (UW kind iteration has no
+//   sub-range form).
+//
+// One scaling note the slot arithmetic depends on: faction arithmetic is
+// raw engine ids (a - b is a plain store_sub), while UW number literals
+// are thousandths - so (other - kingdoms_begin) is multiplied by 1000 to
+// join the literal slot base, and f.slot(...) divides it back. The status
+// script returns its raw reg0 (-2/-1/1), which a UW variable holds
+// unscaled, so it is compared against the decimal thousandths -0.002.
+
+const ALLIANCE_DAYS = 80              // dplmc_treaty_alliance_days_initial
+const TRUCE_SLOT_BEGIN = 120          // slot_faction_truce_days_with_factions_begin
+const WAR_DAMAGE_SLOT_BEGIN = 140     // slot_faction_war_damage_inflicted_on_factions_begin
+
+var offering: faction   // this feature mirror of deny_terms.denied_faction, copied on enter
+
+menu alliance_offer {
+  // MS text (^^ = blank line), flags 0, mesh tableau_faction_note_mesh_banner
+  // at pos0 with multiplier 100 (65, 30, 170); UW pos is metres at x1000.
+  text = "You Receive an Alliance Offer\n\nThe {offering.name} wants to form an alliance with you. What is your answer?"
+  on enter {
+    offering = deny_terms.denied_faction
+    game.game_menu_tableau_mesh(tableau_material.faction_note_mesh_banner, offering, (6.5, 3, 17))
+  }
+  option accept "Accept" {
+    start_alliance(faction.player_supporters_faction, offering, 1)
+    screen.return()
+  }
+  option reject "Reject" {
+    script.change_player_relation_with_faction(offering, -2)
+    screen.return()
+  }
+}
+
+// script_dplmc_start_alliance_between_kingdoms(a, b, initializing), minus the
+// translate step and the declared-notification enqueue (see header).
+fn start_alliance(a: faction, b: faction, initializing: number) {
+  // Relations up 15, capped at 40, both kingdoms (59306-59310).
+  let r = game.relation(a, b) + 15
+  if r > 40 {
+    r = 40
+  }
+  game.relation(a, b, r)
+  script.exchange_prisoners_between_factions(a, b)
+
+  // The player's own relation follows too, when one side is the player's
+  // kingdom (59312-59326; MS is try/else_try, so at most one branch runs).
+  if global.players_kingdom == a {
+    let pr = game.relation(faction.player_supporters_faction, b) + 15
+    if pr > 40 {
+      pr = 40
+    }
+    script.set_player_relation_with_faction(b, pr)
+  } else if global.players_kingdom == b {
+    let pr = game.relation(faction.player_supporters_faction, a) + 15
+    if pr > 40 {
+      pr = 40
+    }
+    script.set_player_relation_with_faction(a, pr)
+  }
+
+  // Fresh peace: log line, peace events both ways, AI recalculation flag
+  // (59328-59344; the notification enqueue is the header deviation above).
+  if initializing == 1 {
+    display.log_message("{a.name} and {b.name} have entered into an alliance with each other.")
+    script.event_kingdom_make_peace_with_kingdom(a, b)
+    script.event_kingdom_make_peace_with_kingdom(b, a)
+    global.g_recalculate_ais = 1
+  }
+
+  // Treaty slots both ways: 80 alliance days at slot 120 + (other -
+  // kingdoms_begin), kingdoms_begin being fac_player_supporters_faction
+  // (59347-59359, module_constants.py:1498). Then war damage reset to 0
+  // at slot 140 + (other - kingdoms_begin), both ways (59361-59377).
+  a.slot(TRUCE_SLOT_BEGIN + (b - faction.player_supporters_faction) * 1000, ALLIANCE_DAYS)
+  b.slot(TRUCE_SLOT_BEGIN + (a - faction.player_supporters_faction) * 1000, ALLIANCE_DAYS)
+  a.slot(WAR_DAMAGE_SLOT_BEGIN + (b - faction.player_supporters_faction) * 1000, 0)
+  b.slot(WAR_DAMAGE_SLOT_BEGIN + (a - faction.player_supporters_faction) * 1000, 0)
+
+  // Share wars (59382-59403): an active third kingdom at war (-2) with one
+  // ally and not at war (>= -1) with the other is declared war on by the
+  // other ally. Status comes back in raw reg0, hence -0.002 / -0.001.
+  for f in faction where f.state == sfs.active {
+    if f != a and f != b {
+      let sa = script.diplomacy_faction_get_diplomatic_status_with_faction(a, f)
+      if sa == -0.002 {
+        let sb = script.diplomacy_faction_get_diplomatic_status_with_faction(b, f)
+        if sb >= -0.001 {
+          script.diplomacy_start_war_between_kingdoms(b, f, 2)
+        }
+      }
+    }
+  }
+  for f in faction where f.state == sfs.active {
+    if f != a and f != b {
+      let sb = script.diplomacy_faction_get_diplomatic_status_with_faction(b, f)
+      if sb == -0.002 {
+        let sa = script.diplomacy_faction_get_diplomatic_status_with_faction(a, f)
+        if sa >= -0.001 {
+          script.diplomacy_start_war_between_kingdoms(a, f, 2)
+        }
+      }
+    }
+  }
+}
+
+// The MS caller enqueues mnu_dplmc_question_alliance_offer on the same
+// notification queue (var1 = the offering kingdom); the pop shows it later.
+fn offer_alliance(f: faction) {
+  deny_terms.notify(alliance_offer, f, f)
+}
+
+// One sample offer queued at game start (faction.kingdom_2 is Vaegirs in
+// Native), so the slice is visible in play: refusal first hour, offer next.
+on game.start {
+  offer_alliance(faction.kingdom_2)
+}
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.display_log_message, op.faction_get_slot, op.faction_set_slot, op.set_game_menu_tableau_mesh, op.set_relation, op.store_relation, op.str_store_faction_name

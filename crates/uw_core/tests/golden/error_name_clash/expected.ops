@@ -1,0 +1,2 @@
+ERRORS
+a_b:1: `c` here and `b_c` in features/a.uw:1 both become the engine name `uw_a_b_c`; rename one of them

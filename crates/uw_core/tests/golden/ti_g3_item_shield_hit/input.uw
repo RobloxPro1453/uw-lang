@@ -1,0 +1,8 @@
+// ti_on_shield_hit (items table only, header_triggers.py:119): param_1 = hurt
+// agent, param_2 = attacker agent, param_3 = damage, param_4 = weapon item,
+// param_5 = missile item; the answer goes out with set_trigger_result.
+var n = 0
+on item.practice_sword.shield_hit(a: agent) {
+  n = 1
+}
+// covers: hook.ti_on_shield_hit

@@ -1,0 +1,6 @@
+// SAL-D05 (J5): a new scene copied from the kit camp scene, with its own terrain code.
+// The scene file itself (assets/scenes/j5_yard.sco) is copied by the build
+// (crates/uw_cli/src/core_build_scenes.rs); this case pins the record lowering.
+new scene j5_yard like camp_scene {
+  terrain_code = "0x0000000030015f2b000350d4000011a4000017ee000054af"
+}

@@ -1,0 +1,581 @@
+[
+ {
+  "name": "initialize_npcs",
+  "lines": [
+   34180,
+   34490
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "add_log_entry"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "objectionable_action",
+  "lines": [
+   34491,
+   34576
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 14
+ },
+ {
+  "name": "post_battle_personality_clash_check",
+  "lines": [
+   34577,
+   34647
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "event_player_defeated_enemy_party",
+  "lines": [
+   34648,
+   34673
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "diplomacy_start_war_between_kingdoms",
+   "succeed_quest"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "event_player_captured_as_prisoner",
+  "lines": [
+   34674,
+   34697
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "fail_quest",
+   "party_set_ai_state"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "npc_morale",
+  "lines": [
+   34698,
+   34787
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0",
+   "reg5",
+   "reg6",
+   "reg7",
+   "reg8",
+   "reg9"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 6
+ },
+ {
+  "name": "retire_companion",
+  "lines": [
+   34788,
+   34807
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "reduce_companion_morale_for_clash",
+  "lines": [
+   34808,
+   34836
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "calculate_ransom_amount_for_troop",
+  "lines": [
+   34837,
+   34882
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_kingdom_lady_social_determinants"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "offer_ransom_amount_to_player_for_prisoners_in_party",
+  "lines": [
+   34883,
+   34911
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "event_hero_taken_prisoner_by_player",
+  "lines": [
+   34912,
+   34938
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "succeed_quest",
+   "update_troop_location_notes"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "cf_check_hero_can_escape_from_player",
+  "lines": [
+   34939,
+   34975
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_party_remove_random_regular_troop",
+  "lines": [
+   34976,
+   35003
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "place_player_banner_near_inventory",
+  "lines": [
+   35004,
+   35053
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "place_player_banner_near_inventory_bms",
+  "lines": [
+   35054,
+   35073
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "stay_captive_for_hours",
+  "lines": [
+   35074,
+   35086
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "set_parties_around_player_ignore_player",
+  "lines": [
+   35087,
+   35100
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "randomly_make_prisoner_heroes_escape_from_party",
+  "lines": [
+   35101,
+   35147
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [
+   "s1",
+   "s2",
+   "s3"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "remove_troop_from_prison"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "fill_tournament_participants_troop",
+  "lines": [
+   35148,
+   35219
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "get_num_tournament_participants",
+  "lines": [
+   35220,
+   35231
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 7
+ },
+ {
+  "name": "get_random_tournament_participant",
+  "lines": [
+   35232,
+   35251
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_num_tournament_participants"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "add_tournament_participant",
+  "lines": [
+   35252,
+   35265
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_random_tournament_team_amount_and_size",
+  "lines": [
+   35266,
+   35305
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_num_tournament_participants"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_troop_priority_point_for_tournament",
+  "lines": [
+   35306,
+   35338
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "sort_tournament_participant_troops",
+  "lines": [
+   35339,
+   35358
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_troop_priority_point_for_tournament"
+  ],
+  "called_from_count": 5
+ },
+ {
+  "name": "remove_tournament_participants_randomly",
+  "lines": [
+   35359,
+   35390
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "end_tournament_fight",
+  "lines": [
+   35391,
+   35457
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "add_tournament_participant",
+   "get_num_tournament_participants",
+   "get_troop_priority_point_for_tournament",
+   "remove_tournament_participants_randomly"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "get_win_amount_for_tournament_bet",
+  "lines": [
+   35458,
+   35487
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "tournament_place_bet",
+  "lines": [
+   35488,
+   35504
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_win_amount_for_tournament_bet"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "calculate_amount_of_cattle_can_be_stolen",
+  "lines": [
+   35505,
+   35525
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_max_skill_of_player_party",
+   "party_count_fit_for_battle"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "draw_banner_to_region",
+  "lines": [
+   35526,
+   35765
+  ],
+  "params_max": 10,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_custom_banner_charge_type_position_scale_color",
+   "get_troop_custom_banner_num_positionings"
+  ],
+  "called_from_count": 7
+ },
+ {
+  "name": "get_troop_custom_banner_num_positionings",
+  "lines": [
+   35766,
+   35798
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "get_custom_banner_charge_type_position_scale_color",
+  "lines": [
+   35799,
+   35944
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg1",
+   "reg10",
+   "reg4",
+   "reg7"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_random_custom_banner",
+  "lines": [
+   35945,
+   35998
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_check_color_visibility",
+   "get_custom_banner_color_from_index"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_custom_banner_color_from_index",
+  "lines": [
+   35999,
+   36054
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "cf_check_color_visibility",
+  "lines": [
+   36055,
+   36084
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "get_next_active_kingdom",
+  "lines": [
+   36085,
+   36123
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "remove_cattles_if_herd_is_close_to_party",
+  "lines": [
+   36124,
+   36178
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg3",
+   "reg4"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ }
+]

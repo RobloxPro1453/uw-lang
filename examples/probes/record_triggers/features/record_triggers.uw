@@ -1,0 +1,17 @@
+var hits = 0
+
+on item.practice_sword.init(a: agent) {
+  hits += 1
+}
+
+on item.practice_sword.weapon_attack(a: agent) {
+  hits += 2
+}
+
+on map_icon.town.init(p: party) {
+  hits += 3
+}
+
+on scene_prop.table_tavern.deformation_finished(p: prop) {
+  hits += 4
+}

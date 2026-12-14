@@ -1,0 +1,9 @@
+// Tur26 coverage campaign wave 7: the `game_event_buy_item` hook cell. hooks.toml: no
+// return channel, INPUT param1 item_kind_id (after-`native()` assignment, wave-3 lesson).
+var bought = 0
+override script.game_event_buy_item(i) {
+  native()
+  bought = 1
+}
+
+// covers: game_hook.game_event_buy_item

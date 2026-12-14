@@ -1,0 +1,81 @@
+OK
+
+== script_append game_start
+  assign $uw_agent_ai_ext_total, 0
+
+== script uw_agent_ai_ext_direct
+  store_script_param :a, 1
+  store_script_param :b, 2
+  store_script_param :_uwpos_p_x, 3
+  store_script_param :_uwpos_p_y, 4
+  store_script_param :_uwpos_p_z, 5
+  store_script_param :_uwpos_p_rot_z, 6
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uwpos_p_x
+  position_set_y pos53, :_uwpos_p_y
+  position_set_z pos53, :_uwpos_p_z
+  position_rotate_z pos53, :_uwpos_p_rot_z
+  store_script_param :pr, 7
+  agent_ai_get_num_cached_enemies :_uw0, :a
+  val_mul :_uw0, 1000
+  assign $uw_agent_ai_ext_total, :_uw0
+  agent_get_division :_uw1, :a
+  val_mul :_uw1, 1000
+  assign $uw_agent_ai_ext_total, :_uw1
+  agent_get_time_elapsed_since_removed :_uw2, :a
+  val_mul :_uw2, 1000
+  assign $uw_agent_ai_ext_total, :_uw2
+  agent_get_simple_behavior :_uw3, :a
+  val_mul :_uw3, 1000
+  assign $uw_agent_ai_ext_total, :_uw3
+  agent_ai_get_behavior_target :_uw4, :a
+  val_mul :_uw4, 1000
+  assign :beh, :_uw4
+  agent_ai_get_look_target :_uw5, :a
+  val_mul :_uw5, 1000
+  assign :look, :_uw5
+  agent_ai_get_move_target :_uw6, :a
+  val_mul :_uw6, 1000
+  assign :mv, :_uw6
+  agent_ai_get_cached_enemy :_uw7, :a, 0
+  val_mul :_uw7, 1000
+  assign :enemy, :_uw7
+  agent_get_scripted_destination pos54, :a
+  agent_get_attached_scene_prop :_uw8, :a
+  val_mul :_uw8, 1000
+  assign :held, :_uw8
+  agent_ai_set_aggressiveness :a, 5
+  agent_ai_set_always_attack_in_melee :a, 1
+  agent_ai_set_can_crouch :a, 1
+  agent_ai_set_interact_with_player :a, 1
+  agent_equip_item :a, itm_linen_tunic, 0, 0
+  agent_unequip_item :a, itm_linen_tunic, 0
+  agent_fade_out :a
+  agent_force_rethink :a
+  agent_clear_scripted_mode :a
+  agent_refill_ammo :a
+  agent_refill_wielded_shield_hit_points :a
+  agent_stop_running_away :a
+  agent_stop_sound :a
+  agent_start_running_away :a, pos53
+  agent_add_relation_with_agent :a, :b, 5
+  agent_clear_relations_with_agents :a
+  agent_add_offer_with_timeout :a, :b, 1000
+  try_begin
+    agent_check_offer_from_agent :a, :b
+    assign $uw_agent_ai_ext_total, 1000
+  try_end
+  agent_deliver_damage_to_agent :b, 10, itm_linen_tunic
+  agent_set_look_target_agent :a, :b
+  agent_set_look_target_position :a, pos53
+  agent_set_position :a, pos53
+  agent_set_kick_allowed :a, 1
+  agent_set_no_death_knock_down_only :a, 1
+  agent_set_invulnerable_shield :a
+  agent_set_is_alarmed :a, 1
+  agent_set_horse_speed_factor :a, 2
+  agent_set_attached_scene_prop :a, :pr
+
+== script_origins
+  uw_agent_ai_ext_direct features/agent_ai_ext.uw:5 [store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 init_position:5 set_fixed_point_multiplier:5 position_set_x:5 position_set_y:5 position_set_z:5 position_rotate_z:5 store_script_param:5 agent_ai_get_num_cached_enemies:6 val_mul:6 assign:6 agent_get_division:7 val_mul:7 assign:7 agent_get_time_elapsed_since_removed:8 val_mul:8 assign:8 agent_get_simple_behavior:9 val_mul:9 assign:9 agent_ai_get_behavior_target:10 val_mul:10 assign:10 agent_ai_get_look_target:11 val_mul:11 assign:11 agent_ai_get_move_target:12 val_mul:12 assign:12 agent_ai_get_cached_enemy:13 val_mul:13 assign:13 agent_get_scripted_destination:14 agent_get_attached_scene_prop:15 val_mul:15 assign:15 agent_ai_set_aggressiveness:16 agent_ai_set_always_attack_in_melee:17 agent_ai_set_can_crouch:18 agent_ai_set_interact_with_player:19 agent_equip_item:20 agent_unequip_item:21 agent_fade_out:22 agent_force_rethink:23 agent_clear_scripted_mode:24 agent_refill_ammo:25 agent_refill_wielded_shield_hit_points:26 agent_stop_running_away:27 agent_stop_sound:28 agent_start_running_away:29 agent_add_relation_with_agent:30 agent_clear_relations_with_agents:31 agent_add_offer_with_timeout:32 try_begin:33 agent_check_offer_from_agent:33 assign:34 try_end:33 agent_deliver_damage_to_agent:36 agent_set_look_target_agent:37 agent_set_look_target_position:38 agent_set_position:39 agent_set_kick_allowed:40 agent_set_no_death_knock_down_only:41 agent_set_invulnerable_shield:42 agent_set_is_alarmed:43 agent_set_horse_speed_factor:44 agent_set_attached_scene_prop:45]

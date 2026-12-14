@@ -1,0 +1,48 @@
+// party_ai probe (W9-1, flagship L1): can UW dispatch a companion party that walks
+// to another town on its own, without the player travelling with it?
+// The dispatch itself is features/dispatch.uw: a defined companion party
+// (new party ... like party.main_party) is enabled, given a leader, then the
+// engine's own party AI is pointed at the target town
+// (party.ai_behavior / party.ai_object) and watched on the map.
+// Start flow is the merchant/start_probe pattern: creation-free start next to Praven.
+
+import dispatch
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"
+
+var pai_entered = 0
+
+on game.start {
+    player.raise_attribute(ca.strength, 2)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 3)
+    player.raise_attribute(ca.charisma, 3)
+    player.raise_skill(skill.trade, 2)
+    player.raise_skill(skill.leadership, 1)
+    player.raise_skill(skill.riding, 1)
+    player.add_gold(200)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+    player.relocate_near_party(party.town_6, 1)   // Praven, like examples/merchant
+    display.message("Party AI probe: camp menu -> send the courier, then watch the map (not the player) travel.")
+}
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    if pai_entered == 0 {
+        pai_entered = 1
+        player.name = "Probe"
+        player.face_keys = FACE
+        mission.jump = mission_template.town_center
+        scene.town_6_center.jump(0)
+        screen.mission()
+    } else {
+        screen.map()
+    }
+}

@@ -1,0 +1,45 @@
+[
+ {
+  "name": "game_start",
+  "lines": [
+   31,
+   904
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg3"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "assign_lords_to_empty_centers",
+   "assign_troop_love_interests",
+   "center_get_food_store_limit",
+   "center_set_walker_to_type",
+   "cf_random_political_event",
+   "cf_reinforce_party",
+   "create_kingdom_hero_party",
+   "evaluate_realm_stability",
+   "faction_recalculate_strength",
+   "get_kingdom_lady_social_determinants",
+   "get_player_party_morale_values",
+   "give_center_to_faction_aux"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_use_string",
+  "lines": [
+   905,
+   992
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s0"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ }
+]

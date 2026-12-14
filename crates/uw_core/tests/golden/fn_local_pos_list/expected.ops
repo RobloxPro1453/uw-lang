@@ -1,0 +1,228 @@
+OK
+
+== script uw_fn_local_pos_list_spots
+  store_script_param :i, 1
+  assign :_uwlist0_holder, trp_uwstore
+  assign :_uwlist0_base, 3
+  assign :_uwlist0_len, 3
+  store_mul :_uw0, 0, 4
+  store_add :_uw1, :_uw0, :_uwlist0_base
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, 1000
+  position_set_y pos53, 2000
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw2, pos53
+  position_get_y :_uw3, pos53
+  position_get_z :_uw4, pos53
+  position_get_rotation_around_z :_uw5, pos53
+  try_begin
+    ge :_uwlist0_holder, 0
+    try_begin
+      is_between 0, 0, :_uwlist0_len
+      troop_set_slot :_uwlist0_holder, :_uw1, :_uw2
+      store_add :_uw6, :_uw1, 1
+      troop_set_slot :_uwlist0_holder, :_uw6, :_uw3
+      store_add :_uw7, :_uw1, 2
+      troop_set_slot :_uwlist0_holder, :_uw7, :_uw4
+      store_add :_uw8, :_uw1, 3
+      troop_set_slot :_uwlist0_holder, :_uw8, :_uw5
+    try_end
+  try_end
+  store_mul :_uw9, 1, 4
+  store_add :_uw10, :_uw9, :_uwlist0_base
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, 3000
+  position_set_y pos54, 4000
+  position_set_z pos54, 5000
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw11, pos54
+  position_get_y :_uw12, pos54
+  position_get_z :_uw13, pos54
+  position_get_rotation_around_z :_uw14, pos54
+  try_begin
+    ge :_uwlist0_holder, 0
+    try_begin
+      is_between 1, 0, :_uwlist0_len
+      troop_set_slot :_uwlist0_holder, :_uw10, :_uw11
+      store_add :_uw15, :_uw10, 1
+      troop_set_slot :_uwlist0_holder, :_uw15, :_uw12
+      store_add :_uw16, :_uw10, 2
+      troop_set_slot :_uwlist0_holder, :_uw16, :_uw13
+      store_add :_uw17, :_uw10, 3
+      troop_set_slot :_uwlist0_holder, :_uw17, :_uw14
+    try_end
+  try_end
+  store_div :_uw18, :i, 1000
+  store_mul :_uw19, :_uw18, 4
+  store_add :_uw20, :_uw19, :_uwlist0_base
+  store_mul :_uw21, 2000, :i
+  val_div :_uw21, 1000
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, :i
+  position_set_y pos54, :_uw21
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw22, pos54
+  position_get_y :_uw23, pos54
+  position_get_z :_uw24, pos54
+  position_get_rotation_around_z :_uw25, pos54
+  try_begin
+    ge :_uwlist0_holder, 0
+    try_begin
+      is_between :_uw18, 0, :_uwlist0_len
+      troop_set_slot :_uwlist0_holder, :_uw20, :_uw22
+      store_add :_uw26, :_uw20, 1
+      troop_set_slot :_uwlist0_holder, :_uw26, :_uw23
+      store_add :_uw27, :_uw20, 2
+      troop_set_slot :_uwlist0_holder, :_uw27, :_uw24
+      store_add :_uw28, :_uw20, 3
+      troop_set_slot :_uwlist0_holder, :_uw28, :_uw25
+    try_end
+  try_end
+  store_mul :_uw29, 0, 4
+  store_add :_uw30, :_uw29, :_uwlist0_base
+  assign :_uw31, 0
+  assign :_uw32, 0
+  assign :_uw33, 0
+  assign :_uw34, 0
+  try_begin
+    ge :_uwlist0_holder, 0
+    try_begin
+      is_between 0, 0, :_uwlist0_len
+      troop_get_slot :_uw31, :_uwlist0_holder, :_uw30
+      store_add :_uw35, :_uw30, 1
+      troop_get_slot :_uw32, :_uwlist0_holder, :_uw35
+      store_add :_uw36, :_uw30, 2
+      troop_get_slot :_uw33, :_uwlist0_holder, :_uw36
+      store_add :_uw37, :_uw30, 3
+      troop_get_slot :_uw34, :_uwlist0_holder, :_uw37
+    try_end
+  try_end
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, :_uw31
+  position_set_y pos54, :_uw32
+  position_set_z pos54, :_uw33
+  position_rotate_z pos54, :_uw34
+  store_div :_uw38, :i, 1000
+  store_mul :_uw39, :_uw38, 4
+  store_add :_uw40, :_uw39, :_uwlist0_base
+  assign :_uw41, 0
+  assign :_uw42, 0
+  assign :_uw43, 0
+  assign :_uw44, 0
+  try_begin
+    ge :_uwlist0_holder, 0
+    try_begin
+      is_between :_uw38, 0, :_uwlist0_len
+      troop_get_slot :_uw41, :_uwlist0_holder, :_uw40
+      store_add :_uw45, :_uw40, 1
+      troop_get_slot :_uw42, :_uwlist0_holder, :_uw45
+      store_add :_uw46, :_uw40, 2
+      troop_get_slot :_uw43, :_uwlist0_holder, :_uw46
+      store_add :_uw47, :_uw40, 3
+      troop_get_slot :_uw44, :_uwlist0_holder, :_uw47
+    try_end
+  try_end
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uw41
+  position_set_y pos53, :_uw42
+  position_set_z pos53, :_uw43
+  position_rotate_z pos53, :_uw44
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw48, pos54
+  set_fixed_point_multiplier 1000
+  position_get_y :_uw49, pos53
+  store_add :_uw50, :_uw48, :_uw49
+  store_mul :_uw51, :_uwlist0_len, 1000
+  store_add :_uw52, :_uw50, :_uw51
+  assign reg0, :_uw52
+
+== script uw_fn_local_pos_list_walk
+  assign :_uwlist1_holder, trp_uwstore
+  assign :_uwlist1_base, 16
+  assign :_uwlist1_len, 2
+  store_mul :_uw53, 0, 4
+  store_add :_uw54, :_uw53, :_uwlist1_base
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, 0
+  position_set_y pos53, 0
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw55, pos53
+  position_get_y :_uw56, pos53
+  position_get_z :_uw57, pos53
+  position_get_rotation_around_z :_uw58, pos53
+  try_begin
+    ge :_uwlist1_holder, 0
+    try_begin
+      is_between 0, 0, :_uwlist1_len
+      troop_set_slot :_uwlist1_holder, :_uw54, :_uw55
+      store_add :_uw59, :_uw54, 1
+      troop_set_slot :_uwlist1_holder, :_uw59, :_uw56
+      store_add :_uw60, :_uw54, 2
+      troop_set_slot :_uwlist1_holder, :_uw60, :_uw57
+      store_add :_uw61, :_uw54, 3
+      troop_set_slot :_uwlist1_holder, :_uw61, :_uw58
+    try_end
+  try_end
+  store_mul :_uw62, 1, 4
+  store_add :_uw63, :_uw62, :_uwlist1_base
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, 10000
+  position_set_y pos54, 20000
+  position_set_z pos54, 30000
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw64, pos54
+  position_get_y :_uw65, pos54
+  position_get_z :_uw66, pos54
+  position_get_rotation_around_z :_uw67, pos54
+  try_begin
+    ge :_uwlist1_holder, 0
+    try_begin
+      is_between 1, 0, :_uwlist1_len
+      troop_set_slot :_uwlist1_holder, :_uw63, :_uw64
+      store_add :_uw68, :_uw63, 1
+      troop_set_slot :_uwlist1_holder, :_uw68, :_uw65
+      store_add :_uw69, :_uw63, 2
+      troop_set_slot :_uwlist1_holder, :_uw69, :_uw66
+      store_add :_uw70, :_uw63, 3
+      troop_set_slot :_uwlist1_holder, :_uw70, :_uw67
+    try_end
+  try_end
+  try_for_range :_uwfor0, 0, :_uwlist1_len
+    store_mul :_uw71, :_uwfor0, 4
+    store_add :_uw72, :_uw71, :_uwlist1_base
+    troop_get_slot :_uw73, :_uwlist1_holder, :_uw72
+    store_add :_uw74, :_uw72, 1
+    troop_get_slot :_uw75, :_uwlist1_holder, :_uw74
+    store_add :_uw76, :_uw72, 2
+    troop_get_slot :_uw77, :_uwlist1_holder, :_uw76
+    store_add :_uw78, :_uw72, 3
+    troop_get_slot :_uw79, :_uwlist1_holder, :_uw78
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, :_uw73
+    position_set_y pos54, :_uw75
+    position_set_z pos54, :_uw77
+    position_rotate_z pos54, :_uw79
+    set_fixed_point_multiplier 1000
+    position_get_x :_uw80, pos54
+    set_fixed_point_multiplier 1000
+    position_get_z :_uw81, pos54
+    store_add :_uw82, :_uw80, :_uw81
+    assign :d, :_uw82
+  try_end
+  store_mul :_uw83, :_uwlist1_len, 1000
+  assign reg0, :_uw83
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_fn_local_pos_list_spots features/fn_local_pos_list.uw:4 [store_script_param:4 assign:5 assign:5 assign:5 store_mul:5 store_add:5 init_position:5 set_fixed_point_multiplier:5 position_set_x:5 position_set_y:5 set_fixed_point_multiplier:5 position_get_x:5 position_get_y:5 position_get_z:5 position_get_rotation_around_z:5 try_begin:5 ge:5 try_begin:5 is_between:5 troop_set_slot:5 store_add:5 troop_set_slot:5 store_add:5 troop_set_slot:5 store_add:5 troop_set_slot:5 try_end:5 try_end:5 store_mul:5 store_add:5 init_position:5 set_fixed_point_multiplier:5 position_set_x:5 position_set_y:5 position_set_z:5 set_fixed_point_multiplier:5 position_get_x:5 position_get_y:5 position_get_z:5 position_get_rotation_around_z:5 try_begin:5 ge:5 try_begin:5 is_between:5 troop_set_slot:5 store_add:5 troop_set_slot:5 store_add:5 troop_set_slot:5 store_add:5 troop_set_slot:5 try_end:5 try_end:5 store_div:6 store_mul:6 store_add:6 store_mul:6 val_div:6 init_position:6 set_fixed_point_multiplier:6 position_set_x:6 position_set_y:6 set_fixed_point_multiplier:6 position_get_x:6 position_get_y:6 position_get_z:6 position_get_rotation_around_z:6 try_begin:6 ge:6 try_begin:6 is_between:6 troop_set_slot:6 store_add:6 troop_set_slot:6 store_add:6 troop_set_slot:6 store_add:6 troop_set_slot:6 try_end:6 try_end:6 store_mul:7 store_add:7 assign:7 assign:7 assign:7 assign:7 try_begin:7 ge:7 try_begin:7 is_between:7 troop_get_slot:7 store_add:7 troop_get_slot:7 store_add:7 troop_get_slot:7 store_add:7 troop_get_slot:7 try_end:7 try_end:7 init_position:7 set_fixed_point_multiplier:7 position_set_x:7 position_set_y:7 position_set_z:7 position_rotate_z:7 store_div:8 store_mul:8 store_add:8 assign:8 assign:8 assign:8 assign:8 try_begin:8 ge:8 try_begin:8 is_between:8 troop_get_slot:8 store_add:8 troop_get_slot:8 store_add:8 troop_get_slot:8 store_add:8 troop_get_slot:8 try_end:8 try_end:8 init_position:8 set_fixed_point_multiplier:8 position_set_x:8 position_set_y:8 position_set_z:8 position_rotate_z:8 set_fixed_point_multiplier:9 position_get_x:9 set_fixed_point_multiplier:9 position_get_y:9 store_add:9 store_mul:9 store_add:9 assign:9]
+  uw_fn_local_pos_list_walk features/fn_local_pos_list.uw:11 [assign:12 assign:12 assign:12 store_mul:13 store_add:13 init_position:13 set_fixed_point_multiplier:13 position_set_x:13 position_set_y:13 set_fixed_point_multiplier:13 position_get_x:13 position_get_y:13 position_get_z:13 position_get_rotation_around_z:13 try_begin:13 ge:13 try_begin:13 is_between:13 troop_set_slot:13 store_add:13 troop_set_slot:13 store_add:13 troop_set_slot:13 store_add:13 troop_set_slot:13 try_end:13 try_end:13 store_mul:14 store_add:14 init_position:14 set_fixed_point_multiplier:14 position_set_x:14 position_set_y:14 position_set_z:14 set_fixed_point_multiplier:14 position_get_x:14 position_get_y:14 position_get_z:14 position_get_rotation_around_z:14 try_begin:14 ge:14 try_begin:14 is_between:14 troop_set_slot:14 store_add:14 troop_set_slot:14 store_add:14 troop_set_slot:14 store_add:14 troop_set_slot:14 try_end:14 try_end:14 try_for_range:15 store_mul:15 store_add:15 troop_get_slot:15 store_add:15 troop_get_slot:15 store_add:15 troop_get_slot:15 store_add:15 troop_get_slot:15 init_position:15 set_fixed_point_multiplier:15 position_set_x:15 position_set_y:15 position_set_z:15 position_rotate_z:15 set_fixed_point_multiplier:16 position_get_x:16 set_fixed_point_multiplier:16 position_get_z:16 store_add:16 assign:16 try_end:15 store_mul:18 assign:18]

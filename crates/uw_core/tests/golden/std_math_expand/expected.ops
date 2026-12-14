@@ -1,0 +1,241 @@
+OK
+
+== script_append game_start
+  assign $uw_std_math_expand_total, 0
+  assign $uw_std_math_expand_placed, 0
+  assign $uw_std_math_expand_x, -2700
+  assign $uw_std_math_expand_y, 2500
+  try_begin
+    call_script script_uw_math_abs, $uw_std_math_expand_x
+    assign :_uw0, reg0
+    assign $uw_std_math_expand_total, :_uw0
+    call_script script_uw_math_sign, $uw_std_math_expand_x
+    assign :_uw1, reg0
+    val_add $uw_std_math_expand_total, :_uw1
+    call_script script_uw_math_floor, $uw_std_math_expand_x
+    assign :_uw2, reg0
+    val_add $uw_std_math_expand_total, :_uw2
+    call_script script_uw_math_ceil, $uw_std_math_expand_x
+    assign :_uw3, reg0
+    val_add $uw_std_math_expand_total, :_uw3
+    call_script script_uw_math_round, $uw_std_math_expand_y
+    assign :_uw4, reg0
+    val_add $uw_std_math_expand_total, :_uw4
+    call_script script_uw_math_min, 4000, 9000
+    assign :_uw5, reg0
+    val_add $uw_std_math_expand_total, :_uw5
+    call_script script_uw_math_max, 4000, 9000
+    assign :_uw6, reg0
+    val_add $uw_std_math_expand_total, :_uw6
+    call_script script_uw_math_clamp, 12000, 0, 10000
+    assign :_uw7, reg0
+    val_add $uw_std_math_expand_total, :_uw7
+    call_script script_uw_math_lerp, 0, 100000, 250
+    assign :_uw8, reg0
+    assign $uw_std_math_expand_placed, :_uw8
+    call_script script_uw_math_inverse_lerp, 0, 100000, 25000
+    assign :_uw9, reg0
+    val_add $uw_std_math_expand_placed, :_uw9
+    call_script script_uw_math_wrap, 12000, 0, 10000
+    assign :_uw10, reg0
+    val_add $uw_std_math_expand_placed, :_uw10
+  try_end
+
+== script uw_math_min
+  store_script_param :a, 1
+  store_script_param :b, 2
+  assign :_uw_ret, 0
+  try_begin
+    lt :a, :b
+    assign reg0, :a
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign reg0, :b
+  try_end
+
+== script uw_math_max
+  store_script_param :a, 1
+  store_script_param :b, 2
+  assign :_uw_ret, 0
+  try_begin
+    gt :a, :b
+    assign reg0, :a
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign reg0, :b
+  try_end
+
+== script uw_math_clamp
+  store_script_param :x, 1
+  store_script_param :lo, 2
+  store_script_param :hi, 3
+  assign :_uw_ret, 0
+  try_begin
+    lt :x, :lo
+    assign reg0, :lo
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    try_begin
+      gt :x, :hi
+      assign reg0, :hi
+      assign :_uw_ret, 1
+    try_end
+    try_begin
+      eq :_uw_ret, 0
+      assign reg0, :x
+    try_end
+  try_end
+
+== script uw_math_abs
+  store_script_param :x, 1
+  assign :_uw_ret, 0
+  try_begin
+    lt :x, 0
+    store_sub :_uw11, 0, :x
+    assign reg0, :_uw11
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign reg0, :x
+  try_end
+
+== script uw_math_sign
+  store_script_param :x, 1
+  assign :_uw_ret, 0
+  try_begin
+    lt :x, 0
+    assign reg0, -1000
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    try_begin
+      gt :x, 0
+      assign reg0, 1000
+      assign :_uw_ret, 1
+    try_end
+    try_begin
+      eq :_uw_ret, 0
+      assign reg0, 0
+    try_end
+  try_end
+
+== script uw_math_floor
+  store_script_param :x, 1
+  assign :_uw_ret, 0
+  try_begin
+    ge :x, 0
+    store_mod :_uw12, :x, 1000
+    store_sub :_uw13, :x, :_uw12
+    assign reg0, :_uw13
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    store_sub :_uw14, 0, :x
+    assign :a, :_uw14
+    store_mod :_uw15, :a, 1000
+    store_sub :_uw16, :a, :_uw15
+    store_sub :_uw17, 0, :_uw16
+    assign :whole, :_uw17
+    try_begin
+      eq :whole, :x
+      assign reg0, :x
+      assign :_uw_ret, 1
+    try_end
+    try_begin
+      eq :_uw_ret, 0
+      store_sub :_uw18, :whole, 1000
+      assign reg0, :_uw18
+    try_end
+  try_end
+
+== script uw_math_ceil
+  store_script_param :x, 1
+  store_sub :_uw19, 0, :x
+  call_script script_uw_math_floor, :_uw19
+  assign :_uw20, reg0
+  store_sub :_uw21, 0, :_uw20
+  assign reg0, :_uw21
+
+== script uw_math_round
+  store_script_param :x, 1
+  store_add :_uw22, :x, 500
+  call_script script_uw_math_floor, :_uw22
+  assign :_uw23, reg0
+  assign reg0, :_uw23
+
+== script uw_math_lerp
+  store_script_param :a, 1
+  store_script_param :b, 2
+  store_script_param :t, 3
+  store_sub :_uw24, :b, :a
+  store_mul :_uw25, :_uw24, :t
+  val_div :_uw25, 1000
+  store_add :_uw26, :a, :_uw25
+  assign reg0, :_uw26
+
+== script uw_math_inverse_lerp
+  store_script_param :a, 1
+  store_script_param :b, 2
+  store_script_param :x, 3
+  assign :_uw_ret, 0
+  try_begin
+    eq :a, :b
+    assign reg0, 0
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    store_sub :_uw27, :x, :a
+    store_sub :_uw28, :b, :a
+    store_mul :_uw29, :_uw27, 1000
+    val_div :_uw29, :_uw28
+    assign reg0, :_uw29
+  try_end
+
+== script uw_math_wrap
+  store_script_param :x, 1
+  store_script_param :lo, 2
+  store_script_param :hi, 3
+  store_sub :_uw30, :hi, :lo
+  assign :width, :_uw30
+  assign :_uw_ret, 0
+  try_begin
+    le :width, 0
+    assign reg0, :lo
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    store_sub :_uw31, :x, :lo
+    store_mod :_uw32, :_uw31, :width
+    assign :rest, :_uw32
+    try_begin
+      lt :rest, 0
+      store_add :_uw33, :rest, :width
+      assign :rest, :_uw33
+    try_end
+    store_add :_uw34, :lo, :rest
+    assign reg0, :_uw34
+  try_end
+
+== script_origins
+  uw_math_min std/math.uw:6 [store_script_param:6 store_script_param:6 assign:7 try_begin:7 lt:7 assign:8 assign:8 try_end:7 try_begin:7 eq:7 assign:10 try_end:10]
+  uw_math_max std/math.uw:14 [store_script_param:14 store_script_param:14 assign:15 try_begin:15 gt:15 assign:16 assign:16 try_end:15 try_begin:15 eq:15 assign:18 try_end:18]
+  uw_math_clamp std/math.uw:22 [store_script_param:22 store_script_param:22 store_script_param:22 assign:23 try_begin:23 lt:23 assign:24 assign:24 try_end:23 try_begin:23 eq:23 try_begin:26 gt:26 assign:27 assign:27 try_end:26 try_begin:26 eq:26 assign:29 try_end:29 try_end:29]
+  uw_math_abs std/math.uw:33 [store_script_param:33 assign:34 try_begin:34 lt:34 store_sub:35 assign:35 assign:35 try_end:34 try_begin:34 eq:34 assign:37 try_end:37]
+  uw_math_sign std/math.uw:41 [store_script_param:41 assign:42 try_begin:42 lt:42 assign:43 assign:43 try_end:42 try_begin:42 eq:42 try_begin:45 gt:45 assign:46 assign:46 try_end:45 try_begin:45 eq:45 assign:48 try_end:48 try_end:48]
+  uw_math_floor std/math.uw:54 [store_script_param:54 assign:55 try_begin:55 ge:55 store_mod:56 store_sub:56 assign:56 assign:56 try_end:55 try_begin:55 eq:55 store_sub:58 assign:58 store_mod:59 store_sub:59 store_sub:59 assign:59 try_begin:60 eq:60 assign:61 assign:61 try_end:60 try_begin:60 eq:60 store_sub:63 assign:63 try_end:63 try_end:63]
+  uw_math_ceil std/math.uw:68 [store_script_param:68 store_sub:69 call_script:69 assign:69 store_sub:69 assign:69]
+  uw_math_round std/math.uw:73 [store_script_param:73 store_add:74 call_script:74 assign:74 assign:74]
+  uw_math_lerp std/math.uw:79 [store_script_param:79 store_script_param:79 store_script_param:79 store_sub:80 store_mul:80 val_div:80 store_add:80 assign:80]
+  uw_math_inverse_lerp std/math.uw:86 [store_script_param:86 store_script_param:86 store_script_param:86 assign:87 try_begin:87 eq:87 assign:88 assign:88 try_end:87 try_begin:87 eq:87 store_sub:90 store_sub:90 store_mul:90 val_div:90 assign:90 try_end:90]
+  uw_math_wrap std/math.uw:97 [store_script_param:97 store_script_param:97 store_script_param:97 store_sub:98 assign:98 assign:99 try_begin:99 le:99 assign:100 assign:100 try_end:99 try_begin:99 eq:99 store_sub:102 store_mod:102 assign:102 try_begin:103 lt:103 store_add:104 assign:104 try_end:103 store_add:106 assign:106 try_end:106]

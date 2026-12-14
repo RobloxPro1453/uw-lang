@@ -1,0 +1,16 @@
+// B1.2 scale boundaries at kit setters (kit-meta/easy/scales.toml): `agent.animation_progress`,
+// `game.zoom_amount` and `mission.time_speed` all take a `value_fixed_point` parameter (milli),
+// so a fractional UW constant keeps its thousandths at the setter - 0.5 writes 500, 1.5 writes
+// 1500, 0.25 writes 250 - and no W0302 truncation diagnostic fires. Contrast
+// `scale_fraction_to_whole`, where the Raw `agent.speed_modifier` setter cuts 1.5 to 1.
+// This case needs the whole kit vocabulary (`kit_atlas` marker): the inline test atlas has none
+// of these three operations.
+fn f(a: agent) {
+  a.animation_progress = 0.5
+  a.animation_progress = 1
+  game.zoom_amount = 1.5
+  mission.time_speed = 0.25
+}
+
+// Tur26 wave 9: ops this case already pins in expected.ops.
+// covers: op.agent_set_animation_progress, op.mission_set_time_speed, op.set_zoom_amount

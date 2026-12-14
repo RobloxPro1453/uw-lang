@@ -1,0 +1,170 @@
+[
+ {
+  "name": "replace_scene_items_with_spawn_items_before_ms",
+  "lines": [
+   46382,
+   46403
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "replace_scene_items_with_spawn_items_after_ms",
+  "lines": [
+   46404,
+   46419
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_is_melee_weapon_for_tutorial",
+  "lines": [
+   46420,
+   46434
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "iterate_pointer_arrow",
+  "lines": [
+   46435,
+   46483
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "npc_decision_checklist_evaluate_enemy_center_for_attack"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "npc_decision_checklist_evaluate_enemy_center_for_attack",
+  "lines": [
+   46484,
+   48094
+  ],
+  "params_max": 4,
+  "writes_reg": [
+   "reg0",
+   "reg1",
+   "reg2",
+   "reg3",
+   "reg7",
+   "reg8"
+  ],
+  "writes_s": [
+   "s2"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "add_notification_menu",
+   "calculate_center_assailability_score",
+   "change_troop_faction",
+   "courtship_event_lady_break_relation_with_suitor",
+   "find_center_to_attack_alt",
+   "find_center_to_defend",
+   "get_kingdom_lady_social_determinants",
+   "lord_find_alternative_faction",
+   "npc_decision_checklist_evaluate_enemy_center_for_attack",
+   "party_count_fit_for_battle",
+   "player_leave_faction",
+   "start_quest"
+  ],
+  "called_from_count": 8
+ },
+ {
+  "name": "give_center_to_faction_while_maintaining_lord",
+  "lines": [
+   48095,
+   48121
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "give_center_to_faction_while_maintaining_lord",
+   "update_center_notes",
+   "update_faction_notes"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "check_concilio_calradi_achievement",
+  "lines": [
+   48122,
+   48140
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "refresh_center_inventories",
+  "lines": [
+   48141,
+   48224
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "center_get_production",
+   "troop_add_gold"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "refresh_center_armories",
+  "lines": [
+   48225,
+   48247
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "troop_add_gold"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "refresh_center_weaponsmiths",
+  "lines": [
+   48248,
+   48275
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "troop_add_gold"
+  ],
+  "called_from_count": 1
+ }
+]

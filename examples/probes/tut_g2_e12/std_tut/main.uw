@@ -1,0 +1,24 @@
+// tut_g2_e12/std_tut — tutorial group 2, "std" concept.
+// The standard library is ordinary UW code shipped inside `uw`
+// (crates/uw_core/std/*.uw, embedded in the binary). You name a file with
+// `import std.<ad>`; a helper nobody calls is left out of the build.
+
+import std.math as m
+import std.list
+import std.text
+
+var scores: list[3]
+var total = 0
+var best = 0
+var label: text = ""
+
+on game.start {
+    scores[0] = 4
+    scores[1] = 15
+    scores[2] = 9
+    total = list.sum(scores)
+    best = m.clamp(total, 0, 20)
+    let word = text.fallback("", "none")
+    label = text.join("Score: ", word)
+    display.message("{label}{total} (clamped to {best})")
+}

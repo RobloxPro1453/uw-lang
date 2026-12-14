@@ -1,0 +1,2571 @@
+[
+ {
+  "native": "slot_faction_castle_guard_troop",
+  "easy": "faction.castle_guard_troop",
+  "family": "faction",
+  "value": 52,
+  "defined": "module_constants.py:140",
+  "ref_count": 13,
+  "writers": [
+   "module_scripts.py:6131 faction_set_slot",
+   "module_scripts.py:6142 faction_set_slot",
+   "module_scripts.py:6153 faction_set_slot",
+   "module_scripts.py:6164 faction_set_slot",
+   "module_scripts.py:6175 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:140 ",
+   "module_dialogs.py:18596 eq",
+   "module_dialogs.py:18607 eq",
+   "module_dialogs.py:18610 eq",
+   "module_dialogs.py:18618 eq"
+  ]
+ },
+ {
+  "native": "slot_faction_culture",
+  "easy": "faction.culture",
+  "family": "faction",
+  "value": 10,
+  "defined": "module_constants.py:104",
+  "ref_count": 20,
+  "writers": [
+   "module_scripts.py:187 faction_set_slot",
+   "module_scripts.py:191 faction_set_slot",
+   "module_scripts.py:195 faction_set_slot",
+   "module_scripts.py:199 faction_set_slot",
+   "module_scripts.py:203 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:104 ",
+   "module_scripts.py:603 faction_get_slot",
+   "module_scripts.py:6111 faction_get_slot",
+   "module_scripts.py:6125 faction_slot_eq",
+   "module_scripts.py:6136 faction_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_faction_deserter_troop",
+  "easy": "faction.deserter_troop",
+  "family": "faction",
+  "value": 48,
+  "defined": "module_constants.py:136",
+  "ref_count": 7,
+  "writers": [
+   "module_scripts.py:6127 faction_set_slot",
+   "module_scripts.py:6138 faction_set_slot",
+   "module_scripts.py:6149 faction_set_slot",
+   "module_scripts.py:6160 faction_set_slot",
+   "module_scripts.py:6171 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:136 "
+  ]
+ },
+ {
+  "native": "slot_faction_guard_troop",
+  "easy": "faction.guard_troop",
+  "family": "faction",
+  "value": 49,
+  "defined": "module_constants.py:137",
+  "ref_count": 8,
+  "writers": [
+   "module_scripts.py:6128 faction_set_slot",
+   "module_scripts.py:6139 faction_set_slot",
+   "module_scripts.py:6150 faction_set_slot",
+   "module_scripts.py:6161 faction_set_slot",
+   "module_scripts.py:6172 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:137 ",
+   "module_scripts.py:26023 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_has_rebellion_chance",
+  "easy": "faction.has_rebellion_chance",
+  "family": "faction",
+  "value": 60,
+  "defined": "module_constants.py:149",
+  "ref_count": 5,
+  "writers": [
+   "module_dialogs.py:1742 faction_set_slot",
+   "module_scripts.py:657 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:149 ",
+   "module_scripts.py:4706 faction_slot_eq",
+   "module_triggers.py:1266 faction_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_faction_instability",
+  "easy": "faction.instability",
+  "family": "faction",
+  "value": 61,
+  "defined": "module_constants.py:151",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:39642 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:151 ",
+   "module_scripts.py:44456 faction_slot_ge"
+  ]
+ },
+ {
+  "native": "slot_faction_last_attacked_center",
+  "easy": "faction.last_attacked_center",
+  "family": "faction",
+  "value": 85,
+  "defined": "module_constants.py:180",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:43583 faction_set_slot",
+   "module_scripts.py:43781 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:180 ",
+   "module_scripts.py:43576 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_last_attacked_hours",
+  "easy": "faction.last_attacked_hours",
+  "family": "faction",
+  "value": 86,
+  "defined": "module_constants.py:181",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:43783 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:181 ",
+   "module_scripts.py:43577 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_last_feast_concluded",
+  "easy": "faction.last_feast_concluded",
+  "family": "faction",
+  "value": 94,
+  "defined": "module_constants.py:193",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:193 "
+  ]
+ },
+ {
+  "native": "slot_faction_last_feast_start_time",
+  "easy": "faction.last_feast_concluded",
+  "family": "faction",
+  "value": 94,
+  "defined": "module_constants.py:194",
+  "ref_count": 9,
+  "writers": [
+   "module_game_menus.py:2623 faction_set_slot",
+   "module_scripts.py:75 faction_set_slot",
+   "module_scripts.py:24157 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:194 ",
+   "module_dialogs.py:15893 faction_get_slot",
+   "module_dialogs.py:21086 faction_get_slot",
+   "module_game_menus.py:2530 faction_get_slot",
+   "module_game_menus.py:13207 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_last_mercenary_offer_time",
+  "easy": "faction.last_mercenary_offer_time",
+  "family": "faction",
+  "value": 31,
+  "defined": "module_constants.py:119",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:14323 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:119 ",
+   "module_dialogs.py:14298 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_last_safe_hours",
+  "easy": "faction.last_safe_hours",
+  "family": "faction",
+  "value": 87,
+  "defined": "module_constants.py:182",
+  "ref_count": 5,
+  "writers": [
+   "module_scripts.py:47002 faction_set_slot",
+   "module_scripts.py:47007 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:182 ",
+   "module_scripts.py:47004 faction_get_slot",
+   "module_scripts.py:47009 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_leader",
+  "easy": "faction.leader",
+  "family": "faction",
+  "value": 11,
+  "defined": "module_constants.py:105",
+  "ref_count": 254,
+  "writers": [
+   "module_dialogs.py:1732 faction_set_slot",
+   "module_dialogs.py:13493 faction_set_slot",
+   "module_game_menus.py:13557 faction_set_slot",
+   "module_scripts.py:188 faction_set_slot",
+   "module_scripts.py:192 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:105 ",
+   "module_dialogs.py:154 faction_slot_eq",
+   "module_dialogs.py:206 faction_slot_eq",
+   "module_dialogs.py:231 faction_slot_eq",
+   "module_dialogs.py:412 faction_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_faction_marshall",
+  "easy": "faction.marshall",
+  "family": "faction",
+  "value": 8,
+  "defined": "module_constants.py:101",
+  "ref_count": 135,
+  "writers": [
+   "module_dialogs.py:10748 faction_set_slot",
+   "module_dialogs.py:14131 faction_set_slot",
+   "module_dialogs.py:25872 faction_set_slot",
+   "module_game_menus.py:13568 faction_set_slot",
+   "module_presentations.py:9783 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:101 ",
+   "module_dialogs.py:1840 faction_slot_eq",
+   "module_dialogs.py:3387 faction_get_slot",
+   "module_dialogs.py:3401 faction_slot_eq",
+   "module_dialogs.py:6829 faction_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_faction_messenger_troop",
+  "easy": "faction.messenger_troop",
+  "family": "faction",
+  "value": 50,
+  "defined": "module_constants.py:138",
+  "ref_count": 7,
+  "writers": [
+   "module_scripts.py:6129 faction_set_slot",
+   "module_scripts.py:6140 faction_set_slot",
+   "module_scripts.py:6151 faction_set_slot",
+   "module_scripts.py:6162 faction_set_slot",
+   "module_scripts.py:6173 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:138 "
+  ]
+ },
+ {
+  "native": "slot_faction_morale_of_player_troops",
+  "easy": "faction.morale_of_player_troops",
+  "family": "faction",
+  "value": 99,
+  "defined": "module_constants.py:205",
+  "ref_count": 14,
+  "writers": [
+   "module_game_menus.py:8408 faction_set_slot",
+   "module_scripts.py:15960 faction_set_slot",
+   "module_scripts.py:15971 faction_set_slot",
+   "module_scripts.py:15987 faction_set_slot",
+   "module_simple_triggers.py:221 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:205 ",
+   "module_game_menus.py:2079 faction_get_slot",
+   "module_game_menus.py:8405 faction_get_slot",
+   "module_scripts.py:4288 faction_get_slot",
+   "module_scripts.py:15958 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_num_armies",
+  "easy": "faction.num_armies",
+  "family": "faction",
+  "value": 80,
+  "defined": "module_constants.py:176",
+  "ref_count": 2,
+  "writers": [
+   "module_scripts.py:17089 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:176 "
+  ]
+ },
+ {
+  "native": "slot_faction_num_castles",
+  "easy": "faction.num_castles",
+  "family": "faction",
+  "value": 81,
+  "defined": "module_constants.py:177",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:17090 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:177 ",
+   "module_scripts.py:41734 faction_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_faction_num_routed_agents",
+  "easy": "faction.num_routed_agents",
+  "family": "faction",
+  "value": 90,
+  "defined": "module_constants.py:184",
+  "ref_count": 5,
+  "writers": [
+   "module_scripts.py:28545 faction_set_slot",
+   "module_scripts.py:33754 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:184 ",
+   "module_scripts.py:16296 faction_get_slot",
+   "module_scripts.py:33752 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_num_towns",
+  "easy": "faction.num_towns",
+  "family": "faction",
+  "value": 82,
+  "defined": "module_constants.py:178",
+  "ref_count": 5,
+  "writers": [
+   "module_scripts.py:17091 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:178 ",
+   "module_scripts.py:21780 faction_get_slot",
+   "module_scripts.py:41733 faction_slot_eq",
+   "module_simple_triggers.py:1968 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_number_of_parties",
+  "easy": "faction.number_of_parties",
+  "family": "faction",
+  "value": 20,
+  "defined": "module_constants.py:112",
+  "ref_count": 5,
+  "writers": [
+   "module_simple_triggers.py:2794 faction_set_slot",
+   "module_simple_triggers.py:2803 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:112 ",
+   "module_simple_triggers.py:2801 faction_get_slot",
+   "module_simple_triggers.py:2814 faction_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_faction_player_alarm",
+  "easy": "faction.player_alarm",
+  "family": "faction",
+  "value": 30,
+  "defined": "module_constants.py:118",
+  "ref_count": 6,
+  "writers": [
+   "module_simple_triggers.py:2263 faction_set_slot",
+   "module_simple_triggers.py:2284 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:118 ",
+   "module_game_menus.py:5732 faction_get_slot",
+   "module_simple_triggers.py:2260 faction_get_slot",
+   "module_simple_triggers.py:2281 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_political_issue",
+  "easy": "faction.political_issue",
+  "family": "faction",
+  "value": 64,
+  "defined": "module_constants.py:158",
+  "ref_count": 59,
+  "writers": [
+   "module_dialogs.py:290 faction_set_slot",
+   "module_dialogs.py:381 faction_set_slot",
+   "module_dialogs.py:505 faction_set_slot",
+   "module_dialogs.py:2836 faction_set_slot",
+   "module_dialogs.py:3488 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:158 ",
+   "module_dialogs.py:289 faction_slot_eq",
+   "module_dialogs.py:380 faction_slot_eq",
+   "module_dialogs.py:504 faction_slot_eq",
+   "module_dialogs.py:2835 faction_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_faction_political_issue_time",
+  "easy": "faction.political_issue_time",
+  "family": "faction",
+  "value": 65,
+  "defined": "module_constants.py:159",
+  "ref_count": 9,
+  "writers": [
+   "module_dialogs.py:10738 faction_set_slot",
+   "module_scripts.py:20516 faction_set_slot",
+   "module_scripts.py:23709 faction_set_slot",
+   "module_scripts.py:23752 faction_set_slot",
+   "module_scripts.py:23772 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:159 ",
+   "module_game_menus.py:2432 faction_get_slot",
+   "module_scripts.py:23879 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_prison_guard_troop",
+  "easy": "faction.prison_guard_troop",
+  "family": "faction",
+  "value": 51,
+  "defined": "module_constants.py:139",
+  "ref_count": 14,
+  "writers": [
+   "module_scripts.py:6130 faction_set_slot",
+   "module_scripts.py:6141 faction_set_slot",
+   "module_scripts.py:6152 faction_set_slot",
+   "module_scripts.py:6163 faction_set_slot",
+   "module_scripts.py:6174 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:139 ",
+   "module_dialogs.py:18452 eq",
+   "module_dialogs.py:18462 eq",
+   "module_game_menus.py:8912 faction_get_slot",
+   "module_game_menus.py:8918 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_provocation_days_with_factions_begin",
+  "easy": "faction.provocation_days_with_factions_begin",
+  "family": "faction",
+  "value": 130,
+  "defined": "module_constants.py:209",
+  "ref_count": 11,
+  "writers": [],
+  "readers": [
+   "module_constants.py:209 ",
+   "module_dialogs.py:7757 store_add",
+   "module_dialogs.py:9693 store_add",
+   "module_game_menus.py:12823 store_add",
+   "module_scripts.py:19068 store_add"
+  ]
+ },
+ {
+  "native": "slot_faction_quick_battle_tier_1_archer",
+  "easy": "faction.quick_battle_tier_1_archer",
+  "family": "faction",
+  "value": 43,
+  "defined": "module_constants.py:125",
+  "ref_count": 10,
+  "writers": [
+   "module_scripts.py:1007 faction_set_slot",
+   "module_scripts.py:1013 faction_set_slot",
+   "module_scripts.py:1019 faction_set_slot",
+   "module_scripts.py:1025 faction_set_slot",
+   "module_scripts.py:1031 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:125 ",
+   "module_scripts.py:2367 faction_get_slot",
+   "module_scripts.py:2406 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_tier_3_troop",
+  "easy": "faction.quick_battle_tier_1_archer",
+  "family": "faction",
+  "value": 43,
+  "defined": "module_constants.py:132",
+  "ref_count": 15,
+  "writers": [
+   "module_scripts.py:104 faction_set_slot",
+   "module_scripts.py:110 faction_set_slot",
+   "module_scripts.py:116 faction_set_slot",
+   "module_scripts.py:122 faction_set_slot",
+   "module_scripts.py:128 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:132 ",
+   "module_game_menus.py:8850 faction_get_slot",
+   "module_game_menus.py:8851 faction_get_slot",
+   "module_game_menus.py:8915 faction_get_slot",
+   "module_game_menus.py:8921 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_quick_battle_tier_1_cavalry",
+  "easy": "faction.quick_battle_tier_1_cavalry",
+  "family": "faction",
+  "value": 45,
+  "defined": "module_constants.py:127",
+  "ref_count": 9,
+  "writers": [
+   "module_scripts.py:1009 faction_set_slot",
+   "module_scripts.py:1015 faction_set_slot",
+   "module_scripts.py:1021 faction_set_slot",
+   "module_scripts.py:1027 faction_set_slot",
+   "module_scripts.py:1033 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:127 ",
+   "module_scripts.py:2358 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_tier_5_troop",
+  "easy": "faction.quick_battle_tier_1_cavalry",
+  "family": "faction",
+  "value": 45,
+  "defined": "module_constants.py:134",
+  "ref_count": 11,
+  "writers": [
+   "module_scripts.py:106 faction_set_slot",
+   "module_scripts.py:112 faction_set_slot",
+   "module_scripts.py:118 faction_set_slot",
+   "module_scripts.py:124 faction_set_slot",
+   "module_scripts.py:130 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:134 ",
+   "module_scripts.py:6121 faction_get_slot",
+   "module_scripts.py:18845 store_add",
+   "module_scripts.py:45897 try_for_range"
+  ]
+ },
+ {
+  "native": "slot_faction_quick_battle_tier_1_infantry",
+  "easy": "faction.quick_battle_tier_1_infantry",
+  "family": "faction",
+  "value": 41,
+  "defined": "module_constants.py:123",
+  "ref_count": 9,
+  "writers": [
+   "module_scripts.py:1005 faction_set_slot",
+   "module_scripts.py:1011 faction_set_slot",
+   "module_scripts.py:1017 faction_set_slot",
+   "module_scripts.py:1023 faction_set_slot",
+   "module_scripts.py:1029 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:123 ",
+   "module_scripts.py:2352 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_tier_1_troop",
+  "easy": "faction.quick_battle_tier_1_infantry",
+  "family": "faction",
+  "value": 41,
+  "defined": "module_constants.py:130",
+  "ref_count": 14,
+  "writers": [
+   "module_scripts.py:102 faction_set_slot",
+   "module_scripts.py:108 faction_set_slot",
+   "module_scripts.py:114 faction_set_slot",
+   "module_scripts.py:120 faction_set_slot",
+   "module_scripts.py:126 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:130 ",
+   "module_scripts.py:6113 faction_get_slot",
+   "module_scripts.py:18433 faction_get_slot",
+   "module_scripts.py:31888 faction_get_slot",
+   "module_scripts.py:31932 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_quick_battle_tier_2_archer",
+  "easy": "faction.quick_battle_tier_2_archer",
+  "family": "faction",
+  "value": 44,
+  "defined": "module_constants.py:126",
+  "ref_count": 10,
+  "writers": [
+   "module_scripts.py:1008 faction_set_slot",
+   "module_scripts.py:1014 faction_set_slot",
+   "module_scripts.py:1020 faction_set_slot",
+   "module_scripts.py:1026 faction_set_slot",
+   "module_scripts.py:1032 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:126 ",
+   "module_scripts.py:2364 faction_get_slot",
+   "module_scripts.py:2398 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_tier_4_troop",
+  "easy": "faction.quick_battle_tier_2_archer",
+  "family": "faction",
+  "value": 44,
+  "defined": "module_constants.py:133",
+  "ref_count": 11,
+  "writers": [
+   "module_scripts.py:105 faction_set_slot",
+   "module_scripts.py:111 faction_set_slot",
+   "module_scripts.py:117 faction_set_slot",
+   "module_scripts.py:123 faction_set_slot",
+   "module_scripts.py:129 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:133 ",
+   "module_game_menus.py:8852 faction_get_slot",
+   "module_scripts.py:6119 faction_get_slot",
+   "module_scripts.py:47892 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_quick_battle_tier_2_cavalry",
+  "easy": "faction.quick_battle_tier_2_cavalry",
+  "family": "faction",
+  "value": 46,
+  "defined": "module_constants.py:128",
+  "ref_count": 9,
+  "writers": [
+   "module_scripts.py:1010 faction_set_slot",
+   "module_scripts.py:1016 faction_set_slot",
+   "module_scripts.py:1022 faction_set_slot",
+   "module_scripts.py:1028 faction_set_slot",
+   "module_scripts.py:1034 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:128 ",
+   "module_scripts.py:2355 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_quick_battle_tier_2_infantry",
+  "easy": "faction.quick_battle_tier_2_infantry",
+  "family": "faction",
+  "value": 42,
+  "defined": "module_constants.py:124",
+  "ref_count": 9,
+  "writers": [
+   "module_scripts.py:1006 faction_set_slot",
+   "module_scripts.py:1012 faction_set_slot",
+   "module_scripts.py:1018 faction_set_slot",
+   "module_scripts.py:1024 faction_set_slot",
+   "module_scripts.py:1030 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:124 ",
+   "module_scripts.py:2349 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_tier_2_troop",
+  "easy": "faction.quick_battle_tier_2_infantry",
+  "family": "faction",
+  "value": 42,
+  "defined": "module_constants.py:131",
+  "ref_count": 14,
+  "writers": [
+   "module_scripts.py:103 faction_set_slot",
+   "module_scripts.py:109 faction_set_slot",
+   "module_scripts.py:115 faction_set_slot",
+   "module_scripts.py:121 faction_set_slot",
+   "module_scripts.py:127 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:131 ",
+   "module_game_menus.py:8914 faction_get_slot",
+   "module_game_menus.py:8920 faction_get_slot",
+   "module_mission_templates.py:3796 faction_get_slot",
+   "module_mission_templates.py:3798 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_recognized_player",
+  "easy": "faction.recognized_player",
+  "family": "faction",
+  "value": 32,
+  "defined": "module_constants.py:120",
+  "ref_count": 5,
+  "writers": [
+   "module_dialogs.py:4737 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:120 ",
+   "module_dialogs.py:3656 faction_slot_eq",
+   "module_dialogs.py:4724 faction_slot_eq",
+   "module_dialogs.py:4736 faction_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_faction_reinforcements_a",
+  "easy": "faction.reinforcements_a",
+  "family": "faction",
+  "value": 77,
+  "defined": "module_constants.py:172",
+  "ref_count": 8,
+  "writers": [
+   "module_scripts.py:6132 faction_set_slot",
+   "module_scripts.py:6143 faction_set_slot",
+   "module_scripts.py:6154 faction_set_slot",
+   "module_scripts.py:6165 faction_set_slot",
+   "module_scripts.py:6176 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:172 ",
+   "module_scripts.py:21407 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_reinforcements_b",
+  "easy": "faction.reinforcements_b",
+  "family": "faction",
+  "value": 78,
+  "defined": "module_constants.py:173",
+  "ref_count": 10,
+  "writers": [
+   "module_scripts.py:6133 faction_set_slot",
+   "module_scripts.py:6144 faction_set_slot",
+   "module_scripts.py:6155 faction_set_slot",
+   "module_scripts.py:6166 faction_set_slot",
+   "module_scripts.py:6177 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:173 ",
+   "module_scripts.py:21408 faction_get_slot",
+   "module_scripts.py:21833 faction_get_slot",
+   "module_scripts.py:21908 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_reinforcements_c",
+  "easy": "faction.reinforcements_c",
+  "family": "faction",
+  "value": 79,
+  "defined": "module_constants.py:174",
+  "ref_count": 8,
+  "writers": [
+   "module_scripts.py:6134 faction_set_slot",
+   "module_scripts.py:6145 faction_set_slot",
+   "module_scripts.py:6156 faction_set_slot",
+   "module_scripts.py:6167 faction_set_slot",
+   "module_scripts.py:6178 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:174 ",
+   "module_scripts.py:21409 faction_get_slot"
+  ]
+ },
+ {
+  "native": "slot_faction_state",
+  "easy": "faction.state",
+  "family": "faction",
+  "value": 21,
+  "defined": "module_constants.py:113",
+  "ref_count": 75,
+  "writers": [
+   "module_dialogs.py:5740 faction_set_slot",
+   "module_game_menus.py:13551 faction_set_slot",
+   "module_game_menus.py:13552 faction_set_slot",
+   "module_scripts.py:33 faction_set_slot",
+   "module_scripts.py:20497 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:113 ",
+   "module_dialogs.py:3620 faction_slot_eq",
+   "module_dialogs.py:5670 ",
+   "module_dialogs.py:5682 ",
+   "module_dialogs.py:5690 "
+  ]
+ },
+ {
+  "native": "slot_faction_sum_advice_about_factions_begin",
+  "easy": "faction.sum_advice_about_factions_begin",
+  "family": "faction",
+  "value": 150,
+  "defined": "module_constants.py:211",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:211 "
+  ]
+ },
+ {
+  "native": "slot_faction_temp_slot",
+  "easy": "faction.temp_slot",
+  "family": "faction",
+  "value": 12,
+  "defined": "module_constants.py:107",
+  "ref_count": 17,
+  "writers": [
+   "module_scripts.py:30994 faction_set_slot",
+   "module_scripts.py:31018 faction_set_slot",
+   "module_scripts.py:31054 faction_set_slot",
+   "module_scripts.py:31141 faction_set_slot",
+   "module_scripts.py:44269 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:107 ",
+   "module_scripts.py:31016 faction_get_slot",
+   "module_scripts.py:31052 faction_get_slot",
+   "module_scripts.py:31060 faction_get_slot",
+   "module_scripts.py:31079 "
+  ]
+ },
+ {
+  "native": "slot_faction_town_spy_female_troop",
+  "easy": "faction.town_spy_female_troop",
+  "family": "faction",
+  "value": 58,
+  "defined": "module_constants.py:147",
+  "ref_count": 7,
+  "writers": [
+   "module_scripts.py:143 faction_set_slot",
+   "module_scripts.py:150 faction_set_slot",
+   "module_scripts.py:157 faction_set_slot",
+   "module_scripts.py:164 faction_set_slot",
+   "module_scripts.py:171 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:147 "
+  ]
+ },
+ {
+  "native": "slot_faction_town_spy_male_troop",
+  "easy": "faction.town_spy_male_troop",
+  "family": "faction",
+  "value": 57,
+  "defined": "module_constants.py:146",
+  "ref_count": 7,
+  "writers": [
+   "module_scripts.py:142 faction_set_slot",
+   "module_scripts.py:149 faction_set_slot",
+   "module_scripts.py:156 faction_set_slot",
+   "module_scripts.py:163 faction_set_slot",
+   "module_scripts.py:170 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:146 "
+  ]
+ },
+ {
+  "native": "slot_faction_town_walker_female_troop",
+  "easy": "faction.town_walker_female_troop",
+  "family": "faction",
+  "value": 54,
+  "defined": "module_constants.py:143",
+  "ref_count": 7,
+  "writers": [
+   "module_scripts.py:139 faction_set_slot",
+   "module_scripts.py:146 faction_set_slot",
+   "module_scripts.py:153 faction_set_slot",
+   "module_scripts.py:160 faction_set_slot",
+   "module_scripts.py:167 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:143 "
+  ]
+ },
+ {
+  "native": "slot_faction_town_walker_male_troop",
+  "easy": "faction.town_walker_male_troop",
+  "family": "faction",
+  "value": 53,
+  "defined": "module_constants.py:142",
+  "ref_count": 8,
+  "writers": [
+   "module_scripts.py:138 faction_set_slot",
+   "module_scripts.py:145 faction_set_slot",
+   "module_scripts.py:152 faction_set_slot",
+   "module_scripts.py:159 faction_set_slot",
+   "module_scripts.py:166 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:142 ",
+   "module_scripts.py:28902 val_add"
+  ]
+ },
+ {
+  "native": "slot_faction_truce_days_with_factions_begin",
+  "easy": "faction.truce_days_with_factions_begin",
+  "family": "faction",
+  "value": 120,
+  "defined": "module_constants.py:208",
+  "ref_count": 10,
+  "writers": [],
+  "readers": [
+   "module_constants.py:208 ",
+   "module_dialogs.py:4757 faction_slot_ge",
+   "module_dialogs.py:12730 faction_slot_ge",
+   "module_dialogs.py:18367 faction_slot_ge",
+   "module_scripts.py:24939 store_add"
+  ]
+ },
+ {
+  "native": "slot_faction_village_walker_female_troop",
+  "easy": "faction.village_walker_female_troop",
+  "family": "faction",
+  "value": 56,
+  "defined": "module_constants.py:145",
+  "ref_count": 7,
+  "writers": [
+   "module_scripts.py:141 faction_set_slot",
+   "module_scripts.py:148 faction_set_slot",
+   "module_scripts.py:155 faction_set_slot",
+   "module_scripts.py:162 faction_set_slot",
+   "module_scripts.py:169 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:145 "
+  ]
+ },
+ {
+  "native": "slot_faction_village_walker_male_troop",
+  "easy": "faction.village_walker_male_troop",
+  "family": "faction",
+  "value": 55,
+  "defined": "module_constants.py:144",
+  "ref_count": 8,
+  "writers": [
+   "module_scripts.py:140 faction_set_slot",
+   "module_scripts.py:147 faction_set_slot",
+   "module_scripts.py:154 faction_set_slot",
+   "module_scripts.py:161 faction_set_slot",
+   "module_scripts.py:168 faction_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:144 ",
+   "module_scripts.py:28900 val_add"
+  ]
+ },
+ {
+  "native": "slot_faction_war_damage_inflicted_on_factions_begin",
+  "easy": "faction.war_damage_inflicted_on_factions_begin",
+  "family": "faction",
+  "value": 140,
+  "defined": "module_constants.py:210",
+  "ref_count": 15,
+  "writers": [],
+  "readers": [
+   "module_constants.py:210 ",
+   "module_dialogs.py:11753 store_add",
+   "module_dialogs.py:11757 store_add",
+   "module_scripts.py:4978 store_add",
+   "module_scripts.py:4983 store_add"
+  ]
+ },
+ {
+  "native": "slot_faction_war_damage_inflicted_when_marshal_appointed",
+  "easy": "faction.war_damage_inflicted_when_marshal_appointed",
+  "family": "faction",
+  "value": 62,
+  "defined": "module_constants.py:155",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:155 "
+  ]
+ },
+ {
+  "native": "slot_faction_war_damage_suffered_when_marshal_appointed",
+  "easy": "faction.war_damage_suffered_when_marshal_appointed",
+  "family": "faction",
+  "value": 63,
+  "defined": "module_constants.py:156",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:156 "
+  ]
+ },
+ {
+  "native": "slot_item_amount_available",
+  "easy": "item.amount_available",
+  "family": "item",
+  "value": 7,
+  "defined": "module_constants.py:21",
+  "ref_count": 8,
+  "writers": [
+   "module_scripts.py:45243 item_set_slot",
+   "module_scripts.py:45253 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:21 ",
+   "module_scripts.py:45251 item_get_slot",
+   "module_scripts.py:45261 item_get_slot",
+   "module_scripts.py:45289 item_get_slot",
+   "module_scripts.py:45305 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_base_price",
+  "easy": "item.base_price",
+  "family": "item",
+  "value": 53,
+  "defined": "module_constants.py:41",
+  "ref_count": 26,
+  "writers": [
+   "module_scripts.py:6232 item_set_slot",
+   "module_scripts.py:6243 item_set_slot",
+   "module_scripts.py:6251 item_set_slot",
+   "module_scripts.py:6256 item_set_slot",
+   "module_scripts.py:6268 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:41 ",
+   "module_dialogs.py:21891 item_get_slot",
+   "module_dialogs.py:21900 item_get_slot",
+   "module_scripts.py:46321 item_get_slot",
+   "module_scripts.py:46331 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_book_read",
+  "easy": "item.book_read",
+  "family": "item",
+  "value": 3,
+  "defined": "module_constants.py:18",
+  "ref_count": 10,
+  "writers": [
+   "module_simple_triggers.py:2967 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:18 ",
+   "module_game_menus.py:3406 item_slot_eq",
+   "module_game_menus.py:3414 item_slot_eq",
+   "module_game_menus.py:3422 item_slot_eq",
+   "module_game_menus.py:3430 item_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_item_book_reading_progress",
+  "easy": "item.book_reading_progress",
+  "family": "item",
+  "value": 2,
+  "defined": "module_constants.py:17",
+  "ref_count": 4,
+  "writers": [
+   "module_simple_triggers.py:2965 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:17 ",
+   "module_scripts.py:13866 item_get_slot",
+   "module_simple_triggers.py:2961 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_ccoop_has_ammo",
+  "easy": "item.ccoop_has_ammo",
+  "family": "item",
+  "value": 59,
+  "defined": "module_constants.py:48",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:2231 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:48 ",
+   "module_scripts.py:50426 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_desert_demand",
+  "easy": "item.desert_demand",
+  "family": "item",
+  "value": 13,
+  "defined": "module_constants.py:25",
+  "ref_count": 36,
+  "writers": [
+   "module_scripts.py:6229 item_set_slot",
+   "module_scripts.py:6236 item_set_slot",
+   "module_scripts.py:6248 item_set_slot",
+   "module_scripts.py:6261 item_set_slot",
+   "module_scripts.py:6273 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:25 ",
+   "module_scripts.py:14745 item_slot_ge",
+   "module_scripts.py:14746 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_enterprise_building_cost",
+  "easy": "item.enterprise_building_cost",
+  "family": "item",
+  "value": 58,
+  "defined": "module_constants.py:46",
+  "ref_count": 11,
+  "writers": [
+   "module_scripts.py:6244 item_set_slot",
+   "module_scripts.py:6257 item_set_slot",
+   "module_scripts.py:6269 item_set_slot",
+   "module_scripts.py:6332 item_set_slot",
+   "module_scripts.py:6366 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:46 ",
+   "module_dialogs.py:22434 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_food_bonus",
+  "easy": "item.food_bonus",
+  "family": "item",
+  "value": 1,
+  "defined": "module_constants.py:16",
+  "ref_count": 39,
+  "writers": [
+   "module_scripts.py:6198 item_set_slot",
+   "module_scripts.py:6199 item_set_slot",
+   "module_scripts.py:6202 item_set_slot",
+   "module_scripts.py:6203 item_set_slot",
+   "module_scripts.py:6204 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:16 ",
+   "module_scripts.py:13852 item_get_slot",
+   "module_scripts.py:24816 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_input_number",
+  "easy": "item.input_number",
+  "family": "item",
+  "value": 52,
+  "defined": "module_constants.py:40",
+  "ref_count": 12,
+  "writers": [
+   "module_scripts.py:6240 item_set_slot",
+   "module_scripts.py:6253 item_set_slot",
+   "module_scripts.py:6265 item_set_slot",
+   "module_scripts.py:6328 item_set_slot",
+   "module_scripts.py:6362 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:40 ",
+   "module_presentations.py:12527 item_get_slot",
+   "module_scripts.py:46337 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_intelligence_requirement",
+  "easy": "item.intelligence_requirement",
+  "family": "item",
+  "value": 4,
+  "defined": "module_constants.py:19",
+  "ref_count": 14,
+  "writers": [
+   "module_scripts.py:6498 item_set_slot",
+   "module_scripts.py:6499 item_set_slot",
+   "module_scripts.py:6500 item_set_slot",
+   "module_scripts.py:6501 item_set_slot",
+   "module_scripts.py:6502 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:19 ",
+   "module_game_menus.py:3475 item_get_slot",
+   "module_scripts.py:13861 item_get_slot",
+   "module_simple_triggers.py:2959 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_is_checked",
+  "easy": "item.is_checked",
+  "family": "item",
+  "value": 0,
+  "defined": "module_constants.py:15",
+  "ref_count": 7,
+  "writers": [
+   "module_scripts.py:30918 item_set_slot",
+   "module_scripts.py:45383 item_set_slot",
+   "module_scripts.py:45401 item_set_slot",
+   "module_simple_triggers.py:2327 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:15 ",
+   "module_scripts.py:30917 item_slot_eq",
+   "module_scripts.py:45394 item_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_item_is_raw_material_only_for",
+  "easy": "item.is_raw_material_only_for",
+  "family": "item",
+  "value": 51,
+  "defined": "module_constants.py:39",
+  "ref_count": 8,
+  "writers": [
+   "module_scripts.py:6276 item_set_slot",
+   "module_scripts.py:6339 item_set_slot",
+   "module_scripts.py:6353 item_set_slot",
+   "module_scripts.py:6373 item_set_slot",
+   "module_scripts.py:6393 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:39 "
+  ]
+ },
+ {
+  "native": "slot_item_multiplayer_availability_linked_list_begin",
+  "easy": "item.multiplayer_availability_linked_list_begin",
+  "family": "item",
+  "value": 61,
+  "defined": "module_constants.py:53",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_constants.py:53 ",
+   "module_scripts.py:9295 val_add",
+   "module_scripts.py:12283 val_add",
+   "module_scripts.py:12461 val_add",
+   "module_scripts.py:12550 val_add"
+  ]
+ },
+ {
+  "native": "slot_item_multiplayer_faction_price_multipliers_begin",
+  "easy": "item.multiplayer_faction_price_multipliers_begin",
+  "family": "item",
+  "value": 30,
+  "defined": "module_constants.py:36",
+  "ref_count": 10,
+  "writers": [],
+  "readers": [
+   "module_constants.py:36 ",
+   "module_presentations.py:4484 val_add",
+   "module_scripts.py:1104 val_add",
+   "module_scripts.py:1109 val_add",
+   "module_scripts.py:1111 val_add"
+  ]
+ },
+ {
+  "native": "slot_item_multiplayer_item_class",
+  "easy": "item.multiplayer_item_class",
+  "family": "item",
+  "value": 60,
+  "defined": "module_constants.py:52",
+  "ref_count": 284,
+  "writers": [
+   "module_scripts.py:1168 item_set_slot",
+   "module_scripts.py:1169 item_set_slot",
+   "module_scripts.py:1170 item_set_slot",
+   "module_scripts.py:1171 item_set_slot",
+   "module_scripts.py:1173 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:52 ",
+   "module_scripts.py:9301 item_get_slot",
+   "module_scripts.py:9307 item_get_slot",
+   "module_scripts.py:12091 item_get_slot",
+   "module_scripts.py:12279 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_num_positions",
+  "easy": "item.num_positions",
+  "family": "item",
+  "value": 22,
+  "defined": "module_constants.py:32",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:46386 item_set_slot",
+   "module_scripts.py:46395 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:32 ",
+   "module_scripts.py:46407 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_output_per_run",
+  "easy": "item.output_per_run",
+  "family": "item",
+  "value": 55,
+  "defined": "module_constants.py:43",
+  "ref_count": 13,
+  "writers": [
+   "module_scripts.py:6241 item_set_slot",
+   "module_scripts.py:6254 item_set_slot",
+   "module_scripts.py:6266 item_set_slot",
+   "module_scripts.py:6329 item_set_slot",
+   "module_scripts.py:6363 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:43 ",
+   "module_dialogs.py:21892 item_get_slot",
+   "module_presentations.py:12481 item_get_slot",
+   "module_scripts.py:46327 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_overhead_per_run",
+  "easy": "item.overhead_per_run",
+  "family": "item",
+  "value": 56,
+  "defined": "module_constants.py:44",
+  "ref_count": 11,
+  "writers": [
+   "module_scripts.py:6242 item_set_slot",
+   "module_scripts.py:6255 item_set_slot",
+   "module_scripts.py:6267 item_set_slot",
+   "module_scripts.py:6330 item_set_slot",
+   "module_scripts.py:6364 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:44 ",
+   "module_scripts.py:46319 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_positions_begin",
+  "easy": "item.positions_begin",
+  "family": "item",
+  "value": 23,
+  "defined": "module_constants.py:33",
+  "ref_count": 3,
+  "writers": [],
+  "readers": [
+   "module_constants.py:33 ",
+   "module_scripts.py:46391 store_add",
+   "module_scripts.py:46409 store_add"
+  ]
+ },
+ {
+  "native": "slot_item_primary_raw_material",
+  "easy": "item.primary_raw_material",
+  "family": "item",
+  "value": 50,
+  "defined": "module_constants.py:38",
+  "ref_count": 16,
+  "writers": [
+   "module_scripts.py:6239 item_set_slot",
+   "module_scripts.py:6252 item_set_slot",
+   "module_scripts.py:6264 item_set_slot",
+   "module_scripts.py:6327 item_set_slot",
+   "module_scripts.py:6361 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:38 ",
+   "module_dialogs.py:21861 item_get_slot",
+   "module_dialogs.py:22448 item_get_slot",
+   "module_presentations.py:12545 item_slot_eq",
+   "module_presentations.py:12578 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_production_slot",
+  "easy": "item.production_slot",
+  "family": "item",
+  "value": 14,
+  "defined": "module_constants.py:27",
+  "ref_count": 32,
+  "writers": [
+   "module_scripts.py:6230 item_set_slot",
+   "module_scripts.py:6237 item_set_slot",
+   "module_scripts.py:6249 item_set_slot",
+   "module_scripts.py:6262 item_set_slot",
+   "module_scripts.py:6274 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:27 ",
+   "module_game_menus.py:11021 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_production_string",
+  "easy": "item.production_string",
+  "family": "item",
+  "value": 15,
+  "defined": "module_constants.py:28",
+  "ref_count": 34,
+  "writers": [
+   "module_scripts.py:6231 item_set_slot",
+   "module_scripts.py:6238 item_set_slot",
+   "module_scripts.py:6250 item_set_slot",
+   "module_scripts.py:6263 item_set_slot",
+   "module_scripts.py:6275 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:28 ",
+   "module_game_menus.py:11027 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_rural_demand",
+  "easy": "item.rural_demand",
+  "family": "item",
+  "value": 12,
+  "defined": "module_constants.py:24",
+  "ref_count": 37,
+  "writers": [
+   "module_scripts.py:6228 item_set_slot",
+   "module_scripts.py:6235 item_set_slot",
+   "module_scripts.py:6247 item_set_slot",
+   "module_scripts.py:6260 item_set_slot",
+   "module_scripts.py:6272 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:24 ",
+   "module_scripts.py:14749 item_get_slot",
+   "module_scripts.py:45757 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_item_secondary_raw_material",
+  "easy": "item.secondary_raw_material",
+  "family": "item",
+  "value": 57,
+  "defined": "module_constants.py:45",
+  "ref_count": 10,
+  "writers": [
+   "module_scripts.py:6444 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:45 ",
+   "module_dialogs.py:21864 item_get_slot",
+   "module_dialogs.py:22332 item_slot_ge",
+   "module_dialogs.py:22455 item_get_slot",
+   "module_presentations.py:12529 item_slot_ge"
+  ]
+ },
+ {
+  "native": "slot_item_tied_to_good_price",
+  "easy": "item.tied_to_good_price",
+  "family": "item",
+  "value": 20,
+  "defined": "module_constants.py:30",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:30 "
+  ]
+ },
+ {
+  "native": "slot_item_urban_demand",
+  "easy": "item.urban_demand",
+  "family": "item",
+  "value": 11,
+  "defined": "module_constants.py:23",
+  "ref_count": 37,
+  "writers": [
+   "module_scripts.py:6227 item_set_slot",
+   "module_scripts.py:6234 item_set_slot",
+   "module_scripts.py:6246 item_set_slot",
+   "module_scripts.py:6259 item_set_slot",
+   "module_scripts.py:6271 item_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:23 ",
+   "module_scripts.py:14752 item_get_slot",
+   "module_scripts.py:45759 item_get_slot"
+  ]
+ },
+ {
+  "native": "slot_lady_courtship_allegoric_recited",
+  "easy": "lady.courtship_allegoric_recited",
+  "family": "lady",
+  "value": 75,
+  "defined": "module_constants.py:811",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:17231 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:811 ",
+   "module_dialogs.py:17226 troop_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_lady_courtship_comic_recited",
+  "easy": "lady.courtship_comic_recited",
+  "family": "lady",
+  "value": 76,
+  "defined": "module_constants.py:812",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:17196 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:812 ",
+   "module_dialogs.py:17191 troop_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_lady_courtship_heroic_recited",
+  "easy": "lady.courtship_heroic_recited",
+  "family": "lady",
+  "value": 74,
+  "defined": "module_constants.py:810",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:17219 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:810 ",
+   "module_dialogs.py:17215 troop_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_lady_courtship_mystic_recited",
+  "easy": "lady.courtship_mystic_recited",
+  "family": "lady",
+  "value": 77,
+  "defined": "module_constants.py:813",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:17208 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:813 ",
+   "module_dialogs.py:17203 troop_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_lady_courtship_tragic_recited",
+  "easy": "lady.courtship_tragic_recited",
+  "family": "lady",
+  "value": 78,
+  "defined": "module_constants.py:814",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:17184 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:814 ",
+   "module_dialogs.py:17179 troop_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_lady_last_suitor",
+  "easy": "lady.last_suitor",
+  "family": "lady",
+  "value": 38,
+  "defined": "module_constants.py:717",
+  "ref_count": 6,
+  "writers": [
+   "module_scripts.py:54 troop_set_slot",
+   "module_scripts.py:26198 troop_set_slot",
+   "module_scripts.py:41261 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:717 ",
+   "module_dialogs.py:20974 troop_get_slot",
+   "module_scripts.py:41260 troop_get_slot"
+  ]
+ },
+ {
+  "native": "slot_lady_no_messages",
+  "easy": "lady.no_messages",
+  "family": "lady",
+  "value": 37,
+  "defined": "module_constants.py:716",
+  "ref_count": 4,
+  "writers": [
+   "module_dialogs.py:16462 troop_set_slot",
+   "module_game_menus.py:13756 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:716 ",
+   "module_simple_triggers.py:280 troop_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_lady_used_tournament",
+  "easy": "lady.used_tournament",
+  "family": "lady",
+  "value": 40,
+  "defined": "module_constants.py:732",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:17118 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:732 ",
+   "module_dialogs.py:17101 troop_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_lord_granted_courtship_permission",
+  "easy": "lord.granted_courtship_permission",
+  "family": "lord",
+  "value": 38,
+  "defined": "module_constants.py:718",
+  "ref_count": 22,
+  "writers": [
+   "module_dialogs.py:7133 troop_set_slot",
+   "module_dialogs.py:7178 troop_set_slot",
+   "module_dialogs.py:11594 troop_set_slot",
+   "module_dialogs.py:11606 troop_set_slot",
+   "module_dialogs.py:11624 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:718 ",
+   "module_dialogs.py:11390 ",
+   "module_dialogs.py:11399 troop_slot_eq",
+   "module_dialogs.py:11418 troop_slot_eq",
+   "module_dialogs.py:11550 "
+  ]
+ },
+ {
+  "native": "slot_lord_recruitment_argument",
+  "easy": "lord.recruitment_argument",
+  "family": "lord",
+  "value": 53,
+  "defined": "module_constants.py:752",
+  "ref_count": 26,
+  "writers": [
+   "module_dialogs.py:4104 troop_set_slot",
+   "module_dialogs.py:9187 troop_set_slot",
+   "module_dialogs.py:9196 troop_set_slot",
+   "module_dialogs.py:9205 troop_set_slot",
+   "module_dialogs.py:9214 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:752 ",
+   "module_dialogs.py:319 troop_slot_eq",
+   "module_dialogs.py:4010 troop_slot_eq",
+   "module_dialogs.py:8741 troop_slot_ge",
+   "module_dialogs.py:8980 troop_slot_ge"
+  ]
+ },
+ {
+  "native": "slot_lord_recruitment_candidate",
+  "easy": "lord.recruitment_candidate",
+  "family": "lord",
+  "value": 54,
+  "defined": "module_constants.py:753",
+  "ref_count": 18,
+  "writers": [
+   "module_dialogs.py:8441 troop_set_slot",
+   "module_dialogs.py:9054 troop_set_slot",
+   "module_dialogs.py:9078 troop_set_slot",
+   "module_scripts.py:20556 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:753 ",
+   "module_dialogs.py:8982 troop_get_slot",
+   "module_dialogs.py:9098 troop_get_slot",
+   "module_dialogs.py:9118 troop_slot_eq",
+   "module_dialogs.py:9138 troop_get_slot"
+  ]
+ },
+ {
+  "native": "slot_lord_reputation_type",
+  "easy": "lord.reputation_type",
+  "family": "lord",
+  "value": 52,
+  "defined": "module_constants.py:751",
+  "ref_count": 322,
+  "writers": [
+   "module_scripts.py:5823 troop_set_slot",
+   "module_scripts.py:5839 troop_set_slot",
+   "module_scripts.py:5842 troop_set_slot",
+   "module_scripts.py:5845 troop_set_slot",
+   "module_scripts.py:5851 troop_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:751 ",
+   "module_dialogs.py:5943 ",
+   "module_dialogs.py:5944 ",
+   "module_dialogs.py:5945 troop_slot_eq",
+   "module_dialogs.py:6077 "
+  ]
+ },
+ {
+  "native": "slot_party_ai_object",
+  "easy": "party.ai_object",
+  "family": "party",
+  "value": 5,
+  "defined": "module_constants.py:233",
+  "ref_count": 80,
+  "writers": [
+   "module_scripts.py:22135 party_set_slot",
+   "module_scripts.py:23020 party_set_slot",
+   "module_scripts.py:24114 party_set_slot",
+   "module_scripts.py:24139 party_set_slot",
+   "module_scripts.py:31205 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:233 ",
+   "module_dialogs.py:1479 party_get_slot",
+   "module_dialogs.py:4969 party_slot_eq",
+   "module_dialogs.py:4993 party_get_slot",
+   "module_dialogs.py:10923 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_ai_rationale",
+  "easy": "party.ai_rationale",
+  "family": "party",
+  "value": 6,
+  "defined": "module_constants.py:234",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:234 "
+  ]
+ },
+ {
+  "native": "slot_party_ai_state",
+  "easy": "party.ai_state",
+  "family": "party",
+  "value": 4,
+  "defined": "module_constants.py:232",
+  "ref_count": 76,
+  "writers": [
+   "module_scripts.py:21589 party_set_slot",
+   "module_scripts.py:21887 party_set_slot",
+   "module_scripts.py:22134 party_set_slot",
+   "module_scripts.py:23019 party_set_slot",
+   "module_scripts.py:31204 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:232 ",
+   "module_dialogs.py:4968 party_slot_eq",
+   "module_dialogs.py:4992 party_slot_eq",
+   "module_dialogs.py:10922 party_slot_eq",
+   "module_dialogs.py:11038 party_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_party_ai_substate",
+  "easy": "party.ai_substate",
+  "family": "party",
+  "value": 8,
+  "defined": "module_constants.py:238",
+  "ref_count": 25,
+  "writers": [
+   "module_game_menus.py:13995 party_set_slot",
+   "module_game_menus.py:14178 party_set_slot",
+   "module_mission_templates.py:15090 party_set_slot",
+   "module_scripts.py:22841 party_set_slot",
+   "module_scripts.py:22887 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:238 ",
+   "module_game_menus.py:7193 party_slot_eq",
+   "module_game_menus.py:13971 party_slot_eq",
+   "module_game_menus.py:13976 party_slot_eq",
+   "module_game_menus.py:13979 party_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_party_cached_strength",
+  "easy": "party.cached_strength",
+  "family": "party",
+  "value": 56,
+  "defined": "module_constants.py:296",
+  "ref_count": 22,
+  "writers": [
+   "module_scripts.py:15004 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:296 ",
+   "module_dialogs.py:12329 party_get_slot",
+   "module_scripts.py:3520 party_get_slot",
+   "module_scripts.py:3526 party_get_slot",
+   "module_scripts.py:3540 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_commander_party",
+  "easy": "party.commander_party",
+  "family": "party",
+  "value": 30,
+  "defined": "module_constants.py:265",
+  "ref_count": 12,
+  "writers": [
+   "module_dialogs.py:11151 party_set_slot",
+   "module_dialogs.py:13105 party_set_slot",
+   "module_dialogs.py:14256 party_set_slot",
+   "module_dialogs.py:14279 party_set_slot",
+   "module_scripts.py:16291 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:265 ",
+   "module_simple_triggers.py:2210 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_dont_follow_player_until_time",
+  "easy": "party.dont_follow_player_until_time",
+  "family": "party",
+  "value": 33,
+  "defined": "module_constants.py:268",
+  "ref_count": 3,
+  "writers": [
+   "module_simple_triggers.py:3342 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:268 ",
+   "module_dialogs.py:13081 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_follow_me",
+  "easy": "party.follow_me",
+  "family": "party",
+  "value": 63,
+  "defined": "module_constants.py:305",
+  "ref_count": 5,
+  "writers": [
+   "module_scripts.py:22797 party_set_slot",
+   "module_scripts.py:22840 party_set_slot",
+   "module_scripts.py:22886 party_set_slot",
+   "module_scripts.py:22945 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:305 "
+  ]
+ },
+ {
+  "native": "slot_party_follow_player_until_time",
+  "easy": "party.follow_player_until_time",
+  "family": "party",
+  "value": 32,
+  "defined": "module_constants.py:267",
+  "ref_count": 3,
+  "writers": [
+   "module_dialogs.py:13114 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:267 ",
+   "module_simple_triggers.py:3337 "
+  ]
+ },
+ {
+  "native": "slot_party_follower_strength",
+  "easy": "party.follower_strength",
+  "family": "party",
+  "value": 59,
+  "defined": "module_constants.py:299",
+  "ref_count": 9,
+  "writers": [
+   "module_scripts.py:25136 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:299 ",
+   "module_dialogs.py:12330 party_get_slot",
+   "module_scripts.py:3522 party_get_slot",
+   "module_scripts.py:3528 party_get_slot",
+   "module_scripts.py:3542 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_following_orders_of_troop",
+  "easy": "party.following_orders_of_troop",
+  "family": "party",
+  "value": 244,
+  "defined": "module_constants.py:533",
+  "ref_count": 8,
+  "writers": [
+   "module_dialogs.py:10871 party_set_slot",
+   "module_dialogs.py:10886 party_set_slot",
+   "module_dialogs.py:11121 party_set_slot",
+   "module_dialogs.py:11141 party_set_slot",
+   "module_dialogs.py:11186 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:533 ",
+   "module_scripts.py:23058 party_slot_eq",
+   "module_scripts.py:42268 party_slot_ge"
+  ]
+ },
+ {
+  "native": "slot_party_following_player",
+  "easy": "party.following_player",
+  "family": "party",
+  "value": 31,
+  "defined": "module_constants.py:266",
+  "ref_count": 7,
+  "writers": [
+   "module_dialogs.py:13115 party_set_slot",
+   "module_simple_triggers.py:3339 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:266 ",
+   "module_dialogs.py:13076 party_slot_eq",
+   "module_scripts.py:42613 party_slot_eq",
+   "module_scripts.py:42620 ",
+   "module_simple_triggers.py:3335 party_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_party_food_store",
+  "easy": "party.food_store",
+  "family": "party",
+  "value": 53,
+  "defined": "module_constants.py:292",
+  "ref_count": 11,
+  "writers": [
+   "module_scripts.py:711 party_set_slot",
+   "module_scripts.py:22407 party_set_slot",
+   "module_simple_triggers.py:2105 party_set_slot",
+   "module_simple_triggers.py:2135 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:292 ",
+   "module_game_menus.py:5971 party_get_slot",
+   "module_game_menus.py:10892 party_get_slot",
+   "module_scripts.py:22324 party_get_slot",
+   "module_scripts.py:32741 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_home_center",
+  "easy": "party.home_center",
+  "family": "party",
+  "value": 123,
+  "defined": "module_constants.py:386",
+  "ref_count": 7,
+  "writers": [
+   "module_scripts.py:21883 party_set_slot",
+   "module_scripts.py:31200 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:386 ",
+   "module_dialogs.py:1480 party_get_slot",
+   "module_dialogs.py:1510 party_get_slot",
+   "module_simple_triggers.py:2047 party_get_slot",
+   "module_simple_triggers.py:2829 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_ignore_player_until",
+  "easy": "party.ignore_player_until",
+  "family": "party",
+  "value": 3,
+  "defined": "module_constants.py:231",
+  "ref_count": 7,
+  "writers": [
+   "module_dialogs.py:5439 party_set_slot",
+   "module_dialogs.py:19733 party_set_slot",
+   "module_dialogs.py:19787 party_set_slot",
+   "module_dialogs.py:25028 party_set_slot",
+   "module_dialogs.py:25043 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:231 ",
+   "module_dialogs.py:19723 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_last_in_any_center",
+  "easy": "party.last_in_any_center",
+  "family": "party",
+  "value": 71,
+  "defined": "module_constants.py:315",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:23086 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:315 ",
+   "module_scripts.py:41779 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_last_in_combat",
+  "easy": "party.last_in_combat",
+  "family": "party",
+  "value": 68,
+  "defined": "module_constants.py:312",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:3093 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:312 ",
+   "module_scripts.py:41787 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_last_in_home_center",
+  "easy": "party.last_in_home_center",
+  "family": "party",
+  "value": 69,
+  "defined": "module_constants.py:313",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:23090 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:313 ",
+   "module_scripts.py:41783 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_last_toll_paid_hours",
+  "easy": "party.last_toll_paid_hours",
+  "family": "party",
+  "value": 52,
+  "defined": "module_constants.py:291",
+  "ref_count": 4,
+  "writers": [
+   "module_dialogs.py:18339 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:291 ",
+   "module_dialogs.py:18206 party_slot_ge",
+   "module_dialogs.py:18318 "
+  ]
+ },
+ {
+  "native": "slot_party_last_traded_center",
+  "easy": "party.last_traded_center",
+  "family": "party",
+  "value": 126,
+  "defined": "module_constants.py:391",
+  "ref_count": 9,
+  "writers": [
+   "module_scripts.py:21884 party_set_slot",
+   "module_scripts.py:31201 party_set_slot",
+   "module_scripts.py:31237 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:391 ",
+   "module_dialogs.py:18282 party_get_slot",
+   "module_scripts.py:14886 party_get_slot",
+   "module_scripts.py:22124 party_get_slot",
+   "module_scripts.py:31236 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_leader_last_courted",
+  "easy": "party.leader_last_courted",
+  "family": "party",
+  "value": 70,
+  "defined": "module_constants.py:314",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:23141 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:314 ",
+   "module_scripts.py:23129 party_get_slot",
+   "module_scripts.py:41791 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_looted_item_1",
+  "easy": "party.looted_item_1",
+  "family": "party",
+  "value": 110,
+  "defined": "module_constants.py:372",
+  "ref_count": 5,
+  "writers": [],
+  "readers": [
+   "module_constants.py:372 ",
+   "module_scripts.py:15045 val_add",
+   "module_scripts.py:15047 val_sub",
+   "module_scripts.py:15076 store_add",
+   "module_scripts.py:15080 val_sub"
+  ]
+ },
+ {
+  "native": "slot_party_looted_item_1_modifier",
+  "easy": "party.looted_item_1_modifier",
+  "family": "party",
+  "value": 115,
+  "defined": "module_constants.py:377",
+  "ref_count": 4,
+  "writers": [],
+  "readers": [
+   "module_constants.py:377 ",
+   "module_scripts.py:15048 val_add",
+   "module_scripts.py:15050 val_sub",
+   "module_scripts.py:15081 val_add"
+  ]
+ },
+ {
+  "native": "slot_party_looted_item_2",
+  "easy": "party.looted_item_2",
+  "family": "party",
+  "value": 111,
+  "defined": "module_constants.py:373",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:373 "
+  ]
+ },
+ {
+  "native": "slot_party_looted_item_2_modifier",
+  "easy": "party.looted_item_2_modifier",
+  "family": "party",
+  "value": 116,
+  "defined": "module_constants.py:378",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:378 "
+  ]
+ },
+ {
+  "native": "slot_party_looted_item_3",
+  "easy": "party.looted_item_3",
+  "family": "party",
+  "value": 112,
+  "defined": "module_constants.py:374",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:374 "
+  ]
+ },
+ {
+  "native": "slot_party_looted_item_3_modifier",
+  "easy": "party.looted_item_3_modifier",
+  "family": "party",
+  "value": 117,
+  "defined": "module_constants.py:379",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:379 "
+  ]
+ },
+ {
+  "native": "slot_party_looted_item_4",
+  "easy": "party.looted_item_4",
+  "family": "party",
+  "value": 113,
+  "defined": "module_constants.py:375",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:375 "
+  ]
+ },
+ {
+  "native": "slot_party_looted_item_4_modifier",
+  "easy": "party.looted_item_4_modifier",
+  "family": "party",
+  "value": 118,
+  "defined": "module_constants.py:380",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:380 "
+  ]
+ },
+ {
+  "native": "slot_party_looted_item_5",
+  "easy": "party.looted_item_5",
+  "family": "party",
+  "value": 114,
+  "defined": "module_constants.py:376",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:376 "
+  ]
+ },
+ {
+  "native": "slot_party_looted_item_5_modifier",
+  "easy": "party.looted_item_5_modifier",
+  "family": "party",
+  "value": 119,
+  "defined": "module_constants.py:381",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:381 "
+  ]
+ },
+ {
+  "native": "slot_party_nearby_enemy_strength",
+  "easy": "party.nearby_enemy_strength",
+  "family": "party",
+  "value": 58,
+  "defined": "module_constants.py:298",
+  "ref_count": 2,
+  "writers": [
+   "module_scripts.py:25138 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:298 "
+  ]
+ },
+ {
+  "native": "slot_party_nearby_friend_strength",
+  "easy": "party.nearby_friend_strength",
+  "family": "party",
+  "value": 57,
+  "defined": "module_constants.py:297",
+  "ref_count": 10,
+  "writers": [
+   "module_scripts.py:25137 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:297 ",
+   "module_scripts.py:3521 party_get_slot",
+   "module_scripts.py:3527 party_get_slot",
+   "module_scripts.py:3541 party_get_slot",
+   "module_scripts.py:3547 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_next_looted_item_slot",
+  "easy": "party.next_looted_item_slot",
+  "family": "party",
+  "value": 109,
+  "defined": "module_constants.py:371",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:15053 party_set_slot",
+   "module_scripts.py:15085 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:371 ",
+   "module_scripts.py:15044 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_orders_object",
+  "easy": "party.orders_object",
+  "family": "party",
+  "value": 246,
+  "defined": "module_constants.py:535",
+  "ref_count": 9,
+  "writers": [
+   "module_dialogs.py:10873 party_set_slot",
+   "module_dialogs.py:10888 party_set_slot",
+   "module_dialogs.py:11123 party_set_slot",
+   "module_dialogs.py:11135 party_set_slot",
+   "module_dialogs.py:11143 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:535 ",
+   "module_scripts.py:23064 party_slot_eq",
+   "module_scripts.py:42271 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_orders_time",
+  "easy": "party.orders_time",
+  "family": "party",
+  "value": 247,
+  "defined": "module_constants.py:536",
+  "ref_count": 8,
+  "writers": [
+   "module_dialogs.py:10874 party_set_slot",
+   "module_dialogs.py:10889 party_set_slot",
+   "module_dialogs.py:11124 party_set_slot",
+   "module_dialogs.py:11144 party_set_slot",
+   "module_dialogs.py:11189 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:536 ",
+   "module_scripts.py:23067 party_get_slot",
+   "module_scripts.py:42272 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_orders_type",
+  "easy": "party.orders_type",
+  "family": "party",
+  "value": 245,
+  "defined": "module_constants.py:534",
+  "ref_count": 9,
+  "writers": [
+   "module_dialogs.py:10872 party_set_slot",
+   "module_dialogs.py:10887 party_set_slot",
+   "module_dialogs.py:11122 party_set_slot",
+   "module_dialogs.py:11134 party_set_slot",
+   "module_dialogs.py:11142 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:534 ",
+   "module_scripts.py:23061 party_slot_eq",
+   "module_scripts.py:42270 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_retreat_flag",
+  "easy": "party.retreat_flag",
+  "family": "party",
+  "value": 2,
+  "defined": "module_constants.py:230",
+  "ref_count": 5,
+  "writers": [
+   "module_game_menus.py:7183 party_set_slot",
+   "module_scripts.py:3122 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:230 ",
+   "module_scripts.py:3118 ",
+   "module_scripts.py:3119 party_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_party_temp_slot_1",
+  "easy": "party.temp_slot_1",
+  "family": "party",
+  "value": 248,
+  "defined": "module_constants.py:538",
+  "ref_count": 27,
+  "writers": [
+   "module_dialogs.py:26070 party_set_slot",
+   "module_dialogs.py:26082 party_set_slot",
+   "module_dialogs.py:26137 party_set_slot",
+   "module_dialogs.py:26155 party_set_slot",
+   "module_dialogs.py:26209 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:538 ",
+   "module_dialogs.py:26080 party_get_slot",
+   "module_dialogs.py:26086 party_get_slot",
+   "module_dialogs.py:26099 party_get_slot",
+   "module_dialogs.py:26153 party_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_type",
+  "easy": "party.type",
+  "family": "party",
+  "value": 0,
+  "defined": "module_constants.py:228",
+  "ref_count": 209,
+  "writers": [
+   "module_game_menus.py:10852 party_set_slot",
+   "module_scripts.py:284 party_set_slot",
+   "module_scripts.py:335 party_set_slot",
+   "module_scripts.py:371 party_set_slot",
+   "module_scripts.py:21588 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:228 ",
+   "module_dialogs.py:1486 party_slot_eq",
+   "module_dialogs.py:1546 party_slot_eq",
+   "module_dialogs.py:1635 party_slot_eq",
+   "module_dialogs.py:1638 party_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_party_under_player_suggestion",
+  "easy": "party.under_player_suggestion",
+  "family": "party",
+  "value": 249,
+  "defined": "module_constants.py:539",
+  "ref_count": 2,
+  "writers": [
+   "module_dialogs.py:10998 party_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:539 "
+  ]
+ },
+ {
+  "native": "slot_party_template_lair_party",
+  "easy": "party_template.lair_party",
+  "family": "party_template",
+  "value": 4,
+  "defined": "module_constants.py:1112",
+  "ref_count": 18,
+  "writers": [
+   "module_game_menus.py:13931 party_template_set_slot",
+   "module_game_menus.py:14090 party_template_set_slot",
+   "module_game_menus.py:14155 party_template_set_slot",
+   "module_scripts.py:33653 party_template_set_slot",
+   "module_scripts.py:33658 party_template_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:1112 ",
+   "module_game_menus.py:13930 party_template_slot_eq",
+   "module_game_menus.py:14089 party_template_slot_eq",
+   "module_game_menus.py:14154 party_template_slot_eq",
+   "module_scripts.py:18994 party_template_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_template_lair_spawnpoint",
+  "easy": "party_template.lair_spawnpoint",
+  "family": "party_template",
+  "value": 5,
+  "defined": "module_constants.py:1113",
+  "ref_count": 10,
+  "writers": [
+   "module_scripts.py:33506 party_template_set_slot",
+   "module_scripts.py:33507 party_template_set_slot",
+   "module_scripts.py:33508 party_template_set_slot",
+   "module_scripts.py:33509 party_template_set_slot",
+   "module_scripts.py:33510 party_template_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:1113 ",
+   "module_scripts.py:33623 party_template_get_slot",
+   "module_simple_triggers.py:2920 party_template_get_slot",
+   "module_simple_triggers.py:2926 party_template_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_template_lair_type",
+  "easy": "party_template.lair_type",
+  "family": "party_template",
+  "value": 3,
+  "defined": "module_constants.py:1111",
+  "ref_count": 8,
+  "writers": [
+   "module_scripts.py:33499 party_template_set_slot",
+   "module_scripts.py:33500 party_template_set_slot",
+   "module_scripts.py:33501 party_template_set_slot",
+   "module_scripts.py:33502 party_template_set_slot",
+   "module_scripts.py:33503 party_template_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:1111 ",
+   "module_scripts.py:33622 party_template_get_slot"
+  ]
+ },
+ {
+  "native": "slot_party_template_num_killed",
+  "easy": "party_template.num_killed",
+  "family": "party_template",
+  "value": 1,
+  "defined": "module_constants.py:1109",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:17976 party_template_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:1109 ",
+   "module_dialogs.py:22062 party_template_get_slot",
+   "module_dialogs.py:22080 party_template_get_slot"
+  ]
+ },
+ {
+  "native": "slot_player_bot_type_1_wanted",
+  "easy": "player.bot_type_1_wanted",
+  "family": "player",
+  "value": 35,
+  "defined": "module_constants.py:982",
+  "ref_count": 15,
+  "writers": [
+   "module_scripts.py:11732 player_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:982 ",
+   "module_mission_templates.py:424 store_add",
+   "module_mission_templates.py:425 try_for_range",
+   "module_presentations.py:4959 multiplayer_send_2_int_to_server",
+   "module_scripts.py:9322 is_between"
+  ]
+ },
+ {
+  "native": "slot_player_bot_type_2_wanted",
+  "easy": "player.bot_type_2_wanted",
+  "family": "player",
+  "value": 36,
+  "defined": "module_constants.py:983",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:11733 player_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:983 ",
+   "module_presentations.py:4963 multiplayer_send_2_int_to_server"
+  ]
+ },
+ {
+  "native": "slot_player_bot_type_3_wanted",
+  "easy": "player.bot_type_3_wanted",
+  "family": "player",
+  "value": 37,
+  "defined": "module_constants.py:984",
+  "ref_count": 3,
+  "writers": [
+   "module_scripts.py:11734 player_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:984 ",
+   "module_presentations.py:4967 multiplayer_send_2_int_to_server"
+  ]
+ },
+ {
+  "native": "slot_player_bot_type_4_wanted",
+  "easy": "player.bot_type_4_wanted",
+  "family": "player",
+  "value": 38,
+  "defined": "module_constants.py:985",
+  "ref_count": 6,
+  "writers": [
+   "module_scripts.py:11735 player_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:985 ",
+   "module_presentations.py:4971 multiplayer_send_2_int_to_server",
+   "module_scripts.py:9322 is_between",
+   "module_scripts.py:10887 is_between",
+   "module_scripts.py:49312 try_for_range"
+  ]
+ },
+ {
+  "native": "slot_player_button_index",
+  "easy": "player.button_index",
+  "family": "player",
+  "value": 22,
+  "defined": "module_constants.py:969",
+  "ref_count": 4,
+  "writers": [
+   "module_presentations.py:8054 player_set_slot",
+   "module_presentations.py:8083 player_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:969 ",
+   "module_presentations.py:8093 player_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_player_can_answer_poll",
+  "easy": "player.can_answer_poll",
+  "family": "player",
+  "value": 23,
+  "defined": "module_constants.py:970",
+  "ref_count": 4,
+  "writers": [
+   "module_scripts.py:9949 player_set_slot",
+   "module_scripts.py:9963 player_set_slot"
+  ],
+  "readers": [
+   "module_constants.py:970 ",
+   "module_scripts.py:9961 player_slot_eq"
+  ]
+ },
+ {
+  "native": "slot_player_ccoop_drop_item_1",
+  "easy": "player.ccoop_drop_item_1",
+  "family": "player",
+  "value": 40,
+  "defined": "module_constants.py:988",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:988 "
+  ]
+ },
+ {
+  "native": "slot_player_ccoop_drop_item_2",
+  "easy": "player.ccoop_drop_item_2",
+  "family": "player",
+  "value": 41,
+  "defined": "module_constants.py:989",
+  "ref_count": 1,
+  "writers": [],
+  "readers": [
+   "module_constants.py:989 "
+  ]
+ }
+]

@@ -1,0 +1,18 @@
+OK
+
+== script_append game_start
+  assign $uw_dialog_talk_reply_met, 0
+
+== dialog 0 npc start -> lord_start "Ah, my friend! ({reg52})" (dialog_talk_reply:2)
+  condition:
+    gt $uw_dialog_talk_reply_met, 0
+    store_div :_uw0, $uw_dialog_talk_reply_met, 1000
+    assign reg52, :_uw0
+  consequence:
+    val_add $uw_dialog_talk_reply_met, 1000
+
+== dialog 1 player lord_start -> close_window "Farewell." (dialog_talk_reply:5)
+  condition:
+    (none)
+  consequence:
+    (none)

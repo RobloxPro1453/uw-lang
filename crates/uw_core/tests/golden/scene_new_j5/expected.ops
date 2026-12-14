@@ -1,0 +1,9 @@
+OK
+
+== new scene scenes j5_yard like camp_scene (scene_new_j5:4)
+  
+  terrain_code "0x0000000030015f2b000350d4000011a4000017ee000054af"
+
+
+== appended
+  scenes j5_yard

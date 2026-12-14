@@ -1,0 +1,8 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_item_weapon_attack_n, 0
+
+== item practice_sword ti_on_weapon_attack
+  store_trigger_param_1 :a
+  assign $uw_ti_g3_item_weapon_attack_n, 1000

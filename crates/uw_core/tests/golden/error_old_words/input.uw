@@ -1,0 +1,16 @@
+// B3.9: the spellings of earlier drafts say what to write today
+record Camp {
+}
+group guards = 3
+pub fn a() {
+}
+flow fn b() {
+}
+disable script.game_start
+wrap script.game_start {
+}
+fn c(n: int) {
+}
+fn d() -> yesno {
+}
+var notes: list[4] of int

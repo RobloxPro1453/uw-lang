@@ -1,0 +1,7 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_simple_switch_to_map_n, 0
+
+== simple_trigger 0 (event ti_on_switch_to_map)
+  assign $uw_ti_g3_simple_switch_to_map_n, 1000

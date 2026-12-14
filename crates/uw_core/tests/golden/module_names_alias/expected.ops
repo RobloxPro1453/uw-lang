@@ -1,0 +1,15 @@
+OK
+
+== script_append game_start
+  assign $uw_stamina__left, 5000
+
+== script uw_stamina_drain
+  val_sub $uw_stamina__left, 1000
+
+== script uw_hud_tick
+  call_script script_uw_stamina_drain
+  call_script script_uw_stamina_drain
+
+== script_origins
+  uw_stamina_drain features/stamina.uw:2 [val_sub:3]
+  uw_hud_tick features/hud.uw:2 [call_script:3 call_script:4]

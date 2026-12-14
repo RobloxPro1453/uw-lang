@@ -1,0 +1,68 @@
+// Tur26 wave 35: remaining add_note/add_xp/face_keys/val/game-writer words
+// (easy words from kit-meta/easy/ops.json) over troop/faction/party/quest params.
+
+var total = 0
+
+fn notes(t: troop, f: faction, p: party, q: quest, tm: tableau_material) {
+  t.add_note_from_dialog(0, 1)
+  t.add_note_from_string_reg(0, "note", 1)
+  t.note_tableau_mesh(tm)
+  f.add_note_from_dialog(0, 1)
+  f.add_note_from_string_reg(0, "note", 1)
+  f.note_tableau_mesh(tm)
+  p.add_note_from_dialog(0, 1)
+  p.add_note_from_string_reg(0, "note", 1)
+  p.add_note_tableau_mesh(tm)
+  q.add_note_from_dialog(0, 1)
+  q.add_note_from_string_reg(0, "note", 1)
+  q.add_note_tableau_mesh(tm)
+}
+
+fn gains(t: troop, p: party) {
+  troop.add_companion_party(t)
+  troop.add_gold_as_xp(100, t)
+  party.add_gold(100, p)
+  party.add_xp_as_reward(100)
+  t.add_xp(100)
+}
+
+fn spawns(a: agent, t: troop, s: scene, pos: pos) {
+  scene.add_point_light(1, 100)
+  scene.add_point_light_to_entity(1, 100)
+  scene.add_visitors(0, t, 1, 0, 0)
+}
+
+fn faces(fk: text) {
+  total = face_keys.age(fk)
+  face_keys.age(fk, 30)
+  total = face_keys.beard(fk)
+  face_keys.beard(fk, 2)
+  total = face_keys.face_texture(fk)
+  face_keys.face_texture(fk, 3)
+  total = face_keys.hair(fk)
+  face_keys.hair(fk, 4)
+  total = face_keys.hair_color(fk)
+  face_keys.hair_color(fk, 5)
+  total = face_keys.hair_texture(fk)
+  face_keys.hair_texture(fk, 6)
+  total = face_keys.morph_key(fk, 0)
+  face_keys.morph_key(fk, 0, 7)
+  total = face_keys.skin_color(fk)
+  face_keys.skin_color(fk, 8)
+}
+
+fn vals() {
+  value.abs()
+  value.and(1)
+  value.lshift(1)
+  value.min(1)
+  value.or(1)
+  value.rshift(1)
+}
+
+fn setters(q: quest) {
+  game.shader_param_float4("x", 1, 1, 1, 1)
+}
+
+// Tur26 wave 35: ops this case pins in expected.ops.
+// covers: op.add_companion_party, op.add_faction_note_from_dialog, op.add_faction_note_from_sreg, op.add_faction_note_tableau_mesh, op.add_gold_as_xp, op.add_gold_to_party, op.add_party_note_from_dialog, op.add_party_note_from_sreg, op.add_party_note_tableau_mesh, op.add_point_light, op.add_point_light_to_entity, op.add_quest_note_from_dialog, op.add_quest_note_from_sreg, op.add_quest_note_tableau_mesh, op.add_troop_note_from_dialog, op.add_troop_note_from_sreg, op.add_troop_note_tableau_mesh, op.add_visitors_to_current_scene, op.add_xp_as_reward, op.add_xp_to_troop, op.face_keys_get_age, op.face_keys_get_beard, op.face_keys_get_face_texture, op.face_keys_get_hair, op.face_keys_get_hair_color, op.face_keys_get_hair_texture, op.face_keys_get_morph_key, op.face_keys_get_skin_color, op.face_keys_set_age, op.face_keys_set_beard, op.face_keys_set_face_texture, op.face_keys_set_hair, op.face_keys_set_hair_color, op.face_keys_set_hair_texture, op.face_keys_set_morph_key, op.face_keys_set_skin_color, op.set_shader_param_float4, op.val_abs, op.val_and, op.val_lshift, op.val_min, op.val_or, op.val_rshift

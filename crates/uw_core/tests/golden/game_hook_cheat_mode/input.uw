@@ -1,0 +1,9 @@
+// Tur26 wave 14: the `game_get_cheat_mode` hook cell. Native body (module_scripts.py:9263)
+// is one line — reg0 = $cheat_mode — and reads no parameters; the wrap keeps it.
+var cheat_seen = 0
+override script.game_get_cheat_mode() {
+  native()
+  cheat_seen = 1
+}
+
+// covers: game_hook.game_get_cheat_mode

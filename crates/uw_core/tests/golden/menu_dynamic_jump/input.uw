@@ -1,0 +1,13 @@
+var next_menu: menu
+
+menu site {
+  text = "A camp beside the road."
+  option rest "Rest" {
+    next_menu.jump()
+  }
+}
+
+fn open() {
+  next_menu = site
+  next_menu.jump()
+}

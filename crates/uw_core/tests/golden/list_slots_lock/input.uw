@@ -1,0 +1,5 @@
+var nums: list[10]
+var other: list[3]
+fn f() {
+  nums[2] = 7
+}

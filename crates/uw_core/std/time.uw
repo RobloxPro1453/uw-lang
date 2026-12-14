@@ -1,0 +1,103 @@
+// std/time.uw — the game's clocks, written in UW like any library file (no compiler word). Every project
+// may call them (`time.now_hours()`, `time.hours_left(deadline)`); one nobody calls is left out of the
+// build. Everything here is only the kit's own time operations (`store_current_hours`,
+// `store_time_of_day`, `store_current_day`, the mission timers) plus plain arithmetic on the values they
+// return: no threshold is invented (there is deliberately no `is_night` — sunset is the modder's own
+// `is_between_hours(20, 6)`), and no clock is kept here, so a value means the same wherever it is read.
+
+// The game's clock right now, in total hours since the game began (`store_current_hours`). Keep one as a
+// mark (`let start = time.now_hours()`) and ask `hours_since` / `hours_left` / `has_passed` about it later.
+fn now_hours() -> number {
+    return game.current_hours
+}
+
+// The hour of the day right now, 0..24 (`store_time_of_day`): 18.5 is half past six in the evening.
+fn hour_of_day() -> number {
+    return game.time_of_day
+}
+
+// The current day number (`store_current_day`, a plain count, not hours: 24 of those are not one of these).
+fn current_day() -> number {
+    return game.current_day
+}
+
+// Hours from `mark` (a `now_hours` taken earlier) until now; negative while `mark` is still ahead.
+fn hours_since(mark: number) -> number {
+    return now_hours() - mark
+}
+
+// Hours from now until `deadline` (a `now_hours`); negative once the deadline has passed.
+fn hours_left(deadline: number) -> number {
+    return deadline - now_hours()
+}
+
+// Whether `deadline` (a `now_hours`) has been reached.
+fn has_passed(deadline: number) -> bool {
+    return now_hours() >= deadline
+}
+
+// Hours from now until the clock next reaches `target` (an hour of the day, 0..24; 24 is the day's end):
+// 0 when it is that hour already, a full turn less a moment when `target` has just gone by.
+fn hours_until_hour(target: number) -> number {
+    let wait = target - hour_of_day()
+    if wait < 0 {
+        return wait + 24
+    }
+    return wait
+}
+
+// Whether the hour of the day is in `start`..`end` (start included, end not). When `end` is the smaller
+// the span wraps midnight (`is_between_hours(20, 6)` is the night hours); `start == end` is empty, never
+// true — a whole day is `start < end` with the ends a day apart, which the hours of a day cannot say.
+fn is_between_hours(start: number, end: number) -> bool {
+    let tod = hour_of_day()
+    if start < end {
+        if tod >= start {
+            return tod < end
+        }
+        return false
+    }
+    if start > end {
+        if tod >= start {
+            return true
+        }
+        return tod < end
+    }
+    return false
+}
+
+// The mission stopwatches. Timers A and B are the kit's two (`store_mission_timer_a_msec` /
+// `store_mission_timer_b_msec`, and their seconds forms): each counts from the mission's start or its last
+// reset, and resetting one starts it again. Timer C is never used here — the compiler keeps its own frame
+// clock on it, so a helper resetting C would stop every `every frame` block in the mod. A and B are two
+// independent watches, but only one pair each: two features driving timer A drive the same watch.
+
+// Milliseconds on mission timer A: since the mission began, or since `reset_mission_timer`.
+fn mission_ms() -> number {
+    return mission.timer_a_msec
+}
+
+// Whole seconds on mission timer A (the kit's seconds form of the same watch as `mission_ms`).
+fn mission_seconds() -> number {
+    return mission.timer_a
+}
+
+// Start timer A again from zero.
+fn reset_mission_timer() {
+    mission.reset_timer_a()
+}
+
+// Whether timer A has counted at least `limit` milliseconds.
+fn mission_passed_ms(limit: number) -> bool {
+    return mission.timer_a_msec >= limit
+}
+
+// Milliseconds on mission timer B, the second watch (same counting as `mission_ms`, its own zero).
+fn mission_b_ms() -> number {
+    return mission.timer_b_msec
+}
+
+// Start timer B again from zero.
+fn reset_mission_timer_b() {
+    mission.reset_timer_b()
+}

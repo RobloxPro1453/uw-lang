@@ -1,0 +1,148 @@
+OK
+
+== script_append game_start
+  assign $uw_flow_wait_blocks_seen, 0
+
+== script uw_flow_wait_blocks_patrol__step
+  try_begin
+    eq $uw_in_mission, 1
+    assign :_uw_flow_state, $uw_flow_wait_blocks_patrol__state
+    assign :_uw_flow_turns, 100
+    try_for_range :unused_uw_flow_turn, 0, :_uw_flow_turns
+      assign :_uw_flow_turns, 0
+      try_begin
+        eq :_uw_flow_state, 1
+        assign :_uw_flow1_n, $uw_flow_wait_blocks_patrol__l__uw_flow1_n
+        assign :_uw_flow2_end, $uw_flow_wait_blocks_patrol__l__uw_flow2_end
+        assign $uw_flow_wait_blocks_patrol__state, -1
+        try_begin
+          lt :_uw_flow1_n, :_uw_flow2_end
+          try_begin
+            assign :i, :_uw_flow1_n
+            try_begin
+              eq $uw_flow_wait_blocks_seen, 3000
+            else_try
+              assign $uw_flow_wait_blocks_seen, :i
+              try_begin
+                eq $uw_flow_wait_blocks_patrol__state, -1
+                assign $uw_flow_wait_blocks_patrol__state, 2
+                store_add $uw_flow_wait_blocks_patrol__due, $uw_clock_ms, 2000
+                assign $uw_flow_wait_blocks_patrol__l__uw_flow1_n, :_uw_flow1_n
+                assign $uw_flow_wait_blocks_patrol__l__uw_flow2_end, :_uw_flow2_end
+              try_end
+            try_end
+          try_end
+        else_try
+          try_begin
+            eq $uw_flow_wait_blocks_patrol__state, -1
+            assign $uw_flow_wait_blocks_patrol__state, 3
+            assign :_uw_flow_state, 3
+          try_end
+        try_end
+      try_end
+      try_begin
+        eq :_uw_flow_state, 2
+        assign :_uw_flow1_n, $uw_flow_wait_blocks_patrol__l__uw_flow1_n
+        assign :_uw_flow2_end, $uw_flow_wait_blocks_patrol__l__uw_flow2_end
+        ge $uw_clock_ms, $uw_flow_wait_blocks_patrol__due
+        assign $uw_flow_wait_blocks_patrol__state, -2
+        val_add :_uw_flow1_n, 1000
+        try_begin
+          eq $uw_flow_wait_blocks_patrol__state, -2
+          assign $uw_flow_wait_blocks_patrol__state, 1
+          assign $uw_flow_wait_blocks_patrol__l__uw_flow1_n, :_uw_flow1_n
+          assign $uw_flow_wait_blocks_patrol__l__uw_flow2_end, :_uw_flow2_end
+          assign :_uw_flow_state, 1
+          assign :_uw_flow_turns, 100
+        try_end
+      try_end
+      try_begin
+        eq :_uw_flow_state, 3
+        assign $uw_flow_wait_blocks_patrol__state, -3
+        assign $uw_flow_wait_blocks_seen, 9000
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_wait_blocks_patrol__state, 0
+      assign $uw_flow_wait_blocks_patrol__state, 0
+    try_end
+  try_end
+
+== script uw_flow_wait_blocks_patrol
+  store_script_param :rounds, 1
+  try_begin
+    eq $uw_flow_wait_blocks_patrol__state, 0
+    assign $uw_flow_wait_blocks_patrol__state, -4
+    val_add $uw_flow_wait_blocks_patrol__gen, 1
+    val_mod $uw_flow_wait_blocks_patrol__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_wait_blocks_patrol__gen, 65536
+    val_add :_uw_flow_handle, 1
+    try_begin
+      store_mul :_uw_flow1_n, 0, 1000
+      store_div :_uw0, :rounds, 1000
+      store_mul :_uw_flow2_end, :_uw0, 1000
+      try_begin
+        eq $uw_flow_wait_blocks_patrol__state, -4
+        assign $uw_flow_wait_blocks_patrol__state, 1
+        assign $uw_flow_wait_blocks_patrol__l__uw_flow1_n, :_uw_flow1_n
+        assign $uw_flow_wait_blocks_patrol__l__uw_flow2_end, :_uw_flow2_end
+        call_script script_uw_flow_wait_blocks_patrol__step
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_wait_blocks_patrol__state, 0
+      assign $uw_flow_wait_blocks_patrol__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_wait_blocks_begin
+  call_script script_uw_flow_wait_blocks_patrol, 4000
+
+== script uw_flow_step
+  call_script script_uw_flow_wait_blocks_patrol__step
+
+== script uw_flow_map
+  try_begin
+    eq $uw_in_mission, 1
+    assign $uw_flow_wait_blocks_patrol__state, 0
+    assign $uw_in_mission, 0
+  try_end
+  call_script script_uw_flow_step
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  assign $uw_in_mission, 1
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_map
+
+== scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
+  kind Continuous phase 0 ops 3
+
+== script_origins
+  uw_flow_wait_blocks_patrol features/flow_wait_blocks.uw:3 [store_script_param:3 try_begin:3 eq:3 assign:3 val_add:3 val_mod:3 store_mul:3 val_add:3 try_begin:3 store_mul:4 store_div:4 store_mul:4 try_begin:4 eq:4 assign:4 assign:4 assign:4 call_script:4 try_end:4 try_end:3 try_begin:3 lt:3 assign:3 try_end:3 assign:3 else_try:3 assign:3 try_end:3]
+  uw_flow_wait_blocks_begin features/flow_wait_blocks.uw:14 [call_script:15]

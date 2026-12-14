@@ -1,0 +1,5 @@
+# Single-player mission template target selection rules for `base = "native"` (ROADMAP A0.9).
+# Kept as kit metadata so Rust compiler code never hardcodes Native template prefixes.
+
+[player_templates]
+exclude_prefixes = ["multiplayer_"]

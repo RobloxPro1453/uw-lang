@@ -1,0 +1,54 @@
+OK
+
+== script_append game_start
+  assign $uw_slots_ext_total, 0
+
+== script uw_slots_ext_check
+  store_script_param :a, 1
+  store_script_param :t, 2
+  store_script_param :p, 3
+  store_script_param :f, 4
+  store_script_param :it, 5
+  try_begin
+    agent_slot_eq :a, 0, 5
+    assign $uw_slots_ext_total, 1000
+  try_end
+  try_begin
+    agent_slot_ge :a, 0, 5
+    assign $uw_slots_ext_total, 2000
+  try_end
+  try_begin
+    troop_slot_eq :t, 0, 5
+    assign $uw_slots_ext_total, 3000
+  try_end
+  try_begin
+    troop_slot_ge :t, 0, 5
+    assign $uw_slots_ext_total, 4000
+  try_end
+  try_begin
+    party_slot_eq :p, 0, 5
+    assign $uw_slots_ext_total, 5000
+  try_end
+  try_begin
+    party_slot_ge :p, 0, 5
+    assign $uw_slots_ext_total, 6000
+  try_end
+  try_begin
+    faction_slot_eq :f, 0, 5
+    assign $uw_slots_ext_total, 7000
+  try_end
+  try_begin
+    faction_slot_ge :f, 0, 5
+    assign $uw_slots_ext_total, 8000
+  try_end
+  try_begin
+    item_slot_eq :it, 0, 5
+    assign $uw_slots_ext_total, 9000
+  try_end
+  try_begin
+    item_slot_ge :it, 0, 5
+    assign $uw_slots_ext_total, 10000
+  try_end
+
+== script_origins
+  uw_slots_ext_check features/slots_ext.uw:5 [store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 try_begin:6 agent_slot_eq:6 assign:7 try_end:6 try_begin:9 agent_slot_ge:9 assign:10 try_end:9 try_begin:12 troop_slot_eq:12 assign:13 try_end:12 try_begin:15 troop_slot_ge:15 assign:16 try_end:15 try_begin:18 party_slot_eq:18 assign:19 try_end:18 try_begin:21 party_slot_ge:21 assign:22 try_end:21 try_begin:24 faction_slot_eq:24 assign:25 try_end:24 try_begin:27 faction_slot_ge:27 assign:28 try_end:27 try_begin:30 item_slot_eq:30 assign:31 try_end:30 try_begin:33 item_slot_ge:33 assign:34 try_end:33]

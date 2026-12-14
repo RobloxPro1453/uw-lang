@@ -1,0 +1,21 @@
+OK
+
+== script uw_kind_agent_field_range_drain
+  try_for_agents :a
+    agent_get_slot :_uw1, :a, 4
+    val_sub :_uw1, 10000
+    val_clamp :_uw1, 0, 100001
+    agent_set_slot :a, 4, :_uw1
+  try_end
+
+== mission_trigger 0 (event ti_on_agent_spawn) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :uw_agent
+    assign :_uw0, 100000
+    val_clamp :_uw0, 0, 100001
+    agent_set_slot :uw_agent, 4, :_uw0
+
+== script_origins
+  uw_kind_agent_field_range_drain features/kind_agent_field_range.uw:2 [try_for_agents:3 agent_get_slot:4 val_sub:4 val_clamp:4 agent_set_slot:4 try_end:3]

@@ -1,0 +1,9 @@
+// Tur26 coverage campaign wave 8: the
+// `game_multiplayer_server_option_for_mission_template_to_string` hook cell. hooks.toml:
+// channel s0, INPUT arg1 mission_template_id, arg2 option_index, arg3 option_value.
+override script.game_multiplayer_server_option_for_mission_template_to_string(m, o, v) {
+  native()
+  return "Opt"
+}
+
+// covers: game_hook.game_multiplayer_server_option_for_mission_template_to_string

@@ -1,0 +1,163 @@
+OK
+
+== script_append game_start
+  assign $uw_misc_rest_ext_total, 0
+
+== script uw_misc_rest_ext_party_rest
+  store_script_param :p, 1
+  store_script_param :q, 2
+  store_script_param :t, 3
+  store_script_param :pt, 4
+  store_script_param :_uwpos_pos_x, 5
+  store_script_param :_uwpos_pos_y, 6
+  store_script_param :_uwpos_pos_z, 7
+  store_script_param :_uwpos_pos_rot_z, 8
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uwpos_pos_x
+  position_set_y pos53, :_uwpos_pos_y
+  position_set_z pos53, :_uwpos_pos_z
+  position_rotate_z pos53, :_uwpos_pos_rot_z
+  party_add_particle_system :p, psys_game_rain
+  party_add_template :p, :pt, 0
+  party_clear_particle_systems :p
+  party_end_battle :p
+  party_ignore_player :p, 24
+  try_begin
+    party_is_in_any_town :p
+    assign $uw_misc_rest_ext_total, 1000
+  try_end
+  try_begin
+    party_is_in_town :p, :q
+    assign $uw_misc_rest_ext_total, 2000
+  try_end
+  party_prisoner_stack_get_troop_dna :_uw0, :p, 0
+  val_mul :_uw0, 1000
+  assign :dna, :_uw0
+  party_remove_members_wounded_first :p, :t, 1
+  party_set_ai_target_position :p, pos53
+  party_set_banner_icon :p, icon_player
+  party_set_extra_icon :p, icon_player, 1000, 1000, 1000, 1000
+  party_set_flags :p, 0, 1
+  party_set_position :p, pos53
+  party_stack_get_num_wounded :_uw1, :p, 0
+  val_mul :_uw1, 1000
+  assign $uw_misc_rest_ext_total, :_uw1
+  party_stack_get_troop_dna :_uw2, :p, 0
+  val_mul :_uw2, 1000
+  assign :dna2, :_uw2
+  party_template_get_slot :_uw3, :pt, 0
+  val_mul :_uw3, 1000
+  assign $uw_misc_rest_ext_total, :_uw3
+  party_template_set_slot :pt, 0, 5
+
+== script uw_misc_rest_ext_options_rest
+  options_get_battle_size :_uw4
+  val_mul :_uw4, 1000
+  assign $uw_misc_rest_ext_total, :_uw4
+  options_get_campaign_ai :_uw5
+  val_mul :_uw5, 1000
+  assign $uw_misc_rest_ext_total, :_uw5
+  options_get_combat_ai :_uw6
+  val_mul :_uw6, 1000
+  assign $uw_misc_rest_ext_total, :_uw6
+  options_get_combat_speed :_uw7
+  val_mul :_uw7, 1000
+  assign $uw_misc_rest_ext_total, :_uw7
+  options_get_damage_to_friends :_uw8
+  val_mul :_uw8, 1000
+  assign $uw_misc_rest_ext_total, :_uw8
+  options_get_damage_to_player :_uw9
+  val_mul :_uw9, 1000
+  assign $uw_misc_rest_ext_total, :_uw9
+  options_set_battle_size 100
+  options_set_campaign_ai 1
+  options_set_combat_ai 1
+  options_set_combat_speed 2
+  options_set_damage_to_friends 1
+  options_set_damage_to_player 1
+
+== script uw_misc_rest_ext_screens
+  store_script_param :t, 1
+  store_script_param :p, 2
+  change_screen_buy_mercenaries
+  change_screen_controls
+  change_screen_equip_other :t
+  change_screen_exchange_members 0, :p
+  change_screen_exchange_with_party :p
+  change_screen_give_members :p
+  change_screen_loot :t
+  change_screen_map_conversation :t
+  change_screen_notes 0, :t
+  change_screen_options
+  change_screen_quit
+  change_screen_trade :t
+  change_screen_trade_prisoners
+  change_screen_training
+  change_screen_view_character
+
+== script uw_misc_rest_ext_starts
+  store_script_param :t, 1
+  store_script_param :p, 2
+  store_script_param :pt, 3
+  store_script_param :s, 4
+  start_encounter :p
+  start_map_conversation :t
+  start_mission_conversation :t
+  spawn_agent :t
+  spawn_around_party :p, :pt
+  spawn_item itm_linen_tunic, 0, 100
+
+== script uw_misc_rest_ext_removals
+  store_script_param :a, 1
+  store_script_param :t, 2
+  store_script_param :p, 3
+  store_script_param :s, 4
+  remove_agent :a
+  remove_member_from_party :t, :p
+  remove_party :p
+  remove_regular_prisoners :p
+  remove_troop_from_site :t, :s
+  remove_troops_from_companions :t, 0
+  remove_troops_from_prisoners :t, 0
+
+== script uw_misc_rest_ext_texts
+  store_script_param :t, 1
+  store_script_param :it, 2
+  store_script_param :q, 3
+  str_store_item_name_plural s27, :it
+  str_store_string s28, "@{s27}"
+  display_message s28
+  str_store_item_name_by_count s29, :it
+  str_store_string s36, "@{s29}"
+  display_message s36
+  str_store_quest_name s37, :q
+  str_store_string s37, "@{s37}"
+  display_message s37
+  str_store_quest_name_link s37, :q
+  str_store_string s37, "@{s37}"
+  display_message s37
+  str_store_date s37, 24
+  str_store_string s37, "@{s37}"
+  display_message s37
+  str_store_class_name s37, 0
+  str_store_string s37, "@{s37}"
+  display_message s37
+  str_store_troop_face_keys s37, :t, 0
+  str_store_string s37, "@{s37}"
+  display_message s37
+  str_store_string s37, "@Tip one"
+  str_store_string s37, "@Tip two"
+  tutorial_box s37, s37
+  str_store_string s37, "@Hello"
+  tutorial_message s37, 0, 10
+  tutorial_message_set_background 1
+  tutorial_message_set_center_justify 1
+
+== script_origins
+  uw_misc_rest_ext_party_rest features/misc_rest_ext.uw:6 [store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 store_script_param:6 init_position:6 set_fixed_point_multiplier:6 position_set_x:6 position_set_y:6 position_set_z:6 position_rotate_z:6 party_add_particle_system:7 party_add_template:8 party_clear_particle_systems:9 party_end_battle:10 party_ignore_player:11 try_begin:12 party_is_in_any_town:12 assign:13 try_end:12 try_begin:15 party_is_in_town:15 assign:16 try_end:15 party_prisoner_stack_get_troop_dna:18 val_mul:18 assign:18 party_remove_members_wounded_first:19 party_set_ai_target_position:20 party_set_banner_icon:21 party_set_extra_icon:22 party_set_flags:23 party_set_position:24 party_stack_get_num_wounded:25 val_mul:25 assign:25 party_stack_get_troop_dna:26 val_mul:26 assign:26 party_template_get_slot:27 val_mul:27 assign:27 party_template_set_slot:28]
+  uw_misc_rest_ext_options_rest features/misc_rest_ext.uw:31 [options_get_battle_size:32 val_mul:32 assign:32 options_get_campaign_ai:33 val_mul:33 assign:33 options_get_combat_ai:34 val_mul:34 assign:34 options_get_combat_speed:35 val_mul:35 assign:35 options_get_damage_to_friends:36 val_mul:36 assign:36 options_get_damage_to_player:37 val_mul:37 assign:37 options_set_battle_size:38 options_set_campaign_ai:39 options_set_combat_ai:40 options_set_combat_speed:41 options_set_damage_to_friends:42 options_set_damage_to_player:43]
+  uw_misc_rest_ext_screens features/misc_rest_ext.uw:46 [store_script_param:46 store_script_param:46 change_screen_buy_mercenaries:47 change_screen_controls:48 change_screen_equip_other:49 change_screen_exchange_members:50 change_screen_exchange_with_party:51 change_screen_give_members:52 change_screen_loot:53 change_screen_map_conversation:54 change_screen_notes:55 change_screen_options:56 change_screen_quit:57 change_screen_trade:58 change_screen_trade_prisoners:59 change_screen_training:60 change_screen_view_character:61]
+  uw_misc_rest_ext_starts features/misc_rest_ext.uw:64 [store_script_param:64 store_script_param:64 store_script_param:64 store_script_param:64 start_encounter:65 start_map_conversation:66 start_mission_conversation:67 spawn_agent:68 spawn_around_party:69 spawn_item:70]
+  uw_misc_rest_ext_removals features/misc_rest_ext.uw:73 [store_script_param:73 store_script_param:73 store_script_param:73 store_script_param:73 remove_agent:74 remove_member_from_party:75 remove_party:76 remove_regular_prisoners:77 remove_troop_from_site:78 remove_troops_from_companions:79 remove_troops_from_prisoners:80]
+  uw_misc_rest_ext_texts features/misc_rest_ext.uw:83 [store_script_param:83 store_script_param:83 store_script_param:83 str_store_item_name_plural:84 str_store_string:84 display_message:84 str_store_item_name_by_count:85 str_store_string:85 display_message:85 str_store_quest_name:86 str_store_string:86 display_message:86 str_store_quest_name_link:87 str_store_string:87 display_message:87 str_store_date:88 str_store_string:88 display_message:88 str_store_class_name:89 str_store_string:89 display_message:89 str_store_troop_face_keys:90 str_store_string:90 display_message:90 str_store_string:91 str_store_string:91 tutorial_box:91 str_store_string:92 tutorial_message:92 tutorial_message_set_background:93 tutorial_message_set_center_justify:94]

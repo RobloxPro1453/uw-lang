@@ -1,0 +1,13 @@
+OK
+
+== script uw_raw_escape_alias_probe
+  store_script_param :a, 1
+  neg|ge :a, 5
+  neg|gt :a, 9
+  neg|eq :a, 0
+  ge :a, 5
+  neg|this_or_next|ge :a, 5
+  eq :a, 5
+
+== script_origins
+  uw_raw_escape_alias_probe features/raw_escape_alias.uw:5 [store_script_param:5 ge:7 gt:8 eq:9 ge:10 ge:11 eq:12]

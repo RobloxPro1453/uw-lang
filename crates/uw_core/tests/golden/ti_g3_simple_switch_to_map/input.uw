@@ -1,0 +1,9 @@
+// ti_on_switch_to_map (-75, header_triggers.py:116): no table comment in the
+// kit header and zero corpus uses; event_tables infers simple_triggers, the
+// only table whose first field can hold an event constant. Written in that
+// spelling; the kit passes it no parameter.
+var n = 0
+on simple_trigger.switch_to_map {
+  n = 1
+}
+// covers: hook.ti_on_switch_to_map

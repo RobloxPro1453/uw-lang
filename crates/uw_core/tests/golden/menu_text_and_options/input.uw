@@ -1,0 +1,29 @@
+// T34 carry-over of the legacy golden `menu_text_and_options`
+// (crates/uw_cli/tests/golden/menu_text_and_options), rewritten without bare `$global`s
+// (`var town_open`, `var rich`). Core shapes: a menu's text and an option's text are field
+// overrides (`override menu.start_phase_2 { text = … }`, `override … .town_1 { text = … }`),
+// a new option after a kit option is `new menu.start_phase_2.uw_rich after …`, and the
+// `when { … }` block-condition becomes a plain `when` condition. Measured boundaries are
+// pinned by exclusion (see the case header history): no core form exists yet for removing a
+// kit option (`remove option town_6`), for changing an option's condition/consequence in
+// place (`change option town_2 { when … do … }`), or for overriding a menu's or an option's
+// text (`override menu.start_phase_2 { text = … }` — measured refusal against the stripped
+// fixture atlas), so those legacy parts are dropped here and stay with the legacy line.
+// troop_add_gold and party_is_active need the kit atlas; the kit_atlas marker picks the
+// stripped kit atlas.
+var town_open = 0
+var rich = 0
+
+new menu.start_phase_2.uw_rich after menu.start_phase_2.town_1 when rich == 0 {
+    text = "Start rich: 1000 denars."
+    on pick {
+        player.add_gold(1000)
+        rich = 1
+    }
+}
+
+extend menu.start_phase_2 {
+    option gate "Only while the main party is on the map." when party.main_party.is_active {
+        display.message("UW: the gate opened.")
+    }
+}

@@ -1,0 +1,1390 @@
+[
+ {
+  "name": "display_debug_message",
+  "header_line": 480,
+  "used_in": {
+   "module_scripts.py": 12,
+   "module_mission_templates.py": 4
+  }
+ },
+ {
+  "name": "display_log_message",
+  "header_line": 481,
+  "used_in": {
+   "module_scripts.py": 8,
+   "module_game_menus.py": 5,
+   "module_simple_triggers.py": 4
+  }
+ },
+ {
+  "name": "display_message",
+  "header_line": 482,
+  "used_in": {
+   "module_scripts.py": 274,
+   "module_dialogs.py": 42,
+   "module_mission_templates.py": 31,
+   "module_game_menus.py": 29,
+   "module_simple_triggers.py": 23,
+   "module_triggers.py": 7
+  }
+ },
+ {
+  "name": "set_show_messages",
+  "header_line": 483,
+  "used_in": {
+   "module_mission_templates.py": 12,
+   "module_scripts.py": 12,
+   "module_game_menus.py": 4
+  }
+ },
+ {
+  "name": "add_troop_note_tableau_mesh",
+  "header_line": 485,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "add_faction_note_tableau_mesh",
+  "header_line": 486,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "add_party_note_tableau_mesh",
+  "header_line": 487,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "add_quest_note_tableau_mesh",
+  "header_line": 488,
+  "used_in": {}
+ },
+ {
+  "name": "add_info_page_note_tableau_mesh",
+  "header_line": 489,
+  "used_in": {}
+ },
+ {
+  "name": "add_troop_note_from_dialog",
+  "header_line": 490,
+  "used_in": {}
+ },
+ {
+  "name": "add_faction_note_from_dialog",
+  "header_line": 491,
+  "used_in": {}
+ },
+ {
+  "name": "add_party_note_from_dialog",
+  "header_line": 492,
+  "used_in": {}
+ },
+ {
+  "name": "add_quest_note_from_dialog",
+  "header_line": 493,
+  "used_in": {}
+ },
+ {
+  "name": "add_info_page_note_from_dialog",
+  "header_line": 494,
+  "used_in": {}
+ },
+ {
+  "name": "add_troop_note_from_sreg",
+  "header_line": 495,
+  "used_in": {
+   "module_scripts.py": 7
+  }
+ },
+ {
+  "name": "add_faction_note_from_sreg",
+  "header_line": 496,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "add_party_note_from_sreg",
+  "header_line": 497,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "add_quest_note_from_sreg",
+  "header_line": 498,
+  "used_in": {
+   "module_scripts.py": 30,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "add_info_page_note_from_sreg",
+  "header_line": 499,
+  "used_in": {}
+ },
+ {
+  "name": "tutorial_box",
+  "header_line": 501,
+  "used_in": {
+   "module_mission_templates.py": 2,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "dialog_box",
+  "header_line": 502,
+  "used_in": {
+   "module_dialogs.py": 2,
+   "module_scripts.py": 1,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "question_box",
+  "header_line": 503,
+  "used_in": {
+   "module_mission_templates.py": 13
+  }
+ },
+ {
+  "name": "tutorial_message",
+  "header_line": 504,
+  "used_in": {
+   "module_mission_templates.py": 80,
+   "module_dialogs.py": 4
+  }
+ },
+ {
+  "name": "tutorial_message_set_position",
+  "header_line": 505,
+  "used_in": {
+   "module_mission_templates.py": 8
+  }
+ },
+ {
+  "name": "tutorial_message_set_size",
+  "header_line": 506,
+  "used_in": {
+   "module_mission_templates.py": 8
+  }
+ },
+ {
+  "name": "tutorial_message_set_center_justify",
+  "header_line": 507,
+  "used_in": {
+   "module_mission_templates.py": 8
+  }
+ },
+ {
+  "name": "tutorial_message_set_background",
+  "header_line": 508,
+  "used_in": {
+   "module_mission_templates.py": 3
+  }
+ },
+ {
+  "name": "set_tooltip_text",
+  "header_line": 510,
+  "used_in": {}
+ },
+ {
+  "name": "reset_price_rates",
+  "header_line": 513,
+  "used_in": {
+   "module_game_menus.py": 2
+  }
+ },
+ {
+  "name": "set_price_rate_for_item",
+  "header_line": 514,
+  "used_in": {}
+ },
+ {
+  "name": "set_price_rate_for_item_type",
+  "header_line": 515,
+  "used_in": {}
+ },
+ {
+  "name": "party_join",
+  "header_line": 517,
+  "used_in": {}
+ },
+ {
+  "name": "party_join_as_prisoner",
+  "header_line": 518,
+  "used_in": {}
+ },
+ {
+  "name": "troop_join",
+  "header_line": 519,
+  "used_in": {
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "troop_join_as_prisoner",
+  "header_line": 520,
+  "used_in": {}
+ },
+ {
+  "name": "remove_member_from_party",
+  "header_line": 522,
+  "used_in": {
+   "module_dialogs.py": 8,
+   "module_game_menus.py": 1,
+   "module_scripts.py": 1,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "remove_regular_prisoners",
+  "header_line": 523,
+  "used_in": {}
+ },
+ {
+  "name": "remove_troops_from_companions",
+  "header_line": 524,
+  "used_in": {}
+ },
+ {
+  "name": "remove_troops_from_prisoners",
+  "header_line": 525,
+  "used_in": {
+   "module_dialogs.py": 1,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "heal_party",
+  "header_line": 527,
+  "used_in": {}
+ },
+ {
+  "name": "disable_party",
+  "header_line": 529,
+  "used_in": {
+   "module_game_menus.py": 1,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "enable_party",
+  "header_line": 530,
+  "used_in": {
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "remove_party",
+  "header_line": 531,
+  "used_in": {
+   "module_triggers.py": 10,
+   "module_scripts.py": 8,
+   "module_game_menus.py": 3,
+   "module_simple_triggers.py": 3,
+   "module_dialogs.py": 2
+  }
+ },
+ {
+  "name": "add_companion_party",
+  "header_line": 532,
+  "used_in": {
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "add_troop_to_site",
+  "header_line": 534,
+  "used_in": {}
+ },
+ {
+  "name": "remove_troop_from_site",
+  "header_line": 535,
+  "used_in": {}
+ },
+ {
+  "name": "modify_visitors_at_site",
+  "header_line": 536,
+  "used_in": {
+   "module_game_menus.py": 25,
+   "module_mission_templates.py": 15,
+   "module_scripts.py": 12,
+   "module_presentations.py": 3,
+   "module_dialogs.py": 2
+  }
+ },
+ {
+  "name": "reset_visitors",
+  "header_line": 537,
+  "used_in": {
+   "module_game_menus.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "set_visitor",
+  "header_line": 538,
+  "used_in": {
+   "module_game_menus.py": 63,
+   "module_scripts.py": 31,
+   "module_mission_templates.py": 9,
+   "module_dialogs.py": 4
+  }
+ },
+ {
+  "name": "set_visitors",
+  "header_line": 539,
+  "used_in": {
+   "module_scripts.py": 25,
+   "module_game_menus.py": 22
+  }
+ },
+ {
+  "name": "add_visitors_to_current_scene",
+  "header_line": 540,
+  "used_in": {
+   "module_mission_templates.py": 11,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "scene_set_day_time",
+  "header_line": 541,
+  "used_in": {
+   "module_mission_templates.py": 4,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "set_relation",
+  "header_line": 543,
+  "used_in": {
+   "module_scripts.py": 10,
+   "module_dialogs.py": 1,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "faction_set_name",
+  "header_line": 544,
+  "used_in": {
+   "module_dialogs.py": 1,
+   "module_presentations.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "faction_set_color",
+  "header_line": 545,
+  "used_in": {
+   "module_dialogs.py": 2,
+   "module_presentations.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "faction_get_color",
+  "header_line": 546,
+  "used_in": {}
+ },
+ {
+  "name": "start_quest",
+  "header_line": 549,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "complete_quest",
+  "header_line": 550,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "succeed_quest",
+  "header_line": 551,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "fail_quest",
+  "header_line": 552,
+  "used_in": {
+   "module_scripts.py": 2,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "cancel_quest",
+  "header_line": 553,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "set_quest_progression",
+  "header_line": 555,
+  "used_in": {}
+ },
+ {
+  "name": "conclude_quest",
+  "header_line": 557,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "setup_quest_text",
+  "header_line": 559,
+  "used_in": {
+   "module_dialogs.py": 61,
+   "module_game_menus.py": 7,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "setup_quest_giver",
+  "header_line": 560,
+  "used_in": {}
+ },
+ {
+  "name": "start_encounter",
+  "header_line": 564,
+  "used_in": {
+   "module_simple_triggers.py": 4
+  }
+ },
+ {
+  "name": "leave_encounter",
+  "header_line": 565,
+  "used_in": {}
+ },
+ {
+  "name": "encounter_attack",
+  "header_line": 566,
+  "used_in": {}
+ },
+ {
+  "name": "select_enemy",
+  "header_line": 567,
+  "used_in": {
+   "module_game_menus.py": 5
+  }
+ },
+ {
+  "name": "set_passage_menu",
+  "header_line": 568,
+  "used_in": {
+   "module_game_menus.py": 2
+  }
+ },
+ {
+  "name": "auto_set_meta_mission_at_end_commited",
+  "header_line": 569,
+  "used_in": {}
+ },
+ {
+  "name": "end_current_battle",
+  "header_line": 572,
+  "used_in": {}
+ },
+ {
+  "name": "set_mercenary_source_party",
+  "header_line": 576,
+  "used_in": {}
+ },
+ {
+  "name": "set_merchandise_modifier_quality",
+  "header_line": 580,
+  "used_in": {
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "set_merchandise_max_value",
+  "header_line": 582,
+  "used_in": {}
+ },
+ {
+  "name": "reset_item_probabilities",
+  "header_line": 583,
+  "used_in": {
+   "module_scripts.py": 9,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "set_item_probability_in_merchandise",
+  "header_line": 584,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "troop_set_name",
+  "header_line": 588,
+  "used_in": {
+   "module_dialogs.py": 10,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "troop_set_plural_name",
+  "header_line": 589,
+  "used_in": {}
+ },
+ {
+  "name": "troop_set_face_key_from_current_profile",
+  "header_line": 590,
+  "used_in": {
+   "module_tableau_materials.py": 1
+  }
+ },
+ {
+  "name": "troop_set_type",
+  "header_line": 591,
+  "used_in": {
+   "module_game_menus.py": 2
+  }
+ },
+ {
+  "name": "troop_get_type",
+  "header_line": 592,
+  "used_in": {
+   "module_dialogs.py": 79,
+   "module_scripts.py": 32,
+   "module_game_menus.py": 20,
+   "module_simple_triggers.py": 3,
+   "module_mission_templates.py": 2,
+   "module_triggers.py": 1
+  }
+ },
+ {
+  "name": "troop_is_hero",
+  "header_line": 593,
+  "used_in": {
+   "module_scripts.py": 40,
+   "module_dialogs.py": 16,
+   "module_game_menus.py": 7,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "troop_is_wounded",
+  "header_line": 594,
+  "used_in": {
+   "module_game_menus.py": 3,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "troop_set_auto_equip",
+  "header_line": 595,
+  "used_in": {
+   "module_dialogs.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "troop_ensure_inventory_space",
+  "header_line": 596,
+  "used_in": {
+   "module_scripts.py": 5
+  }
+ },
+ {
+  "name": "troop_sort_inventory",
+  "header_line": 597,
+  "used_in": {
+   "module_game_menus.py": 6,
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "troop_add_merchandise",
+  "header_line": 598,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "troop_add_merchandise_with_faction",
+  "header_line": 599,
+  "used_in": {
+   "module_scripts.py": 14
+  }
+ },
+ {
+  "name": "troop_get_xp",
+  "header_line": 600,
+  "used_in": {
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "troop_get_class",
+  "header_line": 601,
+  "used_in": {
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "troop_set_class",
+  "header_line": 602,
+  "used_in": {}
+ },
+ {
+  "name": "troop_raise_attribute",
+  "header_line": 604,
+  "used_in": {
+   "module_game_menus.py": 58,
+   "module_scripts.py": 2,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "troop_raise_skill",
+  "header_line": 605,
+  "used_in": {
+   "module_game_menus.py": 91,
+   "module_simple_triggers.py": 6
+  }
+ },
+ {
+  "name": "troop_raise_proficiency",
+  "header_line": 606,
+  "used_in": {
+   "module_game_menus.py": 40,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "troop_raise_proficiency_linear",
+  "header_line": 607,
+  "used_in": {
+   "module_game_menus.py": 5
+  }
+ },
+ {
+  "name": "troop_add_proficiency_points",
+  "header_line": 610,
+  "used_in": {}
+ },
+ {
+  "name": "troop_add_gold",
+  "header_line": 611,
+  "used_in": {
+   "module_game_menus.py": 19,
+   "module_dialogs.py": 11,
+   "module_presentations.py": 1,
+   "module_scripts.py": 1,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "troop_remove_gold",
+  "header_line": 612,
+  "used_in": {
+   "module_dialogs.py": 30,
+   "module_scripts.py": 5,
+   "module_game_menus.py": 3,
+   "module_simple_triggers.py": 2,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "troop_add_item",
+  "header_line": 613,
+  "used_in": {
+   "module_game_menus.py": 111,
+   "module_scripts.py": 24,
+   "module_dialogs.py": 12,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "troop_remove_item",
+  "header_line": 614,
+  "used_in": {
+   "module_dialogs.py": 6,
+   "module_game_menus.py": 2,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "troop_clear_inventory",
+  "header_line": 615,
+  "used_in": {
+   "module_scripts.py": 7,
+   "module_game_menus.py": 5,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "troop_equip_items",
+  "header_line": 616,
+  "used_in": {
+   "module_scripts.py": 7,
+   "module_dialogs.py": 1,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "troop_inventory_slot_set_item_amount",
+  "header_line": 617,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "troop_inventory_slot_get_item_amount",
+  "header_line": 618,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "troop_inventory_slot_get_item_max_amount",
+  "header_line": 619,
+  "used_in": {}
+ },
+ {
+  "name": "troop_add_items",
+  "header_line": 621,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_dialogs.py": 1,
+   "module_game_menus.py": 1,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "troop_remove_items",
+  "header_line": 622,
+  "used_in": {
+   "module_dialogs.py": 4,
+   "module_presentations.py": 2,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "troop_loot_troop",
+  "header_line": 624,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "troop_get_inventory_capacity",
+  "header_line": 626,
+  "used_in": {
+   "module_scripts.py": 10,
+   "module_dialogs.py": 4,
+   "module_presentations.py": 3,
+   "module_simple_triggers.py": 2,
+   "module_triggers.py": 1
+  }
+ },
+ {
+  "name": "troop_get_inventory_slot",
+  "header_line": 627,
+  "used_in": {
+   "module_scripts.py": 18,
+   "module_mission_templates.py": 8,
+   "module_dialogs.py": 4,
+   "module_presentations.py": 3,
+   "module_simple_triggers.py": 3,
+   "module_game_menus.py": 2
+  }
+ },
+ {
+  "name": "troop_get_inventory_slot_modifier",
+  "header_line": 628,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "troop_set_inventory_slot",
+  "header_line": 629,
+  "used_in": {
+   "module_game_menus.py": 3
+  }
+ },
+ {
+  "name": "troop_set_inventory_slot_modifier",
+  "header_line": 630,
+  "used_in": {
+   "module_simple_triggers.py": 2,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "troop_set_faction",
+  "header_line": 631,
+  "used_in": {
+   "module_scripts.py": 7,
+   "module_game_menus.py": 4,
+   "module_dialogs.py": 3
+  }
+ },
+ {
+  "name": "troop_set_age",
+  "header_line": 632,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "troop_set_health",
+  "header_line": 633,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "troop_get_upgrade_troop",
+  "header_line": 635,
+  "used_in": {
+   "module_scripts.py": 5
+  }
+ },
+ {
+  "name": "item_get_type",
+  "header_line": 638,
+  "used_in": {
+   "module_scripts.py": 13
+  }
+ },
+ {
+  "name": "party_get_num_companions",
+  "header_line": 641,
+  "used_in": {
+   "module_game_menus.py": 7,
+   "module_scripts.py": 6,
+   "module_simple_triggers.py": 2,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "party_get_num_prisoners",
+  "header_line": 642,
+  "used_in": {
+   "module_game_menus.py": 2,
+   "module_scripts.py": 1,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_set_flags",
+  "header_line": 643,
+  "used_in": {
+   "module_scripts.py": 25,
+   "module_dialogs.py": 18,
+   "module_triggers.py": 6,
+   "module_game_menus.py": 4,
+   "module_simple_triggers.py": 3
+  }
+ },
+ {
+  "name": "party_set_marshall",
+  "header_line": 644,
+  "used_in": {
+   "module_scripts.py": 5,
+   "module_dialogs.py": 3,
+   "module_game_menus.py": 1,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "party_set_extra_text",
+  "header_line": 645,
+  "used_in": {
+   "module_scripts.py": 6
+  }
+ },
+ {
+  "name": "party_set_aggressiveness",
+  "header_line": 646,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "party_set_courage",
+  "header_line": 647,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "party_get_current_terrain",
+  "header_line": 648,
+  "used_in": {
+   "module_game_menus.py": 6,
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "party_get_template_id",
+  "header_line": 649,
+  "used_in": {
+   "module_game_menus.py": 10,
+   "module_dialogs.py": 8,
+   "module_scripts.py": 8,
+   "module_mission_templates.py": 5,
+   "module_simple_triggers.py": 2
+  }
+ },
+ {
+  "name": "party_add_members",
+  "header_line": 651,
+  "used_in": {
+   "module_scripts.py": 25,
+   "module_dialogs.py": 13,
+   "module_game_menus.py": 10,
+   "module_mission_templates.py": 6,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_add_prisoners",
+  "header_line": 652,
+  "used_in": {
+   "module_scripts.py": 6,
+   "module_dialogs.py": 5,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "party_add_leader",
+  "header_line": 653,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "party_force_add_members",
+  "header_line": 654,
+  "used_in": {
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "party_force_add_prisoners",
+  "header_line": 655,
+  "used_in": {
+   "module_dialogs.py": 2
+  }
+ },
+ {
+  "name": "party_remove_members",
+  "header_line": 657,
+  "used_in": {
+   "module_scripts.py": 15,
+   "module_dialogs.py": 9,
+   "module_simple_triggers.py": 2,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "party_remove_prisoners",
+  "header_line": 659,
+  "used_in": {
+   "module_dialogs.py": 9,
+   "module_scripts.py": 6,
+   "module_game_menus.py": 2,
+   "module_simple_triggers.py": 2
+  }
+ },
+ {
+  "name": "party_clear",
+  "header_line": 661,
+  "used_in": {
+   "module_scripts.py": 20,
+   "module_game_menus.py": 8,
+   "module_dialogs.py": 3,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "party_wound_members",
+  "header_line": 662,
+  "used_in": {
+   "module_scripts.py": 9,
+   "module_mission_templates.py": 6,
+   "module_game_menus.py": 3
+  }
+ },
+ {
+  "name": "party_remove_members_wounded_first",
+  "header_line": 663,
+  "used_in": {}
+ },
+ {
+  "name": "party_set_faction",
+  "header_line": 666,
+  "used_in": {
+   "module_scripts.py": 17,
+   "module_game_menus.py": 3,
+   "module_simple_triggers.py": 2,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "party_relocate_near_party",
+  "header_line": 667,
+  "used_in": {
+   "module_game_menus.py": 3,
+   "module_scripts.py": 1,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_get_position",
+  "header_line": 669,
+  "used_in": {
+   "module_scripts.py": 17,
+   "module_dialogs.py": 3,
+   "module_game_menus.py": 3,
+   "module_simple_triggers.py": 3,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "party_set_position",
+  "header_line": 670,
+  "used_in": {
+   "module_game_menus.py": 4,
+   "module_scripts.py": 2,
+   "module_dialogs.py": 1,
+   "module_mission_templates.py": 1,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "map_get_random_position_around_position",
+  "header_line": 671,
+  "used_in": {
+   "module_scripts.py": 8,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "map_get_land_position_around_position",
+  "header_line": 672,
+  "used_in": {}
+ },
+ {
+  "name": "map_get_water_position_around_position",
+  "header_line": 673,
+  "used_in": {
+   "module_game_menus.py": 2,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "party_count_members_of_type",
+  "header_line": 676,
+  "used_in": {
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "party_count_companions_of_type",
+  "header_line": 677,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "party_count_prisoners_of_type",
+  "header_line": 678,
+  "used_in": {
+   "module_dialogs.py": 10,
+   "module_scripts.py": 6,
+   "module_triggers.py": 2
+  }
+ },
+ {
+  "name": "party_get_free_companions_capacity",
+  "header_line": 680,
+  "used_in": {
+   "module_dialogs.py": 5,
+   "module_scripts.py": 3,
+   "module_game_menus.py": 2
+  }
+ },
+ {
+  "name": "party_get_free_prisoners_capacity",
+  "header_line": 681,
+  "used_in": {}
+ },
+ {
+  "name": "party_get_ai_initiative",
+  "header_line": 683,
+  "used_in": {
+   "module_dialogs.py": 2
+  }
+ },
+ {
+  "name": "party_set_ai_initiative",
+  "header_line": 684,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "party_set_ai_behavior",
+  "header_line": 685,
+  "used_in": {
+   "module_scripts.py": 17,
+   "module_dialogs.py": 14,
+   "module_simple_triggers.py": 8,
+   "module_triggers.py": 6,
+   "module_game_menus.py": 2
+  }
+ },
+ {
+  "name": "party_set_ai_object",
+  "header_line": 686,
+  "used_in": {
+   "module_scripts.py": 15,
+   "module_dialogs.py": 10,
+   "module_triggers.py": 8,
+   "module_simple_triggers.py": 5,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "party_set_ai_target_position",
+  "header_line": 687,
+  "used_in": {
+   "module_scripts.py": 5,
+   "module_dialogs.py": 2,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_set_ai_patrol_radius",
+  "header_line": 688,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_dialogs.py": 2,
+   "module_simple_triggers.py": 2
+  }
+ },
+ {
+  "name": "party_ignore_player",
+  "header_line": 689,
+  "used_in": {
+   "module_dialogs.py": 5,
+   "module_game_menus.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "party_set_bandit_attraction",
+  "header_line": 690,
+  "used_in": {
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_get_helpfulness",
+  "header_line": 691,
+  "used_in": {
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "party_set_helpfulness",
+  "header_line": 692,
+  "used_in": {
+   "module_scripts.py": 7
+  }
+ },
+ {
+  "name": "party_set_ignore_with_player_party",
+  "header_line": 693,
+  "used_in": {}
+ },
+ {
+  "name": "party_get_ignore_with_player_party",
+  "header_line": 694,
+  "used_in": {}
+ },
+ {
+  "name": "party_get_num_companion_stacks",
+  "header_line": 696,
+  "used_in": {
+   "module_scripts.py": 58,
+   "module_game_menus.py": 14,
+   "module_dialogs.py": 6,
+   "module_presentations.py": 2,
+   "module_simple_triggers.py": 2
+  }
+ },
+ {
+  "name": "party_get_num_prisoner_stacks",
+  "header_line": 697,
+  "used_in": {
+   "module_scripts.py": 12,
+   "module_dialogs.py": 5,
+   "module_game_menus.py": 4,
+   "module_simple_triggers.py": 3
+  }
+ },
+ {
+  "name": "party_stack_get_troop_id",
+  "header_line": 698,
+  "used_in": {
+   "module_scripts.py": 77,
+   "module_game_menus.py": 26,
+   "module_dialogs.py": 10,
+   "module_simple_triggers.py": 3,
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "party_stack_get_size",
+  "header_line": 699,
+  "used_in": {
+   "module_scripts.py": 36,
+   "module_game_menus.py": 6,
+   "module_dialogs.py": 5,
+   "module_simple_triggers.py": 2,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "party_stack_get_num_wounded",
+  "header_line": 700,
+  "used_in": {
+   "module_scripts.py": 13,
+   "module_game_menus.py": 6,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "party_stack_get_troop_dna",
+  "header_line": 701,
+  "used_in": {
+   "module_game_menus.py": 6,
+   "module_scripts.py": 1,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_prisoner_stack_get_troop_id",
+  "header_line": 702,
+  "used_in": {
+   "module_scripts.py": 12,
+   "module_dialogs.py": 5,
+   "module_game_menus.py": 5,
+   "module_simple_triggers.py": 2
+  }
+ },
+ {
+  "name": "party_prisoner_stack_get_size",
+  "header_line": 703,
+  "used_in": {
+   "module_scripts.py": 6,
+   "module_game_menus.py": 1,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_prisoner_stack_get_troop_dna",
+  "header_line": 704,
+  "used_in": {
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "party_attach_to_party",
+  "header_line": 706,
+  "used_in": {
+   "module_simple_triggers.py": 2,
+   "module_scripts.py": 1,
+   "module_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_detach",
+  "header_line": 707,
+  "used_in": {
+   "module_scripts.py": 10,
+   "module_dialogs.py": 3,
+   "module_triggers.py": 2,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "party_collect_attachments_to_party",
+  "header_line": 708,
+  "used_in": {
+   "module_scripts.py": 12,
+   "module_game_menus.py": 7,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "party_quick_attach_to_current_battle",
+  "header_line": 709,
+  "used_in": {
+   "module_game_menus.py": 2,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "party_get_cur_town",
+  "header_line": 711,
+  "used_in": {
+   "module_simple_triggers.py": 4,
+   "module_dialogs.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "party_leave_cur_battle",
+  "header_line": 713,
+  "used_in": {
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "party_set_next_battle_simulation_time",
+  "header_line": 714,
+  "used_in": {
+   "module_game_menus.py": 6
+  }
+ },
+ {
+  "name": "party_set_name",
+  "header_line": 716,
+  "used_in": {
+   "module_simple_triggers.py": 7,
+   "module_scripts.py": 5,
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "party_add_xp_to_stack",
+  "header_line": 718,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ }
+]

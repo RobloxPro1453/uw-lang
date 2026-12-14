@@ -1,0 +1,3 @@
+mesh.uw_alpha_tri
+mesh.uw_beta_tangent
+mesh.uw_gamma_1011

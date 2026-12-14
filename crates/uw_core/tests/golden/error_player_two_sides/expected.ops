@@ -1,0 +1,2 @@
+ERRORS
+error_player_two_sides:4: `player.mark` is on more than one side of the player: write `player.agent.mark` or `troop.player.mark`

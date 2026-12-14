@@ -1,0 +1,42 @@
+import trading
+import caravan
+import story
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"
+
+var merchant_entered = 0
+
+on game.start {
+    player.raise_attribute(ca.strength, 2)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 3)
+    player.raise_attribute(ca.charisma, 3)
+    player.raise_skill(skill.trade, 3)
+    player.raise_skill(skill.leadership, 1)
+    player.raise_skill(skill.riding, 1)
+    player.add_gold(140)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+    player.relocate_near_party(party.town_6, 1)
+    display.message("Praven'in arka sokaklarında bir hesap defteri ve 140 dinar: tüccarlık bazen bundan ibaret başlar.")
+}
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    if merchant_entered == 0 {
+        merchant_entered = 1
+        player.name = "Aren"
+        player.face_keys = FACE
+        mission.jump = mission_template.town_center
+        scene.town_6_center.jump(0)
+        screen.mission()
+    } else {
+        screen.map()
+    }
+}

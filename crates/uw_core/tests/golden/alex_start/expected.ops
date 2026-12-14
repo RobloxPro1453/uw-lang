@@ -1,0 +1,46 @@
+OK
+
+== script_append game_start
+  assign $uw_alex_start_walked_in, 0
+  try_begin
+    troop_raise_attribute trp_player, ca_strength, 3
+    troop_raise_attribute trp_player, ca_agility, 3
+    troop_raise_attribute trp_player, ca_intelligence, 1
+    troop_raise_attribute trp_player, ca_charisma, 2
+    troop_raise_skill trp_player, skl_athletics, 2
+    troop_raise_skill trp_player, skl_power_strike, 1
+    troop_raise_skill trp_player, skl_riding, 1
+    troop_raise_skill trp_player, skl_leadership, 1
+    troop_add_gold trp_player, 300
+    troop_add_item trp_player, itm_linen_tunic
+    troop_add_item trp_player, itm_wrapping_boots
+    troop_add_item trp_player, itm_sword_medieval_a
+    troop_add_item trp_player, itm_smoked_fish
+    troop_equip_items trp_player
+    party_relocate_near_party p_main_party, p_town_6, 1
+  try_end
+
+== menu_append start_game_0
+  try_begin
+    change_screen_return
+  try_end
+
+== menu_append start_phase_2
+  try_begin
+    try_begin
+      eq $uw_alex_start_walked_in, 0
+      try_begin
+        assign $uw_alex_start_walked_in, 1000
+        str_store_string s27, "@Alex"
+        troop_set_name trp_player, s27
+        party_set_name p_main_party, s27
+        str_store_string s28, "@0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"
+        troop_set_face_keys trp_player, s28
+        set_jump_mission mt_town_center
+        jump_to_scene scn_town_6_center, 0
+        change_screen_mission
+      try_end
+    else_try
+      change_screen_map
+    try_end
+  try_end

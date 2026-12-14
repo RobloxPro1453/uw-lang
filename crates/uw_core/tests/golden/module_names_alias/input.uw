@@ -1,0 +1,11 @@
+//== feature stamina
+var _left = 5
+fn drain() {
+    _left -= 1
+}
+//== feature hud
+import sistemler.stamina as st
+fn tick() {
+    st.drain()
+    stamina.drain()
+}

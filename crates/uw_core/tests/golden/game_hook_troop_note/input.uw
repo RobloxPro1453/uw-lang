@@ -1,0 +1,8 @@
+// Tur26 coverage campaign wave 10: the `game_get_troop_note` hook cell. hooks.toml:
+// channels trigger_result + s0, INPUT arg1 troop_no, arg2 note_index. Answer form
+// `-> (text, bool)` (the multi-channel tuple form, lower/items.rs K5).
+override script.game_get_troop_note(t, idx) -> (text, bool) {
+  return ("A note", true)
+}
+
+// covers: game_hook.game_get_troop_note

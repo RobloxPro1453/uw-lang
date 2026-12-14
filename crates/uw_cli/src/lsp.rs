@@ -1,0 +1,1075 @@
+//! `uw lsp`: a minimal Language Server over stdio (ROADMAP L1, diagnostics half).
+//!
+//! Hand-rolled JSON-RPC with `Content-Length` framing — no async runtime and no new
+//! dependency (the tower-lsp design in ROADMAP L-K1 stays a possible later swap; the
+//! surface here is what every editor needs first). Implemented: `initialize`,
+//! `initialized`, `shutdown`, `exit`, `textDocument/hover` (the `uw explain` text for
+//! the word under the cursor, model cached per project folder),
+//! `textDocument/completion` (project words plus the `uw words --core` vocabulary,
+//! both filtered by the fragment at the cursor), and
+//! `textDocument/didOpen` / `didChange` / `didSave` / `didClose` publishing diagnostics.
+//!
+//! Diagnostics reuse the one checker path: open/save run `uw check --json` on the
+//! document's project folder (through this same binary, `UW_NO_SELF_UPDATE=1` so the
+//! child never tries to rebuild itself) and filter to the document's file; change runs
+//! the parser over the buffer in memory (fast, parse errors only — semantic errors
+//! return on the next save). Documents are never written to disk by the server.
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+/// One diagnostic in LSP terms (1-based line/column as the checker reports them;
+/// converted to 0-based at the wire).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diag {
+    pub line: usize,
+    pub column: usize,
+    pub end_line: usize,
+    pub end_column: usize,
+    /// LSP severity: 1 = Error, 2 = Warning.
+    pub severity: u8,
+    pub code: String,
+    pub message: String,
+}
+
+/// Where a document's diagnostics come from: the file path, plus its open buffer when
+/// the server has one (unsaved text). The default provider runs `uw check --json`;
+/// tests substitute a canned one.
+type Provider = Box<dyn Fn(&Path, Option<&str>) -> Vec<Diag>>;
+
+/// Where a hover's text comes from: the word under the cursor and the document's
+/// project folder. The default provider caches an explain model per folder and asks
+/// `crate::explain::explain` (the `uw explain` text path); tests substitute a fake.
+type HoverProvider = Box<dyn Fn(&Path, &str) -> Option<String>>;
+
+/// One completion candidate: the label inserted, its LSP kind, and a one-line detail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompletionCandidate {
+    pub label: String,
+    /// LSP CompletionItemKind (3 Function, 5 Field, 6 Variable, 14 Keyword).
+    pub kind: u32,
+    pub detail: String,
+}
+
+/// Where completion candidates come from: the document's project folder and the
+/// fragment typed at the cursor (the provider filters). The default provider merges
+/// the project's words (`words::collect`, cached per folder) with the core vocabulary
+/// (`uw words --core` through this binary, loaded once).
+type CompletionProvider = Box<dyn Fn(&Path, &str) -> Vec<CompletionCandidate>>;
+
+fn project_word_kind(kind: &str) -> u32 {
+    match kind {
+        "word" => 3,
+        "field" => 5,
+        "keyword" => 14,
+        _ => 6,
+    }
+}
+
+fn completion_matches(label: &str, fragment: &str) -> bool {
+    fragment.is_empty()
+        || label.starts_with(fragment)
+        || label.to_lowercase().starts_with(&fragment.to_lowercase())
+}
+
+/// The default completion provider (see [`CompletionProvider`]).
+fn words_completion_provider() -> CompletionProvider {
+    use std::cell::RefCell;
+    use std::sync::OnceLock;
+    static CORE: OnceLock<Vec<CompletionCandidate>> = OnceLock::new();
+    let cache: RefCell<BTreeMap<PathBuf, Vec<CompletionCandidate>>> = RefCell::new(BTreeMap::new());
+    Box::new(move |folder: &Path, fragment: &str| {
+        // One candidate per label (a core word and a project word can name the same
+        // thing — `display.message` arrived twice): the core entry wins for the detail,
+        // the merged list comes back in label order.
+        let mut by_label: BTreeMap<String, CompletionCandidate> = BTreeMap::new();
+        {
+            let mut cache = cache.borrow_mut();
+            let words = cache.entry(folder.to_path_buf()).or_insert_with(|| {
+                // The atlas through the normal resolution (cache/env), not only a
+                // repo-relative one: a project outside the repo still completes.
+                let atlas = crate::atlas_path(None).ok();
+                crate::words::collect(folder, atlas)
+                    .map(|words| {
+                        // Game names also complete in their written kind form
+                        // (`party.town_6`, `party.praven`): the bare label alone
+                        // never matches a `kind.` fragment, which is how the
+                        // language is actually written.
+                        let mut out = Vec::new();
+                        for w in &words {
+                            out.push(CompletionCandidate {
+                                label: w.label.clone(),
+                                kind: project_word_kind(w.kind),
+                                detail: w.detail.clone(),
+                            });
+                            if w.kind == "name" {
+                                if let Some(table) = &w.table {
+                                    out.push(CompletionCandidate {
+                                        label: format!("{}.{}", uw_core::lower::singular(table), w.label),
+                                        kind: project_word_kind(w.kind),
+                                        detail: w.detail.clone(),
+                                    });
+                                }
+                                // And the written kit form (`party.town_6` for the game
+                                // name `praven`) — what core code actually carries.
+                                if let Some(reference) = &w.reference {
+                                    out.push(CompletionCandidate {
+                                        label: reference.clone(),
+                                        kind: project_word_kind(w.kind),
+                                        detail: w.detail.clone(),
+                                    });
+                                }
+                            }
+                        }
+                        out
+                    })
+                    .unwrap_or_default()
+            });
+            for c in words.iter().filter(|c| completion_matches(&c.label, fragment)) {
+                by_label.insert(c.label.clone(), c.clone());
+            }
+        }
+        let core = CORE.get_or_init(load_core_candidates);
+        for c in core.iter().filter(|c| completion_matches(&c.label, fragment)) {
+            by_label.insert(c.label.clone(), c.clone());
+        }
+        by_label.into_values().collect()
+    })
+}
+
+/// The core vocabulary (`uw words --core` through this binary, once per process):
+/// each line's `path` minus its parameter list is the label, `note`/`long` the detail.
+fn load_core_candidates() -> Vec<CompletionCandidate> {
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("uw"));
+    let Ok(output) = std::process::Command::new(exe)
+        .args(["words", "--core"])
+        .env("UW_NO_SELF_UPDATE", "1")
+        .output()
+    else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let Ok(value) = serde_json::from_str::<Value>(line) else { continue };
+        let Some(path) = value.get("path").and_then(Value::as_str) else { continue };
+        let label = path.split('(').next().unwrap_or(path).trim().to_owned();
+        if label.is_empty() {
+            continue;
+        }
+        let has = |key: &str, needle: &str| {
+            value.get(key).and_then(Value::as_array).is_some_and(|items| {
+                items.iter().any(|item| item.as_str() == Some(needle))
+            })
+        };
+        let kind = if has("positions", "event") {
+            14
+        } else if value.get("on_object").and_then(Value::as_bool) == Some(true)
+            || has("uses", "value")
+            || has("uses", "set")
+        {
+            5
+        } else {
+            3
+        };
+        let note = value.get("note").and_then(Value::as_str).unwrap_or("");
+        let long = value.get("long").and_then(Value::as_str).unwrap_or("");
+        let detail = if !note.is_empty() {
+            note.to_owned()
+        } else if !long.is_empty() {
+            long.to_owned()
+        } else {
+            value.get("native").and_then(Value::as_str).unwrap_or_default().to_owned()
+        };
+        out.push(CompletionCandidate { label, kind, detail });
+    }
+    out
+}
+
+/// The word fragment at an LSP position's left: `(fragment, start_char)` — the word
+/// characters immediately before the cursor on that line (dots included, so a dotted
+/// chain filters whole), or an empty fragment at a non-word position.
+fn fragment_at(text: &str, line: usize, character: usize) -> (String, usize) {
+    let Some(line_text) = text.lines().nth(line) else { return (String::new(), character) };
+    let chars: Vec<char> = line_text.chars().collect();
+    let at = character.min(chars.len());
+    let is_word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '$');
+    let mut start = at;
+    while start > 0 && is_word(chars[start - 1]) {
+        start -= 1;
+    }
+    while start < at && chars[start] == '.' {
+        start += 1;
+    }
+    (chars[start..at].iter().collect(), start)
+}
+
+/// The default hover provider: one explain model per project folder, loaded lazily on
+/// first hover in that folder (atlas + the folder's names); a folder whose model does
+/// not load answers no hover instead of failing the request.
+fn explain_hover_provider() -> HoverProvider {
+    use std::cell::RefCell;
+    let cache: RefCell<BTreeMap<PathBuf, Option<crate::model::Model>>> = RefCell::new(BTreeMap::new());
+    Box::new(move |folder: &Path, word: &str| {
+        let mut cache = cache.borrow_mut();
+        let model = cache.entry(folder.to_path_buf()).or_insert_with(|| {
+            let atlas = crate::atlas_path(None).ok()?;
+            let model = crate::load_named_in(Some(atlas), folder).ok()?;
+            crate::add_tr(model, None).ok()
+        });
+        let model = model.as_ref()?;
+        crate::explain::explain(model, word, false).ok()
+    })
+}
+
+pub fn cmd(args: &[String]) -> ExitCode {
+    if let Some(arg) = args.first() {
+        return crate::fail(&format!(
+            "unknown argument '{arg}'\nusage:\n  uw lsp\n      minimal LSP server over stdio: initialize, didOpen/didChange/didSave -> publishDiagnostics"
+        ));
+    }
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    let mut server = Server::new(
+        std::io::BufReader::new(stdin),
+        stdout,
+        Box::new(check_json_provider),
+        explain_hover_provider(),
+        words_completion_provider(),
+    );
+    server.run()
+}
+
+/// The default provider: `uw check --json` over the document's project folder, filtered
+/// to the document's file. No project folder (or no buffer to fall back on) degrades to
+/// the in-memory parse of the buffer (or the file on disk).
+fn check_json_provider(path: &Path, buffer: Option<&str>) -> Vec<Diag> {
+    let Some(folder) = project_folder_for(path) else {
+        return parse_only_diag(path, buffer);
+    };
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("uw"));
+    let output = std::process::Command::new(exe)
+        .args(["check", "--json"])
+        .arg(&folder)
+        .env("UW_NO_SELF_UPDATE", "1")
+        .output();
+    let Ok(output) = output else { return parse_only_diag(path, buffer) };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut diags = Vec::new();
+    for line in text.lines() {
+        let Ok(value) = serde_json::from_str::<Value>(line) else { continue };
+        if value.get("summary").is_some() {
+            continue;
+        }
+        let Some(file) = value.get("file").and_then(Value::as_str) else { continue };
+        if !same_file(file, path) {
+            continue;
+        }
+        let get = |key: &str, fallback: usize| {
+            value.get(key).and_then(Value::as_u64).map(|n| n as usize).unwrap_or(fallback)
+        };
+        let line_no = get("line", 1).max(1);
+        let column = get("column", 1).max(1);
+        let mut message = value.get("message").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let help = value.get("help").and_then(Value::as_str).unwrap_or("");
+        if !help.is_empty() {
+            message.push('\n');
+            message.push_str(help);
+        }
+        diags.push(Diag {
+            line: line_no,
+            column,
+            end_line: get("end_line", line_no).max(line_no),
+            end_column: get("end_column", column).max(column),
+            severity: if value.get("severity").and_then(Value::as_str) == Some("warning") { 2 } else { 1 },
+            code: value.get("code").and_then(Value::as_str).unwrap_or_default().to_owned(),
+            message,
+        });
+    }
+    diags
+}
+
+/// The project folder owning `path`: the nearest ancestor with a `main.uw` at its root
+/// (a core project's entry — a lone `features/` folder full of `.uw` files must not be
+/// mistaken for a legacy folder). Falls back to any ancestor `detect_project` accepts.
+fn project_folder_for(path: &Path) -> Option<PathBuf> {
+    path.ancestors()
+        .skip(1)
+        .find(|dir| dir.join("main.uw").is_file())
+        .map(Path::to_path_buf)
+        .or_else(|| {
+            path.ancestors()
+                .skip(1)
+                .find(|dir| crate::detect_project(dir).is_ok())
+                .map(Path::to_path_buf)
+        })
+}
+
+/// Parse-only diagnostics for one text (the didChange fast path, and the no-project
+/// fallback): the core parser's own errors, positioned by byte span.
+fn parse_only_diag(path: &Path, buffer: Option<&str>) -> Vec<Diag> {
+    let text_owned;
+    let text = match buffer {
+        Some(text) => text,
+        None => match std::fs::read_to_string(path) {
+            Ok(text) => {
+                text_owned = text;
+                &text_owned
+            }
+            Err(_) => return Vec::new(),
+        },
+    };
+    let feature = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "main".to_owned());
+    match uw_core::parse(&feature, &path.display().to_string(), text) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors
+            .iter()
+            .map(|e| {
+                let (line, column, end_line, end_column) = match e.span {
+                    Some((start, end)) => {
+                        let (l, c) = uw_core::error::line_col(text, start);
+                        let (el, ec) = uw_core::error::line_col(text, end.max(start + 1));
+                        (l, c, el, ec)
+                    }
+                    None => (e.line.max(1) as usize, 1, e.line.max(1) as usize, 2),
+                };
+                Diag {
+                    line,
+                    column,
+                    end_line,
+                    end_column,
+                    severity: 1,
+                    code: e.code.to_owned(),
+                    message: e.message.clone(),
+                }
+            })
+            .collect(),
+    }
+}
+
+/// Whether a checker-reported file path and a document path are the same file:
+/// canonical equality when both exist, else a normalized string compare.
+fn same_file(reported: &str, path: &Path) -> bool {
+    let prefix: String = ['\\', '\\', '?', '\\'].iter().collect();
+    let reported_path = Path::new(reported.strip_prefix(&prefix).unwrap_or(reported));
+    if let (Ok(a), Ok(b)) = (reported_path.canonicalize(), path.canonicalize()) {
+        return a == b;
+    }
+    let norm = |p: &Path| {
+        p.display().to_string().replace('\\', "/").trim_start_matches("/").to_lowercase()
+    };
+    norm(reported_path) == norm(path)
+}
+
+/// A `file://` URI to a local path: percent-decoded, with the Windows drive form
+/// (`file:///C:/…`) un-rooted. Non-file URIs keep what follows the scheme.
+pub fn uri_to_path(uri: &str) -> PathBuf {
+    let rest = uri.strip_prefix("file://").unwrap_or(uri);
+    let decoded = percent_decode(rest);
+    let decoded = if cfg!(windows) {
+        let bytes = decoded.as_bytes();
+        if bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' {
+            decoded[1..].to_owned()
+        } else {
+            decoded
+        }
+    } else {
+        decoded
+    };
+    PathBuf::from(decoded)
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = |b: u8| -> Option<u8> {
+                match b {
+                    b'0'..=b'9' => Some(b - b'0'),
+                    b'a'..=b'f' => Some(b - b'a' + 10),
+                    b'A'..=b'F' => Some(b - b'A' + 10),
+                    _ => None,
+                }
+            };
+            if let (Some(hi), Some(lo)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push(hi * 16 + lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Splices one ranged change into `text` (the server advertises Full sync, but a client
+/// that sends ranges anyway gets them applied instead of dropped). Positions are LSP
+/// 0-based line/character (character = char index in the line).
+fn splice_range(text: &str, range: &Value, replacement: &str) -> String {
+    let offset = |pos: &Value| -> usize {
+        let line = pos.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let character = pos.get("character").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let mut current_line = 0usize;
+        let mut line_start = 0usize;
+        for (index, ch) in text.char_indices() {
+            if current_line == line {
+                // character counts chars from line_start.
+                let mut seen = 0usize;
+                let mut at = index;
+                for (j, c) in text[index..].char_indices() {
+                    if seen == character {
+                        at = index + j;
+                        break;
+                    }
+                    if c == '\n' {
+                        at = index + j;
+                        break;
+                    }
+                    seen += 1;
+                    at = index + j + c.len_utf8();
+                }
+                let _ = line_start;
+                return at.min(text.len());
+            }
+            if ch == '\n' {
+                current_line += 1;
+                line_start = index + 1;
+            }
+        }
+        let _ = line_start;
+        text.len()
+    };
+    let Some(start) = range.get("start") else { return replacement.to_owned() };
+    let Some(end) = range.get("end") else { return replacement.to_owned() };
+    let (s, e) = (offset(start), offset(end));
+    let (s, e) = (s.min(e), e.max(s));
+    let mut out = String::with_capacity(text.len() + replacement.len());
+    out.push_str(&text[..s.min(text.len())]);
+    out.push_str(replacement);
+    out.push_str(&text[e.min(text.len())..]);
+    out
+}
+
+/// The word under an LSP position: `(word, start_char, end_char)` in chars on that
+/// line. Word chars are alphanumerics plus `_`, `.` and `$` (dotted core words and kit
+/// globals hover whole); surrounding dots are trimmed. Cursor past the line end clamps.
+fn word_at(text: &str, line: usize, character: usize) -> Option<(String, usize, usize)> {
+    let line_text = text.lines().nth(line)?;
+    let chars: Vec<char> = line_text.chars().collect();
+    let is_word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '$');
+    let at = character.min(chars.len());
+    let mut start = at;
+    while start > 0 && is_word(chars[start - 1]) {
+        start -= 1;
+    }
+    let mut end = at;
+    while end < chars.len() && is_word(chars[end]) {
+        end += 1;
+    }
+    while start < end && chars[start] == '.' {
+        start += 1;
+    }
+    while end > start && chars[end - 1] == '.' {
+        end -= 1;
+    }
+    if start >= end {
+        return None;
+    }
+    Some((chars[start..end].iter().collect(), start, end))
+}
+
+struct Server<R: BufRead, W: Write> {
+    reader: R,
+    writer: W,
+    docs: BTreeMap<String, String>,
+    shutdown: bool,
+    exit: bool,
+    provider: Provider,
+    hover: HoverProvider,
+    completion: CompletionProvider,
+}
+
+impl<R: BufRead, W: Write> Server<R, W> {
+    fn new(
+        reader: R,
+        writer: W,
+        provider: Provider,
+        hover: HoverProvider,
+        completion: CompletionProvider,
+    ) -> Self {
+        Server {
+            reader,
+            writer,
+            docs: BTreeMap::new(),
+            shutdown: false,
+            exit: false,
+            provider,
+            hover,
+            completion,
+        }
+    }
+
+    fn run(&mut self) -> ExitCode {
+        while !self.exit {
+            let Some(message) = self.read_message() else { break };
+            self.handle(&message);
+        }
+        if self.shutdown { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    }
+
+    /// One framed message, or `None` at EOF (a torn final frame also ends the loop:
+    /// the client is gone either way).
+    fn read_message(&mut self) -> Option<Value> {
+        let mut length: usize = 0;
+        loop {
+            let mut line = String::new();
+            let read = self.reader.read_line(&mut line).ok()?;
+            if read == 0 {
+                return None;
+            }
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                if length == 0 {
+                    continue;
+                }
+                break;
+            }
+            let lower = trimmed.to_lowercase();
+            if let Some(value) = lower.strip_prefix("content-length:") {
+                length = value.trim().parse().ok()?;
+            }
+        }
+        let mut body = vec![0u8; length];
+        self.reader.read_exact(&mut body).ok()?;
+        serde_json::from_slice(&body).ok()
+    }
+
+    fn write_message(&mut self, value: &Value) {
+        let body = value.to_string();
+        let _ = write!(self.writer, "Content-Length: {}\r\n\r\n{}", body.len(), body);
+        let _ = self.writer.flush();
+    }
+
+    fn respond(&mut self, id: &Value, result: Value) {
+        self.write_message(&json!({ "jsonrpc": "2.0", "id": id, "result": result }));
+    }
+
+    fn respond_error(&mut self, id: &Value, code: i64, message: &str) {
+        self.write_message(&json!({
+            "jsonrpc": "2.0", "id": id,
+            "error": { "code": code, "message": message },
+        }));
+    }
+
+    fn publish(&mut self, uri: &str, diags: Vec<Diag>) {
+        let diagnostics: Vec<Value> = diags
+            .iter()
+            .map(|d| {
+                let mut diag = json!({
+                    "range": {
+                        "start": { "line": d.line.saturating_sub(1), "character": d.column.saturating_sub(1) },
+                        "end": { "line": d.end_line.saturating_sub(1), "character": d.end_column.saturating_sub(1) },
+                    },
+                    "severity": d.severity,
+                    "source": "uw",
+                    "message": d.message,
+                });
+                if !d.code.is_empty() {
+                    diag["code"] = Value::String(d.code.clone());
+                }
+                diag
+            })
+            .collect();
+        self.write_message(&json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/publishDiagnostics",
+            "params": { "uri": uri, "diagnostics": diagnostics },
+        }));
+    }
+
+    /// The hover answer for one request: the explain text for the word under the cursor
+    /// (from the open buffer, else the file on disk), or `null` when there is no word
+    /// there or the provider has no text for it.
+    fn hover_result(&self, params: &Value) -> Value {
+        let Some(doc) = params.get("textDocument") else { return Value::Null };
+        let Some(uri) = doc.get("uri").and_then(Value::as_str) else { return Value::Null };
+        let position = params.get("position").cloned().unwrap_or(Value::Null);
+        let line = position.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let character = position.get("character").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(text) => text.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(_) => return Value::Null,
+            },
+        };
+        let Some((word, start, end)) = word_at(&text, line, character) else { return Value::Null };
+        let folder = project_folder_for(&path)
+            .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        match (self.hover)(&folder, &word) {
+            Some(text) => json!({
+                "contents": { "kind": "markdown", "value": text },
+                "range": {
+                    "start": { "line": line, "character": start },
+                    "end": { "line": line, "character": end },
+                },
+            }),
+            None => Value::Null,
+        }
+    }
+
+    /// The completion list for one request: candidates for the fragment at the cursor,
+    /// each replacing exactly that fragment (`textEdit` range from its start to the cursor).
+    fn completion_result(&self, params: &Value) -> Value {
+        let empty = json!({ "isIncomplete": false, "items": [] });
+        let Some(doc) = params.get("textDocument") else { return empty };
+        let Some(uri) = doc.get("uri").and_then(Value::as_str) else { return empty };
+        let position = params.get("position").cloned().unwrap_or(Value::Null);
+        let line = position.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let character = position.get("character").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(text) => text.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(_) => return empty,
+            },
+        };
+        let (fragment, start) = fragment_at(&text, line, character);
+        let folder = project_folder_for(&path)
+            .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        let items: Vec<Value> = (self.completion)(&folder, &fragment)
+            .iter()
+            .map(|c| {
+                let mut item = json!({
+                    "label": c.label,
+                    "kind": c.kind,
+                    "textEdit": {
+                        "range": {
+                            "start": { "line": line, "character": start },
+                            "end": { "line": line, "character": character },
+                        },
+                        "newText": c.label,
+                    },
+                });
+                if !c.detail.is_empty() {
+                    item["detail"] = Value::String(c.detail.clone());
+                }
+                item
+            })
+            .collect();
+        json!({ "isIncomplete": false, "items": items })
+    }
+
+    /// Full diagnostics for a document: the provider over its project folder (the whole
+    /// checker on open/save). The provider receives the buffer too, for its fallback.
+    fn publish_full(&mut self, uri: &str) {
+        let path = uri_to_path(uri);
+        let buffer = self.docs.get(uri).cloned();
+        let diags = (self.provider)(&path, buffer.as_deref());
+        self.publish(uri, diags);
+    }
+
+    fn handle(&mut self, message: &Value) {
+        let Some(method) = message.get("method").and_then(Value::as_str) else { return };
+        let params = message.get("params").cloned().unwrap_or(Value::Null);
+        let id = message.get("id").cloned();
+        match method {
+            "initialize" => {
+                if let Some(id) = &id {
+                    self.respond(
+                        id,
+                        json!({
+                            "capabilities": {
+                                "textDocumentSync": 1,
+                                "hoverProvider": true,
+                                "completionProvider": { "triggerCharacters": ["."] },
+                            },
+                            "serverInfo": { "name": "uw-lsp", "version": env!("CARGO_PKG_VERSION") },
+                        }),
+                    );
+                }
+            }
+            "initialized" => {}
+            "shutdown" => {
+                self.shutdown = true;
+                if let Some(id) = &id {
+                    self.respond(id, Value::Null);
+                }
+            }
+            "exit" => {
+                self.exit = true;
+            }
+            "textDocument/didOpen" => {
+                if let Some(doc) = params.get("textDocument") {
+                    let uri = doc.get("uri").and_then(Value::as_str).unwrap_or_default().to_owned();
+                    let text = doc.get("text").and_then(Value::as_str).unwrap_or_default().to_owned();
+                    self.docs.insert(uri.clone(), text);
+                    self.publish_full(&uri);
+                }
+            }
+            "textDocument/didChange" => {
+                if let Some(doc) = params.get("textDocument") {
+                    let uri = doc.get("uri").and_then(Value::as_str).unwrap_or_default().to_owned();
+                    if let Some(changes) = params.get("contentChanges").and_then(Value::as_array) {
+                        let mut text = self.docs.get(&uri).cloned().unwrap_or_default();
+                        for change in changes {
+                            let replacement = change.get("text").and_then(Value::as_str).unwrap_or_default();
+                            text = match change.get("range") {
+                                Some(range) => splice_range(&text, range, replacement),
+                                None => replacement.to_owned(),
+                            };
+                        }
+                        self.docs.insert(uri.clone(), text.clone());
+                        // Fast path: parse the buffer only (semantic errors follow on save).
+                        let path = uri_to_path(&uri);
+                        let diags = parse_only_diag(&path, Some(&text));
+                        self.publish(&uri, diags);
+                    }
+                }
+            }
+            "textDocument/hover" => {
+                if let Some(id) = &id {
+                    let result = self.hover_result(&params);
+                    self.respond(id, result);
+                }
+            }
+            "textDocument/completion" => {
+                if let Some(id) = &id {
+                    let result = self.completion_result(&params);
+                    self.respond(id, result);
+                }
+            }
+            "textDocument/didSave" => {
+                if let Some(doc) = params.get("textDocument") {
+                    if let Some(uri) = doc.get("uri").and_then(Value::as_str) {
+                        let uri = uri.to_owned();
+                        self.publish_full(&uri);
+                    }
+                }
+            }
+            "textDocument/didClose" => {
+                if let Some(doc) = params.get("textDocument") {
+                    if let Some(uri) = doc.get("uri").and_then(Value::as_str) {
+                        let uri = uri.to_owned();
+                        self.docs.remove(&uri);
+                        self.publish(&uri, Vec::new());
+                    }
+                }
+            }
+            other => {
+                if let Some(id) = &id {
+                    self.respond_error(id, -32601, &format!("method not found: {other}"));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Cursor, Read};
+
+    fn frame(value: &Value) -> Vec<u8> {
+        let body = value.to_string();
+        format!("Content-Length: {}\r\n\r\n{}", body.len(), body).into_bytes()
+    }
+
+    fn frames(values: &[Value]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for value in values {
+            out.extend(frame(value));
+        }
+        out
+    }
+
+    fn read_frames(bytes: &[u8]) -> Vec<Value> {
+        let mut reader = std::io::BufReader::new(Cursor::new(bytes.to_vec()));
+        let mut out = Vec::new();
+        loop {
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                break;
+            }
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let len: usize = trimmed
+                .to_lowercase()
+                .strip_prefix("content-length:")
+                .expect("a content-length header")
+                .trim()
+                .parse()
+                .expect("a numeric length");
+            // Blank line after the header.
+            let mut blank = String::new();
+            reader.read_line(&mut blank).unwrap();
+            let mut body = vec![0u8; len];
+            reader.read_exact(&mut body).unwrap();
+            out.push(serde_json::from_slice(&body).expect("valid JSON body"));
+        }
+        out
+    }
+
+    fn canned_provider(_path: &Path, _buffer: Option<&str>) -> Vec<Diag> {
+        vec![Diag {
+            line: 3,
+            column: 5,
+            end_line: 3,
+            end_column: 9,
+            severity: 1,
+            code: "E0302".to_owned(),
+            message: "boom".to_owned(),
+        }]
+    }
+
+    fn fake_hover(_folder: &Path, word: &str) -> Option<String> {
+        if word == "unknownword" {
+            None
+        } else {
+            Some(format!("explain({word})"))
+        }
+    }
+
+    fn fake_completion(_folder: &Path, fragment: &str) -> Vec<CompletionCandidate> {
+        let cand = |label: &str, kind: u32, detail: &str| CompletionCandidate {
+            label: label.to_owned(),
+            kind,
+            detail: detail.to_owned(),
+        };
+        match fragment {
+            "pla" => vec![cand("praven", 6, "Praven")],
+            "player.g" => vec![cand("player.gold", 5, "altın")],
+            "" => vec![cand("fn", 14, "kendi komutunuzu tanımlar")],
+            _ => Vec::new(),
+        }
+    }
+
+    fn run_script(script: &[Value], provider: Provider) -> (ExitCode, Vec<Value>) {
+        let input = frames(script);
+        let mut writer: Vec<u8> = Vec::new();
+        let code = {
+            let mut server = Server::new(
+                Cursor::new(input),
+                &mut writer,
+                provider,
+                Box::new(fake_hover),
+                Box::new(fake_completion),
+            );
+            server.run()
+        };
+        (code, read_frames(&writer))
+    }
+
+    #[test]
+    fn initialize_open_save_shutdown_over_stdio_frames() {
+        let uri = "file:///proj/main.uw";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":"fn ok() {}\n"}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didSave","params":{"textDocument":{"uri":uri}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS, "shutdown then exit: {out:?}");
+        assert_eq!(out.len(), 4, "init reply, two publishes, shutdown reply: {out:?}");
+        assert_eq!(out[0]["result"]["capabilities"]["textDocumentSync"], 1);
+        assert_eq!(out[0]["result"]["capabilities"]["hoverProvider"], true);
+        assert_eq!(out[0]["result"]["serverInfo"]["name"], "uw-lsp");
+        for publish in [&out[1], &out[2]] {
+            assert_eq!(publish["method"], "textDocument/publishDiagnostics");
+            assert_eq!(publish["params"]["uri"], uri);
+            let diags = publish["params"]["diagnostics"].as_array().expect("diagnostics array");
+            assert_eq!(diags.len(), 1, "{publish}");
+            assert_eq!(diags[0]["range"]["start"], json!({"line":2,"character":4}));
+            assert_eq!(diags[0]["range"]["end"], json!({"line":2,"character":8}));
+            assert_eq!(diags[0]["severity"], 1);
+            assert_eq!(diags[0]["code"], "E0302");
+            assert_eq!(diags[0]["message"], "boom");
+        }
+        assert_eq!(out[3]["id"], 2);
+        assert!(out[3]["result"].is_null(), "{}", out[3]);
+    }
+
+    #[test]
+    fn did_change_publishes_parse_errors_from_the_buffer() {
+        let uri = "file:///proj/main.uw";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":"fn ok() {}\n"}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":uri},
+                "contentChanges":[{"text":"fn broken( {\n"}],
+            }}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        // The provider must NOT be consulted for the change publish: canned would say
+        // "boom"; the buffer parse error says otherwise.
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let publishes: Vec<&Value> = out
+            .iter()
+            .filter(|m| m["method"] == "textDocument/publishDiagnostics")
+            .collect();
+        assert_eq!(publishes.len(), 2, "{out:?}");
+        let change_diags = publishes[1]["params"]["diagnostics"].as_array().expect("diags");
+        assert!(!change_diags.is_empty(), "the broken buffer reports parse errors: {publishes:?}");
+        assert_eq!(change_diags[0]["severity"], 1);
+        assert_ne!(change_diags[0]["message"], "boom", "not the provider's canned diagnostic");
+    }
+
+    #[test]
+    fn unknown_request_with_id_gets_method_not_found() {
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":"abc","method":"workspace/symbol","params":{}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        assert_eq!(out[0]["id"], "abc");
+        assert_eq!(out[0]["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn eof_without_shutdown_is_a_failure_exit() {
+        let script = vec![json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})];
+        let (code, _out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn project_folder_is_the_main_uw_root_not_the_features_folder() {
+        let root = std::env::temp_dir().join(format!("uw-lsp-folder-{}", std::process::id()));
+        let features = root.join("features");
+        std::fs::create_dir_all(&features).expect("scratch folders");
+        std::fs::write(root.join("main.uw"), "on game.start {}\n").expect("main.uw");
+        let file = features.join("x.uw");
+        std::fs::write(&file, "var n = 0\n").expect("feature file");
+        assert_eq!(project_folder_for(&file), Some(root.clone()));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn hover_answers_the_word_under_the_cursor_and_null_elsewhere() {
+        let uri = "file:///proj/main.uw";
+        let text = "let x = party.town_6\n";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            // Cursor inside `town_6` (chars 15): the whole dotted word hovers.
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":15}}}),
+            // Cursor on the space before `party` (char 7) is no word: null, not an error.
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":7}}}),
+            // A word the provider does not know: null too.
+            json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":uri},"contentChanges":[{"text":"unknownword\n"}]}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":2}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        let hover = &by_id[&2]["result"];
+        assert_eq!(hover["contents"]["kind"], "markdown");
+        assert_eq!(hover["contents"]["value"], "explain(party.town_6)");
+        assert_eq!(hover["range"]["start"], json!({"line":0,"character":8}));
+        assert_eq!(hover["range"]["end"], json!({"line":0,"character":20}));
+        assert!(by_id[&3]["result"].is_null(), "whitespace hovers null: {}", by_id[&3]);
+        assert!(by_id[&4]["result"].is_null(), "an unknown word hovers null: {}", by_id[&4]);
+    }
+
+    #[test]
+    fn completion_filters_by_fragment_and_replaces_exactly_it() {
+        let uri = "file:///proj/main.uw";
+        let text = "let a = pla\nlet b = player.g\nlet c = \n";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":11}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{
+                "textDocument":{"uri":uri},"position":{"line":1,"character":16}}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/completion","params":{
+                "textDocument":{"uri":uri},"position":{"line":2,"character":8}}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"textDocument/completion","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":3}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert_eq!(by_id[&1]["result"]["capabilities"]["completionProvider"]["triggerCharacters"][0], ".");
+        // Bare fragment: `pla` -> praven, replacing chars 8..11 on line 0.
+        let items = by_id[&2]["result"]["items"].as_array().expect("items");
+        assert_eq!(items.len(), 1, "{}", by_id[&2]);
+        assert_eq!(items[0]["label"], "praven");
+        assert_eq!(items[0]["kind"], 6);
+        assert_eq!(items[0]["detail"], "Praven");
+        assert_eq!(items[0]["textEdit"]["newText"], "praven");
+        assert_eq!(items[0]["textEdit"]["range"]["start"], json!({"line":0,"character":8}));
+        assert_eq!(items[0]["textEdit"]["range"]["end"], json!({"line":0,"character":11}));
+        // Dotted fragment: `player.g` -> player.gold, replacing the whole chain fragment.
+        let items = by_id[&3]["result"]["items"].as_array().expect("items");
+        assert_eq!(items.len(), 1, "{}", by_id[&3]);
+        assert_eq!(items[0]["label"], "player.gold");
+        assert_eq!(items[0]["textEdit"]["range"]["start"], json!({"line":1,"character":8}));
+        assert_eq!(items[0]["textEdit"]["range"]["end"], json!({"line":1,"character":16}));
+        // Empty fragment (after a space): the provider's whole list, insert at the cursor.
+        let items = by_id[&4]["result"]["items"].as_array().expect("items");
+        assert_eq!(items.len(), 1, "{}", by_id[&4]);
+        assert_eq!(items[0]["label"], "fn");
+        assert_eq!(items[0]["textEdit"]["range"]["start"], json!({"line":2,"character":8}));
+        assert_eq!(items[0]["textEdit"]["range"]["end"], json!({"line":2,"character":8}));
+        // A fragment nothing matches: an empty, complete list (not null, not an error).
+        let items = by_id[&5]["result"]["items"].as_array().expect("items");
+        assert!(items.is_empty(), "{}", by_id[&5]);
+        assert_eq!(by_id[&5]["result"]["isIncomplete"], false);
+    }
+
+    #[test]
+    fn uri_to_path_decodes_and_unroots_the_drive() {
+        let path = uri_to_path("file:///C:/Users/x/my%20mod/main.uw");
+        let shown = path.display().to_string().replace('\\', "/");
+        assert!(shown.contains("my mod/main.uw"), "{shown}");
+        assert!(shown.to_lowercase().starts_with("c:"), "the drive survives: {shown}");
+    }
+
+    #[test]
+    fn ranged_change_splices_into_the_buffer() {
+        let text = "fn a() {}\nfn b() {}\n";
+        let range = json!({
+            "start": {"line": 1, "character": 3},
+            "end": {"line": 1, "character": 4},
+        });
+        assert_eq!(splice_range(text, &range, "x"), "fn a() {}\nfn x() {}\n");
+    }
+}

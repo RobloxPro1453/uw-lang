@@ -1,0 +1,20 @@
+// O0.5 kaçış kapısı against the real kit atlas: operations the easy layer never
+// spells for you are written verbatim, including a raw `try_for_parties` control
+// block with its `else_try` branch. The gate is the atlas name check only — a
+// name the kit owns passes through byte for byte.
+fn probe(t: troop) {
+    ms {
+        (set_show_messages, 0)
+        (troop_get_type, reg1, t)
+        (agent_set_team, reg0, 1)
+        try_for_parties(reg2)
+        (set_rain, 100)
+        else_try()
+        (set_fog_distance, 1000)
+        (try_end)
+        set_fixed_point_multiplier(1000)
+    }
+}
+
+// Tur26 wave 9: ops this case already pins in expected.ops.
+// covers: op.agent_set_team, op.set_fixed_point_multiplier, op.set_fog_distance, op.set_rain, op.set_show_messages, op.troop_get_type, op.try_for_parties

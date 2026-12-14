@@ -1,0 +1,23 @@
+// B1.2 promotion over a chain (check): one Milli side promotes the whole mix, division is
+// Milli even between wholes, unary minus keeps the operand scale, and a bit operation cuts
+// back to Raw even from a Milli variable - which a later Milli operand promotes again. The
+// `== scales` section (this case carries the `scale_dump` marker) lists the checker's scale
+// per expression; the ops show the same values at the engine's fixed point (thousandths):
+// (2+3)*1.5 = 7500, 1.5+(2*3) = 7500, 6/2+1 = 4000, -1.5+2 = 500, frac&3 cuts 1.5 to the
+// whole 1 (1000), then +1.5 promotes again (2500), and 7.5%2 folds to 1500 keeping Milli.
+var whole = 3
+var frac = 1.5
+var total = 0
+
+on game.start {
+  total = (2 + 3) * 1.5
+  total = 1.5 + (2 * 3)
+  total = 6 / 2 + 1
+  total = -1.5 + 2
+  total = frac & 3
+  total = (frac & 3) + 1.5
+  total = 7.5 % 2
+}
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.store_and

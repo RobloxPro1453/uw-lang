@@ -1,0 +1,4 @@
+override script.game_get_multiplayer_game_type_enum() {
+  native()
+  return 5
+}

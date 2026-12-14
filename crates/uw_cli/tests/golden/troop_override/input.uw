@@ -1,0 +1,6 @@
+// Tur26 wave 13: a troop override like faction_override's faction override (troops.toml).
+override troop swadian_crossbowman {
+    name "Elite Guard"
+}
+
+// covers: troops.override

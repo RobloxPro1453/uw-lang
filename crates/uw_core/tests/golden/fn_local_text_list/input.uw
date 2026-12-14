@@ -1,0 +1,18 @@
+// SAL-A05: a function-local list of texts lives in its own hidden-troop run
+// (`uwtext_uwfn_<feature>_<name>_<line>_<i>`), started empty and kept between calls.
+fn note(day: number) {
+  let log: list[3] of text
+  log[0] = "Day {day}"
+  log[day] += " and more"
+  let t = log[0]
+  display.message(t)
+  for s in log {
+    display.message(s)
+  }
+  return log.length
+}
+fn labels() {
+  let words: list[2] of text = ["one", "two"]
+  display.message(words[1])
+  display.message(words[0])
+}

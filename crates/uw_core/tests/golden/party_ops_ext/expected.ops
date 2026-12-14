@@ -1,0 +1,112 @@
+OK
+
+== script_append game_start
+  assign $uw_party_ops_ext_total, 0
+
+== script uw_party_ops_ext_manage
+  store_script_param :p, 1
+  store_script_param :q, 2
+  store_script_param :t, 3
+  store_script_param :f, 4
+  party_get_ai_initiative :_uw0, :p
+  val_mul :_uw0, 1000
+  assign $uw_party_ops_ext_total, :_uw0
+  party_get_current_terrain :_uw1, :p
+  val_mul :_uw1, 1000
+  assign $uw_party_ops_ext_total, :_uw1
+  party_get_free_companions_capacity :_uw2, :p
+  val_mul :_uw2, 1000
+  assign $uw_party_ops_ext_total, :_uw2
+  party_get_free_prisoners_capacity :_uw3, :p
+  val_mul :_uw3, 1000
+  assign $uw_party_ops_ext_total, :_uw3
+  party_get_helpfulness :_uw4, :p
+  val_mul :_uw4, 1000
+  assign $uw_party_ops_ext_total, :_uw4
+  party_get_num_attached_parties :_uw5, :p
+  val_mul :_uw5, 1000
+  assign $uw_party_ops_ext_total, :_uw5
+  party_get_skill_level :_uw6, :p, 0
+  val_mul :_uw6, 1000
+  assign $uw_party_ops_ext_total, :_uw6
+  party_get_attached_to :_uw7, :p
+  val_mul :_uw7, 1000
+  assign :att, :_uw7
+  party_get_battle_opponent :_uw8, :p
+  val_mul :_uw8, 1000
+  assign :opp, :_uw8
+  party_get_cur_town :_uw9, :p
+  val_mul :_uw9, 1000
+  assign :town, :_uw9
+  party_get_template_id :_uw10, :p
+  val_mul :_uw10, 1000
+  assign :tpl, :_uw10
+  party_get_attached_party_with_rank :_uw11, :p, 0
+  val_mul :_uw11, 1000
+  assign :ranked, :_uw11
+  party_get_position pos53, :p
+  party_get_ai_target_position pos54, :p
+  party_add_prisoners :p, :t, 3
+  party_add_xp :p, 100
+  party_add_xp_to_stack :p, 0, 100
+  party_attach_to_party :p, :q
+  party_clear :p
+  party_detach :p
+  party_force_add_members :p, :t, 2
+  party_force_add_prisoners :p, :t, 2
+  party_leave_cur_battle :p
+  party_quick_attach_to_current_battle :p, 0
+  party_remove_members :p, :t, 1
+  party_wound_members :p, :t, 1
+  party_upgrade_with_xp :p, 100, 0
+  party_collect_attachments_to_party :p, :q
+  party_count_companions_of_type :_uw12, :p, :t
+  val_mul :_uw12, 1000
+  assign $uw_party_ops_ext_total, :_uw12
+  party_count_members_of_type :_uw13, :p, :t
+  val_mul :_uw13, 1000
+  assign $uw_party_ops_ext_total, :_uw13
+  party_count_prisoners_of_type :_uw14, :p, :t
+  val_mul :_uw14, 1000
+  assign $uw_party_ops_ext_total, :_uw14
+  party_prisoner_stack_get_size :_uw15, :p, 0
+  val_mul :_uw15, 1000
+  assign $uw_party_ops_ext_total, :_uw15
+  party_prisoner_stack_get_troop_id :_uw16, :p, 0
+  assign :stk, :_uw16
+  try_begin
+    party_can_join_party :p, :q, 0
+    assign $uw_party_ops_ext_total, 1000
+  try_end
+  try_begin
+    party_can_join
+    assign $uw_party_ops_ext_total, 2000
+  try_end
+  try_begin
+    party_can_join_as_prisoner
+    assign $uw_party_ops_ext_total, 3000
+  try_end
+  party_join
+  party_join_as_prisoner
+
+== script uw_party_ops_ext_tune
+  store_script_param :p, 1
+  store_script_param :f, 2
+  party_set_aggressiveness :p, 5
+  party_set_ai_initiative :p, 1
+  party_set_ai_patrol_radius :p, 10
+  party_set_bandit_attraction :p, 5
+  party_set_courage :p, 5
+  party_set_faction :p, :f
+  party_set_helpfulness :p, 5
+  party_set_ignore_with_player_party :p, 1
+  party_set_marshall :p, 1
+  party_set_morale :p, 50
+  party_set_next_battle_simulation_time :p, 10
+  party_set_note_available :p, 1
+  str_store_string s27, "@hi"
+  party_set_extra_text :p, s27
+
+== script_origins
+  uw_party_ops_ext_manage features/party_ops_ext.uw:5 [store_script_param:5 store_script_param:5 store_script_param:5 store_script_param:5 party_get_ai_initiative:6 val_mul:6 assign:6 party_get_current_terrain:7 val_mul:7 assign:7 party_get_free_companions_capacity:8 val_mul:8 assign:8 party_get_free_prisoners_capacity:9 val_mul:9 assign:9 party_get_helpfulness:10 val_mul:10 assign:10 party_get_num_attached_parties:11 val_mul:11 assign:11 party_get_skill_level:12 val_mul:12 assign:12 party_get_attached_to:13 val_mul:13 assign:13 party_get_battle_opponent:14 val_mul:14 assign:14 party_get_cur_town:15 val_mul:15 assign:15 party_get_template_id:16 val_mul:16 assign:16 party_get_attached_party_with_rank:17 val_mul:17 assign:17 party_get_position:18 party_get_ai_target_position:19 party_add_prisoners:20 party_add_xp:21 party_add_xp_to_stack:22 party_attach_to_party:23 party_clear:24 party_detach:25 party_force_add_members:26 party_force_add_prisoners:27 party_leave_cur_battle:28 party_quick_attach_to_current_battle:29 party_remove_members:30 party_wound_members:31 party_upgrade_with_xp:32 party_collect_attachments_to_party:33 party_count_companions_of_type:34 val_mul:34 assign:34 party_count_members_of_type:35 val_mul:35 assign:35 party_count_prisoners_of_type:36 val_mul:36 assign:36 party_prisoner_stack_get_size:37 val_mul:37 assign:37 party_prisoner_stack_get_troop_id:38 assign:38 try_begin:39 party_can_join_party:39 assign:40 try_end:39 try_begin:42 party_can_join:42 assign:43 try_end:42 try_begin:45 party_can_join_as_prisoner:45 assign:46 try_end:45 party_join:48 party_join_as_prisoner:49]
+  uw_party_ops_ext_tune features/party_ops_ext.uw:52 [store_script_param:52 store_script_param:52 party_set_aggressiveness:53 party_set_ai_initiative:54 party_set_ai_patrol_radius:55 party_set_bandit_attraction:56 party_set_courage:57 party_set_faction:58 party_set_helpfulness:59 party_set_ignore_with_player_party:60 party_set_marshall:61 party_set_morale:62 party_set_next_battle_simulation_time:63 party_set_note_available:64 str_store_string:65 party_set_extra_text:65]

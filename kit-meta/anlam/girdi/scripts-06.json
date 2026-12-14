@@ -1,0 +1,508 @@
+[
+ {
+  "name": "initialize_all_scene_prop_slots",
+  "lines": [
+   7328,
+   7349
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "initialize_scene_prop_slots"
+  ],
+  "called_from_count": 15
+ },
+ {
+  "name": "initialize_scene_prop_slots",
+  "lines": [
+   7350,
+   7365
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 21
+ },
+ {
+  "name": "use_item",
+  "lines": [
+   7366,
+   7598
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 6
+ },
+ {
+  "name": "determine_team_flags",
+  "lines": [
+   7599,
+   7713
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 9
+ },
+ {
+  "name": "calculate_flag_move_time",
+  "lines": [
+   7714,
+   7780
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "move_death_mode_flags_down",
+  "lines": [
+   7781,
+   7818
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "move_flag",
+  "lines": [
+   7819,
+   7838
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "move_headquarters_flags",
+  "lines": [
+   7839,
+   7982
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "calculate_flag_move_time",
+   "move_flag"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "set_num_agents_around_flag",
+  "lines": [
+   7983,
+   7999
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "move_headquarters_flags"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "change_flag_owner",
+  "lines": [
+   8000,
+   8095
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "move_headquarters_flags"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "move_object_to_nearest_entry_point",
+  "lines": [
+   8096,
+   8129
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "multiplayer_server_on_agent_spawn_common",
+  "lines": [
+   8130,
+   8152
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_multiplayer_can_buy_squad"
+  ],
+  "called_from_count": 9
+ },
+ {
+  "name": "multiplayer_server_player_joined_common",
+  "lines": [
+   8153,
+   8180
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_init_player_slots",
+   "multiplayer_send_initial_information"
+  ],
+  "called_from_count": 9
+ },
+ {
+  "name": "multiplayer_server_before_mission_start_common",
+  "lines": [
+   8181,
+   8220
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "multiplayer_init_player_slots",
+   "multiplayer_set_g_multiplayer_is_game_type_captain"
+  ],
+  "called_from_count": 9
+ },
+ {
+  "name": "multiplayer_server_on_agent_killed_or_wounded_common",
+  "lines": [
+   8221,
+   8329
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "add_kill_death_counts",
+   "calculate_new_death_waiting_time_at_death_mod",
+   "money_management_after_agent_death",
+   "multiplayer_event_agent_killed_or_wounded"
+  ],
+  "called_from_count": 9
+ },
+ {
+  "name": "multiplayer_close_gate_if_it_is_open",
+  "lines": [
+   8330,
+   8344
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "multiplayer_move_moveable_objects_initial_positions",
+  "lines": [
+   8345,
+   8356
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "move_object_to_nearest_entry_point"
+  ],
+  "called_from_count": 12
+ },
+ {
+  "name": "move_belfries_to_their_first_entry_point",
+  "lines": [
+   8357,
+   8535
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "team_set_score",
+  "lines": [
+   8536,
+   8546
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 12
+ },
+ {
+  "name": "player_set_score",
+  "lines": [
+   8547,
+   8557
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "player_set_kill_count",
+  "lines": [
+   8558,
+   8568
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "player_set_death_count",
+  "lines": [
+   8569,
+   8579
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "set_attached_scene_prop",
+  "lines": [
+   8580,
+   8609
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "set_team_flag_situation",
+  "lines": [
+   8610,
+   8620
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 6
+ },
+ {
+  "name": "start_death_mode",
+  "lines": [
+   8621,
+   8629
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "calculate_new_death_waiting_time_at_death_mod",
+  "lines": [
+   8630,
+   8652
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "calculate_number_of_targets_destroyed",
+  "lines": [
+   8653,
+   8679
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "initialize_objects",
+  "lines": [
+   8680,
+   8818
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "initialize_objects_clients",
+  "lines": [
+   8819,
+   8927
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "show_multiplayer_message",
+  "lines": [
+   8928,
+   9021
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "team_set_score",
+   "warn_player_about_auto_team_balance"
+  ],
+  "called_from_count": 30
+ },
+ {
+  "name": "get_headquarters_scores",
+  "lines": [
+   9022,
+   9043
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "draw_this_round",
+  "lines": [
+   9044,
+   9136
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 10
+ },
+ {
+  "name": "check_achievement_last_man_standing",
+  "lines": [
+   9137,
+   9159
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "find_most_suitable_bot_to_control",
+  "lines": [
+   9160,
+   9247
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "game_receive_url_response",
+  "lines": [
+   9248,
+   9262
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "game_get_cheat_mode",
+  "lines": [
+   9263,
+   9270
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ }
+]

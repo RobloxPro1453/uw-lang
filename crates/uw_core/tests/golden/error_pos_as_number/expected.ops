@@ -1,0 +1,3 @@
+ERRORS
+error_pos_as_number:5: 'p' is a pos (a place and a facing), not a number
+use one of its numbers: `p.x`, `p.y` or `p.z` (metres)

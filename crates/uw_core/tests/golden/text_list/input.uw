@@ -1,0 +1,11 @@
+var log: list[3] of text
+var party.nick: text max 4
+var day = 0
+fn note(p: party) {
+  log[0] = "Day {day}"
+  log[day] += " and more"
+  p.nick = "Camp {day}"
+  let t = log[day]
+  display.message(t)
+  display.message("{p.nick} / {log[1]}")
+}

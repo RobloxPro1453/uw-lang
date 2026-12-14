@@ -1,0 +1,18 @@
+// T30 carry-over of the legacy golden `if_else_chain`
+// (crates/uw_cli/tests/golden/if_else_chain), rewritten without the K4 `$name` token: the
+// legacy `$g_gold` bare global becomes a declared feature var (`var gold`). Intent kept:
+// if / else if / else where only the first holding branch runs, the middle branch joining a
+// comparison with a Native condition (`party_is_active` -> `party.main_party.is_active`).
+// party_is_active needs the kit atlas; the kit_atlas marker picks the stripped kit atlas.
+var gold = 0
+
+on game.start {
+    gold = 250
+    if gold >= 1000 {
+        display.message("UW: that is a lot of gold.")
+    } else if gold > 0 and party.main_party.is_active {
+        display.message("UW: some gold, and the party is still out there.")
+    } else {
+        display.message("UW: broke.")
+    }
+}

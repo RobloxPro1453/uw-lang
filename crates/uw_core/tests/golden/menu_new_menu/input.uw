@@ -1,0 +1,16 @@
+var nights = 0
+menu site {
+  text = "Nights: {nights}"
+  on enter {
+    nights += 0
+  }
+  option rest "Rest ({nights})" when nights < 10 {
+    nights += 1
+  }
+  option leave "Leave" {
+    nights = 0
+  }
+}
+fn open() {
+  site.jump()
+}

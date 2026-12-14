@@ -1,0 +1,29 @@
+OK
+
+== script_append game_start
+  try_begin
+    call_script script_uw_fn_words_give_gold, trp_player, 1000000
+    call_script script_uw_fn_words_reward_player, 9000
+    call_script script_uw_fn_words_reward_player, 11000
+  try_end
+
+== script uw_fn_words_give_gold
+  store_script_param :who, 1
+  store_script_param :amount, 2
+  store_div :_uw0, :amount, 1000
+  troop_add_gold :who, :_uw0
+  str_store_string s27, "@You got gold."
+  display_message s27
+
+== script uw_fn_words_reward_player
+  store_script_param :bonus, 1
+  call_script script_uw_fn_words_give_gold, trp_player, :bonus
+  store_mul :_uw1, :bonus, 1000
+  val_div :_uw1, 2000
+  assign :half, :_uw1
+  store_div :_uw2, :half, 1000
+  troop_add_gold trp_player, :_uw2
+
+== script_origins
+  uw_fn_words_give_gold features/fn_words.uw:8 [store_script_param:8 store_script_param:8 store_div:9 troop_add_gold:9 str_store_string:10 display_message:10]
+  uw_fn_words_reward_player features/fn_words.uw:13 [store_script_param:13 call_script:14 store_mul:15 val_div:15 assign:15 store_div:16 troop_add_gold:16]

@@ -1,0 +1,78 @@
+OK
+
+== script_append game_start
+  assign $uw_cond_fn_cf_floor, 20000
+  assign $uw_cond_fn_cf_saved, 0
+
+== script uw_cond_fn_cf_strong
+  store_script_param :a, 1
+  assign :_uw_bool_ret, 0
+  assign :_uw0, 0
+  try_begin
+    store_agent_hit_points :_uw1, :a
+    val_mul :_uw1, 1000
+    gt :_uw1, $uw_cond_fn_cf_floor
+    assign :_uw0, 1000
+  try_end
+  assign :_uw_bool_ret, :_uw0
+  assign reg0, :_uw_bool_ret
+
+== script uw_cond_fn_cf_note
+  store_script_param :a, 1
+  try_begin
+    assign :_uw2, 0
+    try_begin
+      call_script script_cf_uw_cond_fn_cf_strong, :a
+      assign :_uw2, 1
+    try_end
+    eq :_uw2, 0
+    assign $uw_cond_fn_cf_saved, 0
+  try_end
+  call_script script_uw_cond_fn_cf_strong, :a
+  assign :_uw3, reg0
+  assign :s, :_uw3
+
+== script uw_cond_fn_cf_count
+  store_script_param :n, 1
+  assign :_uw_ret, 0
+  try_begin
+    gt :n, 0
+    store_sub :_uw4, :n, 1000
+    call_script script_uw_cond_fn_cf_count, :_uw4
+    assign :_uw5, reg0
+    store_add :_uw6, :_uw5, 1000
+    assign reg0, :_uw6
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign reg0, 0
+  try_end
+
+== script cf_uw_cond_fn_cf_strong
+  store_script_param :a, 1
+  assign :_uw_bool_ret, 0
+  assign :_uw0, 0
+  try_begin
+    store_agent_hit_points :_uw1, :a
+    val_mul :_uw1, 1000
+    gt :_uw1, $uw_cond_fn_cf_floor
+    assign :_uw0, 1000
+  try_end
+  assign :_uw_bool_ret, :_uw0
+  assign reg0, :_uw_bool_ret
+  neq reg0, 0
+
+== mission_trigger 0 (event ti_on_agent_hit) -> with_player
+  conditions:
+    store_trigger_param_1 :a
+    call_script script_cf_uw_cond_fn_cf_strong, :a
+  body:
+    store_trigger_param_1 :a
+    val_add $uw_cond_fn_cf_saved, 1000
+
+== script_origins
+  uw_cond_fn_cf_strong features/cond_fn_cf.uw:3 [store_script_param:3 assign:3 assign:4 try_begin:4 store_agent_hit_points:4 val_mul:4 gt:4 assign:4 try_end:4 assign:4 assign:3]
+  uw_cond_fn_cf_note features/cond_fn_cf.uw:9 [store_script_param:9 try_begin:10 assign:10 try_begin:10 call_script:10 assign:10 try_end:10 eq:10 assign:11 try_end:10 call_script:13 assign:13 assign:13]
+  uw_cond_fn_cf_count features/cond_fn_cf.uw:15 [store_script_param:15 assign:16 try_begin:16 gt:16 store_sub:17 call_script:17 assign:17 store_add:17 assign:17 assign:17 try_end:16 try_begin:16 eq:16 assign:19 try_end:19]
+  cf_uw_cond_fn_cf_strong features/cond_fn_cf.uw:3 [store_script_param:3 assign:3 assign:4 try_begin:4 store_agent_hit_points:4 val_mul:4 gt:4 assign:4 try_end:4 assign:4 assign:3 neq:3]

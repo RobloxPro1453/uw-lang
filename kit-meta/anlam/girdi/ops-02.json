@@ -1,0 +1,1391 @@
+[
+ {
+  "name": "server_get_anti_cheat",
+  "header_line": 235,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "server_set_anti_cheat",
+  "header_line": 236,
+  "used_in": {
+   "module_scripts.py": 2,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "troop_set_slot",
+  "header_line": 239,
+  "used_in": {
+   "module_scripts.py": 771,
+   "module_dialogs.py": 181,
+   "module_presentations.py": 37,
+   "module_game_menus.py": 33,
+   "module_mission_templates.py": 32,
+   "module_simple_triggers.py": 27
+  }
+ },
+ {
+  "name": "party_set_slot",
+  "header_line": 240,
+  "used_in": {
+   "module_scripts.py": 531,
+   "module_dialogs.py": 54,
+   "module_simple_triggers.py": 43,
+   "module_game_menus.py": 35,
+   "module_presentations.py": 5,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "faction_set_slot",
+  "header_line": 241,
+  "used_in": {
+   "module_scripts.py": 268,
+   "module_dialogs.py": 29,
+   "module_game_menus.py": 22,
+   "module_simple_triggers.py": 12,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "scene_set_slot",
+  "header_line": 242,
+  "used_in": {
+   "module_scripts.py": 11,
+   "module_mission_templates.py": 5,
+   "module_game_menus.py": 4
+  }
+ },
+ {
+  "name": "party_template_set_slot",
+  "header_line": 243,
+  "used_in": {
+   "module_scripts.py": 21,
+   "module_game_menus.py": 3
+  }
+ },
+ {
+  "name": "agent_set_slot",
+  "header_line": 244,
+  "used_in": {
+   "module_scripts.py": 60,
+   "module_mission_templates.py": 22,
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "quest_set_slot",
+  "header_line": 245,
+  "used_in": {
+   "module_dialogs.py": 112,
+   "module_scripts.py": 38,
+   "module_simple_triggers.py": 26,
+   "module_game_menus.py": 13,
+   "module_triggers.py": 2
+  }
+ },
+ {
+  "name": "item_set_slot",
+  "header_line": 246,
+  "used_in": {
+   "module_scripts.py": 578,
+   "module_simple_triggers.py": 21
+  }
+ },
+ {
+  "name": "player_set_slot",
+  "header_line": 247,
+  "used_in": {
+   "module_scripts.py": 58,
+   "module_mission_templates.py": 43,
+   "module_presentations.py": 16,
+   "module_scene_props.py": 5
+  }
+ },
+ {
+  "name": "team_set_slot",
+  "header_line": 248,
+  "used_in": {
+   "module_mission_templates.py": 5,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "scene_prop_set_slot",
+  "header_line": 249,
+  "used_in": {
+   "module_mission_templates.py": 19,
+   "module_scripts.py": 10
+  }
+ },
+ {
+  "name": "troop_get_slot",
+  "header_line": 252,
+  "used_in": {
+   "module_scripts.py": 354,
+   "module_dialogs.py": 210,
+   "module_game_menus.py": 67,
+   "module_presentations.py": 51,
+   "module_simple_triggers.py": 38,
+   "module_mission_templates.py": 20
+  }
+ },
+ {
+  "name": "party_get_slot",
+  "header_line": 253,
+  "used_in": {
+   "module_scripts.py": 309,
+   "module_game_menus.py": 123,
+   "module_dialogs.py": 115,
+   "module_simple_triggers.py": 41,
+   "module_presentations.py": 12,
+   "module_mission_templates.py": 4
+  }
+ },
+ {
+  "name": "faction_get_slot",
+  "header_line": 254,
+  "used_in": {
+   "module_scripts.py": 165,
+   "module_dialogs.py": 108,
+   "module_game_menus.py": 64,
+   "module_simple_triggers.py": 19,
+   "module_tableau_materials.py": 3,
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "scene_get_slot",
+  "header_line": 255,
+  "used_in": {
+   "module_scripts.py": 7,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "party_template_get_slot",
+  "header_line": 256,
+  "used_in": {
+   "module_scripts.py": 4,
+   "module_simple_triggers.py": 3,
+   "module_dialogs.py": 2
+  }
+ },
+ {
+  "name": "agent_get_slot",
+  "header_line": 257,
+  "used_in": {
+   "module_scripts.py": 49,
+   "module_mission_templates.py": 16
+  }
+ },
+ {
+  "name": "quest_get_slot",
+  "header_line": 258,
+  "used_in": {
+   "module_dialogs.py": 351,
+   "module_scripts.py": 48,
+   "module_game_menus.py": 26,
+   "module_simple_triggers.py": 14,
+   "module_triggers.py": 12,
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "item_get_slot",
+  "header_line": 259,
+  "used_in": {
+   "module_scripts.py": 45,
+   "module_dialogs.py": 8,
+   "module_presentations.py": 5,
+   "module_game_menus.py": 3,
+   "module_simple_triggers.py": 3
+  }
+ },
+ {
+  "name": "player_get_slot",
+  "header_line": 260,
+  "used_in": {
+   "module_scripts.py": 38,
+   "module_presentations.py": 32,
+   "module_mission_templates.py": 21,
+   "module_scene_props.py": 14
+  }
+ },
+ {
+  "name": "team_get_slot",
+  "header_line": 261,
+  "used_in": {
+   "module_presentations.py": 3,
+   "module_scripts.py": 2,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "scene_prop_get_slot",
+  "header_line": 262,
+  "used_in": {
+   "module_scripts.py": 8,
+   "module_mission_templates.py": 5,
+   "module_scene_props.py": 3
+  }
+ },
+ {
+  "name": "troop_slot_eq",
+  "header_line": 265,
+  "used_in": {
+   "module_dialogs.py": 399,
+   "module_scripts.py": 208,
+   "module_game_menus.py": 45,
+   "module_simple_triggers.py": 21,
+   "module_presentations.py": 15,
+   "module_triggers.py": 7
+  }
+ },
+ {
+  "name": "party_slot_eq",
+  "header_line": 266,
+  "used_in": {
+   "module_scripts.py": 242,
+   "module_game_menus.py": 104,
+   "module_dialogs.py": 100,
+   "module_simple_triggers.py": 44,
+   "module_presentations.py": 21,
+   "module_mission_templates.py": 3
+  }
+ },
+ {
+  "name": "faction_slot_eq",
+  "header_line": 267,
+  "used_in": {
+   "module_scripts.py": 119,
+   "module_dialogs.py": 108,
+   "module_game_menus.py": 26,
+   "module_simple_triggers.py": 14,
+   "module_triggers.py": 5,
+   "module_presentations.py": 4
+  }
+ },
+ {
+  "name": "scene_slot_eq",
+  "header_line": 268,
+  "used_in": {}
+ },
+ {
+  "name": "party_template_slot_eq",
+  "header_line": 269,
+  "used_in": {
+   "module_game_menus.py": 3
+  }
+ },
+ {
+  "name": "agent_slot_eq",
+  "header_line": 270,
+  "used_in": {
+   "module_scripts.py": 7,
+   "module_mission_templates.py": 3
+  }
+ },
+ {
+  "name": "quest_slot_eq",
+  "header_line": 271,
+  "used_in": {
+   "module_dialogs.py": 118,
+   "module_game_menus.py": 33,
+   "module_scripts.py": 33,
+   "module_mission_templates.py": 18,
+   "module_simple_triggers.py": 5,
+   "module_triggers.py": 1
+  }
+ },
+ {
+  "name": "item_slot_eq",
+  "header_line": 272,
+  "used_in": {
+   "module_game_menus.py": 7,
+   "module_scripts.py": 5,
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "player_slot_eq",
+  "header_line": 273,
+  "used_in": {
+   "module_mission_templates.py": 7,
+   "module_scripts.py": 5,
+   "module_presentations.py": 3,
+   "module_scene_props.py": 1
+  }
+ },
+ {
+  "name": "team_slot_eq",
+  "header_line": 274,
+  "used_in": {
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "scene_prop_slot_eq",
+  "header_line": 275,
+  "used_in": {
+   "module_mission_templates.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "troop_slot_ge",
+  "header_line": 278,
+  "used_in": {
+   "module_dialogs.py": 50,
+   "module_scripts.py": 26,
+   "module_simple_triggers.py": 7,
+   "module_game_menus.py": 5,
+   "module_mission_templates.py": 5,
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "party_slot_ge",
+  "header_line": 279,
+  "used_in": {
+   "module_scripts.py": 14,
+   "module_game_menus.py": 13,
+   "module_dialogs.py": 9,
+   "module_simple_triggers.py": 6,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "faction_slot_ge",
+  "header_line": 280,
+  "used_in": {
+   "module_scripts.py": 5,
+   "module_dialogs.py": 3,
+   "module_game_menus.py": 1,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "scene_slot_ge",
+  "header_line": 281,
+  "used_in": {}
+ },
+ {
+  "name": "party_template_slot_ge",
+  "header_line": 282,
+  "used_in": {}
+ },
+ {
+  "name": "agent_slot_ge",
+  "header_line": 283,
+  "used_in": {
+   "module_mission_templates.py": 3,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "quest_slot_ge",
+  "header_line": 284,
+  "used_in": {
+   "module_dialogs.py": 4,
+   "module_scripts.py": 2,
+   "module_simple_triggers.py": 2
+  }
+ },
+ {
+  "name": "item_slot_ge",
+  "header_line": 285,
+  "used_in": {
+   "module_scripts.py": 5,
+   "module_dialogs.py": 1,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "player_slot_ge",
+  "header_line": 286,
+  "used_in": {
+   "module_scripts.py": 4,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "team_slot_ge",
+  "header_line": 287,
+  "used_in": {}
+ },
+ {
+  "name": "scene_prop_slot_ge",
+  "header_line": 288,
+  "used_in": {}
+ },
+ {
+  "name": "play_sound_at_position",
+  "header_line": 290,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "play_sound",
+  "header_line": 291,
+  "used_in": {
+   "module_mission_templates.py": 62,
+   "module_scene_props.py": 43,
+   "module_presentations.py": 11,
+   "module_game_menus.py": 6,
+   "module_scripts.py": 6,
+   "module_dialogs.py": 4
+  }
+ },
+ {
+  "name": "play_track",
+  "header_line": 292,
+  "used_in": {
+   "module_game_menus.py": 3,
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "play_cue_track",
+  "header_line": 293,
+  "used_in": {
+   "module_game_menus.py": 3
+  }
+ },
+ {
+  "name": "music_set_situation",
+  "header_line": 294,
+  "used_in": {
+   "module_game_menus.py": 6,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "music_set_culture",
+  "header_line": 295,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "stop_all_sounds",
+  "header_line": 296,
+  "used_in": {}
+ },
+ {
+  "name": "store_last_sound_channel",
+  "header_line": 297,
+  "used_in": {}
+ },
+ {
+  "name": "stop_sound_channel",
+  "header_line": 298,
+  "used_in": {}
+ },
+ {
+  "name": "copy_position",
+  "header_line": 300,
+  "used_in": {
+   "module_mission_templates.py": 18,
+   "module_scripts.py": 18,
+   "module_dialogs.py": 2,
+   "module_presentations.py": 1,
+   "module_scene_props.py": 1
+  }
+ },
+ {
+  "name": "init_position",
+  "header_line": 302,
+  "used_in": {
+   "module_tableau_materials.py": 66,
+   "module_scripts.py": 61,
+   "module_mission_templates.py": 34,
+   "module_scene_props.py": 9
+  }
+ },
+ {
+  "name": "get_trigger_object_position",
+  "header_line": 303,
+  "used_in": {
+   "module_scene_props.py": 1
+  }
+ },
+ {
+  "name": "get_angle_between_positions",
+  "header_line": 305,
+  "used_in": {}
+ },
+ {
+  "name": "position_has_line_of_sight_to_position",
+  "header_line": 306,
+  "used_in": {}
+ },
+ {
+  "name": "get_distance_between_positions",
+  "header_line": 307,
+  "used_in": {
+   "module_mission_templates.py": 67,
+   "module_scripts.py": 30,
+   "module_scene_props.py": 4,
+   "module_dialogs.py": 2
+  }
+ },
+ {
+  "name": "get_distance_between_positions_in_meters",
+  "header_line": 308,
+  "used_in": {
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "get_sq_distance_between_positions",
+  "header_line": 309,
+  "used_in": {
+   "module_mission_templates.py": 28,
+   "module_scripts.py": 8
+  }
+ },
+ {
+  "name": "get_sq_distance_between_positions_in_meters",
+  "header_line": 310,
+  "used_in": {
+   "module_scripts.py": 8,
+   "module_mission_templates.py": 2,
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "position_is_behind_position",
+  "header_line": 311,
+  "used_in": {
+   "module_scene_props.py": 12,
+   "module_mission_templates.py": 11
+  }
+ },
+ {
+  "name": "get_sq_distance_between_position_heights",
+  "header_line": 312,
+  "used_in": {
+   "module_mission_templates.py": 3,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "position_transform_position_to_parent",
+  "header_line": 314,
+  "used_in": {
+   "module_scripts.py": 36,
+   "module_mission_templates.py": 24,
+   "module_scene_props.py": 9,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "position_transform_position_to_local",
+  "header_line": 315,
+  "used_in": {
+   "module_scripts.py": 10,
+   "module_mission_templates.py": 8,
+   "module_scene_props.py": 2,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "position_copy_rotation",
+  "header_line": 317,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "position_copy_origin",
+  "header_line": 318,
+  "used_in": {}
+ },
+ {
+  "name": "position_move_x",
+  "header_line": 319,
+  "used_in": {
+   "module_scripts.py": 15,
+   "module_mission_templates.py": 13,
+   "module_scene_props.py": 9,
+   "module_tableau_materials.py": 1
+  }
+ },
+ {
+  "name": "position_move_y",
+  "header_line": 321,
+  "used_in": {
+   "module_scene_props.py": 19,
+   "module_scripts.py": 9,
+   "module_mission_templates.py": 6,
+   "module_tableau_materials.py": 1
+  }
+ },
+ {
+  "name": "position_move_z",
+  "header_line": 322,
+  "used_in": {
+   "module_mission_templates.py": 44,
+   "module_scripts.py": 29,
+   "module_scene_props.py": 12,
+   "module_presentations.py": 9,
+   "module_tableau_materials.py": 1
+  }
+ },
+ {
+  "name": "position_rotate_x",
+  "header_line": 324,
+  "used_in": {
+   "module_scripts.py": 45,
+   "module_scene_props.py": 13,
+   "module_mission_templates.py": 9,
+   "module_tableau_materials.py": 2
+  }
+ },
+ {
+  "name": "position_rotate_y",
+  "header_line": 325,
+  "used_in": {
+   "module_scripts.py": 11
+  }
+ },
+ {
+  "name": "position_rotate_z",
+  "header_line": 326,
+  "used_in": {
+   "module_mission_templates.py": 40,
+   "module_scripts.py": 31,
+   "module_tableau_materials.py": 2
+  }
+ },
+ {
+  "name": "position_get_x",
+  "header_line": 328,
+  "used_in": {
+   "module_scripts.py": 15,
+   "module_presentations.py": 11,
+   "module_mission_templates.py": 10,
+   "module_scene_props.py": 4
+  }
+ },
+ {
+  "name": "position_get_y",
+  "header_line": 329,
+  "used_in": {
+   "module_scripts.py": 16,
+   "module_presentations.py": 11,
+   "module_mission_templates.py": 10
+  }
+ },
+ {
+  "name": "position_get_z",
+  "header_line": 330,
+  "used_in": {
+   "module_mission_templates.py": 23,
+   "module_scripts.py": 8
+  }
+ },
+ {
+  "name": "position_set_x",
+  "header_line": 332,
+  "used_in": {
+   "module_presentations.py": 898,
+   "module_scripts.py": 100,
+   "module_tableau_materials.py": 33,
+   "module_mission_templates.py": 20,
+   "module_game_menus.py": 17,
+   "module_scene_props.py": 2
+  }
+ },
+ {
+  "name": "position_set_y",
+  "header_line": 333,
+  "used_in": {
+   "module_presentations.py": 895,
+   "module_scripts.py": 75,
+   "module_tableau_materials.py": 36,
+   "module_game_menus.py": 17,
+   "module_mission_templates.py": 17,
+   "module_scene_props.py": 4
+  }
+ },
+ {
+  "name": "position_set_z",
+  "header_line": 334,
+  "used_in": {
+   "module_tableau_materials.py": 51,
+   "module_scripts.py": 36,
+   "module_game_menus.py": 17,
+   "module_mission_templates.py": 17,
+   "module_scene_props.py": 3
+  }
+ },
+ {
+  "name": "position_get_scale_x",
+  "header_line": 336,
+  "used_in": {
+   "module_scene_props.py": 4
+  }
+ },
+ {
+  "name": "position_get_scale_y",
+  "header_line": 337,
+  "used_in": {}
+ },
+ {
+  "name": "position_get_scale_z",
+  "header_line": 338,
+  "used_in": {}
+ },
+ {
+  "name": "position_rotate_x_floating",
+  "header_line": 340,
+  "used_in": {
+   "module_mission_templates.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "position_rotate_y_floating",
+  "header_line": 341,
+  "used_in": {
+   "module_mission_templates.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "position_rotate_z_floating",
+  "header_line": 342,
+  "used_in": {}
+ },
+ {
+  "name": "position_get_rotation_around_z",
+  "header_line": 344,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "position_normalize_origin",
+  "header_line": 345,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "position_get_rotation_around_x",
+  "header_line": 349,
+  "used_in": {}
+ },
+ {
+  "name": "position_get_rotation_around_y",
+  "header_line": 350,
+  "used_in": {}
+ },
+ {
+  "name": "position_set_scale_x",
+  "header_line": 352,
+  "used_in": {}
+ },
+ {
+  "name": "position_set_scale_y",
+  "header_line": 353,
+  "used_in": {}
+ },
+ {
+  "name": "position_set_scale_z",
+  "header_line": 354,
+  "used_in": {}
+ },
+ {
+  "name": "position_get_screen_projection",
+  "header_line": 356,
+  "used_in": {
+   "module_presentations.py": 11
+  }
+ },
+ {
+  "name": "mouse_get_world_projection",
+  "header_line": 357,
+  "used_in": {}
+ },
+ {
+  "name": "position_set_z_to_ground_level",
+  "header_line": 359,
+  "used_in": {
+   "module_mission_templates.py": 5,
+   "module_scripts.py": 5
+  }
+ },
+ {
+  "name": "position_get_distance_to_terrain",
+  "header_line": 360,
+  "used_in": {
+   "module_scripts.py": 7,
+   "module_mission_templates.py": 6
+  }
+ },
+ {
+  "name": "position_get_distance_to_ground_level",
+  "header_line": 361,
+  "used_in": {
+   "module_scene_props.py": 9
+  }
+ },
+ {
+  "name": "start_presentation",
+  "header_line": 363,
+  "used_in": {
+   "module_presentations.py": 108,
+   "module_mission_templates.py": 51,
+   "module_scripts.py": 32,
+   "module_game_menus.py": 8,
+   "module_simple_triggers.py": 2
+  }
+ },
+ {
+  "name": "start_background_presentation",
+  "header_line": 364,
+  "used_in": {}
+ },
+ {
+  "name": "presentation_set_duration",
+  "header_line": 365,
+  "used_in": {
+   "module_presentations.py": 198
+  }
+ },
+ {
+  "name": "is_presentation_active",
+  "header_line": 366,
+  "used_in": {
+   "module_mission_templates.py": 1,
+   "module_presentations.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "create_text_overlay",
+  "header_line": 367,
+  "used_in": {
+   "module_presentations.py": 355
+  }
+ },
+ {
+  "name": "create_mesh_overlay",
+  "header_line": 368,
+  "used_in": {
+   "module_presentations.py": 95,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "create_button_overlay",
+  "header_line": 369,
+  "used_in": {
+   "module_presentations.py": 72
+  }
+ },
+ {
+  "name": "create_image_button_overlay",
+  "header_line": 370,
+  "used_in": {
+   "module_presentations.py": 46,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "create_slider_overlay",
+  "header_line": 371,
+  "used_in": {
+   "module_presentations.py": 12
+  }
+ },
+ {
+  "name": "create_progress_overlay",
+  "header_line": 372,
+  "used_in": {}
+ },
+ {
+  "name": "create_combo_button_overlay",
+  "header_line": 373,
+  "used_in": {
+   "module_presentations.py": 10
+  }
+ },
+ {
+  "name": "create_text_box_overlay",
+  "header_line": 374,
+  "used_in": {}
+ },
+ {
+  "name": "create_check_box_overlay",
+  "header_line": 375,
+  "used_in": {
+   "module_presentations.py": 22
+  }
+ },
+ {
+  "name": "create_simple_text_box_overlay",
+  "header_line": 376,
+  "used_in": {
+   "module_presentations.py": 4
+  }
+ },
+ {
+  "name": "overlay_set_text",
+  "header_line": 377,
+  "used_in": {
+   "module_scripts.py": 49,
+   "module_presentations.py": 44
+  }
+ },
+ {
+  "name": "overlay_set_color",
+  "header_line": 378,
+  "used_in": {
+   "module_presentations.py": 230,
+   "module_scripts.py": 13
+  }
+ },
+ {
+  "name": "overlay_set_alpha",
+  "header_line": 379,
+  "used_in": {
+   "module_presentations.py": 58,
+   "module_scripts.py": 10
+  }
+ },
+ {
+  "name": "overlay_set_hilight_color",
+  "header_line": 380,
+  "used_in": {
+   "module_presentations.py": 5
+  }
+ },
+ {
+  "name": "overlay_set_hilight_alpha",
+  "header_line": 381,
+  "used_in": {}
+ },
+ {
+  "name": "overlay_set_size",
+  "header_line": 382,
+  "used_in": {
+   "module_presentations.py": 336,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "overlay_set_position",
+  "header_line": 383,
+  "used_in": {
+   "module_presentations.py": 599,
+   "module_scripts.py": 45
+  }
+ },
+ {
+  "name": "overlay_set_val",
+  "header_line": 384,
+  "used_in": {
+   "module_presentations.py": 186,
+   "module_scripts.py": 23
+  }
+ },
+ {
+  "name": "overlay_set_boundaries",
+  "header_line": 385,
+  "used_in": {
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "overlay_set_area_size",
+  "header_line": 386,
+  "used_in": {
+   "module_presentations.py": 18
+  }
+ },
+ {
+  "name": "overlay_set_mesh_rotation",
+  "header_line": 387,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "overlay_add_item",
+  "header_line": 388,
+  "used_in": {
+   "module_presentations.py": 54,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "overlay_animate_to_color",
+  "header_line": 389,
+  "used_in": {
+   "module_presentations.py": 72
+  }
+ },
+ {
+  "name": "overlay_animate_to_alpha",
+  "header_line": 390,
+  "used_in": {
+   "module_presentations.py": 121,
+   "module_scripts.py": 18
+  }
+ },
+ {
+  "name": "overlay_animate_to_highlight_color",
+  "header_line": 391,
+  "used_in": {}
+ },
+ {
+  "name": "overlay_animate_to_highlight_alpha",
+  "header_line": 392,
+  "used_in": {}
+ },
+ {
+  "name": "overlay_animate_to_size",
+  "header_line": 393,
+  "used_in": {}
+ },
+ {
+  "name": "overlay_animate_to_position",
+  "header_line": 394,
+  "used_in": {
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "create_image_button_overlay_with_tableau_material",
+  "header_line": 395,
+  "used_in": {
+   "module_presentations.py": 21
+  }
+ },
+ {
+  "name": "create_mesh_overlay_with_tableau_material",
+  "header_line": 397,
+  "used_in": {
+   "module_presentations.py": 17
+  }
+ },
+ {
+  "name": "create_game_button_overlay",
+  "header_line": 399,
+  "used_in": {
+   "module_presentations.py": 3
+  }
+ },
+ {
+  "name": "create_in_game_button_overlay",
+  "header_line": 400,
+  "used_in": {
+   "module_presentations.py": 3
+  }
+ },
+ {
+  "name": "create_number_box_overlay",
+  "header_line": 401,
+  "used_in": {
+   "module_presentations.py": 17
+  }
+ },
+ {
+  "name": "create_listbox_overlay",
+  "header_line": 402,
+  "used_in": {
+   "module_presentations.py": 4
+  }
+ },
+ {
+  "name": "create_mesh_overlay_with_item_id",
+  "header_line": 403,
+  "used_in": {
+   "module_presentations.py": 10,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "set_container_overlay",
+  "header_line": 404,
+  "used_in": {
+   "module_presentations.py": 16
+  }
+ },
+ {
+  "name": "overlay_get_position",
+  "header_line": 405,
+  "used_in": {
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "overlay_set_display",
+  "header_line": 406,
+  "used_in": {
+   "module_presentations.py": 41
+  }
+ },
+ {
+  "name": "create_combo_label_overlay",
+  "header_line": 407,
+  "used_in": {
+   "module_presentations.py": 8
+  }
+ },
+ {
+  "name": "overlay_obtain_focus",
+  "header_line": 408,
+  "used_in": {}
+ },
+ {
+  "name": "overlay_set_tooltip",
+  "header_line": 410,
+  "used_in": {
+   "module_presentations.py": 11
+  }
+ },
+ {
+  "name": "overlay_set_container_overlay",
+  "header_line": 411,
+  "used_in": {}
+ },
+ {
+  "name": "overlay_set_additional_render_height",
+  "header_line": 412,
+  "used_in": {}
+ },
+ {
+  "name": "overlay_set_material",
+  "header_line": 413,
+  "used_in": {}
+ },
+ {
+  "name": "show_object_details_overlay",
+  "header_line": 415,
+  "used_in": {
+   "module_mission_templates.py": 4
+  }
+ },
+ {
+  "name": "show_item_details",
+  "header_line": 417,
+  "used_in": {
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "close_item_details",
+  "header_line": 418,
+  "used_in": {}
+ },
+ {
+  "name": "show_item_details_with_modifier",
+  "header_line": 419,
+  "used_in": {}
+ },
+ {
+  "name": "context_menu_add_item",
+  "header_line": 421,
+  "used_in": {
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "auto_save",
+  "header_line": 422,
+  "used_in": {}
+ },
+ {
+  "name": "allow_ironman",
+  "header_line": 423,
+  "used_in": {}
+ },
+ {
+  "name": "get_average_game_difficulty",
+  "header_line": 424,
+  "used_in": {
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "get_level_boundary",
+  "header_line": 425,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "all_enemies_defeated",
+  "header_line": 431,
+  "used_in": {
+   "module_mission_templates.py": 4
+  }
+ },
+ {
+  "name": "race_completed_by_player",
+  "header_line": 432,
+  "used_in": {}
+ },
+ {
+  "name": "num_active_teams_le",
+  "header_line": 433,
+  "used_in": {
+   "module_mission_templates.py": 15,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "main_hero_fallen",
+  "header_line": 434,
+  "used_in": {
+   "module_mission_templates.py": 4
+  }
+ },
+ {
+  "name": "neg",
+  "header_line": 440,
+  "used_in": {}
+ },
+ {
+  "name": "this_or_next",
+  "header_line": 441,
+  "used_in": {}
+ },
+ {
+  "name": "finish_party_battle_mode",
+  "header_line": 451,
+  "used_in": {}
+ },
+ {
+  "name": "set_party_battle_mode",
+  "header_line": 452,
+  "used_in": {}
+ },
+ {
+  "name": "set_camera_follow_party",
+  "header_line": 454,
+  "used_in": {
+   "module_game_menus.py": 4
+  }
+ },
+ {
+  "name": "start_map_conversation",
+  "header_line": 455,
+  "used_in": {
+   "module_simple_triggers.py": 8,
+   "module_game_menus.py": 3,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "rest_for_hours",
+  "header_line": 456,
+  "used_in": {
+   "module_simple_triggers.py": 11,
+   "module_game_menus.py": 8,
+   "module_dialogs.py": 5,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "rest_for_hours_interactive",
+  "header_line": 457,
+  "used_in": {
+   "module_game_menus.py": 11
+  }
+ },
+ {
+  "name": "add_xp_to_troop",
+  "header_line": 459,
+  "used_in": {
+   "module_dialogs.py": 5,
+   "module_game_menus.py": 3,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "add_gold_as_xp",
+  "header_line": 460,
+  "used_in": {}
+ },
+ {
+  "name": "add_xp_as_reward",
+  "header_line": 461,
+  "used_in": {
+   "module_dialogs.py": 46,
+   "module_game_menus.py": 2,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "add_gold_to_party",
+  "header_line": 463,
+  "used_in": {
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "set_party_creation_random_limits",
+  "header_line": 466,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "troop_set_note_available",
+  "header_line": 468,
+  "used_in": {
+   "module_scripts.py": 7
+  }
+ },
+ {
+  "name": "faction_set_note_available",
+  "header_line": 469,
+  "used_in": {
+   "module_scripts.py": 4,
+   "module_simple_triggers.py": 2
+  }
+ },
+ {
+  "name": "party_set_note_available",
+  "header_line": 470,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "quest_set_note_available",
+  "header_line": 471,
+  "used_in": {}
+ },
+ {
+  "name": "spawn_around_party",
+  "header_line": 476,
+  "used_in": {
+   "module_scripts.py": 15,
+   "module_dialogs.py": 13,
+   "module_game_menus.py": 1,
+   "module_mission_templates.py": 1,
+   "module_triggers.py": 1
+  }
+ },
+ {
+  "name": "set_spawn_radius",
+  "header_line": 478,
+  "used_in": {
+   "module_scripts.py": 18,
+   "module_dialogs.py": 10,
+   "module_game_menus.py": 1,
+   "module_mission_templates.py": 1,
+   "module_triggers.py": 1
+  }
+ }
+]

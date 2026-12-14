@@ -1,0 +1,356 @@
+{
+  "name": "UW",
+  "scopeName": "source.uw",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#colors"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#declarations"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#units"
+    },
+    {
+      "include": "#kinds"
+    },
+    {
+      "include": "#globals"
+    },
+    {
+      "include": "#locals"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#names"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#punctuation"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.uw",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.uw",
+          "begin": "/\\*",
+          "end": "\\*/"
+        },
+        {
+          "name": "comment.line.number-sign.uw",
+          "match": "(?<!\\w)#(?![0-9A-Fa-f]{6}\\b).*$"
+        }
+      ]
+    },
+    "colors": {
+      "patterns": [
+        {
+          "name": "constant.other.color.uw",
+          "match": "#[0-9A-Fa-f]{6}\\b"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.uw",
+          "begin": "[\"“”]",
+          "end": "[\"“”]",
+          "patterns": [
+            {
+              "name": "constant.character.escape.uw",
+              "match": "\\\\."
+            },
+            {
+              "name": "meta.interpolation.uw",
+              "begin": "\\{",
+              "end": "\\}",
+              "beginCaptures": {
+                "0": {
+                  "name": "punctuation.section.interpolation.begin.uw"
+                }
+              },
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.section.interpolation.end.uw"
+                }
+              },
+              "patterns": [
+                {
+                  "include": "#kinds"
+                },
+                {
+                  "include": "#numbers"
+                },
+                {
+                  "include": "#names"
+                },
+                {
+                  "include": "#operators"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(override)\\s+(script|menu|dialog|trigger|simple_trigger)\\.([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.override.uw"
+            },
+            "2": {
+              "name": "storage.type.override.uw"
+            },
+            "3": {
+              "name": "entity.name.function.override.uw"
+            }
+          }
+        },
+        {
+          "match": "\\b(override)\\s+(script|menu|dialog|trigger|simple_trigger)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.override.uw"
+            },
+            "2": {
+              "name": "storage.type.override.uw"
+            },
+            "3": {
+              "name": "entity.name.function.override.uw"
+            }
+          }
+        },
+        {
+          "match": "\\b(on)\\s+(game)\\.([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.uw"
+            },
+            "2": {
+              "name": "support.type.uw"
+            },
+            "3": {
+              "name": "entity.name.function.event.uw"
+            }
+          }
+        },
+        {
+          "match": "\\b(?:(inline)\\s+)?(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.uw"
+            },
+            "2": {
+              "name": "keyword.declaration.function.uw"
+            },
+            "3": {
+              "name": "entity.name.function.uw"
+            }
+          }
+        },
+        {
+          "match": "\\b(class)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.class.uw"
+            },
+            "2": {
+              "name": "entity.name.type.class.uw"
+            }
+          }
+        },
+        {
+          "match": "\\b(import)\\s+([A-Za-z_][A-Za-z0-9_./]*)(?:\\s+(as)\\s+([A-Za-z_][A-Za-z0-9_]*))?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.import.uw"
+            },
+            "2": {
+              "name": "entity.name.namespace.uw"
+            },
+            "3": {
+              "name": "keyword.control.uw"
+            },
+            "4": {
+              "name": "entity.name.namespace.uw"
+            }
+          }
+        },
+        {
+          "match": "\\b(screen)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.uw"
+            },
+            "2": {
+              "name": "entity.name.type.uw"
+            }
+          }
+        },
+        {
+          "match": "\\b(const|var|let)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)?)",
+          "captures": {
+            "1": {
+              "name": "storage.type.uw"
+            },
+            "2": {
+              "name": "variable.other.declaration.uw"
+            }
+          }
+        },
+        {
+          "name": "support.function.native.uw",
+          "match": "(?<![\\w.])native(?=\\s*\\()"
+        },
+        {
+          "match": "(->)\\s*(number|text|bool)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.arrow.uw"
+            },
+            "2": {
+              "name": "support.type.uw"
+            }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.uw",
+          "match": "\\b(?:mod|override|in|new|troop|like|on|fn|save|every|if|else|for|require|attempt|option|when|after|before|change|remove|do|const|var|let|while|otherwise|where|return|cancel|as|screen|import|of|class|inline|max|event|emit|wait|start|until|break|continue|ms|extend|talk|reply|migrate|to|menu)\\b"
+        }
+      ]
+    },
+    "units": {
+      "patterns": [
+        {
+          "name": "keyword.other.unit.uw",
+          "match": "\\b(?:per|frames?|seconds?|minutes?|hours?|days?|weeks?)\\b"
+        }
+      ]
+    },
+    "kinds": {
+      "patterns": [
+        {
+          "name": "support.type.uw",
+          "match": "\\b(?:agent|ai|anim|animation|battle|class|cursor|dialog|display|encounter|entry_point|face_keys|faction|flow|game|info_page|item|key|list|map|map_icon|math|menu|mesh|mission|mission_template|mouse|multiplayer|music|number|options|overlay|particle_system|party|party_template|player|pos|postfx_param|presentation|profile|prop|prop_instance|quest|ray|scene|scene_item|scene_prop|scene_spawned_item|screen|script|server|simple_trigger|skill|skin|sound|string|tableau|tableau_material|talk_info|team|text|track|trigger|troop|tutorial_message|ui)\\b(?=\\s*[.:\\[]|\\s*\\)|\\s*\\{|\\s*$)"
+        }
+      ]
+    },
+    "globals": {
+      "name": "variable.other.global.uw",
+      "match": "\\$[A-Za-z0-9_]+"
+    },
+    "locals": {
+      "name": "variable.other.local.uw",
+      "match": "(?<![A-Za-z0-9_)])\\:[A-Za-z_][A-Za-z0-9_]*"
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.uw",
+          "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "constant.other.uw",
+          "match": "\\b[A-Z][A-Z0-9_]{1,}\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.percent.uw",
+          "match": "\\b[0-9]+(?:\\.[0-9]+)?%"
+        },
+        {
+          "name": "constant.numeric.decimal.uw",
+          "match": "\\b[0-9]+\\.[0-9]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.uw",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "names": {
+      "patterns": [
+        {
+          "name": "entity.name.function.uw",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?(?=\\s*\\()"
+        },
+        {
+          "name": "variable.other.object.uw",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?(?:\\.[A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?)+\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.arrow.uw",
+          "match": "->"
+        },
+        {
+          "name": "keyword.operator.word.uw",
+          "match": "\\b(?:and|or|not)\\b"
+        },
+        {
+          "name": "keyword.operator.range.uw",
+          "match": "\\.\\."
+        },
+        {
+          "name": "keyword.operator.uw",
+          "match": "\\+=|-=|\\*=|/=|%=|==|!=|<=|>=|[-+*/%<>=!]"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.section.block.uw",
+          "match": "[{}]"
+        },
+        {
+          "name": "punctuation.section.parens.uw",
+          "match": "[()]"
+        },
+        {
+          "name": "punctuation.section.brackets.uw",
+          "match": "[\\[\\]]"
+        },
+        {
+          "name": "punctuation.separator.uw",
+          "match": "[,;:]"
+        }
+      ]
+    }
+  }
+}

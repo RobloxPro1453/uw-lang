@@ -1,0 +1,11 @@
+OK
+
+== script uw_scale_setters_milli_f
+  store_script_param :a, 1
+  agent_set_animation_progress :a, 500
+  agent_set_animation_progress :a, 1000
+  set_zoom_amount 1500
+  mission_set_time_speed 250
+
+== script_origins
+  uw_scale_setters_milli_f features/scale_setters_milli.uw:8 [store_script_param:8 agent_set_animation_progress:9 agent_set_animation_progress:10 set_zoom_amount:11 mission_set_time_speed:12]

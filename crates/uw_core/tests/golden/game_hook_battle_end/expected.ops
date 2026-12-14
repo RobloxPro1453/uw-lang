@@ -1,0 +1,13 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_battle_end_battled, 0
+
+== script_append game_event_battle_end
+  try_begin
+    store_script_param :d, 1
+    val_mul :d, 1000
+    store_script_param :a, 2
+    val_mul :a, 1000
+    assign $uw_game_hook_battle_end_battled, 1000
+  try_end

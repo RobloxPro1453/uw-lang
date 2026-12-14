@@ -1,0 +1,24 @@
+[
+ {
+  "name": "money_management_after_agent_death",
+  "lines": [
+   5509,
+   7327
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg3"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "add_lady_items",
+   "calculate_castle_prosperities_by_using_its_villages",
+   "get_center_ideal_prosperity",
+   "init_troop_age",
+   "set_trade_route_between_centers",
+   "update_trade_good_prices"
+  ],
+  "called_from_count": 1
+ }
+]

@@ -1,0 +1,4 @@
+ERRORS
+parse features/error_ui_old.uw:3: `ui.bar <name> { … }` is gone: write a `screen` kept up with `ui.keep_alive(<screen>)` from `every frame`; draw the bar in `on load` with `ui.bar(x, y, w, h, color, background, alpha)`, refresh it in `on run` with `ui.bar_update(fill, value, max, w, h)`, label it with `ui.bar_label(x, y, h)`, and show or hide its parts with `ui.show(part, on)`
+parse features/error_ui_old.uw:8: `ui.text <name> { … }` is gone: write a `screen` kept up with `ui.keep_alive(<screen>)` from `every frame`; draw the text in `on load` with `ui.text_at(label, x, y)`, and refresh and show or hide it in `on run` with `part.text = "…"` and `ui.show(part, on)`
+parse features/error_ui_old.uw:12: `ui.button <name> { … }` is gone: write a `screen` and place the button in its `on load` with `ui.button_at(label, x, y)` (or `ui.button(label)` with a `position` of its own)

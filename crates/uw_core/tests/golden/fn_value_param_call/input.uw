@@ -1,0 +1,8 @@
+// fn-value slice 1 (B3.6): calling through an fn-typed parameter lowers to
+// `call_script` with the parameter local as the script operand (the slice-0
+// refusal this case used to pin). The two-argument form also exercises arity
+// and scaling from the declared fn type.
+
+fn best_price(price: number, by: fn(number, number) -> number) -> number {
+  return by(price, 2)
+}

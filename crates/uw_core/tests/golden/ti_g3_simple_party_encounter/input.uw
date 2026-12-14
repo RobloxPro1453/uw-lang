@@ -1,0 +1,9 @@
+// ti_on_party_encounter (-6, simple_triggers only, header_triggers.py:11):
+// deprecated in the kit (module_simple_triggers.py:25 leaves it empty;
+// script_game_event_party_encounter replaced it), written here in its own
+// simple-trigger spelling. The kit passes it no parameter.
+var n = 0
+on simple_trigger.party_encounter {
+  n = 1
+}
+// covers: hook.ti_on_party_encounter

@@ -1,0 +1,5 @@
+var troop.notes: list[4]
+var troop.loyalty = 50 in 0..100
+fn loyalty_of(t: troop) -> number {
+  return t.loyalty
+}

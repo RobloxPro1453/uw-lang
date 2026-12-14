@@ -1,0 +1,8 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_map_icon_init_n, 0
+
+== map_icon town ti_on_init_map_icon
+  store_trigger_param_1 :p
+  assign $uw_ti_g3_map_icon_init_n, 1000

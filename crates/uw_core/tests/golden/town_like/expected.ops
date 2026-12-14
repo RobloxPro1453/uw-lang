@@ -1,0 +1,10 @@
+OK
+
+== new party parties riverhold like town_6 (town_like:7)
+  
+  name "Riverhold"
+  initial_coordinates (35, -12)
+
+
+== appended
+  parties riverhold

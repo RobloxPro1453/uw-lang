@@ -1,0 +1,4 @@
+// `int` is not a UW type: every number is `number` (the checker's E3; the parser refuses the
+// older spelling first, which is the error a modder actually sees). This golden pins that
+// refusal exactly as written here.
+var x: int = 5

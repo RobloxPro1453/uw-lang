@@ -1,0 +1,10 @@
+//== feature stamina
+var _left = 5
+fn drain() {
+    _left -= 1
+}
+//== feature hud
+on mission.start {
+    stamina.drain()
+    stamina._left = 0
+}

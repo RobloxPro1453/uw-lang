@@ -1,0 +1,20 @@
+OK
+
+== script uw_game_hook_troop_note_override__game_get_troop_note
+  store_script_param :t, 1
+  store_script_param :idx, 2
+  assign :_uw0, 1000
+  str_store_string s37, "@A note"
+  assign reg53, :_uw0
+
+== override scripts game_get_troop_note
+  store_script_param :t, 1
+  store_script_param :idx, 2
+  val_mul :idx, 1000
+  call_script script_uw_game_hook_troop_note_override__game_get_troop_note, :t, :idx
+  str_store_string_reg s0, s37
+  store_div :_uw_hook_tr, reg53, 1000
+  set_trigger_result :_uw_hook_tr
+
+== script_origins
+  uw_game_hook_troop_note_override__game_get_troop_note features/game_hook_troop_note.uw:4 [store_script_param:4 store_script_param:4 assign:5 str_store_string:5 assign:5]

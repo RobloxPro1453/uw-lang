@@ -1,0 +1,29 @@
+// features/stamina.uw — a resource with a bar; knows nothing about sprinting
+var agent.stamina = 100 in 0..100
+
+var stamina_bg: ui
+var stamina_fill: ui
+var stamina_text: ui
+
+every frame {
+    player.agent.stamina += 15 per second
+    ui.keep_alive(stamina_hud)
+}
+
+// The bar as a plain always-up screen (the old HUD bar: 220x14 at bottom_left, label above it):
+// `std/ui.uw`'s bar helpers at the same numbers (0.22x0.014 screen units, margin 0.02).
+screen stamina_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        let (x, y) = ui.bottom_left(0.22, 0.014)
+        let (bg, fill) = ui.bar(x, y, 0.22, 0.014, #3FA34D, #000000, 255)
+        stamina_bg = bg
+        stamina_fill = fill
+        stamina_text = ui.bar_label(x, y, 0.014)
+        stamina_text.color = #FFFFFF
+        stamina_text.text = "Stamina"
+    }
+    on run {
+        ui.bar_update(stamina_fill, player.agent.stamina, 100, 0.22, 0.014)
+    }
+}

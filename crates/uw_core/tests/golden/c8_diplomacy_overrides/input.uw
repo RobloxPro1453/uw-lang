@@ -1,0 +1,673 @@
+// O0.2 (ROADMAP, W6-12): Diplomacy's override scripts and translate pair -
+// the status and start-war overrides in features/diplomacy.uw, the standing
+// and translate functions behind them, and start_alliance with its
+// alliance_declared notification enqueue in features/alliance.uw, on the
+// deny_terms queue. This input carries the three example feature files
+// under //== feature markers, verbatim: deny_terms (the queue), alliance
+// (offer, declared menu, start_alliance), diplomacy (overrides + pair).
+// Diplomacy source (11-diplado, read-only):
+//   module_scripts.py:53578-53619   status override
+//   module_scripts.py:29364-29535   start-war override
+//   module_scripts.py:65002-65118   standing, 65226-65270 translate pair
+//   module_scripts.py:59290-59404   start_alliance (59337 enqueue)
+//   module_game_menus.py:19051-19075 alliance_declared menu
+//== feature deny_terms
+// features/deny_terms.uw - the Diplomacy slice (ROADMAP C8, night audit R5):
+// the smallest Diplomacy menu, dplmc_deny_terms, on its notification queue.
+// Golden twin: crates/uw_core/tests/golden/c8_deny_terms/input.uw (same body;
+// the golden feature name is its folder, so lowered names differ only there).
+//
+// Diplomacy source (11-diplado, read-only corpus, not taken as kit words):
+//   module_game_menus.py:19458-19468    dplmc_deny_terms (menu)
+//   module_scripts.py:30685-30704       add_notification_menu (producer)
+//   module_simple_triggers.py:176-197   pop trigger (interval 0)
+//
+// Every engine word below is the kit's own (menu, faction, tableau_material,
+// game.game_menu_tableau_mesh, screen.return, the hourly clock); the queue
+// shape is plain UW - there is no notice-queue word in the language.
+
+// The queue: MS keeps three troop slot arrays (trp_notification_menu_types /
+// _var1 / _var2); UW keeps one class holding the same three lists.
+// Deviation: the lists are capped at 16 - MS scans for the first free slot
+// without a bound, UW drops the notice when the queue is full (see notify).
+// Deviation: var1/var2 are typed faction in this slice because deny_terms is
+// its only menu and reads var1 as a faction; MS stores untyped slot values
+// (other menus keep troop/party ids there). Widening is a k-item.
+class NoticeQueue max 1 {
+  menus: list[16] of menu
+  var1: list[16] of faction
+  var2: list[16] of faction
+}
+
+var notices: NoticeQueue   // the one queue row; built at game start (below)
+var notice_count = 0   // entries queued; MS finds the free slot by scanning, UW counts
+var denied_faction: faction
+var denied_second: faction
+
+// script_add_notification_menu(menu, var1, var2), minus the MS guard
+// ($g_infinite_camping is a Diplomacy global; this slice has no camping).
+fn notify(m: menu, v1: faction, v2: faction) {
+  if notice_count >= 16 {
+    return
+  }
+  notices.menus[notice_count] = m
+  notices.var1[notice_count] = v1
+  notices.var2[notice_count] = v2
+  notice_count += 1
+}
+
+menu deny_terms {
+  // MS flags (menu_text_color(0xFF000000)|mnf_disable_all_keys), in UW form.
+  // The text hole is {denied_faction.name} (str_store_faction_name), set
+  // explicitly by the pop below - MS {s1} is set by the calling menu and
+  // would be stale here.
+  flags = (mnf.disable_all_keys, text_color(#000000))
+  text = "The {denied_faction.name} refuses your terms and is breaking off of negotiations."
+  on enter {
+    game.game_menu_tableau_mesh(tableau_material.faction_note_mesh_banner, denied_faction, (0, 0, 0))
+  }
+  option continue "Continue" {
+    screen.return()
+  }
+}
+
+// The MS caller jumps straight to mnu_dplmc_deny_terms; the queue slice
+// enqueues the menu instead, so the pop can show it in order.
+fn refuse_terms(f: faction) {
+  notify(deny_terms, f, f)
+}
+
+// The pop trigger (module_simple_triggers.py:176-197), UW order: copy slot 0
+// into the denied_* globals (MS $g_notification_menu_var1/2, set before the
+// jump), shift every later entry down one, then jump to the popped menu.
+fn pop_notice() {
+  if notice_count == 0 {
+    return
+  }
+  denied_faction = notices.var1[0]
+  denied_second = notices.var2[0]
+  let head = notices.menus[0]
+  for i in 1..notice_count {
+    notices.menus[i - 1] = notices.menus[i]
+    notices.var1[i - 1] = notices.var1[i]
+    notices.var2[i - 1] = notices.var2[i]
+  }
+  notice_count -= 1
+  head.jump()
+}
+
+// Deviation (R2): UW has no interval-0 simple trigger, so the pop runs on
+// the hourly dispatcher instead of every frame; a notice may wait up to an
+// hour of game time.
+every 1 hour {
+  pop_notice()
+}
+
+// One sample refusal queued at game start (faction.kingdom_1 is Swadia in
+// Native), so the slice is visible in play within the first hour.
+on game.start {
+  notices = NoticeQueue()
+  refuse_terms(faction.kingdom_1)
+}
+
+//== feature alliance
+// features/alliance.uw - Diplomacy alliance slice (ROADMAP C8, R5 stretch):
+// the alliance offer question and the start-alliance script. The offer menu
+// rides the same notification queue as deny_terms (features/deny_terms.uw):
+// the pop copies the offering faction into deny_terms.denied_faction before
+// the jump, and the menu mirrors it into its own offering on enter (a text
+// hole cannot name another feature variable).
+// Golden twins: crates/uw_core/tests/golden/c8_alliance/input.uw (the
+// earlier slice: deny_terms then this file) and
+// crates/uw_core/tests/golden/c8_diplomacy_overrides/input.uw (deny_terms,
+// this file, then features/diplomacy.uw, under //== feature markers).
+//
+// Diplomacy source (11-diplado, read-only corpus, not taken as kit words):
+//   module_game_menus.py:19157-19181    dplmc_question_alliance_offer (menu)
+//   module_scripts.py:59290-59404       dplmc_start_alliance_between_kingdoms
+//   module_constants.py:212-220,253     treaty slot range, alliance days (80)
+//
+// Every engine word below is the kit's own (faction.slot = faction_set_slot /
+// faction_get_slot, game.relation, the native scripts, sfs.active); the
+// treaty lengths and slot-range bases are plain UW consts holding the
+// Diplomacy constants' values (the slot bases 120/140 are also the kit's
+// slot_faction_truce_days_with_factions_begin / _war_damage_..._begin).
+//
+// Deviations from the MS script, each forced by this slice's reach:
+// - The opening translate step and the standing function behind it now live
+//   in features/diplomacy.uw as plain UW functions (both are Diplomacy-only
+//   scripts, absent from the kit atlas, so there is no script.* word for
+//   them); the pair returns a UW tuple instead of MS reg0/reg1, and the MS
+//   save/restore of reg1 around the call (59299-59303) has no UW counterpart
+//   because no UW call here reads reg1 afterwards.
+// - The initializing branch enqueues alliance_declared (below) as MS does
+//   (59337), but without its tableau mesh (mesh none, the MS menu's own
+//   mesh field). The material is named tableau_2_factions_mesh and a UW
+//   name may not start with a digit (`tableau_material.2_factions_mesh` is
+//   a parse error: "expected ')' ... found '_factions_mesh'"); the quoted
+//   kit id form parses but lowers to store_div "@tableau_2_factions_mesh",
+//   1000 in the golden ops - a scaled string, not a material id - so it is
+//   not an honest spelling either. The (f1-begin)*128+(f2-begin) index and
+//   pos0 from module_game_menus.py:19060-19068 are therefore not written;
+//   drawing the two banners is a k-item (digit-leading material names).
+// - The log line uses plain faction names where MS writes linked names
+//   (str_store_faction_name_link); UW text holes have no name-link form
+//   (a {f.name_link} hole is an unknown-name error).
+// - The war-damage reads are dropped: MS reads each slot into a var only to
+//   test it (< 100) inside an empty try block, then writes 0 either way.
+// - Share-wars calls script.diplomacy_* by their kit names; when
+//   features/diplomacy.uw is built with this file, those names are the
+//   mod's override bodies (features/diplomacy.uw), otherwise the kit's.
+// - The share-wars loops walk every faction (for f in faction, the whole
+//   table) where MS walks kingdoms_begin..kingdoms_end; the sfs.active
+//   guard is kept, the range guard is not (UW kind iteration has no
+//   sub-range form).
+//
+// One scaling note the slot arithmetic depends on: faction arithmetic is
+// raw engine ids (a - b is a plain store_sub), while UW number literals
+// are thousandths - so (other - kingdoms_begin) is multiplied by 1000 to
+// join the literal slot base, and f.slot(...) divides it back. The status
+// script returns its raw reg0 (-2/-1/1), which a UW variable holds
+// unscaled, so it is compared against the decimal thousandths -0.002.
+
+const ALLIANCE_DAYS = 80              // dplmc_treaty_alliance_days_initial
+const TRUCE_SLOT_BEGIN = 120          // slot_faction_truce_days_with_factions_begin
+const WAR_DAMAGE_SLOT_BEGIN = 140     // slot_faction_war_damage_inflicted_on_factions_begin
+
+var offering: faction   // this feature mirror of deny_terms.denied_faction, copied on enter
+var declared_first: faction   // alliance_declared mirrors of the pop's var1/var2
+var declared_second: faction
+
+menu alliance_offer {
+  // MS text (^^ = blank line), flags 0, mesh tableau_faction_note_mesh_banner
+  // at pos0 with multiplier 100 (65, 30, 170); UW pos is metres at x1000.
+  text = "You Receive an Alliance Offer\n\nThe {offering.name} wants to form an alliance with you. What is your answer?"
+  on enter {
+    offering = deny_terms.denied_faction
+    game.game_menu_tableau_mesh(tableau_material.faction_note_mesh_banner, offering, (6.5, 3, 17))
+  }
+  option accept "Accept" {
+    start_alliance(faction.player_supporters_faction, offering, 1)
+    screen.return()
+  }
+  option reject "Reject" {
+    script.change_player_relation_with_faction(offering, -2)
+    screen.return()
+  }
+}
+
+menu alliance_declared {
+  // MS dplmc_notification_alliance_declared (module_game_menus.py:19051-19075):
+  // flags 0, mesh none, text Alliance Agreement^^...^{s57} with s57 cleared
+  // (the empty trailing hole is not written). The tableau mesh call of
+  // 19060-19068 is omitted (see header: no honest UW spelling today).
+  text = "Alliance Agreement\n\n{declared_first.name} and {declared_second.name} have formed an alliance!"
+  on enter {
+    declared_first = deny_terms.denied_faction
+    declared_second = deny_terms.denied_second
+  }
+  option continue "Continue..." {
+    screen.return()
+  }
+}
+
+// script_dplmc_start_alliance_between_kingdoms(a, b, initializing).
+fn start_alliance(a: faction, b: faction, initializing: number) {
+  // Opening translate step (59295-59304): an inactive player-supporters
+  // shorthand becomes the player's real kingdom (diplomacy feature).
+  let (ta, tb) = diplomacy.translate_inactive_player_supporter_f2(a, b)
+  a = ta
+  b = tb
+
+  // Relations up 15, capped at 40, both kingdoms (59306-59310).
+  let r = game.relation(a, b) + 15
+  if r > 40 {
+    r = 40
+  }
+  game.relation(a, b, r)
+  script.exchange_prisoners_between_factions(a, b)
+
+  // The player's own relation follows too, when one side is the player's
+  // kingdom (59312-59326; MS is try/else_try, so at most one branch runs).
+  if global.players_kingdom == a {
+    let pr = game.relation(faction.player_supporters_faction, b) + 15
+    if pr > 40 {
+      pr = 40
+    }
+    script.set_player_relation_with_faction(b, pr)
+  } else if global.players_kingdom == b {
+    let pr = game.relation(faction.player_supporters_faction, a) + 15
+    if pr > 40 {
+      pr = 40
+    }
+    script.set_player_relation_with_faction(a, pr)
+  }
+
+  // Fresh peace: log line, alliance-declared enqueue, peace events both
+  // ways, AI recalculation flag (59328-59344, in MS order).
+  if initializing == 1 {
+    display.log_message("{a.name} and {b.name} have entered into an alliance with each other.")
+    deny_terms.notify(alliance_declared, a, b)
+    script.event_kingdom_make_peace_with_kingdom(a, b)
+    script.event_kingdom_make_peace_with_kingdom(b, a)
+    global.g_recalculate_ais = 1
+  }
+
+  // Treaty slots both ways: 80 alliance days at slot 120 + (other -
+  // kingdoms_begin), kingdoms_begin being fac_player_supporters_faction
+  // (59347-59359, module_constants.py:1498). Then war damage reset to 0
+  // at slot 140 + (other - kingdoms_begin), both ways (59361-59377).
+  a.slot(TRUCE_SLOT_BEGIN + (b - faction.player_supporters_faction) * 1000, ALLIANCE_DAYS)
+  b.slot(TRUCE_SLOT_BEGIN + (a - faction.player_supporters_faction) * 1000, ALLIANCE_DAYS)
+  a.slot(WAR_DAMAGE_SLOT_BEGIN + (b - faction.player_supporters_faction) * 1000, 0)
+  b.slot(WAR_DAMAGE_SLOT_BEGIN + (a - faction.player_supporters_faction) * 1000, 0)
+
+  // Share wars (59382-59403): an active third kingdom at war (-2) with one
+  // ally and not at war (>= -1) with the other is declared war on by the
+  // other ally. Status comes back in raw reg0, hence -0.002 / -0.001.
+  for f in faction where f.state == sfs.active {
+    if f != a and f != b {
+      let sa = script.diplomacy_faction_get_diplomatic_status_with_faction(a, f)
+      if sa == -0.002 {
+        let sb = script.diplomacy_faction_get_diplomatic_status_with_faction(b, f)
+        if sb >= -0.001 {
+          script.diplomacy_start_war_between_kingdoms(b, f, 2)
+        }
+      }
+    }
+  }
+  for f in faction where f.state == sfs.active {
+    if f != a and f != b {
+      let sb = script.diplomacy_faction_get_diplomatic_status_with_faction(b, f)
+      if sb == -0.002 {
+        let sa = script.diplomacy_faction_get_diplomatic_status_with_faction(a, f)
+        if sa >= -0.001 {
+          script.diplomacy_start_war_between_kingdoms(a, f, 2)
+        }
+      }
+    }
+  }
+}
+
+// The MS caller enqueues mnu_dplmc_question_alliance_offer on the same
+// notification queue (var1 = the offering kingdom); the pop shows it later.
+fn offer_alliance(f: faction) {
+  deny_terms.notify(alliance_offer, f, f)
+}
+
+// One sample offer queued at game start (faction.kingdom_2 is Vaegirs in
+// Native), so the slice is visible in play: refusal first hour, offer next.
+on game.start {
+  offer_alliance(faction.kingdom_2)
+}
+
+//== feature diplomacy
+// features/diplomacy.uw - Diplomacy's override scripts (ROADMAP O0.2, W6-12):
+// the mod replaces two kit scripts and adds a translate pair the overrides
+// (and start_alliance in features/alliance.uw) run first. In UW the pair is
+// two plain functions (they are Diplomacy-only scripts, absent from the kit
+// atlas, so there is no script.* word for them) and the two replacements are
+// `override script.<kit name>` bodies, which the build puts in the kit
+// scripts' places. Golden twin:
+// crates/uw_core/tests/golden/c8_diplomacy_overrides/input.uw (deny_terms,
+// then alliance, then this file, under //== feature markers).
+//
+// Diplomacy source (11-diplado, read-only corpus, not taken as kit words):
+//   module_scripts.py:53578-53619       diplomacy_faction_get_diplomatic_status_with_faction (override)
+//   module_scripts.py:29364-29535       diplomacy_start_war_between_kingdoms (override)
+//   module_scripts.py:65002-65118       dplmc_get_troop_standing_in_faction
+//   module_scripts.py:65226-65270       dplmc_translate_inactive_player_supporter_faction_2
+//   module_constants.py:212-213,241-254 treaty slot bases and treaty lengths
+//   module_constants.py:1383,2412       fulfil-pact log entry (95), message_alert colour
+//   module_constants.py:896-897         dplmc_pp_history_* values (6, 7)
+//   module_constants.py:2352-2359       DPLMC_FACTION_STANDING_* values (60..0)
+//
+// The two kit bodies this replaces differ from the mod's like this (kit =
+// Module_system 1.171, read for the diff only): status is identical except
+// the mod's opening translate step; start-war adds the `initializing < 2`
+// gate around the log-entry/policy block (with the >= 2 fulfil-pact branch
+// forcing initializing back to 1), the message_alert colour on the war log
+// line, and the defensive/alliance tail loops.
+//
+// Deviations from the MS bodies, each forced by today's UW (probed with
+// `uw check`, 2026-12-10):
+// - The status script's reg0/reg1 answers and the checklist's reg1 explainer
+//   are read/written through the raw `ms { }` hatch: a script.* call gives
+//   one value ("this gives one value, not a tuple" on tuple unpack), and a
+//   plain override body has no register write. `result` is held as the UW
+//   decimals -0.002/-0.001/0.001, whose milli values are exactly the raw
+//   reg0 codes, so the raw assign is faithful; duration is multiplied by
+//   0.001 back to raw days for reg1. UW callers dividing reg0 by 1000 see
+//   -0.002 etc., the same bridge features/alliance.uw documents. The
+//   explainer local is initialized from a string entry so its comparisons
+//   stay raw string ids instead of dividing the captured reg1 by 1000.
+// - Assignments of $players_kingdom into faction parameters (the standing
+//   function's f, the translate pair's a/b) go through raw `ms { }`
+//   assigns: the UW assignment lowering scales the global by 1000
+//   (store_mul $players_kingdom, 1000 in the golden ops) while faction
+//   parameters and their comparisons are raw ids, so the scaled form would
+//   corrupt every later test. (troop_faction keeps the UW assignment: its
+//   origin, t.faction, is already a scaled UW number.)
+// - logent_* has no UW word (`logent.player_faction_declares_war` is an
+//   unknown name), so the used log-entry values are plain UW consts below
+//   (kit module_constants values; fulfil-pact 95 is Diplomacy's own).
+// - Range bounds have no `troop.heroes_begin` word (unknown name), so the
+//   standing predicates use the kit's own range-bound entries
+//   (heroes_begin = trp_npc1, heroes_end = trp_heroes_end, companions_end =
+//   kings_begin = trp_kingdom_1_lord, lords_begin = trp_knight_1_1,
+//   pretenders_begin = trp_kingdom_1_pretender, kingdom_ladies_begin =
+//   trp_knight_1_1_wife, active_npcs_end = kingdom_ladies_begin;
+//   module_constants.py:1375-1401) as `x >= begin and x < end`, which is
+//   what MS is_between tests.
+// - In troop_standing, the supporters assign to troop_faction (65041)
+//   lowers as a raw entry id where the t.faction origin is a scaled UW
+//   number, so with $players_kingdom <= 0 the following comparisons divide
+//   it to 0 (golden ops). The pk > 0 path overwrites it scaled, as MS does.
+// - The >= 2 branch's assign of war_event (fulfil-pact) is dead in MS (the
+//   only read of :war_event is the add_log_entry call in the < 2 branch), so
+//   it is omitted; the branch's policy call and initializing = 1 are kept.
+//   In the < 2 branch war_event starts at 0 where MS leaves the local
+//   unassigned if no explainer matches.
+// - The initializing==1 enqueue of the war-declared notification
+//   (script_add_notification_menu, module_scripts.py:29481) is omitted: that
+//   producer is a Diplomacy-only script, and the kit menu it shows reads the
+//   MS globals $g_notification_menu_var1/2, which the UW pop (features/
+//   deny_terms.uw) never sets - it copies the queue slots into feature
+//   globals instead. Enqueueing it here would show stale names. Queuing the
+//   alliance_declared menu (features/alliance.uw) works because its enter
+//   block mirrors those feature globals.
+// - The defensive/alliance tail loops walk every faction (for cur in
+//   faction, the whole table) where MS walks kingdoms_begin..kingdoms_end,
+//   and keep no state guard (MS has none either); the range guard is the
+//   part UW iteration cannot say (same note as features/alliance.uw).
+// - The war log line uses plain faction names where MS writes linked names
+//   (str_store_faction_name_link); UW text holes have no name-link form.
+
+const DIPL_TRUCE_SLOT_BEGIN = 120       // slot_faction_truce_days_with_factions_begin
+const DIPL_PROVOCATION_SLOT_BEGIN = 130 // slot_faction_provocation_days_with_factions_begin
+const TREATY_DEFENSE_DAYS_EXPIRE = 40   // dplmc_treaty_defense_days_expire (= trade days initial)
+const TREATY_ALLIANCE_DAYS_EXPIRE = 60  // dplmc_treaty_alliance_days_expire (= defense days initial)
+
+const LOGENT_PLAYER_DECLARES_WAR = 90
+const LOGENT_WAR_ENMITY = 91            // logent_faction_declares_war_out_of_personal_enmity
+const LOGENT_WAR_REGAIN = 92            // logent_faction_declares_war_to_regain_territory
+const LOGENT_WAR_CURB_POWER = 93        // logent_faction_declares_war_to_curb_power
+const LOGENT_WAR_PROVOCATION = 94       // logent_faction_declares_war_to_respond_to_provocation
+const LOGENT_POLICY_JUSTIFICATION = 83  // logent_policy_ruler_declares_war_with_justification
+const LOGENT_POLICY_NO_PROVOCATION = 80 // logent_policy_ruler_attacks_without_provocation
+const LOGENT_POLICY_BREAKS_TRUCE = 84   // logent_policy_ruler_breaks_truce
+
+const STANDING_LEADER = 60
+const STANDING_LEADER_SPOUSE = 50
+const STANDING_MARSHALL = 40
+const STANDING_LORD = 30
+const STANDING_DEPENDENT = 20
+const STANDING_MEMBER = 10
+const STANDING_PETITIONER = 5
+const STANDING_UNAFFILIATED = 0
+
+const PP_HISTORY_GRANTED_FIEF = 6       // dplmc_pp_history_granted_fief
+const PP_HISTORY_LORD_REJOINED = 7      // dplmc_pp_history_lord_rejoined
+
+// faction.leader / troop.spouse slot reads come back as UW numbers, so a
+// second property cannot chain on them (`leader.spouse` is an unknown
+// name); these helpers re-enter through a typed troop parameter instead
+// (slot_faction_leader, slot_troop_spouse, store_faction_of_troop). They
+// return UW numbers (ids x1000), and the compiler divides them back to raw
+// ids at troop boundaries - returning a troop instead would label the
+// scaled reg0 as a raw id and corrupt the comparisons. At the two call
+// sites that feed a scaled number back into a troop parameter the value is
+// divided by 1000 first (the golden ops show troop parameters take raw ids
+// with no boundary conversion).
+fn faction_leader_of(f: faction) -> number {
+  return f.leader
+}
+
+fn spouse_of(t: troop) -> number {
+  return t.spouse
+}
+
+fn faction_of_troop(t: troop) -> number {
+  return t.faction
+}
+
+// script_dplmc_get_troop_standing_in_faction(troop, faction) (65002-65118):
+// how firmly a troop belongs to a faction, leader 60 down to unaffiliated 0.
+// UW numbers are thousandths, so a UW caller compares against the same
+// STANDING_* consts; only the MS reg0 contract was raw.
+// MS try/else_try gates become if/else-if in the same order.
+fn troop_standing_in_faction(t: troop, f: faction) -> number {
+  let standing = STANDING_UNAFFILIATED
+  let original_faction = f
+  if f == faction.player_faction {
+    f = faction.player_supporters_faction
+  }
+
+  if t < 0 or f < 0 {
+    // Bad troop/faction id: MS does nothing (65016-65017).
+  } else if t == troop.player and f == faction.player_supporters_faction and faction.player_supporters_faction.state == sfs.active {
+    // The player leading his own active faction short-circuits (65022-65026).
+    standing = STANDING_LEADER
+  } else {
+    if f == faction.player_supporters_faction and global.players_kingdom > 0 {
+      // Raw assign (see header): :f stays a raw faction id.
+      ms {
+        (assign, :f, $players_kingdom)
+      }
+    }
+    let troop_faction = t.faction
+    if t == troop.player or troop_faction == faction.player_faction or troop_faction == faction.player_supporters_faction {
+      // MS assigns supporters first, then $players_kingdom (65038-65043).
+      troop_faction = faction.player_supporters_faction
+      if global.players_kingdom > 0 {
+        troop_faction = global.players_kingdom
+      }
+    }
+
+    if troop_faction == f {
+      standing = STANDING_MEMBER
+      let leader = faction_leader_of(f)
+      if leader == t {
+        standing = STANDING_LEADER
+      } else if leader > -1 and (t.spouse == leader or spouse_of(leader / 1000) == t) and (spouse_of(leader / 1000) == t or leader != 0 or (t >= troop.npc1 and t < troop.heroes_end)) {
+        standing = STANDING_LEADER_SPOUSE
+      } else if f.marshall == t {
+        standing = STANDING_MARSHALL
+      } else if t == troop.player {
+        // Player: homage (or the supporters shorthand itself, per the MS
+        // this_or_next gate at 65072-65074) makes a lord; so does a hero
+        // spouse in this faction (65075-65084).
+        if f == faction.player_supporters_faction or global.player_has_homage >= 1 {
+          standing = STANDING_LORD
+        } else {
+          let spouse = spouse_of(troop.player)
+          if spouse >= troop.npc1 and spouse < troop.heroes_end {
+            let spouse_faction = faction_of_troop(spouse / 1000)
+            if spouse_faction == faction.player_supporters_faction or spouse_faction == f {
+              standing = STANDING_LORD
+            }
+          }
+        }
+      } else if t < troop.npc1 or not t.is_hero {
+        // Non-heroes stop at MEMBER (65087-65089).
+      } else if t.playerparty_history == PP_HISTORY_GRANTED_FIEF or t.playerparty_history == PP_HISTORY_LORD_REJOINED or t.occupation == slto.kingdom_hero {
+        standing = STANDING_LORD
+      } else if (t >= troop.knight_1_1_wife and t < troop.heroes_end) or t.occupation == slto.kingdom_lady {
+        standing = STANDING_DEPENDENT
+      } else if original_faction == faction.player_supporters_faction and t >= troop.knight_1_1 and t < troop.kingdom_1_pretender and t.occupation == slto.inactive and t.leaded_party < 0 and t.prisoner_of_party < 0 {
+        standing = STANDING_PETITIONER
+      } else if t >= troop.npc1 and t < troop.knight_1_1_wife and not (t >= troop.npc1 and t < troop.kingdom_1_lord) {
+        // Active NPCs except companions (65091-65113 ranges, in UW entries).
+        standing = STANDING_LORD
+      }
+    }
+  }
+  return standing
+}
+
+// script_dplmc_translate_inactive_player_supporter_faction_2(a, b)
+// (65226-65270): where exactly one side is the inactive
+// fac_player_supporters_faction shorthand and the player actually leads or
+// co-leads $players_kingdom, that side becomes $players_kingdom. MS returns
+// the pair in reg0/reg1; a UW tuple return carries it instead.
+fn translate_inactive_player_supporter_f2(a: faction, b: faction) -> (faction, faction) {
+  let active_kingdom = global.players_kingdom >= faction.kingdom_1 and global.players_kingdom < faction.kingdoms_end
+  let do_nothing = faction.player_supporters_faction.state == sfs.active or not active_kingdom or a == global.players_kingdom or b == global.players_kingdom or a == b
+  if not do_nothing {
+    if a == faction.player_supporters_faction and troop_standing_in_faction(troop.player, global.players_kingdom) >= STANDING_LEADER_SPOUSE {
+      // Raw assigns (see header): :a/:b stay raw faction ids.
+      ms {
+        (assign, :a, $players_kingdom)
+      }
+    } else if b == faction.player_supporters_faction and troop_standing_in_faction(troop.player, global.players_kingdom) >= STANDING_LEADER_SPOUSE {
+      ms {
+        (assign, :b, $players_kingdom)
+      }
+    }
+  }
+  return (a, b)
+}
+
+// script_diplomacy_faction_get_diplomatic_status_with_faction(actor, target)
+// (53578-53619), the mod's override of the kit script (kit 45115-45147):
+// identical except the opening translate step. Answers -2 war, 1 truce,
+// -1 casus belli, 0 otherwise, and the truce/provocation duration in reg1.
+override script.diplomacy_faction_get_diplomatic_status_with_faction(actor: faction, target: faction) {
+  let (ta, tb) = translate_inactive_player_supporter_f2(actor, target)
+  actor = ta
+  target = tb
+
+  let result = 0
+  let duration = 0
+  if game.relation(actor, target) < 0 {
+    result = -0.002
+  } else if actor.slot(DIPL_TRUCE_SLOT_BEGIN + (target - faction.player_supporters_faction) * 1000) >= 1 {
+    result = 0.001
+    duration = actor.slot(DIPL_TRUCE_SLOT_BEGIN + (target - faction.player_supporters_faction) * 1000)
+  } else if actor.slot(DIPL_PROVOCATION_SLOT_BEGIN + (target - faction.player_supporters_faction) * 1000) >= 1 {
+    result = -0.001
+    duration = actor.slot(DIPL_PROVOCATION_SLOT_BEGIN + (target - faction.player_supporters_faction) * 1000)
+  }
+  let duration_raw = duration * 0.001
+  // Raw reg0/reg1 contract (see header): result's milli value is the raw
+  // code; duration_raw is raw days.
+  ms {
+    (assign, reg0, :result)
+    (assign, reg1, :duration_raw)
+  }
+}
+
+// script_diplomacy_start_war_between_kingdoms(a, b, initializing)
+// (29364-29535), the mod's override of the kit script (kit 24849-24967):
+// relations and the initializing==1 block are the kit's; the < 2 gate, the
+// fulfil-pact branch and the two tail loops are Diplomacy's.
+override script.diplomacy_start_war_between_kingdoms(a: faction, b: faction, initializing: number) {
+  script.npc_decision_checklist_peace_or_war(a, b, -1)
+  // String-entry initialized so comparisons stay raw string ids (header).
+  let explainer = string.s12s15_declared_war_to_control_calradia
+  ms {
+    (assign, :explainer, reg1)
+  }
+
+  if initializing < 2 {
+    let war_event = 0
+    if a == faction.player_supporters_faction {
+      war_event = LOGENT_PLAYER_DECLARES_WAR
+    } else if explainer == string.s12s15_declared_war_to_control_calradia {
+      war_event = LOGENT_PLAYER_DECLARES_WAR
+    } else if explainer == string.s12s15_considers_s16_to_be_dangerous_and_untrustworthy_and_shehe_wants_to_bring_s16_down {
+      war_event = LOGENT_WAR_ENMITY
+    } else if explainer == string.s12s15_is_anxious_to_reclaim_old_lands_such_as_s18_now_held_by_s16 {
+      war_event = LOGENT_WAR_REGAIN
+    } else if explainer == string.s12s15_faces_too_much_internal_discontent_to_feel_comfortable_ignoring_recent_provocations_by_s16s_subjects {
+      war_event = LOGENT_WAR_PROVOCATION
+    } else if explainer == string.s12s15_is_alarmed_by_the_growing_power_of_s16 {
+      war_event = LOGENT_WAR_CURB_POWER
+    }
+    script.add_log_entry(war_event, a, 0, 0, b)
+
+    // Policy effects (29404-29417); status is raw reg0, hence the decimals.
+    let status = script.diplomacy_faction_get_diplomatic_status_with_faction(a, b)
+    if initializing == 1 and status == -0.001 {
+      script.faction_follows_controversial_policy(a, LOGENT_POLICY_JUSTIFICATION)
+    } else if initializing == 1 and status == 0 {
+      script.faction_follows_controversial_policy(a, LOGENT_POLICY_NO_PROVOCATION)
+    } else if status == 0.001 {
+      script.faction_follows_controversial_policy(a, LOGENT_POLICY_BREAKS_TRUCE)
+    }
+  } else {
+    // Fulfil-pact branch (29419-29422): policy, then the rest of the script
+    // treats this declaration as initializing (see header for the dead
+    // war_event assign).
+    script.faction_follows_controversial_policy(a, LOGENT_POLICY_JUSTIFICATION)
+    initializing = 1
+  }
+
+  let relation = game.relation(a, b)
+  if relation > -10 {
+    relation = -10
+  }
+  relation = relation - 30
+  game.relation(a, b, relation)
+
+  if global.players_kingdom == a {
+    let pr = game.relation(faction.player_supporters_faction, b)
+    if pr > -30 {
+      pr = -30
+    }
+    script.set_player_relation_with_faction(b, pr)
+  } else if global.players_kingdom == b {
+    let pr = game.relation(faction.player_supporters_faction, a)
+    if pr > -30 {
+      pr = -30
+    }
+    script.set_player_relation_with_faction(a, pr)
+  }
+
+  if initializing == 1 {
+    // message_alert is Diplomacy's colour 0xF0DD33 (module_constants.py:2412).
+    display.log_message("{a.name} has declared war against {b.name}.", #F0DD33)
+    let hours = game.current_hours
+    a.ai_last_decisive_event = hours
+    b.ai_last_decisive_event = hours
+    a.slot(DIPL_TRUCE_SLOT_BEGIN + (b - faction.player_supporters_faction) * 1000, 0)
+    a.slot(DIPL_PROVOCATION_SLOT_BEGIN + (b - faction.player_supporters_faction) * 1000, 0)
+    b.slot(DIPL_TRUCE_SLOT_BEGIN + (a - faction.player_supporters_faction) * 1000, 0)
+    b.slot(DIPL_PROVOCATION_SLOT_BEGIN + (a - faction.player_supporters_faction) * 1000, 0)
+    // The war-declared notification enqueue is omitted (see header).
+    script.update_faction_notes(a)
+    script.update_faction_notes(b)
+    global.g_recalculate_ais = 1
+  }
+
+  if quest.cause_provocation.active and not quest.cause_provocation.succeeded and (global.players_kingdom == a or global.players_kingdom == b) {
+    script.abort_quest(quest.cause_provocation, 0)
+  }
+
+  // Defensive tail (29497-29515): a kingdom at peace with a whose truce slot
+  // wrt b is past the defense expiry is declared war on by a. The nested
+  // `initializing < 2` guard (29512) is kept as written; in MS it always
+  // passes by then, because the >= 2 branch above already forced it to 1.
+  for cur in faction {
+    if cur != a and cur != b and game.relation(cur, a) >= 0 {
+      let truce_days = cur.slot(DIPL_TRUCE_SLOT_BEGIN + (b - faction.player_supporters_faction) * 1000)
+      if truce_days > TREATY_DEFENSE_DAYS_EXPIRE and initializing < 2 {
+        script.diplomacy_start_war_between_kingdoms(cur, a, 2)
+      }
+    }
+  }
+
+  // Alliance tail (29518-29533): same, wrt a, past the alliance expiry,
+  // declared war on b with initializing 3.
+  for cur in faction {
+    if cur != a and cur != b and game.relation(cur, b) >= 0 {
+      let truce_days = cur.slot(DIPL_TRUCE_SLOT_BEGIN + (a - faction.player_supporters_faction) * 1000)
+      if truce_days > TREATY_ALLIANCE_DAYS_EXPIRE {
+        script.diplomacy_start_war_between_kingdoms(cur, b, 3)
+      }
+    }
+  }
+}
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.check_quest_active, op.check_quest_succeeded, op.display_log_message, op.faction_get_slot, op.faction_set_slot, op.set_game_menu_tableau_mesh, op.set_relation, op.store_relation, op.store_troop_faction, op.str_store_faction_name, op.troop_is_hero

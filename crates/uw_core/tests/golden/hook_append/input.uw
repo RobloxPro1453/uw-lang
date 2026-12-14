@@ -1,0 +1,12 @@
+// T34 carry-over of the legacy golden `hook_append` (crates/uw_cli/tests/golden/hook_append):
+// three plain operations appended to game_start. The legacy `assign($g_x, reg0)` line has no
+// core spelling (a UW var cannot be assigned the engine's reg0), so it keeps its exact kit
+// operation in an `ms { }` raw block — the escape for operations UW cannot spell yet; the
+// other two lines are core object words.
+on game.start {
+    ms {
+        (assign, $g_x, reg0)
+    }
+    troop.player.type = 0  // tf_male = 0 (troops.toml: the male bit); no UW constant name resolves here
+    display.message("praven is ready")
+}

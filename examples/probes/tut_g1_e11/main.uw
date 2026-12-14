@@ -1,0 +1,71 @@
+// tut_g1_e11 (SAL-E11, tutorial group 1): menu + dialog + when + wait in one small mod.
+// Every snippet in docs/ogretici/sal-e11-g1-*.md is copied from this file.
+// Build check: uw build --no-install examples/probes/tut_g1_e11 (see the tutorial index file).
+
+var visits = 0
+var met = 0
+var chorus_step = 0
+var chorus: flow
+
+// --- menu (own menu, options, on enter) ---
+menu campfire {
+    text = "Camp visits: {visits}"
+    on enter {
+        visits += 1
+    }
+    option rest_a_little "Rest a little" when visits < 3 {
+        display.message("You rest by the fire. Visits: {visits}")
+    }
+    option leave_fire "Leave the fire" {
+        screen.return()
+    }
+}
+
+// --- extend a kit menu ---
+extend menu.camp {
+    option sit_by_fire "Sit by the tutorial fire" when visits < 3 {
+        campfire.jump()
+    }
+}
+
+// --- dialog (talk / reply, when on a line) ---
+talk start -> lord_start "Ah, a traveller by the fire! We have met {met} times." when met == 0 {
+    met += 1
+}
+talk start -> lord_start "Back again by the fire, traveller. We have met {met} times." when met > 0 {
+    met += 1
+}
+reply lord_start -> close_window "Farewell for now."
+
+// --- when (block form wrapping a listener, and inline on a listener) ---
+when visits > 0 {
+    on key.pressed(k) when visits < 3 {
+        display.message("The fire crackles. Visits: {visits}")
+    }
+}
+
+// --- wait (a flow: wait a duration, wait until, wait another flow) ---
+fn warm_up() {
+    chorus_step = 1
+    display.message("The chorus warms up.")
+    wait 1 second
+}
+
+fn fire_chorus() {
+    wait warm_up()
+    for i in 1..4 {
+        chorus_step = i + 1
+        display.message("Chorus {i} of 3 (step {chorus_step})")
+        wait 2 seconds
+    }
+    wait until visits >= 3
+    chorus_step = 0
+    display.message("The chorus ends by the fire.")
+}
+
+on key.pressed(j) {
+    if not chorus.running {
+        chorus = start fire_chorus()
+        display.message("Chorus started.")
+    }
+}

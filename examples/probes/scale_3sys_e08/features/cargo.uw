@@ -1,0 +1,188 @@
+// features/cargo.uw — ITEMS system (SAL-E08 scale probe, M8).
+//
+// Adapted from examples/merchant/features/trading.uw (the sealed-cargo routes):
+// three routes Praven -> Suno (oil), Suno -> Tihr (wool), Tihr -> Praven (ale).
+// The language class exercised here is ITEMS as values: a typed `var ... : item`
+// holds the cargo, route helpers return `item` / `party` / `number`, and the
+// kit's item words move it (player.add_item / has_item / remove_item), while
+// item.weight is read for the dispatch message (the party_ai probe's pattern).
+// Literals are the kit's own (item.oil / item.wool / item.ale, party.town_6 /
+// town_4 / town_2); no economy is invented in the language — costs, pay and the
+// counters are this file's own variables, exactly like the merchant example.
+//
+// The deadline is NOT enforced here: take_cargo arms features/deadline.uw's
+// flow (deadline.arm()) and deliver_cargo asks it whether the seal has expired
+// (deadline.is_late()) before disarming it. Cross-file calls use the file stem
+// (cargo.take_cargo from the ledger), the company example's hub./company. way.
+
+const E08_ROUTE_DAYS = 7
+const E08_ROUTE_COUNT = 3
+
+var e08_step = 0 in 0..2
+var e08_active = 0
+var e08_origin: party
+var e08_destination: party
+var e08_cargo: item
+var e08_purchase_cost = 0
+var e08_delivery_pay = 0
+var e08_deliveries = 0
+var e08_cycles = 0 in 0..99
+var e08_income = 0
+var e08_expenses = 0
+var e08_late_deliveries = 0
+
+fn route_origin(step: number) -> party {
+    if step == 0 {
+        return party.town_6
+    } else if step == 1 {
+        return party.town_4
+    }
+    return party.town_2
+}
+
+fn route_destination(step: number) -> party {
+    if step == 0 {
+        return party.town_4
+    } else if step == 1 {
+        return party.town_2
+    }
+    return party.town_6
+}
+
+fn route_cargo(step: number) -> item {
+    if step == 0 {
+        return item.oil
+    } else if step == 1 {
+        return item.wool
+    }
+    return item.ale
+}
+
+fn route_cost(step: number) -> number {
+    if step == 0 {
+        return 40 + e08_cycles * 10
+    } else if step == 1 {
+        return 100 + e08_cycles * 15
+    }
+    return 175 + e08_cycles * 20
+}
+
+fn route_pay(step: number) -> number {
+    if step == 0 {
+        return 120 + e08_cycles * 20
+    } else if step == 1 {
+        return 250 + e08_cycles * 30
+    }
+    return 400 + e08_cycles * 40
+}
+
+// Readers for the other two systems (ledger menu conditions, deadline tick).
+fn is_active() {
+    return e08_active
+}
+
+fn deliveries() {
+    return e08_deliveries
+}
+
+// The cargo's weight, read with item.weight (party_ai probe pattern). The raw
+// fixed-point value is only printed; no kit op turns weight into party speed.
+fn cargo_weight() {
+    return e08_cargo.weight
+}
+
+fn take_cargo() {
+    if e08_active == 1 {
+        display.message("Önce elindeki yükü teslim et; lonca aynı anda iki mühürlü senet vermez.")
+        return
+    }
+    if global.current_town != route_origin(e08_step) {
+        display.message("Bu seferin çıkış şehri burada değil. Defterde yazan şehre git.")
+        return
+    }
+    let cost = route_cost(e08_step)
+    if player.gold < cost {
+        display.message("Loncanın istediği {cost} dinar sende yok. Önce biraz sermaye biriktir.")
+        return
+    }
+
+    e08_origin = route_origin(e08_step)
+    e08_destination = route_destination(e08_step)
+    e08_cargo = route_cargo(e08_step)
+    e08_purchase_cost = cost
+    e08_delivery_pay = route_pay(e08_step)
+
+    player.remove_gold(cost)
+    player.add_item(e08_cargo)
+    e08_expenses += cost
+    e08_active = 1
+    deadline.arm()
+
+    let w = cargo_weight()
+    if e08_step == 0 {
+        display.message("Mühürlü yağ testisi heybenizde (ağırlık {w}). Praven'den Suno'ya gidin; yedi gün içinde varırsanız tam ücret alırsınız.")
+    } else if e08_step == 1 {
+        display.message("Yün balyası teslim alındı (ağırlık {w}). Suno'dan Tihr'e doğru yola çıkın; bu rota daha uzun, ama lonca daha iyi ödüyor.")
+    } else {
+        display.message("Bira fıçısı senede işlendi (ağırlık {w}). Tihr'den Praven'e dönün; ilk üç seferin defteri orada kapanacak.")
+    }
+}
+
+fn replace_cargo() {
+    if e08_active == 0 {
+        return
+    }
+    if global.current_town != e08_origin {
+        display.message("Yükü yenilemek için çıkış şehrine dönmelisin.")
+        return
+    }
+    if player.has_item(e08_cargo) {
+        display.message("Yük hâlâ sende; yeni bir tane almana gerek yok.")
+        return
+    }
+    if player.gold < e08_purchase_cost {
+        display.message("Yedek yük {e08_purchase_cost} dinar tutuyor; şu an paran yetmiyor.")
+        return
+    }
+    player.remove_gold(e08_purchase_cost)
+    player.add_item(e08_cargo)
+    e08_expenses += e08_purchase_cost
+    display.message("Eksik yük yeniden alındı. Lonca defterine ikinci masraf da işlendi.")
+}
+
+fn deliver_cargo() {
+    if e08_active == 0 {
+        return
+    }
+    if global.current_town != e08_destination {
+        return
+    }
+    if not player.has_item(e08_cargo) {
+        display.message("Alıcı şehirde, fakat mühürlü yük sende değil. Çıkış şehrine dönüp yedek alabilirsin.")
+        return
+    }
+
+    player.remove_item(e08_cargo)
+    let payout = e08_delivery_pay
+    if deadline.is_late() == 1 {
+        payout = payout * 3 / 4
+        e08_late_deliveries += 1
+        display.message("Yük ulaştı ama mühür süresi geçti. Lonca ücretin dörtte birini kesti; söz yine de yerine geldi.")
+    } else {
+        display.message("Yük vaktinde teslim edildi. Alıcı parayı saydı, lonca adını deftere temiz yazdı.")
+    }
+    deadline.disarm()
+
+    player.add_gold(payout)
+    e08_income += payout
+    e08_active = 0
+    e08_deliveries += 1
+
+    if e08_step == E08_ROUTE_COUNT - 1 {
+        e08_step = 0
+        e08_cycles += 1
+        display.message("Praven'e döndün. Üç şehrin mührü tamam: artık lonca sana daha değerli yükler emanet ediyor.")
+    } else {
+        e08_step += 1
+    }
+}

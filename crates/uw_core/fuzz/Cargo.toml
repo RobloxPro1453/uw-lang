@@ -1,0 +1,61 @@
+# SAL-E07 / M7 (ROADMAP M-K6, M7): fuzz-smoke harness for uw_core.
+#
+# Standalone package (its own `[workspace]`), deliberately NOT a member of the
+# main workspace and NOT referenced by crates/uw_core/Cargo.toml: nothing in
+# `cargo build/test --workspace` depends on it, so it can never gate a build.
+#
+# Two ways to run the targets in fuzz_targets/:
+#
+# 1. Real fuzzing (needs cargo-fuzz and a nightly toolchain beside it):
+#      cargo fuzz run sal_e07_parse_fuzz --features libfuzzer
+#      cargo fuzz run sal_e07_lock_read_fuzz --features libfuzzer
+#      cargo fuzz run sal_e07_lower_fuzz --features libfuzzer
+#    `--features libfuzzer` is required: it swaps each target's plain `main`
+#    for the libFuzzer entry point (see the cfg in each target file).
+#
+# 2. Smoke mode (stable, no cargo-fuzz needed) — what CI-less local checks use:
+#      cargo test --manifest-path crates/uw_core/fuzz/Cargo.toml
+#        runs tests/sal_e07_seed_corpus.rs (fixed seeds + deterministic
+#        mutations of them, through the same `run` entry points the fuzz
+#        targets call).
+#      cargo run --manifest-path crates/uw_core/fuzz/Cargo.toml \
+#          --bin sal_e07_parse_fuzz -- <file-or-stdin>
+#        feeds one input to one target; a panic is the failure signal.
+#
+# The invariant under test (M-K6): arbitrary input must never panic the
+# parser or a lock reader — a clean `Err` is a pass, a panic/crash is a bug.
+
+[workspace]
+
+[package]
+name = "uw_core_fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "PolyForm-Noncommercial-1.0.0"
+publish = false
+description = "SAL-E07/M7 fuzz-smoke targets for uw_core (parse + lock readers + checker/lowering); not part of the main workspace"
+
+[features]
+libfuzzer = ["dep:libfuzzer-sys"]
+
+[dependencies]
+uw_core = { path = ".." }
+uw_atlas = { path = "../../uw_atlas" }
+# Optional so the stable smoke build above never has to compile libFuzzer's
+# C++ runtime; cargo-fuzz runs opt in with `--features libfuzzer`.
+libfuzzer-sys = { version = "0.4", optional = true }
+
+[[bin]]
+name = "sal_e07_parse_fuzz"
+path = "fuzz_targets/sal_e07_parse_fuzz.rs"
+test = false
+
+[[bin]]
+name = "sal_e07_lock_read_fuzz"
+path = "fuzz_targets/sal_e07_lock_read_fuzz.rs"
+test = false
+
+[[bin]]
+name = "sal_e07_lower_fuzz"
+path = "fuzz_targets/sal_e07_lower_fuzz.rs"
+test = false

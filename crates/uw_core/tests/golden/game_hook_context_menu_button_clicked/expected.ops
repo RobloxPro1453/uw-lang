@@ -1,0 +1,12 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_context_menu_button_clicked_clicked, 0
+
+== script_append game_event_context_menu_button_clicked
+  try_begin
+    store_script_param :p, 1
+    store_script_param :b, 2
+    val_mul :b, 1000
+    assign $uw_game_hook_context_menu_button_clicked_clicked, 1000
+  try_end

@@ -1,0 +1,25 @@
+OK
+
+== extend menu camp
+  option uw_new_menu_option_before_ride "Ride out" before camp_action
+    condition:
+      (none)
+    consequence:
+      str_store_string s27, "@riding"
+      display_message s27
+
+== extend menu camp
+  option uw_new_menu_option_before_ride_after "Ride later" after camp_wait_here
+    condition:
+      (none)
+    consequence:
+      str_store_string s28, "@later"
+      display_message s28
+
+== extend menu camp
+  option uw_new_menu_option_before_ride_end "Ride at the end"
+    condition:
+      (none)
+    consequence:
+      str_store_string s29, "@end"
+      display_message s29

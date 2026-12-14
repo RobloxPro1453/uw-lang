@@ -1,0 +1,17 @@
+// override_menu_probe (ROADMAP E11, 2026-12-06): a Native menu and its options changed by their names.
+// On the world map press the Camp button: Native's camp menu opens, changed in three places.
+
+// 1. The menu's own text is new; Native's enter block (the camp picture) still runs, then a line of ours.
+override menu.camp "UW override: a quiet camp. What now?" {
+    native()
+    display.message("UW override: the camp menu opened (after Native)")
+}
+
+// 2. "Wait here for some time." is hidden: its condition never holds.
+override menu.camp.camp_wait_here when false
+
+// 3. "Resume travelling." has a new text and still does Native's work, then says so.
+override menu.camp.resume_travelling "UW override: break camp and ride on." {
+    native()
+    display.message("UW override: Native's resume ran (after Native)")
+}

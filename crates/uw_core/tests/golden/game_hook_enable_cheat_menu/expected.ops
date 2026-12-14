@@ -1,0 +1,9 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_enable_cheat_menu_shown, 0
+
+== script_append game_enable_cheat_menu
+  try_begin
+    assign $uw_game_hook_enable_cheat_menu_shown, 1000
+  try_end

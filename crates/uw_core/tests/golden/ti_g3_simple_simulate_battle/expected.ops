@@ -1,0 +1,7 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_simple_simulate_battle_n, 0
+
+== simple_trigger 0 (event ti_simulate_battle)
+  assign $uw_ti_g3_simple_simulate_battle_n, 1000

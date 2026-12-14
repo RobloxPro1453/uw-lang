@@ -1,0 +1,35 @@
+// Tur26 wave 25: prop-instance operations (easy words from kit-meta/easy/ops.json)
+// over prop/agent/pos parameters. Instance methods use the namespace call form
+// (prop.method(p, ...), as prop.fade_in in scene_prop_ext).
+var total = 0
+
+fn drive(p: prop, q: prop, a: agent, pos: pos) {
+  prop.add_particle_system(p, particle_system.game_rain, pos)
+  prop.animate_to_position(p, pos, 100)
+  prop.clear_attached_missiles(p)
+  prop.dynamics_apply_impulse(p, 10)
+  prop.dynamics_set_omega(p, 1)
+  prop.dynamics_set_properties(p, 1)
+  prop.dynamics_set_velocity(p, 1)
+  prop.enable_physics(p, 1)
+  prop.initialize_rotation_angles(p)
+  prop.play_sound(p, 0, 0)
+  prop.receive_damage(p, a, 10)
+  prop.refill_hit_points(p)
+  prop.stop_all_particle_systems(p)
+  prop.stop_animating(p)
+  prop.stop_sound(p)
+  let animpos = p.animation_target_position
+  total = p.current_deform_frame
+  total = p.current_deform_progress
+  let spos = p.starting_position
+  total = p.variation_id
+  total = p.variation_id_2
+  p.position = pos
+  prop.scale(p, 1, 1, 1)
+  if prop.intersects_with_prop_instance(p, q) {
+    total = 1
+  }
+}
+
+// covers: op.prop_instance_add_particle_system, op.prop_instance_animate_to_position, op.prop_instance_clear_attached_missiles, op.prop_instance_dynamics_apply_impulse, op.prop_instance_dynamics_set_omega, op.prop_instance_dynamics_set_properties, op.prop_instance_dynamics_set_velocity, op.prop_instance_enable_physics, op.prop_instance_initialize_rotation_angles, op.prop_instance_play_sound, op.prop_instance_receive_damage, op.prop_instance_refill_hit_points, op.prop_instance_stop_all_particle_systems, op.prop_instance_stop_animating, op.prop_instance_stop_sound, op.prop_instance_get_animation_target_position, op.prop_instance_get_current_deform_frame, op.prop_instance_get_current_deform_progress, op.prop_instance_get_starting_position, op.prop_instance_get_variation_id, op.prop_instance_get_variation_id_2, op.prop_instance_set_position, op.prop_instance_set_scale, op.prop_instance_intersects_with_prop_instance

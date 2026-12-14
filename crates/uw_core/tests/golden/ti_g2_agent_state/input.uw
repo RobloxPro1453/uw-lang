@@ -1,0 +1,31 @@
+var fallen_seen = 0
+var killer_seen = 0
+var wounded_seen = 0
+var down_seen = 0
+var mounted_seen = 0
+var dismounted_seen = 0
+
+on mission.agent_killed_or_wounded(fallen: agent) when fallen.is_alive {
+  fallen_seen += 1
+  killer_seen = trigger.param_2
+  wounded_seen = trigger.param_3
+}
+// covers: hook.ti_on_agent_killed_or_wounded
+
+on mission.agent_knocked_down(down: agent) when down.is_alive {
+  down_seen += 1
+}
+// covers: hook.ti_on_agent_knocked_down
+
+on mission.agent_mount(rider: agent) when rider.is_alive {
+  mounted_seen += 1
+}
+// covers: hook.ti_on_agent_mount
+
+on mission.agent_dismount(rider: agent) when rider.is_alive {
+  dismounted_seen += 1
+}
+// covers: hook.ti_on_agent_dismount
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.store_trigger_param_3

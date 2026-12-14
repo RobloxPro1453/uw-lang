@@ -1,0 +1,48 @@
+// features/vn.uw — a talk box: the speaker's portrait, "name: line", one or two buttons.
+// `answer` is the last pick (1 = left button, 2 = right button); `open` is true while
+// the box is up, so a flow can `wait until not vn.open`. No dialogue word in the
+// language: a screen, the kit's portrait overlay (ui.mesh_with_tableau_material),
+// buttons and two module variables.
+
+var open = false
+var answer = 0
+var _who: troop
+var _line: text
+var _a: text
+var _b: text
+var _left: ui
+
+// The caller gives both button texts; pass "" for no right button (the language has
+// no default parameter value for text).
+fn say(who: troop, line: text, a: text, b: text) {
+    _who = who
+    _line = line
+    _a = a
+    _b = b
+    open = true
+    vn_box.start()
+}
+
+screen vn_box {
+    on load {
+        let m = ui.mesh_with_tableau_material(-1, tableau_material.game_party_window, _who)
+        m.position = (0.12, 0.08)
+        let t = ui.text("{_who.name}: {_line}")
+        t.position = (0.30, 0.28)
+        _left = ui.button(_a)
+        _left.position = (0.30, 0.10)
+        if _b != "" {
+            let r = ui.button(_b)
+            r.position = (0.60, 0.10)
+        }
+    }
+    on event_state_change(o) {
+        if o == _left {
+            answer = 1
+        } else {
+            answer = 2
+        }
+        open = false
+        presentation.duration = 0
+    }
+}

@@ -1,0 +1,20 @@
+// C2.4k: the old item-level `while` is an error now; the new form says the same thing
+var n = 0
+
+while n < 3 {
+    n += 1
+}
+otherwise {
+    n = 0
+}
+
+while in mission {
+    n += 1
+}
+
+// the new form: no error
+when n < 3 {
+    every frame {
+        n += 1
+    }
+}

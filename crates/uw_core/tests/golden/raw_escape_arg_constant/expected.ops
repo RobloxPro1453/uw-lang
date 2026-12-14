@@ -1,0 +1,8 @@
+OK
+
+== script uw_raw_escape_arg_constant_probe
+  store_script_param :a, 1
+  assign reg0, ca_strength
+
+== script_origins
+  uw_raw_escape_arg_constant_probe features/raw_escape_arg_constant.uw:3 [store_script_param:3 assign:5]

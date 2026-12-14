@@ -1,0 +1,254 @@
+OK
+
+== script_append game_start
+  assign $uw_headcount_friends, 0
+  assign $uw_headcount_foes, 0
+  assign $uw_cinema_playing, 0
+
+== script uw_cinema_shot__step
+  try_begin
+    eq $uw_in_mission, 1
+    assign :_uw_flow_state, $uw_cinema_shot__state
+    try_begin
+      eq :_uw_flow_state, 1
+      ge $uw_clock_ms, $uw_cinema_shot__due
+      assign $uw_cinema_shot__state, -1
+      mission_cam_set_mode 0, 500, 0
+      get_player_agent_no :_uw10
+      agent_set_no_dynamics :_uw10, 0
+      assign $uw_cinema_playing, 0
+      presentation_set_duration 0
+    try_end
+    try_begin
+      neg|ge $uw_cinema_shot__state, 0
+      assign $uw_cinema_shot__state, 0
+    try_end
+  try_end
+
+== script uw_cinema_shot
+  try_begin
+    eq $uw_cinema_shot__state, 0
+    assign $uw_cinema_shot__state, -2
+    val_add $uw_cinema_shot__gen, 1
+    val_mod $uw_cinema_shot__gen, 32768
+    store_mul :_uw_flow_handle, $uw_cinema_shot__gen, 65536
+    val_add :_uw_flow_handle, 1
+    try_begin
+      get_player_agent_no :_uw8
+      agent_get_position pos53, :_uw8
+      position_move_y pos53, -800
+      position_move_z pos53, 400
+      mission_cam_set_mode 1, 0, 0
+      mission_cam_set_position pos53
+      position_move_y pos53, 1600
+      mission_cam_animate_to_position pos53, 6000, 0
+      get_player_agent_no :_uw9
+      agent_set_no_dynamics :_uw9, 1
+      assign $uw_cinema_playing, 1000
+      start_presentation prsnt_uw_cinema_chapter_title
+      try_begin
+        eq $uw_cinema_shot__state, -2
+        assign $uw_cinema_shot__state, 1
+        store_add $uw_cinema_shot__due, $uw_clock_ms, 6000
+      try_end
+    try_end
+    try_begin
+      neg|ge $uw_cinema_shot__state, 0
+      assign $uw_cinema_shot__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_ui_top_left
+  store_script_param :w, 1
+  store_script_param :h, 2
+  assign :_uw67, 20
+  store_sub :_uw68, 730, :h
+  assign :_uw69, :_uw68
+  assign reg52, :_uw67
+  assign reg53, :_uw69
+
+== script uw_ui_top_center
+  store_script_param :w, 1
+  store_script_param :h, 2
+  store_sub :_uw70, 1000, :w
+  store_mul :_uw71, :_uw70, 1000
+  val_div :_uw71, 2000
+  assign :_uw72, :_uw71
+  store_sub :_uw73, 730, :h
+  assign :_uw74, :_uw73
+  assign reg52, :_uw72
+  assign reg53, :_uw74
+
+== script uw_ui_text_at
+  store_script_param :x, 1
+  store_script_param :y, 2
+  create_text_overlay :_uw101, s37
+  assign :t, :_uw101
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :x
+  position_set_y pos53, :y
+  overlay_set_position :t, pos53
+  assign reg0, :t
+
+== script uw_ui_show
+  store_script_param :p, 1
+  store_script_param :on, 2
+  store_div :_uw103, :on, 1000
+  overlay_set_display :p, :_uw103
+
+== script uw_ui_keep_alive
+  store_script_param :p, 1
+  try_begin
+    neg|is_presentation_active :p
+    start_presentation :p
+  try_end
+
+== script uw_flow_step
+  call_script script_uw_cinema_shot__step
+
+== script uw_flow_map
+  try_begin
+    eq $uw_in_mission, 1
+    assign $uw_cinema_shot__state, 0
+    assign $uw_in_mission, 0
+  try_end
+  call_script script_uw_flow_step
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  try_begin
+    eq $uw_headcount_every0, 0
+    store_add $uw_headcount_every0, $uw_clock_ms, 0
+  try_end
+  try_begin
+    ge $uw_clock_ms, $uw_headcount_every0
+    store_add $uw_headcount_every0, $uw_clock_ms, 1000
+    assign $uw_headcount_friends, 0
+    assign $uw_headcount_foes, 0
+    try_for_agents :a
+      agent_is_alive :a
+      agent_is_human :a
+      try_begin
+        agent_is_ally :a
+        try_begin
+          val_add $uw_headcount_friends, 1000
+        try_end
+      else_try
+        val_add $uw_headcount_foes, 1000
+      try_end
+    try_end
+  try_end
+  try_begin
+    try_begin
+      eq $uw_cinema_playing, 0
+      call_script script_uw_ui_keep_alive, prsnt_uw_headcount_headcount_hud
+    try_end
+  try_end
+  try_begin
+    key_clicked key_numpad_3
+    eq $uw_cinema_playing, 0
+    call_script script_uw_cinema_shot
+  try_end
+  assign $uw_in_mission, 1
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_map
+
+== scheduled headcount:8 Mission every 1 seconds
+  kind Every { period: 1000 } phase 0 ops 22
+
+== scheduled headcount:39 Mission every frame
+  kind Continuous phase 0 ops 6
+
+== scheduled cinema:10 Mission on key.pressed(numpad_3)
+  kind Continuous phase 0 ops 5
+
+== scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
+  kind Continuous phase 0 ops 3
+
+== presentation uw_headcount_headcount_hud flags [prsntf_read_only, prsntf_manual_end_only] mesh None ti_on_presentation_load ti_on_presentation_run
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_top_left, 200, 20
+    assign :_uw0, reg52
+    assign :_uw1, reg53
+    assign :x, :_uw0
+    assign :y, :_uw1
+    store_div :_uw2, $uw_headcount_friends, 1000
+    store_div :_uw3, $uw_headcount_foes, 1000
+    assign reg52, :_uw2
+    assign reg53, :_uw3
+    str_store_string s27, "@Friends: {reg52}   Foes: {reg53}"
+    str_store_string_reg s37, s27
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw4, reg0
+    assign $uw_headcount_headcount_t, :_uw4
+    overlay_set_color $uw_headcount_headcount_t, 15260064
+  on_run:
+    store_div :_uw5, $uw_headcount_friends, 1000
+    store_div :_uw6, $uw_headcount_foes, 1000
+    assign reg54, :_uw5
+    assign reg55, :_uw6
+    str_store_string s28, "@Friends: {reg54}   Foes: {reg55}"
+    overlay_set_text $uw_headcount_headcount_t, s28
+    assign :_uw7, 0
+    try_begin
+      eq $uw_cinema_playing, 0
+      assign :_uw7, 1000
+    try_end
+    call_script script_uw_ui_show, $uw_headcount_headcount_t, :_uw7
+
+== presentation uw_cinema_chapter_title flags [] mesh None ti_on_presentation_load
+  on_load:
+    presentation_set_duration 999999
+    call_script script_uw_ui_top_center, 200, 20
+    assign :_uw11, reg52
+    assign :_uw12, reg53
+    assign :x, :_uw11
+    assign :y, :_uw12
+    str_store_string s29, "@Chapter I - The Road to Praven"
+    str_store_string_reg s37, s29
+    call_script script_uw_ui_text_at, :x, :y
+    assign :_uw13, reg0
+    assign :t, :_uw13
+    overlay_set_color :t, 16777215
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 1500
+    position_set_y pos53, 1500
+    overlay_set_size :t, pos53
+  on_run:
+    (none)
+
+== script_origins
+  uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 assign:6 start_presentation:6 try_begin:7 eq:7 assign:7 store_add:7 try_end:7 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
+  uw_ui_top_left std/ui.uw:46 [store_script_param:46 store_script_param:46 assign:47 store_sub:47 assign:47 assign:47 assign:47]
+  uw_ui_top_center std/ui.uw:50 [store_script_param:50 store_script_param:50 store_sub:51 store_mul:51 val_div:51 assign:51 store_sub:51 assign:51 assign:51 assign:51]
+  uw_ui_text_at std/ui.uw:94 [store_script_param:94 store_script_param:94 create_text_overlay:95 assign:95 init_position:96 set_fixed_point_multiplier:96 position_set_x:96 position_set_y:96 overlay_set_position:96 assign:97]
+  uw_ui_show std/ui.uw:110 [store_script_param:110 store_script_param:110 store_div:111 overlay_set_display:111]
+  uw_ui_keep_alive std/ui.uw:123 [store_script_param:123 try_begin:124 is_presentation_active:124 start_presentation:125 try_end:124]

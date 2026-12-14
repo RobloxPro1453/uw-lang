@@ -1,0 +1,10 @@
+// ti_question_answered (-8, header_triggers.py:12) is a mission-template
+// trigger: the kit's own tuple is common_siege_question_answered
+// (module_mission_templates.py:725), param_1 = the answer number. The
+// event_tables generator's old simple_triggers inference was wrong against
+// that use site and is fixed in py/event_tables.py.
+var n = 0
+on mission.question_answered(q) {
+  n = q
+}
+// covers: hook.ti_question_answered

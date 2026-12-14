@@ -1,0 +1,57 @@
+OK
+
+== script_append game_start
+  assign $uw_scale_promote_chain_whole, 3000
+  assign $uw_scale_promote_chain_frac, 1500
+  assign $uw_scale_promote_chain_total, 0
+  try_begin
+    assign $uw_scale_promote_chain_total, 7500
+    assign $uw_scale_promote_chain_total, 7500
+    assign $uw_scale_promote_chain_total, 4000
+    assign $uw_scale_promote_chain_total, 500
+    store_div :_uw0, $uw_scale_promote_chain_frac, 1000
+    store_and :_uw1, :_uw0, 3
+    val_mul :_uw1, 1000
+    assign $uw_scale_promote_chain_total, :_uw1
+    store_div :_uw2, $uw_scale_promote_chain_frac, 1000
+    store_and :_uw3, :_uw2, 3
+    val_mul :_uw3, 1000
+    store_add :_uw4, :_uw3, 1500
+    assign $uw_scale_promote_chain_total, :_uw4
+    assign $uw_scale_promote_chain_total, 1500
+  try_end
+
+== scales
+  features/scale_promote_chain.uw:8 "3" raw
+  features/scale_promote_chain.uw:9 "1.5" milli
+  features/scale_promote_chain.uw:10 "0" raw
+  features/scale_promote_chain.uw:13 "2 + 3) * 1.5" milli
+  features/scale_promote_chain.uw:13 "2 + 3" raw
+  features/scale_promote_chain.uw:13 "2" raw
+  features/scale_promote_chain.uw:13 "3" raw
+  features/scale_promote_chain.uw:13 "1.5" milli
+  features/scale_promote_chain.uw:14 "1.5 + (2 * 3" milli
+  features/scale_promote_chain.uw:14 "1.5" milli
+  features/scale_promote_chain.uw:14 "2 * 3" raw
+  features/scale_promote_chain.uw:14 "2" raw
+  features/scale_promote_chain.uw:14 "3" raw
+  features/scale_promote_chain.uw:15 "6 / 2 + 1" milli
+  features/scale_promote_chain.uw:15 "6 / 2" milli
+  features/scale_promote_chain.uw:15 "6" raw
+  features/scale_promote_chain.uw:15 "2" raw
+  features/scale_promote_chain.uw:15 "1" raw
+  features/scale_promote_chain.uw:16 "-1.5 + 2" milli
+  features/scale_promote_chain.uw:16 "-1.5" milli
+  features/scale_promote_chain.uw:16 "1.5" milli
+  features/scale_promote_chain.uw:16 "2" raw
+  features/scale_promote_chain.uw:17 "frac & 3" raw
+  features/scale_promote_chain.uw:17 "frac" -
+  features/scale_promote_chain.uw:17 "3" raw
+  features/scale_promote_chain.uw:18 "frac & 3) + 1.5" milli
+  features/scale_promote_chain.uw:18 "frac & 3" raw
+  features/scale_promote_chain.uw:18 "frac" -
+  features/scale_promote_chain.uw:18 "3" raw
+  features/scale_promote_chain.uw:18 "1.5" milli
+  features/scale_promote_chain.uw:19 "7.5 % 2" milli
+  features/scale_promote_chain.uw:19 "7.5" milli
+  features/scale_promote_chain.uw:19 "2" raw

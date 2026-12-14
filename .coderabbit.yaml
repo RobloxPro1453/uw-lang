@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+
+reviews:
+  profile: "chill"
+  high_level_summary: false
+  poem: false
+  collapse_walkthrough: true
+  path_filters:
+    # Keep living docs (README, AGENTS, VISION, ARCHITECTURE, ROADMAP, etc.) visible for full context.
+    # Exclude only heavy archives, generated/kit dumps, static fixtures, agent state, and lockfiles.
+    - "!docs/arsiv/**"
+    - "!docs/tasks/**"
+    - "!docs/bilgi/**"
+    - "!docs/meclis/v2/calisma/**"
+    - "!.evrim/**"
+    - "!.agent/**"
+    - "!.claude/**"
+    - "!.codex/**"
+    - "!kit-meta/**"
+    - "!assets/**"
+    - "!crates/**/tests/fixtures/**"
+    - "!**/*.lock"
+    - "!Module_system 1.171/**"
+    - "!site/**"
+    - "!_yerel/arsiv/**"
+    - "!coderabbit-rapor*.md"
+  path_instructions:
+    - path: "crates/**/*.rs"
+      instructions: |
+        UW is a general-purpose compiler for Mount & Blade: Warband 1.174 (Assembly -> Python philosophy:
+        engine vocabulary comes from kit metadata, not hardcoded game mechanics or Native IDs).
+        Analyze freely for real correctness, architecture, Native memory/slot/register safety, and data-loss risks.
+    - path: "py/**/*.py"
+      instructions: |
+        Scripts executed inside Module System 1.171 staging (`uw_runtime.py`, `atlas_dump.py`, `hooks_meta.py`,
+        `test_uw_runtime.py`) target Python 2.7 and must keep `Module_system 1.171/` read-only; other scripts
+        target Python 3. Analyze freely for correctness, edge cases, and security.
+    - path: "examples/**/*.uw"
+      instructions: |
+        Real Warband mod code written in UW. Use full project context to evaluate gameplay logic,
+        state transitions, and Warband engine behavior.
+    - path: "docs/**/*.md"
+      instructions: |
+        Living architecture and design documents. Use them as context and flag factual drift against the code
+        when docs are edited, without nitpicking prose style.
+  tools:
+    clippy:
+      enabled: true
+    markdownlint:
+      enabled: false
+    languagetool:
+      enabled: false
+
+knowledge_base:
+  code_guidelines:
+    enabled: true

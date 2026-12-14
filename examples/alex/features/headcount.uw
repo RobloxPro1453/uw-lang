@@ -1,0 +1,43 @@
+// features/headcount.uw — who is still standing: every living person in the scene, friend or foe.
+// No context word: `agent` is every agent there is, filtered with `where`; "person" and "friend" are the
+// kit's own words (agent.is_human, agent.is_ally), and the counting is this file's code.
+import cinema   // hidden while a cinematic plays
+var friends = 0
+var foes = 0
+
+every 1 second {
+    friends = 0
+    foes = 0
+    for a in agent where a.is_alive and a.is_human {
+        if a.is_ally {
+            friends += 1
+        } else {
+            foes += 1
+        }
+    }
+}
+
+// The count is one always-up screen (`std/ui.uw`'s text helper at the old top_left anchor, (0.2, 0.02)
+// wide), its text rewritten in `on run` as the numbers move; the keep-alive waits out a cinematic
+// (`cinema.playing`): a screen cannot name another feature's screen, so the cinematic's own flag is
+// the deferral.
+var headcount_t: ui
+
+screen headcount_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        let (x, y) = ui.top_left(0.2, 0.02)
+        headcount_t = ui.text_at("Friends: {friends}   Foes: {foes}", x, y)
+        headcount_t.color = #E8D9A0
+    }
+    on run {
+        headcount_t.text = "Friends: {friends}   Foes: {foes}"
+        ui.show(headcount_t, cinema.playing == 0)
+    }
+}
+
+every frame {
+    if cinema.playing == 0 {
+        ui.keep_alive(headcount_hud)
+    }
+}

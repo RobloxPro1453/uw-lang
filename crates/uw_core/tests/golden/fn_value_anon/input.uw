@@ -1,0 +1,17 @@
+// fn-value K-D3: an anonymous fn `fn(…) { … }` as a value desugars to a
+// synthetic named function (`__anon<N>`, parse order), so it rides the
+// slice-1 machinery: let-bound (indirect call through the local), passed
+// as an argument (script index), and called immediately (direct call).
+// The body is a plain function body: params, top-level vars and records
+// are visible; enclosing locals are not (a capture refuses as unknown).
+fn apply(f: fn(number) -> number, x: number) -> number {
+  return f(x)
+}
+
+fn run() -> number {
+  let doubler = fn(n: number) -> number { return n * 2 }
+  let a = doubler(21)
+  let b = apply(fn(n: number) -> number { return n + 1 }, 10)
+  let c = fn(n: number) -> number { return n - 1 }(5)
+  return a + b + c
+}

@@ -1,0 +1,15 @@
+var a = 0
+var b = 0
+var c = 0
+fn f() {
+  if a > 1 or b > 2 or c > 3 {
+    a = 0
+  }
+  if (a == 1 or b == 2) and not c > 3 {
+    b = 1
+  } else if c == 0 {
+    c = 1
+  } else {
+    c = 2
+  }
+}

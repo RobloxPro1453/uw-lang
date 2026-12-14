@@ -1,0 +1,418 @@
+# Closed keyword contract of the UW core parser (ROADMAP A0.11, U12).
+#
+# Every keyword checked by `crates/uw_core/src/parse.rs` (`at_word`, top-level `item()`, `stmt()`,
+# and `primary()` word branches) must appear here, and no mechanic-specific word (`cooldown`,
+# `sprint`, `stealth`, `stamina`, etc.) may ever enter the parser.
+#
+# `status`:
+#   "core"         = general-purpose UW language keyword
+#   "legacy_short" = v0 short form kept until DIL_V1 unification (B0/E)
+
+[[word]]
+name = "import"
+role = "module"
+status = "core"
+
+[[word]]
+name = "const"
+role = "decl"
+status = "core"
+
+[[word]]
+name = "let"
+role = "decl"
+status = "core"
+
+[[word]]
+name = "var"
+role = "decl"
+status = "core"
+
+[[word]]
+name = "fn"
+role = "decl"
+status = "core"
+
+[[word]]
+name = "inline"
+role = "decl"
+status = "core"
+
+[[word]]
+name = "class"
+role = "decl"
+status = "core"
+
+[[word]]
+name = "of"
+role = "type"
+status = "core"
+
+[[word]]
+name = "in"
+role = "clause"
+status = "core"
+
+[[word]]
+name = "on"
+role = "event"
+status = "core"
+
+[[word]]
+name = "when"
+role = "clause"
+status = "core"
+
+[[word]]
+name = "while"
+role = "control"
+status = "core"
+
+[[word]]
+name = "attempt"
+role = "control"
+status = "core"
+
+[[word]]
+name = "require"
+role = "control"
+status = "core"
+
+[[word]]
+name = "otherwise"
+role = "control"
+status = "core"
+
+[[word]]
+name = "every"
+role = "time"
+status = "core"
+
+[[word]]
+name = "after"
+role = "time"
+status = "core"
+
+[[word]]
+name = "wait"
+role = "time"
+status = "core"
+
+[[word]]
+name = "until"
+role = "time"
+status = "core"
+
+[[word]]
+name = "start"
+role = "time"
+status = "core"
+
+[[word]]
+name = "event"
+role = "time"
+status = "core"
+
+[[word]]
+name = "emit"
+role = "time"
+status = "core"
+
+[[word]]
+name = "ms"
+role = "escape"
+status = "core"
+
+[[word]]
+name = "as"
+role = "clause"
+status = "core"
+
+[[word]]
+name = "cancel"
+role = "time"
+status = "core"
+
+[[word]]
+name = "if"
+role = "control"
+status = "core"
+
+[[word]]
+name = "else"
+role = "control"
+status = "core"
+
+[[word]]
+name = "for"
+role = "control"
+status = "core"
+
+[[word]]
+name = "where"
+role = "clause"
+status = "core"
+
+[[word]]
+name = "return"
+role = "control"
+status = "core"
+
+[[word]]
+name = "break"
+role = "control"
+status = "core"
+
+[[word]]
+name = "continue"
+role = "control"
+status = "core"
+
+[[word]]
+name = "max"
+role = "clause"
+status = "core"
+
+[[word]]
+name = "and"
+role = "expr"
+status = "core"
+
+[[word]]
+name = "or"
+role = "expr"
+status = "core"
+
+[[word]]
+name = "not"
+role = "expr"
+status = "core"
+
+[[word]]
+name = "true"
+role = "literal"
+status = "core"
+
+[[word]]
+name = "false"
+role = "literal"
+status = "core"
+
+[[word]]
+name = "new"
+role = "record"
+status = "core"
+
+[[word]]
+name = "override"
+role = "record"
+status = "core"
+
+[[word]]
+name = "like"
+role = "record"
+status = "legacy_short"
+
+[[word]]
+name = "before"
+role = "record"
+status = "core"
+
+[[word]]
+name = "ui"
+role = "presentation"
+status = "legacy_short"
+
+[[word]]
+name = "screen"
+role = "presentation"
+status = "legacy_short"
+
+[[word]]
+name = "menu"
+role = "record"
+status = "legacy_short"
+
+[[word]]
+name = "option"
+role = "record"
+status = "legacy_short"
+
+[[word]]
+name = "extend"
+role = "record"
+status = "legacy_short"
+
+[[word]]
+name = "talk"
+role = "record"
+status = "legacy_short"
+
+[[word]]
+name = "reply"
+role = "record"
+status = "legacy_short"
+
+[[word]]
+name = "migrate"
+role = "decl"
+status = "core"
+
+[[word]]
+name = "to"
+role = "clause"
+status = "core"
+
+# Words with a meaning only in one place (a type, a unit, an aggregate); anywhere else they are ordinary names.
+# `crates/uw_core/tests/ebnf_words.rs` holds the grammar (docs/dil/CORE-v0.md, Appendix A) to these and to `[[word]]`.
+
+[[context_word]]
+name = "number"
+role = "type"
+
+[[context_word]]
+name = "bool"
+role = "type"
+
+[[context_word]]
+name = "text"
+role = "type"
+
+[[context_word]]
+name = "pos"
+role = "type"
+
+[[context_word]]
+name = "list"
+role = "type"
+
+[[context_word]]
+name = "flow"
+role = "type"
+
+[[context_word]]
+name = "none"
+role = "value"
+
+[[context_word]]
+name = "count"
+role = "value"
+
+[[context_word]]
+name = "any"
+role = "value"
+
+[[context_word]]
+name = "all"
+role = "value"
+
+[[context_word]]
+name = "sum"
+role = "value"
+
+[[context_word]]
+name = "min"
+role = "value"
+
+[[context_word]]
+name = "self"
+role = "method"
+
+[[context_word]]
+name = "per"
+role = "unit"
+
+[[context_word]]
+name = "frame"
+role = "unit"
+
+[[context_word]]
+name = "frames"
+role = "unit"
+
+[[context_word]]
+name = "second"
+role = "unit"
+
+[[context_word]]
+name = "seconds"
+role = "unit"
+
+[[context_word]]
+name = "minute"
+role = "unit"
+
+[[context_word]]
+name = "minutes"
+role = "unit"
+
+[[context_word]]
+name = "hour"
+role = "unit"
+
+[[context_word]]
+name = "hours"
+role = "unit"
+
+[[context_word]]
+name = "day"
+role = "unit"
+
+[[context_word]]
+name = "days"
+role = "unit"
+
+[[context_word]]
+name = "week"
+role = "unit"
+
+[[context_word]]
+name = "weeks"
+role = "unit"
+
+[[context_word]]
+name = "neg"
+role = "ms_prefix"
+
+# Spellings of earlier drafts (DIL_V1 section 2, "Kalkanlar"). They are ordinary names: the parser never branches on
+# them, it only looks here after a line has already failed to parse, to say what to write today.
+
+[[old_word]]
+name = "int"
+at = "type"
+use = "number"
+
+[[old_word]]
+name = "yesno"
+at = "type"
+use = "bool"
+
+[[old_word]]
+name = "record"
+at = "item"
+use = "write `class NAME max N { … }` for a type of your own, or `new <kind> <id> like …` for a kit record"
+
+[[old_word]]
+name = "group"
+at = "item"
+use = "write a list: `var NAME: list[N] of troop`"
+
+[[old_word]]
+name = "pub"
+at = "item"
+use = "leave it out: every name is public, and a name that starts with `_` is private to its file"
+
+[[old_word]]
+name = "flow"
+at = "item"
+use = "write a plain `fn`: a function with `wait` in it is a flow, run it with `start`"
+
+[[old_word]]
+name = "wrap"
+at = "item"
+use = "write `override script.x { …; native(); … }`: `native()` runs Native's own body"
+
+[[old_word]]
+name = "disable"
+at = "item"
+use = "write `override script.x when false` (or `menu.x.option`, `dialog.state[n]`)"

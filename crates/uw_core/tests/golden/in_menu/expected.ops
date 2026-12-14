@@ -1,0 +1,28 @@
+OK
+
+== script_append game_start
+  assign $uw_in_menu_north, 0
+
+== extend menu camp
+  option uw_in_menu_party_morale_report "Party morale report"
+    condition:
+      (none)
+    consequence:
+      str_store_string s27, "@Morale is fine."
+      display_message s27
+
+== extend menu camp
+  option uw_in_menu_go_north "Go north"
+    condition:
+      (none)
+    consequence:
+      str_store_string s28, "@North."
+      display_message s28
+
+== extend menu camp
+  option uw_in_menu_go_north_2 "Go north"
+    condition:
+      eq $uw_in_menu_north, 0
+    consequence:
+      str_store_string s29, "@Still north."
+      display_message s29

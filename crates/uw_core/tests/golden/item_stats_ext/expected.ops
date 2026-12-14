@@ -1,0 +1,40 @@
+OK
+
+== script_append game_start
+  assign $uw_item_stats_ext_total, 0
+
+== script uw_item_stats_ext_weigh
+  store_script_param :it, 1
+  item_get_value :_uw0, :it
+  val_mul :_uw0, 1000
+  assign $uw_item_stats_ext_total, :_uw0
+  item_get_swing_damage :_uw1, :it
+  val_mul :_uw1, 1000
+  assign $uw_item_stats_ext_total, :_uw1
+  item_get_thrust_damage :_uw2, :it
+  val_mul :_uw2, 1000
+  assign $uw_item_stats_ext_total, :_uw2
+  item_get_head_armor :_uw3, :it
+  val_mul :_uw3, 1000
+  assign $uw_item_stats_ext_total, :_uw3
+  item_get_body_armor :_uw4, :it
+  val_mul :_uw4, 1000
+  assign $uw_item_stats_ext_total, :_uw4
+  item_get_leg_armor :_uw5, :it
+  val_mul :_uw5, 1000
+  assign $uw_item_stats_ext_total, :_uw5
+  set_fixed_point_multiplier 1000
+  item_get_weight :_uw6, :it
+  assign $uw_item_stats_ext_total, :_uw6
+  item_get_type :_uw7, :it
+  val_mul :_uw7, 1000
+  assign $uw_item_stats_ext_total, :_uw7
+  item_get_difficulty :_uw8, :it
+  val_mul :_uw8, 1000
+  assign $uw_item_stats_ext_total, :_uw8
+  item_get_max_ammo :_uw9, :it
+  val_mul :_uw9, 1000
+  assign $uw_item_stats_ext_total, :_uw9
+
+== script_origins
+  uw_item_stats_ext_weigh features/item_stats_ext.uw:5 [store_script_param:5 item_get_value:6 val_mul:6 assign:6 item_get_swing_damage:7 val_mul:7 assign:7 item_get_thrust_damage:8 val_mul:8 assign:8 item_get_head_armor:9 val_mul:9 assign:9 item_get_body_armor:10 val_mul:10 assign:10 item_get_leg_armor:11 val_mul:11 assign:11 set_fixed_point_multiplier:12 item_get_weight:12 assign:12 item_get_type:13 val_mul:13 assign:13 item_get_difficulty:14 val_mul:14 assign:14 item_get_max_ammo:15 val_mul:15 assign:15]

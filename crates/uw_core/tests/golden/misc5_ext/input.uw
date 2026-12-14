@@ -1,0 +1,52 @@
+// Tur26 wave 40: last bindable-word probes (easy words from kit-meta/easy/ops.json):
+// game conditions/functions, quest progression, mission entry overrides, music,
+// particle/cursor leftovers, math conversions, talk_info and trigger params.
+
+var total = 0
+
+fn gamebits2() {
+  if game.entering_town(party.town_6) {
+    total = 1
+  }
+  if game.num_active_teams_le(4) {
+    total = 2
+  }
+  display.message("{game.key_get_mapped_key_name(0)}")
+  if mission.are_all_agents_spawned() {
+    total = 5
+  }
+  mission.finish(1)
+  mission.close_order_menu()
+  mission.reset_timer_c()
+  game.rest(8, 1, 0)
+  total = game.repeat_object
+  total = math.from_fixed_point()
+  math.to_fixed_point()
+  math.shuffle_range(0, 10)
+}
+
+fn entries2(mt: mission_template, it: item) {
+}
+
+fn pos3(p: pos, q: pos, pr: prop, qr: prop) {
+  cursor.tableau_add_mesh_with_scale_and_vertex_color(0, p, q, 1, 0)
+  prop.replace(pr, qr)
+}
+
+fn musics() {
+  music.culture = 1
+  music.situation = 1
+}
+
+fn talks() {
+  talk_info.line(0, "hello")
+  talk_info.relation_bar(50)
+  talk_info.visible(1)
+}
+
+fn faces2(s: text) {
+  text.store_player_face_keys(0)
+}
+
+// Tur26 wave 40: ops this case pins in expected.ops.
+// covers: op.close_order_menu, op.convert_from_fixed_point, op.convert_to_fixed_point, op.cur_tableau_add_mesh_with_scale_and_vertex_color, op.entering_town, op.finish_mission, op.game_key_get_mapped_key_name, op.mission_tpl_are_all_agents_spawned, op.music_set_culture, op.music_set_situation, op.num_active_teams_le, op.replace_prop_instance, op.reset_mission_timer_c, op.rest_for_hours, op.store_repeat_object, op.str_store_player_face_keys, op.talk_info_set_line, op.talk_info_set_relation_bar, op.talk_info_show

@@ -1,0 +1,295 @@
+OK
+
+== script_append game_start
+  str_store_string s27, "@Notes"
+  troop_set_name trp_uwtext_std_list_text_title, s27
+  str_clear s28
+  troop_set_name trp_uwtext_std_list_text_note, s28
+  assign $uw_std_list_text_total, 0
+  assign $uw_std_list_text_best, 0
+  assign $uw_std_list_text_worst, 0
+  assign $uw_std_list_text_at, 0
+  assign $uw_std_list_text_first_after, 0
+
+== script uw_std_list_text_demo
+  assign :_uw0, 3000
+  troop_set_slot trp_uwstore, 3, :_uw0
+  assign :_uw1, 7000
+  troop_set_slot trp_uwstore, 4, :_uw1
+  assign :_uw2, 7000
+  troop_set_slot trp_uwstore, 5, :_uw2
+  assign :_uw3, 1000
+  troop_set_slot trp_uwstore, 6, :_uw3
+  assign :_uw4, trp_uwstore
+  call_script script_uw_list_sum, :_uw4, 3, 4
+  assign :_uw5, reg0
+  assign $uw_std_list_text_total, :_uw5
+  assign :_uw6, trp_uwstore
+  call_script script_uw_list_max, :_uw6, 3, 4
+  assign :_uw7, reg0
+  assign $uw_std_list_text_best, :_uw7
+  assign :_uw8, trp_uwstore
+  call_script script_uw_list_min, :_uw8, 3, 4
+  assign :_uw9, reg0
+  assign $uw_std_list_text_worst, :_uw9
+  assign :_uw10, trp_uwstore
+  call_script script_uw_list_index_of, :_uw10, 3, 4, 7000
+  assign :_uw11, reg0
+  assign $uw_std_list_text_at, :_uw11
+  assign :_uw12, trp_uwstore
+  call_script script_uw_list_reverse, :_uw12, 3, 4
+  troop_get_slot :_uw13, trp_uwstore, 3
+  assign $uw_std_list_text_first_after, :_uw13
+  try_begin
+    assign :_uw14, trp_uwstore
+    call_script script_cf_uw_list_contains, :_uw14, 3, 4, 9000
+    assign $uw_std_list_text_at, 99000
+  try_end
+  try_begin
+    assign :_uw15, trp_uwstore
+    call_script script_cf_uw_list_contains, :_uw15, 3, 4, 1000
+    assign :_uw16, trp_uwstore
+    call_script script_uw_list_index_of, :_uw16, 3, 4, 1000
+    assign :_uw17, reg0
+    assign $uw_std_list_text_first_after, :_uw17
+  try_end
+  store_div :_uw18, $uw_std_list_text_total, 1000
+  store_div :_uw19, $uw_std_list_text_best, 1000
+  store_div :_uw20, $uw_std_list_text_at, 1000
+  assign reg52, :_uw18
+  assign reg53, :_uw19
+  assign reg54, :_uw20
+  str_store_string s27, "@total {reg52}, best {reg53}, at {reg54}"
+  display_message s27
+
+== script uw_std_list_text_labels
+  str_store_troop_name s27, trp_uwtext_std_list_text_title
+  str_store_string s28, "@!"
+  str_store_string_reg s37, s27
+  str_store_string_reg s36, s28
+  call_script script_uw_text_join
+  display_message s37
+  str_store_troop_name s29, trp_uwtext_std_list_text_note
+  str_store_string s27, "@no note"
+  str_store_string_reg s37, s29
+  str_store_string_reg s36, s27
+  call_script script_uw_text_fallback
+  str_store_string_reg s29, s37
+  display_message s29
+  try_begin
+    str_store_troop_name s27, trp_uwtext_std_list_text_note
+    str_is_empty s27
+    str_store_string s27, "@no note yet"
+    display_message s27
+  try_end
+
+== script uw_list_sum
+  store_script_param :_uwlist0_holder, 1
+  store_script_param :_uwlist0_base, 2
+  store_script_param :_uwlist0_len, 3
+  assign :total, 0
+  try_for_range :_uwfor0, 0, :_uwlist0_len
+    store_add :_uw210, :_uwfor0, :_uwlist0_base
+    troop_get_slot :x, :_uwlist0_holder, :_uw210
+    val_add :total, :x
+  try_end
+  assign reg0, :total
+
+== script uw_list_max
+  store_script_param :_uwlist1_holder, 1
+  store_script_param :_uwlist1_base, 2
+  store_script_param :_uwlist1_len, 3
+  store_add :_uw211, 0, :_uwlist1_base
+  assign :_uw212, 0
+  try_begin
+    ge :_uwlist1_holder, 0
+    assign :_uw212, 0
+    try_begin
+      is_between 0, 0, :_uwlist1_len
+      troop_get_slot :_uw212, :_uwlist1_holder, :_uw211
+    try_end
+  try_end
+  assign :best, :_uw212
+  try_for_range :_uwfor1, 0, :_uwlist1_len
+    store_add :_uw213, :_uwfor1, :_uwlist1_base
+    troop_get_slot :x, :_uwlist1_holder, :_uw213
+    try_begin
+      gt :x, :best
+      assign :best, :x
+    try_end
+  try_end
+  assign reg0, :best
+
+== script uw_list_min
+  store_script_param :_uwlist2_holder, 1
+  store_script_param :_uwlist2_base, 2
+  store_script_param :_uwlist2_len, 3
+  store_add :_uw214, 0, :_uwlist2_base
+  assign :_uw215, 0
+  try_begin
+    ge :_uwlist2_holder, 0
+    assign :_uw215, 0
+    try_begin
+      is_between 0, 0, :_uwlist2_len
+      troop_get_slot :_uw215, :_uwlist2_holder, :_uw214
+    try_end
+  try_end
+  assign :best, :_uw215
+  try_for_range :_uwfor2, 0, :_uwlist2_len
+    store_add :_uw216, :_uwfor2, :_uwlist2_base
+    troop_get_slot :x, :_uwlist2_holder, :_uw216
+    try_begin
+      lt :x, :best
+      assign :best, :x
+    try_end
+  try_end
+  assign reg0, :best
+
+== script uw_list_index_of
+  store_script_param :_uwlist4_holder, 1
+  store_script_param :_uwlist4_base, 2
+  store_script_param :_uwlist4_len, 3
+  store_script_param :x, 4
+  assign :_uw_ret, 0
+  store_mul :_uw218, :_uwlist4_len, 1000
+  store_div :_uw219, :_uw218, 1000
+  try_for_range :_uwfor4, 0, :_uw219
+    store_mul :i, :_uwfor4, 1000
+    eq :_uw_ret, 0
+    try_begin
+      store_div :_uw220, :i, 1000
+      store_add :_uw221, :_uw220, :_uwlist4_base
+      assign :_uw222, 0
+      try_begin
+        ge :_uwlist4_holder, 0
+        assign :_uw222, 0
+        try_begin
+          is_between :_uw220, 0, :_uwlist4_len
+          troop_get_slot :_uw222, :_uwlist4_holder, :_uw221
+        try_end
+      try_end
+      eq :_uw222, :x
+      assign reg0, :i
+      assign :_uw_ret, 1
+    try_end
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign reg0, -1000
+  try_end
+
+== script uw_list_reverse
+  store_script_param :_uwlist5_holder, 1
+  store_script_param :_uwlist5_base, 2
+  store_script_param :_uwlist5_len, 3
+  store_mul :_uw223, :_uwlist5_len, 1000
+  store_mul :_uw224, :_uw223, 1000
+  val_div :_uw224, 2000
+  store_div :_uw225, :_uw224, 1000
+  try_for_range :_uwfor5, 0, :_uw225
+    store_mul :i, :_uwfor5, 1000
+    store_div :_uw226, :i, 1000
+    store_add :_uw227, :_uw226, :_uwlist5_base
+    assign :_uw228, 0
+    try_begin
+      ge :_uwlist5_holder, 0
+      assign :_uw228, 0
+      try_begin
+        is_between :_uw226, 0, :_uwlist5_len
+        troop_get_slot :_uw228, :_uwlist5_holder, :_uw227
+      try_end
+    try_end
+    assign :t, :_uw228
+    store_div :_uw229, :i, 1000
+    store_add :_uw230, :_uw229, :_uwlist5_base
+    store_mul :_uw231, :_uwlist5_len, 1000
+    store_sub :_uw232, :_uw231, 1000
+    store_sub :_uw233, :_uw232, :i
+    store_div :_uw234, :_uw233, 1000
+    store_add :_uw235, :_uw234, :_uwlist5_base
+    assign :_uw236, 0
+    try_begin
+      ge :_uwlist5_holder, 0
+      assign :_uw236, 0
+      try_begin
+        is_between :_uw234, 0, :_uwlist5_len
+        troop_get_slot :_uw236, :_uwlist5_holder, :_uw235
+      try_end
+    try_end
+    try_begin
+      ge :_uwlist5_holder, 0
+      try_begin
+        is_between :_uw229, 0, :_uwlist5_len
+        assign :_uw237, :_uw236
+        troop_set_slot :_uwlist5_holder, :_uw230, :_uw237
+      try_end
+    try_end
+    store_mul :_uw238, :_uwlist5_len, 1000
+    store_sub :_uw239, :_uw238, 1000
+    store_sub :_uw240, :_uw239, :i
+    store_div :_uw241, :_uw240, 1000
+    store_add :_uw242, :_uw241, :_uwlist5_base
+    try_begin
+      ge :_uwlist5_holder, 0
+      try_begin
+        is_between :_uw241, 0, :_uwlist5_len
+        assign :_uw243, :t
+        troop_set_slot :_uwlist5_holder, :_uw242, :_uw243
+      try_end
+    try_end
+  try_end
+
+== script uw_text_join
+  str_store_string s37, "@{s37}{s36}"
+
+== script uw_text_fallback
+  assign :_uw_ret, 0
+  try_begin
+    str_is_empty s37
+    str_store_string_reg s37, s36
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+  try_end
+
+== script cf_uw_list_contains
+  store_script_param :_uwlist3_holder, 1
+  store_script_param :_uwlist3_base, 2
+  store_script_param :_uwlist3_len, 3
+  store_script_param :x, 4
+  assign :_uw_bool_ret, 0
+  assign :_uw_ret, 0
+  try_for_range :_uwfor3, 0, :_uwlist3_len
+    store_add :_uw217, :_uwfor3, :_uwlist3_base
+    troop_get_slot :v, :_uwlist3_holder, :_uw217
+    eq :_uw_ret, 0
+    try_begin
+      eq :v, :x
+      assign :_uw_bool_ret, 1000
+      assign :_uw_ret, 1
+    try_end
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign :_uw_bool_ret, 0
+  try_end
+  assign reg0, :_uw_bool_ret
+  neq reg0, 0
+
+== appended
+  troops uwstore
+  troops uwtext_std_list_text_title
+  troops uwtext_std_list_text_note
+
+== script_origins
+  uw_std_list_text_demo features/std_list_text.uw:14 [assign:15 troop_set_slot:15 assign:16 troop_set_slot:16 assign:17 troop_set_slot:17 assign:18 troop_set_slot:18 assign:19 call_script:19 assign:19 assign:19 assign:20 call_script:20 assign:20 assign:20 assign:21 call_script:21 assign:21 assign:21 assign:22 call_script:22 assign:22 assign:22 assign:23 call_script:23 troop_get_slot:24 assign:24 try_begin:25 assign:25 call_script:25 assign:26 try_end:25 try_begin:28 assign:28 call_script:28 assign:29 call_script:29 assign:29 assign:29 try_end:28 store_div:31 store_div:31 store_div:31 assign:31 assign:31 assign:31 str_store_string:31 display_message:31]
+  uw_std_list_text_labels features/std_list_text.uw:34 [str_store_troop_name:35 str_store_string:35 str_store_string_reg:35 str_store_string_reg:35 call_script:35 display_message:36 str_store_troop_name:37 str_store_string:37 str_store_string_reg:37 str_store_string_reg:37 call_script:37 str_store_string_reg:37 display_message:38 try_begin:39 str_store_troop_name:39 str_is_empty:39 str_store_string:40 display_message:40 try_end:39]
+  uw_list_sum std/list.uw:6 [store_script_param:6 store_script_param:6 store_script_param:6 assign:7 try_for_range:8 store_add:8 troop_get_slot:8 val_add:9 try_end:8 assign:11]
+  uw_list_max std/list.uw:14 [store_script_param:14 store_script_param:14 store_script_param:14 store_add:15 assign:15 try_begin:15 ge:15 assign:15 try_begin:15 is_between:15 troop_get_slot:15 try_end:15 try_end:15 assign:15 try_for_range:16 store_add:16 troop_get_slot:16 try_begin:17 gt:17 assign:18 try_end:17 try_end:16 assign:21]
+  uw_list_min std/list.uw:24 [store_script_param:24 store_script_param:24 store_script_param:24 store_add:25 assign:25 try_begin:25 ge:25 assign:25 try_begin:25 is_between:25 troop_get_slot:25 try_end:25 try_end:25 assign:25 try_for_range:26 store_add:26 troop_get_slot:26 try_begin:27 lt:27 assign:28 try_end:27 try_end:26 assign:31]
+  uw_list_index_of std/list.uw:44 [store_script_param:44 store_script_param:44 store_script_param:44 store_script_param:44 assign:45 store_mul:45 store_div:45 try_for_range:45 store_mul:45 eq:45 try_begin:46 store_div:46 store_add:46 assign:46 try_begin:46 ge:46 assign:46 try_begin:46 is_between:46 troop_get_slot:46 try_end:46 try_end:46 eq:46 assign:47 assign:47 try_end:46 try_end:45 try_begin:45 eq:45 assign:50 try_end:50]
+  uw_list_reverse std/list.uw:54 [store_script_param:54 store_script_param:54 store_script_param:54 store_mul:55 store_mul:55 val_div:55 store_div:55 try_for_range:55 store_mul:55 store_div:56 store_add:56 assign:56 try_begin:56 ge:56 assign:56 try_begin:56 is_between:56 troop_get_slot:56 try_end:56 try_end:56 assign:56 store_div:57 store_add:57 store_mul:57 store_sub:57 store_sub:57 store_div:57 store_add:57 assign:57 try_begin:57 ge:57 assign:57 try_begin:57 is_between:57 troop_get_slot:57 try_end:57 try_end:57 try_begin:57 ge:57 try_begin:57 is_between:57 assign:57 troop_set_slot:57 try_end:57 try_end:57 store_mul:58 store_sub:58 store_sub:58 store_div:58 store_add:58 try_begin:58 ge:58 try_begin:58 is_between:58 assign:58 troop_set_slot:58 try_end:58 try_end:58 try_end:55]
+  uw_text_join std/text.uw:9 [str_store_string:10]
+  uw_text_fallback std/text.uw:13 [assign:14 try_begin:14 str_is_empty:14 str_store_string_reg:15 assign:15 try_end:14 try_begin:14 eq:14 try_end:14]
+  cf_uw_list_contains std/list.uw:34 [store_script_param:34 store_script_param:34 store_script_param:34 store_script_param:34 assign:34 assign:35 try_for_range:35 store_add:35 troop_get_slot:35 eq:35 try_begin:36 eq:36 assign:37 assign:37 try_end:36 try_end:35 try_begin:35 eq:35 assign:40 try_end:40 assign:34 neq:34]

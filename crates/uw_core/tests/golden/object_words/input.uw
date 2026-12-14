@@ -1,0 +1,26 @@
+// T34 carry-over of the legacy golden `object_words`
+// (crates/uw_cli/tests/golden/object_words): `player.gold` written like a field. The legacy
+// case defined the words itself in a library (`fn player.gold.get/add/remove`); the core
+// dialect has them built in, so no library is loaded and the modder writes the object words
+// directly. Two measured boundaries: `player.level.set` has no core word yet (Tur6-T21), so
+// the level write is a declared `var level`; and the menu option's `player.gold += 100`
+// becomes the `player.add_gold` method. troop_add_gold needs the kit atlas; the kit_atlas
+// marker picks the stripped kit atlas.
+var total = 0
+var level = 0
+
+on game.start {
+    player.add_gold(1000)
+    player.remove_gold(50)
+    level = 5
+    total = player.gold + 1
+    if player.gold >= 100 {
+        display.message("Still rich.")
+    }
+}
+
+extend menu.start_phase_2 {
+    option rich "Ask for gold." when player.gold >= 1000 {
+        player.add_gold(100)
+    }
+}

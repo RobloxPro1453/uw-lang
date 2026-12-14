@@ -1,0 +1,10 @@
+fn heroes() {
+  let g = 0
+  for t in troop where t.is_hero {
+    g += t.gold
+  }
+  return g
+}
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.troop_is_hero

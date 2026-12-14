@@ -1,0 +1,8 @@
+// `log` had 2 texts and `title` came after them; growing `log` to 4 adds a second segment after `title`
+var log: list[4] of text
+var title: text
+fn f(i: number) {
+  log[i] = "x"
+  log[3] = "last"
+  title = log[1]
+}

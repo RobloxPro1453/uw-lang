@@ -1,0 +1,234 @@
+OK
+
+== script_append game_start
+  assign $uw_std_time_bells, 0
+  assign $uw_std_time_left, 0
+  assign $uw_std_time_due, 0
+  assign $uw_std_time_night, 0
+  assign $uw_std_time_wait, 0
+  assign $uw_std_time_day_no, 0
+  assign $uw_std_time_tod, 0
+  assign $uw_std_time_elapsed_ms, 0
+  assign $uw_std_time_elapsed_s, 0
+  assign $uw_std_time_elapsed_b, 0
+  assign $uw_std_time_mission_done, 0
+
+== script uw_std_time_demo
+  call_script script_uw_time_now_hours
+  assign :_uw0, reg0
+  assign $uw_std_time_bells, :_uw0
+  call_script script_uw_time_hour_of_day
+  assign :_uw1, reg0
+  assign $uw_std_time_tod, :_uw1
+  call_script script_uw_time_current_day
+  assign :_uw2, reg0
+  assign $uw_std_time_day_no, :_uw2
+  store_add :_uw3, $uw_std_time_bells, 6000
+  call_script script_uw_time_hours_left, :_uw3
+  assign :_uw4, reg0
+  assign $uw_std_time_left, :_uw4
+  try_begin
+    call_script script_cf_uw_time_has_passed, $uw_std_time_bells
+    assign $uw_std_time_due, 1000
+  try_end
+  try_begin
+    call_script script_uw_time_hours_since, $uw_std_time_bells
+    assign :_uw5, reg0
+    ge :_uw5, 2000
+    assign $uw_std_time_due, 0
+  try_end
+  call_script script_uw_time_is_between_hours, 20000, 6000
+  assign :_uw6, reg0
+  assign $uw_std_time_night, :_uw6
+  call_script script_uw_time_hours_until_hour, 7000
+  assign :_uw7, reg0
+  assign $uw_std_time_wait, :_uw7
+  call_script script_uw_time_reset_mission_timer
+  try_begin
+    call_script script_cf_uw_time_mission_passed_ms, 5000000
+    assign $uw_std_time_mission_done, 1000
+  try_end
+  call_script script_uw_time_mission_ms
+  assign :_uw8, reg0
+  assign $uw_std_time_elapsed_ms, :_uw8
+  call_script script_uw_time_mission_seconds
+  assign :_uw9, reg0
+  assign $uw_std_time_elapsed_s, :_uw9
+  call_script script_uw_time_reset_mission_timer_b
+  call_script script_uw_time_mission_b_ms
+  assign :_uw10, reg0
+  assign $uw_std_time_elapsed_b, :_uw10
+  store_div :_uw11, $uw_std_time_day_no, 1000
+  store_div :_uw12, $uw_std_time_tod, 1000
+  store_div :_uw13, $uw_std_time_left, 1000
+  assign reg52, :_uw11
+  assign reg53, :_uw12
+  assign reg54, :_uw13
+  str_store_string s27, "@day {reg52}, hour {reg53}, left {reg54}"
+  display_message s27
+
+== script uw_time_now_hours
+  store_current_hours :_uw241
+  val_mul :_uw241, 1000
+  assign reg0, :_uw241
+
+== script uw_time_hour_of_day
+  store_time_of_day :_uw242
+  val_mul :_uw242, 1000
+  assign reg0, :_uw242
+
+== script uw_time_current_day
+  store_current_day :_uw243
+  val_mul :_uw243, 1000
+  assign reg0, :_uw243
+
+== script uw_time_hours_since
+  store_script_param :mark, 1
+  call_script script_uw_time_now_hours
+  assign :_uw244, reg0
+  store_sub :_uw245, :_uw244, :mark
+  assign reg0, :_uw245
+
+== script uw_time_hours_left
+  store_script_param :deadline, 1
+  call_script script_uw_time_now_hours
+  assign :_uw246, reg0
+  store_sub :_uw247, :deadline, :_uw246
+  assign reg0, :_uw247
+
+== script uw_time_hours_until_hour
+  store_script_param :target, 1
+  call_script script_uw_time_hour_of_day
+  assign :_uw250, reg0
+  store_sub :_uw251, :target, :_uw250
+  assign :wait, :_uw251
+  assign :_uw_ret, 0
+  try_begin
+    neg|ge :wait, 0
+    store_add :_uw252, :wait, 24000
+    assign reg0, :_uw252
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign reg0, :wait
+  try_end
+
+== script uw_time_is_between_hours
+  store_script_param :start, 1
+  store_script_param :end, 2
+  assign :_uw_bool_ret, 0
+  call_script script_uw_time_hour_of_day
+  assign :_uw253, reg0
+  assign :tod, :_uw253
+  assign :_uw_ret, 0
+  try_begin
+    neg|ge :start, :end
+    try_begin
+      ge :tod, :start
+      assign :_uw254, 0
+      try_begin
+        neg|ge :tod, :end
+        assign :_uw254, 1000
+      try_end
+      assign :_uw_bool_ret, :_uw254
+      assign :_uw_ret, 1
+    try_end
+    try_begin
+      eq :_uw_ret, 0
+      assign :_uw_bool_ret, 0
+      assign :_uw_ret, 1
+    try_end
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    try_begin
+      gt :start, :end
+      try_begin
+        ge :tod, :start
+        assign :_uw_bool_ret, 1000
+        assign :_uw_ret, 1
+      try_end
+      try_begin
+        eq :_uw_ret, 0
+        assign :_uw255, 0
+        try_begin
+          neg|ge :tod, :end
+          assign :_uw255, 1000
+        try_end
+        assign :_uw_bool_ret, :_uw255
+        assign :_uw_ret, 1
+      try_end
+    try_end
+    try_begin
+      eq :_uw_ret, 0
+      assign :_uw_bool_ret, 0
+    try_end
+  try_end
+  assign reg0, :_uw_bool_ret
+
+== script uw_time_mission_ms
+  store_mission_timer_a_msec :_uw256
+  val_mul :_uw256, 1000
+  assign reg0, :_uw256
+
+== script uw_time_mission_seconds
+  store_mission_timer_a :_uw257
+  val_mul :_uw257, 1000
+  assign reg0, :_uw257
+
+== script uw_time_reset_mission_timer
+  reset_mission_timer_a
+
+== script uw_time_mission_b_ms
+  store_mission_timer_b_msec :_uw260
+  val_mul :_uw260, 1000
+  assign reg0, :_uw260
+
+== script uw_time_reset_mission_timer_b
+  reset_mission_timer_b
+
+== script cf_uw_time_has_passed
+  store_script_param :deadline, 1
+  assign :_uw_bool_ret, 0
+  assign :_uw248, 0
+  try_begin
+    call_script script_uw_time_now_hours
+    assign :_uw249, reg0
+    ge :_uw249, :deadline
+    assign :_uw248, 1000
+  try_end
+  assign :_uw_bool_ret, :_uw248
+  assign reg0, :_uw_bool_ret
+  neg|eq reg0, 0
+
+== script cf_uw_time_mission_passed_ms
+  store_script_param :limit, 1
+  assign :_uw_bool_ret, 0
+  assign :_uw258, 0
+  try_begin
+    store_mission_timer_a_msec :_uw259
+    val_mul :_uw259, 1000
+    ge :_uw259, :limit
+    assign :_uw258, 1000
+  try_end
+  assign :_uw_bool_ret, :_uw258
+  assign reg0, :_uw_bool_ret
+  neg|eq reg0, 0
+
+== script_origins
+  uw_std_time_demo features/std_time.uw:16 [call_script:17 assign:17 assign:17 call_script:18 assign:18 assign:18 call_script:19 assign:19 assign:19 store_add:20 call_script:20 assign:20 assign:20 try_begin:21 call_script:21 assign:22 try_end:21 try_begin:24 call_script:24 assign:24 ge:24 assign:25 try_end:24 call_script:27 assign:27 assign:27 call_script:28 assign:28 assign:28 call_script:29 try_begin:30 call_script:30 assign:31 try_end:30 call_script:33 assign:33 assign:33 call_script:34 assign:34 assign:34 call_script:35 call_script:36 assign:36 assign:36 store_div:37 store_div:37 store_div:37 assign:37 assign:37 assign:37 str_store_string:37 display_message:37]
+  uw_time_now_hours std/time.uw:10 [store_current_hours:11 val_mul:11 assign:11]
+  uw_time_hour_of_day std/time.uw:15 [store_time_of_day:16 val_mul:16 assign:16]
+  uw_time_current_day std/time.uw:20 [store_current_day:21 val_mul:21 assign:21]
+  uw_time_hours_since std/time.uw:25 [store_script_param:25 call_script:26 assign:26 store_sub:26 assign:26]
+  uw_time_hours_left std/time.uw:30 [store_script_param:30 call_script:31 assign:31 store_sub:31 assign:31]
+  uw_time_hours_until_hour std/time.uw:41 [store_script_param:41 call_script:42 assign:42 store_sub:42 assign:42 assign:43 try_begin:43 ge:43 store_add:44 assign:44 assign:44 try_end:43 try_begin:43 eq:43 assign:46 try_end:46]
+  uw_time_is_between_hours std/time.uw:52 [store_script_param:52 store_script_param:52 assign:52 call_script:53 assign:53 assign:53 assign:54 try_begin:54 ge:54 try_begin:55 ge:55 assign:56 try_begin:56 ge:56 assign:56 try_end:56 assign:56 assign:56 try_end:55 try_begin:55 eq:55 assign:58 assign:58 try_end:58 try_end:54 try_begin:54 eq:54 try_begin:60 gt:60 try_begin:61 ge:61 assign:62 assign:62 try_end:61 try_begin:61 eq:61 assign:64 try_begin:64 ge:64 assign:64 try_end:64 assign:64 assign:64 try_end:64 try_end:60 try_begin:60 eq:60 assign:66 try_end:66 try_end:66 assign:52]
+  uw_time_mission_ms std/time.uw:76 [store_mission_timer_a_msec:77 val_mul:77 assign:77]
+  uw_time_mission_seconds std/time.uw:81 [store_mission_timer_a:82 val_mul:82 assign:82]
+  uw_time_reset_mission_timer std/time.uw:86 [reset_mission_timer_a:87]
+  uw_time_mission_b_ms std/time.uw:96 [store_mission_timer_b_msec:97 val_mul:97 assign:97]
+  uw_time_reset_mission_timer_b std/time.uw:101 [reset_mission_timer_b:102]
+  cf_uw_time_has_passed std/time.uw:35 [store_script_param:35 assign:35 assign:36 try_begin:36 call_script:36 assign:36 ge:36 assign:36 try_end:36 assign:36 assign:35 eq:35]
+  cf_uw_time_mission_passed_ms std/time.uw:91 [store_script_param:91 assign:91 assign:92 try_begin:92 store_mission_timer_a_msec:92 val_mul:92 ge:92 assign:92 try_end:92 assign:92 assign:91 eq:91]

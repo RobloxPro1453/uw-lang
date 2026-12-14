@@ -1,0 +1,14 @@
+OK
+
+== script uw_agg_sum_where_f
+  assign :_uw0, 0
+  try_for_agents :_uw1_a
+    agent_is_alive :_uw1_a
+    store_agent_hit_points :_uw2, :_uw1_a
+    val_mul :_uw2, 1000
+    val_add :_uw0, :_uw2
+  try_end
+  assign reg0, :_uw0
+
+== script_origins
+  uw_agg_sum_where_f features/agg_sum_where.uw:1 [assign:2 try_for_agents:2 agent_is_alive:2 store_agent_hit_points:2 val_mul:2 val_add:2 try_end:2 assign:2]

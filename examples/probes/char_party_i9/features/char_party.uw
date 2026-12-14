@@ -1,0 +1,101 @@
+// features/char_party.uw — I9 (SAL-C19): character + party definition from the kit
+// record schemas alone (kit-meta/records/troops.toml, parties.toml,
+// party_templates.toml). No Native behaviour rule is copied here: how a lord
+// walks the map stays modder code (party_ai probe owns that claim).
+//
+// TROOP (troops.toml): troop_flags is a flags set (tf_* bits), scene is bits
+// {site: ref scenes @0/16, entry @16/8}, faction a ref, inventory a
+// list:ref:items, and attributes / weapon_proficiencies / skills are bits
+// fields written as nested literals whose parts are the schema parts:
+//   attributes            strength/agility/intelligence/charisma/level, 8 bits each (shifts 0/8/16/24/32)
+//   weapon_proficiencies  seven 10-bit parts (shifts 0,10,...,60)
+//   skills                4 bits per skill at 4*index (header_skills.py) — only the
+//                         non-zero parts are written; unwritten parts are 0.
+// face_code stays ty=raw in the schema; a long face code is written as hex
+// text ("0x...", DIL_V1 §1) and the schema type carries the conversion. The
+// code below is the kit's own (Borcha's, as in examples/probes/start_probe) —
+// a real face is whatever the face generator emits, not a pattern to invent.
+//
+// PARTY TEMPLATE (party_templates.toml): a new template like the kit's
+// hero_party, its party_flags bits word written by parts — icon (bits 0-7,
+// ref map_icons), flags (bits 8-26, pf_*), carry_goods/carry_gold (@48/@56) —
+// and personality bits (courage 0-3, aggressiveness 4-7, banditness 8).
+// stacks stays ty=raw in the schema (a tuple of (troop, min, max[, flags]) has
+// no UW literal type yet — K-item below), so the template inherits its stacks
+// from the like base and the party is manned at muster time instead.
+//
+// PARTY (parties.toml): a new party like party.main_party (the kit's one mobile
+// defined party) pointing at our template, with ai_behavior from the kit enum
+// (ai_bhvr_hold = 0, header_parties.py) and the same personality bits. A
+// defined party sits on the map from turn 1, so game.start stands it down
+// until the camp menu musters it (the party_ai lifecycle pattern).
+//
+// UNPROVEN UNTIL PLAYED (2-minute in-game check): the engine accepts the new
+// troop/template/party records as written (kit compile here proves the tuple
+// shapes only), the hero captain hires/musters with the written inventory,
+// and the retinue party walks after muster. Engine behaviour, [DENEY GEREK].
+//
+// K-ITEMS SEEN FROM THIS LANE (no production edits made):
+//   * stacks (parties/party_templates) is ty=raw: no UW literal for the
+//     (troop, count[, flags]) / (troop, min, max[, flags]) tuples a template
+//     definition naturally wants; workaround here is like + add_leader/
+//     add_members at muster (party_ai pattern).
+//   * face_code is ty=raw in troops.toml while DIL_V1 §1 promises the schema
+//     type converts the hex text — this probe's golden pins the lowering
+//     (the text form lowers cleanly); the kit emit/compile of it is [DENEY].
+
+new troop cp9_captain like swadian_recruit {
+  name "Captain Mira"
+  plural_name "Captain Mira"
+  troop_flags = [troop.flag.female, troop.flag.hero]
+  scene = { site = scene.town_6_center, entry = 3 }
+  faction = faction.kingdom_1
+  inventory = [item.linen_tunic, item.wrapping_boots, item.sword_medieval_a]
+  attributes = { strength = 12, agility = 14, intelligence = 9, charisma = 11, level = 18 }
+  weapon_proficiencies = { one_handed = 120 two_handed = 40 polearm = 30 archery = 90 crossbow = 60 throwing = 60 firearm = 0 }
+  skills = { trade = 2, leadership = 4, riding = 3, power_strike = 3, ironflesh = 2 }
+  face_code = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"
+}
+
+new party_template cp9_retinue like hero_party {
+  name = "Captain Mira's retinue"
+  party_flags = { icon = map_icon.gray_knight, flags = [], carry_goods = 0, carry_gold = 0 }
+  faction = faction.kingdom_1
+  personality = { courage = 10, aggressiveness = 5, banditness = 0 }
+}
+
+new party cp9_retinue_party like party.main_party {
+  name = "Captain Mira"
+  party_template = party_template.cp9_retinue
+  faction = faction.kingdom_1
+  personality = { courage = 10, aggressiveness = 5, banditness = 0 }
+  ai_behavior = ai.bhvr_hold
+  ai_target = party.town_6
+  initial_coordinates = (-95, 25)
+}
+
+// A defined party would sit on the map from turn 1: stand it down until mustered.
+on game.start {
+    party.cp9_retinue_party.disable()
+}
+
+// Muster: wake the defined party at Praven, give it the captain defined above
+// (her inventory/skills come from the troop record, not from ops here) and a
+// small escort. Walking is the engine AI after the setters (party_ai probe);
+// this probe only bills the definition.
+fn cp9_muster() {
+    party.cp9_retinue_party.enable()
+    party.cp9_retinue_party.relocate_near_party(party.town_6, 1)
+    // `like party.main_party` copies the player troop stack into the roster
+    // (owner play test on merchant, 2026-12-13): drop it before manning.
+    party.cp9_retinue_party.remove_members(troop.player, 1)
+    party.cp9_retinue_party.add_leader(troop.cp9_captain, 1)
+    party.cp9_retinue_party.add_members(troop.swadian_recruit, 5)
+    display.message("Captain Mira's retinue musters at {party.town_6.name}.")
+}
+
+extend menu.camp {
+    option cp9_open "Muster Captain Mira's retinue (I9 probe)" {
+        cp9_muster()
+    }
+}

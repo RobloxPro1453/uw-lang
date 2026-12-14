@@ -1,0 +1,26 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g2_keys_tabs, 0
+  assign $uw_ti_g2_keys_inventories, 0
+  assign $uw_ti_g2_keys_escapes, 0
+
+== mission_trigger 0 (event ti_tab_pressed) -> with_player
+  conditions:
+    (none)
+  body:
+    val_add $uw_ti_g2_keys_tabs, 1000
+    set_trigger_result 1
+
+== mission_trigger 1 (event ti_inventory_key_pressed) -> with_player
+  conditions:
+    (none)
+  body:
+    val_add $uw_ti_g2_keys_inventories, 1000
+    set_trigger_result 1
+
+== mission_trigger 2 (event ti_escape_pressed) -> with_player
+  conditions:
+    eq $uw_ti_g2_keys_escapes, 0
+  body:
+    val_add $uw_ti_g2_keys_escapes, 1000

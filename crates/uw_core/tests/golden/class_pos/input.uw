@@ -1,0 +1,15 @@
+// C3.3: a class pos field (four columns), built, written, read whole and by axis.
+class Spot max 4 {
+  home: pos
+  visits = 0
+}
+
+var far = 0
+
+fn mark(a: agent) {
+  let s = Spot(home = a.position)
+  s.visits += 1
+  s.home = (10, 20)
+  let p = s.home
+  far = s.home.y + p.x
+}

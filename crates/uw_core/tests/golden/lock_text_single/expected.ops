@@ -1,0 +1,14 @@
+OK
+
+== script uw_lock_text_single_f
+  str_store_string s27, "@Baron"
+  troop_set_name trp_uwtext_lock_text_single_title, s27
+  str_store_troop_name s27, trp_uwtext_lock_text_single_title
+  troop_set_name trp_uwtext_lock_text_single_motto, s27
+
+== appended
+  troops uwtext_lock_text_single_motto
+  troops uwtext_lock_text_single_title
+
+== script_origins
+  uw_lock_text_single_f features/lock_text_single.uw:4 [str_store_string:5 troop_set_name:5 str_store_troop_name:6 troop_set_name:6]

@@ -1,0 +1,14 @@
+// SAL-A11 (C6.3): the declarative HUD items are refused; each error names its screen + std/ui replacement
+var hp = 50
+ui.bar hp_bar {
+  value = hp
+  position = top_right
+  size = (100, 10)
+}
+ui.text hello {
+  label = "Hello"
+  position = (400, 300)
+}
+ui.button go {
+  label = "Go"
+}

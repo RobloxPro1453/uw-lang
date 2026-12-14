@@ -1,0 +1,271 @@
+[
+ {
+  "name": "shuffle_troop_slots",
+  "lines": [
+   17635,
+   17653
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "get_quest",
+  "lines": [
+   17654,
+   18901
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_center_get_free_walker",
+   "cf_faction_get_random_enemy_faction",
+   "cf_faction_get_random_friendly_faction",
+   "cf_get_random_enemy_center",
+   "cf_get_random_lord_except_king_with_faction",
+   "cf_get_random_lord_from_another_faction_in_a_center",
+   "cf_get_random_lord_in_a_center_with_faction",
+   "cf_select_random_town_at_peace_with_faction",
+   "cf_select_random_town_with_faction",
+   "cf_select_random_village_with_faction",
+   "cf_troop_get_random_enemy_troop_with_occupation",
+   "cf_troop_get_random_leaded_town_or_village_except_center"
+  ],
+  "called_from_count": 5
+ },
+ {
+  "name": "get_dynamic_quest",
+  "lines": [
+   18902,
+   19105
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0",
+   "reg1",
+   "reg2",
+   "reg3"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_prisoner_offered_parole",
+   "diplomacy_faction_get_diplomatic_status_with_faction",
+   "merchant_road_info_to_s42",
+   "troop_get_family_relation_to_troop"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "get_political_quest",
+  "lines": [
+   19106,
+   19406
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0",
+   "reg1",
+   "reg2",
+   "reg3"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "troop_get_family_relation_to_troop",
+   "troop_get_relation_with_troop"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "npc_find_quest_for_player_to_s11",
+  "lines": [
+   19407,
+   19458
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_dynamic_quest"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_get_random_enemy_center_within_range",
+  "lines": [
+   19459,
+   19493
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "cf_faction_get_random_enemy_faction",
+  "lines": [
+   19494,
+   19524
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "cf_faction_get_random_friendly_faction",
+  "lines": [
+   19525,
+   19557
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_troop_get_random_enemy_troop_with_occupation",
+  "lines": [
+   19558,
+   19805
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "troop_get_relation_with_troop"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "cf_get_random_lord_in_a_center_with_faction",
+  "lines": [
+   19806,
+   19846
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "cf_get_random_lord_except_king_with_faction",
+  "lines": [
+   19847,
+   19886
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "cf_get_random_lord_from_another_faction_in_a_center",
+  "lines": [
+   19887,
+   19935
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_closest_walled_center",
+  "lines": [
+   19936,
+   19951
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_closest_center",
+  "lines": [
+   19952,
+   19968
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 6
+ },
+ {
+  "name": "get_closest_center_of_faction",
+  "lines": [
+   19969,
+   19988
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "get_closest_walled_center_of_faction",
+  "lines": [
+   19989,
+   20031
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ }
+]

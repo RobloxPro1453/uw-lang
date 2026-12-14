@@ -1,0 +1,8 @@
+// O0.5 kaçış kapısı, fractional literal: inside `ms { }` a number is the
+// engine's own number, written whole. `1.5` cannot be written raw — compute it
+// into a `let` first and pass the name.
+fn probe(a: agent) {
+    ms {
+        (assign, reg0, 1.5)
+    }
+}

@@ -1,0 +1,9 @@
+// Tur26 coverage campaign wave 8: the `game_context_menu_get_buttons` hook cell.
+// hooks.toml: no return channel, INPUT arg1 party_no, OUTPUT none (fills menu buttons).
+var buttons = 0
+override script.game_context_menu_get_buttons(p) {
+  native()
+  buttons = 1
+}
+
+// covers: game_hook.game_context_menu_get_buttons

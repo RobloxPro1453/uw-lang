@@ -1,0 +1,22 @@
+OK
+
+== script uw_raw_escape_prefixes_probe
+  store_script_param :a, 1
+  this_or_next|eq :a, 0
+  neg|this_or_next|gt :a, 3
+  neg|this_or_next|ge :a, 9
+  neg|agent_is_alive :a
+  try_begin
+    agent_set_speed_modifier :a, 150
+    assign reg0, -5
+    assign reg1, 1
+    overlay_set_color reg2, 1972756
+  try_end
+
+== script_origins
+  uw_raw_escape_prefixes_probe features/raw_escape_prefixes.uw:5 [store_script_param:5 eq:7 gt:8 ge:9 agent_is_alive:10 try_begin:11 agent_set_speed_modifier:12 assign:13 assign:14 overlay_set_color:15 try_end:16]
+
+== warnings
+  raw_escape_prefixes:10: the raw operation `agent_is_alive` has a UW word, `agent.is_alive`: write `agent.is_alive` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  raw_escape_prefixes:12: the raw operation `agent_set_speed_modifier` has a UW word, `agent.speed_modifier`: write `agent.speed_modifier` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  raw_escape_prefixes:15: the raw operation `overlay_set_color` has a UW word, `ui.color`: write `ui.color` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet

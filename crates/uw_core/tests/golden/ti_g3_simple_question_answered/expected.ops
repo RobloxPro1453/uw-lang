@@ -1,0 +1,11 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_simple_question_answered_n, 0
+
+== mission_trigger 0 (event ti_question_answered) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :q
+    assign $uw_ti_g3_simple_question_answered_n, :q

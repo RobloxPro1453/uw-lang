@@ -1,0 +1,13 @@
+var seen = 0
+event done(q: number)
+on done(q) max 1 {
+  seen = q
+  wait 1 hour
+  seen = 9
+}
+fn go() {
+  emit done(3)
+}
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.val_max

@@ -1,0 +1,25 @@
+// override_probe (ROADMAP E, 2026-12-06): Native scripts changed by their name.
+// 1. An engine hook answered: every soldier costs 1 denar a week, heroes (the player, companions) nothing,
+// as in Native. The party screen shows each wage and the weekly total.
+override script.game_get_troop_wage(troop, party) -> number {
+    if troop.is_hero {
+        return 0
+    }
+    return 1
+}
+
+// 2. A Native script wrapped: a line before and after Native's own encounter code, which still runs.
+var encounters = 0
+
+override script.game_event_party_encounter(other) {
+    encounters += 1
+    display.message("UW override: encounter #{encounters} starts (before Native)")
+    native()
+    display.message("UW override: Native's encounter code ran (after Native)")
+}
+
+// 3. A hook answered with a text, only when a condition holds (ROADMAP E10/E11k): amounts of 100 and more
+// are written "N UW denars"; smaller ones keep Native's own "N denars".
+override script.game_get_money_text(amount) -> text when amount >= 100 {
+    return "{amount} UW denars"
+}

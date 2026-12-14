@@ -1,0 +1,4 @@
+// C3.3: the old build laid out 4 rows; max 6 would move saved rows (E8)
+class Camp max 6 {
+  nights = 0
+}

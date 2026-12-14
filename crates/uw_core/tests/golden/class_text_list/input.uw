@@ -1,0 +1,18 @@
+// B2.4k: a class list of texts — every element a hidden troop, the row's texts cleared by the
+// constructor, written and read by a written and a dynamic index, `+=`, and `.length`.
+class Camp max 4 {
+  log: list[3] of text
+  nights = 0
+}
+
+fn f(i) {
+  let c = Camp()
+  c.log[1] = "hi"
+  c.log[1] += "!"
+  c.log[i] = "yo"
+  let t = c.log[1]
+  let u = c.log[i]
+  c.log[0] = t
+  c.log[2] = u
+  c.nights = c.log.length
+}

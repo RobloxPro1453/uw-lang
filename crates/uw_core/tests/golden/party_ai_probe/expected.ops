@@ -1,0 +1,196 @@
+OK
+
+== script_append game_start
+  assign $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_outbound, 0
+  assign $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_trips, 0
+  assign $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_manned, 0
+  try_begin
+    disable_party p_pai_courier_party
+  try_end
+
+== script uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_cargo_weight
+  set_fixed_point_multiplier 1000
+  item_get_weight :_uw0, itm_oil
+  assign reg0, :_uw0
+
+== script uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_dispatch
+  store_script_param :from_town, 1
+  store_script_param :to_town, 2
+  assign :_uw_ret, 0
+  try_begin
+    neg|eq $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_outbound, 0
+    str_store_string s27, "@The courier is already on the road."
+    display_message s27
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_origin, :from_town
+    assign $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_target, :to_town
+    enable_party p_pai_courier_party
+    party_relocate_near_party p_pai_courier_party, :from_town, 1
+    try_begin
+      eq $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_manned, 0
+      party_add_leader p_pai_courier_party, trp_pai_courier, 1
+      party_add_members p_pai_courier_party, trp_swadian_recruit, 5
+      assign $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_manned, 1000
+    try_end
+    party_set_icon p_pai_courier_party, icon_mule
+    party_set_ai_behavior p_pai_courier_party, ai_bhvr_travel_to_party
+    party_set_ai_object p_pai_courier_party, :to_town
+    assign $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_outbound, 1000
+    call_script script_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_cargo_weight
+    assign :_uw1, reg0
+    assign :cargo_w, :_uw1
+    str_store_party_name s28, :from_town
+    str_store_party_name s27, :to_town
+    store_div :_uw2, :cargo_w, 1000
+    assign reg52, :_uw2
+    str_store_string s28, "@Courier Joren leaves {s28} for {s27}, carrying oil weighing {reg52}. Watch the map: he travels alone."
+    display_message s28
+  try_end
+
+== script uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_hold
+  party_set_ai_behavior p_pai_courier_party, ai_bhvr_hold
+
+== script uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_send_home
+  party_set_ai_behavior p_pai_courier_party, ai_bhvr_travel_to_party
+  party_set_ai_object p_pai_courier_party, $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_origin
+  assign $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_outbound, 2000
+  str_store_party_name s27, $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_origin
+  str_store_string s27, "@Courier Joren turns for home: {s27}."
+  display_message s27
+
+== script uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_stand_down
+  call_script script_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_hold
+  disable_party p_pai_courier_party
+  assign $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_outbound, 0
+
+== script uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_ai_report
+  get_party_ai_current_behavior :_uw7, p_pai_courier_party
+  val_mul :_uw7, 1000
+  assign :b, :_uw7
+  get_party_ai_current_object :_uw8, p_pai_courier_party
+  val_mul :_uw8, 1000
+  assign :o, :_uw8
+  store_div :_uw9, :b, 1000
+  store_div :_uw10, :o, 1000
+  assign reg55, :_uw9
+  assign reg56, :_uw10
+  str_store_string s27, "@Courier AI now: current behaviour {reg55}, current object party {reg56}."
+  display_message s27
+
+== script uw_game_clock
+  store_current_hours :uw_now
+  try_begin
+    eq $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._every0, 0
+    store_add $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._every0, :uw_now, 0
+  try_end
+  try_begin
+    ge :uw_now, $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._every0
+    store_add $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._every0, :uw_now, 1
+    try_begin
+      eq $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_outbound, 1000
+      try_begin
+        store_distance_to_party_from_party :_uw3, p_pai_courier_party, $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_target
+        val_mul :_uw3, 1000
+        assign :d, :_uw3
+        try_begin
+          neg|ge :d, 2000
+          call_script script_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_hold
+          val_add $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_trips, 1000
+          str_store_party_name s27, $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_target
+          store_div :_uw4, :d, 1000
+          store_div :_uw5, $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_trips, 1000
+          assign reg53, :_uw4
+          assign reg54, :_uw5
+          str_store_string s28, "@Courier Joren reached {s27} on his own (distance {reg53}). Trips completed: {reg54}. Sending him home now."
+          display_message s28
+          call_script script_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_send_home
+        try_end
+      try_end
+    else_try
+      try_begin
+        eq $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_outbound, 2000
+        store_distance_to_party_from_party :_uw6, p_pai_courier_party, $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_origin
+        val_mul :_uw6, 1000
+        assign :d, :_uw6
+        try_begin
+          neg|ge :d, 2000
+          call_script script_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_stand_down
+          str_store_party_name s29, $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_origin
+          str_store_string s36, "@Courier Joren is home in {s29} and stood down (party disabled)."
+          display_message s36
+        try_end
+      try_end
+    try_end
+  try_end
+
+== simple_trigger 0 (every 1)
+  call_script script_uw_game_clock
+
+== scheduled dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1).:151 Game every 1 hours
+  kind Every { period: 1 } phase 0 ops 43
+
+== menu uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_courier_menu "Courier Joren. Trips completed: {reg57}."
+  enter:
+    store_div :_uw11, $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_trips, 1000
+    assign reg57, :_uw11
+  option uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_send "Send Joren from Praven to Suno (alone)"
+    condition:
+      eq $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_outbound, 0
+    consequence:
+      call_script script_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_dispatch, p_town_6, p_town_4
+      call_script script_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_ai_report
+  option uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_recall "Call Joren home"
+    condition:
+      eq $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_outbound, 1000
+    consequence:
+      call_script script_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_send_home
+  option uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_stop "Stand Joren down here"
+    condition:
+      neg|eq $uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_outbound, 0
+    consequence:
+      call_script script_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_stand_down
+      str_store_string s37, "@Joren stood down; his party is off the map."
+      display_message s37
+  option uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_close "Close"
+    condition:
+      (none)
+    consequence:
+      jump_to_menu mnu_camp
+
+== extend menu camp
+  option uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_open "Send a courier somewhere (probe)"
+    condition:
+      (none)
+    consequence:
+      jump_to_menu mnu_uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_courier_menu
+
+== new troop troops pai_courier like swadian_recruit (dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1).:65)
+  
+  name "Courier Joren"
+  plural_name "Courier Joren"
+
+
+== new party parties pai_courier_party like main_party (dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1).:77)
+  
+  name "Courier Joren"
+  party_template party_template.hero_party
+  faction faction.kingdom_1
+  ai_behavior ai.bhvr_hold
+  ai_target party.town_6
+  initial_coordinates (-95, 25)
+
+
+== appended
+  parties pai_courier_party
+  troops pai_courier
+
+== script_origins
+  uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_cargo_weight features/dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)..uw:94 [set_fixed_point_multiplier:95 item_get_weight:95 assign:95]
+  uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_dispatch features/dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)..uw:99 [store_script_param:99 store_script_param:99 assign:100 try_begin:100 eq:100 str_store_string:101 display_message:101 assign:102 try_end:100 try_begin:100 eq:100 assign:104 assign:105 enable_party:106 party_relocate_near_party:107 try_begin:108 eq:108 party_add_leader:109 party_add_members:110 assign:111 try_end:108 party_set_icon:113 party_set_ai_behavior:114 party_set_ai_object:115 assign:116 call_script:117 assign:117 assign:117 str_store_party_name:118 str_store_party_name:118 store_div:118 assign:118 str_store_string:118 display_message:118 try_end:118]
+  uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_hold features/dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)..uw:122 [party_set_ai_behavior:123]
+  uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_send_home features/dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)..uw:127 [party_set_ai_behavior:128 party_set_ai_object:129 assign:130 str_store_party_name:131 str_store_string:131 display_message:131]
+  uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_stand_down features/dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)..uw:136 [call_script:137 disable_party:138 assign:139]
+  uw_dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)._pai_ai_report features/dispatch// features/dispatch.uw — autonomous companion-party dispatch probe (W9-1)..uw:171 [get_party_ai_current_behavior:172 val_mul:172 assign:172 get_party_ai_current_object:173 val_mul:173 assign:173 store_div:174 store_div:174 assign:174 assign:174 str_store_string:174 display_message:174]

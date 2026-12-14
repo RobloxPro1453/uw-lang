@@ -1,0 +1,651 @@
+[
+ {
+  "name": "update_mercenary_units_of_towns",
+  "lines": [
+   31862,
+   31873
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "update_volunteer_troops_in_village",
+  "lines": [
+   31874,
+   31927
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "update_npc_volunteer_troops_in_village",
+  "lines": [
+   31928,
+   31960
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "update_companion_candidates_in_taverns",
+  "lines": [
+   31961,
+   31992
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "update_ransom_brokers",
+  "lines": [
+   31993,
+   32008
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "update_tavern_travellers",
+  "lines": [
+   32009,
+   32033
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "update_villages_infested_by_bandits",
+  "lines": [
+   32034,
+   32100
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "abort_quest",
+   "change_center_prosperity"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "update_booksellers",
+  "lines": [
+   32101,
+   32117
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "update_tavern_minstrels",
+  "lines": [
+   32118,
+   32137
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "update_other_taverngoers",
+  "lines": [
+   32138,
+   32150
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "update_faction_notes",
+  "lines": [
+   32151,
+   32347
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 13
+ },
+ {
+  "name": "update_faction_political_notes",
+  "lines": [
+   32348,
+   32358
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "evaluate_realm_stability"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "update_faction_traveler_notes",
+  "lines": [
+   32359,
+   32376
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "update_troop_notes",
+  "lines": [
+   32377,
+   32513
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 11
+ },
+ {
+  "name": "update_troop_location_notes",
+  "lines": [
+   32514,
+   32537
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_information_about_troops_position",
+   "search_troop_prisoner_of_party"
+  ],
+  "called_from_count": 8
+ },
+ {
+  "name": "update_troop_location_notes_prisoned",
+  "lines": [
+   32538,
+   32548
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "update_troop_political_notes",
+  "lines": [
+   32549,
+   32667
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [
+   "s2"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "calculate_troop_political_factors_for_liege",
+   "troop_get_relation_with_troop"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "update_center_notes",
+  "lines": [
+   32668,
+   32735
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 6
+ },
+ {
+  "name": "update_center_recon_notes",
+  "lines": [
+   32736,
+   32753
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "center_get_food_consumption"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "update_all_notes",
+  "lines": [
+   32754,
+   32773
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "update_center_notes",
+   "update_faction_notes",
+   "update_troop_notes"
+  ],
+  "called_from_count": 10
+ },
+ {
+  "name": "agent_troop_get_banner_mesh",
+  "lines": [
+   32774,
+   32939
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "shield_item_set_banner",
+  "lines": [
+   32940,
+   32952
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "agent_troop_get_banner_mesh"
+  ],
+  "called_from_count": 29
+ },
+ {
+  "name": "troop_agent_set_banner",
+  "lines": [
+   32953,
+   33027
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "agent_troop_get_banner_mesh"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "add_troop_to_cur_tableau",
+  "lines": [
+   33028,
+   33110
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "add_troop_to_cur_tableau_for_character",
+  "lines": [
+   33111,
+   33164
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "add_troop_to_cur_tableau_for_inventory",
+  "lines": [
+   33165,
+   33220
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "add_troop_to_cur_tableau_for_profile",
+  "lines": [
+   33221,
+   33285
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "add_troop_to_cur_tableau_for_retirement",
+  "lines": [
+   33286,
+   33397
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "add_troop_to_cur_tableau_for_party",
+  "lines": [
+   33398,
+   33465
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "get_prosperity_text_to_s50",
+  "lines": [
+   33466,
+   33489
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "spawn_bandits",
+  "lines": [
+   33490,
+   33703
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "count_mission_casualties_from_agents",
+  "lines": [
+   33704,
+   33807
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 18
+ },
+ {
+  "name": "get_max_skill_of_player_party",
+  "lines": [
+   33808,
+   33828
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 15
+ },
+ {
+  "name": "upgrade_hero_party",
+  "lines": [
+   33829,
+   33838
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "get_improvement_details",
+  "lines": [
+   33839,
+   33875
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [
+   "s0",
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "cf_troop_agent_is_alive",
+  "lines": [
+   33876,
+   33890
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "cf_village_recruit_volunteers_cond",
+  "lines": [
+   33891,
+   33949
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "village_recruit_volunteers_recruit",
+  "lines": [
+   33950,
+   33966
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "get_troop_item_amount",
+  "lines": [
+   33967,
+   33982
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "get_name_from_dna_to_s50",
+  "lines": [
+   33983,
+   34000
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "change_center_prosperity",
+  "lines": [
+   34001,
+   34068
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg10",
+   "reg11",
+   "reg12",
+   "reg4",
+   "reg5",
+   "reg7",
+   "reg8",
+   "reg9"
+  ],
+  "writes_s": [
+   "s2",
+   "s3"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "get_prosperity_text_to_s50",
+   "update_center_notes"
+  ],
+  "called_from_count": 16
+ },
+ {
+  "name": "get_center_ideal_prosperity",
+  "lines": [
+   34069,
+   34087
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "center_get_goods_availability"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "good_price_affects_good_production",
+  "lines": [
+   34088,
+   34148
+  ],
+  "params_max": 4,
+  "writes_reg": [
+   "reg0",
+   "reg4"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 12
+ },
+ {
+  "name": "get_poorest_village_of_faction",
+  "lines": [
+   34149,
+   34166
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "troop_add_gold",
+  "lines": [
+   34167,
+   34179
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 66
+ }
+]

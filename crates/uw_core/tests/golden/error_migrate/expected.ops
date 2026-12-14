@@ -1,0 +1,5 @@
+ERRORS
+parse features/error_migrate.uw:3: `migrate` is not built yet: it waits for the old-save experiment (S1 in the roadmap)
+help: a new `var` reads 0 in an old save, so test for that where you use it
+parse features/error_migrate.uw:6: expected `to N` after `migrate`: `migrate to 2 { … }`, found number 3
+parse features/error_migrate.uw:8: the save version is a whole number from 1: `migrate to 2 { … }`

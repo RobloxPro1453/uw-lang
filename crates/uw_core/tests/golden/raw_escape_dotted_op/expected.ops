@@ -1,0 +1,3 @@
+ERRORS
+parse features/raw_escape_dotted_op.uw:6: an `ms { }` operation is a kit name (`agent_set_speed_modifier`), not a dotted path
+parse features/raw_escape_dotted_op.uw:8: expected an item (import, const, var, fn, on, event, while, every, screen, menu, extend, talk, reply, new, ui), found '}'

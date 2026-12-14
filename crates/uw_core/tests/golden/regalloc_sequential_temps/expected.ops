@@ -1,0 +1,24 @@
+OK
+
+== script uw_regalloc_sequential_temps_show
+  str_store_troop_name s27, trp_player
+  str_store_string s28, "@one {s27}"
+  display_message s28
+  str_store_troop_name s29, trp_player
+  str_store_string s36, "@two {s29}"
+  display_message s36
+  str_store_troop_name s37, trp_player
+  str_store_string s37, "@three {s37}"
+  display_message s37
+  str_store_troop_name s37, trp_player
+  str_store_string s37, "@four {s37}"
+  display_message s37
+  str_store_troop_name s37, trp_player
+  str_store_string s37, "@five {s37}"
+  display_message s37
+  str_store_troop_name s37, trp_player
+  str_store_string s37, "@six {s37}"
+  display_message s37
+
+== script_origins
+  uw_regalloc_sequential_temps_show features/regalloc_sequential_temps.uw:5 [str_store_troop_name:6 str_store_string:6 display_message:6 str_store_troop_name:7 str_store_string:7 display_message:7 str_store_troop_name:8 str_store_string:8 display_message:8 str_store_troop_name:9 str_store_string:9 display_message:9 str_store_troop_name:10 str_store_string:10 display_message:10 str_store_troop_name:11 str_store_string:11 display_message:11]

@@ -1,0 +1,94 @@
+// Tur26 wave 28: remaining game/team/multiplayer/cursor words (easy words from
+// kit-meta/easy/ops.json) over pos/agent/troop/party parameters.
+var total = 0
+
+fn measure(p: pos, q: pos, a: agent, t: troop) {
+  total = game.achievement_stat(0, 0)
+  total = game.angle_between_positions(p, q)
+  total = game.average_game_difficulty
+  total = game.battle_advantage
+  total = game.global_cloud_amount
+  total = game.global_haze_amount
+  total = game.level_boundary(1)
+  total = game.max_players
+  total = game.operation_set_version
+  let ai_beh = game.party_ai_behavior(party.main_party)
+  let ai_obj = game.party_ai_object(party.main_party)
+  total = game.player_agent_kill_count(0)
+  total = game.player_agent_own_troop_kill_count(0)
+  total = game.sq_distance_between_position_heights(p, q)
+  total = game.sq_distance_between_positions(p, q)
+  total = game.sq_distance_between_positions_in_meters(p, q)
+  game.battle_advantage = 1
+  game.camera_in_first_person = 1
+  game.cheer_at_no_enemy = 1
+  game.global_cloud_amount = 1
+  game.global_haze_amount = 1
+  game.jump_entry = 1
+  game.merchandise_max_value = 1000
+  game.merchandise_modifier_quality = 1
+  game.mission_result = 1
+  game.passage_menu = 1
+  game.physics_delta_time = 1
+  game.spawn_radius = 5
+  game.shader_param_float("x", 1)
+  game.shader_param_int("x", 1)
+  game.tooltip_text = "tip"
+  game.visitors(0, troop.player, 1)
+  multiplayer.clear_scene()
+  multiplayer.make_everyone_enemy()
+  total = multiplayer.my_gold
+  let mp = multiplayer.my_player
+  total = multiplayer.my_team
+  let mt = multiplayer.my_troop
+  let sp = multiplayer.spawn_point(0, 0, 0)
+  if multiplayer.is_server() {
+    total = 3
+  }
+  if multiplayer.is_dedicated_server() {
+    total = 4
+  }
+  multiplayer.send_int_to_player(0, 1, 10)
+  multiplayer.send_int_to_server(1, 10)
+  multiplayer.send_2_int_to_player(0, 1, 10, 20)
+  multiplayer.send_2_int_to_server(1, 10, 20)
+  multiplayer.send_3_int_to_player(0, 1, 10, 20, 30)
+  multiplayer.send_3_int_to_server(1, 10, 20, 30)
+  multiplayer.send_4_int_to_player(0, 1, 10, 20, 30, 40)
+  multiplayer.send_4_int_to_server(1, 10, 20, 30, 40)
+  multiplayer.send_message_to_player(0, 1)
+  multiplayer.send_message_to_server(1)
+  multiplayer.send_string_to_player(0, 1, "hi")
+  multiplayer.send_string_to_server(1, "hi")
+  cursor.agent_set_banner_tableau_material(0)
+  cursor.item_add_mesh("mesh_x", 0, 1)
+  cursor.item_set_material("mat_x", 0, 0, 1)
+  cursor.item_set_tableau_material(0, 0)
+  cursor.map_icon_set_tableau_material(0, 0)
+  cursor.scene_prop_set_tableau_material(0, 0)
+  cursor.tableau_add_horse(item.linen_tunic, p, 0)
+  cursor.tableau_add_map_icon(0, p, 1)
+  cursor.tableau_add_mesh(0, p, 1, 1)
+  cursor.tableau_add_mesh_with_vertex_color(0, p, 1, 1, 0)
+  cursor.tableau_add_point_light(0, p, 1, 1, 1)
+  cursor.tableau_add_sun_light(0, p, 1, 1, 1)
+  cursor.tableau_add_tableau_mesh(0, 1, p)
+  cursor.tableau_clear_override_items()
+  cursor.tableau_render_as_alpha_mask()
+  cursor.tableau_set_ambient_light(1, 1, 1)
+  cursor.tableau_set_background_color(0)
+  cursor.tableau_set_camera_parameters(1, 1000, 1000, 1, 1000)
+  pos.cur_tableau_set_camera(p)
+  cursor.tableau_set_override_flags(1)
+}
+
+fn lights() {
+  let bnd = scene.boundaries()
+  let amb = game.startup_ambient_light
+  let gamb = game.startup_ground_ambient_light
+  let sun = game.startup_sun_light
+  let tobj = pos.trigger_object
+}
+
+// Tur26 wave 28: ops this case pins in expected.ops.
+// covers: op.cur_agent_set_banner_tableau_material, op.cur_item_add_mesh, op.cur_item_set_material, op.cur_item_set_tableau_material, op.cur_map_icon_set_tableau_material, op.cur_scene_prop_set_tableau_material, op.cur_tableau_add_horse, op.cur_tableau_add_map_icon, op.cur_tableau_add_mesh, op.cur_tableau_add_mesh_with_vertex_color, op.cur_tableau_add_point_light, op.cur_tableau_add_sun_light, op.cur_tableau_add_tableau_mesh, op.cur_tableau_clear_override_items, op.cur_tableau_render_as_alpha_mask, op.cur_tableau_set_ambient_light, op.cur_tableau_set_background_color, op.cur_tableau_set_camera_parameters, op.cur_tableau_set_camera_position, op.cur_tableau_set_override_flags, op.get_achievement_stat, op.get_angle_between_positions, op.get_average_game_difficulty, op.get_battle_advantage, op.get_global_cloud_amount, op.get_global_haze_amount, op.get_level_boundary, op.get_max_players, op.get_operation_set_version, op.get_party_ai_behavior, op.get_party_ai_object, op.get_player_agent_kill_count, op.get_player_agent_own_troop_kill_count, op.get_scene_boundaries, op.get_sq_distance_between_position_heights, op.get_sq_distance_between_positions, op.get_sq_distance_between_positions_in_meters, op.get_startup_ambient_light, op.get_startup_ground_ambient_light, op.get_startup_sun_light, op.get_trigger_object_position, op.multiplayer_clear_scene, op.multiplayer_find_spawn_point, op.multiplayer_get_my_gold, op.multiplayer_get_my_player, op.multiplayer_get_my_team, op.multiplayer_get_my_troop, op.multiplayer_is_dedicated_server, op.multiplayer_is_server, op.multiplayer_make_everyone_enemy, op.multiplayer_send_2_int_to_player, op.multiplayer_send_2_int_to_server, op.multiplayer_send_3_int_to_player, op.multiplayer_send_3_int_to_server, op.multiplayer_send_4_int_to_player, op.multiplayer_send_4_int_to_server, op.multiplayer_send_int_to_player, op.multiplayer_send_int_to_server, op.multiplayer_send_message_to_player, op.multiplayer_send_message_to_server, op.multiplayer_send_string_to_player, op.multiplayer_send_string_to_server, op.set_battle_advantage, op.set_camera_in_first_person, op.set_cheer_at_no_enemy, op.set_global_cloud_amount, op.set_global_haze_amount, op.set_jump_entry, op.set_merchandise_max_value, op.set_merchandise_modifier_quality, op.set_mission_result, op.set_passage_menu, op.set_physics_delta_time, op.set_shader_param_float, op.set_shader_param_int, op.set_spawn_radius, op.set_tooltip_text, op.set_visitors

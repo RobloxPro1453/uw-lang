@@ -1,0 +1,1092 @@
+OK
+
+== script_append game_start
+  assign $uw_deny_terms_notice_count, 0
+  try_begin
+    assign :_uw61, -1
+    try_for_range :_uw62, 0, 1
+      eq :_uw61, -1
+      store_add :_uw63, :_uw62, 515
+      troop_get_slot :_uw64, trp_uwstore, :_uw63
+      eq :_uw64, 0
+      troop_set_slot trp_uwstore, :_uw63, 2
+      assign :_uw61, :_uw62
+    try_end
+    try_begin
+      ge :_uw61, 0
+      store_add :_uw63, :_uw61, 515
+      troop_set_slot trp_uwstore, :_uw63, 1
+      store_mul :_uw65, :_uw61, 16
+      val_add :_uw65, 464
+      try_for_range :_uw66, 0, 16
+        store_add :_uw67, :_uw65, :_uw66
+        troop_set_slot trp_uwstore, :_uw67, 0
+      try_end
+      store_mul :_uw68, :_uw61, 16
+      val_add :_uw68, 481
+      try_for_range :_uw69, 0, 16
+        store_add :_uw70, :_uw68, :_uw69
+        troop_set_slot trp_uwstore, :_uw70, 0
+      try_end
+      store_mul :_uw71, :_uw61, 16
+      val_add :_uw71, 498
+      try_for_range :_uw72, 0, 16
+        store_add :_uw73, :_uw71, :_uw72
+        troop_set_slot trp_uwstore, :_uw73, 0
+      try_end
+    try_end
+    assign $uw_deny_terms_notices, :_uw61
+    call_script script_uw_deny_terms_refuse_terms, fac_kingdom_1
+  try_end
+  try_begin
+    call_script script_uw_alliance_offer_alliance, fac_kingdom_2
+  try_end
+
+== script uw_deny_terms_notify
+  store_script_param :m, 1
+  store_script_param :v1, 2
+  store_script_param :v2, 3
+  assign :_uw_ret, 0
+  try_begin
+    ge $uw_deny_terms_notice_count, 16000
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign :_uw1, 0
+    assign :_uw0, 464
+    try_begin
+      is_between $uw_deny_terms_notices, 0, 1
+      assign :_uw1, 16
+      store_mul :_uw0, $uw_deny_terms_notices, 16
+      val_add :_uw0, 464
+    try_end
+    store_div :_uw2, $uw_deny_terms_notice_count, 1000
+    store_add :_uw3, :_uw2, :_uw0
+    try_begin
+      is_between :_uw2, 0, :_uw1
+      assign :_uw4, :m
+      troop_set_slot trp_uwstore, :_uw3, :_uw4
+    try_end
+    assign :_uw6, 0
+    assign :_uw5, 481
+    try_begin
+      is_between $uw_deny_terms_notices, 0, 1
+      assign :_uw6, 16
+      store_mul :_uw5, $uw_deny_terms_notices, 16
+      val_add :_uw5, 481
+    try_end
+    store_div :_uw7, $uw_deny_terms_notice_count, 1000
+    store_add :_uw8, :_uw7, :_uw5
+    try_begin
+      is_between :_uw7, 0, :_uw6
+      assign :_uw9, :v1
+      troop_set_slot trp_uwstore, :_uw8, :_uw9
+    try_end
+    assign :_uw11, 0
+    assign :_uw10, 498
+    try_begin
+      is_between $uw_deny_terms_notices, 0, 1
+      assign :_uw11, 16
+      store_mul :_uw10, $uw_deny_terms_notices, 16
+      val_add :_uw10, 498
+    try_end
+    store_div :_uw12, $uw_deny_terms_notice_count, 1000
+    store_add :_uw13, :_uw12, :_uw10
+    try_begin
+      is_between :_uw12, 0, :_uw11
+      assign :_uw14, :v2
+      troop_set_slot trp_uwstore, :_uw13, :_uw14
+    try_end
+    val_add $uw_deny_terms_notice_count, 1000
+  try_end
+
+== script uw_deny_terms_refuse_terms
+  store_script_param :f, 1
+  call_script script_uw_deny_terms_notify, mnu_uw_deny_terms_deny_terms, :f, :f
+
+== script uw_deny_terms_pop_notice
+  assign :_uw_ret, 0
+  try_begin
+    eq $uw_deny_terms_notice_count, 0
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign :_uw16, 0
+    assign :_uw15, 481
+    try_begin
+      is_between $uw_deny_terms_notices, 0, 1
+      assign :_uw16, 16
+      store_mul :_uw15, $uw_deny_terms_notices, 16
+      val_add :_uw15, 481
+    try_end
+    store_add :_uw17, 0, :_uw15
+    assign :_uw18, 0
+    try_begin
+      is_between 0, 0, :_uw16
+      troop_get_slot :_uw18, trp_uwstore, :_uw17
+    try_end
+    assign $uw_deny_terms_denied_faction, :_uw18
+    assign :_uw20, 0
+    assign :_uw19, 498
+    try_begin
+      is_between $uw_deny_terms_notices, 0, 1
+      assign :_uw20, 16
+      store_mul :_uw19, $uw_deny_terms_notices, 16
+      val_add :_uw19, 498
+    try_end
+    store_add :_uw21, 0, :_uw19
+    assign :_uw22, 0
+    try_begin
+      is_between 0, 0, :_uw20
+      troop_get_slot :_uw22, trp_uwstore, :_uw21
+    try_end
+    assign $uw_deny_terms_denied_second, :_uw22
+    assign :_uw24, 0
+    assign :_uw23, 464
+    try_begin
+      is_between $uw_deny_terms_notices, 0, 1
+      assign :_uw24, 16
+      store_mul :_uw23, $uw_deny_terms_notices, 16
+      val_add :_uw23, 464
+    try_end
+    store_add :_uw25, 0, :_uw23
+    assign :_uw26, 0
+    try_begin
+      is_between 0, 0, :_uw24
+      troop_get_slot :_uw26, trp_uwstore, :_uw25
+    try_end
+    assign :head, :_uw26
+    store_div :_uw27, $uw_deny_terms_notice_count, 1000
+    try_for_range :_uwfor0, 1, :_uw27
+      store_mul :i, :_uwfor0, 1000
+      assign :_uw29, 0
+      assign :_uw28, 464
+      try_begin
+        is_between $uw_deny_terms_notices, 0, 1
+        assign :_uw29, 16
+        store_mul :_uw28, $uw_deny_terms_notices, 16
+        val_add :_uw28, 464
+      try_end
+      store_sub :_uw30, :i, 1000
+      store_div :_uw31, :_uw30, 1000
+      store_add :_uw32, :_uw31, :_uw28
+      assign :_uw34, 0
+      assign :_uw33, 464
+      try_begin
+        is_between $uw_deny_terms_notices, 0, 1
+        assign :_uw34, 16
+        store_mul :_uw33, $uw_deny_terms_notices, 16
+        val_add :_uw33, 464
+      try_end
+      store_div :_uw35, :i, 1000
+      store_add :_uw36, :_uw35, :_uw33
+      assign :_uw37, 0
+      try_begin
+        is_between :_uw35, 0, :_uw34
+        troop_get_slot :_uw37, trp_uwstore, :_uw36
+      try_end
+      try_begin
+        is_between :_uw31, 0, :_uw29
+        assign :_uw38, :_uw37
+        troop_set_slot trp_uwstore, :_uw32, :_uw38
+      try_end
+      assign :_uw40, 0
+      assign :_uw39, 481
+      try_begin
+        is_between $uw_deny_terms_notices, 0, 1
+        assign :_uw40, 16
+        store_mul :_uw39, $uw_deny_terms_notices, 16
+        val_add :_uw39, 481
+      try_end
+      store_sub :_uw41, :i, 1000
+      store_div :_uw42, :_uw41, 1000
+      store_add :_uw43, :_uw42, :_uw39
+      assign :_uw45, 0
+      assign :_uw44, 481
+      try_begin
+        is_between $uw_deny_terms_notices, 0, 1
+        assign :_uw45, 16
+        store_mul :_uw44, $uw_deny_terms_notices, 16
+        val_add :_uw44, 481
+      try_end
+      store_div :_uw46, :i, 1000
+      store_add :_uw47, :_uw46, :_uw44
+      assign :_uw48, 0
+      try_begin
+        is_between :_uw46, 0, :_uw45
+        troop_get_slot :_uw48, trp_uwstore, :_uw47
+      try_end
+      try_begin
+        is_between :_uw42, 0, :_uw40
+        assign :_uw49, :_uw48
+        troop_set_slot trp_uwstore, :_uw43, :_uw49
+      try_end
+      assign :_uw51, 0
+      assign :_uw50, 498
+      try_begin
+        is_between $uw_deny_terms_notices, 0, 1
+        assign :_uw51, 16
+        store_mul :_uw50, $uw_deny_terms_notices, 16
+        val_add :_uw50, 498
+      try_end
+      store_sub :_uw52, :i, 1000
+      store_div :_uw53, :_uw52, 1000
+      store_add :_uw54, :_uw53, :_uw50
+      assign :_uw56, 0
+      assign :_uw55, 498
+      try_begin
+        is_between $uw_deny_terms_notices, 0, 1
+        assign :_uw56, 16
+        store_mul :_uw55, $uw_deny_terms_notices, 16
+        val_add :_uw55, 498
+      try_end
+      store_div :_uw57, :i, 1000
+      store_add :_uw58, :_uw57, :_uw55
+      assign :_uw59, 0
+      try_begin
+        is_between :_uw57, 0, :_uw56
+        troop_get_slot :_uw59, trp_uwstore, :_uw58
+      try_end
+      try_begin
+        is_between :_uw53, 0, :_uw51
+        assign :_uw60, :_uw59
+        troop_set_slot trp_uwstore, :_uw54, :_uw60
+      try_end
+    try_end
+    val_sub $uw_deny_terms_notice_count, 1000
+    jump_to_menu :head
+  try_end
+
+== script uw_alliance_start_alliance
+  store_script_param :a, 1
+  store_script_param :b, 2
+  store_script_param :initializing, 3
+  call_script script_uw_diplomacy_translate_inactive_player_supporter_f2, :a, :b
+  assign :_uw74, reg52
+  assign :_uw75, reg53
+  assign :ta, :_uw74
+  assign :tb, :_uw75
+  assign :a, :ta
+  assign :b, :tb
+  store_relation :_uw76, :a, :b
+  val_mul :_uw76, 1000
+  store_add :_uw77, :_uw76, 15000
+  assign :r, :_uw77
+  try_begin
+    gt :r, 40000
+    assign :r, 40000
+  try_end
+  store_div :_uw78, :r, 1000
+  set_relation :a, :b, :_uw78
+  call_script script_exchange_prisoners_between_factions, :a, :b
+  try_begin
+    eq $players_kingdom, :a
+    try_begin
+      store_relation :_uw79, fac_player_supporters_faction, :b
+      val_mul :_uw79, 1000
+      store_add :_uw80, :_uw79, 15000
+      assign :pr, :_uw80
+      try_begin
+        gt :pr, 40000
+        assign :pr, 40000
+      try_end
+      store_div :_uw81, :pr, 1000
+      call_script script_set_player_relation_with_faction, :b, :_uw81
+    try_end
+  else_try
+    try_begin
+      eq $players_kingdom, :b
+      store_relation :_uw82, fac_player_supporters_faction, :a
+      val_mul :_uw82, 1000
+      store_add :_uw83, :_uw82, 15000
+      assign :pr, :_uw83
+      try_begin
+        gt :pr, 40000
+        assign :pr, 40000
+      try_end
+      store_div :_uw84, :pr, 1000
+      call_script script_set_player_relation_with_faction, :a, :_uw84
+    try_end
+  try_end
+  try_begin
+    eq :initializing, 1000
+    str_store_faction_name s27, :a
+    str_store_faction_name s28, :b
+    str_store_string s28, "@{s27} and {s28} have entered into an alliance with each other."
+    display_log_message s28
+    call_script script_uw_deny_terms_notify, mnu_uw_alliance_alliance_declared, :a, :b
+    call_script script_event_kingdom_make_peace_with_kingdom, :a, :b
+    call_script script_event_kingdom_make_peace_with_kingdom, :b, :a
+    assign $g_recalculate_ais, 1
+  try_end
+  store_sub :_uw85, :b, fac_player_supporters_faction
+  store_mul :_uw86, :_uw85, 1000000
+  val_div :_uw86, 1000
+  store_add :_uw87, 120000, :_uw86
+  store_div :_uw88, :_uw87, 1000
+  faction_set_slot :a, :_uw88, 80
+  store_sub :_uw89, :a, fac_player_supporters_faction
+  store_mul :_uw90, :_uw89, 1000000
+  val_div :_uw90, 1000
+  store_add :_uw91, 120000, :_uw90
+  store_div :_uw92, :_uw91, 1000
+  faction_set_slot :b, :_uw92, 80
+  store_sub :_uw93, :b, fac_player_supporters_faction
+  store_mul :_uw94, :_uw93, 1000000
+  val_div :_uw94, 1000
+  store_add :_uw95, 140000, :_uw94
+  store_div :_uw96, :_uw95, 1000
+  faction_set_slot :a, :_uw96, 0
+  store_sub :_uw97, :a, fac_player_supporters_faction
+  store_mul :_uw98, :_uw97, 1000000
+  val_div :_uw98, 1000
+  store_add :_uw99, 140000, :_uw98
+  store_div :_uw100, :_uw99, 1000
+  faction_set_slot :b, :_uw100, 0
+  try_for_range :f, 0, 34
+    faction_get_slot :_uw101, :f, slot_faction_state
+    eq :_uw101, sfs_active
+    try_begin
+      neg|eq :f, :a
+      neg|eq :f, :b
+      call_script script_diplomacy_faction_get_diplomatic_status_with_faction, :a, :f
+      assign :_uw102, reg0
+      assign :sa, :_uw102
+      try_begin
+        eq :sa, -2
+        call_script script_diplomacy_faction_get_diplomatic_status_with_faction, :b, :f
+        assign :_uw103, reg0
+        assign :sb, :_uw103
+        try_begin
+          ge :sb, -1
+          call_script script_diplomacy_start_war_between_kingdoms, :b, :f, 2
+        try_end
+      try_end
+    try_end
+  try_end
+  try_for_range :f, 0, 34
+    faction_get_slot :_uw104, :f, slot_faction_state
+    eq :_uw104, sfs_active
+    try_begin
+      neg|eq :f, :a
+      neg|eq :f, :b
+      call_script script_diplomacy_faction_get_diplomatic_status_with_faction, :b, :f
+      assign :_uw105, reg0
+      assign :sb, :_uw105
+      try_begin
+        eq :sb, -2
+        call_script script_diplomacy_faction_get_diplomatic_status_with_faction, :a, :f
+        assign :_uw106, reg0
+        assign :sa, :_uw106
+        try_begin
+          ge :sa, -1
+          call_script script_diplomacy_start_war_between_kingdoms, :a, :f, 2
+        try_end
+      try_end
+    try_end
+  try_end
+
+== script uw_alliance_offer_alliance
+  store_script_param :f, 1
+  call_script script_uw_deny_terms_notify, mnu_uw_alliance_alliance_offer, :f, :f
+
+== script uw_diplomacy_faction_leader_of
+  store_script_param :f, 1
+  faction_get_slot :_uw107, :f, slot_faction_leader
+  store_mul :_uw108, :_uw107, 1000
+  assign reg0, :_uw108
+
+== script uw_diplomacy_spouse_of
+  store_script_param :t, 1
+  troop_get_slot :_uw109, :t, slot_troop_trainer_met
+  store_mul :_uw110, :_uw109, 1000
+  assign reg0, :_uw110
+
+== script uw_diplomacy_faction_of_troop
+  store_script_param :t, 1
+  store_troop_faction :_uw111, :t
+  val_mul :_uw111, 1000
+  assign reg0, :_uw111
+
+== script uw_diplomacy_troop_standing_in_faction
+  store_script_param :t, 1
+  store_script_param :f, 2
+  assign :standing, 0
+  assign :original_faction, :f
+  try_begin
+    eq :f, fac_player_faction
+    assign :f, fac_player_supporters_faction
+  try_end
+  try_begin
+    neg|this_or_next|ge :t, 0
+    neg|ge :f, 0
+    try_begin
+    try_end
+  else_try
+    try_begin
+      eq :t, trp_player
+      eq :f, fac_player_supporters_faction
+      faction_get_slot :_uw112, fac_player_supporters_faction, slot_faction_state
+      eq :_uw112, sfs_active
+      try_begin
+        assign :standing, 60000
+      try_end
+    else_try
+      try_begin
+        eq :f, fac_player_supporters_faction
+        gt $players_kingdom, 0
+        assign :f, $players_kingdom
+      try_end
+      store_troop_faction :_uw113, :t
+      val_mul :_uw113, 1000
+      assign :troop_faction, :_uw113
+      try_begin
+        assign :_uw117, 0
+        try_begin
+          assign :_uw115, 0
+          try_begin
+            eq :t, trp_player
+            assign :_uw115, 1
+          else_try
+            store_div :_uw114, :troop_faction, 1000
+            eq :_uw114, fac_player_faction
+            assign :_uw115, 1
+          try_end
+          neg|eq :_uw115, 0
+          assign :_uw117, 1
+        else_try
+          store_div :_uw116, :troop_faction, 1000
+          eq :_uw116, fac_player_supporters_faction
+          assign :_uw117, 1
+        try_end
+        neg|eq :_uw117, 0
+        assign :troop_faction, fac_player_supporters_faction
+        try_begin
+          gt $players_kingdom, 0
+          store_mul :_uw118, $players_kingdom, 1000
+          assign :troop_faction, :_uw118
+        try_end
+      try_end
+      try_begin
+        store_div :_uw119, :troop_faction, 1000
+        eq :_uw119, :f
+        assign :standing, 10000
+        call_script script_uw_diplomacy_faction_leader_of, :f
+        assign :_uw120, reg0
+        assign :leader, :_uw120
+        try_begin
+          store_div :_uw121, :leader, 1000
+          eq :_uw121, :t
+          try_begin
+            assign :standing, 60000
+          try_end
+        else_try
+          try_begin
+            gt :leader, -1000
+            assign :_uw127, 0
+            try_begin
+              troop_get_slot :_uw122, :t, slot_troop_trainer_met
+              store_mul :_uw123, :_uw122, 1000
+              eq :_uw123, :leader
+              assign :_uw127, 1
+            else_try
+              store_mul :_uw124, :leader, 1000
+              val_div :_uw124, 1000000
+              call_script script_uw_diplomacy_spouse_of, :_uw124
+              assign :_uw125, reg0
+              store_div :_uw126, :_uw125, 1000
+              eq :_uw126, :t
+              assign :_uw127, 1
+            try_end
+            neg|eq :_uw127, 0
+            assign :_uw132, 0
+            try_begin
+              assign :_uw131, 0
+              try_begin
+                store_mul :_uw128, :leader, 1000
+                val_div :_uw128, 1000000
+                call_script script_uw_diplomacy_spouse_of, :_uw128
+                assign :_uw129, reg0
+                store_div :_uw130, :_uw129, 1000
+                eq :_uw130, :t
+                assign :_uw131, 1
+              else_try
+                neg|eq :leader, 0
+                assign :_uw131, 1
+              try_end
+              neg|eq :_uw131, 0
+              assign :_uw132, 1
+            else_try
+              ge :t, trp_npc1
+              neg|ge :t, trp_heroes_end
+              assign :_uw132, 1
+            try_end
+            neg|eq :_uw132, 0
+            try_begin
+              assign :standing, 50000
+            try_end
+          else_try
+            try_begin
+              faction_get_slot :_uw133, :f, slot_faction_marshall
+              eq :_uw133, :t
+              try_begin
+                assign :standing, 40000
+              try_end
+            else_try
+              try_begin
+                eq :t, trp_player
+                try_begin
+                  try_begin
+                    this_or_next|eq :f, fac_player_supporters_faction
+                    ge $player_has_homage, 1
+                    try_begin
+                      assign :standing, 30000
+                    try_end
+                  else_try
+                    call_script script_uw_diplomacy_spouse_of, trp_player
+                    assign :_uw134, reg0
+                    assign :spouse, :_uw134
+                    try_begin
+                      store_div :_uw135, :spouse, 1000
+                      ge :_uw135, trp_npc1
+                      store_div :_uw136, :spouse, 1000
+                      neg|ge :_uw136, trp_heroes_end
+                      store_mul :_uw137, :spouse, 1000
+                      val_div :_uw137, 1000000
+                      call_script script_uw_diplomacy_faction_of_troop, :_uw137
+                      assign :_uw138, reg0
+                      assign :spouse_faction, :_uw138
+                      try_begin
+                        assign :_uw141, 0
+                        try_begin
+                          store_div :_uw139, :spouse_faction, 1000
+                          eq :_uw139, fac_player_supporters_faction
+                          assign :_uw141, 1
+                        else_try
+                          store_div :_uw140, :spouse_faction, 1000
+                          eq :_uw140, :f
+                          assign :_uw141, 1
+                        try_end
+                        neg|eq :_uw141, 0
+                        assign :standing, 30000
+                      try_end
+                    try_end
+                  try_end
+                try_end
+              else_try
+                try_begin
+                  neg|this_or_next|ge :t, trp_npc1
+                  neg|troop_is_hero :t
+                  try_begin
+                  try_end
+                else_try
+                  try_begin
+                    assign :_uw146, 0
+                    try_begin
+                      assign :_uw144, 0
+                      try_begin
+                        troop_get_slot :_uw142, :t, slot_troop_playerparty_history
+                        eq :_uw142, 6
+                        assign :_uw144, 1
+                      else_try
+                        troop_get_slot :_uw143, :t, slot_troop_playerparty_history
+                        eq :_uw143, 7
+                        assign :_uw144, 1
+                      try_end
+                      neg|eq :_uw144, 0
+                      assign :_uw146, 1
+                    else_try
+                      troop_get_slot :_uw145, :t, slot_troop_occupation
+                      eq :_uw145, slto_kingdom_hero
+                      assign :_uw146, 1
+                    try_end
+                    neg|eq :_uw146, 0
+                    try_begin
+                      assign :standing, 30000
+                    try_end
+                  else_try
+                    try_begin
+                      assign :_uw148, 0
+                      try_begin
+                        ge :t, trp_knight_1_1_wife
+                        neg|ge :t, trp_heroes_end
+                        assign :_uw148, 1
+                      else_try
+                        troop_get_slot :_uw147, :t, slot_troop_occupation
+                        eq :_uw147, slto_kingdom_lady
+                        assign :_uw148, 1
+                      try_end
+                      neg|eq :_uw148, 0
+                      try_begin
+                        assign :standing, 20000
+                      try_end
+                    else_try
+                      try_begin
+                        eq :original_faction, fac_player_supporters_faction
+                        ge :t, trp_knight_1_1
+                        neg|ge :t, trp_kingdom_1_pretender
+                        troop_get_slot :_uw149, :t, slot_troop_occupation
+                        eq :_uw149, slto_inactive
+                        troop_get_slot :_uw150, :t, slot_troop_leaded_party
+                        neg|ge :_uw150, 0
+                        troop_get_slot :_uw151, :t, slot_troop_prisoner_of_party
+                        neg|ge :_uw151, 0
+                        try_begin
+                          assign :standing, 5000
+                        try_end
+                      else_try
+                        try_begin
+                          ge :t, trp_npc1
+                          neg|ge :t, trp_knight_1_1_wife
+                          assign :_uw152, 0
+                          try_begin
+                            ge :t, trp_npc1
+                            neg|ge :t, trp_kingdom_1_lord
+                            assign :_uw152, 1
+                          try_end
+                          eq :_uw152, 0
+                          assign :standing, 30000
+                        try_end
+                      try_end
+                    try_end
+                  try_end
+                try_end
+              try_end
+            try_end
+          try_end
+        try_end
+      try_end
+    try_end
+  try_end
+  assign reg0, :standing
+
+== script uw_diplomacy_translate_inactive_player_supporter_f2
+  store_script_param :a, 1
+  store_script_param :b, 2
+  assign :_uw153, 0
+  try_begin
+    ge $players_kingdom, fac_kingdom_1
+    neg|ge $players_kingdom, fac_kingdoms_end
+    assign :_uw153, 1000
+  try_end
+  assign :active_kingdom, :_uw153
+  assign :_uw154, 0
+  try_begin
+    assign :_uw158, 0
+    try_begin
+      assign :_uw157, 0
+      try_begin
+        assign :_uw156, 0
+        try_begin
+          faction_get_slot :_uw155, fac_player_supporters_faction, slot_faction_state
+          this_or_next|eq :_uw155, sfs_active
+          eq :active_kingdom, 0
+          assign :_uw156, 1
+        else_try
+          eq :a, $players_kingdom
+          assign :_uw156, 1
+        try_end
+        neg|eq :_uw156, 0
+        assign :_uw157, 1
+      else_try
+        eq :b, $players_kingdom
+        assign :_uw157, 1
+      try_end
+      neg|eq :_uw157, 0
+      assign :_uw158, 1
+    else_try
+      eq :a, :b
+      assign :_uw158, 1
+    try_end
+    neg|eq :_uw158, 0
+    assign :_uw154, 1000
+  try_end
+  assign :do_nothing, :_uw154
+  try_begin
+    eq :do_nothing, 0
+    try_begin
+      eq :a, fac_player_supporters_faction
+      call_script script_uw_diplomacy_troop_standing_in_faction, trp_player, $players_kingdom
+      assign :_uw159, reg0
+      ge :_uw159, 50000
+      try_begin
+        assign :a, $players_kingdom
+      try_end
+    else_try
+      try_begin
+        eq :b, fac_player_supporters_faction
+        call_script script_uw_diplomacy_troop_standing_in_faction, trp_player, $players_kingdom
+        assign :_uw160, reg0
+        ge :_uw160, 50000
+        assign :b, $players_kingdom
+      try_end
+    try_end
+  try_end
+  assign :_uw161, :a
+  assign :_uw162, :b
+  assign reg52, :_uw161
+  assign reg53, :_uw162
+
+== script uw_game_clock
+  store_current_hours :uw_now
+  try_begin
+    eq $uw_deny_terms_every0, 0
+    store_add $uw_deny_terms_every0, :uw_now, 0
+  try_end
+  try_begin
+    ge :uw_now, $uw_deny_terms_every0
+    store_add $uw_deny_terms_every0, :uw_now, 1
+    call_script script_uw_deny_terms_pop_notice
+  try_end
+
+== simple_trigger 0 (every 1)
+  call_script script_uw_game_clock
+
+== scheduled deny_terms:88 Game every 1 hours
+  kind Every { period: 1 } phase 0 ops 9
+
+== override scripts diplomacy_faction_get_diplomatic_status_with_faction
+  store_script_param :actor, 1
+  store_script_param :target, 2
+  call_script script_uw_diplomacy_translate_inactive_player_supporter_f2, :actor, :target
+  assign :_uw163, reg52
+  assign :_uw164, reg53
+  assign :ta, :_uw163
+  assign :tb, :_uw164
+  assign :actor, :ta
+  assign :target, :tb
+  assign :result, 0
+  assign :duration, 0
+  try_begin
+    store_relation :_uw165, :actor, :target
+    val_mul :_uw165, 1000
+    neg|ge :_uw165, 0
+    try_begin
+      assign :result, -2
+    try_end
+  else_try
+    try_begin
+      store_sub :_uw166, :target, fac_player_supporters_faction
+      store_mul :_uw167, :_uw166, 1000000
+      val_div :_uw167, 1000
+      store_add :_uw168, 120000, :_uw167
+      store_div :_uw169, :_uw168, 1000
+      faction_get_slot :_uw170, :actor, :_uw169
+      val_mul :_uw170, 1000
+      ge :_uw170, 1000
+      try_begin
+        assign :result, 1
+        store_sub :_uw171, :target, fac_player_supporters_faction
+        store_mul :_uw172, :_uw171, 1000000
+        val_div :_uw172, 1000
+        store_add :_uw173, 120000, :_uw172
+        store_div :_uw174, :_uw173, 1000
+        faction_get_slot :_uw175, :actor, :_uw174
+        val_mul :_uw175, 1000
+        assign :duration, :_uw175
+      try_end
+    else_try
+      try_begin
+        store_sub :_uw176, :target, fac_player_supporters_faction
+        store_mul :_uw177, :_uw176, 1000000
+        val_div :_uw177, 1000
+        store_add :_uw178, 130000, :_uw177
+        store_div :_uw179, :_uw178, 1000
+        faction_get_slot :_uw180, :actor, :_uw179
+        val_mul :_uw180, 1000
+        ge :_uw180, 1000
+        assign :result, -1
+        store_sub :_uw181, :target, fac_player_supporters_faction
+        store_mul :_uw182, :_uw181, 1000000
+        val_div :_uw182, 1000
+        store_add :_uw183, 130000, :_uw182
+        store_div :_uw184, :_uw183, 1000
+        faction_get_slot :_uw185, :actor, :_uw184
+        val_mul :_uw185, 1000
+        assign :duration, :_uw185
+      try_end
+    try_end
+  try_end
+  store_mul :_uw186, :duration, 1
+  val_div :_uw186, 1000
+  assign :duration_raw, :_uw186
+  assign reg0, :result
+  assign reg1, :duration_raw
+
+== override scripts diplomacy_start_war_between_kingdoms
+  store_script_param :a, 1
+  store_script_param :b, 2
+  store_script_param :initializing, 3
+  val_mul :initializing, 1000
+  call_script script_npc_decision_checklist_peace_or_war, :a, :b, -1
+  assign :explainer, str_s12s15_declared_war_to_control_calradia
+  assign :explainer, reg1
+  try_begin
+    neg|ge :initializing, 2000
+    try_begin
+      assign :war_event, 0
+      try_begin
+        eq :a, fac_player_supporters_faction
+        try_begin
+          assign :war_event, 90000
+        try_end
+      else_try
+        try_begin
+          eq :explainer, str_s12s15_declared_war_to_control_calradia
+          try_begin
+            assign :war_event, 90000
+          try_end
+        else_try
+          try_begin
+            eq :explainer, str_s12s15_considers_s16_to_be_dangerous_and_untrustworthy_and_shehe_wants_to_bring_s16_down
+            try_begin
+              assign :war_event, 91000
+            try_end
+          else_try
+            try_begin
+              eq :explainer, str_s12s15_is_anxious_to_reclaim_old_lands_such_as_s18_now_held_by_s16
+              try_begin
+                assign :war_event, 92000
+              try_end
+            else_try
+              try_begin
+                eq :explainer, str_s12s15_faces_too_much_internal_discontent_to_feel_comfortable_ignoring_recent_provocations_by_s16s_subjects
+                try_begin
+                  assign :war_event, 94000
+                try_end
+              else_try
+                try_begin
+                  eq :explainer, str_s12s15_is_alarmed_by_the_growing_power_of_s16
+                  assign :war_event, 93000
+                try_end
+              try_end
+            try_end
+          try_end
+        try_end
+      try_end
+      store_div :_uw187, :war_event, 1000
+      call_script script_add_log_entry, :_uw187, :a, 0, 0, :b
+      call_script script_diplomacy_faction_get_diplomatic_status_with_faction, :a, :b
+      assign :_uw188, reg0
+      assign :status, :_uw188
+      try_begin
+        eq :initializing, 1000
+        eq :status, -1
+        try_begin
+          call_script script_faction_follows_controversial_policy, :a, 83
+        try_end
+      else_try
+        try_begin
+          eq :initializing, 1000
+          eq :status, 0
+          try_begin
+            call_script script_faction_follows_controversial_policy, :a, 80
+          try_end
+        else_try
+          try_begin
+            eq :status, 1
+            call_script script_faction_follows_controversial_policy, :a, 84
+          try_end
+        try_end
+      try_end
+    try_end
+  else_try
+    call_script script_faction_follows_controversial_policy, :a, 83
+    assign :initializing, 1000
+  try_end
+  store_relation :_uw189, :a, :b
+  val_mul :_uw189, 1000
+  assign :relation, :_uw189
+  try_begin
+    gt :relation, -10000
+    assign :relation, -10000
+  try_end
+  store_sub :_uw190, :relation, 30000
+  assign :relation, :_uw190
+  store_div :_uw191, :relation, 1000
+  set_relation :a, :b, :_uw191
+  try_begin
+    eq $players_kingdom, :a
+    try_begin
+      store_relation :_uw192, fac_player_supporters_faction, :b
+      val_mul :_uw192, 1000
+      assign :pr, :_uw192
+      try_begin
+        gt :pr, -30000
+        assign :pr, -30000
+      try_end
+      store_div :_uw193, :pr, 1000
+      call_script script_set_player_relation_with_faction, :b, :_uw193
+    try_end
+  else_try
+    try_begin
+      eq $players_kingdom, :b
+      store_relation :_uw194, fac_player_supporters_faction, :a
+      val_mul :_uw194, 1000
+      assign :pr, :_uw194
+      try_begin
+        gt :pr, -30000
+        assign :pr, -30000
+      try_end
+      store_div :_uw195, :pr, 1000
+      call_script script_set_player_relation_with_faction, :a, :_uw195
+    try_end
+  try_end
+  try_begin
+    eq :initializing, 1000
+    str_store_faction_name s37, :a
+    str_store_faction_name s27, :b
+    str_store_string s28, "@{s37} has declared war against {s27}."
+    display_log_message s28, 15785267
+    store_current_hours :_uw196
+    val_mul :_uw196, 1000
+    assign :hours, :_uw196
+    store_div :_uw197, :hours, 1000
+    faction_set_slot :a, slot_faction_ai_last_decisive_event, :_uw197
+    store_div :_uw198, :hours, 1000
+    faction_set_slot :b, slot_faction_ai_last_decisive_event, :_uw198
+    store_sub :_uw199, :b, fac_player_supporters_faction
+    store_mul :_uw200, :_uw199, 1000000
+    val_div :_uw200, 1000
+    store_add :_uw201, 120000, :_uw200
+    store_div :_uw202, :_uw201, 1000
+    faction_set_slot :a, :_uw202, 0
+    store_sub :_uw203, :b, fac_player_supporters_faction
+    store_mul :_uw204, :_uw203, 1000000
+    val_div :_uw204, 1000
+    store_add :_uw205, 130000, :_uw204
+    store_div :_uw206, :_uw205, 1000
+    faction_set_slot :a, :_uw206, 0
+    store_sub :_uw207, :a, fac_player_supporters_faction
+    store_mul :_uw208, :_uw207, 1000000
+    val_div :_uw208, 1000
+    store_add :_uw209, 120000, :_uw208
+    store_div :_uw210, :_uw209, 1000
+    faction_set_slot :b, :_uw210, 0
+    store_sub :_uw211, :a, fac_player_supporters_faction
+    store_mul :_uw212, :_uw211, 1000000
+    val_div :_uw212, 1000
+    store_add :_uw213, 130000, :_uw212
+    store_div :_uw214, :_uw213, 1000
+    faction_set_slot :b, :_uw214, 0
+    call_script script_update_faction_notes, :a
+    call_script script_update_faction_notes, :b
+    assign $g_recalculate_ais, 1
+  try_end
+  try_begin
+    check_quest_active qst_cause_provocation
+    neg|check_quest_succeeded qst_cause_provocation
+    this_or_next|eq $players_kingdom, :a
+    eq $players_kingdom, :b
+    call_script script_abort_quest, qst_cause_provocation, 0
+  try_end
+  try_for_range :cur, 0, 34
+    try_begin
+      neg|eq :cur, :a
+      neg|eq :cur, :b
+      store_relation :_uw215, :cur, :a
+      val_mul :_uw215, 1000
+      ge :_uw215, 0
+      store_sub :_uw216, :b, fac_player_supporters_faction
+      store_mul :_uw217, :_uw216, 1000000
+      val_div :_uw217, 1000
+      store_add :_uw218, 120000, :_uw217
+      store_div :_uw219, :_uw218, 1000
+      faction_get_slot :_uw220, :cur, :_uw219
+      val_mul :_uw220, 1000
+      assign :truce_days, :_uw220
+      try_begin
+        gt :truce_days, 40000
+        neg|ge :initializing, 2000
+        call_script script_diplomacy_start_war_between_kingdoms, :cur, :a, 2
+      try_end
+    try_end
+  try_end
+  try_for_range :cur, 0, 34
+    try_begin
+      neg|eq :cur, :a
+      neg|eq :cur, :b
+      store_relation :_uw221, :cur, :b
+      val_mul :_uw221, 1000
+      ge :_uw221, 0
+      store_sub :_uw222, :a, fac_player_supporters_faction
+      store_mul :_uw223, :_uw222, 1000000
+      val_div :_uw223, 1000
+      store_add :_uw224, 120000, :_uw223
+      store_div :_uw225, :_uw224, 1000
+      faction_get_slot :_uw226, :cur, :_uw225
+      val_mul :_uw226, 1000
+      assign :truce_days, :_uw226
+      try_begin
+        gt :truce_days, 60000
+        call_script script_diplomacy_start_war_between_kingdoms, :cur, :b, 3
+      try_end
+    try_end
+  try_end
+
+== menu uw_deny_terms_deny_terms "The {s27} refuses your terms and is breaking off of negotiations." flags=18374686479671624192
+  enter:
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 0
+    position_set_y pos53, 0
+    position_set_z pos53, 0
+    set_game_menu_tableau_mesh tableau_faction_note_mesh_banner, $uw_deny_terms_denied_faction, pos53
+    str_store_faction_name s27, $uw_deny_terms_denied_faction
+  option uw_deny_terms_continue "Continue"
+    condition:
+      (none)
+    consequence:
+      change_screen_return
+
+== menu uw_alliance_alliance_offer "You Receive an Alliance Offer\n\nThe {s28} wants to form an alliance with you. What is your answer?"
+  enter:
+    assign $uw_alliance_offering, $uw_deny_terms_denied_faction
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 6500
+    position_set_y pos54, 3000
+    position_set_z pos54, 17000
+    set_game_menu_tableau_mesh tableau_faction_note_mesh_banner, $uw_alliance_offering, pos54
+    str_store_faction_name s28, $uw_alliance_offering
+  option uw_alliance_accept "Accept"
+    condition:
+      (none)
+    consequence:
+      call_script script_uw_alliance_start_alliance, fac_player_supporters_faction, $uw_alliance_offering, 1000
+      change_screen_return
+  option uw_alliance_reject "Reject"
+    condition:
+      (none)
+    consequence:
+      call_script script_change_player_relation_with_faction, $uw_alliance_offering, -2
+      change_screen_return
+
+== menu uw_alliance_alliance_declared "Alliance Agreement\n\n{s29} and {s36} have formed an alliance!"
+  enter:
+    assign $uw_alliance_declared_first, $uw_deny_terms_denied_faction
+    assign $uw_alliance_declared_second, $uw_deny_terms_denied_second
+    str_store_faction_name s29, $uw_alliance_declared_first
+    str_store_faction_name s36, $uw_alliance_declared_second
+  option uw_alliance_continue "Continue..."
+    condition:
+      (none)
+    consequence:
+      change_screen_return
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_deny_terms_notify features/deny_terms.uw:35 [store_script_param:35 store_script_param:35 store_script_param:35 assign:36 try_begin:36 ge:36 assign:37 try_end:36 try_begin:36 eq:36 assign:39 assign:39 try_begin:39 is_between:39 assign:39 store_mul:39 val_add:39 try_end:39 store_div:39 store_add:39 try_begin:39 is_between:39 assign:39 troop_set_slot:39 try_end:39 assign:40 assign:40 try_begin:40 is_between:40 assign:40 store_mul:40 val_add:40 try_end:40 store_div:40 store_add:40 try_begin:40 is_between:40 assign:40 troop_set_slot:40 try_end:40 assign:41 assign:41 try_begin:41 is_between:41 assign:41 store_mul:41 val_add:41 try_end:41 store_div:41 store_add:41 try_begin:41 is_between:41 assign:41 troop_set_slot:41 try_end:41 val_add:42 try_end:42]
+  uw_deny_terms_refuse_terms features/deny_terms.uw:62 [store_script_param:62 call_script:63]
+  uw_deny_terms_pop_notice features/deny_terms.uw:69 [assign:70 try_begin:70 eq:70 assign:71 try_end:70 try_begin:70 eq:70 assign:73 assign:73 try_begin:73 is_between:73 assign:73 store_mul:73 val_add:73 try_end:73 store_add:73 assign:73 try_begin:73 is_between:73 troop_get_slot:73 try_end:73 assign:73 assign:74 assign:74 try_begin:74 is_between:74 assign:74 store_mul:74 val_add:74 try_end:74 store_add:74 assign:74 try_begin:74 is_between:74 troop_get_slot:74 try_end:74 assign:74 assign:75 assign:75 try_begin:75 is_between:75 assign:75 store_mul:75 val_add:75 try_end:75 store_add:75 assign:75 try_begin:75 is_between:75 troop_get_slot:75 try_end:75 assign:75 store_div:76 try_for_range:76 store_mul:76 assign:77 assign:77 try_begin:77 is_between:77 assign:77 store_mul:77 val_add:77 try_end:77 store_sub:77 store_div:77 store_add:77 assign:77 assign:77 try_begin:77 is_between:77 assign:77 store_mul:77 val_add:77 try_end:77 store_div:77 store_add:77 assign:77 try_begin:77 is_between:77 troop_get_slot:77 try_end:77 try_begin:77 is_between:77 assign:77 troop_set_slot:77 try_end:77 assign:78 assign:78 try_begin:78 is_between:78 assign:78 store_mul:78 val_add:78 try_end:78 store_sub:78 store_div:78 store_add:78 assign:78 assign:78 try_begin:78 is_between:78 assign:78 store_mul:78 val_add:78 try_end:78 store_div:78 store_add:78 assign:78 try_begin:78 is_between:78 troop_get_slot:78 try_end:78 try_begin:78 is_between:78 assign:78 troop_set_slot:78 try_end:78 assign:79 assign:79 try_begin:79 is_between:79 assign:79 store_mul:79 val_add:79 try_end:79 store_sub:79 store_div:79 store_add:79 assign:79 assign:79 try_begin:79 is_between:79 assign:79 store_mul:79 val_add:79 try_end:79 store_div:79 store_add:79 assign:79 try_begin:79 is_between:79 troop_get_slot:79 try_end:79 try_begin:79 is_between:79 assign:79 troop_set_slot:79 try_end:79 try_end:76 val_sub:81 jump_to_menu:82 try_end:82]
+  uw_alliance_start_alliance features/alliance.uw:102 [store_script_param:102 store_script_param:102 store_script_param:102 call_script:105 assign:105 assign:105 assign:105 assign:105 assign:106 assign:107 store_relation:110 val_mul:110 store_add:110 assign:110 try_begin:111 gt:111 assign:112 try_end:111 store_div:114 set_relation:114 call_script:115 try_begin:119 eq:119 try_begin:119 store_relation:120 val_mul:120 store_add:120 assign:120 try_begin:121 gt:121 assign:122 try_end:121 store_div:124 call_script:124 try_end:119 else_try:119 try_begin:125 eq:125 store_relation:126 val_mul:126 store_add:126 assign:126 try_begin:127 gt:127 assign:128 try_end:127 store_div:130 call_script:130 try_end:125 try_end:119 try_begin:135 eq:135 str_store_faction_name:136 str_store_faction_name:136 str_store_string:136 display_log_message:136 call_script:137 call_script:138 call_script:139 assign:140 try_end:135 store_sub:147 store_mul:147 val_div:147 store_add:147 store_div:147 faction_set_slot:147 store_sub:148 store_mul:148 val_div:148 store_add:148 store_div:148 faction_set_slot:148 store_sub:149 store_mul:149 val_div:149 store_add:149 store_div:149 faction_set_slot:149 store_sub:150 store_mul:150 val_div:150 store_add:150 store_div:150 faction_set_slot:150 try_for_range:155 faction_get_slot:155 eq:155 try_begin:156 eq:156 eq:156 call_script:157 assign:157 assign:157 try_begin:158 eq:158 call_script:159 assign:159 assign:159 try_begin:160 ge:160 call_script:161 try_end:160 try_end:158 try_end:156 try_end:155 try_for_range:166 faction_get_slot:166 eq:166 try_begin:167 eq:167 eq:167 call_script:168 assign:168 assign:168 try_begin:169 eq:169 call_script:170 assign:170 assign:170 try_begin:171 ge:171 call_script:172 try_end:171 try_end:169 try_end:167 try_end:166]
+  uw_alliance_offer_alliance features/alliance.uw:181 [store_script_param:181 call_script:182]
+  uw_diplomacy_faction_leader_of features/diplomacy.uw:118 [store_script_param:118 faction_get_slot:119 store_mul:119 assign:119]
+  uw_diplomacy_spouse_of features/diplomacy.uw:122 [store_script_param:122 troop_get_slot:123 store_mul:123 assign:123]
+  uw_diplomacy_faction_of_troop features/diplomacy.uw:126 [store_script_param:126 store_troop_faction:127 val_mul:127 assign:127]
+  uw_diplomacy_troop_standing_in_faction features/diplomacy.uw:135 [store_script_param:135 store_script_param:135 assign:136 assign:137 try_begin:138 eq:138 assign:139 try_end:138 try_begin:142 ge:142 ge:142 try_begin:142 try_end:142 else_try:142 try_begin:144 eq:144 eq:144 faction_get_slot:144 eq:144 try_begin:144 assign:146 try_end:144 else_try:144 try_begin:148 eq:148 gt:148 assign:151 try_end:148 store_troop_faction:154 val_mul:154 assign:154 try_begin:155 assign:155 try_begin:155 assign:155 try_begin:155 eq:155 assign:155 else_try:155 store_div:155 eq:155 assign:155 try_end:155 eq:155 assign:155 else_try:155 store_div:155 eq:155 assign:155 try_end:155 eq:155 assign:157 try_begin:158 gt:158 store_mul:159 assign:159 try_end:158 try_end:155 try_begin:163 store_div:163 eq:163 assign:164 call_script:165 assign:165 assign:165 try_begin:166 store_div:166 eq:166 try_begin:166 assign:167 try_end:166 else_try:166 try_begin:168 gt:168 assign:168 try_begin:168 troop_get_slot:168 store_mul:168 eq:168 assign:168 else_try:168 store_mul:168 val_div:168 call_script:168 assign:168 store_div:168 eq:168 assign:168 try_end:168 eq:168 assign:168 try_begin:168 assign:168 try_begin:168 store_mul:168 val_div:168 call_script:168 assign:168 store_div:168 eq:168 assign:168 else_try:168 eq:168 assign:168 try_end:168 eq:168 assign:168 else_try:168 ge:168 ge:168 assign:168 try_end:168 eq:168 try_begin:168 assign:169 try_end:168 else_try:168 try_begin:170 faction_get_slot:170 eq:170 try_begin:170 assign:171 try_end:170 else_try:170 try_begin:172 eq:172 try_begin:172 try_begin:176 eq:176 ge:176 try_begin:176 assign:177 try_end:176 else_try:176 call_script:179 assign:179 assign:179 try_begin:180 store_div:180 ge:180 store_div:180 ge:180 store_mul:181 val_div:181 call_script:181 assign:181 assign:181 try_begin:182 assign:182 try_begin:182 store_div:182 eq:182 assign:182 else_try:182 store_div:182 eq:182 assign:182 try_end:182 eq:182 assign:183 try_end:182 try_end:180 try_end:176 try_end:172 else_try:172 try_begin:187 ge:187 troop_is_hero:187 try_begin:187 try_end:187 else_try:187 try_begin:189 assign:189 try_begin:189 assign:189 try_begin:189 troop_get_slot:189 eq:189 assign:189 else_try:189 troop_get_slot:189 eq:189 assign:189 try_end:189 eq:189 assign:189 else_try:189 troop_get_slot:189 eq:189 assign:189 try_end:189 eq:189 try_begin:189 assign:190 try_end:189 else_try:189 try_begin:191 assign:191 try_begin:191 ge:191 ge:191 assign:191 else_try:191 troop_get_slot:191 eq:191 assign:191 try_end:191 eq:191 try_begin:191 assign:192 try_end:191 else_try:191 try_begin:193 eq:193 ge:193 ge:193 troop_get_slot:193 eq:193 troop_get_slot:193 ge:193 troop_get_slot:193 ge:193 try_begin:193 assign:194 try_end:193 else_try:193 try_begin:195 ge:195 ge:195 assign:195 try_begin:195 ge:195 ge:195 assign:195 try_end:195 eq:195 assign:197 try_end:195 try_end:193 try_end:191 try_end:189 try_end:187 try_end:172 try_end:170 try_end:168 try_end:166 try_end:163 try_end:144 try_end:142 assign:201]
+  uw_diplomacy_translate_inactive_player_supporter_f2 features/diplomacy.uw:209 [store_script_param:209 store_script_param:209 assign:210 try_begin:210 ge:210 ge:210 assign:210 try_end:210 assign:210 assign:211 try_begin:211 assign:211 try_begin:211 assign:211 try_begin:211 assign:211 try_begin:211 faction_get_slot:211 eq:211 eq:211 assign:211 else_try:211 eq:211 assign:211 try_end:211 eq:211 assign:211 else_try:211 eq:211 assign:211 try_end:211 eq:211 assign:211 else_try:211 eq:211 assign:211 try_end:211 eq:211 assign:211 try_end:211 assign:211 try_begin:212 eq:212 try_begin:213 eq:213 call_script:213 assign:213 ge:213 try_begin:213 assign:216 try_end:213 else_try:213 try_begin:218 eq:218 call_script:218 assign:218 ge:218 assign:220 try_end:218 try_end:213 try_end:212 assign:224 assign:224 assign:224 assign:224]

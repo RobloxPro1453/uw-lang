@@ -1,0 +1,25 @@
+// B2.3k: `for s in <list of texts>` — every turn re-reads the element into the loop variable's
+// string register (a feature list and a class list), and `.length` of a feature text list.
+var log: list[3] of text
+
+class Camp max 2 {
+  log: list[2] of text
+  nights = 0
+}
+
+fn written() {
+  log[0] = "one"
+  log[1] = "two"
+  for s in log {
+    display.message(s)
+  }
+}
+
+fn camp() {
+  let c = Camp()
+  c.log[1] = "tent"
+  for s in c.log {
+    display.message(s)
+  }
+  c.nights = log.length
+}

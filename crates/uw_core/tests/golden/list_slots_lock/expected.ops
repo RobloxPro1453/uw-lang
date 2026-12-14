@@ -1,0 +1,11 @@
+OK
+
+== script uw_list_slots_lock_f
+  assign :_uw0, 7000
+  troop_set_slot trp_uwstore, 5, :_uw0
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_list_slots_lock_f features/list_slots_lock.uw:3 [assign:4 troop_set_slot:4]

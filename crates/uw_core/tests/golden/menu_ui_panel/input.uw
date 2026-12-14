@@ -1,0 +1,7 @@
+var b: ui
+menu m {
+  text = "T"
+  option open "Open" {
+    b = ui.panel(0.1, 0.1, 0.5, 0.5)
+  }
+}

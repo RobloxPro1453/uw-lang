@@ -1,0 +1,23 @@
+// B2.1 temporary text: a `let` text, a text parameter, a `-> text` answer, a swap of two text arguments.
+var gold = 5
+
+fn greet(who: text, times) -> text {
+  return "Hello {who} x{times}"
+}
+
+fn both(a: text, b: text) {
+  display.message("{a} / {b}")
+}
+
+fn flip(a: text, b: text) {
+  both(b, a)
+}
+
+fn show() {
+  let line = "Gold {gold}"
+  line += "!"
+  display.message(line)
+  let g = greet("{troop.player.name}", 2)
+  display.message(g)
+  flip("left", "right")
+}

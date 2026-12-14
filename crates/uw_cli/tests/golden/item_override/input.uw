@@ -1,0 +1,6 @@
+// Tur26 wave 11: an item override like faction_override's faction override (items.toml).
+override item iron_shield {
+    name "Other Shield"
+}
+
+// covers: items.override

@@ -1,0 +1,43 @@
+// Tur26 wave 34: remaining troop words (easy words from kit-meta/easy/ops.json)
+// over troop/faction/party parameters.
+
+var total = 0
+
+fn rest(t: troop, t2: troop, f: faction, p: party) {
+  total = t.class
+  total = t.xp
+  let up = t.upgrade_troop(0)
+  if t.has_item_equipped(item.linen_tunic) {
+    total = 1
+  }
+  if t.is_guarantee_horse {
+    total = 2
+  }
+  if t.is_guarantee_ranged {
+    total = 3
+  }
+  if t.is_mounted {
+    total = 4
+  }
+  if t.is_wounded {
+    total = 5
+  }
+  t.add_merchandise_with_faction(f, item.linen_tunic, 5)
+  t.add_proficiency_points(10)
+  t.join()
+  t.join_as_prisoner()
+  troop.loot_troop(t, t2, 50)
+  t.raise_proficiency(0, 10)
+  troop.raise_proficiency_linear()
+  t.age = 30
+  t.auto_equip = 1
+  t.class = 1
+  t.faction = f
+  t.health = 50
+  t.note_available = 1
+  t.plural_name = "Guards"
+  t.face_key_from_current_profile = 1
+}
+
+// Tur26 wave 34: ops this case pins in expected.ops.
+// covers: op.troop_add_merchandise_with_faction, op.troop_add_proficiency_points, op.troop_get_class, op.troop_get_upgrade_troop, op.troop_get_xp, op.troop_has_item_equipped, op.troop_is_guarantee_horse, op.troop_is_guarantee_ranged, op.troop_is_mounted, op.troop_is_wounded, op.troop_join, op.troop_join_as_prisoner, op.troop_loot_troop, op.troop_raise_proficiency, op.troop_raise_proficiency_linear, op.troop_set_age, op.troop_set_auto_equip, op.troop_set_class, op.troop_set_face_key_from_current_profile, op.troop_set_faction, op.troop_set_health, op.troop_set_note_available, op.troop_set_plural_name

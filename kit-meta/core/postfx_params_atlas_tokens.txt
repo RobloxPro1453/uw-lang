@@ -1,0 +1,13 @@
+# postfx_params reference-fill tokens (Tur14-S1).
+# One token per line, in ID_postfx_params order (atlas `tables.postfx_params.entries[i].value[0]`).
+# Regenerate from a fresh atlas dump with the same extraction. All 9 tokens are
+# unique today; seed_records() suffixes any future repeat (_2) so ids stay unique.
+default
+map_params
+indoors
+sunset
+night
+sunny
+cloudy
+overcast
+high_contrast

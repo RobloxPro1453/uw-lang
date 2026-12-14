@@ -1,0 +1,7 @@
+// Tur26 wave 13: a party override like faction_override's faction override (parties.toml;
+// the town word is the party kind's town form, as in town_like).
+override town praven {
+    name "New Praven"
+}
+
+// covers: parties.override

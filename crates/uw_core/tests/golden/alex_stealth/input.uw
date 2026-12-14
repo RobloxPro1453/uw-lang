@@ -1,0 +1,108 @@
+//== feature stealth
+// features/stealth.uw — the stealth exam: crouching (the game's own crouch) shortens how far enemies see you,
+// and a warning comes the moment one does. No stealth word in the language: the kit's crouch mode, positions,
+// line of sight and distance, a loop over agents, and this file's own numbers.
+const SEEN_STANDING = 25   // metres
+const SEEN_CROUCHED = 8
+var seen = 0               // 1 while some enemy sees the player
+import cinema              // the status line hides while a cinematic plays
+var foes = 0               // living enemies in this scene: no enemies, no status line (a town street stays clean)
+var lost_at = -1000        // mission.time when the last enemy lost sight of the player
+const SEARCH_TIME = 10     // seconds the enemy searches after losing sight (orange)
+const CALM_TIME = 40       // seconds after losing sight before the enemy gives up (yellow until then, then blue)
+
+fn sight_range() {
+    if player.crouch_mode != 0 {
+        return SEEN_CROUCHED
+    }
+    return SEEN_STANDING
+}
+
+every 0.5 seconds {
+    let now = 0
+    let count = 0
+    let range = sight_range()
+    let mine = player.agent.team
+    for a in agent where a.is_alive and a.is_human and game.teams_are_enemies(a.team, mine) {
+        count += 1
+        let d = game.distance_between_positions_in_meters(a.position, player.agent.position)
+        if d < range and a.is_in_line_of_sight(player.agent.position) {
+            now = 1
+        }
+    }
+    if now == 1 and seen == 0 {
+        display.message("You have been seen!")
+    }
+    if now == 0 and seen == 1 {
+        lost_at = mission.time
+    }
+    seen = now
+    foes = count
+}
+
+// On screen while enemies are in the scene: red EXPOSED (seen now), orange SEARCHING (lost you < 10 s ago),
+// yellow CAUTIOUS (lost you < 40 s ago), blue HIDDEN (gave up). One always-up screen holds the four lines
+// (`std/ui.uw`'s text helper at the old top_center anchor, (0.2, 0.02) wide); `on run` shows whichever line
+// the moment calls for, and the keep-alive waits out a cinematic (`cinema.playing`): a screen cannot name
+// another feature's screen, so the cinematic's own flag is the deferral.
+var exposed_t: ui
+var searching_t: ui
+var cautious_t: ui
+var hidden_t: ui
+
+screen stealth_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        let (x, y) = ui.top_center(0.2, 0.02)
+        exposed_t = ui.text_at("EXPOSED", x, y)
+        exposed_t.color = #E03C31
+        exposed_t.size = (1.5, 1.5)
+        searching_t = ui.text_at("SEARCHING", x, y)
+        searching_t.color = #F08A24
+        searching_t.size = (1.5, 1.5)
+        cautious_t = ui.text_at("CAUTIOUS", x, y)
+        cautious_t.color = #F2D338
+        cautious_t.size = (1.5, 1.5)
+        hidden_t = ui.text_at("HIDDEN", x, y)
+        hidden_t.color = #4AA3F0
+        hidden_t.size = (1.5, 1.5)
+    }
+    on run {
+        ui.show(exposed_t, foes > 0 and cinema.playing == 0 and seen == 1)
+        ui.show(searching_t, foes > 0 and cinema.playing == 0 and seen == 0 and mission.time < lost_at + SEARCH_TIME)
+        ui.show(cautious_t, foes > 0 and cinema.playing == 0 and seen == 0 and mission.time >= lost_at + SEARCH_TIME and mission.time < lost_at + CALM_TIME)
+        ui.show(hidden_t, foes > 0 and cinema.playing == 0 and seen == 0 and mission.time >= lost_at + CALM_TIME)
+    }
+}
+
+every frame {
+    if cinema.playing == 0 {
+        ui.keep_alive(stealth_hud)
+    }
+}
+
+//== feature cinema
+var playing = 0   // features/cinema.uw — the cinematic exam: numpad 3 in a scene starts the shot; the camera rises behind you, glides forward 6 seconds under a chapter title, then hands the view back. No cinematic word in the language: kit camera words + a wait flow.
+fn shot() { let p = player.agent.position
+    pos.move_y(p, -800) pos.move_z(p, 400)                    // 8 m behind, 4 m up (the kit counts centimetres)
+    mission.cam_set_mode(1, 0, 0) mission.cam_set_position(p) // camera mode 1: the script moves the camera
+    pos.move_y(p, 1600) mission.cam_animate_to_position(p, 6000, 0)   // glide 16 m forward in 6000 ms
+    player.agent.no_dynamics = 1 playing = 1 chapter_title.start()   // freeze the player; the title screen comes up with the shot
+    wait 6 seconds
+    mission.cam_set_mode(0, 500, 0) player.agent.no_dynamics = 0 playing = 0 presentation.duration = 0   // back to the normal camera, title away
+}
+on key.pressed(numpad_3) when playing == 0 { start shot() }
+// The chapter title is a one-shot screen, not an always-on HUD line: `shot()` starts it and
+// closes it when the camera hands back, so the std text helper at the HUD's old top-center
+// anchor is the whole of it (the `ui.text` item's position, colour and 150% size).
+screen chapter_title {
+    on load {
+        let (x, y) = ui.top_center(0.2, 0.02)
+        let t = ui.text_at("Chapter I - The Road to Praven", x, y)
+        t.color = #FFFFFF
+        t.size = (1.5, 1.5)
+    }
+}
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.agent_get_crouch_mode, op.agent_get_team, op.agent_is_alive, op.agent_is_human, op.agent_is_in_line_of_sight, op.agent_set_no_dynamics, op.create_text_overlay, op.get_distance_between_positions_in_meters, op.is_presentation_active, op.key_clicked, op.mission_cam_animate_to_position, op.mission_cam_set_mode, op.mission_cam_set_position, op.overlay_set_color, op.overlay_set_display, op.overlay_set_position, op.overlay_set_size, op.position_move_z, op.presentation_set_duration, op.start_presentation, op.store_mission_timer_c_msec, op.teams_are_enemies, op.val_mod

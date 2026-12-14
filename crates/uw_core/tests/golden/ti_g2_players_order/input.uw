@@ -1,0 +1,22 @@
+var joined_seen = 0
+var joined_who = 0
+var exited_seen = 0
+var orders_seen = 0
+var order_agent = 0
+
+on mission.server_player_joined(who) {
+  joined_seen += 1
+  joined_who = who
+}
+// covers: hook.ti_server_player_joined
+
+on mission.player_exit(who) {
+  exited_seen += 1
+}
+// covers: hook.ti_on_player_exit
+
+on mission.order_issued(order_no) when trigger.param_2 > 0 {
+  orders_seen += 1
+  order_agent = trigger.param_2
+}
+// covers: hook.ti_on_order_issued

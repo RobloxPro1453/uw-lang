@@ -1,0 +1,26 @@
+OK
+
+== new info_page info_pages probe_page2 like morale (ref_tagless_like_ext:7)
+  
+  name "Probe Page 2"
+
+
+== new postfx_param postfx_params probe_fx2 like default (ref_tagless_like_ext:11)
+  
+  tonemap_operator_type 1
+
+
+== new skin skins probe_skin2 like man (ref_tagless_like_ext:15)
+  
+  scale 2
+
+
+== native_edit skins man record skin (ref_tagless_like_ext:19)
+  
+  scale = 1.5
+
+
+== appended
+  info_pages probe_page2
+  postfx_params probe_fx2
+  skins probe_skin2

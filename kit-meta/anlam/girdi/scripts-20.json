@@ -1,0 +1,308 @@
+[
+ {
+  "name": "merchant_road_info_to_s42",
+  "lines": [
+   37946,
+   38231
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0",
+   "reg1",
+   "reg2",
+   "reg3"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "get_manhunt_information_to_s15",
+  "lines": [
+   38232,
+   38290
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg3"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "rebellion_arguments",
+  "lines": [
+   38291,
+   38629
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_culture_with_party_faction_for_music",
+  "lines": [
+   38630,
+   38650
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_culture_with_faction_for_music"
+  ],
+  "called_from_count": 8
+ },
+ {
+  "name": "get_culture_with_faction_for_music",
+  "lines": [
+   38651,
+   38687
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 3
+ },
+ {
+  "name": "music_set_situation_with_culture",
+  "lines": [
+   38688,
+   38747
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_closest_center",
+   "get_culture_with_faction_for_music",
+   "get_culture_with_party_faction_for_music"
+  ],
+  "called_from_count": 33
+ },
+ {
+  "name": "combat_music_set_situation_with_culture",
+  "lines": [
+   38748,
+   38778
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "music_set_situation_with_culture"
+  ],
+  "called_from_count": 6
+ },
+ {
+  "name": "play_victorious_sound",
+  "lines": [
+   38779,
+   38788
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "music_set_situation_with_culture"
+  ],
+  "called_from_count": 5
+ },
+ {
+  "name": "set_items_for_tournament",
+  "lines": [
+   38789,
+   38892
+  ],
+  "params_max": 10,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 16
+ },
+ {
+  "name": "custom_battle_end",
+  "lines": [
+   38893,
+   38916
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "remove_troop_from_prison",
+  "lines": [
+   38917,
+   38942
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cancel_quest"
+  ],
+  "called_from_count": 13
+ },
+ {
+  "name": "debug_variables",
+  "lines": [
+   38943,
+   38949
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "troop_describes_troop_to_s15",
+  "lines": [
+   38950,
+   38975
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "troop_get_family_relation_to_troop",
+   "troop_get_relation_with_troop"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "troop_describes_quarrel_with_troop_to_s14",
+  "lines": [
+   38976,
+   39000
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_test_lord_incompatibility_to_s17"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "cf_test_lord_incompatibility_to_s17",
+  "lines": [
+   39001,
+   39300
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "troop_get_family_relation_to_troop",
+   "troop_get_romantic_chemistry_with_troop"
+  ],
+  "called_from_count": 7
+ },
+ {
+  "name": "troop_get_romantic_chemistry_with_troop",
+  "lines": [
+   39301,
+   39328
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 9
+ },
+ {
+  "name": "cf_troop_get_romantic_attraction_to_troop",
+  "lines": [
+   39329,
+   39388
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_test_lord_incompatibility_to_s17",
+   "troop_get_romantic_chemistry_with_troop"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "cf_random_political_event",
+  "lines": [
+   39389,
+   39604
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg8"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "add_log_entry",
+   "add_notification_menu",
+   "calculate_troop_political_factors_for_liege",
+   "cf_test_lord_incompatibility_to_s17",
+   "cf_troop_can_intrigue",
+   "change_troop_faction",
+   "troop_change_relation_with_troop",
+   "troop_get_relation_with_troop"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "evaluate_realm_stability",
+  "lines": [
+   39605,
+   39665
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "calculate_troop_political_factors_for_liege"
+  ],
+  "called_from_count": 4
+ }
+]

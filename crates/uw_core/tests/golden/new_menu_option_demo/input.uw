@@ -1,0 +1,11 @@
+// The menu_demo shape in core words (ROADMAP E4): one conditional option added after the kit's
+// town_1 of menu_start_phase_2 (examples/menu_demo adds the same option in grammar 2).
+var rich_done = 0
+
+new menu.start_phase_2.uw_rich after menu.start_phase_2.town_1 when rich_done == 0 {
+  text = "Start rich: 1000 denars, next to Praven."
+  on pick {
+    rich_done = 1
+    display.message("rich")
+  }
+}

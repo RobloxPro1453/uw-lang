@@ -1,0 +1,28 @@
+OK
+
+== script_append game_start
+  assign $uw_party_counts_ext_total, 0
+
+== script uw_party_counts_ext_count
+  store_script_param :p, 1
+  party_get_num_companions :_uw0, :p
+  val_mul :_uw0, 1000
+  assign $uw_party_counts_ext_total, :_uw0
+  party_get_num_prisoners :_uw1, :p
+  val_mul :_uw1, 1000
+  assign $uw_party_counts_ext_total, :_uw1
+  party_get_morale :_uw2, :p
+  val_mul :_uw2, 1000
+  assign $uw_party_counts_ext_total, :_uw2
+  party_get_icon :_uw3, :p
+  val_mul :_uw3, 1000
+  assign $uw_party_counts_ext_total, :_uw3
+  party_get_num_companion_stacks :_uw4, :p
+  val_mul :_uw4, 1000
+  assign $uw_party_counts_ext_total, :_uw4
+  party_get_num_prisoner_stacks :_uw5, :p
+  val_mul :_uw5, 1000
+  assign $uw_party_counts_ext_total, :_uw5
+
+== script_origins
+  uw_party_counts_ext_count features/party_counts_ext.uw:5 [store_script_param:5 party_get_num_companions:6 val_mul:6 assign:6 party_get_num_prisoners:7 val_mul:7 assign:7 party_get_morale:8 val_mul:8 assign:8 party_get_icon:9 val_mul:9 assign:9 party_get_num_companion_stacks:10 val_mul:10 assign:10 party_get_num_prisoner_stacks:11 val_mul:11 assign:11]

@@ -1,0 +1,8 @@
+fn is_lord(t: troop) {
+  return t.occupation == slto.kingdom_hero
+}
+fn f() {
+  if is_lord(troop.player) == 1 {
+    display.message("lord")
+  }
+}

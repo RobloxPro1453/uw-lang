@@ -1,0 +1,2 @@
+ERRORS
+copy_native_as_value_rejected:2: `native(…)` used as a value is the copy form, which is not built yet (ROADMAP E6): Native's body is not copied into the override. Write the wrap form instead — `native()` alone on its own line (`override script.game_get_troop_wage { …; native(); … }`) — or a body that answers itself (`override script.game_get_troop_wage -> number { return … }`)

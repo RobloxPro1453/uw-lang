@@ -1,0 +1,6 @@
+// Tur26 wave 11: a faction copy like item_like's item copy (factions.toml fields).
+faction rebels like kingdom_1 {
+    name "Rebels"
+}
+
+// covers: factions.like

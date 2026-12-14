@@ -1,0 +1,45 @@
+// tut_g2_e12/class_tut — tutorial group 2, "class" concept.
+// A class is a kind of your own with a fixed number of rows: `class Camp max 4`
+// means at most 4 camps can live at once. The compiler keeps every field in
+// its own lock column (slots.lock), so a camp survives save/load like any
+// other UW value. There is no heap in the engine; `max` is the pool size.
+
+class Camp max 4 {
+    nights = 0
+    owner: troop
+    label: text
+    home: pos
+    stock: list[3]
+
+    fn rest(self, by: number = 1) {
+        self.nights += by
+    }
+
+    fn tired(self) -> bool {
+        return self.nights > 3
+    }
+}
+
+var camp_count = 0
+var camp_nights = 0
+var tired_count = 0
+
+fn make_camp() {
+    let k = Camp(nights = 2, owner = troop.player, label = "South Camp", home = (10, 20))
+    if k != none {
+        k.rest(by = 2)
+        k.stock[0] = 12
+        camp_nights = k.nights
+        camp_count = count c in Camp
+        tired_count = 0
+        for c in Camp where c.tired() {
+            tired_count += 1
+        }
+        display.message("Tut class: {camp_count} camp(s), {camp_nights} night(s), tired: {tired_count}")
+        k.free()
+    }
+}
+
+on game.start {
+    make_camp()
+}

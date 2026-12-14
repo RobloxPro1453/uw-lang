@@ -1,0 +1,13 @@
+// Tur26 wave 36 (fn-value slice 0): a `const` alias to a named function lowers to
+// the direct call in both positions (docs/bilgi/fn-degeri-tasarimi.md §8).
+
+fn damage(a: number, mult: number = 1) -> number {
+  return a * mult
+}
+
+const heal = damage
+
+fn run() -> number {
+  heal(10)
+  return heal(21, 2)
+}

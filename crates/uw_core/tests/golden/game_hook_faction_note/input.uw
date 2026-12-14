@@ -1,0 +1,7 @@
+// Tur26 coverage campaign wave 10: the `game_get_faction_note` hook cell. hooks.toml:
+// channels trigger_result + s0, INPUT arg1 faction_no, arg2 note_index, answer `-> text`.
+override script.game_get_faction_note(f, idx) -> text {
+  return "A note"
+}
+
+// covers: game_hook.game_get_faction_note

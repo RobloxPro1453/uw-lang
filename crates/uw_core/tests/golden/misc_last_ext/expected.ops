@@ -1,0 +1,16 @@
+OK
+
+== script_append game_start
+  assign $uw_misc_last_ext_total, 0
+
+== script uw_misc_last_ext_measure
+  store_script_param :pl, 1
+  store_script_param :t, 2
+  ban_player :pl, 1, 0
+  store_troop_kind_count :_uw0, :t
+  val_mul :_uw0, 1000
+  assign $uw_misc_last_ext_total, :_uw0
+  set_shader_param_float4x4 "@ui_matrix", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0
+
+== script_origins
+  uw_misc_last_ext_measure features/misc_last_ext.uw:13 [store_script_param:13 store_script_param:13 ban_player:14 store_troop_kind_count:15 val_mul:15 assign:15 set_shader_param_float4x4:16]

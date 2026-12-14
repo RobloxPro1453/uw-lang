@@ -1,0 +1,10 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_duel_offered_offered, 0
+
+== script_append game_multiplayer_event_duel_offered
+  try_begin
+    store_script_param :a, 1
+    assign $uw_game_hook_duel_offered_offered, 1000
+  try_end

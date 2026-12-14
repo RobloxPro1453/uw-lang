@@ -1,0 +1,21 @@
+OK
+
+== script_append game_start
+  assign $uw_logic_early_return_spent, 0
+
+== script uw_logic_early_return_pay
+  store_script_param :n, 1
+  assign :_uw_ret, 0
+  try_begin
+    lt $uw_logic_early_return_spent, :n
+    val_add $uw_logic_early_return_spent, :n
+    assign reg0, 1000
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    assign reg0, 0
+  try_end
+
+== script_origins
+  uw_logic_early_return_pay features/logic_early_return.uw:2 [store_script_param:2 assign:3 try_begin:3 lt:3 val_add:4 assign:5 assign:5 try_end:3 try_begin:3 eq:3 assign:7 try_end:7]

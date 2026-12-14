@@ -1,0 +1,21 @@
+OK
+
+== script_append game_start
+  assign $uw_wrap_hook_trigger_keep_reg0_n, 0
+
+== script_append game_get_troop_wage
+  assign :_uw_keep_reg0_game_get_troop_wage, reg0
+  try_begin
+    store_script_param :t, 1
+    store_script_param :p, 2
+    call_script script_uw_wrap_hook_trigger_keep_reg0_bump
+    assign :_uw0, reg0
+    assign $uw_wrap_hook_trigger_keep_reg0_n, :_uw0
+  try_end
+  assign reg0, :_uw_keep_reg0_game_get_troop_wage
+
+== script uw_wrap_hook_trigger_keep_reg0_bump
+  assign reg0, 3000
+
+== script_origins
+  uw_wrap_hook_trigger_keep_reg0_bump features/wrap_hook_trigger_keep_reg0.uw:2 [assign:3]

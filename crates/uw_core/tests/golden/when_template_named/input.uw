@@ -1,0 +1,16 @@
+// C2.3: `when mission.template == mission_template.<name>` resolves at compile time — the trigger goes to
+// that template alone (Named) with no runtime conjunct; the rest of the `when` stays in its conditions.
+// The first listener has no template conjunct and keeps the all-templates placement for contrast.
+var hits = 0
+var sneaking = 0
+on mission.agent_hit(a: agent) {
+  hits += 1
+}
+when mission.template == mission_template.town_center {
+  on mission.agent_hit(a: agent) when a.is_alive {
+    hits += 2
+  }
+}
+on mission.agent_hit(a: agent) when sneaking > 0 and mission.template == mission_template.town_center {
+  hits += 3
+}

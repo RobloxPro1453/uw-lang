@@ -1,0 +1,7 @@
+var knocked = 0
+
+on mission.agent_knocked_down(fallen: agent) {
+  knocked += 1
+  display.message("{text.store_agent_name(fallen)} was knocked down by {text.store_agent_name(trigger.param_2)}")
+}
+// covers: hook.ti_on_agent_knocked_down

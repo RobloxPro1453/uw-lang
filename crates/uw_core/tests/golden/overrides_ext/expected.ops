@@ -1,0 +1,84 @@
+OK
+
+== override scripts game_start
+  (none)
+
+== native_edit animations stand record animation (overrides_ext:4)
+  
+  animation_master_flags = 0
+
+
+== native_edit map_icons player record map_icon (overrides_ext:8)
+  
+  mesh_name = "map_town_a"
+
+
+== native_edit meshes pic_bandits record mesh (overrides_ext:12)
+  
+  resource_name = "pic_bandits"
+
+
+== native_edit mission_templates town_center record mission_template (overrides_ext:16)
+  
+  description = "Town"
+
+
+== native_edit music mount_and_blade_title_screen record music (overrides_ext:20)
+  
+  track_flags = 0
+
+
+== native_edit particle_systems game_rain record particle_system (overrides_ext:24)
+  
+  number_particles_per_second = 1
+
+
+== native_edit party_templates hero_party record party_template (overrides_ext:28)
+  
+  name = "Heroes"
+
+
+== native_edit presentations game_credits record presentation (overrides_ext:32)
+  
+  presentation_flags = 0
+
+
+== native_edit quests deliver_message record quest (overrides_ext:36)
+  
+  quest_name = "Errand"
+
+
+== native_edit scene_props table_tavern record scene_prop (overrides_ext:40)
+  
+  mesh_name = "table_tavern"
+
+
+== native_edit scenes town_6_center record scene (overrides_ext:44)
+  
+  scene_flags = 0
+
+
+== native_edit sounds click record sound (overrides_ext:48)
+  
+  field_2 = 0
+
+
+== native_edit strings no_string record string (overrides_ext:52)
+  
+  field_2 = "Empty"
+
+
+== native_edit tableau_materials game_character_sheet record tableau_material (overrides_ext:56)
+  
+  width = 100
+
+
+== native_edit info_pages morale record info_page (overrides_ext:62)
+  
+  text = "Note"
+
+
+== native_edit postfx_params default record postfx_param (overrides_ext:66)
+  
+  field_2 = 0
+

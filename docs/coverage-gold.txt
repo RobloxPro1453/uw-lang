@@ -1,0 +1,22 @@
+# Cells proved in game (gold), one per line, as `uw coverage` names them:
+#   <table>.<action>   e.g. menus.override
+#   hook.<ti_name>     e.g. hook.ti_on_game_start
+#   op.<name>          e.g. op.display_message
+# `uw coverage` counts a cell here only when a golden test proves it too (silver), so this file
+# never raises the silver number. A cell belongs here only when a repo record attests that the
+# cell's own construct ran in the game (a CHECKUP "Sonuc:" line, or a KNOWLEDGE [DENEY] entry
+# naming it) -- a test- or simulator-verified cell is silver, never gold. Entries added
+# 2026-12-10 (wave 7, W7-14) under that rule; near-misses stays out (see the wave report):
+# menus.override (E11 in-game result was partial), scripts.hook and game_hook.game_start
+# (start_probe ran end to end, KNOWLEDGE.md:43, but no record attests those cells directly),
+# and every in-game-proved cell that no golden test proves yet (not silver, so it would not
+# count here anyway).
+# menus.new: CHECKUP.md:50-52 -- the merchant trial ("Sonuc: calisti"): in Praven's town menu
+#   the guild-ledger option opened the new ledger menu and its oil option showed.
+menus.new
+# hook.ti_on_agent_spawn: KNOWLEDGE.md:10-13 -- [DENEY] 2026-11-22, alex in game: the spawn
+#   hook's start value works on the player.
+hook.ti_on_agent_spawn
+# op.display_message: KNOWLEDGE.md:21 -- [DENEY] (owner, 2026-11-15): a --debug
+#   "uw: menu_x" display_message text came out in game as "menu x".
+op.display_message

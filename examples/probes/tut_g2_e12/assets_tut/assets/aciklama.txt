@@ -1,0 +1,7 @@
+Bu dosya bir varlik ornegidir (tutorial group 2, SAL-E12).
+Gercek projede buraya .brf (model), .dds/.png (doku), .ogg/.wav (ses) gibi
+dosyalari koyarsin.
+DURUM (taban 6db0324): bu klasoru ciktiya kopyalama davranisi yalniz eski
+(uw.lock) projelerde calisir; cekirdek (main.uw) projelerde baglanti henuz
+yoktur - bu probenin derlemesinde ciktiya kopyalanmadi (ogretici bolumune bak).
+Koddan adiyla cagirma yolu da ayri bir konudur ve henuz yoktur.

@@ -1,0 +1,16 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g1_agent_knocked_down_knocked, 0
+
+== mission_trigger 0 (event ti_on_agent_knocked_down) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :fallen
+    val_add $uw_ti_g1_agent_knocked_down_knocked, 1000
+    str_store_agent_name s27, :fallen
+    store_trigger_param_2 :_uw0
+    str_store_agent_name s28, :_uw0
+    str_store_string s29, "@{s27} was knocked down by {s28}"
+    display_message s29

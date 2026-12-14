@@ -1,0 +1,7 @@
+ERRORS
+error_bool_number:7: 'flag' is a bool: it takes `true`, `false` or a condition, not a number; for "n is not zero" write `n != 0` (`flag = n != 0`)
+error_bool_number:11: 'on' is a bool: it takes `true`, `false` or a condition, not a number; for "n is not zero" write `n != 0` (`on = n != 0`)
+error_bool_number:20: 'on' is a bool: it only takes `=` (`on = not on` turns it over)
+error_bool_number:24: 'count' is a number: `none` (no object) only goes into an object or class value; write `0`
+error_bool_number:28: parameter 'flag' of 'set' is a bool: it takes `true`, `false` or a condition, not a number; for "n is not zero" write `n != 0` (`flag = n != 0`)
+error_bool_number:32: parameter 'n' of 'set' is a number: `none` (no object) only goes into an object or class value; write `0`

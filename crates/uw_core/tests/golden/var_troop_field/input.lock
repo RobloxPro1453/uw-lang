@@ -1,0 +1,6 @@
+[schema]
+format = 2
+save_schema = 0
+
+[base]
+troop = 10

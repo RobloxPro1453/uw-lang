@@ -1,0 +1,50 @@
+// features/deadline.uw — FLOW system (SAL-E08 scale probe, M8).
+//
+// Adapted from examples/company/features/economy.uw's mutiny flow: a file-scope
+// `var NAME: flow` handle, `NAME = after <duration> { ... }` to arm it and
+// `NAME.cancel()` to call it off (economy.uw:28, 202-210, 225; camp.uw's drill
+// flow is the same shape). The language class exercised here is the timed flow:
+// the seal deadline is a promise the campaign clock keeps, not a counter this
+// file polls into existence — `every 1 day` below only counts the days out for
+// the ledger, while the flow itself flips e08_late when the 7 days run out.
+//
+// cargo.uw arms and disarms this flow (deadline.arm() / deadline.disarm());
+// the flow body reads cargo.is_active() so an already-delivered load can never
+// be marked late after the fact.
+
+var e08_seal: flow
+
+var e08_late = 0
+var e08_days = 0 in 0..7   // days the current load has been on the road (its own tick counter)
+
+// Arm the seal: seven days from now (E08_ROUTE_DAYS in cargo.uw), if a load is
+// still out, it turns late. Arming resets the late flag from any previous route.
+fn arm() {
+    e08_late = 0
+    e08_days = 0
+    e08_seal = after 7 days {
+        if cargo.is_active() == 1 {
+            e08_late = 1
+            display.message("Yedi gün doldu. Loncanın mührü solmaya başladı; geç teslimat ücretini düşürecek.")
+        }
+    }
+}
+
+// Call the seal off (economy's mutiny.cancel() pattern): a delivered load
+// clears both the pending flow and the late flag.
+fn disarm() {
+    e08_seal.cancel()
+    e08_late = 0
+}
+
+fn is_late() {
+    return e08_late
+}
+
+// The day counter (merchant trading.uw's `every 1 day` bookkeeping). It never
+// sets e08_late itself — that is the flow's job above; this only counts.
+every 1 day {
+    if cargo.is_active() == 1 and e08_late == 0 {
+        e08_days += 1
+    }
+}

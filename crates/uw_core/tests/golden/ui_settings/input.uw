@@ -1,0 +1,75 @@
+// features/ui_settings.uw — SAL-D10 settings rows exam: `ui.settings_toggle`, `ui.settings_slider`,
+// `ui.settings_stepper` and `ui.settings_action` in one aligned control column (`x + w`), plus
+// `ui.slider_move` putting the slider knob where the stepper buttons step the level. The −/+ buttons are
+// the input (the knob is display only, like `ui.slider_at`); Esc closes it, any key press opens it.
+var close: ui
+var sound: ui
+var knob: ui
+var level_text: ui
+var minus_btn: ui
+var plus_btn: ui
+var reset_btn: ui
+var level = 40
+var tick_seen = 0
+
+screen settings {
+    on load {
+        let bg = ui.panel(0.18, 0.12, 0.82, 0.72)
+        bg.color = #1E1A14
+        bg.alpha = 220
+        close = ui.button("X")
+        close.position = (0.78, 0.67)
+        let title = ui.text("Settings")
+        title.position = (0.24, 0.66)
+        sound = ui.settings_toggle(0.24, 0.54, 0.18, "Sound on", true)
+        let (track, k) = ui.settings_slider(0.24, 0.46, 0.18, "Volume", 0.28, level / 100)
+        track.color = #000000
+        track.alpha = 200
+        k.color = #FFFFFF
+        knob = k
+        let (v, mb, pb) = ui.settings_stepper(0.24, 0.38, 0.18, "Step level", "{level}")
+        level_text = v
+        minus_btn = mb
+        plus_btn = pb
+        reset_btn = ui.settings_action(0.24, 0.30, 0.18, "Defaults", "Reset")
+        reset_btn.color = #E8D9A0
+    }
+    on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
+        if o == sound {
+            tick_seen = trigger.param_2
+        }
+        if o == plus_btn {
+            if level < 100 {
+                level += 10
+            }
+            level_text.text = "{level}"
+            ui.slider_move(knob, 0.42, 0.46, 0.28, level / 100)
+        }
+        if o == minus_btn {
+            if level > 0 {
+                level -= 10
+            }
+            level_text.text = "{level}"
+            ui.slider_move(knob, 0.42, 0.46, 0.28, level / 100)
+        }
+        if o == reset_btn {
+            level = 40
+            level_text.text = "{level}"
+            ui.slider_move(knob, 0.42, 0.46, 0.28, level / 100)
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(settings) {
+    presentation.duration = 0
+}
+
+on key.pressed(k) {
+    settings.start()
+}
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.create_check_box_overlay

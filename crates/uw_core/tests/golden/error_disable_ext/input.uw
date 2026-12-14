@@ -1,0 +1,7 @@
+// Tur26 wave 41 probe: record disable via emptied override (table .disable cells).
+
+override troop.swadian_recruit when false
+
+override item.practice_sword when false
+
+override faction.kingdom_1 when false

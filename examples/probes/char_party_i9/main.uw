@@ -1,0 +1,39 @@
+// main.uw — char_party_i9 probe (I9, SAL-C19): does a character and party
+// defined purely from the kit record schemas (bits fields + inventory list)
+// compile into kit records the engine accepts? The definition claim lives in
+// features/char_party.uw; this file is only the creation-free start that gets
+// the player onto the map (the party_ai/start_probe pattern), so the camp
+// menu's muster option can be tried in a 2-minute run.
+
+import char_party
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"
+
+var cp9_entered = 0
+
+on game.start {
+    player.raise_attribute(ca.strength, 2)
+    player.raise_attribute(ca.agility, 2)
+    player.raise_attribute(ca.intelligence, 2)
+    player.raise_attribute(ca.charisma, 2)
+    player.add_gold(100)
+    player.equip_items()
+    player.relocate_near_party(party.town_6, 1)   // Praven, like examples/probes/party_ai
+}
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    if cp9_entered == 0 {
+        cp9_entered = 1
+        player.name = "Probe"
+        player.face_keys = FACE
+        mission.jump = mission_template.town_center
+        scene.town_6_center.jump(0)
+        screen.mission()
+    } else {
+        screen.map()
+    }
+}

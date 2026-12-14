@@ -1,0 +1,15 @@
+var troop.camp: pos
+var dist = 0
+
+fn mark(a: agent, t: troop) {
+  t.camp = a.position
+}
+
+fn far(a: agent, t: troop) {
+  let c = t.camp
+  pos.move_y(c, 300)
+  dist = t.camp.x + c.y
+}
+
+// Tur26 wave 9: ops this case already pins in expected.ops.
+// covers: op.agent_get_position, op.init_position, op.position_get_rotation_around_z, op.position_get_x, op.position_get_y, op.position_get_z, op.position_move_y, op.position_rotate_z, op.position_set_x, op.position_set_y, op.position_set_z, op.set_fixed_point_multiplier, op.troop_get_slot, op.troop_set_slot

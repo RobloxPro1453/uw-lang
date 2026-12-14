@@ -1,0 +1,37 @@
+// D4k slice of examples/company's timed delays, in the target spelling
+// (`var NAME: flow`, `NAME = after <duration> { … }`, `NAME.cancel()`):
+// a game-clock deadline one function sets and another settles
+// (contracts.uw, world.uw), a mission-clock echo cancelled before it is
+// re-armed (battle.uw), and a constant duration (contracts.uw
+// HUNT_DEADLINE / hud.uw NOTE_SPAN).
+const DRILL_SPAN = 1 day
+
+var drilling = 0
+var note = 0
+var echo = 0
+var drill: flow
+var cry_echo: flow
+
+fn start_drill() {
+    drilling = 1
+    drill = after DRILL_SPAN {
+        drilling = 0
+        note += 1
+    }
+}
+
+fn call_off_drill() {
+    drill.cancel()
+    drilling = 0
+}
+
+fn cry() {
+    cry_echo.cancel()
+    echo += 1
+    cry_echo = after 3 seconds {
+        note += 2
+    }
+}
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.val_max

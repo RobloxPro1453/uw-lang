@@ -1,0 +1,161 @@
+// features/story.uw — the pilot slice (ROADMAP N-K1, oyun sınavı N-1 order):
+//   village screen -> the woodcutter youth speaks -> the hunter father
+//   (on foot / bow) -> the royal guards arrive -> the farewell scene
+//   (camera turns, the father speaks, a choice, the bow).
+// Skeleton, honestly: the three people are staged as village-scene visitors
+// at scene load and the "arrival" of the guards is a camera + talk beat, not
+// agents walking in — see README.md K2/K3 for what is assumed and what is
+// missing. Lines and names are placeholders for the owner's own writing (N2).
+//
+// Structure follows the two proven precedents:
+//   * menu entry + visitor staging + camera flow + cancel on the father's
+//     death: examples/farewell (its village scene is this scene's core);
+//   * a camp menu entry opening a small status menu: party_ai (L1 probe).
+// `said_goodbye` is set only at the very end, so leaving mid-scene cancels
+// the flow and the scene can replay; once said, the village option stays
+// gone. A save/load in the middle of the flow therefore restarts the scene
+// ("baştan oynar", N3's expected behaviour — unproven in game, README K4).
+
+import talk
+
+// Scene-entry numbers for the village_center visitors. 11 is the farewell
+// exam's proven-for-lowering entry for party.village_1 [DENEY GEREK in
+// game, CHECKUP "Veda sahnesi" item 2]; 12 and 13 are the next numbers,
+// assumed — if the youth or the captain does not appear in game, these two
+// are the first suspects (README K2).
+const PILOT_YOUTH_ENTRY = 11
+const PILOT_FATHER_ENTRY = 12
+const PILOT_GUARD_ENTRY = 13
+
+// Placeholder people, copied from kit troops (`like` needs a kit base).
+// Gear is the base troop's own for now; the father's bow is the story gift
+// below, not scene equipment (README K6).
+new troop pilot_youth like farmer {
+    name "Aras"
+}
+
+new troop pilot_father like farmer {
+    name "Korhan"
+}
+
+new troop pilot_captain like swadian_recruit {
+    name "Yüzbaşı"
+}
+
+var said_goodbye = false
+var pilot_stage = 0
+var pilot_flow: flow
+
+// The entry: from the father's village menu into the village scene with all
+// three people staged as visitors (farewell precedent, three visitors).
+extend menu.village {
+    option pilot_visit_father "Babayı görmeye git" when not said_goodbye and global.current_town == party.village_1 {
+        scene.village_1.modify_visitors()
+        game.visitor(PILOT_YOUTH_ENTRY, troop.pilot_youth, "")
+        game.visitor(PILOT_FATHER_ENTRY, troop.pilot_father, "")
+        game.visitor(PILOT_GUARD_ENTRY, troop.pilot_captain, "")
+        mission.jump = mission_template.village_center
+        scene.village_1.jump(0)
+        screen.mission()
+    }
+}
+
+fn pilot_done_text() -> text {
+    if said_goodbye {
+        return "Evet, yay alındı; sahne bir daha açılmıyor."
+    }
+    return "Hayır; sahne köyden yeniden açılabilir."
+}
+
+// A camp status menu (party_ai precedent): the slice's progress in one place.
+menu pilot_status {
+    text = "Köy hikâyesi iskeleti^Aşama: {pilot_stage}. Veda edildi mi: {pilot_done_text()}"
+
+    option pilot_status_close "Kapat" {
+        menu.camp.jump()
+    }
+}
+
+extend menu.camp {
+    option pilot_open_status "Köy hikâyesi durumu" {
+        pilot_status.jump()
+    }
+}
+
+fn _find(t: troop) -> agent {
+    for a in agent where a.troop_id == t {
+        return a
+    }
+    return none
+}
+
+// Camera in front of a person (farewell precedent): a fixed offset from the
+// agent's own position, animated in. Not a look-at system — the offset is
+// the same for everyone (README K5).
+fn _aim(person: agent) {
+    let p = person.position
+    pos.move_y(p, -600)
+    pos.move_z(p, 250)
+    mission.cam_set_mode(1, 0, 0)
+    mission.cam_animate_to_position(p, 3000, 0)
+}
+
+// The slice as one flow: camera, talk, choice, gift. `wait until not
+// talk.open` is the joint between the dialog and the flow.
+fn pilot_scene(youth: agent, father: agent, captain: agent) {
+    pilot_stage = 1
+    _aim(youth)
+    wait 2 seconds
+    talk.say(troop.pilot_youth, "Baban seni bekliyor. Kralın adamları köye yaklaşıyor, acele et.", "Tamam, gidiyorum.", "")
+    wait until not talk.open
+
+    pilot_stage = 2
+    _aim(father)
+    wait 2 seconds
+    talk.say(troop.pilot_father, "Demek kralın adamları seni istiyor, evlat. Al bakalım yayımı.", "Sen de benimle gel.", "Burada kalacağım, baba.")
+    wait until not talk.open
+    if talk.answer == 2 {
+        talk.say(troop.pilot_father, "Benim yerim burası, evlat.", "Hoşça kal baba.", "")
+        wait until not talk.open
+    }
+
+    pilot_stage = 3
+    _aim(captain)
+    wait 2 seconds
+    display.message("Kraliyet muhafızları köy meydanına girdi.")
+    talk.say(troop.pilot_captain, "Seni almaya geldik. Bir an önce hazırlan, yol uzun.", "Hazırım.", "")
+    wait until not talk.open
+
+    pilot_stage = 4
+    _aim(father)
+    wait 2 seconds
+    talk.say(troop.pilot_father, "Yolun açık olsun. Yayını iyi kullan, avda öğrendiklerini unutma.", "Hoşça kal baba.", "")
+    wait until not talk.open
+
+    player.add_item(item.hunting_bow)
+    display.message("Babanın av yayını aldın.")
+    said_goodbye = true
+    wait 2 seconds
+    mission.cam_set_mode(0, 1500, 0)
+}
+
+on mission.after_mission_start when not said_goodbye and game.current_scene == scene.village_1 {
+    let y = _find(troop.pilot_youth)
+    let f = _find(troop.pilot_father)
+    let c = _find(troop.pilot_captain)
+    if y != none and f != none and c != none {
+        pilot_flow = start pilot_scene(y, f, c)
+    } else {
+        // One of the staged visitors did not spawn (entry numbers, README
+        // K2): say so instead of failing silently.
+        display.message("Pilot: sahnedeki kişiler bulunamadı (genç {y}, baba {f}, yüzbaşı {c}).")
+    }
+}
+
+// Leaving by the father's death cancels the flow (farewell precedent); the
+// scene then replays from the top on the next entry, because
+// `said_goodbye` was never set. Only the father is watched for now
+// (README K7).
+on mission.agent_killed_or_wounded(dead: agent) when dead.troop_id == troop.pilot_father and pilot_flow != none {
+    pilot_flow.cancel()
+}

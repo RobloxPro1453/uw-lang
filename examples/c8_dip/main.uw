@@ -1,0 +1,24 @@
+import alliance
+import deny_terms
+import diplomacy
+// main.uw - ROADMAP C8 Diplomacy slice: a playable shell for the notice
+// queue in features/deny_terms.uw, which features/alliance.uw extends with
+// the alliance offer on the same queue. The shell only skips character
+// creation (the alex/company pattern); the system under test is the
+// feature files: a queued refusal pops up within the first hour of game
+// time, the alliance offer queues behind it.
+// The golden twins are crates/uw_core/tests/golden/c8_deny_terms/ (the
+// queue alone), crates/uw_core/tests/golden/c8_alliance/ (the earlier
+// alliance slice) and crates/uw_core/tests/golden/c8_diplomacy_overrides/
+// (queue, alliance with its declared notification, and the diplomacy
+// override scripts in features/diplomacy.uw).
+
+// No game.start here: the feature queues its sample refusal itself.
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    screen.map()
+}

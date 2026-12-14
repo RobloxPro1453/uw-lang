@@ -1,0 +1,110 @@
+// std/math.uw — small number helpers, written in UW like any library file (no compiler word). Every project
+// may call them (`math.clamp(x, 0, 100)`, or after `import std.math as m`, `m.clamp(…)`); one nobody calls
+// is left out of the build.
+
+// The smaller of two numbers.
+fn min(a: number, b: number) -> number {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+// The larger of two numbers.
+fn max(a: number, b: number) -> number {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+// `x` kept between `lo` and `hi`.
+fn clamp(x: number, lo: number, hi: number) -> number {
+    if x < lo {
+        return lo
+    }
+    if x > hi {
+        return hi
+    }
+    return x
+}
+
+// The absolute value of `x`: `x` itself when it is not below zero, its mirror when it is.
+fn abs(x: number) -> number {
+    if x < 0 {
+        return -x
+    }
+    return x
+}
+
+// Which side of zero `x` is on: -1 below zero, 0 at zero, 1 above it.
+fn sign(x: number) -> number {
+    if x < 0 {
+        return -1
+    }
+    if x > 0 {
+        return 1
+    }
+    return 0
+}
+
+// The greatest whole number at or below `x` (`math.floor(2.7)` is 2, `math.floor(-1.5)` is -2).
+// Cutting the fraction off (`x % 1` is that fraction) lands on the whole number toward zero, so a
+// negative `x` with a fraction left over sits one whole lower than the cut.
+fn floor(x: number) -> number {
+    if x >= 0 {
+        return x - (x % 1)
+    }
+    let a = -x
+    let whole = -(a - (a % 1))
+    if whole == x {
+        return x
+    }
+    return whole - 1
+}
+
+// The smallest whole number at or above `x` (`math.ceil(2.7)` is 3, `math.ceil(-1.5)` is -1):
+// the mirror of `floor`, so a fractional `x` always goes up to the next whole.
+fn ceil(x: number) -> number {
+    return -floor(-x)
+}
+
+// The whole number nearest `x`; a half goes up (`math.round(2.5)` is 3, `math.round(-1.5)` is -1).
+fn round(x: number) -> number {
+    return floor(x + 0.5)
+}
+
+// The point `t` of the way from `a` to `b`: `t` of 0 is `a`, 1 is `b`, 0.5 the middle. A `t` outside
+// 0..1 goes past the ends on purpose — clamp it first (`math.clamp(t, 0, 1)`) to stay inside.
+fn lerp(a: number, b: number, t: number) -> number {
+    return a + (b - a) * t
+}
+
+// The `t` that `lerp(a, b, t)` would need to land on `x`: where `x` falls between `a` and `b` as a
+// fraction (0 at `a`, 1 at `b`, outside 0..1 past the ends — clamp it to stay inside). When `a` and
+// `b` are the same there is no "between", and the answer is 0.
+fn inverse_lerp(a: number, b: number, x: number) -> number {
+    if a == b {
+        return 0
+    }
+    return (x - a) / (b - a)
+}
+
+// `x` kept inside `lo..hi` by looping: at or past `hi` it comes back from `lo`, below `lo` it comes
+// back from `hi` (`math.wrap(12, 0, 10)` is 2, `math.wrap(-1, 0, 10)` is 9). `hi` itself wraps to
+// `lo`, so the result is always `lo <= result < hi`; an empty or backwards range (`hi <= lo`) has
+// nothing to loop through and answers `lo`.
+fn wrap(x: number, lo: number, hi: number) -> number {
+    let width = hi - lo
+    if width <= 0 {
+        return lo
+    }
+    let rest = (x - lo) % width
+    if rest < 0 {
+        rest = rest + width
+    }
+    return lo + rest
+}
+
+// Square roots and powers are not repeated here: they are the kit's own `math.sqrt` / `math.pow`
+// operations, already there for every project under the same `math.` name.

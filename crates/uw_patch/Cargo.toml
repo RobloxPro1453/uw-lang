@@ -1,0 +1,10 @@
+[package]
+name = "uw_patch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+uw_diag = { path = "../uw_diag" }
+serde_json = "1"

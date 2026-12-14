@@ -1,0 +1,28 @@
+// Tur26 wave 33: remaining game.* writers (easy words from kit-meta/easy/ops.json).
+
+fn misc(a: agent, t: troop, p: party, it: item, sp: prop) {
+  game.background_mesh = mesh.pic_bandits
+  game.current_color(1, 1, 1)
+  game.party_creation_random_limits(0, 10)
+  game.position_delta(1, 1, 1)
+  game.party_battle_mode()
+  game.river_shader_to_mud()
+  game.spawn_effector_scene_prop_kind(1, 1)
+  game.spawn_effector_scene_prop_id = sp
+  game.skybox(0, 0)
+  game.startup_ambient_light(1, 1, 1)
+  game.startup_ground_ambient_light(1, 1, 1)
+  game.startup_sun_light(1, 1, 1)
+  game.achievement_stat(0, 0, 5)
+  game.encountered_party = party.main_party
+  game.visitor(0, troop.player, 0)
+  it.price_rate = 100
+  agent.conversation_speaker = a
+  troop.conversation_speaker = t
+  party.camera_follow = p
+  party.mercenary_source = p
+  troop.player = t
+}
+
+// Tur26 wave 33: ops this case pins in expected.ops.
+// covers: op.set_achievement_stat, op.set_background_mesh, op.set_camera_follow_party, op.set_conversation_speaker_agent, op.set_conversation_speaker_troop, op.set_current_color, op.set_encountered_party, op.set_mercenary_source_party, op.set_party_battle_mode, op.set_party_creation_random_limits, op.set_player_troop, op.set_position_delta, op.set_price_rate_for_item, op.set_river_shader_to_mud, op.set_skybox, op.set_spawn_effector_scene_prop_id, op.set_spawn_effector_scene_prop_kind, op.set_startup_ambient_light, op.set_startup_ground_ambient_light, op.set_startup_sun_light, op.set_visitor

@@ -1,0 +1,12 @@
+// features/sprint.uw — hold Alt to run
+const SPEED = 150%
+const COST = 35 per second
+
+every frame {
+    if key.held(alt) and player.agent.stamina > 0 {
+        player.agent.speed_modifier = SPEED
+        player.agent.stamina -= COST
+    } else {
+        player.agent.speed_modifier = 100%
+    }
+}

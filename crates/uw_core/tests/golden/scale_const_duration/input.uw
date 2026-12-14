@@ -1,0 +1,22 @@
+// B1.2 scales of suffixed constants (check): a duration (`2 seconds`, `0.5 seconds`) is
+// Milli - it carries thousandths - while a percent (`150%`) is Raw, the number as written;
+// a plain fraction is Milli and a whole number Raw, as everywhere. The `== scales` section
+// (this case carries the `scale_dump` marker) lists the checker's scale per constant; the
+// ops show the values in thousandths: 2 seconds writes 2000, 0.5 seconds + 2 seconds writes
+// 2500, 150% writes 150000 (the percent number in thousandths, like every UW number), and
+// the Milli 0.5 promoting the Raw 3 writes 3500. A rate (`15 per second`) is Milli too but
+// the language only takes it inside a continuous block, so it has no place in this case.
+const LONG_WAIT = 2 seconds
+const SHORT_WAIT = 0.5 seconds
+const BOOST = 150%
+const HALF = 0.5
+const WHOLE = 3
+
+var total = 0
+
+on game.start {
+  total = LONG_WAIT
+  total = SHORT_WAIT + LONG_WAIT
+  total = BOOST
+  total = HALF + WHOLE
+}

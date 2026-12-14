@@ -1,0 +1,13 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_receive_url_response_responded, 0
+
+== script_append game_receive_url_response
+  try_begin
+    store_script_param :a, 1
+    val_mul :a, 1000
+    store_script_param :b, 2
+    val_mul :b, 1000
+    assign $uw_game_hook_receive_url_response_responded, 1000
+  try_end

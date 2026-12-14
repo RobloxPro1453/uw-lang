@@ -1,0 +1,9 @@
+// Tur26 coverage campaign wave 7: the `game_quick_start` hook cell. hooks.toml: no return
+// channel, INPUT none (after-`native()` assignment, wave-3 lesson).
+var started = 0
+override script.game_quick_start() {
+  native()
+  started = 1
+}
+
+// covers: game_hook.game_quick_start

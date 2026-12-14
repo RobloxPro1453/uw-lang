@@ -1,0 +1,2 @@
+ERRORS
+error_spawn_partial:7: spawn_records[0] is missing field(s): spawn_flags, alter_flags, ai_flags, equipment (the kit tuple needs all six: entry, spawn_flags, alter_flags, ai_flags, count, equipment)

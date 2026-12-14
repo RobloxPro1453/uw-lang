@@ -1,0 +1,18 @@
+// O0.5 kaçış kapısı: flag prefixes in both orders and both spellings, raw control
+// blocks (`try_begin`/`try_end`) verbatim, and the engine's own literal forms
+// (percent as written, a negative whole number, a bool, a colour) — none of them
+// scaled, none of them rewritten.
+fn probe(a: agent) {
+    ms {
+        this_or_next|eq(a, 0)
+        neg|this_or_next|gt(a, 3)
+        this_or_next|neg|ge(a, 9)
+        (neg|agent_is_alive, a)
+        try_begin()
+        (agent_set_speed_modifier, a, 150%)
+        (assign, reg0, -5)
+        (assign, reg1, true)
+        (overlay_set_color, reg2, #1E1A14)
+        (try_end)
+    }
+}

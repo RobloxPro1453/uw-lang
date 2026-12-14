@@ -1,0 +1,8 @@
+// ti_on_init_map_icon (-70, map_icons table only, header_triggers.py:111):
+// param_1 = the owner party's number (kit use at module_map_icons.py:74-84,
+// the custom banner tableau).
+var n = 0
+on map_icon.town.init(p: party) {
+  n = 1
+}
+// covers: hook.ti_on_init_map_icon

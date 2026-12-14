@@ -1,0 +1,19 @@
+// SAL-A06: a function-local list of positions keeps four numbers per element (x, y, z, turn
+// around z) in a stride-4 block of the hidden store troop's slots, started at (0, 0, 0) and
+// kept between calls, like a numeric fn-local list.
+fn spots(i: number) {
+  let squares: list[3] of pos = [(1, 2), (3, 4, 5)]
+  squares[i] = (i, 2 * i)
+  let p = squares[0]
+  let q = squares[i]
+  return p.x + q.y + squares.length
+}
+fn walk() {
+  let route: list[2] of pos
+  route[0] = (0, 0)
+  route[1] = (10, 20, 30)
+  for p in route {
+    let d = p.x + p.z
+  }
+  return route.length
+}

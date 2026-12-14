@@ -1,0 +1,1308 @@
+[
+ {
+  "name": "call_script",
+  "header_line": 14,
+  "used_in": {
+   "module_scripts.py": 1714,
+   "module_dialogs.py": 924,
+   "module_game_menus.py": 516,
+   "module_mission_templates.py": 467,
+   "module_simple_triggers.py": 142,
+   "module_presentations.py": 115
+  }
+ },
+ {
+  "name": "end_try",
+  "header_line": 15,
+  "used_in": {}
+ },
+ {
+  "name": "try_end",
+  "header_line": 16,
+  "used_in": {}
+ },
+ {
+  "name": "try_begin",
+  "header_line": 17,
+  "used_in": {}
+ },
+ {
+  "name": "else_try_begin",
+  "header_line": 18,
+  "used_in": {}
+ },
+ {
+  "name": "else_try",
+  "header_line": 19,
+  "used_in": {}
+ },
+ {
+  "name": "try_for_range",
+  "header_line": 21,
+  "used_in": {
+   "module_scripts.py": 741,
+   "module_mission_templates.py": 192,
+   "module_dialogs.py": 106,
+   "module_simple_triggers.py": 89,
+   "module_game_menus.py": 87,
+   "module_presentations.py": 86
+  }
+ },
+ {
+  "name": "try_for_range_backwards",
+  "header_line": 24,
+  "used_in": {
+   "module_scripts.py": 16,
+   "module_dialogs.py": 4,
+   "module_simple_triggers.py": 3,
+   "module_game_menus.py": 1,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "try_for_parties",
+  "header_line": 26,
+  "used_in": {
+   "module_scripts.py": 17,
+   "module_simple_triggers.py": 8,
+   "module_dialogs.py": 3,
+   "module_game_menus.py": 2,
+   "module_presentations.py": 2,
+   "module_triggers.py": 1
+  }
+ },
+ {
+  "name": "try_for_agents",
+  "header_line": 27,
+  "used_in": {
+   "module_mission_templates.py": 73,
+   "module_scripts.py": 58,
+   "module_dialogs.py": 5,
+   "module_presentations.py": 5,
+   "module_scene_props.py": 1
+  }
+ },
+ {
+  "name": "try_for_prop_instances",
+  "header_line": 28,
+  "used_in": {}
+ },
+ {
+  "name": "try_for_players",
+  "header_line": 29,
+  "used_in": {}
+ },
+ {
+  "name": "store_script_param_1",
+  "header_line": 32,
+  "used_in": {
+   "module_scripts.py": 156
+  }
+ },
+ {
+  "name": "store_script_param_2",
+  "header_line": 33,
+  "used_in": {
+   "module_scripts.py": 72
+  }
+ },
+ {
+  "name": "store_script_param",
+  "header_line": 34,
+  "used_in": {
+   "module_scripts.py": 674,
+   "module_tableau_materials.py": 55
+  }
+ },
+ {
+  "name": "ge",
+  "header_line": 40,
+  "used_in": {
+   "module_scripts.py": 498,
+   "module_mission_templates.py": 212,
+   "module_dialogs.py": 197,
+   "module_game_menus.py": 121,
+   "module_presentations.py": 107,
+   "module_simple_triggers.py": 55
+  }
+ },
+ {
+  "name": "eq",
+  "header_line": 41,
+  "used_in": {
+   "module_scripts.py": 3131,
+   "module_dialogs.py": 859,
+   "module_presentations.py": 847,
+   "module_mission_templates.py": 822,
+   "module_game_menus.py": 545,
+   "module_simple_triggers.py": 179
+  }
+ },
+ {
+  "name": "gt",
+  "header_line": 42,
+  "used_in": {
+   "module_scripts.py": 561,
+   "module_dialogs.py": 211,
+   "module_game_menus.py": 142,
+   "module_presentations.py": 141,
+   "module_mission_templates.py": 132,
+   "module_simple_triggers.py": 69
+  }
+ },
+ {
+  "name": "is_between",
+  "header_line": 44,
+  "used_in": {
+   "module_scripts.py": 440,
+   "module_dialogs.py": 233,
+   "module_game_menus.py": 40,
+   "module_presentations.py": 36,
+   "module_simple_triggers.py": 32,
+   "module_mission_templates.py": 23
+  }
+ },
+ {
+  "name": "entering_town",
+  "header_line": 46,
+  "used_in": {}
+ },
+ {
+  "name": "map_free",
+  "header_line": 47,
+  "used_in": {
+   "module_triggers.py": 1
+  }
+ },
+ {
+  "name": "encountered_party_is_attacker",
+  "header_line": 48,
+  "used_in": {}
+ },
+ {
+  "name": "conversation_screen_is_active",
+  "header_line": 50,
+  "used_in": {}
+ },
+ {
+  "name": "in_meta_mission",
+  "header_line": 53,
+  "used_in": {}
+ },
+ {
+  "name": "set_player_troop",
+  "header_line": 55,
+  "used_in": {
+   "module_game_menus.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "store_repeat_object",
+  "header_line": 57,
+  "used_in": {
+   "module_dialogs.py": 68
+  }
+ },
+ {
+  "name": "get_operation_set_version",
+  "header_line": 59,
+  "used_in": {}
+ },
+ {
+  "name": "set_physics_delta_time",
+  "header_line": 61,
+  "used_in": {}
+ },
+ {
+  "name": "set_result_string",
+  "header_line": 63,
+  "used_in": {
+   "module_scripts.py": 10
+  }
+ },
+ {
+  "name": "is_camera_in_first_person",
+  "header_line": 65,
+  "used_in": {}
+ },
+ {
+  "name": "set_camera_in_first_person",
+  "header_line": 66,
+  "used_in": {}
+ },
+ {
+  "name": "game_key_get_mapped_key_name",
+  "header_line": 68,
+  "used_in": {}
+ },
+ {
+  "name": "key_is_down",
+  "header_line": 70,
+  "used_in": {}
+ },
+ {
+  "name": "key_clicked",
+  "header_line": 71,
+  "used_in": {
+   "module_presentations.py": 21
+  }
+ },
+ {
+  "name": "game_key_is_down",
+  "header_line": 72,
+  "used_in": {}
+ },
+ {
+  "name": "game_key_clicked",
+  "header_line": 73,
+  "used_in": {
+   "module_presentations.py": 3,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "mouse_get_position",
+  "header_line": 74,
+  "used_in": {
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "omit_key_once",
+  "header_line": 75,
+  "used_in": {
+   "module_presentations.py": 10
+  }
+ },
+ {
+  "name": "clear_omitted_keys",
+  "header_line": 76,
+  "used_in": {}
+ },
+ {
+  "name": "get_global_cloud_amount",
+  "header_line": 78,
+  "used_in": {
+   "module_game_menus.py": 3
+  }
+ },
+ {
+  "name": "set_global_cloud_amount",
+  "header_line": 79,
+  "used_in": {
+   "module_game_menus.py": 2
+  }
+ },
+ {
+  "name": "get_global_haze_amount",
+  "header_line": 80,
+  "used_in": {
+   "module_game_menus.py": 3
+  }
+ },
+ {
+  "name": "set_global_haze_amount",
+  "header_line": 81,
+  "used_in": {
+   "module_game_menus.py": 2
+  }
+ },
+ {
+  "name": "hero_can_join",
+  "header_line": 83,
+  "used_in": {
+   "module_dialogs.py": 5,
+   "module_triggers.py": 1
+  }
+ },
+ {
+  "name": "hero_can_join_as_prisoner",
+  "header_line": 84,
+  "used_in": {
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "party_can_join",
+  "header_line": 85,
+  "used_in": {}
+ },
+ {
+  "name": "party_can_join_as_prisoner",
+  "header_line": 86,
+  "used_in": {}
+ },
+ {
+  "name": "troops_can_join",
+  "header_line": 87,
+  "used_in": {
+   "module_game_menus.py": 1
+  }
+ },
+ {
+  "name": "troops_can_join_as_prisoner",
+  "header_line": 88,
+  "used_in": {}
+ },
+ {
+  "name": "party_can_join_party",
+  "header_line": 89,
+  "used_in": {
+   "module_dialogs.py": 2
+  }
+ },
+ {
+  "name": "party_end_battle",
+  "header_line": 90,
+  "used_in": {}
+ },
+ {
+  "name": "main_party_has_troop",
+  "header_line": 91,
+  "used_in": {
+   "module_game_menus.py": 19,
+   "module_scripts.py": 9,
+   "module_simple_triggers.py": 9,
+   "module_triggers.py": 8,
+   "module_dialogs.py": 6
+  }
+ },
+ {
+  "name": "party_is_in_town",
+  "header_line": 92,
+  "used_in": {
+   "module_triggers.py": 9,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "party_is_in_any_town",
+  "header_line": 93,
+  "used_in": {
+   "module_triggers.py": 3,
+   "module_simple_triggers.py": 2
+  }
+ },
+ {
+  "name": "party_is_active",
+  "header_line": 94,
+  "used_in": {
+   "module_scripts.py": 109,
+   "module_game_menus.py": 19,
+   "module_simple_triggers.py": 18,
+   "module_dialogs.py": 12,
+   "module_triggers.py": 9,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "player_has_item",
+  "header_line": 95,
+  "used_in": {
+   "module_game_menus.py": 10,
+   "module_dialogs.py": 7,
+   "module_scripts.py": 1,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "troop_has_item_equipped",
+  "header_line": 96,
+  "used_in": {
+   "module_scripts.py": 7,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "troop_is_mounted",
+  "header_line": 97,
+  "used_in": {
+   "module_dialogs.py": 4,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "troop_is_guarantee_ranged",
+  "header_line": 98,
+  "used_in": {}
+ },
+ {
+  "name": "troop_is_guarantee_horse",
+  "header_line": 99,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "check_quest_active",
+  "header_line": 101,
+  "used_in": {
+   "module_dialogs.py": 122,
+   "module_scripts.py": 48,
+   "module_game_menus.py": 23,
+   "module_mission_templates.py": 22,
+   "module_simple_triggers.py": 20,
+   "module_triggers.py": 10
+  }
+ },
+ {
+  "name": "check_quest_finished",
+  "header_line": 102,
+  "used_in": {
+   "module_dialogs.py": 8,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "check_quest_succeeded",
+  "header_line": 103,
+  "used_in": {
+   "module_dialogs.py": 34,
+   "module_game_menus.py": 4
+  }
+ },
+ {
+  "name": "check_quest_failed",
+  "header_line": 104,
+  "used_in": {
+   "module_dialogs.py": 18,
+   "module_game_menus.py": 6,
+   "module_simple_triggers.py": 1
+  }
+ },
+ {
+  "name": "check_quest_concluded",
+  "header_line": 105,
+  "used_in": {
+   "module_dialogs.py": 2
+  }
+ },
+ {
+  "name": "is_trial_version",
+  "header_line": 107,
+  "used_in": {}
+ },
+ {
+  "name": "is_edit_mode_enabled",
+  "header_line": 108,
+  "used_in": {}
+ },
+ {
+  "name": "options_get_damage_to_player",
+  "header_line": 110,
+  "used_in": {}
+ },
+ {
+  "name": "options_set_damage_to_player",
+  "header_line": 111,
+  "used_in": {}
+ },
+ {
+  "name": "options_get_damage_to_friends",
+  "header_line": 112,
+  "used_in": {}
+ },
+ {
+  "name": "options_set_damage_to_friends",
+  "header_line": 113,
+  "used_in": {}
+ },
+ {
+  "name": "options_get_combat_ai",
+  "header_line": 114,
+  "used_in": {}
+ },
+ {
+  "name": "options_set_combat_ai",
+  "header_line": 115,
+  "used_in": {}
+ },
+ {
+  "name": "options_get_campaign_ai",
+  "header_line": 116,
+  "used_in": {}
+ },
+ {
+  "name": "options_set_campaign_ai",
+  "header_line": 117,
+  "used_in": {}
+ },
+ {
+  "name": "options_get_combat_speed",
+  "header_line": 118,
+  "used_in": {}
+ },
+ {
+  "name": "options_set_combat_speed",
+  "header_line": 119,
+  "used_in": {}
+ },
+ {
+  "name": "options_get_battle_size",
+  "header_line": 120,
+  "used_in": {}
+ },
+ {
+  "name": "options_set_battle_size",
+  "header_line": 121,
+  "used_in": {}
+ },
+ {
+  "name": "profile_get_banner_id",
+  "header_line": 123,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "profile_set_banner_id",
+  "header_line": 124,
+  "used_in": {
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "get_achievement_stat",
+  "header_line": 126,
+  "used_in": {
+   "module_game_menus.py": 9,
+   "module_scripts.py": 8,
+   "module_dialogs.py": 1
+  }
+ },
+ {
+  "name": "set_achievement_stat",
+  "header_line": 127,
+  "used_in": {
+   "module_scripts.py": 8,
+   "module_game_menus.py": 7,
+   "module_dialogs.py": 5
+  }
+ },
+ {
+  "name": "unlock_achievement",
+  "header_line": 128,
+  "used_in": {
+   "module_scripts.py": 24,
+   "module_game_menus.py": 22,
+   "module_dialogs.py": 6,
+   "module_mission_templates.py": 4,
+   "module_simple_triggers.py": 2,
+   "module_triggers.py": 1
+  }
+ },
+ {
+  "name": "send_message_to_url",
+  "header_line": 130,
+  "used_in": {}
+ },
+ {
+  "name": "multiplayer_send_message_to_server",
+  "header_line": 133,
+  "used_in": {
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "multiplayer_send_int_to_server",
+  "header_line": 134,
+  "used_in": {
+   "module_presentations.py": 44,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "multiplayer_send_2_int_to_server",
+  "header_line": 135,
+  "used_in": {
+   "module_presentations.py": 18,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "multiplayer_send_3_int_to_server",
+  "header_line": 136,
+  "used_in": {
+   "module_presentations.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "multiplayer_send_4_int_to_server",
+  "header_line": 137,
+  "used_in": {
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "multiplayer_send_string_to_server",
+  "header_line": 138,
+  "used_in": {
+   "module_presentations.py": 3
+  }
+ },
+ {
+  "name": "multiplayer_send_message_to_player",
+  "header_line": 139,
+  "used_in": {
+   "module_scripts.py": 4,
+   "module_mission_templates.py": 3
+  }
+ },
+ {
+  "name": "multiplayer_send_int_to_player",
+  "header_line": 140,
+  "used_in": {
+   "module_scripts.py": 94,
+   "module_mission_templates.py": 21
+  }
+ },
+ {
+  "name": "multiplayer_send_2_int_to_player",
+  "header_line": 141,
+  "used_in": {
+   "module_mission_templates.py": 34,
+   "module_scripts.py": 20,
+   "module_scene_props.py": 10
+  }
+ },
+ {
+  "name": "multiplayer_send_3_int_to_player",
+  "header_line": 142,
+  "used_in": {
+   "module_scripts.py": 8,
+   "module_mission_templates.py": 6,
+   "module_scene_props.py": 1
+  }
+ },
+ {
+  "name": "multiplayer_send_4_int_to_player",
+  "header_line": 143,
+  "used_in": {
+   "module_scripts.py": 14,
+   "module_mission_templates.py": 4
+  }
+ },
+ {
+  "name": "multiplayer_send_string_to_player",
+  "header_line": 144,
+  "used_in": {
+   "module_scripts.py": 5,
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "get_max_players",
+  "header_line": 145,
+  "used_in": {
+   "module_mission_templates.py": 84,
+   "module_scripts.py": 50,
+   "module_scene_props.py": 15,
+   "module_presentations.py": 8
+  }
+ },
+ {
+  "name": "player_is_active",
+  "header_line": 146,
+  "used_in": {
+   "module_mission_templates.py": 110,
+   "module_scripts.py": 95,
+   "module_scene_props.py": 18,
+   "module_presentations.py": 9
+  }
+ },
+ {
+  "name": "player_get_team_no",
+  "header_line": 147,
+  "used_in": {
+   "module_mission_templates.py": 38,
+   "module_presentations.py": 23,
+   "module_scripts.py": 23
+  }
+ },
+ {
+  "name": "player_set_team_no",
+  "header_line": 148,
+  "used_in": {
+   "module_presentations.py": 6,
+   "module_mission_templates.py": 3,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "player_get_troop_id",
+  "header_line": 149,
+  "used_in": {
+   "module_mission_templates.py": 10,
+   "module_presentations.py": 6,
+   "module_scripts.py": 5
+  }
+ },
+ {
+  "name": "player_set_troop_id",
+  "header_line": 150,
+  "used_in": {
+   "module_presentations.py": 7,
+   "module_scripts.py": 5,
+   "module_mission_templates.py": 3
+  }
+ },
+ {
+  "name": "player_get_agent_id",
+  "header_line": 151,
+  "used_in": {
+   "module_mission_templates.py": 31,
+   "module_scripts.py": 20,
+   "module_presentations.py": 14
+  }
+ },
+ {
+  "name": "player_get_gold",
+  "header_line": 152,
+  "used_in": {
+   "module_scripts.py": 11,
+   "module_mission_templates.py": 7,
+   "module_scene_props.py": 2,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "player_set_gold",
+  "header_line": 153,
+  "used_in": {
+   "module_scripts.py": 11,
+   "module_mission_templates.py": 7,
+   "module_scene_props.py": 2
+  }
+ },
+ {
+  "name": "player_spawn_new_agent",
+  "header_line": 154,
+  "used_in": {
+   "module_mission_templates.py": 8,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "player_add_spawn_item",
+  "header_line": 155,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "multiplayer_get_my_team",
+  "header_line": 156,
+  "used_in": {
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "multiplayer_get_my_troop",
+  "header_line": 157,
+  "used_in": {
+   "module_presentations.py": 3
+  }
+ },
+ {
+  "name": "multiplayer_set_my_troop",
+  "header_line": 158,
+  "used_in": {}
+ },
+ {
+  "name": "multiplayer_get_my_gold",
+  "header_line": 159,
+  "used_in": {}
+ },
+ {
+  "name": "multiplayer_get_my_player",
+  "header_line": 160,
+  "used_in": {
+   "module_presentations.py": 62,
+   "module_mission_templates.py": 21,
+   "module_scripts.py": 17
+  }
+ },
+ {
+  "name": "multiplayer_clear_scene",
+  "header_line": 161,
+  "used_in": {}
+ },
+ {
+  "name": "multiplayer_is_server",
+  "header_line": 162,
+  "used_in": {}
+ },
+ {
+  "name": "multiplayer_is_dedicated_server",
+  "header_line": 163,
+  "used_in": {}
+ },
+ {
+  "name": "game_in_multiplayer_mode",
+  "header_line": 164,
+  "used_in": {}
+ },
+ {
+  "name": "multiplayer_make_everyone_enemy",
+  "header_line": 165,
+  "used_in": {}
+ },
+ {
+  "name": "player_control_agent",
+  "header_line": 166,
+  "used_in": {
+   "module_mission_templates.py": 2
+  }
+ },
+ {
+  "name": "player_get_item_id",
+  "header_line": 167,
+  "used_in": {
+   "module_mission_templates.py": 1
+  }
+ },
+ {
+  "name": "player_get_banner_id",
+  "header_line": 168,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "game_get_reduce_campaign_ai",
+  "header_line": 169,
+  "used_in": {
+   "module_scripts.py": 10,
+   "module_simple_triggers.py": 6,
+   "module_dialogs.py": 1,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "multiplayer_find_spawn_point",
+  "header_line": 170,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "set_spawn_effector_scene_prop_kind",
+  "header_line": 171,
+  "used_in": {
+   "module_mission_templates.py": 18
+  }
+ },
+ {
+  "name": "set_spawn_effector_scene_prop_id",
+  "header_line": 172,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "player_set_is_admin",
+  "header_line": 174,
+  "used_in": {}
+ },
+ {
+  "name": "player_is_admin",
+  "header_line": 175,
+  "used_in": {
+   "module_scripts.py": 41,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "player_get_score",
+  "header_line": 176,
+  "used_in": {
+   "module_mission_templates.py": 6,
+   "module_scripts.py": 4,
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "player_set_score",
+  "header_line": 177,
+  "used_in": {
+   "module_mission_templates.py": 6,
+   "module_scripts.py": 5
+  }
+ },
+ {
+  "name": "player_get_kill_count",
+  "header_line": 178,
+  "used_in": {
+   "module_mission_templates.py": 5,
+   "module_presentations.py": 4,
+   "module_scripts.py": 4
+  }
+ },
+ {
+  "name": "player_set_kill_count",
+  "header_line": 179,
+  "used_in": {
+   "module_scripts.py": 4,
+   "module_mission_templates.py": 3
+  }
+ },
+ {
+  "name": "player_get_death_count",
+  "header_line": 180,
+  "used_in": {
+   "module_mission_templates.py": 5,
+   "module_presentations.py": 4,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "player_set_death_count",
+  "header_line": 181,
+  "used_in": {
+   "module_mission_templates.py": 3,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "player_get_ping",
+  "header_line": 182,
+  "used_in": {
+   "module_presentations.py": 4
+  }
+ },
+ {
+  "name": "player_is_busy_with_menus",
+  "header_line": 183,
+  "used_in": {}
+ },
+ {
+  "name": "player_get_is_muted",
+  "header_line": 184,
+  "used_in": {
+   "module_presentations.py": 5
+  }
+ },
+ {
+  "name": "player_set_is_muted",
+  "header_line": 185,
+  "used_in": {
+   "module_presentations.py": 2
+  }
+ },
+ {
+  "name": "player_get_unique_id",
+  "header_line": 186,
+  "used_in": {}
+ },
+ {
+  "name": "player_get_gender",
+  "header_line": 187,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "team_get_bot_kill_count",
+  "header_line": 189,
+  "used_in": {
+   "module_presentations.py": 4,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "team_set_bot_kill_count",
+  "header_line": 190,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "team_get_bot_death_count",
+  "header_line": 191,
+  "used_in": {
+   "module_presentations.py": 4,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "team_set_bot_death_count",
+  "header_line": 192,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "team_get_kill_count",
+  "header_line": 193,
+  "used_in": {}
+ },
+ {
+  "name": "team_get_score",
+  "header_line": 194,
+  "used_in": {
+   "module_mission_templates.py": 20,
+   "module_presentations.py": 3,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "team_set_score",
+  "header_line": 195,
+  "used_in": {
+   "module_mission_templates.py": 7,
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "team_set_faction",
+  "header_line": 196,
+  "used_in": {
+   "module_scripts.py": 5
+  }
+ },
+ {
+  "name": "team_get_faction",
+  "header_line": 197,
+  "used_in": {
+   "module_presentations.py": 24,
+   "module_scripts.py": 14,
+   "module_mission_templates.py": 5
+  }
+ },
+ {
+  "name": "player_save_picked_up_items_for_next_spawn",
+  "header_line": 198,
+  "used_in": {
+   "module_mission_templates.py": 3
+  }
+ },
+ {
+  "name": "player_get_value_of_original_items",
+  "header_line": 199,
+  "used_in": {
+   "module_mission_templates.py": 5,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "player_item_slot_is_picked_up",
+  "header_line": 200,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "kick_player",
+  "header_line": 202,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "ban_player",
+  "header_line": 203,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "save_ban_info_of_player",
+  "header_line": 204,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "ban_player_using_saved_ban_info",
+  "header_line": 205,
+  "used_in": {}
+ },
+ {
+  "name": "start_multiplayer_mission",
+  "header_line": 207,
+  "used_in": {
+   "module_mission_templates.py": 4,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "server_add_message_to_log",
+  "header_line": 209,
+  "used_in": {
+   "module_scripts.py": 5
+  }
+ },
+ {
+  "name": "server_get_renaming_server_allowed",
+  "header_line": 211,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "server_get_changing_game_type_allowed",
+  "header_line": 212,
+  "used_in": {
+   "module_scripts.py": 3
+  }
+ },
+ {
+  "name": "server_get_combat_speed",
+  "header_line": 214,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "server_set_combat_speed",
+  "header_line": 215,
+  "used_in": {
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "server_get_friendly_fire",
+  "header_line": 216,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "server_set_friendly_fire",
+  "header_line": 217,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "server_get_control_block_dir",
+  "header_line": 218,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "server_set_control_block_dir",
+  "header_line": 219,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "server_set_password",
+  "header_line": 220,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "server_get_add_to_game_servers_list",
+  "header_line": 221,
+  "used_in": {
+   "module_scripts.py": 2,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "server_set_add_to_game_servers_list",
+  "header_line": 222,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "server_get_ghost_mode",
+  "header_line": 223,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "server_set_ghost_mode",
+  "header_line": 224,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "server_set_name",
+  "header_line": 225,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "server_get_max_num_players",
+  "header_line": 226,
+  "used_in": {
+   "module_presentations.py": 2,
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "server_set_max_num_players",
+  "header_line": 227,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "server_set_welcome_message",
+  "header_line": 228,
+  "used_in": {
+   "module_presentations.py": 1,
+   "module_scripts.py": 1
+  }
+ },
+ {
+  "name": "server_get_melee_friendly_fire",
+  "header_line": 229,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "server_set_melee_friendly_fire",
+  "header_line": 230,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "server_get_friendly_fire_damage_self_ratio",
+  "header_line": 231,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "server_set_friendly_fire_damage_self_ratio",
+  "header_line": 232,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ },
+ {
+  "name": "server_get_friendly_fire_damage_friend_ratio",
+  "header_line": 233,
+  "used_in": {
+   "module_scripts.py": 3,
+   "module_presentations.py": 1
+  }
+ },
+ {
+  "name": "server_set_friendly_fire_damage_friend_ratio",
+  "header_line": 234,
+  "used_in": {
+   "module_scripts.py": 2
+  }
+ }
+]

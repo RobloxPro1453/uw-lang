@@ -1,0 +1,21 @@
+OK
+
+== script_append game_start
+  assign $uw_menu_text_and_options_town_open, 0
+  assign $uw_menu_text_and_options_rich, 0
+
+== extend menu start_phase_2
+  option uw_menu_text_and_options_uw_rich "Start rich: 1000 denars." after town_1
+    condition:
+      eq $uw_menu_text_and_options_rich, 0
+    consequence:
+      troop_add_gold trp_player, 1000
+      assign $uw_menu_text_and_options_rich, 1000
+
+== extend menu start_phase_2
+  option uw_menu_text_and_options_gate "Only while the main party is on the map."
+    condition:
+      party_is_active p_main_party
+    consequence:
+      str_store_string s27, "@UW: the gate opened."
+      display_message s27

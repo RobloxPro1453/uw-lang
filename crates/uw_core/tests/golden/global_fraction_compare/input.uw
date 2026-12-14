@@ -1,0 +1,12 @@
+var x = 1.5
+fn f() {
+  if global.g_cheat_mode == 1.5 {
+    x = 2
+  }
+  if global.g_cheat_mode < x {
+    x = 3
+  }
+  if global.current_town == party.town_6 {
+    x = 4
+  }
+}

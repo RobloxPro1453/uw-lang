@@ -1,0 +1,13 @@
+OK
+
+== mission_trigger 0 (event ti_on_agent_killed_or_wounded) -> with_player
+  conditions:
+    store_trigger_param_1 :fallen
+    agent_is_human :fallen
+  body:
+    store_trigger_param_1 :fallen
+    str_store_agent_name s27, :fallen
+    agent_get_troop_id :_uw0, :fallen
+    str_store_troop_name s28, :_uw0
+    str_store_string s29, "@{s27} ({s28}) is down"
+    display_message s29

@@ -1,0 +1,51 @@
+[
+ {
+  "name": "game_receive_network_message",
+  "lines": [
+   9271,
+   10930
+  ],
+  "params_max": 6,
+  "writes_reg": [
+   "reg0",
+   "reg1"
+  ],
+  "writes_s": [
+   "s0",
+   "s1",
+   "s2",
+   "s3"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "cf_coop_give_item_to_assigned_group_member",
+   "cf_multiplayer_team_is_available",
+   "change_flag_owner",
+   "coop_drop_item",
+   "draw_this_round",
+   "game_multiplayer_get_game_type_mission_template",
+   "initialize_scene_prop_slots",
+   "multiplayer_accept_duel",
+   "multiplayer_ccoop_set_prison_cart_visibility",
+   "multiplayer_clear_player_selected_items",
+   "multiplayer_fill_map_game_types",
+   "multiplayer_set_g_multiplayer_is_game_type_captain"
+  ],
+  "called_from_count": 0
+ },
+ {
+  "name": "cf_multiplayer_evaluate_poll",
+  "lines": [
+   10931,
+   10986
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "show_multiplayer_message"
+  ],
+  "called_from_count": 1
+ }
+]

@@ -1,0 +1,35 @@
+// Tur26 wave 28: player_* and server_* words (easy words from kit-meta/easy/ops.json)
+// over the main player and the server namespace.
+var total = 0
+
+fn server_probe() {
+  total = server.add_to_game_servers_list
+  total = server.anti_cheat
+  total = server.changing_game_type_allowed
+  total = server.combat_speed
+  total = server.control_block_dir
+  total = server.friendly_fire
+  total = server.friendly_fire_damage_friend_ratio
+  total = server.friendly_fire_damage_self_ratio
+  total = server.ghost_mode
+  total = server.max_num_players
+  total = server.melee_friendly_fire
+  total = server.renaming_server_allowed
+  server.add_to_game_servers_list = 1
+  server.anti_cheat = 1
+  server.combat_speed = 2
+  server.control_block_dir = 1
+  server.friendly_fire = 1
+  server.friendly_fire_damage_friend_ratio = 1
+  server.friendly_fire_damage_self_ratio = 1
+  server.ghost_mode = 1
+  server.max_num_players = 16
+  server.melee_friendly_fire = 1
+  server.name = "My Server"
+  server.password = "secret"
+  server.welcome_message = "Welcome"
+  server.add_message_to_log("hello")
+}
+
+// Tur26 wave 28: ops this case pins in expected.ops.
+// covers: op.server_add_message_to_log, op.server_get_add_to_game_servers_list, op.server_get_anti_cheat, op.server_get_changing_game_type_allowed, op.server_get_combat_speed, op.server_get_control_block_dir, op.server_get_friendly_fire, op.server_get_friendly_fire_damage_friend_ratio, op.server_get_friendly_fire_damage_self_ratio, op.server_get_ghost_mode, op.server_get_max_num_players, op.server_get_melee_friendly_fire, op.server_get_renaming_server_allowed, op.server_set_add_to_game_servers_list, op.server_set_anti_cheat, op.server_set_combat_speed, op.server_set_control_block_dir, op.server_set_friendly_fire, op.server_set_friendly_fire_damage_friend_ratio, op.server_set_friendly_fire_damage_self_ratio, op.server_set_ghost_mode, op.server_set_max_num_players, op.server_set_melee_friendly_fire, op.server_set_name, op.server_set_password, op.server_set_welcome_message

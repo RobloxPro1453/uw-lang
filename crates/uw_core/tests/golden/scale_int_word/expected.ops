@@ -1,0 +1,3 @@
+ERRORS
+parse features/scale_int_word.uw:4: `int` is an earlier spelling
+help: write `number`

@@ -1,0 +1,7 @@
+// O0.5 kaçış kapısı, out-of-range register: numeric registers are `reg0`..`reg255`;
+// `reg256` is refused at parse time, naming the range.
+fn probe(a: agent) {
+    ms {
+        (assign, reg256, 1)
+    }
+}

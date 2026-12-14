@@ -1,0 +1,12 @@
+OK
+
+== script_append game_start
+  try_begin
+    assign $g_x, reg0
+    troop_set_type trp_player, 0
+    str_store_string s27, "@praven is ready"
+    display_message s27
+  try_end
+
+== warnings
+  hook_append:8: `$g_x` is neither a UW variable of this feature nor a kit global (`variables.txt`): it goes to the engine as-is, so the surrounding Native code must define `$g_x`; declare `var g_x` to keep its value in UW

@@ -1,0 +1,4 @@
+# Generated vocabulary data is compared byte-for-byte by freshness tests;
+# a CRLF checkout (core.autocrlf) otherwise makes them look stale.
+kit-meta/easy/*.toml text eol=lf
+kit-meta/easy/*.json text eol=lf

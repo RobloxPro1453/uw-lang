@@ -1,0 +1,26 @@
+// SAL-C05 group 3: presentation lifecycle hooks (header_triggers.py:99-104).
+// kit_atlas marker: the inline test atlas lacks store_trigger_param_2.
+// covers: hook.ti_on_presentation_event_state_change
+// NOTE: `on load`/`on run` lower below, but the golden dump prints only
+// on_load/on_run headings, never ti_on_presentation_load/_run, so those two
+// hooks carry no provable `covers:` tag until the dump names them (K-item).
+var loaded = 0
+var ticks = 0
+var changed = 0
+screen life_probe {
+  on load {
+    loaded = 1
+  }
+  on run {
+    ticks = trigger.param_1
+  }
+  on event_state_change(o) {
+    changed = trigger.param_2
+  }
+}
+fn open() {
+  life_probe.start()
+}
+
+// Tur26 wave 35: dump now names the load/run trigger constants in the heading.
+// covers: hook.ti_on_presentation_load, hook.ti_on_presentation_run

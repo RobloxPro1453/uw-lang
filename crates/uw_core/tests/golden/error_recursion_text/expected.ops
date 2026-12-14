@@ -1,0 +1,5 @@
+ERRORS
+error_recursion_text:7: `error_recursion_text.ping` calls itself again (directly or through another function), but it keeps the pos 'p': a text or a pos lives in a shared register, so the inner call would overwrite it
+  keep only numbers and objects in a function that calls itself, or keep the value in a `var`
+error_recursion_text:1: `error_recursion_text.shout` calls itself again (directly or through another function), but it keeps the text 's': a text or a pos lives in a shared register, so the inner call would overwrite it
+  keep only numbers and objects in a function that calls itself, or keep the value in a `var`

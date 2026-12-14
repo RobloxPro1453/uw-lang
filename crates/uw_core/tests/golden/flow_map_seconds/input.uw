@@ -1,0 +1,17 @@
+var n = 0
+fn job() {
+  wait 5 seconds
+  n = 1
+}
+fn go() {
+  start job()
+}
+every 2 hours {
+  go()
+}
+// covers: hook.ti_before_mission_start
+// covers: op.eq
+// covers: op.ge
+// covers: op.try_begin
+// covers: op.try_end
+// covers: op.call_script

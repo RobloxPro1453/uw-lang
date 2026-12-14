@@ -1,0 +1,52 @@
+// features/dialog.uw - Diplomacy's belligerent-drunk placate (ROADMAP O0.2,
+// SAL-E16): the one representative *dialog* system of this parity slice.
+// In Native the player's apology always goes to drunk_fight_start; Diplomacy
+// routes it to a new state, dplmc_drunk_attempt_placate, where the drunk lets
+// it slide when the player's persuasion beats a random roll of -2..12 - and
+// the tavern attackers stand down either way the roll goes.
+//
+// Diplomacy source (11-diplado, read-only corpus, not taken as kit words;
+// both blocks carry ##diplomacy markers in the mod):
+//   module_dialogs.py:1484-1496   the apology line (was drunk_fight_start)
+//   module_dialogs.py:1498-1521   the placate state: success line (1498-1514,
+//                                 call_script deactivate_tavern_attackers in
+//                                 the conditions, finish_mission consequence)
+//                                 and the auto_proceed failure line (1516-1520)
+//
+// Build status (SAL-E16): this file passes `uw check` clean. The kit build
+// currently stops on the dialogs schema for every core project in this tree
+// (`starting_dialog_state` typed `text` in kit-meta/records/dialogs.toml;
+// README gap G1) - a tree-wide in-flight schema change, not a UW-source
+// problem in this slice.
+//
+// UW shape: the roll happens once, in the player line's consequence, and is
+// kept in feature vars - so the two talk lines test the same roll, the way
+// MS tests reg0 once. The MS cheat-mode debug line (1503-1506, prints skill
+// and roll when $cheat_mode >= 1) is omitted: it is a debug print inside a
+// dialog condition, and a UW consequence runs after the line is already
+// chosen, so it cannot reproduce the per-check print (README gap G3).
+//
+// The success line's guard `$g_talk_troop != trp_hired_assassin` is kept:
+// against a hired assassin the apology never placates (MS 1499).
+
+var drunk_roll = 0        // the -2..12 roll, drawn when the apology is picked
+var drunk_skill = 0       // the player's persuasion, read at the same moment
+
+// The player apologizes in the kit's drunk_response state; Diplomacy sends
+// him to dplmc_drunk_attempt_placate instead of drunk_fight_start.
+reply drunk_response -> dplmc_drunk_attempt_placate "Excuse me -- please accept my apologies" {
+    drunk_roll = math.random_in_range(-2, 13)
+    drunk_skill = skill.persuasion.level(troop.player)
+}
+
+// Placated: the tavern attackers stand down (the MS condition's call_script)
+// and the tavern mission ends (the MS consequence's finish_mission).
+talk dplmc_drunk_attempt_placate -> close_window "I'll let it slide... this time. Now buzz off." when global.g_talk_troop != troop.hired_assassin and drunk_roll <= drunk_skill {
+    script.deactivate_tavern_attackers()
+    mission.finish(0)
+}
+
+// Not placated: MS's failure line is an unconditional auto_proceed line; UW
+// says the same thing as the complement of the success test (roll above
+// skill, assassin or not), so exactly one of the two lines ever speaks.
+talk dplmc_drunk_attempt_placate -> drunk_fight_start "I'll wipe that smirk right off your face!" when global.g_talk_troop == troop.hired_assassin or drunk_roll > drunk_skill

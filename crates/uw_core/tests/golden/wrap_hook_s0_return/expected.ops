@@ -1,0 +1,8 @@
+OK
+
+== script_append game_get_scene_name
+  try_begin
+    store_script_param :s, 1
+    str_store_string s37, "@X field"
+    str_store_string_reg s0, s37
+  try_end

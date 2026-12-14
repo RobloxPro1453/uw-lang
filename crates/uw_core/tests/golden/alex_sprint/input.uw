@@ -1,0 +1,85 @@
+//== feature sprint
+// features/sprint.uw — hold Alt while moving to run; running dry leaves you tired for a moment.
+// Every engine word here is the kit's own (agent.speed = the agent's velocity, agent.speed_modifier);
+// "moving", the costs and the rest are this file's design, written with the clock (mission.time).
+import cinema   // no running while a cinematic plays
+const SPEED = 150%
+const COST = 35 per second
+const MOVING = 0.5   // metres per second: slower than this counts as standing
+
+var agent.rested_at = 0   // mission.time when the player may run again
+
+every frame { if key.held(alt) and cinema.playing == 0 and player.agent.horse < 0 and player.speed > MOVING and player.stamina > 0 and mission.time >= player.rested_at {
+    player.speed_modifier = SPEED
+    player.stamina -= COST
+    if player.stamina <= 0 {
+        player.rested_at = mission.time + 2 seconds
+    }
+} else {
+    player.speed_modifier = 100%
+} }
+//== feature cinema
+var playing = 0   // features/cinema.uw — the cinematic exam: numpad 3 in a scene starts the shot; the camera rises behind you, glides forward 6 seconds under a chapter title, then hands the view back. No cinematic word in the language: kit camera words + a wait flow.
+fn shot() { let p = player.agent.position
+    pos.move_y(p, -800) pos.move_z(p, 400)                    // 8 m behind, 4 m up (the kit counts centimetres)
+    mission.cam_set_mode(1, 0, 0) mission.cam_set_position(p) // camera mode 1: the script moves the camera
+    pos.move_y(p, 1600) mission.cam_animate_to_position(p, 6000, 0)   // glide 16 m forward in 6000 ms
+    player.agent.no_dynamics = 1 playing = 1 chapter_title.start()   // freeze the player; the title screen comes up with the shot
+    wait 6 seconds
+    mission.cam_set_mode(0, 500, 0) player.agent.no_dynamics = 0 playing = 0 presentation.duration = 0   // back to the normal camera, title away
+}
+on key.pressed(numpad_3) when playing == 0 { start shot() }
+// The chapter title is a one-shot screen, not an always-on HUD line: `shot()` starts it and
+// closes it when the camera hands back, so the std text helper at the HUD's old top-center
+// anchor is the whole of it (the `ui.text` item's position, colour and 150% size).
+screen chapter_title {
+    on load {
+        let (x, y) = ui.top_center(0.2, 0.02)
+        let t = ui.text_at("Chapter I - The Road to Praven", x, y)
+        t.color = #FFFFFF
+        t.size = (1.5, 1.5)
+    }
+}
+
+//== feature stamina
+// features/stamina.uw — a resource with a bar; knows nothing about sprinting
+import cinema   // the bar hides while a cinematic plays
+var agent.stamina = 100 in 0..100
+
+var stamina_bg: ui
+var stamina_fill: ui
+var stamina_text: ui
+
+every frame {
+    player.stamina += 15 per second
+    if cinema.playing == 0 {
+        ui.keep_alive(stamina_hud)
+    }
+}
+
+// The bar is a plain always-up screen (the old HUD bar: 220x14 at bottom_left, white label above it):
+// `std/ui.uw`'s bar helpers at the same numbers (0.22x0.014 screen units, margin 0.02), read every
+// frame in `on run`. The keep-alive waits out a cinematic (`cinema.playing`): a screen cannot name
+// another feature's screen, so the cinematic's own flag is the deferral.
+screen stamina_hud {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        let (x, y) = ui.bottom_left(0.22, 0.014)
+        let (bg, fill) = ui.bar(x, y, 0.22, 0.014, #3FA34D, #000000, 255)
+        stamina_bg = bg
+        stamina_fill = fill
+        stamina_text = ui.bar_label(x, y, 0.014)
+        stamina_text.color = #FFFFFF
+        stamina_text.text = "Stamina: {player.stamina}"
+    }
+    on run {
+        ui.bar_update(stamina_fill, player.stamina, 100, 0.22, 0.014)
+        stamina_text.text = "Stamina: {player.stamina}"
+        ui.show(stamina_bg, cinema.playing == 0)
+        ui.show(stamina_fill, cinema.playing == 0)
+        ui.show(stamina_text, cinema.playing == 0)
+    }
+}
+
+// Tur26 wave 15: ops this case already pins in expected.ops.
+// covers: op.agent_get_horse, op.agent_get_speed, op.agent_set_no_dynamics, op.agent_set_speed_modifier, op.create_mesh_overlay, op.create_text_overlay, op.get_distance_between_positions, op.is_presentation_active, op.key_clicked, op.key_is_down, op.mission_cam_animate_to_position, op.mission_cam_set_mode, op.mission_cam_set_position, op.overlay_set_alpha, op.overlay_set_color, op.overlay_set_display, op.overlay_set_position, op.overlay_set_size, op.overlay_set_text, op.position_move_z, op.presentation_set_duration, op.start_presentation, op.store_mission_timer_c_msec, op.str_clear, op.val_mod

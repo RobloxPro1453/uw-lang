@@ -1,0 +1,10 @@
+OK
+
+== script_append game_event_party_encounter
+  try_begin
+    assign reg1, reg0
+    display_message reg1
+  try_end
+
+== warnings
+  raw_escape_native_wrap:10: the raw operation `display_message` has a UW word, `display.message`: write `display.message` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet

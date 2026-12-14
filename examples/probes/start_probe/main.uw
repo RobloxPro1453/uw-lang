@@ -1,0 +1,53 @@
+// main.uw — start_probe (A2.2, 2026-12-06): steve's creation-free start + the C hook.
+// Before: menu 0 -> map skipped creation, but C brought the whole creation chain back. Now C is ours.
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"  // a face code from the kit (Borcha's)
+
+// Runs before menu 0: stats, skills, money and gear.
+on game.start {
+    player.raise_attribute(ca.strength, 3)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 1)
+    player.raise_attribute(ca.charisma, 2)
+    player.raise_skill(skill.athletics, 2)
+    player.raise_skill(skill.power_strike, 1)
+    player.raise_skill(skill.riding, 1)
+    player.raise_skill(skill.leadership, 1)
+    player.add_gold(300)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+}
+
+// Menu 0: name, face and place, then straight to the map (skips the engine's creation chain).
+on menu.start_game_0.enter {
+    player.name = "steve"
+    player.face_keys = FACE
+    player.relocate_near_party(party.town_6, 1)
+    screen.map()
+}
+
+// Probe 4: the engine's character screen cannot be opened from a menu (probes 2-3: the menu froze, the hook
+// was not asked). The general way: block C and show our own screen, built from the kit's own readers.
+on game.character_screen_requested {
+    game.trigger_result = 1
+    sheet.start()
+}
+
+screen sheet {
+    on load {
+        let title = ui.text("{player.name}")
+        title.position = (0.1, 0.8)
+        let body = ui.text("STR {game.attribute_level(troop.player, ca.strength)}   AGI {game.attribute_level(troop.player, ca.agility)}   INT {game.attribute_level(troop.player, ca.intelligence)}   CHA {game.attribute_level(troop.player, ca.charisma)}")
+        body.position = (0.1, 0.7)
+        let money = ui.text("Gold {player.gold}   XP {player.xp}   (Esc closes)")
+        money.position = (0.1, 0.6)
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+        }
+    }
+}

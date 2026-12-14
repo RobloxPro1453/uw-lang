@@ -1,0 +1,26 @@
+# Player aspects for `player.<word>` resolution (ROADMAP A0.9, sources ROADMAP C4.2).
+# Each `[[aspect]]` entry lists the dotted path prefix checked when resolving `player.<word>`.
+# The C4.2 sources below say where each side of the player itself comes from; the parser
+# (`kit::player_aspects_from_toml`) merges both forms, and `CoreData::aspects_from_toml`
+# keeps the paths (adding a named facet's path when no `[[aspect]]` row has it yet).
+#
+# `agent` is `game.player_agent_no`, the REAL getter easy name in `kit-meta/easy/ops.json`
+# (Native `get_player_agent_no`, the op behind the hand-made `player.agent` property in
+# `properties.toml`). NOT `mission.player_agent`: that spelling from the older design notes
+# resolves nowhere — no such easy name exists in `ops.json` (verified W3-12), so naming it
+# would point the agent facet at an operation that cannot be found.
+# `troop`/`party` are the engine-hardwired records at position 0 (the player troop and the
+# main party in `kit-meta/hardwired.toml`), exactly as they resolve today.
+
+agent = "game.player_agent_no"
+troop = { hardwired = "troops", pos = 0 }
+party = { hardwired = "parties", pos = 0 }
+
+[[aspect]]
+path = ["player", "agent"]
+
+[[aspect]]
+path = ["troop", "player"]
+
+[[aspect]]
+path = ["party", "main_party"]

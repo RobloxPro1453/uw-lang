@@ -1,0 +1,27 @@
+// SAL-A02: the chain holds three positions across the call into mid and
+// two more across the call into leaf, so leaf's entry is 5; with three
+// simultaneous positions of its own its window needs 8 of the 7 pos
+// registers: pool-full error (no single function overflows alone).
+var total = 0
+
+fn leaf(a: agent) {
+  let p1 = a.position
+  let p2 = a.position
+  let p3 = a.position
+  total = p1.x + p2.x + p3.x
+}
+
+fn mid(a: agent) {
+  let m1 = a.position
+  let m2 = a.position
+  leaf(a)
+  total = m1.x + m2.x + total
+}
+
+fn outer(a: agent) {
+  let h1 = a.position
+  let h2 = a.position
+  let h3 = a.position
+  mid(a)
+  total = h1.x + h2.x + h3.x + total
+}

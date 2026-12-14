@@ -1,0 +1,24 @@
+OK
+
+== script_append game_start
+  assign $uw_dialog_first_meeting_met, 0
+
+== dialog 0 npc first_meeting -> lord_first_meeting "Who are you, stranger?" (dialog_first_meeting:13)
+  condition:
+    eq $uw_dialog_first_meeting_met, 0
+    eq $g_talk_troop, trp_kingdom_1_lord
+  consequence:
+    assign $uw_dialog_first_meeting_met, 1000
+
+== dialog 1 player lord_first_meeting -> close_window "Just a traveller." (dialog_first_meeting:16)
+  condition:
+    (none)
+  consequence:
+    (none)
+
+== dialog 2 player lord_first_meeting -> close_window "I wish to serve you." (dialog_first_meeting:17)
+  condition:
+    (none)
+  consequence:
+    str_store_string s27, "@He nods."
+    display_message s27

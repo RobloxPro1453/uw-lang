@@ -1,0 +1,29 @@
+OK
+
+== script_append game_start
+  assign $uw_scale_raw_milli_whole, 3000
+  assign $uw_scale_raw_milli_frac, 1500
+  assign $uw_scale_raw_milli_total, 0
+  try_begin
+    assign $uw_scale_raw_milli_total, 5000
+    assign $uw_scale_raw_milli_total, 3500
+    assign $uw_scale_raw_milli_total, 3000
+    assign $uw_scale_raw_milli_total, 3000
+  try_end
+
+== scales
+  features/scale_raw_milli.uw:5 "3" raw
+  features/scale_raw_milli.uw:6 "1.5" milli
+  features/scale_raw_milli.uw:7 "0" raw
+  features/scale_raw_milli.uw:10 "2 + 3" raw
+  features/scale_raw_milli.uw:10 "2" raw
+  features/scale_raw_milli.uw:10 "3" raw
+  features/scale_raw_milli.uw:11 "2 + 1.5" milli
+  features/scale_raw_milli.uw:11 "2" raw
+  features/scale_raw_milli.uw:11 "1.5" milli
+  features/scale_raw_milli.uw:12 "6 / 2" milli
+  features/scale_raw_milli.uw:12 "6" raw
+  features/scale_raw_milli.uw:12 "2" raw
+  features/scale_raw_milli.uw:13 "2 * 1.5" milli
+  features/scale_raw_milli.uw:13 "2" raw
+  features/scale_raw_milli.uw:13 "1.5" milli

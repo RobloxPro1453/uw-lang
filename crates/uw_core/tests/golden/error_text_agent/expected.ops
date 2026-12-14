@@ -1,0 +1,2 @@
+ERRORS
+error_text_agent:1: an agent cannot keep a text: agents end with their mission. Keep it on the troop (`var troop.nick: text max 1024`) or in a feature list

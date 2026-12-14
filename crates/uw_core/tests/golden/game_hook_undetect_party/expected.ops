@@ -1,0 +1,10 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_undetect_party_hidden, 0
+
+== script_append game_event_undetect_party
+  try_begin
+    store_script_param :p, 1
+    assign $uw_game_hook_undetect_party_hidden, 1000
+  try_end

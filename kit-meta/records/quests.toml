@@ -1,0 +1,27 @@
+# Quest records: `quest_flags` is `flags:qf_`; the I5 fields below are typed (SAL-C14); the rest stays raw.
+# Field names and order follow the layout comment at the top of the kit's module_quests.py
+# (`source` points at it); §2.
+table = "quests"
+kind = "quest"
+id_prefix = "qst_"
+
+[[fields]]
+name = "id"
+ty = "raw"
+source = "module_quests.py:5"
+
+[[fields]]
+name = "quest_name"
+ty = "text"
+source = "module_quests.py:6"
+
+[[fields]]
+name = "quest_flags"
+ty = "flags:qf_"
+default = 0
+source = "module_quests.py:7"
+
+[[fields]]
+name = "description"
+ty = "text"
+source = "module_quests.py:8"

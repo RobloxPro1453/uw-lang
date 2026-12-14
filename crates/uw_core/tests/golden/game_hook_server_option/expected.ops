@@ -1,0 +1,21 @@
+OK
+
+== script uw_game_hook_server_option_override__game_get_multiplayer_server_option_for_mission_template
+  store_script_param :m, 1
+  store_script_param :o, 2
+  assign :_uw0, 1000
+  assign :_uw1, 7000
+  assign reg52, :_uw0
+  assign reg53, :_uw1
+
+== override scripts game_get_multiplayer_server_option_for_mission_template
+  store_script_param :m, 1
+  store_script_param :o, 2
+  val_mul :o, 1000
+  call_script script_uw_game_hook_server_option_override__game_get_multiplayer_server_option_for_mission_template, :m, :o
+  store_div reg0, reg53, 1000
+  store_div :_uw_hook_tr, reg52, 1000
+  set_trigger_result :_uw_hook_tr
+
+== script_origins
+  uw_game_hook_server_option_override__game_get_multiplayer_server_option_for_mission_template features/game_hook_server_option.uw:5 [store_script_param:5 store_script_param:5 assign:6 assign:6 assign:6 assign:6]

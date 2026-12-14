@@ -1,0 +1,10 @@
+// O0.5 kaçış kapısı, computed expression argument (H tavanı kalktı, 2026-12-14):
+// arithmetic inside `ms { }` is computed first as an ordinary UW expression
+// (helper ops before the raw line, UW thousandths), then converted to whole
+// engine units like a name/path argument. Literals stay the engine's own
+// numbers as written; shapes with no single engine value still refuse.
+fn probe(a: agent) {
+    ms {
+        (assign, reg0, a + 1)
+    }
+}

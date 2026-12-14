@@ -1,0 +1,14 @@
+var hits = 0
+var last_damage = 0
+
+on mission.agent_hit(victim: agent) {
+  hits += 1
+  last_damage = trigger.param_3
+  if trigger.param_3 > 100 {
+    game.trigger_result = 100
+  }
+}
+// covers: hook.ti_on_agent_hit
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.store_trigger_param_3

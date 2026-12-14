@@ -1,0 +1,4 @@
+var gold = 0
+fn show() {
+  troop.player.name = "Gold: {gold} coins"
+}

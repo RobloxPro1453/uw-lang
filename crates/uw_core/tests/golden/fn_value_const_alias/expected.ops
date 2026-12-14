@@ -1,0 +1,18 @@
+OK
+
+== script uw_fn_value_const_alias_damage
+  store_script_param :a, 1
+  store_script_param :mult, 2
+  store_mul :_uw0, :a, :mult
+  val_div :_uw0, 1000
+  assign reg0, :_uw0
+
+== script uw_fn_value_const_alias_run
+  call_script script_uw_fn_value_const_alias_damage, 10000, 1000
+  call_script script_uw_fn_value_const_alias_damage, 21000, 2000
+  assign :_uw1, reg0
+  assign reg0, :_uw1
+
+== script_origins
+  uw_fn_value_const_alias_damage features/fn_value_const_alias.uw:4 [store_script_param:4 store_script_param:4 store_mul:5 val_div:5 assign:5]
+  uw_fn_value_const_alias_run features/fn_value_const_alias.uw:10 [call_script:11 call_script:12 assign:12 assign:12]

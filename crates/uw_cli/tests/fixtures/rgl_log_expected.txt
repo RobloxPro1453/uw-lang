@@ -1,0 +1,22 @@
+rgl_log.txt: 4 script error(s) in the last game session, 2 from this mod's UW code
+
+error: in game: UNVERIFIED engine text, stack no 6 (party_stack_get_troop_id)
+ --> features/probe.uw:9
+  |
+9 |     picked = party.main_party.stack_get_troop_id(count + 5)
+   = help: the game wrote: SCRIPT ERROR ON OPCODE 1652: UNVERIFIED engine text, stack no 6; LINE NO: 5 At script: uw_probe_out_of_list. At script: game_start.
+   = help: scripts the game named: uw_probe_out_of_list, game_start
+   = help: logged 2 times
+
+error: in game: UNVERIFIED engine text, script id 99999 (call_script)
+ --> features/probe.uw:16
+   |
+16 |     call.script(id)
+   = help: the game wrote: SCRIPT ERROR ON OPCODE 1: UNVERIFIED engine text, script id 99999; LINE NO: 2 At script: uw_probe_missing_script. At script: game_start.
+   = help: scripts the game named: uw_probe_missing_script, game_start
+  = note: kit trap (tuzak-1 #15) about `call_script`: `call_script` sonucu isimsiz `reg0` üzerinden okunuyor
+
+not from this mod's UW code (Native, the kit or another mod):
+  SCRIPT WARNING ON OPCODE 406: Invalid Player ID: 0; LINE NO: 1 At script: restore_hitpoints.
+  SCRIPT ERROR ON OPCODE 1747: UNVERIFIED engine text, made-up line of another mod; LINE NO: 3 At script: fixture_other_mod_script.
+  = note: kit trap (tuzak-2 #5) about `agent_set_wielded_item`: Bilinen crash'li operation hâlâ kodda; sadece `TODO` ile işaretli

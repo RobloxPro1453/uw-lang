@@ -1,0 +1,239 @@
+{
+ "game_get_statistics_line": {
+  "amac": "Savaş istatistik sayfasındaki bir satırın metnini, verilen satır numarasına göre üretir.",
+  "girdi": [
+   {"no": 1, "ad": "line_no", "tur": "number"}
+  ],
+  "cikti": [
+   {"kanal": "s1", "tur": "string", "anlam": "satır metni (kendi/karşı tarafın öldürülen veya yaralanan sayısı)"},
+   {"kanal": "result_string", "tur": "string", "anlam": "oyuna dönen satır metni"}
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "mission",
+  "kanit": "module_scripts.py:4350",
+  "guven": "yuksek"
+ },
+ "game_get_date_text": {
+  "amac": "Oyunun başından geçen saat sayısını gün/ay/yıl tarih metnine çevirir.",
+  "girdi": [
+   {"no": 1, "ad": "kullanılmıyor", "tur": "number"},
+   {"no": 2, "ad": "num_hours", "tur": "time_hours"}
+  ],
+  "cikti": [
+   {"kanal": "reg1", "tur": "number", "anlam": "ayın günü"},
+   {"kanal": "reg2", "tur": "number", "anlam": "yıl"},
+   {"kanal": "s1", "tur": "string", "anlam": "ay adı ile birlikte tam tarih metni"},
+   {"kanal": "result_string", "tur": "string", "anlam": "oyuna dönen tarih metni"}
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "any",
+  "kanit": "module_scripts.py:4380",
+  "guven": "orta"
+ },
+ "game_get_money_text": {
+  "amac": "Bir para miktarını okunur metne çevirir; 1 için tekil, diğerleri için sayılı çoğul biçim kullanır.",
+  "girdi": [
+   {"no": 1, "ad": "amount", "tur": "number"}
+  ],
+  "cikti": [
+   {"kanal": "reg1", "tur": "number", "anlam": "metne yazılan miktar (1 değilse)"},
+   {"kanal": "s1", "tur": "string", "anlam": "para metni (denar)"},
+   {"kanal": "result_string", "tur": "string", "anlam": "oyuna dönen para metni"}
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "any",
+  "kanit": "module_scripts.py:4473",
+  "guven": "orta"
+ },
+ "game_get_party_companion_limit": {
+  "amac": "Oyuncunun partisinin yoldaş (companion) sınırını liderlik, karizma ve ünden hesaplar.",
+  "girdi": [],
+  "cikti": [
+   {"kanal": "reg0", "tur": "number", "anlam": "yoldaş sınırı (30 + liderlik*5 + karizma + ün/25)"},
+   {"kanal": "trigger_result", "tur": "bool", "anlam": "sonuç geçerli işareti (1)"}
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "map",
+  "kanit": "module_scripts.py:4490",
+  "guven": "yuksek"
+ },
+ "game_reset_player_party_name": {
+  "amac": "Oyuncunun adı değiştiğinde ana parti adını oyuncunun adına eşitler.",
+  "girdi": [],
+  "cikti": [
+   {"kanal": "s5", "tur": "string", "anlam": "oyuncu trooperinin adı (geçici)"}
+  ],
+  "degistirir": ["p_main_party adı"],
+  "yan_etki": [],
+  "baglam": "map",
+  "kanit": "module_scripts.py:4514",
+  "guven": "yuksek"
+ },
+ "game_get_troop_note": {
+  "amac": "Bir trooper için notlar sayfası metnini üretir: aile bağları, krallıktan ayrılma, yoldaşların yeri, taht iddiası ve lord bilgisi.",
+  "girdi": [
+   {"no": 1, "ad": "troop_no", "tur": "troop"},
+   {"no": 2, "ad": "note_index", "tur": "number"}
+  ],
+  "cikti": [
+   {"kanal": "s0", "tur": "string", "anlam": "not metni"},
+   {"kanal": "reg3", "tur": "number", "anlam": "trooper tipi (metinlerde kadın/erkek seçimi için de kullanılır)"},
+   {"kanal": "reg4", "tur": "number", "anlam": "trooper fraksiyon lideri mi"},
+   {"kanal": "reg6", "tur": "number", "anlam": "fraksiyon oyuncunun mu"},
+   {"kanal": "reg9", "tur": "number", "anlam": "trooperin sahip olduğu merkez sayısı"},
+   {"kanal": "trigger_result", "tur": "bool", "anlam": "1 ise motor bu metni kullanır, 0 ise statik not kullanılır"}
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "menu",
+  "kanit": "module_scripts.py:4523",
+  "guven": "yuksek"
+ },
+ "game_get_center_note": {
+  "amac": "Bir merkez için notlar sayfası metnini üretir: sahibi, bağlı köyleri ve refahı.",
+  "girdi": [
+   {"no": 1, "ad": "center_no", "tur": "party"},
+   {"no": 2, "ad": "note_index", "tur": "number"}
+  ],
+  "cikti": [
+   {"kanal": "s0", "tur": "string", "anlam": "not metni (sahip, köyler, refah)"},
+   {"kanal": "s1", "tur": "string", "anlam": "merkezin lordu adı (bağlantılı)"},
+   {"kanal": "s2", "tur": "string", "anlam": "merkezin sahibi ve bağlı köy listesi"},
+   {"kanal": "trigger_result", "tur": "bool", "anlam": "1 ise motor bu metni kullanır"}
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "menu",
+  "kanit": "module_scripts.py:4796",
+  "guven": "yuksek"
+ },
+ "game_get_faction_note": {
+  "amac": "Bir fraksiyon için notlar sayfası metnini üretir: lider, merkezler, vassallar ve diğer fraksiyonlarla savaş/barış durumu.",
+  "girdi": [
+   {"no": 1, "ad": "faction_no", "tur": "faction"},
+   {"no": 2, "ad": "note_index", "tur": "number"}
+  ],
+  "cikti": [
+   {"kanal": "s0", "tur": "string", "anlam": "not metni"},
+   {"kanal": "reg1", "tur": "number", "anlam": "ateşkes/savaş durumunun kaç gündür sürdüğü"},
+   {"kanal": "reg4", "tur": "number", "anlam": "savaşta verilen hasar (sadece hile modu)"},
+   {"kanal": "reg5", "tur": "number", "anlam": "savaşta alınan hasar (sadece hile modu)"},
+   {"kanal": "trigger_result", "tur": "bool", "anlam": "1 ise motor bu metni kullanır"}
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "menu",
+  "kanit": "module_scripts.py:4871",
+  "guven": "yuksek"
+ },
+ "game_get_quest_note": {
+  "amac": "Görev notları için gövde devre dışı; motorun statik görev notlarını kullanmasını sağlar.",
+  "girdi": [],
+  "cikti": [
+   {"kanal": "trigger_result", "tur": "bool", "anlam": "her zaman 0: bu betik kullanılmaz, statik not kullanılır"}
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "menu",
+  "kanit": "module_scripts.py:5111",
+  "guven": "yuksek"
+ },
+ "game_get_info_page_note": {
+  "amac": "Bilgi sayfası notları için gövde devre dışı; motorun statik notları kullanmasını sağlar.",
+  "girdi": [],
+  "cikti": [
+   {"kanal": "trigger_result", "tur": "bool", "anlam": "her zaman 0: bu betik kullanılmaz, statik not kullanılır"}
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "menu",
+  "kanit": "module_scripts.py:5122",
+  "guven": "yuksek"
+ },
+ "game_get_scene_name": {
+  "amac": "Çok oyunculu bir sahnenin adını, sahne numarasını isim tablosundaki karşılığına çevirerek verir.",
+  "girdi": [
+   {"no": 1, "ad": "scene_no", "tur": "scene"}
+  ],
+  "cikti": [
+   {"kanal": "s0", "tur": "string", "anlam": "sahnenin adı (sadece çok oyunculu sahne aralığında dolar)"}
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "multiplayer",
+  "kanit": "module_scripts.py:5133",
+  "guven": "yuksek"
+ },
+ "game_get_mission_template_name": {
+  "amac": "Bir görev şablonunun oyun türünü bulup çok oyunculu oyun türü adını verir.",
+  "girdi": [
+   {"no": 1, "ad": "mission_template_no", "tur": "mission_template"}
+  ],
+  "cikti": [
+   {"kanal": "s0", "tur": "string", "anlam": "oyun türünün adı (geçerli aralıkta ise)"}
+  ],
+  "degistirir": [],
+  "yan_etki": [],
+  "baglam": "multiplayer",
+  "kanit": "module_scripts.py:5148",
+  "guven": "yuksek"
+ },
+ "add_kill_death_counts": {
+  "amac": "Ölen bir ajan için oyuncu veya bot öldürme/ölüm sayacını günceller; intihar ve takım arkadaşı öldürmede öldürme sayısını geri alır.",
+  "girdi": [
+   {"no": 1, "ad": "killer_agent_no", "tur": "agent"},
+   {"no": 2, "ad": "dead_agent_no", "tur": "agent"}
+  ],
+  "cikti": [],
+  "degistirir": [
+   "oyuncu öldürme sayısı (player_set_kill_count)",
+   "oyuncu ölüm sayısı (player_set_death_count)",
+   "takım bot öldürme sayısı (team_set_bot_kill_count)",
+   "takım bot ölüm sayısı (team_set_bot_death_count)"
+  ],
+  "yan_etki": [],
+  "baglam": "multiplayer",
+  "kanit": "module_scripts.py:5163",
+  "guven": "yuksek"
+ },
+ "warn_player_about_auto_team_balance": {
+  "amac": "Otomatik takım dengelemesinin sonraki raundda yapılacağını bildiren mesaj sunumunu açar.",
+  "girdi": [],
+  "cikti": [],
+  "degistirir": ["$g_multiplayer_message_type"],
+  "yan_etki": ["sunum acar"],
+  "baglam": "multiplayer",
+  "kanit": "module_scripts.py:5289",
+  "guven": "yuksek"
+ },
+ "check_team_balance": {
+  "amac": "Sunucuda takım sayılarını karşılaştırır; fark sınırı aştıysa sonraki raund uyarısı verir veya en son katılan oyuncuları azınlık takımına aktarır.",
+  "girdi": [],
+  "cikti": [],
+  "degistirir": [
+   "$g_team_balance_next_round",
+   "oyuncunun takımı (player_set_team_no)",
+   "oyuncunun öldürme/ölüm/skor sayıları",
+   "oyuncunun altını (player_set_gold)",
+   "oyuncunun trooperi (player_set_troop_id = -1)"
+  ],
+  "yan_etki": ["mesaj"],
+  "baglam": "multiplayer",
+  "kanit": "module_scripts.py:5298",
+  "guven": "yuksek"
+ },
+ "check_creating_ladder_dust_effect": {
+  "amac": "Merdiven kullanılırken yakın giriş noktasında toz/saman parçacık efekti patlatır ve prop'a efekt yapıldı işareti koyar.",
+  "girdi": [],
+  "cikti": [],
+  "degistirir": ["scene_prop_smoke_effect_done (sahne prop slotu)"],
+  "yan_etki": ["görsel efekt (parçacık)"],
+  "baglam": "mission",
+  "kanit": "module_scripts.py:5425",
+  "guven": "yuksek"
+ }
+}

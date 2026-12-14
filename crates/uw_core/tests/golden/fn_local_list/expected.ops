@@ -1,0 +1,103 @@
+OK
+
+== script uw_fn_local_list_tally
+  store_script_param :n, 1
+  assign :_uwlist0_holder, trp_uwstore
+  assign :_uwlist0_base, 3
+  assign :_uwlist0_len, 4
+  store_add :_uw0, 0, :_uwlist0_base
+  try_begin
+    ge :_uwlist0_holder, 0
+    try_begin
+      is_between 0, 0, :_uwlist0_len
+      assign :_uw1, 10000
+      troop_set_slot :_uwlist0_holder, :_uw0, :_uw1
+    try_end
+  try_end
+  store_add :_uw2, 1, :_uwlist0_base
+  try_begin
+    ge :_uwlist0_holder, 0
+    try_begin
+      is_between 1, 0, :_uwlist0_len
+      assign :_uw3, 20000
+      troop_set_slot :_uwlist0_holder, :_uw2, :_uw3
+    try_end
+  try_end
+  store_add :_uw4, 2, :_uwlist0_base
+  try_begin
+    ge :_uwlist0_holder, 0
+    try_begin
+      is_between 2, 0, :_uwlist0_len
+      assign :_uw5, :n
+      troop_set_slot :_uwlist0_holder, :_uw4, :_uw5
+    try_end
+  try_end
+  store_add :_uw6, 1, :_uwlist0_base
+  try_begin
+    ge :_uwlist0_holder, 0
+    try_begin
+      is_between 1, 0, :_uwlist0_len
+      troop_get_slot :_uw7, :_uwlist0_holder, :_uw6
+      val_add :_uw7, 5000
+      troop_set_slot :_uwlist0_holder, :_uw6, :_uw7
+    try_end
+  try_end
+  store_add :_uw8, 0, :_uwlist0_base
+  assign :_uw9, 0
+  try_begin
+    ge :_uwlist0_holder, 0
+    assign :_uw9, 0
+    try_begin
+      is_between 0, 0, :_uwlist0_len
+      troop_get_slot :_uw9, :_uwlist0_holder, :_uw8
+    try_end
+  try_end
+  store_add :_uw10, 2, :_uwlist0_base
+  assign :_uw11, 0
+  try_begin
+    ge :_uwlist0_holder, 0
+    assign :_uw11, 0
+    try_begin
+      is_between 2, 0, :_uwlist0_len
+      troop_get_slot :_uw11, :_uwlist0_holder, :_uw10
+    try_end
+  try_end
+  store_add :_uw12, :_uw9, :_uw11
+  store_mul :_uw13, :_uwlist0_len, 1000
+  store_add :_uw14, :_uw12, :_uw13
+  assign reg0, :_uw14
+
+== script uw_fn_local_list_latest
+  store_script_param :i, 1
+  assign :_uwlist1_holder, trp_uwstore
+  assign :_uwlist1_base, 8
+  assign :_uwlist1_len, 3
+  store_div :_uw15, :i, 1000
+  store_add :_uw16, :_uw15, :_uwlist1_base
+  try_begin
+    ge :_uwlist1_holder, 0
+    try_begin
+      is_between :_uw15, 0, :_uwlist1_len
+      assign :_uw17, 9000
+      troop_set_slot :_uwlist1_holder, :_uw16, :_uw17
+    try_end
+  try_end
+  store_div :_uw18, :i, 1000
+  store_add :_uw19, :_uw18, :_uwlist1_base
+  assign :_uw20, 0
+  try_begin
+    ge :_uwlist1_holder, 0
+    assign :_uw20, 0
+    try_begin
+      is_between :_uw18, 0, :_uwlist1_len
+      troop_get_slot :_uw20, :_uwlist1_holder, :_uw19
+    try_end
+  try_end
+  assign reg0, :_uw20
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_fn_local_list_tally features/fn_local_list.uw:1 [store_script_param:1 assign:2 assign:2 assign:2 store_add:2 try_begin:2 ge:2 try_begin:2 is_between:2 assign:2 troop_set_slot:2 try_end:2 try_end:2 store_add:2 try_begin:2 ge:2 try_begin:2 is_between:2 assign:2 troop_set_slot:2 try_end:2 try_end:2 store_add:3 try_begin:3 ge:3 try_begin:3 is_between:3 assign:3 troop_set_slot:3 try_end:3 try_end:3 store_add:4 try_begin:4 ge:4 try_begin:4 is_between:4 troop_get_slot:4 val_add:4 troop_set_slot:4 try_end:4 try_end:4 store_add:5 assign:5 try_begin:5 ge:5 assign:5 try_begin:5 is_between:5 troop_get_slot:5 try_end:5 try_end:5 store_add:5 assign:5 try_begin:5 ge:5 assign:5 try_begin:5 is_between:5 troop_get_slot:5 try_end:5 try_end:5 store_add:5 store_mul:5 store_add:5 assign:5]
+  uw_fn_local_list_latest features/fn_local_list.uw:7 [store_script_param:7 assign:8 assign:8 assign:8 store_div:9 store_add:9 try_begin:9 ge:9 try_begin:9 is_between:9 assign:9 troop_set_slot:9 try_end:9 try_end:9 store_div:10 store_add:10 assign:10 try_begin:10 ge:10 assign:10 try_begin:10 is_between:10 troop_get_slot:10 try_end:10 try_end:10 assign:10]

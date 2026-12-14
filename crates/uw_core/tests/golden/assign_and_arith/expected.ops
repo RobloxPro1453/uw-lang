@@ -1,0 +1,23 @@
+OK
+
+== script_append game_start
+  assign $uw_assign_and_arith_gold, 0
+  try_begin
+    assign $uw_assign_and_arith_gold, 100000
+    val_add $uw_assign_and_arith_gold, 50000
+    val_sub $uw_assign_and_arith_gold, 10000
+    assign :bonus, 1000000
+    store_add :_uw0, $uw_assign_and_arith_gold, :bonus
+    assign :total, :_uw0
+    store_mul :_uw1, :total, 1000
+    val_div :_uw1, 2000
+    assign :half, :_uw1
+    store_mod :_uw2, :total, 7000
+    assign :rest, :_uw2
+    store_sub :_uw3, 0, :bonus
+    assign :loss, :_uw3
+    store_add :_uw4, :bonus, 1000
+    store_mul :_uw5, :_uw4, 2000
+    val_div :_uw5, 1000
+    assign $uw_assign_and_arith_gold, :_uw5
+  try_end

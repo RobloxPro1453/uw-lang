@@ -1,0 +1,96 @@
+// C8 (ROADMAP, night-audit R5): the Diplomacy slice distilled - the smallest
+// Diplomacy menu (dplmc_deny_terms) on its notification queue, in UW.
+// This input mirrors examples/c8_dip/features/deny_terms.uw verbatim apart
+// from this header; the golden feature name is the folder name, so lowered
+// names carry the uw_c8_deny_terms_ prefix.
+// Diplomacy source (11-diplado, read-only):
+//   module_game_menus.py:19458-19468    dplmc_deny_terms (menu)
+//   module_scripts.py:30685-30704       add_notification_menu (producer)
+//   module_simple_triggers.py:176-197   pop trigger (interval 0)
+
+// The queue: MS keeps three troop slot arrays (trp_notification_menu_types /
+// _var1 / _var2); UW keeps one class holding the same three lists.
+// Deviation: the lists are capped at 16 - MS scans for the first free slot
+// without a bound, UW drops the notice when the queue is full (see notify).
+// Deviation: var1/var2 are typed faction in this slice because deny_terms is
+// its only menu and reads var1 as a faction; MS stores untyped slot values
+// (other menus keep troop/party ids there). Widening is a k-item.
+class NoticeQueue max 1 {
+  menus: list[16] of menu
+  var1: list[16] of faction
+  var2: list[16] of faction
+}
+
+var notices: NoticeQueue   // the one queue row; built at game start (below)
+var notice_count = 0   // entries queued; MS finds the free slot by scanning, UW counts
+var denied_faction: faction
+var denied_second: faction
+
+// script_add_notification_menu(menu, var1, var2), minus the MS guard
+// ($g_infinite_camping is a Diplomacy global; this slice has no camping).
+fn notify(m: menu, v1: faction, v2: faction) {
+  if notice_count >= 16 {
+    return
+  }
+  notices.menus[notice_count] = m
+  notices.var1[notice_count] = v1
+  notices.var2[notice_count] = v2
+  notice_count += 1
+}
+
+menu deny_terms {
+  // MS flags (menu_text_color(0xFF000000)|mnf_disable_all_keys), in UW form.
+  // The text hole is {denied_faction.name} (str_store_faction_name), set
+  // explicitly by the pop below - MS {s1} is set by the calling menu and
+  // would be stale here.
+  flags = (mnf.disable_all_keys, text_color(#000000))
+  text = "The {denied_faction.name} refuses your terms and is breaking off of negotiations."
+  on enter {
+    game.game_menu_tableau_mesh(tableau_material.faction_note_mesh_banner, denied_faction, (0, 0, 0))
+  }
+  option continue "Continue" {
+    screen.return()
+  }
+}
+
+// The MS caller jumps straight to mnu_dplmc_deny_terms; the queue slice
+// enqueues the menu instead, so the pop can show it in order.
+fn refuse_terms(f: faction) {
+  notify(deny_terms, f, f)
+}
+
+// The pop trigger (module_simple_triggers.py:176-197), UW order: copy slot 0
+// into the denied_* globals (MS $g_notification_menu_var1/2, set before the
+// jump), shift every later entry down one, then jump to the popped menu.
+fn pop_notice() {
+  if notice_count == 0 {
+    return
+  }
+  denied_faction = notices.var1[0]
+  denied_second = notices.var2[0]
+  let head = notices.menus[0]
+  for i in 1..notice_count {
+    notices.menus[i - 1] = notices.menus[i]
+    notices.var1[i - 1] = notices.var1[i]
+    notices.var2[i - 1] = notices.var2[i]
+  }
+  notice_count -= 1
+  head.jump()
+}
+
+// Deviation (R2): UW has no interval-0 simple trigger, so the pop runs on
+// the hourly dispatcher instead of every frame; a notice may wait up to an
+// hour of game time.
+every 1 hour {
+  pop_notice()
+}
+
+// One sample refusal queued at game start (faction.kingdom_1 is Swadia in
+// Native), so the slice is visible in play within the first hour.
+on game.start {
+  notices = NoticeQueue()
+  refuse_terms(faction.kingdom_1)
+}
+
+// Tur26 wave 16: ops this case already pins in expected.ops.
+// covers: op.set_game_menu_tableau_mesh, op.str_store_faction_name

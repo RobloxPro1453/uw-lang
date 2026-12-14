@@ -1,0 +1,17 @@
+OK
+
+== script uw_raw_escape_native_call_probe
+  store_script_param :a, 1
+  call_script 999, :a
+  call_script reg3, :a, 2
+  call_script :dest, :a
+  call_script script_game_start
+
+== script_origins
+  uw_raw_escape_native_call_probe features/raw_escape_native_call.uw:5 [store_script_param:5 call_script:7 call_script:8 call_script:9 call_script:11]
+
+== warnings
+  raw_escape_native_call:7: the raw operation `call_script` has a UW word, `call.script`: write `call.script` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  raw_escape_native_call:8: the raw operation `call_script` has a UW word, `call.script`: write `call.script` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet
+  raw_escape_native_call:9: `:dest` names no UW local here: it goes to the engine as-is, so the surrounding Native code must define `:dest`; write `dest` without the colon to use a UW variable
+  raw_escape_native_call:9: the raw operation `call_script` has a UW word, `call.script`: write `call.script` instead, and keep a raw `ms { }` line only for an operation UW cannot spell yet

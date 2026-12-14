@@ -1,0 +1,17 @@
+OK
+
+== script uw_regalloc_mint_window_both
+  str_store_string s27, "@{s37} / {s36}"
+  display_message s27
+
+== script uw_regalloc_mint_window_show
+  str_store_string s27, "@hi {s37}"
+  str_store_troop_name s28, trp_player
+  str_store_string s28, "@{s28}"
+  str_store_string_reg s37, s27
+  str_store_string_reg s36, s28
+  call_script script_uw_regalloc_mint_window_both
+
+== script_origins
+  uw_regalloc_mint_window_both features/regalloc_mint_window.uw:5 [str_store_string:6 display_message:6]
+  uw_regalloc_mint_window_show features/regalloc_mint_window.uw:9 [str_store_string:10 str_store_troop_name:10 str_store_string:10 str_store_string_reg:10 str_store_string_reg:10 call_script:10]

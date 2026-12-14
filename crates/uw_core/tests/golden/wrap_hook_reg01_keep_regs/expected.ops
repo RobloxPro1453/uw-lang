@@ -1,0 +1,21 @@
+OK
+
+== script_append game_start
+  assign $uw_wrap_hook_reg01_keep_regs_n, 0
+
+== script_append game_get_multiplayer_game_type_enum
+  assign :_uw_keep_reg1_game_get_multiplayer_game_type_enum, reg1
+  assign :_uw_keep_reg0_game_get_multiplayer_game_type_enum, reg0
+  try_begin
+    call_script script_uw_wrap_hook_reg01_keep_regs_bump
+    assign :_uw0, reg0
+    assign $uw_wrap_hook_reg01_keep_regs_n, :_uw0
+  try_end
+  assign reg0, :_uw_keep_reg0_game_get_multiplayer_game_type_enum
+  assign reg1, :_uw_keep_reg1_game_get_multiplayer_game_type_enum
+
+== script uw_wrap_hook_reg01_keep_regs_bump
+  assign reg0, 3000
+
+== script_origins
+  uw_wrap_hook_reg01_keep_regs_bump features/wrap_hook_reg01_keep_regs.uw:2 [assign:3]

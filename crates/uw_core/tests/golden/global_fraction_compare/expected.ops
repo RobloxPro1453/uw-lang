@@ -1,0 +1,23 @@
+OK
+
+== script_append game_start
+  assign $uw_global_fraction_compare_x, 1500
+
+== script uw_global_fraction_compare_f
+  try_begin
+    store_mul :_uw0, $g_cheat_mode, 1000
+    eq :_uw0, 1500
+    assign $uw_global_fraction_compare_x, 2000
+  try_end
+  try_begin
+    store_mul :_uw1, $g_cheat_mode, 1000
+    lt :_uw1, $uw_global_fraction_compare_x
+    assign $uw_global_fraction_compare_x, 3000
+  try_end
+  try_begin
+    eq $current_town, p_town_6
+    assign $uw_global_fraction_compare_x, 4000
+  try_end
+
+== script_origins
+  uw_global_fraction_compare_f features/global_fraction_compare.uw:2 [try_begin:3 store_mul:3 eq:3 assign:4 try_end:3 try_begin:6 store_mul:6 lt:6 assign:7 try_end:6 try_begin:9 eq:9 assign:10 try_end:9]

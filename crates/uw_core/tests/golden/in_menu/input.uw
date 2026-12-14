@@ -1,0 +1,19 @@
+// T30 carry-over of the legacy golden `in_menu` (crates/uw_cli/tests/golden/in_menu),
+// rewritten without the K4 `$name` token: the legacy `$g_uw_north` bare global becomes a
+// declared feature var (`var north`), and `in menu camp { … }` is the core `extend menu.camp`.
+// Two measured dialect differences, pinned as-is: option ids are explicit in the core dialect
+// (no id-from-text derivation — the legacy `_2` uniqueness suffix is written by hand), and
+// `say("…")` is the built-in `display.message`.
+var north = 0
+
+extend menu.camp {
+    option party_morale_report "Party morale report" {
+        display.message("Morale is fine.")
+    }
+    option go_north "Go north" {
+        display.message("North.")
+    }
+    option go_north_2 "Go north" when north == 0 {
+        display.message("Still north.")
+    }
+}

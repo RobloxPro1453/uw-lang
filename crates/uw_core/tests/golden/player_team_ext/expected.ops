@@ -1,0 +1,171 @@
+OK
+
+== script_append game_start
+  assign $uw_player_team_ext_total, 0
+
+== script uw_player_team_ext_measure
+  store_script_param :p, 1
+  store_script_param :t, 2
+  store_script_param :a, 3
+  store_script_param :f, 4
+  multiplayer_get_my_player :_uw1
+  player_get_team_no :_uw0, :_uw1
+  assign $uw_player_team_ext_total, :_uw0
+  store_troop_gold :_uw2, trp_player
+  val_mul :_uw2, 1000
+  assign $uw_player_team_ext_total, :_uw2
+  multiplayer_get_my_player :_uw4
+  player_get_score :_uw3, :_uw4
+  val_mul :_uw3, 1000
+  assign $uw_player_team_ext_total, :_uw3
+  multiplayer_get_my_team :_uw6
+  team_get_score :_uw5, :_uw6
+  val_mul :_uw5, 1000
+  assign $uw_player_team_ext_total, :_uw5
+  multiplayer_get_my_team :_uw8
+  team_get_bot_kill_count :_uw7, :_uw8
+  val_mul :_uw7, 1000
+  assign $uw_player_team_ext_total, :_uw7
+  player_get_agent_id :_uw9, :p
+  assign $uw_player_team_ext_total, :_uw9
+  player_get_banner_id :_uw10, :p
+  val_mul :_uw10, 1000
+  assign $uw_player_team_ext_total, :_uw10
+  player_get_death_count :_uw11, :p
+  val_mul :_uw11, 1000
+  assign $uw_player_team_ext_total, :_uw11
+  player_get_gender :_uw12, :p
+  val_mul :_uw12, 1000
+  assign $uw_player_team_ext_total, :_uw12
+  player_get_gold :_uw13, :p
+  val_mul :_uw13, 1000
+  assign $uw_player_team_ext_total, :_uw13
+  player_get_is_muted :_uw14, :p
+  val_mul :_uw14, 1000
+  assign $uw_player_team_ext_total, :_uw14
+  player_get_item_id :_uw15, :p, 1
+  assign $uw_player_team_ext_total, :_uw15
+  player_get_kill_count :_uw16, :p
+  val_mul :_uw16, 1000
+  assign $uw_player_team_ext_total, :_uw16
+  player_get_ping :_uw17, :p
+  val_mul :_uw17, 1000
+  assign $uw_player_team_ext_total, :_uw17
+  player_get_score :_uw18, :p
+  val_mul :_uw18, 1000
+  assign $uw_player_team_ext_total, :_uw18
+  player_get_slot :_uw19, :p, 1
+  val_mul :_uw19, 1000
+  assign $uw_player_team_ext_total, :_uw19
+  player_get_team_no :_uw20, :p
+  assign $uw_player_team_ext_total, :_uw20
+  player_get_troop_id :_uw21, :p
+  assign $uw_player_team_ext_total, :_uw21
+  player_get_unique_id :_uw22, :p
+  val_mul :_uw22, 1000
+  assign $uw_player_team_ext_total, :_uw22
+  player_get_value_of_original_items :_uw23, :p
+  val_mul :_uw23, 1000
+  assign $uw_player_team_ext_total, :_uw23
+  player_set_death_count :p, 1
+  player_set_gold :p, 1, 0
+  player_set_is_admin :p, 1
+  player_set_is_muted :p, 1
+  player_set_is_muted :p, 1, 1
+  player_set_kill_count :p, 1
+  player_set_score :p, 1
+  player_set_slot :p, 1, 1
+  multiplayer_get_my_team :_uw24
+  player_set_team_no :p, :_uw24
+  player_set_troop_id :p, trp_player
+  ban_player_using_saved_ban_info
+  try_begin
+    player_is_active :p
+    assign $uw_player_team_ext_total, 1000
+  try_end
+  try_begin
+    player_is_admin :p
+    assign $uw_player_team_ext_total, 1000
+  try_end
+  try_begin
+    player_is_busy_with_menus :p
+    assign $uw_player_team_ext_total, 1000
+  try_end
+  try_begin
+    player_has_item 1
+    assign $uw_player_team_ext_total, 1000
+  try_end
+  try_begin
+    player_item_slot_is_picked_up :p, 1
+    assign $uw_player_team_ext_total, 1000
+  try_end
+  player_add_spawn_item :p, 1, 1
+  player_control_agent :p, 1
+  player_save_picked_up_items_for_next_spawn :p
+  player_spawn_new_agent :p, 1
+  team_get_bot_death_count :_uw25, :t
+  val_mul :_uw25, 1000
+  assign $uw_player_team_ext_total, :_uw25
+  team_get_bot_kill_count :_uw26, :t
+  val_mul :_uw26, 1000
+  assign $uw_player_team_ext_total, :_uw26
+  team_get_faction :_uw27, :t
+  val_mul :_uw27, 1000
+  assign $uw_player_team_ext_total, :_uw27
+  team_get_gap_distance :_uw28, :t, 1
+  val_mul :_uw28, 1000
+  assign $uw_player_team_ext_total, :_uw28
+  team_get_hold_fire_order :_uw29, :t, 1
+  val_mul :_uw29, 1000
+  assign $uw_player_team_ext_total, :_uw29
+  team_get_kill_count :_uw30, :t
+  val_mul :_uw30, 1000
+  assign $uw_player_team_ext_total, :_uw30
+  team_get_leader :_uw31, :t
+  val_mul :_uw31, 1000
+  assign $uw_player_team_ext_total, :_uw31
+  team_get_movement_order :_uw32, :t, 1
+  val_mul :_uw32, 1000
+  assign $uw_player_team_ext_total, :_uw32
+  team_get_order_position pos53, :t, 1
+  set_fixed_point_multiplier 1000
+  position_get_x :_uw33, pos53
+  assign $uw_player_team_ext_total, :_uw33
+  team_get_riding_order :_uw34, :t, 1
+  val_mul :_uw34, 1000
+  assign $uw_player_team_ext_total, :_uw34
+  team_get_score :_uw35, :t
+  val_mul :_uw35, 1000
+  assign $uw_player_team_ext_total, :_uw35
+  team_get_slot :_uw36, :t, 1
+  val_mul :_uw36, 1000
+  assign $uw_player_team_ext_total, :_uw36
+  team_get_weapon_usage_order :_uw37, :t, 1
+  val_mul :_uw37, 1000
+  assign $uw_player_team_ext_total, :_uw37
+  team_set_bot_death_count :t, 1
+  team_set_bot_kill_count :t, 1
+  team_set_faction :t, :f
+  team_give_order :t, 1, 1
+  team_set_leader :t, :a
+  team_set_order_listener :t, 1, 1
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, 1000
+  position_set_y pos54, 1000
+  team_set_order_position :t, 1, pos54
+  team_set_relation :t, 1, 1
+  team_set_score :t, 1
+  team_set_slot :t, 1, 1
+  player_slot_eq :p, 1, 1
+  player_slot_ge :p, 1, 1
+  team_slot_eq :t, 1, 1
+  team_slot_ge :t, 1, 1
+  try_for_players :pl
+    player_get_score :_uw38, :pl
+    val_mul :_uw38, 1000
+    assign $uw_player_team_ext_total, :_uw38
+  try_end
+
+== script_origins
+  uw_player_team_ext_measure features/player_team_ext.uw:8 [store_script_param:8 store_script_param:8 store_script_param:8 store_script_param:8 multiplayer_get_my_player:10 player_get_team_no:10 assign:10 store_troop_gold:11 val_mul:11 assign:11 multiplayer_get_my_player:12 player_get_score:12 val_mul:12 assign:12 multiplayer_get_my_team:13 team_get_score:13 val_mul:13 assign:13 multiplayer_get_my_team:14 team_get_bot_kill_count:14 val_mul:14 assign:14 player_get_agent_id:16 assign:16 player_get_banner_id:17 val_mul:17 assign:17 player_get_death_count:18 val_mul:18 assign:18 player_get_gender:19 val_mul:19 assign:19 player_get_gold:20 val_mul:20 assign:20 player_get_is_muted:21 val_mul:21 assign:21 player_get_item_id:22 assign:22 player_get_kill_count:23 val_mul:23 assign:23 player_get_ping:24 val_mul:24 assign:24 player_get_score:25 val_mul:25 assign:25 player_get_slot:26 val_mul:26 assign:26 player_get_team_no:27 assign:27 player_get_troop_id:28 assign:28 player_get_unique_id:29 val_mul:29 assign:29 player_get_value_of_original_items:30 val_mul:30 assign:30 player_set_death_count:33 player_set_gold:34 player_set_is_admin:35 player_set_is_muted:36 player_set_is_muted:37 player_set_kill_count:38 player_set_score:39 player_set_slot:40 multiplayer_get_my_team:41 player_set_team_no:41 player_set_troop_id:42 ban_player_using_saved_ban_info:43 try_begin:45 player_is_active:45 assign:46 try_end:45 try_begin:48 player_is_admin:48 assign:49 try_end:48 try_begin:51 player_is_busy_with_menus:51 assign:52 try_end:51 try_begin:54 player_has_item:54 assign:55 try_end:54 try_begin:57 player_item_slot_is_picked_up:57 assign:58 try_end:57 player_add_spawn_item:61 player_control_agent:62 player_save_picked_up_items_for_next_spawn:63 player_spawn_new_agent:64 team_get_bot_death_count:66 val_mul:66 assign:66 team_get_bot_kill_count:67 val_mul:67 assign:67 team_get_faction:68 val_mul:68 assign:68 team_get_gap_distance:69 val_mul:69 assign:69 team_get_hold_fire_order:70 val_mul:70 assign:70 team_get_kill_count:71 val_mul:71 assign:71 team_get_leader:72 val_mul:72 assign:72 team_get_movement_order:73 val_mul:73 assign:73 team_get_order_position:74 set_fixed_point_multiplier:75 position_get_x:75 assign:75 team_get_riding_order:76 val_mul:76 assign:76 team_get_score:77 val_mul:77 assign:77 team_get_slot:78 val_mul:78 assign:78 team_get_weapon_usage_order:79 val_mul:79 assign:79 team_set_bot_death_count:81 team_set_bot_kill_count:82 team_set_faction:83 team_give_order:84 team_set_leader:85 team_set_order_listener:86 init_position:87 set_fixed_point_multiplier:87 position_set_x:87 position_set_y:87 team_set_order_position:87 team_set_relation:88 team_set_score:89 team_set_slot:90 player_slot_eq:92 player_slot_ge:93 team_slot_eq:94 team_slot_ge:95 try_for_players:97 player_get_score:98 val_mul:98 assign:98 try_end:97]

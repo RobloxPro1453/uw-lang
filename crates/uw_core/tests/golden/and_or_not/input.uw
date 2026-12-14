@@ -1,0 +1,26 @@
+// T30 carry-over of the legacy golden `and_or_not` (crates/uw_cli/tests/golden/and_or_not),
+// rewritten without the K4 `$name` token: the legacy `$g_gold`/`$g_lucky` bare globals become
+// declared feature vars (`var gold`, `var lucky`), so every line is core dialect. Intent kept:
+// `or` of two single conditions, the mixed `a and b or c` flag case, and `not` on a comparison
+// plus a Native condition (`party_is_active` -> the core word `party.main_party.is_active`).
+// party_is_active needs the kit atlas; the kit_atlas marker picks the stripped kit atlas.
+var gold = 0
+var lucky = 0
+
+extend menu.start_phase_2 {
+    option either "Some gold, or a party on the map." when gold >= 100 or party.main_party.is_active {
+        display.message("UW: either is enough.")
+    }
+    option mixed "Rich and on the map, or just lucky." when gold >= 100 and party.main_party.is_active or lucky == 1 {
+        display.message("UW: the flag held.")
+    }
+}
+
+on game.start {
+    if not gold == 0 and not party.main_party.is_active {
+        display.message("UW: some gold, and no party left.")
+    }
+}
+
+// Tur26 coverage campaign: text storing and the else branch this case already pins.
+// covers: op.str_store_string, op.else_try, op.neg, op.this_or_next

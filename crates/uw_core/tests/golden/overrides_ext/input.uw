@@ -1,0 +1,70 @@
+// Tur26 wave 32: record overrides for tables whose .override cell is still empty,
+// in the faction_override shape (kit_atlas marker; names are kit records).
+
+override animation.stand {
+  animation_master_flags = 0
+}
+
+override map_icon.player {
+  mesh_name = "map_town_a"
+}
+
+override mesh.pic_bandits {
+  resource_name = "pic_bandits"
+}
+
+override mission_template.town_center {
+  description = "Town"
+}
+
+override music.mount_and_blade_title_screen {
+  track_flags = 0
+}
+
+override particle_system.game_rain {
+  number_particles_per_second = 1
+}
+
+override party_template.hero_party {
+  name = "Heroes"
+}
+
+override presentation.game_credits {
+  presentation_flags = 0
+}
+
+override quest.deliver_message {
+  quest_name = "Errand"
+}
+
+override scene_prop.table_tavern {
+  mesh_name = "table_tavern"
+}
+
+override scene.town_6_center {
+  scene_flags = 0
+}
+
+override sound.click {
+  field_2 = 0
+}
+
+override string.no_string {
+  field_2 = "Empty"
+}
+
+override tableau_material.game_character_sheet {
+  width = 100
+}
+
+override script.game_start when false
+
+override info_page.morale {
+  text = "Note"
+}
+
+override postfx_param.default {
+  field_2 = 0
+}
+
+// covers: animations.override, map_icons.override, meshes.override, mission_templates.override, music.override, particle_systems.override, party_templates.override, presentations.override, quests.override, scene_props.override, scenes.override, sounds.override, strings.override, tableau_materials.override, scripts.override, info_pages.override, postfx_params.override

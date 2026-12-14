@@ -1,0 +1,9 @@
+// Tur26 coverage campaign wave 6: the `game_event_undetect_party` hook cell. hooks.toml:
+// no return channel, INPUT param1 party-id (after-`native()` assignment, wave-3 lesson).
+var hidden = 0
+override script.game_event_undetect_party(p) {
+  native()
+  hidden = 1
+}
+
+// covers: game_hook.game_event_undetect_party

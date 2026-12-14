@@ -1,0 +1,13 @@
+//== feature a
+fn b_c() {
+}
+// no engine name of their own: these do not clash with a_b's `d` and `e`
+inline fn b_d() {
+}
+var agent.b_e = 1
+//== feature a_b
+fn c() {
+}
+fn d() {
+}
+var e = 0

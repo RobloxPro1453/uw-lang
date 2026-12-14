@@ -1,0 +1,27 @@
+// fn-value slice 1 (B3.6): a function name as a value is its script index;
+// an fn-typed parameter/local is called through that index (`call_script`
+// with the local as the script operand), in value and statement position.
+// `let h = f` keeps the fn type; `let g = apply` synthesizes it from the
+// declaration. Errors pinned elsewhere: calling an untyped local, passing a
+// list/pos/text argument through a value, an inline fn as a value.
+fn double(n: number) -> number {
+  return n * 2
+}
+
+fn apply(f: fn(number) -> number, x: number) -> number {
+  let h = f
+  return h(x)
+}
+
+fn run2() -> number {
+  let g = apply
+  return g(double, 21)
+}
+
+fn touch(n: number) {
+  display.message("touched {n}")
+}
+
+fn run3(f: fn(number)) {
+  f(5)
+}

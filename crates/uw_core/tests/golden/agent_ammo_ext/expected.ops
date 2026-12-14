@@ -1,0 +1,8 @@
+OK
+
+== script uw_agent_ammo_ext_load
+  store_script_param :a, 1
+  agent_set_ammo :a, itm_linen_tunic, 5
+
+== script_origins
+  uw_agent_ammo_ext_load features/agent_ammo_ext.uw:4 [store_script_param:4 agent_set_ammo:5]

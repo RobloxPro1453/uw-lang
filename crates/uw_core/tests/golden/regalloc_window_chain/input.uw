@@ -1,0 +1,22 @@
+// SAL-A02: a three-deep call chain where each level keeps one position
+// live across the call to the next. Each level's window starts one
+// register further along: top's t is pos53, mid's own position sits past
+// it (pos54), and the leaf's starts past both (pos55).
+var total = 0
+
+fn leaf(a: agent) {
+  let p = a.position
+  total = p.x
+}
+
+fn mid(a: agent) {
+  let m = a.position
+  leaf(a)
+  total = m.x + total
+}
+
+fn top(a: agent) {
+  let t = a.position
+  mid(a)
+  total = t.x + total
+}

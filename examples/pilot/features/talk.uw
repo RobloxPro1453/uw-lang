@@ -1,0 +1,54 @@
+// features/talk.uw — a talk box, generalized from the farewell exam's `vn`
+// (examples/farewell/features/vn.uw): the speaker's portrait, a
+// "name: line" text and one or two buttons. There is no cinematic-dialog
+// word in the language: a screen, the kit's portrait overlay
+// (ui.mesh_with_tableau_material), buttons and two module variables.
+// A story flow speaks with `talk.say(...)` and then `wait until not
+// talk.open`; `talk.answer` is the last pick (1 = left button, 2 = right).
+// The Native dialog records (`talk`/`reply` lines, golden
+// dialog_talk_reply) are a different system — talk-system states opened by
+// approaching an NPC — so this box is the flow-sequenced dialog of a scene.
+// See README.md K1.
+
+var open = false
+var answer = 0
+var _who: troop
+var _line: text
+var _a: text
+var _b: text
+var _left: ui
+
+// The caller gives both button texts; pass "" for no right button (the
+// language has no default parameter value for text).
+fn say(who: troop, line: text, a: text, b: text) {
+    _who = who
+    _line = line
+    _a = a
+    _b = b
+    open = true
+    pilot_talk_box.start()
+}
+
+screen pilot_talk_box {
+    on load {
+        let m = ui.mesh_with_tableau_material(-1, tableau_material.game_party_window, _who)
+        m.position = (0.12, 0.08)
+        let t = ui.text("{_who.name}: {_line}")
+        t.position = (0.30, 0.28)
+        _left = ui.button(_a)
+        _left.position = (0.30, 0.10)
+        if _b != "" {
+            let r = ui.button(_b)
+            r.position = (0.60, 0.10)
+        }
+    }
+    on event_state_change(o) {
+        if o == _left {
+            answer = 1
+        } else {
+            answer = 2
+        }
+        open = false
+        presentation.duration = 0
+    }
+}

@@ -1,0 +1,22 @@
+// T30 carry-over of the legacy golden `assign_and_arith`
+// (crates/uw_cli/tests/golden/assign_and_arith), rewritten without the K4 `$name` token: the
+// legacy `$g_gold` bare global becomes a declared feature var (`var gold`), the legacy `:local`
+// spellings become `let` bindings. Intent kept line for line: assign, +=, -=, precedence
+// (`2 * 250 + 500`), division/modulo whole-number semantics, unary minus, parentheses first.
+// UW numbers are thousandths, so the pinned ops carry the x1000 scaling the legacy case lacked.
+var gold = 0
+
+on game.start {
+    gold = 100
+    gold += 50
+    gold -= 10
+    let bonus = 2 * 250 + 500
+    let total = gold + bonus
+    let half = total / 2
+    let rest = total % 7
+    let loss = -bonus
+    gold = (bonus + 1) * 2
+}
+
+// Tur26 coverage campaign: the arithmetic ops this case already pins in expected.ops.
+// covers: op.val_add, op.val_sub, op.store_add, op.store_mul, op.val_div, op.store_mod, op.store_sub

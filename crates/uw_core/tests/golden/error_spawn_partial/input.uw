@@ -1,0 +1,10 @@
+// W8-21: a spawn record missing kit-tuple fields is a lowering error, not a truncated tuple
+new mission_template uw_partial like town_center {
+  mission_template_flags = mtf_arena_fight
+  mission_type = -1
+  description = "partial spawn"
+  spawn_records = [
+    { entry = 0, count = 3 },
+    { entry = 1, spawn_flags = mtef_scene_source, alter_flags = 0, ai_flags = 0, count = 2, equipment = [] }
+  ]
+}

@@ -1,0 +1,7 @@
+// T26 carry-over of the legacy golden `faction_override`
+// (crates/uw_cli/tests/golden/faction_override): a faction is a record table too, so
+// `override` replaces one in place, like a troop. The kit_atlas marker picks the stripped
+// kit atlas (kingdom_1 is a kit record).
+override faction.kingdom_1 {
+    name = "Rebel Kingdom"
+}

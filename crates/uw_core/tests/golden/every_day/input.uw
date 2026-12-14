@@ -1,0 +1,19 @@
+// T17 carry-over of the legacy golden `every_day` (crates/uw_cli/tests/golden/every_day):
+// each `every` becomes one new simple trigger; the interval is in game hours (24 = a day).
+// Legacy lib words rewritten to core object words: `player.gold` stays (the troop gold field),
+// `player.gold += 10` becomes the `player.add_gold` method, `say("…")` becomes `display.message`.
+// Two measured boundaries of the carry-over: `troop_add_gold` needs the kit atlas (the inline
+// test atlas has no such operation), and the legacy half-hour block is dropped — campaign time
+// moves in whole hours in the core dialect (`every 0.5 hours` is the error this case first
+// pinned). The kit_atlas marker file picks the stripped kit atlas for this case.
+every 24 hours {
+    if player.gold < 100 {
+        player.add_gold(10)
+    }
+}
+every 6 hours {
+    display.message("Six hours passed.")
+}
+every 1 hours {
+    display.message("An hour passed.")
+}

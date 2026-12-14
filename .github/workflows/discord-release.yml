@@ -1,0 +1,89 @@
+# Posts a release announcement to Discord.
+# Major releases (v0.X.0 before 1.0, vX.0.0 after) mention the Modder and Developer roles;
+# patch releases mention only the Developer role; pre-releases mention no one.
+# Required repository secrets: DISCORD_ANNOUNCE_WEBHOOK, DISCORD_MODDER_ROLE_ID, DISCORD_DEVELOPER_ROLE_ID.
+name: Discord release announcement
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      name:
+        required: true
+        type: string
+      body:
+        required: true
+        type: string
+      url:
+        required: true
+        type: string
+      prerelease:
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Send announcement
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_ANNOUNCE_WEBHOOK }}
+          MODDER: ${{ secrets.DISCORD_MODDER_ROLE_ID }}
+          DEVELOPER: ${{ secrets.DISCORD_DEVELOPER_ROLE_ID }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          NAME: ${{ inputs.name || github.event.release.name }}
+          BODY: ${{ inputs.body || github.event.release.body }}
+          URL: ${{ inputs.url || github.event.release.html_url }}
+          PRERELEASE: ${{ github.event_name == 'workflow_call' && inputs.prerelease || github.event.release.prerelease }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "DISCORD_ANNOUNCE_WEBHOOK is not set; skipping."
+            exit 0
+          fi
+
+          version="${TAG#v}"
+          IFS=. read -r major minor patch <<< "$version"
+          major=${major:-0}; minor=${minor:-0}; patch=${patch%%[-+]*}; patch=${patch:-0}
+
+          if [ "$PRERELEASE" = "true" ]; then
+            kind="Pre-release"; mentions=""; roles="[]"
+          elif { [ "$major" = "0" ] && [ "$patch" = "0" ]; } || { [ "$major" != "0" ] && [ "$minor" = "0" ] && [ "$patch" = "0" ]; }; then
+            kind="Major release"; mentions="<@&$MODDER> <@&$DEVELOPER>"; roles="[\"$MODDER\",\"$DEVELOPER\"]"
+          else
+            kind="Update"; mentions="<@&$DEVELOPER>"; roles="[\"$DEVELOPER\"]"
+          fi
+
+          # A missing role secret must fail loudly here, not ship a broken <@&> mention
+          # (or an empty allowed_mentions role) to Discord.
+          if [ "$kind" != "Pre-release" ] && [ -z "$DEVELOPER" ]; then
+            echo "::error::DISCORD_DEVELOPER_ROLE_ID is not set; refusing to post a $kind announcement with a broken mention."
+            exit 1
+          fi
+          if [ "$kind" = "Major release" ] && [ -z "$MODDER" ]; then
+            echo "::error::DISCORD_MODDER_ROLE_ID is not set; refusing to post a Major release announcement with a broken mention."
+            exit 1
+          fi
+
+          title="${NAME:-$TAG}"
+          desc="$(printf '%s' "$BODY" | head -c 3500)"
+
+          payload=$(jq -n \
+            --arg content "$mentions" \
+            --arg title "$kind: $title" \
+            --arg desc "$desc" \
+            --arg url "$URL" \
+            --argjson roles "$roles" \
+            '{username: "UW Releases", content: $content,
+              allowed_mentions: {roles: $roles},
+              embeds: [{title: $title, url: $url, description: $desc, color: 13214247}]}')
+
+          curl -fsS -H "Content-Type: application/json" -d "$payload" "$WEBHOOK"

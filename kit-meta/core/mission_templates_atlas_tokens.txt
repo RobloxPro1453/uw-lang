@@ -1,0 +1,56 @@
+# Mission-template reference-fill tokens (Tur12-Q3).
+# One token per line, in ID_mission_templates order (atlas `tables.mission_templates.entries[i].value[0]`).
+# Regenerate from a fresh atlas dump with the same extraction. All 50 tokens are
+# unique today; seed_records() suffixes any future repeat (_2) so ids stay unique.
+# Second field (tab): mission-type int (module_mission_templates field 4, atlas value[2]).
+# Second field (tab): mission-type int (module_mission_templates field 4, atlas value[2]).
+town_default	-1
+conversation_encounter	-1
+town_center	-1
+village_center	-1
+bandits_at_night	-1
+village_training	-1
+visit_town_castle	-1
+back_alley_kill_local_merchant	-1
+back_alley_revolt	8
+lead_charge	8
+village_attack_bandits	8
+village_raid	8
+besiege_inner_battle_castle	-1
+besiege_inner_battle_town_center	-1
+castle_attack_walls_defenders_sally	-1
+castle_attack_walls_belfry	-1
+castle_attack_walls_ladder	-1
+castle_visit	-1
+training_ground_trainer_talk	-1
+training_ground_trainer_training	-1
+training_ground_training	-1
+sneak_caught_fight	-1
+ai_training	-1
+camera_test	-1
+arena_melee_fight	-1
+arena_challenge_fight	-1
+duel_with_lord	-1
+wedding	-1
+tutorial_training_ground	-1
+tutorial_1	-1
+tutorial_2	-1
+tutorial_3	-1
+tutorial_3_2	-1
+tutorial_4	-1
+tutorial_5	-1
+quick_battle_battle	-1
+quick_battle_siege	-1
+multiplayer_dm	-1
+multiplayer_tdm	-1
+multiplayer_hq	-1
+multiplayer_cf	-1
+multiplayer_sg	-1
+multiplayer_bt	-1
+multiplayer_fd	-1
+multiplayer_ccoop	-1
+bandit_lair	8
+alley_fight	8
+meeting_merchant	-1
+town_fight	-1
+multiplayer_duel	-1

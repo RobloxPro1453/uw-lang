@@ -1,0 +1,9 @@
+var agent.stamina = 100 in 0..100
+fn drain() {
+  for a in agent {
+    a.stamina -= 10
+  }
+}
+// covers: hook.ti_on_agent_spawn
+// Tur26 wave 9: ops this case already pins in expected.ops.
+// covers: op.agent_get_slot, op.agent_set_slot, op.try_for_agents, op.val_clamp

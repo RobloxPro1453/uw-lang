@@ -1,0 +1,9 @@
+OK
+
+== script_append game_start
+  assign $uw_game_hook_set_multiplayer_mission_end_ended, 0
+
+== script_append game_set_multiplayer_mission_end
+  try_begin
+    assign $uw_game_hook_set_multiplayer_mission_end_ended, 1000
+  try_end

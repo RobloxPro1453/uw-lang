@@ -1,0 +1,5 @@
+var met = 0
+talk start -> lord_start "Ah, my friend! ({met})" when met > 0 {
+  met += 1
+}
+reply lord_start -> close_window "Farewell."

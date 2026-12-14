@@ -1,0 +1,11 @@
+new scene_prop ti_g1_gate like tree_a01 {
+  scene_prop_flags [sokf_moveable, sokf_destructible]
+}
+
+var started = 0
+
+on scene_prop.ti_g1_gate.start_use(a: agent) {
+  started += 1
+  display.message("{text.store_agent_name(a)} started using the gate.")
+}
+// covers: hook.ti_on_scene_prop_start_use

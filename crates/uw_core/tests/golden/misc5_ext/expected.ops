@@ -1,0 +1,85 @@
+OK
+
+== script_append game_start
+  assign $uw_misc5_ext_total, 0
+
+== script uw_misc5_ext_gamebits2
+  try_begin
+    entering_town p_town_6
+    assign $uw_misc5_ext_total, 1000
+  try_end
+  try_begin
+    num_active_teams_le 4
+    assign $uw_misc5_ext_total, 2000
+  try_end
+  game_key_get_mapped_key_name s27, 0
+  str_store_string s27, "@{s27}"
+  display_message s27
+  try_begin
+    mission_tpl_are_all_agents_spawned
+    assign $uw_misc5_ext_total, 5000
+  try_end
+  finish_mission 1
+  close_order_menu
+  reset_mission_timer_c
+  rest_for_hours 8, 1, 0
+  store_repeat_object :_uw0
+  val_mul :_uw0, 1000
+  assign $uw_misc5_ext_total, :_uw0
+  convert_from_fixed_point :_uw1
+  val_mul :_uw1, 1000
+  assign $uw_misc5_ext_total, :_uw1
+  set_fixed_point_multiplier 1000
+  convert_to_fixed_point :_uw2
+  shuffle_range 0, 10
+
+== script uw_misc5_ext_entries2
+  store_script_param :mt, 1
+  store_script_param :it, 2
+
+== script uw_misc5_ext_pos3
+  store_script_param :_uwpos_p_x, 1
+  store_script_param :_uwpos_p_y, 2
+  store_script_param :_uwpos_p_z, 3
+  store_script_param :_uwpos_p_rot_z, 4
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uwpos_p_x
+  position_set_y pos53, :_uwpos_p_y
+  position_set_z pos53, :_uwpos_p_z
+  position_rotate_z pos53, :_uwpos_p_rot_z
+  store_script_param :_uwpos_q_x, 5
+  store_script_param :_uwpos_q_y, 6
+  store_script_param :_uwpos_q_z, 7
+  store_script_param :_uwpos_q_rot_z, 8
+  init_position pos54
+  set_fixed_point_multiplier 1000
+  position_set_x pos54, :_uwpos_q_x
+  position_set_y pos54, :_uwpos_q_y
+  position_set_z pos54, :_uwpos_q_z
+  position_rotate_z pos54, :_uwpos_q_rot_z
+  store_script_param :pr, 9
+  store_script_param :qr, 10
+  cur_tableau_add_mesh_with_scale_and_vertex_color 0, pos53, pos54, 1000, 0
+  replace_prop_instance :pr, :qr
+
+== script uw_misc5_ext_musics
+  music_set_culture 1
+  music_set_situation 1
+
+== script uw_misc5_ext_talks
+  str_store_string s27, "@hello"
+  talk_info_set_line 0, s27
+  talk_info_set_relation_bar 50
+  talk_info_show 1
+
+== script uw_misc5_ext_faces2
+  str_store_player_face_keys :_uw3, 0
+
+== script_origins
+  uw_misc5_ext_gamebits2 features/misc5_ext.uw:7 [try_begin:8 entering_town:8 assign:9 try_end:8 try_begin:11 num_active_teams_le:11 assign:12 try_end:11 game_key_get_mapped_key_name:14 str_store_string:14 display_message:14 try_begin:15 mission_tpl_are_all_agents_spawned:15 assign:16 try_end:15 finish_mission:18 close_order_menu:19 reset_mission_timer_c:20 rest_for_hours:21 store_repeat_object:22 val_mul:22 assign:22 convert_from_fixed_point:23 val_mul:23 assign:23 set_fixed_point_multiplier:24 convert_to_fixed_point:24 shuffle_range:25]
+  uw_misc5_ext_entries2 features/misc5_ext.uw:28 [store_script_param:28 store_script_param:28]
+  uw_misc5_ext_pos3 features/misc5_ext.uw:31 [store_script_param:31 store_script_param:31 store_script_param:31 store_script_param:31 init_position:31 set_fixed_point_multiplier:31 position_set_x:31 position_set_y:31 position_set_z:31 position_rotate_z:31 store_script_param:31 store_script_param:31 store_script_param:31 store_script_param:31 init_position:31 set_fixed_point_multiplier:31 position_set_x:31 position_set_y:31 position_set_z:31 position_rotate_z:31 store_script_param:31 store_script_param:31 cur_tableau_add_mesh_with_scale_and_vertex_color:32 replace_prop_instance:33]
+  uw_misc5_ext_musics features/misc5_ext.uw:36 [music_set_culture:37 music_set_situation:38]
+  uw_misc5_ext_talks features/misc5_ext.uw:41 [str_store_string:42 talk_info_set_line:42 talk_info_set_relation_bar:43 talk_info_show:44]
+  uw_misc5_ext_faces2 features/misc5_ext.uw:47 [str_store_player_face_keys:48]

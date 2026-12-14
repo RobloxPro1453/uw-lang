@@ -1,0 +1,11 @@
+new scene_prop ti_g1_gate like tree_a01 {
+  scene_prop_flags [sokf_moveable, sokf_destructible]
+}
+
+var cancelled = 0
+
+on scene_prop.ti_g1_gate.cancel_use(a: agent) {
+  cancelled += 1
+  display.message("{text.store_agent_name(a)} stopped using the gate.")
+}
+// covers: hook.ti_on_scene_prop_cancel_use

@@ -1,0 +1,43 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g2_items_picked_seen, 0
+  assign $uw_ti_g2_items_picked_item, 0
+  assign $uw_ti_g2_items_dropped_seen, 0
+  assign $uw_ti_g2_items_wielded_seen, 0
+  assign $uw_ti_g2_items_unwielded_seen, 0
+
+== mission_trigger 0 (event ti_on_item_picked_up) -> with_player
+  conditions:
+    store_trigger_param_1 :holder
+    agent_is_alive :holder
+  body:
+    store_trigger_param_1 :holder
+    val_add $uw_ti_g2_items_picked_seen, 1000
+    store_trigger_param_2 :_uw0
+    val_mul :_uw0, 1000
+    assign $uw_ti_g2_items_picked_item, :_uw0
+
+== mission_trigger 1 (event ti_on_item_dropped) -> with_player
+  conditions:
+    store_trigger_param_1 :holder
+    agent_is_alive :holder
+  body:
+    store_trigger_param_1 :holder
+    val_add $uw_ti_g2_items_dropped_seen, 1000
+
+== mission_trigger 2 (event ti_on_item_wielded) -> with_player
+  conditions:
+    store_trigger_param_1 :holder
+    agent_is_alive :holder
+  body:
+    store_trigger_param_1 :holder
+    val_add $uw_ti_g2_items_wielded_seen, 1000
+
+== mission_trigger 3 (event ti_on_item_unwielded) -> with_player
+  conditions:
+    store_trigger_param_1 :holder
+    agent_is_alive :holder
+  body:
+    store_trigger_param_1 :holder
+    val_add $uw_ti_g2_items_unwielded_seen, 1000

@@ -1,0 +1,8 @@
+OK
+
+== script_append game_start
+  assign $uw_ti_g3_item_shield_hit_n, 0
+
+== item practice_sword ti_on_shield_hit
+  store_trigger_param_1 :a
+  assign $uw_ti_g3_item_shield_hit_n, 1000

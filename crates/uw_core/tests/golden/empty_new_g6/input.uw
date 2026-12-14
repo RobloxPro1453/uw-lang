@@ -1,0 +1,51 @@
+// Tur26 wave 31: from-scratch (`like none`) records for the last four reachable
+// tables, fields copied value-for-value from the kit records above (animations keep
+// their first sequence only).
+
+new animation en_stand2 like none {
+  animation_master_flags = 0
+  field_3 = 16777216
+  field_4 = [3.0, "anim_human", 50, 52, 1342177280, 0, [0, 0, 0], 0.25]
+}
+
+new tableau_material en_sheet2 like none {
+  field_2 = 0
+  field_3 = "tableau_with_transparency"
+  width = 1024
+  height = 1024
+  field_6 = 0
+  field_7 = 0
+  field_8 = 266
+  field_9 = 532
+  field_10 = [[23, ":troop_no", 1], [1985, 4287137928], [1987, 10, 11, 15], [2124, 100], [1989, 0, 40, 40, 0, 100000], [701, 1], [731, 1, 100], [729, 1, -20], [730, 1, -20], [1980, "tableau_troop_character_color", ":troop_no", 1, 0, 0], [731, 1, 200], [1980, "tableau_troop_character_alpha_mask", ":troop_no", 1, 0, 0], [731, 1, 300]]
+}
+
+new item en_sword2 like none {
+  name = "Practice Sword"
+  field_3 = [["practice_sword", 0]]
+  field_4 = 12976130
+  field_5 = 9223388529554358287
+  field_6 = 3
+  field_7 = 124626226621642373209260032
+  field_8 = 0
+}
+
+new troop en_guard2 like none {
+  name = "Swadian Recruit"
+  plural_name = "Swadian Recruits"
+  field_4 = 2097152
+  field_5 = 0
+  field_6 = 0
+  field_7 = 15
+  field_8 = [464, 394, 375, 368, 539, 518, 317, 315, 315, 232, 240, 241, 171, 165]
+  field_9 = 365375409417796321281155824044914406789172430087
+  field_10 = 67620029595709500
+  field_11 = 79228162514264900543497371922
+  field_12 = 6724590433320233934322779735076119692987884466761552101376
+  field_13 = 208939745402182868789803397659304953040627947331048917837049369722880
+  field_14 = 0
+  field_15 = 36
+  field_16 = 0
+}
+
+// covers: animations.new, tableau_materials.new, items.new, troops.new

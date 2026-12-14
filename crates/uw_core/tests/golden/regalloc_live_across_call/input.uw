@@ -1,0 +1,16 @@
+// SAL-A02: two caller positions are still live after the call, so they
+// reserve the first two pos window registers against the callee: the
+// callee's own position starts past them (pos55, not pos53).
+var total = 0
+
+fn leaf(a: agent) {
+  let p = a.position
+  total = p.x
+}
+
+fn outer(a: agent) {
+  let h1 = a.position
+  let h2 = a.position
+  leaf(a)
+  total = h1.x + h2.x
+}

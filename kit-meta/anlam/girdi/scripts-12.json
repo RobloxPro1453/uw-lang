@@ -1,0 +1,645 @@
+[
+ {
+  "name": "let_nearby_parties_join_current_battle",
+  "lines": [
+   20032,
+   20175
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "troop_get_player_relation"
+  ],
+  "called_from_count": 3
+ },
+ {
+  "name": "party_wound_all_members_aux",
+  "lines": [
+   20176,
+   20199
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "party_wound_all_members_aux"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "party_wound_all_members",
+  "lines": [
+   20200,
+   20210
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "party_wound_all_members_aux"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "calculate_battle_advantage",
+  "lines": [
+   20211,
+   20254
+  ],
+  "params_max": 0,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "party_count_fit_for_battle"
+  ],
+  "called_from_count": 6
+ },
+ {
+  "name": "cf_check_enemies_nearby",
+  "lines": [
+   20255,
+   20276
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_heroes_attached_to_center_aux",
+  "lines": [
+   20277,
+   20296
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_heroes_attached_to_center_aux"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "get_heroes_attached_to_center",
+  "lines": [
+   20297,
+   20324
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_heroes_attached_to_center_aux"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_heroes_attached_to_center_as_prisoner_aux",
+  "lines": [
+   20325,
+   20345
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_heroes_attached_to_center_as_prisoner_aux"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "get_heroes_attached_to_center_as_prisoner",
+  "lines": [
+   20346,
+   20370
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "get_heroes_attached_to_center_as_prisoner_aux"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "give_center_to_faction",
+  "lines": [
+   20371,
+   20443
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s2"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "abort_quest",
+   "activate_player_faction",
+   "faction_recalculate_strength",
+   "give_center_to_faction_aux",
+   "start_quest",
+   "update_village_market_towns"
+  ],
+  "called_from_count": 8
+ },
+ {
+  "name": "give_center_to_faction_aux",
+  "lines": [
+   20444,
+   20488
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "give_center_to_faction_aux",
+   "update_center_notes",
+   "update_faction_notes",
+   "update_troop_notes"
+  ],
+  "called_from_count": 74
+ },
+ {
+  "name": "change_troop_faction",
+  "lines": [
+   20489,
+   20725
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "abort_quest",
+   "assign_troop_love_interests",
+   "check_and_finish_active_army_quests_for_faction",
+   "check_concilio_calradi_achievement",
+   "courtship_event_lady_break_relation_with_suitor",
+   "get_kingdom_lady_social_determinants",
+   "remove_troop_from_prison",
+   "troop_change_relation_with_troop",
+   "troop_set_title_according_to_faction",
+   "update_all_notes",
+   "update_village_market_towns"
+  ],
+  "called_from_count": 16
+ },
+ {
+  "name": "troop_set_title_according_to_faction",
+  "lines": [
+   20726,
+   20751
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s0",
+   "s1"
+  ],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 2
+ },
+ {
+  "name": "give_center_to_lord",
+  "lines": [
+   20752,
+   21052
+  ],
+  "params_max": 3,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "add_log_entry",
+   "cf_reinforce_party",
+   "give_center_to_lord",
+   "troop_change_relation_with_troop",
+   "troop_get_relation_with_troop",
+   "update_center_notes",
+   "update_faction_notes",
+   "update_troop_notes"
+  ],
+  "called_from_count": 43
+ },
+ {
+  "name": "get_number_of_hero_centers",
+  "lines": [
+   21053,
+   21130
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "cf_get_random_enemy_center",
+  "lines": [
+   21131,
+   21202
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "find_travel_location",
+  "lines": [
+   21203,
+   21251
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 0
+ },
+ {
+  "name": "get_relation_between_parties",
+  "lines": [
+   21252,
+   21269
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "calculate_weekly_party_wage",
+  "lines": [
+   21270,
+   21289
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "npc_get_troop_wage"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "calculate_player_faction_wage",
+  "lines": [
+   21290,
+   21327
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "game_get_troop_wage"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "calculate_hero_weekly_net_income_and_add_to_wealth",
+  "lines": [
+   21328,
+   21380
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "calculate_weekly_party_wage",
+   "party_inflict_attrition"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_reinforce_party",
+  "lines": [
+   21381,
+   21444
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 9
+ },
+ {
+  "name": "hire_men_to_kingdom_hero_party",
+  "lines": [
+   21445,
+   21550
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_reinforce_party",
+   "get_percentage_with_randomized_round",
+   "party_get_ideal_size"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "get_percentage_with_randomized_round",
+  "lines": [
+   21551,
+   21573
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 1
+ },
+ {
+  "name": "create_cattle_herd",
+  "lines": [
+   21574,
+   21605
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "map_get_random_position_around_position_within_range"
+  ],
+  "called_from_count": 4
+ },
+ {
+  "name": "buy_cattle_from_village",
+  "lines": [
+   21606,
+   21649
+  ],
+  "params_max": 3,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "create_cattle_herd",
+   "game_event_buy_item"
+  ],
+  "called_from_count": 5
+ },
+ {
+  "name": "kill_cattle_from_herd",
+  "lines": [
+   21650,
+   21677
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "create_kingdom_hero_party",
+  "lines": [
+   21678,
+   21769
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "hire_men_to_kingdom_hero_party",
+   "party_set_ai_state",
+   "upgrade_hero_party"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "create_kingdom_party_if_below_limit",
+  "lines": [
+   21770,
+   21823
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_create_kingdom_party",
+   "count_parties_of_faction_and_party_type"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "cf_create_kingdom_party",
+  "lines": [
+   21824,
+   21957
+  ],
+  "params_max": 2,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_select_random_town_with_faction",
+   "cf_select_random_walled_center_with_faction"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "get_troop_attached_party",
+  "lines": [
+   21958,
+   21974
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 10
+ },
+ {
+  "name": "center_get_food_consumption",
+  "lines": [
+   21975,
+   21991
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "center_get_food_store_limit",
+  "lines": [
+   21992,
+   22008
+  ],
+  "params_max": 1,
+  "writes_reg": [
+   "reg0"
+  ],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 4
+ },
+ {
+  "name": "refresh_village_merchant_inventory",
+  "lines": [
+   22009,
+   22069
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "center_get_production",
+   "change_center_prosperity"
+  ],
+  "called_from_count": 2
+ },
+ {
+  "name": "refresh_village_defenders",
+  "lines": [
+   22070,
+   22084
+  ],
+  "params_max": 1,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [],
+  "called_from_count": 5
+ },
+ {
+  "name": "village_set_state",
+  "lines": [
+   22085,
+   22145
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "cf_select_most_profitable_town_at_peace_with_faction_in_trade_route",
+   "change_center_prosperity",
+   "troop_change_relation_with_troop"
+  ],
+  "called_from_count": 10
+ },
+ {
+  "name": "process_village_raids",
+  "lines": [
+   22146,
+   22314
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [
+   "s1",
+   "s2"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "add_log_entry",
+   "add_notification_menu",
+   "faction_inflict_war_damage_on_faction",
+   "troop_change_relation_with_troop",
+   "village_set_state"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "process_sieges",
+  "lines": [
+   22315,
+   22414
+  ],
+  "params_max": 0,
+  "writes_reg": [],
+  "writes_s": [],
+  "trigger_result": false,
+  "calls": [
+   "center_get_food_consumption",
+   "center_get_food_store_limit",
+   "change_center_prosperity",
+   "lift_siege",
+   "party_wound_all_members"
+  ],
+  "called_from_count": 1
+ },
+ {
+  "name": "lift_siege",
+  "lines": [
+   22415,
+   22436
+  ],
+  "params_max": 2,
+  "writes_reg": [],
+  "writes_s": [
+   "s3"
+  ],
+  "trigger_result": false,
+  "calls": [
+   "village_set_state"
+  ],
+  "called_from_count": 7
+ }
+]

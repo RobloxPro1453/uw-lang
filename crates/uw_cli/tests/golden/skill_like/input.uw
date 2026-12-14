@@ -1,0 +1,6 @@
+// Tur26 wave 11: a skill copy like item_like's item copy (skills.toml fields).
+skill meditation like ironflesh {
+    name "Meditation"
+}
+
+// covers: skills.like

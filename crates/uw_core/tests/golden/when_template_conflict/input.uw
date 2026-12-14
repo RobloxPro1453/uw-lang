@@ -1,0 +1,6 @@
+// C2.3: two different template conjuncts can never hold together — an error, not a silent never-trigger.
+// (kit_atlas: the inline test atlas has only one mission template.)
+var hits = 0
+on mission.agent_hit(a: agent) when mission.template == mission_template.town_center and mission.template == mission_template.arena_melee_fight {
+  hits += 1
+}

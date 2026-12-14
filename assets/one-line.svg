@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="516" viewBox="0 0 1280 516" role="img" aria-labelledby="t d">
+  <title id="t">One line of UW, fourteen lines of Module System</title>
+  <desc id="d">The UW line player.agent.stamina += 15 per second and the fourteen Module System operations uw build writes for it, grouped by the part of the line they come from.</desc>
+  <style>
+    .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
+    .mono { font-family: "Cascadia Mono", Consolas, "SF Mono", Menlo, "Liberation Mono", monospace; }
+    .ink { fill: #1f1a14; } .muted { fill: #6b5e4e; }
+  </style>
+  <rect width="1280" height="516" rx="16" fill="#f4e9d8"/>
+  <rect x="8" y="8" width="1264" height="500" rx="11" fill="none" stroke="#cdbfa8" stroke-width="1"/>
+
+  <text x="56" y="74" class="serif ink" font-size="32" font-weight="700">One line in, fourteen out</text>
+
+  <text x="56" y="144" class="serif muted" font-size="15">What you write</text>
+  <text x="56" y="180" class="mono ink" font-size="15">var agent.stamina = 100 in 0..100</text>
+  <rect x="44" y="206" width="400" height="40" rx="6" fill="#fbf5ea" stroke="#cdbfa8"/>
+  <text x="56" y="231" class="mono ink" font-size="15" font-weight="700">player.agent.stamina += 15 per second</text>
+  <text x="56" y="286" class="serif muted" font-size="15">Slot numbers, registers, frame time and the</text>
+  <text x="56" y="307" class="serif muted" font-size="15">check for a missing agent are the compiler's job.</text>
+
+  <text x="520" y="110" class="serif muted" font-size="15">What uw build writes for the highlighted line</text>
+  <rect x="500" y="128" width="4" height="22" rx="2" fill="#2f5d8a"/>
+  <text x="520" y="144" class="mono ink" font-size="15">(get_player_agent_no, ":_uw1"),</text>
+  <text x="940" y="144" class="serif muted" font-size="15">player.agent</text>
+  <rect x="500" y="158" width="4" height="110" rx="2" fill="#6e4a7e"/>
+  <text x="520" y="174" class="mono ink" font-size="15">(assign, ":_uw2", 0),</text>
+  <text x="520" y="196" class="mono ink" font-size="15">(try_begin),</text>
+  <text x="538" y="218" class="mono ink" font-size="15">(ge, ":_uw1", 0),</text>
+  <text x="538" y="240" class="mono ink" font-size="15">(agent_get_slot, ":_uw2", ":_uw1", 29),</text>
+  <text x="520" y="262" class="mono ink" font-size="15">(try_end),</text>
+  <text x="940" y="218" class="serif muted" font-size="15">read .stamina, or 0 when there is no agent</text>
+  <rect x="500" y="276" width="4" height="44" rx="2" fill="#b8892b"/>
+  <text x="520" y="292" class="mono ink" font-size="15">(store_mul, ":_uw3", 15000, ":uw_frame_ms"),</text>
+  <text x="520" y="314" class="mono ink" font-size="15">(val_div, ":_uw3", 1000),</text>
+  <text x="940" y="303" class="serif muted" font-size="15">15 per second, scaled by this frame</text>
+  <rect x="500" y="328" width="4" height="22" rx="2" fill="#3e7b4f"/>
+  <text x="520" y="344" class="mono ink" font-size="15">(val_add, ":_uw2", ":_uw3"),</text>
+  <text x="940" y="344" class="serif muted" font-size="15">+=</text>
+  <rect x="500" y="358" width="4" height="22" rx="2" fill="#a23b2a"/>
+  <text x="520" y="374" class="mono ink" font-size="15">(val_clamp, ":_uw2", 0, 100001),</text>
+  <text x="940" y="374" class="serif muted" font-size="15">in 0..100, from the var line</text>
+  <rect x="500" y="388" width="4" height="88" rx="2" fill="#6e4a7e"/>
+  <text x="520" y="404" class="mono ink" font-size="15">(try_begin),</text>
+  <text x="538" y="426" class="mono ink" font-size="15">(ge, ":_uw1", 0),</text>
+  <text x="538" y="448" class="mono ink" font-size="15">(agent_set_slot, ":_uw1", 29, ":_uw2"),</text>
+  <text x="520" y="470" class="mono ink" font-size="15">(try_end),</text>
+  <text x="940" y="437" class="serif muted" font-size="15">write it back</text>
+</svg>

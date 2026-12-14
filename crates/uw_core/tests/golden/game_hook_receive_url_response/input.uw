@@ -1,0 +1,10 @@
+// Tur26 wave 14: the `game_receive_url_response` hook cell. Native body
+// (module_scripts.py:9248) is example comments only; INPUT arg1 num_integers,
+// arg2 num_strings, values arrive in reg0../s0.. before the call.
+var responded = 0
+override script.game_receive_url_response(a, b) {
+  native()
+  responded = 1
+}
+
+// covers: game_hook.game_receive_url_response
