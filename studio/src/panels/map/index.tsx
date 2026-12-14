@@ -2,6 +2,9 @@
 // villages) plotted by `initial_coordinates` on a schematic top-down
 // canvas — pan/zoom, drag a party to move it, save writes the coordinate
 // back through `table_save_record_fields` (validated by the record layer).
+// The atlas Native base parties draw underneath as a read-only layer
+// (`native_parties`); defining/overriding one in the project turns it
+// into a normal editable project party.
 // Data comes from `table_project_records` (shape A and decompile output;
 // decompile records are read-only here). Terrain art is out of scope for
 // this version: an honest schematic grid with world-coordinate axes.
@@ -14,6 +17,7 @@ import {
   api,
   dialogs,
   inTauri,
+  type NativeParty,
   type TableField,
   type TableProjectRecordsResult,
   type TableRecord,
@@ -151,6 +155,12 @@ export default function MapPanel(_props: IDockviewPanelProps) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [view, setView] = useState<View>({ cx: 0, cy: 0, scale: 1.6 });
+  // Native base layer (atlas parties, read-only): drawn under the project's
+  // own parties; a base party the project also defines is drawn once, as
+  // the project's (editable) party.
+  const [baseParties, setBaseParties] = useState<NativeParty[]>([]);
+  const [showBase, setShowBase] = useState(true);
+  const [baseSelectedId, setBaseSelectedId] = useState<string | null>(null);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -178,6 +188,13 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     } finally {
       if (!stale()) setLoading(false);
     }
+    // Base layer is best-effort: the panel works without an atlas.
+    try {
+      const base = await api.nativeParties(workspace);
+      if (!stale()) setBaseParties(base.parties);
+    } catch {
+      if (!stale()) setBaseParties([]);
+    }
   }, [workspace]);
 
   useEffect(() => {
@@ -187,6 +204,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
   useEffect(() => {
     setDrafts({});
     setSelectedKey(null);
+    setBaseSelectedId(null);
     fittedRef.current = false;
   }, [workspace]);
 
@@ -250,34 +268,41 @@ export default function MapPanel(_props: IDockviewPanelProps) {
   }, [registerGuard]);
 
   const fitAll = useCallback(() => {
-    if (placed.length === 0 || size.w === 0) return;
+    if (size.w === 0) return;
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
     let maxY = -Infinity;
+    const eat = (x: number, y: number) => {
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    };
     for (const { party } of placed) {
       const c = effectiveCoords(party);
-      if (!c) continue;
-      minX = Math.min(minX, c[0]);
-      maxX = Math.max(maxX, c[0]);
-      minY = Math.min(minY, c[1]);
-      maxY = Math.max(maxY, c[1]);
+      if (c) eat(c[0], c[1]);
+    }
+    // No project party placed yet: frame the Native base instead.
+    if (!Number.isFinite(minX) && showBase) {
+      for (const b of baseParties) eat(b.x, b.y);
     }
     if (!Number.isFinite(minX)) return;
     const spanX = Math.max(10, maxX - minX);
     const spanY = Math.max(10, maxY - minY);
     const scale = Math.min(size.w / (spanX * 1.18), size.h / (spanY * 1.18));
     setView({ cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, scale: Math.max(0.05, scale) });
-  }, [placed, effectiveCoords, size]);
+  }, [placed, effectiveCoords, size, baseParties, showBase]);
 
   // Fit once per data load / first size availability.
   const fittedRef = useRef(false);
   useEffect(() => {
-    if (!fittedRef.current && data && size.w > 0 && placed.length > 0) {
+    const hasPoints = placed.length > 0 || (showBase && baseParties.length > 0);
+    if (!fittedRef.current && data && size.w > 0 && hasPoints) {
       fittedRef.current = true;
       fitAll();
     }
-  }, [data, size.w, placed.length, fitAll]);
+  }, [data, size.w, placed.length, baseParties.length, showBase, fitAll]);
 
   // Canvas sizing (ResizeObserver on the wrapper).
   useEffect(() => {
@@ -377,6 +402,40 @@ export default function MapPanel(_props: IDockviewPanelProps) {
       village: cs.getPropertyValue("--link").trim(),
     };
     const needle = filter.trim().toLowerCase();
+    // Native base layer (under project parties): small muted dots; labels
+    // only for search matches and the selected base party. A base party
+    // the project itself defines is drawn once — as the project party.
+    if (showBase) {
+      const projectIds = new Set(parties.map((p) => p.id));
+      for (const b of baseParties) {
+        if (projectIds.has(b.id)) continue;
+        const [sx, sy] = toScreen(b.x, b.y);
+        if (sx < -40 || sx > size.w + 40 || sy < -40 || sy > size.h + 40) continue;
+        const isBaseSelected = baseSelectedId === b.id;
+        const matches =
+          needle !== "" &&
+          (b.id.toLowerCase().includes(needle) || b.name.toLowerCase().includes(needle));
+        ctx.globalAlpha = needle !== "" && !matches && !isBaseSelected ? 0.18 : 0.55;
+        ctx.beginPath();
+        ctx.arc(sx, sy, isBaseSelected ? 5 : 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = muted;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        if (isBaseSelected) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, 9, 0, Math.PI * 2);
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        if (matches || isBaseSelected) {
+          ctx.fillStyle = muted;
+          ctx.font = "11px Inter, system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(b.name, sx, sy + 18);
+        }
+      }
+    }
     for (const { party } of placed) {
       const c = effectiveCoords(party);
       if (!c) continue;
@@ -414,7 +473,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
       ctx.fillText(displayName(party), sx, sy + 20);
       ctx.globalAlpha = 1;
     }
-  }, [size, view, placed, effectiveCoords, selected, drafts, filter, toScreen, toWorld]);
+  }, [size, view, placed, parties, baseParties, showBase, baseSelectedId, effectiveCoords, selected, drafts, filter, toScreen, toWorld]);
 
   // --- pointer interaction ----------------------------------------------------
   const canvasPos = (e: ReactPointerEvent<HTMLCanvasElement>): [number, number] => {
@@ -444,6 +503,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     const [sx, sy] = canvasPos(e);
     const hit = hitParty(sx, sy);
     if (hit) {
+      setBaseSelectedId(null);
       setSelectedKey(partyKey(hit));
       const c = effectiveCoords(hit);
       const [wx, wy] = toWorld(sx, sy);
@@ -454,6 +514,25 @@ export default function MapPanel(_props: IDockviewPanelProps) {
         offY: c ? c[1] - wy : 0,
       };
     } else {
+      // Base-layer hit (read-only): select it; the drag still pans.
+      if (showBase) {
+        const projectIds = new Set(parties.map((p) => p.id));
+        let best: NativeParty | null = null;
+        let bestDist = 10;
+        for (const b of baseParties) {
+          if (projectIds.has(b.id)) continue;
+          const [px, py] = toScreen(b.x, b.y);
+          const d = Math.hypot(px - sx, py - sy);
+          if (d < bestDist) {
+            bestDist = d;
+            best = b;
+          }
+        }
+        if (best) {
+          setBaseSelectedId(best.id);
+          setSelectedKey(null);
+        }
+      }
       dragRef.current = { kind: "pan", startX: sx, startY: sy, baseCx: view.cx, baseCy: view.cy };
     }
   };
@@ -529,6 +608,8 @@ export default function MapPanel(_props: IDockviewPanelProps) {
   };
 
   const selectedCoords = selected ? effectiveCoords(selected) : null;
+  const baseSelectedParty: NativeParty | null =
+    baseParties.find((b) => b.id === baseSelectedId) ?? null;
   const needle = filter.trim().toLowerCase();
   const listedParties = needle
     ? parties.filter(
@@ -566,7 +647,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
         <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Harita Editörü</span>
         {data ? (
           <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-            {parties.length} parti{dirtyParties.length > 0 ? ` · ${dirtyParties.length} taşınmış` : ""}
+            {parties.length} parti{showBase && baseParties.length > 0 ? ` · ${baseParties.length} taban` : ""}{dirtyParties.length > 0 ? ` · ${dirtyParties.length} taşınmış` : ""}
           </span>
         ) : null}
         <span style={{ flex: 1 }} />
@@ -681,6 +762,28 @@ export default function MapPanel(_props: IDockviewPanelProps) {
             >
               Sığdır
             </button>
+            <button
+              type="button"
+              aria-pressed={showBase}
+              title="Native taban partilerini (atlas, salt görüntüleme) göster/gizle"
+              style={{
+                ...btnBase,
+                height: 24,
+                fontSize: 11.5,
+                background: showBase ? "var(--btn-secondary-hover)" : "var(--btn-secondary)",
+                opacity: baseParties.length === 0 ? 0.55 : 1,
+              }}
+              onMouseEnter={(e) => btnHover(e, baseParties.length === 0, true)}
+              onMouseLeave={(e) => btnHover(e, baseParties.length === 0, showBase)}
+              onClick={() => setShowBase((v) => !v)}
+            >
+              Native tabanı{baseParties.length > 0 ? ` (${baseParties.length})` : ""}
+            </button>
+            {baseSelectedParty ? (
+              <span className="mono" style={{ color: "var(--muted)", fontSize: 12 }}>
+                {baseSelectedParty.name} · ({baseSelectedParty.x.toFixed(1)}, {baseSelectedParty.y.toFixed(1)}) · Native taban
+              </span>
+            ) : null}
             {selected && selectedCoords ? (
               <span className="mono" style={{ color: "var(--muted)", fontSize: 12 }}>
                 {displayName(selected)} · ({selectedCoords[0].toFixed(1)}, {selectedCoords[1].toFixed(1)})
@@ -702,8 +805,9 @@ export default function MapPanel(_props: IDockviewPanelProps) {
                 fontSize: 11.5,
               }}
             >
-              Yalnız bu projede tanımlı partiler gösteriliyor — Native tabanındaki
-              şehir/kale/köy projede ayrıca tanımlanmazsa (new/override) görünmez.
+              Gri noktalar Native tabanı (atlas; salt görüntüleme). Bir taban partisini
+              taşımak için projede tanımlayın ya da ezın (new/override) — o zaman
+              proje partisi olarak çizilir ve taşınabilir.
             </div>
           ) : null}
           {!data.coreProject && parties.length > 0 ? (
@@ -812,10 +916,14 @@ export default function MapPanel(_props: IDockviewPanelProps) {
                       if (!isSelected) rowHover(e, true);
                     }}
                     onMouseLeave={(e) => rowHover(e, false)}
-                    onClick={() => setSelectedKey(key)}
+                    onClick={() => {
+                      setBaseSelectedId(null);
+                      setSelectedKey(key);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
+                        setBaseSelectedId(null);
                         setSelectedKey(key);
                       }
                     }}

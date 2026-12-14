@@ -1729,6 +1729,20 @@ pub(crate) async fn table_project_records(
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?
 }
 
+/** Native-base parties from the atlas (Map Editor base layer; logic in
+ *  `table_records`). Read-only by nature: base parties move only through
+ *  project records that define/override them. */
+#[tauri::command]
+pub(crate) async fn native_parties(
+    root: String,
+) -> Result<crate::dto::NativePartiesOut, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::table_records::native_parties_inner(std::path::Path::new(&root))
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
 /** Writes edited field values of one Table Editor declaration back to its
  *  source file (span splice + reparse + record-layer validation; logic in
  *  `table_records`). Resolves with the saved file's absolute path. */

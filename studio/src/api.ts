@@ -438,6 +438,10 @@ export const api = {
   simRun(root: string, script: string, params: number[]): Promise<SimRunResult> {
     return invoke("sim_run", { root, script, params });
   },
+  /** Native-base parties from the atlas (Map Editor base layer). */
+  nativeParties(root: string): Promise<NativePartiesResult> {
+    return invoke("native_parties", { root });
+  },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
@@ -581,6 +585,20 @@ export interface FlowGraphEdge {
 }
 
 /** The `uw-flow/1` document `uw graph --project --json` writes. */
+/** One Native-base party from the atlas (Map Editor overlay). */
+export interface NativeParty {
+  id: string;
+  name: string;
+  kind: string;
+  x: number;
+  y: number;
+}
+
+export interface NativePartiesResult {
+  parties: NativeParty[];
+  skipped: number;
+}
+
 /** One lowered script of the open project (Sim panel). */
 export interface SimScript {
   name: string;

@@ -545,6 +545,69 @@ fn build_fields(
     out
 }
 
+/// Native-base parties from the atlas for the Map Editor base layer.
+/// Atlas party values are positional kit tuples — field order per the
+/// layout comment in the kit's `module_parties.py` (2: name, 10: initial
+/// coordinates), NOT the UW-facing schema order, so positions come from
+/// there. Kind is read off the bare id prefix (`town_`/`castle_`/`village_`),
+/// which is how the kit names them. Entries whose coordinate slot is not
+/// a 2-number tuple are skipped (counted), never guessed.
+pub(crate) fn native_parties_inner(root: &Path) -> Result<crate::dto::NativePartiesOut, String> {
+    use crate::dto::{NativePartiesOut, NativePartyOut};
+    if !root.is_dir() {
+        return Err(format!("{} bir klasör değil", root.display()));
+    }
+    let atlas_path = find_atlas(root).ok_or_else(|| {
+        "Atlas bulunamadı — Native taban partileri için atlas gerekli \
+         (`uw setup` çalıştırın ya da UW_ATLAS işaretleyin)."
+            .to_owned()
+    })?;
+    let atlas = Atlas::from_path(&atlas_path)
+        .map_err(|e| format!("Atlas okunamadı ({}): {e}", atlas_path.display()))?;
+    let table = atlas
+        .tables
+        .get("parties")
+        .ok_or_else(|| "Atlas içinde parties tablosu yok".to_owned())?;
+    let mut parties = Vec::with_capacity(table.entries.len());
+    let mut skipped = 0usize;
+    for entry in &table.entries {
+        let v = &entry.value;
+        let coords = v.get(9).and_then(|c| c.as_array()).and_then(|arr| {
+            if arr.len() == 2 {
+                Some((arr[0].as_f64()?, arr[1].as_f64()?))
+            } else {
+                None
+            }
+        });
+        let Some((x, y)) = coords else {
+            skipped += 1;
+            continue;
+        };
+        let Some(bare) = entry.name.clone() else {
+            skipped += 1;
+            continue;
+        };
+        let name = v
+            .get(1)
+            .and_then(|n| n.as_str())
+            .map(|s| s.to_owned())
+            .unwrap_or_else(|| bare.clone());
+        let kind = ["town", "castle", "village"]
+            .iter()
+            .find(|p| bare.starts_with(&format!("{p}_")))
+            .map(|p| (*p).to_owned())
+            .unwrap_or_else(|| "party".to_owned());
+        parties.push(NativePartyOut {
+            id: bare,
+            name,
+            kind,
+            x,
+            y,
+        });
+    }
+    Ok(NativePartiesOut { parties, skipped })
+}
+
 /// Reads all record declarations of the project at `root` (optionally only
 /// one table) with schema-typed fields. See the module docs for the decode
 /// strategy and the atlas-less degrade mode.
@@ -1811,6 +1874,27 @@ mod tests {
             "{listed:?}"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Atlas Native parties carry world coordinates in kit-tuple slot 10
+    /// (module_parties.py layout): Praven sits at (-96, 26.4).
+    #[test]
+    fn native_parties_read_atlas_coordinates() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        if find_atlas(&root).is_none() {
+            return; // machine-local atlas; CI skips like the decompile smoke
+        }
+        let out = native_parties_inner(&root).expect("native parties");
+        assert!(out.parties.len() > 200, "got {}", out.parties.len());
+        let praven = out
+            .parties
+            .iter()
+            .find(|p| p.id == "town_6")
+            .expect("town_6 in atlas base");
+        assert_eq!(praven.name, "Praven");
+        assert_eq!(praven.kind, "town");
+        assert!((praven.x - -96.0).abs() < 0.001, "x={}", praven.x);
+        assert!((praven.y - 26.4).abs() < 0.001, "y={}", praven.y);
     }
 
     /// Real-data smoke: the decompile output the owner actually opens

@@ -359,6 +359,27 @@ pub(crate) struct SimProjectOut {
     pub(crate) warnings: Vec<String>,
 }
 
+/// One Native-base party from the atlas (Map Editor overlay): bare id,
+/// display name, kind from the id prefix (`town`/`castle`/`village`, else
+/// `party`), and world coordinates.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativePartyOut {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) kind: String,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+}
+
+/// Atlas Native parties for the Map Editor base layer (`native_parties`).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativePartiesOut {
+    pub(crate) parties: Vec<NativePartyOut>,
+    pub(crate) skipped: usize,
+}
+
 /// Observable end state of one sim run (`sim_run`). `completed` is `None`
 /// when the run errored (`error` set); caps bound the wire payload.
 #[derive(Serialize)]

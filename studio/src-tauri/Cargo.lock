@@ -4624,6 +4624,7 @@ dependencies = [
  "uw_diag",
  "uw_patch",
  "uw_record_patch",
+ "uw_sim",
  "uw_studio",
  "zip",
 ]
@@ -4682,6 +4683,10 @@ dependencies = [
  "uw_diag",
  "uw_patch",
 ]
+
+[[package]]
+name = "uw_sim"
+version = "0.2.0"
 
 [[package]]
 name = "uw_studio"

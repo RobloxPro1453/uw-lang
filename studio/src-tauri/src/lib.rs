@@ -72,6 +72,7 @@ pub fn run() {
             talk_line_save,
             sim_project,
             sim_run,
+            native_parties,
             photocraft_path,
             photocraft_ensure,
             parse_brf_summary,
