@@ -90,7 +90,9 @@ type ManifestView =
 function parseManifestLines(text: string): string[] {
   return text
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    // Üretici satırları `<path>\t<hash>` yazar; hash dosya adına karışırsa
+    // `.uw` denetimi tutmaz ve liste boş sanılırdı. Eski path-only de geçerli.
+    .map((l) => (l.split("\t")[0] ?? "").trim())
     .filter((l) => l.length > 0);
 }
 
@@ -497,7 +499,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     } else if (store.selectedBlock === label) {
       store.setSelectedBlock(null);
     }
-  }, [blockByLabel, mod, applyBlockLabel, store]);
+  }, [blockByLabel, mod, applyBlockLabel, store, paramSelect]);
 
   const selectBlock = useCallback(
     (label: string, table: string, id: string) => {
@@ -529,17 +531,30 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     });
   }, []);
 
-  const selectRecord = useCallback((table: string, id: string) => {
-    // Kayıt seçimi, bekleyen blok seçimini geçersiz kılar (mod yenilenince
-    // eski blok isteği kaydı ezmesin).
+  // Rapor açılışı da kayıt seçimi gibi dış blok seçimini geçersiz kılar:
+  // aynı blok `openDecompileBlock` ile yeniden istenebilsin diye store'daki
+  // seçim temizlenir.
+  const openReport = useCallback(() => {
     pendingLabelRef.current = null;
-    setShowReport(false);
-    setSelection((prev) =>
-      prev?.type === "record" && prev.id === id && prev.table === table
-        ? prev
-        : { type: "record", id, table },
-    );
-  }, []);
+    store.setSelectedBlock(null);
+    setShowReport(true);
+  }, [store]);
+
+  const selectRecord = useCallback(
+    (table: string, id: string) => {
+      // Kayıt seçimi, bekleyen blok seçimini geçersiz kılar (mod yenilenince
+      // eski blok isteği kaydı ezmesin).
+      pendingLabelRef.current = null;
+      store.setSelectedBlock(null);
+      setShowReport(false);
+      setSelection((prev) =>
+        prev?.type === "record" && prev.id === id && prev.table === table
+          ? prev
+          : { type: "record", id, table },
+      );
+    },
+    [store],
+  );
 
   // Orta panel içeriği.
   useEffect(() => {
@@ -1182,7 +1197,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
           <button
             type="button"
             disabled={mod.report === null}
-            onClick={() => setShowReport((v) => !v)}
+            onClick={() => (showReport ? setShowReport(false) : openReport())}
             title={mod.report === null ? "REPORT.txt bulunamadı" : "REPORT.txt dosyasını göster/gizle"}
             style={{
               width: "100%",
@@ -1517,7 +1532,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   {mod.report !== null && (
                     <button
                       type="button"
-                      onClick={() => setShowReport(true)}
+                      onClick={() => openReport()}
                       style={{
                         height: 26,
                         padding: "0 12px",
