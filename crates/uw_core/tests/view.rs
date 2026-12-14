@@ -301,6 +301,27 @@ fn milli_fixed_setters_read_in_thousandths_and_time_values_stay_raw() {
     );
 }
 
+/// A `str_store_*` line drops the destination register: the language's text words take only
+/// their value arguments (`text.store_troop_name(troop.player)`), so writing the Native
+/// destination (`text.store_troop_name(5, …)`) named no property and the line did not lower.
+#[test]
+fn text_store_lines_drop_the_destination_register() {
+    let viewer = Viewer::new();
+    let atlas = atlas();
+    let store = op(
+        "str_store_troop_name",
+        vec![Arg::Int(5), Arg::Name("trp_player".into())],
+    );
+    let line = viewer.line(&atlas, &store).expect("str_store_troop_name reads");
+    assert_eq!(line, "text.store_troop_name(troop.player)");
+    let lowered = lower_ok(&[("m", &format!("fn probe() {{\n  {line}\n}}\n"))]);
+    assert!(
+        lowered.scripts[0].1.iter().any(|op| op.name == "str_store_troop_name"),
+        "{:?}",
+        lowered.scripts[0].1
+    );
+}
+
 /// A `party_slot_eq`/`party_slot_ge` condition reads as a comparison of the slot's value
 /// (`party.town_6.lord == 5`; `neg|` on the ge flips it to `<`), and the reading lowers to a
 /// get plus a compare of the same cell — with the compared number in engine units, not

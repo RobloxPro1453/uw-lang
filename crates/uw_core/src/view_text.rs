@@ -3,8 +3,8 @@
 //! text writable at all (`{`/`"` in a text were the E1/06 a "cannot write" case).
 //!
 //! ```text
-//! (str_store_string, s10, "@You were born…")        → `text.store_string(s10, "You were born…")`
-//! (str_store_string, s5, "@Say \"hi\" {now")          → `text.store_string(s5, "Say \"hi\" \{now")`
+//! (str_store_string, s10, "@You were born…")        → `text.store_string("You were born…")` (the destination register is the value channel, never written)
+//! (str_store_string, s5, "@Say \"hi\" {now")          → `text.store_string("Say \"hi\" \{now")`
 //! (str_store_string, s10, "@{reg3?daughter:son} …")   → None (an engine hole; see below)
 //! (position_set_x, pos53, 1500)                       → `pos53.x = 1.5` (K1: the value is a `*_fixed_point` milli parameter, written in thousandths)
 //! (position_get_x, ":dx", ":p")                       → `let dx = p.x`
@@ -198,12 +198,14 @@ impl TextPosView {
         if op.neg || op.this_or_next {
             return None;
         }
-        // `str_store_<rest>(<dst>, …)` → `text.store_<rest>(<dst>, …)`: the whole family,
-        // the destination a string register or whatever the renderer names it.
+        // `str_store_<rest>(<dst>, …)` → `text.store_<rest>(…)`: the whole family. The
+        // destination register is NOT written — the language's text words take only their
+        // value arguments and deliver the text as a value (the compiler chooses the
+        // register). Writing the Native dest (`text.store_troop_name(5, …)`) names no
+        // property the language has, so the line would not lower at all.
         if let Some(rest) = op.name.strip_prefix("str_store_") {
-            let (dst, args) = op.args.split_first()?;
-            let dst = self.word(dst, render)?;
-            let mut parts = vec![dst];
+            let (_dst, args) = op.args.split_first()?;
+            let mut parts = Vec::with_capacity(args.len());
             for arg in args {
                 parts.push(self.word(arg, render)?);
             }
@@ -502,7 +504,7 @@ mod tests {
         );
         assert_eq!(
             view.line(&store, &render).as_deref(),
-            Some("text.store_string(s10, \"You came into the world a declining nobility,\")")
+            Some("text.store_string(\"You came into the world a declining nobility,\")")
         );
         let quoted = op(
             "str_store_string",
@@ -510,12 +512,12 @@ mod tests {
         );
         assert_eq!(
             view.line(&quoted, &render).as_deref(),
-            Some("text.store_string(s5, \"Say \\\"hi\\\" now\")")
+            Some("text.store_string(\"Say \\\"hi\\\" now\")")
         );
         let copy = op("str_store_string_reg", vec![name("s37"), name("s27")]);
         assert_eq!(
             view.line(&copy, &render).as_deref(),
-            Some("text.store_string_reg(s37, s27)")
+            Some("text.store_string_reg(s27)")
         );
         let troop = op(
             "str_store_troop_name",
@@ -523,7 +525,7 @@ mod tests {
         );
         assert_eq!(
             view.line(&troop, &render).as_deref(),
-            Some("text.store_troop_name(s36, troop.player)")
+            Some("text.store_troop_name(troop.player)")
         );
     }
 

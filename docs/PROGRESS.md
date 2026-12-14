@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · Viewer: text-store satırları dest yazmıyor
+`str_store_*` artık `text.store_troop_name(troop.player)` yazıyor (dest kayıt değeri kanalı, dilde yazılmaz); eski `…(5, …)` biçimi inmiyordu. Pinli test + aynı store'a iniş doğrulandı.
 ## 2026-12-14 · Viewer K1: `*_fixed_point` milli parametreler binde yazılıyor
 Kit-kelimesi/koşul/getter renderında ve pozisyon bileşen setter'ında tam-sayı artık binde (`a.animation_progress = 1.5`, `p.x = 1.5`) ve aynı motor değerine geri iniyor (pinli test; `scene.day_time` ham kalıyor). F4 ifade biçimi ölçeği ayrı açık not olarak duruyor.
 ## 2026-12-14 · Viewer: atama satırları dürüst + `store_script_param` çağrı biçimi
