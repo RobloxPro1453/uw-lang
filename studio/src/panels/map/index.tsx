@@ -187,6 +187,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
   useEffect(() => {
     setDrafts({});
     setSelectedKey(null);
+    fittedRef.current = false;
   }, [workspace]);
 
   const parties = useMemo(() => data?.tables.parties ?? [], [data]);
@@ -331,7 +332,12 @@ export default function MapPanel(_props: IDockviewPanelProps) {
 
     const [wx0, wy1] = toWorld(0, 0);
     const [wx1, wy0] = toWorld(size.w, size.h);
-    const step = view.scale > 3 ? 10 : view.scale > 0.8 ? 50 : 100;
+    // "~100px per line" step (1/2/5×10^k): the old fixed 10/50/100 steps
+    // vanished entirely at high zoom (single-point fit) or low zoom.
+    const rawStep = 100 / Math.max(view.scale, 1e-6);
+    const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+    const ratio = rawStep / magnitude;
+    const step = magnitude * (ratio >= 5 ? 5 : ratio >= 2 ? 2 : 1);
     ctx.font = "10px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
     for (let gx = Math.ceil(wx0 / step) * step; gx <= wx1; gx += step) {
@@ -686,6 +692,20 @@ export default function MapPanel(_props: IDockviewPanelProps) {
             </span>
           </div>
 
+          {data.coreProject && parties.length > 0 ? (
+            <div
+              style={{
+                flexShrink: 0,
+                padding: "4px 12px",
+                borderBottom: "1px solid var(--border)",
+                color: "var(--faint)",
+                fontSize: 11.5,
+              }}
+            >
+              Yalnız bu projede tanımlı partiler gösteriliyor — Native tabanındaki
+              şehir/kale/köy projede ayrıca tanımlanmazsa (new/override) görünmez.
+            </div>
+          ) : null}
           {!data.coreProject && parties.length > 0 ? (
             <div
               style={{
