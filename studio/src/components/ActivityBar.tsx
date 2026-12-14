@@ -12,6 +12,7 @@ import {
   Eye,
   FolderTree,
   Gauge,
+  GraduationCap,
   Image as ImageIcon,
   Languages,
   Layers,
@@ -180,7 +181,8 @@ export default function ActivityBar({
       | "map"
       | "audit"
       | "watch"
-      | "package",
+      | "package"
+      | "academy",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -331,6 +333,12 @@ export default function ActivityBar({
         icon={Package}
         active={effectiveActive === "package"}
         onClick={() => open("package", "Paketleme")}
+      />
+      <ActivityButton
+        title="Akademi — öğrenme yolu"
+        icon={GraduationCap}
+        active={effectiveActive === "academy"}
+        onClick={() => open("academy", "Akademi")}
       />
 
       <div style={{ flex: 1 }} />

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Studio gets an Academy (Akademi):** an eight-lesson guided path in plain Turkish — the Assembly↔Python idea, functions, records, menus, events, map parties, dialogs, and the build→play loop — each with a real UW snippet, a one-click action into the workbench, and persisted completion.
 - **Studio gets a Packaging wizard (Paketleme):** pre-publish checklist (module.ini, version, build output), one-click version bump in module.ini, and a publish zip of the module folder through a new `package_zip` backend command.
 - **Studio gets a Watch panel:** polls the project's `.uw` files every 2s; on change it debounces and runs `uw check` through the store (optionally `uw build` when clean), with a change log you can click through to files.
 - **Studio gets an Asset Audit (Varlık Denetimi):** checks every mesh/texture/sound the records reference against the files in the mod folder (BRF scan with cache) and lists what's missing with the records that use it — before the game crashes on it.

@@ -36,7 +36,8 @@ export type PanelKind =
   | "map"
   | "audit"
   | "watch"
-  | "package";
+  | "package"
+  | "academy";
 
 export interface OpenPanelOpts {
   id?: string;
@@ -299,6 +300,7 @@ const CENTER_PREFERENCE = [
   "audit",
   "watch",
   "package",
+  "academy",
 ];
 
 function basePanelId(id: string): string {

@@ -12,6 +12,7 @@ import {
   Eye,
   FolderOpen,
   Gauge,
+  GraduationCap,
   Hammer,
   Image as ImageIcon,
   Languages,
@@ -156,6 +157,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
               <CmdItem value="Varlık Denetimi paneli aç" icon={ClipboardCheck} label="Varlık Denetimi paneli aç" hint="eksik mesh/doku/ses" onSelect={run(() => openPanel("audit", { title: "Varlık Denetimi" }))} />
               <CmdItem value="Watch paneli aç" icon={Eye} label="Watch paneli aç" hint="otomatik kontrol" onSelect={run(() => openPanel("watch", { title: "Watch" }))} />
               <CmdItem value="Paketleme paneli aç" icon={Package} label="Paketleme paneli aç" hint="yayın zip'i" onSelect={run(() => openPanel("package", { title: "Paketleme" }))} />
+              <CmdItem value="Akademi paneli aç" icon={GraduationCap} label="Akademi paneli aç" hint="öğrenme yolu" onSelect={run(() => openPanel("academy", { title: "Akademi" }))} />
               <CmdItem value="Sorunlar paneli" icon={Bug} label="Sorunlar paneli" onSelect={run(() => openPanel("problems", { title: "Sorunlar" }))} />
               <CmdItem value="Konsol paneli" icon={Terminal} label="Konsol paneli" onSelect={run(() => openPanel("console", { title: "Konsol" }))} />
               <CmdItem value="Hoş geldin paneli" icon={Sparkles} label="Hoş geldin paneli" onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))} />
