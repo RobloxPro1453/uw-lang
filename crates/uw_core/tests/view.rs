@@ -245,3 +245,64 @@ fn shared_family_slots_read_and_lower_through_their_space() {
     find_slot("party_set_slot", "slot_town_lord");
     find_slot("party_get_slot", "slot_town_elder");
 }
+
+/// A `party_slot_eq`/`party_slot_ge` condition reads as a comparison of the slot's value
+/// (`party.town_6.lord == 5`; `neg|` on the ge flips it to `<`), and the reading lowers to a
+/// get plus a compare of the same cell — with the compared number in engine units, not
+/// thousandths (the slot holds whole units, so `5` compares against 5).
+#[test]
+fn slot_tests_read_as_slot_comparisons_and_lower_to_a_get_and_compare() {
+    let viewer = Viewer::new();
+    let mut neg_ge = op(
+        "party_slot_ge",
+        vec![Arg::Name("p_town_6".into()), Arg::Name("slot_town_lord".into()), Arg::Int(5)],
+    );
+    neg_ge.neg = true;
+    let ops = vec![
+        op("assign", vec![Arg::Local(":x".into()), Arg::Int(0)]),
+        op("try_begin", vec![]),
+        op(
+            "party_slot_eq",
+            vec![Arg::Name("p_town_6".into()), Arg::Name("slot_town_lord".into()), Arg::Int(5)],
+        ),
+        op("assign", vec![Arg::Local(":x".into()), Arg::Int(1)]),
+        op("else_try", vec![]),
+        neg_ge,
+        op("assign", vec![Arg::Local(":x".into()), Arg::Int(2)]),
+        op("try_end", vec![]),
+    ];
+    let lines = viewer.block(&atlas(), &ops);
+    let rendered: Vec<(usize, &str, bool)> =
+        lines.iter().map(|l| (l.depth, l.text.as_str(), l.written)).collect();
+    assert_eq!(
+        rendered,
+        vec![
+            (0, "let x = 0", true),
+            (0, "if party.town_6.lord == 5 {", true),
+            (1, "x = 1", true),
+            (0, "} else if party.town_6.lord < 5 {", true),
+            (1, "x = 2", true),
+            (0, "}", true),
+        ],
+        "{lines:?}"
+    );
+    let text: String = lines.iter().map(|l| format!("{}{}\n", "  ".repeat(l.depth), l.text)).collect();
+    let lowered = lower_ok(&[("m", &format!("fn probe() {{\n{text}}}\n"))]);
+    let body = &lowered.scripts[0].1;
+    assert!(
+        !body.iter().any(|op| op.name.starts_with("party_slot_")),
+        "the reading is a get and a compare, not the slot test op: {body:?}"
+    );
+    let find_compare = |name: &str| {
+        body.iter()
+            .find(|op| op.name == name && matches!(op.args.get(1), Some(Arg::Int(5))))
+            .unwrap_or_else(|| panic!("{name} against 5 in {body:?}"))
+    };
+    find_compare("eq");
+    find_compare("lt");
+    assert_eq!(
+        body.iter().filter(|op| op.name == "party_get_slot").count(),
+        2,
+        "{body:?}"
+    );
+}

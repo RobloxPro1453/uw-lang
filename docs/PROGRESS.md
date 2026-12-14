@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · Viewer: slot_eq/ge koşulları slot karşılaştırması olarak okunuyor
+`party_slot_eq` → `party.town_6.lord == 5` (neg ge → `<`), geri-derleme get+compare ile aynı hücreyi sınıyor; sayı motor biriminde, ölçek probu yeşil (`eq` + 5). Satır ölçüsü koşulları saymadığı için %48,3 aynen; kazanç blok okunabilirliğinde.
 ## 2026-12-14 · Slot aileleri: `party.town_6.lord` artık okunup yazılıyor
 Paylaşımlı slot uzaylarının aileleri (party'de town/center…, troop'ta lady/lord) çıplak adla yazılabiliyor; viewer da öyle yazıyor, geri-derleme aynı işlemi veriyor. Belirsiz sayılı slot (7) ham kalıyor. Ölçü %48,1→%48,3 (+199 satır). Tam kapı 2297 yeşil.
 ## 2026-12-14 · Viewer: koşulsuz try zincirleri `attempt` olarak okunuyor

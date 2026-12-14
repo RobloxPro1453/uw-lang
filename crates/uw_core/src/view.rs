@@ -213,8 +213,11 @@ impl Viewer {
     }
 
     /// A condition as an expression: a comparison (`eq`, `gt`, `ge` and their `neg|` forms), a range test
-    /// (`is_between`), or a yes/no kit word (`agent.is_alive`).
+    /// (`is_between`), a slot test (`party.town_6.lord == 5`, through the slot view), or a yes/no kit word (`agent.is_alive`).
     pub fn condition(&self, atlas: &Atlas, op: &Op) -> Option<String> {
+        if let Some(text) = self.slot_condition(atlas, op) {
+            return Some(text);
+        }
         let args = op.args.iter().map(|arg| self.arg(atlas, arg)).collect::<Option<Vec<_>>>()?;
         // The full comparison set (F3): `lt`/`le`/`neq` and a negated `is_between` included.
         if let Some(part) = crate::view_f3::condition_part(&op.name, op.neg, &args) {
@@ -271,6 +274,28 @@ impl Viewer {
                 Some(if op.neg { format!("not {text}") } else { text })
             }
         }
+    }
+
+    /// A slot test as a comparison of the slot's value: `(party_slot_eq, p_town_6, slot_town_lord, 5)`
+    /// reads `party.town_6.lord == 5` (through the shared slot view, families included), and
+    /// `slot_ge` likewise; `neg|` flips the sign. The reading lowers to a get plus a compare —
+    /// the same test, written the way a modder writes it — never to a thing the language cannot say.
+    fn slot_condition(&self, atlas: &Atlas, op: &Op) -> Option<String> {
+        let (family, sign, negated) = if let Some(family) = op.name.strip_suffix("_slot_eq") {
+            (family, "==", "!=")
+        } else if let Some(family) = op.name.strip_suffix("_slot_ge") {
+            (family, ">=", "<")
+        } else {
+            return None;
+        };
+        let [object, slot, value] = op.args.as_slice() else { return None };
+        let object = self.arg(atlas, object)?;
+        let access = {
+            let view = self.slot_view(atlas);
+            view.access(&object, &format!("{family}_get_slot"), slot)?
+        };
+        let value = self.arg(atlas, value)?;
+        Some(format!("{access} {} {value}", if op.neg { negated } else { sign }))
     }
 
     /// A whole operation block as lines of the language: `try_begin … else_try … try_end` become

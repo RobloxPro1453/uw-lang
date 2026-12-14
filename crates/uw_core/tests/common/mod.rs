@@ -136,6 +136,9 @@ pub fn atlas() -> Atlas {
         // remaining miscellaneous conditions (Tur27 wave 43)
         "main_party_has_troop",
         "scene_item_get_instance",
+        // shared slot-family tests (view slot_eq/ge rendering)
+        "party_slot_eq",
+        "party_slot_ge",
     ];
     let plain = [
         "try_begin",
