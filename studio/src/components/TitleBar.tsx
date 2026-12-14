@@ -11,7 +11,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { CheckCircle2, FolderOpen, Hammer, Loader2, Minus, Moon, Play, Search, Square, Sun, X } from "lucide-react";
+import { CheckCircle2, Hammer, Loader2, Minus, Moon, Play, Search, Square, Sun, X } from "lucide-react";
 import { api, inTauri, validateCreateName } from "../api";
 import { PANEL_CATEGORIES, panelsByCategory } from "../lib/panels";
 import { baseName, joinUnder, normalizePath } from "../lib/paths";
@@ -31,57 +31,15 @@ function IconButton({
   title,
   onClick,
   danger,
+  disabled,
   width,
   children,
 }: {
   title: string;
   onClick: () => void;
   danger?: boolean;
-  width?: number;
-  children: ReactNode;
-}) {
-  const [hover, setHover] = useState(false);
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      onMouseDown={(e) => e.stopPropagation()}
-      onClick={onClick}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{
-        width: width ?? 28,
-        height: danger ? 35 : 28,
-        flexShrink: 0,
-        display: "grid",
-        placeItems: "center",
-        padding: 0,
-        border: "none",
-        borderRadius: danger ? 0 : 4,
-        background: hover ? (danger ? "#e81123" : "var(--surface-hover)") : "transparent",
-        color: hover && danger ? "#fff" : "var(--text)",
-        cursor: "pointer",
-      }}
-    >
-      {children}
-    </button>
-  );
-}
-
-function ActionPill({
-  title,
-  label,
-  disabled,
-  accent,
-  onClick,
-  children,
-}: {
-  title: string;
-  label: string;
   disabled?: boolean;
-  accent?: boolean;
-  onClick: () => void;
+  width?: number;
   children: ReactNode;
 }) {
   const [hover, setHover] = useState(false);
@@ -96,30 +54,21 @@ function ActionPill({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{
-        height: 24,
-        padding: "0 8px",
+        width: width ?? 28,
+        height: danger ? 35 : 26,
         flexShrink: 0,
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 5,
-        border: accent ? "none" : "1px solid var(--border-strong)",
-        borderRadius: 4,
-        background: accent
-          ? hover && !disabled
-            ? "var(--accent-hover)"
-            : "var(--accent)"
-          : hover && !disabled
-            ? "var(--surface-hover)"
-            : "var(--surface)",
-        color: accent ? "#fff" : "var(--text-strong)",
-        fontSize: 11.5,
-        fontWeight: 500,
-        opacity: disabled ? 0.45 : 1,
+        display: "grid",
+        placeItems: "center",
+        padding: 0,
+        border: "none",
+        borderRadius: danger ? 0 : 4,
+        background: hover && !disabled ? (danger ? "#e81123" : "var(--surface-hover)") : "transparent",
+        color: hover && danger ? "#fff" : disabled ? "var(--faint)" : "var(--muted)",
+        opacity: disabled ? 0.4 : 1,
         cursor: disabled ? "not-allowed" : "pointer",
       }}
     >
       {children}
-      <span>{label}</span>
     </button>
   );
 }
@@ -459,234 +408,177 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
         act(win()?.toggleMaximize());
       }}
       style={{
+        height: 35,
         flexShrink: 0,
         display: "flex",
-        flexDirection: "column",
+        alignItems: "center",
+        gap: 8,
+        paddingLeft: 10,
+        width: "100%",
+        boxSizing: "border-box",
         background: "var(--chrome)",
         borderBottom: "1px solid var(--border)",
         position: "relative",
         zIndex: 50,
       }}
     >
-      {/* traffic-light row (unchanged layout, now the header's first row) */}
-      <div
-        style={{
-          height: 35,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          paddingLeft: 10,
-          width: "100%",
-          boxSizing: "border-box",
-        }}
-      >
-        {/* left: brand + workspace */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexShrink: 0 }}>
-          <img
-            src={sealUrl}
-            alt="UW"
-            width={22}
-            height={22}
-            style={{
-              borderRadius: "50%",
-              objectFit: "cover",
-              flexShrink: 0,
-              boxShadow: "0 0 0 1px var(--border-strong)",
-            }}
-          />
-          <span style={{ fontWeight: 600, fontSize: 13, color: "var(--text-strong)", whiteSpace: "nowrap" }}>
-            UW Studio
-          </span>
-          <button
-            type="button"
-            title={workspace ? `${workspace} — klasör değiştirmek için tıklayın` : "Mod klasörü aç"}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={() => void openFolderDialog()}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-              height: 22,
-              maxWidth: "20vw",
-              padding: "0 7px",
-              borderRadius: 4,
-              border: "1px solid var(--border)",
-              background: "var(--surface)",
-              color: workspace ? "var(--text)" : "var(--muted)",
-              fontSize: 11.5,
-              cursor: "pointer",
-            }}
-          >
-            <FolderOpen size={12} style={{ flexShrink: 0, color: "var(--link)" }} />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {workspace ? baseName(workspace) : "Klasör aç…"}
-            </span>
-          </button>
-        </div>
-
-        {/* center: VS Code style command-center input */}
-        <div style={{ flex: 1, display: "flex", justifyContent: "center", minWidth: 0 }}>
-          <button
-            type="button"
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={onOpenPalette}
-            onMouseEnter={() => setSearchHover(true)}
-            onMouseLeave={() => setSearchHover(false)}
-            title="Komut ara (Ctrl+K)"
-            style={{
-              width: "min(420px, 40vw)",
-              minWidth: 120,
-              height: 24,
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "0 8px",
-              background: searchHover ? "var(--btn-secondary-hover)" : "var(--input-bg)",
-              border: "1px solid var(--input-border)",
-              borderRadius: 4,
-              color: "var(--muted)",
-              fontSize: 12,
-              cursor: "pointer",
-            }}
-          >
-            <Search size={13} style={{ flexShrink: 0 }} />
-            <span style={{ flex: 1, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              Komut ara...
-            </span>
-            <kbd
-              style={{
-                fontFamily: "inherit",
-                fontSize: 10,
-                lineHeight: "16px",
-                color: "var(--muted)",
-                background: "var(--surface)",
-                border: "1px solid var(--input-border)",
-                borderRadius: 3,
-                padding: "0 4px",
-                flexShrink: 0,
-              }}
-            >
-              Ctrl+K
-            </kbd>
-          </button>
-        </div>
-
-        {/* right: quick actions + window controls */}
-        <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-          <ActionPill
-            title={canRunProject ? "Kontrol et (uw check)" : "Önce bir mod klasörü açın"}
-            label="Kontrol"
-            disabled={!canRunProject}
-            onClick={() => void runCheck()}
-          >
-            {jobLabel ? <Loader2 size={13} className="uw-spin" /> : <CheckCircle2 size={13} />}
-          </ActionPill>
-          <ActionPill
-            title={canRunProject ? "Derle (uw build · Ctrl+Shift+B)" : "Önce bir mod klasörü açın"}
-            label="Derle"
-            accent
-            disabled={!canRunProject}
-            onClick={() => void runBuild()}
-          >
-            <Hammer size={13} />
-          </ActionPill>
-          <ActionPill
-            title="Oyna panelini aç (Warband + rgl_log)"
-            label="Oyna"
-            onClick={() => open("play", "Oyna")}
-          >
-            <Play size={13} />
-          </ActionPill>
-          <IconButton
-            title={theme === "dark" ? "Açık temaya geç" : "Koyu temaya geç"}
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          >
-            {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-          </IconButton>
-          <span aria-hidden style={{ width: 1, height: 16, background: "var(--border)", margin: "0 4px", flexShrink: 0 }} />
-          <IconButton title="Simge durumuna küçült" onClick={() => act(win()?.minimize())}>
-            <Minus size={16} />
-          </IconButton>
-          <IconButton title="Büyüt / geri yükle" width={46} onClick={() => act(win()?.toggleMaximize())}>
-            <Square size={13} />
-          </IconButton>
-          <IconButton danger title="Kapat" width={46} onClick={() => act(win()?.close())}>
-            <X size={17} />
-          </IconButton>
-        </div>
+      {/* left: compact logo + inline VS Code menu bar (single 35px row) */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+        <img
+          src={sealUrl}
+          alt="UW Studio"
+          title="UW Studio"
+          width={18}
+          height={18}
+          style={{
+            borderRadius: "50%",
+            objectFit: "cover",
+            flexShrink: 0,
+          }}
+        />
+        <nav
+          ref={menuBarRef}
+          aria-label="Uygulama menüleri"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
+            position: "relative",
+          }}
+        >
+          {menus.map((menu) => (
+            <div key={menu.id} style={{ position: "relative", flexShrink: 0 }}>
+              <MenuTopButton
+                label={menu.label}
+                active={openMenu === menu.id}
+                onClick={() => setOpenMenu((cur) => (cur === menu.id ? null : menu.id))}
+                onEnter={() => {
+                  if (openMenu && openMenu !== menu.id) setOpenMenu(menu.id);
+                }}
+              />
+              {openMenu === menu.id && (
+                <div
+                  role="menu"
+                  aria-label={menu.label}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  style={{
+                    position: "absolute",
+                    top: "calc(100% + 4px)",
+                    left: 0,
+                    minWidth: 230,
+                    maxHeight: "75vh",
+                    overflowY: "auto",
+                    zIndex: 130,
+                    background: "var(--surface)",
+                    border: "1px solid var(--border-strong)",
+                    borderRadius: 6,
+                    boxShadow: "0 10px 32px rgba(0, 0, 0, 0.45)",
+                    padding: "4px 0",
+                    display: "flex",
+                    flexDirection: "column",
+                  }}
+                >
+                  {menu.items.map((entry, i) =>
+                    "separator" in entry ? (
+                      <div
+                        key={`sep-${i}`}
+                        aria-hidden
+                        style={{ height: 1, background: "var(--border)", margin: "4px 8px" }}
+                      />
+                    ) : (
+                      <MenuItemButton
+                        key={entry.label}
+                        item={entry}
+                        onRun={() => {
+                          setOpenMenu(null);
+                          entry.onSelect();
+                        }}
+                      />
+                    ),
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </nav>
       </div>
 
-      {/* menu bar */}
-      <nav
-        ref={menuBarRef}
-        aria-label="Uygulama menüleri"
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 2,
-          padding: "0 8px",
-          borderTop: "1px solid var(--border)",
-          position: "relative",
-        }}
-      >
-        {menus.map((menu) => (
-          <div key={menu.id} style={{ position: "relative", flexShrink: 0 }}>
-            <MenuTopButton
-              label={menu.label}
-              active={openMenu === menu.id}
-              onClick={() => setOpenMenu((cur) => (cur === menu.id ? null : menu.id))}
-              onEnter={() => {
-                if (openMenu && openMenu !== menu.id) setOpenMenu(menu.id);
-              }}
-            />
-            {openMenu === menu.id && (
-              <div
-                role="menu"
-                aria-label={menu.label}
-                onMouseDown={(e) => e.stopPropagation()}
-                style={{
-                  position: "absolute",
-                  top: "calc(100% + 3px)",
-                  left: 0,
-                  minWidth: 230,
-                  maxHeight: "75vh",
-                  overflowY: "auto",
-                  zIndex: 130,
-                  background: "var(--surface)",
-                  border: "1px solid var(--border-strong)",
-                  borderRadius: 6,
-                  boxShadow: "0 10px 32px rgba(0, 0, 0, 0.4)",
-                  padding: "4px 0",
-                  display: "flex",
-                  flexDirection: "column",
-                }}
-              >
-                {menu.items.map((entry, i) =>
-                  "separator" in entry ? (
-                    <div
-                      key={`sep-${i}`}
-                      aria-hidden
-                      style={{ height: 1, background: "var(--border)", margin: "4px 8px" }}
-                    />
-                  ) : (
-                    <MenuItemButton
-                      key={entry.label}
-                      item={entry}
-                      onRun={() => {
-                        setOpenMenu(null);
-                        entry.onSelect();
-                      }}
-                    />
-                  ),
-                )}
-              </div>
-            )}
-          </div>
-        ))}
-      </nav>
+      {/* center: VS Code command-center search box */}
+      <div style={{ flex: 1, display: "flex", justifyContent: "center", minWidth: 0 }}>
+        <button
+          type="button"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={onOpenPalette}
+          onMouseEnter={() => setSearchHover(true)}
+          onMouseLeave={() => setSearchHover(false)}
+          title="Komut ara (Ctrl+K)"
+          style={{
+            width: "min(440px, 38vw)",
+            minWidth: 140,
+            height: 22,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+            padding: "0 8px",
+            background: searchHover ? "var(--btn-secondary-hover)" : "var(--quick-bg)",
+            border: "1px solid var(--border-strong)",
+            borderRadius: 5,
+            color: "var(--muted)",
+            fontSize: 12,
+            cursor: "pointer",
+          }}
+        >
+          <Search size={12} style={{ flexShrink: 0, opacity: 0.8 }} />
+          <span
+            style={{
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              color: workspace ? "var(--text)" : "var(--muted)",
+            }}
+          >
+            {workspace ? baseName(workspace) : "UW Studio — Komut ara…"}
+          </span>
+        </button>
+      </div>
+
+      {/* right: quiet VS Code icon actions + window controls */}
+      <div style={{ display: "flex", alignItems: "center", gap: 2, flexShrink: 0 }}>
+        <IconButton
+          title={canRunProject ? "Kontrol et (uw check)" : "Kontrol et (önce bir klasör açın)"}
+          disabled={!canRunProject}
+          onClick={() => void runCheck()}
+        >
+          {jobLabel ? <Loader2 size={14} className="uw-spin" /> : <CheckCircle2 size={14} />}
+        </IconButton>
+        <IconButton
+          title={canRunProject ? "Derle (uw build · Ctrl+Shift+B)" : "Derle (önce bir klasör açın)"}
+          disabled={!canRunProject}
+          onClick={() => void runBuild()}
+        >
+          <Hammer size={14} />
+        </IconButton>
+        <IconButton title="Oyna panelini aç" onClick={() => open("play", "Oyna")}>
+          <Play size={14} />
+        </IconButton>
+        <IconButton
+          title={theme === "dark" ? "Açık temaya geç" : "Koyu temaya geç"}
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+        >
+          {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+        </IconButton>
+        <span aria-hidden style={{ width: 1, height: 14, background: "var(--border)", margin: "0 4px", flexShrink: 0 }} />
+        <IconButton title="Simge durumuna küçült" onClick={() => act(win()?.minimize())}>
+          <Minus size={15} />
+        </IconButton>
+        <IconButton title="Büyüt / geri yükle" width={44} onClick={() => act(win()?.toggleMaximize())}>
+          <Square size={12} />
+        </IconButton>
+        <IconButton danger title="Kapat" width={46} onClick={() => act(win()?.close())}>
+          <X size={16} />
+        </IconButton>
+      </div>
 
       {/* create folder/file dialog (Dosya menu) */}
       {createKind && (

@@ -286,7 +286,7 @@ function RecentFoldersSection({
 }
 
 export default function Explorer() {
-  const { workspace, openFolder, openFolderDialog, openPanel, openEditor, openPhoto, pushConsole } = useStudio();
+  const { workspace, mod, jobLabel, openFolder, openFolderDialog, openPanel, openEditor, openPhoto, runDecompile, pushConsole } = useStudio();
   const [recentFolders, setRecentFolders] = useState<string[]>(() => loadRecentFolders());
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -500,21 +500,21 @@ export default function Explorer() {
   if (!workspace) {
     return (
       <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: "var(--muted)" }}>
-          Klasör açılmadı — üstteki düğmeden mod klasörünüzü seçin.
+        <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--muted)" }}>
+          Henüz bir klasör açılmadı.
         </p>
         <button
           type="button"
           onClick={() => void openFolderDialog()}
           style={{
             alignSelf: "flex-start",
-            padding: "7px 14px",
+            padding: "6px 12px",
             border: "none",
-            borderRadius: 8,
+            borderRadius: 4,
             background: "var(--accent)",
             color: "#fff",
             fontSize: 12.5,
-            fontWeight: 600,
+            fontWeight: 500,
             cursor: "pointer",
           }}
         >
@@ -525,19 +525,75 @@ export default function Explorer() {
     );
   }
 
+  const rootNames = new Set(
+    entries
+      .filter((e) => !e.rel.includes("/") && !e.rel.includes("\\"))
+      .map((e) => e.name.toLowerCase()),
+  );
+  const workspaceMode:
+    | { tag: string; detail: string; kind: "uw" | "decompile" | "compiled" | "plain" } =
+    rootNames.has("uw.toml") || (rootNames.has("main.uw") && rootNames.has("features"))
+      ? {
+          tag: "UW Projesi",
+          detail: "Düzenlenebilir UW mod projesi — Kontrol, Derle, Tablo, Harita ve Diyalog düzenleme açık.",
+          kind: "uw",
+        }
+      : mod !== null || rootNames.has("rawops.json") || rootNames.has(".decompile")
+        ? {
+            tag: "Decompile · Salt-okur",
+            detail:
+              "Geri derlenmiş mod inceleme klasörü — Flow, Decompile, Forge, Çeviri ve salt-okur Tablo/Harita görünümü açık.",
+            kind: "decompile",
+          }
+        : rootNames.has("module.ini") && (rootNames.has("scripts.txt") || rootNames.has("troops.txt"))
+          ? {
+              tag: "Warband Modu (.txt)",
+              detail: "Derlenmiş Warband modu — incelemek için önce Decompile etmeniz gerekir.",
+              kind: "compiled",
+            }
+          : {
+              tag: "Klasör",
+              detail: "Genel klasör görünümü.",
+              kind: "plain",
+            };
+
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-      {recentSection && <div style={{ padding: "8px 12px 2px", flexShrink: 0 }}>{recentSection}</div>}
-      {/* create / refresh affordances: VS Code-style icon actions, right aligned */}
+      {recentSection && <div style={{ padding: "6px 12px 2px", flexShrink: 0 }}>{recentSection}</div>}
+      {/* workspace mode indicator + create / refresh affordances */}
       <div
         style={{
-          padding: "0 12px 8px",
+          padding: "4px 12px 6px",
           flexShrink: 0,
           display: "flex",
           alignItems: "center",
-          gap: 2,
+          gap: 4,
         }}
       >
+        <span
+          title={workspaceMode.detail}
+          style={{
+            fontSize: 10.5,
+            fontWeight: 600,
+            padding: "2px 6px",
+            borderRadius: 3,
+            background: "var(--surface)",
+            border: "1px solid var(--border)",
+            color:
+              workspaceMode.kind === "uw"
+                ? "var(--success)"
+                : workspaceMode.kind === "decompile"
+                  ? "var(--link)"
+                  : workspaceMode.kind === "compiled"
+                    ? "var(--warning)"
+                    : "var(--muted)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          {workspaceMode.tag}
+        </span>
         <span style={{ flex: 1 }} />
         <button
           type="button"
@@ -576,6 +632,45 @@ export default function Explorer() {
           <RefreshCw size={15} style={{ flexShrink: 0 }} />
         </button>
       </div>
+
+      {workspaceMode.kind === "compiled" && (
+        <div
+          style={{
+            margin: "0 12px 8px",
+            padding: "8px 10px",
+            borderRadius: 4,
+            background: "var(--surface)",
+            border: "1px solid var(--border)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+            flexShrink: 0,
+          }}
+        >
+          <span style={{ fontSize: 11.5, color: "var(--muted)", lineHeight: 1.4 }}>
+            Derlenmiş Warband modu açıldı. Kod ve tabloları incelemek için decompile edin.
+          </span>
+          <button
+            type="button"
+            disabled={jobLabel !== null}
+            onClick={() => void runDecompile()}
+            style={{
+              alignSelf: "flex-start",
+              padding: "4px 10px",
+              borderRadius: 4,
+              border: "none",
+              background: "var(--accent)",
+              color: "#fff",
+              fontSize: 11.5,
+              fontWeight: 500,
+              opacity: jobLabel !== null ? 0.55 : 1,
+              cursor: jobLabel !== null ? "wait" : "pointer",
+            }}
+          >
+            {jobLabel ? "Çalışıyor…" : "Decompile et"}
+          </button>
+        </div>
+      )}
 
       {/* inline create row: Enter creates, Esc cancels */}
       {createKind && (

@@ -4,7 +4,7 @@
 // controlled, toolbar-less variant used by read-only previews (Decompile).
 // Diagnostics from the store become Monaco markers for the open file.
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import type { IDockviewPanelProps } from "dockview-react";
@@ -923,6 +923,16 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     if (!externallyChanged) setSaveBlockedExternal(false);
   }, [externallyChanged]);
 
+  const breadcrumb = useMemo(() => {
+    if (!path) return [fileName];
+    const normPath = path.replace(/\\/g, "/");
+    const ws = store.workspace?.replace(/\\/g, "/").replace(/\/+$/, "");
+    if (ws && normPath.toLowerCase().startsWith(`${ws.toLowerCase()}/`)) {
+      return normPath.slice(ws.length + 1).split("/").filter(Boolean);
+    }
+    return dirPath ? [dirPath.replace(/[/\\]+$/, ""), fileName] : [fileName];
+  }, [path, fileName, dirPath, store.workspace]);
+
   return (
     <div
       style={{
@@ -933,47 +943,54 @@ export default function EditorPanel(props: IDockviewPanelProps) {
         background: "var(--bg)",
       }}
     >
-      {/* Toolbar */}
+      {/* VS Code-style flush breadcrumb bar */}
       <div
         style={{
-          height: 28,
+          height: 24,
           flexShrink: 0,
           display: "flex",
           alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
+          gap: 6,
+          padding: "0 10px",
+          background: "var(--bg)",
           borderBottom: "1px solid var(--border)",
           fontSize: 12,
           minWidth: 0,
         }}
       >
-        <FileCode size={14} color="var(--muted)" style={{ flexShrink: 0 }} />
-        <span
-          style={{
-            color: "var(--text-strong)",
-            fontWeight: 500,
-            whiteSpace: "nowrap",
-            flexShrink: 0,
-          }}
+        <div
           title={path ?? fileName}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            minWidth: 0,
+            overflow: "hidden",
+            whiteSpace: "nowrap",
+          }}
         >
-          {fileName}
-        </span>
-        {dirPath ? (
-          <span
-            title={path}
-            style={{
-              color: "var(--muted)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              minWidth: 0,
-            }}
-          >
-            {dirPath}
-          </span>
-        ) : null}
+          {breadcrumb.map((seg, idx) => {
+            const isLast = idx === breadcrumb.length - 1;
+            return (
+              <span
+                key={`${seg}-${idx}`}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  color: isLast ? "var(--text)" : "var(--muted)",
+                  fontWeight: isLast ? 500 : 400,
+                  overflow: isLast ? "visible" : "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {idx > 0 && <span style={{ color: "var(--faint)" }}>›</span>}
+                {isLast && <FileCode size={13} color="var(--muted)" style={{ flexShrink: 0 }} />}
+                <span>{seg}</span>
+              </span>
+            );
+          })}
+        </div>
         {dirty ? (
           <span
             title="Kaydedilmemiş değişiklikler"

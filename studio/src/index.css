@@ -215,10 +215,12 @@ button {
   font-size: 13px;
 }
 .dockview-theme-dark .dv-tab {
-  border-radius: 6px 6px 0 0;
+  border-radius: 0;
+  border-right: 1px solid var(--border);
+  font-size: 12.5px;
 }
 .dockview-theme-dark .dv-tab.dv-active-tab {
-  border-top: 1px solid var(--border-strong);
+  border-top: 1px solid var(--accent);
 }
 /* Forge record list: keyboard focus must be visible (no outline removal). */
 .uw-forge-list:focus-visible {
