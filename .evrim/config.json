@@ -51,6 +51,7 @@
     "^\\.gitattributes$",
     "^\\.evrim/",
     "^\\.claude/",
+    "^\\.opencode/",
     "^\\.codex/",
     "^\\.agent/",
     "^AGENTS\\.md$",
