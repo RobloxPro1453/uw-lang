@@ -128,7 +128,9 @@ fn a_try_block_reads_as_if_else() {
 }
 
 #[test]
-fn a_try_with_no_condition_reads_in_place_and_assignments_read_back() {
+fn a_try_with_no_condition_reads_as_attempt_and_assignments_read_back() {
+    // A conditionless try is the core `attempt { … }` (its failure still ends the arm);
+    // the assignment after it reads back as before.
     let viewer = Viewer::new();
     let ops = vec![
         op("try_begin", vec![]),
@@ -137,7 +139,66 @@ fn a_try_with_no_condition_reads_in_place_and_assignments_read_back() {
         op("assign", vec![Arg::Global("$g_x".into()), Arg::Int(1)]),
     ];
     let lines = viewer.block(&atlas(), &ops);
-    assert_eq!(lines.len(), 2, "{lines:?}");
-    assert_eq!((lines[0].text.as_str(), lines[0].written), ("screen.map()", true));
-    assert_eq!((lines[1].text.as_str(), lines[1].written), ("global.g_x = 1", true));
+    let rendered: Vec<(usize, &str, bool)> =
+        lines.iter().map(|l| (l.depth, l.text.as_str(), l.written)).collect();
+    assert_eq!(
+        rendered,
+        vec![
+            (0, "attempt {", true),
+            (1, "screen.map()", true),
+            (0, "}", true),
+            (0, "global.g_x = 1", true),
+        ],
+        "{lines:?}"
+    );
+}
+
+/// A try whose first arm carries no condition reads as the core `attempt` form (arms
+/// after the first open with their leading conditions as `require`, the trailing
+/// conditionless arm is the plain `else`), and the reading lowers back to the same
+/// try chain — with the first arm's `let`s hoisted above the attempt, since core
+/// arms scope their own lets apart while a kit local is one variable throughout.
+#[test]
+fn unconditional_try_reads_as_attempt_and_lowers_back() {
+    let viewer = Viewer::new();
+    let ops = vec![
+        op("try_begin", vec![]),
+        op("assign", vec![Arg::Local(":l0".into()), Arg::Int(1)]),
+        op("else_try", vec![]),
+        op("eq", vec![Arg::Local(":l0".into()), Arg::Int(1)]),
+        op("assign", vec![Arg::Local(":l0".into()), Arg::Int(2)]),
+        op("else_try", vec![]),
+        op("assign", vec![Arg::Local(":l0".into()), Arg::Int(3)]),
+        op("try_end", vec![]),
+    ];
+    let lines = viewer.block(&atlas(), &ops);
+    let rendered: Vec<(usize, &str, bool)> =
+        lines.iter().map(|l| (l.depth, l.text.as_str(), l.written)).collect();
+    assert_eq!(
+        rendered,
+        vec![
+            (0, "let l0 = 0", true),
+            (0, "attempt {", true),
+            (1, "l0 = 1", true),
+            (0, "} else attempt {", true),
+            (1, "require l0 == 1", true),
+            (1, "l0 = 2", true),
+            (0, "} else {", true),
+            (1, "l0 = 3", true),
+            (0, "}", true),
+        ],
+        "{lines:?}"
+    );
+    // The reading lowers back to the same try chain (after the hoisted let):
+    // numbers are UW thousandths now, so compare the operation shape, not the ints.
+    let text: String = lines.iter().map(|l| format!("{}{}\n", "  ".repeat(l.depth), l.text)).collect();
+    let lowered = lower_ok(&[("m", &format!("fn probe() {{\n{text}}}\n"))]);
+    let body = &lowered.scripts[0].1;
+    let names: Vec<&str> = body.iter().map(|op| op.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["assign", "try_begin", "assign", "else_try", "eq", "assign", "else_try", "assign", "try_end"],
+        "{body:?}"
+    );
+    assert!(matches!(&body[4].args[0], Arg::Local(n) if n == ":l0"), "{body:?}");
 }

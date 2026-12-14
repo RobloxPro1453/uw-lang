@@ -16,7 +16,7 @@
 //! return on the next save). Documents are never written to disk by the server.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, Read, Write};
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -781,7 +781,7 @@ impl<R: BufRead, W: Write> Server<R, W> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
+    use std::io::{Cursor, Read};
 
     fn frame(value: &Value) -> Vec<u8> {
         let body = value.to_string();

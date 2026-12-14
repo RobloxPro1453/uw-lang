@@ -389,14 +389,107 @@ impl Viewer {
             let head = self.conditions_text(atlas, &ops[start..*i]);
             let keyword = if first { "if" } else { "} else if" };
             if first && start == *i {
-                // A `try` with no condition only keeps a failure inside: its body reads as it is, in place.
-                self.statements(atlas, ops, i, depth, out, scope);
-                while *i < ops.len() && ops[*i].name != "try_end" {
-                    out.push(Line { depth, text: raw(&ops[*i]), written: false });
-                    *i += 1;
+                // A `try` whose first arm carries no condition is the core `attempt` form:
+                // `attempt { body } else attempt { require …; body } else { body }`. A later
+                // arm's leading conditions become its arm's `require`; a conditionless arm
+                // that ends the chain is the plain trailing `else`. (Before this, the whole
+                // rest of such a try — every else arm included — dumped raw.)
+                let attempt_at = out.len();
+                out.push(Line { depth, text: "attempt {".to_owned(), written: true });
+                self.statements(atlas, ops, i, depth + 1, out, scope);
+                // Arm scoping: a `let` born in the first arm is invisible in the later
+                // ones (the core checker scopes arms apart), but the kit's `:l0` is one
+                // local for the whole script. Hoist those lets above the attempt and
+                // leave plain assigns inside, so the reading (and a re-lowering) sees
+                // one variable everywhere.
+                let mut hoisted: Vec<String> = Vec::new();
+                for line in &mut out[attempt_at + 1..] {
+                    if line.depth == depth + 1 {
+                        if let Some(rest) = line.text.strip_prefix("let ") {
+                            let name = rest.split(|c: char| c == ' ' || c == '=').next().unwrap_or_default();
+                            if !name.is_empty() && !hoisted.iter().any(|h| h == name) {
+                                hoisted.push(name.to_owned());
+                            }
+                            line.text = rest.to_owned();
+                        }
+                    }
                 }
-                *i += 1;
-                return;
+                for (offset, name) in hoisted.iter().enumerate() {
+                    out.insert(
+                        attempt_at + offset,
+                        Line { depth, text: format!("let {name} = 0"), written: true },
+                    );
+                }
+                loop {
+                    match ops.get(*i).map(|op| op.name.as_str()) {
+                        Some("else_try") => {
+                            *i += 1;
+                            let arm_start = *i;
+                            while *i < ops.len() && Self::is_condition(atlas, &ops[*i]) {
+                                *i += 1;
+                            }
+                            let head = self.conditions_text(atlas, &ops[arm_start..*i]);
+                            // Is another arm behind this one? (scan to this try's terminator)
+                            let mut level = 1i32;
+                            let mut last = true;
+                            let mut j = *i;
+                            while j < ops.len() {
+                                match ops[j].name.as_str() {
+                                    "try_begin" | "try_for_range" | "try_for_range_backwards"
+                                    | "try_for_agents" | "try_for_parties" | "try_for_players" => level += 1,
+                                    "try_end" => {
+                                        level -= 1;
+                                        if level == 0 {
+                                            break;
+                                        }
+                                    }
+                                    "else_try" if level == 1 => {
+                                        last = false;
+                                        break;
+                                    }
+                                    _ => {}
+                                }
+                                j += 1;
+                            }
+                            match (&head, arm_start == *i, last) {
+                                (_, true, true) => {
+                                    out.push(Line { depth, text: "} else {".to_owned(), written: true })
+                                }
+                                (Some(head), false, _) => {
+                                    out.push(Line { depth, text: "} else attempt {".to_owned(), written: true });
+                                    out.push(Line {
+                                        depth: depth + 1,
+                                        text: format!("require {head}"),
+                                        written: true,
+                                    });
+                                }
+                                (_, true, false) => {
+                                    out.push(Line { depth, text: "} else attempt {".to_owned(), written: true })
+                                }
+                                (None, false, _) => {
+                                    out.push(Line { depth, text: "} else attempt {".to_owned(), written: false });
+                                    for op in &ops[arm_start..*i] {
+                                        out.push(Line {
+                                            depth: depth + 1,
+                                            text: format!("// {}", raw(op)),
+                                            written: false,
+                                        });
+                                    }
+                                }
+                            }
+                            self.statements(atlas, ops, i, depth + 1, out, scope);
+                        }
+                        Some("try_end") => {
+                            *i += 1;
+                            out.push(Line { depth, text: "}".to_owned(), written: true });
+                            return;
+                        }
+                        _ => {
+                            out.push(Line { depth, text: "} // (no try_end)".to_owned(), written: false });
+                            return;
+                        }
+                    }
+                }
             }
             match (&head, start == *i) {
                 (_, true) => out.push(Line { depth, text: "} else {".to_owned(), written: true }),
