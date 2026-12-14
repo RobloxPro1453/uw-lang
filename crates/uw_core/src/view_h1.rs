@@ -428,13 +428,41 @@ impl H1Viewer {
             }
             let pattern = word.path.split('(').next().unwrap_or(&word.path);
             let rhs = if word.path.contains('(') {
-                let call_args: Vec<String> = rendered
-                    .iter()
-                    .enumerate()
-                    .filter(|(at, _)| *at != dest_at)
-                    .map(|(_, text)| text.clone())
-                    .collect();
-                format!("{pattern}({})", call_args.join(", "))
+                // A call-form getter whose first value argument is the subject object
+                // (`store_skill_level`: `skill.level({skill_id}, {troop_id})`) reads dotted
+                // on that object (`sk.level(t)`), never as a namespace call the language
+                // cannot name (`skill.level(sk, t)` does not lower).
+                let dotted = pattern.rsplit_once('.').and_then(|(subject, name)| {
+                    let object_at = word.args.iter().position(|t| t == "{object}").or_else(|| {
+                        word.args.iter().position(|t| {
+                            let param = t.trim_matches(|c| c == '{' || c == '}');
+                            param == format!("{subject}_id") || param == format!("{subject}_no")
+                        })
+                    })?;
+                    let object = &rendered[object_at];
+                    if !object_ok(subject, object) {
+                        return None;
+                    }
+                    let rest: Vec<String> = rendered
+                        .iter()
+                        .enumerate()
+                        .filter(|(at, _)| *at != dest_at && *at != object_at)
+                        .map(|(_, text)| text.clone())
+                        .collect();
+                    Some(format!("{object}.{name}({})", rest.join(", ")))
+                });
+                match dotted {
+                    Some(text) => text,
+                    None => {
+                        let call_args: Vec<String> = rendered
+                            .iter()
+                            .enumerate()
+                            .filter(|(at, _)| *at != dest_at)
+                            .map(|(_, text)| text.clone())
+                            .collect();
+                        format!("{pattern}({})", call_args.join(", "))
+                    }
+                }
             } else {
                 let (subject, name) = match pattern.rsplit_once('.') {
                     Some(pair) => pair,
@@ -670,6 +698,22 @@ mod tests {
             crate::parse("t", "features/t.uw", &src)
                 .unwrap_or_else(|errors| panic!("{want:?} must parse: {errors:?}"));
         }
+    }
+
+    /// A call-form getter whose subject-id argument is the object reads dotted on it
+    /// (`sk.level(t)`), never as a namespace call (`skill.level(sk, t)` does not lower).
+    #[test]
+    fn call_form_getters_read_dotted_on_their_subject_argument() {
+        let viewer = H1Viewer::new();
+        let atlas = atlas();
+        let store = op(
+            "store_skill_level",
+            vec![local("x"), local("sk"), named("trp_player")],
+        );
+        assert_eq!(
+            viewer.line(&atlas, &store).as_deref(),
+            Some("let x = sk.level(troop.player)")
+        );
     }
 
     #[test]

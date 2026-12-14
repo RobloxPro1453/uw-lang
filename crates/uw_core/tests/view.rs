@@ -468,3 +468,4 @@ fn untyped_locals_infer_the_unique_property_subject() {
     assert!(refused.is_err(), "ambiguous tail stays refused: {refused:?}");
 }
 
+

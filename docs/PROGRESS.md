@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · Viewer: çağrı-biçimli getter'lar noktayla okunuyor
+Konu-kimliği argümanı obje olan getter'lar (`sk.level(t)`) namespace çağrısı yerine noktayla yazılıyor — namespace biçimi inmiyordu. Pinli H1 testi + tam kapıyla.
 ## 2026-12-14 · Atlas: export variables.txt okunuyor (+50 global)
 `atlas_dump` artık process_scripts'in tamamladığı export listesini okuyor; betiklerin atadığı 50 global (captain vb.) derleyiciye tanınıyor. Staging atlas + altın fikstürü aynı cerrahi farkla yenilendi, tazelik testi yeşil.
 ## 2026-12-14 · Dil: typesiz yerelde benzersiz-özellik kind çıkarımı
