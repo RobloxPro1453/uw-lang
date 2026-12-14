@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Studio gets an Asset Audit (Varlık Denetimi):** checks every mesh/texture/sound the records reference against the files in the mod folder (BRF scan with cache) and lists what's missing with the records that use it — before the game crashes on it.
 - **Studio gets a Map Editor (Harita Editörü):** the project's parties plotted top-down from `initial_coordinates` — drag to move, pan/zoom, save writes coordinates back through the validated record save. Decompile folders list read-only.
 - **Studio gets a Dialog Graph (Diyalog Grafı):** the open project's conversation/menu flow as an interactive graph (`uw graph --project`): BFS-layered nodes, kind filter (dialog/menu/script/…), unreachable highlighting, search-and-center, and a detail pane with options and clickable jump targets. View-only in this version.
 - **Studio gets a Character Studio (Karakter Stüdyosu):** browse the project's troops with stats and equipment, and preview equipment meshes as a static BRF overlay (mesh → workspace BRF search, shared `BrfMeshScene` viewport). Face codes shown read-only; posing/face morphs are not in this version.

@@ -8,6 +8,7 @@ import {
   BookOpen,
   Box,
   Bug,
+  ClipboardCheck,
   FolderTree,
   Gauge,
   Image as ImageIcon,
@@ -174,7 +175,8 @@ export default function ActivityBar({
       | "tables"
       | "character"
       | "dialog"
-      | "map",
+      | "map"
+      | "audit",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -307,6 +309,12 @@ export default function ActivityBar({
         icon={MapIcon}
         active={effectiveActive === "map"}
         onClick={() => open("map", "Harita Editörü")}
+      />
+      <ActivityButton
+        title="Varlık Denetimi — eksik mesh/doku/ses"
+        icon={ClipboardCheck}
+        active={effectiveActive === "audit"}
+        onClick={() => open("audit", "Varlık Denetimi")}
       />
 
       <div style={{ flex: 1 }} />
