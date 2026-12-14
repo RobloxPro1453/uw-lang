@@ -46,15 +46,22 @@ function kindLabel(kind: string): string {
 
 function unquoteKitText(text: string): string {
   const t = text.trim();
-  if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
-    return t
-      .slice(1, -1)
-      .replace(/\\n/g, "\n")
-      .replace(/\\t/g, "\t")
-      .replace(/\\"/g, '"')
-      .replace(/\\\\/g, "\\");
+  if (t.length < 2 || !t.startsWith('"') || !t.endsWith('"')) return t;
+  // Single-pass decode: chained replaces would misread "\\n" (escaped
+  // backslash + n) as backslash + newline.
+  const inner = t.slice(1, -1);
+  let out = "";
+  for (let i = 0; i < inner.length; i += 1) {
+    const c = inner[i];
+    if (c === "\\" && i + 1 < inner.length) {
+      const next = inner[i + 1] as string;
+      out += next === "n" ? "\n" : next === "t" ? "\t" : next;
+      i += 1;
+    } else {
+      out += c;
+    }
   }
-  return t;
+  return out;
 }
 
 /** First quoted literal of a source line, unquoted (escape-aware). */
@@ -289,8 +296,33 @@ function DialogInner(_props: IDockviewPanelProps) {
   const [lineDraft, setLineDraft] = useState("");
   const [lineInitial, setLineInitial] = useState("");
   const [lineSaving, setLineSaving] = useState(false);
+  const [linePrefilling, setLinePrefilling] = useState(false);
   const [lineError, setLineError] = useState<string | null>(null);
   const runRef = useRef(0);
+  // Editor-session token: prefill reads and save completions from an
+  // obsolete editor (switched line/workspace, cancelled) must not touch
+  // the active panel state. Bumped on every editor lifecycle change.
+  const editSeqRef = useRef(0);
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+
+  // Workspace-owned state resets with the workspace — including pending
+  // loads (runRef bump covers the workspace-becomes-null case, where
+  // `load` early-returns and could never invalidate itself).
+  useEffect(() => {
+    runRef.current += 1;
+    editSeqRef.current += 1;
+    setDoc(null);
+    setSelectedId(null);
+    setEditingKey(null);
+    setLineDraft("");
+    setLineInitial("");
+    setLineSaving(false);
+    setLinePrefilling(false);
+    setLineError(null);
+    setError(null);
+    setLoading(false);
+  }, [workspace]);
 
   const load = useCallback(async () => {
     if (!inTauri || !workspace) return;
@@ -426,14 +458,18 @@ function DialogInner(_props: IDockviewPanelProps) {
 
   const startEditLine = async (line: FlowGraphLine) => {
     const origin = parseOrigin(line.origin);
-    if (!origin || !workspace) return;
+    if (!origin || !workspace || lineSaving) return;
+    const seq = ++editSeqRef.current;
+    const stale = () => editSeqRef.current !== seq;
     const key = `${line.id}@${line.origin}`;
     setEditingKey(key);
     setLineError(null);
     setLineInitial(line.text ?? "");
     setLineDraft(line.text ?? "");
+    setLinePrefilling(true);
     try {
       const content = await api.readTextFile(absOf(origin.file));
+      if (stale()) return;
       const sourceLine = content.split("\n")[origin.line - 1] ?? "";
       const literal = literalOfLine(sourceLine);
       if (literal !== null) {
@@ -442,26 +478,42 @@ function DialogInner(_props: IDockviewPanelProps) {
       }
     } catch {
       // Prefill falls back to the graph text; saving still validates the line.
+    } finally {
+      if (!stale()) setLinePrefilling(false);
     }
   };
 
   const saveEditLine = async (line: FlowGraphLine) => {
     const origin = parseOrigin(line.origin);
-    if (!origin || !workspace || lineSaving) return;
+    if (!origin || !workspace || lineSaving || linePrefilling) return;
+    const seq = editSeqRef.current;
+    const stale = () => editSeqRef.current !== seq || workspaceRef.current !== workspace;
     setLineSaving(true);
     setLineError(null);
     try {
+      // The write itself is workspace-scoped in the backend and completes
+      // even if the user switched away mid-save; only panel effects are
+      // guarded (a stale `load()` here would clobber the new workspace).
       await api.talkLineSave(workspace, origin.file, origin.line, lineDraft);
+      if (stale()) return;
       pushConsole(`✔ Konuşma satırı kaydedildi: ${origin.file}:${origin.line}`);
       setEditingKey(null);
       await load();
     } catch (e: unknown) {
+      if (stale()) return;
       const message = e instanceof Error ? e.message : String(e);
       setLineError(message);
       pushConsole(`✖ Konuşma satırı kaydedilemedi: ${message}`);
     } finally {
-      setLineSaving(false);
+      if (!stale()) setLineSaving(false);
     }
+  };
+
+  const cancelEditLine = () => {
+    editSeqRef.current += 1;
+    setEditingKey(null);
+    setLinePrefilling(false);
+    setLineError(null);
   };
 
   const focusNode = (id: string) => {
@@ -565,6 +617,24 @@ function DialogInner(_props: IDockviewPanelProps) {
         <CenterNote icon="info" title="Henüz çizilmedi." />
       ) : (
         <>
+          {error ? (
+            <div
+              style={{
+                flexShrink: 0,
+                margin: "8px 12px 0",
+                padding: "6px 8px",
+                border: "1px solid var(--border)",
+                borderRadius: 4,
+                background: "var(--chrome)",
+                color: "var(--error)",
+                fontSize: 12,
+                userSelect: "text",
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              Yenileme başarısız, önceki graf gösteriliyor: {error}
+            </div>
+          ) : null}
           {/* Toolbar: search + kind filter + edges toggle */}
           <div
             style={{
@@ -784,10 +854,18 @@ function DialogInner(_props: IDockviewPanelProps) {
                               {canEdit && !editing ? (
                                 <button
                                   type="button"
+                                  disabled={lineSaving}
                                   title="Bu satırın kaynağını düzenle"
-                                  style={{ ...btnBase, height: 22, fontSize: 11, padding: "0 7px" }}
-                                  onMouseEnter={(e) => btnHover(e, false, true)}
-                                  onMouseLeave={(e) => btnHover(e, false, false)}
+                                  style={{
+                                    ...btnBase,
+                                    height: 22,
+                                    fontSize: 11,
+                                    padding: "0 7px",
+                                    opacity: lineSaving ? 0.55 : 1,
+                                    cursor: lineSaving ? "default" : "pointer",
+                                  }}
+                                  onMouseEnter={(e) => btnHover(e, lineSaving, true)}
+                                  onMouseLeave={(e) => btnHover(e, lineSaving, false)}
                                   onClick={() => void startEditLine(line)}
                                 >
                                   Düzenle
@@ -799,6 +877,7 @@ function DialogInner(_props: IDockviewPanelProps) {
                                 <textarea
                                   value={lineDraft}
                                   onChange={(e) => setLineDraft(e.target.value)}
+                                  disabled={lineSaving || linePrefilling}
                                   rows={3}
                                   spellCheck={false}
                                   style={{
@@ -818,17 +897,17 @@ function DialogInner(_props: IDockviewPanelProps) {
                                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
                                   <button
                                     type="button"
-                                    disabled={!workspace || lineSaving || lineDraft === lineInitial}
+                                    disabled={!workspace || lineSaving || linePrefilling || lineDraft === lineInitial}
                                     title={lineDraft === lineInitial ? "Değişiklik yok" : "Satır metnini kaynağa yaz (doğrulamalı)"}
                                     style={{
                                       ...btnBase,
                                       height: 24,
                                       fontSize: 11.5,
-                                      opacity: !workspace || lineSaving || lineDraft === lineInitial ? 0.55 : 1,
-                                      cursor: !workspace || lineSaving || lineDraft === lineInitial ? "default" : "pointer",
+                                      opacity: !workspace || lineSaving || linePrefilling || lineDraft === lineInitial ? 0.55 : 1,
+                                      cursor: !workspace || lineSaving || linePrefilling || lineDraft === lineInitial ? "default" : "pointer",
                                     }}
-                                    onMouseEnter={(e) => btnHover(e, !workspace || lineSaving || lineDraft === lineInitial, true)}
-                                    onMouseLeave={(e) => btnHover(e, !workspace || lineSaving || lineDraft === lineInitial, false)}
+                                    onMouseEnter={(e) => btnHover(e, !workspace || lineSaving || linePrefilling || lineDraft === lineInitial, true)}
+                                    onMouseLeave={(e) => btnHover(e, !workspace || lineSaving || linePrefilling || lineDraft === lineInitial, false)}
                                     onClick={() => void saveEditLine(line)}
                                   >
                                     {lineSaving ? "Kaydediliyor…" : "Kaydet"}
@@ -839,7 +918,7 @@ function DialogInner(_props: IDockviewPanelProps) {
                                     style={{ ...btnBase, height: 24, fontSize: 11.5, opacity: lineSaving ? 0.55 : 1 }}
                                     onMouseEnter={(e) => btnHover(e, lineSaving, true)}
                                     onMouseLeave={(e) => btnHover(e, lineSaving, false)}
-                                    onClick={() => setEditingKey(null)}
+                                    onClick={cancelEditLine}
                                   >
                                     Vazgeç
                                   </button>

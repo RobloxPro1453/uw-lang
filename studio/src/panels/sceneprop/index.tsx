@@ -114,7 +114,10 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [scoFiles, setScoFiles] = useState<string[]>([]);
   // BRF mesh-name set; null = not scanned (unknown), Set = scanned names.
+  // `meshScanComplete` is false when the cap or a parse failure skipped a
+  // BRF — unmatched names then read "unknown", never a false "missing".
   const [meshSet, setMeshSet] = useState<Set<string> | null>(null);
+  const [meshScanComplete, setMeshScanComplete] = useState(false);
   const [brfNote, setBrfNote] = useState<string | null>(null);
   const runRef = useRef(0);
   const meshCacheRef = useRef<Map<string, string[]>>(new Map());
@@ -126,6 +129,10 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
     setLoading(true);
     setError(null);
     setMeshSet(null);
+    setMeshScanComplete(false);
+    // A BRF at the same path may have changed since the last scan; stale
+    // cached mesh names would invert the var/yok verdicts.
+    meshCacheRef.current.clear();
     try {
       const [props, scenes, listing] = await Promise.all([
         api.tableProjectRecords(workspace, "scene_props"),
@@ -140,12 +147,13 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
         .map((e) => e.path);
       setScoFiles(scos);
 
-      // BRF mesh scan (cached per path across refreshes; capped).
+      // BRF mesh scan (capped; cache cleared per load — see above).
       const brfPaths = listing.entries
         .filter((e) => e.kind === "file" && e.ext === "brf")
         .map((e) => e.path);
       const found = new Set<string>();
       const toScan = brfPaths.slice(0, BRF_SCAN_CAP);
+      let parseFailures = 0;
       for (const path of toScan) {
         if (stale()) return;
         let names = meshCacheRef.current.get(path);
@@ -155,6 +163,7 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
             names = summary.meshes.map((m) => m.name);
             meshCacheRef.current.set(path, names);
           } catch {
+            parseFailures += 1;
             continue;
           }
         }
@@ -162,6 +171,7 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
       }
       if (stale()) return;
       setMeshSet(found);
+      setMeshScanComplete(brfPaths.length <= BRF_SCAN_CAP && parseFailures === 0);
       if (brfPaths.length === 0) setBrfNote("Projede BRF dosyası yok; mesh denetimi yapılamadı.");
       else if (brfPaths.length > BRF_SCAN_CAP)
         setBrfNote(`Mesh denetimi ilk ${BRF_SCAN_CAP} BRF ile sınırlı (${brfPaths.length} BRF var).`);
@@ -181,6 +191,16 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
   }, [load]);
 
   useEffect(() => {
+    // Workspace-owned inventory resets with the workspace: the previous
+    // folder's records must never stay selectable (openSource would join
+    // them onto the new workspace path).
+    setPropsResult(null);
+    setScenesResult(null);
+    setScoFiles([]);
+    setMeshSet(null);
+    setMeshScanComplete(false);
+    setBrfNote(null);
+    setError(null);
     setSelectedKey(null);
     setFilter("");
   }, [workspace]);
@@ -241,12 +261,21 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
     if (!name) return <span style={{ color: "var(--faint)", fontSize: 11 }}>mesh yok</span>;
     if (meshSet === null)
       return <span style={{ color: "var(--faint)", fontSize: 11 }} title="Mesh denetimi sürüyor">…</span>;
-    return meshSet.has(name) ? (
-      <span title="Mesh BRF'lerde bulundu" style={{ color: "var(--success)", display: "inline-flex" }}>
-        <Check size={13} />
+    if (meshSet.has(name)) {
+      return (
+        <span title="Mesh BRF'lerde bulundu" style={{ color: "var(--success)", display: "inline-flex" }}>
+          <Check size={13} />
+        </span>
+      );
+    }
+    // Unmatched reads "missing" only on a complete scan; a capped or
+    // partially failed scan honestly reads unknown.
+    return meshScanComplete ? (
+      <span title="Mesh hiçbir BRF'de yok" style={{ color: "var(--error)", display: "inline-flex" }}>
+        <X size={13} />
       </span>
     ) : (
-      <span title="Mesh hiçbir BRF'de yok" style={{ color: "var(--error)", display: "inline-flex" }}>
+      <span title="Mesh denetimi eksik — varlık bilinmiyor" style={{ color: "var(--faint)", display: "inline-flex" }}>
         <X size={13} />
       </span>
     );
@@ -360,6 +389,24 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
             </span>
           </div>
 
+          {error && loaded ? (
+            <div
+              style={{
+                flexShrink: 0,
+                margin: "8px 12px 0",
+                padding: "6px 8px",
+                border: "1px solid var(--border)",
+                borderRadius: 4,
+                background: "var(--chrome)",
+                color: "var(--error)",
+                fontSize: 12,
+                userSelect: "text",
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              Yenileme başarısız, önceki liste gösteriliyor: {error}
+            </div>
+          ) : null}
           {!coreProject && loaded ? (
             <div
               style={{

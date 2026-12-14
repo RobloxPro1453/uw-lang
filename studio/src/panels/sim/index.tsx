@@ -93,6 +93,9 @@ export default function SimPanel(_props: IDockviewPanelProps) {
   const [runError, setRunError] = useState<string | null>(null);
   const [result, setResult] = useState<SimRunResult | null>(null);
   const runRef = useRef(0);
+  // Workspace-scoped token for sim runs: a run started in workspace A must
+  // never write its result into workspace B's panel after a switch.
+  const simRunSeqRef = useRef(0);
 
   const load = useCallback(async () => {
     if (!inTauri || !workspace) return;
@@ -123,11 +126,15 @@ export default function SimPanel(_props: IDockviewPanelProps) {
   }, [load]);
 
   useEffect(() => {
+    simRunSeqRef.current += 1;
+    setRunning(false);
+    setProject(null);
     setFilter("");
     setSelectedName(null);
     setResult(null);
     setParamsText("");
     setParamsError(null);
+    setRunError(null);
   }, [workspace]);
 
   const scripts = useMemo(() => {
@@ -160,16 +167,18 @@ export default function SimPanel(_props: IDockviewPanelProps) {
     if (!workspace || !selected || running) return;
     const params = parseParams();
     if (params === null) return;
+    const seq = ++simRunSeqRef.current;
+    const stale = () => simRunSeqRef.current !== seq;
     setRunning(true);
     setRunError(null);
     setResult(null);
     try {
       const out = await api.simRun(workspace, selected.name, params);
-      setResult(out);
+      if (!stale()) setResult(out);
     } catch (e: unknown) {
-      setRunError(e instanceof Error ? e.message : String(e));
+      if (!stale()) setRunError(e instanceof Error ? e.message : String(e));
     } finally {
-      setRunning(false);
+      if (!stale()) setRunning(false);
     }
   };
 
@@ -281,6 +290,24 @@ export default function SimPanel(_props: IDockviewPanelProps) {
             </span>
           </div>
 
+          {error && loaded ? (
+            <div
+              style={{
+                flexShrink: 0,
+                margin: "8px 12px 0",
+                padding: "6px 8px",
+                border: "1px solid var(--border)",
+                borderRadius: 4,
+                background: "var(--chrome)",
+                color: "var(--error)",
+                fontSize: 12,
+                userSelect: "text",
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              Yenileme başarısız, önceki liste gösteriliyor: {error}
+            </div>
+          ) : null}
           {(project?.warnings.length ?? 0) > 0 ? (
             <div
               style={{

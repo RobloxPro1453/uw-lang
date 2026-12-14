@@ -88,15 +88,22 @@ function quoteKitText(s: string): string {
 
 function unquoteKitText(text: string): string {
   const t = text.trim();
-  if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
-    return t
-      .slice(1, -1)
-      .replace(/\\n/g, "\n")
-      .replace(/\\t/g, "\t")
-      .replace(/\\"/g, '"')
-      .replace(/\\\\/g, "\\");
+  if (t.length < 2 || !t.startsWith('"') || !t.endsWith('"')) return t;
+  // Single-pass decode: chained replaces would misread "\\n" (escaped
+  // backslash + n) as backslash + newline.
+  const inner = t.slice(1, -1);
+  let out = "";
+  for (let i = 0; i < inner.length; i += 1) {
+    const c = inner[i];
+    if (c === "\\" && i + 1 < inner.length) {
+      const next = inner[i + 1] as string;
+      out += next === "n" ? "\n" : next === "t" ? "\t" : next;
+      i += 1;
+    } else {
+      out += c;
+    }
   }
-  return t;
+  return out;
 }
 
 /** Engine thousandths -> display decimal ("1500" -> "1.5"). */
