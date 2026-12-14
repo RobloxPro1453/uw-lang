@@ -25,5 +25,6 @@ uw_atlas = { path = "../../crates/uw_atlas" }
 uw_decomp = { path = "../../crates/uw_decomp" }
 uw_record_patch = { path = "../../crates/uw_record_patch" }
 uw_patch = { path = "../../crates/uw_patch" }
+uw_diag = { path = "../../crates/uw_diag" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tga", "dds"] }
 base64 = "0.22"

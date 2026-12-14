@@ -1,6 +1,6 @@
 //! Payload shapes shared with the frontend (must match `studio/src/api.ts`).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 // ---------------------------------------------------------------------------
 // Payload shapes (must match `studio/src/api.ts`)
@@ -149,6 +149,15 @@ pub(crate) struct TableProjectRecordsOut {
     pub(crate) warnings: Vec<String>,
     pub(crate) atlas_found: bool,
     pub(crate) truncated: bool,
+}
+
+/// One edited field for `table_save_record_fields`: the field (or packed
+/// `bits` part) name and its new kit-layout value text.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableSaveFieldIn {
+    pub(crate) name: String,
+    pub(crate) text: String,
 }
 
 #[derive(Serialize, Debug)]

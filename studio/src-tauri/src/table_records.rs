@@ -625,6 +625,457 @@ pub(crate) fn table_project_records_inner(
 }
 
 // ---------------------------------------------------------------------------
+// Writing edited fields back (Table Editor save path).
+//
+// The candidate file is produced by splicing only the edited value byte
+// ranges (parser spans), never by regenerating the declaration — comments,
+// handlers, and the file's own spelling survive. The candidate is then
+// re-parsed and validated through the record layer (`patch_new_record` /
+// `patch_record_entry`, exactly what the compiler runs); any refusal —
+// unknown declaration, ambiguous field, unparseable candidate, validation
+// error, missing atlas — leaves the file untouched.
+// ---------------------------------------------------------------------------
+
+use crate::dto::TableSaveFieldIn;
+
+/// A byte-range replacement in the source file.
+struct Splice {
+    start: usize,
+    end: usize,
+    seq: usize,
+    text: String,
+}
+
+fn apply_splices(source: &str, mut splices: Vec<Splice>) -> Result<String, String> {
+    splices.sort_by(|a, b| b.start.cmp(&a.start).then(b.seq.cmp(&a.seq)));
+    for pair in splices.windows(2) {
+        if pair[0].start < pair[1].end {
+            return Err("düzenlemeler çakışıyor; hiçbir değişiklik yazılmadı".to_owned());
+        }
+    }
+    let mut out = source.to_owned();
+    for splice in &splices {
+        if splice.start > splice.end || splice.end > out.len() {
+            return Err("düzenleme aralığı dosya dışına taşıyor; hiçbir değişiklik yazılmadı".to_owned());
+        }
+        out.replace_range(splice.start..splice.end, &splice.text);
+    }
+    Ok(out)
+}
+
+/// All declarations in `file` matching (mode, kind, id).
+fn find_declarations<'a>(file: &'a uw_core::ast::File, mode: &str, kind: &str, id: &str) -> Vec<&'a Item> {
+    file.items
+        .iter()
+        .filter(|item| match item {
+            Item::NewRecord { kind: k, id: i, .. } => {
+                mode == "new" && k.text == kind && i.text == id
+            }
+            Item::Override {
+                target,
+                index,
+                record: Some(_),
+                ..
+            } => {
+                mode == "override"
+                    && index.is_none()
+                    && target.parts.len() >= 2
+                    && target.parts[0].text == kind
+                    && target.parts[1].text == id
+            }
+            _ => false,
+        })
+        .collect()
+}
+
+/// Whether a field write uses `=` in the source between the name and value.
+fn writes_with_equals(source: &str, name_end: usize, value_start: usize) -> bool {
+    source
+        .get(name_end..value_start)
+        .map(|between| between.contains('='))
+        .unwrap_or(false)
+}
+
+fn byte_before(source: &str, pos: usize) -> Option<u8> {
+    source.as_bytes()[..pos.min(source.len())]
+        .iter()
+        .rev()
+        .find(|b| !b.is_ascii_whitespace())
+        .copied()
+}
+
+/// Edits one packed part inside a `{part value, …}` struct text (same
+/// semantics as `uw_patch::record::set_part`); `None` when the text is not
+/// a plain struct of `name value` pairs.
+fn edit_part_in_struct_text(struct_text: &str, part: &str, text: &str) -> Option<String> {
+    let inner = struct_text.trim().strip_prefix('{')?.strip_suffix('}')?;
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for item in inner.split(',').map(str::trim).filter(|item| !item.is_empty()) {
+        let (part_name, part_value) = item.split_once(' ')?;
+        pairs.push((part_name.to_owned(), part_value.trim().to_owned()));
+    }
+    match pairs.iter_mut().find(|(n, _)| n == part) {
+        Some((_, value)) => *value = text.to_owned(),
+        None => pairs.push((part.to_owned(), text.to_owned())),
+    }
+    let pairs: Vec<String> = pairs.iter().map(|(n, v)| format!("{n} {v}")).collect();
+    Some(format!("{{{}}}", pairs.join(", ")))
+}
+
+/// Saves edited field values of one declaration. Returns the saved file's
+/// absolute path. See the section docs above for the refusal rules.
+pub(crate) fn table_save_record_fields_inner(
+    root: &Path,
+    file: &str,
+    mode: &str,
+    kind: &str,
+    record_id: &str,
+    edits: &[TableSaveFieldIn],
+) -> Result<String, String> {
+    if !matches!(mode, "new" | "override") {
+        return Err(format!("bilinmeyen mod `{mode}` (new ya da override olmalı)"));
+    }
+    if edits.is_empty() {
+        return Err("kaydedilecek alan yok".to_owned());
+    }
+    for edit in edits {
+        if edit.name.is_empty() {
+            return Err("boş alan adı kaydedilemez".to_owned());
+        }
+    }
+    let Some(atlas_path) = find_atlas(root) else {
+        return Err(
+            "Atlas bulunamadı — doğrulama yapılmadan yazma yapılmaz \
+             (uw setup çalıştırın ya da UW_ATLAS ayarlayın)."
+                .to_owned(),
+        );
+    };
+    let atlas = Atlas::from_path(&atlas_path)
+        .map_err(|e| format!("atlas okunamadı ({}): {e}", atlas_path.display()))?;
+    let schemas = load_embedded_schemas()?;
+    let Some(schema) = table_for_kind(&schemas, kind) else {
+        return Err(format!("`{kind}` kitin bir kayıt türü değil"));
+    };
+    let schema = schema.clone();
+
+    let path = root.join(file);
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", root.display()))?;
+    let canonical_path = path
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if !canonical_path.starts_with(&canonical_root) {
+        return Err(format!("dosya proje dışında: {file}"));
+    }
+    crate::platform::ensure_write_allowed(&path.display().to_string())?;
+
+    let source = std::fs::read_to_string(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_owned();
+    let parsed = uw_core::parse(&stem, file, &source)
+        .map_err(|errors| match errors.first() {
+            Some(first) => format!("{file}:{}: {}", first.line, first.message),
+            None => format!("{file}: ayrıştırılamadı"),
+        })?;
+    let declarations = find_declarations(&parsed, mode, kind, record_id);
+    let decl = match declarations.as_slice() {
+        [only] => *only,
+        [] => return Err(format!("{file} içinde {mode} {kind} {record_id} bildirimi yok")),
+        _ => {
+            return Err(format!(
+                "{file} içinde {mode} {kind} {record_id} birden çok kez bildirilmiş; hangisi belirsiz"
+            ))
+        }
+    };
+
+    let mut splices: Vec<Splice> = Vec::new();
+    let mut seq = 0usize;
+    let mut push_splice = |start: usize, end: usize, text: String, splices: &mut Vec<Splice>| {
+        splices.push(Splice {
+            start,
+            end,
+            seq,
+            text,
+        });
+        seq += 1;
+    };
+
+    match decl {
+        Item::NewRecord { body, span, .. } => {
+            let decl_eq = body
+                .first()
+                .map(|(name, expr)| writes_with_equals(&source, name.span.end, expr.span().start))
+                .unwrap_or(false);
+            let sep = if decl_eq { " = " } else { " " };
+            for edit in edits {
+                let whole: Vec<&(uw_core::ast::Ident, Expr)> =
+                    body.iter().filter(|(name, _)| name.text == edit.name).collect();
+                if whole.len() > 1 {
+                    return Err(format!("`{}` alanı birden çok kez yazılmış", edit.name));
+                }
+                if let Some((_, expr)) = whole.first() {
+                    let span = expr.span();
+                    push_splice(span.start, span.end, edit.text.clone(), &mut splices);
+                    continue;
+                }
+                // Packed `bits` part: inside the whole struct when written,
+                // else a new whole-field line carrying just this part.
+                let pack = schema
+                    .fields
+                    .iter()
+                    .find(|f| f.ty == "bits" && f.parts.iter().any(|p| p.name == edit.name));
+                if let Some(pack) = pack {
+                    let pack_body: Vec<&(uw_core::ast::Ident, Expr)> =
+                        body.iter().filter(|(name, _)| name.text == pack.name).collect();
+                    match pack_body.as_slice() {
+                        [(_, Expr::Record { fields, span: record_span })] => {
+                            let inner: Vec<&(uw_core::ast::Ident, Expr)> = fields
+                                .iter()
+                                .filter(|(name, _)| name.text == edit.name)
+                                .collect();
+                            if inner.len() > 1 {
+                                return Err(format!("`{}` parçası birden çok kez yazılmış", edit.name));
+                            }
+                            if let Some((_, inner_expr)) = inner.first() {
+                                let ispan = inner_expr.span();
+                                push_splice(ispan.start, ispan.end, edit.text.clone(), &mut splices);
+                            } else {
+                                let inner_eq = fields
+                                    .first()
+                                    .map(|(n, e)| writes_with_equals(&source, n.span.end, e.span().start))
+                                    .unwrap_or(false);
+                                let isep = if inner_eq { " = " } else { " " };
+                                let close = record_span.end - 1;
+                                if source.as_bytes().get(close) != Some(&b'}') {
+                                    return Err("struct kapanışı bulunamadı; yazma iptal".to_owned());
+                                }
+                                let prefix = match byte_before(&source, close) {
+                                    Some(b'{') => format!("{}{}{}", edit.name, isep, edit.text),
+                                    Some(b',') | Some(b';') => {
+                                        format!("\n{}{}{}", edit.name, isep, edit.text)
+                                    }
+                                    _ => format!(", {}{}{}", edit.name, isep, edit.text),
+                                };
+                                push_splice(close, close, prefix, &mut splices);
+                            }
+                        }
+                        [_] => {
+                            return Err(format!(
+                                "`{}` alanı bütün olarak yazılmamış; parça `{}` düzenlenemez",
+                                pack.name, edit.name
+                            ))
+                        }
+                        _ => {
+                            let inner_sep = if decl_eq { " = " } else { " " };
+                            let whole_text =
+                                format!("{{{}{}{}}}", edit.name, inner_sep, edit.text);
+                            let close = decl_close(&source, span.end)?;
+                            push_splice(
+                                close,
+                                close,
+                                format!("\n  {}{}{}", pack.name, sep, whole_text),
+                                &mut splices,
+                            );
+                        }
+                    }
+                    continue;
+                }
+                let close = decl_close(&source, span.end)?;
+                push_splice(
+                    close,
+                    close,
+                    format!("\n  {}{}{}", edit.name, sep, edit.text),
+                    &mut splices,
+                );
+            }
+        }
+        Item::Override {
+            target: _,
+            record: Some(body_text),
+            span,
+            ..
+        } => {
+            let body_offset = source[span.start..span.end]
+                .find(body_text.as_str())
+                .map(|at| span.start + at)
+                .ok_or_else(|| "override gövdesi kaynakta bulunamadı; yazma iptal".to_owned())?;
+            let fields = parse_record_fields(body_text)?;
+            let non_ws_end = body_offset + body_text.trim_end().len();
+            for edit in edits {
+                let whole: Vec<&(String, String, uw_diag::Span, uw_diag::Span)> =
+                    fields.iter().filter(|(name, _, _, _)| name == &edit.name).collect();
+                if whole.len() > 1 {
+                    return Err(format!("`{}` alanı birden çok kez yazılmış", edit.name));
+                }
+                if let Some((name, _, _, field_span)) = whole.first() {
+                    let after_name = field_span.start + name.len();
+                    let value_start = skip_ws(body_text, after_name, field_span.end);
+                    push_splice(
+                        body_offset + value_start,
+                        body_offset + field_span.end,
+                        edit.text.clone(),
+                        &mut splices,
+                    );
+                    continue;
+                }
+                let pack = schema
+                    .fields
+                    .iter()
+                    .find(|f| f.ty == "bits" && f.parts.iter().any(|p| p.name == edit.name));
+                if let Some(pack) = pack {
+                    let pack_entry = fields.iter().find(|(name, _, _, _)| name == &pack.name);
+                    match pack_entry {
+                        Some((name, value_text, _, field_span)) => {
+                            let Some(new_struct) =
+                                edit_part_in_struct_text(value_text, &edit.name, &edit.text)
+                            else {
+                                return Err(format!(
+                                    "`{}` struct biçiminde değil; parça `{}` düzenlenemez",
+                                    pack.name, edit.name
+                                ));
+                            };
+                            let after_name = field_span.start + name.len();
+                            let value_start = skip_ws(body_text, after_name, field_span.end);
+                            push_splice(
+                                body_offset + value_start,
+                                body_offset + field_span.end,
+                                new_struct,
+                                &mut splices,
+                            );
+                        }
+                        None => {
+                            let whole_text =
+                                format!("{{{} {}}}", edit.name, edit.text);
+                            push_splice(
+                                non_ws_end,
+                                non_ws_end,
+                                format!("\n  {} {}", pack.name, whole_text),
+                                &mut splices,
+                            );
+                        }
+                    }
+                    continue;
+                }
+                push_splice(
+                    non_ws_end,
+                    non_ws_end,
+                    format!("\n  {} {}", edit.name, edit.text),
+                    &mut splices,
+                );
+            }
+        }
+        _ => return Err("bildirim bulunamadı".to_owned()),
+    }
+
+    let candidate = apply_splices(&source, splices)?;
+
+    // Re-parse the candidate, then run the record layer's own validation.
+    let reparsed = uw_core::parse(&stem, file, &candidate).map_err(|errors| match errors.first() {
+        Some(first) => format!("aday metin ayrıştırılamadı: {first}", first = first.message),
+        None => "aday metin ayrıştırılamadı".to_owned(),
+    })?;
+    let candidate_decls = find_declarations(&reparsed, mode, kind, record_id);
+    let candidate_decl = match candidate_decls.as_slice() {
+        [only] => *only,
+        _ => return Err("aday metinde bildirim tek bulunamadı; yazma iptal".to_owned()),
+    };
+    let origin = format!("{file}:{}", decl_span_line(candidate_decl));
+    let verdict = match candidate_decl {
+        Item::NewRecord {
+            kind: decl_kind,
+            id: decl_id,
+            like,
+            body,
+            ..
+        } => {
+            let mut body_text = String::new();
+            for (name, expr) in body {
+                body_text.push_str("\n  ");
+                body_text.push_str(&name.text);
+                body_text.push(' ');
+                body_text.push_str(&record_value_text(&candidate, expr));
+            }
+            if !body.is_empty() {
+                body_text.push('\n');
+            }
+            patch_new_record(
+                &atlas,
+                &schemas,
+                &schema.table,
+                &like.text,
+                &decl_kind.text,
+                &decl_id.text,
+                &body_text,
+                &origin,
+            )
+            .err()
+        }
+        Item::Override {
+            record: Some(candidate_body),
+            ..
+        } => {
+            let fields = parse_record_fields(candidate_body)?;
+            let body_text = fields
+                .iter()
+                .map(|(name, value, _, _)| format!("  {name} {value}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            patch_record_entry(
+                &atlas,
+                &schemas,
+                &schema.table,
+                record_id,
+                kind,
+                &body_text,
+                &origin,
+            )
+            .err()
+        }
+        _ => Some("aday bildirim tanınmadı".to_owned()),
+    };
+    if let Some(message) = verdict {
+        return Err(format!("kayıt katmanı reddetti: {message}"));
+    }
+
+    crate::commands::write_text_atomically(&path, &candidate)?;
+    Ok(path.display().to_string())
+}
+
+/// The closing-brace byte offset of a `new … { … }` declaration, given the
+/// declaration span's end (just past `}`).
+fn decl_close(source: &str, span_end: usize) -> Result<usize, String> {
+    let close = span_end - 1;
+    if source.as_bytes().get(close) == Some(&b'}') {
+        Ok(close)
+    } else {
+        Err("bildirim kapanışı bulunamadı; yazma iptal".to_owned())
+    }
+}
+
+fn decl_span_line(item: &Item) -> u32 {
+    match item {
+        Item::NewRecord { span, .. } => span.line,
+        Item::Override { span, .. } => span.line,
+        _ => 0,
+    }
+}
+
+/// First non-whitespace byte offset in `text[from..to]`.
+fn skip_ws(text: &str, from: usize, to: usize) -> usize {
+    let bytes = text.as_bytes();
+    let mut i = from.min(to);
+    while i < to && bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    i
+}
+
+// ---------------------------------------------------------------------------
 // Kit-layout rendering of written expressions (mirrors
 // `uw_core::lower::declare::record_value_text`; see module docs).
 // ---------------------------------------------------------------------------
@@ -866,7 +1317,8 @@ mod tests {
             root.join("features").join("demo.uw"),
             "new troop guard_one like swadian_recruit {\n  name \"Guard One\"\n  level 9\n}\n\n\
              override troop.swadian_crossbowman {\n  name \"Elite Guard\"\n}\n\n\
-             new item test_sword like practice_sword {\n  name = \"Test Sword\"\n}\n",
+             new item test_sword like practice_sword {\n  name = \"Test Sword\"\n}\n\n\
+             new troop knight_one like swadian_knight {\n  attributes = { strength = 11, agility = 7, intelligence = 9, charisma = 9, level = 5 }\n}\n",
         )
         .unwrap();
         root
@@ -885,7 +1337,7 @@ mod tests {
                 out.atlas_found
             )
         });
-        assert_eq!(troops.len(), 2);
+        assert_eq!(troops.len(), 3);
 
         let guard = troops.iter().find(|r| r.id == "guard_one").expect("guard_one");
         assert_eq!(guard.kind, "troop");
@@ -940,6 +1392,117 @@ mod tests {
             );
         }
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn save_fields(
+        root: &Path,
+        mode: &str,
+        kind: &str,
+        id: &str,
+        fields: &[(&str, &str)],
+    ) -> Result<String, String> {
+        let fields: Vec<TableSaveFieldIn> = fields
+            .iter()
+            .map(|(name, text)| TableSaveFieldIn {
+                name: (*name).to_owned(),
+                text: (*text).to_owned(),
+            })
+            .collect();
+        table_save_record_fields_inner(root, "features/demo.uw", mode, kind, id, &fields)
+    }
+
+    fn demo_text(root: &Path) -> String {
+        std::fs::read_to_string(root.join("features").join("demo.uw")).unwrap()
+    }
+
+    #[test]
+    fn save_splices_values_and_refusals_write_nothing() {
+        // Legacy spelling value splice (`name "..."`), read back typed.
+        let root = temp_project("save");
+        save_fields(&root, "new", "troop", "guard_one", &[("name", "\"Guard Two\"")])
+            .expect("name save");
+        let text = demo_text(&root);
+        assert!(text.contains("\"Guard Two\""), "{text}");
+        assert!(!text.contains("\"Guard One\""), "{text}");
+        let read = table_project_records_inner(&root, None).expect("read back");
+        let guard = read.tables["troops"]
+            .iter()
+            .find(|r| r.id == "guard_one")
+            .expect("guard_one after save");
+        let name = guard.fields.iter().find(|f| f.name == "name").expect("name field");
+        assert_eq!(name.value, Json::String("Guard Two".to_owned()));
+        let _ = std::fs::remove_dir_all(&root);
+
+        // Packed part written as its own legacy line.
+        let root = temp_project("save");
+        save_fields(&root, "new", "troop", "guard_one", &[("level", "12")]).expect("level save");
+        assert!(demo_text(&root).contains("level 12"), "{}", demo_text(&root));
+        let _ = std::fs::remove_dir_all(&root);
+
+        // `=` spelling value splice.
+        let root = temp_project("save");
+        save_fields(&root, "new", "item", "test_sword", &[("name", "\"Test Sword 2\"")])
+            .expect("item name save");
+        assert!(demo_text(&root).contains("name = \"Test Sword 2\""), "{}", demo_text(&root));
+        let _ = std::fs::remove_dir_all(&root);
+
+        // Struct part splice inside `attributes = { … }`.
+        let root = temp_project("save");
+        save_fields(&root, "new", "troop", "knight_one", &[("strength", "13")])
+            .expect("struct part save");
+        let text = demo_text(&root);
+        assert!(text.contains("strength = 13"), "{text}");
+        assert!(!text.contains("strength = 11"), "{text}");
+        let _ = std::fs::remove_dir_all(&root);
+
+        // Struct part insert (new part inside the braces).
+        let root = temp_project("save");
+        save_fields(&root, "new", "troop", "knight_one", &[("charisma", "9")])
+            .expect("struct part insert");
+        assert!(demo_text(&root).contains("charisma = 9"), "{}", demo_text(&root));
+        let _ = std::fs::remove_dir_all(&root);
+
+        // Whole bits field splice with a struct text.
+        let root = temp_project("save");
+        save_fields(
+            &root,
+            "new",
+            "troop",
+            "knight_one",
+            &[("attributes", "{strength = 15, agility = 7, intelligence = 9, charisma = 9, level = 5}")],
+        )
+        .expect("whole bits save");
+        assert!(demo_text(&root).contains("strength = 15"), "{}", demo_text(&root));
+        let _ = std::fs::remove_dir_all(&root);
+
+        // Inserting a not-yet-written field into a legacy declaration.
+        let root = temp_project("save");
+        save_fields(&root, "new", "troop", "guard_one", &[("plural_name", "\"Guard Ones\"")])
+            .expect("insert save");
+        assert!(demo_text(&root).contains("plural_name"), "{}", demo_text(&root));
+        let _ = std::fs::remove_dir_all(&root);
+
+        // Override body value splice.
+        let root = temp_project("save");
+        save_fields(
+            &root,
+            "override",
+            "troop",
+            "swadian_crossbowman",
+            &[("name", "\"Elite Guard 2\"")],
+        )
+        .expect("override save");
+        assert!(demo_text(&root).contains("\"Elite Guard 2\""), "{}", demo_text(&root));
+        let _ = std::fs::remove_dir_all(&root);
+
+        // Refusals write nothing: unknown declaration, invalid value.
+        let root = temp_project("save");
+        let before = demo_text(&root);
+        assert!(save_fields(&root, "new", "troop", "no_such_troop", &[("name", "\"X\"")]).is_err());
+        assert_eq!(demo_text(&root), before);
+        assert!(save_fields(&root, "new", "troop", "guard_one", &[("no_such_field", "5")]).is_err());
+        assert_eq!(demo_text(&root), before);
         let _ = std::fs::remove_dir_all(&root);
     }
 

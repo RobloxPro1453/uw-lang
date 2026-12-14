@@ -1292,6 +1292,32 @@ pub(crate) async fn table_project_records(
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?
 }
 
+/** Writes edited field values of one Table Editor declaration back to its
+ *  source file (span splice + reparse + record-layer validation; logic in
+ *  `table_records`). Resolves with the saved file's absolute path. */
+#[tauri::command]
+pub(crate) async fn table_save_record_fields(
+    root: String,
+    file: String,
+    mode: String,
+    kind: String,
+    id: String,
+    fields: Vec<crate::dto::TableSaveFieldIn>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::table_records::table_save_record_fields_inner(
+            std::path::Path::new(&root),
+            &file,
+            &mode,
+            &kind,
+            &id,
+            &fields,
+        )
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
 // ---------------------------------------------------------------------------
 // Project records (UW sources) and PhotoCraft detection
 // ---------------------------------------------------------------------------

@@ -60,6 +60,7 @@ pub fn run() {
             coverage_json,
             find_json,
             table_project_records,
+            table_save_record_fields,
             project_records,
             save_record_text,
             photocraft_path,

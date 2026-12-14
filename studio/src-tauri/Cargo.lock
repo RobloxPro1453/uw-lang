@@ -4407,6 +4407,7 @@ dependencies = [
  "uw_atlas",
  "uw_core",
  "uw_decomp",
+ "uw_diag",
  "uw_patch",
  "uw_record_patch",
  "uw_studio",

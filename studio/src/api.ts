@@ -395,6 +395,18 @@ export const api = {
   tableProjectRecords(root: string, table?: string): Promise<TableProjectRecordsResult> {
     return invoke("table_project_records", { root, table: table ?? null });
   },
+  /** Writes edited field values of one declaration back to its source file
+   *  (Table Editor save). `text` is the field's kit-layout value text. */
+  tableSaveRecordFields(
+    root: string,
+    file: string,
+    mode: "new" | "override",
+    kind: string,
+    id: string,
+    fields: TableSaveFieldInput[],
+  ): Promise<string> {
+    return invoke("table_save_record_fields", { root, file, mode, kind, id, fields });
+  },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
@@ -484,6 +496,12 @@ export interface TableProjectRecordsResult {
   warnings: string[];
   atlasFound: boolean;
   truncated: boolean;
+}
+
+/** One edited field for `tableSaveRecordFields` (kit-layout value text). */
+export interface TableSaveFieldInput {
+  name: string;
+  text: string;
 }
 
 /** Core-word coverage sub-object of the coverage report. */
