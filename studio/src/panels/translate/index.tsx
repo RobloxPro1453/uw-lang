@@ -1250,8 +1250,8 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         {/* 2 · Kaydı bul */}
         <div
           style={{
-            flex: "1 1 300px",
-            minWidth: 230,
+            flex: "0 0 320px",
+            minWidth: 240,
             display: "flex",
             flexDirection: "column",
             minHeight: 0,
@@ -1434,13 +1434,13 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         {/* 3 · Metni gör */}
         <div
           style={{
-            flex: `0 1 ${colWidths.w3}px`,
-            minWidth: 270,
+            flex: "1 1 520px",
+            minWidth: 360,
             display: "flex",
             flexDirection: "column",
             minHeight: 0,
             borderLeft: "1px solid var(--border)",
-            background: "var(--surface)",
+            background: "var(--bg)",
           }}
         >
           <SectionTitle text="Metin" />
@@ -1561,188 +1561,108 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
 
                 {selectedFields.length === 0 ? (
                   <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginBottom: 12 }}>
-                    Bu kayıtta çevrilecek metin bulamadık. Kaydın ham hâlini aşağıdan görebilirsiniz.
+                    Bu kayıtta çevrilecek metin bulunamadı.
                   </div>
                 ) : (
-                  selectedFields.map((field, i) => (
-                    <div
-                      key={`${selectedRow.id}:${i}`}
-                      style={{
-                        border: "1px solid var(--border)",
-                        borderRadius: 6,
-                        padding: "9px 10px",
-                        marginBottom: 10,
-                        background: "var(--bg)",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", flex: 1 }}>
-                          {field.label}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label="Bu metni kopyala"
-                          title="Bu metni kopyala"
-                          onClick={() => void copyField(i, field.text, selectedRow.id)}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.background = "var(--surface-hover)";
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.background = "transparent";
-                          }}
-                          style={{
-                            ...copyBtnStyle,
-                            width: 22,
-                            height: 22,
-                            padding: 0,
-                            justifyContent: "center",
-                            border: "none",
-                            background: "transparent",
-                          }}
-                        >
-                          {copiedField === i ? <Check size={13} /> : <Copy size={13} />}
-                        </button>
-                      </div>
-                      <div style={{ fontSize: 11, color: "var(--faint)", marginBottom: 3 }}>Orijinal metin</div>
+                  selectedFields.map((field, i) => {
+                    const canWrite = isUwSource && workspace !== null && field.field !== null;
+                    const dirty = drafts[i] !== undefined && drafts[i] !== field.text;
+                    return (
                       <div
+                        key={`${selectedRow.id}:${i}`}
+                        className="uw-card"
                         style={{
-                          fontSize: 13,
-                          lineHeight: 1.55,
-                          color: "var(--text)",
-                          background: "var(--input-bg)",
-                          border: "1px solid var(--input-border)",
-                          borderRadius: 2,
-                          padding: "7px 9px",
-                          whiteSpace: "pre-wrap",
-                          overflowWrap: "anywhere",
-                          userSelect: "text",
-                          marginBottom: 9,
-                        }}
-                      >
-                        {field.text}
-                      </div>
-                      <label
-                        htmlFor={`uw-tr-translation-${i}`}
-                        style={{ display: "block", fontSize: 11, color: "var(--faint)", marginBottom: 3 }}
-                      >
-                        {isUwSource && field.field !== null
-                          ? `Çeviriniz / düzenlemeniz (${field.field})`
-                          : "Çeviriniz (bu kaynaktan yazılamıyor)"}
-                      </label>
-                      <textarea
-                        id={`uw-tr-translation-${i}`}
-                        readOnly={!(isUwSource && workspace !== null && field.field !== null)}
-                        value={
-                          isUwSource && field.field !== null ? (drafts[i] ?? field.text) : ""
-                        }
-                        onChange={(e) =>
-                          setDrafts((d) => ({ ...d, [i]: e.target.value }))
-                        }
-                        rows={textareaRows(drafts[i] ?? field.text)}
-                        placeholder={
-                          isUwSource && field.field !== null
-                            ? "Düzeltilmiş metni buraya yazın…"
-                            : "Bu kaynakta salt görüntüleme."
-                        }
-                        aria-label={`${field.label} çevirisi`}
-                        spellCheck={false}
-                        style={{
-                          width: "100%",
-                          padding: "7px 9px",
-                          borderRadius: 2,
-                          border: "1px solid var(--input-border)",
-                          background: "var(--input-bg)",
-                          color: "var(--text)",
-                          fontSize: 13,
-                          lineHeight: 1.5,
-                          resize: "vertical",
-                          outline: "none",
-                          userSelect: "text",
-                        }}
-                      />
-                      <div
-                        style={{
+                          padding: "12px 14px",
+                          marginBottom: 10,
                           display: "flex",
-                          alignItems: "center",
+                          flexDirection: "column",
                           gap: 8,
-                          justifyContent: "flex-end",
-                          marginTop: 8,
-                          flexWrap: "wrap",
                         }}
                       >
-                        {field.field === null && isUwSource && (
-                          <span style={{ fontSize: 11, color: "var(--faint)", flex: 1 }}>
-                            Bu metnin alan adı tanınmadı — güvenle yazılamaz.
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", flex: 1 }}>
+                            {field.label}
                           </span>
-                        )}
-                        <button
-                          type="button"
-                          disabled={
-                            !(isUwSource && workspace !== null && field.field !== null) ||
-                            saveBusy === i ||
-                            drafts[i] === undefined ||
-                            drafts[i] === field.text
-                          }
-                          title={
-                            !isUwSource
-                              ? "Salt görüntüleme kaynağı — kaydetmek için UW projesi (.uw) açın"
-                              : field.field === null
-                                ? "Alan adı tanınmadı — güvenle yazılamaz"
-                                : saveBusy === i
-                                  ? "Kaydediliyor…"
-                                  : drafts[i] === undefined || drafts[i] === field.text
-                                    ? "Önce metni değiştirin; Kaydet etkinleşir"
-                                    : "Değişikliği .uw kaynağına kaydet"
-                          }
-                          onClick={() => void saveField(i)}
+                          {canWrite ? (
+                            <span className="uw-badge uw-badge-accent">{field.field}</span>
+                          ) : (
+                            <span className="uw-badge">Salt-okur</span>
+                          )}
+                          <button
+                            type="button"
+                            className="uw-btn uw-btn-ghost uw-btn-sm"
+                            aria-label="Bu metni kopyala"
+                            title="Metni kopyala"
+                            onClick={() => void copyField(i, field.text, selectedRow.id)}
+                          >
+                            {copiedField === i ? <Check size={12} /> : <Copy size={12} />}
+                          </button>
+                        </div>
+
+                        <div
                           style={{
-                            ...copyBtnStyle,
-                            height: 26,
-                            background:
-                              !(isUwSource && workspace !== null && field.field !== null) ||
-                              saveBusy === i ||
-                              drafts[i] === undefined ||
-                              drafts[i] === field.text
-                                ? undefined
-                                : "var(--accent)",
-                            borderColor:
-                              !(isUwSource && workspace !== null && field.field !== null) ||
-                              saveBusy === i ||
-                              drafts[i] === undefined ||
-                              drafts[i] === field.text
-                                ? undefined
-                                : "var(--accent)",
-                            color:
-                              !(isUwSource && workspace !== null && field.field !== null) ||
-                              saveBusy === i ||
-                              drafts[i] === undefined ||
-                              drafts[i] === field.text
-                                ? "var(--faint)"
-                                : "#fff",
-                            cursor:
-                              !(isUwSource && workspace !== null && field.field !== null) ||
-                              saveBusy === i ||
-                              drafts[i] === undefined ||
-                              drafts[i] === field.text
-                                ? "default"
-                                : "pointer",
+                            fontSize: 13,
+                            lineHeight: 1.55,
+                            color: "var(--text-strong)",
+                            background: "var(--input-bg)",
+                            border: "1px solid var(--border)",
+                            borderRadius: 6,
+                            padding: "8px 10px",
+                            whiteSpace: "pre-wrap",
+                            overflowWrap: "anywhere",
+                            userSelect: "text",
                           }}
                         >
-                          {saveBusy === i ? "Kaydediliyor…" : "Kaydet"}
-                        </button>
+                          {field.text}
+                        </div>
+
+                        {canWrite && (
+                          <>
+                            <textarea
+                              id={`uw-tr-translation-${i}`}
+                              value={drafts[i] ?? field.text}
+                              onChange={(e) =>
+                                setDrafts((d) => ({ ...d, [i]: e.target.value }))
+                              }
+                              rows={textareaRows(drafts[i] ?? field.text)}
+                              placeholder="Yeni metni buraya yazın…"
+                              aria-label={`${field.label} çevirisi`}
+                              spellCheck={false}
+                              className="uw-input"
+                              style={{
+                                width: "100%",
+                                height: "auto",
+                                padding: "8px 10px",
+                                lineHeight: 1.5,
+                                resize: "vertical",
+                                userSelect: "text",
+                              }}
+                            />
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
+                              {saveMsg[i] && (
+                                <span style={{ fontSize: 11.5, color: "var(--success)", flex: 1 }}>
+                                  {saveMsg[i]}
+                                </span>
+                              )}
+                              {saveErr[i] && (
+                                <span style={{ fontSize: 11.5, color: "var(--error)", flex: 1 }}>
+                                  {saveErr[i]}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                className={dirty ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
+                                disabled={saveBusy === i || !dirty}
+                                onClick={() => void saveField(i)}
+                              >
+                                {saveBusy === i ? "Kaydediliyor…" : "Kaydet"}
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
-                      {saveMsg[i] && (
-                        <div style={{ fontSize: 12, color: "var(--success)", marginTop: 6, overflowWrap: "anywhere" }}>
-                          {saveMsg[i]}
-                        </div>
-                      )}
-                      {saveErr[i] && (
-                        <div style={{ fontSize: 12, color: "var(--error)", marginTop: 6, overflowWrap: "anywhere" }}>
-                          Kaydedilemedi: {saveErr[i]}
-                        </div>
-                      )}
-                    </div>
-                  ))
+                    );
+                  })
                 )}
 
                 <details>

@@ -283,55 +283,51 @@ export default function WatchPanel(_props: IDockviewPanelProps) {
             </div>
           ) : null}
 
-          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "10px 12px" }}>
-            {!watching && events.length === 0 ? (
-              <div style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.6, userSelect: "text" }}>
-                Başlat'a basın: proje .uw dosyalarındaki her değişiklik burada listelenir ve
-                (seçiliyse) otomatik kontrol koşar. Derle-kur döngüsünün ilk adımı bu —
-                oyun başlatma Başlat düğmesi Oyna panelinde.
-              </div>
-            ) : events.length === 0 ? (
-              <div style={{ color: "var(--muted)", fontSize: 12.5 }}>
-                İzleniyor — henüz değişiklik yok.
-              </div>
-            ) : (
-              events.map((ev, i) => (
-                <div
-                  key={`${ev.time}-${i}`}
-                  style={{ padding: "6px 0", borderBottom: "1px solid var(--border)" }}
-                >
-                  <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
-                    <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
-                      {ev.time}
-                    </span>
-                    <span style={{ color: "var(--text)", fontSize: 12.5 }}>
-                      {ev.total} dosya değişti
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
-                    {ev.files.slice(0, 6).map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        className="mono"
-                        title={f}
-                        style={{ ...btnBase, height: 22, fontSize: 11, padding: "0 7px" }}
-                        onMouseEnter={(e) => btnHover(e, false, true)}
-                        onMouseLeave={(e) => btnHover(e, false, false)}
-                        onClick={() => openFile(f)}
-                      >
-                        {f}
-                      </button>
-                    ))}
-                    {ev.total > 6 ? (
-                      <span style={{ color: "var(--faint)", fontSize: 11.5, alignSelf: "center" }}>
-                        +{ev.total - 6} dosya daha
-                      </span>
-                    ) : null}
+          <div className="uw-scroll" style={{ padding: "18px 22px 28px" }}>
+            <div style={{ maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: 12 }}>
+              {!watching && events.length === 0 ? (
+                <div className="uw-card" style={{ padding: "22px 24px", display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div className="uw-heading" style={{ fontSize: 14 }}>Otomatik İzleme Hazır</div>
+                  <div style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.6 }}>
+                    Yukarıdaki <strong>Başlat</strong> düğmesine bastığınızda proje <span className="mono">.uw</span> dosyalarındaki
+                    her kayıt burada zaman çizelgesi olarak listelenir ve seçiliyse otomatik kontrol koşar.
                   </div>
                 </div>
-              ))
-            )}
+              ) : events.length === 0 ? (
+                <div className="uw-card" style={{ color: "var(--muted)", fontSize: 12.5 }}>
+                  İzleniyor — henüz dosya değişikliği algılanmadı.
+                </div>
+              ) : (
+                events.map((ev, i) => (
+                  <div key={`${ev.time}-${i}`} className="uw-card" style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span className="uw-badge uw-badge-accent">{ev.time}</span>
+                      <span style={{ color: "var(--text-strong)", fontSize: 12.5, fontWeight: 600 }}>
+                        {ev.total} dosya değişti
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {ev.files.slice(0, 8).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          className="mono uw-btn uw-btn-sm"
+                          title={f}
+                          onClick={() => openFile(f)}
+                        >
+                          {f}
+                        </button>
+                      ))}
+                      {ev.total > 8 ? (
+                        <span style={{ color: "var(--faint)", fontSize: 11.5, alignSelf: "center" }}>
+                          +{ev.total - 8} dosya daha
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </>
       )}

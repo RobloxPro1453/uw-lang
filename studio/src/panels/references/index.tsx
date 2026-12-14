@@ -1,70 +1,39 @@
-// References panel ("nerede kullanılıyor"): raw line search over the open
-// project's `.uw` sources and `languages/*.csv` rows (backend
-// `references_search`) — every line containing the needle, whole-word by
-// default. Unlike `uw find` (quoted record texts only), this also finds
-// bare id mentions (`swadian_recruit` as a ref). Clicking a row opens the
-// file at that line.
+// References panel: VS Code Global Search style — single clean search bar
+// (no duplicate title), results grouped by file with highlighted matches.
 
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Search } from "lucide-react";
+import { FileCode2, Search } from "lucide-react";
 import { api, inTauri, type ReferenceHit } from "../../api";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
+import { Badge, PanelShell } from "../../components/ui";
 
-const RENDER_CAP = 300;
+const RENDER_CAP = 500;
 
-const btnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
+function highlightText(line: string, needle: string) {
+  const q = needle.trim();
+  if (!q) return line;
+  const idx = line.toLowerCase().indexOf(q.toLowerCase());
+  if (idx < 0) return line;
+  return (
+    <>
+      {line.slice(0, idx)}
+      <mark
+        style={{
+          background: "rgba(59, 130, 246, 0.34)",
+          color: "var(--text-strong)",
+          borderRadius: 3,
+          padding: "0 2px",
+        }}
+      >
+        {line.slice(idx, idx + q.length)}
+      </mark>
+      {line.slice(idx + q.length)}
+    </>
+  );
 }
-
-function rowHover(e: MouseEvent<HTMLDivElement>, on: boolean): void {
-  e.currentTarget.style.background = on ? "var(--surface-hover)" : "transparent";
-}
-
-/** Anchor a root-relative hit file at the workspace (same normalization the
- *  Problems panel applies to diagnostic paths: folds `\`, `.` and `..`). */
-function resolveHitFile(file: string, workspace: string | null): string {
-  const norm = file.trim().replace(/\\/g, "/");
-  if (norm === "" || !workspace) return norm;
-  const isAbsolute = /^[a-zA-Z]:\//.test(norm) || norm.startsWith("/");
-  if (isAbsolute) return norm;
-  const ws = workspace.replace(/\\/g, "/").replace(/\/+$/, "");
-  const joined = norm.startsWith("./") ? `${ws}/${norm.slice(2)}` : `${ws}/${norm}`;
-  const out: string[] = [];
-  for (const seg of joined.split("/")) {
-    if (seg === "" || seg === ".") {
-      if (out.length === 0 && seg === "") out.push(seg);
-      continue;
-    }
-    if (seg === "..") {
-      const last = out[out.length - 1];
-      if (out.length > 0 && last !== "" && !/^[a-zA-Z]:$/.test(last)) out.pop();
-      continue;
-    }
-    out.push(seg);
-  }
-  return out.join("/");
-}
-
 
 export default function ReferencesPanel(_props: IDockviewPanelProps) {
   const { workspace, openEditor } = useStudio();
@@ -72,256 +41,211 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
   const [part, setPart] = useState(false);
   const [hits, setHits] = useState<ReferenceHit[] | null>(null);
   const [truncated, setTruncated] = useState(false);
-  const [searchedFor, setSearchedFor] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchedFor, setSearchedFor] = useState("");
   const runRef = useRef(0);
 
   useEffect(() => {
+    runRef.current += 1;
     setHits(null);
-    setSearchedFor("");
     setTruncated(false);
+    setError(null);
+    setLoading(false);
+    setSearchedFor("");
   }, [workspace]);
 
-  const needle = query.trim();
-  const canSearch = inTauri && !!workspace && needle.length > 0 && !loading;
-
-  const search = async () => {
-    if (!canSearch || !workspace) return;
+  const search = useCallback(async () => {
+    const q = query.trim();
+    if (!inTauri || !workspace || !q) return;
     const run = ++runRef.current;
     const stale = () => runRef.current !== run;
     setLoading(true);
     setError(null);
     try {
-      const result = await api.referencesSearch(workspace, needle, part);
+      const res = await api.referencesSearch(workspace, q, part);
       if (stale()) return;
-      setHits(result.hits);
-      setTruncated(result.truncated);
-      setSearchedFor(needle);
+      setHits(res.hits);
+      setTruncated(res.truncated);
+      setSearchedFor(q);
     } catch (e: unknown) {
       if (!stale()) setError(e instanceof Error ? e.message : String(e));
     } finally {
       if (!stale()) setLoading(false);
     }
-  };
+  }, [workspace, query, part]);
 
   const onQueryKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") void search();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void search();
+    }
   };
 
   const openHit = (hit: ReferenceHit) => {
-    const file = resolveHitFile(hit.file, workspace);
-    if (file === "") return;
-    openEditor(file, hit.line >= 1 ? hit.line : undefined);
+    if (!workspace) return;
+    const normWs = workspace.replace(/[\\/]+$/, "");
+    const rel = hit.file.replace(/^[\\/]+/, "");
+    openEditor(`${normWs}/${rel}`, hit.line);
   };
 
-  const shown = hits ? hits.slice(0, RENDER_CAP) : [];
+  const grouped = useMemo(() => {
+    if (!hits) return [];
+    const map = new Map<string, ReferenceHit[]>();
+    for (const h of hits.slice(0, RENDER_CAP)) {
+      const list = map.get(h.file);
+      if (list) list.push(h);
+      else map.set(h.file, [h]);
+    }
+    return Array.from(map.entries());
+  }, [hits]);
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
-      {/* Header */}
-      <div className="uw-toolbar">
-        <Search size={14} color="var(--muted)" />
-        <span className="uw-toolbar-title">Referanslar</span>
-        {hits ? (
-          <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-            {hits.length} sonuç
-          </span>
-        ) : null}
-        <span style={{ flex: 1 }} />
-        <button
-          type="button"
-          disabled={!inTauri || !workspace || loading}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda arama çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : "Açık projede ara"
-          }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || !workspace || loading ? 0.55 : 1,
-            cursor: !inTauri || !workspace || loading ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace || loading, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace || loading, false)}
-          onClick={() => void search()}
-        >
-          <Search size={13} />
-          Ara
-        </button>
-      </div>
-
-      {/* Query row */}
+    <PanelShell>
+      {/* Single clean VS Code Search bar — no duplicate title */}
       <div
         style={{
           flexShrink: 0,
           display: "flex",
           alignItems: "center",
           gap: 8,
-          padding: "8px 12px",
+          padding: "10px 16px",
           borderBottom: "1px solid var(--border)",
+          background: "var(--bg)",
         }}
       >
-        <div
-          style={{
-            flex: 1,
-            minWidth: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            background: "var(--input-bg)",
-            border: "1px solid var(--input-border)",
-            borderRadius: 4,
-            padding: "0 8px",
-            height: 27,
-          }}
-        >
-          <Search size={13} color="var(--muted)" />
+        <div className="uw-search" style={{ flex: 1, height: 32 }}>
+          <Search size={14} color="var(--faint)" style={{ flexShrink: 0 }} />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onQueryKey}
-            placeholder="Kayıt ya da kelime ara (örn. swadian_recruit)"
-            style={{
-              flex: 1,
-              minWidth: 0,
-              background: "transparent",
-              border: "none",
-              outline: "none",
-              color: "var(--text)",
-              fontSize: 12.5,
-              fontFamily: "inherit",
-            }}
+            placeholder="Proje genelinde ara (örn. swadian_recruit, merchant_active)…"
           />
         </div>
         <button
           type="button"
+          className={`uw-pill ${part ? "active" : ""}`}
           aria-pressed={part}
           disabled={loading}
-          title="Kelimenin içinde de ara (kapalıyken tam kelime eşleşir)"
-          style={{
-            ...btnBase,
-            color: part ? "var(--text-strong)" : "var(--text)",
-            fontWeight: part ? 600 : 500,
-            opacity: loading ? 0.55 : 1,
-            cursor: loading ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, loading, true)}
-          onMouseLeave={(e) => btnHover(e, loading, false)}
           onClick={() => setPart((v) => !v)}
+          title="Kelime içinde parça eşleşmesi"
         >
           Parça eşleşme
         </button>
+        <button
+          type="button"
+          className="uw-btn uw-btn-primary"
+          disabled={!inTauri || !workspace || loading || !query.trim()}
+          onClick={() => void search()}
+        >
+          <Search size={12} />
+          {loading ? "Aranıyor…" : "Ara"}
+        </button>
       </div>
 
-      {/* Body */}
       {!inTauri ? (
         <CenterNote icon="info" title="Tarayıcı modunda arama çalışmaz — masaüstü uygulamasında açın." />
       ) : !workspace ? (
         <CenterNote
           icon="info"
           title="Önce bir klasör açın."
-          body="Arama, açık projenin .uw kayıt metinlerinde ve languages çevirilerinde yapılır."
+          body="Arama, açık projenin .uw kaynaklarında ve languages çevirilerinde yapılır."
         />
       ) : loading && !hits ? (
-        <CenterNote icon="info" title="Aranıyor…" body="uw find çalışıyor." />
+        <CenterNote icon="info" title="Aranıyor…" body="Proje dosyaları taranıyor." />
       ) : error && !hits ? (
         <CenterNote icon="error" title="Arama başarısız oldu." body={error} />
       ) : !hits ? (
         <CenterNote
           icon="info"
-          title="Nerede kullanılıyor, burada görünür."
-          body="Bir kayıt adını ya da kelimeyi yazın; .uw kaynaklarında ve languages çevirilerinde geçen satırlar listelenir, tıklayınca dosya o satırda açılır."
+          title="Proje Genelinde Arama"
+          body="Bir kayıt adı, fonksiyon veya metin yazıp Enter'a basın. Sonuçlar dosyaya göre gruplanır; satıra tıklayınca editör o satırda açılır."
         />
       ) : hits.length === 0 ? (
         <CenterNote
           icon="info"
-          title={`"${searchedFor}" hiçbir satırda geçmiyor.`}
-          body={
-            truncated
-              ? "Tarama üst sınıra da ulaştı — sonuç eksik olabilir. Tam kelime yerine Parça eşleşmeyi deneyin."
-              : "Tam kelime eşleşmesi açıkken böyledir; Parça eşleşmeyi deneyin."
-          }
+          title={`"${searchedFor}" için eşleşme bulunamadı`}
+          body="Tam kelime eşleşmesi açıkken yalnız tam adlar bulunur; daha geniş arama için Parça eşleşmeyi açın."
         />
       ) : (
-        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "4px" }}>
-          {error ? (
-            <div
-              style={{
-                padding: "6px 8px",
-                color: "var(--error)",
-                fontSize: 12,
-                userSelect: "text",
-              }}
-            >
-              Son arama başarısız oldu (aşağıdakiler önceki aramaya ait): {error}
+        <div className="uw-scroll" style={{ padding: "14px 18px 28px" }}>
+          <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Badge tone="accent">{hits.length} sonuç</Badge>
+              <Badge>{grouped.length} dosya</Badge>
+              {truncated && <Badge tone="warning">Tarama üst sınırına ulaştı</Badge>}
             </div>
-          ) : null}
-          {shown.map((hit, i) => (
-            <div
-              key={`${hit.file}:${hit.line}:${i}`}
-              role="button"
-              tabIndex={0}
-              title="Dosyayı bu satırda aç"
-              style={{
-                padding: "5px 8px",
-                borderRadius: 3,
-                cursor: "pointer",
-                userSelect: "text",
-              }}
-              onMouseEnter={(e) => rowHover(e, true)}
-              onMouseLeave={(e) => rowHover(e, false)}
-              onClick={() => openHit(hit)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  openHit(hit);
-                }
-              }}
-            >
-              <div
-                className="mono"
-                title={hit.text}
-                style={{
-                  color: "var(--text)",
-                  fontSize: 12,
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
-              >
-                {hit.text}
+
+            {error && <div className="uw-banner uw-banner-error">{error}</div>}
+
+            {grouped.map(([file, fileHits]) => (
+              <div key={file} className="uw-card" style={{ padding: 0, overflow: "hidden" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    padding: "9px 14px",
+                    borderBottom: "1px solid var(--border)",
+                    background: "var(--surface-subtle)",
+                  }}
+                >
+                  <FileCode2 size={13} color="var(--link)" style={{ flexShrink: 0 }} />
+                  <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", flex: 1 }}>
+                    {file}
+                  </span>
+                  <Badge>{fileHits.length}</Badge>
+                </div>
+                <div style={{ padding: "4px 0" }}>
+                  {fileHits.map((hit, i) => (
+                    <div
+                      key={`${hit.line}:${i}`}
+                      role="button"
+                      tabIndex={0}
+                      className="uw-list-row"
+                      style={{ margin: "1px 6px", padding: "5px 10px" }}
+                      onClick={() => openHit(hit)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          openHit(hit);
+                        }
+                      }}
+                    >
+                      <span
+                        className="mono"
+                        style={{
+                          fontSize: 11,
+                          color: "var(--faint)",
+                          minWidth: 36,
+                          textAlign: "right",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {hit.line}
+                      </span>
+                      <span
+                        className="mono"
+                        style={{
+                          fontSize: 12,
+                          color: "var(--text)",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          flex: 1,
+                        }}
+                      >
+                        {highlightText(hit.text, searchedFor)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div
-                className="mono"
-                style={{ color: "var(--muted)", fontSize: 11, marginTop: 1, whiteSpace: "nowrap" }}
-              >
-                {hit.file}:{hit.line}
-              </div>
-            </div>
-          ))}
-          {hits.length > RENDER_CAP ? (
-            <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "6px 8px" }}>
-              +{hits.length - RENDER_CAP} sonuç daha — aramayı daraltın.
-            </div>
-          ) : null}
-          {truncated ? (
-            <div style={{ color: "var(--warning)", fontSize: 11.5, padding: "2px 8px 6px" }}>
-              Tarama üst sınıra ulaştı (dosya/boyut); sonuçlar eksik olabilir.
-            </div>
-          ) : null}
+            ))}
+          </div>
         </div>
       )}
-    </div>
+    </PanelShell>
   );
 }

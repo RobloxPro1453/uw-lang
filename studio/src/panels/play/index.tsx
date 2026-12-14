@@ -319,6 +319,13 @@ function lineStyle(line: string): CSSProperties {
     wordBreak: "break-word",
     padding: "0 2px",
   };
+  if (lower.includes("rgl_post_warning_line") || lower.includes("warning")) {
+    return {
+      ...base,
+      color: "var(--warning)",
+      background: "color-mix(in srgb, var(--warning) 10%, transparent)",
+    };
+  }
   if (
     lower.includes("error") ||
     lower.includes("assert") ||
@@ -330,7 +337,7 @@ function lineStyle(line: string): CSSProperties {
       background: "color-mix(in srgb, var(--error) 12%, transparent)",
     };
   }
-  if (lower.includes("warning") || lower.includes("script")) {
+  if (lower.includes("script")) {
     return {
       ...base,
       color: "var(--warning)",
@@ -819,16 +826,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   const launchDisabled = exePath.trim().length === 0 || launching;
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-        color: "var(--text)",
-      }}
-    >
+    <div className="uw-split" style={{ height: "100%", background: "var(--bg)", color: "var(--text)" }}>
       <style>{`
         .uw-play-input:focus { border-color: var(--accent); outline: none; }
         .uw-play-btn:hover:not(:disabled) { background: var(--btn-secondary-hover); }
@@ -838,21 +836,19 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         .uw-play-live[data-on="true"]:hover { background: var(--accent-hover); }
       `}</style>
 
-      {/* Üst bölüm: başlık + başlatma alanları */}
-      <div style={{ flexShrink: 0, padding: "16px 16px 12px" }}>
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 15,
-            fontWeight: 600,
-            color: "var(--text-strong)",
-          }}
-        >
-          Oyna
-        </h1>
-        <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--muted)" }}>
-          Oyunu başlat, rgl_log'u buradan izle
-        </p>
+      {/* Sol sütun: Modern Oyun Başlatıcı (Launcher) */}
+      <div className="uw-pane-list uw-scroll" style={{ width: 410, padding: "16px 18px 24px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <div>
+            <h1 className="uw-heading" style={{ margin: 0, fontSize: 16 }}>
+              Warband Başlatıcı
+            </h1>
+            <p style={{ margin: "3px 0 0", fontSize: 12, color: "var(--muted)" }}>
+              Modu başlat, sağdaki canlı rgl_log terminalinden izle
+            </p>
+          </div>
+          <span className="uw-badge uw-badge-accent">v1.174</span>
+        </div>
 
         {!inTauri && (
           <div
@@ -1170,7 +1166,8 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         </div>
       </div>
 
-      {/* Log bölümü başlığı + denetimler */}
+      {/* Sağ sütun: Tam boy canlı rgl_log terminali */}
+      <div className="uw-pane-detail">
       <div
         style={{
           flexShrink: 0,
@@ -1180,8 +1177,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           rowGap: 6,
           gap: 8,
           padding: "8px 16px",
-          background: "var(--chrome)",
-          borderTop: "1px solid var(--border)",
+          background: "var(--surface-subtle)",
           borderBottom: "1px solid var(--border)",
         }}
       >
@@ -1522,13 +1518,14 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
       <div
         style={{
           flexShrink: 0,
-          padding: "8px 16px",
+          padding: "7px 16px",
           borderTop: "1px solid var(--border)",
           color: "var(--faint)",
           fontSize: 11.5,
         }}
       >
         İpucu: oyun içi Edit Mode (Ctrl+E) sahne düzenlemek içindir.
+      </div>
       </div>
     </div>
   );

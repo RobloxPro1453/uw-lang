@@ -588,38 +588,13 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
               <button
                 key={chip.key}
                 type="button"
+                className={`uw-pill ${active ? "active" : ""}`}
                 aria-pressed={active}
                 title={`${chip.title}: ${chip.count}`}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  height: 22,
-                  padding: "0 8px",
-                  borderRadius: 2,
-                  border: active ? "1px solid transparent" : "1px solid var(--border)",
-                  background: active ? "var(--accent)" : "var(--btn-secondary)",
-                  color: active ? "#fff" : "var(--text)",
-                  fontSize: 12,
-                  whiteSpace: "nowrap",
-                  cursor: "pointer",
-                }}
-                onMouseEnter={(e) => {
-                  if (!active) e.currentTarget.style.background = "var(--btn-secondary-hover)";
-                }}
-                onMouseLeave={(e) => {
-                  if (!active) e.currentTarget.style.background = "var(--btn-secondary)";
-                }}
                 onClick={() => setTypeFilter(chip.key)}
               >
                 {chip.label}
-                <span
-                  style={{
-                    fontFamily: "'Cascadia Code', Consolas, monospace",
-                    fontSize: 11,
-                    opacity: 0.85,
-                  }}
-                >
+                <span className="mono" style={{ fontSize: 11, opacity: 0.8 }}>
                   {chip.count}
                 </span>
               </button>
@@ -709,16 +684,89 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
                   {items.length}
                 </span>
               </button>
-              {!isCollapsed &&
-                items.map((entry) => (
-                  <AssetRow
-                    key={entry.path}
-                    entry={entry}
-                    group={section.key}
-                    onOpen={() => openEntry(entry, section.key)}
-                    onExternal={() => void openExternal(entry, "Harici uygulamada açılıyor")}
-                  />
-                ))}
+              {!isCollapsed && (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                    gap: 8,
+                    padding: "6px 14px 12px",
+                  }}
+                >
+                  {items.map((entry) => (
+                    <div
+                      key={entry.path}
+                      role="button"
+                      tabIndex={0}
+                      className="uw-card"
+                      title={entry.rel}
+                      onClick={() => openEntry(entry, section.key)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          openEntry(entry, section.key);
+                        }
+                      }}
+                      style={{
+                        padding: "10px 12px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 6,
+                        cursor: "pointer",
+                        minWidth: 0,
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                        {section.icon}
+                        <span
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontSize: 12.5,
+                            fontWeight: 600,
+                            color: "var(--text-strong)",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {entry.name}
+                        </span>
+                        <span className="uw-badge" style={{ fontSize: 10, height: 18 }}>
+                          {(entry.ext || "dosya").toUpperCase()}
+                        </span>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                        <span
+                          className="mono"
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontSize: 11,
+                            color: "var(--faint)",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {entry.rel}
+                        </span>
+                        <button
+                          type="button"
+                          className="uw-btn uw-btn-ghost uw-btn-sm"
+                          style={{ height: 20, padding: "0 5px", fontSize: 10.5 }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void openExternal(entry, "Harici uygulamada açılıyor");
+                          }}
+                        >
+                          Dışarıda
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}

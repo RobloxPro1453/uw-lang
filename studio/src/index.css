@@ -219,7 +219,7 @@ button {
   background: transparent;
 }
 
-/* ── Modern VS Code Dockview framing ─────────────────────────────────────── */
+/* ── Modern VS Code Dockview framing (seamless active tab, zero bottom seam) ─ */
 .dockview-theme-dark {
   --dv-group-view-background-color: var(--bg);
   --dv-tabs-and-actions-container-background-color: var(--surface-subtle);
@@ -239,53 +239,52 @@ button {
   --dv-dropdown-background-color: var(--surface-elevated);
   --dv-activegroup-visiblepanel-tab-top-indicator-height: 0px;
   --dv-activegroup-visiblepanel-tab-top-indicator-color: transparent;
-  --dv-tabs-and-actions-container-height: 36px;
+  --dv-tabs-and-actions-container-height: 35px;
   font-family: "Inter", "Segoe UI", system-ui, sans-serif;
   font-size: 12.5px;
 }
 .dockview-theme-dark .dv-tabs-and-actions-container {
-  border-bottom: 1px solid var(--border);
-  padding: 0 6px;
-  gap: 2px;
-  overflow: visible !important;
-}
-.dockview-theme-dark .dv-tabs-container {
-  overflow: visible !important;
+  border-bottom: none !important;
+  box-shadow: inset 0 -1px 0 var(--border);
+  padding: 0;
+  gap: 0;
+  background: var(--surface-subtle);
 }
 .dockview-theme-dark .dv-tab {
-  border-radius: 6px 6px 0 0;
-  margin-top: 4px;
-  padding: 0 11px;
-  height: 32px !important;
-  border: 1px solid transparent;
-  border-bottom: none;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding: 0 13px;
+  height: 35px !important;
+  border: none !important;
+  border-right: 1px solid var(--border) !important;
   font-size: 12.5px;
   font-weight: 500;
+  box-shadow: none !important;
   transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
 }
 .dockview-theme-dark .dv-tab:hover:not(.dv-active-tab) {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.035);
   color: var(--text);
 }
 .dockview-theme-dark .dv-tab.dv-active-tab {
   position: relative;
-  z-index: 3;
-  height: 33px !important;
+  z-index: 4;
   background: var(--bg) !important;
-  border-color: var(--border);
-  border-bottom: 1px solid var(--bg) !important;
-  margin-bottom: -1px;
-  box-shadow: inset 0 2px 0 var(--accent);
+  color: var(--text-strong) !important;
+  box-shadow: inset 0 2px 0 var(--accent) !important;
 }
 .dockview-theme-dark .dv-tab.dv-active-tab::after {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -2px;
-  height: 3px;
+  bottom: 0;
+  height: 2px;
   background: var(--bg);
   pointer-events: none;
+}
+.dockview-theme-dark .dv-tab::before {
+  display: none !important;
 }
 
 /* ── Focus rings ─────────────────────────────────────────────────────────── */

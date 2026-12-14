@@ -10,9 +10,9 @@
 // this version: an honest schematic grid with world-coordinate axes.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Map as MapIcon, RefreshCw, Save, Search } from "lucide-react";
+import { RefreshCw, Save, Search } from "lucide-react";
 import {
   api,
   dialogs,
@@ -24,31 +24,6 @@ import {
 } from "../../api";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
-
-const btnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
-
-function rowHover(e: MouseEvent<HTMLDivElement>, on: boolean): void {
-  e.currentTarget.style.background = on ? "var(--surface-hover)" : "transparent";
-}
 
 function partyKey(r: TableRecord): string {
   return `${r.file}::${r.line}::${r.kind}::${r.id}::${r.mode}`;
@@ -346,18 +321,75 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     const bg = cs.getPropertyValue("--bg").trim() || "#1e1e1e";
     const border = cs.getPropertyValue("--border").trim() || "#333";
     const muted = cs.getPropertyValue("--muted").trim() || "#888";
-    const faint = cs.getPropertyValue("--faint").trim() || "#666";
     const textStrong = cs.getPropertyValue("--text-strong").trim() || "#eee";
     const accent = cs.getPropertyValue("--accent").trim() || "#4db3ff";
 
-    ctx.fillStyle = bg;
+    // ── Calradia strategic map background: deep sea + coastline + 6 biome regions ──
+    ctx.fillStyle = "#0b1522";
     ctx.fillRect(0, 0, size.w, size.h);
+
+    // Calradia landmass polygon in Warband world coordinates (approximated from Native settlements)
+    const landmass: [number, number][] = [
+      [-155, -62], [-146, -24], [-138, 18], [-118, 56], [-85, 92],
+      [-32, 118], [26, 128], [88, 125], [148, 92], [176, 36],
+      [178, -28], [182, -88], [164, -124], [108, -128], [46, -124],
+      [-18, -126], [-78, -112], [-124, -92],
+    ];
+    const drawPoly = (pts: [number, number][]) => {
+      ctx.beginPath();
+      pts.forEach(([x, y], idx) => {
+        const [sx, sy] = toScreen(x, y);
+        if (idx === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.closePath();
+    };
+
+    // Shallow coastal water glow
+    drawPoly(landmass);
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(56, 139, 253, 0.16)";
+    ctx.lineWidth = Math.max(10, 14 * Math.min(2, view.scale / 2));
+    ctx.stroke();
+
+    // Main landmass fill + clip for biome washes
+    ctx.save();
+    drawPoly(landmass);
+    ctx.fillStyle = "#192229";
+    ctx.fill();
+    ctx.clip();
+
+    // 6 soft biome washes (Nord, Vaegir snow, Swadia plains, Rhodok highlands, Khergit steppe, Sarranid desert)
+    const biomes: { x: number; y: number; r: number; color: string }[] = [
+      { x: -35, y: 88, r: 85, color: "rgba(59, 130, 246, 0.13)" },   // Nord
+      { x: 65, y: 72, r: 95, color: "rgba(226, 232, 240, 0.14)" },   // Vaegir tundra/snow
+      { x: -55, y: 12, r: 85, color: "rgba(34, 197, 94, 0.11)" },    // Swadia green plains
+      { x: -95, y: -62, r: 78, color: "rgba(16, 185, 129, 0.12)" },  // Rhodok highlands
+      { x: 112, y: -18, r: 88, color: "rgba(180, 140, 60, 0.13)" },  // Khergit steppe
+      { x: 68, y: -102, r: 98, color: "rgba(234, 179, 8, 0.15)" },   // Sarranid desert
+    ];
+    for (const bm of biomes) {
+      const [bx, by] = toScreen(bm.x, bm.y);
+      const br = bm.r * view.scale;
+      if (br > 4) {
+        const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+        g.addColorStop(0, bm.color);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(bx - br, by - br, br * 2, br * 2);
+      }
+    }
+    ctx.restore();
+
+    // Crisp coastline stroke
+    drawPoly(landmass);
+    ctx.strokeStyle = "rgba(148, 179, 214, 0.34)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
 
     const [wx0, wy1] = toWorld(0, 0);
     const [wx1, wy0] = toWorld(size.w, size.h);
-    // "~100px per line" step (1/2/5×10^k): the old fixed 10/50/100 steps
-    // vanished entirely at high zoom (single-point fit) or low zoom.
-    const rawStep = 100 / Math.max(view.scale, 1e-6);
+    const rawStep = 120 / Math.max(view.scale, 1e-6);
     const magnitude = 10 ** Math.floor(Math.log10(rawStep));
     const ratio = rawStep / magnitude;
     const step = magnitude * (ratio >= 5 ? 5 : ratio >= 2 ? 2 : 1);
@@ -365,33 +397,23 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     ctx.textAlign = "left";
     for (let gx = Math.ceil(wx0 / step) * step; gx <= wx1; gx += step) {
       const [sx] = toScreen(gx, 0);
-      const major = Math.abs(gx % (step * 2)) < 0.001;
       ctx.strokeStyle = border;
-      ctx.globalAlpha = major ? 0.9 : 0.45;
+      ctx.globalAlpha = 0.25;
       ctx.beginPath();
       ctx.moveTo(sx, 0);
       ctx.lineTo(sx, size.h);
       ctx.stroke();
       ctx.globalAlpha = 1;
-      if (major) {
-        ctx.fillStyle = faint;
-        ctx.fillText(String(gx), sx + 3, 13);
-      }
     }
     for (let gy = Math.ceil(wy0 / step) * step; gy <= wy1; gy += step) {
       const [, sy] = toScreen(0, gy);
-      const major = Math.abs(gy % (step * 2)) < 0.001;
       ctx.strokeStyle = border;
-      ctx.globalAlpha = major ? 0.9 : 0.45;
+      ctx.globalAlpha = 0.25;
       ctx.beginPath();
       ctx.moveTo(0, sy);
       ctx.lineTo(size.w, sy);
       ctx.stroke();
       ctx.globalAlpha = 1;
-      if (major) {
-        ctx.fillStyle = faint;
-        ctx.fillText(String(gy), 4, sy - 3);
-      }
     }
 
     const palette: Record<string, string> = {
@@ -675,70 +697,16 @@ export default function MapPanel(_props: IDockviewPanelProps) {
       )
     : parties;
 
-  return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
-      {/* Header */}
-      <div className="uw-toolbar">
-        <MapIcon size={14} color="var(--muted)" />
-        <span className="uw-toolbar-title">Harita Editörü</span>
-        {data ? (
-          <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-            {parties.length} parti{showBase && baseParties.length > 0 ? ` · ${baseParties.length} taban` : ""}{dirtyParties.length > 0 ? ` · ${dirtyParties.length} taşınmış` : ""}
-          </span>
-        ) : null}
-        <span style={{ flex: 1 }} />
-        <button
-          type="button"
-          disabled={!inTauri || !workspace || loading}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : "Parti konumlarını yeniden oku"
-          }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || !workspace || loading ? 0.55 : 1,
-            cursor: !inTauri || !workspace || loading ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace || loading, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace || loading, false)}
-          onClick={() => void load()}
-        >
-          <RefreshCw size={13} />
-          Yenile
-        </button>
-        <button
-          type="button"
-          disabled={!inTauri || !workspace || saving || dirtyParties.length === 0}
-          title={
-            dirtyParties.length === 0
-              ? "Taşınmış parti yok"
-              : "Konum değişikliklerini dosyaya yaz (doğrulamalı)"
-          }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || !workspace || saving || dirtyParties.length === 0 ? 0.55 : 1,
-            cursor: !inTauri || !workspace || saving || dirtyParties.length === 0 ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace || saving || dirtyParties.length === 0, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace || saving || dirtyParties.length === 0, false)}
-          onClick={() => void saveAll()}
-        >
-          <Save size={13} />
-          Kaydet{dirtyParties.length > 0 ? ` (${dirtyParties.length})` : ""}
-        </button>
-      </div>
+  const hudPill: CSSProperties = {
+    background: "rgba(17, 17, 22, 0.84)",
+    backdropFilter: "blur(8px)",
+    border: "1px solid var(--border-strong)",
+    borderRadius: 8,
+    boxShadow: "0 6px 20px rgba(0,0,0,0.45)",
+  };
 
+  return (
+    <div className="uw-panel">
       {!inTauri ? (
         <CenterNote icon="info" title="Tarayıcı modunda harita editörü çalışmaz — masaüstü uygulamasında açın." />
       ) : !workspace ? (
@@ -754,246 +722,171 @@ export default function MapPanel(_props: IDockviewPanelProps) {
       ) : !data ? (
         <CenterNote icon="info" title="Henüz okunmadı." />
       ) : (
-        <>
-          {/* Toolbar */}
-          <div
-            style={{
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "8px 12px",
-              borderBottom: "1px solid var(--border)",
-            }}
-          >
+        <div className="uw-split">
+          {/* Full-bleed strategic map canvas with floating glass HUD */}
+          <div ref={wrapRef} style={{ flex: 1, minWidth: 0, position: "relative", overflow: "hidden" }}>
+            <canvas
+              ref={canvasRef}
+              style={{
+                width: size.w || "100%",
+                height: size.h || "100%",
+                display: "block",
+                touchAction: "none",
+              }}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerUp}
+              onWheel={onWheel}
+            />
+
+            {/* Top-left floating search + layer HUD */}
             <div
               style={{
+                ...hudPill,
+                position: "absolute",
+                top: 12,
+                left: 12,
                 display: "flex",
                 alignItems: "center",
                 gap: 6,
-                background: "var(--input-bg)",
-                border: "1px solid var(--input-border)",
-                borderRadius: 4,
-                padding: "0 8px",
-                height: 27,
-                width: 240,
+                padding: "5px 8px",
               }}
             >
-              <Search size={13} color="var(--muted)" />
-              <input
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Parti ara (id ya da ad)"
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  background: "transparent",
-                  border: "none",
-                  outline: "none",
-                  color: "var(--text)",
-                  fontSize: 12.5,
-                  fontFamily: "inherit",
-                }}
-              />
+              <div className="uw-search" style={{ width: 210, height: 28, background: "rgba(10,12,18,0.75)" }}>
+                <Search size={13} color="var(--faint)" style={{ flexShrink: 0 }} />
+                <input
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Şehir veya parti ara…"
+                />
+              </div>
+              <button type="button" className="uw-btn uw-btn-sm" onClick={fitAll} title="Kalradya'yı ekrana sığdır">
+                Sığdır
+              </button>
+              <button
+                type="button"
+                className={`uw-pill ${showBase ? "active" : ""}`}
+                aria-pressed={showBase}
+                disabled={baseParties.length === 0}
+                onClick={() => setShowBase((v) => !v)}
+                style={{ height: 24, fontSize: 11.5 }}
+              >
+                Kalradya ({baseParties.length})
+              </button>
             </div>
-            <button
-              type="button"
-              title="Tüm partileri ekrana sığdır"
-              style={{ ...btnBase, height: 24, fontSize: 11.5 }}
-              onMouseEnter={(e) => btnHover(e, false, true)}
-              onMouseLeave={(e) => btnHover(e, false, false)}
-              onClick={fitAll}
-            >
-              Sığdır
-            </button>
-            <button
-              type="button"
-              aria-pressed={showBase}
-              title="Native taban partilerini (atlas, salt görüntüleme) göster/gizle"
+
+            {/* Top-right floating save/refresh HUD */}
+            <div
               style={{
-                ...btnBase,
-                height: 24,
-                fontSize: 11.5,
-                background: showBase ? "var(--btn-secondary-hover)" : "var(--btn-secondary)",
-                opacity: baseParties.length === 0 ? 0.55 : 1,
+                ...hudPill,
+                position: "absolute",
+                top: 12,
+                right: 12,
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "5px 8px",
               }}
-              onMouseEnter={(e) => btnHover(e, baseParties.length === 0, true)}
-              onMouseLeave={(e) => btnHover(e, baseParties.length === 0, showBase)}
-              onClick={() => setShowBase((v) => !v)}
             >
-              Native tabanı{baseParties.length > 0 ? ` (${baseParties.length})` : ""}
-            </button>
-            {baseSelectedParty ? (
-              <span className="mono" style={{ color: "var(--muted)", fontSize: 12 }}>
-                {baseSelectedParty.name} · ({baseSelectedParty.x.toFixed(1)}, {baseSelectedParty.y.toFixed(1)}) · Native taban
+              <button
+                type="button"
+                className="uw-btn uw-btn-sm"
+                disabled={loading}
+                onClick={() => void load()}
+                title="Konumları yeniden oku"
+              >
+                <RefreshCw size={12} />
+                Yenile
+              </button>
+              <button
+                type="button"
+                className={dirtyParties.length > 0 ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
+                disabled={saving || dirtyParties.length === 0}
+                onClick={() => void saveAll()}
+              >
+                <Save size={12} />
+                Kaydet{dirtyParties.length > 0 ? ` (${dirtyParties.length})` : ""}
+              </button>
+            </div>
+
+            {/* Bottom-left zoom + legend HUD */}
+            <div
+              style={{
+                ...hudPill,
+                position: "absolute",
+                bottom: 12,
+                left: 12,
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                padding: "5px 10px",
+                fontSize: 11,
+                color: "var(--muted)",
+              }}
+            >
+              <div style={{ display: "flex", gap: 4 }}>
+                <button
+                  type="button"
+                  className="uw-btn uw-btn-sm"
+                  style={{ width: 24, padding: 0 }}
+                  onClick={() => setView((v) => ({ ...v, scale: Math.min(40, v.scale * 1.35) }))}
+                  title="Yakınlaştır"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  className="uw-btn uw-btn-sm"
+                  style={{ width: 24, padding: 0 }}
+                  onClick={() => setView((v) => ({ ...v, scale: Math.max(0.4, v.scale / 1.35) }))}
+                  title="Uzaklaştır"
+                >
+                  −
+                </button>
+              </div>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#eab308" }} />
+                Şehir
               </span>
-            ) : null}
-            {selected && selectedCoords ? (
-              selected.mode === "decompile" ? (
-                <span className="mono" style={{ color: "var(--muted)", fontSize: 12 }}>
-                  {displayName(selected)} · ({selectedCoords[0].toFixed(1)}, {selectedCoords[1].toFixed(1)})
-                </span>
-              ) : (
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--muted)", fontSize: 12 }}>
-                  <span>{displayName(selected)}</span>
-                  <form
-                    key={`${partyKey(selected)}:${Math.round(selectedCoords[0] * 100)},${Math.round(selectedCoords[1] * 100)}`}
-                    style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const fd = new FormData(e.currentTarget);
-                      const x = Number.parseFloat(String(fd.get("x") ?? ""));
-                      const y = Number.parseFloat(String(fd.get("y") ?? ""));
-                      if (Number.isFinite(x) && Number.isFinite(y)) {
-                        setDrafts((prev) => ({ ...prev, [partyKey(selected)]: [x, y] }));
-                      }
-                    }}
-                  >
-                    <input
-                      name="x"
-                      aria-label="Koordinat X"
-                      defaultValue={selectedCoords[0].toFixed(2)}
-                      className="mono"
-                      style={{
-                        width: 64,
-                        height: 24,
-                        background: "var(--input-bg)",
-                        border: "1px solid var(--input-border)",
-                        borderRadius: 4,
-                        color: "var(--text)",
-                        fontSize: 12,
-                        padding: "0 6px",
-                        fontFamily: "inherit",
-                      }}
-                    />
-                    <span>,</span>
-                    <input
-                      name="y"
-                      aria-label="Koordinat Y"
-                      defaultValue={selectedCoords[1].toFixed(2)}
-                      className="mono"
-                      style={{
-                        width: 64,
-                        height: 24,
-                        background: "var(--input-bg)",
-                        border: "1px solid var(--input-border)",
-                        borderRadius: 4,
-                        color: "var(--text)",
-                        fontSize: 12,
-                        padding: "0 6px",
-                        fontFamily: "inherit",
-                      }}
-                    />
-                  </form>
-                </span>
-              )
-            ) : null}
-            <span style={{ flex: 1 }} />
-            <span style={{ color: "var(--faint)", fontSize: 11.5 }}>
-              Sürükle: taşı · Boş alan: kaydır · Tekerlek: yakınlaştır
-            </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#94a3b8" }} />
+                Kale
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--accent)" }} />
+                Proje Partisi
+              </span>
+            </div>
+
+            {(error || saveError) && (
+              <div
+                className="uw-banner uw-banner-error"
+                style={{ position: "absolute", top: 56, left: 12, maxWidth: 420, zIndex: 5 }}
+              >
+                {saveError || error}
+              </div>
+            )}
           </div>
 
-          {error ? (
+          {/* Right Inspector: project parties + selected coordinates editor */}
+          <div className="uw-pane-inspector" style={{ width: 268 }}>
             <div
               style={{
-                flexShrink: 0,
-                margin: "8px 12px 0",
-                padding: "6px 8px",
-                border: "1px solid var(--border)",
-                borderRadius: 4,
-                background: "var(--chrome)",
-                color: "var(--error)",
-                fontSize: 12,
-                userSelect: "text",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              Yenileme başarısız, önceki konumlar gösteriliyor: {error}
-            </div>
-          ) : null}
-          {!data.coreProject && parties.length > 0 ? (
-            <div
-              style={{
-                flexShrink: 0,
-                padding: "6px 12px",
+                padding: "12px 14px 10px",
                 borderBottom: "1px solid var(--border)",
-                background: "var(--chrome)",
-                color: "var(--muted)",
-                fontSize: 12,
-                lineHeight: 1.5,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
               }}
             >
-              Decompile çıktısı — konumlar <strong>salt görüntüleme</strong>; taşımak için UW
-              projesini (main.uw + features/) açın.
-            </div>
-          ) : null}
-          {saveError ? (
-            <div
-              style={{
-                flexShrink: 0,
-                margin: "8px 12px 0",
-                padding: "6px 8px",
-                border: "1px solid var(--border)",
-                borderRadius: 4,
-                background: "var(--chrome)",
-                color: "var(--error)",
-                fontSize: 12,
-                userSelect: "text",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              {saveError}
-            </div>
-          ) : null}
-
-          <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-            {/* Canvas */}
-            <div ref={wrapRef} style={{ flex: 1, minWidth: 0, position: "relative" }}>
-              <canvas
-                ref={canvasRef}
-                style={{
-                  width: size.w || "100%",
-                  height: size.h || "100%",
-                  display: "block",
-                  touchAction: "none",
-                }}
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerCancel={onPointerUp}
-                onWheel={onWheel}
-              />
-              {parties.length === 0 ? (
-                <div
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    color: "var(--muted)",
-                    fontSize: 12.5,
-                    pointerEvents: "none",
-                    textAlign: "center",
-                    padding: 16,
-                  }}
-                >
-                  Bu projede parti kaydı yok.
-                </div>
-              ) : null}
+              <span className="uw-section-title" style={{ margin: 0 }}>
+                Proje Partileri
+              </span>
+              <span className="uw-badge">{listedParties.length}</span>
             </div>
 
-            {/* Party list */}
-            <div
-              style={{
-                width: 256,
-                flexShrink: 0,
-                borderLeft: "1px solid var(--border)",
-                overflowY: "auto",
-                padding: "4px 0",
-              }}
-            >
+            <div className="uw-scroll" style={{ padding: "6px 0" }}>
               {listedParties.map((p) => {
                 const key = partyKey(p);
                 const isSelected = selected !== null && partyKey(selected) === key;
@@ -1005,22 +898,11 @@ export default function MapPanel(_props: IDockviewPanelProps) {
                     role="button"
                     tabIndex={0}
                     title={`${p.file}:${p.line}`}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                      padding: "4px 10px",
-                      cursor: "pointer",
-                      background: isSelected ? "var(--list-selected)" : "transparent",
-                      color: isSelected ? "var(--text-strong)" : "var(--text)",
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!isSelected) rowHover(e, true);
-                    }}
-                    onMouseLeave={(e) => rowHover(e, false)}
+                    className={`uw-list-row ${isSelected ? "selected" : ""}`}
                     onClick={() => {
                       setBaseSelectedId(null);
                       setSelectedKey(key);
+                      if (c) setView((v) => ({ ...v, cx: c[0], cy: c[1] }));
                     }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
@@ -1042,7 +924,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
                     />
                     <span
                       style={{
-                        fontSize: 12,
+                        fontSize: 12.5,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
@@ -1052,30 +934,73 @@ export default function MapPanel(_props: IDockviewPanelProps) {
                     >
                       {displayName(p)}
                     </span>
-                    {dirty ? (
-                      <span title="Kaydedilmemiş taşıma var" style={{ color: "var(--accent)", fontSize: 10 }}>
-                        ●
-                      </span>
-                    ) : null}
+                    {dirty && <span style={{ color: "var(--accent)", fontSize: 10 }}>●</span>}
                     <span className="mono" style={{ color: "var(--faint)", fontSize: 10.5, flexShrink: 0 }}>
-                      {c ? `(${c[0].toFixed(0)}, ${c[1].toFixed(0)})` : "konumsuz"}
+                      {c ? `${c[0].toFixed(0)}, ${c[1].toFixed(0)}` : "—"}
                     </span>
                   </div>
                 );
               })}
-              {listedParties.length === 0 ? (
-                <div style={{ color: "var(--muted)", fontSize: 12, padding: "10px 12px" }}>
-                  Eşleşen parti yok.
+              {listedParties.length === 0 && (
+                <div style={{ color: "var(--muted)", fontSize: 12, padding: "12px 14px" }}>
+                  {parties.length === 0 ? "Bu projede parti kaydı yok." : "Eşleşen parti yok."}
                 </div>
-              ) : null}
-              {unplaced.length > 0 && needle === "" ? (
-                <div style={{ color: "var(--faint)", fontSize: 11, padding: "6px 12px", lineHeight: 1.5 }}>
-                  {unplaced.length} partinin konumu okunamadı; haritada gösterilmiyor.
+              )}
+              {unplaced.length > 0 && needle === "" && (
+                <div style={{ color: "var(--faint)", fontSize: 11, padding: "6px 14px", lineHeight: 1.5 }}>
+                  {unplaced.length} parti konumsuz.
                 </div>
-              ) : null}
+              )}
             </div>
+
+            {/* Bottom Inspector Card for selected party / Native town */}
+            {(selected && selectedCoords) || baseSelectedParty ? (
+              <div style={{ padding: 12, borderTop: "1px solid var(--border)", background: "var(--surface)" }}>
+                {baseSelectedParty ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                      <span className="uw-heading" style={{ fontSize: 13 }}>{baseSelectedParty.name}</span>
+                      <span className="uw-badge">Native</span>
+                    </div>
+                    <div className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                      {baseSelectedParty.id} · ({baseSelectedParty.x.toFixed(1)}, {baseSelectedParty.y.toFixed(1)})
+                    </div>
+                  </div>
+                ) : selected && selectedCoords ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                      <span className="uw-heading" style={{ fontSize: 13 }}>{displayName(selected)}</span>
+                      <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>{selected.id}</span>
+                    </div>
+                    {selected.mode === "decompile" ? (
+                      <div className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                        ({selectedCoords[0].toFixed(1)}, {selectedCoords[1].toFixed(1)})
+                      </div>
+                    ) : (
+                      <form
+                        key={`${partyKey(selected)}:${Math.round(selectedCoords[0] * 100)},${Math.round(selectedCoords[1] * 100)}`}
+                        style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 6, alignItems: "center" }}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const fd = new FormData(e.currentTarget);
+                          const x = Number.parseFloat(String(fd.get("x") ?? ""));
+                          const y = Number.parseFloat(String(fd.get("y") ?? ""));
+                          if (Number.isFinite(x) && Number.isFinite(y)) {
+                            setDrafts((prev) => ({ ...prev, [partyKey(selected)]: [x, y] }));
+                          }
+                        }}
+                      >
+                        <input name="x" aria-label="X" defaultValue={selectedCoords[0].toFixed(1)} className="uw-input mono" style={{ height: 26, fontSize: 12 }} />
+                        <input name="y" aria-label="Y" defaultValue={selectedCoords[1].toFixed(1)} className="uw-input mono" style={{ height: 26, fontSize: 12 }} />
+                        <button type="submit" className="uw-btn uw-btn-sm">Taşı</button>
+                      </form>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
-        </>
+        </div>
       )}
     </div>
   );

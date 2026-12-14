@@ -1244,135 +1244,56 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
         </div>
       )}
 
-      <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
-        {/* ── SOL: tablo listesi ─────────────────────────────── */}
-        <aside
-          aria-label="Tablolar"
-          style={{
-            flex: "0 1 252px",
-            minWidth: 196,
-            display: "flex",
-            flexDirection: "column",
-            borderRight: "1px solid var(--border)",
-            background: "var(--chrome)",
-            overflow: "hidden",
-          }}
-        >
-          <div style={{ padding: "10px 12px 8px", flexShrink: 0 }}>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                textTransform: "uppercase",
-                letterSpacing: "0.04em",
-                color: "var(--faint)",
+      {/* Üst yatay tablo sekmeleri — 3. dar sütunu kaldırıp ekrana +240px ferahlık kazandırır */}
+      <div
+        role="tablist"
+        aria-label="Tablolar"
+        style={{
+          flexShrink: 0,
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          padding: "8px 14px",
+          borderBottom: "1px solid var(--border)",
+          background: "var(--bg)",
+          overflowX: "auto",
+        }}
+      >
+        {tablesWithRecords.map(([name, n]) => {
+          const info = tableInfo(name);
+          const isSel = name === effectiveTable;
+          return (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              aria-selected={isSel}
+              className={`uw-pill ${isSel ? "active" : ""}`}
+              onClick={() => {
+                setTable(name);
+                setSelectedId(null);
               }}
+              title={`${info.title} — ${name} (${info.desc})`}
             >
-              Tablolar
-            </div>
-            <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 3 }}>
-              {tablesWithRecords.length} tablo · {totalRecords} kayıt
-            </div>
-            <div style={{ fontSize: 11, color: "var(--faint)", marginTop: 2 }}>
-              {isUwSource ? "Kaynak: UW projesi (.uw)" : "Kaynak: decompile çıktısı"}
-            </div>
-          </div>
-          <div style={{ flex: 1, overflowY: "auto", minHeight: 0, paddingBottom: 8 }}>
-            {tablesWithRecords.map(([name, n]) => {
-              const info = tableInfo(name);
-              const isSel = name === effectiveTable;
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  className="uw-forge-table-item"
-                  data-selected={isSel ? "true" : "false"}
-                  onClick={() => {
-                    setTable(name);
-                    setSelectedId(null);
-                  }}
-                  title={`${info.title} — ${name}`}
-                  style={{
-                    display: "block",
-                    width: "100%",
-                    textAlign: "left",
-                    background: "transparent",
-                    border: "none",
-                    borderBottom: "1px solid var(--border)",
-                    padding: "9px 12px",
-                    cursor: "pointer",
-                    color: "var(--text)",
-                  }}
-                >
-                  <span
-                    style={{
-                      display: "flex",
-                      alignItems: "baseline",
-                      gap: 8,
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: 13,
-                        fontWeight: 600,
-                        color: "var(--text-strong)",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {info.title}
-                    </span>
-                    <span
-                      className="mono"
-                      style={{
-                        marginLeft: "auto",
-                        flexShrink: 0,
-                        fontSize: 11,
-                        color: "var(--muted)",
-                      }}
-                    >
-                      {n}
-                    </span>
-                  </span>
-                  <span
-                    style={{
-                      display: "block",
-                      fontSize: 11.5,
-                      lineHeight: 1.45,
-                      color: "var(--muted)",
-                      marginTop: 2,
-                    }}
-                  >
-                    {info.desc}
-                  </span>
-                  <span
-                    className="mono"
-                    style={{
-                      display: "block",
-                      fontSize: 10.5,
-                      color: "var(--faint)",
-                      marginTop: 2,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {name}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
+              <span>{info.title}</span>
+              <span className="mono" style={{ fontSize: 11, opacity: 0.78 }}>{n}</span>
+            </button>
+          );
+        })}
+        <span style={{ flex: 1 }} />
+        <span className="uw-badge" title={isUwSource ? "UW projesi (.uw)" : "Decompile çıktısı"}>
+          {tablesWithRecords.length} tablo · {totalRecords} kayıt
+        </span>
+      </div>
 
-        {/* ── ORTA: kayıt listesi ─────────────────────────────── */}
+      <div className="uw-split">
+        {/* ── SOL: kayıt listesi ─────────────────────────────── */}
         <section
           aria-label="Kayıtlar"
+          className="uw-pane-list"
           style={{
-            flex: "0 1 316px",
-            minWidth: 220,
-            display: "flex",
+            width: 300,
+            flexShrink: 0,
             flexDirection: "column",
             borderRight: "1px solid var(--border)",
             background: "var(--bg)",
