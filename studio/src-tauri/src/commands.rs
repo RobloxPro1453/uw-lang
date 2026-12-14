@@ -1457,6 +1457,111 @@ pub(crate) async fn watch_snapshot(
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?
 }
 
+/** Zips a module folder for publishing (Packaging wizard): entries live
+ *  under the folder's own name (`<ModName>/…`, the layout Warband's Modules
+ *  folder expects). Build/tooling dirs (`target`, `.git`, `node_modules`,
+ *  `__pycache__`, dot-dirs) are skipped. Refuses (and removes the partial
+ *  file) on any IO error or when the file cap is exceeded. */
+pub(crate) fn package_zip_inner(root: &Path, dest: &Path) -> Result<String, String> {
+    const MAX_FILES: usize = 20000;
+
+    fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if matches!(name.as_str(), "target" | "node_modules" | ".git" | "__pycache__")
+                    || name.starts_with('.')
+                {
+                    continue;
+                }
+                collect(&path, out);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+
+    if !root.is_dir() {
+        return Err(format!("{} bir klasör değil", root.display()));
+    }
+    if let Some(parent) = dest.parent() {
+        if !parent.as_os_str().is_empty() && !parent.is_dir() {
+            return Err(format!("hedef klasör yok: {}", parent.display()));
+        }
+    }
+    let mut files: Vec<PathBuf> = Vec::new();
+    collect(root, &mut files);
+    files.sort();
+    if files.len() > MAX_FILES {
+        return Err(format!(
+            "çok fazla dosya var ({} > {MAX_FILES}); paketleme iptal",
+            files.len()
+        ));
+    }
+    if files.is_empty() {
+        return Err("paketlenecek dosya yok".to_owned());
+    }
+    let prefix = root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "module".to_owned());
+
+    let dest_file = std::fs::File::create(dest)
+        .map_err(|e| format!("zip oluşturulamadı ({}): {e}", dest.display()))?;
+    let mut writer = zip::ZipWriter::new(dest_file);
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    let mut failure: Option<String> = None;
+    for path in &files {
+        let rel = match path.strip_prefix(root) {
+            Ok(rel) => rel.to_string_lossy().replace('\\', "/"),
+            Err(e) => {
+                failure = Some(format!("{}: {e}", path.display()));
+                break;
+            }
+        };
+        let entry_name = format!("{prefix}/{rel}");
+        if let Err(e) = writer.start_file(&entry_name, options) {
+            failure = Some(format!("zip kaydı açılamadı ({entry_name}): {e}"));
+            break;
+        }
+        match std::fs::File::open(path) {
+            Ok(mut file) => {
+                if let Err(e) = std::io::copy(&mut file, &mut writer) {
+                    failure = Some(format!("{}: {e}", path.display()));
+                    break;
+                }
+            }
+            Err(e) => {
+                failure = Some(format!("{}: {e}", path.display()));
+                break;
+            }
+        }
+    }
+    if let Some(message) = failure {
+        drop(writer);
+        let _ = std::fs::remove_file(dest);
+        return Err(message);
+    }
+    writer
+        .finish()
+        .map_err(|e| format!("zip bitirilemedi: {e}"))?;
+    Ok(dest.display().to_string())
+}
+
+#[tauri::command]
+pub(crate) async fn package_zip(root: String, dest: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        package_zip_inner(std::path::Path::new(&root), std::path::Path::new(&dest))
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
 /** Typed record declarations of a UW project for the Table Editor panel:
  *  schema fields with written flags, effective (atlas-decoded) values, and
  *  per-record validation verdicts. Logic lives in `table_records`. */
@@ -3345,6 +3450,51 @@ mod references_search_tests {
         assert_eq!(part.hits.len(), 2);
 
         assert!(references_search_inner(Path::new(&base), "  ", false).is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod package_zip_tests {
+    use super::package_zip_inner;
+    use std::io::Read;
+    use std::path::Path;
+
+    #[test]
+    fn zips_module_layout_and_skips_tooling_dirs() {
+        let base = std::env::temp_dir().join(format!(
+            "uw_studio_package_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let src = base.join("mymod");
+        std::fs::create_dir_all(src.join("sub")).unwrap();
+        std::fs::create_dir_all(src.join("target")).unwrap();
+        std::fs::write(src.join("module.ini"), "[module]\n").unwrap();
+        std::fs::write(src.join("sub").join("b.uw"), "fn b() {}\n").unwrap();
+        std::fs::write(src.join("target").join("skip.txt"), "nope\n").unwrap();
+        let dest = base.join("mymod.zip");
+
+        let written = package_zip_inner(&src, &dest).expect("zip");
+        assert_eq!(written, dest.display().to_string());
+
+        let file = std::fs::File::open(&dest).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let mut names: Vec<String> = (0..archive.len())
+            .map(|i| archive.by_index(i).unwrap().name().to_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["mymod/module.ini", "mymod/sub/b.uw"]);
+        let mut content = String::new();
+        archive
+            .by_name("mymod/sub/b.uw")
+            .unwrap()
+            .read_to_string(&mut content)
+            .unwrap();
+        assert_eq!(content, "fn b() {}\n");
+
+        // Missing dest parent refuses without creating anything.
+        assert!(package_zip_inner(&src, &base.join("nope").join("x.zip")).is_err());
         let _ = std::fs::remove_dir_all(&base);
     }
 }

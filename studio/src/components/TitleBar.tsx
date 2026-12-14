@@ -378,6 +378,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
         { label: "Harita Editörü — parti konumları", onSelect: () => open("map", "Harita Editörü") },
         { label: "Varlık Denetimi — eksik varlıklar", onSelect: () => open("audit", "Varlık Denetimi") },
         { label: "Watch — otomatik kontrol", onSelect: () => open("watch", "Watch") },
+        { label: "Paketleme — yayın zip'i", onSelect: () => open("package", "Paketleme") },
         { label: "Ekip — değişiklikler + notlar", onSelect: () => open("team", "Ekip") },
         { separator: true },
         { label: "Sorunlar", onSelect: () => open("problems", "Sorunlar") },

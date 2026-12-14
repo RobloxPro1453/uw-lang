@@ -15,6 +15,7 @@ import {
   Image as ImageIcon,
   Languages,
   Layers,
+  Package,
   Map as MapIcon,
   MessageSquare,
   Play,
@@ -178,7 +179,8 @@ export default function ActivityBar({
       | "dialog"
       | "map"
       | "audit"
-      | "watch",
+      | "watch"
+      | "package",
     title: string,
   ) => {
     // Dock not ready yet: the store queues the open and dockview's active
@@ -323,6 +325,12 @@ export default function ActivityBar({
         icon={Eye}
         active={effectiveActive === "watch"}
         onClick={() => open("watch", "Watch")}
+      />
+      <ActivityButton
+        title="Paketleme — yayın zip'i"
+        icon={Package}
+        active={effectiveActive === "package"}
+        onClick={() => open("package", "Paketleme")}
       />
 
       <div style={{ flex: 1 }} />

@@ -396,6 +396,11 @@ export const api = {
   watchSnapshot(root: string): Promise<WatchSnapshotResult> {
     return invoke("watch_snapshot", { root });
   },
+  /** Zips a module folder for publishing (entries under the folder name).
+   *  Resolves with the destination path. */
+  packageZip(root: string, dest: string): Promise<string> {
+    return invoke("package_zip", { root, dest });
+  },
   /** Typed record declarations of a UW project (Table Editor panel):
    *  schema fields with written flags + atlas-decoded effective values. */
   tableProjectRecords(root: string, table?: string): Promise<TableProjectRecordsResult> {

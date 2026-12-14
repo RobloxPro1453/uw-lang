@@ -60,6 +60,7 @@ pub fn run() {
             coverage_json,
             references_search,
             watch_snapshot,
+            package_zip,
             table_project_records,
             table_save_record_fields,
             graph_flow_json,
