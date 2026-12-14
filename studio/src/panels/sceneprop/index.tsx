@@ -383,55 +383,42 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
               Yenileme başarısız, önceki liste gösteriliyor: {error}
             </div>
           ) : null}
-          {!coreProject && loaded ? (
-            <div
-              style={{
-                flexShrink: 0,
-                padding: "6px 12px",
-                borderBottom: "1px solid var(--border)",
-                background: "var(--chrome)",
-                color: "var(--muted)",
-                fontSize: 12,
-                lineHeight: 1.5,
-              }}
-            >
-              Decompile çıktısı — kayıtlar <strong>salt görüntüleme</strong>; düzenlemek için UW
-              projesini (main.uw + features/) açın.
-            </div>
-          ) : null}
           <div
             style={{
               flexShrink: 0,
-              padding: "4px 12px",
+              padding: "6px 12px",
               borderBottom: "1px solid var(--border)",
               color: "var(--faint)",
               fontSize: 11.5,
               lineHeight: 1.5,
             }}
           >
-            Prop yerleşimleri binary .sco dosyalarının içinde; bu panel kayıtları gösterir.
-            Alan düzenleme için Tablo Editörü (scene_props / scenes tabloları).
+            {!coreProject && loaded ? "Decompile çıktısı (salt görüntüleme). " : ""}
+            Prop yerleşimleri binary .sco dosyalarının içinde; alan düzenleme için Tablo Editörü kullanılır.
             {brfNote ? ` ${brfNote}` : ""}
           </div>
-          {warnings.length > 0 ? (
-            <div
-              style={{
-                flexShrink: 0,
-                margin: "8px 12px 0",
-                padding: "6px 8px",
-                border: "1px solid var(--border)",
-                borderRadius: 4,
-                background: "var(--chrome)",
-                color: "var(--muted)",
-                fontSize: 12,
-                userSelect: "text",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              {warnings.slice(0, 3).join("\n")}
-              {warnings.length > 3 ? `\n(+${warnings.length - 3} uyarı daha)` : ""}
-            </div>
-          ) : null}
+          {(() => {
+            const filtered = warnings.filter((w) => !w.includes("Decompile çıktısı"));
+            return filtered.length > 0 ? (
+              <div
+                style={{
+                  flexShrink: 0,
+                  margin: "8px 12px 0",
+                  padding: "6px 8px",
+                  border: "1px solid var(--border)",
+                  borderRadius: 4,
+                  background: "var(--chrome)",
+                  color: "var(--muted)",
+                  fontSize: 12,
+                  userSelect: "text",
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {filtered.slice(0, 3).join("\n")}
+                {filtered.length > 3 ? `\n(+${filtered.length - 3} uyarı daha)` : ""}
+              </div>
+            ) : null;
+          })()}
 
           <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
             {/* List */}

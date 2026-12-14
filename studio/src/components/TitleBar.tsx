@@ -201,6 +201,7 @@ const secondaryBtnStyle: CSSProperties = {
 export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const {
     workspace,
+    workspaceMode,
     jobLabel,
     theme,
     setTheme,
@@ -214,7 +215,14 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
     workMode,
     pushConsole,
   } = useStudio();
-  const canRunProject = inTauri && workspace !== null && jobLabel === null;
+  const canRunProject = inTauri && workspace !== null && workspaceMode === "uw" && jobLabel === null;
+  const runDisabledReason = !workspace
+    ? "önce bir klasör açın"
+    : workspaceMode === "decompile"
+      ? "decompile klasörü salt-okur inceleme içindir — derlemek için UW projesi açın"
+      : workspaceMode === "compiled"
+        ? "derlenmiş Warband modu — önce Decompile edin"
+        : "UW projesi değil";
   const [searchHover, setSearchHover] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [createKind, setCreateKind] = useState<"dir" | "file" | null>(null);
@@ -546,14 +554,14 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
       {/* right: quiet VS Code icon actions + window controls */}
       <div style={{ display: "flex", alignItems: "center", gap: 2, flexShrink: 0 }}>
         <IconButton
-          title={canRunProject ? "Kontrol et (uw check)" : "Kontrol et (önce bir klasör açın)"}
+          title={canRunProject ? "Kontrol et (uw check)" : `Kontrol et (${runDisabledReason})`}
           disabled={!canRunProject}
           onClick={() => void runCheck()}
         >
           {jobLabel ? <Loader2 size={14} className="uw-spin" /> : <CheckCircle2 size={14} />}
         </IconButton>
         <IconButton
-          title={canRunProject ? "Derle (uw build · Ctrl+Shift+B)" : "Derle (önce bir klasör açın)"}
+          title={canRunProject ? "Derle (uw build · Ctrl+Shift+B)" : `Derle (${runDisabledReason})`}
           disabled={!canRunProject}
           onClick={() => void runBuild()}
         >

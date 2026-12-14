@@ -44,7 +44,9 @@ interface WatchEvent {
 
 
 export default function WatchPanel(_props: IDockviewPanelProps) {
-  const { workspace, openEditor, runCheck, runBuild, checkState, pushConsole } = useStudio();
+  const { workspace, workspaceMode, openEditor, runCheck, runBuild, checkState, pushConsole } = useStudio();
+  const modeRef = useRef(workspaceMode);
+  modeRef.current = workspaceMode;
   const [watching, setWatching] = useState(false);
   const [autoCheck, setAutoCheck] = useState(true);
   const [autoBuild, setAutoBuild] = useState(false);
@@ -74,7 +76,7 @@ export default function WatchPanel(_props: IDockviewPanelProps) {
     window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
       void (async () => {
-        if (!autoCheckRef.current) return;
+        if (!autoCheckRef.current || modeRef.current !== "uw") return;
         await runCheck();
         if (autoBuildRef.current && checkStateRef.current.status === "clean") {
           pushConsole("✔ Watch: kontrol temiz — derleniyor");

@@ -513,7 +513,7 @@ export default function App() {
       }}
     >
       <TitleBar onOpenPalette={() => setPaletteOpen(true)} />
-      <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+      <div style={{ display: "flex", flex: 1, minHeight: 0, background: "var(--chrome)" }}>
         <ActivityBar
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen((v) => !v)}
@@ -528,6 +528,10 @@ export default function App() {
             display: "flex",
             flexDirection: "column",
             background: "var(--bg)",
+            margin: "4px 6px 4px 0",
+            borderRadius: 8,
+            border: "1px solid var(--border)",
+            overflow: "hidden",
           }}
         >
           {/* Dockview gizlenerek asılı kalır: photo moduna girip çıkmak

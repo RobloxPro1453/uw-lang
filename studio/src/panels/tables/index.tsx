@@ -428,14 +428,39 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
             {field.written ? "yazılan" : "kalıtım"}
           </span>
           {isBits ? (
-            <span style={{ flex: 1, color: "var(--faint)", fontSize: 11.5, userSelect: "text" }}>
-              {field.text || "—"}
+            <span
+              title={field.text || undefined}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                color: "var(--faint)",
+                fontSize: 11.5,
+                userSelect: "text",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {schemaField.parts.length} parça
             </span>
           ) : (
             renderScalarEditor(record, field)
           )}
-          <span className="mono" style={{ color: "var(--faint)", fontSize: 10.5, flexShrink: 0 }}>
-            {field.ty}
+          <span
+            className="mono"
+            title={field.ty}
+            style={{
+              color: "var(--faint)",
+              fontSize: 10.5,
+              flexShrink: 0,
+              maxWidth: 110,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              textAlign: "right",
+            }}
+          >
+            {field.ty.startsWith("flags:") ? "flags" : field.ty}
           </span>
         </div>
         {isBits && parts

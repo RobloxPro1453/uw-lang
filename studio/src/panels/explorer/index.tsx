@@ -286,7 +286,7 @@ function RecentFoldersSection({
 }
 
 export default function Explorer() {
-  const { workspace, mod, jobLabel, openFolder, openFolderDialog, openPanel, openEditor, openPhoto, runDecompile, pushConsole } = useStudio();
+  const { workspace, workspaceMode, jobLabel, openFolder, openFolderDialog, openPanel, openEditor, openPhoto, runDecompile, pushConsole } = useStudio();
   const [recentFolders, setRecentFolders] = useState<string[]>(() => loadRecentFolders());
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -525,27 +525,22 @@ export default function Explorer() {
     );
   }
 
-  const rootNames = new Set(
-    entries
-      .filter((e) => !e.rel.includes("/") && !e.rel.includes("\\"))
-      .map((e) => e.name.toLowerCase()),
-  );
-  const workspaceMode:
+  const modeBadge:
     | { tag: string; detail: string; kind: "uw" | "decompile" | "compiled" | "plain" } =
-    rootNames.has("uw.toml") || (rootNames.has("main.uw") && rootNames.has("features"))
+    workspaceMode === "uw"
       ? {
           tag: "UW Projesi",
           detail: "Düzenlenebilir UW mod projesi — Kontrol, Derle, Tablo, Harita ve Diyalog düzenleme açık.",
           kind: "uw",
         }
-      : mod !== null || rootNames.has("rawops.json") || rootNames.has(".decompile")
+      : workspaceMode === "decompile"
         ? {
             tag: "Decompile · Salt-okur",
             detail:
               "Geri derlenmiş mod inceleme klasörü — Flow, Decompile, Forge, Çeviri ve salt-okur Tablo/Harita görünümü açık.",
             kind: "decompile",
           }
-        : rootNames.has("module.ini") && (rootNames.has("scripts.txt") || rootNames.has("troops.txt"))
+        : workspaceMode === "compiled"
           ? {
               tag: "Warband Modu (.txt)",
               detail: "Derlenmiş Warband modu — incelemek için önce Decompile etmeniz gerekir.",
@@ -571,20 +566,20 @@ export default function Explorer() {
         }}
       >
         <span
-          title={workspaceMode.detail}
+          title={modeBadge.detail}
           style={{
             fontSize: 10.5,
             fontWeight: 600,
             padding: "2px 6px",
-            borderRadius: 3,
+            borderRadius: 4,
             background: "var(--surface)",
             border: "1px solid var(--border)",
             color:
-              workspaceMode.kind === "uw"
+              modeBadge.kind === "uw"
                 ? "var(--success)"
-                : workspaceMode.kind === "decompile"
+                : modeBadge.kind === "decompile"
                   ? "var(--link)"
-                  : workspaceMode.kind === "compiled"
+                  : modeBadge.kind === "compiled"
                     ? "var(--warning)"
                     : "var(--muted)",
             whiteSpace: "nowrap",
@@ -592,7 +587,7 @@ export default function Explorer() {
             textOverflow: "ellipsis",
           }}
         >
-          {workspaceMode.tag}
+          {modeBadge.tag}
         </span>
         <span style={{ flex: 1 }} />
         <button
@@ -633,7 +628,7 @@ export default function Explorer() {
         </button>
       </div>
 
-      {workspaceMode.kind === "compiled" && (
+      {modeBadge.kind === "compiled" && (
         <div
           style={{
             margin: "0 12px 8px",

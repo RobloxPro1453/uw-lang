@@ -822,7 +822,7 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
           flexShrink: 0,
         }}
       >
-        BRF/DDS ayrıntıları (mesh sayısı, doku bağı) yakında — Rust BRF ayrıştırıcısı yolda.
+        BRF dosyalarına tıklayarak 3B Model panelinde mesh ve malzeme önizlemesi açabilirsiniz.
       </div>
     </div>
   );

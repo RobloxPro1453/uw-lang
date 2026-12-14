@@ -366,7 +366,13 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
           {filtered.map((d, i) => {
             const sev = severityOf(d);
-            const { name, dir } = splitPath(d.file.replace(/\\/g, "/"));
+            const normFile = d.file.replace(/\\/g, "/");
+            const wsNorm = workspace?.replace(/\\/g, "/").replace(/\/+$/, "");
+            const relFile =
+              wsNorm && normFile.toLowerCase().startsWith(`${wsNorm.toLowerCase()}/`)
+                ? normFile.slice(wsNorm.length + 1)
+                : normFile;
+            const { name, dir } = splitPath(relFile);
             const icon =
               sev === "error" ? (
                 <XCircle size={14} color="var(--error)" style={{ flexShrink: 0, marginTop: 1 }} />

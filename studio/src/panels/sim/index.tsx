@@ -471,7 +471,10 @@ export default function SimPanel(_props: IDockviewPanelProps) {
                             wordBreak: "break-word",
                           }}
                         >
-                          {result.error}
+                          {result.error.replace(
+                            /^UnsupportedOp\("([^"]+)"\)$/,
+                            "Bu işlem simülatörde henüz desteklenmiyor: $1 (gerçek oyunda çalışır).",
+                          )}
                         </div>
                       ) : null}
                       {result.messages.length > 0 ? (

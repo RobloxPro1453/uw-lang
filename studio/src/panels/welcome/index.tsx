@@ -113,7 +113,7 @@ function ActionCard({
 }
 
 export default function WelcomePanel() {
-  const { workspace, mod, jobLabel, openFolderDialog, openFolder, runDecompile, runCheck, runBuild, openPanel } =
+  const { workspace, workspaceMode, mod, jobLabel, openFolderDialog, openFolder, runDecompile, runCheck, runBuild, openPanel } =
     useStudio();
   // Son projeler (Tur20-Z3): store'daki MRU kaydı (en çok 5) ilk ekranda da tek tıkla açılır;
   // Explorer'daki listenin aynısı, burada güncel çalışma alanı hariç gösterilir.
@@ -290,29 +290,31 @@ export default function WelcomePanel() {
             disabled={!inTauri}
             disabledHint={!inTauri ? "Tarayıcıda çalışmaz — masaüstü uygulamasında açın" : undefined}
           />
-          <ActionCard
-            icon={Layers}
-            title="Decompile et"
-            desc="<mod>/uw/ altına temiz UW metni üretir"
-            onClick={() => void runDecompile()}
-            disabled={jobDisabled}
-            disabledHint={jobHint}
-          />
+          {workspaceMode !== "uw" && (
+            <ActionCard
+              icon={Layers}
+              title="Decompile et"
+              desc="Derlenmiş Warband modunu (<mod>/uw/) okunabilir UW metnine çevirir"
+              onClick={() => void runDecompile()}
+              disabled={jobDisabled}
+              disabledHint={jobHint}
+            />
+          )}
           <ActionCard
             icon={Play}
             title="Kontrol et"
             desc="uw check — tanıları Sorunlar panelinde gösterir"
             onClick={() => void runCheck()}
-            disabled={jobDisabled}
-            disabledHint={jobHint}
+            disabled={jobDisabled || (workspace !== null && workspaceMode !== "uw")}
+            disabledHint={jobHint ?? (workspace !== null && workspaceMode !== "uw" ? "Yalnız UW projelerinde çalışır" : undefined)}
           />
           <ActionCard
             icon={Hammer}
             title="Derle"
             desc="uw build — mod tablolarınızı üretir"
             onClick={() => void runBuild()}
-            disabled={jobDisabled}
-            disabledHint={jobHint}
+            disabled={jobDisabled || (workspace !== null && workspaceMode !== "uw")}
+            disabledHint={jobHint ?? (workspace !== null && workspaceMode !== "uw" ? "Yalnız UW projelerinde çalışır" : undefined)}
           />
           <ActionCard
             icon={GraduationCap}

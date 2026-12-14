@@ -631,15 +631,25 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
                         </span>
                       </span>
                     ))}
-                    <span style={{ fontSize: 12 }}>
-                      <span style={{ color: "var(--muted)" }}>yüz</span>{" "}
-                      <span className="mono" style={{ color: "var(--text)", userSelect: "text" }}>
-                        {displayText(fieldOf(selected, "face_code")) || "—"}
-                        {displayText(fieldOf(selected, "face_code_2"))
-                          ? ` / ${displayText(fieldOf(selected, "face_code_2"))}`
-                          : ""}
-                      </span>
-                    </span>
+                    {(() => {
+                      const fmtFace = (raw: string) => {
+                        if (!raw) return "";
+                        if (/^[0-9]+(\.[0-9]+)?e\+[0-9]+$/i.test(raw)) return "özel yüz kodu";
+                        return raw.length > 22 ? `${raw.slice(0, 18)}…` : raw;
+                      };
+                      const f1 = displayText(fieldOf(selected, "face_code"));
+                      const f2 = displayText(fieldOf(selected, "face_code_2"));
+                      const full = [f1, f2].filter(Boolean).join(" / ");
+                      const shown = [fmtFace(f1), fmtFace(f2)].filter(Boolean).join(" / ") || "—";
+                      return (
+                        <span style={{ fontSize: 12 }} title={full || undefined}>
+                          <span style={{ color: "var(--muted)" }}>yüz</span>{" "}
+                          <span className="mono" style={{ color: "var(--text)", userSelect: "text" }}>
+                            {shown}
+                          </span>
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   {/* Equipment preview scene */}

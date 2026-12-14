@@ -280,13 +280,14 @@ const labelStyle: CSSProperties = {
 };
 
 const inputStyle: CSSProperties = {
+  width: "100%",
   flex: 1,
   minWidth: 0,
   height: 30,
   padding: "0 10px",
   background: "var(--input-bg)",
   border: "1px solid var(--input-border)",
-  borderRadius: 4,
+  borderRadius: 6,
   color: "var(--text)",
   fontSize: 13,
 };

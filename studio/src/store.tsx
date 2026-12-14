@@ -49,6 +49,13 @@ export interface OpenPanelOpts {
 
 export type WorkMode = "code" | "photo";
 
+/** Semantic kind of the currently opened workspace folder:
+ *  - "uw": editable UW mod project (`uw.toml` or `main.uw` + `features/`)
+ *  - "decompile": read-only decompiled mod inspection folder (`rawops.json` / `.decompile` / loaded mod)
+ *  - "compiled": compiled Warband module (`module.ini` + `.txt`, not yet decompiled)
+ *  - "plain": general folder */
+export type WorkspaceMode = "uw" | "decompile" | "compiled" | "plain" | null;
+
 // Sahip kararı (2026-12-11): fotoğraf editörü şimdilik gizli, sonra düşünülür.
 // Panel kodu durur; tüm girişler (ray, menü, palet, dosya tıklama, 3B) bu bayrakla kapanır.
 export const PHOTO_PANEL_HIDDEN = true;
@@ -242,6 +249,7 @@ export interface StudioStore {
   /** Enter the photo bench (optionally on a file). Code layout stays untouched. */
   openPhoto(path?: string): void;
   workspace: string | null;
+  workspaceMode: WorkspaceMode;
   mod: ModSummary | null;
   diagnostics: Diagnostic[];
   checkState: CheckState;
@@ -342,6 +350,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const pollInFlightRef = useRef(false);
   const [photoPath, setPhotoPath] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<string | null>(null);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(null);
   const [mod, setMod] = useState<ModSummary | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [checkState, setCheckState] = useState<CheckState>({ status: "idle" });
@@ -791,7 +800,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (label: string) => {
       // Store first so the panel (already open or just opened) picks it up.
       setSelectedBlock(label);
-      openPanel("decompile", { params: { select: label } });
+      openPanel("decompile", { title: "Decompile", params: { select: label } });
     },
     [openPanel],
   );
@@ -836,53 +845,65 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // en yeni başta, en çok 5, bozuk kayıt → boş liste.
       rememberRecentFolder(path);
       setMod(null);
-      // Diagnostics/selection belong to the previous folder; showing them
-      // under the new one (status bar counts, Decompile selection) is stale.
+      setWorkspaceMode(null);
       setDiagnostics([]);
-      // The new folder has not been checked yet — an empty Problems list
-      // here must read as "not checked", never as "clean".
       setCheckState({ status: "idle" });
       setSelectedBlock(null);
       if (!inTauri) {
         pushConsole("Klasör açıldı; decompile çıktısı yalnızca masaüstü uygulamasında yüklenir — masaüstü uygulamasında açın.");
         return;
       }
-      // A compiled mod has <folder>/uw/rawops.json next to its .txt files.
-      // load_mod fails cleanly for plain UW projects; then just show files.
+      // Classify the folder by its root files so the entire Studio knows whether
+      // this is an editable UW project, a read-only decompile, or a compiled mod.
+      let detectedMode: WorkspaceMode = "plain";
+      try {
+        const listed = await api.listFiles(path);
+        if (folderSeqRef.current !== seq) return;
+        const rootNames = new Set<string>();
+        let hasFeaturesUw = false;
+        for (const e of listed.entries) {
+          const clean = e.rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+          const parts = clean.split("/");
+          if (parts.length === 1 && parts[0]) rootNames.add(parts[0].toLowerCase());
+          if (parts.length >= 2 && parts[0]?.toLowerCase() === "features" && clean.toLowerCase().endsWith(".uw")) {
+            hasFeaturesUw = true;
+          }
+        }
+        if (rootNames.has("uw.toml") || (rootNames.has("main.uw") && (rootNames.has("features") || hasFeaturesUw))) {
+          detectedMode = "uw";
+        } else if (rootNames.has("rawops.json") || rootNames.has(".decompile")) {
+          detectedMode = "decompile";
+        } else if (rootNames.has("module.ini") && (rootNames.has("scripts.txt") || rootNames.has("troops.txt"))) {
+          detectedMode = "compiled";
+        }
+      } catch {
+        detectedMode = "plain";
+      }
+      if (folderSeqRef.current !== seq) return;
+      setWorkspaceMode(detectedMode);
       try {
         const summary = await api.loadMod(path);
         if (folderSeqRef.current !== seq) {
-          // Backend cache now holds THIS (stale) folder while the UI shows
-          // the winner: re-cache the winner so getBlockText/getRecordText
-          // (folder-less reads) serve the visible mod again.
           const winner = latestFolderRef.current;
           if (winner && winner !== path) {
             void api.loadMod(winner).catch(() => undefined);
           }
           return;
         }
-        // An empty shell (uw/rawops.json exists but holds no blocks or
-        // records — e.g. a UW project that once hosted a decompile) must
-        // not be treated as the record source: Forge/Translate would
-        // dead-end on zero tables instead of reading the .uw sources.
         if (summary.blockCount === 0 && summary.recordCount === 0) {
           pushConsole(`Klasör açıldı (decompile çıktısı boş): ${path}`);
           return;
         }
         setMod(summary);
+        if (detectedMode !== "uw") {
+          setWorkspaceMode("decompile");
+        }
         pushConsole(
           `Decompile çıktısı yüklendi: ${summary.blockCount} blok, ${summary.recordCount} kayıt`,
         );
-        // Panels are NOT auto-opened on folder open (owner, 2026-12-14):
-        // the user opens Flow/Decompile from the rail when they want them.
       } catch (e) {
         if (folderSeqRef.current !== seq) return;
         const message = e instanceof Error ? e.message : String(e);
-        // "Missing decompile output" is only the backend's not-found read of
-        // rawops.json (its message ends with the `uw decompile` hint). Every
-        // other failure — corrupt JSON, newer format, permission denied —
-        // is a real error and must surface with its own message instead of
-        // being misreported as a plain folder.
         const permissionDenied =
           /access is denied|permission denied|os error 5\b|os error 13\b/i.test(message);
         const isMissingOutput =
@@ -891,10 +912,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           (/no such file|cannot find|os error 2\b/i.test(message) ||
             /run `uw decompile/i.test(message));
         if (isMissingOutput) {
-          pushConsole(`Klasör açıldı (decompile çıktısı yok): ${path}`);
+          pushConsole(`Klasör açıldı (${detectedMode === "uw" ? "UW projesi" : "decompile çıktısı yok"}): ${path}`);
         } else {
           pushConsole(`✖ Decompile çıktısı yüklenemedi: ${message}`);
-          openPanel("console");
+          openPanel("console", { title: "Konsol" });
         }
       }
     },
@@ -917,7 +938,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       pushConsole(message);
       return;
     }
-    openPanel("problems");
+    openPanel("problems", { title: "Sorunlar" });
     if (!inTauri) {
       const message = "Kontrol tarayıcı modunda çalışmaz — masaüstü uygulamasında açın.";
       setCheckState({ status: "failed", message });
@@ -954,7 +975,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       pushConsole("Önce bir klasör açın.");
       return;
     }
-    openPanel("console");
+    openPanel("console", { title: "Konsol" });
     await runJobWrapped("Derle", ["build", workspace], workspace);
   }, [workspace, openPanel, runJobWrapped, pushConsole]);
 
@@ -991,6 +1012,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       photoPath,
       openPhoto,
       workspace,
+      workspaceMode,
       mod,
       diagnostics,
       checkState,
@@ -1032,6 +1054,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       photoPath,
       openPhoto,
       workspace,
+      workspaceMode,
       mod,
       diagnostics,
       checkState,

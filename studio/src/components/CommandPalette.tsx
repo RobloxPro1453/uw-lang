@@ -34,7 +34,7 @@ function CmdItem({
 }
 
 export default function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { workspace, jobLabel, openFolderDialog, runDecompile, runCheck, runBuild, openPanel, openPhoto, theme, setTheme } =
+  const { workspace, workspaceMode, jobLabel, openFolderDialog, runDecompile, runCheck, runBuild, openPanel, openPhoto, theme, setTheme } =
     useStudio();
   const jobHint = !inTauri
     ? "tarayıcıda çalışmaz"
@@ -104,9 +104,15 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
                 hint="hoş geldin"
                 onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))}
               />
-              <CmdItem value="Kontrol et uw check" icon={Play} label="Kontrol et (uw check)" hint={jobHint} onSelect={run(() => void runCheck())} />
-              <CmdItem value="Derle uw build" icon={Hammer} label="Derle (uw build)" hint={jobHint} onSelect={run(() => void runBuild())} />
-              <CmdItem value="Decompile çalıştır uw decompile" icon={Layers} label="Decompile çalıştır" hint={jobHint ?? "uw decompile"} onSelect={run(() => void runDecompile())} />
+              {workspaceMode !== "decompile" && workspaceMode !== "compiled" && (
+                <>
+                  <CmdItem value="Kontrol et uw check" icon={Play} label="Kontrol et (uw check)" hint={jobHint} onSelect={run(() => void runCheck())} />
+                  <CmdItem value="Derle uw build" icon={Hammer} label="Derle (uw build)" hint={jobHint} onSelect={run(() => void runBuild())} />
+                </>
+              )}
+              {workspaceMode !== "uw" && (
+                <CmdItem value="Decompile çalıştır uw decompile" icon={Layers} label="Decompile çalıştır" hint={jobHint ?? "uw decompile"} onSelect={run(() => void runDecompile())} />
+              )}
             </CommandGroup>
 
             {PANEL_CATEGORIES.map((cat) => {

@@ -380,10 +380,15 @@ function DialogInner(_props: IDockviewPanelProps) {
 
   const xyEdges: Edge[] = useMemo(() => {
     if (!doc || !showEdges) return [];
+    const dense = doc.edges.length > 150;
+    // In dense graphs (hundreds of edges), drawing all edges at once turns the
+    // canvas into an unreadable spiderweb — show edges for the selected node only.
+    if (dense && selectedId === null) return [];
     const out: Edge[] = [];
     doc.edges.forEach((e, i) => {
       if (!visibleIds.has(e.from) || !visibleIds.has(e.to)) return;
       const touches = selectedId === null || e.from === selectedId || e.to === selectedId;
+      if (dense && !touches) return;
       out.push({
         id: `${e.from}->${e.to}#${i}`,
         source: e.from,
