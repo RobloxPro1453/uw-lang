@@ -24,9 +24,11 @@
 //!
 //! Deliberately unwritten, with the reason named instead of a spelling invented: `val_abs`,
 //! `store_pow` and `store_sqrt` have no UW form today (no std helper, no operator) — see the lane
-//! report's K-items. Literal scale is the other open point (K1): the plain integer is the engine's raw
-//! value, while a bare UW local literal re-lowers ×1000, so exact op round-trip for literal operands
-//! belongs to the "Native context" handling the ROADMAP already calls for, not to this layer.
+//! report's K-items. Literal scale in statement form is the remaining open point (K1): the plain
+//! integer is the engine's raw value, while a bare UW local literal re-lowers ×1000, and a local's
+//! role (game number vs id) is not knowable from the operation alone, so exact round-trip for
+//! statement-form literals belongs to the "Native context" handling the ROADMAP already calls
+//! for. (Kit-word `*_fixed_point` milli parameters are scaled in `view.rs` — K1 there is closed.)
 
 use std::collections::{HashMap, HashSet};
 

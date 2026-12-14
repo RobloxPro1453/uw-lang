@@ -146,7 +146,15 @@ impl Viewer {
         let mut value = None;
         let mut call_args = Vec::new();
         for (template, arg) in step.args.iter().zip(&op.args) {
-            let text = self.arg(atlas, arg)?;
+            // K1: a `*_fixed_point` milli parameter is written in thousandths (`1.5` for the
+            // engine's 1500); every other parameter keeps the engine number as it stands.
+            let text = if template == "{value}" && is_set {
+                milli_set_value(&op.name, arg).or_else(|| self.arg(atlas, arg))?
+            } else if template != "{object}" {
+                milli_fixed_value(&op.name, template, arg).or_else(|| self.arg(atlas, arg))?
+            } else {
+                self.arg(atlas, arg)?
+            };
             match template.as_str() {
                 "{object}" => object = Some(text),
                 "{value}" if is_set => value = Some(text),
@@ -250,7 +258,14 @@ impl Viewer {
                 }
                 let mut object = None;
                 let mut call_args = Vec::new();
-                for (template, text) in step.args.iter().zip(args) {
+                for (at, (template, arg)) in step.args.iter().zip(&op.args).enumerate() {
+                    // K1, as in `line_kit_word`: a `*_fixed_point` milli argument reads in
+                    // thousandths; the already-rendered text stands for everything else.
+                    let text = if template == "{object}" {
+                        args[at].clone()
+                    } else {
+                        milli_fixed_value(name, template, arg).unwrap_or_else(|| args[at].clone())
+                    };
                     if template == "{object}" {
                         object = Some(text);
                     } else {
@@ -618,5 +633,37 @@ pub fn raw(op: &Op) -> String {
 impl Default for Viewer {
     fn default() -> Viewer {
         Viewer::new()
+    }
+}
+
+/// K1 (literal scale): a `*_fixed_point` parameter whose `scales.toml` row is `milli` (or the
+/// name rule fixes it milli) is written back in thousandths as a decimal (`1500` → `1.5`),
+/// because the lowering passes a fixed-point literal's thousandths through as the engine
+/// value. Every other parameter — `raw`, and the `time_*` units whose factors differ — keeps
+/// the engine number as it stands, which is exactly how a written literal lowers back there.
+/// Only an integer literal is scaled; a name/local/global already carries its own value.
+pub(crate) fn milli_fixed_value(native: &str, template: &str, arg: &Arg) -> Option<String> {
+    let Arg::Int(n) = arg else { return None };
+    let param = template.trim_matches(|c| c == '{' || c == '}');
+    if !param.ends_with("_fixed_point") {
+        return None;
+    }
+    if crate::ty::KitData::embedded().param_scale_by_name(native, param)
+        == Some(crate::ty::Scale::Milli)
+    {
+        Some(crate::ty::record_milli(*n))
+    } else {
+        None
+    }
+}
+
+/// K1 for a setter's generic `{value}`: the value parameter is the operation's last scale
+/// row, so a `*_fixed_point` milli last row scales the written literal the same way.
+pub(crate) fn milli_set_value(native: &str, arg: &Arg) -> Option<String> {
+    let (param, scale) = crate::ty::KitData::embedded().param_rows(native).last()?;
+    if *scale == crate::ty::Scale::Milli && param.ends_with("_fixed_point") {
+        milli_fixed_value(native, param, arg)
+    } else {
+        None
     }
 }

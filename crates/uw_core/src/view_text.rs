@@ -6,7 +6,7 @@
 //! (str_store_string, s10, "@You were born…")        → `text.store_string(s10, "You were born…")`
 //! (str_store_string, s5, "@Say \"hi\" {now")          → `text.store_string(s5, "Say \"hi\" \{now")`
 //! (str_store_string, s10, "@{reg3?daughter:son} …")   → None (an engine hole; see below)
-//! (position_set_x, pos53, 1500)                       → `pos53.x = 1500`
+//! (position_set_x, pos53, 1500)                       → `pos53.x = 1.5` (K1: the value is a `*_fixed_point` milli parameter, written in thousandths)
 //! (position_get_x, ":dx", ":p")                       → `let dx = p.x`
 //! (position_move_y, ":p", 0, 250)                     → `p.move_y(0, 250)`
 //! ```
@@ -213,11 +213,18 @@ impl TextPosView {
             let [pos, value] = op.args.as_slice() else {
                 return None;
             };
+            // K1: a component setter's value is a `*_fixed_point` milli parameter, so an
+            // integer literal reads in thousandths (`1.5` for the engine's 1500) and relowers
+            // to the same engine value; any other value keeps the shared rendering.
+            let value_text = match value {
+                Arg::Int(n) => crate::ty::record_milli(*n),
+                other => self.word(other, render)?,
+            };
             return Some(format!(
                 "{}.{} = {}",
                 self.position(pos, render)?,
                 word,
-                self.word(value, render)?
+                value_text
             ));
         }
         if let Some(word) = component(&op.name, true)
@@ -527,11 +534,11 @@ mod tests {
             "position_set_x",
             vec![Arg::Local(":p".into()), Arg::Int(1500)],
         );
-        assert_eq!(view.line(&set, &render).as_deref(), Some("p.x = 1500"));
+        assert_eq!(view.line(&set, &render).as_deref(), Some("p.x = 1.5"));
         let set_reg = op("position_set_y", vec![name("pos53"), Arg::Int(-250)]);
         assert_eq!(
             view.line(&set_reg, &render).as_deref(),
-            Some("pos53.y = -250")
+            Some("pos53.y = -0.25")
         );
         let get = op(
             "position_get_z",
@@ -541,7 +548,7 @@ mod tests {
         let scale = op("position_set_scale_x", vec![name("pos54"), Arg::Int(2000)]);
         assert_eq!(
             view.line(&scale, &render).as_deref(),
-            Some("pos54.scale_x = 2000")
+            Some("pos54.scale_x = 2")
         );
         let rotation = op(
             "position_get_rotation_around_z",

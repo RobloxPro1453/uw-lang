@@ -409,7 +409,12 @@ impl H1Viewer {
                 if at == dest_at {
                     rendered.push(dest.clone());
                 } else {
-                    match self.arg(atlas, arg) {
+                    // K1, as in `Viewer`: a `*_fixed_point` milli argument reads in thousandths.
+                    let text = (word.args.get(at).and_then(|template| {
+                        crate::view::milli_fixed_value(&op.name, template, arg)
+                    }))
+                    .or_else(|| self.arg(atlas, arg));
+                    match text {
                         Some(text) => rendered.push(text),
                         None => {
                             ok = false;

@@ -260,6 +260,9 @@ pub fn atlas() -> Atlas {
         "try_for_prop_instances",
         // shared slot families (party space set, view/lowering tests)
         "party_set_slot",
+        // K1 scale rendering tests (milli fixed setter + raw time_hours setter)
+        "agent_set_animation_progress",
+        "scene_set_day_time",
     ];
     let mut ops = Vec::new();
     let mut code = 1;

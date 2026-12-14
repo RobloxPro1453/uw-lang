@@ -266,6 +266,41 @@ fn script_param_reads_as_a_call_not_a_dotted_number() {
     );
 }
 
+/// K1: a setter whose value parameter is a `*_fixed_point` milli row (`agent.animation_progress`)
+/// writes its integer in thousandths and lowers back to the same engine value, while a
+/// `time_hours` value (`scene.day_time`) keeps the engine number as it stands.
+#[test]
+fn milli_fixed_setters_read_in_thousandths_and_time_values_stay_raw() {
+    let viewer = Viewer::new();
+    let atlas = atlas();
+    let progress = op(
+        "agent_set_animation_progress",
+        vec![Arg::Local(":a".into()), Arg::Int(1500)],
+    );
+    let line = viewer.line(&atlas, &progress).expect("animation_progress reads");
+    assert_eq!(line, "a.animation_progress = 1.5");
+    let lowered = lower_ok(&[("m", "fn probe(a: agent) {\n  a.animation_progress = 1.5\n}\n")]);
+    assert!(
+        lowered.scripts[0].1.iter().any(|op| {
+            op.name == "agent_set_animation_progress" && matches!(op.args.get(1), Some(Arg::Int(1500)))
+        }),
+        "{:?}",
+        lowered.scripts[0].1
+    );
+    // `scene_set_day_time` takes only the value (the current scene's time): no object.
+    let day = op("scene_set_day_time", vec![Arg::Int(12)]);
+    let line = viewer.line(&atlas, &day).expect("day_time reads");
+    assert_eq!(line, "scene.day_time = 12");
+    let lowered = lower_ok(&[("m", "fn probe() {\n  scene.day_time = 12\n}\n")]);
+    assert!(
+        lowered.scripts[0].1.iter().any(|op| {
+            op.name == "scene_set_day_time" && matches!(op.args.get(0), Some(Arg::Int(12)))
+        }),
+        "{:?}",
+        lowered.scripts[0].1
+    );
+}
+
 /// A `party_slot_eq`/`party_slot_ge` condition reads as a comparison of the slot's value
 /// (`party.town_6.lord == 5`; `neg|` on the ge flips it to `<`), and the reading lowers to a
 /// get plus a compare of the same cell — with the compared number in engine units, not

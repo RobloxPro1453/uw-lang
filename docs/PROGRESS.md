@@ -4,6 +4,8 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-14 · Viewer K1: `*_fixed_point` milli parametreler binde yazılıyor
+Kit-kelimesi/koşul/getter renderında ve pozisyon bileşen setter'ında tam-sayı artık binde (`a.animation_progress = 1.5`, `p.x = 1.5`) ve aynı motor değerine geri iniyor (pinli test; `scene.day_time` ham kalıyor). F4 ifade biçimi ölçeği ayrı açık not olarak duruyor.
 ## 2026-12-14 · Viewer: atama satırları dürüst + `store_script_param` çağrı biçimi
 Yerel hedefli bildirici atamalar (assign/store_*/getter) tek başına `let` taşıyor; sayısal parametre artık noktalı yol olmuyor (`let l0 = game.script_param(1)`, `1.script_param` inmiyordu). Verify: birebir aynı 2394→2661, assign uyumsuzluğu 840→573. Tam kapı 2300 yeşil.
 ## 2026-12-14 · Viewer: gövde-içi koşullar `require` olarak okunuyor
