@@ -13,21 +13,12 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Hammer, Minus, Moon, Play, Search, Square, Sun, X } from "lucide-react";
 import { api, inTauri, validateCreateName } from "../api";
-import { PHOTO_PANEL_HIDDEN, useStudio, type PanelKind } from "../store";
+import { PANEL_CATEGORIES, panelsByCategory } from "../lib/panels";
+import { baseName, joinUnder, normalizePath } from "../lib/paths";
+import { useStudio, type PanelKind } from "../store";
 import sealUrl from "../assets/seal.png";
 import pkg from "../../package.json";
 
-function baseName(p: string): string {
-  return p.split(/[\\/]/).filter(Boolean).pop() ?? p;
-}
-
-function joinUnder(root: string, name: string): string {
-  return `${root.replace(/[\\/]+$/, "")}/${name}`;
-}
-
-function normalizePath(p: string): string {
-  return p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-}
 
 /* Ad doğrulaması tek kaynaktan gelir (`api.validateCreateName`); klasör
    oluşturma doğrudan `api.createDir` çağırır (Explorer ile aynı yol). */
@@ -360,35 +351,15 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
     {
       id: "gorunum",
       label: "Görünüm",
-      items: [
-        { label: "Flow şeması", onSelect: () => open("flow", "Flow") },
-        { label: "Decompile blokları", onSelect: () => open("decompile", "Decompile") },
-        { label: "Forge — kayıt ızgarası", onSelect: () => open("forge", "Forge") },
-        { label: "Çeviri — strings tablosu", onSelect: () => open("translate", "Çeviri") },
-        { label: "Atlas — sözlük", onSelect: () => open("atlas", "Atlas") },
-        { label: "Oyna — oyunu başlat + log", onSelect: () => open("play", "Oyna") },
-        { label: "3B model", onSelect: () => open("model3d", "3B Model") },
-        ...(PHOTO_PANEL_HIDDEN
-          ? []
-          : [{ label: "Fotoğraf tezgâhı (tam ekran)", onSelect: () => openPhoto() }]),
-        { label: "Varlıklar — BRF/doku/ses", onSelect: () => open("assets", "Varlıklar") },
-        { label: "Kapsam — kapsama durumu", onSelect: () => open("coverage", "Kapsam") },
-        { label: "Referanslar — nerede kullanılıyor", onSelect: () => open("references", "Referanslar") },
-        { label: "Tablo Editörü — kayıtları düzenle", onSelect: () => open("tables", "Tablo Editörü") },
-        { label: "Karakter Stüdyosu — asker + ekipman", onSelect: () => open("character", "Karakter Stüdyosu") },
-        { label: "Diyalog Grafı — konuşma akışı", onSelect: () => open("dialog", "Diyalog Grafı") },
-        { label: "Harita Editörü — parti konumları", onSelect: () => open("map", "Harita Editörü") },
-        { label: "Varlık Denetimi — eksik varlıklar", onSelect: () => open("audit", "Varlık Denetimi") },
-        { label: "Watch — otomatik kontrol", onSelect: () => open("watch", "Watch") },
-        { label: "Paketleme — yayın zip'i", onSelect: () => open("package", "Paketleme") },
-        { label: "Akademi — öğrenme yolu", onSelect: () => open("academy", "Akademi") },
-        { label: "Sahne / Prop — sahne kayıtları", onSelect: () => open("sceneprop", "Sahne / Prop") },
-        { label: "Simülasyon — betiği Vm'de koş", onSelect: () => open("sim", "Simülasyon") },
-        { label: "Ekip — değişiklikler + notlar", onSelect: () => open("team", "Ekip") },
-        { separator: true },
-        { label: "Sorunlar", onSelect: () => open("problems", "Sorunlar") },
-        { label: "Konsol", onSelect: () => open("console", "Konsol") },
-      ],
+      items: PANEL_CATEGORIES.flatMap((cat, idx): MenuEntry[] => {
+        const items = panelsByCategory(cat.id);
+        if (items.length === 0) return [];
+        const entries: MenuEntry[] = items.map((p) => ({
+          label: p.label,
+          onSelect: () => (p.kind === "photo" ? openPhoto() : open(p.kind, p.title)),
+        }));
+        return idx > 0 ? [{ separator: true }, ...entries] : entries;
+      }),
     },
     {
       id: "pencere",

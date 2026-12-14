@@ -342,6 +342,7 @@ fn cmp_parsed_versions(a: &ParsedVersion, b: &ParsedVersion) -> std::cmp::Orderi
 /// `None` when either side is missing/empty/garbage (see
 /// [`parse_version_tag`]); callers must not treat `None` as "different,
 /// therefore update" — that is what [`photocraft_update_needed`] is for.
+#[cfg(test)]
 pub(crate) fn compare_version_tags(a: &str, b: &str) -> Option<std::cmp::Ordering> {
     Some(cmp_parsed_versions(&parse_version_tag(a)?, &parse_version_tag(b)?))
 }

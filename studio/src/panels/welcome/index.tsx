@@ -1,8 +1,10 @@
 // Welcome panel: brand block, quick-action cards, mod stats and hints.
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { FolderOpen, Hammer, Info, Layers, Play, Workflow, X, type LucideIcon } from "lucide-react";
+import { FolderOpen, GraduationCap, Hammer, Info, Layers, Play, X, type LucideIcon } from "lucide-react";
 import { api, dialogs, inTauri } from "../../api";
+import { panelsByRail } from "../../lib/panels";
+import { baseName } from "../../lib/paths";
 import { forgetRecentFolder, loadRecentFolders, useStudio } from "../../store";
 import bannerUrl from "../../assets/banner.jpg";
 
@@ -248,7 +250,7 @@ export default function WelcomePanel() {
             maxWidth: 520,
           }}
         >
-          Warband modları için yaşam alanı — kod, akış, decompile, kayıtlar, banner görselleri ve 3B tek pencerede.
+          Warband modları için tek çalışma tezgâhı — kod editörü, tablo, karakter, diyalog, harita, 3B ve oyun testi bir arada.
         </p>
 
         {!inTauri && (
@@ -313,15 +315,47 @@ export default function WelcomePanel() {
             disabledHint={jobHint}
           />
           <ActionCard
-            icon={Workflow}
-            title="Flow demosunu aç"
-            desc="Örnek akışı şemada gezin — klasör gerekmez"
-            onClick={() => openPanel("flow", { title: "Flow", params: { demo: true } })}
-            disabled={!inTauri}
-            disabledHint={!inTauri ? "Tarayıcıda çalışmaz — masaüstü uygulamasında açın" : undefined}
+            icon={GraduationCap}
+            title="UW Akademi"
+            desc="Adım adım UW dili ve modlama rehberi — klasör gerekmez"
+            onClick={() => openPanel("academy", { title: "Akademi" })}
             wide
           />
         </div>
+
+        {workspace && (
+          <div style={{ marginTop: 22 }}>
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 600,
+                letterSpacing: "0.08em",
+                textTransform: "uppercase",
+                color: "var(--muted)",
+                padding: "0 2px 8px",
+              }}
+            >
+              Modlama araçları
+            </div>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))",
+                gap: 8,
+              }}
+            >
+              {[...panelsByRail("primary-top"), ...panelsByRail("primary-mid").slice(0, 2)].map((p) => (
+                <ActionCard
+                  key={p.kind}
+                  icon={p.icon}
+                  title={p.title}
+                  desc={p.hint}
+                  onClick={() => openPanel(p.kind, { title: p.title })}
+                />
+              ))}
+            </div>
+          </div>
+        )}
 
         <div
           style={{
@@ -409,8 +443,8 @@ export default function WelcomePanel() {
           </div>
         )}
         {workspace && !mod && (
-          <div style={{ marginTop: 24, textAlign: "center", fontSize: 12, color: "var(--muted)" }}>
-            Bu klasörde yüklü decompile çıktısı yok — “Decompile et” ile üretebilirsiniz.
+          <div style={{ marginTop: 20, textAlign: "center", fontSize: 12, color: "var(--muted)" }}>
+            Açık çalışma alanı hazır — soldaki gezginden dosya açabilir veya yukarıdaki araçlarla düzenlemeye başlayabilirsiniz.
           </div>
         )}
         {workspace && (
@@ -462,6 +496,7 @@ export default function WelcomePanel() {
                     title={p}
                     onClick={() => void openFolder(p)}
                     onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
                         void openFolder(p);
@@ -493,7 +528,7 @@ export default function WelcomePanel() {
                         textOverflow: "ellipsis",
                       }}
                     >
-                      {p.split(/[\\/]/).filter(Boolean).pop() ?? p}
+                      {baseName(p)}
                     </span>
                     <span
                       className="mono"
@@ -542,7 +577,7 @@ export default function WelcomePanel() {
 
         <div style={{ marginTop: "auto", paddingTop: 40, textAlign: "center" }}>
           <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.9 }}>
-            <kbd style={kbdStyle}>Ctrl+K</kbd> komut paleti • Monaco editör • Flow, decompile ve kayıtlar tek pencerede
+            <kbd style={kbdStyle}>Ctrl+K</kbd> komut paleti • Monaco editör • Tablo, harita, diyalog ve 3B tek pencerede
           </div>
           <div style={{ marginTop: 4, fontSize: 11.5, color: "var(--faint)" }}>
             UW Studio kaynağı açık, ticari olmayan kullanıma ücretsiz bir geliştirme aracıdır (PolyForm Noncommercial); Warband dosyalarınız bilgisayarınızda kalır.

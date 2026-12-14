@@ -1,41 +1,13 @@
 // Ctrl+K / Ctrl+Shift+P command palette (cmdk). Overlay click or Escape
 // closes; every item runs its store action and then closes.
+// Panel entries come from the single registry (lib/panels.ts) grouped by workflow.
 
 import { useEffect, useRef } from "react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "cmdk";
-import {
-  Anvil,
-  BookOpen,
-  Box,
-  Boxes,
-  Bug,
-  ClipboardCheck,
-  Eye,
-  FlaskConical,
-  FolderOpen,
-  Gauge,
-  GraduationCap,
-  Hammer,
-  Image as ImageIcon,
-  Languages,
-  Layers,
-  Map as MapIcon,
-  MessageSquare,
-  Package,
-  Play,
-  Search,
-  Shapes,
-  Sparkles,
-  Table,
-  Sun,
-  Terminal,
-  User,
-  Users,
-  Workflow,
-  type LucideIcon,
-} from "lucide-react";
+import { FolderOpen, Hammer, Layers, Play, Sparkles, Sun, type LucideIcon } from "lucide-react";
 import { inTauri } from "../api";
-import { PHOTO_PANEL_HIDDEN, useStudio } from "../store";
+import { PANEL_CATEGORIES, panelsByCategory } from "../lib/panels";
+import { useStudio } from "../store";
 
 function CmdItem({
   value,
@@ -62,10 +34,8 @@ function CmdItem({
 }
 
 export default function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { workspace, jobLabel, openFolderDialog, runDecompile, runCheck, runBuild, openPanel, theme, setTheme } =
+  const { workspace, jobLabel, openFolderDialog, runDecompile, runCheck, runBuild, openPanel, openPhoto, theme, setTheme } =
     useStudio();
-  // Same reason ladder as the welcome cards (browser -> running job -> no workspace):
-  // the run commands show WHY they are inert instead of silently no-op'ing.
   const jobHint = !inTauri
     ? "tarayıcıda çalışmaz"
     : jobLabel !== null
@@ -83,7 +53,6 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
     const t = window.setTimeout(() => inputRef.current?.focus(), 0);
     return () => {
       window.clearTimeout(t);
-      // Kronolojik: kapanışta odağı geldiği elemana geri ver.
       const prev = prevFocusRef.current;
       if (prev && prev.isConnected) prev.focus();
       prevFocusRef.current = null;
@@ -95,8 +64,6 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        // Capture phase: also stop App's bubble-phase Esc handler, which
-        // would otherwise exit photo mode on the same keypress.
         e.stopPropagation();
         onClose();
       }
@@ -124,58 +91,62 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
     >
       <div className="uw-palette-box" role="dialog" aria-modal="true" aria-label="Komut paleti">
         <Command className="uw-cmdk" label="Komutlar">
-          <CommandInput ref={inputRef} autoFocus placeholder="Bir komut yazın..." />
+          <CommandInput ref={inputRef} autoFocus placeholder="Araç, panel veya komut ara…" />
           <CommandList>
             <CommandEmpty>Sonuç yok</CommandEmpty>
 
-            <CommandGroup heading="Dosya">
+            <CommandGroup heading="Dosya ve Proje">
               <CmdItem value="Klasör aç" icon={FolderOpen} label="Klasör aç" onSelect={run(() => void openFolderDialog())} />
               <CmdItem
-                value="Boş proje oluştur"
+                value="Boş proje oluştur hoş geldin"
                 icon={Sparkles}
                 label="Boş proje oluştur"
-                hint="hoş geldin kartı"
+                hint="hoş geldin"
                 onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))}
               />
+              <CmdItem value="Kontrol et uw check" icon={Play} label="Kontrol et (uw check)" hint={jobHint} onSelect={run(() => void runCheck())} />
+              <CmdItem value="Derle uw build" icon={Hammer} label="Derle (uw build)" hint={jobHint} onSelect={run(() => void runBuild())} />
+              <CmdItem value="Decompile çalıştır uw decompile" icon={Layers} label="Decompile çalıştır" hint={jobHint ?? "uw decompile"} onSelect={run(() => void runDecompile())} />
             </CommandGroup>
 
-            <CommandGroup heading="Çalıştır">
-              <CmdItem value="Decompile çalıştır" icon={Layers} label="Decompile çalıştır" hint={jobHint ?? "uw decompile"} onSelect={run(() => void runDecompile())} />
-              <CmdItem value="Kontrol et (uw check)" icon={Play} label="Kontrol et (uw check)" hint={jobHint} onSelect={run(() => void runCheck())} />
-              <CmdItem value="Derle (uw build)" icon={Hammer} label="Derle (uw build)" hint={jobHint} onSelect={run(() => void runBuild())} />
-            </CommandGroup>
+            {PANEL_CATEGORIES.map((cat) => {
+              const items = panelsByCategory(cat.id);
+              if (items.length === 0) return null;
+              return (
+                <CommandGroup key={cat.id} heading={cat.label}>
+                  {items.map((p) => (
+                    <CmdItem
+                      key={p.kind}
+                      value={`${p.title} ${p.label} ${p.hint}`}
+                      icon={p.icon}
+                      label={p.title}
+                      hint={p.hint}
+                      onSelect={run(() => {
+                        if (p.kind === "photo") openPhoto();
+                        else openPanel(p.kind, { title: p.title });
+                      })}
+                    />
+                  ))}
+                </CommandGroup>
+              );
+            })}
 
-            <CommandGroup heading="Paneller">
-              <CmdItem value="Flow panelini aç" icon={Workflow} label="Flow panelini aç" onSelect={run(() => openPanel("flow", { title: "Flow" }))} />
-              <CmdItem value="Flow demosunu aç" icon={Sparkles} label="Flow demosunu aç" hint="demo" onSelect={run(() => openPanel("flow", { title: "Flow", params: { demo: true } }))} />
-              <CmdItem value="Decompile panelini aç" icon={Layers} label="Decompile panelini aç" onSelect={run(() => openPanel("decompile", { title: "Decompile" }))} />
-              <CmdItem value="Forge (kayıt ızgarası) aç" icon={Anvil} label="Forge (kayıt ızgarası) aç" onSelect={run(() => openPanel("forge", { title: "Forge" }))} />
-              {!PHOTO_PANEL_HIDDEN && (
-                <CmdItem value="Fotoğraf tezgâhı aç" icon={ImageIcon} label="Fotoğraf tezgâhı aç" onSelect={run(() => openPanel("photo", { title: "Fotoğraf" }))} />
-              )}
-              <CmdItem value="3B model paneli aç" icon={Box} label="3B model paneli aç" onSelect={run(() => openPanel("model3d", { title: "3B Model" }))} />
-              <CmdItem value="Oyna paneli aç" icon={Play} label="Oyna paneli aç" hint="oyun + log" onSelect={run(() => openPanel("play", { title: "Oyna" }))} />
-              <CmdItem value="Çeviri paneli aç" icon={Languages} label="Çeviri paneli aç" onSelect={run(() => openPanel("translate", { title: "Çeviri" }))} />
-              <CmdItem value="Atlas paneli aç" icon={BookOpen} label="Atlas paneli aç" hint="sözlük" onSelect={run(() => openPanel("atlas", { title: "Atlas" }))} />
-              <CmdItem value="Ekip paneli aç" icon={Users} label="Ekip paneli aç" onSelect={run(() => openPanel("team", { title: "Ekip" }))} />
-              <CmdItem value="Varlıklar paneli aç" icon={Shapes} label="Varlıklar paneli aç" onSelect={run(() => openPanel("assets", { title: "Varlıklar" }))} />
-              <CmdItem value="Kapsam paneli aç" icon={Gauge} label="Kapsam paneli aç" hint="kapsama durumu" onSelect={run(() => openPanel("coverage", { title: "Kapsam" }))} />
-              <CmdItem value="Referanslar paneli aç" icon={Search} label="Referanslar paneli aç" hint="nerede kullanılıyor" onSelect={run(() => openPanel("references", { title: "Referanslar" }))} />
-              <CmdItem value="Tablo Editörü paneli aç" icon={Table} label="Tablo Editörü paneli aç" hint="kayıtları düzenle" onSelect={run(() => openPanel("tables", { title: "Tablo Editörü" }))} />
-              <CmdItem value="Karakter Stüdyosu paneli aç" icon={User} label="Karakter Stüdyosu paneli aç" hint="asker + ekipman" onSelect={run(() => openPanel("character", { title: "Karakter Stüdyosu" }))} />
-              <CmdItem value="Diyalog Grafı paneli aç" icon={MessageSquare} label="Diyalog Grafı paneli aç" hint="konuşma akışı" onSelect={run(() => openPanel("dialog", { title: "Diyalog Grafı" }))} />
-              <CmdItem value="Harita Editörü paneli aç" icon={MapIcon} label="Harita Editörü paneli aç" hint="parti konumları" onSelect={run(() => openPanel("map", { title: "Harita Editörü" }))} />
-              <CmdItem value="Varlık Denetimi paneli aç" icon={ClipboardCheck} label="Varlık Denetimi paneli aç" hint="eksik mesh/doku/ses" onSelect={run(() => openPanel("audit", { title: "Varlık Denetimi" }))} />
-              <CmdItem value="Watch paneli aç" icon={Eye} label="Watch paneli aç" hint="otomatik kontrol" onSelect={run(() => openPanel("watch", { title: "Watch" }))} />
-              <CmdItem value="Paketleme paneli aç" icon={Package} label="Paketleme paneli aç" hint="yayın zip'i" onSelect={run(() => openPanel("package", { title: "Paketleme" }))} />
-              <CmdItem value="Akademi paneli aç" icon={GraduationCap} label="Akademi paneli aç" hint="öğrenme yolu" onSelect={run(() => openPanel("academy", { title: "Akademi" }))} />
-              <CmdItem value="Sahne Prop paneli aç" icon={Boxes} label="Sahne / Prop paneli aç" hint="sahne kayıtları" onSelect={run(() => openPanel("sceneprop", { title: "Sahne / Prop" }))} />
-              <CmdItem value="Simülasyon paneli aç" icon={FlaskConical} label="Simülasyon paneli aç" hint="betiği Vm'de koş" onSelect={run(() => openPanel("sim", { title: "Simülasyon" }))} />
-              <CmdItem value="Sorunlar paneli" icon={Bug} label="Sorunlar paneli" onSelect={run(() => openPanel("problems", { title: "Sorunlar" }))} />
-              <CmdItem value="Konsol paneli" icon={Terminal} label="Konsol paneli" onSelect={run(() => openPanel("console", { title: "Konsol" }))} />
-              <CmdItem value="Hoş geldin paneli" icon={Sparkles} label="Hoş geldin paneli" onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))} />
+            <CommandGroup heading="Görünüm">
               <CmdItem
-                value="Temayı değiştir"
+                value="Hoş geldin ekranı"
+                icon={Sparkles}
+                label="Hoş geldin ekranı"
+                onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))}
+              />
+              <CmdItem
+                value="Flow demosunu aç"
+                icon={Sparkles}
+                label="Flow demosunu aç"
+                hint="demo"
+                onSelect={run(() => openPanel("flow", { title: "Flow", params: { demo: true } }))}
+              />
+              <CmdItem
+                value="Temayı değiştir koyu açık"
                 icon={Sun}
                 label="Temayı değiştir"
                 hint={theme === "dark" ? "koyu" : "açık"}

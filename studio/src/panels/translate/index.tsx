@@ -9,6 +9,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import type { IDockviewPanelProps } from "dockview-react";
 import { Check, Copy, Languages, Loader2, Search, X } from "lucide-react";
 import { api, inTauri, type RecordRow } from "../../api";
+import { escapeUwLiteral } from "../../lib/kitText";
 import { useStudio } from "../../store";
 
 const ROW_CAP = 300;
@@ -59,11 +60,6 @@ function looksLikeIdentifier(text: string): boolean {
   return /[_./\\=()]/.test(text) || /^[A-Z][A-Z0-9_]*$/.test(text);
 }
 
-/** Yeni metni .uw dizesi olarak tırnakla (backend'deki write_str ile aynı kaçışlar). */
-function escapeUwLiteral(text: string): string {
-  const normalized = text.replace(/\r\n|\r/g, "\n");
-  return `"${normalized.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
-}
 
 /**
  * Kayıt değerinde `<field>` alanının ilk dizecik token'ını yeni metinle

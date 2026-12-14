@@ -26,6 +26,7 @@ import {
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, Info, MessageSquare, RefreshCw, Search } from "lucide-react";
 import { api, inTauri, type FlowGraphDoc, type FlowGraphLine, type FlowGraphNode } from "../../api";
+import { unquoteKitText } from "../../lib/kitText";
 import { useStudio } from "../../store";
 
 const KIND_LABELS: Record<string, string> = {
@@ -44,25 +45,6 @@ function kindLabel(kind: string): string {
   return KIND_LABELS[kind] ?? kind;
 }
 
-function unquoteKitText(text: string): string {
-  const t = text.trim();
-  if (t.length < 2 || !t.startsWith('"') || !t.endsWith('"')) return t;
-  // Single-pass decode: chained replaces would misread "\\n" (escaped
-  // backslash + n) as backslash + newline.
-  const inner = t.slice(1, -1);
-  let out = "";
-  for (let i = 0; i < inner.length; i += 1) {
-    const c = inner[i];
-    if (c === "\\" && i + 1 < inner.length) {
-      const next = inner[i + 1] as string;
-      out += next === "n" ? "\n" : next === "t" ? "\t" : next;
-      i += 1;
-    } else {
-      out += c;
-    }
-  }
-  return out;
-}
 
 /** First quoted literal of a source line, unquoted (escape-aware). */
 function literalOfLine(sourceLine: string): string | null {

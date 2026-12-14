@@ -9,6 +9,7 @@ import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "r
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, Anvil, Copy, Eye, Loader2, Search, X } from "lucide-react";
 import { api, inTauri, type RecordRow, type TableField, type TableRecord } from "../../api";
+import { escapeUwLiteral } from "../../lib/kitText";
 import { useStudio } from "../../store";
 
 const ROW_CAP = 250;
@@ -238,11 +239,6 @@ function unescapeUwLiteral(inner: string): string {
   return inner.replace(/\\(.)/g, (_m, c: string) => (c === "n" ? "\n" : c === "t" ? "\t" : c));
 }
 
-/** Yeni metni .uw dizesi olarak tırnakla (backend write_str kaçışlarıyla aynı). */
-function escapeUwLiteral(text: string): string {
-  const normalized = text.replace(/\r\n|\r/g, "\n");
-  return `"${normalized.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
-}
 
 function editableTextFields(value: unknown): EditableTextField[] {
   if (!Array.isArray(value)) return [];

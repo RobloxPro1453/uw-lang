@@ -4,17 +4,21 @@
 //! the headless `uw_studio` core library (model/loaders). Long `uw` jobs
 //! stream their output lines as `uw-log` events (payload: one line, string).
 
+mod brf;
 mod commands;
 mod dto;
+mod image_dds;
 mod sim;
 mod platform;
 mod state;
 mod table_records;
 mod table_schemas;
 
+use brf::*;
 use commands::*;
 #[allow(unused_imports)]
 use dto::*;
+use image_dds::*;
 #[allow(unused_imports)]
 use sim::{sim_project, sim_run};
 #[allow(unused_imports)]
@@ -478,7 +482,7 @@ mod tests {
         // Smallest own-written Warband BRF: rfver + texture + material +
         // one-triangle mesh + end. Layout per docs/bilgi/brf-formati.md.
         let mut b: Vec<u8> = Vec::new();
-        let mut tag = |b: &mut Vec<u8>, s: &str| {
+        let tag = |b: &mut Vec<u8>, s: &str| {
             b.extend_from_slice(&(s.len() as u32).to_le_bytes());
             b.extend_from_slice(s.as_bytes());
         };

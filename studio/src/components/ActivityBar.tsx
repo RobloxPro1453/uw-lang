@@ -1,38 +1,17 @@
-// 48px icon rail (VS Code activity bar). Top group opens work panels, the
-// bottom group holds Problems + Console. Active panel highlighting follows
-// dockview when possible and local clicks otherwise.
+// 48px icon rail (VS Code activity bar).
+// Primary rail holds the core daily modder tools grouped by workflow; secondary
+// and developer panels live in the "Diğer araçlar" categorized launcher popover
+// so the rail stays scannable without scrolling through 20+ mystery icons.
 
-import { useEffect, useState } from "react";
-import {
-  Anvil,
-  BookOpen,
-  Box,
-  Boxes,
-  Bug,
-  ClipboardCheck,
-  Eye,
-  FlaskConical,
-  FolderTree,
-  Gauge,
-  GraduationCap,
-  Image as ImageIcon,
-  Languages,
-  Layers,
-  Package,
-  Map as MapIcon,
-  MessageSquare,
-  Play,
-  Search,
-  Shapes,
-  Table,
-  Terminal,
-  User,
-  Users,
-  Workflow,
-  type LucideIcon,
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Bug, FolderTree, LayoutGrid, Terminal, type LucideIcon } from "lucide-react";
 import { severityOf } from "../api";
-import { PHOTO_PANEL_HIDDEN, useStudio } from "../store";
+import {
+  PANEL_CATEGORIES,
+  panelsByRail,
+  type PanelMeta,
+} from "../lib/panels";
+import { useStudio, type PanelKind } from "../store";
 
 function ActivityButton({
   title,
@@ -40,6 +19,7 @@ function ActivityButton({
   active,
   badge,
   badgeDanger,
+  expanded,
   onClick,
 }: {
   title: string;
@@ -47,6 +27,7 @@ function ActivityButton({
   active: boolean;
   badge?: string;
   badgeDanger?: boolean;
+  expanded?: boolean;
   onClick: () => void;
 }) {
   const [hover, setHover] = useState(false);
@@ -55,22 +36,24 @@ function ActivityButton({
       type="button"
       title={title}
       aria-label={title}
-      aria-pressed={active}
+      aria-pressed={expanded === undefined ? active : undefined}
+      aria-expanded={expanded}
       onClick={onClick}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{
         position: "relative",
         width: 48,
-        height: 48,
+        height: 44,
         flexShrink: 0,
         display: "grid",
         placeItems: "center",
         padding: 0,
         border: "none",
-        background: "transparent",
+        background: active || hover ? "var(--surface-hover)" : "transparent",
         color: active || hover ? "var(--text-strong)" : "var(--faint)",
         cursor: "pointer",
+        transition: "color 120ms ease, background 120ms ease",
       }}
     >
       {active && (
@@ -87,12 +70,12 @@ function ActivityButton({
           }}
         />
       )}
-      <Icon size={22} strokeWidth={1.6} />
+      <Icon size={20} strokeWidth={1.65} />
       {badge && (
         <span
           style={{
             position: "absolute",
-            top: 6,
+            top: 5,
             right: 5,
             minWidth: 14,
             height: 14,
@@ -113,12 +96,114 @@ function ActivityButton({
   );
 }
 
+function RailDivider() {
+  return (
+    <span
+      aria-hidden
+      style={{
+        width: 24,
+        height: 1,
+        background: "var(--border)",
+        margin: "4px 0",
+        flexShrink: 0,
+      }}
+    />
+  );
+}
+
+function LauncherItem({
+  panel,
+  active,
+  onSelect,
+}: {
+  panel: PanelMeta;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  const [hover, setHover] = useState(false);
+  const Icon = panel.icon;
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onSelect}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{
+        width: "100%",
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        padding: "7px 10px",
+        border: "none",
+        borderRadius: 5,
+        background: active
+          ? "var(--surface-hover)"
+          : hover
+            ? "var(--surface-hover)"
+            : "transparent",
+        color: active || hover ? "var(--text-strong)" : "var(--text)",
+        cursor: "pointer",
+        textAlign: "left",
+        font: "inherit",
+      }}
+    >
+      <span
+        aria-hidden
+        style={{
+          width: 26,
+          height: 26,
+          borderRadius: 5,
+          display: "grid",
+          placeItems: "center",
+          flexShrink: 0,
+          background: active ? "var(--accent)" : "var(--bg)",
+          color: active ? "#fff" : "var(--muted)",
+          border: active ? "none" : "1px solid var(--border)",
+        }}
+      >
+        <Icon size={15} strokeWidth={1.7} />
+      </span>
+      <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
+        <span
+          style={{
+            fontSize: 12.5,
+            fontWeight: active ? 600 : 500,
+            color: "var(--text-strong)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          {panel.title}
+        </span>
+        <span
+          style={{
+            fontSize: 11,
+            color: "var(--muted)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          {panel.hint}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 interface DockLike {
   activePanel?: { id: string } | null;
   onDidActivePanelChange?: (
     cb: (panel: { id: string } | null | undefined) => void,
   ) => { dispose(): void } | undefined;
 }
+
+const PRIMARY_TOP = panelsByRail("primary-top");
+const PRIMARY_MID = panelsByRail("primary-mid");
+const OVERFLOW_PANELS = panelsByRail("overflow");
+const OVERFLOW_KINDS = new Set<string>(OVERFLOW_PANELS.map((p) => p.kind));
 
 export default function ActivityBar({
   sidebarOpen,
@@ -129,6 +214,8 @@ export default function ActivityBar({
 }) {
   const { dock, openPanel, diagnostics, workMode, openPhoto } = useStudio();
   const [dockActive, setDockActive] = useState<string | null>(null);
+  const [launcherOpen, setLauncherOpen] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!dock) {
@@ -137,8 +224,6 @@ export default function ActivityBar({
     }
     const api = dock as unknown as DockLike;
     const apply = (p: { id: string } | null | undefined) => {
-      // No argument / no active panel (last panel closed) must clear the
-      // highlight — otherwise the previously active button stays lit.
       setDockActive(p ? (p.id.split(":")[0] ?? null) : null);
     };
     try {
@@ -161,51 +246,54 @@ export default function ActivityBar({
     };
   }, [dock]);
 
-  const open = (
-    kind:
-      | "flow"
-      | "decompile"
-      | "forge"
-      | "photo"
-      | "model3d"
-      | "problems"
-      | "console"
-      | "play"
-      | "translate"
-      | "atlas"
-      | "team"
-      | "assets"
-      | "coverage"
-      | "references"
-      | "tables"
-      | "character"
-      | "dialog"
-      | "map"
-      | "audit"
-      | "watch"
-      | "package"
-      | "academy"
-      | "sceneprop"
-      | "sim",
-    title: string,
-  ) => {
-    // Dock not ready yet: the store queues the open and dockview's active
-    // panel syncs this highlight once it lands — don't light it falsely now.
+  useEffect(() => {
+    if (!launcherOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setLauncherOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setLauncherOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown, true);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown, true);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [launcherOpen]);
+
+  const open = (kind: PanelKind, title: string) => {
+    setLauncherOpen(false);
+    if (kind === "photo") {
+      openPhoto();
+      return;
+    }
     if (dock) setDockActive(kind);
     openPanel(kind, { title });
   };
 
   const errors = diagnostics.filter((d) => severityOf(d) === "error").length;
-  // Badge mirrors the Problems header total (info diagnostics included);
-  // StatusBar used to hide info-only results entirely, hence the mismatch.
   const problemBadge = diagnostics.length > 0 ? String(diagnostics.length) : undefined;
-  // In photo mode the dock is hidden; the last code panel should not look active.
   const effectiveActive = workMode === "code" ? dockActive : null;
+  const overflowActive = effectiveActive !== null && OVERFLOW_KINDS.has(effectiveActive);
+
+  const overflowGroups = PANEL_CATEGORIES.map((cat) => ({
+    cat,
+    items: OVERFLOW_PANELS.filter((p) => p.category === cat.id),
+  })).filter((g) => g.items.length > 0);
 
   return (
     <nav
+      ref={navRef}
       aria-label="Etkinlik çubuğu"
       style={{
+        position: "relative",
         width: 48,
         flexShrink: 0,
         background: "var(--chrome)",
@@ -214,10 +302,9 @@ export default function ActivityBar({
         flexDirection: "column",
         alignItems: "center",
         padding: "4px 0 6px",
+        zIndex: 40,
       }}
     >
-      {/* Scrollable middle: 20+ program icons overflow a short window
-          instead of pushing the pinned bottom group off-screen. */}
       <div
         style={{
           flex: 1,
@@ -230,149 +317,50 @@ export default function ActivityBar({
           alignItems: "center",
         }}
       >
-      <ActivityButton
-        title="Gezgin"
-        icon={FolderTree}
-        active={sidebarOpen}
-        onClick={onToggleSidebar}
-      />
-      <ActivityButton
-        title="Flow şeması"
-        icon={Workflow}
-        active={effectiveActive === "flow"}
-        onClick={() => open("flow", "Flow")}
-      />
-      <ActivityButton
-        title="Decompile blokları"
-        icon={Layers}
-        active={effectiveActive === "decompile"}
-        onClick={() => open("decompile", "Decompile")}
-      />
-      <ActivityButton
-        title="Forge — kayıt ızgarası"
-        icon={Anvil}
-        active={effectiveActive === "forge"}
-        onClick={() => open("forge", "Forge")}
-      />
-      {!PHOTO_PANEL_HIDDEN && (
         <ActivityButton
-          title="Fotoğraf tezgâhı (tam ekran)"
-          icon={ImageIcon}
-          active={workMode === "photo"}
-          onClick={() => openPhoto()}
+          title="Gezgin — proje dosyaları"
+          icon={FolderTree}
+          active={sidebarOpen}
+          onClick={onToggleSidebar}
         />
-      )}
-      <ActivityButton
-        title="3B model"
-        icon={Box}
-        active={effectiveActive === "model3d"}
-        onClick={() => open("model3d", "3B Model")}
-      />
-      <ActivityButton
-        title="Oyna — oyunu başlat + log"
-        icon={Play}
-        active={effectiveActive === "play"}
-        onClick={() => open("play", "Oyna")}
-      />
-      <ActivityButton
-        title="Çeviri — strings tablosu"
-        icon={Languages}
-        active={effectiveActive === "translate"}
-        onClick={() => open("translate", "Çeviri")}
-      />
-      <ActivityButton
-        title="Atlas — sözlük"
-        icon={BookOpen}
-        active={effectiveActive === "atlas"}
-        onClick={() => open("atlas", "Atlas")}
-      />
-      <ActivityButton
-        title="Ekip — değişiklikler + notlar"
-        icon={Users}
-        active={effectiveActive === "team"}
-        onClick={() => open("team", "Ekip")}
-      />
-      <ActivityButton
-        title="Varlıklar — BRF/doku/ses"
-        icon={Shapes}
-        active={effectiveActive === "assets"}
-        onClick={() => open("assets", "Varlıklar")}
-      />
-      <ActivityButton
-        title="Kapsam — derleyici kapsama durumu"
-        icon={Gauge}
-        active={effectiveActive === "coverage"}
-        onClick={() => open("coverage", "Kapsam")}
-      />
-      <ActivityButton
-        title="Referanslar — nerede kullanılıyor"
-        icon={Search}
-        active={effectiveActive === "references"}
-        onClick={() => open("references", "Referanslar")}
-      />
-      <ActivityButton
-        title="Tablo Editörü — kayıtları düzenle"
-        icon={Table}
-        active={effectiveActive === "tables"}
-        onClick={() => open("tables", "Tablo Editörü")}
-      />
-      <ActivityButton
-        title="Karakter Stüdyosu — asker + ekipman"
-        icon={User}
-        active={effectiveActive === "character"}
-        onClick={() => open("character", "Karakter Stüdyosu")}
-      />
-      <ActivityButton
-        title="Diyalog Grafı — konuşma/menü akışı"
-        icon={MessageSquare}
-        active={effectiveActive === "dialog"}
-        onClick={() => open("dialog", "Diyalog Grafı")}
-      />
-      <ActivityButton
-        title="Harita Editörü — parti konumları"
-        icon={MapIcon}
-        active={effectiveActive === "map"}
-        onClick={() => open("map", "Harita Editörü")}
-      />
-      <ActivityButton
-        title="Varlık Denetimi — eksik mesh/doku/ses"
-        icon={ClipboardCheck}
-        active={effectiveActive === "audit"}
-        onClick={() => open("audit", "Varlık Denetimi")}
-      />
-      <ActivityButton
-        title="Watch — otomatik kontrol/derleme"
-        icon={Eye}
-        active={effectiveActive === "watch"}
-        onClick={() => open("watch", "Watch")}
-      />
-      <ActivityButton
-        title="Paketleme — yayın zip'i"
-        icon={Package}
-        active={effectiveActive === "package"}
-        onClick={() => open("package", "Paketleme")}
-      />
-      <ActivityButton
-        title="Akademi — öğrenme yolu"
-        icon={GraduationCap}
-        active={effectiveActive === "academy"}
-        onClick={() => open("academy", "Akademi")}
-      />
-      <ActivityButton
-        title="Sahne / Prop — sahne kayıtları ve proplar"
-        icon={Boxes}
-        active={effectiveActive === "sceneprop"}
-        onClick={() => open("sceneprop", "Sahne / Prop")}
-      />
-      <ActivityButton
-        title="Simülasyon — betiği Vm'de koş"
-        icon={FlaskConical}
-        active={effectiveActive === "sim"}
-        onClick={() => open("sim", "Simülasyon")}
-      />
 
+        <RailDivider />
+
+        {PRIMARY_TOP.map((p) => (
+          <ActivityButton
+            key={p.kind}
+            title={p.label}
+            icon={p.icon}
+            active={effectiveActive === p.kind}
+            onClick={() => open(p.kind, p.title)}
+          />
+        ))}
+
+        <RailDivider />
+
+        {PRIMARY_MID.map((p) => (
+          <ActivityButton
+            key={p.kind}
+            title={p.label}
+            icon={p.icon}
+            active={effectiveActive === p.kind}
+            onClick={() => open(p.kind, p.title)}
+          />
+        ))}
+
+        <RailDivider />
+
+        <ActivityButton
+          title="Diğer araçlar (Sahne, Çeviri, Watch, Simülasyon, Paketleme…)"
+          icon={LayoutGrid}
+          active={launcherOpen || overflowActive}
+          expanded={launcherOpen}
+          onClick={() => setLauncherOpen((v) => !v)}
+        />
       </div>
-      <span aria-hidden style={{ width: 24, height: 1, background: "var(--border)", margin: "4px 0" }} />
+
+      <RailDivider />
+
       <ActivityButton
         title="Sorunlar"
         icon={Bug}
@@ -387,6 +375,70 @@ export default function ActivityBar({
         active={effectiveActive === "console"}
         onClick={() => open("console", "Konsol")}
       />
+
+      {launcherOpen && (
+        <div
+          role="menu"
+          aria-label="Diğer araçlar"
+          style={{
+            position: "absolute",
+            left: 52,
+            top: 8,
+            bottom: 8,
+            width: 280,
+            maxHeight: "calc(100vh - 96px)",
+            overflowY: "auto",
+            background: "var(--surface)",
+            border: "1px solid var(--border-strong)",
+            borderRadius: 8,
+            boxShadow: "0 14px 38px rgba(0, 0, 0, 0.45)",
+            padding: 10,
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+            zIndex: 80,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "2px 6px 4px",
+              borderBottom: "1px solid var(--border)",
+            }}
+          >
+            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>
+              Diğer Araçlar
+            </span>
+            <span style={{ fontSize: 10.5, color: "var(--faint)" }}>Ctrl+K</span>
+          </div>
+          {overflowGroups.map(({ cat, items }) => (
+            <div key={cat.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <div
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 600,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.04em",
+                  color: "var(--faint)",
+                  padding: "2px 8px 3px",
+                }}
+              >
+                {cat.label}
+              </div>
+              {items.map((p) => (
+                <LauncherItem
+                  key={p.kind}
+                  panel={p}
+                  active={effectiveActive === p.kind}
+                  onSelect={() => open(p.kind, p.title)}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </nav>
   );
 }
