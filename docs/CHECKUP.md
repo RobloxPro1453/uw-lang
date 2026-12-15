@@ -370,6 +370,13 @@ Kurmak: önce bir kez `cargo run -q -p uw_cli --bin uw -- build examples/merchan
 
 - **Sonuç:**
 
+---
+
+## UW Studio açık hatalar ve eksikler (2026-12-15 sahip bildirimi — sonraki oturum ilk iş)
+
+- **[KRİTİK BUG] Sahte "kaydedilmemiş değişiklik var" uyarısı:** Kullanıcı hiçbir dosya/kayıt düzenlemediği halde her seferinde kaydedilmemiş değişiklik var uyarısı çıkıyor. Kök neden kontrol edilecek: `studio/src/store.tsx` (`dirtyPaths`/`registerGuard`), `studio/src/panels/editor/index.tsx` (Monaco `setValue` + CRLF/LF -> `onDidChangeModelContent`), `studio/src/panels/tables/index.tsx`, `studio/src/panels/team/index.tsx`, `studio/src/panels/map/index.tsx`.
+- **Genel durum:** Studio hâlâ hatalarla dolu ve eksik; sonraki oturumda sahte dirty bug'ı kapatıldıktan sonra kalan hatalar ve eksik akışlar tek tek tespit edilip düzeltilecek.
+
 <sub>Ajanlar için: yeni deneme biçimi: numaralı başlık (ne ve hangi tuş) · "Ne değişti" · "Beklenen:" · boş **Sonuç:**
 satırı. Yalnız tuş ve ekranda görüneni yaz; ajan terimi kullanma; deneme mümkünse tek adım. Oyun bulgusu önce
 sınıflanır (KARARNAMELER): [mikro] sınav kodu, [makro] dil/derleyici.</sub>

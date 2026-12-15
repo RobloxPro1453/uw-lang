@@ -1,8 +1,19 @@
-# Devir (2026-12-13 turu: kapsam kapanışı + fn-dilim 1; üst özet güncel)
+# Devir (2026-12-15: UW Studio 25-panel anti-slop revizyonu + gerçek map.txt; AÇIK BUG: sahte "kaydedilmemiş değişiklik" + Studio hâlâ eksik/hatalı)
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
-## Şu an durum (tek doğru bu — 2026-12-13)
+## Şu an durum (2026-12-15 — SONRA DEVAM EDİLECEK)
+
+- **Sahip notu (2026-12-15, bağlayıcı):** UW Studio **hâlâ hatalarla dolu ve eksik**. Bu turda duruldu, sonraki oturumda buradan devam edilecek.
+- **BİR NUMARALI AÇIK BUG (sahip bildirimi, 2026-12-15):** Kullanıcı hiçbir şey yapmadığı halde her seferinde **"kaydedilmemiş değişiklik var"** uyarısı çıkıyor. Sonraki oturumun ilk işi kök nedenini bulup testle kapatmak. İlk bakılacak dosyalar: `studio/src/store.tsx` (`dirtyPaths` / `registerGuard`), `studio/src/panels/editor/index.tsx` (Monaco `setValue` / CRLF-LF değişiminde `onDidChangeModelContent` ile `dirtyRef=true` olması), `studio/src/panels/tables/index.tsx` (`initialFor` / `drafts`), `studio/src/panels/team/index.tsx` (`notesDirty`), `studio/src/panels/map/index.tsx` (`dirtyParties`).
+- **2026-12-15 turunda bitenler (`gemini/buyuk-tur`, commit `876eddbe`, `uw-studio.exe` release derlendi):**
+  - Verilen iki anti-slop tasarım becerisiyle (`frontend-design-deslop` + `frontend-design`) 25 Studio panelinin tamamı + `TitleBar` + `index.css` + `ui.tsx` + `panels.ts` tek seferde yenilendi (33 dosya, net -452 satır; çift başlıklar, SaaS kart yığınları, eyebrow ve em-dash'ler temizlendi).
+  - `TitleBar.tsx` üst bara çift tıklayınca tam ekran olmama / takılma bug'ı düzeltildi (`data-tauri-drag-region` ile `onMouseDown`/`onDoubleClick` çakışması kaldırıldı).
+  - Gerçek Warband `map.txt` arazi motoru eklendi (`studio/src-tauri/src/map_terrain.rs`, 41.387 üçgen topografik hillshade + biyom + kıyı şeridi PNG rasterizer; `cargo test` **81/81 geçti**).
+  - Önceki turlarda (`b6d8ba57`..`7226d58d`): `coverage` açılışta otomatik çalışma kapatıldı + iptal eklendi, `sim` eski çıktı kalma bug'ı giderildi, `decompile` UW projesinde decompile önermeyi bıraktı, `play` exe boşken `"Kontrol ediliyor…"` takılması giderildi, `translate` sütunları açılır-kapanır yapıldı, `model3d` LOD gizle + bilgi çekmecesi eklendi, `sceneprop` yanlış kırmızı çarpılar kaldırıldı.
+- **Çalışma ağacı notu:** Dal `gemini/buyuk-tur`; yalnız önceden gelen 5 `claudevolution 3.0.9` senkron dosyası (`.evrim/version` ve `cv-init/SKILL.md` kopyaları) uncommitted bırakıldı. Her Studio turu sonunda `studio/` içinde `npx.cmd tauri build --no-bundle` ile standalone `uw-studio.exe` derlenmeli (bare `cargo build --release` `localhost:1420` hatası verir).
+
+## Önceki durum (2026-12-13 / 2026-12-14 özeti)
 
 - **GitHub AÇIK ve güncel:** uzak `main` filtreli yayın ağacı (iç belgeler/ajan klasörleri hariç, `docs/bilgi/anlam`+`maden` dahil); yerel dal `gemini/buyuk-tur`. Yayın yordamı: taze klon → index-filter → `docs/bilgi/anlam`+`maden`+`ilerleme-yuzdesi.md` geri ekle → tek commit → force-push `HEAD:main`.
 - **Öncelik düzeltmesi (sahip, 2026-12-13):** Sim genişliği ilk öncelik değil. Asıl amaç/vizyon: sahip bu derleyiciyi geliştirmeden Native üstünde tamamen işlevli modları UW ile kendi başına yazabilmeli. Sim dilimleri başladığı işi bitirir ama yeni sim sınıfı bu önceliğin arkasında; ölçü başlıktaki %45,8 + oyun kanıtları.
