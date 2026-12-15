@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Check, GraduationCap } from "lucide-react";
+import { Check } from "lucide-react";
 import { inTauri } from "../../api";
 import { useStudio, type PanelKind } from "../../store";
 
@@ -200,47 +200,29 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
   };
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
-      <div className="uw-toolbar">
-        <GraduationCap size={14} color="var(--muted)" />
-        <span className="uw-toolbar-title">Akademi</span>
-        <span className="uw-badge uw-badge-accent">
-          {done.length}/{LESSONS.length} tamamlandı
-        </span>
-        <span style={{ flex: 1 }} />
-        <span style={{ color: "var(--faint)", fontSize: 11.5 }}>
-          {inTauri ? "Aksiyonlar açık projen üzerinde çalışır" : "Tarayıcı modunda aksiyonlar çalışmaz"}
-        </span>
-      </div>
-
+    <div className="uw-panel">
       <div className="uw-split">
-        {/* Lesson list */}
-        <div className="uw-pane-list" style={{ width: 270 }}>
-          <div style={{ padding: "10px 12px 8px", borderBottom: "1px solid var(--border)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--muted)", marginBottom: 6 }}>
+        {/* Left: compact curriculum index */}
+        <div className="uw-pane-list" style={{ width: 256 }}>
+          <div style={{ padding: "10px 12px 9px", borderBottom: "1px solid var(--border)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "var(--muted)", marginBottom: 6 }}>
               <span>İlerleme</span>
-              <span className="mono">{Math.round((done.length / LESSONS.length) * 100)}%</span>
+              <span className="mono uw-num">
+                {done.length}/{LESSONS.length}
+              </span>
             </div>
-            <div style={{ height: 5, borderRadius: 999, background: "var(--surface-hover)", overflow: "hidden" }}>
+            <div style={{ height: 3, background: "var(--surface-hover)", overflow: "hidden" }}>
               <div
                 style={{
                   width: `${(done.length / LESSONS.length) * 100}%`,
                   height: "100%",
                   background: "var(--success)",
-                  transition: "width 200ms ease",
+                  transition: "width 160ms ease",
                 }}
               />
             </div>
           </div>
-          <div className="uw-scroll" style={{ padding: "6px 0" }}>
+          <div className="uw-scroll" style={{ padding: "4px 0" }}>
             {LESSONS.map((l, i) => {
               const isSel = lesson !== undefined && l.id === lesson.id;
               const isDone = done.includes(l.id);
@@ -261,13 +243,13 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     {isDone ? (
-                      <Check size={13} style={{ color: "var(--success)", flexShrink: 0 }} />
+                      <Check size={12} style={{ color: "var(--success)", flexShrink: 0 }} />
                     ) : (
-                      <span className="mono" style={{ color: "var(--faint)", fontSize: 11, width: 14, textAlign: "center" }}>
+                      <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: 11, width: 14, textAlign: "center" }}>
                         {i + 1}
                       </span>
                     )}
-                    <span style={{ fontSize: 12.5, fontWeight: isSel ? 600 : 500 }}>{l.title}</span>
+                    <span style={{ fontSize: 12.5, fontWeight: isSel ? 600 : 400 }}>{l.title}</span>
                   </div>
                   <div style={{ color: "var(--faint)", fontSize: 11, paddingLeft: 22 }}>
                     {l.level}
@@ -278,16 +260,24 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
           </div>
         </div>
 
-        {/* Lesson detail */}
-        <div className="uw-pane-detail uw-scroll" style={{ padding: "22px 26px 32px" }}>
+        {/* Right: direct clean documentation reading surface (no card wrapper) */}
+        <div className="uw-pane-detail uw-scroll" style={{ padding: "24px 32px 36px" }}>
           {lesson ? (
-            <div className="uw-card" style={{ maxWidth: 740, padding: "22px 26px", display: "flex", flexDirection: "column", gap: 14 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span className="uw-badge uw-badge-accent">Ders {index + 1}/{LESSONS.length}</span>
-                <span className="uw-badge">{lesson.level}</span>
-                {done.includes(lesson.id) && <span className="uw-badge uw-badge-success">Tamamlandı</span>}
+            <article style={{ maxWidth: 680, display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: "var(--muted)" }}>
+                <span className="mono uw-num">
+                  Ders {index + 1}/{LESSONS.length}
+                </span>
+                <span>·</span>
+                <span>{lesson.level}</span>
+                {done.includes(lesson.id) && (
+                  <>
+                    <span>·</span>
+                    <span style={{ color: "var(--success)" }}>Tamamlandı</span>
+                  </>
+                )}
               </div>
-              <h2 className="uw-heading" style={{ margin: 0, fontSize: 20 }}>
+              <h2 className="uw-heading" style={{ margin: 0, fontSize: 19 }}>
                 {lesson.title}
               </h2>
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -306,16 +296,16 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
                   </p>
                 ))}
               </div>
-              <pre className="uw-code-block" style={{ margin: "4px 0", whiteSpace: "pre" }}>
+              <pre className="uw-code-block" style={{ margin: "2px 0", whiteSpace: "pre" }}>
                 {lesson.code}
               </pre>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", paddingTop: 6, borderTop: "1px solid var(--border)" }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", paddingTop: 12, borderTop: "1px solid var(--border)" }}>
                 {lesson.action ? (
                   <button
                     type="button"
                     className="uw-btn uw-btn-primary"
                     disabled={!inTauri}
-                    title={!inTauri ? "Tarayıcı modunda aksiyon çalışmaz" : undefined}
+                    title={!inTauri ? "Masaüstü uygulamasında çalışır" : undefined}
                     onClick={() => {
                       runAction(lesson.action as LessonAction);
                       pushConsole(`Akademi: ${lesson.id} aksiyonu çalıştı`);
@@ -346,7 +336,7 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
                   </button>
                 ) : null}
               </div>
-            </div>
+            </article>
           ) : (
             <div style={{ color: "var(--muted)", fontSize: 12.5 }}>Ders bulunamadı.</div>
           )}

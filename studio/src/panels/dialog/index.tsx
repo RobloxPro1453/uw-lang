@@ -24,7 +24,7 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { MessageSquare, RefreshCw, Search } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import { api, inTauri, type FlowGraphDoc, type FlowGraphLine, type FlowGraphNode } from "../../api";
 import { unquoteKitText } from "../../lib/kitText";
 import { useStudio } from "../../store";
@@ -505,8 +505,6 @@ function DialogInner(_props: IDockviewPanelProps) {
     }
   };
 
-  const dialogCount = kindCounts.get("dialog") ?? 0;
-
   return (
     <div
       style={{
@@ -517,118 +515,19 @@ function DialogInner(_props: IDockviewPanelProps) {
         background: "var(--bg)",
       }}
     >
-      {/* Header */}
-      <div className="uw-toolbar">
-        <MessageSquare size={14} color="var(--muted)" />
-        <span className="uw-toolbar-title">Diyalog Grafı</span>
-        {doc ? (
-          <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-            {doc.nodes.length} düğüm · {doc.edges.length} kenar
-            {dialogCount > 0 ? ` · ${dialogCount} diyalog` : ""}
-          </span>
-        ) : null}
-        <span style={{ flex: 1 }} />
-        <button
-          type="button"
-          disabled={!inTauri || !workspace || loading}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : "Projeden grafı yeniden çiz (uw graph --project)"
-          }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || !workspace || loading ? 0.55 : 1,
-            cursor: !inTauri || !workspace || loading ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace || loading, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace || loading, false)}
-          onClick={() => void load()}
-        >
-          <RefreshCw size={13} />
-          Yenile
-        </button>
-      </div>
-
-      {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda diyalog grafı çalışmaz — masaüstü uygulamasında açın." />
-      ) : !workspace ? (
-        <CenterNote
-          icon="info"
-          title="Önce bir klasör açın."
-          body="Graf, açık UW projesinden uw graph --project ile çizilir (menüler, diyalog durumları, betikler)."
-        />
-      ) : loading && !doc ? (
-        <CenterNote icon="info" title="Graf çiziliyor…" body="uw graph projeyi indirip akışı çıkarıyor; büyük projede sürebilir." />
-      ) : error && !doc ? (
-        <CenterNote icon="error" title="Graf çizilemedi." body={error} />
-      ) : !doc ? (
-        <CenterNote icon="info" title="Henüz çizilmedi." />
-      ) : (
-        <>
-          {error ? (
-            <div
-              style={{
-                flexShrink: 0,
-                margin: "8px 12px 0",
-                padding: "6px 8px",
-                border: "1px solid var(--border)",
-                borderRadius: 4,
-                background: "var(--chrome)",
-                color: "var(--error)",
-                fontSize: 12,
-                userSelect: "text",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              Yenileme başarısız, önceki graf gösteriliyor: {error}
-            </div>
-          ) : null}
-          {/* Toolbar: search + kind filter + edges toggle */}
-          <div
-            style={{
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "8px 12px",
-              borderBottom: "1px solid var(--border)",
-              flexWrap: "wrap",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                background: "var(--input-bg)",
-                border: "1px solid var(--input-border)",
-                borderRadius: 4,
-                padding: "0 8px",
-                height: 27,
-                width: 240,
-              }}
-            >
-              <Search size={13} color="var(--muted)" />
+      {/* Single unified toolbar: search + kind filter + edges + refresh */}
+      <div className="uw-toolbar" style={{ flexWrap: "wrap" }}>
+        {doc && (
+          <>
+            <div className="uw-search" style={{ width: 200, height: 26 }}>
+              <Search size={12} color="var(--faint)" style={{ flexShrink: 0 }} />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") runSearch();
                 }}
-                placeholder="Düğüm ara (id ya da metin)"
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  background: "transparent",
-                  border: "none",
-                  outline: "none",
-                  color: "var(--text)",
-                  fontSize: 12.5,
-                  fontFamily: "inherit",
-                }}
+                placeholder="Düğüm ara..."
               />
             </div>
             {[
@@ -644,40 +543,61 @@ function DialogInner(_props: IDockviewPanelProps) {
                   key={chip.key}
                   type="button"
                   aria-pressed={active}
-                  style={{
-                    ...btnBase,
-                    height: 24,
-                    fontSize: 11.5,
-                    color: active ? "var(--text-strong)" : "var(--text)",
-                    fontWeight: active ? 600 : 500,
-                  }}
-                  onMouseEnter={(e) => btnHover(e, false, true)}
-                  onMouseLeave={(e) => btnHover(e, false, false)}
+                  className={`uw-pill ${active ? "active" : ""}`}
+                  style={{ height: 24, fontSize: 11.5 }}
                   onClick={() => setKindFilter(chip.key)}
                 >
                   {chip.label}
                 </button>
               );
             })}
-            <span style={{ flex: 1 }} />
-            <button
-              type="button"
-              aria-pressed={showEdges}
-              title="Kenarları göster/gizle (yoğun grafikte okunaklılık için)"
-              style={{
-                ...btnBase,
-                height: 24,
-                fontSize: 11.5,
-                color: showEdges ? "var(--text-strong)" : "var(--text)",
-                fontWeight: showEdges ? 600 : 500,
-              }}
-              onMouseEnter={(e) => btnHover(e, false, true)}
-              onMouseLeave={(e) => btnHover(e, false, false)}
-              onClick={() => setShowEdges((v) => !v)}
-            >
-              Kenarlar
-            </button>
-          </div>
+          </>
+        )}
+        <span style={{ flex: 1 }} />
+        {doc && (
+          <button
+            type="button"
+            aria-pressed={showEdges}
+            className={`uw-pill ${showEdges ? "active" : ""}`}
+            style={{ height: 24, fontSize: 11.5 }}
+            title="Kenarları göster/gizle"
+            onClick={() => setShowEdges((v) => !v)}
+          >
+            Kenarlar ({doc.edges.length})
+          </button>
+        )}
+        <button
+          type="button"
+          className="uw-btn uw-btn-sm"
+          disabled={!inTauri || !workspace || loading}
+          onClick={() => void load()}
+        >
+          <RefreshCw size={12} />
+          Yenile
+        </button>
+      </div>
+
+      {!inTauri ? (
+        <CenterNote icon="info" title="Diyalog grafı masaüstü uygulamasında çalışır." />
+      ) : !workspace ? (
+        <CenterNote
+          icon="info"
+          title="Önce bir klasör açın."
+          body="Menü, diyalog ve betik akışı açık UW projesinden çıkarılır."
+        />
+      ) : loading && !doc ? (
+        <CenterNote icon="info" title="Graf çiziliyor..." />
+      ) : error && !doc ? (
+        <CenterNote icon="error" title="Graf çizilemedi." body={error} />
+      ) : !doc ? (
+        <CenterNote icon="info" title="Henüz çizilmedi." />
+      ) : (
+        <>
+          {error ? (
+            <div className="uw-banner uw-banner-error" style={{ margin: "8px 12px 0", userSelect: "text", whiteSpace: "pre-wrap" }}>
+              Yenileme başarısız: {error}
+            </div>
+          ) : null}
 
           <div className="uw-split">
             {/* Sol: okunabilir düğüm listesi — 558 kutucuk arasında kaybolmadan anında odaklan */}
@@ -723,7 +643,7 @@ function DialogInner(_props: IDockviewPanelProps) {
                 })}
                 {xyNodes.length > 250 && (
                   <div style={{ padding: "6px 12px", fontSize: 11, color: "var(--faint)" }}>
-                    +{xyNodes.length - 250} düğüm daha — yukarıdan arayın.
+                    +{xyNodes.length - 250} düğüm daha (yukarıdan arayın)
                   </div>
                 )}
               </div>

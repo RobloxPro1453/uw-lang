@@ -25,11 +25,13 @@ export function PanelToolbar({
   title,
   meta,
   actions,
+  children,
 }: {
   icon?: ReactNode;
-  title: string;
+  title?: string;
   meta?: ReactNode;
   actions?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className="uw-toolbar">
@@ -38,14 +40,68 @@ export function PanelToolbar({
           {icon}
         </span>
       )}
-      <span className="uw-toolbar-title">{title}</span>
+      {title && <span className="uw-toolbar-title">{title}</span>}
       {meta && <span className="uw-toolbar-meta">{meta}</span>}
+      {children}
       <div style={{ flex: 1 }} />
       {actions && (
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
           {actions}
         </div>
       )}
+    </div>
+  );
+}
+
+export function StatStrip({
+  items,
+}: {
+  items: Array<{
+    label: string;
+    value: ReactNode;
+    tone?: "success" | "warning" | "error" | "accent";
+  }>;
+}) {
+  return (
+    <div className="uw-stat-strip">
+      {items.map((item, idx) => {
+        const color =
+          item.tone === "success"
+            ? "var(--success)"
+            : item.tone === "warning"
+              ? "var(--warning)"
+              : item.tone === "error"
+                ? "var(--error)"
+                : item.tone === "accent"
+                  ? "var(--link)"
+                  : "var(--text-strong)";
+        return (
+          <div key={idx} className="uw-stat-cell">
+            <span className="uw-stat-cell-val" style={{ color }}>
+              {item.value}
+            </span>
+            <span className="uw-stat-cell-lbl">{item.label}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function EmptyState({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="uw-empty">
+      <div className="uw-empty-title">{title}</div>
+      {description && <div className="uw-empty-desc">{description}</div>}
+      {action && <div style={{ marginTop: 4 }}>{action}</div>}
     </div>
   );
 }

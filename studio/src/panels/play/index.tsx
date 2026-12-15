@@ -746,37 +746,43 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   const preflightRows: { ok: boolean | null; label: string; hint: string }[] = [
     {
       ok: preflight.exe,
-      label: `Oyun dosyası: ${preflight.exe ? "bulundu" : preflight.exe === false ? "eksik" : "…"}`,
+      label: `Oyun dosyası: ${preflight.exe ? "bulundu" : preflight.exe === false ? "eksik" : preflight.checking ? "denetleniyor..." : "bekleniyor"}`,
       hint:
         preflight.exe === true
-          ? "Oyun dosyası yerinde görünüyor."
+          ? "Oyun dosyası yerinde."
           : preflight.exe === false
             ? exePath.trim()
-              ? "Bu yolda exe bulunamadı — yolu kontrol edin; oyun bu yolla başlatılamaz."
-              : "Önce yukarıya oyun exe yolunu yazın veya Seç… ile seçin."
-            : "Kontrol ediliyor…",
+              ? "Bu yolda exe bulunamadı."
+              : "Oyun exe yolunu seçin."
+            : preflight.checking
+              ? "Denetleniyor..."
+              : "Oyun exe seçilince denetlenir.",
     },
     {
       ok: preflight.moduleDir,
-      label: `Modül klasörü (Modules/${modTrimmed || "<mod>"}): ${preflight.moduleDir ? "var" : preflight.moduleDir === false ? "yok" : "…"}`,
+      label: `Modules/${modTrimmed || "<mod>"}: ${preflight.moduleDir ? "var" : preflight.moduleDir === false ? "yok" : preflight.checking ? "denetleniyor..." : "bekleniyor"}`,
       hint:
         preflight.moduleDir === true
-          ? "Modül klasörü oyunun Modules klasöründe hazır görünüyor."
+          ? "Modül klasörü hazır."
           : preflight.moduleDir === false
             ? modTrimmed
-              ? "Modül klasörü yoksa oyun bu modla açılamaz — projeyi derleyip oyunun Modules klasörünün altına kurmanız gerekir."
-              : "Önce Modül adı kutusuna Modules altındaki klasörün adını yazın."
-            : "Kontrol ediliyor…",
+              ? "Modül klasörü yok; projeyi derleyip kurun."
+              : "Modül adını girin."
+            : preflight.checking
+              ? "Denetleniyor..."
+              : "Oyun exe seçilince denetlenir.",
     },
     {
       ok: preflight.moduleIni,
-      label: `module.ini: ${preflight.moduleIni ? "var" : preflight.moduleIni === false ? "yok" : "…"}`,
+      label: `module.ini: ${preflight.moduleIni ? "var" : preflight.moduleIni === false ? "yok" : preflight.checking ? "denetleniyor..." : "bekleniyor"}`,
       hint:
         preflight.moduleIni === true
-          ? "module.ini yerinde görünüyor."
+          ? "module.ini mevcut."
           : preflight.moduleIni === false
-            ? "module.ini yoksa oyun modülü tanıyamaz — derlenmiş mod klasöründe module.ini bulunmalıdır."
-            : "Kontrol ediliyor…",
+            ? "module.ini bulunamadı."
+            : preflight.checking
+              ? "Denetleniyor..."
+              : "Oyun exe seçilince denetlenir.",
     },
   ];
 
@@ -826,8 +832,8 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
     checkerLabel = "Kontrol: 0 hata, 0 uyarı (son kontrol)";
     checkerHint = "Son kontrolde sorun bulunmadı.";
   } else {
-    checkerLabel = "Kontrol: henüz kontrol edilmedi";
-    checkerHint = "Oyun başlatma kendiliğinden kontrol çalıştırmaz — Sorunlar panelinden “Kontrol et”e basın.";
+    checkerLabel = "Kontrol: henüz çalıştırılmadı";
+    checkerHint = "Sorunlar panelinden kontrol edebilirsiniz.";
   }
 
   const launchDisabled = exePath.trim().length === 0 || launching;
@@ -843,42 +849,16 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         .uw-play-live[data-on="true"]:hover { background: var(--accent-hover); }
       `}</style>
 
-      {/* Sol sütun: Modern Oyun Başlatıcı (Launcher) */}
-      <div className="uw-pane-list uw-scroll" style={{ width: 410, padding: "16px 18px 24px" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <div>
-            <h1 className="uw-heading" style={{ margin: 0, fontSize: 16 }}>
-              Warband Başlatıcı
-            </h1>
-            <p style={{ margin: "3px 0 0", fontSize: 12, color: "var(--muted)" }}>
-              Modu başlat, sağdaki canlı rgl_log terminalinden izle
-            </p>
-          </div>
-          <span className="uw-badge uw-badge-accent">v1.174</span>
-        </div>
-
+      {/* Sol sütun: Sade Oyun Başlatıcı (Launcher) */}
+      <div className="uw-pane-list uw-scroll" style={{ width: 390, padding: "14px 16px 24px" }}>
         {!inTauri && (
-          <div
-            style={{
-              marginTop: 10,
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "4px 10px",
-              borderRadius: 2,
-              background: "var(--surface)",
-              border: "1px solid var(--border-strong)",
-              color: "var(--warning)",
-              fontSize: 12,
-              width: "fit-content",
-            }}
-          >
+          <div className="uw-banner uw-banner-warn" style={{ marginBottom: 10, fontSize: 12 }}>
             <Terminal size={13} style={{ flexShrink: 0 }} />
-            Tarayıcı önizlemesi — başlatma ve log okuma masaüstü uygulamasında çalışır
+            Başlatma ve log okuma masaüstü uygulamasında çalışır.
           </div>
         )}
 
-        <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div>
             <label htmlFor="uw-play-exe" style={labelStyle}>
               Oyun exe
@@ -1074,30 +1054,16 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
               }}
             >
               <div style={{ fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}>
-                Hazır mod kurulu değil — ama açık klasör bir UW projesi
+                Modül kurulu değil (UW projesi)
               </div>
               <div style={{ color: "var(--muted)", lineHeight: 1.5 }}>
-                1. “Derleyip kur”a basın: proje derlenir (uw build) ve çıktı, oyunun
-                Modules klasörünün altına{" "}
-                <span className="mono">
-                  Modules/{baseName(workspace) || "<mod>"}
-                </span>{" "}
-                olarak kurulur (klasör adı açık projeninkidir; aşağıdaki özel modül adı
-                kurulum yolunu değiştirmez); çıktıyı Konsol panelinde izleyin.
-                <br />
-                2. Modül adı, kurulan klasör adıyla aynı olmalı (genelde açık klasörün
-                adıdır).
+                Derleyip kur düğmesi projeyi{" "}
+                <span className="mono">Modules/{baseName(workspace) || "<mod>"}</span> altına kurar.
                 {modTrimmed && baseName(workspace) && modTrimmed !== baseName(workspace) ? (
-                  <span style={{ color: "var(--warning)" }}>
-                    <br />
-                    Not: girdiğiniz özel modül adı ({modTrimmed}), kurulan klasör adından
-                    ({baseName(workspace)}) farklı — başlatma denetimi bu adı arar, kurulum
-                    klasör adını kullanır.
+                  <span style={{ color: "var(--warning)", display: "block", marginTop: 4 }}>
+                    Özel modül adı ({modTrimmed}), klasör adından ({baseName(workspace)}) farklı.
                   </span>
                 ) : null}
-                <br />
-                3. Yukarıdaki listede modül klasörü ve module.ini ✓ olunca “Oyunu
-                başlat”a basın.
               </div>
               <button
                 type="button"

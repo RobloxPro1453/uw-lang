@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, CheckCircle2, FlaskConical, Play, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Play, RefreshCw } from "lucide-react";
 import {
   api,
   inTauri,
@@ -15,7 +15,7 @@ import {
 } from "../../api";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
-import { Badge, PanelShell, PanelToolbar, SearchField, StatTile } from "../../components/ui";
+import { EmptyState, SearchField, StatStrip } from "../../components/ui";
 
 export default function SimPanel(_props: IDockviewPanelProps) {
   const { workspace } = useStudio();
@@ -131,45 +131,41 @@ export default function SimPanel(_props: IDockviewPanelProps) {
   const activeResult = result && selected && result.script === selected.name ? result : null;
 
   return (
-    <PanelShell>
-      <PanelToolbar
-        icon={<FlaskConical size={14} />}
-        title="Simülasyon"
-        meta={loaded ? <Badge>{project.scripts.length} betik</Badge> : undefined}
-        actions={
-          <button
-            type="button"
-            className="uw-btn"
-            disabled={!inTauri || !workspace || loading}
-            onClick={() => void load()}
-            title="Projeyi yeniden indirip betik listesini yenile"
-          >
-            <RefreshCw size={12} />
-            Yenile
-          </button>
-        }
-      />
+    <div className="uw-panel">
+      {/* Single unified toolbar */}
+      <div className="uw-toolbar">
+        <SearchField
+          value={filter}
+          onChange={setFilter}
+          placeholder="Betik ara..."
+          style={{ width: 220, height: 26 }}
+        />
+        {loaded && <span className="uw-toolbar-meta">{project.scripts.length} betik</span>}
+        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          className="uw-btn uw-btn-sm"
+          disabled={!inTauri || !workspace || loading}
+          onClick={() => void load()}
+        >
+          <RefreshCw size={12} />
+          Yenile
+        </button>
+      </div>
 
       {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda bu panel çalışmaz — masaüstü uygulamasında açın." />
+        <CenterNote icon="info" title="Simülasyon masaüstü uygulamasında çalışır." />
       ) : !workspace ? (
-        <CenterNote
-          icon="info"
-          title="Önce bir klasör açın."
-          body="Betikler, açık UW projesinin core derleyicisiyle indirilip başsız VM'de koşulur."
-        />
+        <CenterNote icon="info" title="Önce bir klasör açın." />
       ) : loading && !loaded ? (
-        <CenterNote icon="info" title="Proje indiriliyor…" body="Kaynaklar ayrıştırılıp core derleyiciyle indiriliyor." />
+        <CenterNote icon="info" title="Proje indiriliyor..." />
       ) : error && !loaded ? (
         <CenterNote icon="error" title="Proje indirilemedi." body={error} />
       ) : (
         <div className="uw-split">
-          {/* Left pane: searchable script list */}
-          <div className="uw-pane-list" style={{ width: 290 }}>
-            <div style={{ padding: "10px 10px 8px", borderBottom: "1px solid var(--border)" }}>
-              <SearchField value={filter} onChange={setFilter} placeholder="Betik ara…" />
-            </div>
-            <div className="uw-scroll" style={{ padding: "6px 0" }}>
+          {/* Left: compact script list */}
+          <div className="uw-pane-list" style={{ width: 248 }}>
+            <div className="uw-scroll" style={{ padding: "4px 0" }}>
               {scripts.map((s) => {
                 const isSelected = selectedName === s.name;
                 return (
@@ -200,8 +196,8 @@ export default function SimPanel(_props: IDockviewPanelProps) {
                     >
                       {s.name}
                     </span>
-                    <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
-                      {s.ops} op
+                    <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: 11 }}>
+                      {s.ops}
                     </span>
                   </div>
                 );
@@ -209,198 +205,200 @@ export default function SimPanel(_props: IDockviewPanelProps) {
               {scripts.length === 0 && (
                 <div style={{ color: "var(--muted)", fontSize: 12, padding: "12px 14px" }}>
                   {loaded && (project?.scripts.length ?? 0) === 0
-                    ? "Bu projede çalıştırılabilir betik yok."
+                    ? "Çalıştırılabilir betik yok."
                     : "Eşleşen betik yok."}
                 </div>
               )}
             </div>
           </div>
 
-          {/* Right pane: runner card + output card */}
-          <div className="uw-pane-detail uw-scroll" style={{ padding: "18px 22px 28px" }}>
-            <div style={{ maxWidth: 820, display: "flex", flexDirection: "column", gap: 14 }}>
-              {error && loaded && (
-                <div className="uw-banner uw-banner-error" style={{ userSelect: "text" }}>
-                  Yenileme başarısız, önceki liste gösteriliyor: {error}
-                </div>
-              )}
-              {(project?.warnings.length ?? 0) > 0 && (
-                <div className="uw-banner uw-banner-warn" style={{ userSelect: "text", whiteSpace: "pre-wrap" }}>
-                  {(project?.warnings ?? []).slice(0, 3).join("\n")}
-                </div>
-              )}
+          {/* Right: flat VM runner + split output/globals */}
+          <div className="uw-pane-detail">
+            {error && loaded && (
+              <div className="uw-banner uw-banner-error" style={{ margin: "8px 12px 0", userSelect: "text" }}>
+                {error}
+              </div>
+            )}
+            {(project?.warnings.length ?? 0) > 0 && (
+              <div
+                style={{
+                  padding: "5px 14px",
+                  borderBottom: "1px solid var(--border)",
+                  color: "var(--warning)",
+                  fontSize: 11.5,
+                }}
+              >
+                {(project?.warnings ?? []).slice(0, 2).join(" · ")}
+              </div>
+            )}
 
-              {!selected ? (
-                <div className="uw-card" style={{ color: "var(--muted)", fontSize: 12.5 }}>
-                  Soldan bir betik seçin; isteğe bağlı parametrelerle başsız VM'de çalıştırıp sonucu burada görün.
+            {!selected ? (
+              <EmptyState title="Soldan bir betik seçin" />
+            ) : (
+              <>
+                {/* Sticky command bar for selected script */}
+                <div
+                  style={{
+                    flexShrink: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    padding: "8px 14px",
+                    borderBottom: "1px solid var(--border)",
+                    background: "var(--surface-subtle)",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span className="mono uw-heading" style={{ fontSize: 13 }}>
+                    {selected.name}
+                  </span>
+                  <span className="uw-badge">{selected.ops} op</span>
+                  {selected.origin && <span className="uw-badge">{selected.origin}</span>}
+                  <div style={{ flex: 1 }} />
+                  <input
+                    className="uw-input mono"
+                    value={paramsText}
+                    onChange={(e) => {
+                      setParamsText(e.target.value);
+                      setParamsError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void runSelected();
+                    }}
+                    placeholder="Parametre: 5, -2, 0"
+                    style={{ width: 200, height: 26, fontSize: 12 }}
+                  />
+                  <button
+                    type="button"
+                    className="uw-btn uw-btn-primary uw-btn-sm"
+                    disabled={!workspace || running}
+                    onClick={() => void runSelected()}
+                  >
+                    <Play size={11} />
+                    {running ? "Koşuluyor..." : "Koş"}
+                  </button>
                 </div>
-              ) : (
-                <>
-                  {/* Runner card */}
-                  <div className="uw-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <span className="mono uw-heading" style={{ fontSize: 14, wordBreak: "break-word" }}>
-                        {selected.name}
-                      </span>
-                      <Badge tone="accent">{selected.ops} işlem</Badge>
-                      {selected.origin && <Badge>{selected.origin}</Badge>}
-                    </div>
-                    <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                      Başsız VM koşusu — kaynak dosyaları değiştirmez; oyunda kesin kanıt değildir.
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <input
-                        className="uw-input mono"
-                        value={paramsText}
-                        onChange={(e) => {
-                          setParamsText(e.target.value);
-                          setParamsError(null);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") void runSelected();
-                        }}
-                        placeholder="Parametreler: 5, -2, 0 (isteğe bağlı)"
-                        style={{ flex: "1 1 240px", maxWidth: 360 }}
-                      />
-                      <button
-                        type="button"
-                        className="uw-btn uw-btn-primary"
-                        disabled={!workspace || running}
-                        onClick={() => void runSelected()}
-                      >
-                        <Play size={12} />
-                        {running ? "Koşuluyor…" : "Betiği Koş"}
-                      </button>
-                    </div>
-                    {paramsError && (
-                      <div style={{ color: "var(--error)", fontSize: 12 }}>{paramsError}</div>
-                    )}
-                    {runError && (
-                      <div className="uw-banner uw-banner-error" style={{ userSelect: "text" }}>
-                        {runError}
-                      </div>
-                    )}
+
+                {(paramsError || runError) && (
+                  <div className="uw-banner uw-banner-error" style={{ margin: "8px 14px 0", userSelect: "text" }}>
+                    {paramsError || runError}
                   </div>
+                )}
 
-                  {/* Result card */}
-                  {activeResult ? (
-                    <div className="uw-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        {activeResult.completed === null ? (
-                          <AlertTriangle size={15} color="var(--error)" />
-                        ) : (
-                          <CheckCircle2 size={15} color="var(--success)" />
+                {activeResult ? (
+                  <>
+                    <StatStrip
+                      items={[
+                        {
+                          label: "Durum",
+                          value: (
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                              {activeResult.completed === null ? (
+                                <AlertTriangle size={13} />
+                              ) : (
+                                <CheckCircle2 size={13} />
+                              )}
+                              {activeResult.completed === null
+                                ? "Hata"
+                                : activeResult.completed
+                                  ? "Tamamlandı"
+                                  : "Koşulda durdu"}
+                            </span>
+                          ),
+                          tone: activeResult.completed === null ? "error" : "success",
+                        },
+                        { label: "Adım", value: activeResult.steps },
+                        { label: "Sonuç", value: activeResult.triggerResult },
+                        ...(activeResult.currentMenu !== null
+                          ? [{ label: "Menü", value: activeResult.currentMenu }]
+                          : []),
+                        ...(activeResult.currentScene !== null
+                          ? [{ label: "Sahne", value: activeResult.currentScene }]
+                          : []),
+                      ]}
+                    />
+
+                    {activeResult.error && (
+                      <div className="uw-banner uw-banner-error" style={{ margin: "10px 14px 0", userSelect: "text" }}>
+                        {activeResult.error.replace(
+                          /^UnsupportedOp\("([^"]+)"\)$/,
+                          "Simülatörde desteklenmeyen işlem: $1 (gerçek oyunda çalışır).",
                         )}
-                        <span className="uw-heading" style={{ fontSize: 13.5 }}>
-                          {activeResult.completed === null
-                            ? "Koşu Hata ile Durdu"
-                            : activeResult.completed
-                              ? "Koşu Tamamlandı"
-                              : "Üst Koşulda Durdu"}
-                        </span>
                       </div>
+                    )}
 
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
-                          gap: 8,
-                        }}
-                      >
-                        <StatTile value={activeResult.steps} label="Adım" />
-                        <StatTile value={activeResult.triggerResult} label="Sonuç" />
-                        {activeResult.currentMenu !== null && (
-                          <StatTile value={activeResult.currentMenu} label="Menü" />
-                        )}
-                        {activeResult.currentScene !== null && (
-                          <StatTile value={activeResult.currentScene} label="Sahne" />
-                        )}
+                    {activeResult.unboundNames.length > 0 && (
+                      <div className="uw-banner uw-banner-warn" style={{ margin: "8px 14px 0", userSelect: "text" }}>
+                        Bağlanmamış adlar: {activeResult.unboundNames.join(", ")}
                       </div>
+                    )}
 
-                      {activeResult.error && (
-                        <div className="uw-banner uw-banner-error" style={{ userSelect: "text" }}>
-                          {activeResult.error.replace(
-                            /^UnsupportedOp\("([^"]+)"\)$/,
-                            "Bu işlem simülatörde henüz desteklenmiyor: $1 (gerçek oyunda çalışır).",
+                    {/* Split output: left messages/logs, right globals table */}
+                    <div className="uw-split">
+                      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", borderRight: "1px solid var(--border)" }}>
+                        <div style={{ padding: "6px 14px", borderBottom: "1px solid var(--border)", fontSize: 11.5, fontWeight: 600, color: "var(--muted)" }}>
+                          Çıktı ({activeResult.messages.length + activeResult.logMessages.length})
+                        </div>
+                        <div className="uw-scroll mono" style={{ padding: "10px 14px", fontSize: 12, lineHeight: 1.55, userSelect: "text" }}>
+                          {activeResult.messages.length === 0 && activeResult.logMessages.length === 0 ? (
+                            <span style={{ color: "var(--faint)" }}>Mesaj yok.</span>
+                          ) : (
+                            <>
+                              {activeResult.messages.map((m, i) => (
+                                <div key={`m-${i}`} style={{ color: "var(--text-strong)" }}>
+                                  {m}
+                                </div>
+                              ))}
+                              {activeResult.logMessages.map((m, i) => (
+                                <div key={`l-${i}`} style={{ color: "var(--muted)" }}>
+                                  {m}
+                                </div>
+                              ))}
+                            </>
                           )}
                         </div>
-                      )}
+                      </div>
 
-                      {activeResult.messages.length > 0 && (
-                        <div>
-                          <div className="uw-section-title">Mesajlar</div>
-                          <div className="uw-code-block">
-                            {activeResult.messages.map((m, i) => (
-                              <div key={i}>{m}</div>
-                            ))}
-                          </div>
+                      <div style={{ width: 290, flexShrink: 0, display: "flex", flexDirection: "column" }}>
+                        <div style={{ padding: "6px 12px", borderBottom: "1px solid var(--border)", fontSize: 11.5, fontWeight: 600, color: "var(--muted)" }}>
+                          Değişen Globaller ({activeResult.globals.length})
                         </div>
-                      )}
-
-                      {activeResult.logMessages.length > 0 && (
-                        <div>
-                          <div className="uw-section-title">Log Mesajları</div>
-                          <div className="uw-code-block" style={{ color: "var(--muted)" }}>
-                            {activeResult.logMessages.map((m, i) => (
-                              <div key={i}>{m}</div>
-                            ))}
-                          </div>
+                        <div className="uw-scroll">
+                          {activeResult.globals.length === 0 ? (
+                            <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--faint)" }}>
+                              Global değişiklik yok.
+                            </div>
+                          ) : (
+                            <table className="uw-table">
+                              <tbody>
+                                {activeResult.globals.map(([k, v]) => (
+                                  <tr key={k}>
+                                    <td className="mono" style={{ color: "var(--text)" }}>
+                                      {k}
+                                    </td>
+                                    <td className="mono num" style={{ color: "var(--link)" }}>
+                                      {v}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          )}
                         </div>
-                      )}
-
-                      {activeResult.globals.length > 0 && (
-                        <div>
-                          <div className="uw-section-title">Değişen Globaller</div>
-                          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                            {activeResult.globals.map(([k, v]) => (
-                              <div
-                                key={k}
-                                style={{
-                                  display: "flex",
-                                  justifyContent: "space-between",
-                                  padding: "6px 10px",
-                                  borderRadius: 6,
-                                  background: "var(--input-bg)",
-                                  border: "1px solid var(--border)",
-                                }}
-                              >
-                                <span className="mono" style={{ fontSize: 12, color: "var(--text-strong)" }}>
-                                  {k}
-                                </span>
-                                <span className="mono" style={{ fontSize: 12, color: "var(--link)" }}>
-                                  {v}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {activeResult.unboundNames.length > 0 && (
-                        <div className="uw-banner uw-banner-warn" style={{ userSelect: "text" }}>
-                          Bağlanmamış adlar: {activeResult.unboundNames.join(", ")}
-                        </div>
-                      )}
+                      </div>
                     </div>
-                  ) : (
-                    <div
-                      className="uw-card"
-                      style={{
-                        color: "var(--muted)",
-                        fontSize: 12.5,
-                        textAlign: "center",
-                        padding: "24px 16px",
-                      }}
-                    >
-                      Bu betik henüz koşulmadı. Yukarıdaki <strong>Betiği Koş</strong> düğmesine basınca durum, mesajlar ve globaller burada görünür.
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+                  </>
+                ) : (
+                  <EmptyState
+                    title="Çalıştırmaya hazır"
+                    description="Koş düğmesine bastığınızda VM çıktısı ve değişen globaller burada görünür."
+                  />
+                )}
+              </>
+            )}
           </div>
         </div>
       )}
-    </PanelShell>
+    </div>
   );
 }

@@ -788,69 +788,34 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
 
   const openSelected = selected ? () => openEditor(absoluteFor(selected.path)) : null;
 
+  const [notesOpen, setNotesOpen] = useState(true);
+
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
-      {/* Top row: changes (320px) + diff */}
+    <div className="uw-panel">
+      {/* Top row: changes (300px) + diff */}
       <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
         {/* Changes */}
         <div
-          style={{
-            width: 320,
-            flexShrink: 0,
-            display: "flex",
-            flexDirection: "column",
-            minHeight: 0,
-            borderRight: "1px solid var(--border)",
-          }}
+          className="uw-pane-list"
+          style={{ width: 300 }}
         >
-          <div
-            style={{
-              height: 28,
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "0 8px",
-              background: "var(--chrome)",
-              borderBottom: "1px solid var(--border)",
-            }}
-          >
+          <div className="uw-toolbar" style={{ minHeight: 32, padding: "4px 10px" }}>
             <span style={sectionLabel}>Değişiklikler</span>
             {changes.length > 0 ? (
-              <span
-                style={{
-                  fontFamily: "'Cascadia Code', Consolas, monospace",
-                  fontSize: 11,
-                  color: "var(--muted)",
-                }}
-              >
+              <span className="mono uw-num" style={{ fontSize: 11, color: "var(--muted)" }}>
                 {changes.length}
               </span>
             ) : null}
             <span style={{ flex: 1 }} />
             <button
               type="button"
+              className="uw-btn uw-btn-ghost uw-btn-sm"
               aria-label="Yenile"
               title="Git durumunu yenile"
               disabled={statusLoading}
-              style={{ ...btnBase, width: 24, height: 24, padding: 0, justifyContent: "center", border: "none", background: "transparent", opacity: statusLoading ? 0.5 : 1 }}
-              onMouseEnter={(e) => {
-                if (!statusLoading) e.currentTarget.style.background = "var(--surface-hover)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = "transparent";
-              }}
               onClick={() => void loadStatus()}
             >
-              <RefreshCw size={14} />
+              <RefreshCw size={12} />
             </button>
           </div>
 
@@ -1056,8 +1021,8 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
               >
                 <span style={{ color: "var(--muted)", fontSize: 12 }}>
                   {selected.kind === "untracked"
-                    ? "Yeni dosya (diff yok) — içerik için editörde açın."
-                    : "Bu dosyada sahnelenmiş ya da sahnelenmemiş fark yok — dosya silinmiş olabilir."}
+                    ? "Yeni dosya (diff yok). İçerik için editörde açın."
+                    : "Bu dosyada fark yok (dosya silinmiş olabilir)."}
                 </span>
                 {openSelected && selected.kind !== "deleted" ? (
                   <button
@@ -1121,28 +1086,36 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
         </div>
       </div>
 
-      {/* Team notes */}
+      {/* Collapsible team notes drawer */}
       <div
         style={{
-          height: 180,
+          height: notesOpen ? 176 : 32,
           flexShrink: 0,
           display: "flex",
           flexDirection: "column",
           borderTop: "1px solid var(--border)",
-          background: "var(--chrome)",
+          background: "var(--surface-subtle)",
+          overflow: "hidden",
         }}
       >
         <div
           style={{
-            height: 28,
+            height: 32,
             flexShrink: 0,
             display: "flex",
             alignItems: "center",
             gap: 8,
-            padding: "0 8px",
+            padding: "0 10px",
           }}
         >
-          <span style={sectionLabel}>Ekip notları</span>
+          <button
+            type="button"
+            className="uw-btn uw-btn-ghost uw-btn-sm"
+            style={{ padding: "0 4px", fontWeight: 600 }}
+            onClick={() => setNotesOpen((v) => !v)}
+          >
+            {notesOpen ? "▾" : "▸"} Ekip notları
+          </button>
           {notesDirty ? (
             <span
               title="Kaydedilmemiş değişiklik var"

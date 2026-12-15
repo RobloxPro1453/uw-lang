@@ -378,7 +378,7 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
   const openExternal = useCallback(
     async (entry: FileEntry, prefix: string) => {
       if (!inTauri) {
-        pushConsole("Tarayıcı modunda harici uygulama açılamaz — masaüstü uygulamasında açın.");
+        pushConsole("Harici uygulama masaüstü uygulamasında açılır.");
         return;
       }
       try {
@@ -457,91 +457,20 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--bg)" }}>
-      {/* header */}
-      <div
-        style={{
-          height: 32,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px 0 12px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <Shapes size={14} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Varlıklar</span>
-        {totalAssets > 0 && <span style={{ color: "var(--muted)" }}>({totalAssets})</span>}
-        <span style={{ flex: 1 }} />
-        <button
-          type="button"
-          title="Yenile"
-          aria-label="Varlık listesini yenile"
-          disabled={loading}
-          onClick={() => void load()}
-          style={{
-            display: "grid",
-            placeItems: "center",
-            width: 24,
-            height: 24,
-            padding: 0,
-            border: "none",
-            borderRadius: 4,
-            background: "transparent",
-            color: "var(--muted)",
-            cursor: loading ? "default" : "pointer",
-            opacity: loading ? 0.5 : 1,
-            flexShrink: 0,
-          }}
-          onMouseEnter={(e) => {
-            if (!loading) e.currentTarget.style.background = "var(--surface-hover)";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "transparent";
-          }}
-        >
-          <RefreshCw size={14} />
-        </button>
-      </div>
-
-      {/* search */}
-      <div style={{ padding: "8px 12px 4px", flexShrink: 0 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            height: 26,
-            padding: "0 8px",
-            background: "var(--input-bg)",
-            border: "1px solid var(--input-border)",
-            borderRadius: 4,
-          }}
-        >
-          <Search size={13} style={{ color: "var(--faint)", flexShrink: 0 }} />
+      {/* Single unified toolbar: search + type pills + refresh */}
+      <div className="uw-toolbar" style={{ flexWrap: "wrap" }}>
+        <div className="uw-search" style={{ width: 210, height: 26 }}>
+          <Search size={12} color="var(--faint)" style={{ flexShrink: 0 }} />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Varlık ara…"
+            placeholder="Varlık ara..."
             aria-label="Varlık ara"
-            style={{
-              flex: 1,
-              minWidth: 0,
-              background: "transparent",
-              border: "none",
-              outline: "none",
-              color: "var(--text)",
-              fontSize: 12,
-              userSelect: "text",
-            }}
           />
           {query && (
             <button
               type="button"
               aria-label="Aramayı temizle"
-              title="Aramayı temizle"
               onClick={() => setQuery("")}
               style={{
                 display: "grid",
@@ -551,57 +480,57 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
                 background: "transparent",
                 color: "var(--muted)",
                 cursor: "pointer",
-                flexShrink: 0,
               }}
             >
-              <X size={13} />
+              <X size={12} />
             </button>
           )}
         </div>
-      </div>
 
-      {/* type filter */}
-      {totalAssets > 0 && (
-        <div
-          role="group"
-          aria-label="Varlık türü filtresi"
-          style={{
-            flexShrink: 0,
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            gap: 6,
-            padding: "4px 12px 2px",
-          }}
+        {totalAssets > 0 && (
+          <div role="group" aria-label="Varlık türü filtresi" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+            {(
+              [
+                { key: "all" as TypeFilter, label: "Tümü", title: "Tüm varlık türleri", count: totalAssets },
+                { key: "model" as TypeFilter, label: "Modeller", title: SECTIONS[0].title, count: groupCounts.model },
+                { key: "image" as TypeFilter, label: "Doku", title: SECTIONS[1].title, count: groupCounts.image },
+                { key: "audio" as TypeFilter, label: "Ses", title: SECTIONS[2].title, count: groupCounts.audio },
+                { key: "other" as TypeFilter, label: "Diğer", title: SECTIONS[3].title, count: groupCounts.other },
+              ]
+            ).map((chip) => {
+              const active = typeFilter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  className={`uw-pill ${active ? "active" : ""}`}
+                  style={{ height: 24, fontSize: 11.5 }}
+                  aria-pressed={active}
+                  title={`${chip.title}: ${chip.count}`}
+                  onClick={() => setTypeFilter(chip.key)}
+                >
+                  {chip.label}
+                  <span className="mono uw-num" style={{ fontSize: 11, opacity: 0.78 }}>
+                    {chip.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <span style={{ flex: 1 }} />
+
+        <button
+          type="button"
+          className="uw-btn uw-btn-sm"
+          disabled={loading}
+          onClick={() => void load()}
         >
-          {(
-            [
-              { key: "all" as TypeFilter, label: "Tümü", title: "Tüm varlık türleri", count: totalAssets },
-              { key: "model" as TypeFilter, label: "Modeller", title: SECTIONS[0].title, count: groupCounts.model },
-              { key: "image" as TypeFilter, label: "Doku & Görsel", title: SECTIONS[1].title, count: groupCounts.image },
-              { key: "audio" as TypeFilter, label: "Ses", title: SECTIONS[2].title, count: groupCounts.audio },
-              { key: "other" as TypeFilter, label: "Diğer", title: SECTIONS[3].title, count: groupCounts.other },
-            ]
-          ).map((chip) => {
-            const active = typeFilter === chip.key;
-            return (
-              <button
-                key={chip.key}
-                type="button"
-                className={`uw-pill ${active ? "active" : ""}`}
-                aria-pressed={active}
-                title={`${chip.title}: ${chip.count}`}
-                onClick={() => setTypeFilter(chip.key)}
-              >
-                {chip.label}
-                <span className="mono" style={{ fontSize: 11, opacity: 0.8 }}>
-                  {chip.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+          <RefreshCw size={12} />
+          Yenile
+        </button>
+      </div>
 
       {/* body */}
       <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "2px 0 8px" }}>

@@ -2,7 +2,7 @@
 // row opens the file at that line via store.openEditor.
 
 import { useEffect, useState } from "react";
-import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
+import type { KeyboardEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import {
   AlertTriangle,
@@ -16,27 +16,6 @@ import type { Diagnostic } from "../../api";
 import { useStudio } from "../../store";
 
 type SeverityFilter = "all" | "error" | "warning" | "info";
-
-const checkBtnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
 
 /* Şiddet normalizasyonu tek kaynaktan gelir (`api.severityOf`): burada
    sayım ve filtre aynı işlevi kullanır, StatusBar/ActivityBar/Play ile de
@@ -113,121 +92,49 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
   };
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
-      {/* Header */}
+    <div className="uw-panel">
+      {/* Single unified toolbar: severity pills + run check */}
       <div className="uw-toolbar">
-        <span className="uw-toolbar-title">
-          Sorunlar ({diagnostics.length})
-        </span>
+        {diagnostics.length > 0 ? (
+          <div style={{ display: "flex", gap: 4 }}>
+            {chips.map((chip) => {
+              const active = effectiveFilter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  aria-pressed={active}
+                  className={`uw-pill ${active ? "active" : ""}`}
+                  style={{ height: 24, fontSize: 11.5 }}
+                  onClick={() => setFilter(chip.key)}
+                >
+                  {chip.label}
+                  <span className="mono uw-num" style={{ fontSize: 11, opacity: 0.8 }}>
+                    {chip.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <span className="uw-toolbar-meta">0 sorun</span>
+        )}
         <span style={{ flex: 1 }} />
         <button
           type="button"
+          className="uw-btn uw-btn-primary uw-btn-sm"
           disabled={!inTauri || !workspace}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda kontrol çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : "Çalışma alanını kontrol et"
-          }
-          style={{
-            ...checkBtnBase,
-            opacity: !inTauri || !workspace ? 0.55 : 1,
-            cursor: !inTauri || !workspace ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace, false)}
           onClick={() => void runCheck()}
         >
-          <Play size={13} />
+          <Play size={11} />
           Kontrol et
         </button>
       </div>
 
-      {/* Severity filter chips */}
-      {diagnostics.length > 0 ? (
-        <div
-          style={{
-            flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "6px 8px",
-            borderBottom: "1px solid var(--border)",
-          }}
-        >
-          {chips.map((chip) => {
-            const active = effectiveFilter === chip.key;
-            return (
-              <button
-                key={chip.key}
-                type="button"
-                aria-pressed={active}
-                title={`${chip.label}: ${chip.count}`}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  height: 24,
-                  padding: "0 11px",
-                  borderRadius: 4,
-                  border: active ? "1px solid transparent" : "1px solid var(--border)",
-                  background: active ? "var(--accent)" : "var(--btn-secondary)",
-                  color: active ? "#fff" : "var(--text)",
-                  fontSize: 12,
-                  fontWeight: 500,
-                  whiteSpace: "nowrap",
-                }}
-                onMouseEnter={(e) => {
-                  if (!active) e.currentTarget.style.background = "var(--btn-secondary-hover)";
-                }}
-                onMouseLeave={(e) => {
-                  if (!active) e.currentTarget.style.background = "var(--btn-secondary)";
-                }}
-                onClick={() => setFilter(chip.key)}
-              >
-                {chip.label}
-                <span
-                  style={{
-                    fontFamily: "'Cascadia Code', Consolas, monospace",
-                    fontSize: 11,
-                    opacity: 0.85,
-                  }}
-                >
-                  {chip.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-
       {/* Body */}
       {!inTauri ? (
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 8,
-            padding: 16,
-            textAlign: "center",
-          }}
-        >
-          <Info size={20} color="var(--muted)" />
-          <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
-            Tarayıcı modunda kontrol çalışmaz — masaüstü uygulamasında açın.
-          </span>
+        <div className="uw-empty">
+          <div className="uw-empty-desc">Kontrol masaüstü uygulamasında çalışır.</div>
         </div>
       ) : diagnostics.length === 0 ? (
         checkState.status === "running" ? (

@@ -7,7 +7,6 @@ import { Check, FolderOpen, Info, Package, RefreshCw, X } from "lucide-react";
 import { api, dialogs, inTauri } from "../../api";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
-import { Badge, PanelShell, PanelToolbar, StatTile } from "../../components/ui";
 
 interface Checklist {
   iniPath: string | null;
@@ -172,38 +171,30 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
         display: "flex",
         alignItems: "center",
         gap: 10,
-        padding: "10px 14px",
+        padding: "9px 14px",
         borderBottom: "1px solid var(--border)",
       }}
     >
       <span
         style={{
-          width: 22,
-          height: 22,
-          borderRadius: 6,
-          display: "grid",
-          placeItems: "center",
-          flexShrink: 0,
-          background:
-            state === "ok"
-              ? "var(--success-soft)"
-              : state === "bad"
-                ? "var(--error-soft)"
-                : "var(--badge-bg)",
           color:
             state === "ok"
               ? "var(--success)"
               : state === "bad"
                 ? "var(--error)"
                 : "var(--muted)",
+          display: "inline-flex",
+          flexShrink: 0,
         }}
       >
-        {state === "ok" ? <Check size={13} /> : state === "bad" ? <X size={13} /> : <Info size={13} />}
+        {state === "ok" ? <Check size={14} /> : state === "bad" ? <X size={14} /> : <Info size={14} />}
       </span>
-      <span style={{ color: "var(--text-strong)", fontSize: 12.5, fontWeight: 500 }}>{label}</span>
-      <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5, marginLeft: "auto", textAlign: "right" }}>
-        {detail}
-      </span>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ color: "var(--text-strong)", fontSize: 12.5, fontWeight: 500 }}>{label}</div>
+        <div className="mono" style={{ color: "var(--muted)", fontSize: 11.5, marginTop: 1 }}>
+          {detail}
+        </div>
+      </div>
     </div>
   );
 
@@ -211,98 +202,84 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
     checklist !== null && versionDraft.trim() !== "" && versionDraft.trim() !== (checklist.version ?? "");
 
   return (
-    <PanelShell>
-      <PanelToolbar
-        icon={<Package size={14} />}
-        title="Paketleme"
-        meta={checklist ? <Badge>{checklist.folderName}/</Badge> : undefined}
-        actions={
-          <button
-            type="button"
-            className="uw-btn"
-            disabled={!inTauri || !workspace || loading}
-            onClick={() => void load()}
-          >
-            <RefreshCw size={12} />
-            Yenile
-          </button>
-        }
-      />
+    <div className="uw-panel">
+      {/* Single functional toolbar */}
+      <div className="uw-toolbar">
+        {checklist && (
+          <span className="mono uw-toolbar-meta">
+            {checklist.folderName}/ {checklist.version ? `· v${checklist.version}` : ""}
+          </span>
+        )}
+        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          className="uw-btn uw-btn-sm"
+          disabled={!inTauri || !workspace || loading}
+          onClick={() => void load()}
+        >
+          <RefreshCw size={12} />
+          Yenile
+        </button>
+      </div>
 
       {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda paketleme çalışmaz — masaüstü uygulamasında açın." />
+        <CenterNote icon="info" title="Paketleme masaüstü uygulamasında çalışır." />
       ) : !workspace ? (
-        <CenterNote
-          icon="info"
-          title="Önce bir klasör açın."
-          body="Paketleme, açık mod klasörünü yayın için hazırlar: module.ini denetimi, sürüm, zip."
-        />
+        <CenterNote icon="info" title="Önce bir klasör açın." />
       ) : loading && !checklist ? (
-        <CenterNote icon="info" title="Denetim listesi hazırlanıyor…" />
+        <CenterNote icon="info" title="Kontrol listesi hazırlanıyor..." />
       ) : error && !checklist ? (
-        <CenterNote icon="error" title="Denetim listesi okunamadı." body={error} />
+        <CenterNote icon="error" title="Kontrol listesi okunamadı." body={error} />
       ) : !checklist ? (
         <CenterNote icon="info" title="Henüz okunmadı." />
       ) : (
-        <div className="uw-scroll" style={{ padding: "20px 24px 32px" }}>
-          <div style={{ maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
-            {/* Top summary tiles */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
-              <StatTile
-                value={checklist.iniPath ? "Hazır" : "Eksik"}
-                label="module.ini"
-                tone={checklist.iniPath ? "success" : "error"}
-              />
-              <StatTile
-                value={checklist.version ?? "—"}
-                label="Sürüm"
-                tone={checklist.version ? "accent" : undefined}
-              />
-              <StatTile
-                value={checklist.hasTxtOutput ? "Var" : "Kaynak"}
-                label="Derleme Çıktısı"
-                tone={checklist.hasTxtOutput ? "success" : "warning"}
-              />
-              <StatTile value={checklist.folderName} label="Zip Kökü" />
+        <div className="uw-split">
+          {/* Left: flat checklist sidebar */}
+          <div className="uw-pane-list" style={{ width: 290 }}>
+            <div style={{ padding: "8px 14px", borderBottom: "1px solid var(--border)", fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>
+              Yayın Kontrolü
             </div>
-
-            {/* Pre-publish checklist card */}
-            <div className="uw-card" style={{ padding: 0, overflow: "hidden" }}>
-              <div style={{ padding: "12px 14px", borderBottom: "1px solid var(--border)" }}>
-                <div className="uw-section-title" style={{ margin: 0 }}>Yayın Kontrol Listesi</div>
-              </div>
+            <div className="uw-scroll">
               {checkRow(
                 checklist.iniPath ? "ok" : "bad",
                 "module.ini",
-                checklist.iniPath ? "kökte mevcut" : "yok — oyun modu tanıyamaz",
+                checklist.iniPath ? "kökte mevcut" : "eksik (oyun modu tanımaz)",
               )}
               {checkRow(
                 checklist.version ? "ok" : checklist.iniPath ? "info" : "bad",
                 "Sürüm satırı",
-                checklist.version ?? (checklist.iniPath ? "yok (aşağıdan yazılabilir)" : "—"),
+                checklist.version ?? (checklist.iniPath ? "tanımlı değil" : "-"),
               )}
               {checkRow(
                 checklist.hasTxtOutput ? "ok" : "info",
                 "Derleme çıktısı (.txt)",
-                checklist.hasTxtOutput ? "kökte mevcut" : "yok — kaynak paketi olarak zip üretilebilir",
+                checklist.hasTxtOutput ? "kökte mevcut" : "yok (kaynak paketi)",
               )}
               {checkRow("ok", "Zip kök klasörü", `${checklist.folderName}/`)}
             </div>
+          </div>
 
-            {/* Version card */}
-            <div className="uw-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <div className="uw-section-title" style={{ margin: 0 }}>Sürüm Numarası</div>
-              <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                <span className="mono">module.ini</span> içindeki sürüm satırını günceller.
+          {/* Right: flat form sections separated by hairlines (no SaaS cards) */}
+          <div className="uw-pane-detail uw-scroll">
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border)", maxWidth: 640 }}>
+              <label
+                htmlFor="pkg-version"
+                style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}
+              >
+                Mod Sürümü
+              </label>
+              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>
+                <span className="mono">module.ini</span> dosyasındaki sürüm satırını günceller.
               </div>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <input
+                  id="pkg-version"
                   className="uw-input mono"
                   value={versionDraft}
                   onChange={(e) => setVersionDraft(e.target.value)}
-                  placeholder={checklist.version ?? "örn. 1.2.0"}
+                  placeholder={checklist.version ?? "1.0.0"}
                   disabled={!checklist.iniPath || busy !== null}
-                  style={{ width: 200 }}
+                  style={{ width: 180 }}
                   spellCheck={false}
                 />
                 <button
@@ -311,20 +288,24 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
                   disabled={!checklist.iniPath || !versionDirty || busy !== null}
                   onClick={() => void bumpVersion()}
                 >
-                  {busy === "bump" ? "Yazılıyor…" : "Sürümü Yaz"}
+                  {busy === "bump" ? "Yazılıyor..." : "Sürümü Yaz"}
                 </button>
               </div>
             </div>
 
-            {/* Zip export card */}
-            <div className="uw-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <div className="uw-section-title" style={{ margin: 0 }}>Zip Paketi Üret</div>
-              <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                Klasör içeriğini <span className="mono">{checklist.folderName}/</span> köküyle paketler;{" "}
-                <span className="mono">target/</span> ve <span className="mono">.git/</span> otomatik atlanır.
+            <div style={{ padding: "18px 22px", maxWidth: 640 }}>
+              <label
+                htmlFor="pkg-dest"
+                style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}
+              >
+                Zip Çıktı Yolu
+              </label>
+              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>
+                Klasör içeriğini <span className="mono">{checklist.folderName}/</span> altında paketler (<span className="mono">target/</span> ve <span className="mono">.git/</span> hariç).
               </div>
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <input
+                  id="pkg-dest"
                   className="uw-input mono"
                   value={dest}
                   onChange={(e) => {
@@ -341,7 +322,7 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
                   onClick={() => void pickDest()}
                 >
                   <FolderOpen size={13} />
-                  Seç…
+                  Seç...
                 </button>
                 <button
                   type="button"
@@ -350,32 +331,33 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
                   onClick={() => void makeZip()}
                 >
                   <Package size={13} />
-                  {busy === "zip" ? "Paketleniyor…" : "Zip Üret"}
+                  {busy === "zip" ? "Paketleniyor..." : "Zip Üret"}
                 </button>
               </div>
-            </div>
 
-            {actionError && (
-              <div className="uw-banner uw-banner-error" style={{ userSelect: "text" }}>
-                {actionError}
-              </div>
-            )}
-            {message && (
-              <div
-                className="uw-banner"
-                style={{
-                  background: "var(--success-soft)",
-                  borderColor: "rgba(63, 185, 80, 0.28)",
-                  color: "var(--success)",
-                  userSelect: "text",
-                }}
-              >
-                {message}
-              </div>
-            )}
+              {actionError && (
+                <div className="uw-banner uw-banner-error" style={{ marginTop: 12, userSelect: "text" }}>
+                  {actionError}
+                </div>
+              )}
+              {message && (
+                <div
+                  className="uw-banner"
+                  style={{
+                    marginTop: 12,
+                    background: "var(--success-soft)",
+                    borderColor: "rgba(63, 185, 80, 0.28)",
+                    color: "var(--success)",
+                    userSelect: "text",
+                  }}
+                >
+                  {message}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
-    </PanelShell>
+    </div>
   );
 }

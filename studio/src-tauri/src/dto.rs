@@ -380,6 +380,22 @@ pub(crate) struct NativePartiesOut {
     pub(crate) skipped: usize,
 }
 
+/// Rasterized Warband `map.txt` terrain image + exact world coordinate bounds.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MapTerrainOut {
+    pub(crate) data_url: String,
+    pub(crate) min_x: f64,
+    pub(crate) max_x: f64,
+    pub(crate) min_y: f64,
+    pub(crate) max_y: f64,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) vertices: usize,
+    pub(crate) faces: usize,
+    pub(crate) source_path: String,
+}
+
 /// Observable end state of one sim run (`sim_run`). `completed` is `None`
 /// when the run errored (`error` set); caps bound the wire payload.
 #[derive(Serialize)]

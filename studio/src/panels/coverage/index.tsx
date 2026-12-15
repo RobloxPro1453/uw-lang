@@ -4,11 +4,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Copy, Gauge, Play, RefreshCw, Square } from "lucide-react";
+import { Copy, Play, RefreshCw, Square } from "lucide-react";
 import { api, inTauri, type CoverageReport, type CoverageSection } from "../../api";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
-import { Badge, PanelShell, PanelToolbar, SearchField, StatTile } from "../../components/ui";
+import { EmptyState, SearchField, StatStrip } from "../../components/ui";
 
 const EMPTY_RENDER_CAP = 400;
 const CACHE_KEY = "uw-coverage-cache-v1";
@@ -181,152 +181,68 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
   };
 
   return (
-    <PanelShell>
-      <PanelToolbar
-        icon={<Gauge size={14} />}
-        title="Kapsam"
-        meta={
-          data ? (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Badge tone={data.overall >= 80 ? "success" : "accent"}>{pct(data.overall)}</Badge>
-              {fromCache && measuredAt && (
-                <Badge title="Son ölçümden önbellek">Önbellek</Badge>
-              )}
-            </span>
-          ) : (
-            "İsteğe bağlı ölçüm"
-          )
-        }
-        actions={
-          <>
-            <button
-              type="button"
-              className={`uw-pill ${all ? "active" : ""}`}
-              aria-pressed={all}
-              disabled={!inTauri || loading}
-              title="Boş hücre listesine kanca ve işlem hücrelerini de dahil et (daha yavaş)"
-              onClick={() => setAll((v) => !v)}
-            >
-              Tüm hücreler
-            </button>
-            {loading ? (
-              <button
-                type="button"
-                className="uw-btn"
-                onClick={cancelMeasure}
-                title="Ölçüm beklemeyi iptal et"
-              >
-                <Square size={12} />
-                İptal ({elapsed}s)
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="uw-btn uw-btn-primary"
-                disabled={!inTauri}
-                onClick={() => void runMeasure(all)}
-                title="uw coverage ölçümünü başlat"
-              >
-                {data ? <RefreshCw size={12} /> : <Play size={12} />}
-                {data ? "Yeniden ölç" : "Kapsamı ölç"}
-              </button>
-            )}
-          </>
-        }
-      />
+    <div className="uw-panel">
+      {/* Single functional toolbar */}
+      <div className="uw-toolbar">
+        <button
+          type="button"
+          className={`uw-pill ${all ? "active" : ""}`}
+          style={{ height: 24, fontSize: 11.5 }}
+          aria-pressed={all}
+          disabled={!inTauri || loading}
+          title="Boş hücre listesine kanca ve işlem hücrelerini de dahil et"
+          onClick={() => setAll((v) => !v)}
+        >
+          Tüm hücreler
+        </button>
+        {data && fromCache && measuredAt && (
+          <span className="uw-toolbar-meta">
+            Önbellek · {measuredAt.toLocaleTimeString("tr-TR")}
+          </span>
+        )}
+        <span style={{ flex: 1 }} />
+        {loading ? (
+          <button type="button" className="uw-btn uw-btn-sm" onClick={cancelMeasure}>
+            <Square size={11} />
+            İptal ({elapsed}s)
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="uw-btn uw-btn-primary uw-btn-sm"
+            disabled={!inTauri}
+            onClick={() => void runMeasure(all)}
+          >
+            {data ? <RefreshCw size={12} /> : <Play size={11} />}
+            {data ? "Yeniden ölç" : "Kapsamı ölç"}
+          </button>
+        )}
+      </div>
 
       {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda bu panel çalışmaz — masaüstü uygulamasında açın." />
+        <CenterNote icon="info" title="Kapsam ölçümü masaüstü uygulamasında çalışır." />
       ) : !data && !loading && !error ? (
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 32,
-          }}
-        >
-          <div
-            className="uw-card"
-            style={{
-              maxWidth: 460,
-              width: "100%",
-              padding: "26px 28px",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              textAlign: "center",
-              gap: 12,
-            }}
-          >
-            <div
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 10,
-                display: "grid",
-                placeItems: "center",
-                background: "var(--accent-soft)",
-                color: "var(--link)",
-              }}
-            >
-              <Gauge size={22} />
-            </div>
-            <div className="uw-heading" style={{ fontSize: 15 }}>
-              Derleyici Kapsam Ölçümü
-            </div>
-            <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.6 }}>
-              UW derleyicisinin işlem, tablo, kanca ve çekirdek kelime kapsamını ölçer.
-              Büyük depolarda 30–90 saniye sürebildiği için siz başlatmadıkça otomatik çalışmaz.
-            </div>
-            <button
-              type="button"
-              className="uw-btn uw-btn-primary"
-              style={{ marginTop: 4, height: 34, padding: "0 18px" }}
-              onClick={() => void runMeasure(all)}
-            >
-              <Play size={13} />
+        <EmptyState
+          title="Derleyici kapsam ölçümü"
+          description="İşlem, tablo, kanca ve çekirdek kelime kapsamını ölçer. Yalnızca siz başlattığınızda çalışır."
+          action={
+            <button type="button" className="uw-btn uw-btn-primary" onClick={() => void runMeasure(all)}>
+              <Play size={12} />
               Kapsamı Ölç
             </button>
-          </div>
-        </div>
+          }
+        />
       ) : loading && !data ? (
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 32,
-          }}
-        >
-          <div
-            className="uw-card"
-            style={{
-              maxWidth: 440,
-              width: "100%",
-              padding: "24px 26px",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              textAlign: "center",
-              gap: 10,
-            }}
-          >
-            <div className="uw-heading" style={{ fontSize: 14.5 }}>
-              Kapsam ölçülüyor… ({elapsed}s)
-            </div>
-            <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 }}>
-              <span className="mono">uw coverage</span> çalışıyor. İsterseniz başka sekmelerde
-              çalışmaya devam edebilir veya iptal edebilirsiniz.
-            </div>
-            <button type="button" className="uw-btn" style={{ marginTop: 6 }} onClick={cancelMeasure}>
+        <EmptyState
+          title={`Kapsam ölçülüyor (${elapsed}s)`}
+          description="uw coverage çalışıyor. Başka sekmelerde devam edebilir veya iptal edebilirsiniz."
+          action={
+            <button type="button" className="uw-btn" onClick={cancelMeasure}>
               <Square size={12} />
               İptal et
             </button>
-          </div>
-        </div>
+          }
+        />
       ) : error && !data ? (
         <CenterNote
           icon="error"
@@ -336,145 +252,115 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
           onAction={() => void runMeasure(all)}
         />
       ) : data ? (
-        <div className="uw-scroll" style={{ padding: "18px 20px 28px" }}>
-          <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
-            {loading && (
-              <div className="uw-banner uw-banner-info">
-                <span style={{ flex: 1 }}>
-                  Yeni ölçüm arka planda çalışıyor ({elapsed}s) — önceki sonuç gösteriliyor.
-                </span>
-                <button type="button" className="uw-btn uw-btn-sm" onClick={cancelMeasure}>
-                  İptal
-                </button>
-              </div>
-            )}
+        <>
+          <StatStrip
+            items={[
+              { label: "Genel kapsam", value: pct(data.overall), tone: data.overall >= 80 ? "success" : "accent" },
+              { label: "İşlemler", value: `${data.ops.filled}/${data.ops.total}` },
+              { label: "Tablolar", value: `${data.tables.filled}/${data.tables.total}` },
+              {
+                label: "Boş hücre",
+                value: emptyAll.length,
+                tone: emptyAll.length === 0 ? "success" : "warning",
+              },
+            ]}
+          />
 
-            {error && (
-              <div className="uw-banner uw-banner-error" style={{ userSelect: "text" }}>
-                Son ölçüm başarısız: {error}
-              </div>
-            )}
-
-            {/* Summary stat tiles */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-                gap: 10,
-              }}
-            >
-              <StatTile
-                value={pct(data.overall)}
-                label="Genel Kapsam"
-                sub={measuredAt ? `Ölçüm: ${measuredAt.toLocaleTimeString("tr-TR")}` : undefined}
-                tone={data.overall >= 80 ? "success" : "accent"}
-              />
-              <StatTile
-                value={`${data.ops.filled} / ${data.ops.total}`}
-                label="İşlemler (Ops)"
-                sub={pct(data.ops.percent)}
-              />
-              <StatTile
-                value={`${data.tables.filled} / ${data.tables.total}`}
-                label="Tablolar"
-                sub={pct(data.tables.percent)}
-              />
-              <StatTile
-                value={emptyAll.length}
-                label="Boş Hücre"
-                sub={all ? "Tüm hücreler dahil" : "Özet kapsam"}
-                tone={emptyAll.length === 0 ? "success" : "warning"}
-              />
+          {loading && (
+            <div className="uw-banner uw-banner-info" style={{ margin: "8px 12px 0" }}>
+              <span style={{ flex: 1 }}>Yeni ölçüm sürüyor ({elapsed}s), önceki sonuç gösteriliyor.</span>
+              <button type="button" className="uw-btn uw-btn-sm" onClick={cancelMeasure}>
+                İptal
+              </button>
             </div>
+          )}
 
-            {/* Section breakdown */}
-            <div className="uw-card">
-              <div className="uw-section-title">Bölüm Dağılımı</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {rows.map((r) => (
-                  <div key={r.label} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                    <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                      <span style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text-strong)" }}>
-                        {r.label}
-                      </span>
-                      {r.note && (
-                        <span style={{ fontSize: 11.5, color: "var(--faint)" }}>{r.note}</span>
-                      )}
-                      <span style={{ flex: 1 }} />
-                      <span className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+          {error && (
+            <div className="uw-banner uw-banner-error" style={{ margin: "8px 12px 0", userSelect: "text" }}>
+              Son ölçüm başarısız: {error}
+            </div>
+          )}
+
+          {/* Two-column flat workbench: left breakdown table, right searchable empty cells */}
+          <div className="uw-split">
+            <div className="uw-pane-detail uw-scroll" style={{ borderRight: "1px solid var(--border)" }}>
+              <table className="uw-table">
+                <thead>
+                  <tr>
+                    <th>Bölüm</th>
+                    <th className="num" style={{ width: 96 }}>Dolu / Toplam</th>
+                    <th className="num" style={{ width: 80 }}>Oran</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.label}>
+                      <td>
+                        <div style={{ color: "var(--text-strong)", fontWeight: 500 }}>{r.label}</div>
+                        {r.note && <div style={{ fontSize: 11, color: "var(--faint)" }}>{r.note}</div>}
+                        <div style={{ marginTop: 5 }}>
+                          <ProgressBar percent={r.percent} />
+                        </div>
+                      </td>
+                      <td className="mono num" style={{ color: "var(--muted)" }}>
                         {r.filled}/{r.total}
-                      </span>
-                      <span
-                        className="mono"
+                      </td>
+                      <td
+                        className="mono num"
                         style={{
-                          fontSize: 12,
                           fontWeight: 600,
                           color: r.percent >= 100 ? "var(--success)" : "var(--text-strong)",
-                          minWidth: 52,
-                          textAlign: "right",
                         }}
                       >
                         {pct(r.percent)}
-                      </span>
-                    </div>
-                    <ProgressBar percent={r.percent} />
-                  </div>
-                ))}
-              </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
 
-            {/* Empty cells */}
-            <div className="uw-card" style={{ padding: 0, overflow: "hidden" }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: "12px 14px",
-                  borderBottom: "1px solid var(--border)",
-                }}
-              >
-                <span className="uw-section-title" style={{ margin: 0 }}>
-                  Boş Hücreler ({emptyShown.length})
-                </span>
-                <div style={{ flex: 1 }} />
+            <div className="uw-pane-inspector" style={{ width: 340, borderLeft: "none" }}>
+              <div style={{ padding: "8px 10px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "center", gap: 8 }}>
                 <SearchField
                   value={filter}
                   onChange={setFilter}
-                  placeholder="Hücre ara…"
-                  style={{ width: 240 }}
+                  placeholder={`Boş hücre ara (${emptyShown.length})...`}
+                  style={{ flex: 1, height: 26 }}
                 />
               </div>
-              {emptyCapped.length === 0 ? (
-                <div style={{ padding: "16px 14px", color: "var(--muted)", fontSize: 12.5 }}>
-                  {emptyAll.length === 0 ? "Boş hücre yok." : "Filtreyle eşleşen hücre yok."}
-                </div>
-              ) : (
-                <div style={{ maxHeight: 320, overflowY: "auto", padding: "6px 0" }}>
-                  {emptyCapped.map((cell) => (
-                    <div
-                      key={cell}
-                      className="uw-list-row"
-                      onClick={() => copyCell(cell)}
-                      title="Kopyalamak için tıklayın"
-                    >
-                      <span className="mono" style={{ flex: 1, fontSize: 12 }}>
-                        {cell}
-                      </span>
-                      <Copy size={12} color="var(--faint)" />
-                    </div>
-                  ))}
-                  {emptyShown.length > EMPTY_RENDER_CAP && (
-                    <div style={{ padding: "8px 16px", fontSize: 11.5, color: "var(--faint)" }}>
-                      İlk {EMPTY_RENDER_CAP} hücre gösteriliyor (toplam {emptyShown.length}). Daraltmak için filtreleyin.
-                    </div>
-                  )}
-                </div>
-              )}
+              <div className="uw-scroll" style={{ padding: "4px 0" }}>
+                {emptyCapped.length === 0 ? (
+                  <div style={{ padding: "12px 14px", color: "var(--muted)", fontSize: 12 }}>
+                    {emptyAll.length === 0 ? "Boş hücre yok." : "Eşleşen hücre yok."}
+                  </div>
+                ) : (
+                  <>
+                    {emptyCapped.map((cell) => (
+                      <div
+                        key={cell}
+                        className="uw-list-row"
+                        onClick={() => copyCell(cell)}
+                        title="Kopyalamak için tıklayın"
+                      >
+                        <span className="mono" style={{ flex: 1, fontSize: 12 }}>
+                          {cell}
+                        </span>
+                        <Copy size={12} color="var(--faint)" />
+                      </div>
+                    ))}
+                    {emptyShown.length > EMPTY_RENDER_CAP && (
+                      <div style={{ padding: "6px 12px", fontSize: 11.5, color: "var(--faint)" }}>
+                        İlk {EMPTY_RENDER_CAP} hücre gösteriliyor (toplam {emptyShown.length}).
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        </>
       ) : null}
-    </PanelShell>
+    </div>
   );
 }

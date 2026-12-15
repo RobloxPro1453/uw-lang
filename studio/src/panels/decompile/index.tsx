@@ -727,125 +727,57 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
 
   if (!mod) {
     return (
-      <div
-        style={{
-          height: "100%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 24,
-          background: "var(--bg)",
-          color: "var(--text)",
-        }}
-      >
-        <div
-          style={{
-            maxWidth: 400,
-            textAlign: "center",
-            background: "var(--surface)",
-            border: "1px solid var(--border)",
-            borderRadius: 4,
-            padding: "28px 24px",
-            boxShadow: "0 4px 20px var(--shadow)",
-          }}
-        >
-          <FileCode2 size={32} style={{ color: "var(--faint)", marginBottom: 12 }} />
-          {store.workspace && store.workspaceMode === "uw" ? (
-            <>
-              <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>
-                Bu klasör zaten bir UW projesi
-              </div>
-              <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.6, marginBottom: 16 }}>
-                Kendi UW projenizi decompile etmenize gerek yok — tüm kaynak dosyalarınız zaten okunabilir
-                <span className="mono"> .uw </span> biçiminde. Bu ekran yalnızca derlenmiş (<span className="mono">.txt</span>) eski Warband
-                modlarını incelemek içindir.
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "stretch" }}>
-                <button
-                  type="button"
-                  className="uw-btn uw-btn-primary"
-                  style={{ height: 34 }}
-                  onClick={() => store.openPanel("tables")}
-                >
-                  Tablo Editörüne Git
-                </button>
-                <button
-                  type="button"
-                  className="uw-btn"
-                  style={{ height: 32 }}
-                  onClick={() => void store.openFolderDialog()}
-                >
-                  <FolderOpen size={14} />
-                  Derlenmiş Başka Bir Mod Aç
-                </button>
-              </div>
-            </>
-          ) : store.workspace ? (
-            <>
-              <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>
-                Bu mod henüz decompile edilmedi
-              </div>
-              <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.6, marginBottom: 14 }}>
-                Derlenmiş Warband <span className="mono">.txt</span> dosyalarını okunabilir UW metnine çevirmek için
-                aşağıdaki düğmeyi kullanın. Çıktı <span className="mono">uw/</span> klasörüne yazılır.
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "stretch" }}>
-                <button
-                  type="button"
-                  className="uw-btn uw-btn-primary"
-                  style={{ height: 34 }}
-                  disabled={store.jobLabel !== null}
-                  onClick={() => void store.runDecompile()}
-                  title={store.jobLabel !== null ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}
-                >
-                  <Layers size={14} />
-                  {store.jobLabel !== null ? "Decompile çalışıyor…" : "Decompile Çalıştır"}
-                </button>
-                <button
-                  type="button"
-                  className="uw-btn"
-                  style={{ height: 32 }}
-                  onClick={() => void store.openFolderDialog()}
-                  title="Başka bir mod / Native klasörü aç"
-                >
-                  <FolderOpen size={14} />
-                  Başka Mod Klasörü Aç
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>
-                Henüz bir mod açılmadı
-              </div>
-              <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginBottom: 16 }}>
-                Önce geliştireceğiniz modun klasörünü açın. Açılan modun blokları ve kayıtları
-                burada listelenir; birini seçince üstte sade bir açıklama, altta kodu ve sağda
-                “kim kullanıyor” listesi görünür.
-              </div>
+      <div className="uw-empty">
+        {store.workspace && store.workspaceMode === "uw" ? (
+          <>
+            <div className="uw-empty-title">Bu klasör zaten bir UW projesi</div>
+            <div className="uw-empty-desc">
+              Kaynak dosyalarınız zaten <span className="mono">.uw</span> biçiminde. Bu ekran yalnızca derlenmiş (<span className="mono">.txt</span>) Warband modlarını incelemek içindir.
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+              <button type="button" className="uw-btn uw-btn-primary" onClick={() => store.openPanel("tables")}>
+                Tablo Editörüne Git
+              </button>
+              <button type="button" className="uw-btn" onClick={() => void store.openFolderDialog()}>
+                <FolderOpen size={13} />
+                Derlenmiş Mod Aç
+              </button>
+            </div>
+          </>
+        ) : store.workspace ? (
+          <>
+            <div className="uw-empty-title">Bu mod henüz decompile edilmedi</div>
+            <div className="uw-empty-desc">
+              Derlenmiş Warband <span className="mono">.txt</span> dosyalarını okunabilir UW metnine çevirir (<span className="mono">uw/</span> klasörüne yazılır).
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
               <button
                 type="button"
-                onClick={() => void store.openFolderDialog()}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  height: 36,
-                  padding: "0 18px",
-                  borderRadius: 4,
-                  border: "none",
-                  background: "var(--accent)",
-                  color: "#fff",
-                  fontWeight: 600,
-                  fontSize: 13,
-                }}
+                className="uw-btn uw-btn-primary"
+                disabled={store.jobLabel !== null}
+                onClick={() => void store.runDecompile()}
               >
-                <FolderOpen size={14} />
-                Mod klasörü aç
+                <Layers size={13} />
+                {store.jobLabel !== null ? "Decompile çalışıyor..." : "Decompile Çalıştır"}
               </button>
-            </>
-          )}
-        </div>
+              <button type="button" className="uw-btn" onClick={() => void store.openFolderDialog()}>
+                <FolderOpen size={13} />
+                Başka Mod Aç
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="uw-empty-title">Henüz bir mod açılmadı</div>
+            <div className="uw-empty-desc">
+              Bir Warband mod klasörü açtığınızda tüm tablolar, betik blokları ve referanslar burada incelenir.
+            </div>
+            <button type="button" className="uw-btn uw-btn-primary" style={{ marginTop: 6 }} onClick={() => void store.openFolderDialog()}>
+              <FolderOpen size={13} />
+              Mod Klasörü Aç
+            </button>
+          </>
+        )}
       </div>
     );
   }

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, RefreshCw, Save, Search, Table } from "lucide-react";
+import { AlertTriangle, RefreshCw, Save, Search } from "lucide-react";
 import {
   api,
   dialogs,
@@ -389,17 +389,24 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
       return (
         <div
           key={field.name}
-          className="uw-card"
-          style={{ padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}
+          style={{
+            borderBottom: "1px solid var(--border)",
+            padding: "12px 16px",
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+          }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span className="mono uw-heading" style={{ fontSize: 12.5 }}>
+            <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>
               {field.name}
             </span>
-            <span className={field.written ? "uw-badge uw-badge-accent" : "uw-badge"}>
+            <span style={{ fontSize: 11, color: field.written ? "var(--link)" : "var(--faint)" }}>
               {field.written ? "yazılan" : "kalıtım"}
             </span>
-            <span className="uw-badge">{schemaField.parts.length} alan</span>
+            <span style={{ fontSize: 11, color: "var(--faint)" }} className="uw-num">
+              {schemaField.parts.length} alan
+            </span>
             <span style={{ flex: 1 }} />
             <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
               bits
@@ -408,8 +415,8 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(168px, 1fr))",
-              gap: 8,
+              gridTemplateColumns: "repeat(auto-fill, minmax(154px, 1fr))",
+              gap: 6,
             }}
           >
             {schemaField.parts.map((part) => {
@@ -420,14 +427,10 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: 4,
-                    padding: "7px 9px",
-                    borderRadius: 6,
-                    background: "var(--input-bg)",
-                    border: "1px solid var(--border)",
+                    gap: 3,
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 4 }}>
                     <span
                       className="mono"
                       title={part.name}
@@ -450,7 +453,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                     disabled={record.mode === "decompile"}
                     onChange={(e) => setDraft(record, draftKey, e.target.value)}
                     className="uw-input mono"
-                    style={{ height: 26, fontSize: 12, padding: "0 8px", width: "100%" }}
+                    style={{ height: 26, fontSize: 12, padding: "0 7px", width: "100%" }}
                     spellCheck={false}
                   />
                 </div>
@@ -466,10 +469,10 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
         key={field.name}
         style={{
           display: "grid",
-          gridTemplateColumns: "180px 68px minmax(0, 1fr) 92px",
+          gridTemplateColumns: "180px 58px minmax(0, 1fr) 88px",
           alignItems: "center",
           gap: 10,
-          padding: "8px 14px",
+          padding: "6px 16px",
           borderBottom: "1px solid var(--border)",
         }}
       >
@@ -477,7 +480,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
           className="mono"
           title={field.name}
           style={{
-            color: "var(--text-strong)",
+            color: field.written ? "var(--text-strong)" : "var(--text)",
             fontSize: 12,
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -486,13 +489,13 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
         >
           {field.name}
         </span>
-        <span>
-          <span
-            className={field.written ? "uw-badge uw-badge-accent" : "uw-badge"}
-            style={{ fontSize: 10.5, height: 18, padding: "0 6px" }}
-          >
-            {field.written ? "yazılan" : "kalıtım"}
-          </span>
+        <span
+          style={{
+            fontSize: 11,
+            color: field.written ? "var(--link)" : "var(--faint)",
+          }}
+        >
+          {field.written ? "yazılan" : "kalıtım"}
         </span>
         <div style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
           {renderScalarEditor(record, field)}
@@ -520,37 +523,63 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
     : 0;
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
-      {/* Header */}
+    <div className="uw-panel">
+      {/* Single unified toolbar: table selector + search + atlas indicator + refresh/save */}
       <div className="uw-toolbar">
-        <Table size={14} color="var(--muted)" />
-        <span className="uw-toolbar-title">Tablo Editörü</span>
-        {data ? (
-          <span className="uw-badge">
-            {totalRecords} kayıt
-            {dirtyCount > 0 ? ` · ${dirtyCount} düzenleme` : ""}
+        {data && (
+          <select
+            value={selectedTable}
+            onChange={(e) => {
+              setSelectedTable(e.target.value);
+              setSelectedKey(null);
+              setSaveError(null);
+            }}
+            className="uw-input"
+            style={{ height: 26, maxWidth: 220, padding: "0 8px", fontSize: 12 }}
+          >
+            {data.schemas.map((s) => (
+              <option key={s.table} value={s.table}>
+                {s.table} ({data.tables[s.table]?.length ?? 0})
+              </option>
+            ))}
+          </select>
+        )}
+        {data && (
+          <div className="uw-search" style={{ width: 220, height: 26 }}>
+            <Search size={12} color="var(--faint)" style={{ flexShrink: 0 }} />
+            <input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Kayıt ara (id)..."
+            />
+          </div>
+        )}
+        {data && (
+          <span className="uw-toolbar-meta">
+            {totalRecords} kayıt{dirtyCount > 0 ? ` · ${dirtyCount} değişiklik` : ""}
           </span>
-        ) : null}
+        )}
+        {data && (
+          <span
+            style={{
+              fontSize: 11.5,
+              color: data.atlasFound ? "var(--success)" : "var(--warning)",
+              whiteSpace: "nowrap",
+            }}
+            title={
+              data.atlasFound
+                ? "Atlas bağlı: kalıtım değerleri ve yazma doğrulaması etkin"
+                : "Atlas yok: kalıtım değerleri boş"
+            }
+          >
+            {data.atlasFound ? "Atlas bağlı" : "Atlas yok"}
+          </span>
+        )}
         <span style={{ flex: 1 }} />
         <button
           type="button"
-          className="uw-btn"
+          className="uw-btn uw-btn-sm"
           disabled={!inTauri || !workspace || loading}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : "Proje kayıtlarını yeniden oku"
-          }
           onClick={() => void load()}
         >
           <RefreshCw size={12} />
@@ -558,15 +587,8 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
         </button>
         <button
           type="button"
-          className={selectedDirtyCount > 0 ? "uw-btn uw-btn-primary" : "uw-btn"}
+          className={selectedDirtyCount > 0 ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
           disabled={!inTauri || !selected || selectedDirtyCount === 0 || saving}
-          title={
-            !selected
-              ? "Önce bir kayıt seçin"
-              : selectedDirtyCount === 0
-                ? "Seçili kayıtta değişiklik yok"
-                : "Değişiklikleri dosyaya yaz (doğrulamalı)"
-          }
           onClick={() => void saveSelected()}
         >
           <Save size={12} />
@@ -575,120 +597,33 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
       </div>
 
       {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda tablo düzenleme çalışmaz — masaüstü uygulamasında açın." />
+        <CenterNote icon="info" title="Tablo düzenleme masaüstü uygulamasında çalışır." />
       ) : !workspace ? (
         <CenterNote
           icon="info"
           title="Önce bir klasör açın."
-          body="Tablo Editörü, açık UW projesinin kayıt bildirimlerini (new / override) tipli alanlarla düzenler."
+          body="Açık UW projesinin kayıt bildirimleri burada düzenlenir."
         />
       ) : loading && !data ? (
-        <CenterNote icon="info" title="Kayıtlar okunuyor…" body="Proje .uw dosyaları ayrıştırılıyor." />
+        <CenterNote icon="info" title="Kayıtlar okunuyor..." />
       ) : error && !data ? (
         <CenterNote icon="error" title="Kayıtlar okunamadı." body={error} />
       ) : !data ? (
         <CenterNote icon="info" title="Henüz okunmadı." />
       ) : (
         <>
-          {/* Toolbar: table picker + search */}
-          <div
-            style={{
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "8px 12px",
-              borderBottom: "1px solid var(--border)",
-            }}
-          >
-            <select
-              value={selectedTable}
-              onChange={(e) => {
-                setSelectedTable(e.target.value);
-                setSelectedKey(null);
-                setSaveError(null);
-              }}
-              style={{
-                height: 27,
-                background: "var(--input-bg)",
-                border: "1px solid var(--input-border)",
-                borderRadius: 4,
-                color: "var(--text)",
-                fontSize: 12.5,
-                fontFamily: "inherit",
-                padding: "0 6px",
-                maxWidth: 280,
-              }}
-            >
-              {data.schemas.map((s) => (
-                <option key={s.table} value={s.table}>
-                  {s.table} ({data.tables[s.table]?.length ?? 0})
-                </option>
-              ))}
-            </select>
-            <div
-              style={{
-                flex: 1,
-                minWidth: 0,
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                background: "var(--input-bg)",
-                border: "1px solid var(--input-border)",
-                borderRadius: 4,
-                padding: "0 8px",
-                height: 27,
-              }}
-            >
-              <Search size={13} color="var(--muted)" />
-              <input
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Kayıt ara (id)"
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  background: "transparent",
-                  border: "none",
-                  outline: "none",
-                  color: "var(--text)",
-                  fontSize: 12.5,
-                  fontFamily: "inherit",
-                }}
-              />
-            </div>
-            <span
-              style={{
-                fontSize: 11.5,
-                color: data.atlasFound ? "var(--success)" : "var(--warning)",
-                whiteSpace: "nowrap",
-              }}
-              title={
-                data.atlasFound
-                  ? "Atlas bağlı: kalıtım değerleri ve yazma doğrulaması çalışıyor"
-                  : "Atlas yok: kalıtım değerleri boş, yazma reddedilir (uw setup çalıştırın)"
-              }
-            >
-              {data.atlasFound ? "● atlas bağlı" : "● atlas yok"}
-            </span>
-          </div>
-
           {!data.coreProject && totalRecords === 0 ? (
             <div
               style={{
                 flexShrink: 0,
                 padding: "6px 12px",
                 borderBottom: "1px solid var(--border)",
-                background: "var(--chrome)",
+                background: "var(--surface-subtle)",
                 color: "var(--warning)",
                 fontSize: 12,
-                lineHeight: 1.5,
               }}
             >
-              Bu klasör bir UW projesi değil (kökte <span className="mono">main.uw</span> yok) —
-              derlenmiş ya da decompile klasörü görünüyor. Kayıt düzenleme,{" "}
-              <span className="mono">main.uw</span> + <span className="mono">features/</span>{" "}
-              yapısındaki UW projesinde çalışır.
+              Bu klasör UW projesi değil (kökte <span className="mono">main.uw</span> yok).
             </div>
           ) : null}
           {!data.coreProject && totalRecords > 0 ? (
@@ -697,14 +632,12 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                 flexShrink: 0,
                 padding: "6px 12px",
                 borderBottom: "1px solid var(--border)",
-                background: "var(--chrome)",
+                background: "var(--surface-subtle)",
                 color: "var(--muted)",
                 fontSize: 12,
-                lineHeight: 1.5,
               }}
             >
-              Decompile çıktısı okunuyor — kayıtlar <strong>salt görüntüleme</strong>; düzenlemek
-              için UW projesini (main.uw + features/) açın.
+              Decompile çıktısı (salt okunur). Düzenlemek için UW projesi açın.
             </div>
           ) : null}
 
@@ -714,7 +647,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                 flexShrink: 0,
                 padding: "6px 12px",
                 borderBottom: "1px solid var(--border)",
-                background: "var(--chrome)",
+                background: "var(--surface-subtle)",
                 color: "var(--warning)",
                 fontSize: 11.5,
                 userSelect: "text",
@@ -796,32 +729,34 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
               )}
               {filtered.length > RECORD_RENDER_CAP ? (
                 <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "6px 14px" }}>
-                  +{filtered.length - RECORD_RENDER_CAP} kayıt daha — aramayı daraltın.
+                  +{filtered.length - RECORD_RENDER_CAP} kayıt daha (aramayı daraltın)
                 </div>
               ) : null}
               </div>
             </div>
 
-            <div className="uw-pane-detail uw-scroll" style={{ padding: "14px 18px 28px" }}>
+            <div className="uw-pane-detail">
               {!selected ? (
                 <CenterNote icon="info" title="Düzenlemek için soldan bir kayıt seçin." />
               ) : (
-                <div style={{ maxWidth: 960, display: "flex", flexDirection: "column", gap: 14 }}>
-                  {/* Record header card */}
+                <>
+                  {/* Flat sticky record header (no card box) */}
                   <div
-                    className="uw-card"
                     style={{
+                      flexShrink: 0,
                       display: "flex",
                       alignItems: "center",
-                      gap: 10,
+                      gap: 8,
                       flexWrap: "wrap",
-                      padding: "12px 16px",
+                      padding: "8px 16px",
+                      borderBottom: "1px solid var(--border)",
+                      background: "var(--surface-subtle)",
                     }}
                   >
-                    <span className="mono uw-heading" style={{ fontSize: 14.5 }}>
+                    <span className="mono uw-heading" style={{ fontSize: 13.5 }}>
                       {selected.kind}.{selected.id}
                     </span>
-                    <span className="uw-badge uw-badge-accent">
+                    <span className="uw-badge">
                       {selected.mode === "new"
                         ? selected.like
                           ? `like ${selected.like}`
@@ -835,6 +770,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                       <button
                         type="button"
                         className={`uw-pill ${!onlyWritten ? "active" : ""}`}
+                        style={{ height: 24, fontSize: 11.5 }}
                         onClick={() => setOnlyWritten(false)}
                       >
                         Tümü ({selected.fields.length})
@@ -842,6 +778,7 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                       <button
                         type="button"
                         className={`uw-pill ${onlyWritten ? "active" : ""}`}
+                        style={{ height: 24, fontSize: 11.5 }}
                         onClick={() => setOnlyWritten(true)}
                       >
                         Yazılanlar ({selected.fields.filter((f) => f.written).length})
@@ -865,51 +802,44 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
                     </button>
                   </div>
 
-                  {selected.error ? (
-                    <div className="uw-banner uw-banner-error" style={{ userSelect: "text", whiteSpace: "pre-wrap" }}>
-                      {selected.error}
-                    </div>
-                  ) : null}
-                  {saveError ? (
-                    <div className="uw-banner uw-banner-error" style={{ userSelect: "text", whiteSpace: "pre-wrap" }}>
-                      Kaydedilemedi: {saveError}
-                    </div>
-                  ) : null}
-                  {!data.atlasFound ? (
-                    <div className="uw-banner uw-banner-warn">
-                      Atlas yok — yalnızca yazılan alanlar görünür; kaydetme doğrulaması atlas olmadan çalışmaz.
-                    </div>
-                  ) : null}
+                  <div className="uw-scroll">
+                    {selected.error ? (
+                      <div className="uw-banner uw-banner-error" style={{ margin: "10px 16px 0", userSelect: "text", whiteSpace: "pre-wrap" }}>
+                        {selected.error}
+                      </div>
+                    ) : null}
+                    {saveError ? (
+                      <div className="uw-banner uw-banner-error" style={{ margin: "10px 16px 0", userSelect: "text", whiteSpace: "pre-wrap" }}>
+                        Kaydedilemedi: {saveError}
+                      </div>
+                    ) : null}
+                    {!data.atlasFound ? (
+                      <div className="uw-banner uw-banner-warn" style={{ margin: "10px 16px 0" }}>
+                        Atlas yok: yalnızca yazılan alanlar görünür.
+                      </div>
+                    ) : null}
 
-                  {(() => {
-                    const visibleFields = onlyWritten
-                      ? selected.fields.filter((f) => f.written)
-                      : selected.fields;
-                    const scalarFields = visibleFields.filter((f) => {
-                      const sf = selectedSchema?.fields.find((s) => s.name === f.name);
-                      return !(f.ty === "bits" && sf && sf.parts.length > 0);
-                    });
-                    const groupFields = visibleFields.filter((f) => {
-                      const sf = selectedSchema?.fields.find((s) => s.name === f.name);
-                      return f.ty === "bits" && sf && sf.parts.length > 0;
-                    });
-                    return (
-                      <>
-                        {scalarFields.length > 0 && (
-                          <div className="uw-card" style={{ padding: 0, overflow: "hidden" }}>
-                            <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
-                              <span className="uw-section-title" style={{ margin: 0 }}>
-                                Temel Özellikler ({scalarFields.length})
-                              </span>
-                            </div>
-                            {scalarFields.map((f) => renderField(selected, f))}
-                          </div>
-                        )}
-                        {groupFields.map((f) => renderField(selected, f))}
-                      </>
-                    );
-                  })()}
-                </div>
+                    {(() => {
+                      const visibleFields = onlyWritten
+                        ? selected.fields.filter((f) => f.written)
+                        : selected.fields;
+                      const scalarFields = visibleFields.filter((f) => {
+                        const sf = selectedSchema?.fields.find((s) => s.name === f.name);
+                        return !(f.ty === "bits" && sf && sf.parts.length > 0);
+                      });
+                      const groupFields = visibleFields.filter((f) => {
+                        const sf = selectedSchema?.fields.find((s) => s.name === f.name);
+                        return f.ty === "bits" && sf && sf.parts.length > 0;
+                      });
+                      return (
+                        <>
+                          {scalarFields.map((f) => renderField(selected, f))}
+                          {groupFields.map((f) => renderField(selected, f))}
+                        </>
+                      );
+                    })()}
+                  </div>
+                </>
               )}
             </div>
           </div>

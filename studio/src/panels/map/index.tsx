@@ -17,6 +17,7 @@ import {
   api,
   dialogs,
   inTauri,
+  type MapTerrainResult,
   type NativeParty,
   type TableField,
   type TableProjectRecordsResult,
@@ -96,7 +97,7 @@ interface View {
 type Drafts = Record<string, [number, number]>;
 
 export default function MapPanel(_props: IDockviewPanelProps) {
-  const { workspace, pushConsole, registerGuard, setDirtyPaths } = useStudio();
+  const { workspace, theme, pushConsole, registerGuard, setDirtyPaths } = useStudio();
   const [data, setData] = useState<TableProjectRecordsResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,11 +107,12 @@ export default function MapPanel(_props: IDockviewPanelProps) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [view, setView] = useState<View>({ cx: 0, cy: 0, scale: 1.6 });
-  // Native base layer (atlas parties, read-only): drawn under the project's
-  // own parties; a base party the project also defines is drawn once, as
-  // the project's (editable) party.
   const [baseParties, setBaseParties] = useState<NativeParty[]>([]);
   const [showBase, setShowBase] = useState(true);
+  const [showTerrain, setShowTerrain] = useState(true);
+  const [showGrid, setShowGrid] = useState(false);
+  const [terrain, setTerrain] = useState<MapTerrainResult | null>(null);
+  const [terrainImg, setTerrainImg] = useState<HTMLImageElement | null>(null);
   const [baseSelectedId, setBaseSelectedId] = useState<string | null>(null);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -158,6 +160,36 @@ export default function MapPanel(_props: IDockviewPanelProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Load real Warband map.txt terrain raster (workspace map.txt or Native fallback).
+  useEffect(() => {
+    if (!inTauri) return;
+    let alive = true;
+    api
+      .readMapTerrain(workspace, theme === "dark")
+      .then((res) => {
+        if (!alive) return;
+        setTerrain(res);
+        if (!res) {
+          setTerrainImg(null);
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          if (alive) setTerrainImg(img);
+        };
+        img.src = res.dataUrl;
+      })
+      .catch(() => {
+        if (alive) {
+          setTerrain(null);
+          setTerrainImg(null);
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [workspace, theme]);
 
   useEffect(() => {
     setDrafts({});
@@ -245,22 +277,23 @@ export default function MapPanel(_props: IDockviewPanelProps) {
       const c = effectiveCoords(party);
       if (c) eat(c[0], c[1]);
     }
-    // Frame the full Calradia map when Native base is shown and the project has few parties.
-    if ((!Number.isFinite(minX) || placed.length < 3) && showBase) {
+    // Frame the full Calradia map when terrain or Native base is present and project has few parties.
+    if ((!Number.isFinite(minX) || placed.length < 3) && showBase && baseParties.length > 0) {
       for (const b of baseParties) eat(b.x, b.y);
+    } else if (!Number.isFinite(minX) && terrain) {
+      eat(terrain.minX, terrain.minY);
+      eat(terrain.maxX, terrain.maxY);
     }
     if (!Number.isFinite(minX)) return;
     const spanX = Math.max(10, maxX - minX);
     const spanY = Math.max(10, maxY - minY);
-    const scale = Math.min(size.w / (spanX * 1.18), size.h / (spanY * 1.18));
-    // Same zoom ceiling as the wheel (40) — otherwise the first wheel tick
-    // after fitting a single point would jump the scale back down.
+    const scale = Math.min(size.w / (spanX * 1.12), size.h / (spanY * 1.12));
     setView({
       cx: (minX + maxX) / 2,
       cy: (minY + maxY) / 2,
       scale: Math.min(40, Math.max(0.05, scale)),
     });
-  }, [placed, effectiveCoords, size, baseParties, showBase]);
+  }, [placed, effectiveCoords, size, baseParties, showBase, terrain]);
 
   // Auto-fit policy (deliberate): once per workspace, when points first
   // appear. Refresh keeps the current viewport (use Sığdır to reframe) so
@@ -324,37 +357,45 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     const textStrong = cs.getPropertyValue("--text-strong").trim() || "#eee";
     const accent = cs.getPropertyValue("--accent").trim() || "#4db3ff";
 
-    // Clean minimal coordinate canvas (no fake polygon)
-    ctx.fillStyle = bg;
+    // Ocean backdrop + real Warband map.txt rasterized topographic terrain
+    const oceanBg = theme === "dark" ? "#0d1520" : "#9ab6d0";
+    ctx.fillStyle = showTerrain && terrainImg ? oceanBg : bg;
     ctx.fillRect(0, 0, size.w, size.h);
 
-    const [wx0, wy1] = toWorld(0, 0);
-    const [wx1, wy0] = toWorld(size.w, size.h);
-    const rawStep = 120 / Math.max(view.scale, 1e-6);
-    const magnitude = 10 ** Math.floor(Math.log10(rawStep));
-    const ratio = rawStep / magnitude;
-    const step = magnitude * (ratio >= 5 ? 5 : ratio >= 2 ? 2 : 1);
-    ctx.font = "10px Inter, system-ui, sans-serif";
-    ctx.textAlign = "left";
-    for (let gx = Math.ceil(wx0 / step) * step; gx <= wx1; gx += step) {
-      const [sx] = toScreen(gx, 0);
-      ctx.strokeStyle = border;
-      ctx.globalAlpha = gx === 0 ? 0.55 : 0.28;
-      ctx.beginPath();
-      ctx.moveTo(sx, 0);
-      ctx.lineTo(sx, size.h);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+    if (showTerrain && terrain && terrainImg) {
+      const [tx0, ty0] = toScreen(terrain.minX, terrain.maxY);
+      const [tx1, ty1] = toScreen(terrain.maxX, terrain.minY);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(terrainImg, tx0, ty0, tx1 - tx0, ty1 - ty0);
     }
-    for (let gy = Math.ceil(wy0 / step) * step; gy <= wy1; gy += step) {
-      const [, sy] = toScreen(0, gy);
-      ctx.strokeStyle = border;
-      ctx.globalAlpha = gy === 0 ? 0.55 : 0.28;
-      ctx.beginPath();
-      ctx.moveTo(0, sy);
-      ctx.lineTo(size.w, sy);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+
+    if (showGrid || !terrainImg || !showTerrain) {
+      const [wx0, wy1] = toWorld(0, 0);
+      const [wx1, wy0] = toWorld(size.w, size.h);
+      const rawStep = 120 / Math.max(view.scale, 1e-6);
+      const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+      const ratio = rawStep / magnitude;
+      const step = magnitude * (ratio >= 5 ? 5 : ratio >= 2 ? 2 : 1);
+      for (let gx = Math.ceil(wx0 / step) * step; gx <= wx1; gx += step) {
+        const [sx] = toScreen(gx, 0);
+        ctx.strokeStyle = border;
+        ctx.globalAlpha = gx === 0 ? 0.45 : 0.22;
+        ctx.beginPath();
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx, size.h);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      for (let gy = Math.ceil(wy0 / step) * step; gy <= wy1; gy += step) {
+        const [, sy] = toScreen(0, gy);
+        ctx.strokeStyle = border;
+        ctx.globalAlpha = gy === 0 ? 0.45 : 0.22;
+        ctx.beginPath();
+        ctx.moveTo(0, sy);
+        ctx.lineTo(size.w, sy);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
     }
 
     const palette: Record<string, string> = {
@@ -399,10 +440,14 @@ export default function MapPanel(_props: IDockviewPanelProps) {
           (isCastle && !dimmed && view.scale >= 5.5) ||
           (!isTown && !isCastle && !dimmed && view.scale >= 11);
         if (showLabel) {
-          ctx.fillStyle = isBaseSelected ? textStrong : isTown ? "#e5e5ef" : muted;
-          ctx.font = isTown ? "500 11px Inter, system-ui, sans-serif" : "10.5px Inter, system-ui, sans-serif";
+          ctx.save();
+          ctx.shadowColor = theme === "dark" ? "rgba(0,0,0,0.9)" : "rgba(255,255,255,0.85)";
+          ctx.shadowBlur = 3;
+          ctx.fillStyle = isBaseSelected ? textStrong : isTown ? (theme === "dark" ? "#f4f4f8" : "#111827") : muted;
+          ctx.font = isTown ? "600 11px Inter, system-ui, sans-serif" : "10.5px Inter, system-ui, sans-serif";
           ctx.textAlign = "center";
           ctx.fillText(b.name, sx, sy + (isTown ? 15 : 13));
+          ctx.restore();
         }
       }
     }
@@ -419,15 +464,15 @@ export default function MapPanel(_props: IDockviewPanelProps) {
       const colorCss = palette[party.kind] ?? muted;
       ctx.globalAlpha = dimmed ? 0.25 : 1;
       ctx.beginPath();
-      ctx.arc(sx, sy, isSelected ? 8 : 6, 0, Math.PI * 2);
+      ctx.arc(sx, sy, isSelected ? 7.5 : 5.5, 0, Math.PI * 2);
       ctx.fillStyle = colorCss || muted;
       ctx.fill();
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle = bg;
+      ctx.strokeStyle = theme === "dark" ? "#0d1520" : "#ffffff";
       ctx.stroke();
       if (isSelected) {
         ctx.beginPath();
-        ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+        ctx.arc(sx, sy, 11.5, 0, Math.PI * 2);
         ctx.strokeStyle = accent;
         ctx.stroke();
       }
@@ -437,13 +482,17 @@ export default function MapPanel(_props: IDockviewPanelProps) {
         ctx.fillStyle = accent;
         ctx.fill();
       }
+      ctx.save();
+      ctx.shadowColor = theme === "dark" ? "rgba(0,0,0,0.92)" : "rgba(255,255,255,0.9)";
+      ctx.shadowBlur = 4;
       ctx.fillStyle = textStrong;
-      ctx.font = "11px Inter, system-ui, sans-serif";
+      ctx.font = "600 11px Inter, system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(displayName(party), sx, sy + 20);
+      ctx.fillText(displayName(party), sx, sy + 19);
+      ctx.restore();
       ctx.globalAlpha = 1;
     }
-  }, [size, view, placed, parties, dirtyParties, baseParties, showBase, baseSelectedId, effectiveCoords, selected, filter, toScreen, toWorld]);
+  }, [size, view, placed, parties, dirtyParties, baseParties, showBase, showTerrain, showGrid, terrain, terrainImg, theme, baseSelectedId, effectiveCoords, selected, filter, toScreen, toWorld]);
 
   // --- pointer interaction ----------------------------------------------------
   const canvasPos = (e: ReactPointerEvent<HTMLCanvasElement>): [number, number] => {
@@ -638,33 +687,31 @@ export default function MapPanel(_props: IDockviewPanelProps) {
       )
     : parties;
 
-  const hudPill: CSSProperties = {
-    background: "rgba(17, 17, 22, 0.84)",
-    backdropFilter: "blur(8px)",
+  const hudBar: CSSProperties = {
+    background: theme === "dark" ? "rgba(20, 20, 26, 0.9)" : "rgba(248, 249, 251, 0.92)",
     border: "1px solid var(--border-strong)",
-    borderRadius: 8,
-    boxShadow: "0 6px 20px rgba(0,0,0,0.45)",
+    borderRadius: "var(--radius-control)",
   };
 
   return (
     <div className="uw-panel">
       {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda harita editörü çalışmaz — masaüstü uygulamasında açın." />
+        <CenterNote icon="info" title="Harita editörü masaüstü uygulamasında çalışır." />
       ) : !workspace ? (
         <CenterNote
           icon="info"
           title="Önce bir klasör açın."
-          body="Parti konumları, açık UW projesinin parties kayıtlarından gelir."
+          body="Parti konumları açık projenin parties kayıtlarından okunur."
         />
       ) : loading && !data ? (
-        <CenterNote icon="info" title="Partiler okunuyor…" body="Proje .uw dosyaları ayrıştırılıyor." />
+        <CenterNote icon="info" title="Partiler okunuyor..." />
       ) : error && !data ? (
         <CenterNote icon="error" title="Partiler okunamadı." body={error} />
       ) : !data ? (
         <CenterNote icon="info" title="Henüz okunmadı." />
       ) : (
         <div className="uw-split">
-          {/* Full-bleed strategic map canvas with floating glass HUD */}
+          {/* Full-bleed strategic map canvas with real Warband map.txt terrain */}
           <div ref={wrapRef} style={{ flex: 1, minWidth: 0, position: "relative", overflow: "hidden" }}>
             <canvas
               ref={canvasRef}
@@ -684,26 +731,37 @@ export default function MapPanel(_props: IDockviewPanelProps) {
             {/* Top-left floating search + layer HUD */}
             <div
               style={{
-                ...hudPill,
+                ...hudBar,
                 position: "absolute",
-                top: 12,
-                left: 12,
+                top: 10,
+                left: 10,
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
-                padding: "5px 8px",
+                gap: 5,
+                padding: "4px 6px",
               }}
             >
-              <div className="uw-search" style={{ width: 210, height: 28, background: "rgba(10,12,18,0.75)" }}>
-                <Search size={13} color="var(--faint)" style={{ flexShrink: 0 }} />
+              <div className="uw-search" style={{ width: 196, height: 26 }}>
+                <Search size={12} color="var(--faint)" style={{ flexShrink: 0 }} />
                 <input
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
-                  placeholder="Şehir veya parti ara…"
+                  placeholder="Şehir veya parti ara..."
                 />
               </div>
               <button type="button" className="uw-btn uw-btn-sm" onClick={fitAll} title="Kalradya'yı ekrana sığdır">
                 Sığdır
+              </button>
+              <button
+                type="button"
+                className={`uw-pill ${showTerrain ? "active" : ""}`}
+                aria-pressed={showTerrain}
+                disabled={!terrainImg}
+                onClick={() => setShowTerrain((v) => !v)}
+                title={terrain ? `Arazi: ${terrain.sourcePath} (${terrain.faces.toLocaleString("tr-TR")} üçgen)` : "map.txt bulunamadı"}
+                style={{ height: 24, fontSize: 11.5 }}
+              >
+                Arazi
               </button>
               <button
                 type="button"
@@ -713,21 +771,30 @@ export default function MapPanel(_props: IDockviewPanelProps) {
                 onClick={() => setShowBase((v) => !v)}
                 style={{ height: 24, fontSize: 11.5 }}
               >
-                Kalradya ({baseParties.length})
+                Yerleşimler ({baseParties.length})
+              </button>
+              <button
+                type="button"
+                className={`uw-pill ${showGrid ? "active" : ""}`}
+                aria-pressed={showGrid}
+                onClick={() => setShowGrid((v) => !v)}
+                style={{ height: 24, fontSize: 11.5 }}
+              >
+                Izgara
               </button>
             </div>
 
             {/* Top-right floating save/refresh HUD */}
             <div
               style={{
-                ...hudPill,
+                ...hudBar,
                 position: "absolute",
-                top: 12,
-                right: 12,
+                top: 10,
+                right: 10,
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
-                padding: "5px 8px",
+                gap: 5,
+                padding: "4px 6px",
               }}
             >
               <button
@@ -754,14 +821,14 @@ export default function MapPanel(_props: IDockviewPanelProps) {
             {/* Bottom-left zoom + legend HUD */}
             <div
               style={{
-                ...hudPill,
+                ...hudBar,
                 position: "absolute",
-                bottom: 12,
-                left: 12,
+                bottom: 10,
+                left: 10,
                 display: "flex",
                 alignItems: "center",
                 gap: 10,
-                padding: "5px 10px",
+                padding: "4px 9px",
                 fontSize: 11,
                 color: "var(--muted)",
               }}
@@ -770,7 +837,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
                 <button
                   type="button"
                   className="uw-btn uw-btn-sm"
-                  style={{ width: 24, padding: 0 }}
+                  style={{ width: 22, padding: 0 }}
                   onClick={() => setView((v) => ({ ...v, scale: Math.min(40, v.scale * 1.35) }))}
                   title="Yakınlaştır"
                 >
@@ -779,11 +846,11 @@ export default function MapPanel(_props: IDockviewPanelProps) {
                 <button
                   type="button"
                   className="uw-btn uw-btn-sm"
-                  style={{ width: 24, padding: 0 }}
+                  style={{ width: 22, padding: 0 }}
                   onClick={() => setView((v) => ({ ...v, scale: Math.max(0.4, v.scale / 1.35) }))}
                   title="Uzaklaştır"
                 >
-                  −
+                  -
                 </button>
               </div>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -795,7 +862,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
                 Kale
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                <span style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--accent)" }} />
+                <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--accent)" }} />
                 Proje Partisi
               </span>
             </div>
@@ -876,8 +943,8 @@ export default function MapPanel(_props: IDockviewPanelProps) {
                       {displayName(p)}
                     </span>
                     {dirty && <span style={{ color: "var(--accent)", fontSize: 10 }}>●</span>}
-                    <span className="mono" style={{ color: "var(--faint)", fontSize: 10.5, flexShrink: 0 }}>
-                      {c ? `${c[0].toFixed(0)}, ${c[1].toFixed(0)}` : "—"}
+                    <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: 10.5, flexShrink: 0 }}>
+                      {c ? `${c[0].toFixed(0)}, ${c[1].toFixed(0)}` : "-"}
                     </span>
                   </div>
                 );

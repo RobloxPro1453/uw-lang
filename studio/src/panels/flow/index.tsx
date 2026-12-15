@@ -1607,26 +1607,12 @@ function FlowInner(props: IDockviewPanelProps) {
         .uw-flow-search-row:hover{background:var(--surface-hover)}
       `}</style>
 
-      {/* Başlık çubuğu */}
-      <div
-        style={{
-          minHeight: 36,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "4px 10px",
-          flexWrap: "wrap",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-        }}
-      >
-        <Workflow size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
-        <span style={{ fontWeight: 600, color: "var(--text-strong)", whiteSpace: "nowrap" }}>Flow — menü akışı</span>
+      {/* Single unified Flow toolbar (no duplicate title) */}
+      <div className="uw-toolbar" style={{ flexWrap: "wrap" }}>
         {statsText && (
           <span
-            title="Başlangıç noktası: hiçbir yerden girilmeyen, oyuncunun başladığı düğümler. Yetim düğüm: hiçbir yerden ulaşılamayan ya da hiç bağlantısı olmayan düğümler."
-            style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}
+            title="Başlangıç noktası: oyuncunun başladığı düğümler. Yetim düğüm: bağlantısız düğümler."
+            className="uw-toolbar-meta"
           >
             {statsText}
           </span>

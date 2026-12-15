@@ -231,9 +231,8 @@ export default function WelcomePanel() {
         <h1
           style={{
             margin: 0,
-            textAlign: "center",
-            fontSize: 28,
-            fontWeight: 650,
+            fontSize: 22,
+            fontWeight: 600,
             letterSpacing: "-0.02em",
             color: "var(--text-strong)",
           }}
@@ -242,35 +241,20 @@ export default function WelcomePanel() {
         </h1>
         <p
           style={{
-            margin: "10px auto 0",
-            textAlign: "center",
-            fontSize: 14,
+            margin: "6px 0 0",
+            fontSize: 13,
             lineHeight: 1.55,
             color: "var(--muted)",
-            maxWidth: 520,
+            maxWidth: 540,
           }}
         >
-          Warband modları için tek çalışma tezgâhı — kod editörü, tablo, karakter, diyalog, harita, 3B ve oyun testi bir arada.
+          Mount &amp; Blade: Warband modları için kod, tablo, karakter, diyalog, harita ve 3B çalışma ortamı.
         </p>
 
         {!inTauri && (
-          <div
-            style={{
-              alignSelf: "center",
-              marginTop: 16,
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "4px 12px",
-              borderRadius: 999,
-              background: "var(--surface)",
-              border: "1px solid var(--border-strong)",
-              color: "var(--warning)",
-              fontSize: 12,
-            }}
-          >
+          <div className="uw-banner uw-banner-warn" style={{ marginTop: 14, width: "fit-content" }}>
             <Info size={13} style={{ flexShrink: 0 }} />
-            Tarayıcı önizlemesi — komutlar masaüstü uygulamasında çalışır
+            Komutlar masaüstü uygulamasında çalışır.
           </div>
         )}
 
@@ -278,8 +262,8 @@ export default function WelcomePanel() {
           style={{
             display: "grid",
             gridTemplateColumns: "1fr 1fr",
-            gap: 12,
-            marginTop: 28,
+            gap: 10,
+            marginTop: 22,
           }}
         >
           <ActionCard
@@ -288,7 +272,7 @@ export default function WelcomePanel() {
             desc=".txt'li derlenmiş mod veya UW proje klasörü"
             onClick={() => void openFolderDialog()}
             disabled={!inTauri}
-            disabledHint={!inTauri ? "Tarayıcıda çalışmaz — masaüstü uygulamasında açın" : undefined}
+            disabledHint={!inTauri ? "Masaüstü uygulamasında çalışır" : undefined}
           />
           {workspaceMode !== "uw" && (
             <ActionCard
@@ -303,7 +287,7 @@ export default function WelcomePanel() {
           <ActionCard
             icon={Play}
             title="Kontrol et"
-            desc="uw check — tanıları Sorunlar panelinde gösterir"
+            desc="uw check tanıları Sorunlar panelinde görünür"
             onClick={() => void runCheck()}
             disabled={jobDisabled || (workspace !== null && workspaceMode !== "uw")}
             disabledHint={jobHint ?? (workspace !== null && workspaceMode !== "uw" ? "Yalnız UW projelerinde çalışır" : undefined)}
@@ -311,7 +295,7 @@ export default function WelcomePanel() {
           <ActionCard
             icon={Hammer}
             title="Derle"
-            desc="uw build — mod tablolarınızı üretir"
+            desc="uw build ile mod tablolarını üretir"
             onClick={() => void runBuild()}
             disabled={jobDisabled || (workspace !== null && workspaceMode !== "uw")}
             disabledHint={jobHint ?? (workspace !== null && workspaceMode !== "uw" ? "Yalnız UW projelerinde çalışır" : undefined)}
@@ -319,24 +303,15 @@ export default function WelcomePanel() {
           <ActionCard
             icon={GraduationCap}
             title="UW Akademi"
-            desc="Adım adım UW dili ve modlama rehberi — klasör gerekmez"
+            desc="Adım adım UW dili ve modlama rehberi"
             onClick={() => openPanel("academy", { title: "Akademi" })}
             wide
           />
         </div>
 
         {workspace && (
-          <div style={{ marginTop: 22 }}>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: "var(--muted)",
-                padding: "0 2px 8px",
-              }}
-            >
+          <div style={{ marginTop: 20 }}>
+            <div className="uw-section-title" style={{ marginBottom: 8 }}>
               Modlama araçları
             </div>
             <div
@@ -404,7 +379,7 @@ export default function WelcomePanel() {
               type="button"
               onClick={() => void createEmptyProject()}
               disabled={!inTauri || creating}
-              title={!inTauri ? "Tarayıcıda çalışmaz — masaüstü uygulamasında açın" : undefined}
+              title={!inTauri ? "Masaüstü uygulamasında çalışır" : undefined}
               style={{
                 background: "var(--accent)",
                 border: "1px solid var(--accent)",
@@ -424,7 +399,7 @@ export default function WelcomePanel() {
           </div>
           {!inTauri && (
             <span style={{ fontSize: 11.5, color: "var(--warning)" }}>
-              Tarayıcıda çalışmaz — masaüstü uygulamasında açın
+              Masaüstü uygulamasında çalışır.
             </span>
           )}
           {createError && (

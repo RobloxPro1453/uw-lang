@@ -450,6 +450,10 @@ export const api = {
   nativeParties(root: string): Promise<NativePartiesResult> {
     return invoke("native_parties", { root });
   },
+  /** Rasterized Warband `map.txt` terrain PNG + world bounds (Map Editor). */
+  readMapTerrain(root: string | null, dark: boolean): Promise<MapTerrainResult | null> {
+    return invoke("read_map_terrain", { root, dark });
+  },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
@@ -605,6 +609,19 @@ export interface NativeParty {
 export interface NativePartiesResult {
   parties: NativeParty[];
   skipped: number;
+}
+
+export interface MapTerrainResult {
+  dataUrl: string;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  width: number;
+  height: number;
+  vertices: number;
+  faces: number;
+  sourcePath: string;
 }
 
 /** One lowered script of the open project (Sim panel). */

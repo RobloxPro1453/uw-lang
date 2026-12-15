@@ -1273,7 +1273,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                 setTable(name);
                 setSelectedId(null);
               }}
-              title={`${info.title} — ${name} (${info.desc})`}
+              title={`${info.title} (${name})`}
             >
               <span>{info.title}</span>
               <span className="mono" style={{ fontSize: 11, opacity: 0.78 }}>{n}</span>
@@ -1332,7 +1332,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Kayıt ara — isim veya kimlik yazın"
+                placeholder="Kayıt ara (isim veya kimlik)..."
                 aria-label="Kayıt ara"
                 style={{ ...inputStyle, paddingLeft: 27, paddingRight: search ? 28 : 8, width: "100%", boxSizing: "border-box" }}
               />
@@ -1379,7 +1379,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
           <div
             className="uw-forge-list"
             tabIndex={0}
-            aria-label="Kayıt listesi — yukarı ve aşağı ok tuşlarıyla gezebilirsiniz"
+            aria-label="Kayıt listesi"
             title="Yukarı / aşağı ok tuşlarıyla kayıtlar arasında gezebilirsiniz"
             onKeyDown={onListKeyDown}
             style={{ flex: 1, overflowY: "auto", minHeight: 0 }}

@@ -145,7 +145,7 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
       </div>
 
       {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda arama çalışmaz — masaüstü uygulamasında açın." />
+        <CenterNote icon="info" title="Arama masaüstü uygulamasında çalışır." />
       ) : !workspace ? (
         <CenterNote
           icon="info"
@@ -153,97 +153,108 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
           body="Arama, açık projenin .uw kaynaklarında ve languages çevirilerinde yapılır."
         />
       ) : loading && !hits ? (
-        <CenterNote icon="info" title="Aranıyor…" body="Proje dosyaları taranıyor." />
+        <CenterNote icon="info" title="Aranıyor..." />
       ) : error && !hits ? (
         <CenterNote icon="error" title="Arama başarısız oldu." body={error} />
       ) : !hits ? (
         <CenterNote
           icon="info"
-          title="Proje Genelinde Arama"
-          body="Bir kayıt adı, fonksiyon veya metin yazıp Enter'a basın. Sonuçlar dosyaya göre gruplanır; satıra tıklayınca editör o satırda açılır."
+          title="Proje genelinde arama"
+          body="Kayıt adı, fonksiyon veya metin yazıp Enter'a basın."
         />
       ) : hits.length === 0 ? (
         <CenterNote
           icon="info"
           title={`"${searchedFor}" için eşleşme bulunamadı`}
-          body="Tam kelime eşleşmesi açıkken yalnız tam adlar bulunur; daha geniş arama için Parça eşleşmeyi açın."
+          body="Daha geniş arama için Parça eşleşmeyi açın."
         />
       ) : (
-        <div className="uw-scroll" style={{ padding: "14px 18px 28px" }}>
-          <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Badge tone="accent">{hits.length} sonuç</Badge>
-              <Badge>{grouped.length} dosya</Badge>
-              {truncated && <Badge tone="warning">Tarama üst sınırına ulaştı</Badge>}
-            </div>
+        <div className="uw-scroll">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              padding: "6px 14px",
+              borderBottom: "1px solid var(--border)",
+              background: "var(--surface-subtle)",
+              fontSize: 12,
+              color: "var(--muted)",
+            }}
+          >
+            <span className="uw-num" style={{ color: "var(--text-strong)", fontWeight: 600 }}>
+              {hits.length} sonuç
+            </span>
+            <span className="uw-num">{grouped.length} dosya</span>
+            {truncated && <span style={{ color: "var(--warning)" }}>Tarama üst sınırına ulaştı</span>}
+          </div>
 
-            {error && <div className="uw-banner uw-banner-error">{error}</div>}
+          {error && <div className="uw-banner uw-banner-error" style={{ margin: "8px 14px" }}>{error}</div>}
 
-            {grouped.map(([file, fileHits]) => (
-              <div key={file} className="uw-card" style={{ padding: 0, overflow: "hidden" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "9px 14px",
-                    borderBottom: "1px solid var(--border)",
-                    background: "var(--surface-subtle)",
-                  }}
-                >
-                  <FileCode2 size={13} color="var(--link)" style={{ flexShrink: 0 }} />
-                  <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", flex: 1 }}>
-                    {file}
-                  </span>
-                  <Badge>{fileHits.length}</Badge>
-                </div>
-                <div style={{ padding: "4px 0" }}>
-                  {fileHits.map((hit, i) => (
-                    <div
-                      key={`${hit.line}:${i}`}
-                      role="button"
-                      tabIndex={0}
-                      className="uw-list-row"
-                      style={{ margin: "1px 6px", padding: "5px 10px" }}
-                      onClick={() => openHit(hit)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          openHit(hit);
-                        }
+          {grouped.map(([file, fileHits]) => (
+            <div key={file} style={{ borderBottom: "1px solid var(--border)" }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  padding: "6px 14px",
+                  background: "var(--surface-subtle)",
+                  borderBottom: "1px solid var(--border)",
+                }}
+              >
+                <FileCode2 size={13} color="var(--link)" style={{ flexShrink: 0 }} />
+                <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", flex: 1 }}>
+                  {file}
+                </span>
+                <Badge>{fileHits.length}</Badge>
+              </div>
+              <div style={{ padding: "4px 0" }}>
+                {fileHits.map((hit, i) => (
+                  <div
+                    key={`${hit.line}:${i}`}
+                    role="button"
+                    tabIndex={0}
+                    className="uw-list-row"
+                    style={{ margin: "1px 6px", padding: "5px 10px" }}
+                    onClick={() => openHit(hit)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        openHit(hit);
+                      }
+                    }}
+                  >
+                    <span
+                      className="mono uw-num"
+                      style={{
+                        fontSize: 11,
+                        color: "var(--faint)",
+                        minWidth: 36,
+                        textAlign: "right",
+                        flexShrink: 0,
                       }}
                     >
-                      <span
-                        className="mono"
-                        style={{
-                          fontSize: 11,
-                          color: "var(--faint)",
-                          minWidth: 36,
-                          textAlign: "right",
-                          flexShrink: 0,
-                        }}
-                      >
-                        {hit.line}
-                      </span>
-                      <span
-                        className="mono"
-                        style={{
-                          fontSize: 12,
-                          color: "var(--text)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          flex: 1,
-                        }}
-                      >
-                        {highlightText(hit.text, searchedFor)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                      {hit.line}
+                    </span>
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: 12,
+                        color: "var(--text)",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        flex: 1,
+                      }}
+                    >
+                      {highlightText(hit.text, searchedFor)}
+                    </span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
       )}
     </PanelShell>

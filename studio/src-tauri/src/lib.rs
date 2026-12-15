@@ -8,6 +8,7 @@ mod brf;
 mod commands;
 mod dto;
 mod image_dds;
+mod map_terrain;
 mod sim;
 mod platform;
 mod state;
@@ -20,6 +21,7 @@ use commands::*;
 #[allow(unused_imports)]
 use dto::*;
 use image_dds::*;
+use map_terrain::*;
 use workspace_tools::*;
 #[allow(unused_imports)]
 use sim::{sim_project, sim_run};
@@ -79,6 +81,7 @@ pub fn run() {
             sim_project,
             sim_run,
             native_parties,
+            read_map_terrain,
             photocraft_path,
             photocraft_ensure,
             parse_brf_summary,

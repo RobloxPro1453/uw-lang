@@ -219,9 +219,9 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
   const runDisabledReason = !workspace
     ? "önce bir klasör açın"
     : workspaceMode === "decompile"
-      ? "decompile klasörü salt-okur inceleme içindir — derlemek için UW projesi açın"
+      ? "decompile klasörü salt-okur inceleme içindir; derlemek için UW projesi açın"
       : workspaceMode === "compiled"
-        ? "derlenmiş Warband modu — önce Decompile edin"
+        ? "derlenmiş Warband modu; önce Decompile edin"
         : "UW projesi değil";
   const [searchHover, setSearchHover] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -404,16 +404,16 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
 
   return (
     <header
-      data-tauri-drag-region="deep"
       onMouseDown={(e) => {
-        // Elle sürükleme (data-attr yoluna ek olarak): düğmelerin dışı boş alan.
         if (e.button !== 0) return;
-        if ((e.target as HTMLElement).closest("button")) return;
-        act(win()?.startDragging());
-      }}
-      onDoubleClick={(e) => {
-        if ((e.target as HTMLElement).closest("button")) return;
-        act(win()?.toggleMaximize());
+        const target = e.target as HTMLElement;
+        if (target.closest("button, a, input, [role='menu'], [role='dialog']")) return;
+        if (e.detail === 2) {
+          e.preventDefault();
+          act(win()?.toggleMaximize());
+        } else if (e.detail === 1) {
+          act(win()?.startDragging());
+        }
       }}
       style={{
         height: 35,
@@ -546,7 +546,7 @@ export default function TitleBar({ onOpenPalette }: { onOpenPalette: () => void 
               color: workspace ? "var(--text)" : "var(--muted)",
             }}
           >
-            {workspace ? baseName(workspace) : "UW Studio — Komut ara…"}
+            {workspace ? baseName(workspace) : "Komut ara..."}
           </span>
         </button>
       </div>

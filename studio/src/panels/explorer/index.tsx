@@ -400,7 +400,7 @@ export default function Explorer() {
     const path = `${workspace.replace(/[\\/]+$/, "")}/${name}`;
     // Never clobber: refuse when the already-listed tree has this path.
     if (entries.some((e) => normalizePath(e.path) === normalizePath(path))) {
-      const msg = `“${name}” zaten var — başka bir ad deneyin.`;
+      const msg = `"${name}" zaten var, başka bir ad deneyin.`;
       setCreateError(msg);
       pushConsole(`✖ Oluşturulamadı: ${msg}`);
       return;
@@ -532,20 +532,20 @@ export default function Explorer() {
     workspaceMode === "uw"
       ? {
           tag: "UW Projesi",
-          detail: "Düzenlenebilir UW mod projesi — Kontrol, Derle, Tablo, Harita ve Diyalog düzenleme açık.",
+          detail: "Düzenlenebilir UW mod projesi: Kontrol, Derle, Tablo, Harita ve Diyalog düzenleme etkin.",
           kind: "uw",
         }
       : workspaceMode === "decompile"
         ? {
             tag: "Decompile · Salt-okur",
             detail:
-              "Geri derlenmiş mod inceleme klasörü — Flow, Decompile, Forge, Çeviri ve salt-okur Tablo/Harita görünümü açık.",
+              "Geri derlenmiş mod inceleme klasörü: Flow, Decompile, Forge, Çeviri ve salt-okur Tablo/Harita görünümü etkin.",
             kind: "decompile",
           }
         : workspaceMode === "compiled"
           ? {
               tag: "Warband Modu (.txt)",
-              detail: "Derlenmiş Warband modu — incelemek için önce Decompile etmeniz gerekir.",
+              detail: "Derlenmiş Warband modu. İncelemek için önce Decompile etmeniz gerekir.",
               kind: "compiled",
             }
           : {

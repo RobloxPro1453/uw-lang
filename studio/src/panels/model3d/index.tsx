@@ -50,7 +50,7 @@ function splitPath(path: string): { name: string; dir: string; ext: string } {
 
 const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp", "gif"]);
 
-const fmt = (n: number): string => (Number.isFinite(n) ? n.toFixed(2) : "—");
+const fmt = (n: number): string => (Number.isFinite(n) ? n.toFixed(2) : "-");
 
 /** Doku/iskelet girdisi sözleşmede `string[]`; nesne gelirse `name`'i al. */
 function entryName(e: unknown): string {
@@ -561,7 +561,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             () => {
               if (!cancelled) {
                 setTextureWarning(
-                  `doku yüklenemedi: ${detail.textureName || texturePath} — düz renkle gösteriliyor.`,
+                  `doku yüklenemedi (${detail.textureName || texturePath}), düz renkle gösteriliyor.`,
                 );
               }
             },
@@ -570,7 +570,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
         .catch(() => {
           if (!cancelled) {
             setTextureWarning(
-              `doku dönüştürülemedi: ${detail.textureName || texturePath} — düz renkle gösteriliyor.`,
+              `doku dönüştürülemedi (${detail.textureName || texturePath}), düz renkle gösteriliyor.`,
             );
           }
         });
@@ -609,7 +609,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     if (!path) return;
     if (!inTauri) {
       store.pushConsole(
-        "Tarayıcı modunda dosya açılamaz — masaüstü uygulamasında deneyin.",
+        "Dosya masaüstü uygulamasında açılır.",
       );
       return;
     }

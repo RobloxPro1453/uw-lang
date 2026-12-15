@@ -621,7 +621,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     if (!inTauri) {
       setProjData(null);
       setProjLoading(false);
-      setProjError("Tarayıcı modunda kayıtlar yüklenemez — masaüstü sürümünde açın.");
+      setProjError("Tarayıcı modunda kayıtlar yüklenemez. Masaüstü uygulamasında açın.");
       setProjWarnings([]);
       return;
     }
@@ -774,7 +774,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         scheduleCopiedReset();
       } else {
         store.pushConsole(
-          `Panoya kopyalanamadı: ${id} — metni detaydan elle seçip kopyalayın.`,
+          `Panoya kopyalanamadı: ${id}. Metni detaydan seçip kopyalayın.`,
         );
       }
     },
@@ -791,7 +791,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         scheduleCopiedReset();
       } else {
         store.pushConsole(
-          `Panoya kopyalanamadı: ${id} — metni detaydan elle seçip kopyalayın.`,
+          `Panoya kopyalanamadı: ${id}. Metni detaydan seçip kopyalayın.`,
         );
       }
     },
@@ -888,7 +888,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
     return (
       <TranslateEmptyState
         title="Tarayıcı modu"
-        message="Çeviri tablosu masaüstü uygulamasında açılır — kayıtlar tarayıcı modunda yüklenemez ve klasör seçimi de tarayıcıda çalışmaz; bu yüzden 'Mod klasörü aç' düğmesi burada gösterilmez."
+        message="Çeviri tablosu masaüstü uygulamasında çalışır."
         showRetry={false}
         {...emptyStateProps}
         showDecompile={false}
@@ -968,8 +968,8 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const moduleName =
     sourceFolder.replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean).pop() ?? "Projem";
   const sourceSentence = isUwSource
-    ? "Kaynak: UW projesi (.uw dosyaları) — düzenlenebilir"
-    : "Kaynak: açılan mod klasörü (decompile çıktısı) — salt okunur";
+    ? "UW projesi (.uw) · düzenlenebilir"
+    : "Decompile çıktısı · salt okunur";
   const sourceHelp = isUwSource
     ? "Metinler, açık olan UW projesinin .uw dosyalarından okunur. Kaydet düğmesi değişikliği doğrudan .uw kaynağına yazar."
     : "Metinler, açılan mod klasöründeki decompile çıktısından okunur. Bu kaynak salt görüntülemedir; düzenleme UW projesi (.uw) açıldığında yapılır.";
@@ -1204,7 +1204,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                   onClick={() => changeTable(name)}
                   aria-pressed={isSel}
                   className={`uw-tr-tablebtn${isSel ? " uw-tr-tablesel" : ""}`}
-                  title={`${name} — ${count.toLocaleString("tr-TR")} kayıt`}
+                  title={`${name} (${count.toLocaleString("tr-TR")} kayıt)`}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -1431,7 +1431,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                 })}
                 {filtered.length > ROW_CAP && (
                   <div style={{ padding: "7px 10px", fontSize: 12, color: "var(--muted)", fontStyle: "italic" }}>
-                    İlk {ROW_CAP.toLocaleString("tr-TR")} kayıt gösteriliyor — listedeki {(filtered.length - ROW_CAP).toLocaleString("tr-TR")} kayıt için aramayı daraltın.
+                    İlk {ROW_CAP.toLocaleString("tr-TR")} kayıt gösteriliyor ({(filtered.length - ROW_CAP).toLocaleString("tr-TR")} kayıt daha var)
                   </div>
                 )}
               </>
@@ -1564,7 +1564,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
               <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px 16px 16px" }}>
                 {!isUwSource && (
                   <div className="uw-banner uw-banner-warn" style={{ marginBottom: 12 }}>
-                    Salt görüntüleme — decompile kaynağına yazılamaz.
+                    Salt görüntüleme (decompile kaynağı).
                   </div>
                 )}
 

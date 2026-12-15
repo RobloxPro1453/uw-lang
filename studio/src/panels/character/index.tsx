@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Eye, EyeOff, RefreshCw, Search, Table, User } from "lucide-react";
+import { Eye, EyeOff, RefreshCw, Search, Table } from "lucide-react";
 import {
   api,
   inTauri,
@@ -340,27 +340,24 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
         background: "var(--bg)",
       }}
     >
-      {/* Header */}
+      {/* Single functional toolbar */}
       <div className="uw-toolbar">
-        <User size={14} color="var(--muted)" />
-        <span className="uw-toolbar-title">Karakter Stüdyosu</span>
+        <div className="uw-search" style={{ width: 220, height: 26 }}>
+          <Search size={12} color="var(--faint)" style={{ flexShrink: 0 }} />
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Asker ara..."
+          />
+        </div>
         {data ? (
-          <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-            {troops.length} asker
-          </span>
+          <span className="uw-toolbar-meta">{troops.length} asker</span>
         ) : null}
         <span style={{ flex: 1 }} />
         <button
           type="button"
-          className="uw-btn"
+          className="uw-btn uw-btn-sm"
           disabled={!inTauri || !workspace || loading}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : "Askerleri yeniden oku"
-          }
           onClick={() => void load()}
         >
           <RefreshCw size={12} />
@@ -369,15 +366,15 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
       </div>
 
       {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda Karakter Stüdyosu çalışmaz — masaüstü uygulamasında açın." />
+        <CenterNote icon="info" title="Karakter Stüdyosu masaüstü uygulamasında çalışır." />
       ) : !workspace ? (
         <CenterNote
           icon="info"
           title="Önce bir klasör açın."
-          body="Askerler ve ekipmanları, açık UW projesinin kayıtlarından gelir."
+          body="Askerler ve ekipmanları açık UW projesinden okunur."
         />
       ) : loading && !data ? (
-        <CenterNote icon="info" title="Askerler okunuyor…" body="Proje .uw dosyaları ayrıştırılıyor." />
+        <CenterNote icon="info" title="Askerler okunuyor..." />
       ) : error && !data ? (
         <CenterNote icon="error" title="Askerler okunamadı." body={error} />
       ) : !data ? (
@@ -385,18 +382,8 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
       ) : (
         <div className="uw-split">
           {/* Left pane: troop roster */}
-          <div className="uw-pane-list" style={{ width: 242 }}>
-            <div style={{ padding: "10px 10px 8px", borderBottom: "1px solid var(--border)" }}>
-              <div className="uw-search">
-                <Search size={13} color="var(--faint)" style={{ flexShrink: 0 }} />
-                <input
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  placeholder="Asker ara…"
-                />
-              </div>
-            </div>
-            <div className="uw-scroll" style={{ padding: "6px 0" }}>
+          <div className="uw-pane-list" style={{ width: 224 }}>
+            <div className="uw-scroll" style={{ padding: "4px 0" }}>
               {filteredTroops.length === 0 ? (
                 <div style={{ color: "var(--muted)", fontSize: 12, padding: "12px 14px" }}>
                   {troops.length === 0 ? "Projede asker kaydı yok." : "Eşleşen asker yok."}
@@ -461,7 +448,7 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
               )}
               {filteredTroops.length > TROOP_RENDER_CAP && (
                 <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "6px 14px" }}>
-                  +{filteredTroops.length - TROOP_RENDER_CAP} asker daha — aramayı daraltın.
+                  +{filteredTroops.length - TROOP_RENDER_CAP} asker daha (aramayı daraltın)
                 </div>
               )}
             </div>
@@ -475,7 +462,7 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
               <div style={{ maxWidth: 880, display: "flex", flexDirection: "column", gap: 20 }}>
                 {!data.coreProject && troops.length === 0 && (
                   <div className="uw-banner uw-banner-warn">
-                    Bu klasör bir UW projesi değil — asker kayıtları main.uw + features/ projesinde listelenir.
+                    Bu klasör bir UW projesi değil. Asker kayıtları main.uw ve features/ altında listelenir.
                   </div>
                 )}
                 {selected.error && (

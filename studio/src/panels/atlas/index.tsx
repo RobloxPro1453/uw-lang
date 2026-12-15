@@ -4,7 +4,7 @@
 // raw-text fallback that stays searchable line by line.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { BookOpen, Copy, Loader2, RefreshCw, Search } from "lucide-react";
 import { api, inTauri, type AtlasEntry as AtlasWordEntry } from "../../api";
@@ -53,22 +53,6 @@ function kindSortKey(kind: string): [number, string] {
   if (kind === "") return [100, ""];
   return [KIND_ORDER[kind] ?? 50, kind];
 }
-
-const refreshBtnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
 
 function truncate(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
@@ -437,146 +421,61 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
           background: "var(--bg)",
         }}
       >
-        {/* Header */}
+        {/* Single unified toolbar: search + count + refresh */}
         <div className="uw-toolbar">
-          <BookOpen size={14} color="var(--muted)" style={{ flexShrink: 0 }} />
-          <span className="uw-toolbar-title">Atlas</span>
-          <span
-            title={
-              rawText !== null
-                ? "Ham çıktı satırı"
-                : filterActive
-                  ? `Gösterilen / toplam kayıt`
-                  : "Kayıt sayısı"
-            }
-            style={{
-              fontFamily: MONO,
-              fontSize: 11,
-              color: "var(--muted)",
-              whiteSpace: "nowrap",
-              flexShrink: 0,
-            }}
-          >
-            {chipText}
-          </span>
-          <span style={{ flex: 1 }} />
-          <button
-            type="button"
-            disabled={refreshDisabled}
-            aria-label="Yenile"
-            title="Yenile (uw words --json)"
-            style={{
-              ...refreshBtnBase,
-              width: 24,
-              height: 24,
-              padding: 0,
-              justifyContent: "center",
-              border: "none",
-              background: "transparent",
-              opacity: refreshDisabled ? 0.55 : 1,
-              cursor: refreshDisabled ? "default" : "pointer",
-            }}
-            onMouseEnter={(e) => {
-              if (!refreshDisabled) e.currentTarget.style.background = "var(--surface-hover)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "transparent";
-            }}
-            onClick={() => void load()}
-          >
-            {loading ? (
-              <Loader2
-                size={14}
-                style={{ animation: "uw-atlas-spin 1s linear infinite", flexShrink: 0 }}
-              />
-            ) : (
-              <RefreshCw size={14} />
-            )}
-          </button>
-        </div>
-
-        {/* Search */}
-        {inTauri ? (
-          <div
-            style={{
-              flexShrink: 0,
-              padding: "8px 8px 6px",
-              background: "var(--bg)",
-            }}
-          >
-            <div style={{ position: "relative" }}>
-              <Search
-                size={13}
-                color="var(--muted)"
-                style={{
-                  position: "absolute",
-                  left: 8,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  pointerEvents: "none",
-                }}
-              />
+          {inTauri ? (
+            <div className="uw-search" style={{ width: 260, height: 26 }}>
+              <Search size={12} color="var(--faint)" style={{ flexShrink: 0 }} />
               <input
                 type="text"
                 value={query}
                 aria-label="Atlas'ta ara"
-                placeholder="Atlas'ta ara: işlem, sabit, kelime adı…"
+                placeholder="İşlem, sabit veya kelime ara..."
                 spellCheck={false}
-                style={{
-                  width: "100%",
-                  height: 26,
-                  padding: "0 8px 0 28px",
-                  background: "var(--input-bg)",
-                  border: "1px solid var(--input-border)",
-                  borderRadius: 2,
-                  color: "var(--text)",
-                  fontSize: 12.5,
-                  outline: "none",
-                }}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") setQuery("");
                 }}
               />
             </div>
-            {rawText === null &&
-            (kindFacets.some((f) => f.kind !== "") || tableFacets.length > 0) ? (
+          ) : null}
+          <span className="uw-toolbar-meta mono">{chipText}</span>
+          <span style={{ flex: 1 }} />
+          <button
+            type="button"
+            className="uw-btn uw-btn-sm"
+            disabled={refreshDisabled}
+            aria-label="Yenile"
+            title="Yenile (uw words --json)"
+            onClick={() => void load()}
+          >
+            {loading ? (
+              <Loader2
+                size={12}
+                style={{ animation: "uw-atlas-spin 1s linear infinite", flexShrink: 0 }}
+              />
+            ) : (
+              <RefreshCw size={12} />
+            )}
+            Yenile
+          </button>
+        </div>
+
+        {/* Facet filters */}
+        {inTauri &&
+        rawText === null &&
+        (kindFacets.some((f) => f.kind !== "") || tableFacets.length > 0) ? (
+          <div className="uw-subbar">
+            {kindFacets.some((f) => f.kind !== "") ? (
               <>
-                {kindFacets.some((f) => f.kind !== "") ? (
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: 5,
-                  marginTop: 6,
-                }}
-              >
                 <button
                   type="button"
                   aria-pressed={activeKindFilter === null}
-                  title="Tümü"
+                  className={`uw-pill ${activeKindFilter === null ? "active" : ""}`}
+                  style={{ height: 22, fontSize: 11.5 }}
                   onClick={() => setKindFilter(null)}
-                  style={{
-                    height: 20,
-                    padding: "0 7px",
-                    borderRadius: 4,
-                    border:
-                      activeKindFilter === null
-                        ? "1px solid var(--accent)"
-                        : "1px solid var(--border)",
-                    background:
-                      activeKindFilter === null ? "var(--list-selected)" : "var(--surface)",
-                    color:
-                      activeKindFilter === null ? "var(--text-strong)" : "var(--muted)",
-                    fontSize: 11,
-                    fontWeight: activeKindFilter === null ? 600 : 400,
-                    cursor: "pointer",
-                    whiteSpace: "nowrap",
-                    flexShrink: 0,
-                  }}
                 >
-                  Tümü{" "}
-                  <span style={{ fontFamily: MONO, fontSize: 10 }}>{entries.length}</span>
+                  Tümü <span className="mono uw-num">{entries.length}</span>
                 </button>
                 {kindFacets.map((f) => {
                   const active = activeKindFilter === f.kind;
@@ -585,76 +484,35 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                       key={f.kind === "" ? "__none__" : f.kind}
                       type="button"
                       aria-pressed={active}
-                      title={`${f.label}${f.kind !== "" && f.kind !== f.label ? ` (${f.kind})` : ""}: ${f.count} kayıt`}
+                      className={`uw-pill ${active ? "active" : ""}`}
+                      style={{ height: 22, fontSize: 11.5 }}
                       onClick={() => setKindFilter(active ? null : f.kind)}
-                      style={{
-                        height: 20,
-                        padding: "0 7px",
-                        borderRadius: 4,
-                        border: active
-                          ? "1px solid var(--accent)"
-                          : "1px solid var(--border)",
-                        background: active ? "var(--list-selected)" : "var(--surface)",
-                        color: active ? "var(--text-strong)" : "var(--muted)",
-                        fontSize: 11,
-                        fontWeight: active ? 600 : 400,
-                        cursor: "pointer",
-                        whiteSpace: "nowrap",
-                        flexShrink: 0,
-                      }}
                     >
-                      {f.label}{" "}
-                      <span style={{ fontFamily: MONO, fontSize: 10 }}>{f.count}</span>
+                      {f.label} <span className="mono uw-num">{f.count}</span>
                     </button>
                   );
                 })}
-              </div>
-                ) : null}
-                {tableFacets.length > 0 ? (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      alignItems: "center",
-                      gap: 5,
-                      marginTop: 6,
-                    }}
-                  >
-                    <span style={{ color: "var(--muted)", fontSize: 11, flexShrink: 0 }}>
-                      Tablo:
-                    </span>
-                    {tableFacets.map((f) => {
-                      const active = activeTableFilter === f.table;
-                      return (
-                        <button
-                          key={f.table}
-                          type="button"
-                          aria-pressed={active}
-                          title={`Tablo ${f.table}: ${f.count} kayıt`}
-                          onClick={() => setTableFilter(active ? null : f.table)}
-                          style={{
-                            height: 20,
-                            padding: "0 7px",
-                            borderRadius: 4,
-                            border: active
-                              ? "1px solid var(--accent)"
-                              : "1px solid var(--border)",
-                            background: active ? "var(--list-selected)" : "var(--surface)",
-                            color: active ? "var(--text-strong)" : "var(--muted)",
-                            fontSize: 11,
-                            fontWeight: active ? 600 : 400,
-                            cursor: "pointer",
-                            whiteSpace: "nowrap",
-                            flexShrink: 0,
-                          }}
-                        >
-                          <span style={{ fontFamily: MONO }}>{f.table}</span>{" "}
-                          <span style={{ fontFamily: MONO, fontSize: 10 }}>{f.count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
+              </>
+            ) : null}
+            {tableFacets.length > 0 ? (
+              <>
+                <span style={{ color: "var(--faint)", fontSize: 11, marginLeft: 4 }}>Tablo:</span>
+                {tableFacets.map((f) => {
+                  const active = activeTableFilter === f.table;
+                  return (
+                    <button
+                      key={f.table}
+                      type="button"
+                      aria-pressed={active}
+                      className={`uw-pill ${active ? "active" : ""}`}
+                      style={{ height: 22, fontSize: 11.5 }}
+                      onClick={() => setTableFilter(active ? null : f.table)}
+                    >
+                      <span className="mono">{f.table}</span>{" "}
+                      <span className="mono uw-num">{f.count}</span>
+                    </button>
+                  );
+                })}
               </>
             ) : null}
           </div>
@@ -676,7 +534,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
           >
             <BookOpen size={20} color="var(--muted)" />
             <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
-              Tarayıcı modunda Atlas çalışmaz — masaüstü uygulamasında açın.
+              Atlas masaüstü uygulamasında çalışır.
             </span>
           </div>
         ) : error ? (
