@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/release-v0.3.0%20Windows-3e7b4f?style=flat-square" alt="Release v0.3.0 Windows"></a>
+  <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/release-v0.3.1%20Windows-3e7b4f?style=flat-square" alt="Release v0.3.1 Windows"></a>
   <a href="docs/guide.md"><img src="https://img.shields.io/badge/documentation-Language%20Reference-2f5d8a?style=flat-square" alt="Language Reference"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20NC%201.0-555555?style=flat-square" alt="PolyForm Noncommercial 1.0.0"></a>
 </p>
@@ -16,7 +16,7 @@ Source programs are authored in modular `.uw` files with typed declarations, fun
 
 The objective of v1 is full functional parity with the official Module System 1.171 across both Native-derived modules and standalone (`base: empty`) total conversions.
 
-> **Status (`v0.3.0` — Pre-release):** The toolchain compiles and installs playable Warband modules. The v1 specification is frozen while compiler verification and in-game validation continue; maintain backups of production save files.
+> **Status (`v0.3.1` — Pre-release):** The toolchain compiles and installs playable Warband modules. The v1 specification is frozen while compiler verification and in-game validation continue; maintain backups of production save files.
 
 ---
 
@@ -128,9 +128,9 @@ The **`uw` CLI** and **UW Studio** (Tauri / Rust backend + React / Monaco fronte
 
 ## Installation & Build Pipeline
 
-### Windows Standalone Distribution
+### Windows Installer (Recommended)
 
-Download `uw-v0.3.0-windows-x64.zip` from [GitHub Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest) and extract it to a local directory. No external Rust or Python installation is required; only Mount & Blade: Warband 1.174 is needed.
+Download and execute **`uw-v0.3.1-setup.exe`** from [GitHub Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest). The single-file installer deploys `uw-studio.exe`, `uw.exe`, bundled portable Python 2.7, and reference examples into `%LOCALAPPDATA%\UW\bin` without administrator privileges, registers `uw` on User `PATH`, and creates Start Menu and Desktop shortcuts. A portable archive (`uw-v0.3.1-windows-x64.zip`) is also provided in the same release. No external Rust or Python installation is required; only Mount & Blade: Warband 1.174 is needed.
 
 Launch **`uw-studio.exe`** directly or invoke the CLI:
 

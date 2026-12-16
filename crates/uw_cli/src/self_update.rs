@@ -553,8 +553,8 @@ pub fn parse_release_json(val: &serde_json::Value) -> Result<ReleaseInfo, String
     })
 }
 
-/// Prefer a Windows `.zip` bundle (which can carry both `uw.exe` and `uw-studio.exe`),
-/// then a direct `uw.exe` binary asset.
+/// Prefer the Windows binary `.zip` bundle (`uw-vX.Y.Z-windows-x64.zip`, carrying both
+/// `uw.exe` and `uw-studio.exe`), never examples/compiled archives or GUI setup installers.
 pub fn pick_release_asset(val: &serde_json::Value) -> (Option<String>, Option<String>) {
     let Some(assets) = val.get("assets").and_then(|v| v.as_array()) else {
         return (None, None);
@@ -564,9 +564,22 @@ pub fn pick_release_asset(val: &serde_json::Value) -> (Option<String>, Option<St
         let Some(name) = asset.get("name").and_then(|v| v.as_str()) else { continue };
         let Some(url) = asset.get("browser_download_url").and_then(|v| v.as_str()) else { continue };
         let lower = name.to_ascii_lowercase();
-        let rank = if lower.ends_with(".zip") && (lower.contains("win") || lower.contains("uw")) {
+        if lower.contains("example")
+            || lower.contains("compiled")
+            || lower.contains("setup")
+            || lower.contains("installer")
+            || lower.contains("source")
+            || lower.ends_with(".vsix")
+            || lower.ends_with(".msi")
+            || lower.ends_with(".txt")
+        {
+            continue;
+        }
+        let rank = if lower.ends_with(".zip") && lower.contains("win") {
+            4
+        } else if lower.ends_with(".zip") && lower.contains("uw") {
             3
-        } else if lower == "uw.exe" || (lower.starts_with("uw") && lower.ends_with(".exe") && !lower.contains("studio")) {
+        } else if lower == "uw.exe" {
             2
         } else {
             0
@@ -809,6 +822,19 @@ mod tests {
         let (name, url) = pick_release_asset(&payload);
         assert_eq!(name.as_deref(), Some("uw-windows-x64.zip"));
         assert_eq!(url.as_deref(), Some("https://example/uw-windows-x64.zip"));
+
+        let v03_release = serde_json::json!({
+            "assets": [
+                {"name": "SHA256SUMS.txt", "browser_download_url": "https://example/SHA256SUMS.txt"},
+                {"name": "uw-lang-vscode.vsix", "browser_download_url": "https://example/uw-lang-vscode.vsix"},
+                {"name": "uw-v0.3.1-examples-compiled.zip", "browser_download_url": "https://example/uw-v0.3.1-examples-compiled.zip"},
+                {"name": "uw-v0.3.1-setup.exe", "browser_download_url": "https://example/uw-v0.3.1-setup.exe"},
+                {"name": "uw-v0.3.1-windows-x64.zip", "browser_download_url": "https://example/uw-v0.3.1-windows-x64.zip"}
+            ]
+        });
+        let (picked_name, picked_url) = pick_release_asset(&v03_release);
+        assert_eq!(picked_name.as_deref(), Some("uw-v0.3.1-windows-x64.zip"));
+        assert_eq!(picked_url.as_deref(), Some("https://example/uw-v0.3.1-windows-x64.zip"));
     }
 
     #[test]
