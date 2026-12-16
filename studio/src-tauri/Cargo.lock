@@ -4608,7 +4608,7 @@ dependencies = [
 
 [[package]]
 name = "uw-studio"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -4631,7 +4631,7 @@ dependencies = [
 
 [[package]]
 name = "uw_atlas"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4641,7 +4641,7 @@ dependencies = [
 
 [[package]]
 name = "uw_core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4652,7 +4652,7 @@ dependencies = [
 
 [[package]]
 name = "uw_decomp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4663,11 +4663,11 @@ dependencies = [
 
 [[package]]
 name = "uw_diag"
-version = "0.3.0"
+version = "0.3.1"
 
 [[package]]
 name = "uw_patch"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde_json",
  "uw_diag",
@@ -4675,7 +4675,7 @@ dependencies = [
 
 [[package]]
 name = "uw_record_patch"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde_json",
  "uw_atlas",
@@ -4686,11 +4686,11 @@ dependencies = [
 
 [[package]]
 name = "uw_sim"
-version = "0.3.0"
+version = "0.3.1"
 
 [[package]]
 name = "uw_studio"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "jsonschema",
  "serde",

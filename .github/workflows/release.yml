@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Version label for dry-run artifacts (no GitHub Release is published on manual dispatch)'
         required: false
-        default: 'v0.3.0'
+        default: 'v0.3.1'
 
 permissions:
   contents: write
@@ -48,6 +48,7 @@ jobs:
           if ($tag -ne "v$version") { throw "The tag is $tag but Cargo.toml says $version" }
           if (!(Test-Path ".github/release-notes/$tag.md")) { throw ".github/release-notes/$tag.md is missing" }
           "release_name=UWLANG $version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch head 2026-12-10
@@ -341,6 +342,27 @@ jobs:
           Compress-Archive -Path $pkgRoot -DestinationPath $winZip -Force
           Compress-Archive -Path $compiledRoot -DestinationPath $exZip -Force
 
+          # Build single-EXE Windows Setup installer with Inno Setup 6 (preinstalled on windows-latest).
+          $iscc = @(
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe'
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to install Inno Setup 6' }
+            $iscc = @(
+              'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+              'C:\Program Files\Inno Setup 6\ISCC.exe'
+            ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw 'ISCC.exe not found' }
+          $appVersion = '${{ steps.meta.outputs.version }}'
+          $repoRoot = (Get-Location).Path
+          & $iscc "/DAppVersion=$appVersion" "/DAppTag=$tag" "/DSourceDir=$pkgRoot" "/DRepoRoot=$repoRoot" "/DOutDir=$distDir" ".github\installer\uw-setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
+          $setupExe = Join-Path $distDir "uw-$tag-setup.exe"
+          if (!(Test-Path $setupExe)) { throw "Expected installer missing: $setupExe" }
+
           python editors/vscode/pack.py
           if ($LASTEXITCODE -ne 0) { throw 'packing the VS Code extension failed' }
           $vsix = Join-Path $distDir 'uw-lang-vscode.vsix'
@@ -349,7 +371,7 @@ jobs:
           Copy-Item (Get-ChildItem 'editors/vscode/*.vsix' | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName $vsix
 
           $hashes = @()
-          foreach ($f in @($winZip, $exZip, $vsix)) {
+          foreach ($f in @($setupExe, $winZip, $exZip, $vsix)) {
             $h = (Get-FileHash -Algorithm SHA256 -Path $f).Hash.ToLowerInvariant()
             $hashes += "$h  $(Split-Path -Leaf $f)"
           }
@@ -383,19 +405,8 @@ jobs:
           body_path: ${{ runner.temp }}\release-notes.md
           prerelease: false
           files: |
+            ${{ runner.temp }}\dist\uw-${{ steps.meta.outputs.tag }}-setup.exe
             ${{ runner.temp }}\dist\uw-${{ steps.meta.outputs.tag }}-windows-x64.zip
             ${{ runner.temp }}\dist\uw-${{ steps.meta.outputs.tag }}-examples-compiled.zip
             ${{ runner.temp }}\dist\uw-lang-vscode.vsix
             ${{ runner.temp }}\dist\SHA256SUMS.txt
-
-  announce:
-    needs: build-and-release
-    if: startsWith(github.ref, 'refs/tags/v')
-    uses: ./.github/workflows/discord-release.yml
-    with:
-      tag: ${{ needs.build-and-release.outputs.tag }}
-      name: ${{ needs.build-and-release.outputs.release_name }}
-      body: ${{ needs.build-and-release.outputs.release_body }}
-      url: ${{ needs.build-and-release.outputs.release_url }}
-      prerelease: false
-    secrets: inherit

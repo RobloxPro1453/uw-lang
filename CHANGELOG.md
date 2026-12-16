@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.3.1] - 2026-12-17
+
+- **Single-EXE Windows Setup Installer (`uw-v0.3.1-setup.exe`) & Self-Updater Fix:**
+  - Added Inno Setup 6 single-file Windows installer (`.github/installer/uw-setup.iss`, built automatically in `.github/workflows/release.yml`): installs `uw-studio.exe`, `uw.exe`, bundled portable Python 2.7, and examples into `%LOCALAPPDATA%\UW\bin` with zero admin privileges, automatically registers User `PATH` (and cleans it on uninstall), creates Start Menu + Desktop shortcuts with the UW icon, and supports in-place upgrades.
+  - Fixed `uw update` (`crates/uw_cli/src/self_update.rs::pick_release_asset`) selecting `uw-*-examples-compiled.zip` instead of `uw-*-windows-x64.zip` due to alphabetical ordering and shared `"uw"` + `".zip"` ranking; explicitly excludes examples/compiled/setup/vsix assets and pins the full release asset list in unit tests.
+  - Removed deprecated Discord webhook `announce` job from `.github/workflows/release.yml`.
+
 ## [0.3.0] - 2026-12-16
 
 - **v0.3.0 Maturation, Core Compiler Fixes, Map Editor End-to-End Repair & Ruthless Studio UX Audit:**
