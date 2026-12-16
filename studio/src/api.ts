@@ -395,6 +395,18 @@ export const api = {
   atlasWords(): Promise<string> {
     return invoke("atlas_words_json");
   },
+  /** Lightweight project + Native Atlas table entries for SearchSelect pickers. */
+  atlasTableEntries(table: string, root?: string | null): Promise<AtlasTableEntry[]> {
+    return invoke("atlas_table_entries", { root: root ?? null, table });
+  },
+  /** `uw explain --json <word>` plain-text explanation for Monaco hover tooltips. */
+  explainWord(word: string, root?: string | null): Promise<string | null> {
+    return invoke("explain_word_json", { word, root: root ?? null });
+  },
+  /** AST-indexed top-level UW declarations across `.uw` files in `root` (Monaco IntelliSense / F12). */
+  workspaceSymbols(root: string): Promise<WorkspaceSymbol[]> {
+    return invoke("workspace_symbols", { root });
+  },
   /** `uw coverage --json` stdout (single JSON object, Coverage panel).
    *  `all` adds `--all`: the empty list then also carries hook/op cells. */
   coverageJson(all: boolean): Promise<string> {
@@ -450,6 +462,70 @@ export const api = {
   nativeParties(root: string): Promise<NativePartiesResult> {
     return invoke("native_parties", { root });
   },
+  /** Rasterized Warband `map.txt` terrain PNG + world bounds (Map Editor). */
+  readMapTerrain(root: string | null, dark: boolean): Promise<MapTerrainResult | null> {
+    return invoke("read_map_terrain", { root, dark });
+  },
+  /** Extract a Three.js-ready 3D terrain mesh + heightfield directly from Warband's `map.txt`. */
+  readMapTerrainMesh(root: string | null, dark: boolean): Promise<MapTerrainMeshResult | null> {
+    return invoke("read_map_terrain_mesh", { root, dark });
+  },
+  /** Load Map Editor 2.0 spatial zones/routes from `.uw-studio/map_zones.json`. */
+  mapZonesLoad(root: string): Promise<MapZonesDoc> {
+    return invoke("map_zones_load", { root });
+  },
+  /** Save Map Editor 2.0 spatial zones/routes atomically to `.uw-studio/map_zones.json`. */
+  mapZonesSave(root: string, doc: MapZonesDoc): Promise<MapZonesDoc> {
+    return invoke("map_zones_save", { root, doc });
+  },
+  /** Export spatial zones/routes as a pure UW module (`import std.geo`). */
+  mapZonesExportUw(root: string, relPath: string | null, doc: MapZonesDoc): Promise<MapZonesExportResult> {
+    return invoke("map_zones_export_uw", { root, relPath, doc });
+  },
+  /** Ensure main.uw imports all generated Map Editor modules (`map_parties`, `map_icons`, ...). */
+  mapSyncMainImports(root: string): Promise<string[]> {
+    return invoke("map_sync_main_imports", { root });
+  },
+  /** Create a new party (`mode="new"`) or override a Native party (`mode="override"`) in project `.uw`. */
+  mapUpsertPartyUw(
+    root: string,
+    mode: "new" | "override",
+    id: string,
+    name: string | null,
+    likeId: string | null,
+    x: number,
+    y: number,
+  ): Promise<MapPartyWriteResult> {
+    return invoke("map_upsert_party_uw", { root, mode, id, name, likeId, x, y });
+  },
+  /** Safely delete a `new party.<id>` or `override party.<id>` declaration from its `.uw` file. */
+  mapDeletePartyUw(
+    root: string,
+    file: string,
+    mode: "new" | "override",
+    id: string,
+  ): Promise<string> {
+    return invoke("map_delete_party_uw", { root, file, mode, id });
+  },
+  /** Scaffold a pure-UW custom map_icon, scene, or menu (+ encounter hook) into project `.uw`. */
+  mapScaffoldLocationAsset(
+    root: string,
+    spec: MapLocationAssetSpec,
+  ): Promise<MapLocationAssetResult> {
+    return invoke("map_scaffold_location_asset", { root, spec });
+  },
+  /** Render a Native atlas record (script/menu/presentation/dialog/...) as UW code in-process (`uw view`). */
+  viewNativeRecord(target: string, root?: string | null): Promise<NativeViewResult> {
+    return invoke("view_native_record", { root: root ?? null, target });
+  },
+  /** Scaffold a validated `override <target>` block into `features/overrides.uw` atomically. */
+  scaffoldNativeOverride(
+    root: string,
+    target: string,
+    mode: "wrap" | "disable" | "replace",
+  ): Promise<ScaffoldOverrideResult> {
+    return invoke("scaffold_native_override", { root, target, mode });
+  },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
@@ -463,7 +539,49 @@ export const api = {
   parseBrfMesh(path: string, meshName: string): Promise<BrfMeshDetail> {
     return invoke("parse_brf_mesh", { path, meshName });
   },
+  /** Safely delete a file or folder strictly inside the active workspace. */
+  deleteEntry(path: string, workspaceRoot: string): Promise<void> {
+    return invoke("delete_entry", { path, workspaceRoot });
+  },
+  /** Safely rename a file or folder strictly inside the active workspace. */
+  renameEntry(oldPath: string, newPath: string, workspaceRoot: string): Promise<void> {
+    return invoke("rename_entry", { oldPath, newPath, workspaceRoot });
+  },
+  /** Reveal a file or folder in the OS file manager (Windows Explorer / Finder). */
+  revealInExplorer(path: string): Promise<void> {
+    return invoke("reveal_in_explorer", { path });
+  },
+  /** Unified UW Studio + CLI version, binary paths, channel, and PATH status. */
+  ecosystemStatus(): Promise<EcosystemStatus> {
+    return invoke("ecosystem_status");
+  },
+  /** Copy uw + uw-studio into %LOCALAPPDATA%\UW\bin and add to User PATH. */
+  installEcosystemToPath(): Promise<string> {
+    return invoke("install_ecosystem_to_path");
+  },
+  /** Check GitHub Releases (RobloxPro1453/uw-lang) for a newer UW version. */
+  checkEcosystemUpdate(): Promise<EcosystemUpdateInfo> {
+    return invoke("check_ecosystem_update");
+  },
 };
+
+export interface EcosystemStatus {
+  studioVersion: string;
+  studioPath: string;
+  uwVersion: string | null;
+  uwPath: string | null;
+  channel: "dev" | "release" | string;
+  installBinDir: string;
+  inPath: boolean;
+}
+
+export interface EcosystemUpdateInfo {
+  current: string;
+  latest: string | null;
+  updateAvailable: boolean;
+  url: string;
+  error: string | null;
+}
 
 export interface CaptureResult {
   code: number;
@@ -600,11 +718,153 @@ export interface NativeParty {
   kind: string;
   x: number;
   y: number;
+  /** True for internal `{!}` / `pf_disabled` engine placeholder parties. */
+  system?: boolean;
 }
 
 export interface NativePartiesResult {
   parties: NativeParty[];
   skipped: number;
+}
+
+export type MapZoneKind = "polygon" | "circle" | "route";
+
+export interface MapZone {
+  id: string;
+  label: string;
+  kind: MapZoneKind;
+  color: string;
+  points: Array<[number, number]>;
+  radius: number;
+  looping: boolean;
+  notes: string;
+}
+
+export interface MapZonesDoc {
+  version: number;
+  zones: MapZone[];
+}
+
+export interface MapZonesExportResult {
+  path: string;
+  zoneCount: number;
+  lines: number;
+  code: string;
+}
+
+export interface MapTerrainMeshResult {
+  positions: string;
+  colors: string;
+  faceCount: number;
+  vertexCount: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+  gridSize: number;
+  heightGrid: number[];
+  sourcePath: string;
+}
+
+export interface MapPartyWriteResult {
+  path: string;
+  line: number;
+  id: string;
+  mode: "new" | "override" | string;
+}
+
+export interface NativeViewResult {
+  target: string;
+  code: string;
+  writtenOps: number;
+  totalOps: number;
+}
+
+export interface ScaffoldOverrideResult {
+  path: string;
+  line: number;
+  target: string;
+  alreadyExisted: boolean;
+}
+
+export interface WorkspaceSymbol {
+  name: string;
+  qualified: string;
+  kind: "fn" | "var" | "const" | "class" | "event" | "record" | "override" | "menu" | "screen" | string;
+  detail: string;
+  doc?: string;
+  meta?: string;
+  file: string;
+  line: number;
+  column: number;
+}
+
+export interface AtlasTableEntry {
+  id: string;
+  label: string;
+  source: "project" | "native" | "brf" | string;
+  detail?: string;
+}
+
+export interface MenuOptionSpec {
+  id: string;
+  label: string;
+  action: "scene" | "menu" | "return" | "custom";
+  targetScene?: string;
+  missionTemplate?: string;
+  targetMenu?: string;
+  customCode?: string;
+}
+
+export type MapLocationAssetSpec =
+  | {
+      kind: "map_icon";
+      id: string;
+      like_id?: string | null;
+      mesh_name: string;
+      scale?: number | null;
+      party_id?: string | null;
+    }
+  | {
+      kind: "scene";
+      id: string;
+      like_id?: string | null;
+      scene_flags?: string[];
+      mesh_name?: string | null;
+      terrain_code?: string | null;
+    }
+  | {
+      kind: "menu";
+      id: string;
+      text: string;
+      mesh_name?: string | null;
+      text_color?: string | null;
+      menu_flags?: string[];
+      party_id?: string | null;
+      options?: MenuOptionSpec[];
+    };
+
+export interface MapLocationAssetResult {
+  path: string;
+  line: number;
+  id: string;
+  kind: string;
+  code: string;
+}
+
+export interface MapTerrainResult {
+  dataUrl: string;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  width: number;
+  height: number;
+  vertices: number;
+  faces: number;
+  sourcePath: string;
 }
 
 /** One lowered script of the open project (Sim panel). */

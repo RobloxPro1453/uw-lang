@@ -4,7 +4,7 @@
 // controlled, toolbar-less variant used by read-only previews (Decompile).
 // Diagnostics from the store become Monaco markers for the open file.
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import type { IDockviewPanelProps } from "dockview-react";
@@ -12,7 +12,13 @@ import { AlertTriangle, FileCode, WrapText } from "lucide-react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api, inTauri, severityOf } from "../../api";
 import { useStudio } from "../../store";
-import { ensureMonaco, UW_LANG } from "../../monacoSetup";
+import {
+  ensureMonaco,
+  invalidateUwSymbols,
+  resolveUwDefinition,
+  setUwIntelligenceWorkspace,
+  UW_LANG,
+} from "../../monacoSetup";
 
 /** Only `.uw` sources get the UW dialect; every other file (txt/md/csv/…)
  *  is plain text — the UW Monarch keywords must not paint plain prose
@@ -80,10 +86,15 @@ function storeEditorViewOptions(opts: EditorViewOptions): void {
   }
 }
 
+function monacoThemeFor(t: string | undefined): string {
+  if (t === "warband") return "uw-warband";
+  if (t === "light") return "uw-light";
+  return "uw-dark";
+}
+
 function documentThemeName(): string {
-  return typeof document !== "undefined" &&
-    document.documentElement.dataset.theme === "light"
-    ? "uw-light"
+  return typeof document !== "undefined"
+    ? monacoThemeFor(document.documentElement.dataset.theme)
     : "uw-dark";
 }
 
@@ -108,14 +119,15 @@ function splitPath(p: string): { name: string; dir: string } {
 const secondaryBtnBase: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  height: 26,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--widget-border)",
+  gap: 5,
+  height: 24,
+  padding: "0 9px",
+  borderRadius: 2,
+  border: "1px solid var(--border-strong)",
   background: "var(--btn-secondary)",
+  boxShadow: "var(--btn-bevel)",
   color: "var(--text)",
-  fontSize: 12.5,
+  fontSize: 12,
   fontWeight: 500,
   whiteSpace: "nowrap",
   flexShrink: 0,
@@ -196,6 +208,8 @@ export function CodeView({
       renderLineHighlight: initialReadOnlyRef.current ? "none" : "all",
       smoothScrolling: true,
       bracketPairColorization: { enabled: true },
+      fixedOverflowWidgets: true,
+      hover: { enabled: true, delay: 220, sticky: true, above: true },
       });
     } catch (e) {
       host.textContent = `Editör açılamadı: ${String(e)}`;
@@ -317,6 +331,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const {
     theme,
     diagnostics,
+    workspace,
+    openEditor,
     pushConsole,
     externalChangedPaths,
     registerFileBaseline,
@@ -324,6 +340,14 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     reloadExternalFile,
     checkExternalChanges,
   } = store;
+  const openEditorRef = useRef(openEditor);
+  openEditorRef.current = openEditor;
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+
+  useEffect(() => {
+    setUwIntelligenceWorkspace(workspace);
+  }, [workspace]);
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<StandaloneEditor | null>(null);
@@ -347,6 +371,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   // its edits instead of overwriting them with the disk content.
   const modelsRef = useRef(new Map<string, TextModel>());
   const dirtyByKeyRef = useRef(new Map<string, boolean>());
+  const savedVersionByKeyRef = useRef(new Map<string, number>());
+  const savedTextByKeyRef = useRef(new Map<string, string>());
   const currentKeyRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
   const [modelKey, setModelKey] = useState<string | null>(null);
@@ -482,6 +508,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       } finally {
         suppressDirtyRef.current = false;
       }
+      savedVersionByKeyRef.current.set(path, target.getAlternativeVersionId());
+      savedTextByKeyRef.current.set(path, target.getValue());
       // Panel-geneli durumlar yalnız hedef hâlâ görünürdeyse güncellenir;
       // arka plandaki bir hedefin reload'u görünür dosyanın kilidini açamaz
       // (bayat tamamlama + kırpılmış salt-okur → üzerine yazma felaketi).
@@ -543,18 +571,25 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       // Yakalanan modele bağlı kal: await sırasında panel başka hedefe
       // geçtiyse aktif model onundur; onun içeriği bu yola yazılamaz.
       const value = model.getValue();
+      const submittedVersion = model.getAlternativeVersionId();
       await api.writeTextFile(path, value);
-      // The written text is the new disk baseline, registered immediately
-      // so the next poll compares against what we just saved.
+      // Always advance the saved baseline to what landed on disk, even if the
+      // user edited the buffer again while the write was in flight.
+      savedTextByKeyRef.current.set(path, value);
+      if (model.getAlternativeVersionId() === submittedVersion) {
+        savedVersionByKeyRef.current.set(path, submittedVersion);
+      } else {
+        savedVersionByKeyRef.current.delete(path);
+      }
       registerFileBaseline(dirtyOwnerId, path, value);
       externalChangedPathsRef.current = externalChangedPathsRef.current.filter((p) => p !== path);
       setSaveBlockedExternal(false);
-      // Only clear dirty when nothing changed while the write was in flight.
-      if (model.getValue() === value) {
-        dirtyByKeyRef.current.set(path, false);
-        syncDirtyToStore();
-        if (modelRef.current === model) setDirtyBoth(false);
-      }
+      // Recompute dirty against the freshly written disk content.
+      const nowDirty = model.getValue() !== value;
+      dirtyByKeyRef.current.set(path, nowDirty);
+      syncDirtyToStore();
+      if (modelRef.current === model) setDirtyBoth(nowDirty);
+      if (path.toLowerCase().endsWith(".uw")) invalidateUwSymbols();
       pushConsole(`Kaydedildi: ${path}`);
     } catch (e) {
       pushConsole(`Kaydetme başarısız: ${String(e)}`);
@@ -597,10 +632,15 @@ export default function EditorPanel(props: IDockviewPanelProps) {
 
     let editor: StandaloneEditor;
     try {
+      // Explicit model creation guarantees Monaco will never auto-dispose the
+      // initial model when switching targets via `editor.setModel(...)`.
+      const initialModel = monaco.editor.createModel(
+        initialContentRef.current,
+        languageForPath(path),
+      );
       editor = monaco.editor.create(host, {
-      value: initialContentRef.current,
-      language: languageForPath(path),
-      theme: initialThemeRef.current === "light" ? "uw-light" : "uw-dark",
+      model: initialModel,
+      theme: monacoThemeFor(initialThemeRef.current),
       readOnly: initialReadOnlyRef.current,
       domReadOnly: initialReadOnlyRef.current,
       fontFamily: FONT_FAMILY,
@@ -614,6 +654,12 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       renderLineHighlight: "all",
       smoothScrolling: true,
       bracketPairColorization: { enabled: true },
+      fixedOverflowWidgets: true,
+      hover: { enabled: true, delay: 220, sticky: true, above: true },
+      quickSuggestions: { other: true, comments: false, strings: false },
+      suggestOnTriggerCharacters: true,
+      parameterHints: { enabled: true },
+      folding: true,
       });
     } catch (e) {
       setError(`Editör açılamadı: ${String(e)}`);
@@ -626,7 +672,11 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     const initialKey =
       initialPathRef.current ??
       (contentParam !== undefined ? `inline:${contentParam}` : "untitled");
-    if (modelRef.current) modelsRef.current.set(initialKey, modelRef.current);
+    if (modelRef.current) {
+      modelsRef.current.set(initialKey, modelRef.current);
+      savedVersionByKeyRef.current.set(initialKey, modelRef.current.getAlternativeVersionId());
+      savedTextByKeyRef.current.set(initialKey, modelRef.current.getValue());
+    }
     currentKeyRef.current = initialKey;
 
     // Re-layout when the panel becomes focused/sized (hidden-at-birth panels
@@ -643,11 +693,21 @@ export default function EditorPanel(props: IDockviewPanelProps) {
 
     const contentSub = editor.onDidChangeModelContent(() => {
       if (suppressDirtyRef.current) return;
-      dirtyRef.current = true;
+      const m = modelRef.current;
       const key = currentKeyRef.current;
-      if (key) dirtyByKeyRef.current.set(key, true);
+      if (!m || !key) return;
+      const savedVer = savedVersionByKeyRef.current.get(key);
+      const savedTxt = savedTextByKeyRef.current.get(key);
+      const isDirty =
+        savedVer !== undefined && m.getAlternativeVersionId() === savedVer
+          ? false
+          : savedTxt !== undefined
+            ? m.getValue() !== savedTxt
+            : true;
+      dirtyRef.current = isDirty;
+      dirtyByKeyRef.current.set(key, isDirty);
       syncDirtyToStore();
-      setDirty(true);
+      setDirty(isDirty);
     });
     // Window-close guard: warn before the window/browser closes with
     // unsaved edits in ANY target of this panel (not just the visible
@@ -670,6 +730,39 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       },
     );
 
+    const jumpToDefAt = async (pos: monaco.Position | null) => {
+      const m = editor.getModel();
+      if (!m || !pos) return;
+      const target = await resolveUwDefinition(m, pos, workspaceRef.current);
+      if (!target) return;
+      const curPath = currentKeyRef.current?.replace(/\\/g, "/").toLowerCase();
+      const targetNorm = target.file.replace(/\\/g, "/").toLowerCase();
+      if (curPath && curPath === targetNorm) {
+        editor.revealLineInCenter(target.line);
+        editor.setPosition({ lineNumber: target.line, column: target.column });
+        editor.focus();
+      } else {
+        openEditorRef.current(target.file, target.line);
+      }
+    };
+
+    const gotoAction = editor.addAction({
+      id: "uw.gotoDefinition",
+      label: "Tanıma Git (UW)",
+      keybindings: [monaco.KeyCode.F12],
+      contextMenuGroupId: "navigation",
+      contextMenuOrder: 1.5,
+      run: (ed) => {
+        void jumpToDefAt(ed.getPosition());
+      },
+    });
+
+    const ctrlClickSub = editor.onMouseDown((ev) => {
+      if ((ev.event.ctrlKey || ev.event.metaKey) && ev.target.position) {
+        void jumpToDefAt(ev.target.position);
+      }
+    });
+
     setEditorReady(true);
     requestAnimationFrame(() => editor.layout());
     return () => {
@@ -682,6 +775,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       unregisterFileBaselinesRef.current(dirtyOwnerId);
       focusSub?.dispose();
       contentSub.dispose();
+      gotoAction.dispose();
+      ctrlClickSub.dispose();
       const model = editor.getModel();
       editorRef.current = null;
       modelRef.current = null;
@@ -694,6 +789,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       if (model) all.add(model);
       modelsRef.current.clear();
       dirtyByKeyRef.current.clear();
+      savedVersionByKeyRef.current.clear();
+      savedTextByKeyRef.current.clear();
       dirtyRef.current = false;
       for (const m of all) {
         try {
@@ -742,6 +839,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       if (!next) {
         next = monaco.editor.createModel(value, languageForPath(path));
         modelsRef.current.set(key, next);
+        savedVersionByKeyRef.current.set(key, next.getAlternativeVersionId());
+        savedTextByKeyRef.current.set(key, next.getValue());
         resultDirty = false;
       } else if (next !== prevModel) {
         resultDirty = dirtyByKeyRef.current.get(key) ?? false;
@@ -752,6 +851,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           } finally {
             suppressDirtyRef.current = false;
           }
+          savedVersionByKeyRef.current.set(key, next.getAlternativeVersionId());
+          savedTextByKeyRef.current.set(key, next.getValue());
         }
       } else {
         // Same model (first load of this target, or the effect re-running
@@ -764,6 +865,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           } finally {
             suppressDirtyRef.current = false;
           }
+          savedVersionByKeyRef.current.set(key, next.getAlternativeVersionId());
+          savedTextByKeyRef.current.set(key, next.getValue());
         }
       }
       if (editor.getModel() !== next) editor.setModel(next);
@@ -829,7 +932,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   // Theme.
   useEffect(() => {
     editorRef.current?.updateOptions({
-      theme: theme === "light" ? "uw-light" : "uw-dark",
+      theme: monacoThemeFor(theme),
     });
   }, [theme, editorReady]);
 
@@ -923,6 +1026,16 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     if (!externallyChanged) setSaveBlockedExternal(false);
   }, [externallyChanged]);
 
+  const breadcrumb = useMemo(() => {
+    if (!path) return [fileName];
+    const normPath = path.replace(/\\/g, "/");
+    const ws = store.workspace?.replace(/\\/g, "/").replace(/\/+$/, "");
+    if (ws && normPath.toLowerCase().startsWith(`${ws.toLowerCase()}/`)) {
+      return normPath.slice(ws.length + 1).split("/").filter(Boolean);
+    }
+    return dirPath ? [dirPath.replace(/[/\\]+$/, ""), fileName] : [fileName];
+  }, [path, fileName, dirPath, store.workspace]);
+
   return (
     <div
       style={{
@@ -933,47 +1046,54 @@ export default function EditorPanel(props: IDockviewPanelProps) {
         background: "var(--bg)",
       }}
     >
-      {/* Toolbar */}
+      {/* VS Code-style flush breadcrumb bar */}
       <div
         style={{
-          height: 28,
+          height: 24,
           flexShrink: 0,
           display: "flex",
           alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
+          gap: 6,
+          padding: "0 10px",
+          background: "var(--bg)",
           borderBottom: "1px solid var(--border)",
           fontSize: 12,
           minWidth: 0,
         }}
       >
-        <FileCode size={14} color="var(--muted)" style={{ flexShrink: 0 }} />
-        <span
-          style={{
-            color: "var(--text-strong)",
-            fontWeight: 500,
-            whiteSpace: "nowrap",
-            flexShrink: 0,
-          }}
+        <div
           title={path ?? fileName}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 4,
+            minWidth: 0,
+            overflow: "hidden",
+            whiteSpace: "nowrap",
+          }}
         >
-          {fileName}
-        </span>
-        {dirPath ? (
-          <span
-            title={path}
-            style={{
-              color: "var(--muted)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              minWidth: 0,
-            }}
-          >
-            {dirPath}
-          </span>
-        ) : null}
+          {breadcrumb.map((seg, idx) => {
+            const isLast = idx === breadcrumb.length - 1;
+            return (
+              <span
+                key={`${seg}-${idx}`}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  color: isLast ? "var(--text)" : "var(--muted)",
+                  fontWeight: isLast ? 500 : 400,
+                  overflow: isLast ? "visible" : "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {idx > 0 && <span style={{ color: "var(--faint)" }}>›</span>}
+                {isLast && <FileCode size={13} color="var(--muted)" style={{ flexShrink: 0 }} />}
+                <span>{seg}</span>
+              </span>
+            );
+          })}
+        </div>
         {dirty ? (
           <span
             title="Kaydedilmemiş değişiklikler"
@@ -1012,8 +1132,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
             width: 26,
             height: 26,
             padding: 0,
-            border: "none",
-            borderRadius: 4,
+            border: "1px solid transparent",
+            borderRadius: 2,
             background: viewOpts.wordWrap ? "var(--list-selected)" : "transparent",
             color: viewOpts.wordWrap ? "var(--text-strong)" : "var(--muted)",
             cursor: "pointer",

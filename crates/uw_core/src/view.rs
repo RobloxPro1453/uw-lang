@@ -37,6 +37,8 @@ pub struct Viewer {
     /// The slot vocabulary over one atlas, built once and reused (keyed by the atlas hash and
     /// shape counts) instead of re-reading the slot table for every slot operation.
     slots: RefCell<Option<(String, crate::view_f6::SlotView)>>,
+    /// Role-split `word` → `Some(subject)` maps when only one subject carries that word with `{object}`.
+    unique_subjects: crate::view_h1::UniqueSubjects,
 }
 
 /// One line of a block written back: its indentation depth, its text, and whether the language wrote it
@@ -48,12 +50,28 @@ pub struct Line {
     pub written: bool,
 }
 
+/// Exact block-level readability summary for one operation block (ROADMAP F2).
+///
+/// Every raw operation that `Viewer::block` could not render in the core language is recorded
+/// by its kit operation name in `left`; `written` is `total - left.len()`. `fully_written` is
+/// true iff every rendered line of the block is written in the core language (no raw ops and no
+/// malformed control-flow markers).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BlockMeasure {
+    pub total: usize,
+    pub written: usize,
+    pub left: Vec<String>,
+    pub fully_written: bool,
+}
+
 impl Viewer {
     /// The viewer of the committed kit vocabulary.
     pub fn new() -> Viewer {
         let mut by_native = HashMap::new();
         let mut conditions = HashMap::new();
-        for prop in kit_properties(&kit_ops()) {
+        let props = kit_properties(&kit_ops());
+        let unique_subjects = crate::view_h1::build_unique_subjects(&props);
+        for prop in props {
             for step in prop.run.iter().chain(&prop.set) {
                 by_native.entry(step.op.clone()).or_insert_with(|| prop.clone());
             }
@@ -69,6 +87,7 @@ impl Viewer {
             h1: H1Viewer::new(),
             text_view: TextPosView,
             slots: RefCell::new(None),
+            unique_subjects,
         }
     }
 
@@ -147,8 +166,17 @@ impl Viewer {
         let mut call_args = Vec::new();
         for (template, arg) in step.args.iter().zip(&op.args) {
             // K1: a `*_fixed_point` milli parameter is written in thousandths (`1.5` for the
-            // engine's 1500); every other parameter keeps the engine number as it stands.
-            let text = if template == "{value}" && is_set {
+            // engine's 1500); a `position` setter renders integer register indices 0..=63 as
+            // `pos{n}` so `overlay_set_size(obj, 1)` reads as `obj.size = pos1` and round-trips.
+            let pos_setter = is_set
+                && template == "{value}"
+                && prop.set_unit.as_deref().or(prop.unit.as_deref()) == Some("position");
+            let text = if pos_setter {
+                match arg {
+                    Arg::Int(n) if (0..=63).contains(n) => format!("pos{n}"),
+                    _ => self.arg(atlas, arg)?,
+                }
+            } else if template == "{value}" && is_set {
                 milli_set_value(&op.name, arg).or_else(|| self.arg(atlas, arg))?
             } else if template != "{object}" {
                 milli_fixed_value(&op.name, template, arg).or_else(|| self.arg(atlas, arg))?
@@ -164,13 +192,14 @@ impl Viewer {
         // `troop.raise_attribute({attribute_id}, {value})` → name `raise_attribute`, subject `troop`.
         let pattern = prop.path.split('(').next().unwrap_or(&prop.path);
         let (subject, name) = pattern.rsplit_once('.')?;
+        let role = if is_set {
+            crate::view_h1::ViewRole::Set
+        } else {
+            crate::view_h1::ViewRole::Run
+        };
         let target = match object {
             Some(object) => {
-                // The object must be a thing of the word's own kind (`troop.player` for `troop.*`); a bare
-                // local (`:t` → `t`) carries no kind to check, as in `condition` below.
-                if (object.split('.').next() != Some(subject) && object.contains('.'))
-                    || object.chars().next().is_some_and(|c| c.is_ascii_digit())
-                {
+                if !crate::view_h1::object_ok_for(&self.unique_subjects, role, subject, name, &object) {
                     return None;
                 }
                 format!("{object}.{name}")
@@ -199,6 +228,9 @@ impl Viewer {
                 self.text_view.text_arg(arg)
             }
             Arg::Name(name) => {
+                if crate::view_h1::is_register_name(name) {
+                    return Some(name.clone());
+                }
                 if let Some(easy) = self.constants.get(name) {
                     if atlas.constant(name).is_some() {
                         return Some(easy.clone());
@@ -276,9 +308,13 @@ impl Viewer {
                 let (subject, word) = pattern.rsplit_once('.')?;
                 let target = match object {
                     Some(object) => {
-                        if (object.split('.').next() != Some(subject) && object.contains('.'))
-                            || object.chars().next().is_some_and(|c| c.is_ascii_digit())
-                        {
+                        if !crate::view_h1::object_ok_for(
+                            &self.unique_subjects,
+                            crate::view_h1::ViewRole::Cond,
+                            subject,
+                            word,
+                            &object,
+                        ) {
                             return None;
                         }
                         format!("{object}.{word}")
@@ -346,6 +382,34 @@ impl Viewer {
         Some(format!("require {text}"))
     }
 
+    /// A contiguous `this_or_next|` OR-chain standing in a body (such as dialog condition blocks
+    /// or mid-script guards): `this_or_next|A, B` renders as `require A or B`, which lowers back
+    /// through `Stmt::Require` -> `Ctx::cond` to the exact same `this_or_next|A, B` pair.
+    fn require_or_chain(&self, atlas: &Atlas, ops: &[Op], at: usize) -> Option<(String, usize)> {
+        if !ops[at].this_or_next {
+            return None;
+        }
+        let mut end = at;
+        while end < ops.len() && ops[end].this_or_next {
+            end += 1;
+        }
+        if end >= ops.len() {
+            return None; // dangling this_or_next with nothing to OR against
+        }
+        let slice = &ops[at..=end];
+        if slice.iter().any(|o| !Self::is_condition(atlas, o)) {
+            return None;
+        }
+        if slice.iter().any(|o| o.args.iter().any(|a| matches!(a, Arg::Reg(_)))) {
+            return None;
+        }
+        let text = self.conditions_text(atlas, slice)?;
+        if text.contains("72057594037927936") {
+            return None;
+        }
+        Some((format!("require {text}"), slice.len()))
+    }
+
     /// A whole operation block as lines of the language: `try_begin … else_try … try_end` become
     /// `if … { } else if … { } else { }`, `this_or_next` conditions join with `or`. What the language
     /// cannot write stays in the kit's form, one line each, so nothing is hidden.
@@ -361,6 +425,29 @@ impl Viewer {
             i += 1;
         }
         out
+    }
+
+    /// Block-level readability measurement (ROADMAP F2): renders `ops` through [`Self::block`]
+    /// and counts the exact kit operations left unwritten (`raw(op)` or `// (raw op)` lines).
+    pub fn block_measure(&self, atlas: &Atlas, ops: &[Op]) -> BlockMeasure {
+        let lines = self.block(atlas, ops);
+        let mut left = Vec::new();
+        for line in &lines {
+            if line.written {
+                continue;
+            }
+            if let Some(op_name) = raw_line_op_name(&line.text) {
+                left.push(op_name.to_owned());
+            }
+        }
+        let total = ops.len();
+        let left_capped = left.len().min(total);
+        BlockMeasure {
+            total,
+            written: total - left_capped,
+            left,
+            fully_written: lines.iter().all(|l| l.written),
+        }
     }
 
     fn is_condition(atlas: &Atlas, op: &Op) -> bool {
@@ -397,6 +484,11 @@ impl Viewer {
                             *i += 2;
                             continue;
                         }
+                    }
+                    if let Some((text, consumed)) = self.require_or_chain(atlas, ops, *i) {
+                        out.push(Line { depth, text, written: true });
+                        *i += consumed;
+                        continue;
                     }
                     let text = scope
                         .line(&self.f4, atlas, op)
@@ -613,6 +705,19 @@ impl Viewer {
         }
         crate::view_f3::join_conditions(&parts)
     }
+}
+
+/// Extracts the bare kit operation name from a raw line produced by [`raw`] (`(op, ...)` or
+/// `// (neg|this_or_next|op, ...)`), ignoring synthetic structural markers like `if (kit conditions) {`.
+fn raw_line_op_name(text: &str) -> Option<&str> {
+    let body = text.strip_prefix("// ").unwrap_or(text);
+    let inner = body.strip_prefix('(')?.strip_suffix(')')?;
+    let head = inner.split(',').next()?.trim();
+    let bare = head.rsplit('|').next()?.trim();
+    if bare.is_empty() || !bare.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return None;
+    }
+    Some(bare)
 }
 
 /// An operation in the kit's own form: `(neg|eq, $g_x, 1)`.

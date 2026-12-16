@@ -44,29 +44,49 @@ fn core_args(raw: &RawOp) -> Vec<Arg> {
         .collect()
 }
 
-/// How many operations of each table the language writes, and which operations it leaves most often.
+/// How many operations and blocks of each table the language writes, and which operations it leaves most often.
 pub struct Measure {
-    /// table → (written, total)
+    /// table → (written_ops, total_ops)
     pub tables: BTreeMap<String, (usize, usize)>,
+    /// table → (fully_written_blocks, total_blocks)
+    pub blocks: BTreeMap<String, (usize, usize)>,
     /// operation → times left in the kit's form
     pub left: BTreeMap<String, usize>,
 }
 
+/// Block-based Native readability measure (ROADMAP F2): renders every block through
+/// `Viewer::block_measure` so control-flow (`if`/`else`/`for`/`attempt`/`require`) and
+/// conditions count honestly alongside single-line operations.
 pub fn measure(atlas: &Atlas, viewer: &Viewer) -> Measure {
     let mut tables: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let mut blocks: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut left: BTreeMap<String, usize> = BTreeMap::new();
     for block in uw_decomp::extract::all(atlas) {
-        let count = tables.entry(block.table.clone()).or_default();
+        let op_count = tables.entry(block.table.clone()).or_default();
+        let blk_count = blocks.entry(block.table.clone()).or_default();
+        blk_count.1 += 1;
+        let mut core_ops = Vec::with_capacity(block.ops.len());
+        let mut unknown = 0usize;
         for raw in &block.ops {
-            count.1 += 1;
+            op_count.1 += 1;
             match core_op(atlas, raw) {
-                Some(op) if viewer.line(atlas, &op).is_some() => count.0 += 1,
-                Some(op) => *left.entry(op.name).or_default() += 1,
-                None => *left.entry(format!("code {}", raw.code)).or_default() += 1,
+                Some(op) => core_ops.push(op),
+                None => {
+                    unknown += 1;
+                    *left.entry(format!("code {}", raw.code)).or_default() += 1;
+                }
             }
         }
+        let bm = viewer.block_measure(atlas, &core_ops);
+        op_count.0 += bm.written;
+        if unknown == 0 && bm.fully_written {
+            blk_count.0 += 1;
+        }
+        for name in bm.left {
+            *left.entry(name).or_default() += 1;
+        }
     }
-    Measure { tables, left }
+    Measure { tables, blocks, left }
 }
 
 /// One listener's block without the outermost `try_begin … try_end` the lowering wraps it in
@@ -714,6 +734,269 @@ pub fn render_script(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<Strin
     Ok(out)
 }
 
+/// Formats a trigger check-interval (a kit `ti_*` constant name when known, else the number/expr).
+fn trigger_head_label(atlas: &Atlas, val: &serde_json::Value) -> String {
+    let as_whole = |v: &serde_json::Value| -> Option<i64> {
+        v.as_i64().or_else(|| {
+            v.as_f64()
+                .filter(|f| f.is_finite() && (f - f.trunc()).abs() < 1e-6)
+                .map(|f| f as i64)
+        })
+    };
+    if let Some(code) = as_whole(val) {
+        if code < 0 {
+            if let Some(c) = atlas.constants.iter().find(|c| {
+                c.name.starts_with("ti_") && as_whole(&c.value) == Some(code)
+            }) {
+                return c.name.clone();
+            }
+        }
+        return code.to_string();
+    }
+    if let Some(f) = val.as_f64() {
+        return format!("{f}");
+    }
+    val.to_string()
+}
+
+/// Renders a list of `(check, body)` triggers (presentations, scene_props, items).
+fn render_pair_triggers(
+    atlas: &Atlas,
+    viewer: &Viewer,
+    triggers: &[serde_json::Value],
+    out: &mut String,
+) {
+    for (idx, trig) in triggers.iter().enumerate() {
+        let Some(parts) = value_list(trig) else { continue };
+        let head = parts.first().map(|v| trigger_head_label(atlas, v)).unwrap_or_else(|| format!("#{idx}"));
+        out.push_str(&format!("  trigger[{idx}] ({head}):\n"));
+        if let Some(body) = parts.get(1).and_then(uw_decomp::parse_ops) {
+            if !body.is_empty() {
+                out.push_str(&render_ops(atlas, viewer, &body, "    "));
+            }
+        }
+    }
+}
+
+/// Renders one Native presentation (`presentation.<name>`): flags, background mesh, and triggers.
+pub fn render_presentation(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<String, String> {
+    let Some(table) = atlas.tables.get("presentations") else {
+        return Err("the atlas has no `presentations` table".into());
+    };
+    let found = crate::native_guard::resolve_atlas_entry_checked(table, name)
+        .map_err(|err| entry_error("presentation", err))?;
+    let Some((resolved, entry)) = found else {
+        return Err(format!("the kit has no presentation '{name}'"));
+    };
+    let Some(fields) = value_list(&entry.value) else {
+        return Err(format!("presentation '{resolved}' has no record data in the atlas"));
+    };
+    let flags = fields.get(1).map_or_else(|| "?".into(), |v| v.to_string());
+    let mesh = fields.get(2).map_or_else(|| "?".into(), |v| v.to_string());
+    let mut out = format!("presentation.{resolved}\n  flags: {flags}\n  mesh: {mesh}\n");
+    if let Some(triggers) = fields.get(3).and_then(value_list) {
+        render_pair_triggers(atlas, viewer, triggers, &mut out);
+    }
+    Ok(out)
+}
+
+/// Renders one Native mission template (`mission_template.<name>`): flags, type, spawn count, triggers.
+pub fn render_mission_template(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<String, String> {
+    let Some(table) = atlas.tables.get("mission_templates") else {
+        return Err("the atlas has no `mission_templates` table".into());
+    };
+    let found = crate::native_guard::resolve_atlas_entry_checked(table, name)
+        .map_err(|err| entry_error("mission_template", err))?;
+    let Some((resolved, entry)) = found else {
+        return Err(format!("the kit has no mission_template '{name}'"));
+    };
+    let Some(fields) = value_list(&entry.value) else {
+        return Err(format!("mission_template '{resolved}' has no record data in the atlas"));
+    };
+    let flags = fields.get(1).map_or_else(|| "?".into(), |v| v.to_string());
+    let mtype = fields.get(2).map_or_else(|| "?".into(), |v| v.to_string());
+    let spawns = fields.get(4).and_then(value_list).map_or(0, Vec::len);
+    let mut out = format!(
+        "mission_template.{resolved}\n  flags: {flags}\n  mission_type: {mtype}\n  spawn_records: {spawns}\n"
+    );
+    if let Some(triggers) = fields.get(5).and_then(value_list) {
+        for (idx, trig) in triggers.iter().enumerate() {
+            let Some(parts) = value_list(trig) else { continue };
+            let check = parts.first().map(|v| trigger_head_label(atlas, v)).unwrap_or_else(|| "?".into());
+            let delay = parts.get(1).map(|v| v.to_string()).unwrap_or_else(|| "0".into());
+            let rearm = parts.get(2).map(|v| v.to_string()).unwrap_or_else(|| "0".into());
+            out.push_str(&format!("  trigger[{idx}] ({check}, delay={delay}, rearm={rearm}):\n"));
+            if let Some(cond) = parts.get(3).and_then(uw_decomp::parse_ops) {
+                if !cond.is_empty() {
+                    out.push_str("    when:\n");
+                    out.push_str(&render_ops(atlas, viewer, &cond, "      "));
+                }
+            }
+            if let Some(body) = parts.get(4).and_then(uw_decomp::parse_ops) {
+                if !body.is_empty() {
+                    out.push_str("    body:\n");
+                    out.push_str(&render_ops(atlas, viewer, &body, "      "));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Renders one Native scene prop (`scene_prop.<name>`): flags, mesh, physics mesh, and triggers.
+pub fn render_scene_prop(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<String, String> {
+    let Some(table) = atlas.tables.get("scene_props") else {
+        return Err("the atlas has no `scene_props` table".into());
+    };
+    let found = crate::native_guard::resolve_atlas_entry_checked(table, name)
+        .map_err(|err| entry_error("scene_prop", err))?;
+    let Some((resolved, entry)) = found else {
+        return Err(format!("the kit has no scene_prop '{name}'"));
+    };
+    let Some(fields) = value_list(&entry.value) else {
+        return Err(format!("scene_prop '{resolved}' has no record data in the atlas"));
+    };
+    let flags = fields.get(1).map_or_else(|| "?".into(), |v| v.to_string());
+    let mesh = fields.get(2).and_then(serde_json::Value::as_str).unwrap_or("?");
+    let phys = fields.get(3).and_then(serde_json::Value::as_str).unwrap_or("?");
+    let mut out = format!("scene_prop.{resolved}\n  flags: {flags}\n  mesh: {mesh:?}\n  physics: {phys:?}\n");
+    if let Some(triggers) = fields.get(4).and_then(value_list) {
+        render_pair_triggers(atlas, viewer, triggers, &mut out);
+    }
+    Ok(out)
+}
+
+/// Renders one Native item (`item.<name>`) and its triggers (if any).
+pub fn render_item(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<String, String> {
+    let Some(table) = atlas.tables.get("items") else {
+        return Err("the atlas has no `items` table".into());
+    };
+    let found = crate::native_guard::resolve_atlas_entry_checked(table, name)
+        .map_err(|err| entry_error("item", err))?;
+    let Some((resolved, entry)) = found else {
+        return Err(format!("the kit has no item '{name}'"));
+    };
+    let Some(fields) = value_list(&entry.value) else {
+        return Err(format!("item '{resolved}' has no record data in the atlas"));
+    };
+    let label = fields.get(1).and_then(serde_json::Value::as_str).unwrap_or("");
+    let flags = fields.get(3).map_or_else(|| "?".into(), |v| v.to_string());
+    let mut out = format!("item.{resolved}\n  name: {label:?}\n  flags: {flags}\n");
+    if let Some(triggers) = fields.get(8).and_then(value_list) {
+        render_pair_triggers(atlas, viewer, triggers, &mut out);
+    }
+    Ok(out)
+}
+
+/// Renders one Native tableau material (`tableau_material.<name>`).
+pub fn render_tableau_material(atlas: &Atlas, viewer: &Viewer, name: &str) -> Result<String, String> {
+    let Some(table) = atlas.tables.get("tableau_materials") else {
+        return Err("the atlas has no `tableau_materials` table".into());
+    };
+    let found = crate::native_guard::resolve_atlas_entry_checked(table, name)
+        .map_err(|err| entry_error("tableau_material", err))?;
+    let Some((resolved, entry)) = found else {
+        return Err(format!("the kit has no tableau_material '{name}'"));
+    };
+    let Some(fields) = value_list(&entry.value) else {
+        return Err(format!("tableau_material '{resolved}' has no record data in the atlas"));
+    };
+    let sample = fields.get(2).and_then(serde_json::Value::as_str).unwrap_or("?");
+    let mut out = format!("tableau_material.{resolved}\n  sample_material: {sample:?}\n");
+    if let Some(ops) = fields.get(9).and_then(uw_decomp::parse_ops) {
+        out.push_str(&render_ops(atlas, viewer, &ops, "  "));
+    }
+    Ok(out)
+}
+
+/// Renders one Native simple trigger (`simple_trigger.<index>`).
+pub fn render_simple_trigger(atlas: &Atlas, viewer: &Viewer, idx_str: &str) -> Result<String, String> {
+    let Some(table) = atlas.tables.get("simple_triggers") else {
+        return Err("the atlas has no `simple_triggers` table".into());
+    };
+    let idx = idx_str
+        .parse::<usize>()
+        .map_err(|_| format!("simple_trigger.{idx_str}: index must be a whole number from 0"))?;
+    let Some(entry) = table.entries.get(idx) else {
+        return Err(format!("simple_triggers has {} entries (0..{})", table.entries.len(), table.entries.len()));
+    };
+    let Some(fields) = value_list(&entry.value) else {
+        return Err(format!("simple_trigger.{idx} has no record data"));
+    };
+    let interval = fields.first().map(|v| trigger_head_label(atlas, v)).unwrap_or_else(|| "?".into());
+    let mut out = format!("simple_trigger.{idx} (interval={interval})\n");
+    if let Some(body) = fields.get(1).and_then(uw_decomp::parse_ops) {
+        out.push_str(&render_ops(atlas, viewer, &body, "  "));
+    }
+    Ok(out)
+}
+
+/// Renders one Native map trigger (`trigger.<index>`).
+pub fn render_trigger(atlas: &Atlas, viewer: &Viewer, idx_str: &str) -> Result<String, String> {
+    let Some(table) = atlas.tables.get("triggers") else {
+        return Err("the atlas has no `triggers` table".into());
+    };
+    let idx = idx_str
+        .parse::<usize>()
+        .map_err(|_| format!("trigger.{idx_str}: index must be a whole number from 0"))?;
+    let Some(entry) = table.entries.get(idx) else {
+        return Err(format!("triggers has {} entries (0..{})", table.entries.len(), table.entries.len()));
+    };
+    let Some(fields) = value_list(&entry.value) else {
+        return Err(format!("trigger.{idx} has no record data"));
+    };
+    let check = fields.first().map(|v| trigger_head_label(atlas, v)).unwrap_or_else(|| "?".into());
+    let delay = fields.get(1).map(|v| v.to_string()).unwrap_or_else(|| "0".into());
+    let rearm = fields.get(2).map(|v| v.to_string()).unwrap_or_else(|| "0".into());
+    let mut out = format!("trigger.{idx} (check={check}, delay={delay}, rearm={rearm})\n");
+    if let Some(cond) = fields.get(3).and_then(uw_decomp::parse_ops) {
+        if !cond.is_empty() {
+            out.push_str("  when:\n");
+            out.push_str(&render_ops(atlas, viewer, &cond, "    "));
+        }
+    }
+    if let Some(body) = fields.get(4).and_then(uw_decomp::parse_ops) {
+        if !body.is_empty() {
+            out.push_str("  body:\n");
+            out.push_str(&render_ops(atlas, viewer, &body, "    "));
+        }
+    }
+    Ok(out)
+}
+
+/// Dispatches any `uw view <target>` path to its full Native record renderer.
+pub fn render_target(atlas: &Atlas, viewer: &Viewer, target: &str) -> Result<String, String> {
+    if target == "dialogs" {
+        render_dialog_states(atlas)
+    } else if let Some(spec) = target.strip_prefix("dialog.") {
+        render_dialog(atlas, viewer, spec)
+    } else if let Some(name) = target.strip_prefix("menu.") {
+        render_menu(atlas, viewer, name)
+    } else if let Some(name) = target.strip_prefix("script.") {
+        render_script(atlas, viewer, name)
+    } else if let Some(name) = target.strip_prefix("presentation.") {
+        render_presentation(atlas, viewer, name)
+    } else if let Some(name) = target.strip_prefix("mission_template.") {
+        render_mission_template(atlas, viewer, name)
+    } else if let Some(name) = target.strip_prefix("scene_prop.") {
+        render_scene_prop(atlas, viewer, name)
+    } else if let Some(name) = target.strip_prefix("item.") {
+        render_item(atlas, viewer, name)
+    } else if let Some(name) = target.strip_prefix("tableau_material.") {
+        render_tableau_material(atlas, viewer, name)
+    } else if let Some(idx) = target.strip_prefix("simple_trigger.") {
+        render_simple_trigger(atlas, viewer, idx)
+    } else if let Some(idx) = target.strip_prefix("trigger.") {
+        render_trigger(atlas, viewer, idx)
+    } else {
+        Err(format!(
+            "uw view: unsupported target '{target}' (try `dialogs`, `dialog.<state>`, `menu.<name>`, \
+             `script.<name>`, `presentation.<name>`, `mission_template.<name>`, `scene_prop.<name>`, \
+             `item.<name>`, `tableau_material.<name>`, `simple_trigger.<n>`, or `trigger.<n>`)"
+        ))
+    }
+}
+
 /// Prints one [`VerifyReport`] (F11): corpus size, written/verified/mismatched at operation level,
 /// the fully written blocks at block level, and the most often left/mismatched operations.
 fn print_verify_report(source: &str, report: &VerifyReport, top: usize) {
@@ -849,31 +1132,32 @@ pub fn cmd(args: &[String]) -> Result<(), String> {
         return Err("uw view: --txt and --limit go with --verify".to_owned());
     }
     if let Some(target) = target {
-        let rendered = if target == "dialogs" {
-            render_dialog_states(&atlas)?
-        } else if let Some(spec) = target.strip_prefix("dialog.") {
-            render_dialog(&atlas, &viewer, spec)?
-        } else if let Some(name) = target.strip_prefix("menu.") {
-            render_menu(&atlas, &viewer, name)?
-        } else if let Some(name) = target.strip_prefix("script.") {
-            render_script(&atlas, &viewer, name)?
-        } else {
-            return Err(format!(
-                "uw view: unsupported target '{target}' (try `dialogs`, `dialog.<state>`, `dialog.<state>[n]`, `menu.<name>` or `script.<name>`)"
-            ));
-        };
+        let rendered = render_target(&atlas, &viewer, &target)?;
         print!("{rendered}");
         return Ok(());
     }
     let m = measure(&atlas, &viewer);
     let (mut written, mut total) = (0, 0);
-    println!("Native operations the core language writes (D8a, read-only view):");
+    let (mut full_blocks, mut total_blocks) = (0, 0);
+    println!("Native operations the core language writes (F2 block-based, read-only view):");
     for (table, (w, t)) in &m.tables {
         written += w;
         total += t;
-        println!("  {table:<20} {w:>6}/{t:<6} {:>5.1}%", percent(*w, *t));
+        let (fb, tb) = m.blocks.get(table).copied().unwrap_or((0, 0));
+        full_blocks += fb;
+        total_blocks += tb;
+        println!(
+            "  {table:<20} {w:>6}/{t:<6} {:>5.1}%   blocks {fb:>4}/{tb:<4} ({:>5.1}%)",
+            percent(*w, *t),
+            percent(fb, tb)
+        );
     }
-    println!("  {:<20} {written:>6}/{total:<6} {:>5.1}%", "all", percent(written, total));
+    println!(
+        "  {:<20} {written:>6}/{total:<6} {:>5.1}%   blocks {full_blocks:>4}/{total_blocks:<4} ({:>5.1}%)",
+        "all",
+        percent(written, total),
+        percent(full_blocks, total_blocks)
+    );
     let mut left: Vec<(&String, &usize)> = m.left.iter().collect();
     left.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
     println!("most often left in the kit's form:");
@@ -928,5 +1212,47 @@ mod tests {
         assert_eq!(report.samples.get("assign").map(String::as_str), Some("first"));
         assert_eq!(report.samples.get("val_add").map(String::as_str), Some("other"));
         assert_eq!(report.samples.len(), 2);
+    }
+
+    #[test]
+    fn render_target_supports_presentations_mission_templates_props_and_triggers() {
+        let json = r#"{
+            "schema": 1,
+            "ops": [
+                {"name": "assign", "code": 2133, "line": null, "signature": "", "lhs": true, "can_fail": false, "global_lhs": true}
+            ],
+            "hooks": [],
+            "ranges": [],
+            "constants": [
+                {"name": "ti_on_presentation_load", "value": -60.0, "module": "header_triggers", "line": 1}
+            ],
+            "globals": ["g_x"],
+            "tables": {
+                "presentations": {
+                    "module": "module_presentations",
+                    "var": "presentations",
+                    "entries": [
+                        {"index": 0, "name": "demo_prsnt", "id": "prsnt_demo_prsnt", "value": ["demo_prsnt", 1, 53, [[-60.0, [[2133, "$g_x", 7]]]]]}
+                    ]
+                },
+                "simple_triggers": {
+                    "module": "module_simple_triggers",
+                    "var": "simple_triggers",
+                    "entries": [
+                        {"index": 0, "name": null, "id": null, "value": [24.0, [[2133, "$g_x", 9]]]}
+                    ]
+                }
+            }
+        }"#;
+        let atlas = Atlas::from_str(json).expect("synthetic atlas");
+        let viewer = Viewer::new();
+        let prsnt = render_target(&atlas, &viewer, "presentation.demo_prsnt").expect("presentation view");
+        assert!(prsnt.contains("presentation.demo_prsnt"), "got:\n{prsnt}");
+        assert!(prsnt.contains("ti_on_presentation_load"), "got:\n{prsnt}");
+        assert!(prsnt.contains("global.g_x = 7"), "got:\n{prsnt}");
+
+        let trig = render_target(&atlas, &viewer, "simple_trigger.0").expect("simple_trigger view");
+        assert!(trig.contains("simple_trigger.0 (interval=24)"), "got:\n{trig}");
+        assert!(trig.contains("global.g_x = 9"), "got:\n{trig}");
     }
 }

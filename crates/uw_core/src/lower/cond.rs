@@ -213,7 +213,7 @@ impl Ctx<'_> {
         if parts.len() == 1 && self.consts.contains_key(&(self.feature.clone(), parts[0].clone())) {
             return Ok(false);
         }
-        let Some(hit) = self.find_property(&parts, None) else { return Ok(false) };
+        let Some(hit) = self.find_property_for(&parts, None, props::PropRole::Cond) else { return Ok(false) };
         let prop = self.data.properties[hit.prop].clone();
         if prop.cond.is_empty() || !prop.get.is_empty() {
             return Ok(false);
@@ -378,13 +378,13 @@ impl Ctx<'_> {
             return self.cond_entry(&call);
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
-        let Some(hit) = self.find_property(&parts, Some(call.args.len())) else {
+        let Some(hit) = self.find_property_for(&parts, Some(call.args.len()), props::PropRole::Cond) else {
             return Ok(false);
         };
         if self.data.properties[hit.prop].cond.is_empty() {
             return Ok(false);
         }
-        let (prop, args) = self.resolve_call(call)?;
+        let (prop, args) = self.resolve_call_for(call, props::PropRole::Cond)?;
         let subst = Subst { object: Some(&call.callee), value: None, args };
         self.emit_steps(&prop.cond, &subst, call.span)?;
         Ok(true)

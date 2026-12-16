@@ -7,8 +7,8 @@ use std::process::{Command, Stdio};
 #[cfg(windows)]
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub(crate) const SKIP_DIRS: [&str; 4] = [".git", "target", "node_modules", ".evrim"];
-pub(crate) const MAX_LIST_DEPTH: usize = 6;
-pub(crate) const MAX_LIST_ENTRIES: usize = 4000;
+pub(crate) const MAX_LIST_DEPTH: usize = 16;
+pub(crate) const MAX_LIST_ENTRIES: usize = 100_000;
 pub(crate) fn hide_window(cmd: &mut Command) {
     #[cfg(windows)]
     {
@@ -55,9 +55,14 @@ pub(crate) fn locate_uw_inner() -> Result<String, String> {
     }
 
     // 3) Dev fallback: <repo>/target/{debug,release}/uw.exe, relative to this
-    //    crate's manifest dir (studio/src-tauri).
+    //    crate's manifest dir (studio/src-tauri). Debug Studio prefers fresh debug `uw.exe`.
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for profile in ["debug", "release"] {
+    let profiles: [&str; 2] = if cfg!(debug_assertions) {
+        ["debug", "release"]
+    } else {
+        ["release", "debug"]
+    };
+    for profile in profiles {
         for name in exe_names {
             let candidate = manifest_dir
                 .join("..")
@@ -66,6 +71,16 @@ pub(crate) fn locate_uw_inner() -> Result<String, String> {
                 .join(profile)
                 .join(name);
             if let Some(found) = existing_file(&candidate) {
+                return Ok(found.to_string_lossy().into_owned());
+            }
+        }
+    }
+
+    // 3b) Unified installed ecosystem bin dir (%LOCALAPPDATA%\UW\bin).
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let bin = PathBuf::from(local).join("UW").join("bin");
+        for name in exe_names {
+            if let Some(found) = existing_file(&bin.join(name)) {
                 return Ok(found.to_string_lossy().into_owned());
             }
         }
@@ -342,6 +357,7 @@ fn cmp_parsed_versions(a: &ParsedVersion, b: &ParsedVersion) -> std::cmp::Orderi
 /// `None` when either side is missing/empty/garbage (see
 /// [`parse_version_tag`]); callers must not treat `None` as "different,
 /// therefore update" — that is what [`photocraft_update_needed`] is for.
+#[cfg(test)]
 pub(crate) fn compare_version_tags(a: &str, b: &str) -> Option<std::cmp::Ordering> {
     Some(cmp_parsed_versions(&parse_version_tag(a)?, &parse_version_tag(b)?))
 }

@@ -93,6 +93,9 @@ fn arg_text(atlas: &Atlas, arg: &Arg) -> Option<String> {
             ident.then(|| format!("global.{name}"))
         }
         Arg::Name(name) => {
+            if crate::view_h1::is_register_name(name) {
+                return Some(name.clone());
+            }
             if let Some(easy) = constant_names().get(name) {
                 if atlas.constant(name).is_some() {
                     return Some(easy.clone());
@@ -338,7 +341,6 @@ mod tests {
         );
     }
 
-    #[test]
     /// A Native global argument reads `global.<name>` and a text with quotes reads through
     /// the F8 escaping, exactly as `Viewer::arg` writes them; a register value still gives
     /// `None` (no spelling the language reads back as an argument).

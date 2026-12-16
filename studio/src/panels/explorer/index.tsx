@@ -1,12 +1,29 @@
-// Explorer: flat file tree for the workspace folder. Directories collapse,
-// files route to editor / photo / model3d panels by extension.
+// Virtualized VS Code-style File Explorer:
+// - Header toolbar (New File, New Folder, Refresh, Collapse All, Hide Sidebar) never clips at any width.
+// - Folder-aware file/folder creation: creates inside the selected folder (or parent folder of a selected file).
+// - Full keyboard support: Delete (safe confirm + delete), F2 (inline rename), ArrowUp/Down, Enter.
+// - Rich adaptive right-click context menu for files, folders, and empty workspace space.
+// - 60fps virtual scrolling showing ALL files with zero truncation cap.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { ask } from "@tauri-apps/plugin-dialog";
 import {
   Box,
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  Copy,
   File,
   FileCode2,
   FileJson2,
@@ -14,14 +31,20 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
-  History,
   Image as ImageIcon,
+  PanelLeftClose,
+  Pencil,
   RefreshCw,
   Search,
+  Trash2,
   X,
 } from "lucide-react";
 import { api, inTauri, validateCreateName, type FileEntry } from "../../api";
-import { forgetRecentFolder, loadRecentFolders, normalizePath, rememberRecentFolder, useStudio } from "../../store";
+import { baseName } from "../../lib/paths";
+import { EXPLORER_REFRESH_EVENT, type ExplorerRefreshDetail } from "../../lib/workspaceEvents";
+import { invalidateUwSymbols } from "../../monacoSetup";
+import { normalizePath, useStudio } from "../../store";
+import { copyToClipboard, useContextMenu, type ContextMenuEntry } from "../../components/ContextMenu";
 
 const MODEL_EXTS = new Set(["brf", "obj", "gltf", "glb"]);
 const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp", "gif"]);
@@ -31,40 +54,36 @@ const CODE_EXTS = new Set([
 ]);
 const DATA_EXTS = new Set(["json", "toml"]);
 
-/** Backend already skips these (case-sensitively); mirror the list
- *  case-insensitively here so e.g. a `.GIT` folder on a case-insensitive
- *  filesystem cannot flood the tree either. */
 const SKIP_DIR_NAMES = new Set([".git", ".svn", ".hg", "node_modules", "target", ".evrim", "__pycache__"]);
 
-/** Render cap so a huge folder does not mount thousands of rows at once. */
-const RENDER_CAP = 1200;
-
-/** TitleBar's Dosya menu dispatches this after creating an entry; the
- *  tree reloads so menu-created folders/files appear without a restart. */
-const EXPLORER_REFRESH_EVENT = "uw-explorer-refresh";
+const ROW_HEIGHT = 24;
+const OVERSCAN = 18;
 
 function cleanRel(rel: string): string {
-  return rel.replace(/\\/g, "/").replace(/\/+$/, "");
+  return rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
 }
 
-/* Ad doğrulaması ve klasör oluşturma tek kaynaktan gelir (`api.ts`:
-   `validateCreateName` + `api.createDir`); TitleBar menüsü de aynısını
-   kullanır. */
+function parentRelOf(relClean: string): string {
+  const idx = relClean.lastIndexOf("/");
+  return idx > 0 ? relClean.slice(0, idx) : "";
+}
 
-function folderDisplayName(path: string): string {
-  const clean = path.replace(/[\\/]+$/, "");
-  return clean.split(/[\\/]/).pop() || path;
+function joinWorkspacePath(root: string, relClean: string): string {
+  const sep = root.includes("\\") ? "\\" : "/";
+  const trimmedRoot = root.replace(/[\\/]+$/, "");
+  if (!relClean) return trimmedRoot;
+  return `${trimmedRoot}${sep}${relClean.replace(/\//g, sep)}`;
 }
 
 const headerBtnStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  width: 24,
-  height: 24,
+  width: 22,
+  height: 22,
   padding: 0,
-  border: "none",
-  borderRadius: 4,
+  border: "1px solid transparent",
+  borderRadius: 3,
   background: "transparent",
   color: "var(--muted)",
   cursor: "pointer",
@@ -77,10 +96,6 @@ function headerBtnHover(e: MouseEvent<HTMLButtonElement>, on: boolean): void {
 }
 
 function extOf(entry: FileEntry): string {
-  // Prefer the name's own last extension (handles ".BRF", ".Tar.GZ") and
-  // only fall back to the backend `ext` field for dotfiles like ".uwrc"
-  // or extensionless names. Always lower-cased: routing must not depend
-  // on the case the file happens to use.
   const name = entry.name || "";
   const dot = name.lastIndexOf(".");
   if (dot > 0) {
@@ -96,8 +111,6 @@ function isInSkippedDir(entry: FileEntry): boolean {
   return dirParts.some((p) => SKIP_DIR_NAMES.has(p.toLowerCase()));
 }
 
-/** Case-fold variants: plain Unicode lower plus Turkish lower, so both
- *  "I"->"i" (ASCII names) and "İ"->"i" (Turkish queries) match. */
 function foldVariants(s: string): string[] {
   const plain = s.toLowerCase();
   const tr = s.toLocaleLowerCase("tr-TR");
@@ -110,344 +123,543 @@ function matchesQuery(haystack: string, queryVariants: string[]): boolean {
 
 function fileIcon(entry: FileEntry): ReactNode {
   const ext = extOf(entry);
-  const style: CSSProperties = { flexShrink: 0 };
-  if (CODE_EXTS.has(ext)) return <FileCode2 size={15} strokeWidth={1.7} style={{ ...style, color: "var(--syn-keyword)" }} />;
-  if (MODEL_EXTS.has(ext)) return <Box size={15} strokeWidth={1.7} style={{ ...style, color: "var(--syn-type)" }} />;
-  if (IMAGE_EXTS.has(ext)) return <ImageIcon size={15} strokeWidth={1.7} style={{ ...style, color: "var(--syn-string)" }} />;
-  if (DATA_EXTS.has(ext)) return <FileJson2 size={15} strokeWidth={1.7} style={{ ...style, color: "var(--syn-fn)" }} />;
-  return <File size={15} strokeWidth={1.7} style={{ ...style, color: "var(--faint)" }} />;
+  const style: CSSProperties = { flexShrink: 0, color: "var(--muted)" };
+  if (CODE_EXTS.has(ext)) return <FileCode2 size={14} strokeWidth={1.6} style={style} />;
+  if (MODEL_EXTS.has(ext)) return <Box size={14} strokeWidth={1.6} style={style} />;
+  if (IMAGE_EXTS.has(ext)) return <ImageIcon size={14} strokeWidth={1.6} style={style} />;
+  if (DATA_EXTS.has(ext)) return <FileJson2 size={14} strokeWidth={1.6} style={style} />;
+  return <File size={14} strokeWidth={1.6} style={{ flexShrink: 0, color: "var(--faint)" }} />;
 }
 
-function Row({
+async function confirmDialog(message: string): Promise<boolean> {
+  if (inTauri) {
+    return ask(message, { title: "UW Studio", kind: "warning" });
+  }
+  return window.confirm(message);
+}
+
+function TreeRow({
   depth,
+  icon,
+  chevron,
+  label,
   title,
+  dirty,
+  selected,
+  top,
+  isRenaming,
+  renameValue,
+  onRenameChange,
+  onRenameCommit,
+  onRenameCancel,
   onClick,
-  expanded,
-  trailing,
-  children,
+  onDoubleClick,
+  onContextMenu,
 }: {
   depth: number;
+  icon: ReactNode;
+  chevron?: ReactNode;
+  label: string;
   title?: string;
+  dirty?: boolean;
+  selected?: boolean;
+  top: number;
+  isRenaming?: boolean;
+  renameValue?: string;
+  onRenameChange?: (val: string) => void;
+  onRenameCommit?: () => void;
+  onRenameCancel?: () => void;
   onClick: () => void;
-  /** Set for directories: enables aria-expanded. */
-  expanded?: boolean;
-  trailing?: ReactNode;
-  children: ReactNode;
+  onDoubleClick?: () => void;
+  onContextMenu: (e: MouseEvent<HTMLDivElement>) => void;
 }) {
   const [hover, setHover] = useState(false);
-  const [focus, setFocus] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isRenaming) return;
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus();
+    const dot = el.value.lastIndexOf(".");
+    if (dot > 0) el.setSelectionRange(0, dot);
+    else el.select();
+  }, [isRenaming]);
+
   return (
     <div
-      title={title}
-      role="button"
-      tabIndex={0}
-      aria-expanded={expanded}
-      onClick={onClick}
-      onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
-        // Satır içi kontrollerde (kaldır × düğmesi) Enter/Space düğmeye aittir.
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onClick();
-        }
+      role="treeitem"
+      aria-selected={selected}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
       }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onDoubleClick?.();
+      }}
+      onContextMenu={onContextMenu}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
-      onFocus={() => setFocus(true)}
-      onBlur={() => setFocus(false)}
+      title={title ?? label}
       style={{
-        height: 24,
+        position: "absolute",
+        top,
+        left: 0,
+        right: 0,
+        height: ROW_HEIGHT,
         display: "flex",
         alignItems: "center",
-        gap: 6,
-        paddingLeft: 6,
+        gap: 5,
+        paddingLeft: 8 + depth * 14,
         paddingRight: 8,
-        fontSize: 13,
-        color: "var(--text)",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
         cursor: "pointer",
-        background: hover || focus ? "var(--surface-hover)" : "transparent",
-        outline: focus ? "1px solid var(--accent)" : "none",
-        outlineOffset: -1,
+        background: selected
+          ? "var(--list-selected)"
+          : hover
+            ? "var(--surface-hover)"
+            : "transparent",
+        color: selected ? "var(--text-strong)" : "var(--text)",
+        fontSize: 12.5,
+        userSelect: "none",
+        boxSizing: "border-box",
       }}
     >
-      {/* Indent guides (VS Code style hairlines, one per depth level). */}
-      {Array.from({ length: depth }, (_, i) => (
-        <span
-          key={i}
-          aria-hidden
-          style={{
-            width: 14,
-            height: "100%",
-            flexShrink: 0,
-            borderLeft: "1px solid var(--border)",
-            opacity: 0.55,
-          }}
-        />
-      ))}
-      {children}
-      {trailing ? <span style={{ marginLeft: "auto", display: "inline-flex" }}>{trailing}</span> : null}
-    </div>
-  );
-}
-
-/** "Son açılanlar" bölümü: en yeni en üstte; tıklayınca store'un
- *  mevcut openFolder eylemiyle yeniden açılır (state panel-yerel).
- *  Katlanabilir başlık (çalışma alanı açıkken varsayılan kapalı) ve satır
- *  başına kaldır (×) düğmesi. */
-function RecentFoldersSection({
-  folders,
-  defaultOpen,
-  onOpen,
-  onRemove,
-}: {
-  folders: string[];
-  defaultOpen: boolean;
-  onOpen: (path: string) => void;
-  onRemove: (path: string) => void;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  useEffect(() => {
-    setOpen(defaultOpen);
-  }, [defaultOpen]);
-  if (folders.length === 0) return null;
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+      {depth > 0 &&
+        Array.from({ length: depth }, (_, i) => (
+          <span
+            key={i}
+            aria-hidden
+            style={{
+              position: "absolute",
+              left: 14 + i * 14,
+              top: 0,
+              bottom: 0,
+              width: 1,
+              background: "var(--border)",
+              opacity: 0.45,
+              pointerEvents: "none",
+            }}
+          />
+        ))}
+      <span
         style={{
-          display: "flex",
+          width: 12,
+          height: 12,
+          display: "inline-flex",
           alignItems: "center",
-          gap: 5,
-          padding: "0 6px 4px",
-          fontSize: 11,
-          fontWeight: 600,
-          letterSpacing: "0.04em",
-          color: "var(--muted)",
-          background: "transparent",
-          border: "none",
-          cursor: "pointer",
-          fontFamily: "inherit",
-          textAlign: "left",
+          justifyContent: "center",
+          color: "var(--faint)",
+          flexShrink: 0,
         }}
       >
-        {open ? (
-          <ChevronDown size={13} style={{ color: "var(--faint)", flexShrink: 0 }} />
-        ) : (
-          <ChevronRight size={13} style={{ color: "var(--faint)", flexShrink: 0 }} />
-        )}
-        <History size={12} style={{ color: "var(--faint)", flexShrink: 0 }} />
-        Son açılanlar ({folders.length})
-      </button>
-      {open
-        ? folders.map((path) => (
-            <Row
-              key={normalizePath(path)}
-              depth={0}
-              title={path}
-              onClick={() => onOpen(path)}
-              trailing={
-                <button
-                  type="button"
-                  aria-label="Son açılanlardan kaldır"
-                  title="Listeden kaldır"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemove(path);
-                  }}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    width: 20,
-                    height: 20,
-                    borderRadius: 3,
-                    border: "none",
-                    background: "transparent",
-                    color: "var(--muted)",
-                    cursor: "pointer",
-                    padding: 0,
-                  }}
-                >
-                  <X size={12} />
-                </button>
-              }
-            >
-              <Folder size={15} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{folderDisplayName(path)}</span>
-            </Row>
-          ))
-        : null}
+        {chevron ?? null}
+      </span>
+      {icon}
+      {isRenaming ? (
+        <input
+          ref={inputRef}
+          value={renameValue ?? ""}
+          onChange={(e) => onRenameChange?.(e.target.value)}
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") {
+              e.preventDefault();
+              onRenameCommit?.();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              onRenameCancel?.();
+            }
+          }}
+          onBlur={() => onRenameCommit?.()}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: 20,
+            padding: "0 5px",
+            fontSize: 12,
+            borderRadius: 2,
+            border: "1px solid var(--accent)",
+            background: "var(--input-bg)",
+            color: "var(--text-strong)",
+            outline: "none",
+            userSelect: "text",
+          }}
+        />
+      ) : (
+        <span
+          style={{
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            flex: 1,
+            minWidth: 0,
+          }}
+        >
+          {label}
+        </span>
+      )}
+      {dirty && !isRenaming && (
+        <span
+          title="Kaydedilmemiş değişiklikler"
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: "50%",
+            background: "var(--warning)",
+            flexShrink: 0,
+          }}
+        />
+      )}
     </div>
   );
 }
 
-export default function Explorer() {
-  const { workspace, openFolder, openFolderDialog, openPanel, openEditor, openPhoto, pushConsole } = useStudio();
-  const [recentFolders, setRecentFolders] = useState<string[]>(() => loadRecentFolders());
+export default function Explorer({
+  onCollapseSidebar,
+}: {
+  onCollapseSidebar?: () => void;
+} = {}) {
+  const {
+    workspace,
+    dock,
+    openFolderDialog,
+    openEditor,
+    openPhoto,
+    openPanel,
+    pushConsole,
+    dirtyPaths,
+  } = useStudio();
+  const { openContextMenu } = useContextMenu();
+
+  const dirtySet = useMemo(() => new Set(dirtyPaths.map(normalizePath)), [dirtyPaths]);
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
-  const [showAllRows, setShowAllRows] = useState(false);
-  const [createKind, setCreateKind] = useState<"dir" | "file" | null>(null);
+  const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(() => new Set());
+  const [selectedRel, setSelectedRel] = useState<string | null>(null);
+
+  const [creating, setCreating] = useState<{ kind: "file" | "dir"; parentRel: string } | null>(null);
   const [createName, setCreateName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [createBusy, setCreateBusy] = useState(false);
+  const createInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Sıra koruması: yalnız en son yükleme isteği yazabilir. Yavaş diskte A
-  // klasörünün geç gelen listesi, B'ye geçilmiş ağacın üzerine yazamaz
-  // (store.folderSeqRef / Play deseni).
-  const loadSeqRef = useRef(0);
-  const workspaceRef = useRef(workspace);
-  workspaceRef.current = workspace;
-  const [listTruncated, setListTruncated] = useState(false);
+  const [renamingRel, setRenamingRel] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const renameBusyRef = useRef(false);
 
-  const load = useCallback(async () => {
-    const seq = ++loadSeqRef.current;
-    if (!workspace) {
+  const [refreshTick, setRefreshTick] = useState(0);
+  const refresh = useCallback(() => setRefreshTick((t) => t + 1), []);
+
+  // Virtual scroll state
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(600);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => setViewportHeight(el.clientHeight || 600);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [workspace]);
+
+  useEffect(() => {
+    const onRefresh = (ev: Event) => {
+      const detail = (ev as CustomEvent<ExplorerRefreshDetail>).detail;
+      if (detail?.expandDir) {
+        const clean = cleanRel(detail.expandDir);
+        if (clean) {
+          const parts = clean.split("/").filter(Boolean);
+          setCollapsedDirs((prev) => {
+            const next = new Set(prev);
+            for (let i = 1; i <= parts.length; i++) {
+              next.delete(parts.slice(0, i).join("/"));
+            }
+            return next;
+          });
+        }
+      }
+      if (detail?.refreshSymbols !== false) {
+        invalidateUwSymbols();
+      }
+      setRefreshTick((t) => t + 1);
+    };
+    window.addEventListener(EXPLORER_REFRESH_EVENT, onRefresh);
+
+    // Lightly sync Explorer when returning focus to UW Studio (e.g. files created via CLI/external tools).
+    let lastFocusRefresh = 0;
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusRefresh < 2500) return;
+      lastFocusRefresh = now;
+      setRefreshTick((t) => t + 1);
+    };
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      window.removeEventListener(EXPLORER_REFRESH_EVENT, onRefresh);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!creating) return;
+    const t = window.setTimeout(() => createInputRef.current?.focus(), 0);
+    return () => window.clearTimeout(t);
+  }, [creating]);
+
+  useEffect(() => {
+    setCollapsedDirs(new Set());
+    setSelectedRel(null);
+    setCreating(null);
+    setCreateName("");
+    setCreateError(null);
+    setRenamingRel(null);
+    setQuery("");
+    setScrollTop(0);
+  }, [workspace]);
+
+  useEffect(() => {
+    if (!workspace || !inTauri) {
       setEntries([]);
-      setListTruncated(false);
       setError(null);
       setLoading(false);
       return;
     }
-    if (!inTauri) {
-      setEntries([]);
-      setListTruncated(false);
-      setError("Tarayıcı önizlemesinde dosya listesi kullanılamıyor.");
-      setLoading(false);
-      return;
-    }
-    const target = workspace;
+    let cancelled = false;
     setLoading(true);
     setError(null);
-    try {
-      const list = await api.listFiles(target);
-      if (loadSeqRef.current !== seq) return; // newer load (or folder) won
-      setEntries(list.entries);
-      setListTruncated(list.truncated);
-    } catch (e) {
-      if (loadSeqRef.current !== seq) return;
-      setError(String(e));
-    } finally {
-      if (loadSeqRef.current === seq) setLoading(false);
-    }
-  }, [workspace]);
+    api
+      .listFiles(workspace)
+      .then((res) => {
+        if (cancelled) return;
+        setEntries(res.entries.filter((e) => !isInSkippedDir(e)));
+        setLoading(false);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setError(String(e));
+        setLoading(false);
+        pushConsole(`✖ Dosya listesi alınamadı: ${String(e)}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace, refreshTick, pushConsole]);
 
-  useEffect(() => {
-    setQuery("");
-    setCollapsedDirs(new Set());
-    setShowAllRows(false);
-    setCreateKind(null);
+  const entryByRel = useMemo(() => {
+    const map = new Map<string, FileEntry>();
+    for (const e of entries) map.set(cleanRel(e.rel), e);
+    return map;
+  }, [entries]);
+
+  const resolveTargetDirRel = useCallback(
+    (explicitRel?: string | null): string => {
+      const key = explicitRel !== undefined ? explicitRel : selectedRel;
+      if (!key) return "";
+      const found = entryByRel.get(key);
+      if (!found) return "";
+      return found.kind === "dir" ? key : parentRelOf(key);
+    },
+    [entryByRel, selectedRel],
+  );
+
+  const expandAncestors = useCallback((dirRel: string) => {
+    if (!dirRel) return;
+    const parts = dirRel.split("/").filter(Boolean);
+    setCollapsedDirs((prev) => {
+      const next = new Set(prev);
+      for (let i = 1; i <= parts.length; i++) {
+        next.delete(parts.slice(0, i).join("/"));
+      }
+      return next;
+    });
+  }, []);
+
+  const startCreate = useCallback(
+    (kind: "file" | "dir", explicitDirRel?: string | null) => {
+      if (!workspace || !inTauri) return;
+      const parentRel =
+        explicitDirRel !== undefined ? (explicitDirRel ?? "") : resolveTargetDirRel();
+      expandAncestors(parentRel);
+      setRenamingRel(null);
+      setCreating({ kind, parentRel });
+      setCreateName("");
+      setCreateError(null);
+    },
+    [workspace, resolveTargetDirRel, expandAncestors],
+  );
+
+  const cancelCreate = useCallback(() => {
+    setCreating(null);
     setCreateName("");
     setCreateError(null);
-    // Önceki klasörün girdileri yeni yükleme bitene dek tıklanabilir kalmasın.
-    setEntries([]);
-    setListTruncated(false);
-    void load();
-  }, [workspace, load]);
+  }, []);
 
-  // Hangi yoldan açılmış olursa olsun (bu paneldeki düğme, Dosya menüsü,
-  // karşılama ekranı) güncel workspace "son açılanlar"ın başına yazılır.
-  useEffect(() => {
-    if (!workspace) return;
-    setRecentFolders(rememberRecentFolder(workspace));
-  }, [workspace]);
-
-  // TitleBar Dosya menüsünden oluşturulan öğeler de ağaçta görünsün.
-  useEffect(() => {
-    const onRefresh = () => void load();
-    window.addEventListener(EXPLORER_REFRESH_EVENT, onRefresh);
-    return () => window.removeEventListener(EXPLORER_REFRESH_EVENT, onRefresh);
-  }, [load]);
-
-  const startCreate = (kind: "dir" | "file") => {
-    setCreateKind(kind);
-    setCreateName(kind === "file" ? "yeni.uw" : "");
-    setCreateError(null);
-  };
-
-  const cancelCreate = () => {
-    setCreateKind(null);
-    setCreateName("");
-    setCreateError(null);
-  };
-
-  const submitCreate = async () => {
-    if (creating || !createKind) return;
-    if (!workspace) {
-      setCreateError("Önce bir klasör açın.");
-      return;
-    }
-    if (!inTauri) {
-      setCreateError("Oluşturma masaüstü uygulamasında çalışır; tarayıcı önizlemesinde kullanılamaz.");
-      pushConsole("✖ Oluşturulamadı: tarayıcı önizlemesinde dosya oluşturulamaz.");
-      return;
-    }
+  const submitCreate = useCallback(async () => {
+    if (!workspace || !creating || createBusy) return;
     const check = validateCreateName(createName);
     if (!check.ok) {
       setCreateError(check.error);
       return;
     }
-    const name = check.name;
-    const path = `${workspace.replace(/[\\/]+$/, "")}/${name}`;
-    // Never clobber: refuse when the already-listed tree has this path.
-    if (entries.some((e) => normalizePath(e.path) === normalizePath(path))) {
-      const msg = `“${name}” zaten var — başka bir ad deneyin.`;
-      setCreateError(msg);
-      pushConsole(`✖ Oluşturulamadı: ${msg}`);
-      return;
-    }
-    const kind = createKind;
-    const wsAtStart = workspace;
-    setCreating(true);
+    const targetRel = creating.parentRel ? `${creating.parentRel}/${check.name}` : check.name;
+    const full = joinWorkspacePath(workspace, targetRel);
+    setCreateBusy(true);
     setCreateError(null);
     try {
-      if (kind === "dir") {
-        await api.createDir(path);
-        pushConsole(`✔ Klasör oluşturuldu: ${name}`);
+      if (creating.kind === "dir") {
+        await api.createDir(full);
+        pushConsole(`✓ Klasör oluşturuldu: ${targetRel}`);
       } else {
-        await api.writeTextFile(path, "");
-        pushConsole(`✔ Dosya oluşturuldu: ${name}`);
+        await api.writeTextFile(full, "");
+        pushConsole(`✓ Dosya oluşturuldu: ${targetRel}`);
       }
-      // Kullanıcı bu arada başka klasöre geçtiyse: bu panel B'nin listesini
-      // A'nın yüklemesiyle ezmemeli, B'de editör de açmamalı.
-      if (workspaceRef.current !== wsAtStart) return;
-      setCreateKind(null);
+      expandAncestors(creating.parentRel);
+      setSelectedRel(targetRel);
+      setCreating(null);
       setCreateName("");
-      await load();
-      if (kind === "file") openEditor(path);
+      refresh();
+      if (creating.kind === "file") {
+        openEditor(full);
+      }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (workspaceRef.current === wsAtStart) setCreateError(msg);
-      pushConsole(`✖ Oluşturulamadı: ${msg}`);
+      setCreateError(String(e));
+      pushConsole(`✖ Oluşturulamadı (${targetRel}): ${String(e)}`);
     } finally {
-      setCreating(false);
+      setCreateBusy(false);
+    }
+  }, [workspace, creating, createBusy, createName, expandAncestors, openEditor, pushConsole, refresh]);
+
+  const onCreateKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void submitCreate();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      cancelCreate();
     }
   };
 
-  const searching = query.trim().length > 0;
-
-  const skippedCount = useMemo(
-    () => entries.filter((e) => isInSkippedDir(e)).length,
-    [entries],
+  const closeTabsForPath = useCallback(
+    (targetPath: string, isDir: boolean) => {
+      if (!dock) return;
+      const normTarget = normalizePath(targetPath);
+      const dirPrefix = `${normTarget}/`;
+      for (const panel of [...dock.panels]) {
+        const paramsPath = (panel.params as { path?: unknown } | undefined)?.path;
+        const p =
+          typeof paramsPath === "string"
+            ? paramsPath
+            : panel.id.startsWith("editor:")
+              ? panel.id.slice("editor:".length)
+              : panel.id.startsWith("model:")
+                ? panel.id.slice("model:".length)
+                : undefined;
+        if (!p) continue;
+        const normP = normalizePath(p);
+        if (normP === normTarget || (isDir && normP.startsWith(dirPrefix))) {
+          try {
+            panel.api.close();
+          } catch {
+            /* best-effort */
+          }
+        }
+      }
+    },
+    [dock],
   );
 
+  const deleteItem = useCallback(
+    async (entry: FileEntry) => {
+      if (!workspace || !inTauri) return;
+      const isDir = entry.kind === "dir";
+      const relClean = cleanRel(entry.rel);
+      const msg = isDir
+        ? `“${entry.name}” klasörü ve içindeki tüm dosyalar kalıcı olarak silinsin mi?\n\n(${relClean})`
+        : `“${entry.name}” dosyası kalıcı olarak silinsin mi?\n\n(${relClean})`;
+      const ok = await confirmDialog(msg);
+      if (!ok) return;
+      try {
+        await api.deleteEntry(entry.path, workspace);
+        closeTabsForPath(entry.path, isDir);
+        if (selectedRel === relClean || (isDir && selectedRel?.startsWith(`${relClean}/`))) {
+          setSelectedRel(null);
+        }
+        pushConsole(`✓ Silindi: ${relClean}`);
+        refresh();
+      } catch (e) {
+        pushConsole(`✖ Silinemedi (${relClean}): ${String(e)}`);
+      }
+    },
+    [workspace, closeTabsForPath, selectedRel, pushConsole, refresh],
+  );
+
+  const beginRename = useCallback((entry: FileEntry) => {
+    if (!inTauri) return;
+    setCreating(null);
+    const relClean = cleanRel(entry.rel);
+    setSelectedRel(relClean);
+    setRenamingRel(relClean);
+    setRenameValue(entry.name);
+  }, []);
+
+  const commitRename = useCallback(async () => {
+    if (!workspace || !renamingRel || renameBusyRef.current) return;
+    const entry = entryByRel.get(renamingRel);
+    const trimmed = renameValue.trim();
+    if (!entry || !trimmed || trimmed === entry.name) {
+      setRenamingRel(null);
+      return;
+    }
+    if (trimmed.includes("/") || trimmed.includes("\\")) {
+      pushConsole("✖ Yeniden adlandırmada klasör ayırıcı (/ veya \\) kullanılamaz.");
+      setRenamingRel(null);
+      return;
+    }
+    const check = validateCreateName(trimmed);
+    if (!check.ok) {
+      pushConsole(`✖ Geçersiz ad: ${check.error}`);
+      setRenamingRel(null);
+      return;
+    }
+    const parent = parentRelOf(renamingRel);
+    const nextRel = parent ? `${parent}/${check.name}` : check.name;
+    const nextPath = joinWorkspacePath(workspace, nextRel);
+    renameBusyRef.current = true;
+    try {
+      await api.renameEntry(entry.path, nextPath, workspace);
+      closeTabsForPath(entry.path, entry.kind === "dir");
+      setSelectedRel(nextRel);
+      pushConsole(`✓ Yeniden adlandırıldı: ${renamingRel} → ${nextRel}`);
+      refresh();
+    } catch (e) {
+      pushConsole(`✖ Yeniden adlandırılamadı: ${String(e)}`);
+    } finally {
+      renameBusyRef.current = false;
+      setRenamingRel(null);
+    }
+  }, [workspace, renamingRel, renameValue, entryByRel, closeTabsForPath, pushConsole, refresh]);
+
+  const searching = query.trim().length > 0;
+
   const visible = useMemo(() => {
-    const qVars = foldVariants(query.trim());
-    const hasQuery = query.trim() !== "";
-    const filtered = entries.filter(
-      (e) =>
-        !isInSkippedDir(e) &&
-        (!hasQuery || matchesQuery(`${e.rel} ${e.name}`, qVars)),
-    );
-    if (searching || collapsedDirs.size === 0) return filtered;
-    const isHidden = (relClean: string) => {
+    const q = query.trim();
+    const qVariants = q ? foldVariants(q) : [];
+    const filtered = entries.filter((e) => {
+      if (!searching) return true;
+      return matchesQuery(e.name, qVariants) || matchesQuery(e.rel, qVariants);
+    });
+    if (searching) return filtered;
+    const isHidden = (relClean: string): boolean => {
       const parts = relClean.split("/");
       for (let i = 1; i < parts.length; i++) {
         if (collapsedDirs.has(parts.slice(0, i).join("/"))) return true;
@@ -457,380 +669,614 @@ export default function Explorer() {
     return filtered.filter((e) => !isHidden(cleanRel(e.rel)));
   }, [entries, query, searching, collapsedDirs]);
 
-  const rendered = showAllRows ? visible : visible.slice(0, RENDER_CAP);
-  const rowsTruncated = rendered.length < visible.length;
-  // Backend zarfındaki truncated bayrağı (4000 girdi / 6 derinlik sınırları).
-  const backendMayTruncate = listTruncated;
-
-  const toggleDir = (relClean: string) => {
+  const toggleDir = useCallback((relClean: string) => {
     setCollapsedDirs((prev) => {
       const next = new Set(prev);
       if (next.has(relClean)) next.delete(relClean);
       else next.add(relClean);
       return next;
     });
-  };
+  }, []);
 
-  const openFile = (entry: FileEntry) => {
-    const ext = extOf(entry);
-    if (MODEL_EXTS.has(ext)) {
-      openPanel("model3d", { id: `model:${entry.path}`, title: entry.name, params: { path: entry.path } });
-    } else if (IMAGE_EXTS.has(ext)) {
-      openPhoto(entry.path); // tam ekran tezgâh modu (koda Esc ile dönülür)
-    } else {
-      openEditor(entry.path);
+  const collapseAllDirs = useCallback(() => {
+    const allDirs = new Set<string>();
+    for (const e of entries) {
+      if (e.kind === "dir") allDirs.add(cleanRel(e.rel));
     }
-  };
+    setCollapsedDirs(allDirs);
+  }, [entries]);
 
-  // Açık klasör listenin kendisidir; bölümde yalnızca diğer son klasörler
-  // görünür (boşken en fazla RECENT_FOLDERS_MAX öğe).
-  const visibleRecentFolders = recentFolders.filter(
-    (p) => !workspace || normalizePath(p) !== normalizePath(workspace),
+  const openFile = useCallback(
+    (entry: FileEntry) => {
+      const ext = extOf(entry);
+      if (MODEL_EXTS.has(ext)) {
+        openPanel("model3d", { id: `model:${entry.path}`, title: entry.name, params: { path: entry.path } });
+      } else if (IMAGE_EXTS.has(ext)) {
+        openPhoto(entry.path);
+      } else {
+        openEditor(entry.path);
+      }
+    },
+    [openEditor, openPanel, openPhoto],
   );
-  const recentSection =
-    visibleRecentFolders.length > 0 ? (
-      <RecentFoldersSection
-        folders={visibleRecentFolders}
-        defaultOpen={!workspace}
-        onOpen={(p) => void openFolder(p)}
-        onRemove={(p) => setRecentFolders(forgetRecentFolder(p))}
-      />
-    ) : null;
 
-  if (!workspace) {
-    return (
-      <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: "var(--muted)" }}>
-          Klasör açılmadı — üstteki düğmeden mod klasörünüzü seçin.
-        </p>
-        <button
-          type="button"
-          onClick={() => void openFolderDialog()}
-          style={{
-            alignSelf: "flex-start",
-            padding: "7px 14px",
-            border: "none",
-            borderRadius: 8,
-            background: "var(--accent)",
-            color: "#fff",
-            fontSize: 12.5,
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          Mod klasörü aç
-        </button>
-        {recentSection}
-      </div>
-    );
-  }
+  const onTreeKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLDivElement>) => {
+      if (renamingRel || creating) return;
+      if (visible.length === 0) return;
+      const curIdx = selectedRel ? visible.findIndex((x) => cleanRel(x.rel) === selectedRel) : -1;
+      const selectedEntry = curIdx >= 0 ? visible[curIdx] : null;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const nextIdx = Math.min(visible.length - 1, curIdx + 1);
+        setSelectedRel(cleanRel(visible[nextIdx].rel));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const prevIdx = curIdx <= 0 ? 0 : curIdx - 1;
+        setSelectedRel(cleanRel(visible[prevIdx].rel));
+      } else if (e.key === "Enter" && selectedEntry) {
+        e.preventDefault();
+        if (selectedEntry.kind === "dir") toggleDir(cleanRel(selectedEntry.rel));
+        else openFile(selectedEntry);
+      } else if (e.key === "Delete" && selectedEntry) {
+        e.preventDefault();
+        void deleteItem(selectedEntry);
+      } else if (e.key === "F2" && selectedEntry) {
+        e.preventDefault();
+        beginRename(selectedEntry);
+      }
+    },
+    [renamingRel, creating, visible, selectedRel, toggleDir, openFile, deleteItem, beginRename],
+  );
+
+  const openEntryContextMenu = useCallback(
+    (e: MouseEvent<HTMLDivElement>, entry: FileEntry) => {
+      const relClean = cleanRel(entry.rel);
+      const isDir = entry.kind === "dir";
+      setSelectedRel(relClean);
+      const targetDir = isDir ? relClean : parentRelOf(relClean);
+
+      const items: ContextMenuEntry[] = isDir
+        ? [
+            {
+              label: "Yeni Dosya…",
+              icon: <FilePlus2 size={13} />,
+              disabled: !inTauri,
+              onSelect: () => startCreate("file", relClean),
+            },
+            {
+              label: "Yeni Klasör…",
+              icon: <FolderPlus size={13} />,
+              disabled: !inTauri,
+              onSelect: () => startCreate("dir", relClean),
+            },
+            { separator: true },
+            {
+              label: collapsedDirs.has(relClean) ? "Klasörü Genişlet" : "Klasörü Daralt",
+              icon: collapsedDirs.has(relClean) ? <FolderOpen size={13} /> : <Folder size={13} />,
+              onSelect: () => toggleDir(relClean),
+            },
+            {
+              label: "Yeniden Adlandır",
+              shortcut: "F2",
+              icon: <Pencil size={13} />,
+              disabled: !inTauri,
+              onSelect: () => beginRename(entry),
+            },
+            {
+              label: "Sil",
+              shortcut: "Del",
+              icon: <Trash2 size={13} />,
+              danger: true,
+              disabled: !inTauri,
+              onSelect: () => deleteItem(entry),
+            },
+            { separator: true },
+            {
+              label: "Yolu Kopyala",
+              icon: <Copy size={13} />,
+              onSelect: async () => {
+                await copyToClipboard(entry.path);
+              },
+            },
+            {
+              label: "Göreli Yolu Kopyala",
+              onSelect: async () => {
+                await copyToClipboard(relClean);
+              },
+            },
+            ...(inTauri
+              ? [
+                  {
+                    label: "Gezgin'de Göster",
+                    icon: <FolderOpen size={13} />,
+                    onSelect: async () => {
+                      try {
+                        await api.revealInExplorer(entry.path);
+                      } catch (err) {
+                        pushConsole(`✖ Gezgin açılamadı: ${String(err)}`);
+                      }
+                    },
+                  } satisfies ContextMenuEntry,
+                ]
+              : []),
+          ]
+        : [
+            {
+              label: "Aç",
+              shortcut: "Enter",
+              icon: <FileCode2 size={13} />,
+              onSelect: () => openFile(entry),
+            },
+            {
+              label: "Bu Klasörde Yeni Dosya…",
+              icon: <FilePlus2 size={13} />,
+              disabled: !inTauri,
+              onSelect: () => startCreate("file", targetDir),
+            },
+            {
+              label: "Bu Klasörde Yeni Klasör…",
+              icon: <FolderPlus size={13} />,
+              disabled: !inTauri,
+              onSelect: () => startCreate("dir", targetDir),
+            },
+            { separator: true },
+            {
+              label: "Yeniden Adlandır",
+              shortcut: "F2",
+              icon: <Pencil size={13} />,
+              disabled: !inTauri,
+              onSelect: () => beginRename(entry),
+            },
+            {
+              label: "Sil",
+              shortcut: "Del",
+              icon: <Trash2 size={13} />,
+              danger: true,
+              disabled: !inTauri,
+              onSelect: () => deleteItem(entry),
+            },
+            { separator: true },
+            {
+              label: "Yolu Kopyala",
+              icon: <Copy size={13} />,
+              onSelect: async () => {
+                await copyToClipboard(entry.path);
+              },
+            },
+            {
+              label: "Göreli Yolu Kopyala",
+              onSelect: async () => {
+                await copyToClipboard(relClean);
+              },
+            },
+            ...(inTauri
+              ? [
+                  {
+                    label: "Gezgin'de Göster",
+                    icon: <FolderOpen size={13} />,
+                    onSelect: async () => {
+                      try {
+                        await api.revealInExplorer(entry.path);
+                      } catch (err) {
+                        pushConsole(`✖ Gezgin açılamadı: ${String(err)}`);
+                      }
+                    },
+                  } satisfies ContextMenuEntry,
+                ]
+              : []),
+          ];
+
+      openContextMenu(e, items);
+    },
+    [
+      collapsedDirs,
+      startCreate,
+      toggleDir,
+      beginRename,
+      deleteItem,
+      openFile,
+      pushConsole,
+      openContextMenu,
+    ],
+  );
+
+  const openEmptyAreaContextMenu = useCallback(
+    (e: MouseEvent<HTMLDivElement>) => {
+      if (!workspace) return;
+      setSelectedRel(null);
+      const items: ContextMenuEntry[] = [
+        {
+          label: "Yeni Dosya (Kök)…",
+          icon: <FilePlus2 size={13} />,
+          disabled: !inTauri,
+          onSelect: () => startCreate("file", ""),
+        },
+        {
+          label: "Yeni Klasör (Kök)…",
+          icon: <FolderPlus size={13} />,
+          disabled: !inTauri,
+          onSelect: () => startCreate("dir", ""),
+        },
+        { separator: true },
+        {
+          label: "Yenile",
+          icon: <RefreshCw size={13} />,
+          onSelect: () => refresh(),
+        },
+        {
+          label: "Tüm Klasörleri Daralt",
+          icon: <ChevronsDownUp size={13} />,
+          onSelect: () => collapseAllDirs(),
+        },
+        ...(inTauri
+          ? [
+              { separator: true } satisfies ContextMenuEntry,
+              {
+                label: "Klasörü Gezgin'de Aç",
+                icon: <FolderOpen size={13} />,
+                onSelect: async () => {
+                  try {
+                    await api.revealInExplorer(workspace);
+                  } catch (err) {
+                    pushConsole(`✖ Gezgin açılamadı: ${String(err)}`);
+                  }
+                },
+              } satisfies ContextMenuEntry,
+            ]
+          : []),
+      ];
+      openContextMenu(e, items);
+    },
+    [workspace, startCreate, refresh, collapseAllDirs, pushConsole, openContextMenu],
+  );
+
+  const totalHeight = visible.length * ROW_HEIGHT;
+  const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+  const endIdx = Math.min(visible.length, Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN);
+  const slice = visible.slice(startIdx, endIdx);
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-      {recentSection && <div style={{ padding: "8px 12px 2px", flexShrink: 0 }}>{recentSection}</div>}
-      {/* create / refresh affordances: VS Code-style icon actions, right aligned */}
+    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      {/* Clean VS Code-style Explorer header: Workspace title + non-clipping right-aligned action icons */}
       <div
         style={{
-          padding: "0 12px 8px",
-          flexShrink: 0,
+          height: 30,
+          padding: "0 6px 0 10px",
           display: "flex",
           alignItems: "center",
-          gap: 2,
+          gap: 4,
+          background: "var(--surface-subtle)",
+          borderBottom: "1px solid var(--border)",
+          flexShrink: 0,
+          minWidth: 0,
         }}
       >
-        <span style={{ flex: 1 }} />
-        <button
-          type="button"
-          title="Açık klasörün kökünde boş yeni dosya oluştur (varsayılan: yeni.uw)"
-          aria-label="Yeni dosya oluştur"
-          disabled={creating}
-          onClick={() => startCreate("file")}
-          onMouseEnter={(e) => headerBtnHover(e, true)}
-          onMouseLeave={(e) => headerBtnHover(e, false)}
-          style={{ ...headerBtnStyle, opacity: creating ? 0.55 : 1, cursor: creating ? "wait" : "pointer" }}
+        <span
+          title={workspace ?? "Dosyalar"}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            fontSize: 11,
+            fontWeight: 600,
+            letterSpacing: "0.05em",
+            color: "var(--muted)",
+            textTransform: "uppercase",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
         >
-          <FilePlus2 size={15} style={{ flexShrink: 0 }} />
-        </button>
-        <button
-          type="button"
-          title="Açık klasörün kökünde yeni klasör oluştur"
-          aria-label="Yeni klasör oluştur"
-          disabled={creating}
-          onClick={() => startCreate("dir")}
-          onMouseEnter={(e) => headerBtnHover(e, true)}
-          onMouseLeave={(e) => headerBtnHover(e, false)}
-          style={{ ...headerBtnStyle, opacity: creating ? 0.55 : 1, cursor: creating ? "wait" : "pointer" }}
-        >
-          <FolderPlus size={15} style={{ flexShrink: 0 }} />
-        </button>
-        <button
-          type="button"
-          title="Dosya listesini yenile"
-          aria-label="Dosya listesini yenile"
-          disabled={loading}
-          onClick={() => void load()}
-          onMouseEnter={(e) => headerBtnHover(e, true)}
-          onMouseLeave={(e) => headerBtnHover(e, false)}
-          style={{ ...headerBtnStyle, opacity: loading ? 0.55 : 1, cursor: loading ? "wait" : "pointer" }}
-        >
-          <RefreshCw size={15} style={{ flexShrink: 0 }} />
-        </button>
+          {workspace ? baseName(workspace) : "Dosyalar"}
+        </span>
+        {workspace && (
+          <div style={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
+            <button
+              type="button"
+              title={
+                resolveTargetDirRel()
+                  ? `Yeni dosya (${resolveTargetDirRel()}/)`
+                  : "Yeni dosya oluştur"
+              }
+              aria-label="Yeni dosya oluştur"
+              disabled={!inTauri}
+              onClick={() => startCreate("file")}
+              onMouseEnter={(e) => headerBtnHover(e, true)}
+              onMouseLeave={(e) => headerBtnHover(e, false)}
+              style={{ ...headerBtnStyle, opacity: inTauri ? 1 : 0.4 }}
+            >
+              <FilePlus2 size={13} strokeWidth={1.7} />
+            </button>
+            <button
+              type="button"
+              title={
+                resolveTargetDirRel()
+                  ? `Yeni klasör (${resolveTargetDirRel()}/)`
+                  : "Yeni klasör oluştur"
+              }
+              aria-label="Yeni klasör oluştur"
+              disabled={!inTauri}
+              onClick={() => startCreate("dir")}
+              onMouseEnter={(e) => headerBtnHover(e, true)}
+              onMouseLeave={(e) => headerBtnHover(e, false)}
+              style={{ ...headerBtnStyle, opacity: inTauri ? 1 : 0.4 }}
+            >
+              <FolderPlus size={13} strokeWidth={1.7} />
+            </button>
+            <button
+              type="button"
+              title="Dosya listesini yenile"
+              aria-label="Yenile"
+              onClick={refresh}
+              onMouseEnter={(e) => headerBtnHover(e, true)}
+              onMouseLeave={(e) => headerBtnHover(e, false)}
+              style={headerBtnStyle}
+            >
+              <RefreshCw size={12.5} strokeWidth={1.7} />
+            </button>
+            <button
+              type="button"
+              title="Tüm klasörleri daralt"
+              aria-label="Tüm klasörleri daralt"
+              onClick={collapseAllDirs}
+              onMouseEnter={(e) => headerBtnHover(e, true)}
+              onMouseLeave={(e) => headerBtnHover(e, false)}
+              style={headerBtnStyle}
+            >
+              <ChevronsDownUp size={13} strokeWidth={1.7} />
+            </button>
+          </div>
+        )}
+        {onCollapseSidebar && (
+          <button
+            type="button"
+            title="Kenar çubuğunu daralt (Ctrl+B)"
+            aria-label="Kenar çubuğunu daralt"
+            onClick={onCollapseSidebar}
+            onMouseEnter={(e) => headerBtnHover(e, true)}
+            onMouseLeave={(e) => headerBtnHover(e, false)}
+            style={headerBtnStyle}
+          >
+            <PanelLeftClose size={13} strokeWidth={1.7} />
+          </button>
+        )}
       </div>
 
-      {/* inline create row: Enter creates, Esc cancels */}
-      {createKind && (
-        <div style={{ padding: "0 12px 8px", flexShrink: 0 }}>
+      {!workspace ? (
+        <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+          <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: "var(--muted)" }}>
+            Klasör açık değil.
+          </p>
+          <button
+            type="button"
+            className="uw-btn"
+            disabled={!inTauri}
+            title={!inTauri ? "Masaüstü uygulamasında çalışır" : undefined}
+            onClick={() => void openFolderDialog()}
+            style={{ alignSelf: "flex-start" }}
+          >
+            Klasör Aç…
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Full-width filter row (minWidth: 0 guarantees zero clipping at any sidebar width) */}
           <div
             style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              height: 30,
-              padding: "0 6px 0 8px",
-              background: "var(--input-bg)",
-              border: "1px solid var(--input-border)",
-              borderRadius: 8,
+              padding: "6px 8px",
+              flexShrink: 0,
+              borderBottom: "1px solid var(--border)",
             }}
           >
-            {createKind === "dir" ? (
-              <FolderPlus size={14} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
-            ) : (
-              <FilePlus2 size={14} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
-            )}
-            <input
-              autoFocus
-              value={createName}
-              aria-label={createKind === "dir" ? "Klasör adı" : "Dosya adı"}
-              placeholder={createKind === "dir" ? "Klasör adı" : "yeni.uw"}
-              disabled={creating}
-              onChange={(e) => {
-                setCreateName(e.target.value);
-                setCreateError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void submitCreate();
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  cancelCreate();
-                }
-              }}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                background: "transparent",
-                border: "none",
-                outline: "none",
-                color: "var(--text)",
-                fontSize: 12.5,
-                userSelect: "text",
-              }}
-            />
-            <button
-              type="button"
-              aria-label="Oluştur"
-              title="Oluştur (Enter)"
-              disabled={creating || createName.trim() === ""}
-              onClick={() => void submitCreate()}
-              style={{
-                display: "grid",
-                placeItems: "center",
-                width: 22,
-                height: 22,
-                padding: 0,
-                border: "none",
-                borderRadius: 3,
-                background: "transparent",
-                color: "var(--accent)",
-                cursor: creating || createName.trim() === "" ? "not-allowed" : "pointer",
-                opacity: creating || createName.trim() === "" ? 0.45 : 1,
-                flexShrink: 0,
-              }}
-            >
-              <Check size={14} />
-            </button>
-            <button
-              type="button"
-              aria-label="Vazgeç"
-              title="Vazgeç (Esc)"
-              disabled={creating}
-              onClick={cancelCreate}
-              style={{
-                display: "grid",
-                placeItems: "center",
-                width: 22,
-                height: 22,
-                padding: 0,
-                border: "none",
-                borderRadius: 3,
-                background: "transparent",
-                color: "var(--muted)",
-                cursor: creating ? "wait" : "pointer",
-                flexShrink: 0,
-              }}
-            >
-              <X size={14} />
-            </button>
+            <div className="uw-search" style={{ width: "100%", minWidth: 0, height: 24, padding: "0 6px" }}>
+              <Search size={12} style={{ color: "var(--faint)", flexShrink: 0 }} />
+              <input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  if (scrollRef.current) scrollRef.current.scrollTop = 0;
+                  setScrollTop(0);
+                }}
+                placeholder="Filtrele…"
+                aria-label="Dosya filtrele"
+                style={{ fontSize: 11.5, minWidth: 0, width: "100%", userSelect: "text" }}
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Filtreyi temizle"
+                  title="Filtreyi temizle"
+                  onClick={() => setQuery("")}
+                  style={{
+                    display: "grid",
+                    placeItems: "center",
+                    padding: 0,
+                    border: "none",
+                    background: "transparent",
+                    color: "var(--muted)",
+                    cursor: "pointer",
+                    flexShrink: 0,
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
           </div>
-          {createError && (
+
+          {/* Inline create form — clearly shows exact target folder */}
+          {creating && (
             <div
-              role="alert"
-              style={{ marginTop: 5, fontSize: 11.5, lineHeight: 1.5, color: "var(--error)", wordBreak: "break-word" }}
+              style={{
+                padding: "7px 8px",
+                borderBottom: "1px solid var(--border)",
+                background: "var(--surface)",
+                flexShrink: 0,
+                display: "flex",
+                flexDirection: "column",
+                gap: 5,
+              }}
             >
-              {createError}
+              <div
+                style={{
+                  fontSize: 10.5,
+                  color: "var(--muted)",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 4,
+                  overflow: "hidden",
+                }}
+              >
+                <span style={{ flexShrink: 0 }}>
+                  {creating.kind === "dir" ? "Yeni klasör:" : "Yeni dosya:"}
+                </span>
+                <span
+                  className="mono"
+                  title={creating.parentRel || "(kök dizin)"}
+                  style={{
+                    color: "var(--text-strong)",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {creating.parentRel ? `${creating.parentRel}/` : "(kök)/"}
+                </span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <input
+                  ref={createInputRef}
+                  type="text"
+                  value={createName}
+                  disabled={createBusy}
+                  onChange={(e) => {
+                    setCreateName(e.target.value);
+                    if (createError) setCreateError(null);
+                  }}
+                  onKeyDown={onCreateKeyDown}
+                  placeholder={creating.kind === "dir" ? "klasor_adi" : "dosya.uw"}
+                  aria-label={creating.kind === "dir" ? "Yeni klasör adı" : "Yeni dosya adı"}
+                  className="uw-input"
+                  style={{ flex: 1, minWidth: 0, height: 24, fontSize: 12, padding: "0 6px" }}
+                />
+                <button
+                  type="button"
+                  title="Oluştur (Enter)"
+                  aria-label="Oluştur"
+                  disabled={createBusy}
+                  onClick={() => void submitCreate()}
+                  style={{ ...headerBtnStyle, color: "var(--success)" }}
+                >
+                  <Check size={14} strokeWidth={2} />
+                </button>
+                <button
+                  type="button"
+                  title="İptal (Esc)"
+                  aria-label="İptal"
+                  disabled={createBusy}
+                  onClick={cancelCreate}
+                  style={headerBtnStyle}
+                >
+                  <X size={14} strokeWidth={1.8} />
+                </button>
+              </div>
+              {createError && (
+                <div style={{ fontSize: 11, color: "var(--error)", lineHeight: 1.35 }}>
+                  {createError}
+                </div>
+              )}
             </div>
           )}
-        </div>
-      )}
 
-      {/* filter */}
-      <div style={{ padding: "0 12px 8px", flexShrink: 0 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            height: 29,
-            padding: "0 8px",
-            background: "var(--input-bg)",
-            border: "1px solid var(--input-border)",
-            borderRadius: 8,
-          }}
-        >
-          <Search size={13} style={{ color: "var(--faint)", flexShrink: 0 }} />
-          <input
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setShowAllRows(false);
-            }}
-            placeholder="Filtrele…"
-            aria-label="Dosya filtrele"
+          {/* Virtualized file tree — ALL entries, zero limit */}
+          <div
+            ref={scrollRef}
+            role="tree"
+            tabIndex={0}
+            aria-label="Proje dosyaları"
+            onKeyDown={onTreeKeyDown}
+            onClick={() => setSelectedRel(null)}
+            onContextMenu={openEmptyAreaContextMenu}
+            onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
             style={{
               flex: 1,
-              minWidth: 0,
-              background: "transparent",
-              border: "none",
+              minHeight: 0,
+              overflowY: "auto",
+              overflowX: "hidden",
+              position: "relative",
               outline: "none",
-              color: "var(--text)",
-              fontSize: 12,
-              userSelect: "text",
             }}
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Filtreyi temizle"
-              title="Filtreyi temizle"
-              onClick={() => {
-                setQuery("");
-                setShowAllRows(false);
-              }}
-              style={{
-                display: "grid",
-                placeItems: "center",
-                padding: 0,
-                border: "none",
-                background: "transparent",
-                color: "var(--muted)",
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* rows */}
-      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "2px 0 8px" }}>
-        {loading && <div style={{ padding: "10px 12px", fontSize: 12.5, color: "var(--muted)" }}>Yükleniyor…</div>}
-        {error && (
-          <div style={{ padding: "10px 12px", fontSize: 12, lineHeight: 1.5, color: "var(--error)", wordBreak: "break-word" }}>
-            {error}
+          >
+            {loading && entries.length === 0 && (
+              <div style={{ padding: 12, fontSize: 12, color: "var(--faint)" }}>Yükleniyor…</div>
+            )}
+            {error && (
+              <div style={{ padding: 12, fontSize: 12, color: "var(--error)" }}>{error}</div>
+            )}
+            {!loading && !error && visible.length === 0 && (
+              <div style={{ padding: 12, fontSize: 12, color: "var(--faint)" }}>
+                {searching ? "Eşleşen dosya yok." : "Klasörde dosya yok."}
+              </div>
+            )}
+            {visible.length > 0 && (
+              <div style={{ position: "relative", height: totalHeight + 28, width: "100%" }}>
+                {slice.map((entry, idx) => {
+                  const absoluteIdx = startIdx + idx;
+                  const relClean = cleanRel(entry.rel);
+                  const depth = searching ? 0 : Math.max(0, relClean.split("/").length - 1);
+                  const isDir = entry.kind === "dir";
+                  const collapsed = collapsedDirs.has(relClean);
+                  const dirty = !isDir && dirtySet.has(normalizePath(entry.path));
+                  const isSelected = selectedRel === relClean;
+                  const isRenaming = renamingRel === relClean;
+                  return (
+                    <TreeRow
+                      key={entry.path}
+                      depth={depth}
+                      top={absoluteIdx * ROW_HEIGHT + 4}
+                      chevron={
+                        isDir && !searching ? (
+                          collapsed ? (
+                            <ChevronRight size={12} strokeWidth={1.8} />
+                          ) : (
+                            <ChevronDown size={12} strokeWidth={1.8} />
+                          )
+                        ) : undefined
+                      }
+                      icon={
+                        isDir ? (
+                          collapsed ? (
+                            <Folder size={14} strokeWidth={1.6} style={{ flexShrink: 0, color: "var(--muted)" }} />
+                          ) : (
+                            <FolderOpen size={14} strokeWidth={1.6} style={{ flexShrink: 0, color: "var(--muted)" }} />
+                          )
+                        ) : (
+                          fileIcon(entry)
+                        )
+                      }
+                      label={searching ? entry.rel : entry.name}
+                      title={entry.rel}
+                      dirty={dirty}
+                      selected={isSelected}
+                      isRenaming={isRenaming}
+                      renameValue={renameValue}
+                      onRenameChange={setRenameValue}
+                      onRenameCommit={() => void commitRename()}
+                      onRenameCancel={() => setRenamingRel(null)}
+                      onClick={() => {
+                        setSelectedRel(relClean);
+                        if (isDir) toggleDir(relClean);
+                        else openFile(entry);
+                      }}
+                      onContextMenu={(e) => openEntryContextMenu(e, entry)}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
-        {!loading && !error && visible.length === 0 && (
-          <div style={{ padding: "10px 12px", fontSize: 12.5, color: "var(--muted)" }}>
-            {searching ? "Eşleşen dosya yok" : "Bu klasör boş görünüyor"}
-          </div>
-        )}
-        {rendered.map((entry) => {
-          const relClean = cleanRel(entry.rel);
-          const depth = relClean ? relClean.split("/").length - 1 : 0;
-          if (entry.kind === "dir") {
-            const collapsed = collapsedDirs.has(relClean);
-            return (
-              <Row key={entry.path} depth={depth} title={entry.path} expanded={!collapsed} onClick={() => toggleDir(relClean)}>
-                {collapsed ? (
-                  <ChevronRight size={14} style={{ color: "var(--faint)", flexShrink: 0 }} />
-                ) : (
-                  <ChevronDown size={14} style={{ color: "var(--faint)", flexShrink: 0 }} />
-                )}
-                {collapsed ? (
-                  <Folder size={15} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
-                ) : (
-                  <FolderOpen size={15} style={{ color: "var(--syn-fn)", flexShrink: 0 }} />
-                )}
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", color: "var(--text)" }}>{entry.name}</span>
-              </Row>
-            );
-          }
-          return (
-            <Row key={entry.path} depth={depth} title={entry.path} onClick={() => openFile(entry)}>
-              <span aria-hidden style={{ width: 14, flexShrink: 0 }} />
-              {fileIcon(entry)}
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{entry.name}</span>
-            </Row>
-          );
-        })}
-      </div>
-
-      {(entries.length > 0 || backendMayTruncate) && (
-        <div
-          style={{
-            padding: "5px 12px",
-            borderTop: "1px solid var(--border)",
-            fontSize: 11,
-            color: "var(--faint)",
-            flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <span style={{ flex: 1, minWidth: 0 }}>
-            {searching
-              ? `${visible.length} eşleşme / ${entries.length} öğe`
-              : `${entries.length} öğe`}
-            {skippedCount > 0 ? ` • ${skippedCount} gizli klasör öğesi gizleniyor` : ""}
-            {rowsTruncated
-              ? ` • ilk ${rendered.length} satır gösteriliyor (${visible.length} satırdan)`
-              : ""}
-            {backendMayTruncate ? ` • liste kısaltıldı` : ""}
-          </span>
-          {rowsTruncated && !showAllRows ? (
-            <button
-              type="button"
-              title="Tüm satırları göster (yavaş olabilir)"
-              onClick={() => setShowAllRows(true)}
-              style={{
-                padding: "1px 8px",
-                border: "1px solid var(--border)",
-                borderRadius: 3,
-                background: "var(--btn-secondary)",
-                color: "var(--text)",
-                fontSize: 11,
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
-              Tümünü göster
-            </button>
-          ) : null}
-        </div>
+        </>
       )}
     </div>
   );

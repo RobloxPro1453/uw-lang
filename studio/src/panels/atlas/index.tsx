@@ -4,11 +4,13 @@
 // raw-text fallback that stays searchable line by line.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { BookOpen, Copy, Loader2, RefreshCw, Search } from "lucide-react";
-import { api, inTauri, type AtlasEntry as AtlasWordEntry } from "../../api";
+import { BookOpen, Code2, Copy, Loader2, RefreshCw, Search, ShieldOff, Wand2 } from "lucide-react";
+import { api, inTauri, type AtlasEntry as AtlasWordEntry, type NativeViewResult } from "../../api";
+import { notifyExplorerRefresh } from "../../lib/workspaceEvents";
 import { useStudio } from "../../store";
+import { copyToClipboard, useContextMenu } from "../../components/ContextMenu";
 
 const MONO = "'Cascadia Code', Consolas, monospace";
 const ROW_CAP = 400;
@@ -53,22 +55,6 @@ function kindSortKey(kind: string): [number, string] {
   if (kind === "") return [100, ""];
   return [KIND_ORDER[kind] ?? 50, kind];
 }
-
-const refreshBtnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
 
 function truncate(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
@@ -253,12 +239,66 @@ async function copyText(text: string): Promise<void> {
   if (!ok) throw new Error("pano kullanılamıyor");
 }
 
+const TABLE_TO_SINGULAR: Record<string, string> = {
+  scripts: "script",
+  menus: "menu",
+  dialogs: "dialog",
+  presentations: "presentation",
+  mission_templates: "mission_template",
+  scene_props: "scene_prop",
+  items: "item",
+  troops: "troop",
+  parties: "party",
+  factions: "faction",
+  scenes: "scene",
+  tableau_materials: "tableau_material",
+  simple_triggers: "simple_trigger",
+  triggers: "trigger",
+};
+
+const VIEWABLE_TABLES = new Set([
+  "scripts",
+  "menus",
+  "presentations",
+  "mission_templates",
+  "scene_props",
+  "items",
+  "tableau_materials",
+  "dialogs",
+]);
+
+const OVERRIDABLE_TABLES = new Set([
+  "scripts",
+  "menus",
+  "presentations",
+  "mission_templates",
+  "scene_props",
+  "items",
+  "troops",
+  "parties",
+  "factions",
+  "scenes",
+]);
+
 export default function AtlasPanel(_props: IDockviewPanelProps) {
-  const { pushConsole } = useStudio();
+  const { workspace, openEditor, pushConsole } = useStudio();
+  const { openContextMenu } = useContextMenu();
   const [loading, setLoading] = useState<boolean>(inTauri);
   const [entries, setEntries] = useState<AtlasPanelEntry[]>([]);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [query, setQuery] = useState<string>("");
+  const [nativeView, setNativeView] = useState<NativeViewResult | null>(null);
+  const [nativeViewLoading, setNativeViewLoading] = useState(false);
+  const [nativeViewErr, setNativeViewErr] = useState<string | null>(null);
+  const [overrideBusy, setOverrideBusy] = useState(false);
+  const nativeViewReqRef = useRef(0);
+
+  useEffect(() => {
+    nativeViewReqRef.current += 1;
+    setNativeView(null);
+    setNativeViewErr(null);
+    setNativeViewLoading(false);
+  }, [selectedIdx]);
   // null = all kinds; "" is a real selection (entries without a kind).
   const [kindFilter, setKindFilter] = useState<string | null>(null);
   // null = all tables; a table name selects only entries with that table.
@@ -437,158 +477,61 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
           background: "var(--bg)",
         }}
       >
-        {/* Header */}
-        <div
-          style={{
-            height: 28,
-            flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "0 8px",
-            background: "var(--chrome)",
-            borderBottom: "1px solid var(--border)",
-            fontSize: 12,
-          }}
-        >
-          <BookOpen size={14} color="var(--muted)" style={{ flexShrink: 0 }} />
-          <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Atlas</span>
-          <span
-            title={
-              rawText !== null
-                ? "Ham çıktı satırı"
-                : filterActive
-                  ? `Gösterilen / toplam kayıt`
-                  : "Kayıt sayısı"
-            }
-            style={{
-              fontFamily: MONO,
-              fontSize: 11,
-              color: "var(--muted)",
-              whiteSpace: "nowrap",
-              flexShrink: 0,
-            }}
-          >
-            {chipText}
-          </span>
-          <span style={{ flex: 1 }} />
-          <button
-            type="button"
-            disabled={refreshDisabled}
-            aria-label="Yenile"
-            title="Yenile (uw words --json)"
-            style={{
-              ...refreshBtnBase,
-              width: 24,
-              height: 24,
-              padding: 0,
-              justifyContent: "center",
-              border: "none",
-              background: "transparent",
-              opacity: refreshDisabled ? 0.55 : 1,
-              cursor: refreshDisabled ? "default" : "pointer",
-            }}
-            onMouseEnter={(e) => {
-              if (!refreshDisabled) e.currentTarget.style.background = "var(--surface-hover)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "transparent";
-            }}
-            onClick={() => void load()}
-          >
-            {loading ? (
-              <Loader2
-                size={14}
-                style={{ animation: "uw-atlas-spin 1s linear infinite", flexShrink: 0 }}
-              />
-            ) : (
-              <RefreshCw size={14} />
-            )}
-          </button>
-        </div>
-
-        {/* Search */}
-        {inTauri ? (
-          <div
-            style={{
-              flexShrink: 0,
-              padding: "8px 8px 6px",
-              background: "var(--bg)",
-            }}
-          >
-            <div style={{ position: "relative" }}>
-              <Search
-                size={13}
-                color="var(--muted)"
-                style={{
-                  position: "absolute",
-                  left: 8,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  pointerEvents: "none",
-                }}
-              />
+        {/* Single unified toolbar: search + count + refresh */}
+        <div className="uw-toolbar">
+          {inTauri ? (
+            <div className="uw-search" style={{ width: 260, height: 26 }}>
+              <Search size={12} color="var(--faint)" style={{ flexShrink: 0 }} />
               <input
                 type="text"
                 value={query}
                 aria-label="Atlas'ta ara"
-                placeholder="Atlas'ta ara: işlem, sabit, kelime adı…"
+                placeholder="İşlem, sabit veya kelime ara..."
                 spellCheck={false}
-                style={{
-                  width: "100%",
-                  height: 26,
-                  padding: "0 8px 0 28px",
-                  background: "var(--input-bg)",
-                  border: "1px solid var(--input-border)",
-                  borderRadius: 2,
-                  color: "var(--text)",
-                  fontSize: 12.5,
-                  outline: "none",
-                }}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") setQuery("");
                 }}
               />
             </div>
-            {rawText === null &&
-            (kindFacets.some((f) => f.kind !== "") || tableFacets.length > 0) ? (
+          ) : null}
+          <span className="uw-toolbar-meta mono">{chipText}</span>
+          <span style={{ flex: 1 }} />
+          <button
+            type="button"
+            className="uw-btn uw-btn-sm"
+            disabled={refreshDisabled}
+            aria-label="Yenile"
+            title="Yenile (uw words --json)"
+            onClick={() => void load()}
+          >
+            {loading ? (
+              <Loader2
+                size={12}
+                style={{ animation: "uw-atlas-spin 1s linear infinite", flexShrink: 0 }}
+              />
+            ) : (
+              <RefreshCw size={12} />
+            )}
+            Yenile
+          </button>
+        </div>
+
+        {/* Facet filters */}
+        {inTauri &&
+        rawText === null &&
+        (kindFacets.some((f) => f.kind !== "") || tableFacets.length > 0) ? (
+          <div className="uw-subbar">
+            {kindFacets.some((f) => f.kind !== "") ? (
               <>
-                {kindFacets.some((f) => f.kind !== "") ? (
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: 5,
-                  marginTop: 6,
-                }}
-              >
                 <button
                   type="button"
                   aria-pressed={activeKindFilter === null}
-                  title="Tümü"
+                  className={`uw-pill ${activeKindFilter === null ? "active" : ""}`}
+                  style={{ height: 22, fontSize: 11.5 }}
                   onClick={() => setKindFilter(null)}
-                  style={{
-                    height: 20,
-                    padding: "0 7px",
-                    borderRadius: 4,
-                    border:
-                      activeKindFilter === null
-                        ? "1px solid var(--accent)"
-                        : "1px solid var(--border)",
-                    background:
-                      activeKindFilter === null ? "var(--list-selected)" : "var(--surface)",
-                    color:
-                      activeKindFilter === null ? "var(--text-strong)" : "var(--muted)",
-                    fontSize: 11,
-                    fontWeight: activeKindFilter === null ? 600 : 400,
-                    cursor: "pointer",
-                    whiteSpace: "nowrap",
-                    flexShrink: 0,
-                  }}
                 >
-                  Tümü{" "}
-                  <span style={{ fontFamily: MONO, fontSize: 10 }}>{entries.length}</span>
+                  Tümü <span className="mono uw-num">{entries.length}</span>
                 </button>
                 {kindFacets.map((f) => {
                   const active = activeKindFilter === f.kind;
@@ -597,76 +540,35 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                       key={f.kind === "" ? "__none__" : f.kind}
                       type="button"
                       aria-pressed={active}
-                      title={`${f.label}${f.kind !== "" && f.kind !== f.label ? ` (${f.kind})` : ""}: ${f.count} kayıt`}
+                      className={`uw-pill ${active ? "active" : ""}`}
+                      style={{ height: 22, fontSize: 11.5 }}
                       onClick={() => setKindFilter(active ? null : f.kind)}
-                      style={{
-                        height: 20,
-                        padding: "0 7px",
-                        borderRadius: 4,
-                        border: active
-                          ? "1px solid var(--accent)"
-                          : "1px solid var(--border)",
-                        background: active ? "var(--list-selected)" : "var(--surface)",
-                        color: active ? "var(--text-strong)" : "var(--muted)",
-                        fontSize: 11,
-                        fontWeight: active ? 600 : 400,
-                        cursor: "pointer",
-                        whiteSpace: "nowrap",
-                        flexShrink: 0,
-                      }}
                     >
-                      {f.label}{" "}
-                      <span style={{ fontFamily: MONO, fontSize: 10 }}>{f.count}</span>
+                      {f.label} <span className="mono uw-num">{f.count}</span>
                     </button>
                   );
                 })}
-              </div>
-                ) : null}
-                {tableFacets.length > 0 ? (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      alignItems: "center",
-                      gap: 5,
-                      marginTop: 6,
-                    }}
-                  >
-                    <span style={{ color: "var(--muted)", fontSize: 11, flexShrink: 0 }}>
-                      Tablo:
-                    </span>
-                    {tableFacets.map((f) => {
-                      const active = activeTableFilter === f.table;
-                      return (
-                        <button
-                          key={f.table}
-                          type="button"
-                          aria-pressed={active}
-                          title={`Tablo ${f.table}: ${f.count} kayıt`}
-                          onClick={() => setTableFilter(active ? null : f.table)}
-                          style={{
-                            height: 20,
-                            padding: "0 7px",
-                            borderRadius: 4,
-                            border: active
-                              ? "1px solid var(--accent)"
-                              : "1px solid var(--border)",
-                            background: active ? "var(--list-selected)" : "var(--surface)",
-                            color: active ? "var(--text-strong)" : "var(--muted)",
-                            fontSize: 11,
-                            fontWeight: active ? 600 : 400,
-                            cursor: "pointer",
-                            whiteSpace: "nowrap",
-                            flexShrink: 0,
-                          }}
-                        >
-                          <span style={{ fontFamily: MONO }}>{f.table}</span>{" "}
-                          <span style={{ fontFamily: MONO, fontSize: 10 }}>{f.count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
+              </>
+            ) : null}
+            {tableFacets.length > 0 ? (
+              <>
+                <span style={{ color: "var(--faint)", fontSize: 11, marginLeft: 4 }}>Tablo:</span>
+                {tableFacets.map((f) => {
+                  const active = activeTableFilter === f.table;
+                  return (
+                    <button
+                      key={f.table}
+                      type="button"
+                      aria-pressed={active}
+                      className={`uw-pill ${active ? "active" : ""}`}
+                      style={{ height: 22, fontSize: 11.5 }}
+                      onClick={() => setTableFilter(active ? null : f.table)}
+                    >
+                      <span className="mono">{f.table}</span>{" "}
+                      <span className="mono uw-num">{f.count}</span>
+                    </button>
+                  );
+                })}
               </>
             ) : null}
           </div>
@@ -688,17 +590,17 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
           >
             <BookOpen size={20} color="var(--muted)" />
             <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
-              Tarayıcı modunda Atlas çalışmaz — masaüstü uygulamasında açın.
+              Atlas masaüstü uygulamasında çalışır.
             </span>
           </div>
         ) : error ? (
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 12, userSelect: "text" }}>
             <div
               style={{
-                borderLeft: "3px solid var(--error)",
+                border: "1px solid var(--border-strong)",
                 background: "var(--surface)",
-                padding: "8px 10px",
-                borderRadius: 2,
+                padding: "10px 12px",
+                borderRadius: 4,
               }}
             >
               <div style={{ color: "var(--error)", fontSize: 12.5, fontWeight: 600 }}>
@@ -833,9 +735,9 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
             </span>
           </div>
         ) : (
-          <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+          <div className="uw-split">
             {/* List */}
-            <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }}>
+            <div className="uw-pane-detail" style={{ overflowY: "auto" }}>
               {visible.map(({ e, i }) => {
                 const isSelected = i === effectiveSelectedIdx;
                 const rowBg = isSelected ? "var(--list-selected)" : "transparent";
@@ -847,9 +749,8 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                     title={`${e.name}${e.detail ? `\n${e.detail}` : ""}`}
                     aria-selected={isSelected}
                     style={{
-                      padding: "7px 10px",
+                      padding: "9px 14px",
                       borderBottom: "1px solid var(--border)",
-                      borderLeft: isSelected ? "3px solid var(--accent)" : "3px solid transparent",
                       background: rowBg,
                       cursor: "pointer",
                       minWidth: 0,
@@ -861,6 +762,32 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                       ev.currentTarget.style.background = rowBg;
                     }}
                     onClick={() => setSelectedIdx(i)}
+                    onContextMenu={(ev) => {
+                      setSelectedIdx(i);
+                      openContextMenu(ev, [
+                        {
+                          label: `Adı Kopyala (${e.name})`,
+                          icon: <Copy size={13} />,
+                          onSelect: async () => {
+                            await copyToClipboard(e.name);
+                          },
+                        },
+                        {
+                          label: "Açıklamayı Kopyala",
+                          disabled: !e.detail,
+                          onSelect: async () => {
+                            if (e.detail) await copyToClipboard(e.detail);
+                          },
+                        },
+                        { separator: true },
+                        {
+                          label: "Ham JSON Kopyala",
+                          onSelect: async () => {
+                            await copyToClipboard(e.rawText);
+                          },
+                        },
+                      ]);
+                    }}
                     onKeyDown={(ev: KeyboardEvent<HTMLDivElement>) => {
                       if (ev.key === "Enter" || ev.key === " ") {
                         ev.preventDefault();
@@ -934,14 +861,11 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
             {/* Detail pane */}
             {selected ? (
               <div
+                className="uw-pane-inspector"
                 style={{
-                  width: 300,
-                  flexShrink: 0,
-                  borderLeft: "1px solid var(--border)",
-                  background: "var(--bg)",
-                  minHeight: 0,
+                  width: 320,
                   overflowY: "auto",
-                  padding: "12px 12px 16px",
+                  padding: "14px 16px 18px",
                 }}
               >
                 <div
@@ -991,85 +915,201 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                     ) : null}
                   </div>
                 ) : null}
-                <button
-                  type="button"
-                  aria-label="Adı kopyala"
-                  title="Adı panoya kopyala"
-                  style={{
-                    ...refreshBtnBase,
-                    width: 24,
-                    height: 24,
-                    padding: 0,
-                    justifyContent: "center",
-                    border: "none",
-                    background: "transparent",
-                    marginTop: 10,
-                  }}
-                  onMouseEnter={(ev) => {
-                    ev.currentTarget.style.background = "var(--surface-hover)";
-                  }}
-                  onMouseLeave={(ev) => {
-                    ev.currentTarget.style.background = "transparent";
-                  }}
-                  onClick={() => void handleCopyName()}
-                >
-                  <Copy size={14} />
-                </button>
+                <div style={{ marginTop: 10, display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  <button
+                    type="button"
+                    aria-label="Adı kopyala"
+                    title="Adı panoya kopyala"
+                    className="uw-btn uw-btn-sm"
+                    onClick={() => void handleCopyName()}
+                  >
+                    <Copy size={12} />
+                    Adı Kopyala
+                  </button>
+                  {inTauri && selected.table && VIEWABLE_TABLES.has(selected.table) ? (
+                    <button
+                      type="button"
+                      className="uw-btn uw-btn-sm"
+                      disabled={nativeViewLoading}
+                      onClick={() => {
+                        const singular = TABLE_TO_SINGULAR[selected.table!] ?? selected.table!;
+                        const target = `${singular}.${selected.name}`;
+                        const reqId = ++nativeViewReqRef.current;
+                        setNativeViewLoading(true);
+                        setNativeViewErr(null);
+                        setNativeView(null);
+                        api
+                          .viewNativeRecord(target, workspace)
+                          .then((res) => {
+                            if (nativeViewReqRef.current === reqId) setNativeView(res);
+                          })
+                          .catch((e) => {
+                            if (nativeViewReqRef.current === reqId) setNativeViewErr(String(e));
+                          })
+                          .finally(() => {
+                            if (nativeViewReqRef.current === reqId) setNativeViewLoading(false);
+                          });
+                      }}
+                    >
+                      {nativeViewLoading ? <Loader2 size={12} className="spin" /> : <Code2 size={12} />}
+                      Native Kodu (uw view)
+                    </button>
+                  ) : null}
+                  {inTauri && workspace && selected.table && OVERRIDABLE_TABLES.has(selected.table) ? (
+                    <>
+                      <button
+                        type="button"
+                        className="uw-btn uw-btn-sm uw-btn-primary"
+                        disabled={overrideBusy}
+                        title="features/overrides.uw içinde override taslağı oluştur ve aç"
+                        onClick={async () => {
+                          const singular = TABLE_TO_SINGULAR[selected.table!] ?? selected.table!;
+                          const target = `${singular}.${selected.name}`;
+                          setOverrideBusy(true);
+                          try {
+                            const res = await api.scaffoldNativeOverride(workspace, target, "wrap");
+                            pushConsole(
+                              res.alreadyExisted
+                                ? `ℹ ${res.target} zaten ${res.path}:${res.line} konumunda eziliyor.`
+                                : `✓ ${res.target} ezme taslağı oluşturuldu: ${res.path}:${res.line}`,
+                            );
+                            const fullPath = `${workspace.replace(/[\\/]+$/, "")}/${res.path}`;
+                            notifyExplorerRefresh({ expandDir: "features" });
+                            openEditor(fullPath, res.line);
+                          } catch (e) {
+                            pushConsole(`✖ Override oluşturulamadı: ${String(e)}`);
+                          } finally {
+                            setOverrideBusy(false);
+                          }
+                        }}
+                      >
+                        <Wand2 size={12} />
+                        Projede Ez (override)
+                      </button>
+                      {(selected.table === "scripts" || selected.table === "menus") ? (
+                        <button
+                          type="button"
+                          className="uw-btn uw-btn-sm"
+                          disabled={overrideBusy}
+                          title="Bu Native kaydı when false ile kapat"
+                          onClick={async () => {
+                            const singular = TABLE_TO_SINGULAR[selected.table!] ?? selected.table!;
+                            const target = `${singular}.${selected.name}`;
+                            setOverrideBusy(true);
+                            try {
+                              const res = await api.scaffoldNativeOverride(workspace, target, "disable");
+                              pushConsole(
+                                res.alreadyExisted
+                                  ? `ℹ ${res.target} zaten ${res.path}:${res.line} konumunda.`
+                                  : `✓ ${res.target} kapatma kuralı eklendi: ${res.path}:${res.line}`,
+                              );
+                              const fullPath = `${workspace.replace(/[\\/]+$/, "")}/${res.path}`;
+                              openEditor(fullPath, res.line);
+                            } catch (e) {
+                              pushConsole(`✖ Kapatma kuralı eklenemedi: ${String(e)}`);
+                            } finally {
+                              setOverrideBusy(false);
+                            }
+                          }}
+                        >
+                          <ShieldOff size={12} />
+                          Kapat (when false)
+                        </button>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
 
-                <div
-                  style={{
-                    marginTop: 16,
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.04em",
-                    color: "var(--faint)",
-                  }}
-                >
-                  Açıklama
-                </div>
-                <div
-                  style={{
-                    marginTop: 6,
-                    fontSize: 12.5,
-                    lineHeight: 1.55,
-                    color: "var(--text)",
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
-                    userSelect: "text",
-                  }}
-                >
-                  {selected.detail || "—"}
+                {nativeViewErr ? (
+                  <div className="uw-banner uw-banner-error" style={{ marginTop: 10 }}>
+                    {nativeViewErr}
+                  </div>
+                ) : null}
+
+                {nativeView && selected.table && nativeView.target.endsWith(`.${selected.name}`) ? (
+                  <div className="uw-card" style={{ marginTop: 12 }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        marginBottom: 8,
+                      }}
+                    >
+                      <span className="uw-section-title" style={{ margin: 0 }}>
+                        Native Kodu · {nativeView.target}
+                        {nativeView.totalOps > 0
+                          ? ` (%${Math.round((nativeView.writtenOps * 100) / nativeView.totalOps)} UW · ${nativeView.writtenOps}/${nativeView.totalOps} op)`
+                          : ""}
+                      </span>
+                      <button
+                        type="button"
+                        className="uw-btn uw-btn-sm"
+                        onClick={() => void copyText(nativeView.code).then(() => pushConsole(`Kopyalandı: ${nativeView.target}`))}
+                      >
+                        <Copy size={11} />
+                        Kopyala
+                      </button>
+                    </div>
+                    <pre
+                      className="uw-code-block"
+                      style={{
+                        margin: 0,
+                        maxHeight: 340,
+                        overflow: "auto",
+                        fontSize: 11.5,
+                        lineHeight: 1.5,
+                        whiteSpace: "pre",
+                        userSelect: "text",
+                      }}
+                    >
+                      {nativeView.code}
+                    </pre>
+                  </div>
+                ) : null}
+
+                <div className="uw-card" style={{ marginTop: 14 }}>
+                  <div className="uw-section-title">Açıklama</div>
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      lineHeight: 1.6,
+                      color: "var(--text)",
+                      whiteSpace: "pre-wrap",
+                      wordBreak: "break-word",
+                      userSelect: "text",
+                    }}
+                  >
+                    {selected.detail || "—"}
+                  </div>
                 </div>
 
-                <div
-                  style={{
-                    marginTop: 16,
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.04em",
-                    color: "var(--faint)",
-                  }}
-                >
-                  Ham JSON
-                </div>
-                <pre
-                  style={{
-                    margin: "6px 0 0",
-                    padding: "8px 10px",
-                    background: "var(--surface)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 4,
-                    fontFamily: MONO,
-                    fontSize: 11.5,
-                    lineHeight: 1.55,
-                    color: "var(--text)",
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
-                    userSelect: "text",
-                  }}
-                >
-                  {safeJson(selected.raw, true)}
-                </pre>
+                <details className="uw-card" style={{ marginTop: 10, padding: "10px 12px" }}>
+                  <summary
+                    style={{
+                      cursor: "pointer",
+                      fontSize: 11,
+                      fontWeight: 600,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.06em",
+                      color: "var(--faint)",
+                    }}
+                  >
+                    Ham JSON (Geliştirici)
+                  </summary>
+                  <pre
+                    className="uw-code-block"
+                    style={{
+                      margin: "10px 0 0",
+                      fontSize: 11.5,
+                      whiteSpace: "pre-wrap",
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {safeJson(selected.raw, true)}
+                  </pre>
+                </details>
               </div>
             ) : null}
           </div>

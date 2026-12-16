@@ -280,28 +280,31 @@ const labelStyle: CSSProperties = {
 };
 
 const inputStyle: CSSProperties = {
+  width: "100%",
   flex: 1,
   minWidth: 0,
-  height: 30,
-  padding: "0 10px",
+  height: 26,
+  padding: "0 8px",
   background: "var(--input-bg)",
   border: "1px solid var(--input-border)",
-  borderRadius: 4,
-  color: "var(--text)",
-  fontSize: 13,
+  borderRadius: 2,
+  boxShadow: "var(--input-inset)",
+  color: "var(--text-strong)",
+  fontSize: 12,
 };
 
 const secondaryBtnStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  height: 26,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
+  gap: 5,
+  height: 25,
+  padding: "0 9px",
+  borderRadius: 2,
+  border: "1px solid var(--border-strong)",
   background: "var(--btn-secondary)",
+  boxShadow: "var(--btn-bevel)",
   color: "var(--text)",
-  fontSize: 12.5,
+  fontSize: 12,
   fontWeight: 500,
   whiteSpace: "nowrap",
   flexShrink: 0,
@@ -318,6 +321,13 @@ function lineStyle(line: string): CSSProperties {
     wordBreak: "break-word",
     padding: "0 2px",
   };
+  if (lower.includes("rgl_post_warning_line") || lower.includes("warning")) {
+    return {
+      ...base,
+      color: "var(--warning)",
+      background: "color-mix(in srgb, var(--warning) 10%, transparent)",
+    };
+  }
   if (
     lower.includes("error") ||
     lower.includes("assert") ||
@@ -329,7 +339,7 @@ function lineStyle(line: string): CSSProperties {
       background: "color-mix(in srgb, var(--error) 12%, transparent)",
     };
   }
-  if (lower.includes("warning") || lower.includes("script")) {
+  if (lower.includes("script")) {
     return {
       ...base,
       color: "var(--warning)",
@@ -363,6 +373,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   // Panel açıkken günlük kendiliğinden yenilenir (1,5 sn); istenirse durdurulur.
   const [live, setLive] = useState(inTauri);
   const [logLines, setLogLines] = useState<string[]>([]);
+  const [onlyErrors, setOnlyErrors] = useState(false);
   const [logError, setLogError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [showPreviousRuns, setShowPreviousRuns] = useState(false);
@@ -707,7 +718,13 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
 
   const runStart = currentRunStart(logLines);
   const currentRunLines = logLines.slice(runStart);
-  const visibleLines = showPreviousRuns ? logLines : currentRunLines;
+  const rawVisibleLines = showPreviousRuns ? logLines : currentRunLines;
+  const visibleLines = onlyErrors
+    ? rawVisibleLines.filter((l) => {
+        const low = l.toLowerCase();
+        return (low.includes("error") || low.includes("assert") || low.includes("failed")) && !low.includes("rgl_post_warning_line");
+      })
+    : rawVisibleLines;
 
   // Yalnız güncel çalıştırmanın satırları kopyalanır (önceki çalıştırmalar
   // açıkken bile); pano yoksa kullanıcıya Konsol üzerinden söylenir.
@@ -731,37 +748,43 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
   const preflightRows: { ok: boolean | null; label: string; hint: string }[] = [
     {
       ok: preflight.exe,
-      label: `Oyun dosyası: ${preflight.exe ? "bulundu" : preflight.exe === false ? "eksik" : "…"}`,
+      label: `Oyun dosyası: ${preflight.exe ? "bulundu" : preflight.exe === false ? "eksik" : preflight.checking ? "denetleniyor..." : "bekleniyor"}`,
       hint:
         preflight.exe === true
-          ? "Oyun dosyası yerinde görünüyor."
+          ? "Oyun dosyası yerinde."
           : preflight.exe === false
             ? exePath.trim()
-              ? "Bu yolda exe bulunamadı — yolu kontrol edin; oyun bu yolla başlatılamaz."
-              : "Önce yukarıya oyun exe yolunu yazın veya Seç… ile seçin."
-            : "Kontrol ediliyor…",
+              ? "Bu yolda exe bulunamadı."
+              : "Oyun exe yolunu seçin."
+            : preflight.checking
+              ? "Denetleniyor..."
+              : "Oyun exe seçilince denetlenir.",
     },
     {
       ok: preflight.moduleDir,
-      label: `Modül klasörü (Modules/${modTrimmed || "<mod>"}): ${preflight.moduleDir ? "var" : preflight.moduleDir === false ? "yok" : "…"}`,
+      label: `Modules/${modTrimmed || "<mod>"}: ${preflight.moduleDir ? "var" : preflight.moduleDir === false ? "yok" : preflight.checking ? "denetleniyor..." : "bekleniyor"}`,
       hint:
         preflight.moduleDir === true
-          ? "Modül klasörü oyunun Modules klasöründe hazır görünüyor."
+          ? "Modül klasörü hazır."
           : preflight.moduleDir === false
             ? modTrimmed
-              ? "Modül klasörü yoksa oyun bu modla açılamaz — projeyi derleyip oyunun Modules klasörünün altına kurmanız gerekir."
-              : "Önce Modül adı kutusuna Modules altındaki klasörün adını yazın."
-            : "Kontrol ediliyor…",
+              ? "Modül klasörü yok; projeyi derleyip kurun."
+              : "Modül adını girin."
+            : preflight.checking
+              ? "Denetleniyor..."
+              : "Oyun exe seçilince denetlenir.",
     },
     {
       ok: preflight.moduleIni,
-      label: `module.ini: ${preflight.moduleIni ? "var" : preflight.moduleIni === false ? "yok" : "…"}`,
+      label: `module.ini: ${preflight.moduleIni ? "var" : preflight.moduleIni === false ? "yok" : preflight.checking ? "denetleniyor..." : "bekleniyor"}`,
       hint:
         preflight.moduleIni === true
-          ? "module.ini yerinde görünüyor."
+          ? "module.ini mevcut."
           : preflight.moduleIni === false
-            ? "module.ini yoksa oyun modülü tanıyamaz — derlenmiş mod klasöründe module.ini bulunmalıdır."
-            : "Kontrol ediliyor…",
+            ? "module.ini bulunamadı."
+            : preflight.checking
+              ? "Denetleniyor..."
+              : "Oyun exe seçilince denetlenir.",
     },
   ];
 
@@ -811,23 +834,14 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
     checkerLabel = "Kontrol: 0 hata, 0 uyarı (son kontrol)";
     checkerHint = "Son kontrolde sorun bulunmadı.";
   } else {
-    checkerLabel = "Kontrol: henüz kontrol edilmedi";
-    checkerHint = "Oyun başlatma kendiliğinden kontrol çalıştırmaz — Sorunlar panelinden “Kontrol et”e basın.";
+    checkerLabel = "Kontrol: henüz çalıştırılmadı";
+    checkerHint = "Sorunlar panelinden kontrol edebilirsiniz.";
   }
 
   const launchDisabled = exePath.trim().length === 0 || launching;
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-        color: "var(--text)",
-      }}
-    >
+    <div className="uw-split" style={{ height: "100%", background: "var(--bg)", color: "var(--text)" }}>
       <style>{`
         .uw-play-input:focus { border-color: var(--accent); outline: none; }
         .uw-play-btn:hover:not(:disabled) { background: var(--btn-secondary-hover); }
@@ -837,44 +851,16 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         .uw-play-live[data-on="true"]:hover { background: var(--accent-hover); }
       `}</style>
 
-      {/* Üst bölüm: başlık + başlatma alanları */}
-      <div style={{ flexShrink: 0, padding: "16px 16px 12px" }}>
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 15,
-            fontWeight: 600,
-            color: "var(--text-strong)",
-          }}
-        >
-          Oyna
-        </h1>
-        <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--muted)" }}>
-          Oyunu başlat, rgl_log'u buradan izle
-        </p>
-
+      {/* Sol sütun: Sade Oyun Başlatıcı (Launcher) */}
+      <div className="uw-pane-list uw-scroll" style={{ width: 390, padding: "14px 16px 24px" }}>
         {!inTauri && (
-          <div
-            style={{
-              marginTop: 10,
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "4px 10px",
-              borderRadius: 2,
-              background: "var(--surface)",
-              border: "1px solid var(--border-strong)",
-              color: "var(--warning)",
-              fontSize: 12,
-              width: "fit-content",
-            }}
-          >
+          <div className="uw-banner uw-banner-warn" style={{ marginBottom: 10, fontSize: 12 }}>
             <Terminal size={13} style={{ flexShrink: 0 }} />
-            Tarayıcı önizlemesi — başlatma ve log okuma masaüstü uygulamasında çalışır
+            Başlatma ve log okuma masaüstü uygulamasında çalışır.
           </div>
         )}
 
-        <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div>
             <label htmlFor="uw-play-exe" style={labelStyle}>
               Oyun exe
@@ -1070,30 +1056,16 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
               }}
             >
               <div style={{ fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}>
-                Hazır mod kurulu değil — ama açık klasör bir UW projesi
+                Modül kurulu değil (UW projesi)
               </div>
               <div style={{ color: "var(--muted)", lineHeight: 1.5 }}>
-                1. “Derleyip kur”a basın: proje derlenir (uw build) ve çıktı, oyunun
-                Modules klasörünün altına{" "}
-                <span className="mono">
-                  Modules/{baseName(workspace) || "<mod>"}
-                </span>{" "}
-                olarak kurulur (klasör adı açık projeninkidir; aşağıdaki özel modül adı
-                kurulum yolunu değiştirmez); çıktıyı Konsol panelinde izleyin.
-                <br />
-                2. Modül adı, kurulan klasör adıyla aynı olmalı (genelde açık klasörün
-                adıdır).
+                Derleyip kur düğmesi projeyi{" "}
+                <span className="mono">Modules/{baseName(workspace) || "<mod>"}</span> altına kurar.
                 {modTrimmed && baseName(workspace) && modTrimmed !== baseName(workspace) ? (
-                  <span style={{ color: "var(--warning)" }}>
-                    <br />
-                    Not: girdiğiniz özel modül adı ({modTrimmed}), kurulan klasör adından
-                    ({baseName(workspace)}) farklı — başlatma denetimi bu adı arar, kurulum
-                    klasör adını kullanır.
+                  <span style={{ color: "var(--warning)", display: "block", marginTop: 4 }}>
+                    Özel modül adı ({modTrimmed}), klasör adından ({baseName(workspace)}) farklı.
                   </span>
                 ) : null}
-                <br />
-                3. Yukarıdaki listede modül klasörü ve module.ini ✓ olunca “Oyunu
-                başlat”a basın.
               </div>
               <button
                 type="button"
@@ -1120,13 +1092,14 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
               justifyContent: "center",
               gap: 8,
               alignSelf: "flex-end",
-              height: 32,
-              padding: "0 16px",
-              borderRadius: 4,
-              border: "1px solid var(--accent)",
+              height: 28,
+              padding: "0 14px",
+              borderRadius: 2,
+              border: "1px solid var(--accent-border)",
               background: "var(--accent)",
+              boxShadow: "var(--btn-bevel)",
               color: "#fff",
-              fontSize: 13,
+              fontSize: 12.5,
               fontWeight: 600,
             }}
           >
@@ -1169,7 +1142,8 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         </div>
       </div>
 
-      {/* Log bölümü başlığı + denetimler */}
+      {/* Sağ sütun: Tam boy canlı rgl_log terminali */}
+      <div className="uw-pane-detail">
       <div
         style={{
           flexShrink: 0,
@@ -1179,8 +1153,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           rowGap: 6,
           gap: 8,
           padding: "8px 16px",
-          background: "var(--chrome)",
-          borderTop: "1px solid var(--border)",
+          background: "var(--surface-subtle)",
           borderBottom: "1px solid var(--border)",
         }}
       >
@@ -1216,6 +1189,16 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         </span>
         <button
           type="button"
+          className={`uw-pill ${onlyErrors ? "active" : ""}`}
+          aria-pressed={onlyErrors}
+          onClick={() => setOnlyErrors((v) => !v)}
+          title="Yalnız gerçek hata satırlarını göster (rgl_post_warning spam'ini gizle)"
+          style={{ height: 24, fontSize: 11.5 }}
+        >
+          Sadece hatalar
+        </button>
+        <button
+          type="button"
           className="uw-play-btn uw-play-live"
           data-on={live ? "true" : "false"}
           aria-pressed={live}
@@ -1247,6 +1230,16 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           onClick={() => void fetchLog()}
         >
           <RefreshCw size={14} />
+        </button>
+        <button
+          type="button"
+          className={`uw-pill ${onlyErrors ? "active" : ""}`}
+          aria-pressed={onlyErrors}
+          onClick={() => setOnlyErrors((v) => !v)}
+          title="Yalnız gerçek hata satırlarını göster (rgl_post_warning spam'ini gizle)"
+          style={{ height: 24, fontSize: 11.5 }}
+        >
+          Sadece hatalar
         </button>
         <button
           type="button"
@@ -1521,13 +1514,14 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
       <div
         style={{
           flexShrink: 0,
-          padding: "8px 16px",
+          padding: "7px 16px",
           borderTop: "1px solid var(--border)",
           color: "var(--faint)",
           fontSize: 11.5,
         }}
       >
         İpucu: oyun içi Edit Mode (Ctrl+E) sahne düzenlemek içindir.
+      </div>
       </div>
     </div>
   );

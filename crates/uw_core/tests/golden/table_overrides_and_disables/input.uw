@@ -1,0 +1,32 @@
+// covers: scripts.disable, menus.disable, dialogs.override, dialogs.disable, triggers.override, triggers.disable, simple_triggers.override, simple_triggers.disable, mission_templates.disable, presentations.disable
+
+var cov_flag = 0
+
+override script.game_start when false
+
+override menu.camp.camp_action when false
+
+override dialog.start[0] {
+  cov_flag += 1
+  native()
+}
+
+override dialog.member_chat[0] when false
+
+override trigger[0] {
+  cov_flag += 1
+  native()
+}
+
+override trigger[1] when false
+
+override simple_trigger[0] {
+  cov_flag += 1
+  native()
+}
+
+override simple_trigger[1] when false
+
+override mission_template.town_default[1] when false
+
+override presentation.game_credits[0] when false

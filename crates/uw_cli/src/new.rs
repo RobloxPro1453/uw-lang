@@ -149,6 +149,50 @@ fn check_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
     }
 }
 
+/// `uw new <dir> --preset native`: writes a fresh Native-base core project skeleton —
+/// `uw.toml` with `base = "native"`, a minimal `main.uw` and an empty `features/` folder.
+fn native_preset_project(dir: &Path) -> ExitCode {
+    if dir.is_dir() {
+        match std::fs::read_dir(dir) {
+            Ok(mut entries) => {
+                if entries.next().is_some() {
+                    return crate::fail(&format!(
+                        "{} is not empty; `uw new --preset native` writes a fresh folder \
+                         (remove its files first, or pick another folder)",
+                        dir.display()
+                    ));
+                }
+            }
+            Err(e) => return crate::fail(&format!("{}: {e}", dir.display())),
+        }
+    }
+    let write = |path: &Path, text: &str| -> Result<(), String> {
+        std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let result = (|| -> Result<(), String> {
+        std::fs::create_dir_all(dir.join("features"))
+            .map_err(|e| format!("{}: {e}", dir.join("features").display()))?;
+        write(
+            &dir.join("uw.toml"),
+            "# Core project on the Native base (extends Mount & Blade: Warband Native).\n\
+             base = \"native\"\n",
+        )?;
+        write(
+            &dir.join("main.uw"),
+            "// main.uw \u{2014} entry of a Native-base UW project (`uw new --preset native`).\n\
+             // Add mod features in features/*.uw; `uw build` compiles and installs them.\n\n\
+             on game.start {\n    display.message(\"UW mod loaded\")\n}\n",
+        )
+    })();
+    match result {
+        Ok(()) => {
+            println!("native-base project (uw.toml, main.uw, features/) -> {}", dir.display());
+            ExitCode::SUCCESS
+        }
+        Err(message) => crate::fail(&message),
+    }
+}
+
 /// `uw new <dir> --empty`: writes a fresh empty-base core project skeleton — `uw.toml` with
 /// `base = "empty"`, a minimal `main.uw` and an empty `features/` folder. Refuses a folder
 /// that already has files in it, so it can never mix with an existing project.
@@ -198,6 +242,7 @@ fn empty_project(dir: &Path) -> ExitCode {
 
 pub fn cmd(args: &[String]) -> ExitCode {
     let mut from: Option<String> = None;
+    let mut preset: Option<String> = None;
     let mut check: Option<PathBuf> = None;
     let mut atlas_path: Option<PathBuf> = None;
     let mut empty = false;
@@ -208,6 +253,10 @@ pub fn cmd(args: &[String]) -> ExitCode {
             "--from" => match it.next() {
                 Some(kind) => from = Some(kind.clone()),
                 None => return crate::fail("--from needs a source (native)"),
+            },
+            "--preset" => match it.next() {
+                Some(kind) => preset = Some(kind.clone()),
+                None => return crate::fail("--preset needs a base preset (native or empty)"),
             },
             "--check" => match it.next() {
                 Some(path) => check = Some(PathBuf::from(path)),
@@ -233,9 +282,27 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
     let Some(dir) = dir else {
         return crate::fail(
-            "which folder should I write?\n  uw create <name>  (a fresh Native-base mod: main.uw + features/)\n  uw new <dir> --from native [--atlas <atlas.json>]\n  uw new <dir> --empty",
+            "which folder should I write?\n  uw create <name>  (a fresh Native-base mod: main.uw + features/)\n  uw new <dir> --preset native|empty\n  uw new <dir> --from native [--atlas <atlas.json>]\n  uw new <dir> --empty",
         );
     };
+    if let Some(preset_kind) = preset {
+        if empty {
+            return crate::fail("--preset cannot be combined with --empty");
+        }
+        if from.is_some() {
+            return crate::fail("--preset cannot be combined with --from");
+        }
+        if atlas_path.is_some() {
+            return crate::fail("--preset takes no --atlas");
+        }
+        return match preset_kind.as_str() {
+            "native" => native_preset_project(&dir),
+            "empty" => empty_project(&dir),
+            other => crate::fail(&format!(
+                "unknown preset `{other}` (expected `--preset native` or `--preset empty`)"
+            )),
+        };
+    }
     if empty {
         if from.is_some() {
             return crate::fail("--empty takes no --from; it writes a fresh empty-base skeleton");
@@ -249,9 +316,9 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Some("native") => export_project(&dir, atlas_path),
         Some(other) => crate::fail(&format!("`--from {other}` is not supported; only `--from native`")),
         None => crate::fail(
-            "from where? start a Native-base mod with `uw create <name>` (main.uw + features/); \
+            "from where? start a Native-base mod with `uw create <name>` or `uw new <dir> --preset native`; \
              `uw new <dir> --from native` exports every Native record as editable text, and \
-             `uw new <dir> --empty` writes a fresh empty-base project",
+             `uw new <dir> --preset empty` / `--empty` writes a fresh empty-base project",
         ),
     }
 }

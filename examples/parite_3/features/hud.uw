@@ -1,0 +1,25 @@
+// features/hud.uw — Native presentation overlay for live battle morale.
+
+import morale
+
+var morale_title_ov: ui
+var morale_status_ov: ui
+
+screen battle_morale_hud {
+    on load {
+        let ally = morale.current_ally_morale()
+        let enemy = morale.current_enemy_morale()
+        morale_title_ov = ui.text("Battle Morale")
+        morale_title_ov.position = (0.04, 0.92)
+        morale_title_ov.color = #E8D9A0
+        morale_status_ov = ui.text("Allies: {ally}%  |  Enemies: {enemy}%")
+        morale_status_ov.position = (0.04, 0.88)
+        morale_status_ov.color = #FFFFFF
+    }
+
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+        }
+    }
+}

@@ -143,9 +143,10 @@ fn new_refuses_a_folder_that_is_not_empty() {
 
 #[test]
 fn the_help_lists_the_new_commands() {
-    let (ok, text) = uw(&[]);
+    let (ok, text) = uw(&["--help", "--all"]);
     assert!(ok, "{text}");
     assert!(text.contains("uw new <dir> --from native"), "{text}");
+    assert!(text.contains("uw new <dir> --preset native|empty"), "{text}");
     assert!(text.contains("uw new --check <dir>"), "{text}");
     assert!(text.contains("uw rename <record>"), "{text}");
 }

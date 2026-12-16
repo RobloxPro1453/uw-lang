@@ -37,6 +37,8 @@ pub struct Options {
     /// `--json`: NDJSON events on stdout (`start`, `checked`, `generated`, `building`, `built`,
     /// `installed`/`output`, `error`, and a closing `done`); human progress stays off stdout.
     pub json: bool,
+    /// `--verbose` / `-v`: print detailed clock tick counts, assumed-number notes, and full override tables.
+    pub verbose: bool,
     /// `--experiment <file.py|->` (ROADMAP A6.0): a raw `uw_runtime` patch appended to the fresh
     /// overlay after UW's own wrappers are emitted and before the kit runs (see
     /// [`crate::patchload::append_experiment_to_staging`]). `-` reads the patch from stdin.
@@ -520,8 +522,10 @@ pub fn build_checked_with_snapshot(
     }
     if opts.json {
         json_event(serde_json::json!({"event": "generated", "dir": overlay.display().to_string(), "files": emitted.files.len()}));
+    } else if opts.verbose {
+        println!("[2/4] Kod üretimi   {} dosya -> {}", emitted.files.len(), overlay.display());
     } else {
-        println!("generated {}", overlay.display());
+        println!("[2/4] Kod üretimi   {} dosya hazırlandı", emitted.files.len());
     }
 
     // 3b. A6.0 `--experiment <dosya.py|->`: append the raw `uw_runtime` patch to the fresh overlay
@@ -573,7 +577,7 @@ pub fn build_checked_with_snapshot(
     if opts.json {
         json_event(serde_json::json!({"event": "building"}));
     } else {
-        println!("building  with the kit (about 30 seconds)...");
+        println!("[3/4] Kit derleme   Module System 1.171 çalışıyor (yaklaşık 20–30 sn)…");
     }
     let python_used = python.clone();
     let stage = uw_kitrun::StageOptions {
@@ -603,7 +607,7 @@ pub fn build_checked_with_snapshot(
     if opts.json {
         json_event(serde_json::json!({"event": "built", "files": report.outputs.len(), "seconds": report.total_seconds}));
     } else {
-        println!("built     {} files in {:.0} s", report.outputs.len(), report.total_seconds);
+        println!("      ✓ {} dosya {:.0} sn içinde derlendi", report.outputs.len(), report.total_seconds);
     }
     save_kept_order(&dir, &out, opts.json)?;
     before_install(&work, &work.join("staging"), &python_used)?;
@@ -616,7 +620,7 @@ pub fn build_checked_with_snapshot(
         if opts.json {
             json_event(serde_json::json!({"event": "output", "dir": out.display().to_string(), "installed": false}));
         } else {
-            println!("done      output in {} (not installed: --no-install)", out.display());
+            println!("[4/4] Çıktı         {} (--no-install)", out.display());
         }
         return Ok(());
     }
@@ -629,8 +633,8 @@ pub fn build_checked_with_snapshot(
     if opts.json {
         json_event(serde_json::json!({"event": "installed", "dest": dest.display().to_string()}));
     } else {
-        println!("installed {}", dest.display());
-        println!("done      pick '{}' in the Warband launcher", checked.name);
+        println!("[4/4] Kurulum       {}", dest.display());
+        println!("✓ Hazır — Warband başlatıcısında '{}' modunu seçebilirsin.", checked.name);
     }
     Ok(())
 }
@@ -1648,6 +1652,7 @@ mod tests {
             relock: Vec::new(),
             save_break_ok: false,
             json: false,
+            verbose: false,
             experiment,
         }
     }

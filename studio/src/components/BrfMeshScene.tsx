@@ -215,10 +215,13 @@ export default function BrfMeshScene({ meshes, height, onError }: Props) {
                       tex.dispose();
                       return;
                     }
-                    // flipY explicitly true: pairs with buildMesh's (1 - v).
                     tex.flipY = true;
+                    tex.wrapS = threeNs.RepeatWrapping;
+                    tex.wrapT = threeNs.RepeatWrapping;
                     tex.colorSpace = threeNs.SRGBColorSpace;
+                    tex.needsUpdate = true;
                     const mat = mesh.material as THREE.MeshStandardMaterial;
+                    mat.color.setHex(0xffffff);
                     mat.map = tex;
                     mat.needsUpdate = true;
                   },

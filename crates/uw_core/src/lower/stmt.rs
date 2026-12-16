@@ -135,7 +135,7 @@ impl Ctx<'_> {
             let object = self.object_of(place)?;
             return self.assign_field(&kind, slot, range, object, op, value, &parts.join("."), span);
         }
-        if let Some(hit) = self.find_property(&parts, None) {
+        if let Some(hit) = self.find_property_for(&parts, None, props::PropRole::Set) {
             let prop = self.data.properties[hit.prop].clone();
             if prop.set.is_empty() {
                 return Err(self.error(span, &format!("'{}' cannot be written", prop.path)));
@@ -645,7 +645,7 @@ impl Ctx<'_> {
         if self.cond_entry(call)? {
             return Ok(());
         }
-        let (prop, args) = self.resolve_call(call)?;
+        let (prop, args) = self.resolve_call_for(call, props::PropRole::Run)?;
         if !prop.run.is_empty() {
             let subst = Subst { object: Some(&call.callee), value: None, args };
             return self.emit_steps(&prop.run, &subst, call.span);

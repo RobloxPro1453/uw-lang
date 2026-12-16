@@ -4,17 +4,27 @@
 //! the headless `uw_studio` core library (model/loaders). Long `uw` jobs
 //! stream their output lines as `uw-log` events (payload: one line, string).
 
+mod brf;
 mod commands;
 mod dto;
+mod image_dds;
+mod map_terrain;
+mod map_zones;
 mod sim;
 mod platform;
 mod state;
 mod table_records;
 mod table_schemas;
+mod workspace_tools;
 
+use brf::*;
 use commands::*;
 #[allow(unused_imports)]
 use dto::*;
+use image_dds::*;
+use map_terrain::*;
+use map_zones::*;
+use workspace_tools::*;
 #[allow(unused_imports)]
 use sim::{sim_project, sim_run};
 #[allow(unused_imports)]
@@ -50,6 +60,12 @@ pub fn run() {
             read_text_file,
             write_text_file,
             create_dir,
+            delete_entry,
+            rename_entry,
+            reveal_in_explorer,
+            ecosystem_status,
+            install_ecosystem_to_path,
+            check_ecosystem_update,
             run_check,
             run_job,
             initial_folder,
@@ -60,6 +76,11 @@ pub fn run() {
             read_log_tail,
             run_capture_prog,
             atlas_words_json,
+            atlas_table_entries,
+            explain_word_json,
+            workspace_symbols,
+            view_native_record,
+            scaffold_native_override,
             coverage_json,
             references_search,
             watch_snapshot,
@@ -73,6 +94,15 @@ pub fn run() {
             sim_project,
             sim_run,
             native_parties,
+            read_map_terrain,
+            read_map_terrain_mesh,
+            map_zones_load,
+            map_zones_save,
+            map_zones_export_uw,
+            map_sync_main_imports,
+            map_upsert_party_uw,
+            map_delete_party_uw,
+            map_scaffold_location_asset,
             photocraft_path,
             photocraft_ensure,
             parse_brf_summary,
@@ -478,7 +508,7 @@ mod tests {
         // Smallest own-written Warband BRF: rfver + texture + material +
         // one-triangle mesh + end. Layout per docs/bilgi/brf-formati.md.
         let mut b: Vec<u8> = Vec::new();
-        let mut tag = |b: &mut Vec<u8>, s: &str| {
+        let tag = |b: &mut Vec<u8>, s: &str| {
             b.extend_from_slice(&(s.len() as u32).to_le_bytes());
             b.extend_from_slice(s.as_bytes());
         };

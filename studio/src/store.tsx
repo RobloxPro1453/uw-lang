@@ -48,6 +48,15 @@ export interface OpenPanelOpts {
 }
 
 export type WorkMode = "code" | "photo";
+export type StudioTheme = "dark" | "light" | "warband";
+export type ThemePreference = StudioTheme | "system";
+
+/** Semantic kind of the currently opened workspace folder:
+ *  - "uw": editable UW mod project (`uw.toml` or `main.uw` + `features/`)
+ *  - "decompile": read-only decompiled mod inspection folder (`rawops.json` / `.decompile` / loaded mod)
+ *  - "compiled": compiled Warband module (`module.ini` + `.txt`, not yet decompiled)
+ *  - "plain": general folder */
+export type WorkspaceMode = "uw" | "decompile" | "compiled" | "plain" | null;
 
 // Sahip kararı (2026-12-11): fotoğraf editörü şimdilik gizli, sonra düşünülür.
 // Panel kodu durur; tüm girişler (ray, menü, palet, dosya tıklama, 3B) bu bayrakla kapanır.
@@ -65,7 +74,7 @@ export type ExitReason = "photo-exit" | "window-close" | "tab-close" | "panel-op
  *  koruyucular aynı deneme içinde aynı cevabı vermeli, onay penceresi
  *  gösteren koruyucular (fotoğraf koruyucusu gibi) aynı iş için ikinci kez
  *  sormamalıdır. */
-export type ExitGuard = (reason: ExitReason) => boolean | Promise<boolean>;
+export type ExitGuard = (reason: ExitReason, targetPanelId?: string) => boolean | Promise<boolean>;
 
 /** Outcome of the last `uw check` run. The Problems panel must never read
  *  "temiz" for idle/running/failed, so this is tracked separately from the
@@ -209,7 +218,7 @@ export interface StudioStore {
    *  Koruyucu hata fırlatırsa (ya da reddederse) çıkış engellenmez
    *  yalnızca açık `false` cevabında engellenir
    *  (kullanıcı sonsuza dek kilitlenmesin). */
-  consultGuards(reason: ExitReason): Promise<boolean>;
+  consultGuards(reason: ExitReason, targetPanelId?: string): Promise<boolean>;
   /** Dışarıdan değiştiği saptanan açık editör dosyalarının yolları. Panel
    *  bu listeye giren yol için sessizce üzerine yazmak yerine engellemeden
    *  bildirim gösterir ("dosya dışarıdan değişti — yeniden yükle / kaldır").
@@ -242,12 +251,14 @@ export interface StudioStore {
   /** Enter the photo bench (optionally on a file). Code layout stays untouched. */
   openPhoto(path?: string): void;
   workspace: string | null;
+  workspaceMode: WorkspaceMode;
   mod: ModSummary | null;
   diagnostics: Diagnostic[];
   checkState: CheckState;
   consoleLines: string[];
   jobLabel: string | null;
-  theme: "dark" | "light";
+  theme: StudioTheme;
+  themePref: ThemePreference;
   selectedBlock: string | null;
   dock: DockviewApi | null;
   setDock(api: DockviewApi | null): void;
@@ -257,7 +268,7 @@ export interface StudioStore {
   pushConsole(line: string): void;
   clearConsole(): void;
   setJobLabel(label: string | null): void;
-  setTheme(t: "dark" | "light"): void;
+  setTheme(t: ThemePreference): void;
   setSelectedBlock(label: string | null): void;
   openPanel(kind: PanelKind, opts?: OpenPanelOpts): void;
   openEditor(path: string, line?: number): void;
@@ -279,6 +290,37 @@ const Ctx = createContext<StudioStore | null>(null);
  *  instead of the center. openPanel therefore always names a reference
  *  panel in the target area ("within" = a tab in that panel's group). */
 const BOTTOM_KINDS = new Set<string>(["console", "problems"]);
+const BOTTOM_HEIGHT_KEY = "uw-bottom-panel-height";
+const LAST_WORKSPACE_KEY = "uw-last-workspace";
+
+export function readSavedBottomHeight(): number {
+  try {
+    const raw = Number(window.localStorage.getItem(BOTTOM_HEIGHT_KEY));
+    if (Number.isFinite(raw) && raw >= 96 && raw <= 680) return Math.round(raw);
+  } catch {
+    /* ignore */
+  }
+  return 200;
+}
+
+export function saveBottomHeight(height: number): void {
+  if (!Number.isFinite(height) || height < 96) return;
+  const clamped = Math.max(96, Math.min(680, Math.round(height)));
+  try {
+    window.localStorage.setItem(BOTTOM_HEIGHT_KEY, String(clamped));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function readLastWorkspace(): string | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_WORKSPACE_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Center reference preference, most stable anchor first. */
 const CENTER_PREFERENCE = [
@@ -342,22 +384,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const pollInFlightRef = useRef(false);
   const [photoPath, setPhotoPath] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<string | null>(null);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(null);
   const [mod, setMod] = useState<ModSummary | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [checkState, setCheckState] = useState<CheckState>({ status: "idle" });
   const [consoleLines, setConsoleLines] = useState<string[]>([]);
   const [jobLabel, setJobLabel] = useState<string | null>(null);
-  const [theme, setThemeState] = useState<"dark" | "light">(() => {
-    // Theme seçimini kalıcı yap (editör görünümü/recent/dock gibi): bozuk
-    // ya da bilinmeyen kayıt koyu temaya düşer.
+  const [themePref, setThemePrefState] = useState<ThemePreference>(() => {
     try {
-      return localStorage.getItem("uw-theme") === "light" ? "light" : "dark";
+      const v = localStorage.getItem("uw-theme");
+      if (v === "light" || v === "warband" || v === "dark" || v === "system") return v;
+      return "dark";
     } catch {
       return "dark";
     }
   });
-  const setTheme = useCallback((t: "dark" | "light") => {
-    setThemeState(t);
+  const [systemDark, setSystemDark] = useState<boolean>(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return true;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    setSystemDark(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const theme: StudioTheme = themePref === "system" ? (systemDark ? "dark" : "light") : themePref;
+  const setTheme = useCallback((t: ThemePreference) => {
+    setThemePrefState(t);
     try {
       localStorage.setItem("uw-theme", t);
     } catch {
@@ -398,11 +454,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const consultGuards = useCallback(async (reason: ExitReason): Promise<boolean> => {
+  const consultGuards = useCallback(async (reason: ExitReason, targetPanelId?: string): Promise<boolean> => {
     for (const g of guardsRef.current) {
       let ok = true;
       try {
-        ok = await g(reason);
+        ok = await g(reason, targetPanelId);
       } catch {
         ok = true; // koruyucu hatası çıkışı sonsuza dek kilitlemesin
       }
@@ -697,14 +753,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ? { direction: "within" as const, referencePanel: centerRef }
           : undefined;
 
+      const openingNewBottomSplit = isBottom && !bottomRef && !!centerRef;
+      const savedBottomH = openingNewBottomSplit ? readSavedBottomHeight() : undefined;
       try {
-        dock.addPanel({
+        const added = dock.addPanel({
           id,
           component: kind,
           title: opts?.title ?? kind,
           params: opts?.params ?? {},
           ...(position ? { position } : {}),
+          ...(savedBottomH ? { initialHeight: savedBottomH } : {}),
         });
+        if (savedBottomH && added?.group?.api?.setSize) {
+          requestAnimationFrame(() => {
+            try {
+              added.group.api.setSize({ height: savedBottomH });
+            } catch {
+              /* best effort */
+            }
+          });
+        }
       } catch {
         // Reference went stale between lookup and add (double-mount / rapid
         // open+close): focus the panel if it now exists, else plain add.
@@ -791,7 +859,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (label: string) => {
       // Store first so the panel (already open or just opened) picks it up.
       setSelectedBlock(label);
-      openPanel("decompile", { params: { select: label } });
+      openPanel("decompile", { title: "Decompile", params: { select: label } });
     },
     [openPanel],
   );
@@ -835,54 +903,71 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // aynı tek kaynaktan (`rememberRecentFolder`): normalize + dedup,
       // en yeni başta, en çok 5, bozuk kayıt → boş liste.
       rememberRecentFolder(path);
+      try {
+        window.localStorage.setItem(LAST_WORKSPACE_KEY, path);
+      } catch {
+        /* ignore */
+      }
       setMod(null);
-      // Diagnostics/selection belong to the previous folder; showing them
-      // under the new one (status bar counts, Decompile selection) is stale.
+      setWorkspaceMode(null);
       setDiagnostics([]);
-      // The new folder has not been checked yet — an empty Problems list
-      // here must read as "not checked", never as "clean".
       setCheckState({ status: "idle" });
       setSelectedBlock(null);
       if (!inTauri) {
         pushConsole("Klasör açıldı; decompile çıktısı yalnızca masaüstü uygulamasında yüklenir — masaüstü uygulamasında açın.");
         return;
       }
-      // A compiled mod has <folder>/uw/rawops.json next to its .txt files.
-      // load_mod fails cleanly for plain UW projects; then just show files.
+      // Classify the folder by its root files so the entire Studio knows whether
+      // this is an editable UW project, a read-only decompile, or a compiled mod.
+      let detectedMode: WorkspaceMode = "plain";
+      try {
+        const listed = await api.listFiles(path);
+        if (folderSeqRef.current !== seq) return;
+        const rootNames = new Set<string>();
+        let hasFeaturesUw = false;
+        for (const e of listed.entries) {
+          const clean = e.rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+          const parts = clean.split("/");
+          if (parts.length === 1 && parts[0]) rootNames.add(parts[0].toLowerCase());
+          if (parts.length >= 2 && parts[0]?.toLowerCase() === "features" && clean.toLowerCase().endsWith(".uw")) {
+            hasFeaturesUw = true;
+          }
+        }
+        if (rootNames.has("uw.toml") || (rootNames.has("main.uw") && (rootNames.has("features") || hasFeaturesUw))) {
+          detectedMode = "uw";
+        } else if (rootNames.has("rawops.json") || rootNames.has(".decompile")) {
+          detectedMode = "decompile";
+        } else if (rootNames.has("module.ini") && (rootNames.has("scripts.txt") || rootNames.has("troops.txt"))) {
+          detectedMode = "compiled";
+        }
+      } catch {
+        detectedMode = "plain";
+      }
+      if (folderSeqRef.current !== seq) return;
+      setWorkspaceMode(detectedMode);
       try {
         const summary = await api.loadMod(path);
         if (folderSeqRef.current !== seq) {
-          // Backend cache now holds THIS (stale) folder while the UI shows
-          // the winner: re-cache the winner so getBlockText/getRecordText
-          // (folder-less reads) serve the visible mod again.
           const winner = latestFolderRef.current;
           if (winner && winner !== path) {
             void api.loadMod(winner).catch(() => undefined);
           }
           return;
         }
-        // An empty shell (uw/rawops.json exists but holds no blocks or
-        // records — e.g. a UW project that once hosted a decompile) must
-        // not be treated as the record source: Forge/Translate would
-        // dead-end on zero tables instead of reading the .uw sources.
         if (summary.blockCount === 0 && summary.recordCount === 0) {
           pushConsole(`Klasör açıldı (decompile çıktısı boş): ${path}`);
           return;
         }
         setMod(summary);
+        if (detectedMode !== "uw") {
+          setWorkspaceMode("decompile");
+        }
         pushConsole(
           `Decompile çıktısı yüklendi: ${summary.blockCount} blok, ${summary.recordCount} kayıt`,
         );
-        // Panels are NOT auto-opened on folder open (owner, 2026-12-14):
-        // the user opens Flow/Decompile from the rail when they want them.
       } catch (e) {
         if (folderSeqRef.current !== seq) return;
         const message = e instanceof Error ? e.message : String(e);
-        // "Missing decompile output" is only the backend's not-found read of
-        // rawops.json (its message ends with the `uw decompile` hint). Every
-        // other failure — corrupt JSON, newer format, permission denied —
-        // is a real error and must surface with its own message instead of
-        // being misreported as a plain folder.
         const permissionDenied =
           /access is denied|permission denied|os error 5\b|os error 13\b/i.test(message);
         const isMissingOutput =
@@ -891,10 +976,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           (/no such file|cannot find|os error 2\b/i.test(message) ||
             /run `uw decompile/i.test(message));
         if (isMissingOutput) {
-          pushConsole(`Klasör açıldı (decompile çıktısı yok): ${path}`);
+          pushConsole(`Klasör açıldı (${detectedMode === "uw" ? "UW projesi" : "decompile çıktısı yok"}): ${path}`);
         } else {
           pushConsole(`✖ Decompile çıktısı yüklenemedi: ${message}`);
-          openPanel("console");
+          openPanel("console", { title: "Konsol" });
         }
       }
     },
@@ -917,7 +1002,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       pushConsole(message);
       return;
     }
-    openPanel("problems");
+    openPanel("problems", { title: "Sorunlar" });
     if (!inTauri) {
       const message = "Kontrol tarayıcı modunda çalışmaz — masaüstü uygulamasında açın.";
       setCheckState({ status: "failed", message });
@@ -954,7 +1039,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       pushConsole("Önce bir klasör açın.");
       return;
     }
-    openPanel("console");
+    openPanel("console", { title: "Konsol" });
     await runJobWrapped("Derle", ["build", workspace], workspace);
   }, [workspace, openPanel, runJobWrapped, pushConsole]);
 
@@ -991,12 +1076,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       photoPath,
       openPhoto,
       workspace,
+      workspaceMode,
       mod,
       diagnostics,
       checkState,
       consoleLines,
       jobLabel,
       theme,
+      themePref,
       selectedBlock,
       dock,
       setDock,
@@ -1032,12 +1119,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       photoPath,
       openPhoto,
       workspace,
+      workspaceMode,
       mod,
       diagnostics,
       checkState,
       consoleLines,
       jobLabel,
       theme,
+      themePref,
       selectedBlock,
       dock,
       pushConsole,

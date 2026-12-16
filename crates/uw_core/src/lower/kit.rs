@@ -99,6 +99,31 @@ pub fn kit_slot_in_families(tail: &str, families: &[String]) -> Option<&'static 
     found
 }
 
+/// The unique `(slot_space, native_slot_constant)` across all slot spaces when `tail` names a
+/// slot that belongs to only one slot space (`renown` → `("troop", "slot_troop_renown")`,
+/// `lord` → `("party", "slot_town_lord")`). Returns `None` when `tail` is unknown or shared by
+/// more than one slot space so an untyped object (`global.g_talk_troop.renown`) never guesses.
+pub fn kit_slot_unique_space(
+    tail: &str,
+    spaces: &std::collections::BTreeMap<String, Vec<String>>,
+) -> Option<(String, &'static str)> {
+    let mut found: Option<(String, &'static str)> = None;
+    for (space, families) in spaces {
+        let native = kit_slot(&format!("{space}.{tail}"))
+            .or_else(|| kit_slot_in_families(tail, families));
+        if let Some(native) = native {
+            if let Some((prev_space, prev_native)) = &found {
+                if prev_space != space || *prev_native != native {
+                    return None;
+                }
+            } else {
+                found = Some((space.clone(), native));
+            }
+        }
+    }
+    found
+}
+
 /// The Native slot constant of a kit slot written by its easy name (`troop.occupation` → `slot_troop_occupation`,
 /// kit-meta/easy/slots.json).
 pub fn kit_slot(easy: &str) -> Option<&'static str> {
@@ -1032,7 +1057,10 @@ impl Hook {
                     continue;
                 }
                 let word: String = what.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
-                let stem = word.strip_suffix("_id").or_else(|| word.strip_suffix("-id")).or_else(|| word.strip_suffix("_no"));
+                let stem = word
+                    .strip_suffix("_id")
+                    .or_else(|| word.strip_suffix("-id"))
+                    .or_else(|| word.strip_suffix("_no"));
                 if let Some(stem) = stem {
                     let normalized = match stem {
                         "item_kind" => "item",
@@ -1040,6 +1068,21 @@ impl Hook {
                         other => other,
                     };
                     return Some(normalized.to_owned());
+                }
+                // Some kit comments omit `_id`/`_no` (e.g. `game_event_party_encounter` writes
+                // `param1: encountered_party`). Recognize exact kind or `_<kind>` suffix cleanly.
+                for (suffix, kind) in [
+                    ("party", "party"),
+                    ("center", "party"),
+                    ("troop", "troop"),
+                    ("agent", "agent"),
+                    ("faction", "faction"),
+                    ("scene", "scene"),
+                    ("item", "item"),
+                ] {
+                    if word == suffix || word.ends_with(&format!("_{suffix}")) {
+                        return Some(kind.to_owned());
+                    }
                 }
             }
         }

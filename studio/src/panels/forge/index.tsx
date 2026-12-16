@@ -9,6 +9,7 @@ import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "r
 import type { IDockviewPanelProps } from "dockview-react";
 import { AlertTriangle, Anvil, Copy, Eye, Loader2, Search, X } from "lucide-react";
 import { api, inTauri, type RecordRow, type TableField, type TableRecord } from "../../api";
+import { escapeUwLiteral } from "../../lib/kitText";
 import { useStudio } from "../../store";
 
 const ROW_CAP = 250;
@@ -160,7 +161,7 @@ function summarizeRecord(row: RecordRow): { headline: string; detail: string } {
     return { headline: row.id, detail: "İçeriği boş görünüyor" };
   }
 
-  // Obje ise önce isim benzeri anahtarlara bak.
+  // Obje ise önce isim benzeri anahtarlara bak; UW satır dizisi (["name", "Kervan Kâtibi", ...]) ise çiftlerden çek.
   let namedString: string | null = null;
   if (v !== null && typeof v === "object" && !Array.isArray(v)) {
     const obj = v as Record<string, unknown>;
@@ -173,11 +174,44 @@ function summarizeRecord(row: RecordRow): { headline: string; detail: string } {
         }
       }
     }
+  } else if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const item = v[i];
+      if (
+        item &&
+        typeof item === "object" &&
+        !Array.isArray(item) &&
+        typeof (item as { name?: unknown }).name === "string" &&
+        NAME_KEYS.includes(((item as { name: string }).name).toLowerCase()) &&
+        typeof (item as { value?: unknown }).value === "string"
+      ) {
+        const s = ((item as { value: string }).value).trim();
+        if (s && s !== row.id) {
+          namedString = s;
+          break;
+        }
+      }
+      if (
+        typeof item === "string" &&
+        NAME_KEYS.includes(item.toLowerCase()) &&
+        typeof v[i + 1] === "string"
+      ) {
+        const s = (v[i + 1] as string).trim().replace(/^"|"$/g, "");
+        if (s && s !== row.id && !NAME_KEYS.includes(s.toLowerCase())) {
+          namedString = s;
+          break;
+        }
+      }
+    }
   }
 
+  const FIELD_KEY_SKIP = new Set(["name", "plural_name", "id", "text", "title", "label", "description"]);
   const strings: string[] = [];
   collectStrings(v, strings, 8);
-  const usable = strings.filter((s) => s.trim() !== row.id);
+  const usable = strings.filter((s) => {
+    const t = s.trim();
+    return t !== row.id && !FIELD_KEY_SKIP.has(t.toLowerCase());
+  });
 
   let headline = row.id;
   if (namedString) headline = collapseWs(namedString);
@@ -238,11 +272,6 @@ function unescapeUwLiteral(inner: string): string {
   return inner.replace(/\\(.)/g, (_m, c: string) => (c === "n" ? "\n" : c === "t" ? "\t" : c));
 }
 
-/** Yeni metni .uw dizesi olarak tırnakla (backend write_str kaçışlarıyla aynı). */
-function escapeUwLiteral(text: string): string {
-  const normalized = text.replace(/\r\n|\r/g, "\n");
-  return `"${normalized.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
-}
 
 function editableTextFields(value: unknown): EditableTextField[] {
   if (!Array.isArray(value)) return [];
@@ -311,14 +340,16 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 const btnSecondary: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  padding: "5px 12px",
+  gap: 5,
+  height: 25,
+  padding: "0 10px",
   fontSize: 12,
   fontWeight: 500,
   color: "var(--text)",
   background: "var(--btn-secondary)",
-  border: "1px solid var(--widget-border)",
-  borderRadius: 4,
+  border: "1px solid var(--border-strong)",
+  boxShadow: "var(--btn-bevel)",
+  borderRadius: 2,
   cursor: "pointer",
   whiteSpace: "nowrap",
 };
@@ -326,11 +357,12 @@ const btnSecondary: React.CSSProperties = {
 const inputStyle: React.CSSProperties = {
   background: "var(--input-bg)",
   border: "1px solid var(--input-border)",
-  borderRadius: 4,
-  color: "var(--text)",
+  borderRadius: 2,
+  boxShadow: "var(--input-inset)",
+  color: "var(--text-strong)",
   outline: "none",
-  padding: "5px 8px",
-  fontSize: 12.5,
+  padding: "4px 8px",
+  fontSize: 12,
 };
 
 const NATIVE_HINT =
@@ -1201,7 +1233,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
             flexShrink: 0,
             padding: "6px 12px",
             borderBottom: "1px solid var(--border)",
-            background: "var(--warning-bg, transparent)",
+            background: "var(--warning-soft)",
             color: "var(--warning)",
             fontSize: 12,
             lineHeight: 1.5,
@@ -1215,135 +1247,56 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
         </div>
       )}
 
-      <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
-        {/* ── SOL: tablo listesi ─────────────────────────────── */}
-        <aside
-          aria-label="Tablolar"
-          style={{
-            flex: "0 1 252px",
-            minWidth: 196,
-            display: "flex",
-            flexDirection: "column",
-            borderRight: "1px solid var(--border)",
-            background: "var(--chrome)",
-            overflow: "hidden",
-          }}
-        >
-          <div style={{ padding: "10px 12px 8px", flexShrink: 0 }}>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                textTransform: "uppercase",
-                letterSpacing: "0.04em",
-                color: "var(--faint)",
+      {/* Üst yatay tablo sekmeleri — 3. dar sütunu kaldırıp ekrana +240px ferahlık kazandırır */}
+      <div
+        role="tablist"
+        aria-label="Tablolar"
+        style={{
+          flexShrink: 0,
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          padding: "8px 14px",
+          borderBottom: "1px solid var(--border)",
+          background: "var(--bg)",
+          overflowX: "auto",
+        }}
+      >
+        {tablesWithRecords.map(([name, n]) => {
+          const info = tableInfo(name);
+          const isSel = name === effectiveTable;
+          return (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              aria-selected={isSel}
+              className={`uw-pill ${isSel ? "active" : ""}`}
+              onClick={() => {
+                setTable(name);
+                setSelectedId(null);
               }}
+              title={`${info.title} (${name})`}
             >
-              Tablolar
-            </div>
-            <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 3 }}>
-              {tablesWithRecords.length} tablo · {totalRecords} kayıt
-            </div>
-            <div style={{ fontSize: 11, color: "var(--faint)", marginTop: 2 }}>
-              {isUwSource ? "Kaynak: UW projesi (.uw)" : "Kaynak: decompile çıktısı"}
-            </div>
-          </div>
-          <div style={{ flex: 1, overflowY: "auto", minHeight: 0, paddingBottom: 8 }}>
-            {tablesWithRecords.map(([name, n]) => {
-              const info = tableInfo(name);
-              const isSel = name === effectiveTable;
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  className="uw-forge-table-item"
-                  data-selected={isSel ? "true" : "false"}
-                  onClick={() => {
-                    setTable(name);
-                    setSelectedId(null);
-                  }}
-                  title={`${info.title} — ${name}`}
-                  style={{
-                    display: "block",
-                    width: "100%",
-                    textAlign: "left",
-                    background: "transparent",
-                    border: "none",
-                    borderBottom: "1px solid var(--border)",
-                    padding: "9px 12px",
-                    cursor: "pointer",
-                    color: "var(--text)",
-                  }}
-                >
-                  <span
-                    style={{
-                      display: "flex",
-                      alignItems: "baseline",
-                      gap: 8,
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: 13,
-                        fontWeight: 600,
-                        color: "var(--text-strong)",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {info.title}
-                    </span>
-                    <span
-                      className="mono"
-                      style={{
-                        marginLeft: "auto",
-                        flexShrink: 0,
-                        fontSize: 11,
-                        color: "var(--muted)",
-                      }}
-                    >
-                      {n}
-                    </span>
-                  </span>
-                  <span
-                    style={{
-                      display: "block",
-                      fontSize: 11.5,
-                      lineHeight: 1.45,
-                      color: "var(--muted)",
-                      marginTop: 2,
-                    }}
-                  >
-                    {info.desc}
-                  </span>
-                  <span
-                    className="mono"
-                    style={{
-                      display: "block",
-                      fontSize: 10.5,
-                      color: "var(--faint)",
-                      marginTop: 2,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {name}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
+              <span>{info.title}</span>
+              <span className="mono" style={{ fontSize: 11, opacity: 0.78 }}>{n}</span>
+            </button>
+          );
+        })}
+        <span style={{ flex: 1 }} />
+        <span className="uw-badge" title={isUwSource ? "UW projesi (.uw)" : "Decompile çıktısı"}>
+          {tablesWithRecords.length} tablo · {totalRecords} kayıt
+        </span>
+      </div>
 
-        {/* ── ORTA: kayıt listesi ─────────────────────────────── */}
+      <div className="uw-split">
+        {/* ── SOL: kayıt listesi ─────────────────────────────── */}
         <section
           aria-label="Kayıtlar"
+          className="uw-pane-list"
           style={{
-            flex: "0 1 316px",
-            minWidth: 220,
-            display: "flex",
+            width: 300,
+            flexShrink: 0,
             flexDirection: "column",
             borderRight: "1px solid var(--border)",
             background: "var(--bg)",
@@ -1382,7 +1335,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Kayıt ara — isim veya kimlik yazın"
+                placeholder="Kayıt ara (isim veya kimlik)..."
                 aria-label="Kayıt ara"
                 style={{ ...inputStyle, paddingLeft: 27, paddingRight: search ? 28 : 8, width: "100%", boxSizing: "border-box" }}
               />
@@ -1429,7 +1382,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
           <div
             className="uw-forge-list"
             tabIndex={0}
-            aria-label="Kayıt listesi — yukarı ve aşağı ok tuşlarıyla gezebilirsiniz"
+            aria-label="Kayıt listesi"
             title="Yukarı / aşağı ok tuşlarıyla kayıtlar arasında gezebilirsiniz"
             onKeyDown={onListKeyDown}
             style={{ flex: 1, overflowY: "auto", minHeight: 0 }}

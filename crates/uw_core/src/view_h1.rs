@@ -131,6 +131,9 @@ pub struct H1Viewer {
     cond: HashMap<String, Vec<CondWord>>,
     /// Native constant → its easy name (`ca_strength` → `ca.strength`).
     constants: HashMap<String, String>,
+    /// Role-split `word` → `Some(subject)` maps when only one subject carries that word
+    /// with `{object}` in that role (`set`, `run`, `get`, `cond`).
+    unique_subjects: UniqueSubjects,
 }
 
 impl Default for H1Viewer {
@@ -195,6 +198,89 @@ fn object_ok(subject: &str, object: &str) -> bool {
         && (object.split('.').next() == Some(subject) || !object.contains('.'))
 }
 
+/// Role-scoped unique-subject tables: `word -> Some(subject)` when exactly one subject in the
+/// kit implements that word with an `{object}` step in the given role (e.g. `ui.size` is the
+/// only setter named `size`, while `party.size` is the only getter named `size`).
+#[derive(Debug, Default)]
+pub(crate) struct UniqueSubjects {
+    pub set: HashMap<String, Option<String>>,
+    pub run: HashMap<String, Option<String>>,
+    pub get: HashMap<String, Option<String>>,
+    pub cond: HashMap<String, Option<String>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewRole {
+    Set,
+    Run,
+    Get,
+    Cond,
+}
+
+fn insert_unique(map: &mut HashMap<String, Option<String>>, word: &str, subject: &str) {
+    map.entry(word.to_owned())
+        .and_modify(|slot| {
+            if slot.as_deref() != Some(subject) {
+                *slot = None;
+            }
+        })
+        .or_insert_with(|| Some(subject.to_owned()));
+}
+
+/// Builds role-scoped `word -> Some(unique_subject)` maps so untyped `global.<name>.<word>` paths
+/// render only when a single subject in the kit carries that word in that exact role (`set`, `run`,
+/// `get`, or `cond`) — mirroring `lower::props::infer_bare_local_property` 1-to-1.
+pub(crate) fn build_unique_subjects(props: &[crate::lower::Property]) -> UniqueSubjects {
+    let mut out = UniqueSubjects::default();
+    let has_obj = |steps: &[crate::lower::Step]| {
+        steps.iter().any(|s| s.args.iter().any(|a| a == "{object}"))
+    };
+    for prop in props {
+        let mut parts = prop.path.split('.');
+        let Some(subject) = parts.next() else { continue };
+        let Some(tail) = parts.next() else { continue };
+        if parts.next().is_some() {
+            continue;
+        }
+        let word = tail.split('(').next().unwrap_or(tail);
+        if has_obj(&prop.set) {
+            insert_unique(&mut out.set, word, subject);
+        }
+        if has_obj(&prop.run) {
+            insert_unique(&mut out.run, word, subject);
+        }
+        if has_obj(&prop.get) || has_obj(&prop.cond) {
+            insert_unique(&mut out.get, word, subject);
+        }
+        if has_obj(&prop.cond) {
+            insert_unique(&mut out.cond, word, subject);
+        }
+    }
+    out
+}
+
+pub(crate) fn object_ok_for(
+    unique: &UniqueSubjects,
+    role: ViewRole,
+    subject: &str,
+    word: &str,
+    object: &str,
+) -> bool {
+    if object_ok(subject, object) {
+        return true;
+    }
+    let map = match role {
+        ViewRole::Set => &unique.set,
+        ViewRole::Run => &unique.run,
+        ViewRole::Get => &unique.get,
+        ViewRole::Cond => &unique.cond,
+    };
+    object
+        .strip_prefix("global.")
+        .is_some_and(|g| ident(g))
+        && map.get(word).and_then(|s| s.as_deref()) == Some(subject)
+}
+
 /// The arithmetic family SAL-B02/F4 owns (mirrors `view_f4::ARITH_OPS`): the generated easy
 /// words for these (`value.assign`, `value.add`, `math.add`) are not the spellings the language
 /// reads, so H1 never writes them — F4's `x = …` / `x += …` forms stand alone.
@@ -247,7 +333,9 @@ impl H1Viewer {
         let mut run_set: HashMap<String, Vec<Word>> = HashMap::new();
         let mut get: HashMap<String, Vec<GetWord>> = HashMap::new();
         let mut cond: HashMap<String, Vec<CondWord>> = HashMap::new();
-        for prop in kit_properties(&kit_ops()) {
+        let props = kit_properties(&kit_ops());
+        let unique_subjects = build_unique_subjects(&props);
+        for prop in props {
             if let [step] = prop.get.as_slice() {
                 let word = GetWord { path: prop.path.clone(), args: step.args.clone() };
                 let words = get.entry(step.op.clone()).or_default();
@@ -270,7 +358,7 @@ impl H1Viewer {
                 }
             }
         }
-        H1Viewer { run_set, get, cond, constants: kit_constant_names() }
+        H1Viewer { run_set, get, cond, constants: kit_constant_names(), unique_subjects }
     }
 
     /// One argument as the language writes it, wider than `Viewer::arg` (see the module table):
@@ -365,9 +453,10 @@ impl H1Viewer {
         call_args.extend(extra.iter().cloned());
         let pattern = word.path.split('(').next().unwrap_or(&word.path);
         let (subject, name) = pattern.rsplit_once('.')?;
+        let role = if word.set { ViewRole::Set } else { ViewRole::Run };
         let target = match object {
             Some(object) => {
-                if !object_ok(subject, &object) {
+                if !object_ok_for(&self.unique_subjects, role, subject, name, &object) {
                     return None;
                 }
                 format!("{object}.{name}")
@@ -440,15 +529,15 @@ impl H1Viewer {
                         })
                     })?;
                     let object = &rendered[object_at];
-                    if !object_ok(subject, object) {
-                        return None;
-                    }
                     let rest: Vec<String> = rendered
                         .iter()
                         .enumerate()
                         .filter(|(at, _)| *at != dest_at && *at != object_at)
                         .map(|(_, text)| text.clone())
                         .collect();
+                    if !object_ok_for(&self.unique_subjects, ViewRole::Get, subject, name, object) {
+                        return None;
+                    }
                     Some(format!("{object}.{name}({})", rest.join(", ")))
                 });
                 match dotted {
@@ -475,7 +564,15 @@ impl H1Viewer {
                     .enumerate()
                     .any(|(at, t)| at != dest_at && Some(at) != object_at && t != "{dest}");
                 match object_at {
-                    Some(at) if object_ok(subject, &rendered[at]) => {
+                    Some(at)
+                        if object_ok_for(
+                            &self.unique_subjects,
+                            ViewRole::Get,
+                            subject,
+                            name,
+                            &rendered[at],
+                        ) =>
+                    {
                         if has_other {
                             continue;
                         }
@@ -540,7 +637,7 @@ impl H1Viewer {
         }
         let words = self.cond.get(&op.name)?;
         for word in words.iter().filter(|w| w.args.len() == args.len()) {
-            if let Some(text) = render_cond(&word.path, &word.args, &args) {
+            if let Some(text) = render_cond(&self.unique_subjects, &word.path, &word.args, &args) {
                 return Some(if op.neg { format!("not {text}") } else { text });
             }
         }
@@ -548,7 +645,7 @@ impl H1Viewer {
         for word in words.iter().filter(|w| w.args.len() < args.len() && w.path.contains('(')) {
             let mut joined = args.clone();
             joined.truncate(word.args.len());
-            if let Some(text) = render_cond(&word.path, &word.args, &joined) {
+            if let Some(text) = render_cond(&self.unique_subjects, &word.path, &word.args, &joined) {
                 // render_cond closed the call; reopen it and append the trailing arguments.
                 let text = match text.strip_suffix(')') {
                     Some(open) => format!("{open}, {})", args[word.args.len()..].join(", ")),
@@ -575,7 +672,12 @@ fn comparison_sign(name: &str, neg: bool) -> Option<&'static str> {
 }
 
 /// A kit condition word over rendered arguments, as `Viewer::condition` renders it.
-fn render_cond(path: &str, template: &[String], args: &[String]) -> Option<String> {
+fn render_cond(
+    unique: &UniqueSubjects,
+    path: &str,
+    template: &[String],
+    args: &[String],
+) -> Option<String> {
     debug_assert_eq!(template.len(), args.len());
     let mut object = None;
     let mut call_args = Vec::new();
@@ -590,7 +692,7 @@ fn render_cond(path: &str, template: &[String], args: &[String]) -> Option<Strin
     let (subject, word) = pattern.rsplit_once('.')?;
     let target = match object {
         Some(object) => {
-            if !object_ok(subject, &object) {
+            if !object_ok_for(unique, ViewRole::Cond, subject, word, &object) {
                 return None;
             }
             format!("{object}.{word}")
@@ -770,7 +872,7 @@ mod tests {
         let mut neq = op("eq", vec![local("x"), named("pos1")]);
         neq.neg = true;
         assert_eq!(viewer.condition(&atlas, &neq).as_deref(), Some("x != pos1"));
-        assert_eq!(old.condition(&atlas, &neq).as_deref(), Some("x != pierce"), "the alias bug this lane fixes");
+        assert_eq!(old.condition(&atlas, &neq).as_deref(), Some("x != pos1"), "Viewer::arg now preserves register names over aliased constants too");
         let mut neg_range = op("is_between", vec![local("x"), Arg::Int(0), Arg::Int(10)]);
         neg_range.neg = true;
         assert_eq!(viewer.condition(&atlas, &neg_range).as_deref(), Some("not (x >= 0 and x < 10)"));
@@ -830,8 +932,17 @@ mod tests {
         ] {
             assert_eq!(viewer.line(&atlas, &native), None, "{native:?}");
         }
-        // …and a global in the object seat of a condition word stays raw for the same reason
-        assert_eq!(viewer.condition(&atlas, &op("check_quest_active", vec![global("g_quest")])), None);
+        // Unique-subject condition on a global now reads cleanly (`quest.active` is unique to quest
+        // and lowers back via `infer_bare_local_property`), while a shared/ambiguous condition word
+        // (`is_active` across `agent`/`party`/`presentation`) stays raw.
+        assert_eq!(
+            viewer.condition(&atlas, &op("check_quest_active", vec![global("g_quest")])).as_deref(),
+            Some("global.g_quest.active")
+        );
+        assert_eq!(
+            viewer.condition(&atlas, &op("agent_is_active", vec![global("g_agent")])),
+            None
+        );
         // sibling-owned slot conditions keep F6's spelling, not the generic cond word
         assert_eq!(
             viewer.condition(&atlas, &op("troop_slot_eq", vec![named("trp_player"), Arg::Int(2), Arg::Int(1)])),

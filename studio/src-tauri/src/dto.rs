@@ -361,7 +361,8 @@ pub(crate) struct SimProjectOut {
 
 /// One Native-base party from the atlas (Map Editor overlay): bare id,
 /// display name, kind from the id prefix (`town`/`castle`/`village`, else
-/// `party`), and world coordinates.
+/// `party`), world coordinates, and `system` (true for `{!}` / `pf_disabled`
+/// hidden engine placeholders that must not clutter the campaign map).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NativePartyOut {
@@ -370,6 +371,7 @@ pub(crate) struct NativePartyOut {
     pub(crate) kind: String,
     pub(crate) x: f64,
     pub(crate) y: f64,
+    pub(crate) system: bool,
 }
 
 /// Atlas Native parties for the Map Editor base layer (`native_parties`).
@@ -378,6 +380,22 @@ pub(crate) struct NativePartyOut {
 pub(crate) struct NativePartiesOut {
     pub(crate) parties: Vec<NativePartyOut>,
     pub(crate) skipped: usize,
+}
+
+/// Rasterized Warband `map.txt` terrain image + exact world coordinate bounds.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MapTerrainOut {
+    pub(crate) data_url: String,
+    pub(crate) min_x: f64,
+    pub(crate) max_x: f64,
+    pub(crate) min_y: f64,
+    pub(crate) max_y: f64,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) vertices: usize,
+    pub(crate) faces: usize,
+    pub(crate) source_path: String,
 }
 
 /// Observable end state of one sim run (`sim_run`). `completed` is `None`
@@ -397,4 +415,98 @@ pub(crate) struct SimRunOut {
     pub(crate) current_scene: Option<i64>,
     pub(crate) trigger_result: i64,
     pub(crate) unbound_names: Vec<String>,
+}
+
+/// One declared UW symbol in the active workspace (Monaco Completion, Hover & F12 Go-to-Definition).
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceSymbolOut {
+    pub(crate) name: String,
+    pub(crate) qualified: String,
+    /// `"fn" | "var" | "const" | "class" | "event" | "record" | "override" | "menu" | "screen"`
+    pub(crate) kind: String,
+    pub(crate) detail: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) doc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) meta: Option<String>,
+    pub(crate) file: String,
+    pub(crate) line: u32,
+    pub(crate) column: u32,
+}
+
+/// Lightweight Atlas or project table item for Studio SearchSelect pickers.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AtlasTableEntryOut {
+    pub(crate) id: String,
+    pub(crate) label: String,
+    /// `"project"` | `"native"` | `"brf"`
+    pub(crate) source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) detail: Option<String>,
+}
+
+/// Result of scaffolding a map location asset (custom map_icon, scene, or menu) into project `.uw`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MapLocationAssetOut {
+    pub(crate) path: String,
+    pub(crate) line: u32,
+    pub(crate) id: String,
+    pub(crate) kind: String,
+    pub(crate) code: String,
+}
+
+/// Interactive 3D terrain mesh extracted directly from Warband's `map.txt`
+/// (Map Editor 2.0 Phase 2 — Three.js WebGL 3D Calradia viewport).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MapTerrainMeshOut {
+    /// Base64 little-endian `f32` triples `[worldX, worldY, worldZ]` per triangle corner (3 * faces).
+    pub(crate) positions: String,
+    /// Base64 `u8` RGB triples per triangle corner (3 * faces), pre-shaded with Warband biome + hillshade.
+    pub(crate) colors: String,
+    pub(crate) face_count: usize,
+    pub(crate) vertex_count: usize,
+    pub(crate) min_x: f64,
+    pub(crate) max_x: f64,
+    pub(crate) min_y: f64,
+    pub(crate) max_y: f64,
+    pub(crate) min_z: f64,
+    pub(crate) max_z: f64,
+    /// `gridSize x gridSize` row-major elevation lookup (world Z) for draping 3D pins & zones.
+    pub(crate) grid_size: usize,
+    pub(crate) height_grid: Vec<f32>,
+    pub(crate) source_path: String,
+}
+
+/// Result of creating a new settlement or overriding a Native settlement from Map Editor.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MapPartyWriteOut {
+    pub(crate) path: String,
+    pub(crate) line: u32,
+    pub(crate) id: String,
+    pub(crate) mode: String,
+}
+
+/// Rendered UW-readable view of a Native atlas record (`uw view` in-process).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativeViewOut {
+    pub(crate) target: String,
+    pub(crate) code: String,
+    pub(crate) written_ops: usize,
+    pub(crate) total_ops: usize,
+}
+
+/// Result of scaffolding an `override <target>` block into `features/overrides.uw`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ScaffoldOverrideOut {
+    pub(crate) path: String,
+    pub(crate) line: u32,
+    pub(crate) target: String,
+    pub(crate) already_existed: bool,
 }

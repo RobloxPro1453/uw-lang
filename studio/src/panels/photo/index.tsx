@@ -328,15 +328,16 @@ function colorString(v: unknown, fallback: string): string {
 const btnPrimary: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  height: 30,
-  padding: "0 14px",
-  fontSize: 12.5,
+  gap: 5,
+  height: 26,
+  padding: "0 12px",
+  fontSize: 12,
   fontWeight: 600,
   color: "#fff",
   background: "var(--accent)",
-  border: "1px solid var(--accent)",
-  borderRadius: 8,
+  border: "1px solid var(--accent-border)",
+  boxShadow: "var(--btn-bevel)",
+  borderRadius: 2,
   cursor: "pointer",
   whiteSpace: "nowrap",
 };
@@ -344,37 +345,39 @@ const btnPrimary: React.CSSProperties = {
 const btnSecondary: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  height: 30,
-  padding: "0 12px",
-  fontSize: 12.5,
+  gap: 5,
+  height: 26,
+  padding: "0 10px",
+  fontSize: 12,
   fontWeight: 500,
   color: "var(--text)",
   background: "var(--btn-secondary)",
-  border: "1px solid var(--border)",
-  borderRadius: 8,
+  border: "1px solid var(--border-strong)",
+  boxShadow: "var(--btn-bevel)",
+  borderRadius: 2,
   cursor: "pointer",
   whiteSpace: "nowrap",
 };
 
 const btnAccentOutline: React.CSSProperties = {
   ...btnSecondary,
-  color: "var(--accent)",
+  color: "var(--link)",
   background: "transparent",
   border: "1px solid var(--accent)",
+  boxShadow: "none",
 };
 
 const iconBtn: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  width: 28,
-  height: 28,
+  width: 26,
+  height: 26,
   padding: 0,
   color: "var(--text)",
   background: "transparent",
   border: "1px solid transparent",
-  borderRadius: 4,
+  borderRadius: 2,
   cursor: "pointer",
   flexShrink: 0,
 };
@@ -2081,9 +2084,9 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             fontSize: 10,
             color: photocraftExe ? "var(--muted)" : "var(--warning)",
             background: "var(--btn-secondary)",
-            border: "1px solid var(--widget-border)",
-            borderRadius: 999,
-            padding: "1px 7px",
+            border: "1px solid var(--border-strong)",
+            borderRadius: 2,
+            padding: "1px 6px",
           }}
         >
           {photocraftExe ? "kurulu" : photocraftChecked ? "bulunamadı" : "aranıyor…"}
@@ -2153,7 +2156,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         maxWidth: 640,
         background: "var(--surface)",
         border: "1px solid var(--border)",
-        borderRadius: 6,
+        borderRadius: 2,
         padding: "12px 12px 8px",
       }}
     >
@@ -2265,7 +2268,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
           <div
             className="uw-card"
-            style={{ width: 48, height: 48, borderRadius: 14, display: "grid", placeItems: "center", flexShrink: 0 }}
+            style={{ width: 40, height: 40, borderRadius: 2, display: "grid", placeItems: "center", flexShrink: 0 }}
           >
             <Camera size={24} style={{ color: "var(--muted)" }} />
           </div>
@@ -2301,9 +2304,8 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                     maxWidth: "100%",
                     maxHeight: 480,
                     objectFit: "contain",
-                    borderRadius: 10,
-                    border: "1px solid var(--border)",
-                    boxShadow: "0 12px 32px var(--shadow)",
+                    borderRadius: 2,
+                    border: "1px solid var(--border-strong)",
                     backgroundColor: "var(--surface)",
                   }}
                 />
@@ -2717,9 +2719,9 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
               textTransform: "uppercase",
               color: "var(--muted)",
               background: "var(--btn-secondary)",
-              border: "1px solid var(--widget-border)",
-              borderRadius: 999,
-              padding: "2px 9px",
+              border: "1px solid var(--border-strong)",
+              borderRadius: 2,
+              padding: "1px 6px",
             }}
           >
             {ext}
@@ -2960,7 +2962,6 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             style={{
               lineHeight: 0,
               border: "1px solid var(--border-strong)",
-              boxShadow: "0 6px 24px var(--shadow)",
               flexShrink: 0,
               position: "relative",
             }}
@@ -3018,11 +3019,11 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 style={{
                   maxWidth: 480,
                   background: "var(--surface)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 6,
-                  padding: "24px 24px 20px",
-                  textAlign: "center",
-                  boxShadow: "0 6px 24px var(--shadow)",
+                  border: "1px solid var(--border-strong)",
+                  borderLeft: "3px solid var(--warning)",
+                  borderRadius: 2,
+                  padding: "20px 22px",
+                  textAlign: "left",
                 }}
               >
                 <AlertTriangle size={32} strokeWidth={1.4} style={{ color: "var(--warning)" }} />

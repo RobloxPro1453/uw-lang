@@ -94,12 +94,24 @@ fn max_args(name: &str) -> Option<usize> {
 /// those objects are named after a shorter word (`prop_instances` → `prop`, whose words are
 /// `prop.*`). Read from the committed vocabulary, never a hand list — the same rule, turned
 /// around, as the lowering's `loop_op_of_kind`.
+fn cached_subjects() -> &'static Vec<String> {
+    static SUBJECTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    SUBJECTS.get_or_init(|| {
+        crate::lower::kit::kit_properties(&crate::lower::kit::kit_ops())
+            .iter()
+            .map(|prop| prop.path.split('.').next().unwrap_or(&prop.path).to_owned())
+            .collect()
+    })
+}
+
+fn cached_constants() -> &'static HashMap<String, String> {
+    static CONSTS: std::sync::OnceLock<HashMap<String, String>> = std::sync::OnceLock::new();
+    CONSTS.get_or_init(kit_constant_names)
+}
+
 fn loop_kind(plural: &str) -> String {
     let one = singular(plural);
-    let subjects: Vec<String> = crate::lower::kit::kit_properties(&crate::lower::kit::kit_ops())
-        .iter()
-        .map(|prop| prop.path.split('.').next().unwrap_or(&prop.path).to_owned())
-        .collect();
+    let subjects = cached_subjects();
     if subjects.iter().any(|subject| subject == &one) {
         return one;
     }
@@ -113,8 +125,7 @@ fn loop_kind(plural: &str) -> String {
 
 /// One argument as the language writes it — the same reading as `Viewer::arg` (`view.rs`): a kit
 /// thing (`scene_prop.cuttable_tree`), a kit constant (`ca.strength`), a number in the engine's
-/// units, a quick string, a bare local. `None` for what the language cannot write (a register, a
-/// global, an unresolvable name), which makes the whole head unwritable rather than guessed.
+/// units, a quick string, a bare local, a Native global (`global.g_x`), or a register (`reg0`).
 fn arg_text(atlas: &Atlas, constants: &HashMap<String, String>, arg: &Arg) -> Option<String> {
     match arg {
         Arg::Int(n) => Some(n.to_string()),
@@ -123,6 +134,9 @@ fn arg_text(atlas: &Atlas, constants: &HashMap<String, String>, arg: &Arg) -> Op
             (!text.contains(['"', '{'])).then(|| format!("\"{text}\""))
         }
         Arg::Name(name) => {
+            if crate::view_h1::is_register_name(name) {
+                return Some(name.clone());
+            }
             if let Some(easy) = constants.get(name) {
                 if atlas.constant(name).is_some() {
                     return Some(easy.clone());
@@ -139,7 +153,9 @@ fn arg_text(atlas: &Atlas, constants: &HashMap<String, String>, arg: &Arg) -> Op
             Some(format!("{}.{}", singular(table), entry_name.to_lowercase()))
         }
         Arg::Local(name) => Some(name.trim_start_matches(':').to_owned()),
-        Arg::Global(_) | Arg::Reg(_) | Arg::ScriptIndex(_) => None,
+        Arg::Global(name) => crate::view_h1::global_spelling(name),
+        Arg::Reg(n) => Some(format!("reg{n}")),
+        Arg::ScriptIndex(_) => None,
     }
 }
 
@@ -229,13 +245,13 @@ pub fn loop_head_at(viewer: &Viewer, atlas: &Atlas, ops: &[Op], i: usize) -> Opt
             return None;
         }
     }
-    let constants = kit_constant_names();
+    let constants = cached_constants();
     let (var, iter, head_len) = if op.name == "try_for_range" {
         let [dest, lo, hi] = op.args.as_slice() else {
             return None;
         };
-        let lo = arg_text(atlas, &constants, lo)?;
-        let hi = arg_text(atlas, &constants, hi)?;
+        let lo = arg_text(atlas, constants, lo)?;
+        let hi = arg_text(atlas, constants, hi)?;
         // The tuple range's own shape: counter temp, then `store_mul <var>, <counter>, 1000`.
         // The variable is the `store_mul`'s destination; the counter is a compiler temp.
         let scaled = ops.get(i + 1).and_then(|next| {
@@ -260,7 +276,7 @@ pub fn loop_head_at(viewer: &Viewer, atlas: &Atlas, ops: &[Op], i: usize) -> Opt
         let kind = loop_kind(plural);
         let mut extra_texts = Vec::new();
         for extra in extras {
-            extra_texts.push(arg_text(atlas, &constants, extra)?);
+            extra_texts.push(arg_text(atlas, constants, extra)?);
         }
         let iter = if extra_texts.is_empty() {
             kind

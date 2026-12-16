@@ -245,11 +245,10 @@ impl Ctx<'_> {
                         // `<ref_tag>_<id>` where the atlas tags the table, `<id_prefix><id>`
                         // where it only prefixes (`ip_`, `pfx_`), and the bare id where the
                         // kit names records by themselves (`man`).
-                        let found = self
-                            .atlas
-                            .tables
-                            .iter()
-                            .find(|(table_name, _)| singular(table_name) == kind.text);
+                        let found = self.atlas.tables.iter().find(|(table_name, _)| {
+                            singular(table_name) == kind.text
+                                || (table_name.as_str() == "music" && kind.text == "track")
+                        });
                         // `town`, `castle`, `village` are parties: their reference takes the parties' tag
                         let is_party_kind =
                             matches!(kind.text.as_str(), "town" | "castle" | "village");

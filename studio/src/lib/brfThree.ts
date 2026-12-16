@@ -63,8 +63,8 @@ export function decodeU32(b64: string | null | undefined): Uint32Array {
   return out;
 }
 
-/** BRF ayrıntısını three.js mesh'ine çevirir (doku daha sonra yapışır). Runtime three, lazy yüklenen modülden parametre gelir; tipler statik `import type`'tan. */
-export function buildMesh(THREE: ThreeModule, detail: BrfMeshDetail): THREE.Mesh {
+/** BRF ayrıntısını three.js mesh'ine çevirir (doku daha sonra yapışır). */
+export function buildMesh(THREE: ThreeModule, detail: BrfMeshDetail, flipUvV = false): THREE.Mesh {
   const positions = decodeF32(detail.positions);
   if (positions.length === 0 || positions.length % 3 !== 0) {
     throw new Error("Mesh konum verisi boş/bozuk (positions).");
@@ -77,17 +77,14 @@ export function buildMesh(THREE: ThreeModule, detail: BrfMeshDetail): THREE.Mesh
   const hasNormals = normals.length === positions.length;
   if (hasNormals) geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
 
-  // UV ÇEVİRME VARSAYIMI: three.js UV kökeni sol-alt, RGL/BRF ham `v`'yi
-  // sol-üst kökenle saklar. Backend ham `v` gönderdiği sürece burada
-  // (1 - v) çevrilir; bütünleştiren çevirmeyi Rust'a taşırsa burası silinir.
-  // TEK ÇEVİRME ÇİFTİ: buradaki (1 - v) + doku yüklenirken açıkça kurulan
-  // tex.flipY = true (aşağıda, TextureLoader callback'inde). İkisi birlikte
-  // tek bir dikey çevirme yapar; flipY varsayılanına güvenilmez, açıkça yazılır.
-  // (Ekran görüntüsüyle doğrulanana dek çevirme yalnızca front-end'de kalır.)
+  // Warband BRF UV'leri doğrudan kullanılır (tex.flipY = true ile eşleşir);
+  // standart dışı özel aktarımlar için isteğe bağlı flipUvV anahtarı desteklenir.
   const rawUvs = decodeF32(detail.uvs);
   if (rawUvs.length >= vertexCount * 2) {
     const uvs = rawUvs.slice(0, vertexCount * 2);
-    for (let i = 1; i < uvs.length; i += 2) uvs[i] = 1 - uvs[i];
+    if (flipUvV) {
+      for (let i = 1; i < uvs.length; i += 2) uvs[i] = 1 - uvs[i];
+    }
     geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   }
 

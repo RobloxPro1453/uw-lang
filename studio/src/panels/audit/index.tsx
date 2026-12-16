@@ -7,9 +7,8 @@
 // says so before launch. Read-only; summaries are cached per panel.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, ClipboardCheck, Info, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import {
   api,
   inTauri,
@@ -18,30 +17,11 @@ import {
   type TableRecord,
 } from "../../api";
 import { useStudio } from "../../store";
+import CenterNote from "../../components/CenterNote";
+import { EmptyState, StatStrip } from "../../components/ui";
 
 const BRF_SCAN_CAP = 200;
 const USER_RENDER_CAP = 6;
-
-const btnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
 
 interface UserRef {
   kind: string;
@@ -112,31 +92,6 @@ function soundSamplesOf(record: TableRecord): string[] {
   return out;
 }
 
-function CenterNote({ icon, title, body }: { icon: "info" | "error"; title: string; body?: string }) {
-  const Icon = icon === "error" ? AlertTriangle : Info;
-  return (
-    <div
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        padding: 16,
-        textAlign: "center",
-      }}
-    >
-      <Icon size={20} color={icon === "error" ? "var(--error)" : "var(--muted)"} />
-      <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500, maxWidth: 440 }}>{title}</span>
-      {body ? (
-        <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 440, userSelect: "text", lineHeight: 1.5 }}>
-          {body}
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 export default function AuditPanel(_props: IDockviewPanelProps) {
   const { workspace, openEditor } = useStudio();
@@ -293,226 +248,190 @@ export default function AuditPanel(_props: IDockviewPanelProps) {
     ? result.missingMeshes.length + result.missingTextures.length + result.missingSounds.length
     : 0;
 
+  const [kindFilter, setKindFilter] = useState<"all" | "mesh" | "texture" | "sound">("all");
+
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
-      {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <ClipboardCheck size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Varlık Denetimi</span>
-        {result && !running ? (
-          <span className="mono" style={{ color: missingTotal > 0 ? "var(--warning)" : "var(--success)", fontSize: 11.5 }}>
-            {missingTotal > 0 ? `${missingTotal} eksik` : "eksik yok"}
-          </span>
-        ) : null}
+    <div className="uw-panel">
+      {/* Single functional toolbar */}
+      <div className="uw-toolbar">
+        {result && (
+          <div style={{ display: "flex", gap: 4 }}>
+            {(
+              [
+                ["all", `Tümü (${missingTotal})`],
+                ["mesh", `Mesh (${result.missingMeshes.length})`],
+                ["texture", `Doku (${result.missingTextures.length})`],
+                ["sound", `Ses (${result.missingSounds.length})`],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                className={`uw-pill ${kindFilter === k ? "active" : ""}`}
+                style={{ height: 24, fontSize: 11.5 }}
+                onClick={() => setKindFilter(k)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        )}
         <span style={{ flex: 1 }} />
         <button
           type="button"
+          className="uw-btn uw-btn-primary uw-btn-sm"
           disabled={!inTauri || !workspace || running}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : "Varlık referanslarını yeniden denetle"
-          }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || !workspace || running ? 0.55 : 1,
-            cursor: !inTauri || !workspace || running ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace || running, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace || running, false)}
           onClick={() => void run()}
         >
-          <RefreshCw size={13} />
-          Denetle
+          <RefreshCw size={12} />
+          {running ? "Taranıyor..." : "Denetle"}
         </button>
       </div>
 
       {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda denetim çalışmaz — masaüstü uygulamasında açın." />
+        <CenterNote icon="info" title="Varlık denetimi masaüstü uygulamasında çalışır." />
       ) : !workspace ? (
-        <CenterNote
-          icon="info"
-          title="Önce bir klasör açın."
-          body="Denetim, açık projenin kayıt referanslarını mod klasöründeki dosyalarla karşılaştırır."
-        />
+        <CenterNote icon="info" title="Önce bir klasör açın." />
       ) : running && !result ? (
-        <CenterNote icon="info" title="Denetim sürüyor…" body={progress ?? "uw kayıtları okunuyor."} />
+        <CenterNote icon="info" title="Denetim sürüyor..." body={progress ?? undefined} />
       ) : error && !result ? (
         <CenterNote icon="error" title="Denetim başarısız oldu." body={error} />
       ) : !result ? (
-        <CenterNote icon="info" title="Henüz denetlenmedi." body="Yukarıdaki Denetle düğmesiyle başlatın." />
+        <EmptyState
+          title="Henüz denetlenmedi"
+          description="Kayıtların başvurduğu mesh, doku ve sesleri mod klasörüyle karşılaştırır."
+          action={
+            <button type="button" className="uw-btn uw-btn-primary" onClick={() => void run()}>
+              Denetimi Başlat
+            </button>
+          }
+        />
       ) : (
-        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px 14px 18px" }}>
-          {running && progress ? (
-            <div style={{ color: "var(--muted)", fontSize: 12, marginBottom: 10 }}>{progress}…</div>
-          ) : null}
-          {error ? (
-            <div style={{ color: "var(--error)", fontSize: 12, marginBottom: 10, userSelect: "text" }}>
-              Yenileme başarısız oldu (aşağıdaki sonuç önceki denetime ait): {error}
-            </div>
-          ) : null}
-
-          {/* Summary chips */}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
-            {[
+        <>
+          <StatStrip
+            items={[
               {
-                label: "Mesh",
-                text: `${result.meshFound}/${result.meshTotal} bulundu`,
-                bad: result.missingMeshes.length > 0,
+                label: "Mesh bulundu",
+                value: `${result.meshFound}/${result.meshTotal}`,
+                tone: result.missingMeshes.length > 0 ? "warning" : "success",
               },
               {
-                label: "Doku",
-                text: `${result.missingTextures.length} eksik (çözülemeyen)`,
-                bad: result.missingTextures.length > 0,
+                label: "Eksik doku",
+                value: result.missingTextures.length,
+                tone: result.missingTextures.length > 0 ? "warning" : "success",
               },
               {
-                label: "Ses",
-                text: `${result.soundTotal} örnek, ${result.missingSounds.length} eksik`,
-                bad: result.missingSounds.length > 0,
+                label: "Eksik ses",
+                value: `${result.missingSounds.length}/${result.soundTotal}`,
+                tone: result.missingSounds.length > 0 ? "error" : "success",
               },
               {
                 label: "BRF tarandı",
-                text: `${result.brfsScanned}/${result.brfsTotal}`,
-                bad: false,
+                value: `${result.brfsScanned}/${result.brfsTotal}`,
               },
-            ].map((chip) => (
-              <span
-                key={chip.label}
-                style={{
-                  border: "1px solid var(--border)",
-                  borderRadius: 999,
-                  padding: "3px 10px",
-                  fontSize: 12,
-                  color: chip.bad ? "var(--warning)" : "var(--text)",
-                  background: "var(--surface)",
-                }}
-              >
-                <span style={{ color: "var(--muted)" }}>{chip.label}: </span>
-                {chip.text}
-              </span>
-            ))}
-          </div>
-          {result.notes.map((note) => (
-            <div key={note} style={{ color: "var(--faint)", fontSize: 11.5, marginTop: 4 }}>
-              {note}
-            </div>
-          ))}
+            ]}
+          />
 
-          {missingTotal === 0 ? (
+          {error && (
+            <div className="uw-banner uw-banner-error" style={{ margin: "8px 12px 0", userSelect: "text" }}>
+              {error}
+            </div>
+          )}
+
+          {result.notes.length > 0 && (
             <div
               style={{
-                marginTop: 18,
-                color: "var(--success)",
-                fontSize: 13,
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
+                padding: "6px 14px",
+                borderBottom: "1px solid var(--border)",
+                color: "var(--muted)",
+                fontSize: 11.5,
               }}
             >
-              <ClipboardCheck size={16} />
-              Eksik varlık bulunamadı — kayıtların başvurduğu mesh/doku/sesler klasörde mevcut.
+              {result.notes.join(" · ")}
             </div>
-          ) : null}
+          )}
 
-          {result.missingMeshes.length > 0 ? (
-            <section style={{ marginTop: 16 }}>
-              <h3 style={{ margin: "0 0 6px", fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>
-                Eksik meshler ({result.missingMeshes.length})
-              </h3>
-              {result.missingMeshes.map((m) => (
-                <div key={m.name} style={{ padding: "5px 0", borderBottom: "1px solid var(--border)" }}>
-                  <span className="mono" style={{ color: "var(--error)", fontSize: 12.5 }}>
-                    {m.name}
-                  </span>
-                  <div style={{ marginTop: 3, display: "flex", flexWrap: "wrap", gap: 4 }}>
-                    {m.users.slice(0, USER_RENDER_CAP).map((u, i) => (
-                      <button
-                        key={`${u.kind}.${u.id}-${i}`}
-                        type="button"
-                        className="mono"
-                        title={`${u.kind}.${u.id} — ${u.file}${u.line > 0 ? `:${u.line}` : ""}`}
-                        style={{ ...btnBase, height: 22, fontSize: 11, padding: "0 7px" }}
-                        onMouseEnter={(e) => btnHover(e, false, true)}
-                        onMouseLeave={(e) => btnHover(e, false, false)}
-                        onClick={() => openUser(u)}
-                      >
-                        {u.kind}.{u.id}
-                      </button>
+          <div className="uw-scroll">
+            {missingTotal === 0 ? (
+              <EmptyState
+                title="Eksik varlık bulunamadı"
+                description="Kayıtların başvurduğu tüm mesh, doku ve ses dosyaları klasörde mevcut."
+              />
+            ) : (
+              <table className="uw-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 90 }}>Tür</th>
+                    <th style={{ width: 260 }}>Varlık Adı</th>
+                    <th>Kullanıldığı Yerler</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(kindFilter === "all" || kindFilter === "mesh") &&
+                    result.missingMeshes.map((m) => (
+                      <tr key={`mesh:${m.name}`}>
+                        <td>
+                          <span className="uw-badge uw-badge-warning">mesh</span>
+                        </td>
+                        <td className="mono" style={{ color: "var(--text-strong)" }}>
+                          {m.name}
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                            {m.users.slice(0, USER_RENDER_CAP).map((u, i) => (
+                              <button
+                                key={`${u.kind}.${u.id}-${i}`}
+                                type="button"
+                                className="mono uw-btn uw-btn-sm"
+                                title={`${u.file}${u.line > 0 ? `:${u.line}` : ""}`}
+                                onClick={() => openUser(u)}
+                              >
+                                {u.kind}.{u.id}
+                              </button>
+                            ))}
+                            {m.users.length > USER_RENDER_CAP && (
+                              <span style={{ color: "var(--faint)", fontSize: 11, alignSelf: "center" }}>
+                                +{m.users.length - USER_RENDER_CAP}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
                     ))}
-                    {m.users.length > USER_RENDER_CAP ? (
-                      <span style={{ color: "var(--faint)", fontSize: 11.5, alignSelf: "center" }}>
-                        +{m.users.length - USER_RENDER_CAP} kayıt daha
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
-            </section>
-          ) : null}
-
-          {result.missingTextures.length > 0 ? (
-            <section style={{ marginTop: 16 }}>
-              <h3 style={{ margin: "0 0 6px", fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>
-                Çözülemeyen dokular ({result.missingTextures.length})
-              </h3>
-              {result.missingTextures.map((t) => (
-                <div key={t.name} style={{ padding: "5px 0", borderBottom: "1px solid var(--border)" }}>
-                  <span className="mono" style={{ color: "var(--warning)", fontSize: 12.5 }}>
-                    {t.name}
-                  </span>
-                  <span style={{ color: "var(--muted)", fontSize: 11.5, marginLeft: 8 }}>
-                    şu BRF'lerde: {t.brfs.slice(0, 4).join(", ")}
-                    {t.brfs.length > 4 ? ` (+${t.brfs.length - 4})` : ""}
-                  </span>
-                </div>
-              ))}
-            </section>
-          ) : null}
-
-          {result.missingSounds.length > 0 ? (
-            <section style={{ marginTop: 16 }}>
-              <h3 style={{ margin: "0 0 6px", fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>
-                Eksik ses örnekleri ({result.missingSounds.length})
-              </h3>
-              {result.missingSounds.map((s, i) => (
-                <div key={`${s.name}-${i}`} style={{ padding: "5px 0", borderBottom: "1px solid var(--border)" }}>
-                  <span className="mono" style={{ color: "var(--error)", fontSize: 12.5 }}>
-                    {s.name}
-                  </span>
-                  <span style={{ color: "var(--muted)", fontSize: 11.5, marginLeft: 8 }}>sound.{s.recordId}</span>
-                </div>
-              ))}
-            </section>
-          ) : null}
-
-          <div style={{ color: "var(--faint)", fontSize: 11.5, marginTop: 16, lineHeight: 1.55 }}>
-            Meshler açık projedeki BRF dosyalarının içinde aranır; doku çözümü standart konum
-            denetimidir (Textures/ ve BRF'nin klasörü). Eksik sayısı sıfırsa oyun içinde
-            “Unable to find mesh” sınıfı çökmeler bu referanslardan gelmez.
+                  {(kindFilter === "all" || kindFilter === "texture") &&
+                    result.missingTextures.map((t) => (
+                      <tr key={`tex:${t.name}`}>
+                        <td>
+                          <span className="uw-badge uw-badge-warning">doku</span>
+                        </td>
+                        <td className="mono" style={{ color: "var(--text-strong)" }}>
+                          {t.name}
+                        </td>
+                        <td className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
+                          {t.brfs.slice(0, 5).join(", ")}
+                          {t.brfs.length > 5 ? ` (+${t.brfs.length - 5})` : ""}
+                        </td>
+                      </tr>
+                    ))}
+                  {(kindFilter === "all" || kindFilter === "sound") &&
+                    result.missingSounds.map((s, i) => (
+                      <tr key={`snd:${s.name}-${i}`}>
+                        <td>
+                          <span className="uw-badge uw-badge-error">ses</span>
+                        </td>
+                        <td className="mono" style={{ color: "var(--error)" }}>
+                          {s.name}
+                        </td>
+                        <td className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
+                          sound.{s.recordId}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            )}
           </div>
-        </div>
+        </>
       )}
     </div>
   );

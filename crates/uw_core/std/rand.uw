@@ -1,0 +1,80 @@
+// std/rand.uw — pure-UW randomness helpers (zero compiler words; auto-discovered from `std/`).
+// Combines the Warband engine's `store_random_in_range` (`math.random_in_range`) with a compact
+// deterministic 12-bit Hull-Dobell LCG (`lcg_next` / `lcg_in_range`) that never overflows fixed-point
+// arithmetic and produces identical sequences across runs and in `uw sim`.
+
+// Random integer in `[lo, hi)` (returns `lo` when `hi <= lo`).
+fn range(lo: number, hi: number) -> number {
+    if hi <= lo {
+        return lo
+    }
+    return math.random_in_range(lo, hi)
+}
+
+// Dice roll `1..=sides` (returns 0 when `sides <= 0`).
+fn roll(sides: number) -> number {
+    if sides <= 0 {
+        return 0
+    }
+    return math.random_in_range(0, sides) + 1
+}
+
+// True with `percent`% probability (`0..=100`). Values <= 0 are always false; >= 100 always true.
+fn chance(percent: number) -> bool {
+    if percent <= 0 {
+        return false
+    }
+    if percent >= 100 {
+        return true
+    }
+    return math.random_in_range(0, 100) < percent
+}
+
+// Picks an index `0..weights.length` proportional to its positive weight in `weights`.
+// Returns -1 when no element has a positive weight.
+fn weighted(weights: list) -> number {
+    let total = 0
+    for w in weights {
+        if w > 0 {
+            total += w
+        }
+    }
+    if total <= 0 {
+        return -1
+    }
+    let pick = math.random_in_range(0, total)
+    let acc = 0
+    for i in 0..weights.length {
+        let w = weights[i]
+        if w > 0 {
+            acc += w
+            if pick < acc {
+                return i
+            }
+        }
+    }
+    return weights.length - 1
+}
+
+// Advances a deterministic 12-bit LCG seed into `0..4096` (full period 4096: Hull-Dobell
+// parameters `a = 257`, `c = 1021`, `m = 4096` stay safely below 32-bit fixed-point overflow).
+fn lcg_next(seed: number) -> number {
+    let s = seed % 4096
+    if s < 0 {
+        s = s + 4096
+    }
+    return (s * 257 + 1021) % 4096
+}
+
+// Maps a deterministic seed value `s` into an integer in `[lo, hi)` (returns `lo` when `hi <= lo`).
+fn lcg_in_range(seed: number, lo: number, hi: number) -> number {
+    let span = hi - lo
+    if span <= 0 {
+        return lo
+    }
+    let s = seed % 4096
+    if s < 0 {
+        s = s + 4096
+    }
+    return lo + (s % span)
+}

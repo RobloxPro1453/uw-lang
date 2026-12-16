@@ -24,9 +24,11 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, Info, MessageSquare, RefreshCw, Search } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import { api, inTauri, type FlowGraphDoc, type FlowGraphLine, type FlowGraphNode } from "../../api";
+import { unquoteKitText } from "../../lib/kitText";
 import { useStudio } from "../../store";
+import CenterNote from "../../components/CenterNote";
 
 const KIND_LABELS: Record<string, string> = {
   dialog: "Diyalog",
@@ -44,25 +46,6 @@ function kindLabel(kind: string): string {
   return KIND_LABELS[kind] ?? kind;
 }
 
-function unquoteKitText(text: string): string {
-  const t = text.trim();
-  if (t.length < 2 || !t.startsWith('"') || !t.endsWith('"')) return t;
-  // Single-pass decode: chained replaces would misread "\\n" (escaped
-  // backslash + n) as backslash + newline.
-  const inner = t.slice(1, -1);
-  let out = "";
-  for (let i = 0; i < inner.length; i += 1) {
-    const c = inner[i];
-    if (c === "\\" && i + 1 < inner.length) {
-      const next = inner[i + 1] as string;
-      out += next === "n" ? "\n" : next === "t" ? "\t" : next;
-      i += 1;
-    } else {
-      out += c;
-    }
-  }
-  return out;
-}
 
 /** First quoted literal of a source line, unquoted (escape-aware). */
 function literalOfLine(sourceLine: string): string | null {
@@ -102,14 +85,15 @@ function kindColor(kind: string): string {
 const btnBase: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
+  gap: 5,
+  height: 25,
+  padding: "0 9px",
+  borderRadius: 2,
+  border: "1px solid var(--border-strong)",
   background: "var(--btn-secondary)",
+  boxShadow: "var(--btn-bevel)",
   color: "var(--text)",
-  fontSize: 12.5,
+  fontSize: 12,
   fontWeight: 500,
   whiteSpace: "nowrap",
   flexShrink: 0,
@@ -138,9 +122,9 @@ function GraphNode(props: NodeProps<GraphNodeT>) {
         width: 232,
         padding: "7px 10px",
         background: "var(--surface)",
-        border: "1px solid var(--border)",
+        border: "1px solid var(--border-strong)",
         borderLeft: `3px solid ${kindColor(d.kind)}`,
-        borderRadius: 4,
+        borderRadius: 2,
         opacity: d.dimmed ? 0.35 : 1,
         boxShadow: props.selected ? "0 0 0 1px var(--accent)" : undefined,
       }}
@@ -252,31 +236,6 @@ function layoutLevels(doc: FlowGraphDoc, visible: Set<string>): Map<string, { x:
   return positions;
 }
 
-function CenterNote({ icon, title, body }: { icon: "info" | "error"; title: string; body?: string }) {
-  const Icon = icon === "error" ? AlertTriangle : Info;
-  return (
-    <div
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        padding: 16,
-        textAlign: "center",
-      }}
-    >
-      <Icon size={20} color={icon === "error" ? "var(--error)" : "var(--muted)"} />
-      <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500, maxWidth: 440 }}>{title}</span>
-      {body ? (
-        <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 440, userSelect: "text", lineHeight: 1.5 }}>
-          {body}
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 function DialogInner(_props: IDockviewPanelProps) {
   const { workspace, pushConsole } = useStudio();
@@ -422,10 +381,15 @@ function DialogInner(_props: IDockviewPanelProps) {
 
   const xyEdges: Edge[] = useMemo(() => {
     if (!doc || !showEdges) return [];
+    const dense = doc.edges.length > 150;
+    // In dense graphs (hundreds of edges), drawing all edges at once turns the
+    // canvas into an unreadable spiderweb — show edges for the selected node only.
+    if (dense && selectedId === null) return [];
     const out: Edge[] = [];
     doc.edges.forEach((e, i) => {
       if (!visibleIds.has(e.from) || !visibleIds.has(e.to)) return;
       const touches = selectedId === null || e.from === selectedId || e.to === selectedId;
+      if (dense && !touches) return;
       out.push({
         id: `${e.from}->${e.to}#${i}`,
         source: e.from,
@@ -542,8 +506,6 @@ function DialogInner(_props: IDockviewPanelProps) {
     }
   };
 
-  const dialogCount = kindCounts.get("dialog") ?? 0;
-
   return (
     <div
       style={{
@@ -554,130 +516,19 @@ function DialogInner(_props: IDockviewPanelProps) {
         background: "var(--bg)",
       }}
     >
-      {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <MessageSquare size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Diyalog Grafı</span>
-        {doc ? (
-          <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-            {doc.nodes.length} düğüm · {doc.edges.length} kenar
-            {dialogCount > 0 ? ` · ${dialogCount} diyalog` : ""}
-          </span>
-        ) : null}
-        <span style={{ flex: 1 }} />
-        <button
-          type="button"
-          disabled={!inTauri || !workspace || loading}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : "Projeden grafı yeniden çiz (uw graph --project)"
-          }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || !workspace || loading ? 0.55 : 1,
-            cursor: !inTauri || !workspace || loading ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace || loading, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace || loading, false)}
-          onClick={() => void load()}
-        >
-          <RefreshCw size={13} />
-          Yenile
-        </button>
-      </div>
-
-      {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda diyalog grafı çalışmaz — masaüstü uygulamasında açın." />
-      ) : !workspace ? (
-        <CenterNote
-          icon="info"
-          title="Önce bir klasör açın."
-          body="Graf, açık UW projesinden uw graph --project ile çizilir (menüler, diyalog durumları, betikler)."
-        />
-      ) : loading && !doc ? (
-        <CenterNote icon="info" title="Graf çiziliyor…" body="uw graph projeyi indirip akışı çıkarıyor; büyük projede sürebilir." />
-      ) : error && !doc ? (
-        <CenterNote icon="error" title="Graf çizilemedi." body={error} />
-      ) : !doc ? (
-        <CenterNote icon="info" title="Henüz çizilmedi." />
-      ) : (
-        <>
-          {error ? (
-            <div
-              style={{
-                flexShrink: 0,
-                margin: "8px 12px 0",
-                padding: "6px 8px",
-                border: "1px solid var(--border)",
-                borderRadius: 4,
-                background: "var(--chrome)",
-                color: "var(--error)",
-                fontSize: 12,
-                userSelect: "text",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              Yenileme başarısız, önceki graf gösteriliyor: {error}
-            </div>
-          ) : null}
-          {/* Toolbar: search + kind filter + edges toggle */}
-          <div
-            style={{
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "8px 12px",
-              borderBottom: "1px solid var(--border)",
-              flexWrap: "wrap",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                background: "var(--input-bg)",
-                border: "1px solid var(--input-border)",
-                borderRadius: 4,
-                padding: "0 8px",
-                height: 27,
-                width: 240,
-              }}
-            >
-              <Search size={13} color="var(--muted)" />
+      {/* Single unified toolbar: search + kind filter + edges + refresh */}
+      <div className="uw-toolbar" style={{ flexWrap: "wrap" }}>
+        {doc && (
+          <>
+            <div className="uw-search" style={{ width: 200, height: 26 }}>
+              <Search size={12} color="var(--faint)" style={{ flexShrink: 0 }} />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") runSearch();
                 }}
-                placeholder="Düğüm ara (id ya da metin)"
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  background: "transparent",
-                  border: "none",
-                  outline: "none",
-                  color: "var(--text)",
-                  fontSize: 12.5,
-                  fontFamily: "inherit",
-                }}
+                placeholder="Düğüm ara..."
               />
             </div>
             {[
@@ -693,61 +544,112 @@ function DialogInner(_props: IDockviewPanelProps) {
                   key={chip.key}
                   type="button"
                   aria-pressed={active}
-                  style={{
-                    ...btnBase,
-                    height: 24,
-                    fontSize: 11.5,
-                    color: active ? "var(--text-strong)" : "var(--text)",
-                    fontWeight: active ? 600 : 500,
-                  }}
-                  onMouseEnter={(e) => btnHover(e, false, true)}
-                  onMouseLeave={(e) => btnHover(e, false, false)}
+                  className={`uw-pill ${active ? "active" : ""}`}
+                  style={{ height: 24, fontSize: 11.5 }}
                   onClick={() => setKindFilter(chip.key)}
                 >
                   {chip.label}
                 </button>
               );
             })}
-            <span style={{ flex: 1 }} />
-            <button
-              type="button"
-              aria-pressed={showEdges}
-              title="Kenarları göster/gizle (yoğun grafikte okunaklılık için)"
-              style={{
-                ...btnBase,
-                height: 24,
-                fontSize: 11.5,
-                color: showEdges ? "var(--text-strong)" : "var(--text)",
-                fontWeight: showEdges ? 600 : 500,
-              }}
-              onMouseEnter={(e) => btnHover(e, false, true)}
-              onMouseLeave={(e) => btnHover(e, false, false)}
-              onClick={() => setShowEdges((v) => !v)}
-            >
-              Kenarlar
-            </button>
-          </div>
+          </>
+        )}
+        <span style={{ flex: 1 }} />
+        {doc && (
+          <button
+            type="button"
+            aria-pressed={showEdges}
+            className={`uw-pill ${showEdges ? "active" : ""}`}
+            style={{ height: 24, fontSize: 11.5 }}
+            title="Kenarları göster/gizle"
+            onClick={() => setShowEdges((v) => !v)}
+          >
+            Kenarlar ({doc.edges.length})
+          </button>
+        )}
+        <button
+          type="button"
+          className="uw-btn uw-btn-sm"
+          disabled={!inTauri || !workspace || loading}
+          onClick={() => void load()}
+        >
+          <RefreshCw size={12} />
+          Yenile
+        </button>
+      </div>
 
-          {dialogCount === 0 ? (
-            <div
-              style={{
-                flexShrink: 0,
-                padding: "6px 12px",
-                borderBottom: "1px solid var(--border)",
-                background: "var(--chrome)",
-                color: "var(--muted)",
-                fontSize: 11.5,
-                lineHeight: 1.5,
-              }}
-            >
-              Bu projede çekirdek <span className="mono">dialog</span> düğümü yok — graf menü/betik
-              akışını gösteriyor. Diyalog durumları, projede <span className="mono">dialog</span>{" "}
-              bildirimi olduğunda düğüm olarak oluşur. Bu görünüm salt okumadır; düzenleme dosya /
-              Tablo Editörü üzerindendir.
+      {!inTauri ? (
+        <CenterNote icon="info" title="Diyalog grafı masaüstü uygulamasında çalışır." />
+      ) : !workspace ? (
+        <CenterNote
+          icon="info"
+          title="Önce bir klasör açın."
+          body="Menü, diyalog ve betik akışı açık UW projesinden çıkarılır."
+        />
+      ) : loading && !doc ? (
+        <CenterNote icon="info" title="Graf çiziliyor..." />
+      ) : error && !doc ? (
+        <CenterNote icon="error" title="Graf çizilemedi." body={error} />
+      ) : !doc ? (
+        <CenterNote icon="info" title="Henüz çizilmedi." />
+      ) : (
+        <>
+          {error ? (
+            <div className="uw-banner uw-banner-error" style={{ margin: "8px 12px 0", userSelect: "text", whiteSpace: "pre-wrap" }}>
+              Yenileme başarısız: {error}
             </div>
           ) : null}
 
-          <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+          <div className="uw-split">
+            {/* Sol: okunabilir düğüm listesi — 558 kutucuk arasında kaybolmadan anında odaklan */}
+            <div className="uw-pane-list" style={{ width: 250 }}>
+              <div className="uw-scroll" style={{ padding: "6px 0" }}>
+                {xyNodes.slice(0, 250).map((n) => {
+                  const data = n.data as { id?: string; kind?: string; label?: string };
+                  const isSel = selectedId === n.id;
+                  return (
+                    <div
+                      key={n.id}
+                      role="button"
+                      tabIndex={0}
+                      className={`uw-list-row ${isSel ? "selected" : ""}`}
+                      onClick={() => focusNode(n.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          focusNode(n.id);
+                        }
+                      }}
+                    >
+                      <span
+                        className="mono"
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: 11.5,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {data.label || n.id}
+                      </span>
+                      {data.kind && (
+                        <span style={{ fontSize: 10, color: "var(--faint)", flexShrink: 0 }}>
+                          {kindLabel(data.kind)}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+                {xyNodes.length > 250 && (
+                  <div style={{ padding: "6px 12px", fontSize: 11, color: "var(--faint)" }}>
+                    +{xyNodes.length - 250} düğüm daha (yukarıdan arayın)
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
               <ReactFlow
                 nodes={xyNodes}
@@ -885,8 +787,9 @@ function DialogInner(_props: IDockviewPanelProps) {
                                     boxSizing: "border-box",
                                     background: "var(--input-bg)",
                                     border: "1px solid var(--input-border)",
-                                    borderRadius: 4,
-                                    color: "var(--text)",
+                                    borderRadius: 2,
+                                    boxShadow: "var(--input-inset)",
+                                    color: "var(--text-strong)",
                                     fontSize: 12.5,
                                     fontFamily: "inherit",
                                     lineHeight: 1.5,

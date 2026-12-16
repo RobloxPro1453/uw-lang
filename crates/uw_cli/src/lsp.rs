@@ -387,6 +387,479 @@ pub fn uri_to_path(uri: &str) -> PathBuf {
     PathBuf::from(decoded)
 }
 
+/// A local file path to a `file://` URI (percent-encoding spaces and reserved chars;
+/// Windows drive paths become `file:///C:/...`).
+pub fn path_to_uri(path: &Path) -> String {
+    let raw = path.display().to_string().replace('\\', "/");
+    let stripped = raw.strip_prefix("//?/").unwrap_or(&raw);
+    let mut encoded = String::with_capacity(stripped.len() + 10);
+    if stripped.starts_with('/') {
+        encoded.push_str("file://");
+    } else {
+        encoded.push_str("file:///");
+    }
+    for byte in stripped.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' | b':' => {
+                encoded.push(byte as char);
+            }
+            b => {
+                use std::fmt::Write as _;
+                let _ = write!(encoded, "%{b:02X}");
+            }
+        }
+    }
+    encoded
+}
+
+/// One symbol extracted from a `.uw` file (for `documentSymbol` and `definition`).
+#[derive(Debug, Clone)]
+struct DocSym {
+    /// Display name (`buy_goods`, `party.guild_caravan`, `class Camp`, ...).
+    name: String,
+    /// Lookup keys that should resolve to this declaration (`["buy_goods"]`, `["party.guild_caravan", "guild_caravan"]`).
+    keys: Vec<String>,
+    /// LSP SymbolKind (5 Class, 6 Method, 8 Field, 12 Function, 13 Variable, 14 Constant, 23 Struct, 24 Event).
+    kind: u32,
+    detail: String,
+    /// 0-based LSP range covering the item.
+    start_line: usize,
+    start_col: usize,
+    end_line: usize,
+    end_col: usize,
+    /// 0-based LSP range covering the identifier itself.
+    sel_start_line: usize,
+    sel_start_col: usize,
+    sel_end_line: usize,
+    sel_end_col: usize,
+    children: Vec<DocSym>,
+}
+
+fn span_to_lsp(text: &str, span: uw_core::ast::Span) -> (usize, usize, usize, usize) {
+    let (sl, sc) = uw_core::error::line_col(text, span.start.min(text.len()));
+    let end = span.end.max(span.start).min(text.len());
+    let (el, ec) = uw_core::error::line_col(text, end);
+    (
+        sl.saturating_sub(1),
+        sc.saturating_sub(1),
+        el.saturating_sub(1),
+        ec.saturating_sub(1),
+    )
+}
+
+fn doc_sym_to_json(sym: &DocSym) -> Value {
+    let mut obj = json!({
+        "name": sym.name,
+        "kind": sym.kind,
+        "range": {
+            "start": { "line": sym.start_line, "character": sym.start_col },
+            "end": { "line": sym.end_line, "character": sym.end_col },
+        },
+        "selectionRange": {
+            "start": { "line": sym.sel_start_line, "character": sym.sel_start_col },
+            "end": { "line": sym.sel_end_line, "character": sym.sel_end_col },
+        },
+    });
+    if !sym.detail.is_empty() {
+        obj["detail"] = Value::String(sym.detail.clone());
+    }
+    if !sym.children.is_empty() {
+        obj["children"] = Value::Array(sym.children.iter().map(doc_sym_to_json).collect());
+    }
+    obj
+}
+
+/// Extracts structured symbols from a `.uw` source buffer using `uw_core::parse`, falling back
+/// to a lightweight top-level line scanner when the buffer has in-progress syntax errors.
+fn extract_document_symbols(text: &str) -> Vec<DocSym> {
+    if let Ok(file) = uw_core::parse("doc", "doc.uw", text) {
+        let mut out = Vec::new();
+        for item in &file.items {
+            match item {
+                uw_core::ast::Item::Fn { inline, name, params, ret_kind, span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, name.span);
+                    let pnames: Vec<&str> = params.iter().map(|p| p.text.as_str()).collect();
+                    let ret = ret_kind
+                        .as_ref()
+                        .map(|r| format!(" -> {}", r.text))
+                        .unwrap_or_default();
+                    let prefix = if *inline { "inline fn" } else { "fn" };
+                    out.push(DocSym {
+                        name: name.text.clone(),
+                        keys: vec![name.text.clone()],
+                        kind: 12,
+                        detail: format!("{prefix}({}){ret}", pnames.join(", ")),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children: Vec::new(),
+                    });
+                }
+                uw_core::ast::Item::Const { name, span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, name.span);
+                    out.push(DocSym {
+                        name: name.text.clone(),
+                        keys: vec![name.text.clone()],
+                        kind: 14,
+                        detail: "const".to_owned(),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children: Vec::new(),
+                    });
+                }
+                uw_core::ast::Item::Var(decl) => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, decl.span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, decl.name.span);
+                    let (full_name, kind_id, keys) = match &decl.kind {
+                        Some(k) => (
+                            format!("{}.{}", k.text, decl.name.text),
+                            8,
+                            vec![format!("{}.{}", k.text, decl.name.text), decl.name.text.clone()],
+                        ),
+                        None => (decl.name.text.clone(), 13, vec![decl.name.text.clone()]),
+                    };
+                    let detail = decl
+                        .ty
+                        .as_ref()
+                        .map(|t| format!("var: {}", t.name.text))
+                        .unwrap_or_else(|| "var".to_owned());
+                    out.push(DocSym {
+                        name: full_name,
+                        keys,
+                        kind: kind_id,
+                        detail,
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children: Vec::new(),
+                    });
+                }
+                uw_core::ast::Item::Class { name, fields, span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, name.span);
+                    let children = fields
+                        .iter()
+                        .map(|f| {
+                            let (fsl, fsc, fel, fec) = span_to_lsp(text, f.span);
+                            let (fssl, fssc, fsel, fsec) = span_to_lsp(text, f.name.span);
+                            DocSym {
+                                name: f.name.text.clone(),
+                                keys: vec![format!("{}.{}", name.text, f.name.text)],
+                                kind: 8,
+                                detail: f.ty.as_ref().map(|t| t.text.clone()).unwrap_or_default(),
+                                start_line: fsl, start_col: fsc, end_line: fel, end_col: fec,
+                                sel_start_line: fssl, sel_start_col: fssc, sel_end_line: fsel, sel_end_col: fsec,
+                                children: Vec::new(),
+                            }
+                        })
+                        .collect();
+                    out.push(DocSym {
+                        name: name.text.clone(),
+                        keys: vec![name.text.clone()],
+                        kind: 5,
+                        detail: "class".to_owned(),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children,
+                    });
+                }
+                uw_core::ast::Item::Event { name, params, span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, name.span);
+                    let pnames: Vec<&str> = params.iter().map(|p| p.text.as_str()).collect();
+                    out.push(DocSym {
+                        name: name.text.clone(),
+                        keys: vec![name.text.clone()],
+                        kind: 24,
+                        detail: format!("event({})", pnames.join(", ")),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children: Vec::new(),
+                    });
+                }
+                uw_core::ast::Item::NewRecord { kind, id, span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, id.span);
+                    let qualified = format!("{}.{}", kind.text, id.text);
+                    out.push(DocSym {
+                        name: qualified.clone(),
+                        keys: vec![qualified, id.text.clone()],
+                        kind: 23,
+                        detail: format!("new {}", kind.text),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children: Vec::new(),
+                    });
+                }
+                uw_core::ast::Item::Override { target, span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, target.span);
+                    let dotted: String = target
+                        .parts
+                        .iter()
+                        .map(|p| p.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join(".");
+                    out.push(DocSym {
+                        name: format!("override {dotted}"),
+                        keys: vec![dotted],
+                        kind: 6,
+                        detail: "override".to_owned(),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children: Vec::new(),
+                    });
+                }
+                uw_core::ast::Item::Menu { name, options, span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, name.span);
+                    let children = options
+                        .iter()
+                        .map(|o| {
+                            let (osl, osc, oel, oec) = span_to_lsp(text, o.span);
+                            let (ossl, ossc, osel, osec) = span_to_lsp(text, o.id.span);
+                            DocSym {
+                                name: o.id.text.clone(),
+                                keys: vec![format!("menu.{}.{}", name.text, o.id.text)],
+                                kind: 6,
+                                detail: "option".to_owned(),
+                                start_line: osl, start_col: osc, end_line: oel, end_col: oec,
+                                sel_start_line: ossl, sel_start_col: ossc, sel_end_line: osel, sel_end_col: osec,
+                                children: Vec::new(),
+                            }
+                        })
+                        .collect();
+                    out.push(DocSym {
+                        name: format!("menu.{}", name.text),
+                        keys: vec![format!("menu.{}", name.text), name.text.clone()],
+                        kind: 23,
+                        detail: "menu".to_owned(),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children,
+                    });
+                }
+                uw_core::ast::Item::Screen { name, span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, name.span);
+                    out.push(DocSym {
+                        name: format!("screen.{}", name.text),
+                        keys: vec![format!("screen.{}", name.text), name.text.clone()],
+                        kind: 23,
+                        detail: "screen".to_owned(),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children: Vec::new(),
+                    });
+                }
+                uw_core::ast::Item::On { event, span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, event.span);
+                    let ev: String = event
+                        .parts
+                        .iter()
+                        .map(|p| p.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join(".");
+                    out.push(DocSym {
+                        name: format!("on {ev}"),
+                        keys: Vec::new(),
+                        kind: 24,
+                        detail: "listener".to_owned(),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children: Vec::new(),
+                    });
+                }
+                uw_core::ast::Item::Every { span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    out.push(DocSym {
+                        name: "every".to_owned(),
+                        keys: Vec::new(),
+                        kind: 24,
+                        detail: "timer".to_owned(),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: sl, sel_start_col: sc, sel_end_line: sl, sel_end_col: sc + 5,
+                        children: Vec::new(),
+                    });
+                }
+                uw_core::ast::Item::Extend { target, span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, target.span);
+                    let dotted: String = target
+                        .parts
+                        .iter()
+                        .map(|p| p.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join(".");
+                    out.push(DocSym {
+                        name: format!("extend {dotted}"),
+                        keys: Vec::new(),
+                        kind: 6,
+                        detail: "extend".to_owned(),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children: Vec::new(),
+                    });
+                }
+                uw_core::ast::Item::Talk { player, from, to, span, .. } => {
+                    let (sl, sc, el, ec) = span_to_lsp(text, *span);
+                    let (ssl, ssc, sel, sec) = span_to_lsp(text, from.span);
+                    let kw = if *player { "reply" } else { "talk" };
+                    out.push(DocSym {
+                        name: format!("{kw} {} -> {}", from.text, to.text),
+                        keys: Vec::new(),
+                        kind: 24,
+                        detail: "dialog".to_owned(),
+                        start_line: sl, start_col: sc, end_line: el, end_col: ec,
+                        sel_start_line: ssl, sel_start_col: ssc, sel_end_line: sel, sel_end_col: sec,
+                        children: Vec::new(),
+                    });
+                }
+            }
+        }
+        return out;
+    }
+
+    // Fallback line scanner for buffers with in-progress syntax errors while typing.
+    let mut out = Vec::new();
+    for (line_idx, line) in text.lines().enumerate() {
+        let trimmed = line.trim_start();
+        let indent = line.len() - trimmed.len();
+        let (kw, kind, rest) = if let Some(r) = trimmed.strip_prefix("inline fn ") {
+            ("inline fn", 12u32, r)
+        } else if let Some(r) = trimmed.strip_prefix("fn ") {
+            ("fn", 12, r)
+        } else if let Some(r) = trimmed.strip_prefix("const ") {
+            ("const", 14, r)
+        } else if let Some(r) = trimmed.strip_prefix("var ") {
+            ("var", 13, r)
+        } else if let Some(r) = trimmed.strip_prefix("class ") {
+            ("class", 5, r)
+        } else if let Some(r) = trimmed.strip_prefix("event ") {
+            ("event", 24, r)
+        } else if let Some(r) = trimmed.strip_prefix("new ") {
+            ("new", 23, r)
+        } else if let Some(r) = trimmed.strip_prefix("override ") {
+            ("override", 6, r)
+        } else {
+            continue;
+        };
+        let token: String = rest
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.'))
+            .collect();
+        if token.is_empty() {
+            continue;
+        }
+        let name_col = indent + kw.len() + 1;
+        let name_end = name_col + token.chars().count();
+        let mut keys = vec![token.clone()];
+        if let Some((_, tail)) = token.rsplit_once('.') {
+            keys.push(tail.to_owned());
+        }
+        out.push(DocSym {
+            name: token,
+            keys,
+            kind,
+            detail: kw.to_owned(),
+            start_line: line_idx,
+            start_col: indent,
+            end_line: line_idx,
+            end_col: line.chars().count(),
+            sel_start_line: line_idx,
+            sel_start_col: name_col,
+            sel_end_line: line_idx,
+            sel_end_col: name_end,
+            children: Vec::new(),
+        });
+    }
+    out
+}
+
+/// Walks `.uw` files under `folder`, skipping heavy/unrelated directories (`target`, `.git`,
+/// `node_modules`), capped at `MAX_PROJECT_UW_FILES` so huge repos stay responsive.
+const MAX_PROJECT_UW_FILES: usize = 2000;
+
+fn collect_project_uw_files(folder: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![folder.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let mut children: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+        children.sort();
+        for path in children {
+            if out.len() >= MAX_PROJECT_UW_FILES {
+                return out;
+            }
+            if path.is_dir() {
+                let skip = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| matches!(n, "target" | ".git" | "node_modules" | ".decompile"));
+                if !skip {
+                    stack.push(path);
+                }
+            } else if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("uw")) {
+                out.push(path);
+            }
+        }
+    }
+    out
+}
+
+/// Resolves an `import a.b` target to an existing `.uw` file under `folder`, if present.
+fn resolve_import_target(folder: &Path, module_path: &str) -> Option<PathBuf> {
+    let parts: Vec<&str> = module_path.split('.').filter(|s| !s.is_empty()).collect();
+    if parts.is_empty() || parts[0] == "std" {
+        return None;
+    }
+    let rel = parts.join("/") + ".uw";
+    for candidate in [
+        folder.join(&rel),
+        folder.join("features").join(&rel),
+        folder.join("lib").join(&rel),
+    ] {
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Finds all word-boundary occurrences of `needle` in `text`, returning 0-based `(line, start, end)`.
+fn find_word_occurrences(text: &str, needle: &str, limit: usize) -> Vec<(usize, usize, usize)> {
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = Vec::new();
+    for (line_idx, line) in text.lines().enumerate() {
+        // Skip comments after `//`
+        let code = match line.find("//") {
+            Some(pos) => &line[..pos],
+            None => line,
+        };
+        let mut search_from = 0usize;
+        while let Some(rel) = code[search_from..].find(needle) {
+            let start_byte = search_from + rel;
+            let end_byte = start_byte + needle.len();
+            let before_ok = code[..start_byte].chars().next_back().is_none_or(|c| !is_word(c));
+            let after_ok = code[end_byte..].chars().next().is_none_or(|c| !is_word(c));
+            if before_ok && after_ok {
+                let start_col = code[..start_byte].chars().count();
+                let end_col = start_col + needle.chars().count();
+                out.push((line_idx, start_col, end_col));
+                if out.len() >= limit {
+                    return out;
+                }
+            }
+            search_from = end_byte;
+        }
+    }
+    out
+}
+
 fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
@@ -673,6 +1146,227 @@ impl<R: BufRead, W: Write> Server<R, W> {
         json!({ "isIncomplete": false, "items": items })
     }
 
+    /// `textDocument/documentSymbol`: returns the structured outline for the open or on-disk `.uw` file.
+    fn document_symbol_result(&self, params: &Value) -> Value {
+        let Some(uri) = params
+            .get("textDocument")
+            .and_then(|d| d.get("uri"))
+            .and_then(Value::as_str)
+        else {
+            return Value::Array(Vec::new());
+        };
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(t) => t.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(t) => t,
+                Err(_) => return Value::Array(Vec::new()),
+            },
+        };
+        let syms = extract_document_symbols(&text);
+        Value::Array(syms.iter().map(doc_sym_to_json).collect())
+    }
+
+    /// `textDocument/definition`: resolves imports, `module.symbol`, `kind.id` records/overrides,
+    /// and bare declarations across the open document and project `.uw` files.
+    fn definition_result(&self, params: &Value) -> Value {
+        let Some(uri) = params
+            .get("textDocument")
+            .and_then(|d| d.get("uri"))
+            .and_then(Value::as_str)
+        else {
+            return Value::Null;
+        };
+        let position = params.get("position").cloned().unwrap_or(Value::Null);
+        let line = position.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let character = position.get("character").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(t) => t.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(t) => t,
+                Err(_) => return Value::Null,
+            },
+        };
+        let Some((word, _, _)) = word_at(&text, line, character) else {
+            return Value::Null;
+        };
+        let folder = project_folder_for(&path)
+            .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+
+        // 1. `import features.trading` / `import lib.map_zones` -> jump to target file start.
+        if let Some(line_text) = text.lines().nth(line) {
+            if line_text.trim_start().starts_with("import ") {
+                if let Some(target) = resolve_import_target(&folder, &word) {
+                    return json!({
+                        "uri": path_to_uri(&target),
+                        "range": {
+                            "start": { "line": 0, "character": 0 },
+                            "end": { "line": 0, "character": 0 },
+                        }
+                    });
+                }
+            }
+        }
+
+        let mut locations: Vec<Value> = Vec::new();
+        let push_sym = |locations: &mut Vec<Value>, file_uri: &str, sym: &DocSym| {
+            locations.push(json!({
+                "uri": file_uri,
+                "range": {
+                    "start": { "line": sym.sel_start_line, "character": sym.sel_start_col },
+                    "end": { "line": sym.sel_end_line, "character": sym.sel_end_col },
+                }
+            }));
+        };
+
+        // 2. Search current document first.
+        let tail_only = word.rsplit_once('.').map(|(_, t)| t);
+        let prefix_mod = word.split_once('.').map(|(m, _)| m);
+        for sym in extract_document_symbols(&text) {
+            if sym.keys.iter().any(|k| k == &word) {
+                push_sym(&mut locations, uri, &sym);
+            }
+        }
+        if !locations.is_empty() {
+            return if locations.len() == 1 {
+                locations.remove(0)
+            } else {
+                Value::Array(locations)
+            };
+        }
+
+        // 3. Search across project `.uw` files (preferring an open buffer if present).
+        let open_by_path: BTreeMap<PathBuf, (String, String)> = self
+            .docs
+            .iter()
+            .map(|(u, body)| (uri_to_path(u), (u.clone(), body.clone())))
+            .collect();
+        for file_path in collect_project_uw_files(&folder) {
+            let (file_uri, content) = match open_by_path.get(&file_path) {
+                Some((u, b)) => (u.clone(), b.clone()),
+                None => match std::fs::read_to_string(&file_path) {
+                    Ok(b) => (path_to_uri(&file_path), b),
+                    Err(_) => continue,
+                },
+            };
+            if file_uri == uri {
+                continue;
+            }
+            let stem = file_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
+            for sym in extract_document_symbols(&content) {
+                let direct_hit = sym.keys.iter().any(|k| k == &word);
+                let module_hit = prefix_mod == Some(stem)
+                    && tail_only.is_some_and(|t| sym.keys.iter().any(|k| k == t));
+                if direct_hit || module_hit {
+                    push_sym(&mut locations, &file_uri, &sym);
+                }
+            }
+        }
+
+        // 4. Fallback: if dotted `mod.sym` didn't match a module stem (e.g. aliased import), match tail.
+        if locations.is_empty() {
+            if let Some(tail) = tail_only {
+                for file_path in collect_project_uw_files(&folder) {
+                    let (file_uri, content) = match open_by_path.get(&file_path) {
+                        Some((u, b)) => (u.clone(), b.clone()),
+                        None => match std::fs::read_to_string(&file_path) {
+                            Ok(b) => (path_to_uri(&file_path), b),
+                            Err(_) => continue,
+                        },
+                    };
+                    for sym in extract_document_symbols(&content) {
+                        if sym.keys.iter().any(|k| k == tail) {
+                            push_sym(&mut locations, &file_uri, &sym);
+                        }
+                    }
+                }
+            }
+        }
+
+        match locations.len() {
+            0 => Value::Null,
+            1 => locations.remove(0),
+            _ => Value::Array(locations),
+        }
+    }
+
+    /// `textDocument/references`: finds all word-boundary references across open buffers and project `.uw` files.
+    fn references_result(&self, params: &Value) -> Value {
+        let Some(uri) = params
+            .get("textDocument")
+            .and_then(|d| d.get("uri"))
+            .and_then(Value::as_str)
+        else {
+            return Value::Array(Vec::new());
+        };
+        let position = params.get("position").cloned().unwrap_or(Value::Null);
+        let line = position.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let character = position.get("character").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(t) => t.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(t) => t,
+                Err(_) => return Value::Array(Vec::new()),
+            },
+        };
+        let Some((word, _, _)) = word_at(&text, line, character) else {
+            return Value::Array(Vec::new());
+        };
+        let needle = word.rsplit_once('.').map(|(_, t)| t).unwrap_or(word.as_str());
+        let folder = project_folder_for(&path)
+            .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+
+        let mut locations: Vec<Value> = Vec::new();
+        const MAX_REFS: usize = 500;
+        let mut seen_uris = std::collections::BTreeSet::new();
+
+        // Scan open buffers first (always reflects unsaved edits).
+        for (doc_uri, doc_text) in &self.docs {
+            seen_uris.insert(doc_uri.clone());
+            let rem = MAX_REFS.saturating_sub(locations.len());
+            if rem == 0 {
+                break;
+            }
+            for (l, sc, ec) in find_word_occurrences(doc_text, needle, rem) {
+                locations.push(json!({
+                    "uri": doc_uri,
+                    "range": {
+                        "start": { "line": l, "character": sc },
+                        "end": { "line": l, "character": ec },
+                    }
+                }));
+            }
+        }
+
+        // Scan remaining project `.uw` files on disk.
+        for file_path in collect_project_uw_files(&folder) {
+            if locations.len() >= MAX_REFS {
+                break;
+            }
+            let file_uri = path_to_uri(&file_path);
+            if seen_uris.contains(&file_uri) {
+                continue;
+            }
+            let Ok(content) = std::fs::read_to_string(&file_path) else { continue };
+            let rem = MAX_REFS.saturating_sub(locations.len());
+            for (l, sc, ec) in find_word_occurrences(&content, needle, rem) {
+                locations.push(json!({
+                    "uri": file_uri,
+                    "range": {
+                        "start": { "line": l, "character": sc },
+                        "end": { "line": l, "character": ec },
+                    }
+                }));
+            }
+        }
+        Value::Array(locations)
+    }
+
     /// Full diagnostics for a document: the provider over its project folder (the whole
     /// checker on open/save). The provider receives the buffer too, for its fallback.
     fn publish_full(&mut self, uri: &str) {
@@ -696,6 +1390,9 @@ impl<R: BufRead, W: Write> Server<R, W> {
                                 "textDocumentSync": 1,
                                 "hoverProvider": true,
                                 "completionProvider": { "triggerCharacters": ["."] },
+                                "definitionProvider": true,
+                                "documentSymbolProvider": true,
+                                "referencesProvider": true,
                             },
                             "serverInfo": { "name": "uw-lsp", "version": env!("CARGO_PKG_VERSION") },
                         }),
@@ -749,6 +1446,24 @@ impl<R: BufRead, W: Write> Server<R, W> {
             "textDocument/completion" => {
                 if let Some(id) = &id {
                     let result = self.completion_result(&params);
+                    self.respond(id, result);
+                }
+            }
+            "textDocument/documentSymbol" => {
+                if let Some(id) = &id {
+                    let result = self.document_symbol_result(&params);
+                    self.respond(id, result);
+                }
+            }
+            "textDocument/definition" => {
+                if let Some(id) = &id {
+                    let result = self.definition_result(&params);
+                    self.respond(id, result);
+                }
+            }
+            "textDocument/references" => {
+                if let Some(id) = &id {
+                    let result = self.references_result(&params);
                     self.respond(id, result);
                 }
             }
@@ -1060,7 +1775,11 @@ mod tests {
         let path = uri_to_path("file:///C:/Users/x/my%20mod/main.uw");
         let shown = path.display().to_string().replace('\\', "/");
         assert!(shown.contains("my mod/main.uw"), "{shown}");
-        assert!(shown.to_lowercase().starts_with("c:"), "the drive survives: {shown}");
+        if cfg!(windows) {
+            assert!(shown.to_lowercase().starts_with("c:"), "the drive survives: {shown}");
+        } else {
+            assert!(shown.to_lowercase().starts_with("/c:"), "the POSIX root survives: {shown}");
+        }
     }
 
     #[test]
@@ -1071,5 +1790,79 @@ mod tests {
             "end": {"line": 1, "character": 4},
         });
         assert_eq!(splice_range(text, &range, "x"), "fn a() {}\nfn x() {}\n");
+    }
+
+    #[test]
+    fn path_to_uri_roundtrips_with_uri_to_path() {
+        let p = PathBuf::from(if cfg!(windows) {
+            r"C:\Users\dev\my mod\features\main.uw"
+        } else {
+            "/home/dev/my mod/features/main.uw"
+        });
+        let uri = path_to_uri(&p);
+        assert!(uri.starts_with("file:///"), "{uri}");
+        assert!(uri.contains("my%20mod"), "{uri}");
+        let back = uri_to_path(&uri);
+        assert_eq!(
+            back.display().to_string().replace('\\', "/").to_lowercase(),
+            p.display().to_string().replace('\\', "/").to_lowercase()
+        );
+    }
+
+    #[test]
+    fn document_symbols_definition_and_references_work_end_to_end() {
+        let dir = std::env::temp_dir().join(format!("uw_lsp_v2_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("features")).unwrap();
+        let main_path = dir.join("main.uw");
+        let helper_path = dir.join("features").join("trading.uw");
+        let main_text = "import features.trading\nconst LIMIT = 5\nfn start_trade() {\n  let x = trading.buy_goods(LIMIT)\n}\n";
+        let helper_text = "var profit = 0\nfn buy_goods(qty: number) -> number {\n  profit += qty\n  return profit\n}\n";
+        std::fs::write(&main_path, main_text).unwrap();
+        std::fs::write(&helper_path, helper_text).unwrap();
+
+        let main_uri = path_to_uri(&main_path);
+        let helper_uri = path_to_uri(&helper_path);
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":main_uri,"text":main_text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/documentSymbol","params":{"textDocument":{"uri":main_uri}}}),
+            // Jump on `LIMIT` (same-file const)
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":main_uri},"position":{"line":3,"character":29}}}),
+            // Jump on `trading.buy_goods` (cross-file fn)
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/definition","params":{"textDocument":{"uri":main_uri},"position":{"line":3,"character":20}}}),
+            // Jump on `features.trading` in `import` line
+            json!({"jsonrpc":"2.0","id":5,"method":"textDocument/definition","params":{"textDocument":{"uri":main_uri},"position":{"line":0,"character":12}}}),
+            // References to `buy_goods` across both files
+            json!({"jsonrpc":"2.0","id":6,"method":"textDocument/references","params":{"textDocument":{"uri":main_uri},"position":{"line":3,"character":20}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","id":10,"method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert_eq!(by_id[&1]["result"]["capabilities"]["definitionProvider"], true);
+        assert_eq!(by_id[&1]["result"]["capabilities"]["documentSymbolProvider"], true);
+        assert_eq!(by_id[&1]["result"]["capabilities"]["referencesProvider"], true);
+
+        let syms = by_id[&2]["result"].as_array().expect("symbols array");
+        assert!(syms.iter().any(|s| s["name"] == "LIMIT" && s["kind"] == 14), "{syms:?}");
+        assert!(syms.iter().any(|s| s["name"] == "start_trade" && s["kind"] == 12), "{syms:?}");
+
+        assert_eq!(by_id[&3]["result"]["uri"], main_uri);
+        assert_eq!(by_id[&3]["result"]["range"]["start"]["line"], 1);
+
+        assert_eq!(by_id[&4]["result"]["uri"], helper_uri);
+        assert_eq!(by_id[&4]["result"]["range"]["start"]["line"], 1);
+
+        assert_eq!(by_id[&5]["result"]["uri"], helper_uri);
+        assert_eq!(by_id[&5]["result"]["range"]["start"]["line"], 0);
+
+        let refs = by_id[&6]["result"].as_array().expect("references array");
+        assert_eq!(refs.len(), 2, "expected call in main.uw + decl in trading.uw: {refs:?}");
     }
 }

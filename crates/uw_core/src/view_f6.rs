@@ -67,6 +67,9 @@ pub struct SlotView {
     /// Slot space (`party`) → the slot families living in it (`town`, `center`, …), from
     /// `slot_bases.toml` `[families]`.
     families: std::collections::BTreeMap<String, Vec<String>>,
+    /// Slot tail (`renown`, `lord`) → `Some(space)` when every slot with that tail lives in one
+    /// slot space, or `None` when shared across multiple spaces (prevents ambiguous global inference).
+    unique_space: HashMap<String, Option<String>>,
 }
 
 /// The `<family>` of a slot operation and whether it reads (`_get_slot`) or writes
@@ -98,6 +101,32 @@ impl SlotView {
             "kit-meta/slot_bases.toml",
         )
         .unwrap_or_default();
+        // Build `tail -> Some(space)` when a slot tail belongs to exactly one slot space across
+        // all known spaces, or `None` when shared (so untyped `global.<name>.<tail>` never guesses).
+        let mut family_to_space: HashMap<String, String> = HashMap::new();
+        for (space, fams) in &view.families {
+            family_to_space.insert(space.clone(), space.clone());
+            for f in fams {
+                family_to_space.insert(f.clone(), space.clone());
+            }
+        }
+        for easy_list in view.by_native.values() {
+            for easy in easy_list {
+                let Some((fam, tail)) = easy.split_once('.') else { continue };
+                let space = family_to_space
+                    .get(fam)
+                    .cloned()
+                    .unwrap_or_else(|| fam.to_owned());
+                view.unique_space
+                    .entry(tail.to_owned())
+                    .and_modify(|slot| {
+                        if slot.as_deref() != Some(space.as_str()) {
+                            *slot = None;
+                        }
+                    })
+                    .or_insert(Some(space));
+            }
+        }
         view
     }
 
@@ -115,7 +144,8 @@ impl SlotView {
     /// `t`); a dotted object must be of the operation's own kind, as in `Viewer::line`.
     pub fn access(&self, object: &str, op_name: &str, slot: &Arg) -> Option<String> {
         let (family, _) = slot_op(op_name)?;
-        if !valid_object(object, family) {
+        let is_global_obj = valid_global_object(object);
+        if !valid_object(object, family) && !is_global_obj {
             return None;
         }
         let families = self.families_of(family);
@@ -158,6 +188,9 @@ impl SlotView {
         };
         let (_, tail) = easy.split_once('.')?;
         if valid_tail(tail).is_none() {
+            return None;
+        }
+        if is_global_obj && self.unique_space.get(tail).and_then(|s| s.as_deref()) != Some(family) {
             return None;
         }
         Some(format!("{object}.{tail}"))
@@ -223,6 +256,12 @@ fn valid_tail(tail: &str) -> Option<&str> {
 /// lowering resolves from its declaration. A dotted object's head must be the operation's
 /// family (`prop` also stands for `scene_prop`, the easy subject of those operations) — a
 /// `party.…` object under a `troop_*_slot` operation is a different object's slot, not this one.
+fn valid_global_object(object: &str) -> bool {
+    object
+        .strip_prefix("global.")
+        .is_some_and(|name| valid_tail(name).is_some())
+}
+
 fn valid_object(object: &str, family: &str) -> bool {
     if object.is_empty()
         || !object

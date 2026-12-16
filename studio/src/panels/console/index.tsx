@@ -5,20 +5,20 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, UIEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Check, Copy, Eraser, Loader2, Search, Terminal, Trash2 } from "lucide-react";
+import { Check, Copy, Loader2, Search, Trash2 } from "lucide-react";
 import { useStudio } from "../../store";
 
 const headerBtnBase: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
+  gap: 5,
+  height: 24,
+  padding: "0 8px",
+  borderRadius: 2,
+  border: "1px solid var(--border-strong)",
   background: "var(--btn-secondary)",
   color: "var(--text)",
-  fontSize: 12.5,
+  fontSize: 12,
   fontWeight: 500,
   whiteSpace: "nowrap",
   flexShrink: 0,
@@ -173,30 +173,26 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
   return (
     <>
       <style>{`@keyframes uw-console-spin { to { transform: rotate(360deg); } }`}</style>
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          height: "100%",
-          minHeight: 0,
-          background: "var(--bg)",
-        }}
-      >
-        <div
-          style={{
-            height: 28,
-            flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "0 8px",
-            background: "var(--chrome)",
-            borderBottom: "1px solid var(--border)",
-            fontSize: 12,
-          }}
-        >
-          <Terminal size={14} color="var(--muted)" style={{ flexShrink: 0 }} />
-          <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Konsol</span>
+      <div className="uw-panel">
+        {/* Single unified VS Code Output toolbar */}
+        <div className="uw-toolbar">
+          <div className="uw-search" style={{ width: 220, height: 26 }}>
+            <Search size={12} color="var(--faint)" style={{ flexShrink: 0 }} />
+            <input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setFilter("");
+              }}
+              placeholder="Filtrele..."
+              aria-label="Konsol filtresi"
+            />
+          </div>
+          {needle ? (
+            <span className="uw-toolbar-meta">
+              {filteredLines.length}/{viewLines.length} satır
+            </span>
+          ) : null}
           {jobLabel ? (
             <span
               title={jobLabel}
@@ -204,7 +200,8 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
                 display: "inline-flex",
                 alignItems: "center",
                 gap: 5,
-                color: "var(--muted)",
+                color: "var(--link)",
+                fontSize: 12,
                 minWidth: 0,
                 whiteSpace: "nowrap",
                 overflow: "hidden",
@@ -212,7 +209,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
               }}
             >
               <Loader2
-                size={13}
+                size={12}
                 color="var(--accent)"
                 style={{ animation: "uw-console-spin 1s linear infinite", flexShrink: 0 }}
               />
@@ -220,146 +217,38 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
             </span>
           ) : null}
           <span style={{ flex: 1 }} />
+          {effectiveCleared > 0 && (
+            <button
+              type="button"
+              className="uw-btn uw-btn-sm"
+              title="Gizlenen satırları yeniden göster"
+              onClick={() => setClearedCount(0)}
+            >
+              Gizlenenleri göster ({effectiveCleared})
+            </button>
+          )}
           <button
             type="button"
+            className="uw-btn uw-btn-ghost uw-btn-sm"
             disabled={copyDisabled}
             aria-label="Kopyala"
             title={copied ? "Kopyalandı" : "Çıktıyı kopyala"}
-            style={{
-              ...headerBtnBase,
-              width: 24,
-              height: 24,
-              padding: 0,
-              justifyContent: "center",
-              border: "none",
-              background: "transparent",
-              opacity: copyDisabled ? 0.55 : 1,
-              cursor: copyDisabled ? "default" : "pointer",
-            }}
-            onMouseEnter={(e) => {
-              if (!copyDisabled) e.currentTarget.style.background = "var(--surface-hover)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "transparent";
-            }}
             onClick={() => void handleCopy()}
           >
-            {copied ? <Check size={14} /> : <Copy size={14} />}
+            {copied ? <Check size={13} /> : <Copy size={13} />}
+            <span>{copied ? "Kopyalandı" : "Kopyala"}</span>
           </button>
           <button
             type="button"
+            className="uw-btn uw-btn-ghost uw-btn-sm"
             disabled={consoleLines.length === 0}
             aria-label="Temizle"
-            title="Kayıtlı satırları temizle"
-            style={{
-              ...headerBtnBase,
-              width: 24,
-              height: 24,
-              padding: 0,
-              justifyContent: "center",
-              border: "none",
-              background: "transparent",
-              opacity: consoleLines.length === 0 ? 0.55 : 1,
-              cursor: consoleLines.length === 0 ? "default" : "pointer",
-            }}
-            onMouseEnter={(e) => {
-              if (consoleLines.length > 0) e.currentTarget.style.background = "var(--surface-hover)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "transparent";
-            }}
+            title="Konsolu temizle"
             onClick={handleStoreClear}
           >
-            <Trash2 size={14} />
+            <Trash2 size={13} />
+            <span>Temizle</span>
           </button>
-        </div>
-
-        <div
-          style={{
-            flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "3px 8px",
-            background: "var(--chrome)",
-            borderBottom: "1px solid var(--border)",
-            fontSize: 12,
-          }}
-        >
-          <Search size={13} color="var(--muted)" style={{ flexShrink: 0 }} />
-          <input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setFilter("");
-            }}
-            placeholder="Filtrele (örn. hata)"
-            aria-label="Konsol filtresi"
-            title="Metin filtresi: içeren satırlar (büyük/küçük harf duyarsız, Esc temizler)"
-            style={{
-              height: 22,
-              width: 220,
-              maxWidth: "45vw",
-              minWidth: 90,
-              padding: "0 8px",
-              borderRadius: 2,
-              background: "var(--input-bg)",
-              border: "1px solid var(--input-border)",
-              color: "var(--text)",
-              outline: "none",
-              fontSize: 12,
-              fontFamily: "inherit",
-              boxSizing: "border-box",
-            }}
-          />
-          {needle ? (
-            <span style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>
-              {filteredLines.length}/{viewLines.length} satır
-            </span>
-          ) : null}
-          <span style={{ flex: 1 }} />
-          {effectiveCleared > 0 ? (
-            <>
-              <span style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>
-                {effectiveCleared} satır gizli (kayıt silinmedi)
-              </span>
-              <button
-                type="button"
-                title="Gizlenen satırları yeniden göster"
-                style={{ ...headerBtnBase, height: 20, fontSize: 11 }}
-                onClick={() => setClearedCount(0)}
-              >
-                Göster
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              disabled={consoleLines.length === 0}
-              aria-label="Görünümü temizle"
-              title="Yalnız görünümü temizle (kayıt silinmez)"
-              style={{
-                ...headerBtnBase,
-                width: 22,
-                height: 22,
-                padding: 0,
-                justifyContent: "center",
-                border: "none",
-                background: "transparent",
-                opacity: consoleLines.length === 0 ? 0.55 : 1,
-                cursor: consoleLines.length === 0 ? "default" : "pointer",
-              }}
-              onMouseEnter={(e) => {
-                if (consoleLines.length > 0) e.currentTarget.style.background = "var(--surface-hover)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = "transparent";
-              }}
-              onClick={() => setClearedCount(consoleLines.length)}
-            >
-              <Eraser size={13} />
-            </button>
-          )}
         </div>
 
         {hiddenCount > 0 ? (
@@ -433,7 +322,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
         >
           {consoleLines.length === 0 ? (
             <div style={{ color: "var(--muted)", fontSize: 12, paddingTop: 8 }}>
-              Henüz çıktı yok — derleme/kontrol/decompile adımları burada görünür.
+              Henüz çıktı yok. Derleme ve kontrol kayıtları burada görünür.
             </div>
           ) : viewLines.length === 0 ? (
             <div
@@ -446,7 +335,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
                 gap: 8,
               }}
             >
-              <span>Görünüm temizlendi — kayıt silinmedi.</span>
+              <span>Görünüm temizlendi (kayıtlar saklanıyor).</span>
               <button
                 type="button"
                 title="Gizlenen satırları yeniden göster"

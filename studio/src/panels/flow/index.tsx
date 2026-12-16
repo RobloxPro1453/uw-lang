@@ -668,14 +668,14 @@ function MenuNodeCard({ data, selected }: NodeProps<MenuFlowNode>) {
       style={{
         width: MENU_W,
         background: "var(--surface)",
-        border: `1px ${stub ? "dashed" : "solid"} ${selected ? "var(--accent)" : data.matched ? "var(--warning)" : "var(--border)"}`,
-        borderRadius: 4,
-        padding: "9px 11px",
+        border: `1px ${stub ? "dashed" : "solid"} ${selected ? "var(--accent)" : data.matched ? "var(--warning)" : "var(--border-strong)"}`,
+        borderRadius: 2,
+        padding: "8px 10px",
         boxShadow: selected
-          ? "0 0 0 1px var(--accent), 0 4px 16px var(--shadow)"
+          ? "0 0 0 1px var(--accent)"
           : data.matched
-            ? "0 0 0 1px var(--warning), 0 2px 8px var(--shadow)"
-            : "0 2px 8px var(--shadow)",
+            ? "0 0 0 1px var(--warning)"
+            : "none",
         color: "var(--text)",
         cursor: "pointer",
         opacity: data.dimmed ? 0.16 : 1,
@@ -743,9 +743,9 @@ function ClusterCard({ data, selected }: NodeProps<ClusterFlowNode>) {
         width: 280,
         background: "var(--surface)",
         border: `1px solid ${selected ? "var(--accent)" : data.matched ? "var(--warning)" : "var(--border-strong)"}`,
-        borderRadius: 4,
-        padding: "12px 14px",
-        boxShadow: selected ? "0 0 0 1px var(--accent), 0 4px 18px var(--shadow)" : "0 3px 12px var(--shadow)",
+        borderRadius: 2,
+        padding: "10px 12px",
+        boxShadow: selected ? "0 0 0 1px var(--accent)" : "none",
         color: "var(--text)",
         cursor: "pointer",
         opacity: data.dimmed ? 0.16 : 1,
@@ -926,12 +926,12 @@ function NodeDetail({
       title={rawTitle}
       onClick={() => onFocusNode(targetId)}
       style={{
-        padding: "3px 8px",
-        borderRadius: 10,
-        border: "1px solid var(--widget-border)",
+        padding: "2px 7px",
+        borderRadius: 2,
+        border: "1px solid var(--border-strong)",
         background: "var(--btn-secondary)",
         color: "var(--text)",
-        fontSize: 12,
+        fontSize: 11.5,
         maxWidth: "100%",
         overflow: "hidden",
         textOverflow: "ellipsis",
@@ -1117,7 +1117,7 @@ function ClusterDetail({
     const c = model.clusterByKey.get(key);
     if (!c) return null;
     return (
-      <span key={key} title={`${c.memberIds.length} düğüm`} style={{ ...chipStyle, padding: "2px 8px", borderRadius: 10, fontSize: 12 }}>
+      <span key={key} title={`${c.memberIds.length} düğüm`} style={{ ...chipStyle, padding: "2px 7px", borderRadius: 2, fontSize: 11.5 }}>
         {c.title}
       </span>
     );
@@ -1167,7 +1167,7 @@ function ClusterDetail({
                 type="button"
                 title={id}
                 onClick={() => onFocusNode(id)}
-                style={{ padding: "3px 8px", borderRadius: 10, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 12, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                style={{ padding: "2px 7px", borderRadius: 2, border: "1px solid var(--border-strong)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 11.5, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
               >
                 {humanizeId(id)}
               </button>
@@ -1607,26 +1607,12 @@ function FlowInner(props: IDockviewPanelProps) {
         .uw-flow-search-row:hover{background:var(--surface-hover)}
       `}</style>
 
-      {/* Başlık çubuğu */}
-      <div
-        style={{
-          minHeight: 36,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "4px 10px",
-          flexWrap: "wrap",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-        }}
-      >
-        <Workflow size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
-        <span style={{ fontWeight: 600, color: "var(--text-strong)", whiteSpace: "nowrap" }}>Flow — menü akışı</span>
+      {/* Single unified Flow toolbar (no duplicate title) */}
+      <div className="uw-toolbar" style={{ flexWrap: "wrap" }}>
         {statsText && (
           <span
-            title="Başlangıç noktası: hiçbir yerden girilmeyen, oyuncunun başladığı düğümler. Yetim düğüm: hiçbir yerden ulaşılamayan ya da hiç bağlantısı olmayan düğümler."
-            style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}
+            title="Başlangıç noktası: oyuncunun başladığı düğümler. Yetim düğüm: bağlantısız düğümler."
+            className="uw-toolbar-meta"
           >
             {statsText}
           </span>
@@ -1660,11 +1646,11 @@ function FlowInner(props: IDockviewPanelProps) {
                 </div>
                 <div className="mono" title={workspace} style={{ fontSize: 11, color: "var(--faint)", marginBottom: 14, wordBreak: "break-all" }}>{workspace}</div>
                 <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-                  <button type="button" disabled={jobRunning} onClick={() => void store.runDecompile()} title={jobRunning ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12, cursor: jobRunning ? "default" : "pointer", opacity: jobRunning ? 0.55 : 1 }}>
-                    {jobRunning ? "Çalışıyor…" : "Decompile çalıştır"}
+                  <button type="button" className="uw-btn uw-btn-primary" disabled={jobRunning} onClick={() => void store.runDecompile()} title={jobRunning ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}>
+                    {jobRunning ? "Çalışıyor…" : "Decompile Çalıştır"}
                   </button>
-                  <button type="button" onClick={() => void store.openFolderDialog()} title="Derlenmiş bir mod / Native taban klasörü aç" style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 12, cursor: "pointer" }}>
-                    Mod / Native klasörü aç
+                  <button type="button" className="uw-btn" onClick={() => void store.openFolderDialog()} title="Derlenmiş bir mod / Native taban klasörü aç">
+                    Mod / Native Klasörü Aç
                   </button>
                 </div>
               </>
@@ -1675,8 +1661,8 @@ function FlowInner(props: IDockviewPanelProps) {
                   Büyük modlarda önce kümeler hâlinde genel bakış açılır; bir karta tıklayınca
                   düğümleri tek tek görünür.
                 </div>
-                <button type="button" onClick={() => void store.openFolderDialog()} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12 }}>
-                  Mod klasörü aç
+                <button type="button" className="uw-btn uw-btn-primary" onClick={() => void store.openFolderDialog()}>
+                  Mod Klasörü Aç
                 </button>
               </>
             )}
@@ -1692,7 +1678,7 @@ function FlowInner(props: IDockviewPanelProps) {
             onlyRenderVisibleElements
             minZoom={0.1}
             maxZoom={2}
-            colorMode={store.theme}
+            colorMode={store.theme === "dark" ? "dark" : "light"}
             proOptions={{ hideAttribution: false }}
             onNodeClick={(_e, node) => {
               if (node.type === "uwCluster") {
@@ -1721,7 +1707,7 @@ function FlowInner(props: IDockviewPanelProps) {
           {!loading && !error && hasConditionEdges && (
             <div
               title="Kesikli çizgi: bağlantı bir koşul bloğundan geliyor — seçenek/diyalog satırı ancak o koşul tutarsa görünür/söylenir (ör. koşulun çağırdığı betik). Düz çizgi: sonuç / otomatik geçiş bağlantısı."
-              style={{ position: "absolute", left: 54, bottom: 12, zIndex: 6, display: "flex", flexDirection: "column", gap: 4, background: "var(--surface)", border: "1px solid var(--widget-border)", borderRadius: 4, padding: "6px 9px", boxShadow: "0 2px 8px var(--shadow)", fontSize: 11, color: "var(--muted)" }}
+              style={{ position: "absolute", left: 54, bottom: 12, zIndex: 6, display: "flex", flexDirection: "column", gap: 4, background: "var(--surface)", border: "1px solid var(--border-strong)", borderRadius: 2, padding: "6px 9px", boxShadow: "var(--shadow-menu)", fontSize: 11, color: "var(--muted)" }}
             >
               <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
                 <span style={{ width: 26, borderTop: "2px dashed var(--muted)", flexShrink: 0 }} />
@@ -1756,7 +1742,7 @@ function FlowInner(props: IDockviewPanelProps) {
                   </button>
                 )}
                 {query.trim().length > 0 && (
-                  <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, width: 288, maxHeight: 260, overflowY: "auto", background: "var(--surface)", border: "1px solid var(--widget-border)", borderRadius: 4, boxShadow: "0 6px 20px var(--shadow)", padding: 4 }}>
+                  <div style={{ position: "absolute", top: "calc(100% + 2px)", left: 0, width: 288, maxHeight: 260, overflowY: "auto", background: "var(--surface-elevated)", border: "1px solid var(--border-strong)", borderRadius: 2, boxShadow: "var(--shadow-menu)", padding: 4 }}>
                     {searchMatches.length === 0 ? (
                       <div style={{ padding: "8px 10px", fontSize: 12, color: "var(--muted)" }}>Eşleşen düğüm bulunamadı.</div>
                     ) : (
@@ -1861,9 +1847,8 @@ function FlowInner(props: IDockviewPanelProps) {
                 bottom: 0,
                 width: 296,
                 zIndex: 5,
-                background: "var(--surface)",
-                borderLeft: "1px solid var(--border)",
-                boxShadow: "-6px 0 18px var(--shadow)",
+                background: "var(--surface-subtle)",
+                borderLeft: "1px solid var(--border-strong)",
                 overflowY: "auto",
                 padding: 12,
               }}

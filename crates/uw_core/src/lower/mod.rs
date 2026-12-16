@@ -488,6 +488,84 @@ fn lower_with_outcome_inner(
     Ok(second)
 }
 
+/// True when `src` mentions `ident` as a standalone word (not part of a longer identifier).
+fn source_mentions_word(src: &str, word: &str) -> bool {
+    let bytes = src.as_bytes();
+    let wlen = word.len();
+    let is_id = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut start = 0usize;
+    while let Some(pos) = src[start..].find(word) {
+        let at = start + pos;
+        let before_ok = at == 0 || !is_id(bytes[at - 1]);
+        let after = at + wlen;
+        let after_ok = after >= bytes.len() || !is_id(bytes[after]);
+        if before_ok && after_ok {
+            return true;
+        }
+        start = at + 1;
+    }
+    false
+}
+
+/// Top-level `class <Name>` names declared inside a `std/*.uw` source (so a project referencing
+/// `Timer` or `ModOption` without `import std.time` still pulls that std module in, while projects
+/// that never touch stateful std modules never allocate phantom slots or `uwtext` dummy troops).
+fn std_declared_classes(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter_map(|line| {
+            let rest = line.trim_start().strip_prefix("class ")?;
+            let name = rest.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').next()?;
+            (!name.is_empty()).then_some(name)
+        })
+        .collect()
+}
+
+/// Top-level `fn <name>` names declared inside a `std/*.uw` source.
+fn std_declared_fns(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter_map(|line| {
+            let trimmed = line.trim_start();
+            let rest = trimmed
+                .strip_prefix("fn ")
+                .or_else(|| trimmed.strip_prefix("inline fn "))?;
+            let name = rest
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .next()?;
+            (!name.is_empty()).then_some(name)
+        })
+        .collect()
+}
+
+/// True when any already-included file's non-comment code imports or references `std/<feature>.uw`.
+/// The four original stateless legacy modules (`math`, `ui`, `list`, `text`) stay eagerly loaded
+/// in historical order; newer/stateful std modules (`time`, `geo`, `rand`, `curve`, `settings`,
+/// `debug`) are included on demand when explicitly imported or when their declared `fn` / `class`
+/// symbols are referenced in code (so e.g. a user `screen settings { ... }; settings.start()` never
+/// falsely pulls in `std/settings.uw`).
+fn std_module_needed(included: &[File], feature: &str, text: &str) -> bool {
+    if matches!(feature, "math" | "ui" | "list" | "text") {
+        return true;
+    }
+    let classes = std_declared_classes(text);
+    let fns = std_declared_fns(text);
+    included.iter().any(|file| {
+        if file
+            .imports
+            .iter()
+            .any(|imp| imp.parts.last().is_some_and(|p| p.text == feature))
+        {
+            return true;
+        }
+        file.source.lines().any(|line| {
+            let code = line.split("//").next().unwrap_or("");
+            classes.iter().any(|cls| source_mentions_word(code, cls))
+                || fns
+                    .iter()
+                    .any(|f| code.contains(&format!("{feature}.{f}")))
+        })
+    })
+}
+
 /// One full lowering. With `mint_plan = None` this is pass 1 (the original
 /// behaviour, and the plan comes back); with `Some(plan)` it is pass 2: the
 /// context mints window registers from the plan and `finish` turns the plan's
@@ -504,11 +582,28 @@ fn lower_once(
     let given = files.len();
     let mut all: Vec<File> = files.to_vec();
     if !options.skip_std {
-        for (feature, text) in STD {
-            if files.iter().any(|file| file.feature == *feature) {
-                continue; // the project's own file of that name replaces the standard one
+        // Demand-driven stdlib inclusion (with transitive fixpoint, e.g. `std/ui` -> `std/math`):
+        // projects that never reference stateful std modules (`settings`, `time`, `debug`) never
+        // allocate unused class/list slots in `slots.lock` or dummy `uwtext` troops.
+        let mut added: BTreeSet<&str> = BTreeSet::new();
+        loop {
+            let mut progressed = false;
+            for (feature, text) in STD {
+                if added.contains(feature) || files.iter().any(|file| file.feature == *feature) {
+                    continue; // already added, or project's own file of that name replaces std
+                }
+                if std_module_needed(&all, feature, text) {
+                    all.push(
+                        crate::parse(feature, &format!("std/{feature}.uw"), text)
+                            .map_err(|e| (e, Vec::new()))?,
+                    );
+                    added.insert(feature);
+                    progressed = true;
+                }
             }
-            all.push(crate::parse(feature, &format!("std/{feature}.uw"), text).map_err(|e| (e, Vec::new()))?);
+            if !progressed {
+                break;
+            }
         }
     }
     // clashing names and `_` names used from another file (C1.2-C1.3); a std file is a library like any other
@@ -694,16 +789,12 @@ pub fn std_sources() -> &'static [(&'static str, &'static str)] {
     STD
 }
 
-/// The standard library (C1.5, DIL_V1 §9): UW files shipped with the compiler (`crates/uw_core/std/`), lowered
-/// with every project (`import std.math` names one; `math.clamp(…)` works either way). Each is a library file
-/// like `lib/x.uw` (same rules, no word of its own in the compiler); a function nobody calls is left out.
-const STD: &[(&str, &str)] = &[
-    ("math", include_str!("../../std/math.uw")),
-    ("ui", include_str!("../../std/ui.uw")),
-    ("list", include_str!("../../std/list.uw")),
-    ("text", include_str!("../../std/text.uw")),
-    ("time", include_str!("../../std/time.uw")),
-];
+// The standard library (C1.5, DIL_V1 §9, ROADMAP K6): UW files shipped with the compiler
+// (`crates/uw_core/std/*.uw`), auto-discovered at build time by `crates/uw_core/build.rs` and
+// lowered with every project (`import std.math` names one; `math.clamp(…)` works either way).
+// Each is a library file like `lib/x.uw` (same rules, no word of its own in the compiler); a
+// function nobody calls is left out.
+include!(concat!(env!("OUT_DIR"), "/std_modules.rs"));
 
 /// Leaves out every standard-library function (`std_scripts`) no code calls (directly or through another one).
 fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTreeSet<String> {
@@ -2459,6 +2550,24 @@ mod op_names {
             !ops.iter()
                 .any(|op| op.name == "eq" && op.args == [town.clone(), Arg::Int(1)]),
             "1.5 must never be truncated to 1 against a kit global: {ops:?}"
+        );
+    }
+
+    #[test]
+    fn game_event_party_encounter_bound_party_stays_unscaled() {
+        let src = "on game.event_party_encounter(enc) when enc == party.town_1 {\n  menu.camp.jump()\n}\n";
+        let lowered = lower_kit(src, false);
+        let ops = all_ops(&lowered);
+        assert!(
+            ops.iter().any(|op| {
+                op.name == "eq"
+                    && op.args == [Arg::Local(":enc".to_owned()), Arg::Name("p_town_1".to_owned())]
+            }),
+            "bound `enc` must compare directly against p_town_1 without /1000 scaling: {ops:?}"
+        );
+        assert!(
+            !ops.iter().any(|op| op.name == "store_div" && op.args.get(2) == Some(&Arg::Int(1000))),
+            "bound party ID must never be divided by 1000: {ops:?}"
         );
     }
 }

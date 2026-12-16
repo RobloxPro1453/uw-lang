@@ -1,0 +1,101 @@
+// std/settings.uw — persistent mod configuration options (ROADMAP K5), written in pure UW
+// (zero compiler words). Backed by a UW `class` over `uwstore`, so every option's value,
+// bounds, step, and default survive save/load automatically.
+
+class ModOption max 64 {
+    value = 0
+    default_value = 0
+    min_val = 0
+    max_val = 100
+    step = 1
+
+    // Initializes the option's default, current value, clamped [lo, hi] range, and step size.
+    fn configure(self, default_v: number, lo: number, hi: number, inc: number = 1) {
+        self.min_val = lo
+        self.max_val = hi
+        self.step = inc
+        if self.step <= 0 {
+            self.step = 1
+        }
+        let clamped = default_v
+        if clamped < lo {
+            clamped = lo
+        }
+        if clamped > hi {
+            clamped = hi
+        }
+        self.default_value = clamped
+        self.value = clamped
+    }
+
+    // Sets the option's value, clamped to its configured [min_val, max_val] bounds.
+    fn set(self, v: number) {
+        let clamped = v
+        if clamped < self.min_val {
+            clamped = self.min_val
+        }
+        if clamped > self.max_val {
+            clamped = self.max_val
+        }
+        self.value = clamped
+    }
+
+    // Reads the current value of this option.
+    fn get(self) -> number {
+        return self.value
+    }
+
+    // Boolean view of the option (nonzero = enabled).
+    fn is_enabled(self) -> bool {
+        return self.value != 0
+    }
+
+    // Flips a 0/1 boolean toggle option and returns the new value (0 or 1).
+    fn toggle(self) -> number {
+        if self.value == 0 {
+            self.value = 1
+        } else {
+            self.value = 0
+        }
+        return self.value
+    }
+
+    // Steps the option up by `step`, clamped to `max_val`, and returns the new value.
+    fn increment(self) -> number {
+        self.set(self.value + self.step)
+        return self.value
+    }
+
+    // Steps the option down by `step`, clamped to `min_val`, and returns the new value.
+    fn decrement(self) -> number {
+        self.set(self.value - self.step)
+        return self.value
+    }
+
+    // Restores the option to its configured `default_value`.
+    fn reset(self) {
+        self.value = self.default_value
+    }
+}
+
+// Convenience constructor for a boolean toggle option (0..1, step 1).
+fn make_toggle(default_on: bool = false) -> ModOption {
+    let opt = ModOption()
+    if opt != none {
+        let v = 0
+        if default_on {
+            v = 1
+        }
+        opt.configure(v, 0, 1, 1)
+    }
+    return opt
+}
+
+// Convenience constructor for a numeric slider/stepped option.
+fn make_slider(default_v: number, lo: number, hi: number, inc: number = 1) -> ModOption {
+    let opt = ModOption()
+    if opt != none {
+        opt.configure(default_v, lo, hi, inc)
+    }
+    return opt
+}

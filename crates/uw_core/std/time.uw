@@ -101,3 +101,111 @@ fn mission_b_ms() -> number {
 fn reset_mission_timer_b() {
     mission.reset_timer_b()
 }
+
+// Whole seconds on mission timer B.
+fn mission_b_seconds() -> number {
+    return mission.timer_b
+}
+
+// Whether timer B has counted at least `limit` milliseconds.
+fn mission_b_passed_ms(limit: number) -> bool {
+    return mission.timer_b_msec >= limit
+}
+
+// A future `now_hours` mark `hours` from right now (use with `has_passed` / `hours_left`).
+fn deadline_hours(hours: number) -> number {
+    return now_hours() + hours
+}
+
+// A future `now_hours` mark `days` (24-hour spans) from right now.
+fn deadline_days(days: number) -> number {
+    return now_hours() + days * 24
+}
+
+// Clamped 0..1 progress from `start` toward `deadline` on the game hour clock.
+// Returns 1 when `deadline <= start` or the deadline has already passed, and 0 before `start`.
+fn progress(start: number, deadline: number) -> number {
+    let span = deadline - start
+    if span <= 0 {
+        return 1
+    }
+    let now = now_hours()
+    if now <= start {
+        return 0
+    }
+    if now >= deadline {
+        return 1
+    }
+    return (now - start) / span
+}
+
+// Stateless cooldown check on the game hour clock: true when at least `span_hours` have
+// elapsed since `last_mark` (a `now_hours()` snapshot).
+fn cooldown_ready(last_mark: number, span_hours: number) -> bool {
+    return now_hours() >= last_mark + span_hours
+}
+
+// Persistent multi-instance game-hour timer (ROADMAP K3, pure UW class over uwstore).
+// Survives save/load automatically; up to 32 concurrent timers can live at once.
+class Timer max 32 {
+    start_hour = 0
+    duration_hours = 0
+    active = 0
+
+    // Starts (or restarts) the timer for `hours` game hours from right now.
+    fn start_hours(self, hours: number) {
+        self.start_hour = now_hours()
+        self.duration_hours = hours
+        self.active = 1
+    }
+
+    // Starts (or restarts) the timer for `days` game days (24-hour spans) from right now.
+    fn start_days(self, days: number) {
+        self.start_hour = now_hours()
+        self.duration_hours = days * 24
+        self.active = 1
+    }
+
+    // Stops the timer without freeing its slot.
+    fn stop(self) {
+        self.active = 0
+    }
+
+    // Hours elapsed since `start_hours`/`start_days`, or 0 when stopped.
+    fn elapsed_hours(self) -> number {
+        if self.active == 0 {
+            return 0
+        }
+        return now_hours() - self.start_hour
+    }
+
+    // Hours remaining until the timer finishes (0 once done or stopped).
+    fn remaining_hours(self) -> number {
+        if self.active == 0 {
+            return 0
+        }
+        let left = self.start_hour + self.duration_hours - now_hours()
+        if left < 0 {
+            return 0
+        }
+        return left
+    }
+
+    // True once an active timer has reached or passed its target duration.
+    fn is_done(self) -> bool {
+        if self.active == 0 {
+            return false
+        }
+        return now_hours() >= self.start_hour + self.duration_hours
+    }
+}
+
+// Allocates a `Timer` and immediately arms it for `hours` game hours (ROADMAP K3).
+// Returns `none` if all 32 `Timer` slots are currently occupied.
+fn cooldown(hours: number) -> Timer {
+    let t = Timer()
+    if t != none {
+        t.start_hours(hours)
+    }
+    return t
+}

@@ -43,12 +43,29 @@ impl Ctx<'_> {
         }
         let last = parts.last()?;
         let object = self.kind_words(&parts[..parts.len() - 1]);
-        let kind = object.last()?;
-        let space = slot_space(kind);
-        let native = kit::kit_slot(&format!("{space}.{last}"))
-            .or_else(|| kit::kit_slot_in_families(last, &slot_families(self.data, space)))?;
-        self.atlas.constant(native)?;
-        Some((space.to_owned(), native.to_owned()))
+        if let Some(kind) = object.last() {
+            let space = slot_space(kind);
+            if let Some(native) = kit::kit_slot(&format!("{space}.{last}"))
+                .or_else(|| kit::kit_slot_in_families(last, &slot_families(self.data, space)))
+            {
+                if self.atlas.constant(native).is_some() {
+                    return Some((space.to_owned(), native.to_owned()));
+                }
+            }
+        }
+        // Untyped Native global (`global.g_talk_troop.renown`) or bare untyped local (`t.renown`):
+        // infer the slot space only when `last` uniquely belongs to one slot space across the kit.
+        let untyped_object = match parts {
+            [g, name, _] if g == "global" && self.local("global").is_none() && self.atlas.has_global(name) => true,
+            [name, _] if self.local(name).is_some() && self.local_kind(name).is_none() => true,
+            _ => false,
+        };
+        if untyped_object {
+            let (space, native) = kit::kit_slot_unique_space(last, &self.data.slot_families)?;
+            self.atlas.constant(native)?;
+            return Some((space, native.to_owned()));
+        }
+        None
     }
 
     /// A value as UW numbers are held (thousandths): a kit global or slot, which holds whole units, is scaled up.
@@ -888,7 +905,7 @@ write it inside the `new … { … }` body whose field takes it",
                 }
             }
         }
-        if let Some(hit) = self.find_property(&parts, None) {
+        if let Some(hit) = self.find_property_for(&parts, None, props::PropRole::Get) {
             let prop = self.data.properties[hit.prop].clone();
             if prop.get.is_empty() && !prop.cond.is_empty() {
                 // A yes/no property read as a value: the number 1 when its condition holds, 0 otherwise.

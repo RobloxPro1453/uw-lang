@@ -10,6 +10,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -23,6 +24,49 @@ env:
   UW_BLESS: "0"
 
 jobs:
+  studio-frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: studio/package-lock.json
+
+      - name: Install Studio frontend dependencies
+        working-directory: studio
+        run: npm ci
+
+      - name: Typecheck and build UW Studio frontend
+        working-directory: studio
+        run: |
+          npx tsc --noEmit
+          npm run build
+
+  linux-fast-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch head 2026-12-10
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build and test Rust workspace on Linux
+        run: cargo test --workspace --locked
+
+      - name: uw_runtime unit tests (py3)
+        run: python3 py/test_uw_runtime.py
+
   test:
     runs-on: windows-latest
     timeout-minutes: 45
@@ -43,6 +87,12 @@ jobs:
       - name: Test workspace
         shell: pwsh
         run: cargo test --workspace --locked
+
+      - name: Test UW Studio Rust backend
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path studio/dist | Out-Null
+          cargo test --manifest-path studio/src-tauri/Cargo.toml --locked
 
       - name: uw_runtime unit tests (py3)
         shell: pwsh
@@ -77,7 +127,7 @@ jobs:
       - name: Fetch the kit (uw setup) for the generator gate
         shell: pwsh
         run: |
-          & target\debug\uw.exe setup
+          & target\debug\uw.exe setup --python $env:UW_PYTHON27
           if ($LASTEXITCODE -ne 0) { throw 'uw setup failed' }
           "UW_KIT_DIR=$env:LOCALAPPDATA\uw\Module_system 1.171" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 

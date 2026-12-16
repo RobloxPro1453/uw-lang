@@ -2,13 +2,12 @@
 // row opens the file at that line via store.openEditor.
 
 import { useEffect, useState } from "react";
-import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
+import type { KeyboardEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import {
   AlertTriangle,
   CheckCircle2,
   Info,
-  Play,
   XCircle,
 } from "lucide-react";
 import { inTauri, severityOf } from "../../api";
@@ -16,27 +15,6 @@ import type { Diagnostic } from "../../api";
 import { useStudio } from "../../store";
 
 type SeverityFilter = "all" | "error" | "warning" | "info";
-
-const checkBtnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
 
 /* Şiddet normalizasyonu tek kaynaktan gelir (`api.severityOf`): burada
    sayım ve filtre aynı işlevi kullanır, StatusBar/ActivityBar/Play ile de
@@ -79,7 +57,7 @@ function splitPath(p: string): { name: string; dir: string } {
 }
 
 export default function ProblemsPanel(_props: IDockviewPanelProps) {
-  const { diagnostics, checkState, openEditor, runCheck, workspace } = useStudio();
+  const { diagnostics, checkState, openEditor, workspace } = useStudio();
   const [filter, setFilter] = useState<SeverityFilter>("all");
 
   const errorCount = diagnostics.filter((d) => severityOf(d) === "error").length;
@@ -113,133 +91,39 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
   };
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
-      {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>
-          Sorunlar ({diagnostics.length})
-        </span>
-        <span style={{ flex: 1 }} />
-        <button
-          type="button"
-          disabled={!inTauri || !workspace}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda kontrol çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : "Çalışma alanını kontrol et"
-          }
-          style={{
-            ...checkBtnBase,
-            opacity: !inTauri || !workspace ? 0.55 : 1,
-            cursor: !inTauri || !workspace ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace, false)}
-          onClick={() => void runCheck()}
-        >
-          <Play size={13} />
-          Kontrol et
-        </button>
-      </div>
-
-      {/* Severity filter chips */}
-      {diagnostics.length > 0 ? (
-        <div
-          style={{
-            flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "6px 8px",
-            borderBottom: "1px solid var(--border)",
-          }}
-        >
-          {chips.map((chip) => {
-            const active = effectiveFilter === chip.key;
-            return (
-              <button
-                key={chip.key}
-                type="button"
-                aria-pressed={active}
-                title={`${chip.label}: ${chip.count}`}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  height: 24,
-                  padding: "0 11px",
-                  borderRadius: 4,
-                  border: active ? "1px solid transparent" : "1px solid var(--border)",
-                  background: active ? "var(--accent)" : "var(--btn-secondary)",
-                  color: active ? "#fff" : "var(--text)",
-                  fontSize: 12,
-                  fontWeight: 500,
-                  whiteSpace: "nowrap",
-                }}
-                onMouseEnter={(e) => {
-                  if (!active) e.currentTarget.style.background = "var(--btn-secondary-hover)";
-                }}
-                onMouseLeave={(e) => {
-                  if (!active) e.currentTarget.style.background = "var(--btn-secondary)";
-                }}
-                onClick={() => setFilter(chip.key)}
-              >
-                {chip.label}
-                <span
-                  style={{
-                    fontFamily: "'Cascadia Code', Consolas, monospace",
-                    fontSize: 11,
-                    opacity: 0.85,
-                  }}
+    <div className="uw-panel">
+      {/* Single unified toolbar: severity pills + run check */}
+      <div className="uw-toolbar">
+        {diagnostics.length > 0 ? (
+          <div style={{ display: "flex", gap: 4 }}>
+            {chips.map((chip) => {
+              const active = effectiveFilter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  aria-pressed={active}
+                  className={`uw-pill ${active ? "active" : ""}`}
+                  style={{ height: 24, fontSize: 11.5 }}
+                  onClick={() => setFilter(chip.key)}
                 >
-                  {chip.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
+                  {chip.label}
+                  <span className="mono uw-num" style={{ fontSize: 11, opacity: 0.8 }}>
+                    {chip.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <span className="uw-toolbar-meta">0 sorun</span>
+        )}
+      </div>
 
       {/* Body */}
       {!inTauri ? (
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 8,
-            padding: 16,
-            textAlign: "center",
-          }}
-        >
-          <Info size={20} color="var(--muted)" />
-          <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
-            Tarayıcı modunda kontrol çalışmaz — masaüstü uygulamasında açın.
-          </span>
+        <div className="uw-empty">
+          <div className="uw-empty-desc">Kontrol masaüstü uygulamasında çalışır.</div>
         </div>
       ) : diagnostics.length === 0 ? (
         checkState.status === "running" ? (
@@ -304,7 +188,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
               Önce bir klasör açın
             </span>
             <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
-              Kontrol, açık proje kökünde çalışır. Klasörü açıp “Kontrol et”e basın.
+              Kontrol, açık proje kökünde çalışır. Klasörü açıp üst çubuktaki kontrol simgesini kullanın.
             </span>
           </div>
         ) : checkState.status === "clean" ? (
@@ -346,7 +230,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
               Henüz kontrol edilmedi
             </span>
             <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
-              Kontrol etmek için yukarıdaki “Kontrol et”e basın.
+              Üst çubuktaki kontrol simgesiyle projeyi doğrulayabilirsiniz.
             </span>
           </div>
         )
@@ -366,7 +250,13 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
           {filtered.map((d, i) => {
             const sev = severityOf(d);
-            const { name, dir } = splitPath(d.file.replace(/\\/g, "/"));
+            const normFile = d.file.replace(/\\/g, "/");
+            const wsNorm = workspace?.replace(/\\/g, "/").replace(/\/+$/, "");
+            const relFile =
+              wsNorm && normFile.toLowerCase().startsWith(`${wsNorm.toLowerCase()}/`)
+                ? normFile.slice(wsNorm.length + 1)
+                : normFile;
+            const { name, dir } = splitPath(relFile);
             const icon =
               sev === "error" ? (
                 <XCircle size={14} color="var(--error)" style={{ flexShrink: 0, marginTop: 1 }} />
@@ -459,8 +349,8 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
                         color: "var(--muted)",
                         background: "var(--surface)",
                         border: "1px solid var(--border)",
-                        borderRadius: 6,
-                        padding: "1px 6px",
+                        borderRadius: 2,
+                        padding: "1px 5px",
                         whiteSpace: "nowrap",
                         flexShrink: 0,
                         marginLeft: "auto",

@@ -1,24 +1,28 @@
 <p align="center">
-  <img src="assets/readme/banner.jpg" alt="UWLANG: a programming language for Mount &amp; Blade: Warband mods" width="100%">
+  <img src="assets/readme/banner.jpg" alt="UWLANG: a general-purpose programming language and desktop workbench for Mount &amp; Blade: Warband mods" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/download-Windows-3e7b4f?style=flat-square" alt="Download for Windows"></a>
-  <a href="docs/guide.md"><img src="https://img.shields.io/badge/read-language%20guide-2f5d8a?style=flat-square" alt="Language guide"></a>
+  <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/download-v0.3.0%20Windows-3e7b4f?style=flat-square" alt="Download v0.3.0 for Windows"></a>
+  <a href="docs/guide.md"><img src="https://img.shields.io/badge/docs-language%20guide-2f5d8a?style=flat-square" alt="Language guide"></a>
   <a href="https://discord.gg/cjKbchTa2c"><img src="https://img.shields.io/badge/discord-join-6e4a7e?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20NC%201.0-555555?style=flat-square" alt="PolyForm Noncommercial 1.0.0"></a>
 </p>
 
-UWLANG (UW) is a programming language and compiler for Warband 1.174 mods. You write variables, functions, events and
-menus in `.uw` files; the compiler takes care of registers, slot numbers, fixed-point arithmetic and record numbering,
-and the official Module System 1.171 does the final build. The result is an ordinary Warband module.
+**UWLANG (UW)** is a general-purpose programming language, Rust compiler (`uw`), and desktop workbench (**UW Studio**) for **Mount & Blade: Warband 1.174**.
 
-The goal of v1: everything the Module System can do, without having to know the Module System.
+If TaleWorlds' Module System is **Assembly**, UW is **Python**. You write clean `.uw` files with typed variables, functions, classes, flows, events, menus, dialogs, and records. The compiler manages registers, slot allocation, fixed-point (`×1000`) arithmetic, and save-compatible lock files — then compiles through the official Module System 1.171 into an ordinary Warband module.
 
-> **Pre-release.** Working mods can be built today, but the language is not finished. Keep backups of saves you care about.
+> **Goal of v1:** Everything the Module System can do — both Native expansions and `base: empty` total conversions — without having to fight the Module System.  
+> **Pre-release (`v0.3.0`):** Working mods compile and run in Warband today, but v1 is still in active development. Keep backups of saves you care about.
 
-## What it looks like
+---
 
-A mill you can build in any village, paying every day (a shorter form of the one in [`examples/alex`](examples/alex)):
+## What UW Looks Like
+
+### General-purpose building blocks (no hardcoded mechanics)
+
+A village mill that pays daily income (adapted from [`examples/alex`](examples/alex)):
 
 ```uw
 var party.mill
@@ -48,13 +52,12 @@ every 1 day {
 }
 ```
 
-UW has no built-in buildings or income. The mill is a field on a village, an option in Native's village menu and a daily
-block: general pieces, put together by the modder.
+UW has no built-in "mill", "sprint", or "stealth" keywords. Mechanics are ordinary user code composed from fields, functions, menus, and events.
 
-### Change Native by name
+### Override and wrap Native safely by name
 
 ```uw
-// Soldiers cost 1 denar a week, heroes nothing.
+// Soldiers cost 1 denar per week; heroes cost nothing.
 override script.game_get_troop_wage(troop, party) -> number {
     if troop.is_hero {
         return 0
@@ -62,19 +65,20 @@ override script.game_get_troop_wage(troop, party) -> number {
     return 1
 }
 
-// Native's own code still runs where native() stands.
-override script.game_event_party_encounter(other) {
-    display.message("an encounter starts")
-    native()
+// Intercept custom settlement encounters while keeping Native intact.
+on game.event_party_encounter(enc) when enc == party.kuzey_hisari {
+    menu.open(menu.kuzey_hisari_menu)
 }
 ```
 
-Scripts, menus, dialog lines, triggers and records of all 27 tables can be changed this way. If the kit's version of
-something you replaced ever changes, the build stops and tells you.
+Scripts, hooks, menus, dialogs, triggers, and records across all **27 Warband tables** can be created (`new`), extended (`extend`), or overridden (`override` with optional `native()`). If Native ever diverges from a lock, the compiler stops and tells you.
 
-### Code that takes time
+### Flows over time & pure-UW standard library
 
 ```uw
+import std.geo
+import lib.map_zones
+
 class Camp max 16 {
     name: text
     nights = 0
@@ -85,30 +89,58 @@ fn rest(c: Camp) {
     c.nights += 1
     display.message("{c.name}: {c.nights} nights")
 }
+
+every 1 hours {
+    let p = party.main_party.position
+    if map_zones.in_northern_pass(p.x, p.y) {
+        // Your own patrol, ambush, or spawn rules in pure UW
+    }
+}
 ```
 
-`start rest(camp)` runs it, and the game goes on while it waits.
-
-### What the compiler does for you
+### What the compiler handles for you
 
 <p align="center">
-  <img src="assets/one-line.svg" alt="One line of UW and the fourteen Module System operations it becomes" width="100%">
+  <img src="assets/one-line.svg" alt="One line of UW and the fourteen Module System operations it compiles to" width="100%">
 </p>
 
-## Getting started
+---
 
-**Windows.** Take `uw-v0.2.0-windows-x64.zip` from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest) and
-extract it. Nothing else has to be installed, only Warband 1.174.
+## UW Studio & Unified CLI
+
+Both the **`uw` CLI** and the **UW Studio** desktop workbench ship together in a single standalone Windows release (`uw-v0.3.0-windows-x64.zip`) with bundled portable Python 2.7.
+
+| Area | What you get in `v0.3.0` |
+|---|---|
+| **Code Editor & LSP v2** | Monaco editor with authentic UW v1 highlighting, live diagnostics, structured hover documentation (`std.*`, workspace symbols, locals, Atlas entries + engine trap callouts), signature help, `F12` Go-to-Definition, `Ctrl+Shift+O` outline, and `uw lsp` for external editors. |
+| **Map Editor 2.0 (2D & 3D)** | Real Calradia `map.txt` terrain (41,387 triangles) in both 2D raster and interactive Three.js 3D (`OrbitControls`, elevation slider, Raycaster pin picking). Photoshop-style layer panel, 4-tab Location Studio (`Genel`, `İkon`, `Menü`, `Sahne`), and spatial polygon/circle/route layers that export pure-UW `lib/map_zones.uw`. |
+| **Data & World Tools** | Schema-typed **Table Editor** for all 27 Warband tables, **Native Atlas & `uw view` Code Inspector** (1-click `override` / `when false`), **Dialog Flow Graph**, **Character Studio**, **3D BRF Mesh & Texture Viewer**, **Asset Audit**, **Translation Editor**, **In-Process Simulator (`uw sim`)**, and **Packaging Wizard**. |
+| **Workbench Ergonomics** | 4 themes (**Koyu**, **Açık**, textured medieval **UWLang**, OS-following **Sistem**), full window & dock layout persistence, virtualized Explorer (up to 100k files), adaptive context menus, and 1-click **PATH sync** (`uw` + `uw studio`). |
+
+---
+
+## Getting Started
+
+### Windows (recommended)
+
+Download `uw-v0.3.0-windows-x64.zip` from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest) and extract it. Nothing else needs to be installed — only Mount & Blade: Warband 1.174.
+
+Double-click **`uw-studio.exe`**, or use the CLI directly:
 
 ```powershell
-.\uw.exe create my_mod
-.\uw.exe check my_mod
-.\uw.exe build my_mod
+uw studio                    # launch UW Studio desktop workbench
+uw create my_mod             # create a Native-based UW mod
+uw new total_mod --preset empty  # create a total-conversion mod from scratch
+uw check my_mod              # type, scale, and record check without building
+uw build my_mod              # compile via Module System 1.171 into Warband/Modules
+uw decompile --core Native   # read Native in clean UW syntax (95.4% readable)
+uw version                   # show active binary, version, and update channel
+uw update                    # self-update installed PATH binaries from GitHub Releases
 ```
 
-Your code is in `my_mod\main.uw`. `.\uw.exe build examples\alex` builds an example.
+On first run, `uw setup` downloads the official Module System 1.171 directly from TaleWorlds, verifies its SHA-256 checksum, and generates `atlas.json` automatically. Native is never modified.
 
-**From source**, with Rust:
+### From source (Rust)
 
 ```sh
 git clone https://github.com/RobloxPro1453/uw-lang.git
@@ -116,104 +148,72 @@ cd uw-lang
 cargo run -q -p uw_cli -- build examples/alex
 ```
 
-The first build downloads the Module System from TaleWorlds and checks it. The mod is installed into Warband's
-`Modules` folder, beside Native, which is never modified.
-
 <p align="center">
   <img src="assets/readme/pipeline.svg" alt="How a mod is built: .uw files, uw build, Module System 1.171, Warband" width="100%">
 </p>
 
-## Principles
+---
 
-- **A language, not a feature pack.** The compiler knows no gameplay. Sprinting, stealth and trade are code you write.
-- **Engine words come from the kit.** Operations, hooks, tables and constants are read from the Module System, never invented.
-- **No ceiling.** When the easy way is not enough, the engine's own operations are there, in the same language.
-- **Saved games matter.** Numbers a save depends on live in lock files that only grow.
+## Core Principles
 
-## Where we are
+1. **A language, not a feature pack.** The compiler knows zero gameplay concepts. Sprinting, diplomacy, caravans, and custom zones are normal code written in UW.
+2. **Engine vocabulary comes from the kit.** Operations, hooks, tables, and constants are extracted from Module System 1.171 — never guessed or invented.
+3. **Zero ceiling (100% Module System power).** When the high-level syntax isn't enough, all 1,060 engine operations, 94 hooks, and `ms { ... }` escape blocks live in the same language.
+4. **Native expansions & total conversions.** Extend Native by name or build an entire world from scratch on `base: empty` across all 27 Warband tables.
+5. **Save-game safety first.** Global variable indices, slots, quick strings, and flow IDs live in append-only lock files with compile-time save-break checks.
 
-The design of v1 is frozen and the compiler is catching up with it. Progress is measured by the weighted standard in
-`docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **45.8% of v1 capability, 67.9% of the S–D core**,
-official measurement 2026-12-14, base `4c5745f0`, range 40.8–51.0%). The coverage axis is separate and is
-not added to the headline: measured 2026-12-14 with `uw coverage --json`, overall **78.1%** — operations 1055/1060
-(99.5%; the five empty cells are by design: deprecated aliases, no written form, no signature evidence anywhere in
-the kit), tables 76/135 (56.3%), `ti_*` hooks 45/45 (100%), `game_*` hooks 49/49 (100%); gold cells still 3. The
-fn-value slice 1 is in (indirect calls through fn-typed parameters/locals; the in-game half is the owner's CHECKUP
-item), the `ti_*` item/map-icon record triggers and simple-trigger events are written, and from-scratch `new` works
-for the six ref-tag-less tables. Roundtrip measured 2026-12-13: all 9,113 Native operation blocks decompile and
-recompile identically (100%), and all 12,815 records round-trip exact. The merchant example now carries a wired
-caravan and a story layer (H1–H8, compiling with the real kit) and has had its first owner play test (ledger,
-delivery and dialog verified in game; caravan dispatch fixed afterwards); the full trade-empire showcase still
-waits for its remaining in-game proof.
+---
+
+## Current Status (`v0.3.0`)
+
+Every metric below is measured directly from the repository (no hand-estimated percentages):
+
+| Metric | Measured Result | Notes |
+|---|---|---|
+| **Official v1 Capability** | **57.1%** (core S–D **69.4%**) | Weighted evidence ladder (`docs/bilgi/ilerleme-yuzdesi.md`) |
+| **Native Readability (`uw view`)** | **95.4%** (`81,416 / 85,308` ops) | `8,002 / 9,113` whole blocks (**87.8%**); v1 ≥95% gate passed |
+| **Native Round-Trip Fidelity** | **100%** (`32 / 32` `.txt` files) | `9,113 / 9,113` op blocks & `12,815 / 12,815` records byte-identical |
+| **Strict Coverage (`uw coverage --strict`)** | **84.0%** | Ops `1,055 / 1,060` (**99.5%**), `ti_*` `45 / 45` (**100%**), `game_*` `49 / 49` (**100%**), tables `92 / 135` (**68.1%**) |
+| **Pure-UW Standard Library** | **10 auto-discovered modules** | `math`, `ui`, `list`, `text`, `geo`, `rand`, `curve`, `time`, `settings`, `debug` |
+| **Total Conversion (`base: empty`)** | **27 / 27 Warband tables** | Proven from scratch without `like` (`uw new --preset empty`) |
+| **Open-Source Mod Parity Suite** | **3 / 3 verified on `uw_sim`** | `parite_1` (Diplomacy), `parite_2` (Freelancer), `parite_3` (Floris/Bannerpage) |
+| **Automated Test Suite** | **2,449 Rust `#[test]`** | `2,358` compiler/CLI + `91` Studio backend + Python runtime & generator gates |
 
 <details>
-<summary><b>Stop by stop</b></summary>
+<summary><b>Milestones from first commit to v0.3.0</b></summary>
 <br>
 
-| Stop | Subject | Steps done |
+| Date (2026) | Milestone | Highlights |
 |---|---|---|
-| S | Stress test of the design, simplicity pass | 2 of 4 |
-| A0 | Native memory safety | 11 of 11 |
-| A | Everything works in game, or the reason is known | 9 of 30 |
-| B0 | Compiler skeleton | 5 of 9: checker wired into `uw build`, diagnostic catalog unified, liveness-based minting in for text/position registers (numbers still use local `:_uwN`) |
-| B | Complete value types, functions, loops | 14 of 22: type/scale data generated, scale inference in the checker |
-| C | Modules, conditional systems, own types | 12 of 24: `when` named targets done, item-level `while` retired to a parse error |
-| **E** | **Overriding Native by name (current stop)** | 18 of 27: all 27 kit tables can be overridden; scripts and engine hooks proven in game, the rest waits for play tests |
-| D | Code over time (`wait`, `start`, events) | 11 of 19: flows lock (D6), event waits, listener `max` and key waits in; `after`-sugar target spelling remains |
-| L | Tools (report, llm, graph, why) | 3 of 10: `uw report`/`llm`/`graph --project`/`why`/`tries` in; LSP untouched |
-| F–O | Reading Native, the full engine, empty base, assets, standard library, tools, robustness, pilot, v1 gate | in progress (roundtrip 100% structured; engine words and hooks complete; empty base builds through the real kit; BRF viewer in Studio and a limited `ms{}` escape hatch exist; in-game proof pending) |
-| P–R | Blind test on a large mod, root-cause review, final seal | after v1 |
+| **14–15 Nov** | Foundations | Rust compiler skeleton; all 12,815 records across 27 tables round-tripped; 32/32 byte-identical Native rebuild |
+| **21–29 Nov** | Core Language v1 | General-purpose language with kit-derived vocabulary, `import`, menus, dialogs, `new`, saved text, v1 spec frozen |
+| **2–7 Dec** | Safety & Reach (`v0.1.0` → `v0.2.0`) | Native memory safety, `override`/`native()`, `on game.<hook>`, `wait`/`start`/`event`, all 27 table overrides |
+| **10–12 Dec** | Checker, `uw_sim` & Coverage | Type/scale checker in `uw build`, liveness register allocator, unified diagnostics, strict coverage **84.0%**, 100% Native round-trip |
+| **14–15 Dec** | Unified Studio & CLI | Enterprise UW Studio overhaul (25 panels, 4 themes, full layout persistence, BRF UV fix), unified `uw studio`/`version`/`update` |
+| **16 Dec** | **`v0.3.0` Maturation** | `uw view` **95.4%**, 10 auto-discovered `std.*` modules, `base: empty` 27/27 tables, 3/3 mod parity proofs, Monaco LSP v2, Map Editor 2.0 (2D/3D Calradia + Location Studio + end-to-end fixes), clean-room `uw setup` fix |
 
-2,277 `#[test]` functions under `crates/` (counted 2026-12-13 with `rg -c '#\[test\]' crates`); the earlier count was
-2,233 on 2026-12-12. The `kit_identity` failure is closed (2026-12-11, filtered bless after a per-line diff read);
-the full workspace gate is green (2,254 passed, 0 failed, 2026-12-13).
-The largest test mod is [Free Company of Calradia](examples/company/).
+Full history is in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 
-<details>
-<summary><b>From the first day to today</b></summary>
-<br>
+---
 
-| Date (2026) | Milestone | What it brought |
-|---|---|---|
-| 14–15 Nov | Foundations | Research and architecture; Rust compiler skeleton; 12,815 records of all 27 tables read and written back; a project dumped from Native rebuilds all 32 output files byte for byte; first test mod tried in game |
-| 16 Nov | Readable modding | Object-style writing, `fn`, `every`, translations, first VS Code extension |
-| 21–22 Nov | A new core language | Engine words read from the kit; time, HUD and keys; 17 open-source mods studied |
-| 25 Nov | General language, no feature packs | 901 of 1,060 engine operations reachable from the core language |
-| 26 Nov | Public repository | The source goes online |
-| 28 Nov | Building blocks | Values in text, lists, screens, mission events, a first standard library written in UW; 1,013 operations named |
-| 29 Nov | Whole mods in UW | `import`, menus, dialog lines, new records, saved text; in-game test rounds; v1 specification frozen and the roadmap written |
-| 30 Nov | A large test mod | Free Company of Calradia; its first play test led to compiler fixes |
-| 2 Dec | Safe for saved games | Native memory safety (stop A0); standalone Windows release v0.1.0; 113 mechanics of a large story mod checked against the specification, with no missing language construct |
-| 5 Dec | Debugging and the language proper | Errors with `file:line:column`, `uw build --debug`, `uw log`; loops, operators, aggregates, tuples, typed and `inline` functions, `when` blocks, `lib/`, `class`; compiler split into smaller files |
-| 6 Dec | Text, positions, modules, code over time | Kept text lists and `class` fields of text, list and position type; module-path engine names and `uw rename module`; `import std.math`; first slice of `wait` / `start` flows |
-| 6 Dec (later) | Bending the engine | `on game.<hook>` for every engine hook, six of them found only in the game's own log; `override script.x` (replace, turn off, wrap with `native()`, answer a hook); a start with no character creation, proven in game; 25 more kit readers; a lock on changed Native scripts; project documents reorganised, finished work archived |
-| 7 Dec | Time and reach | `wait` inside loops and for other flows, `event` / `emit`; `override` for all 27 tables, hooks with two answers; 304 of 306 kit readers and all 45 overlay operations; a small trade mod as an example; release v0.2.0 |
-| 10 Dec | Revolution waves 6-7 (50-lane wave) | Decompile X5 gate now 32/32 rebuilt files byte-identical (item_kinds trailing-space fix); liveness-based register planning removes the false E5 pool-full errors; core type/scale checker wired into `uw build`; unified diagnostic catalog with canonical long codes (E030x/W030x); HUD keep-alive defers to all 49 Native presentations; `uw sim` models 128 ops (was 101); first 3 in-game-proved (gold) coverage cells (`menus.new`, `ti_on_agent_spawn`, `display_message`); key waits, Diplomacy overrides, farewell exam, fn-local lists, dotted `new <kind>.<id>`; hardening: slots lock (5 fixes), atlas duplicate dialog ids reachable, composed-depth stack guard, experiment loader (7 holes closed), BRF sibling material cache, Photocraft version compare (no silent downgrade); Studio gains save-conflict detection (store layer) and panel filters/exports |
-| 11 Dec | Revolution waves 0-5 | Weighted progress standard adopted (headline ~33% of v1, ~61% of the usable core, measured 2026-12-11); register allocation planned (M1), type checker and `uw_sim` in; core coverage measured 2026-12-10: 1,038 of 1,060 operations reachable, 689 of 701 core words lowered, 0 cells proved in game yet; UW Studio on Tauri (14 dock panels + Explorer, Monaco, flow graph, BRF viewer, Photocraft photo bench opening in its own window); `uw graph --project`, `uw report`/`llm`/`tries`/`why`, `ms{}` escape hatch |
-| 12 Dec | Coverage campaign waves 1–41 (Tur26) | Coverage overall 14.8% → 69.6% (`uw coverage --json`): operations 949/1060, `game_*` hooks 49/49 complete, `ti_*` hooks 34/45, tables 68/135, still 3 gold cells and 0 proof-less tags; merchant caravan wired in (record-reader fixes for `kind.name`/bare refs and dotted flag constants) plus a story layer (H1–H8) compiling with the real kit; fn-value slice 0 (`Ty::Fn` shape, const-alias calls lower, runtime value calls refused); record disable refusal pinned by design, `ti_*` item-event design drafted; waves 42–43 then pinned the last `player_*`/`team_*` and miscellaneous operations (1050/1060, 99.1%) and the first owner play test ran (merchant ledger/delivery/dialog proven in game; caravan party-id scaling and empty-base skins found and fixed from it) |
+## Documentation & Community
 
-Every change is in the [changelog](CHANGELOG.md).
-
-</details>
-
-## Read more
-
-| | |
+| Resource | Description |
 |---|---|
-| [Language guide](docs/guide.md) | The language as the compiler accepts it today |
-| [Examples](examples/) | Mods to build, read and take apart |
-| [VS Code extension](editors/vscode) | Highlighting, errors, completion (the `.vsix` is in Releases) |
-| [Architecture](docs/ARCHITECTURE.md) · [Development](docs/DEVELOPMENT.md) | How the compiler works, how to change and test it |
-| [User guide (Turkish)](docs/kilavuz/UW_KILAVUZU.md) | The full language handbook |
+| [Language Guide (EN)](docs/guide.md) | Concise reference of UW syntax and features |
+| [Kullanıcı Kılavuzu (TR)](docs/kilavuz/UW_KILAVUZU.md) | Complete Turkish handbook |
+| [Examples](examples/) | Real mods to build, inspect, and dissect (`alex`, `company`, `merchant`, `parite_1..3`) |
+| [VS Code Extension](editors/vscode) | Syntax highlighting, diagnostics, hover, and completion (`.vsix` in Releases) |
+| [Architecture](docs/ARCHITECTURE.md) · [Development](docs/DEVELOPMENT.md) | Compiler internals, workspace layout, and testing workflow |
 
-Issues and pull requests are welcome. Run `cargo test --workspace` first, and keep gameplay out of the compiler.
+Issues and pull requests are welcome. Run `cargo test --workspace` (or targeted crate tests locally) before opening a PR, and keep gameplay logic out of the compiler.
 
 <br>
 
 <p align="center"><sub>
-  <a href="LICENSE">PolyForm Noncommercial License 1.0.0</a>. Free for noncommercial use.<br>
+  <a href="LICENSE">PolyForm Noncommercial License 1.0.0</a> — free for noncommercial use.<br>
   Unofficial. Not affiliated with or endorsed by TaleWorlds Entertainment. Mount &amp; Blade and Warband are trademarks of their respective owners.<br>
   This repository contains no TaleWorlds assets or Module System source.
 </sub></p>

@@ -1,0 +1,30 @@
+// features/quartermaster.uw — Floris / PBOD companion quartermaster auto-loot
+// evaluation powered by pure-UW higher-order `std.list` fn values.
+
+import std.list
+
+var loot_values: list[8]
+var keep_threshold = 250
+var last_kept_count = 0
+var last_sell_payout = 0
+
+fn is_keeper_item(val: number) -> bool {
+    return val >= keep_threshold
+}
+
+fn sell_value_of(val: number) -> number {
+    if val >= keep_threshold {
+        return 0
+    }
+    // Quartermaster fences surplus loot at 40% trade margin.
+    return val * 0.4
+}
+
+// Sorts the captured battlefield loot pool highest-first, counts items worth
+// keeping for companions, and computes the denar payout of auto-sold surplus.
+fn process_loot_pool() -> number {
+    list.sort_desc(loot_values)
+    last_kept_count = list.count_where(loot_values, is_keeper_item)
+    last_sell_payout = list.sum_by(loot_values, sell_value_of)
+    return last_sell_payout
+}

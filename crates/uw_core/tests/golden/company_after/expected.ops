@@ -42,10 +42,10 @@ OK
   assign :_uw_flow_state, $uw_company_after___after_17_537__state
   try_begin
     eq :_uw_flow_state, 1
-    store_current_hours :_uw251
-    store_time_of_day :_uw252
-    val_max :_uw251, :_uw252
-    ge :_uw251, $uw_company_after___after_17_537__due
+    store_current_hours :_uw383
+    store_time_of_day :_uw384
+    val_max :_uw383, :_uw384
+    ge :_uw383, $uw_company_after___after_17_537__due
     assign $uw_company_after___after_17_537__state, -1
     assign $uw_company_after_drilling, 0
     val_add $uw_company_after_note, 1000
@@ -67,10 +67,10 @@ OK
       try_begin
         eq $uw_company_after___after_17_537__state, -2
         assign $uw_company_after___after_17_537__state, 1
-        store_current_hours :_uw249
-        store_time_of_day :_uw250
-        val_max :_uw249, :_uw250
-        store_add $uw_company_after___after_17_537__due, :_uw249, 24
+        store_current_hours :_uw381
+        store_time_of_day :_uw382
+        val_max :_uw381, :_uw382
+        store_add $uw_company_after___after_17_537__due, :_uw381, 24
       try_end
     try_end
     try_begin

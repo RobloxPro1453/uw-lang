@@ -4,36 +4,16 @@
 // backend holds no watcher state — this panel owns the diff and the loop.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, Eye, Info, Play, Square } from "lucide-react";
+import { Play, Square } from "lucide-react";
 import { api, inTauri, type WatchEntry } from "../../api";
 import { useStudio } from "../../store";
+import CenterNote from "../../components/CenterNote";
+import { EmptyState } from "../../components/ui";
 
 const POLL_MS = 2000;
 const DEBOUNCE_MS = 900;
 const EVENT_CAP = 50;
-
-const btnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
 
 interface WatchEvent {
   time: string;
@@ -41,34 +21,11 @@ interface WatchEvent {
   total: number;
 }
 
-function CenterNote({ icon, title, body }: { icon: "info" | "error"; title: string; body?: string }) {
-  const Icon = icon === "error" ? AlertTriangle : Info;
-  return (
-    <div
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        padding: 16,
-        textAlign: "center",
-      }}
-    >
-      <Icon size={20} color={icon === "error" ? "var(--error)" : "var(--muted)"} />
-      <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500, maxWidth: 440 }}>{title}</span>
-      {body ? (
-        <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 440, userSelect: "text", lineHeight: 1.5 }}>
-          {body}
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 export default function WatchPanel(_props: IDockviewPanelProps) {
-  const { workspace, openEditor, runCheck, runBuild, checkState, pushConsole } = useStudio();
+  const { workspace, workspaceMode, openEditor, runCheck, runBuild, checkState, pushConsole } = useStudio();
+  const modeRef = useRef(workspaceMode);
+  modeRef.current = workspaceMode;
   const [watching, setWatching] = useState(false);
   const [autoCheck, setAutoCheck] = useState(true);
   const [autoBuild, setAutoBuild] = useState(false);
@@ -98,7 +55,7 @@ export default function WatchPanel(_props: IDockviewPanelProps) {
     window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
       void (async () => {
-        if (!autoCheckRef.current) return;
+        if (!autoCheckRef.current || modeRef.current !== "uw") return;
         await runCheck();
         if (autoBuildRef.current && checkStateRef.current.status === "clean") {
           pushConsole("✔ Watch: kontrol temiz — derleniyor");
@@ -172,199 +129,116 @@ export default function WatchPanel(_props: IDockviewPanelProps) {
     openEditor(`${ws}/${rel.replace(/\\/g, "/")}`);
   };
 
-  const toggleBtn = (
-    active: boolean,
-    label: string,
-    title: string,
-    onClick: () => void,
-  ) => (
-    <button
-      type="button"
-      aria-pressed={active}
-      title={title}
-      style={{
-        ...btnBase,
-        height: 24,
-        fontSize: 11.5,
-        color: active ? "var(--text-strong)" : "var(--text)",
-        fontWeight: active ? 600 : 500,
-      }}
-      onMouseEnter={(e) => btnHover(e, false, true)}
-      onMouseLeave={(e) => btnHover(e, false, false)}
-      onClick={onClick}
-    >
-      {label}
-    </button>
-  );
-
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
-      {/* Header */}
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <Eye size={13} color={watching ? "var(--accent)" : "var(--muted)"} />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Watch</span>
-        <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
-          {watching
-            ? `izleniyor${fileCount !== null ? ` · ${fileCount} dosya` : ""}${lastChange ? ` · son değişiklik ${lastChange}` : ""}`
-            : "durdu"}
-        </span>
-        <span style={{ flex: 1 }} />
+    <div className="uw-panel">
+      {/* Single unified toolbar */}
+      <div className="uw-toolbar">
         <button
           type="button"
+          className={watching ? "uw-btn uw-btn-sm" : "uw-btn uw-btn-primary uw-btn-sm"}
           disabled={!inTauri || !workspace}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : watching
-                  ? "İzlemeyi durdur"
-                  : "Dosya değişikliklerini izlemeye başla"
-          }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || !workspace ? 0.55 : 1,
-            cursor: !inTauri || !workspace ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace, false)}
           onClick={toggleWatching}
         >
-          {watching ? <Square size={12} /> : <Play size={12} />}
+          {watching ? <Square size={11} /> : <Play size={11} />}
           {watching ? "Durdur" : "Başlat"}
         </button>
+        <button
+          type="button"
+          aria-pressed={autoCheck}
+          className={`uw-pill ${autoCheck ? "active" : ""}`}
+          style={{ height: 24, fontSize: 11.5 }}
+          title="Değişiklikte uw check çalıştır"
+          onClick={() => setAutoCheck((v) => !v)}
+        >
+          Otomatik kontrol
+        </button>
+        <button
+          type="button"
+          aria-pressed={autoBuild}
+          className={`uw-pill ${autoBuild ? "active" : ""}`}
+          style={{ height: 24, fontSize: 11.5 }}
+          title="Kontrol temizse uw build çalıştır"
+          onClick={() => setAutoBuild((v) => !v)}
+        >
+          Temizse derle
+        </button>
+        <span style={{ flex: 1 }} />
+        <span className="uw-toolbar-meta">
+          {watching
+            ? `İzleniyor${fileCount !== null ? ` · ${fileCount} dosya` : ""}${lastChange ? ` · son ${lastChange}` : ""}`
+            : "Durdu"}
+        </span>
       </div>
 
       {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda watch çalışmaz — masaüstü uygulamasında açın." />
+        <CenterNote icon="info" title="Watch masaüstü uygulamasında çalışır." />
       ) : !workspace ? (
-        <CenterNote
-          icon="info"
-          title="Önce bir klasör açın."
-          body="Watch, açık projenin .uw dosyalarını izler; değişince otomatik kontrol (ve istersen derleme) koşar."
-        />
+        <CenterNote icon="info" title="Önce bir klasör açın." />
       ) : (
         <>
-          <div
-            style={{
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "8px 12px",
-              borderBottom: "1px solid var(--border)",
-              flexWrap: "wrap",
-            }}
-          >
-            {toggleBtn(autoCheck, "Otomatik kontrol", "Değişiklikte uw check koş (Sorunlar paneline yazar)", () =>
-              setAutoCheck((v) => !v),
-            )}
-            {toggleBtn(autoBuild, "Temizse derle", "Kontrol temizse uw build de koş (Konsol panelinde izlenir)", () =>
-              setAutoBuild((v) => !v),
-            )}
-            <span style={{ flex: 1 }} />
-            <span style={{ color: "var(--faint)", fontSize: 11.5 }}>
-              2 sn'de bir yoklama · değişiklikten ~1 sn sonra kontrol
-            </span>
-          </div>
-
-          {error ? (
-            <div
-              style={{
-                flexShrink: 0,
-                padding: "6px 12px",
-                borderBottom: "1px solid var(--border)",
-                background: "var(--chrome)",
-                color: "var(--error)",
-                fontSize: 12,
-                userSelect: "text",
-              }}
-            >
-              Anlık görüntü alınamadı: {error}
+          {error && (
+            <div className="uw-banner uw-banner-error" style={{ margin: "8px 12px 0", userSelect: "text" }}>
+              {error}
             </div>
-          ) : null}
-          {truncated ? (
-            <div
-              style={{
-                flexShrink: 0,
-                padding: "6px 12px",
-                borderBottom: "1px solid var(--border)",
-                color: "var(--warning)",
-                fontSize: 11.5,
-              }}
-            >
+          )}
+          {truncated && (
+            <div style={{ padding: "5px 12px", borderBottom: "1px solid var(--border)", color: "var(--warning)", fontSize: 11.5 }}>
               Dosya sayısı üst sınırı aştı; izleme kısmi olabilir.
             </div>
-          ) : null}
+          )}
 
-          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "10px 12px" }}>
-            {!watching && events.length === 0 ? (
-              <div style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.6, userSelect: "text" }}>
-                Başlat'a basın: proje .uw dosyalarındaki her değişiklik burada listelenir ve
-                (seçiliyse) otomatik kontrol koşar. Derle-kur döngüsünün ilk adımı bu —
-                oyun başlatma Başlat düğmesi Oyna panelinde.
-              </div>
-            ) : events.length === 0 ? (
-              <div style={{ color: "var(--muted)", fontSize: 12.5 }}>
-                İzleniyor — henüz değişiklik yok.
-              </div>
+          <div className="uw-scroll">
+            {events.length === 0 ? (
+              <EmptyState
+                title={watching ? "Değişiklik bekleniyor" : "İzleme durduruldu"}
+                description={
+                  watching
+                    ? "Proje .uw dosyaları kaydedildiğinde burada listelenir."
+                    : "Başlat'a bastığınızda dosya değişiklikleri otomatik denetlenir."
+                }
+              />
             ) : (
-              events.map((ev, i) => (
-                <div
-                  key={`${ev.time}-${i}`}
-                  style={{ padding: "6px 0", borderBottom: "1px solid var(--border)" }}
-                >
-                  <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
-                    <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
-                      {ev.time}
-                    </span>
-                    <span style={{ color: "var(--text)", fontSize: 12.5 }}>
-                      {ev.total} dosya değişti
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
-                    {ev.files.slice(0, 6).map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        className="mono"
-                        title={f}
-                        style={{ ...btnBase, height: 22, fontSize: 11, padding: "0 7px" }}
-                        onMouseEnter={(e) => btnHover(e, false, true)}
-                        onMouseLeave={(e) => btnHover(e, false, false)}
-                        onClick={() => openFile(f)}
-                      >
-                        {f}
-                      </button>
-                    ))}
-                    {ev.total > 6 ? (
-                      <span style={{ color: "var(--faint)", fontSize: 11.5, alignSelf: "center" }}>
-                        +{ev.total - 6} dosya daha
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              ))
+              <table className="uw-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 92 }}>Saat</th>
+                    <th className="num" style={{ width: 80 }}>Değişen</th>
+                    <th>Dosyalar</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {events.map((ev, i) => (
+                    <tr key={`${ev.time}-${i}`}>
+                      <td className="mono uw-num" style={{ color: "var(--muted)" }}>
+                        {ev.time}
+                      </td>
+                      <td className="mono num" style={{ color: "var(--text-strong)" }}>
+                        {ev.total}
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                          {ev.files.slice(0, 8).map((f) => (
+                            <button
+                              key={f}
+                              type="button"
+                              className="mono uw-btn uw-btn-sm"
+                              title={f}
+                              onClick={() => openFile(f)}
+                            >
+                              {f}
+                            </button>
+                          ))}
+                          {ev.total > 8 && (
+                            <span style={{ color: "var(--faint)", fontSize: 11, alignSelf: "center" }}>
+                              +{ev.total - 8}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         </>

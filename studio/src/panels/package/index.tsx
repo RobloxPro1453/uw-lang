@@ -1,53 +1,12 @@
-// Packaging wizard: pre-publish checklist for the open mod folder
-// (module.ini present, version line, build output, folder name), a version
-// bump that rewrites the `version =` line in module.ini, and a zip export
-// (entries under the folder name — the layout the game's Modules folder
-// expects) through the `package_zip` backend command.
+// Packaging wizard: pre-publish checklist for the open mod folder,
+// version editor for module.ini, and zip export — composed with UW Studio UI engine.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { AlertTriangle, Check, Info, Package, X } from "lucide-react";
+import { Check, FolderOpen, Info, Package, RefreshCw, X } from "lucide-react";
 import { api, dialogs, inTauri } from "../../api";
 import { useStudio } from "../../store";
-
-const btnBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  height: 27,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
-  background: "var(--btn-secondary)",
-  color: "var(--text)",
-  fontSize: 12.5,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-};
-
-function btnHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--btn-secondary-hover)" : "var(--btn-secondary)";
-}
-
-function btnPrimaryHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: boolean): void {
-  if (disabled) return;
-  e.currentTarget.style.background = on ? "var(--accent-hover)" : "var(--accent)";
-}
-
-const inputStyle: CSSProperties = {
-  height: 28,
-  background: "var(--input-bg)",
-  border: "1px solid var(--input-border)",
-  borderRadius: 4,
-  padding: "0 10px",
-  color: "var(--text)",
-  fontSize: 13,
-  fontFamily: "inherit",
-  outline: "none",
-};
+import CenterNote from "../../components/CenterNote";
 
 interface Checklist {
   iniPath: string | null;
@@ -65,7 +24,6 @@ function parseVersion(iniText: string): string | null {
   return null;
 }
 
-/** Rewrites (or inserts) the `version =` line, preserving quoting style. */
 function withVersion(iniText: string, version: string): string {
   const lines = iniText.split(/\r?\n/);
   const quoted = `"${version}"`;
@@ -81,32 +39,6 @@ function withVersion(iniText: string, version: string): string {
   const insertAt = moduleAt >= 0 ? moduleAt + 1 : lines.length;
   lines.splice(insertAt, 0, `version = ${quoted}`);
   return lines.join("\n");
-}
-
-function CenterNote({ icon, title, body }: { icon: "info" | "error"; title: string; body?: string }) {
-  const Icon = icon === "error" ? AlertTriangle : Info;
-  return (
-    <div
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        padding: 16,
-        textAlign: "center",
-      }}
-    >
-      <Icon size={20} color={icon === "error" ? "var(--error)" : "var(--muted)"} />
-      <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500, maxWidth: 440 }}>{title}</span>
-      {body ? (
-        <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 440, userSelect: "text", lineHeight: 1.5 }}>
-          {body}
-        </span>
-      ) : null}
-    </div>
-  );
 }
 
 export default function PackagePanel(_props: IDockviewPanelProps) {
@@ -238,22 +170,31 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
       style={{
         display: "flex",
         alignItems: "center",
-        gap: 8,
-        padding: "7px 10px",
+        gap: 10,
+        padding: "9px 14px",
         borderBottom: "1px solid var(--border)",
       }}
     >
-      {state === "ok" ? (
-        <Check size={15} style={{ color: "var(--success)", flexShrink: 0 }} />
-      ) : state === "bad" ? (
-        <X size={15} style={{ color: "var(--error)", flexShrink: 0 }} />
-      ) : (
-        <Info size={15} style={{ color: "var(--muted)", flexShrink: 0 }} />
-      )}
-      <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>{label}</span>
-      <span className="mono" style={{ color: "var(--muted)", fontSize: 11.5, marginLeft: "auto", textAlign: "right" }}>
-        {detail}
+      <span
+        style={{
+          color:
+            state === "ok"
+              ? "var(--success)"
+              : state === "bad"
+                ? "var(--error)"
+                : "var(--muted)",
+          display: "inline-flex",
+          flexShrink: 0,
+        }}
+      >
+        {state === "ok" ? <Check size={14} /> : state === "bad" ? <X size={14} /> : <Info size={14} />}
       </span>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ color: "var(--text-strong)", fontSize: 12.5, fontWeight: 500 }}>{label}</div>
+        <div className="mono" style={{ color: "var(--muted)", fontSize: 11.5, marginTop: 1 }}>
+          {detail}
+        </div>
+      </div>
     </div>
   );
 
@@ -261,206 +202,160 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
     checklist !== null && versionDraft.trim() !== "" && versionDraft.trim() !== (checklist.version ?? "");
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
-      <div
-        style={{
-          height: 28,
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "0 8px",
-          background: "var(--chrome)",
-          borderBottom: "1px solid var(--border)",
-          fontSize: 12,
-        }}
-      >
-        <Package size={13} color="var(--muted)" />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>Paketleme</span>
+    <div className="uw-panel">
+      {/* Single functional toolbar */}
+      <div className="uw-toolbar">
+        {checklist && (
+          <span className="mono uw-toolbar-meta">
+            {checklist.folderName}/ {checklist.version ? `· v${checklist.version}` : ""}
+          </span>
+        )}
         <span style={{ flex: 1 }} />
         <button
           type="button"
+          className="uw-btn uw-btn-sm"
           disabled={!inTauri || !workspace || loading}
-          title={
-            !inTauri
-              ? "Tarayıcı modunda çalışmaz — masaüstü uygulamasında açın"
-              : !workspace
-                ? "Önce bir klasör açın"
-                : "Denetim listesini yenile"
-          }
-          style={{
-            ...btnBase,
-            opacity: !inTauri || !workspace || loading ? 0.55 : 1,
-            cursor: !inTauri || !workspace || loading ? "default" : "pointer",
-          }}
-          onMouseEnter={(e) => btnHover(e, !inTauri || !workspace || loading, true)}
-          onMouseLeave={(e) => btnHover(e, !inTauri || !workspace || loading, false)}
           onClick={() => void load()}
         >
+          <RefreshCw size={12} />
           Yenile
         </button>
       </div>
 
       {!inTauri ? (
-        <CenterNote icon="info" title="Tarayıcı modunda paketleme çalışmaz — masaüstü uygulamasında açın." />
+        <CenterNote icon="info" title="Paketleme masaüstü uygulamasında çalışır." />
       ) : !workspace ? (
-        <CenterNote
-          icon="info"
-          title="Önce bir klasör açın."
-          body="Paketleme, açık mod klasörünü yayın için hazırlar: module.ini denetimi, sürüm, zip."
-        />
+        <CenterNote icon="info" title="Önce bir klasör açın." />
       ) : loading && !checklist ? (
-        <CenterNote icon="info" title="Denetim listesi hazırlanıyor…" />
+        <CenterNote icon="info" title="Kontrol listesi hazırlanıyor..." />
       ) : error && !checklist ? (
-        <CenterNote icon="error" title="Denetim listesi okunamadı." body={error} />
+        <CenterNote icon="error" title="Kontrol listesi okunamadı." body={error} />
       ) : !checklist ? (
         <CenterNote icon="info" title="Henüz okunmadı." />
       ) : (
-        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "14px 16px 20px", maxWidth: 680 }}>
-          <div
-            style={{
-              border: "1px solid var(--border)",
-              borderRadius: 6,
-              background: "var(--surface)",
-              overflow: "hidden",
-            }}
-          >
-            {checkRow(
-              checklist.iniPath ? "ok" : "bad",
-              "module.ini",
-              checklist.iniPath ? "kökte mevcut" : "yok — oyun modu tanıyamaz",
-            )}
-            {checkRow(
-              checklist.version ? "ok" : checklist.iniPath ? "info" : "bad",
-              "Sürüm satırı",
-              checklist.version ?? (checklist.iniPath ? "yok (aşağıdan yazılabilir)" : "—"),
-            )}
-            {checkRow(
-              checklist.hasTxtOutput ? "ok" : "info",
-              "Derleme çıktısı (.txt)",
-              checklist.hasTxtOutput
-                ? "kökte mevcut"
-                : "yok — zip yine de üretilebilir (kaynak paketi)",
-            )}
-            {checkRow("ok", "Zip kök klasörü", checklist.folderName)}
-          </div>
-
-          <h3 style={{ margin: "20px 0 8px", fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>
-            Sürüm
-          </h3>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <input
-              value={versionDraft}
-              onChange={(e) => setVersionDraft(e.target.value)}
-              placeholder={checklist.version ?? "örn. 1.2.0"}
-              disabled={!checklist.iniPath || busy !== null}
-              className="mono"
-              style={{ ...inputStyle, width: 180 }}
-              spellCheck={false}
-            />
-            <button
-              type="button"
-              disabled={!checklist.iniPath || !versionDirty || busy !== null}
-              title={
-                !checklist.iniPath
-                  ? "module.ini yok"
-                  : !versionDirty
-                    ? "Sürüm mevcut değerle aynı"
-                    : "module.ini'ye yeni sürümü yaz"
-              }
-              style={{
-                ...btnBase,
-                opacity: !checklist.iniPath || !versionDirty || busy !== null ? 0.55 : 1,
-                cursor: !checklist.iniPath || !versionDirty || busy !== null ? "default" : "pointer",
-              }}
-              onMouseEnter={(e) => btnHover(e, !checklist.iniPath || !versionDirty || busy !== null, true)}
-              onMouseLeave={(e) => btnHover(e, !checklist.iniPath || !versionDirty || busy !== null, false)}
-              onClick={() => void bumpVersion()}
-            >
-              {busy === "bump" ? "Yazılıyor…" : "Sürümü yaz"}
-            </button>
-          </div>
-
-          <h3 style={{ margin: "20px 0 8px", fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>
-            Zip paketi
-          </h3>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <input
-              value={dest}
-              onChange={(e) => {
-                destTouchedRef.current = true;
-                setDest(e.target.value);
-              }}
-              className="mono"
-              style={{ ...inputStyle, flex: "1 1 280px", minWidth: 220 }}
-              spellCheck={false}
-            />
-            <button
-              type="button"
-              disabled={busy !== null}
-              style={{ ...btnBase, opacity: busy !== null ? 0.55 : 1, cursor: busy !== null ? "default" : "pointer" }}
-              onMouseEnter={(e) => btnHover(e, busy !== null, true)}
-              onMouseLeave={(e) => btnHover(e, busy !== null, false)}
-              onClick={() => void pickDest()}
-            >
-              Seç…
-            </button>
-            <button
-              type="button"
-              disabled={busy !== null || !dest.trim()}
-              title="Klasörü zip'e paketle (girdi klasör adıyla)"
-              style={{
-                ...btnBase,
-                background: "var(--accent)",
-                border: "1px solid var(--accent)",
-                color: "#fff",
-                fontWeight: 600,
-                opacity: busy !== null || !dest.trim() ? 0.55 : 1,
-                cursor: busy !== null || !dest.trim() ? "default" : "pointer",
-              }}
-              onMouseEnter={(e) => btnPrimaryHover(e, busy !== null || !dest.trim(), true)}
-              onMouseLeave={(e) => btnPrimaryHover(e, busy !== null || !dest.trim(), false)}
-              onClick={() => void makeZip()}
-            >
-              <Package size={13} />
-              {busy === "zip" ? "Paketleniyor…" : "Zip üret"}
-            </button>
-          </div>
-          <div style={{ color: "var(--faint)", fontSize: 11.5, marginTop: 8, lineHeight: 1.55 }}>
-            Zip, klasörün içeriğini <span className="mono">{checklist.folderName}/</span> köküyle
-            paketler; target/.git gibi araç klasörleri atlanır.
-          </div>
-
-          {actionError ? (
-            <div
-              style={{
-                marginTop: 14,
-                padding: "8px 10px",
-                border: "1px solid var(--border)",
-                borderRadius: 4,
-                background: "var(--chrome)",
-                color: "var(--error)",
-                fontSize: 12,
-                userSelect: "text",
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              {actionError}
+        <div className="uw-split">
+          {/* Left: flat checklist sidebar */}
+          <div className="uw-pane-list" style={{ width: 290 }}>
+            <div style={{ padding: "8px 14px", borderBottom: "1px solid var(--border)", fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>
+              Yayın Kontrolü
             </div>
-          ) : null}
-          {message ? (
-            <div style={{ marginTop: 14, color: "var(--success)", fontSize: 12.5, userSelect: "text" }}>
-              {message}
+            <div className="uw-scroll">
+              {checkRow(
+                checklist.iniPath ? "ok" : "bad",
+                "module.ini",
+                checklist.iniPath ? "kökte mevcut" : "eksik (oyun modu tanımaz)",
+              )}
+              {checkRow(
+                checklist.version ? "ok" : checklist.iniPath ? "info" : "bad",
+                "Sürüm satırı",
+                checklist.version ?? (checklist.iniPath ? "tanımlı değil" : "-"),
+              )}
+              {checkRow(
+                checklist.hasTxtOutput ? "ok" : "info",
+                "Derleme çıktısı (.txt)",
+                checklist.hasTxtOutput ? "kökte mevcut" : "yok (kaynak paketi)",
+              )}
+              {checkRow("ok", "Zip kök klasörü", `${checklist.folderName}/`)}
             </div>
-          ) : null}
+          </div>
+
+          {/* Right: flat form sections separated by hairlines (no SaaS cards) */}
+          <div className="uw-pane-detail uw-scroll">
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border)", maxWidth: 640 }}>
+              <label
+                htmlFor="pkg-version"
+                style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}
+              >
+                Mod Sürümü
+              </label>
+              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>
+                <span className="mono">module.ini</span> dosyasındaki sürüm satırını günceller.
+              </div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  id="pkg-version"
+                  className="uw-input mono"
+                  value={versionDraft}
+                  onChange={(e) => setVersionDraft(e.target.value)}
+                  placeholder={checklist.version ?? "1.0.0"}
+                  disabled={!checklist.iniPath || busy !== null}
+                  style={{ width: 180 }}
+                  spellCheck={false}
+                />
+                <button
+                  type="button"
+                  className="uw-btn"
+                  disabled={!checklist.iniPath || !versionDirty || busy !== null}
+                  onClick={() => void bumpVersion()}
+                >
+                  {busy === "bump" ? "Yazılıyor..." : "Sürümü Yaz"}
+                </button>
+              </div>
+            </div>
+
+            <div style={{ padding: "18px 22px", maxWidth: 640 }}>
+              <label
+                htmlFor="pkg-dest"
+                style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}
+              >
+                Zip Çıktı Yolu
+              </label>
+              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>
+                Klasör içeriğini <span className="mono">{checklist.folderName}/</span> altında paketler (<span className="mono">target/</span> ve <span className="mono">.git/</span> hariç).
+              </div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <input
+                  id="pkg-dest"
+                  className="uw-input mono"
+                  value={dest}
+                  onChange={(e) => {
+                    destTouchedRef.current = true;
+                    setDest(e.target.value);
+                  }}
+                  style={{ flex: "1 1 280px", minWidth: 220 }}
+                  spellCheck={false}
+                />
+                <button
+                  type="button"
+                  className="uw-btn"
+                  disabled={busy !== null}
+                  onClick={() => void pickDest()}
+                >
+                  <FolderOpen size={13} />
+                  Seç...
+                </button>
+                <button
+                  type="button"
+                  className="uw-btn uw-btn-primary"
+                  disabled={busy !== null || !dest.trim()}
+                  onClick={() => void makeZip()}
+                >
+                  <Package size={13} />
+                  {busy === "zip" ? "Paketleniyor..." : "Zip Üret"}
+                </button>
+              </div>
+
+              {actionError && (
+                <div className="uw-banner uw-banner-error" style={{ marginTop: 12, userSelect: "text" }}>
+                  {actionError}
+                </div>
+              )}
+              {message && (
+                <div
+                  className="uw-banner"
+                  style={{
+                    marginTop: 12,
+                    background: "var(--success-soft)",
+                    borderColor: "rgba(63, 185, 80, 0.28)",
+                    color: "var(--success)",
+                    userSelect: "text",
+                  }}
+                >
+                  {message}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

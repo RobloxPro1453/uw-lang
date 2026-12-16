@@ -1,0 +1,17 @@
+import morale
+import quartermaster
+import tournament
+import hud
+
+// main.uw — ROADMAP O0.2 parity slice 3: Floris / Bannerpage representative
+// systems (battle morale & rally class, companion quartermaster auto-loot
+// powered by higher-order `std.list` fn values, tournament wager ledger
+// menu & dialog, and native presentation HUD).
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    screen.map()
+}

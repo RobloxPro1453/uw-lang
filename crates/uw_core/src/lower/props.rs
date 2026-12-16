@@ -2,12 +2,52 @@
 
 use super::*;
 
+/// Which capability of a kit property a lookup site needs (used to disambiguate untyped bare
+/// locals and Native globals: e.g. `ui.size` is the only setter named `size`, while `party.size`
+/// is the only getter named `size`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PropRole {
+    Any,
+    Get,
+    Set,
+    Run,
+    Cond,
+}
+
+impl PropRole {
+    fn prop_matches(self, prop: &Property) -> bool {
+        let has_obj = |steps: &[Step]| steps.iter().any(|s| s.args.iter().any(|a| a == "{object}"));
+        match self {
+            PropRole::Any => true,
+            PropRole::Get => has_obj(&prop.get) || has_obj(&prop.cond),
+            PropRole::Set => has_obj(&prop.set),
+            PropRole::Run => has_obj(&prop.run),
+            PropRole::Cond => has_obj(&prop.cond),
+        }
+    }
+}
+
 impl Ctx<'_> {
     /// The property a call names, with its arguments.
     pub(super) fn resolve_call(&mut self, call: &Call) -> Result<(Property, Vec<(String, SubArg)>), Error> {
+        self.resolve_call_for(call, PropRole::Any)
+    }
+
+    pub(super) fn resolve_call_for(
+        &mut self,
+        call: &Call,
+        role: PropRole,
+    ) -> Result<(Property, Vec<(String, SubArg)>), Error> {
         self.no_names(call)?;
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
-        let Some(hit) = self.find_property(&parts, Some(call.args.len())) else {
+        let Some(hit) = self
+            .find_property_for(&parts, Some(call.args.len()), role)
+            .or_else(|| {
+                (role != PropRole::Any)
+                    .then(|| self.find_property_for(&parts, Some(call.args.len()), PropRole::Any))
+                    .flatten()
+            })
+        else {
             // `var display: ui` hides the kit's `display.message(…)`: say so instead of a bare "unknown".
             let head = &parts[0];
             let own = self.local(head).is_some()
@@ -105,6 +145,15 @@ impl Ctx<'_> {
     /// The entry whose pattern names the path's last part, with the pattern's other parts ending the object
     /// (`player.agent.speed` matches `agent.speed`). A longer pattern wins.
     pub(super) fn find_property(&self, parts: &[String], arity: Option<usize>) -> Option<Hit> {
+        self.find_property_for(parts, arity, PropRole::Any)
+    }
+
+    pub(super) fn find_property_for(
+        &self,
+        parts: &[String],
+        arity: Option<usize>,
+        role: PropRole,
+    ) -> Option<Hit> {
         let last = parts.last()?;
         let object = &self.kind_words(&parts[..parts.len() - 1]);
         let mut best: Option<(usize, usize)> = None;
@@ -147,26 +196,40 @@ impl Ctx<'_> {
         }
         if best.is_none() {
             // Bare-local kind inference: a path on one untyped local (`player_agent.equip_item`)
-            // whose tail names exactly one subject's property takes that subject — the local
-            // is read as holding that kind for this lookup (stateless: the same inference
+            // whose tail names exactly one subject's property (for this role) takes that subject —
+            // the local is read as holding that kind for this lookup (stateless: the same inference
             // re-derives at every use). A tail several subjects carry (`position`, `name`)
             // stays unknown, and a typed local is never overridden.
-            if let Some(hit) = self.infer_bare_local_property(parts, arity) {
+            if let Some(hit) = self.infer_bare_local_property(parts, arity, role) {
                 return Some(hit);
             }
         }
         best.map(|(prop, _)| Hit { prop })
     }
 
-    /// The unique-subject property a bare untyped local's tail names, if exactly one subject
-    /// carries that tail (after the same arity rule as [`Self::find_property`]).
-    fn infer_bare_local_property(&self, parts: &[String], arity: Option<usize>) -> Option<Hit> {
-        let [name, tail] = parts else { return None };
-        if self.local(name).is_none() || self.local_kind(name).is_some() {
-            return None;
-        }
+    /// The unique-subject property an untyped bare local (`a.equip_item`) or Native global
+    /// (`global.g_presentation_obj_1.size`) names, if exactly one subject carries that tail
+    /// for `role` (after the same arity rule as [`Self::find_property`]).
+    fn infer_bare_local_property(
+        &self,
+        parts: &[String],
+        arity: Option<usize>,
+        role: PropRole,
+    ) -> Option<Hit> {
+        let tail = match parts {
+            [name, tail] if self.local(name).is_some() && self.local_kind(name).is_none() => tail,
+            [g, name, tail]
+                if g == "global" && self.local("global").is_none() && self.atlas.has_global(name) =>
+            {
+                tail
+            }
+            _ => return None,
+        };
         let mut found: Option<(usize, &str)> = None;
         for (index, prop) in self.data.properties.iter().enumerate() {
+            if !role.prop_matches(prop) {
+                continue;
+            }
             let pattern: Vec<&str> = prop.path.split('.').collect();
             let (word, count) = match pattern.last() {
                 Some(last) => match call_signature(last) {

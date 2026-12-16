@@ -727,126 +727,57 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
 
   if (!mod) {
     return (
-      <div
-        style={{
-          height: "100%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 24,
-          background: "var(--bg)",
-          color: "var(--text)",
-        }}
-      >
-        <div
-          style={{
-            maxWidth: 400,
-            textAlign: "center",
-            background: "var(--surface)",
-            border: "1px solid var(--border)",
-            borderRadius: 4,
-            padding: "28px 24px",
-            boxShadow: "0 4px 20px var(--shadow)",
-          }}
-        >
-          <FileCode2 size={32} style={{ color: "var(--faint)", marginBottom: 12 }} />
-          {store.workspace ? (
-            <>
-              <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>
-                Bu klasörde hazır decompile çıktısı yok
-              </div>
-              <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginBottom: 6 }}>
-                Burası bir UW projesi olabilir. Bir eski modu geliştirmek için önce onu buraya
-                okunaklı metne çevirin: aşağıdaki <strong style={{ color: "var(--text)" }}>Decompile çalıştır</strong> düğmesi
-                çıktıyı üretir; sonra blokları ve kayıtları burada gezersiniz. Elinizde hazır
-                çıktı varsa öbür düğmeyle mod klasörünü doğrudan açın.
-              </div>
-              <div className="mono" title={store.workspace} style={{ fontSize: 11, color: "var(--faint)", marginBottom: 14, wordBreak: "break-all" }}>
-                {store.workspace}
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "stretch" }}>
-                <button
-                  type="button"
-                  disabled={store.jobLabel !== null}
-                  onClick={() => void store.runDecompile()}
-                  title={store.jobLabel !== null ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    height: 36,
-                    padding: "0 18px",
-                    borderRadius: 4,
-                    border: "none",
-                    background: "var(--accent)",
-                    color: "#fff",
-                    fontWeight: 600,
-                    fontSize: 13,
-                    cursor: store.jobLabel !== null ? "default" : "pointer",
-                    opacity: store.jobLabel !== null ? 0.55 : 1,
-                  }}
-                >
-                  <Layers size={14} />
-                  {store.jobLabel !== null ? "Çalışıyor…" : "Decompile çalıştır"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void store.openFolderDialog()}
-                  title="Derlenmiş bir mod / Native taban klasörü aç"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    height: 28,
-                    padding: "0 14px",
-                    borderRadius: 4,
-                    border: "1px solid var(--widget-border)",
-                    background: "var(--btn-secondary)",
-                    color: "var(--text)",
-                    fontSize: 12,
-                    cursor: "pointer",
-                  }}
-                >
-                  <FolderOpen size={14} />
-                  Mod / Native klasörü aç
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>
-                Henüz bir mod açılmadı
-              </div>
-              <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginBottom: 16 }}>
-                Önce geliştireceğiniz modun klasörünü açın. Açılan modun blokları ve kayıtları
-                burada listelenir; birini seçince üstte sade bir açıklama, altta kodu ve sağda
-                “kim kullanıyor” listesi görünür.
-              </div>
+      <div className="uw-empty">
+        {store.workspace && store.workspaceMode === "uw" ? (
+          <>
+            <div className="uw-empty-title">Bu klasör zaten bir UW projesi</div>
+            <div className="uw-empty-desc">
+              Kaynak dosyalarınız zaten <span className="mono">.uw</span> biçiminde. Bu ekran yalnızca derlenmiş (<span className="mono">.txt</span>) Warband modlarını incelemek içindir.
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+              <button type="button" className="uw-btn uw-btn-primary" onClick={() => store.openPanel("tables")}>
+                Tablo Editörüne Git
+              </button>
+              <button type="button" className="uw-btn" onClick={() => void store.openFolderDialog()}>
+                <FolderOpen size={13} />
+                Derlenmiş Mod Aç
+              </button>
+            </div>
+          </>
+        ) : store.workspace ? (
+          <>
+            <div className="uw-empty-title">Bu mod henüz decompile edilmedi</div>
+            <div className="uw-empty-desc">
+              Derlenmiş Warband <span className="mono">.txt</span> dosyalarını okunabilir UW metnine çevirir (<span className="mono">uw/</span> klasörüne yazılır).
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
               <button
                 type="button"
-                onClick={() => void store.openFolderDialog()}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  height: 36,
-                  padding: "0 18px",
-                  borderRadius: 4,
-                  border: "none",
-                  background: "var(--accent)",
-                  color: "#fff",
-                  fontWeight: 600,
-                  fontSize: 13,
-                }}
+                className="uw-btn uw-btn-primary"
+                disabled={store.jobLabel !== null}
+                onClick={() => void store.runDecompile()}
               >
-                <FolderOpen size={14} />
-                Mod klasörü aç
+                <Layers size={13} />
+                {store.jobLabel !== null ? "Decompile çalışıyor..." : "Decompile Çalıştır"}
               </button>
-            </>
-          )}
-        </div>
+              <button type="button" className="uw-btn" onClick={() => void store.openFolderDialog()}>
+                <FolderOpen size={13} />
+                Başka Mod Aç
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="uw-empty-title">Henüz bir mod açılmadı</div>
+            <div className="uw-empty-desc">
+              Bir Warband mod klasörü açtığınızda tüm tablolar, betik blokları ve referanslar burada incelenir.
+            </div>
+            <button type="button" className="uw-btn uw-btn-primary" style={{ marginTop: 6 }} onClick={() => void store.openFolderDialog()}>
+              <FolderOpen size={13} />
+              Mod Klasörü Aç
+            </button>
+          </>
+        )}
       </div>
     );
   }
@@ -879,9 +810,10 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     gap: 3,
     height: 24,
     padding: "0 8px",
-    borderRadius: 4,
-    border: "1px solid var(--widget-border)",
+    borderRadius: 2,
+    border: "1px solid var(--border-strong)",
     background: "var(--btn-secondary)",
+    boxShadow: "var(--btn-bevel)",
     color: "var(--text)",
     fontSize: 12,
     cursor: n ? "pointer" : "default",
@@ -1387,12 +1319,12 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                       title={`${hit.opName} — ${hit.blockLabel}`}
                       onClick={() => applyBlockLabel(hit.blockLabel, hit.table || undefined)}
                       style={{
-                        padding: "3px 8px",
-                        borderRadius: 10,
-                        border: "1px solid var(--widget-border)",
-                        background: "var(--bg)",
+                        padding: "2px 7px",
+                        borderRadius: 2,
+                        border: "1px solid var(--border-strong)",
+                        background: "var(--btn-secondary)",
                         color: "var(--text)",
-                        fontSize: 12,
+                        fontSize: 11.5,
                         maxWidth: "100%",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
@@ -1494,37 +1426,47 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
             <div style={{ padding: 16, fontSize: 13, color: "var(--muted)" }}>İçerik henüz gelmedi.</div>
           ) : (
             <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-              <div style={{ maxWidth: 980, padding: "22px 24px 30px" }}>
-                <div style={{ fontSize: 19, fontWeight: 600, color: "var(--text-strong)", lineHeight: 1.3 }}>Moda genel bakış</div>
-                <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 5, lineHeight: 1.55 }}>
-                  <span style={{ color: "var(--text)", fontWeight: 600 }}>{modName}</span> — bu modda{" "}
-                  <strong style={{ color: "var(--text)" }}>{mod.blockCount} kod bloğu</strong> ve{" "}
-                  <strong style={{ color: "var(--text)" }}>{mod.recordCount} kayıt</strong> var, {overviewTables.length} tabloda
-                  toplu. Bir tablonun kartına tıklayınca soldaki listede o gruba atlanır; bir blok ya da kaydı seçince
-                  üstte sade bir açıklama görürsünüz.
+              <div style={{ maxWidth: 980, padding: "22px 24px 30px", display: "flex", flexDirection: "column", gap: 16 }}>
+                <div>
+                  <div className="uw-heading" style={{ fontSize: 18 }}>{modName}</div>
+                  <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4, lineHeight: 1.55 }}>
+                    Salt-okur decompile görünümü — bir tablo kartına tıklayınca soldaki listede o gruba atlanır.
+                  </div>
                 </div>
-                <div className="mono" title={mod.folder} style={{ fontSize: 11, color: "var(--faint)", marginTop: 6, wordBreak: "break-all" }}>
-                  {mod.folder}
-                  {` · ${mod.blockCount} blok · ${mod.recordCount} kayıt · ${overviewTables.length} tablo`}
-                  {mod.variables.length > 0 ? ` · ${mod.variables.length} değişken adı` : ""}
+
+                {/* 4 summary stat tiles */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
+                  <div className="uw-stat">
+                    <div className="uw-stat-value" style={{ color: "var(--link)" }}>{mod.blockCount.toLocaleString("tr-TR")}</div>
+                    <div className="uw-stat-label">Kod Bloğu</div>
+                  </div>
+                  <div className="uw-stat">
+                    <div className="uw-stat-value">{mod.recordCount.toLocaleString("tr-TR")}</div>
+                    <div className="uw-stat-label">Tablo Kaydı</div>
+                  </div>
+                  <div className="uw-stat">
+                    <div className="uw-stat-value">{overviewTables.length}</div>
+                    <div className="uw-stat-label">Tablo</div>
+                  </div>
+                  <div className="uw-stat">
+                    <div className="uw-stat-value">{mod.variables.length.toLocaleString("tr-TR")}</div>
+                    <div className="uw-stat-label">Değişken Adı</div>
+                  </div>
                 </div>
 
                 <div
+                  className="uw-card"
                   style={{
                     display: "flex",
                     flexWrap: "wrap",
                     alignItems: "center",
                     gap: 10,
-                    marginTop: 16,
-                    padding: "10px 14px",
-                    border: "1px solid var(--border)",
-                    borderRadius: 4,
-                    background: "var(--surface)",
+                    padding: "12px 14px",
                   }}
                 >
                   <div style={{ flex: "1 1 280px", minWidth: 0, fontSize: 12.5, color: "var(--text)", lineHeight: 1.55 }}>
                     {mod.report !== null ? (
-                      <span>Decompile raporu (REPORT.txt) hazır: hangi öğenin çevrilemediği gibi ayrıntılar orada yazar.</span>
+                      <span>Decompile raporu (<span className="mono">REPORT.txt</span>) hazır: çevrilemeyen öğe ayrıntıları orada yer alır.</span>
                     ) : (
                       <span style={{ color: "var(--muted)" }}>Bu decompile çıktısında rapor (REPORT.txt) yok.</span>
                     )}
@@ -1532,91 +1474,52 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   {mod.report !== null && (
                     <button
                       type="button"
+                      className="uw-btn"
                       onClick={() => openReport()}
-                      style={{
-                        height: 26,
-                        padding: "0 12px",
-                        borderRadius: 4,
-                        border: "1px solid var(--widget-border)",
-                        background: "var(--btn-secondary)",
-                        color: "var(--text)",
-                        fontSize: 12,
-                        cursor: "pointer",
-                        flexShrink: 0,
-                      }}
                     >
-                      <FileText size={13} style={{ verticalAlign: "-2px", marginRight: 5 }} />
-                      Raporu aç
+                      <FileText size={13} />
+                      Raporu Aç
                     </button>
                   )}
                 </div>
 
-                {/* Manifest kartı: son decompile çalıştırmanın ürettiği dosyalar.
-                    Yeni düzen `.decompile/` altında, eski düzen kökte aranır. */}
-                <div
-                  style={{
-                    marginTop: 12,
-                    padding: "12px 14px",
-                    border: "1px solid var(--border)",
-                    borderRadius: 4,
-                    background: "var(--surface)",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                {/* Collapsible manifest card so 4,000+ file names never push table cards off-screen */}
+                <details className="uw-card" style={{ padding: "12px 14px" }}>
+                  <summary style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8, listStyle: "none" }}>
                     <FileText size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
                     <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>
-                      Son decompile çıktısı (manifest)
+                      Üretilen Dosyalar (Manifest)
                     </span>
                     {(manifest.kind === "v2" || manifest.kind === "old") && manifestLines.length > 0 && (
-                      <span className="mono" style={{ fontSize: 11, color: "var(--faint)" }}>
-                        {manifestLines.length} dosya · {manifestUwCount} .uw dosyası
+                      <span className="uw-badge">
+                        {manifestLines.length} dosya · {manifestUwCount} .uw
                       </span>
                     )}
-                  </div>
+                    <span style={{ flex: 1 }} />
+                    <span style={{ fontSize: 11.5, color: "var(--faint)" }}>Listeyi aç / kapat</span>
+                  </summary>
                   {manifest.kind === "loading" ? (
-                    <div style={{ display: "flex", alignItems: "center", gap: 7, color: "var(--muted)", fontSize: 12.5, marginTop: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, color: "var(--muted)", fontSize: 12.5, marginTop: 10 }}>
                       <Loader2 className="uw-dec-spin" size={13} />
                       Manifest okunuyor…
                     </div>
                   ) : manifest.kind === "none" ? (
-                    <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
-                      <div style={{ flex: "1 1 280px", minWidth: 0, fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 }}>
-                        Bu çıktıda manifest bulunamadı — yeni düzen <span className="mono">.decompile/.uw-decompile-manifest.txt</span>{" "}
-                        ve eski düzen kökteki <span className="mono">.uw-decompile-manifest.txt</span> arandı. Yeniden decompile
-                        çalıştırınca manifest oluşur ve son çalıştırmanın ürettiği dosyalar burada listelenir.
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+                      <div style={{ flex: "1 1 280px", fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 }}>
+                        Manifest dosyası bulunamadı. Yeniden decompile çalıştırınca otomatik oluşur.
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setManifestRetry((n) => n + 1)}
-                        style={{
-                          height: 24,
-                          padding: "0 10px",
-                          borderRadius: 4,
-                          border: "1px solid var(--widget-border)",
-                          background: "var(--btn-secondary)",
-                          color: "var(--text)",
-                          fontSize: 12,
-                          cursor: "pointer",
-                          flexShrink: 0,
-                        }}
-                      >
+                      <button type="button" className="uw-btn uw-btn-sm" onClick={() => setManifestRetry((n) => n + 1)}>
                         Tekrar dene
                       </button>
                     </div>
                   ) : (
                     <>
-                      <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55, marginTop: 6 }}>
-                        Son çalıştırmanın ürettiği dosyalar:
-                        {manifest.kind === "old"
-                          ? " Bu, eski düzendir — manifest kökte bulundu; yeniden decompile çalıştırırsanız yeni düzenle `.decompile/` altına taşınır."
-                          : ""}
-                      </div>
                       {manifestLines.length === 0 ? (
-                        <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 6 }}>
-                          Manifest boş görünüyor (0 dosya listeleniyor).
+                        <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 8 }}>
+                          Manifest boş (0 dosya).
                         </div>
                       ) : (
-                        <div style={{ marginTop: 8 }}>
+                        <div style={{ marginTop: 10, maxHeight: 240, overflowY: "auto" }}>
                           {manifestLines.slice(0, ROW_CAP).map((line, i) => (
                             <div
                               key={`${line}-${i}`}
@@ -1637,111 +1540,152 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                             </div>
                           ))}
                           {manifestLines.length > ROW_CAP && (
-                            <div style={{ fontSize: 11, color: "var(--muted)", fontStyle: "italic", marginTop: 4 }}>
+                            <div style={{ fontSize: 11, color: "var(--muted)", fontStyle: "italic", marginTop: 6 }}>
                               … ve {manifestLines.length - ROW_CAP} dosya daha (toplam {manifestLines.length})
                             </div>
                           )}
                         </div>
                       )}
-                      <div
-                        className="mono"
-                        title={manifest.path}
-                        style={{ fontSize: 11, color: "var(--faint)", marginTop: 8, wordBreak: "break-all" }}
-                      >
-                        {manifest.path}
-                      </div>
                     </>
                   )}
-                </div>
-
-                <div style={{ marginTop: 18, padding: "14px 16px", border: "1px solid var(--border)", borderRadius: 4, background: "var(--surface)" }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>Nereden başlamalı?</div>
-                  <div style={{ fontSize: 12.5, color: "var(--text)", lineHeight: 1.7 }}>
-                    <div><strong>1.</strong> Menülerden oyunun akışını görün: soldan <strong>Menüler</strong> grubunu açın, bir ekranın seçeneklerine bakın.</div>
-                    <div><strong>2.</strong> Bir bloğu seçip üstteki <strong>“Bu ne?”</strong> açıklamasını okuyun, sonra koduna bakın; sağdaki “kim kullanıyor” listesi bağlantıları gösterir.</div>
-                    <div><strong>3.</strong> Kayıtlara bakın: <strong>Askerler / Eşyalar / Krallıklar</strong> gibi tablolar oyunun verileridir; bir kaydı değiştirmeden önce onu kim kullanıyor, ona bakın.</div>
-                    <div><strong>4.</strong> Aradığınızı biliyorsanız soldaki arama kutusuna adın bir parçasını yazın (örn. <span className="mono">town</span>), Enter ilk sonucu açar.</div>
-                  </div>
-                </div>
+                </details>
 
                 {mod.blockCount + mod.recordCount === 0 ? (
-                  <div style={{ marginTop: 18, fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
-                    Bu modda hiç blok ya da kayıt yok — decompile çıktısı boş görünüyor. Çıktuyu yeniden üretmek için:
+                  <div className="uw-card" style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
+                    Bu modda hiç blok ya da kayıt yok — decompile çıktısı boş görünüyor.
                     <div style={{ marginTop: 10 }}>
                       <button
                         type="button"
+                        className="uw-btn uw-btn-primary"
                         disabled={store.jobLabel !== null}
                         onClick={() => void store.runDecompile()}
                         title={store.jobLabel !== null ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}
-                        style={{
-                          height: 28,
-                          padding: "0 14px",
-                          borderRadius: 4,
-                          border: "none",
-                          background: "var(--accent)",
-                          color: "#fff",
-                          fontWeight: 600,
-                          fontSize: 12,
-                          cursor: store.jobLabel !== null ? "default" : "pointer",
-                          opacity: store.jobLabel !== null ? 0.55 : 1,
-                        }}
                       >
-                        <Layers size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
-                        {store.jobLabel !== null ? "Çalışıyor…" : "Decompile çalıştır"}
+                        <Layers size={13} />
+                        {store.jobLabel !== null ? "Çalışıyor…" : "Decompile Çalıştır"}
                       </button>
                     </div>
                   </div>
                 ) : (
                   <>
-                    <div style={{ ...headingStyle, marginTop: 20, marginBottom: 8 }}>
-                      Tablolar — karta tıklayınca soldaki listede o gruba gidilir
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 10 }}>
-                      {overviewTables.map((t) => (
-                        <button
-                          key={t.table}
-                          type="button"
-                          title={`${t.info.oneLiner} (${t.table})`}
-                          onClick={() => jumpToTable(t.table)}
-                          style={{
-                            textAlign: "left",
-                            padding: "12px 14px",
-                            borderRadius: 4,
-                            border: "1px solid var(--border)",
-                            background: "var(--surface)",
-                            color: "var(--text)",
-                            cursor: "pointer",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 5,
-                            minWidth: 0,
-                          }}
-                        >
-                          <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
-                            {t.blocks > 0 ? (
-                              <FileCode2 size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
-                            ) : (
-                              <Database size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
-                            )}
-                            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                              {t.info.title}
-                            </span>
-                            <span className="mono" style={{ fontSize: 10, color: "var(--faint)", flexShrink: 0 }}>
-                              {t.table}
-                            </span>
-                          </span>
-                          <span style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>{t.info.oneLiner}</span>
-                          <span className="mono" style={{ fontSize: 11, color: "var(--faint)" }}>
-                            {[
-                              t.blocks > 0 ? `${t.blocks} blok` : null,
-                              t.records > 0 ? `${t.records} kayıt` : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+                    {/* Ghidra-inspired unified memory/table slot map */}
+                    {(() => {
+                      const totalItems = Math.max(
+                        1,
+                        overviewTables.reduce((acc, t) => acc + t.blocks + t.records, 0),
+                      );
+                      const maxItems = Math.max(
+                        1,
+                        ...overviewTables.map((t) => t.blocks + t.records),
+                      );
+                      const slotColor = (t: (typeof overviewTables)[number], i: number) => {
+                        if (t.blocks > 0) {
+                          const codePalette = ["#2b6cb0", "#3b76a8", "#4c6ef5", "#2c7a7b", "#5a67d8"];
+                          return codePalette[i % codePalette.length];
+                        }
+                        const dataPalette = ["#2f855a", "#b7791f", "#319795", "#975a16", "#4a7c59"];
+                        return dataPalette[i % dataPalette.length];
+                      };
+                      return (
+                        <>
+                          <div className="uw-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                              <span className="uw-section-title" style={{ margin: 0 }}>
+                                Bütünleşik Tablo Haritası ({overviewTables.length} slot)
+                              </span>
+                              <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 11, color: "var(--muted)" }}>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                  <span style={{ width: 8, height: 8, borderRadius: 1, background: "#2b6cb0" }} />
+                                  Kod Blokları
+                                </span>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                  <span style={{ width: 8, height: 8, borderRadius: 1, background: "#2f855a" }} />
+                                  Veri Tabloları
+                                </span>
+                              </div>
+                            </div>
+                            <div
+                              style={{
+                                display: "flex",
+                                height: 20,
+                                borderRadius: 2,
+                                overflow: "hidden",
+                                border: "1px solid var(--border)",
+                                background: "var(--input-bg)",
+                                gap: 1,
+                              }}
+                            >
+                              {overviewTables.map((t, i) => {
+                                const count = t.blocks + t.records;
+                                const pct = Math.max(1.2, (count / totalItems) * 100);
+                                return (
+                                  <button
+                                    key={t.table}
+                                    type="button"
+                                    onClick={() => jumpToTable(t.table)}
+                                    title={`${t.info.title} (${t.table}) — ${count.toLocaleString("tr-TR")} öğe`}
+                                    style={{
+                                      flex: `${pct} 0 0`,
+                                      minWidth: 5,
+                                      border: "none",
+                                      padding: 0,
+                                      background: slotColor(t, i),
+                                      opacity: 0.85,
+                                      cursor: "pointer",
+                                    }}
+                                  />
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 10 }}>
+                            {overviewTables.map((t, i) => {
+                              const count = t.blocks + t.records;
+                              const barW = Math.max(4, Math.round((count / maxItems) * 100));
+                              const color = slotColor(t, i);
+                              return (
+                                <button
+                                  key={t.table}
+                                  type="button"
+                                  className="uw-card"
+                                  title={`${t.info.oneLiner} (${t.table})`}
+                                  onClick={() => jumpToTable(t.table)}
+                                  style={{
+                                    textAlign: "left",
+                                    padding: "11px 13px",
+                                    color: "var(--text)",
+                                    cursor: "pointer",
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: 6,
+                                    minWidth: 0,
+                                  }}
+                                >
+                                  <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                                    <span style={{ width: 7, height: 7, borderRadius: 2, background: color, flexShrink: 0 }} />
+                                    <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                      {t.info.title}
+                                    </span>
+                                    <span className="mono" style={{ fontSize: 11, color: "var(--muted)", flexShrink: 0 }}>
+                                      {count.toLocaleString("tr-TR")}
+                                    </span>
+                                  </span>
+                                  <div style={{ height: 4, borderRadius: 0, background: "var(--surface-hover)", overflow: "hidden" }}>
+                                    <div style={{ width: `${barW}%`, height: "100%", background: color, borderRadius: 0 }} />
+                                  </div>
+                                  <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                                    {t.table}
+                                    {t.blocks > 0 ? ` · ${t.blocks} blok` : ""}
+                                    {t.records > 0 ? ` · ${t.records} kayıt` : ""}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </>
                 )}
               </div>

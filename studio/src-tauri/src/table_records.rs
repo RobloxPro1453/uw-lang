@@ -61,7 +61,7 @@ pub(crate) fn find_atlas(root: &Path) -> Option<PathBuf> {
         }
     }
     let staging = format!("target{}uw-staging{}atlas.json", std::path::MAIN_SEPARATOR, std::path::MAIN_SEPARATOR);
-    for base in [root.to_path_buf(), crate::commands::staging_atlas_cwd()] {
+    for base in [root.to_path_buf(), crate::workspace_tools::staging_atlas_cwd()] {
         for ancestor in base.ancestors() {
             let candidate = ancestor.join(&staging);
             if candidate.is_file() {
@@ -597,12 +597,18 @@ pub(crate) fn native_parties_inner(root: &Path) -> Result<crate::dto::NativePart
             .find(|p| bare.starts_with(&format!("{p}_")))
             .map(|p| (*p).to_owned())
             .unwrap_or_else(|| "party".to_owned());
+        // `pf_disabled = 256` (`header_parties.py:14`, bit 8 of field 3 `party_flags`),
+        // plus `{!}` internal engine display prefix used by placeholders (`temp_party`,
+        // `camp_bandits`, `routed_enemies`, `spawn_points_end`, `reserved_*`, etc.).
+        let flags_raw = v.get(2).and_then(|f| f.as_u64()).unwrap_or(0);
+        let system = name.starts_with("{!}") || (flags_raw & 256) != 0;
         parties.push(NativePartyOut {
             id: bare,
             name,
             kind,
             x,
             y,
+            system,
         });
     }
     Ok(NativePartiesOut { parties, skipped })
@@ -1133,28 +1139,40 @@ pub(crate) fn table_save_record_fields_inner(
                             ))
                         }
                         _ => {
-                            // Grouped: only the first edit of the pack inserts
-                            // the combined struct; later ones fold into it.
+                            // Grouped: only synthesize a whole struct when EVERY part of the pack
+                            // is supplied in one save (partial structs are refused with E0218).
+                            // A partial edit (e.g. only `icon` of `party_flags`) is written as a
+                            // standalone top-level part field so inherited bits stay intact.
                             let group = &absent_groups[&pack.name];
-                            if group.first() != Some(&edit_index) {
-                                continue;
+                            if group.len() == pack.parts.len() {
+                                if group.first() != Some(&edit_index) {
+                                    continue;
+                                }
+                                let inner_sep = if decl_eq { " = " } else { " " };
+                                let pairs: Vec<String> = group
+                                    .iter()
+                                    .map(|&gi| {
+                                        let e = &edits[gi];
+                                        format!("{}{}{}", e.name, inner_sep, e.text)
+                                    })
+                                    .collect();
+                                let whole_text = format!("{{{}}}", pairs.join(", "));
+                                let close = decl_close(&source, span.end)?;
+                                push_splice(
+                                    close,
+                                    close,
+                                    format!("\n  {}{}{}", pack.name, sep, whole_text),
+                                    &mut splices,
+                                );
+                            } else {
+                                let close = decl_close(&source, span.end)?;
+                                push_splice(
+                                    close,
+                                    close,
+                                    format!("\n  {}{}{}", edit.name, sep, edit.text),
+                                    &mut splices,
+                                );
                             }
-                            let inner_sep = if decl_eq { " = " } else { " " };
-                            let pairs: Vec<String> = group
-                                .iter()
-                                .map(|&gi| {
-                                    let e = &edits[gi];
-                                    format!("{}{}{}", e.name, inner_sep, e.text)
-                                })
-                                .collect();
-                            let whole_text = format!("{{{}}}", pairs.join(", "));
-                            let close = decl_close(&source, span.end)?;
-                            push_splice(
-                                close,
-                                close,
-                                format!("\n  {}{}{}", pack.name, sep, whole_text),
-                                &mut splices,
-                            );
                         }
                     }
                     continue;
@@ -1220,19 +1238,33 @@ pub(crate) fn table_save_record_fields_inner(
                         );
                     }
                     None => {
-                        let pairs: Vec<String> = group
-                            .iter()
-                            .map(|&gi| {
+                        let pack = schema.fields.iter().find(|f| f.name == *pack_name);
+                        let full_pack = pack.is_some_and(|p| group.len() == p.parts.len());
+                        if full_pack {
+                            let pairs: Vec<String> = group
+                                .iter()
+                                .map(|&gi| {
+                                    let e = &edits[gi];
+                                    format!("{} {}", e.name, e.text)
+                                })
+                                .collect();
+                            push_splice(
+                                non_ws_end,
+                                non_ws_end,
+                                format!("\n  {} {{{}}}", pack_name, pairs.join(", ")),
+                                &mut splices,
+                            );
+                        } else {
+                            for &gi in group {
                                 let e = &edits[gi];
-                                format!("{} {}", e.name, e.text)
-                            })
-                            .collect();
-                        push_splice(
-                            non_ws_end,
-                            non_ws_end,
-                            format!("\n  {} {{{}}}", pack_name, pairs.join(", ")),
-                            &mut splices,
-                        );
+                                push_splice(
+                                    non_ws_end,
+                                    non_ws_end,
+                                    format!("\n  {} {}", e.name, e.text),
+                                    &mut splices,
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -1928,8 +1960,13 @@ mod tests {
             .expect("town_6 in atlas base");
         assert_eq!(praven.name, "Praven");
         assert_eq!(praven.kind, "town");
+        assert!(!praven.system, "Praven is a visible settlement, not a system dummy");
         assert!((praven.x - -96.0).abs() < 0.001, "x={}", praven.x);
         assert!((praven.y - 26.4).abs() < 0.001, "y={}", praven.y);
+        assert!(
+            out.parties.iter().any(|p| p.system && p.name.starts_with("{!}")),
+            "internal {{!}} engine placeholders must be flagged system=true"
+        );
     }
 
     /// Real-data smoke: the decompile output the owner actually opens
@@ -2001,6 +2038,13 @@ mod tests {
             .expect("coordinates field");
         assert!(coords.written);
         assert_eq!(coords.text, "(-90.5, 26.25)");
+        // Map Editor contract: `read_record_value` returns world units directly (NOT thousandths),
+        // so the frontend must never divide `initial_coordinates` by 1000.
+        if let Some(arr) = coords.value.as_array() {
+            assert_eq!(arr.len(), 2);
+            assert!((arr[0].as_f64().unwrap() - (-90.5)).abs() < 1e-6, "world X: {arr:?}");
+            assert!((arr[1].as_f64().unwrap() - 26.25).abs() < 1e-6, "world Y: {arr:?}");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -2069,5 +2113,31 @@ mod tests {
         assert_eq!(record_milli(1250), "1.25");
         assert_eq!(record_milli(-500), "-0.5");
         assert_eq!(record_milli(0), "0");
+    }
+
+    #[test]
+    fn save_single_party_icon_part_keeps_inherited_flags() {
+        let root = std::env::temp_dir().join(format!(
+            "uw-table-records-test-{}-party-icon",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        if !atlas_or_skip(&root) {
+            return;
+        }
+        std::fs::create_dir_all(root.join("features")).unwrap();
+        std::fs::write(root.join("main.uw"), "import demo\n").unwrap();
+        std::fs::write(
+            root.join("features/demo.uw"),
+            "new party.test_hub like town_1 {\n  name = \"Test Hub\"\n  initial_coordinates = (-50, 20)\n}\n",
+        )
+        .unwrap();
+
+        save_fields(&root, "new", "party", "test_hub", &[("icon", "map_icon.town_desert")])
+            .expect("single icon part save must not synthesize partial party_flags struct");
+        let text = std::fs::read_to_string(root.join("features/demo.uw")).unwrap();
+        assert!(text.contains("icon = map_icon.town_desert"), "{text}");
+        assert!(!text.contains("party_flags"), "must not overwrite whole party_flags: {text}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

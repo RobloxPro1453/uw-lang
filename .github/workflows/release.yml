@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Version label for dry-run artifacts (no GitHub Release is published on manual dispatch)'
         required: false
-        default: 'v0.2.0'
+        default: 'v0.3.0'
 
 permissions:
   contents: write
@@ -61,6 +61,23 @@ jobs:
         run: |
           cargo build --release --locked --target x86_64-pc-windows-msvc -p uw_cli
           if (!(Test-Path 'target\x86_64-pc-windows-msvc\release\uw.exe')) { throw 'uw.exe missing' }
+
+      - name: Setup Node.js 22 for UW Studio
+        uses: actions/setup-node@39370e3970a6d050c480ffad7ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: studio/package-lock.json
+
+      - name: Build release uw-studio.exe (Tauri standalone)
+        shell: pwsh
+        working-directory: studio
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw 'studio npm ci failed' }
+          npx tauri build --no-bundle
+          if ($LASTEXITCODE -ne 0) { throw 'tauri build failed' }
+          if (!(Test-Path 'src-tauri\target\release\uw-studio.exe')) { throw 'uw-studio.exe missing' }
 
       - name: Download and trim portable Python 2.7.18
         shell: pwsh
@@ -132,6 +149,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $pkgRoot, (Join-Path $pkgRoot 'examples') | Out-Null
 
           Copy-Item 'target\x86_64-pc-windows-msvc\release\uw.exe' (Join-Path $pkgRoot 'uw.exe')
+          Copy-Item 'studio\src-tauri\target\release\uw-studio.exe' (Join-Path $pkgRoot 'uw-studio.exe')
           Copy-Item -Recurse $pyExtract (Join-Path $pkgRoot 'python27')
           Copy-Item 'LICENSE' (Join-Path $pkgRoot 'LICENSE')
           Copy-Item 'NOTICE' (Join-Path $pkgRoot 'NOTICE')
@@ -144,10 +162,13 @@ jobs:
           UWLANG: quick start
           ===================
 
-          You need Mount & Blade: Warband 1.174. Nothing else has to be installed.
+          You need Mount & Blade: Warband 1.174.
+          `uw.exe` needs nothing else installed; `uw-studio.exe` uses Windows' built-in
+          Microsoft Edge WebView2 Runtime (preinstalled on Windows 10/11).
 
           Your first mod
-            1. Open PowerShell in this folder.
+            1. Double-click `uw-studio.exe` (or run `.\uw.exe studio`) for the desktop workbench, OR
+               open PowerShell in this folder:
             2. .\uw.exe create my_mod
             3. .\uw.exe build my_mod
             4. Start Warband and choose my_mod as the current module.
