@@ -1,16 +1,18 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-14 · kayıt: 170 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-16 · kayıt: 174 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
-| hedefli-test | 132 | 6.20 | 357 | 2213.1 |
-| tek-yurutucu | 116 | 5.85 | 361 | 2110.6 |
+| hedefli-test | 134 | 6.06 | 366 | 2219.3 |
+| tek-yurutucu | 118 | 5.72 | 370 | 2116.8 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
+| coderabbit-milestone | 1 | 2.00 | 6 | 12.0 |
+| katman12-yerel | 1 | 2.00 | 6 | 12.0 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
-| tek-akis | 8 | 1.52 | 60 | 91.2 |
+| tek-akis | 10 | 1.56 | 81 | 126.6 |
 | probe-dongusu | 2 | 0.94 | 37 | 34.7 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
 | paralel-ajan | 2 | 0.68 | 15 | 10.2 |
@@ -203,8 +205,12 @@ Tarih: 2026-12-14 · kayıt: 170 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 166 | 2026-12-14T21:04 | tek-yurutucu, hedefli-test | 6 | 3.1 | 0.52 (tahmini) | Sim panel: project lowering + uw_sim Vm run (sim_project/sim_run); backend 79 passed incl. real lower+run test; roadmap steps 2-5 all closed |
 | 167 | 2026-12-14T21:28 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | CodeRabbit on new code (sim/sceneprop/dialog): 13 findings verified+fixed (workspace isolation, tokens, refresh-error bands, cache/scan honesty, single-pass unquote); build green |
 | 168 | 2026-12-14T21:39 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Map Native base layer from atlas (240 parties, kit slot order verified in module_parties.py; Praven pinned test); backend 80 passed |
+| 169 | 2026-12-14T21:55 | tek-yurutucu, hedefli-test | 4 | 3.1 | 0.78 (tahmini) | Map panel CR (9 findings verified+fixed): observer race, drag pointer binding, decompile select-only, keyboard coordinate form, save draft retention+workspace guard; build green |
+| 170 | 2026-12-14T22:18 | tek-yurutucu, hedefli-test | 5 | 3.1 | 0.62 (tahmini) | Backend CR round 2: 20 findings triaged (17 fixed, 1 refuted git-branch, 1 parked inherited-pack seeding, talk/sim new-code hardened); backend 80 + frontend green |
+| 171 | 2026-12-16T18:03 | katman12-yerel, coderabbit-milestone, tek-akis | 6 | 12.0 | 2.00 (tahmini) | v0.5.0: uw view 95.3% v1 gate, pure-UW stdlib K1/K3/rand/curve, uw lsp v2 + Studio IntelliSense, Map Editor 3D Calradia terrain + authoring; CodeRabbit 26 files 0 findings |
+| 172 | 2026-12-16T18:41 | tek-akis | 15 | 23.3 | 1.55 (tahmini) | v0.4.0 v1-olgunlastirma: uw view 95.4% + tum Native hedefler, 10 saf std modulu (list HOF, K3 Timer, K5 settings, L8 debug), O0.2 3/3 mod paritesi (Diplomacy+Freelancer+Floris), Studio Native Gezgini + tek tik override + 3B harita igne secimi, resmi v1 45.8% -> 55.0% |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (6.20). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **hedefli-test** (6.06). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.

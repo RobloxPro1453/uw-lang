@@ -2,7 +2,7 @@
   "name": "uw-lang",
   "displayName": "UW (Universal Warband)",
   "description": "Mount & Blade Warband modding language UW: highlighting, completion, hover with kit notes, diagnostics on save, snippets.",
-  "version": "0.5.0",
+  "version": "0.4.0",
   "publisher": "uw-lang",
   "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {

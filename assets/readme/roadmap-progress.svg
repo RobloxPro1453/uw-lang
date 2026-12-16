@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1220" height="1116" viewBox="0 0 1220 1116" role="img" aria-labelledby="title desc">
   <title id="title">UWLANG Yol Haritası ve İlerleme Panosu</title>
-  <desc id="desc">UWLANG v1 ağırlıklı ilerleme %45,8, çekirdek dil %67,9, motor kapsamı %84,0 (2026-12-16).</desc>
+  <desc id="desc">UWLANG v1 ağırlıklı ilerleme %55,0, çekirdek dil %69,4, motor kapsamı %84,0 (2026-12-16).</desc>
   <defs>
     <style>
       .sans { font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif; }
@@ -17,7 +17,7 @@
   <text x="36" y="75" class="sans" font-size="13" fill="#8b93a0">Mount &amp; Blade: Warband 1.174 modlama dili, derleyicisi ve UW Studio çalışma tezgâhı</text>
 
   <rect x="936" y="32" width="248" height="34" rx="5" fill="#1b1e24" stroke="#2d323c"/>
-  <text x="1060" y="53" text-anchor="middle" class="mono" font-size="12" fill="#c7cdd8">v0.2.0 · d44df0f8 · 2026-12-16</text>
+  <text x="1060" y="53" text-anchor="middle" class="mono" font-size="12" fill="#c7cdd8">v0.2.0 · e643dc70 · 2026-12-16</text>
 
   <line x1="36" y1="96" x2="1184" y2="96" stroke="#232730"/>
 
@@ -25,17 +25,17 @@
   <!-- Card 1: v1 Weighted -->
   <rect x="36" y="114" width="276" height="136" rx="7" fill="#181b20" stroke="#282d36"/>
   <text x="52" y="139" class="sans" font-size="11.5" font-weight="600" fill="#8b93a0" letter-spacing="0.05em">V1 YETENEĞİ (AĞIRLIKLI S–O)</text>
-  <text x="52" y="182" class="mono" font-size="32" font-weight="700" fill="#f2f5f9">%45,8</text>
+  <text x="52" y="182" class="mono" font-size="32" font-weight="700" fill="#f2f5f9">%55,0</text>
   <rect x="52" y="198" width="244" height="8" rx="3" fill="#23262c"/>
-  <rect x="52" y="198" width="111.8" height="8" rx="3" fill="#4a86c5"/>
-  <text x="52" y="230" class="sans" font-size="11.5" fill="#8b93a0">Aralık: %40,8 – %51,0 · 2026-12-14</text>
+  <rect x="52" y="198" width="134.2" height="8" rx="3" fill="#4a86c5"/>
+  <text x="52" y="230" class="sans" font-size="11.5" fill="#8b93a0">Aralık: %50,2–%60,4 · 2026-12-16</text>
 
   <!-- Card 2: Core S-D -->
   <rect x="326" y="114" width="276" height="136" rx="7" fill="#181b20" stroke="#282d36"/>
   <text x="342" y="139" class="sans" font-size="11.5" font-weight="600" fill="#8b93a0" letter-spacing="0.05em">ÇEKİRDEK DİL (DURAK S–D)</text>
-  <text x="342" y="182" class="mono" font-size="32" font-weight="700" fill="#58c488">%67,9</text>
+  <text x="342" y="182" class="mono" font-size="32" font-weight="700" fill="#58c488">%69,4</text>
   <rect x="342" y="198" width="244" height="8" rx="3" fill="#23262c"/>
-  <rect x="342" y="198" width="165.7" height="8" rx="3" fill="#3fa36c"/>
+  <rect x="342" y="198" width="169.3" height="8" rx="3" fill="#3fa36c"/>
   <text x="342" y="230" class="sans" font-size="11.5" fill="#8b93a0">Native bellek güvenliği + 27 tablo + akışlar</text>
 
   <!-- Card 3: Coverage -->
@@ -201,7 +201,7 @@
       <rect x="398" y="774" width="216" height="10" rx="3" fill="#23262c"/>
       <rect x="398" y="774" width="216.0" height="10" rx="3" fill="#3fa36c"/>
       <text x="626" y="783" class="mono" font-size="11.5" fill="#c7cdd8">%100</text>
-      <text x="716" y="783" text-anchor="end" class="mono" font-size="11" fill="#828a96">2/2 · %4.5</text>
+      <text x="716" y="783" text-anchor="end" class="mono" font-size="11" fill="#828a96">4/4 · %4.5</text>
     </g>
     <g>
       
@@ -209,9 +209,9 @@
       <text x="80" y="817" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#6ba8e5">L</text>
       <text x="110" y="817" class="sans" font-size="12.5" fill="#d8dde6">Araçlar (LSP, Studio, report, graph)</text>
       <rect x="398" y="808" width="216" height="10" rx="3" fill="#23262c"/>
-      <rect x="398" y="808" width="129.6" height="10" rx="3" fill="#4a86c5"/>
-      <text x="626" y="817" class="mono" font-size="11.5" fill="#c7cdd8">%60</text>
-      <text x="716" y="817" text-anchor="end" class="mono" font-size="11" fill="#828a96">6/10 · %5.5</text>
+      <rect x="398" y="808" width="151.2" height="10" rx="3" fill="#4a86c5"/>
+      <text x="626" y="817" class="mono" font-size="11.5" fill="#c7cdd8">%70</text>
+      <text x="716" y="817" text-anchor="end" class="mono" font-size="11" fill="#828a96">7/10 · %5.5</text>
     </g>
     <g>
       

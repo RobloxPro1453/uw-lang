@@ -168,7 +168,11 @@ def parse_official_progress() -> dict:
         result["v1"] = float(m.group(1).replace(",", "."))
         result["date"] = m.group(2)
     # Grab last table row in section 6
-    rows = re.findall(r"^\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*`?([^|]+?)`?\s*\|\s*\*\*?%([\d,]+)\*\*?\s*\|\s*([^|]+?)\s*\|\s*\*\*?%([\d,]+)\*\*?\s*\|", text, re.M)
+    rows = re.findall(
+        r"^\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*`?([^|]+?)`?\s*\|\s*(?:\*\*)?%([\d,]+)(?:\*\*)?\s*\|\s*([^|]+?)\s*\|\s*(?:\*\*)?%([\d,]+)(?:\*\*)?\s*\|",
+        text,
+        re.M,
+    )
     if rows:
         last = rows[-1]
         result["date"] = last[0].strip()
@@ -215,11 +219,11 @@ def load_coverage(coverage_json: Path | None, run_uw: bool) -> dict:
                 except Exception:
                     break
     return {
-        "overall": 78.1,
+        "overall": 84.0,
         "ops": {"filled": 1055, "total": 1060, "percent": 99.5},
         "hooks": {"filled": 45, "total": 45, "percent": 100.0},
         "game_hooks": {"filled": 49, "total": 49, "percent": 100.0},
-        "tables": {"filled": 76, "total": 135, "percent": 56.3},
+        "tables": {"filled": 92, "total": 135, "percent": 68.1},
         "gold_cells": ["menus.new", "hook.ti_on_agent_spawn", "op.display_message"],
     }
 
