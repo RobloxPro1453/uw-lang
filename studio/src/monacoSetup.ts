@@ -113,6 +113,75 @@ const STD_MODULES: Array<{ label: string; detail: string }> = [
 
 const STD_SHORT_NAMES = new Set(STD_MODULES.map((m) => m.label.slice("std.".length)));
 
+interface StdFnDoc {
+  sig: string;
+  summary: string;
+  params?: string[];
+  returns?: string;
+  example?: string;
+}
+
+const STD_FN_DOCS: Record<string, StdFnDoc> = {
+  "math.min": { sig: "fn math.min(a: number, b: number) -> number", summary: "İki sayıdan küçük olanı döndürür.", example: "let m = math.min(can, 100)" },
+  "math.max": { sig: "fn math.max(a: number, b: number) -> number", summary: "İki sayıdan büyük olanı döndürür.", example: "let d = math.max(hasar, 1)" },
+  "math.clamp": { sig: "fn math.clamp(x: number, lo: number, hi: number) -> number", summary: "Değeri `[lo, hi]` aralığına sıkıştırır.", params: ["`x`: giriş değeri", "`lo`: alt sınır", "`hi`: üst sınır"], example: "let oran = math.clamp(vergi, 0, 100)" },
+  "math.abs": { sig: "fn math.abs(x: number) -> number", summary: "Sayının mutlak değerini döndürür." },
+  "math.floor": { sig: "fn math.floor(x: number) -> number", summary: "Ondalıklı sayıyı aşağı tam sayıya yuvarlar." },
+  "math.ceil": { sig: "fn math.ceil(x: number) -> number", summary: "Ondalıklı sayıyı yukarı tam sayıya yuvarlar." },
+  "math.round": { sig: "fn math.round(x: number) -> number", summary: "Ondalıklı sayıyı en yakın tam sayıya yuvarlar." },
+  "math.lerp": { sig: "fn math.lerp(a: number, b: number, t: number) -> number", summary: "`a` ile `b` arasında `t` (0..1) oranında doğrusal ara değer hesaplar.", example: "let hiz = math.lerp(4.0, 7.5, 0.5)" },
+  "math.wrap": { sig: "fn math.wrap(x: number, lo: number, hi: number) -> number", summary: "Değeri `[lo, hi)` aralığında döngüsel olarak sarar (saat, açı vb.)." },
+  "geo.dist_sq": { sig: "fn geo.dist_sq(ax: number, ay: number, bx: number, by: number) -> number", summary: "İki 2B nokta arasındaki mesafenin karesini döndürür (karekök maliyeti olmadan hızlı karşılaştırma)." },
+  "geo.in_circle": { sig: "fn geo.in_circle(px: number, py: number, cx: number, cy: number, r: number) -> bool", summary: "`(px, py)` noktasının `(cx, cy)` merkezli `r` yarıçaplı daire içinde olup olmadığını kontrol eder.", example: "if geo.in_circle(p.x, p.y, -95, 26, 12) {\n    // Praven civarında\n}" },
+  "geo.in_rect": { sig: "fn geo.in_rect(px: number, py: number, x0: number, y0: number, x1: number, y1: number) -> bool", summary: "Noktanın dikdörtgen sınır kutusu içinde olup olmadığını döndürür." },
+  "geo.point_in_poly": { sig: "fn geo.point_in_poly(px: number, py: number, xs: list, ys: list, n: number) -> bool", summary: "Ray-casting algoritmasıyla noktanın `n` köşeli çokgen (poligon) içinde olup olmadığını hesaplar. Harita Editörü'nün ürettiği bölgeler bu fonksiyonu kullanır." },
+  "geo.nearest_waypoint": { sig: "fn geo.nearest_waypoint(px: number, py: number, xs: list, ys: list, n: number) -> number", summary: "Bir rotadaki noktalardan `(px, py)` konumuna en yakın durağın indeksini döndürür." },
+  "geo.next_waypoint": { sig: "fn geo.next_waypoint(idx: number, n: number, looping: bool) -> number", summary: "Bir sonraki devriye durağının indeksini hesaplar (`looping = true` ise başa sarar)." },
+  "ui.panel": { sig: "fn ui.panel(x: number, y: number, w: number, h: number, color: color, alpha: number) -> ui", summary: "Presentation ekranında konumlandırılmış yarı saydam dikdörtgen panel oluşturur." },
+  "ui.bar": { sig: "fn ui.bar(x: number, y: number, w: number, h: number, ratio: number, fill: color) -> ui", summary: "0..1 arası oranla dolan ilerleme/dayanıklılık çubuğu çizer." },
+  "ui.text_at": { sig: "fn ui.text_at(x: number, y: number, msg: text, color: color) -> ui", summary: "Belirtilen ekran koordinatına metin etiketi yerleştirir." },
+  "ui.keep_alive": { sig: "fn ui.keep_alive(scr: presentation)", summary: "HUD ekranı aktif değilse yeniden başlatır; `every frame` içinde kullanılır." },
+  "rand.range": { sig: "fn rand.range(lo: number, hi: number) -> number", summary: "`[lo, hi]` aralığında rastgele tam sayı üretir." },
+  "rand.chance": { sig: "fn rand.chance(pct: number) -> bool", summary: "Yüzde `pct` olasılıkla `true` döndürür.", example: "if rand.chance(25) {\n    // %25 şansla tetiklenir\n}" },
+  "rand.roll": { sig: "fn rand.roll(sides: number) -> number", summary: "`1..sides` aralığında zar atar." },
+  "time.now_hours": { sig: "fn time.now_hours() -> number", summary: "Oyunun başlangıcından bu yana geçen toplam oyun saatini döndürür." },
+  "time.cooldown": { sig: "fn time.cooldown(last: number, duration: number) -> bool", summary: "`last` zamanından bu yana `duration` saat geçip geçmediğini kontrol eder." },
+  "time.deadline_hours": { sig: "fn time.deadline_hours(hours: number) -> number", summary: "Şimdiki oyun saatine `hours` ekleyerek bitiş zamanı üretir." },
+  "time.deadline_days": { sig: "fn time.deadline_days(days: number) -> number", summary: "Şimdiki oyun saatine `days * 24` ekleyerek bitiş zamanı üretir." },
+  "curve.remap": { sig: "fn curve.remap(x: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number) -> number", summary: "Bir aralıktaki değeri başka bir aralığa doğrusal ölçekler." },
+  "curve.remap_clamped": { sig: "fn curve.remap_clamped(x: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number) -> number", summary: "Değeri hedef aralığa ölçekler ve sınırlar dışına taşmasını engeller." },
+  "curve.smoothstep": { sig: "fn curve.smoothstep(edge0: number, edge1: number, x: number) -> number", summary: "Yumuşak S-eğrisi (Hermite) geçiş değeri (0..1) üretir." },
+  "curve.approach": { sig: "fn curve.approach(cur: number, target: number, step: number) -> number", summary: "`cur` değerini hedefe en fazla `step` kadar yaklaştırır." },
+  "list.sum": { sig: "fn list.sum(xs: list, n: number) -> number", summary: "Listenin ilk `n` elemanının toplamını döndürür." },
+  "list.max": { sig: "fn list.max(xs: list, n: number) -> number", summary: "Listedeki en büyük değeri döndürür." },
+  "list.min": { sig: "fn list.min(xs: list, n: number) -> number", summary: "Listedeki en küçük değeri döndürür." },
+  "list.sort_asc": { sig: "fn list.sort_asc(xs: list, n: number)", summary: "Listeyi küçükten büyüğe yerinde (in-place) sıralar." },
+  "list.sort_desc": { sig: "fn list.sort_desc(xs: list, n: number)", summary: "Listeyi büyükten küçüğe yerinde (in-place) sıralar." },
+  "list.shuffle": { sig: "fn list.shuffle(xs: list, n: number)", summary: "Liste elemanlarını rastgele karıştırır." },
+  "debug.assert_eq": { sig: "fn debug.assert_eq(got: number, expected: number, label: text)", summary: "Simülatör veya hata ayıklama sırasında beklenen değer eşitliğini doğrular." },
+  "debug.assert_true": { sig: "fn debug.assert_true(cond: bool, label: text)", summary: "Koşulun doğru olduğunu doğrular; yanlışsa kayıt düşer." },
+};
+
+const KIT_PREFIX_BY_KIND: Record<string, string> = {
+  party: "p_",
+  faction: "fac_",
+  troop: "trp_",
+  item: "itm_",
+  menu: "mnu_",
+  scene: "scn_",
+  mesh: "mesh_",
+  map_icon: "icon_",
+  mission_template: "mt_",
+  script: "script_",
+  presentation: "prsnt_",
+  scene_prop: "spr_",
+  party_template: "pt_",
+  quest: "qst_",
+  sound: "snd_",
+  anim: "anim_",
+  skill: "skl_",
+};
+
 const UW_KEYWORD_DOCS: Record<string, { title: string; body: string; example?: string }> = {
   fn: { title: "Fonksiyon tanımı", body: "Yeniden kullanılabilir Warband betiği (script) tanımlar.", example: "fn bonus_ver(miktar: number) -> number {\n    return miktar * 2\n}" },
   inline: { title: "Satır içi fonksiyon", body: "Çağrıldığı yere doğrudan açılır; script çağrı maliyeti ve reg kopyalaması yapmaz.", example: "inline fn kare(x: number) -> number { return x * x }" },
@@ -201,6 +270,28 @@ const RECORD_FIELD_DOCS: Record<string, RecordFieldDoc[]> = {
     { name: "color", ty: "color", summary: "Harita ve sancak rengi (`0xRRGGBB`).", example: "color = 0x3366CC", insertText: "color = 0xCC9933" },
     { name: "flags", ty: "flags:ff_*", summary: "Krallık bayrakları (`ff_always_hide_label`, vb.).", example: "flags = []", insertText: "flags = []" },
   ],
+  map_icon: [
+    { name: "mesh_name", ty: "text (BRF mesh)", summary: "Haritada çizilecek 3B BRF modelinin adı (`map_town_a`, özel `.brf` mesh'i vb.).", example: 'mesh_name = "map_town_a"', insertText: 'mesh_name = "map_town_a"' },
+    { name: "scale", ty: "number", summary: "Harita ikonunun 3B ölçek çarpanı (şehirler genelde `0.30`–`0.45`).", example: "scale = 0.35", insertText: "scale = 0.35" },
+    { name: "map_icon_flags", ty: "flags:mcn_*", summary: "İkon davranış bayrakları (`mcn_no_shadow`, vb.).", example: "map_icon_flags = [mcn_no_shadow]", insertText: "map_icon_flags = []" },
+    { name: "sound", ty: "ref:sounds", summary: "İkon hareket ederken çalınacak ses (sabit yapılarda `sound.none` veya `0`).", example: "sound = sound.none", insertText: "sound = 0" },
+    { name: "offset_x", ty: "number", summary: "İkonun X ekseni kaydırma ofseti.", example: "offset_x = 0", insertText: "offset_x = 0" },
+    { name: "offset_y", ty: "number", summary: "İkonun Y ekseni kaydırma ofseti.", example: "offset_y = 0", insertText: "offset_y = 0" },
+    { name: "offset_z", ty: "number", summary: "İkonun Z (yükseklik) ofseti.", example: "offset_z = 0", insertText: "offset_z = 0" },
+  ],
+  scene: [
+    { name: "scene_flags", ty: "flags:sf_*", summary: "Sahne özellikleri (`sf_indoors`, `sf_generate`, `sf_no_horses`, `sf_force_skybox`, `sf_muddy_water`).", example: "scene_flags = [sf_generate, sf_no_horses]", insertText: "scene_flags = [sf_generate]" },
+    { name: "mesh_name", ty: "text (BRF mesh)", summary: "Kapalı mekân veya özel yapı sahnesinin ana 3B mesh adı (`none` ise açık arazi).", example: 'mesh_name = "bo_zendar_hall"', insertText: 'mesh_name = "none"' },
+    { name: "body_name", ty: "text (collision)", summary: "Sahne çarpışma (collision) gövdesinin adı.", example: 'body_name = "bo_zendar_hall"', insertText: 'body_name = "none"' },
+    { name: "terrain_code", ty: "text (0x...)", summary: "Warband arazi üreteci onaltılık tohum kodu.", example: 'terrain_code = "0x00000001300389800003a4ea000058340000637a0000399b"', insertText: 'terrain_code = "0x00000001300389800003a4ea000058340000637a0000399b"' },
+    { name: "water_level", ty: "number", summary: "Sahnedeki su seviyesi yüksekliği (`-100` suyu kapatır).", example: "water_level = -100", insertText: "water_level = -100" },
+    { name: "passages", ty: "list:text", summary: "Sahne içi kapı/geçitlerin bağlı olduğu menü/sahne geçiş listesi.", example: "passages = []", insertText: "passages = []" },
+  ],
+  menu: [
+    { name: "text", ty: "text", summary: "Menü açıldığında ekranda gösterilecek anlatım metni.", example: 'text = "Kadim labirentin taş kapısındasın."', insertText: 'text = ""' },
+    { name: "mesh_name", ty: "ref:meshes", summary: "Menü sol arka planında gösterilecek resim (`mesh.pic_camp`, `mesh.pic_castle1`, vb.).", example: "mesh_name = mesh.pic_camp", insertText: "mesh_name = mesh.pic_camp" },
+    { name: "flags", ty: "flags:mnf_* + text_color", summary: "Menü bayrakları (`mnf.enable_hot_keys`, `mnf.scale_picture`) ve metin rengi (`text_color(#000000)`).", example: "flags = (mnf.enable_hot_keys, mnf.scale_picture, text_color(#000000))", insertText: "flags = (mnf.enable_hot_keys, mnf.scale_picture)" },
+  ],
 };
 
 /** Walks upward from `lineNumber` to detect an enclosing `new <kind>.<id> { ... }`
@@ -217,25 +308,176 @@ function enclosingRecordKind(model: monaco.editor.ITextModel, lineNumber: number
     if (depth < 0) {
       const m = cleaned.match(/^\s*(?:new|override|extend)\s+([a-z_]+)\.[a-z0-9_]+/i);
       if (m && m[1]) return m[1].toLowerCase();
+      if (/^\s*menu\s+[a-z0-9_]+/i.test(cleaned)) return "menu";
       return null;
     }
   }
   return null;
 }
 
-function formatExplainMarkdown(raw: string): string {
-  const lines = raw.trim().split(/\r?\n/);
-  if (lines.length === 0) return "";
+function translateUses(raw: string): string {
+  return raw
+    .split(",")
+    .map((p) => {
+      const t = p.trim().toLowerCase();
+      if (t === "value") return "Okuma";
+      if (t === "set") return "Yazma";
+      if (t === "action") return "Eylem";
+      if (t === "condition") return "Koşul";
+      return p.trim();
+    })
+    .join(" · ");
+}
+
+/** Transforms `uw explain --json` plain output into structured, IDE-grade Markdown blocks
+ *  (signature block, clean Turkish description, metadata table, top refs, and motor trap callout). */
+function formatExplainBlocks(raw: string): monaco.IMarkdownString[] {
+  const lines = raw.replace(/\r\n/g, "\n").trim().split("\n");
+  if (lines.length === 0) return [];
   const header = lines[0]!.trim();
-  const rest = lines.slice(1).map((l) => {
-    const m = l.match(/^\s{2}([a-zA-Z0-9_ ()-]+):\s*(.*)$/);
-    if (m && m[1]) {
-      return `- **${m[1].trim()}:** ${m[2]!.trim()}`;
+
+  let what = "";
+  let trName = "";
+  let uses = "";
+  let unit = "";
+  let nativeOps = "";
+  let definedAt = "";
+  let usedBy = "";
+  const descriptions: string[] = [];
+  const traps: string[] = [];
+  const topRefs: string[] = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i]!;
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("(uw explain") || trimmed.startsWith("…")) continue;
+
+    const kv = line.match(/^\s{2}([a-zA-Z0-9_ ()-]+):\s*(.*)$/);
+    if (kv && kv[1]) {
+      const k = kv[1].trim().toLowerCase();
+      const v = (kv[2] ?? "").trim();
+      if (k === "what") what = v;
+      else if (k === "tr") trName = v;
+      else if (k === "uses") uses = v;
+      else if (k === "unit" || k === "set unit") unit = unit ? `${unit} / ${v}` : v;
+      else if (k === "native") nativeOps = v;
+      else if (k === "defined") definedAt = v;
+      else if (k === "used by") usedBy = v;
+      else if (k === "trap") traps.push(v);
+      else if (k.startsWith("kit note") || k === "kit" || k === "note") {
+        const cleaned = v.replace(/^\(operation\)\s*/i, "").trim();
+        if (cleaned && !descriptions.some((d) => d.toLowerCase() === cleaned.toLowerCase())) {
+          descriptions.push(cleaned);
+        }
+      }
+      continue;
     }
-    return l.trim();
-  }).filter((l) => l.length > 0);
-  if (rest.length === 0) return `\`${header}\``;
-  return `**\`${header}\`**\n\n${rest.join("\n")}`;
+
+    if (/^\s{4}\S/.test(line) && topRefs.length < 3) {
+      const firstToken = trimmed.split(/\s+/)[0];
+      if (firstToken) topRefs.push(`\`${firstToken}\``);
+    }
+  }
+
+  const blocks: monaco.IMarkdownString[] = [];
+  const kindTag = what.replace(/\s*\(kit vocabulary\)/i, "").trim();
+  const sigComment = trName ? `  // ${trName}` : kindTag ? `  // ${kindTag}` : "";
+  blocks.push({ value: `\`\`\`uw\n${header}${sigComment}\n\`\`\`` });
+
+  if (descriptions.length > 0) {
+    blocks.push({ value: descriptions.slice(0, 3).join("\n\n") });
+  }
+
+  const metaRows: string[] = [];
+  if (uses) metaRows.push(`**Erişim:** ${translateUses(uses)}`);
+  if (unit) metaRows.push(`**Tür / Birim:** \`${unit}\``);
+  if (nativeOps) {
+    const formattedOps = nativeOps
+      .split(",")
+      .map((s) => `\`${s.trim()}\``)
+      .join(", ");
+    metaRows.push(`**Warband Motoru:** ${formattedOps}`);
+  }
+  if (definedAt) metaRows.push(`**Native Tanım:** \`${definedAt}\``);
+  if (usedBy) {
+    const refPreview = topRefs.length > 0 ? ` (${topRefs.join(", ")}…)` : "";
+    metaRows.push(`**Kullanım:** ${usedBy}${refPreview}`);
+  }
+  if (metaRows.length > 0) {
+    blocks.push({ value: metaRows.join("  \n") });
+  }
+
+  if (traps.length > 0) {
+    blocks.push({
+      value: traps.map((t) => `> **⚠ Motor Tuzağı:** ${t}`).join("\n\n"),
+    });
+  }
+
+  return blocks;
+}
+
+/** Scans the current document upward for local `let` / `fn` parameter bindings so
+ *  hovering local variables shows exact declaration context just like VS Code. */
+function findLocalBinding(
+  model: monaco.editor.ITextModel,
+  lineNumber: number,
+  ident: string,
+): { decl: string; kindLabel: string; line: number } | null {
+  const esc = ident.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const letRe = new RegExp(`^\\s*let\\s+(?:\\([^)]*\\b${esc}\\b[^)]*\\)|${esc}\\b).*$`);
+  const fnRe = new RegExp(`^\\s*(?:inline\\s+)?fn\\s+[A-Za-z_][A-Za-z0-9_]*\\s*\\(([^)]*)\\)`);
+  const onRe = new RegExp(`^\\s*on\\s+[A-Za-z0-9_.]+\\s*\\(([^)]*)\\)`);
+  const forRe = new RegExp(`^\\s*for\\s+${esc}\\s+in\\s+(.+?)\\s*(?:where|\\{)`);
+
+  for (let ln = lineNumber; ln >= Math.max(1, lineNumber - 140); ln--) {
+    const raw = model.getLineContent(ln);
+    const trimmed = raw.trim();
+    if (letRe.test(raw)) {
+      return { decl: trimmed, kindLabel: "Yerel değişken (`let`)", line: ln };
+    }
+    const fm = raw.match(forRe);
+    if (fm) {
+      return { decl: `for ${ident} in ${fm[1]!.trim()}`, kindLabel: "Döngü değişkeni (`for`)", line: ln };
+    }
+    const fnm = raw.match(fnRe);
+    if (fnm && fnm[1]) {
+      const paramHit = fnm[1]
+        .split(",")
+        .map((p) => p.trim())
+        .find((p) => new RegExp(`^${esc}(?:\\s*[:=]|$)`).test(p));
+      if (paramHit) {
+        return { decl: `(parametre) ${paramHit}`, kindLabel: "Fonksiyon parametresi", line: ln };
+      }
+      if (ln < lineNumber) return null;
+    }
+    const onm = raw.match(onRe);
+    if (onm && onm[1]) {
+      const paramHit = onm[1]
+        .split(",")
+        .map((p) => p.trim())
+        .find((p) => new RegExp(`^${esc}(?:\\s*[:=]|$)`).test(p));
+      if (paramHit) {
+        return { decl: `(olay değeri) ${paramHit}`, kindLabel: "Olay parametresi (`on`)", line: ln };
+      }
+      if (ln < lineNumber) return null;
+    }
+  }
+  return null;
+}
+
+function symbolKindTurkish(kind: string): string {
+  switch (kind) {
+    case "fn": return "Fonksiyon";
+    case "const": return "Sabit";
+    case "var": return "Kalıcı Değişken";
+    case "class": return "Veri Sınıfı";
+    case "event": return "Özel Olay";
+    case "record": return "Proje Kaydı";
+    case "override": return "Native Ezme";
+    case "menu": return "Oyun Menüsü";
+    case "screen": return "Özel Ekran (Presentation)";
+    default: return "Sembol";
+  }
 }
 
 function parseFnSignature(detail: string): { name: string; params: string[]; ret: string } | null {
@@ -660,7 +902,7 @@ function registerUwLanguage(): void {
         endColumn: hit.endCol,
       };
 
-      // 1. Context-aware record field docs inside `new <kind>.* { ... }` / `override <kind>.* { ... }`.
+      // 1. Context-aware record field docs inside `new <kind>.* { ... }` / `override <kind>.* { ... }` / `menu <id> { ... }`.
       const recKind = enclosingRecordKind(model, position.lineNumber);
       if (recKind && !hit.word.includes(".")) {
         const fieldDoc = RECORD_FIELD_DOCS[recKind]?.find((f) => f.name === hit.word);
@@ -668,14 +910,33 @@ function registerUwLanguage(): void {
           return {
             range,
             contents: [
-              { value: `**\`${recKind}.${fieldDoc.name}\`** · \`${fieldDoc.ty}\`` },
-              { value: `${fieldDoc.summary}\n\n\`\`\`uw\n${fieldDoc.example}\n\`\`\`` },
+              { value: `\`\`\`uw\n${recKind}.${fieldDoc.name}: ${fieldDoc.ty}\n\`\`\`` },
+              { value: fieldDoc.summary },
+              { value: `**Örnek**\n\`\`\`uw\n${fieldDoc.example}\n\`\`\`` },
             ],
           };
         }
       }
 
-      // 2. Declared workspace symbols (`fn`, `class`, `const`, `var`, `event`, `new`, `override`, `menu`, `screen`).
+      // 2. Built-in `std.*` function & module docs (e.g. `math.clamp`, `std.geo.in_circle`, `ui.bar`).
+      const normalizedStdKey = hit.word.startsWith("std.") ? hit.word.slice(4) : hit.word;
+      const stdFn = STD_FN_DOCS[normalizedStdKey];
+      if (stdFn) {
+        const blocks: monaco.IMarkdownString[] = [
+          { value: `\`\`\`uw\n${stdFn.sig}\n\`\`\`` },
+          { value: stdFn.summary },
+        ];
+        if (stdFn.params && stdFn.params.length > 0) {
+          blocks.push({ value: `**Parametreler**\n${stdFn.params.map((p) => `- ${p}`).join("\n")}` });
+        }
+        if (stdFn.example) {
+          blocks.push({ value: `**Örnek**\n\`\`\`uw\n${stdFn.example}\n\`\`\`` });
+        }
+        blocks.push({ value: `*Standart Kütüphane · \`std.${normalizedStdKey.split(".")[0]}\`*` });
+        return { range, contents: blocks };
+      }
+
+      // 3. Declared workspace symbols (`fn`, `class`, `const`, `var`, `event`, `new`, `override`, `menu`, `screen`).
       if (activeWorkspaceRoot) {
         const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
         const tail = hit.word.includes(".") ? hit.word.slice(hit.word.lastIndexOf(".") + 1) : hit.word;
@@ -684,42 +945,73 @@ function registerUwLanguage(): void {
           syms.find((s) => s.name === hit.word) ??
           syms.find((s) => s.name === tail);
         if (sym) {
+          const blocks: monaco.IMarkdownString[] = [
+            { value: `\`\`\`uw\n${sym.detail}\n\`\`\`` },
+          ];
+          if (sym.doc) {
+            blocks.push({ value: sym.doc });
+          }
+          const metaLines: string[] = [`**Tür:** ${symbolKindTurkish(sym.kind)}`];
+          if (sym.meta) metaLines.push(`**Özet:** ${sym.meta}`);
+          metaLines.push(`**Tanım:** \`${sym.file}:${sym.line}\`  ·  *F12 / Ctrl+Tık ile git*`);
+          blocks.push({ value: metaLines.join("  \n") });
+          return { range, contents: blocks };
+        }
+      }
+
+      // 4. Local variables & function/loop parameters inside the active `.uw` file.
+      if (!hit.word.includes(".") && !UW_KEYWORD_DOCS[hit.word]) {
+        const localHit = findLocalBinding(model, position.lineNumber, hit.word);
+        if (localHit) {
           return {
             range,
             contents: [
-              { value: `\`\`\`uw\n${sym.detail}\n\`\`\`` },
-              { value: `Tanım: \`${sym.file}:${sym.line}\` *(F12 / Ctrl+Tık ile git)*` },
+              { value: `\`\`\`uw\n${localHit.decl}\n\`\`\`` },
+              { value: `**${localHit.kindLabel}**  ·  Satır \`${localHit.line}\`` },
             ],
           };
         }
       }
 
-      // 3. Built-in `std.*` modules.
-      const stdHit = STD_MODULES.find((m) => m.label === hit.word);
+      // 5. Built-in `std.*` modules.
+      const stdHit = STD_MODULES.find((m) => m.label === hit.word || m.label === `std.${hit.word}`);
       if (stdHit) {
         return {
           range,
-          contents: [{ value: `**\`${stdHit.label}\`**\n\n${stdHit.detail}` }],
+          contents: [
+            { value: `\`\`\`uw\nimport ${stdHit.label}\n\`\`\`` },
+            { value: stdHit.detail },
+          ],
         };
       }
 
-      // 4. Built-in UW v1 keywords & primitive types.
+      // 6. Built-in UW v1 keywords & primitive types.
       const kwDoc = UW_KEYWORD_DOCS[hit.word];
       if (kwDoc) {
-        const parts = [{ value: `**\`${hit.word}\`** — ${kwDoc.title}\n\n${kwDoc.body}` }];
+        const parts: monaco.IMarkdownString[] = [
+          { value: `\`\`\`uw\n${hit.word}  // ${kwDoc.title}\n\`\`\`` },
+          { value: kwDoc.body },
+        ];
         if (kwDoc.example) {
-          parts.push({ value: `\`\`\`uw\n${kwDoc.example}\n\`\`\`` });
+          parts.push({ value: `**Örnek**\n\`\`\`uw\n${kwDoc.example}\n\`\`\`` });
         }
         return { range, contents: parts };
       }
 
-      // 5. Native kit / `std.*` function explanation via `uw explain --json`.
+      // 7. Native kit / Atlas reference / `std.*` explanation via `uw explain --json`.
       if (!inTauri) return null;
-      const queryCandidates = [hit.word];
+      const queryCandidates: string[] = [hit.word];
       if (hit.word.includes(".")) {
-        const firstSeg = hit.word.split(".")[0]!;
+        const parts = hit.word.split(".");
+        const firstSeg = parts[0]!;
+        const rest = parts.slice(1).join(".");
         if (STD_SHORT_NAMES.has(firstSeg)) {
           queryCandidates.push(`std.${hit.word}`);
+        }
+        const kitPrefix = KIT_PREFIX_BY_KIND[firstSeg];
+        if (kitPrefix && rest) {
+          queryCandidates.push(`${kitPrefix}${rest}`);
+          queryCandidates.push(rest);
         }
       }
       for (const candidate of queryCandidates) {
@@ -740,10 +1032,10 @@ function registerUwLanguage(): void {
           hoverCache.set(cacheKey, explained);
         }
         if (explained && explained.trim()) {
-          return {
-            range,
-            contents: [{ value: formatExplainMarkdown(explained) }],
-          };
+          const blocks = formatExplainBlocks(explained);
+          if (blocks.length > 0) {
+            return { range, contents: blocks };
+          }
         }
       }
       return null;
@@ -774,7 +1066,6 @@ function registerUwLanguage(): void {
     signatureHelpTriggerCharacters: ["(", ","],
     signatureHelpRetriggerCharacters: [","],
     provideSignatureHelp: async (model, position) => {
-      if (!activeWorkspaceRoot) return null;
       const prefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
       // Walk backward to find the nearest unmatched `(`.
       let depth = 0;
@@ -798,6 +1089,32 @@ function registerUwLanguage(): void {
       const identMatch = beforeOpen.match(/([A-Za-z_][A-Za-z0-9_.]*)$/);
       if (!identMatch || !identMatch[1]) return null;
       const callName = identMatch[1];
+      const stdKey = callName.startsWith("std.") ? callName.slice(4) : callName;
+      const stdHit = STD_FN_DOCS[stdKey];
+      if (stdHit) {
+        const parsed = parseFnSignature(stdHit.sig.replace(/^fn\s+[A-Za-z0-9_]+\./, "fn "));
+        if (parsed) {
+          return {
+            value: {
+              activeSignature: 0,
+              activeParameter: Math.min(commaCount, Math.max(0, parsed.params.length - 1)),
+              signatures: [
+                {
+                  label: stdHit.sig,
+                  documentation: stdHit.summary,
+                  parameters: parsed.params.map((p, idx) => ({
+                    label: p,
+                    documentation: stdHit.params?.[idx],
+                  })),
+                },
+              ],
+            },
+            dispose: () => {},
+          };
+        }
+      }
+
+      if (!activeWorkspaceRoot) return null;
       const tail = callName.includes(".") ? callName.slice(callName.lastIndexOf(".") + 1) : callName;
 
       const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
@@ -815,7 +1132,7 @@ function registerUwLanguage(): void {
           signatures: [
             {
               label: sym.detail,
-              documentation: `Tanım: ${sym.file}:${sym.line}`,
+              documentation: sym.doc ? `${sym.doc}\n\nTanım: ${sym.file}:${sym.line}` : `Tanım: ${sym.file}:${sym.line}`,
               parameters: parsed.params.map((p) => ({ label: p })),
             },
           ],

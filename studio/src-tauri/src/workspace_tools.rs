@@ -767,6 +767,81 @@ pub(crate) async fn explain_word_json(
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?
 }
 
+/// Extracts contiguous leading `//` comment lines immediately above `decl_line` (1-based).
+fn extract_leading_doc(lines: &[&str], decl_line: usize) -> Option<String> {
+    if decl_line <= 1 {
+        return None;
+    }
+    let mut collected: Vec<String> = Vec::new();
+    let mut idx = decl_line.saturating_sub(2);
+    loop {
+        let trimmed = lines.get(idx).map(|s| s.trim()).unwrap_or("");
+        if let Some(rest) = trimmed.strip_prefix("///").or_else(|| trimmed.strip_prefix("//")) {
+            let clean = rest.trim();
+            if !clean.is_empty() && !clean.starts_with("===") && !clean.starts_with("---") {
+                collected.push(clean.to_owned());
+            }
+            if collected.len() >= 8 || idx == 0 {
+                break;
+            }
+            idx -= 1;
+        } else {
+            break;
+        }
+    }
+    if collected.is_empty() {
+        return None;
+    }
+    collected.reverse();
+    Some(collected.join("\n"))
+}
+
+fn format_expr_preview(expr: &uw_core::ast::Expr) -> String {
+    use uw_core::ast::{Expr, TextPart};
+    match expr {
+        Expr::Number { milli, .. } => {
+            if milli % 1000 == 0 {
+                format!("{}", milli / 1000)
+            } else {
+                let sign = if *milli < 0 { "-" } else { "" };
+                let abs = milli.unsigned_abs();
+                let frac = format!("{:03}", abs % 1000);
+                format!("{sign}{}.{}", abs / 1000, frac.trim_end_matches('0'))
+            }
+        }
+        Expr::Percent { value, .. } => format!("{value}%"),
+        Expr::Bool { value, .. } => if *value { "true" } else { "false" }.to_owned(),
+        Expr::Color { rgb, .. } => format!("#{rgb:06X}"),
+        Expr::Text { parts, .. } => {
+            let mut s = String::new();
+            for p in parts {
+                match p {
+                    TextPart::Literal(t) => s.push_str(t),
+                    TextPart::Expr(_) => s.push_str("{…}"),
+                }
+            }
+            let clipped: String = s.chars().take(42).collect();
+            if s.chars().count() > 42 {
+                format!("\"{clipped}…\"")
+            } else {
+                format!("\"{clipped}\"")
+            }
+        }
+        Expr::Path(p) => p
+            .parts
+            .iter()
+            .map(|x| x.text.as_str())
+            .collect::<Vec<_>>()
+            .join("."),
+        Expr::Tuple { items, .. } => {
+            let inner: Vec<String> = items.iter().take(4).map(format_expr_preview).collect();
+            let suffix = if items.len() > 4 { ", …" } else { "" };
+            format!("({}{suffix})", inner.join(", "))
+        }
+        _ => "…".to_owned(),
+    }
+}
+
 /// Scans `.uw` files in `root` with `uw_core::parse` (with a lightweight line-scanner fallback for
 /// files with in-progress syntax errors) and returns all top-level declarations for Monaco
 /// Completion, Hover and F12 Go-to-Definition.
@@ -814,6 +889,7 @@ pub(crate) fn workspace_symbols_inner(
             continue;
         }
         let Ok(src) = std::fs::read_to_string(&file_path) else { continue };
+        let src_lines: Vec<&str> = src.lines().collect();
         let rel = file_path
             .strip_prefix(root)
             .unwrap_or(&file_path)
@@ -828,31 +904,73 @@ pub(crate) fn workspace_symbols_inner(
         if let Ok(parsed) = uw_core::parse(&stem, &rel, &src) {
             for item in &parsed.items {
                 match item {
-                    uw_core::ast::Item::Fn { inline, name, params, ret_kind, .. } => {
+                    uw_core::ast::Item::Fn {
+                        inline,
+                        name,
+                        params,
+                        param_kinds,
+                        param_defaults,
+                        ret_kind,
+                        ret_tuple,
+                        max,
+                        span,
+                        ..
+                    } => {
                         let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
-                        let pnames: Vec<&str> = params.iter().map(|p| p.text.as_str()).collect();
-                        let ret = ret_kind
-                            .as_ref()
-                            .map(|r| format!(" -> {}", r.text))
-                            .unwrap_or_default();
+                        let formatted_params: Vec<String> = params
+                            .iter()
+                            .enumerate()
+                            .map(|(i, p)| {
+                                let mut s = p.text.clone();
+                                if let Some(Some(k)) = param_kinds.get(i) {
+                                    s.push_str(": ");
+                                    s.push_str(&k.text);
+                                }
+                                if let Some(Some(def)) = param_defaults.get(i) {
+                                    s.push_str(" = ");
+                                    s.push_str(&format_expr_preview(def));
+                                }
+                                s
+                            })
+                            .collect();
+                        let ret = if !ret_tuple.is_empty() {
+                            let ts: Vec<&str> = ret_tuple.iter().map(|t| t.text.as_str()).collect();
+                            format!(" -> ({})", ts.join(", "))
+                        } else if let Some(r) = ret_kind {
+                            format!(" -> {}", r.text)
+                        } else {
+                            String::new()
+                        };
                         let kw = if *inline { "inline fn" } else { "fn" };
+                        let mut meta_parts: Vec<String> = Vec::new();
+                        if *inline {
+                            meta_parts.push("satır içi (inline)".to_owned());
+                        }
+                        if let Some(m) = max {
+                            meta_parts.push(format!("akış kapasitesi: max {}", format_expr_preview(m)));
+                        }
                         out.push(WorkspaceSymbolOut {
                             name: name.text.clone(),
                             qualified: format!("{stem}.{}", name.text),
                             kind: "fn".to_owned(),
-                            detail: format!("{kw} {}({}){ret}", name.text, pnames.join(", ")),
+                            detail: format!("{kw} {}({}){ret}", name.text, formatted_params.join(", ")),
+                            doc: extract_leading_doc(&src_lines, span.line as usize),
+                            meta: if meta_parts.is_empty() { None } else { Some(meta_parts.join(" · ")) },
                             file: rel.clone(),
                             line: line as u32,
                             column: col as u32,
                         });
                     }
-                    uw_core::ast::Item::Const { name, .. } => {
+                    uw_core::ast::Item::Const { name, value, span } => {
                         let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
+                        let val_preview = format_expr_preview(value);
                         out.push(WorkspaceSymbolOut {
                             name: name.text.clone(),
                             qualified: format!("{stem}.{}", name.text),
                             kind: "const".to_owned(),
-                            detail: format!("const {}", name.text),
+                            detail: format!("const {} = {val_preview}", name.text),
+                            doc: extract_leading_doc(&src_lines, span.line as usize),
+                            meta: Some("derleme zamanı sabiti".to_owned()),
                             file: rel.clone(),
                             line: line as u32,
                             column: col as u32,
@@ -867,57 +985,114 @@ pub(crate) fn workspace_symbols_inner(
                         let ty = decl
                             .ty
                             .as_ref()
-                            .map(|t| format!(": {}", t.name.text))
+                            .map(|t| {
+                                if let Some(sz) = &t.size {
+                                    let of_s = t.of.as_ref().map(|o| format!(" of {}", o.text)).unwrap_or_default();
+                                    format!(": {}[{}]{of_s}", t.name.text, format_expr_preview(sz))
+                                } else {
+                                    format!(": {}", t.name.text)
+                                }
+                            })
                             .unwrap_or_default();
+                        let init = decl
+                            .init
+                            .as_ref()
+                            .map(|e| format!(" = {}", format_expr_preview(e)))
+                            .unwrap_or_default();
+                        let target_prefix = decl
+                            .kind
+                            .as_ref()
+                            .map(|k| format!("{}.", k.text))
+                            .unwrap_or_default();
+                        let meta = match &decl.kind {
+                            Some(k) => format!("kalıcı `{}` slot alanı", k.text),
+                            None => "kalıcı kayıt (save) değişkeni".to_owned(),
+                        };
                         out.push(WorkspaceSymbolOut {
                             name: decl.name.text.clone(),
                             qualified,
                             kind: "var".to_owned(),
-                            detail: format!("var {}{ty}", decl.name.text),
+                            detail: format!("var {target_prefix}{}{ty}{init}", decl.name.text),
+                            doc: extract_leading_doc(&src_lines, decl.span.line as usize),
+                            meta: Some(meta),
                             file: rel.clone(),
                             line: line as u32,
                             column: col as u32,
                         });
                     }
-                    uw_core::ast::Item::Class { name, fields, .. } => {
+                    uw_core::ast::Item::Class { name, max, fields, span } => {
                         let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
+                        let fnames: Vec<&str> = fields.iter().take(6).map(|f| f.name.text.as_str()).collect();
+                        let more = if fields.len() > 6 { ", …" } else { "" };
+                        let max_s = format_expr_preview(max);
                         out.push(WorkspaceSymbolOut {
                             name: name.text.clone(),
                             qualified: name.text.clone(),
                             kind: "class".to_owned(),
-                            detail: format!("class {} ({} alan)", name.text, fields.len()),
+                            detail: format!("class {} max {max_s}", name.text),
+                            doc: extract_leading_doc(&src_lines, span.line as usize),
+                            meta: Some(format!("{} alan: {}{more}", fields.len(), fnames.join(", "))),
                             file: rel.clone(),
                             line: line as u32,
                             column: col as u32,
                         });
                     }
-                    uw_core::ast::Item::Event { name, params, .. } => {
+                    uw_core::ast::Item::Event { name, params, param_kinds, span } => {
                         let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
-                        let pnames: Vec<&str> = params.iter().map(|p| p.text.as_str()).collect();
+                        let formatted: Vec<String> = params
+                            .iter()
+                            .enumerate()
+                            .map(|(i, p)| {
+                                if let Some(Some(k)) = param_kinds.get(i) {
+                                    format!("{}: {}", p.text, k.text)
+                                } else {
+                                    p.text.clone()
+                                }
+                            })
+                            .collect();
                         out.push(WorkspaceSymbolOut {
                             name: name.text.clone(),
                             qualified: format!("{stem}.{}", name.text),
                             kind: "event".to_owned(),
-                            detail: format!("event {}({})", name.text, pnames.join(", ")),
+                            detail: format!("event {}({})", name.text, formatted.join(", ")),
+                            doc: extract_leading_doc(&src_lines, span.line as usize),
+                            meta: Some("özel pub/sub olayı (`emit` / `on`)".to_owned()),
                             file: rel.clone(),
                             line: line as u32,
                             column: col as u32,
                         });
                     }
-                    uw_core::ast::Item::NewRecord { kind, id, .. } => {
+                    uw_core::ast::Item::NewRecord { kind, id, like, body, span, .. } => {
                         let (line, col) = uw_core::error::line_col(&src, id.span.start.min(src.len()));
                         let q = format!("{}.{}", kind.text, id.text);
+                        let like_part = if like.text.is_empty() || like.text == "none" {
+                            String::new()
+                        } else {
+                            format!(" like {}", like.text)
+                        };
+                        let preview_fields: Vec<String> = body
+                            .iter()
+                            .take(4)
+                            .map(|(fk, fv)| format!("{} = {}", fk.text, format_expr_preview(fv)))
+                            .collect();
+                        let meta = if preview_fields.is_empty() {
+                            Some(format!("{} kaydı", kind.text))
+                        } else {
+                            Some(preview_fields.join(" · "))
+                        };
                         out.push(WorkspaceSymbolOut {
                             name: id.text.clone(),
                             qualified: q.clone(),
                             kind: "record".to_owned(),
-                            detail: format!("new {q}"),
+                            detail: format!("new {q}{like_part}"),
+                            doc: extract_leading_doc(&src_lines, span.line as usize),
+                            meta,
                             file: rel.clone(),
                             line: line as u32,
                             column: col as u32,
                         });
                     }
-                    uw_core::ast::Item::Override { target, .. } => {
+                    uw_core::ast::Item::Override { target, disable, span, .. } => {
                         let (line, col) = uw_core::error::line_col(&src, target.span.start.min(src.len()));
                         let dotted: String = target
                             .parts
@@ -925,35 +1100,58 @@ pub(crate) fn workspace_symbols_inner(
                             .map(|p| p.text.as_str())
                             .collect::<Vec<_>>()
                             .join(".");
+                        let suffix = if *disable { " when false" } else { "" };
                         out.push(WorkspaceSymbolOut {
                             name: dotted.clone(),
                             qualified: dotted.clone(),
                             kind: "override".to_owned(),
-                            detail: format!("override {dotted}"),
+                            detail: format!("override {dotted}{suffix}"),
+                            doc: extract_leading_doc(&src_lines, span.line as usize),
+                            meta: Some(if *disable {
+                                "Native hedefi kapatıldı".to_owned()
+                            } else {
+                                "Native hedefi ezildi / sarmalandı".to_owned()
+                            }),
                             file: rel.clone(),
                             line: line as u32,
                             column: col as u32,
                         });
                     }
-                    uw_core::ast::Item::Menu { name, .. } => {
+                    uw_core::ast::Item::Menu { name, fields, options, span, .. } => {
                         let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
+                        let mut parts: Vec<String> = vec![format!("{} seçenek", options.len())];
+                        for (fk, fv) in fields {
+                            if fk.text == "mesh_name" || fk.text == "text" {
+                                parts.push(format!("{} = {}", fk.text, format_expr_preview(fv)));
+                            }
+                        }
                         out.push(WorkspaceSymbolOut {
                             name: name.text.clone(),
                             qualified: format!("menu.{}", name.text),
                             kind: "menu".to_owned(),
                             detail: format!("menu {}", name.text),
+                            doc: extract_leading_doc(&src_lines, span.line as usize),
+                            meta: Some(parts.join(" · ")),
                             file: rel.clone(),
                             line: line as u32,
                             column: col as u32,
                         });
                     }
-                    uw_core::ast::Item::Screen { name, .. } => {
+                    uw_core::ast::Item::Screen { name, fields, handlers, span } => {
                         let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
+                        let mut parts: Vec<String> = vec![format!("{} olay işleyici", handlers.len())];
+                        for (fk, fv) in fields {
+                            if fk.text == "background_mesh" {
+                                parts.push(format!("arka plan: {}", format_expr_preview(fv)));
+                            }
+                        }
                         out.push(WorkspaceSymbolOut {
                             name: name.text.clone(),
                             qualified: format!("screen.{}", name.text),
                             kind: "screen".to_owned(),
                             detail: format!("screen {}", name.text),
+                            doc: extract_leading_doc(&src_lines, span.line as usize),
+                            meta: Some(parts.join(" · ")),
                             file: rel.clone(),
                             line: line as u32,
                             column: col as u32,
@@ -993,6 +1191,8 @@ pub(crate) fn workspace_symbols_inner(
                     qualified: format!("{stem}.{tok}"),
                     kind: kind.to_owned(),
                     detail: format!("{kind} {tok}"),
+                    doc: extract_leading_doc(&src_lines, idx + 1),
+                    meta: None,
                     file: rel.clone(),
                     line: (idx + 1) as u32,
                     column: 1,
@@ -1010,6 +1210,165 @@ pub(crate) async fn workspace_symbols(
     tauri::async_runtime::spawn_blocking(move || workspace_symbols_inner(Path::new(&root)))
         .await
         .map_err(|e| format!("sembol taraması başarısız: {e}"))?
+}
+
+/// Lists entries of a Warband Atlas table (`factions`, `map_icons`, `menus`, `scenes`,
+/// `meshes`, `mission_templates`, `parties`, or `brf_meshes`) combining project-defined
+/// `.uw` declarations first and Native Atlas records second. Used by Studio SearchSelect pickers.
+pub(crate) fn atlas_table_entries_inner(
+    root: Option<&Path>,
+    table: &str,
+) -> Result<Vec<crate::dto::AtlasTableEntryOut>, String> {
+    use crate::dto::AtlasTableEntryOut;
+    use std::collections::BTreeSet;
+
+    let mut out: Vec<AtlasTableEntryOut> = Vec::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+
+    if table == "brf_meshes" {
+        if let Some(ws) = root {
+            let res_dir = ws.join("Resource");
+            if res_dir.is_dir() {
+                if let Ok(entries) = std::fs::read_dir(&res_dir) {
+                    let mut brf_files: Vec<PathBuf> = entries
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| {
+                            p.extension()
+                                .and_then(|e| e.to_str())
+                                .is_some_and(|e| e.eq_ignore_ascii_case("brf"))
+                        })
+                        .collect();
+                    brf_files.sort();
+                    for brf in brf_files.into_iter().take(64) {
+                        let fname = brf
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("resource.brf")
+                            .to_owned();
+                        if let Ok((parsed, _)) = crate::brf::parse_brf_file(&brf.to_string_lossy()) {
+                            for m in parsed.meshes {
+                                if seen.insert(m.name.clone()) {
+                                    out.push(AtlasTableEntryOut {
+                                        id: m.name.clone(),
+                                        label: m.name,
+                                        source: "brf".to_owned(),
+                                        detail: Some(fname.clone()),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Also append Native map_icons mesh names as ready-to-use Warband built-in 3D meshes.
+        let base = root.map(Path::to_path_buf).unwrap_or_else(staging_atlas_cwd);
+        if let Ok((atlas, _)) = cached_atlas_and_viewer(&base) {
+            if let Some(tbl) = atlas.tables.get("map_icons") {
+                for entry in &tbl.entries {
+                    if let Some(fields) = studio_value_list(&entry.value) {
+                        if let Some(mesh_name) = fields.get(2).and_then(serde_json::Value::as_str) {
+                            if !mesh_name.is_empty() && mesh_name != "0" && seen.insert(mesh_name.to_owned()) {
+                                out.push(AtlasTableEntryOut {
+                                    id: mesh_name.to_owned(),
+                                    label: mesh_name.to_owned(),
+                                    source: "native".to_owned(),
+                                    detail: entry.name.clone(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return Ok(out);
+    }
+
+    let singular = match table {
+        "factions" => "faction",
+        "map_icons" => "map_icon",
+        "menus" => "menu",
+        "scenes" => "scene",
+        "meshes" => "mesh",
+        "mission_templates" => "mission_template",
+        "parties" => "party",
+        other => other,
+    };
+
+    // 1. Project-defined records / menus first (so modder's own creations appear at top).
+    if let Some(ws) = root {
+        if let Ok(syms) = workspace_symbols_inner(ws) {
+            for s in syms {
+                let matches = (table == "menus" && s.kind == "menu")
+                    || (s.kind == "record" && s.qualified.starts_with(&format!("{singular}.")));
+                if matches && seen.insert(s.name.clone()) {
+                    out.push(AtlasTableEntryOut {
+                        id: s.name.clone(),
+                        label: s.name,
+                        source: "project".to_owned(),
+                        detail: Some(format!("{}:{}", s.file, s.line)),
+                    });
+                }
+            }
+        }
+    }
+
+    // 2. Native Atlas records.
+    let base = root.map(Path::to_path_buf).unwrap_or_else(staging_atlas_cwd);
+    if let Ok((atlas, _)) = cached_atlas_and_viewer(&base) {
+        if let Some(tbl) = atlas.tables.get(table) {
+            for entry in &tbl.entries {
+                let Some(name) = entry.name.as_deref() else { continue };
+                if name.is_empty() || !seen.insert(name.to_owned()) {
+                    continue;
+                }
+                let fields = studio_value_list(&entry.value);
+                let display = match table {
+                    "factions" | "parties" => fields
+                        .and_then(|f| f.get(1))
+                        .and_then(serde_json::Value::as_str)
+                        .filter(|s| !s.is_empty() && !s.starts_with("{!}"))
+                        .map(|s| format!("{s} ({name})")),
+                    "map_icons" => fields
+                        .and_then(|f| f.get(2))
+                        .and_then(serde_json::Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(|mesh| format!("{name} · {mesh}")),
+                    "menus" => fields
+                        .and_then(|f| f.get(2))
+                        .and_then(serde_json::Value::as_str)
+                        .filter(|s| !s.is_empty() && !s.starts_with("{!}"))
+                        .map(|txt| {
+                            let clipped: String = txt.chars().take(34).collect();
+                            format!("{name} — {clipped}")
+                        }),
+                    _ => None,
+                };
+                out.push(AtlasTableEntryOut {
+                    id: name.to_owned(),
+                    label: display.unwrap_or_else(|| name.to_owned()),
+                    source: "native".to_owned(),
+                    detail: entry.id.clone(),
+                });
+            }
+        }
+    }
+
+    Ok(out)
+}
+
+#[tauri::command]
+pub(crate) async fn atlas_table_entries(
+    root: Option<String>,
+    table: String,
+) -> Result<Vec<crate::dto::AtlasTableEntryOut>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = root.filter(|s| !s.trim().is_empty()).map(PathBuf::from);
+        atlas_table_entries_inner(p.as_deref(), &table)
+    })
+    .await
+    .map_err(|e| format!("atlas tablosu okunamadı: {e}"))?
 }
 
 // ---------------------------------------------------------------------------

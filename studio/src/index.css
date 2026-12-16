@@ -1637,6 +1637,309 @@ kbd {
   margin: 3px 4px;
 }
 
+/* ── Enterprise Theme-Aware SearchSelect Combobox ────────────────────────── */
+.uw-select-trigger {
+  width: 100%;
+  min-width: 0;
+  padding: 0 7px 0 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--text-strong);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+.uw-select-trigger:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-subtle);
+}
+.uw-select-trigger.open,
+.uw-select-trigger:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+.uw-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.uw-select-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.uw-select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uw-select-caret {
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 100ms ease;
+}
+.uw-select-trigger.open .uw-select-caret {
+  transform: rotate(180deg);
+}
+.uw-select-popover {
+  position: fixed;
+  z-index: 10020;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  box-shadow: var(--shadow-dialog);
+  display: flex;
+  flex-direction: column;
+  max-height: 290px;
+  overflow: hidden;
+  user-select: none;
+}
+.uw-select-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--input-bg);
+  flex-shrink: 0;
+}
+.uw-select-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 12px;
+  color: var(--text-strong);
+}
+.uw-select-search input::placeholder {
+  color: var(--faint);
+}
+.uw-select-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 3px 0;
+}
+.uw-select-group {
+  padding: 5px 9px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--faint);
+}
+.uw-select-option {
+  width: 100%;
+  min-height: 25px;
+  padding: 4px 9px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  cursor: pointer;
+}
+.uw-select-option.focused,
+.uw-select-option:hover {
+  background: var(--surface-hover);
+  color: var(--text-strong);
+}
+.uw-select-option.selected {
+  background: var(--list-selected);
+  color: var(--text-strong);
+  font-weight: 500;
+}
+.uw-select-opt-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uw-select-opt-sub {
+  font-size: 10.5px;
+  color: var(--faint);
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.uw-select-empty {
+  padding: 12px 10px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.uw-select-footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+  padding: 4px;
+  flex-shrink: 0;
+}
+.uw-select-footer-btn {
+  width: 100%;
+  height: 25px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--link);
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.uw-select-footer-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+:root[data-theme="warband"] .uw-select-trigger {
+  background: #f6eedc;
+  border-color: #8a724c;
+  box-shadow: var(--input-inset);
+}
+:root[data-theme="warband"] .uw-select-popover {
+  background-color: #f1e6cd;
+  background-image: var(--wb-parchment-tex);
+  border: 1px solid #6b5434;
+  box-shadow: 0 8px 24px rgba(24, 16, 8, 0.48);
+}
+:root[data-theme="warband"] .uw-select-option.focused,
+:root[data-theme="warband"] .uw-select-option:hover {
+  background: #7a2219;
+  color: #faf0d8;
+}
+:root[data-theme="warband"] .uw-select-option.focused .uw-select-opt-sub,
+:root[data-theme="warband"] .uw-select-option:hover .uw-select-opt-sub {
+  color: rgba(250, 240, 216, 0.78);
+}
+
+/* ── Photoshop-Style Compact Map Layer Rows ──────────────────────────────── */
+.uw-ps-layer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  padding: 0 8px 0 6px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.12);
+  border-left: 2px solid transparent;
+  cursor: pointer;
+  user-select: none;
+  transition: background 70ms ease;
+}
+.uw-ps-layer-row:hover {
+  background: var(--surface-hover);
+}
+.uw-ps-layer-row.selected {
+  background: var(--list-selected);
+  border-left-color: var(--accent);
+}
+.uw-ps-layer-row .uw-ps-row-del {
+  opacity: 0;
+  transition: opacity 70ms ease;
+}
+.uw-ps-layer-row:hover .uw-ps-row-del,
+.uw-ps-layer-row.selected .uw-ps-row-del {
+  opacity: 0.75;
+}
+.uw-ps-layer-row .uw-ps-row-del:hover {
+  opacity: 1;
+  color: var(--error);
+}
+
+/* ── Enterprise Monaco LSP Hover, Suggest & Signature Help Styling ───────── */
+.monaco-editor .monaco-hover {
+  border-radius: 5px !important;
+  border: 1px solid var(--border-strong) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42) !important;
+  background: var(--surface-elevated) !important;
+  color: var(--text) !important;
+  max-width: 520px !important;
+  font-family: "Segoe UI", "Inter", system-ui, sans-serif !important;
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+}
+.monaco-editor .monaco-hover .hover-row:not(:first-child):not(:empty) {
+  border-top: 1px solid var(--border) !important;
+}
+.monaco-editor .monaco-hover .monaco-hover-content {
+  padding: 0 !important;
+}
+.monaco-editor .monaco-hover .markdown-hover > .hover-contents {
+  padding: 7px 11px !important;
+}
+.monaco-editor .monaco-hover .rendered-markdown p {
+  margin: 0 0 5px 0 !important;
+}
+.monaco-editor .monaco-hover .rendered-markdown p:last-child {
+  margin-bottom: 0 !important;
+}
+.monaco-editor .monaco-hover .rendered-markdown ul {
+  margin: 3px 0 !important;
+  padding-left: 16px !important;
+}
+.monaco-editor .monaco-hover .rendered-markdown code {
+  font-family: "Cascadia Code", Consolas, monospace !important;
+  font-size: 11.5px !important;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-strong);
+}
+.monaco-editor .monaco-hover .rendered-markdown .monaco-tokenized-source,
+.monaco-editor .monaco-hover .rendered-markdown pre {
+  font-family: "Cascadia Code", Consolas, monospace !important;
+  font-size: 11.5px !important;
+  line-height: 1.48 !important;
+  background: var(--input-bg) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 3px !important;
+  padding: 6px 8px !important;
+  margin: 3px 0 !important;
+  white-space: pre-wrap !important;
+}
+.monaco-editor .monaco-hover .rendered-markdown blockquote {
+  margin: 4px 0 0 0 !important;
+  padding: 5px 8px !important;
+  border-left: 3px solid var(--warning) !important;
+  background: var(--warning-soft) !important;
+  border-radius: 0 3px 3px 0 !important;
+  color: var(--text-strong) !important;
+}
+.monaco-editor .suggest-widget {
+  border-radius: 5px !important;
+  border: 1px solid var(--border-strong) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4) !important;
+  overflow: hidden !important;
+}
+.monaco-editor .parameter-hints-widget {
+  border-radius: 5px !important;
+  border: 1px solid var(--border-strong) !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36) !important;
+}
+:root[data-theme="warband"] .monaco-editor .monaco-hover,
+:root[data-theme="warband"] .monaco-editor .suggest-widget,
+:root[data-theme="warband"] .monaco-editor .parameter-hints-widget {
+  background-color: #f1e6cd !important;
+  border-color: #6b5434 !important;
+  box-shadow: 0 8px 24px rgba(24, 16, 8, 0.45) !important;
+}
+
 button {
   transition:
     background var(--motion-fast) ease,

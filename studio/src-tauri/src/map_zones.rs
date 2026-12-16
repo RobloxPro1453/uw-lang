@@ -815,3 +815,558 @@ pub(crate) async fn map_upsert_party_uw(
     .await
     .map_err(|e| format!("Yerleşim yazma hatası: {e}"))?
 }
+
+// ---------------------------------------------------------------------------
+// Map Location Asset Scaffolder: pure-UW custom map_icon, scene, and menu
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MenuOptionSpec {
+    pub(crate) id: String,
+    pub(crate) label: String,
+    /// `"scene"` | `"menu"` | `"return"` | `"custom"`
+    pub(crate) action: String,
+    #[serde(default)]
+    pub(crate) target_scene: Option<String>,
+    #[serde(default)]
+    pub(crate) mission_template: Option<String>,
+    #[serde(default)]
+    pub(crate) target_menu: Option<String>,
+    #[serde(default)]
+    pub(crate) custom_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum MapLocationAssetSpec {
+    MapIcon {
+        id: String,
+        #[serde(default)]
+        like_id: Option<String>,
+        mesh_name: String,
+        #[serde(default)]
+        scale: Option<f64>,
+    },
+    Scene {
+        id: String,
+        #[serde(default)]
+        like_id: Option<String>,
+        #[serde(default)]
+        scene_flags: Vec<String>,
+        #[serde(default)]
+        mesh_name: Option<String>,
+        #[serde(default)]
+        terrain_code: Option<String>,
+    },
+    Menu {
+        id: String,
+        text: String,
+        #[serde(default)]
+        mesh_name: Option<String>,
+        #[serde(default)]
+        text_color: Option<String>,
+        #[serde(default)]
+        menu_flags: Vec<String>,
+        #[serde(default)]
+        party_id: Option<String>,
+        #[serde(default)]
+        options: Vec<MenuOptionSpec>,
+    },
+}
+
+fn escape_uw_str(raw: &str) -> String {
+    raw.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace(['\r', '\n'], " ")
+}
+
+fn is_valid_hex_color(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(|b| b.is_ascii_hexdigit())
+}
+
+fn is_safe_mesh_token(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 96
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
+pub(crate) fn map_scaffold_location_asset_inner(
+    root: &Path,
+    spec: &MapLocationAssetSpec,
+) -> Result<crate::dto::MapLocationAssetOut, String> {
+    let (rel_path, header_comment, kind_str, id, snippet) = match spec {
+        MapLocationAssetSpec::MapIcon {
+            id,
+            like_id,
+            mesh_name,
+            scale,
+        } => {
+            let id = id.trim();
+            if !is_valid_uw_ident(id) {
+                return Err(format!(
+                    "Geçersiz ikon kimliği '{id}': yalnız küçük ASCII harf, rakam ve '_' kullanın."
+                ));
+            }
+            let base = like_id.as_deref().unwrap_or("town").trim();
+            if !is_valid_uw_ident(base) {
+                return Err(format!("Geçersiz ikon şablonu '{base}'."));
+            }
+            let mesh = mesh_name.trim();
+            if !is_safe_mesh_token(mesh) {
+                return Err(format!("Geçersiz 3B model (mesh) adı: '{mesh}'."));
+            }
+            let sc = scale.unwrap_or(0.35);
+            if !sc.is_finite() || sc <= 0.01 || sc > 20.0 {
+                return Err("İkon ölçeği 0.01 ile 20.0 arasında olmalıdır.".to_owned());
+            }
+            let block = format!(
+                "new map_icon.{id} like {base} {{\n    mesh_name = \"{}\"\n    scale = {}\n}}\n",
+                escape_uw_str(mesh),
+                fmt_coord(sc)
+            );
+            (
+                "features/map_icons.uw",
+                "// UW Studio Harita Editörü tarafından oluşturulan özel harita ikonları.\n\n",
+                "map_icon",
+                id.to_owned(),
+                block,
+            )
+        }
+        MapLocationAssetSpec::Scene {
+            id,
+            like_id,
+            scene_flags,
+            mesh_name,
+            terrain_code,
+        } => {
+            let id = id.trim();
+            if !is_valid_uw_ident(id) {
+                return Err(format!(
+                    "Geçersiz sahne kimliği '{id}': yalnız küçük ASCII harf, rakam ve '_' kullanın."
+                ));
+            }
+            let base = like_id.as_deref().unwrap_or("town_1_center").trim();
+            if !is_valid_uw_ident(base) {
+                return Err(format!("Geçersiz sahne şablonu '{base}'."));
+            }
+            let mut body_lines: Vec<String> = Vec::new();
+            let valid_flags: Vec<String> = scene_flags
+                .iter()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| s.starts_with("sf_") && is_valid_uw_ident(s))
+                .collect();
+            if !valid_flags.is_empty() {
+                body_lines.push(format!("    scene_flags = [{}]", valid_flags.join(", ")));
+            }
+            if let Some(m) = mesh_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                if !is_safe_mesh_token(m) {
+                    return Err(format!("Geçersiz sahne mesh adı: '{m}'."));
+                }
+                body_lines.push(format!("    mesh_name = \"{}\"", escape_uw_str(m)));
+            }
+            if let Some(tc) = terrain_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                if !tc.starts_with("0x") || !tc[2..].chars().all(|c| c.is_ascii_hexdigit()) {
+                    return Err("Arazi kodu '0x...' biçiminde geçerli bir onaltılık dize olmalıdır.".to_owned());
+                }
+                body_lines.push(format!("    terrain_code = \"{tc}\""));
+            }
+            let block = if body_lines.is_empty() {
+                format!("new scene.{id} like {base} {{\n}}\n")
+            } else {
+                format!("new scene.{id} like {base} {{\n{}\n}}\n", body_lines.join("\n"))
+            };
+            (
+                "features/map_scenes.uw",
+                "// UW Studio Harita Editörü tarafından oluşturulan iç mekân ve sokak sahneleri.\n\n",
+                "scene",
+                id.to_owned(),
+                block,
+            )
+        }
+        MapLocationAssetSpec::Menu {
+            id,
+            text,
+            mesh_name,
+            text_color,
+            menu_flags,
+            party_id,
+            options,
+        } => {
+            let id = id.trim();
+            if !is_valid_uw_ident(id) {
+                return Err(format!(
+                    "Geçersiz menü kimliği '{id}': yalnız küçük ASCII harf, rakam ve '_' kullanın."
+                ));
+            }
+            let body_text = text.trim();
+            if body_text.is_empty() {
+                return Err("Menü açıklama metni boş olamaz.".to_owned());
+            }
+            let mut lines: Vec<String> = Vec::new();
+            lines.push(format!("menu {id} {{"));
+            lines.push(format!("    text = \"{}\"", escape_uw_str(body_text)));
+
+            // Pack optional mnf.* flags + text_color(#RRGGBB).
+            let mut flag_items: Vec<String> = Vec::new();
+            for raw_f in menu_flags {
+                let f = raw_f.trim();
+                let bare = f.strip_prefix("mnf.").or_else(|| f.strip_prefix("mnf_")).unwrap_or(f);
+                if is_valid_uw_ident(bare) {
+                    flag_items.push(format!("mnf.{bare}"));
+                }
+            }
+            if let Some(col) = text_color.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                if !is_valid_hex_color(col) {
+                    return Err(format!("Geçersiz metin rengi '{col}' (#RRGGBB beklenir)."));
+                }
+                flag_items.push(format!("text_color({})", col.to_ascii_uppercase()));
+            }
+            if flag_items.len() == 1 {
+                lines.push(format!("    flags = {}", flag_items[0]));
+            } else if flag_items.len() > 1 {
+                lines.push(format!("    flags = ({})", flag_items.join(", ")));
+            }
+
+            if let Some(m) = mesh_name.as_deref().map(str::trim).filter(|s| !s.is_empty() && *s != "none") {
+                let bare = m.strip_prefix("mesh.").unwrap_or(m);
+                if !is_valid_uw_ident(bare) {
+                    return Err(format!("Geçersiz menü arka plan resmi: '{m}'."));
+                }
+                lines.push(format!("    mesh_name = mesh.{bare}"));
+            }
+
+            let effective_opts: Vec<MenuOptionSpec> = if options.is_empty() {
+                vec![MenuOptionSpec {
+                    id: "leave".to_owned(),
+                    label: "Ayrıl".to_owned(),
+                    action: "return".to_owned(),
+                    target_scene: None,
+                    mission_template: None,
+                    target_menu: None,
+                    custom_code: None,
+                }]
+            } else {
+                options.clone()
+            };
+
+            let mut used_opt_ids: BTreeSet<String> = BTreeSet::new();
+            for (idx, opt) in effective_opts.iter().enumerate() {
+                let mut oid = opt.id.trim().to_ascii_lowercase();
+                if !is_valid_uw_ident(&oid) {
+                    oid = format!("opt_{}", idx + 1);
+                }
+                if !used_opt_ids.insert(oid.clone()) {
+                    oid = format!("{oid}_{}", idx + 1);
+                    used_opt_ids.insert(oid.clone());
+                }
+                let olabel = if opt.label.trim().is_empty() {
+                    "Devam et"
+                } else {
+                    opt.label.trim()
+                };
+                lines.push(String::new());
+                lines.push(format!("    option {oid} \"{}\" {{", escape_uw_str(olabel)));
+                match opt.action.as_str() {
+                    "scene" => {
+                        let scn = opt
+                            .target_scene
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or("town_1_center");
+                        let bare_scn = scn.strip_prefix("scene.").or_else(|| scn.strip_prefix("scn_")).unwrap_or(scn);
+                        if !is_valid_uw_ident(bare_scn) {
+                            return Err(format!("Geçersiz hedef sahne kimliği: '{scn}'."));
+                        }
+                        let mt = opt
+                            .mission_template
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or("town_center");
+                        let bare_mt = mt
+                            .strip_prefix("mission_template.")
+                            .or_else(|| mt.strip_prefix("mt_"))
+                            .unwrap_or(mt);
+                        if !is_valid_uw_ident(bare_mt) {
+                            return Err(format!("Geçersiz görev şablonu kimliği: '{mt}'."));
+                        }
+                        lines.push(format!("        mission.jump = mission_template.{bare_mt}"));
+                        lines.push(format!("        scene.{bare_scn}.jump(0)"));
+                        lines.push("        screen.mission()".to_owned());
+                    }
+                    "menu" => {
+                        let tgt = opt
+                            .target_menu
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or("town");
+                        if tgt.starts_with("menu.") {
+                            let bare = tgt.strip_prefix("menu.").unwrap_or(tgt);
+                            if !is_valid_uw_ident(bare) {
+                                return Err(format!("Geçersiz hedef menü kimliği: '{tgt}'."));
+                            }
+                            lines.push(format!("        menu.{bare}.jump()"));
+                        } else {
+                            let bare = tgt.strip_prefix("mnu_").unwrap_or(tgt);
+                            if !is_valid_uw_ident(bare) {
+                                return Err(format!("Geçersiz hedef menü kimliği: '{tgt}'."));
+                            }
+                            lines.push(format!("        menu.{bare}.jump()"));
+                        }
+                    }
+                    "custom" => {
+                        let code = opt.custom_code.as_deref().unwrap_or("// Özel aksiyon");
+                        for cl in code.lines() {
+                            if !cl.trim().is_empty() {
+                                lines.push(format!("        {}", cl.trim()));
+                            }
+                        }
+                    }
+                    _ => {
+                        lines.push("        screen.return()".to_owned());
+                    }
+                }
+                lines.push("    }".to_owned());
+            }
+            lines.push("}".to_owned());
+
+            // Bind map click encounter to this menu when party_id is provided.
+            if let Some(pid) = party_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                if !is_valid_uw_ident(pid) {
+                    return Err(format!("Geçersiz yerleşim kimliği: '{pid}'."));
+                }
+                lines.push(String::new());
+                lines.push(format!(
+                    "on game.event_party_encounter(enc) when enc == party.{pid} {{"
+                ));
+                lines.push(format!("    {id}.jump()"));
+                lines.push("}".to_owned());
+            }
+
+            let mut block = lines.join("\n");
+            block.push('\n');
+            (
+                "features/map_locations.uw",
+                "// UW Studio Harita Editörü tarafından oluşturulan özel yerleşim ve yapı menüleri.\n\n",
+                "menu",
+                id.to_owned(),
+                block,
+            )
+        }
+    };
+
+    let target = resolve_safe_rel(root, rel_path)?;
+    let existing = if target.is_file() {
+        fs::read_to_string(&target)
+            .map_err(|e| format!("Mevcut dosya okunamadı ({}): {e}", target.display()))?
+    } else {
+        String::new()
+    };
+
+    let feature = target
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("map_locations");
+
+    if !existing.is_empty() {
+        if let Ok(parsed) = uw_core::parse(feature, rel_path, &existing) {
+            let dup = parsed.items.iter().any(|item| match (kind_str, item) {
+                ("map_icon", uw_core::ast::Item::NewRecord { kind, id: rid, .. }) => {
+                    kind.text == "map_icon" && rid.text == id
+                }
+                ("scene", uw_core::ast::Item::NewRecord { kind, id: rid, .. }) => {
+                    kind.text == "scene" && rid.text == id
+                }
+                ("menu", uw_core::ast::Item::Menu { name, .. }) => name.text == id,
+                _ => false,
+            });
+            if dup {
+                return Err(format!(
+                    "'{kind_str}.{id}' zaten {rel_path} içinde tanımlı; farklı bir kimlik seçin veya mevcut tanımı kodda düzenleyin."
+                ));
+            }
+        }
+    }
+
+    let mut next = existing.clone();
+    let start_line: u32 = if next.is_empty() {
+        next.push_str(header_comment);
+        3
+    } else {
+        if !next.ends_with('\n') {
+            next.push('\n');
+        }
+        next.push('\n');
+        (next.lines().count() + 1) as u32
+    };
+    next.push_str(&snippet);
+
+    if let Err(errs) = uw_core::parse(feature, rel_path, &next) {
+        let first = errs
+            .first()
+            .map(|e| e.message.clone())
+            .unwrap_or_else(|| "sözdizimi hatası".to_owned());
+        return Err(format!("Üretilen UW kodu ayrıştırılamadı (yazma iptal): {first}"));
+    }
+
+    write_atomic_bytes(&target, next.as_bytes())?;
+    Ok(crate::dto::MapLocationAssetOut {
+        path: rel_path.to_owned(),
+        line: start_line,
+        id,
+        kind: kind_str.to_owned(),
+        code: snippet,
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn map_scaffold_location_asset(
+    root: String,
+    spec: MapLocationAssetSpec,
+) -> Result<crate::dto::MapLocationAssetOut, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        map_scaffold_location_asset_inner(Path::new(&root), &spec)
+    })
+    .await
+    .map_err(|e| format!("Mekân varlığı oluşturulamadı: {e}"))?
+}
+
+#[cfg(test)]
+mod location_asset_tests {
+    use super::*;
+
+    #[test]
+    fn scaffolds_custom_icon_scene_and_menu_that_parse_and_lower_cleanly() {
+        let root = std::env::temp_dir().join(format!("uw-loc-assets-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+
+        let party = map_upsert_party_uw_inner(
+            &root,
+            "new",
+            "zendar_hub",
+            Some("Zendar"),
+            Some("town_1"),
+            -22.5,
+            34.0,
+        )
+        .expect("create party");
+        assert_eq!(party.id, "zendar_hub");
+
+        let icon = map_scaffold_location_asset_inner(
+            &root,
+            &MapLocationAssetSpec::MapIcon {
+                id: "zendar_tower".to_owned(),
+                like_id: Some("town".to_owned()),
+                mesh_name: "map_town_a".to_owned(),
+                scale: Some(0.42),
+            },
+        )
+        .expect("create map icon");
+        assert_eq!(icon.path, "features/map_icons.uw");
+
+        let scene = map_scaffold_location_asset_inner(
+            &root,
+            &MapLocationAssetSpec::Scene {
+                id: "zendar_streets".to_owned(),
+                like_id: Some("town_1_center".to_owned()),
+                scene_flags: vec!["sf_generate".to_owned(), "sf_no_horses".to_owned()],
+                mesh_name: None,
+                terrain_code: None,
+            },
+        )
+        .expect("create scene");
+        assert_eq!(scene.path, "features/map_scenes.uw");
+
+        let menu = map_scaffold_location_asset_inner(
+            &root,
+            &MapLocationAssetSpec::Menu {
+                id: "zendar_entry".to_owned(),
+                text: "Özgür şehir Zendar'ın taş sokaklarına geldin.".to_owned(),
+                mesh_name: Some("mesh.pic_camp".to_owned()),
+                text_color: Some("#000000".to_owned()),
+                menu_flags: vec!["mnf.enable_hot_keys".to_owned(), "mnf.scale_picture".to_owned()],
+                party_id: Some("zendar_hub".to_owned()),
+                options: vec![
+                    MenuOptionSpec {
+                        id: "walk_streets".to_owned(),
+                        label: "Sokaklarda dolaş".to_owned(),
+                        action: "scene".to_owned(),
+                        target_scene: Some("zendar_streets".to_owned()),
+                        mission_template: Some("town_center".to_owned()),
+                        target_menu: None,
+                        custom_code: None,
+                    },
+                    MenuOptionSpec {
+                        id: "leave".to_owned(),
+                        label: "Ayrıl".to_owned(),
+                        action: "return".to_owned(),
+                        target_scene: None,
+                        mission_template: None,
+                        target_menu: None,
+                        custom_code: None,
+                    },
+                ],
+            },
+        )
+        .expect("create menu");
+        assert_eq!(menu.path, "features/map_locations.uw");
+        assert!(menu.code.contains("on game.event_party_encounter"));
+
+        // Duplicate refusal keeps original intact.
+        assert!(map_scaffold_location_asset_inner(
+            &root,
+            &MapLocationAssetSpec::MapIcon {
+                id: "zendar_tower".to_owned(),
+                like_id: None,
+                mesh_name: "map_town_a".to_owned(),
+                scale: None,
+            }
+        )
+        .is_err());
+
+        // Full compiler parse + lower verification against the real Warband Atlas when reachable.
+        let p_file = uw_core::parse(
+            "map_parties",
+            "features/map_parties.uw",
+            &fs::read_to_string(root.join("features/map_parties.uw")).unwrap(),
+        )
+        .expect("parse parties");
+        let i_file = uw_core::parse(
+            "map_icons",
+            "features/map_icons.uw",
+            &fs::read_to_string(root.join("features/map_icons.uw")).unwrap(),
+        )
+        .expect("parse icons");
+        let s_file = uw_core::parse(
+            "map_scenes",
+            "features/map_scenes.uw",
+            &fs::read_to_string(root.join("features/map_scenes.uw")).unwrap(),
+        )
+        .expect("parse scenes");
+        let m_file = uw_core::parse(
+            "map_locations",
+            "features/map_locations.uw",
+            &fs::read_to_string(root.join("features/map_locations.uw")).unwrap(),
+        )
+        .expect("parse locations");
+
+        let atlas_path = crate::table_records::find_atlas(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").as_path(),
+        );
+        if let Some(ap) = atlas_path {
+            let atlas = uw_atlas::Atlas::from_path(&ap).expect("atlas");
+            let data = uw_core::lower::CoreData::builtin().expect("core data");
+            let lowered = uw_core::lower::lower(&[p_file, i_file, s_file, m_file], &atlas, &data)
+                .unwrap_or_else(|errs| panic!("scaffolded location assets failed lower: {errs:?}"));
+            assert!(lowered.menus.iter().any(|m| m.name.contains("zendar_entry")));
+        }
+
+        let _ = fs::remove_dir_all(&root);
+    }
+}

@@ -1,6 +1,7 @@
-// Photoshop-style Right Dock Panel for Map Editor:
-// - `Katmanlar` tab: hierarchical collapsible layer stack with master & per-item Eye visibility toggles.
-// - `Özellikler` tab: visual property editor for selected Project Settlement, Native Settlement, or Zone/Route.
+// Photoshop-Style Layers & Properties Dock for UW Studio Map Editor:
+// - `Katmanlar`: ultra-clean flat Photoshop layer stack with eye toggles, collapsible folders,
+//   zero inline clutter, and a pinned Photoshop-style footer action strip.
+// - `Özellikler`: 4-tab Location/Structure Inspector (Genel, İkon, Menü, İç Mekân) + Zone/Route editor.
 
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -12,9 +13,12 @@ import {
   Eye,
   EyeOff,
   FileCode2,
+  Folder,
+  FolderOpen,
   Grid3X3,
   Layers,
   Map as MapIcon,
+  MapPin,
   MapPinPlus,
   Pentagon,
   Route,
@@ -66,13 +70,13 @@ function displayName(record: TableRecord): string {
 function kindColor(kind: string): string {
   switch (kind) {
     case "town":
-      return "var(--accent)";
+      return "#eab308";
     case "castle":
-      return "var(--success)";
+      return "#4f9a6d";
     case "village":
-      return "var(--link)";
+      return "#60a5fa";
     default:
-      return "var(--muted)";
+      return "var(--link)";
   }
 }
 
@@ -126,7 +130,7 @@ function EyeToggle({
         borderRadius: 3,
         background: "transparent",
         color: visible ? "var(--text)" : "var(--faint)",
-        opacity: disabled ? 0.35 : visible ? 0.9 : 0.55,
+        opacity: disabled ? 0.3 : visible ? 0.85 : 0.45,
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
@@ -139,7 +143,7 @@ function EyeToggle({
   );
 }
 
-function LayerGroup({
+function LayerFolder({
   title,
   count,
   open,
@@ -147,7 +151,6 @@ function LayerGroup({
   disabled,
   onToggleOpen,
   onToggleVisible,
-  actions,
   children,
 }: {
   title: string;
@@ -157,7 +160,6 @@ function LayerGroup({
   disabled?: boolean;
   onToggleOpen: () => void;
   onToggleVisible?: () => void;
-  actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -175,8 +177,8 @@ function LayerGroup({
         style={{
           display: "flex",
           alignItems: "center",
-          gap: 4,
-          height: 30,
+          gap: 5,
+          height: 29,
           padding: "0 8px 0 6px",
           background: "var(--surface)",
           cursor: "pointer",
@@ -187,14 +189,17 @@ function LayerGroup({
           <EyeToggle
             visible={visible}
             disabled={disabled}
-            title={visible ? `${title} katmanını gizle` : `${title} katmanını göster`}
+            title={visible ? `${title} gizle` : `${title} göster`}
             onToggle={onToggleVisible}
           />
         ) : (
-          <span style={{ width: 6 }} />
+          <span style={{ width: 22, flexShrink: 0 }} />
         )}
-        <span style={{ color: "var(--faint)", display: "inline-flex" }}>
-          {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        <span style={{ color: "var(--faint)", display: "inline-flex", flexShrink: 0 }}>
+          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        </span>
+        <span style={{ color: "var(--muted)", display: "inline-flex", flexShrink: 0 }}>
+          {open ? <FolderOpen size={12} /> : <Folder size={12} />}
         </span>
         <span
           style={{
@@ -215,9 +220,8 @@ function LayerGroup({
             {count}
           </span>
         )}
-        {actions}
       </div>
-      {open && <div style={{ padding: "4px 0" }}>{children}</div>}
+      {open && <div>{children}</div>}
     </div>
   );
 }
@@ -276,6 +280,7 @@ export interface MapLayersPanelProps {
   onUpdatePartyCoordsDraft: (party: TableRecord, x: number, y: number) => void;
   onPartySaved: () => Promise<void>;
   onOpenPartyCode: (party: TableRecord) => void;
+  onOpenFile?: (relPath: string, line?: number) => void;
   onOverrideNativeParty: (np: NativeParty) => Promise<void>;
   onExportZones: () => Promise<void>;
   onLog: (msg: string) => void;
@@ -335,6 +340,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
     onUpdatePartyCoordsDraft,
     onPartySaved,
     onOpenPartyCode,
+    onOpenFile,
     onOverrideNativeParty,
     onExportZones,
     onLog,
@@ -343,11 +349,12 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
     saving,
   } = props;
 
+  // Clean Photoshop default: user's own project locations & zones open; Native & Base folded cleanly.
   const [openGroups, setOpenGroups] = useState({
-    zones: true,
     project: true,
+    zones: true,
     native: false,
-    base: true,
+    base: false,
   });
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -359,8 +366,8 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
     (showSystem ? nativeCounts.system : 0);
 
   return (
-    <div className="uw-pane-inspector" style={{ width: 306, display: "flex", flexDirection: "column" }}>
-      {/* Top 2-tab Photoshop dock switcher: Katmanlar | Özellikler */}
+    <div className="uw-pane-inspector" style={{ width: 312, display: "flex", flexDirection: "column" }}>
+      {/* Clean 2-tab Photoshop Dock Switcher */}
       <div
         style={{
           display: "grid",
@@ -384,7 +391,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
               type="button"
               onClick={() => setRightTab(tab.id)}
               style={{
-                height: 34,
+                height: 33,
                 border: "none",
                 borderBottom: active ? "2px solid var(--accent)" : "2px solid transparent",
                 background: active ? "var(--bg)" : "transparent",
@@ -421,292 +428,321 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
       </div>
 
       {rightTab === "layers" ? (
-        <div className="uw-scroll" style={{ flex: 1, minHeight: 0 }}>
-          {/* Layer Group 1: Zones & Patrol Routes */}
-          <LayerGroup
-            title="Bölgeler ve Rotalar"
-            count={listedZones.length}
-            open={openGroups.zones}
-            visible={showZones}
-            onToggleOpen={() => setOpenGroups((g) => ({ ...g, zones: !g.zones }))}
-            onToggleVisible={() => setShowZones((v) => !v)}
-          >
-            {listedZones.map((z) => {
-              const isSel = selectedZone?.id === z.id;
-              const zVis = !hiddenZoneIds.has(z.id);
-              return (
-                <div
-                  key={z.id}
-                  role="button"
-                  tabIndex={0}
-                  className={`uw-list-row ${isSel ? "selected" : ""}`}
-                  style={{ paddingLeft: 10, gap: 6 }}
-                  onClick={() => onSelectZone(z)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
+        <>
+          <div className="uw-scroll" style={{ flex: 1, minHeight: 0 }}>
+            {/* Group 1: Project Locations (Towns, Castles, Villages, Zendar, Labyrinths, Custom Structures) */}
+            <LayerFolder
+              title="Proje Mekânları"
+              count={listedParties.length}
+              open={openGroups.project}
+              visible={showProjectParties}
+              onToggleOpen={() => setOpenGroups((g) => ({ ...g, project: !g.project }))}
+              onToggleVisible={() => setShowProjectParties((v) => !v)}
+            >
+              {listedParties.map((p) => {
+                const key = partyKey(p);
+                const isSelected = selectedParty !== null && partyKey(selectedParty) === key;
+                const c = effectiveCoords(p);
+                const dirty = dirtyPartyKeys.has(key);
+                return (
+                  <div
+                    key={key}
+                    role="button"
+                    tabIndex={0}
+                    title={`${p.file}:${p.line} — Çift tıkla: Özellikleri aç`}
+                    className={`uw-ps-layer-row ${isSelected ? "selected" : ""}`}
+                    style={{ paddingLeft: 26 }}
+                    onClick={() => onSelectParty(p)}
+                    onDoubleClick={() => {
+                      onSelectParty(p);
+                      setRightTab("inspector");
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSelectParty(p);
+                      }
+                    }}
+                  >
+                    <MapPin size={12} color={kindColor(p.kind)} style={{ flexShrink: 0 }} />
+                    <span
+                      style={{
+                        fontSize: 12,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        flex: 1,
+                        minWidth: 0,
+                        color: isSelected ? "var(--text-strong)" : "var(--text)",
+                      }}
+                    >
+                      {displayName(p)}
+                    </span>
+                    {dirty && <span style={{ color: "var(--warning)", fontSize: 9 }}>●</span>}
+                    <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: 10, flexShrink: 0 }}>
+                      {c ? `${c[0].toFixed(0)}, ${c[1].toFixed(0)}` : "—"}
+                    </span>
+                  </div>
+                );
+              })}
+              {listedParties.length === 0 && (
+                <div style={{ color: "var(--faint)", fontSize: 11, padding: "6px 28px" }}>
+                  {totalPartiesCount === 0 ? "Henüz proje mekânı yok" : "Eşleşen mekân yok"}
+                </div>
+              )}
+              {unplacedCount > 0 && (
+                <div style={{ color: "var(--faint)", fontSize: 10.5, padding: "3px 28px" }}>
+                  {unplacedCount} kayıt konumsuz
+                </div>
+              )}
+            </LayerFolder>
+
+            {/* Group 2: Spatial Zones & Patrol Routes */}
+            <LayerFolder
+              title="Bölgeler ve Rotalar"
+              count={listedZones.length}
+              open={openGroups.zones}
+              visible={showZones}
+              onToggleOpen={() => setOpenGroups((g) => ({ ...g, zones: !g.zones }))}
+              onToggleVisible={() => setShowZones((v) => !v)}
+            >
+              {listedZones.map((z) => {
+                const isSel = selectedZone?.id === z.id;
+                const zVis = !hiddenZoneIds.has(z.id);
+                return (
+                  <div
+                    key={z.id}
+                    role="button"
+                    tabIndex={0}
+                    className={`uw-ps-layer-row ${isSel ? "selected" : ""}`}
+                    style={{ paddingLeft: 14 }}
+                    onClick={() => onSelectZone(z)}
+                    onDoubleClick={() => {
                       onSelectZone(z);
-                    }
-                  }}
+                      setRightTab("inspector");
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSelectZone(z);
+                      }
+                    }}
+                  >
+                    <EyeToggle
+                      visible={showZones && zVis}
+                      title={zVis ? "Gizle" : "Göster"}
+                      onToggle={() => toggleZoneVisible(z.id)}
+                    />
+                    <span
+                      aria-hidden
+                      style={{
+                        width: 9,
+                        height: 9,
+                        borderRadius: z.kind === "circle" ? "50%" : 2,
+                        background: z.color,
+                        opacity: zVis ? 1 : 0.35,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontSize: 12,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        flex: 1,
+                        minWidth: 0,
+                        opacity: zVis ? 1 : 0.5,
+                      }}
+                    >
+                      {z.label || z.id}
+                    </span>
+                    <span className="mono" style={{ fontSize: 10, color: "var(--faint)", flexShrink: 0 }}>
+                      {z.kind === "polygon"
+                        ? `${z.points.length}k`
+                        : z.kind === "circle"
+                          ? `r${z.radius}`
+                          : `${z.points.length}d`}
+                    </span>
+                    <button
+                      type="button"
+                      className="uw-ps-row-del"
+                      title="Katmanı sil"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteZoneById(z.id);
+                      }}
+                      style={{
+                        width: 20,
+                        height: 20,
+                        padding: 0,
+                        border: "none",
+                        borderRadius: 3,
+                        background: "transparent",
+                        color: "var(--muted)",
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                );
+              })}
+              {listedZones.length === 0 && (
+                <div style={{ color: "var(--faint)", fontSize: 11, padding: "6px 28px" }}>
+                  Katman yok
+                </div>
+              )}
+            </LayerFolder>
+
+            {/* Group 3: Kalradya (Native) — Collapsed cleanly by default */}
+            <LayerFolder
+              title="Kalradya (Native)"
+              count={nativeTotalVisible}
+              open={openGroups.native}
+              visible={showBase}
+              onToggleOpen={() => setOpenGroups((g) => ({ ...g, native: !g.native }))}
+              onToggleVisible={() => setShowBase((v) => !v)}
+            >
+              {[
+                { label: "Şehirler", count: nativeCounts.towns, color: "#eab308", vis: showNativeTowns, toggle: () => setShowNativeTowns((v) => !v) },
+                { label: "Kaleler", count: nativeCounts.castles, color: "#94a3b8", vis: showNativeCastles, toggle: () => setShowNativeCastles((v) => !v) },
+                { label: "Köyler", count: nativeCounts.villages, color: "#64748b", vis: showNativeVillages, toggle: () => setShowNativeVillages((v) => !v) },
+                ...(nativeCounts.system > 0
+                  ? [{ label: "Sistem Noktaları", count: nativeCounts.system, color: "var(--faint)", vis: showSystem, toggle: () => setShowSystem((v) => !v) }]
+                  : []),
+              ].map((sub) => (
+                <div
+                  key={sub.label}
+                  className="uw-ps-layer-row"
+                  style={{ paddingLeft: 14 }}
+                  onClick={sub.toggle}
                 >
                   <EyeToggle
-                    visible={showZones && zVis}
-                    title={zVis ? "Bu bölgeyi gizle" : "Bu bölgeyi göster"}
-                    onToggle={() => toggleZoneVisible(z.id)}
+                    visible={showBase && sub.vis}
+                    title={`${sub.label} aç/kapat`}
+                    onToggle={sub.toggle}
                   />
-                  <span
-                    aria-hidden
-                    style={{
-                      width: 9,
-                      height: 9,
-                      borderRadius: z.kind === "circle" ? "50%" : 2,
-                      background: z.color,
-                      opacity: zVis ? 1 : 0.35,
-                      flexShrink: 0,
-                    }}
-                  />
-                  <span
-                    style={{
-                      fontSize: 12,
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      flex: 1,
-                      minWidth: 0,
-                      opacity: zVis ? 1 : 0.55,
-                    }}
-                  >
-                    {z.label || z.id}
+                  <span style={{ width: 8, height: 8, borderRadius: "50%", background: sub.color, flexShrink: 0 }} />
+                  <span style={{ fontSize: 12, flex: 1, color: showBase && sub.vis ? "var(--text)" : "var(--muted)" }}>
+                    {sub.label}
                   </span>
-                  <span className="uw-badge" style={{ fontSize: 10 }}>
-                    {z.kind === "polygon"
-                      ? `${z.points.length} köşe`
-                      : z.kind === "circle"
-                        ? `r=${z.radius}`
-                        : `${z.points.length} durak`}
-                  </span>
-                  <button
-                    type="button"
-                    title="Katmanı sil"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDeleteZoneById(z.id);
-                    }}
-                    style={{
-                      width: 20,
-                      height: 20,
-                      padding: 0,
-                      border: "none",
-                      borderRadius: 3,
-                      background: "transparent",
-                      color: "var(--faint)",
-                      cursor: "pointer",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Trash2 size={11} />
-                  </button>
-                </div>
-              );
-            })}
-            {listedZones.length === 0 && (
-              <div style={{ color: "var(--faint)", fontSize: 11, padding: "6px 14px" }}>
-                Henüz çizilmiş bölge veya rota yok.
-              </div>
-            )}
-            <div style={{ display: "flex", gap: 4, padding: "5px 10px 4px" }}>
-              <button
-                type="button"
-                className="uw-btn uw-btn-sm"
-                style={{ flex: 1, justifyContent: "center", fontSize: 11 }}
-                onClick={() => onStartDrawTool("polygon")}
-              >
-                <Pentagon size={11} /> Poligon
-              </button>
-              <button
-                type="button"
-                className="uw-btn uw-btn-sm"
-                style={{ flex: 1, justifyContent: "center", fontSize: 11 }}
-                onClick={() => onStartDrawTool("circle")}
-              >
-                <Circle size={11} /> Daire
-              </button>
-              <button
-                type="button"
-                className="uw-btn uw-btn-sm"
-                style={{ flex: 1, justifyContent: "center", fontSize: 11 }}
-                onClick={() => onStartDrawTool("route")}
-              >
-                <Route size={11} /> Rota
-              </button>
-            </div>
-          </LayerGroup>
-
-          {/* Layer Group 2: Project Parties */}
-          <LayerGroup
-            title="Proje Yerleşimleri"
-            count={listedParties.length}
-            open={openGroups.project}
-            visible={showProjectParties}
-            onToggleOpen={() => setOpenGroups((g) => ({ ...g, project: !g.project }))}
-            onToggleVisible={() => setShowProjectParties((v) => !v)}
-          >
-            {listedParties.map((p) => {
-              const key = partyKey(p);
-              const isSelected = selectedParty !== null && partyKey(selectedParty) === key;
-              const c = effectiveCoords(p);
-              const dirty = dirtyPartyKeys.has(key);
-              return (
-                <div
-                  key={key}
-                  role="button"
-                  tabIndex={0}
-                  title={`${p.file}:${p.line}`}
-                  className={`uw-list-row ${isSelected ? "selected" : ""}`}
-                  style={{ paddingLeft: 14 }}
-                  onClick={() => onSelectParty(p)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onSelectParty(p);
-                    }
-                  }}
-                >
-                  <span
-                    aria-hidden
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: "50%",
-                      background: kindColor(p.kind),
-                      flexShrink: 0,
-                    }}
-                  />
-                  <span
-                    style={{
-                      fontSize: 12,
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      flex: 1,
-                      minWidth: 0,
-                    }}
-                  >
-                    {displayName(p)}
-                  </span>
-                  {dirty && <span style={{ color: "var(--warning)", fontSize: 10 }}>●</span>}
-                  <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: 10.5, flexShrink: 0 }}>
-                    {c ? `${c[0].toFixed(0)}, ${c[1].toFixed(0)}` : "—"}
+                  <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                    {sub.count}
                   </span>
                 </div>
-              );
-            })}
-            {listedParties.length === 0 && (
-              <div style={{ color: "var(--faint)", fontSize: 11, padding: "6px 14px" }}>
-                {totalPartiesCount === 0 ? "Projede özel yerleşim yok." : "Aramayla eşleşen yerleşim yok."}
-              </div>
-            )}
-            {unplacedCount > 0 && (
-              <div style={{ color: "var(--faint)", fontSize: 10.5, padding: "2px 14px 4px" }}>
-                {unplacedCount} kayıt konumsuz.
-              </div>
-            )}
-            {!isDecompileProject && (
-              <div style={{ padding: "5px 10px 4px" }}>
-                <button
-                  type="button"
-                  className="uw-btn uw-btn-sm"
-                  style={{ width: "100%", justifyContent: "center", fontSize: 11 }}
-                  onClick={() => onStartDrawTool("place")}
-                >
-                  <MapPinPlus size={12} /> Haritada Yeni Yerleşim Ekle
-                </button>
-              </div>
-            )}
-          </LayerGroup>
+              ))}
+            </LayerFolder>
 
-          {/* Layer Group 3: Native Settlements (Sub-layers) */}
-          <LayerGroup
-            title="Native Yerleşimler"
-            count={nativeTotalVisible}
-            open={openGroups.native}
-            visible={showBase}
-            onToggleOpen={() => setOpenGroups((g) => ({ ...g, native: !g.native }))}
-            onToggleVisible={() => setShowBase((v) => !v)}
-          >
-            {[
-              { label: "Şehirler", count: nativeCounts.towns, color: "#eab308", vis: showNativeTowns, toggle: () => setShowNativeTowns((v) => !v) },
-              { label: "Kaleler", count: nativeCounts.castles, color: "#94a3b8", vis: showNativeCastles, toggle: () => setShowNativeCastles((v) => !v) },
-              { label: "Köyler", count: nativeCounts.villages, color: "#64748b", vis: showNativeVillages, toggle: () => setShowNativeVillages((v) => !v) },
-              ...(nativeCounts.system > 0
-                ? [{ label: "Sistem Noktaları ({!})", count: nativeCounts.system, color: "var(--faint)", vis: showSystem, toggle: () => setShowSystem((v) => !v) }]
-                : []),
-            ].map((sub) => (
+            {/* Group 4: Map Base (Terrain & Grid) */}
+            <LayerFolder
+              title="Harita Tabanı"
+              open={openGroups.base}
+              visible={showTerrain || showGrid}
+              onToggleOpen={() => setOpenGroups((g) => ({ ...g, base: !g.base }))}
+            >
               <div
-                key={sub.label}
-                className="uw-list-row"
-                style={{ paddingLeft: 10, gap: 6 }}
-                onClick={sub.toggle}
+                className="uw-ps-layer-row"
+                style={{ paddingLeft: 14 }}
+                onClick={() => hasTerrainImg && setShowTerrain((v) => !v)}
               >
                 <EyeToggle
-                  visible={showBase && sub.vis}
-                  title={`${sub.label} katmanını aç/kapat`}
-                  onToggle={sub.toggle}
+                  visible={showTerrain && hasTerrainImg}
+                  disabled={!hasTerrainImg}
+                  title="Arazi katmanı"
+                  onToggle={() => setShowTerrain((v) => !v)}
                 />
-                <span style={{ width: 8, height: 8, borderRadius: "50%", background: sub.color, flexShrink: 0 }} />
-                <span style={{ fontSize: 12, flex: 1, color: showBase && sub.vis ? "var(--text)" : "var(--muted)" }}>
-                  {sub.label}
-                </span>
-                <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
-                  {sub.count}
-                </span>
+                <MapIcon size={12} color="var(--muted)" />
+                <span style={{ fontSize: 12, flex: 1 }}>Arazi (map.txt)</span>
+                {terrain && (
+                  <span className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>
+                    {(terrain.faces / 1000).toFixed(0)}k
+                  </span>
+                )}
               </div>
-            ))}
-          </LayerGroup>
+              <div
+                className="uw-ps-layer-row"
+                style={{ paddingLeft: 14 }}
+                onClick={() => setShowGrid((v) => !v)}
+              >
+                <EyeToggle
+                  visible={showGrid}
+                  title="Koordinat ızgarası"
+                  onToggle={() => setShowGrid((v) => !v)}
+                />
+                <Grid3X3 size={12} color="var(--muted)" />
+                <span style={{ fontSize: 12, flex: 1 }}>Koordinat Izgarası</span>
+              </div>
+            </LayerFolder>
+          </div>
 
-          {/* Layer Group 4: Map Base (Terrain & Grid) */}
-          <LayerGroup
-            title="Harita Tabanı"
-            open={openGroups.base}
-            visible={showTerrain || showGrid}
-            onToggleOpen={() => setOpenGroups((g) => ({ ...g, base: !g.base }))}
+          {/* Pinned Photoshop-style Layers Panel Footer Bar */}
+          <div
+            style={{
+              height: 32,
+              padding: "0 6px",
+              borderTop: "1px solid var(--border)",
+              background: "var(--surface)",
+              display: "flex",
+              alignItems: "center",
+              gap: 3,
+              flexShrink: 0,
+            }}
           >
-            <div
-              className="uw-list-row"
-              style={{ paddingLeft: 10, gap: 6 }}
-              onClick={() => hasTerrainImg && setShowTerrain((v) => !v)}
+            {!isDecompileProject && (
+              <button
+                type="button"
+                className="uw-btn uw-btn-ghost uw-btn-sm"
+                title="Haritaya Yeni Mekân Ekle (N)"
+                onClick={() => onStartDrawTool("place")}
+                style={{ gap: 4, fontSize: 11 }}
+              >
+                <MapPinPlus size={13} /> Mekân
+              </button>
+            )}
+            <button
+              type="button"
+              className="uw-btn uw-btn-ghost uw-btn-sm"
+              title="Yeni Poligon Bölgesi Çiz (P)"
+              onClick={() => onStartDrawTool("polygon")}
+              style={{ padding: "0 6px" }}
             >
-              <EyeToggle
-                visible={showTerrain && hasTerrainImg}
-                disabled={!hasTerrainImg}
-                title="Arazi katmanını aç/kapat"
-                onToggle={() => setShowTerrain((v) => !v)}
-              />
-              <MapIcon size={12} color="var(--muted)" />
-              <span style={{ fontSize: 12, flex: 1 }}>Arazi (map.txt)</span>
-              {terrain && (
-                <span className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>
-                  {(terrain.faces / 1000).toFixed(0)}k
-                </span>
-              )}
-            </div>
-            <div
-              className="uw-list-row"
-              style={{ paddingLeft: 10, gap: 6 }}
-              onClick={() => setShowGrid((v) => !v)}
+              <Pentagon size={13} />
+            </button>
+            <button
+              type="button"
+              className="uw-btn uw-btn-ghost uw-btn-sm"
+              title="Yeni Daire Bölgesi Çiz (C)"
+              onClick={() => onStartDrawTool("circle")}
+              style={{ padding: "0 6px" }}
             >
-              <EyeToggle
-                visible={showGrid}
-                title="Koordinat ızgarasını aç/kapat"
-                onToggle={() => setShowGrid((v) => !v)}
-              />
-              <Grid3X3 size={12} color="var(--muted)" />
-              <span style={{ fontSize: 12, flex: 1 }}>Koordinat Izgarası</span>
-            </div>
-          </LayerGroup>
-        </div>
+              <Circle size={13} />
+            </button>
+            <button
+              type="button"
+              className="uw-btn uw-btn-ghost uw-btn-sm"
+              title="Yeni Devriye Rotası Çiz (R)"
+              onClick={() => onStartDrawTool("route")}
+              style={{ padding: "0 6px" }}
+            >
+              <Route size={13} />
+            </button>
+            <div style={{ flex: 1 }} />
+            <button
+              type="button"
+              className="uw-btn uw-btn-ghost uw-btn-sm"
+              title={selectedZone ? `“${selectedZone.label || selectedZone.id}” katmanını sil` : "Silmek için bir bölge seçin"}
+              disabled={!selectedZone}
+              onClick={() => selectedZone && onDeleteZoneById(selectedZone.id)}
+              style={{ padding: "0 6px", color: selectedZone ? "var(--error)" : undefined }}
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+        </>
       ) : (
         <div className="uw-scroll" style={{ flex: 1, minHeight: 0, padding: 12 }}>
           {selectedParty ? (
@@ -717,6 +753,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
               onUpdateCoordsDraft={(x, y) => onUpdatePartyCoordsDraft(selectedParty, x, y)}
               onSaved={onPartySaved}
               onOpenCode={() => onOpenPartyCode(selectedParty)}
+              onOpenFile={onOpenFile}
               onLog={onLog}
             />
           ) : baseSelectedParty ? (
@@ -731,7 +768,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                 </div>
               </div>
               <div style={{ fontSize: 11.5, color: "var(--muted)", lineHeight: 1.5 }}>
-                Bu yerleşim Warband Native haritasından geliyor. Konumunu, adını veya krallığını değiştirmek için projende ezebilirsin.
+                Native Kalradya yerleşimi. Konumunu, krallığını, ikonunu veya menüsünü özelleştirmek için projende ezebilirsin.
               </div>
               <div style={{ display: "flex", gap: 6 }}>
                 <button
@@ -752,7 +789,6 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                     className="uw-btn uw-btn-primary uw-btn-sm"
                     style={{ flex: 1, justifyContent: "center" }}
                     disabled={authoringBusy}
-                    title="features/map_overrides.uw içine override party.<id> ekler; artık sürükleyip düzenleyebilirsiniz"
                     onClick={() => void onOverrideNativeParty(baseSelectedParty)}
                   >
                     <MapPinPlus size={12} /> Projede Ez
@@ -775,7 +811,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                   className="uw-btn uw-btn-sm"
                   title="Bu katmanı sil"
                   onClick={() => onDeleteZoneById(selectedZone.id)}
-                  style={{ color: "var(--danger)" }}
+                  style={{ color: "var(--error)" }}
                 >
                   <Trash2 size={12} /> Sil
                 </button>
@@ -796,7 +832,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                     style={{
                       height: 26,
                       fontSize: 11.5,
-                      borderColor: isValidUwIdent(selectedZone.id) ? undefined : "var(--danger)",
+                      borderColor: isValidUwIdent(selectedZone.id) ? undefined : "var(--error)",
                     }}
                   />
                 </label>
@@ -957,10 +993,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
               <div className="uw-heading" style={{ fontSize: 12.5, marginBottom: 6 }}>
                 Seçili öğe yok
               </div>
-              Düzenlemek için haritadan veya <strong>Katmanlar</strong> sekmesinden bir yerleşim, şehir veya bölge seçin.
-              <div style={{ marginTop: 10, fontSize: 11, color: "var(--faint)" }}>
-                Sol araç çubuğu kısayolları: <kbd>V</kbd> Seç · <kbd>N</kbd> Yerleşim · <kbd>P</kbd> Poligon · <kbd>C</kbd> Daire · <kbd>R</kbd> Rota
-              </div>
+              Haritadan veya <strong>Katmanlar</strong> sekmesinden bir mekân veya bölge seçin.
             </div>
           )}
         </div>

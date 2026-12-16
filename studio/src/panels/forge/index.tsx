@@ -1233,7 +1233,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
             flexShrink: 0,
             padding: "6px 12px",
             borderBottom: "1px solid var(--border)",
-            background: "var(--warning-bg, transparent)",
+            background: "var(--warning-soft)",
             color: "var(--warning)",
             fontSize: 12,
             lineHeight: 1.5,

@@ -24,6 +24,7 @@ import { quoteKitText, unquoteKitText } from "../../lib/kitText";
 import { notifyExplorerRefresh } from "../../lib/workspaceEvents";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
+import SearchSelect from "../../components/SearchSelect";
 
 const RECORD_RENDER_CAP = 400;
 
@@ -539,22 +540,23 @@ export default function TablesPanel(props: IDockviewPanelProps) {
       {/* Single unified toolbar: table selector + search + atlas indicator + refresh/save */}
       <div className="uw-toolbar">
         {data && (
-          <select
-            value={selectedTable}
-            onChange={(e) => {
-              setSelectedTable(e.target.value);
-              setSelectedKey(null);
-              setSaveError(null);
-            }}
-            className="uw-input"
-            style={{ height: 26, maxWidth: 220, padding: "0 8px", fontSize: 12 }}
-          >
-            {data.schemas.map((s) => (
-              <option key={s.table} value={s.table}>
-                {s.table} ({data.tables[s.table]?.length ?? 0})
-              </option>
-            ))}
-          </select>
+          <div style={{ width: 200 }}>
+            <SearchSelect
+              value={selectedTable}
+              onChange={(val) => {
+                setSelectedTable(val);
+                setSelectedKey(null);
+                setSaveError(null);
+              }}
+              height={26}
+              searchPlaceholder="Tablo ara (parties, troops, items…)"
+              options={data.schemas.map((s) => ({
+                value: s.table,
+                label: s.table,
+                sublabel: `${data.tables[s.table]?.length ?? 0}`,
+              }))}
+            />
+          </div>
         )}
         {data && (
           <div className="uw-search" style={{ width: 220, height: 26 }}>

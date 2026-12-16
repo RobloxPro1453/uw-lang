@@ -14,6 +14,7 @@ import { AlertTriangle, Box, ExternalLink, FolderOpen } from "lucide-react";
 import { api, dialogs, inTauri, opener, type BrfSummary, type BrfMeshDetail, type BrfMaterial, type BrfMeshSummary, type FileEntry } from "../../api";
 import { PHOTO_PANEL_HIDDEN, useStudio } from "../../store";
 import { buildMesh, loadThree, type ThreeModule } from "../../lib/brfThree";
+import SearchSelect from "../../components/SearchSelect";
 
 // --- Backend sözleşmesi: tipler api.ts'ten (parseBrfSummary/parseBrfMesh DTO'ları) ---
 
@@ -642,25 +643,26 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     >
       <Box size={16} style={{ color: "var(--muted)", flexShrink: 0 }} />
       {brfFiles.length > 0 ? (
-        <select
-          aria-label="BRF dosyası seç"
-          value={path && brfFiles.some((b) => b.path === path) ? path : ""}
-          onChange={(e) => {
-            if (e.target.value) setPath(e.target.value);
-          }}
-          className="uw-input mono"
-          style={{ height: 28, maxWidth: 320, fontSize: 12, padding: "0 8px" }}
-        >
-          {!path && <option value="">BRF dosyası seçin ({brfFiles.length})…</option>}
-          {path && !brfFiles.some((b) => b.path === path) && (
-            <option value="">{info ? info.name : path}</option>
-          )}
-          {brfFiles.map((e) => (
-            <option key={e.path} value={e.path}>
-              {e.rel || e.name}
-            </option>
-          ))}
-        </select>
+        <div style={{ width: 270, maxWidth: 320 }}>
+          <SearchSelect
+            value={path && brfFiles.some((b) => b.path === path) ? path : ""}
+            onChange={(val) => {
+              if (val) setPath(val);
+            }}
+            height={26}
+            placeholder={
+              path
+                ? (info ? info.name : path)
+                : `BRF dosyası seçin (${brfFiles.length})…`
+            }
+            searchPlaceholder="BRF paketi ara…"
+            options={brfFiles.map((e) => ({
+              value: e.path,
+              label: e.name,
+              sublabel: e.rel && e.rel !== e.name ? e.rel : undefined,
+            }))}
+          />
+        </div>
       ) : (
         <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>
           {info ? info.name : "3B Model"}

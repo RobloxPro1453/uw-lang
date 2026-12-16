@@ -395,6 +395,10 @@ export const api = {
   atlasWords(): Promise<string> {
     return invoke("atlas_words_json");
   },
+  /** Lightweight project + Native Atlas table entries for SearchSelect pickers. */
+  atlasTableEntries(table: string, root?: string | null): Promise<AtlasTableEntry[]> {
+    return invoke("atlas_table_entries", { root: root ?? null, table });
+  },
   /** `uw explain --json <word>` plain-text explanation for Monaco hover tooltips. */
   explainWord(word: string, root?: string | null): Promise<string | null> {
     return invoke("explain_word_json", { word, root: root ?? null });
@@ -489,6 +493,13 @@ export const api = {
     y: number,
   ): Promise<MapPartyWriteResult> {
     return invoke("map_upsert_party_uw", { root, mode, id, name, likeId, x, y });
+  },
+  /** Scaffold a pure-UW custom map_icon, scene, or menu (+ encounter hook) into project `.uw`. */
+  mapScaffoldLocationAsset(
+    root: string,
+    spec: MapLocationAssetSpec,
+  ): Promise<MapLocationAssetResult> {
+    return invoke("map_scaffold_location_asset", { root, spec });
   },
   /** Render a Native atlas record (script/menu/presentation/dialog/...) as UW code in-process (`uw view`). */
   viewNativeRecord(target: string, root?: string | null): Promise<NativeViewResult> {
@@ -770,9 +781,63 @@ export interface WorkspaceSymbol {
   qualified: string;
   kind: "fn" | "var" | "const" | "class" | "event" | "record" | "override" | "menu" | "screen" | string;
   detail: string;
+  doc?: string;
+  meta?: string;
   file: string;
   line: number;
   column: number;
+}
+
+export interface AtlasTableEntry {
+  id: string;
+  label: string;
+  source: "project" | "native" | "brf" | string;
+  detail?: string;
+}
+
+export interface MenuOptionSpec {
+  id: string;
+  label: string;
+  action: "scene" | "menu" | "return" | "custom";
+  targetScene?: string;
+  missionTemplate?: string;
+  targetMenu?: string;
+  customCode?: string;
+}
+
+export type MapLocationAssetSpec =
+  | {
+      kind: "map_icon";
+      id: string;
+      like_id?: string | null;
+      mesh_name: string;
+      scale?: number | null;
+    }
+  | {
+      kind: "scene";
+      id: string;
+      like_id?: string | null;
+      scene_flags?: string[];
+      mesh_name?: string | null;
+      terrain_code?: string | null;
+    }
+  | {
+      kind: "menu";
+      id: string;
+      text: string;
+      mesh_name?: string | null;
+      text_color?: string | null;
+      menu_flags?: string[];
+      party_id?: string | null;
+      options?: MenuOptionSpec[];
+    };
+
+export interface MapLocationAssetResult {
+  path: string;
+  line: number;
+  id: string;
+  kind: string;
+  code: string;
 }
 
 export interface MapTerrainResult {

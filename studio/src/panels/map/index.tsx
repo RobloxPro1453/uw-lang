@@ -39,6 +39,7 @@ import {
 import { notifyExplorerRefresh } from "../../lib/workspaceEvents";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
+import SearchSelect from "../../components/SearchSelect";
 import MapTerrain3D from "./MapTerrain3D";
 import MapLayersPanel, { type RightPanelTab } from "./MapLayersPanel";
 
@@ -237,7 +238,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
   const [pendingPlace, setPendingPlace] = useState<[number, number] | null>(null);
   const [newPartyId, setNewPartyId] = useState("");
   const [newPartyName, setNewPartyName] = useState("");
-  const [newPartyTpl, setNewPartyTpl] = useState<"town_1" | "castle_1" | "village_1">("town_1");
+  const [newPartyTpl, setNewPartyTpl] = useState<string>("town_1");
   const [authoringBusy, setAuthoringBusy] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1986,16 +1987,24 @@ export default function MapPanel(props: IDockviewPanelProps) {
                     className="uw-input"
                     style={{ width: 138, height: 24, fontSize: 11.5 }}
                   />
-                  <select
-                    value={newPartyTpl}
-                    onChange={(e) => setNewPartyTpl(e.target.value as "town_1" | "castle_1" | "village_1")}
-                    className="uw-input"
-                    style={{ height: 24, fontSize: 11.5 }}
-                  >
-                    <option value="town_1">Şehir (town_1)</option>
-                    <option value="castle_1">Kale (castle_1)</option>
-                    <option value="village_1">Köy (village_1)</option>
-                  </select>
+                  <div style={{ width: 178 }}>
+                    <SearchSelect
+                      value={newPartyTpl}
+                      onChange={setNewPartyTpl}
+                      height={24}
+                      searchable={false}
+                      options={[
+                        { value: "town_1", label: "Şehir", sublabel: "town_1", group: "Yerleşim" },
+                        { value: "castle_1", label: "Kale", sublabel: "castle_1", group: "Yerleşim" },
+                        { value: "village_1", label: "Köy", sublabel: "village_1", group: "Yerleşim" },
+                        { value: "zendar", label: "Özgür Merkez (Zendar)", sublabel: "zendar", group: "Özel Yapı" },
+                        { value: "four_ways_inn", label: "Han / Kavşak", sublabel: "four_ways_inn", group: "Özel Yapı" },
+                        { value: "salt_mine", label: "Labirent / Maden / Zindan", sublabel: "salt_mine", group: "Özel Yapı" },
+                        { value: "dhorak_keep", label: "Harabe / Gizli Kale", sublabel: "dhorak_keep", group: "Özel Yapı" },
+                        { value: "training_ground_1", label: "Eğitim / Kamp Alanı", sublabel: "training_ground_1", group: "Özel Yapı" },
+                      ]}
+                    />
+                  </div>
                   <button
                     type="button"
                     className="uw-btn uw-btn-primary uw-btn-sm"
@@ -2128,7 +2137,6 @@ export default function MapPanel(props: IDockviewPanelProps) {
                 setBaseSelectedId(null);
                 setSelectedZoneId(null);
                 setSelectedKey(key);
-                setRightTab("inspector");
                 const c = effectiveCoords(p);
                 if (c) setView((v) => ({ ...v, cx: c[0], cy: c[1] }));
               }}
@@ -2136,7 +2144,6 @@ export default function MapPanel(props: IDockviewPanelProps) {
                 setSelectedKey(null);
                 setBaseSelectedId(null);
                 setSelectedZoneId(z.id);
-                setRightTab("inspector");
                 const c = zoneCenter(z);
                 if (c) setView((v) => ({ ...v, cx: c[0], cy: c[1] }));
               }}
@@ -2151,6 +2158,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
                 await load({ includeZones: false });
               }}
               onOpenPartyCode={(p) => openEditor(resolveProjectFile(p.file, workspace), p.line)}
+              onOpenFile={(rel, line) => openEditor(resolveProjectFile(rel, workspace), line)}
               onOverrideNativeParty={handleOverrideNativeParty}
               onExportZones={() => exportUwZones(true)}
               onLog={pushConsole}

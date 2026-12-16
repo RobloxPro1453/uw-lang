@@ -426,9 +426,36 @@ pub(crate) struct WorkspaceSymbolOut {
     /// `"fn" | "var" | "const" | "class" | "event" | "record" | "override" | "menu" | "screen"`
     pub(crate) kind: String,
     pub(crate) detail: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) doc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) meta: Option<String>,
     pub(crate) file: String,
     pub(crate) line: u32,
     pub(crate) column: u32,
+}
+
+/// Lightweight Atlas or project table item for Studio SearchSelect pickers.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AtlasTableEntryOut {
+    pub(crate) id: String,
+    pub(crate) label: String,
+    /// `"project"` | `"native"` | `"brf"`
+    pub(crate) source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) detail: Option<String>,
+}
+
+/// Result of scaffolding a map location asset (custom map_icon, scene, or menu) into project `.uw`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MapLocationAssetOut {
+    pub(crate) path: String,
+    pub(crate) line: u32,
+    pub(crate) id: String,
+    pub(crate) kind: String,
+    pub(crate) code: String,
 }
 
 /// Interactive 3D terrain mesh extracted directly from Warband's `map.txt`
