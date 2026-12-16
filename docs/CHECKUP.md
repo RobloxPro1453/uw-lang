@@ -3,6 +3,15 @@
 > Son düzenleme: **2026-12-15**. Bu sayfa baştan temizlendi: üstte **yalnız şu an gerçekten oynayabileceğin açık testler** adım adım ve tek tek yer alır.
 > Önceki tüm sonuçların, eski turların ve teknik derleyici notlarının tamamı **silinmeden en alttaki Bölüm 5 (Arşiv)** kısmına alındı.
 
+## AÇIK KRİTİK NOT — UW Studio Harita Editörü (Sahip bildirimi, 2026-12-16)
+
+- **Durum:** Harita Editörü'nde **şehir / mekân koyma fiilen çalışmadı**; genel kullanıcı deneyimi ve mimari olgunluğu şu an **çok zayıf / yetersiz** (bilgi yığını, akış kopukluğu, gerçek uçtan uca oyun+Studio çalışması doğrulanmamış).
+- **Sonraki oturumda yapılacak (öncelikli derin revizyon):**
+  1. Haritaya yeni şehir/mekân ekleme → `.uw` yazma → haritada görünme → düzenleme → `uw build` → Warband'da gerçek oyunda haritada çıkıp tıklanınca açılma akışının **baştan sona** canlı hata ayıklanması ve kanıtlanması (neden koyulmadığı/çalışmadığı kök neden analizi).
+  2. Harita Editörü arayüzünün sıfırdan sakin, okunabilir, olgun (Photoshop/profesyonel masaüstü düzeyinde) bir UX ile olgunlaştırılması — asla sabit sohbet örnekleri gömmeden, tamamen genel amaçlı ve hatasız çalışır hâle getirilmesi.
+
+---
+
 ## Başlamadan Önce — 4 Basit Kural
 
 1. Her testte Warband launcher'ından ilgili modu seçip **Yeni Oyun** aç (aksi açıkça yazmadıkça eski kayıt kullanma).
