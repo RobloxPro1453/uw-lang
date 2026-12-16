@@ -1,0 +1,126 @@
+// features/enlistment.uw — Freelancer career state, rank ladder, daily wage,
+// personal leave, and desertion rules in pure UW.
+
+const MAX_RANK = 5
+const DESERTION_PENALTY = 15
+
+var enlisted = 0
+var enlisted_lord: troop
+var rank_tier = 0
+var service_days = 0
+var on_leave = 0
+var leave_days_left = 0
+var desertion_count = 0
+var total_pay_earned = 0
+
+event promoted(new_tier: number)
+event deserted(penalties: number)
+
+fn is_enlisted() -> bool {
+    return enlisted == 1
+}
+
+// Daily wage in denars for a given rank tier (0 = recruit .. 5 = elite knight).
+fn rank_wage(tier: number) -> number {
+    if tier <= 0 {
+        return 10
+    }
+    if tier == 1 {
+        return 22
+    }
+    if tier == 2 {
+        return 40
+    }
+    if tier == 3 {
+        return 70
+    }
+    if tier == 4 {
+        return 115
+    }
+    return 180
+}
+
+// Cumulative service days required to reach the next rank tier.
+fn days_for_next_rank(tier: number) -> number {
+    if tier <= 0 {
+        return 7
+    }
+    if tier == 1 {
+        return 21
+    }
+    if tier == 2 {
+        return 42
+    }
+    if tier == 3 {
+        return 70
+    }
+    return 105
+}
+
+// Begins military service under `lord` at rank 0.
+fn enlist_under(lord: troop) {
+    enlisted = 1
+    enlisted_lord = lord
+    rank_tier = 0
+    service_days = 0
+    on_leave = 0
+    leave_days_left = 0
+}
+
+// Grants `days` of authorized personal leave from the lord's host.
+fn grant_leave(days: number) -> bool {
+    if enlisted == 0 or on_leave == 1 or days <= 0 {
+        return false
+    }
+    on_leave = 1
+    leave_days_left = days
+    return true
+}
+
+// Returns from personal leave before the deadline expires.
+fn return_from_leave() {
+    on_leave = 0
+    leave_days_left = 0
+}
+
+// Honorable discharge from the lord's host (clears enlistment without penalty).
+fn retire_honorably() {
+    enlisted = 0
+    on_leave = 0
+    leave_days_left = 0
+}
+
+// Daily service tick: counts leave or service days, triggers desertion on overdue
+// leave, awards rank wage, and promotes the soldier when thresholds are reached.
+// Returns the wage earned on this day (0 if not enlisted or on leave/deserted).
+fn process_daily_service() -> number {
+    if enlisted == 0 {
+        return 0
+    }
+    if on_leave == 1 {
+        leave_days_left -= 1
+        if leave_days_left < 0 {
+            enlisted = 0
+            on_leave = 0
+            leave_days_left = 0
+            desertion_count += 1
+            emit deserted(DESERTION_PENALTY)
+        }
+        return 0
+    }
+    service_days += 1
+    let wage = rank_wage(rank_tier)
+    total_pay_earned += wage
+    if rank_tier < MAX_RANK and service_days >= days_for_next_rank(rank_tier) {
+        rank_tier += 1
+        emit promoted(rank_tier)
+    }
+    return wage
+}
+
+every 1 days {
+    let wage = process_daily_service()
+    if wage > 0 {
+        player.add_gold(wage)
+    }
+}

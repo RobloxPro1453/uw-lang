@@ -1,0 +1,71 @@
+// std/debug.uw — lightweight in-game diagnostics, counters, and assertions (ROADMAP L8),
+// written in pure UW (zero compiler words). Unused helpers are dropped from the build.
+
+var assert_passed = 0
+var assert_failed = 0
+var counters: list[16]
+
+// Adds `delta` (default 1) to counter slot `0..15` and returns the updated count.
+fn counter_inc(slot: number, delta: number = 1) -> number {
+    if slot < 0 or slot >= counters.length {
+        return 0
+    }
+    counters[slot] = counters[slot] + delta
+    return counters[slot]
+}
+
+// Reads counter slot `0..15` (returns 0 if out of range).
+fn counter_get(slot: number) -> number {
+    if slot < 0 or slot >= counters.length {
+        return 0
+    }
+    return counters[slot]
+}
+
+// Resets a single counter slot to 0.
+fn counter_reset(slot: number) {
+    if slot < 0 or slot >= counters.length {
+        return
+    }
+    counters[slot] = 0
+}
+
+// Resets all 16 counters and assertion tallies to 0.
+fn reset_all() {
+    assert_passed = 0
+    assert_failed = 0
+    for i in 0..counters.length {
+        counters[i] = 0
+    }
+}
+
+// Checks `actual == expected`, updates pass/fail tallies, and prints a red message on failure.
+fn assert_eq(actual: number, expected: number, label: text) -> bool {
+    if actual == expected {
+        assert_passed += 1
+        return true
+    }
+    assert_failed += 1
+    display.message("[UW ASSERT FAIL] {label}: got {actual}, expected {expected}", #FF4444)
+    return false
+}
+
+// Checks a boolean condition, updates pass/fail tallies, and prints a red message on failure.
+fn assert_true(cond: bool, label: text) -> bool {
+    if cond {
+        assert_passed += 1
+        return true
+    }
+    assert_failed += 1
+    display.message("[UW ASSERT FAIL] {label}: condition was false", #FF4444)
+    return false
+}
+
+// Prints the current assertion summary (`passed / failed`) to the in-game message log.
+fn summary() {
+    if assert_failed == 0 {
+        display.message("[UW DEBUG] {assert_passed} passed, 0 failed", #55DD77)
+    } else {
+        display.message("[UW DEBUG] {assert_passed} passed, {assert_failed} FAILED", #FF5555)
+    }
+}

@@ -209,3 +209,119 @@ fn run() {
     assert_eq!(vm.global("uw_a_pct"), 75_000);
     assert_eq!(vm.global("uw_a_pct0"), 0);
 }
+
+#[test]
+fn std_list_higher_order_fn_values_run_in_vm() {
+    let vm = run_vm(
+        r#"
+import std.list
+
+var vals: list[5]
+var n_big = 0
+var has_big = 0
+var all_pos = 0
+var all_big = 0
+var first_big = 0
+var sum_dbl = 0
+var after0 = 0
+var after4 = 0
+
+fn is_big(x: number) -> bool {
+    return x >= 20
+}
+
+fn is_pos(x: number) -> bool {
+    return x > 0
+}
+
+fn double_it(x: number) -> number {
+    return x * 2
+}
+
+fn run() {
+    vals[0] = 5
+    vals[1] = 25
+    vals[2] = 10
+    vals[3] = 30
+    vals[4] = 20
+
+    n_big = list.count_where(vals, is_big)
+    if list.any_where(vals, is_big) { has_big = 1 }
+    if list.all_where(vals, is_pos) { all_pos = 1 }
+    if list.all_where(vals, is_big) { all_big = 1 }
+    first_big = list.find_where(vals, is_big)
+    sum_dbl = list.sum_by(vals, double_it)
+    list.apply(vals, double_it)
+    after0 = vals[0]
+    after4 = vals[4]
+}
+"#,
+    );
+    assert_eq!(vm.global("uw_a_n_big"), 3_000);
+    assert_eq!(vm.global("uw_a_has_big"), 1_000);
+    assert_eq!(vm.global("uw_a_all_pos"), 1_000);
+    assert_eq!(vm.global("uw_a_all_big"), 0);
+    assert_eq!(vm.global("uw_a_first_big"), 1_000);
+    assert_eq!(vm.global("uw_a_sum_dbl"), 180_000);
+    assert_eq!(vm.global("uw_a_after0"), 10_000);
+    assert_eq!(vm.global("uw_a_after4"), 40_000);
+}
+
+#[test]
+fn std_settings_and_debug_and_time_timer_run_in_vm() {
+    let vm = run_vm(
+        r#"
+import std.settings
+import std.debug
+import std.time
+
+var tog_init = 0
+var tog_after = 0
+var sld_inc = 0
+var sld_clamped = 0
+var sld_reset = 0
+var c0 = 0
+var passed = 0
+var failed = 0
+var timer_rem = 0
+var timer_done = 0
+
+fn run() {
+    let tog = settings.make_toggle(true)
+    if tog.is_enabled() { tog_init = 1 }
+    tog_after = tog.toggle()
+
+    let sld = settings.make_slider(50, 0, 100, 15)
+    sld_inc = sld.increment()
+    sld.set(999)
+    sld_clamped = sld.get()
+    sld.reset()
+    sld_reset = sld.get()
+
+    debug.reset_all()
+    c0 = debug.counter_inc(0, 3)
+    c0 = debug.counter_inc(0, 4)
+    debug.assert_eq(sld_inc, 65, "slider")
+    debug.assert_true(tog_after == 0, "toggle")
+    debug.assert_eq(1, 2, "expected_fail")
+    passed = debug.assert_passed
+    failed = debug.assert_failed
+
+    let t = time.cooldown(12)
+    timer_rem = t.remaining_hours()
+    if t.is_done() { timer_done = 1 }
+}
+"#,
+    );
+    assert_eq!(vm.global("uw_a_tog_init"), 1_000);
+    assert_eq!(vm.global("uw_a_tog_after"), 0);
+    assert_eq!(vm.global("uw_a_sld_inc"), 65_000);
+    assert_eq!(vm.global("uw_a_sld_clamped"), 100_000);
+    assert_eq!(vm.global("uw_a_sld_reset"), 50_000);
+    assert_eq!(vm.global("uw_a_c0"), 7_000);
+    assert_eq!(vm.global("uw_a_passed"), 2_000);
+    assert_eq!(vm.global("uw_a_failed"), 1_000);
+    // In fresh uw_sim VM, `store_current_hours` is 0, so a 12h cooldown has 12h remaining and is not done.
+    assert_eq!(vm.global("uw_a_timer_rem"), 12_000);
+    assert_eq!(vm.global("uw_a_timer_done"), 0);
+}

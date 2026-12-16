@@ -1,0 +1,103 @@
+// features/morale.uw — Floris / Bannerpage battle morale & rally system in pure UW.
+
+import std.curve
+import std.settings
+
+const ROUT_THRESHOLD = 20
+
+class BannerState max 8 {
+    ally_morale = 75
+    enemy_morale = 75
+    rally_charges = 2
+    rallies_used = 0
+    routed_events = 0
+
+    fn reset(self) {
+        self.ally_morale = 75
+        self.enemy_morale = 75
+        self.rally_charges = 2
+        self.rallies_used = 0
+        self.routed_events = 0
+    }
+
+    fn apply_pulse(self, ally_kills: number, ally_losses: number, leader_alive: bool) -> number {
+        let shift = ally_kills * 4 - ally_losses * 5
+        if not leader_alive {
+            shift -= 12
+        }
+        self.ally_morale = curve.remap_clamped(self.ally_morale + shift, 0, 100, 0, 100)
+        self.enemy_morale = curve.remap_clamped(self.enemy_morale - shift, 0, 100, 0, 100)
+        if self.ally_morale <= ROUT_THRESHOLD {
+            self.routed_events += 1
+        }
+        return self.ally_morale
+    }
+
+    fn rally(self) -> bool {
+        if self.rally_charges <= 0 {
+            return false
+        }
+        self.rally_charges -= 1
+        self.rallies_used += 1
+        self.ally_morale = curve.approach(self.ally_morale, 100, 22)
+        return true
+    }
+}
+
+var active_banner: BannerState
+var banner_ready = 0
+var ally_kills_tick = 0
+var ally_losses_tick = 0
+var morale_enabled_opt: ModOption
+
+fn ensure_battle_state() {
+    if banner_ready == 0 {
+        active_banner = BannerState()
+        morale_enabled_opt = settings.make_toggle(true)
+        banner_ready = 1
+    }
+}
+
+fn current_ally_morale() -> number {
+    ensure_battle_state()
+    return active_banner.ally_morale
+}
+
+fn current_enemy_morale() -> number {
+    ensure_battle_state()
+    return active_banner.enemy_morale
+}
+
+fn pulse_active(ally_kills: number, ally_losses: number, leader_alive: bool) -> number {
+    ensure_battle_state()
+    return active_banner.apply_pulse(ally_kills, ally_losses, leader_alive)
+}
+
+fn rally_active() -> bool {
+    ensure_battle_state()
+    return active_banner.rally()
+}
+
+fn rallies_used_count() -> number {
+    ensure_battle_state()
+    return active_banner.rallies_used
+}
+
+when player.agent.is_alive {
+    on mission.agent_killed_or_wounded(victim: agent) {
+        if victim.is_ally {
+            ally_losses_tick += 1
+        } else {
+            ally_kills_tick += 1
+        }
+    }
+
+    every 5 seconds {
+        ensure_battle_state()
+        if morale_enabled_opt.is_enabled() {
+            active_banner.apply_pulse(ally_kills_tick, ally_losses_tick, true)
+            ally_kills_tick = 0
+            ally_losses_tick = 0
+        }
+    }
+}

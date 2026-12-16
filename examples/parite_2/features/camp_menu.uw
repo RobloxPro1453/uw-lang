@@ -1,0 +1,32 @@
+// features/camp_menu.uw — Freelancer commander service report menu & camp hook.
+
+import enlistment
+
+menu freelancer_report {
+    text = "Service ledger: rank tier {enlistment.rank_tier}, days served {enlistment.service_days}, total pay earned {enlistment.total_pay_earned} denars."
+
+    option request_leave "Request 14 days of personal leave" when enlistment.on_leave == 0 {
+        enlistment.grant_leave(14)
+        menu.camp.jump()
+    }
+
+    option return_banner "Report back to your lord's banner" when enlistment.on_leave == 1 {
+        enlistment.return_from_leave()
+        menu.camp.jump()
+    }
+
+    option retire_service "Request honorable discharge" when enlistment.service_days >= 14 {
+        enlistment.retire_honorably()
+        menu.camp.jump()
+    }
+
+    option back "Back to camp" {
+        menu.camp.jump()
+    }
+}
+
+extend menu.camp {
+    option freelancer_status "Commander's service report" when enlistment.is_enlisted() {
+        freelancer_report.jump()
+    }
+}

@@ -1,0 +1,17 @@
+// features/dialog.uw — Freelancer lord enlistment and leave request dialogs.
+
+import enlistment
+
+reply lord_talk -> freelancer_enlist_offer "My lord, I wish to enlist in your army as a soldier." when not enlistment.is_enlisted() {
+}
+
+talk freelancer_enlist_offer -> lord_pretalk "Very well. Take your place in the ranks and draw your daily wage." {
+    enlistment.enlist_under(troop.knight_1_1)
+}
+
+reply lord_talk -> freelancer_leave_grant "My lord, I request 14 days of personal leave." when enlistment.is_enlisted() and enlistment.on_leave == 0 {
+}
+
+talk freelancer_leave_grant -> lord_pretalk "Granted. Return to my banner within fourteen days, or answer as a deserter." {
+    enlistment.grant_leave(14)
+}

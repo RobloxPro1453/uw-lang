@@ -186,3 +186,62 @@ fn shuffle_seeded(l: list, seed: number) -> number {
     }
     return s
 }
+
+// --- Higher-order list helpers (powered by UW first-class `fn` values, zero compiler words) ---
+
+// Transforms every element of `l` in place by applying `f` to each value.
+fn apply(l: list, f: fn(number) -> number) {
+    for i in 0..l.length {
+        l[i] = f(l[i])
+    }
+}
+
+// Counts how many elements of `l` satisfy `pred`.
+fn count_where(l: list, pred: fn(number) -> bool) -> number {
+    let n = 0
+    for v in l {
+        if pred(v) {
+            n += 1
+        }
+    }
+    return n
+}
+
+// True when at least one element of `l` satisfies `pred`.
+fn any_where(l: list, pred: fn(number) -> bool) -> bool {
+    for v in l {
+        if pred(v) {
+            return true
+        }
+    }
+    return false
+}
+
+// True when every element of `l` satisfies `pred`.
+fn all_where(l: list, pred: fn(number) -> bool) -> bool {
+    for v in l {
+        if not pred(v) {
+            return false
+        }
+    }
+    return true
+}
+
+// Index of the first element satisfying `pred`, or -1 when none matches.
+fn find_where(l: list, pred: fn(number) -> bool) -> number {
+    for i in 0..l.length {
+        if pred(l[i]) {
+            return i
+        }
+    }
+    return -1
+}
+
+// Sums `f(v)` across all elements of `l`.
+fn sum_by(l: list, f: fn(number) -> number) -> number {
+    let total = 0
+    for v in l {
+        total += f(v)
+    }
+    return total
+}

@@ -1,0 +1,66 @@
+// features/tournament.uw — Enhanced tournament wager ledger, town menu hook,
+// and arena master dialog line.
+
+import quartermaster
+
+var bets_placed: list[6]
+var odds_mult: list[6]
+var tourney_wins = 0
+var tourney_earnings = 0
+
+fn reset_wagers() {
+    for i in 0..bets_placed.length {
+        bets_placed[i] = 0
+        odds_mult[i] = 1
+    }
+}
+
+fn place_round_bet(round_idx: number, stake: number, mult: number) -> bool {
+    if round_idx < 0 or round_idx >= bets_placed.length or stake <= 0 or mult < 1 {
+        return false
+    }
+    bets_placed[round_idx] = stake
+    odds_mult[round_idx] = mult
+    return true
+}
+
+fn settle_tournament(won: bool) -> number {
+    let payout = 0
+    if won {
+        for i in 0..bets_placed.length {
+            payout += bets_placed[i] * odds_mult[i]
+        }
+        tourney_wins += 1
+        tourney_earnings += payout
+    }
+    reset_wagers()
+    return payout
+}
+
+menu warband_ledger_menu {
+    text = "Quartermaster kept {quartermaster.last_kept_count} items (surplus payout {quartermaster.last_sell_payout} denars). Tournament wins: {tourney_wins}, earnings: {tourney_earnings} denars."
+
+    option fence_loot "Process battlefield loot pool" {
+        let earned = quartermaster.process_loot_pool()
+        if earned > 0 {
+            player.add_gold(earned)
+        }
+        warband_ledger_menu.jump()
+    }
+
+    option leave "Return to town" {
+        menu.town.jump()
+    }
+}
+
+extend menu.town {
+    option guild_ledger "Quartermaster & tournament ledger" {
+        warband_ledger_menu.jump()
+    }
+}
+
+reply arena_master_talk -> arena_master_ledger "How do my tournament wagers stand?" {
+}
+
+talk arena_master_ledger -> arena_master_talk "You have claimed {tourney_wins} championship victories and {tourney_earnings} denars in purses." {
+}

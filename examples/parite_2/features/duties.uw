@@ -1,0 +1,24 @@
+// features/duties.uw — Freelancer event listeners and Native troop-wage override.
+
+import enlistment
+
+var promotion_bonuses = 0
+var desertion_penalties = 0
+
+on enlistment.promoted(new_tier: number) {
+    let bonus = new_tier * 50
+    promotion_bonuses += bonus
+    player.add_gold(bonus)
+    display.message("Promoted to rank tier {new_tier}! Signing bonus: {bonus} denars.", #66DD88)
+}
+
+on enlistment.deserted(penalty: number) {
+    desertion_penalties += penalty
+    display.message("Your leave expired! You have been marked as a deserter (-{penalty} standing).", #EE5555)
+}
+
+// While enlisted in a lord's host, the lord covers your personal upkeep (wage = 0);
+// otherwise Warband's Native wage calculation runs untouched.
+override script.game_get_troop_wage(t: troop, p: party) -> number when enlistment.is_enlisted() and p == party.main_party {
+    return 0
+}

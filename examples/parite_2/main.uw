@@ -1,0 +1,16 @@
+import enlistment
+import duties
+import dialog
+import camp_menu
+
+// main.uw — ROADMAP O0.2 parity slice 2: Freelancer (lord's army enlistment,
+// daily pay & promotion ladder, personal leave / desertion, lord dialogs,
+// commander report menu, and wage override).
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    screen.map()
+}
