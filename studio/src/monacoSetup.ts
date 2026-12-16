@@ -1,8 +1,11 @@
 // Monaco bootstrap for UW Studio: worker wiring, the `uw` language
-// (Monarch tokenizer) and the two editor themes mirroring index.css tokens.
+// (Monarch tokenizer with authentic UW v1 keywords), themes mirroring
+// index.css tokens, and live UW IntelliSense (Completion, Hover, Document
+// Symbols `Ctrl+Shift+O`, and `F12`/`Ctrl+Click` Go-to-Definition).
 
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import editorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
+import { api, inTauri, type WorkspaceSymbol } from "./api";
 
 export const UW_LANG = "uw";
 
@@ -10,6 +13,7 @@ let ensured = false;
 
 const KEYWORDS = [
   "fn",
+  "inline",
   "if",
   "else",
   "for",
@@ -21,23 +25,51 @@ const KEYWORDS = [
   "let",
   "const",
   "class",
-  "struct",
   "event",
+  "emit",
   "on",
   "when",
-  "try",
-  "catch",
+  "every",
+  "wait",
+  "until",
+  "start",
+  "after",
+  "before",
+  "attempt",
+  "require",
   "import",
-  "from",
   "as",
   "new",
-  "switch",
-  "case",
-  "match",
+  "like",
+  "override",
+  "extend",
+  "menu",
+  "screen",
+  "option",
+  "talk",
+  "reply",
+  "max",
+  "self",
+  "of",
+  "in",
+  "and",
+  "or",
+  "not",
+  "ms",
+  "native",
+  "migrate",
+  "to",
   "true",
   "false",
-  "null",
+  "none",
+  "count",
+  "any",
+  "all",
+  "sum",
+  "min",
 ];
+
+const BUILTIN_TYPES = ["number", "bool", "text", "pos", "list", "flow"];
 
 const CONTROL_KEYWORDS = [
   "if",
@@ -47,13 +79,198 @@ const CONTROL_KEYWORDS = [
   "return",
   "break",
   "continue",
-  "switch",
-  "case",
-  "try",
-  "catch",
-  "match",
   "when",
+  "on",
+  "every",
+  "wait",
+  "until",
+  "start",
+  "emit",
+  "attempt",
+  "require",
+  "and",
+  "or",
+  "not",
+  "in",
 ];
+
+const STD_MODULES: Array<{ label: string; detail: string }> = [
+  { label: "std.math", detail: "Standart kütüphane — min, max, clamp, abs, floor, ceil, round, lerp, wrap" },
+  { label: "std.list", detail: "Standart kütüphane — sum, max, min, sort_asc, sort_desc, shuffle, copy, fill, average" },
+  { label: "std.text", detail: "Standart kütüphane — join, fallback" },
+  { label: "std.time", detail: "Standart kütüphane — now_hours, hour_of_day, deadline_hours, deadline_days, progress" },
+  { label: "std.ui", detail: "Standart kütüphane — panel, bar, text_at, top_left/center/right, keep_alive" },
+  { label: "std.geo", detail: "Standart kütüphane — dist_sq, in_circle, in_rect, point_in_poly, nearest_waypoint" },
+  { label: "std.rand", detail: "Standart kütüphane — range, roll, chance, weighted, lcg_next, lcg_in_range" },
+  { label: "std.curve", detail: "Standart kütüphane — remap, remap_clamped, smoothstep, ease_in/out/in_out, approach" },
+];
+
+// ---------------------------------------------------------------------------
+// Live UW IntelliSense cache (shared across all mounted EditorPanel instances)
+// ---------------------------------------------------------------------------
+
+interface AtlasCandidate {
+  label: string;
+  kind: string;
+  detail: string;
+  reference?: string;
+  table?: string;
+}
+
+let activeWorkspaceRoot: string | null = null;
+let atlasCandidatesPromise: Promise<AtlasCandidate[]> | null = null;
+let atlasCandidatesCache: AtlasCandidate[] = [];
+let workspaceSymbolsCache: WorkspaceSymbol[] = [];
+let workspaceSymbolsRoot: string | null = null;
+let workspaceSymbolsPromise: Promise<WorkspaceSymbol[]> | null = null;
+const hoverCache = new Map<string, string | null>();
+const MAX_HOVER_CACHE = 200;
+
+export function setUwIntelligenceWorkspace(root: string | null): void {
+  const norm = root ? root.replace(/\\/g, "/").replace(/\/+$/, "") : null;
+  if (norm === activeWorkspaceRoot) return;
+  activeWorkspaceRoot = norm;
+  workspaceSymbolsCache = [];
+  workspaceSymbolsRoot = null;
+  workspaceSymbolsPromise = null;
+  hoverCache.clear();
+  if (norm && inTauri) {
+    void loadWorkspaceSymbols(norm);
+  }
+}
+
+export function invalidateUwSymbols(): void {
+  workspaceSymbolsRoot = null;
+  workspaceSymbolsPromise = null;
+  if (activeWorkspaceRoot && inTauri) {
+    void loadWorkspaceSymbols(activeWorkspaceRoot);
+  }
+}
+
+function loadAtlasCandidates(): Promise<AtlasCandidate[]> {
+  if (atlasCandidatesCache.length > 0) return Promise.resolve(atlasCandidatesCache);
+  if (atlasCandidatesPromise) return atlasCandidatesPromise;
+  if (!inTauri) return Promise.resolve([]);
+  atlasCandidatesPromise = api
+    .atlasWords()
+    .then((raw) => {
+      const parsed: AtlasCandidate[] = [];
+      for (const line of raw.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          const obj = JSON.parse(line) as Partial<AtlasCandidate>;
+          if (typeof obj.label === "string" && obj.label.length > 0) {
+            parsed.push({
+              label: obj.label,
+              kind: typeof obj.kind === "string" ? obj.kind : "word",
+              detail: typeof obj.detail === "string" ? obj.detail : "",
+              reference: typeof obj.reference === "string" ? obj.reference : undefined,
+              table: typeof obj.table === "string" ? obj.table : undefined,
+            });
+          }
+        } catch {
+          /* skip malformed NDJSON line */
+        }
+      }
+      atlasCandidatesCache = parsed;
+      return parsed;
+    })
+    .catch(() => {
+      atlasCandidatesPromise = null;
+      return [];
+    });
+  return atlasCandidatesPromise;
+}
+
+function loadWorkspaceSymbols(root: string): Promise<WorkspaceSymbol[]> {
+  if (workspaceSymbolsRoot === root && workspaceSymbolsCache.length > 0) {
+    return Promise.resolve(workspaceSymbolsCache);
+  }
+  if (workspaceSymbolsRoot === root && workspaceSymbolsPromise) {
+    return workspaceSymbolsPromise;
+  }
+  if (!inTauri) return Promise.resolve([]);
+  workspaceSymbolsRoot = root;
+  workspaceSymbolsPromise = api
+    .workspaceSymbols(root)
+    .then((syms) => {
+      if (workspaceSymbolsRoot === root) {
+        workspaceSymbolsCache = syms;
+      }
+      return syms;
+    })
+    .catch(() => {
+      if (workspaceSymbolsRoot === root) {
+        workspaceSymbolsPromise = null;
+      }
+      return [];
+    });
+  return workspaceSymbolsPromise;
+}
+
+function dottedWordAt(
+  model: monaco.editor.ITextModel,
+  position: monaco.Position,
+): { word: string; startCol: number; endCol: number } | null {
+  const lineText = model.getLineContent(position.lineNumber);
+  const idx = Math.min(Math.max(0, position.column - 1), lineText.length);
+  const isWord = (c: string) => /[A-Za-z0-9_.$]/.test(c);
+  let start = idx;
+  while (start > 0 && isWord(lineText[start - 1]!)) start -= 1;
+  let end = idx;
+  while (end < lineText.length && isWord(lineText[end]!)) end += 1;
+  while (start < end && lineText[start] === ".") start += 1;
+  while (end > start && lineText[end - 1] === ".") end -= 1;
+  if (start >= end) return null;
+  return {
+    word: lineText.slice(start, end),
+    startCol: start + 1,
+    endCol: end + 1,
+  };
+}
+
+/** Resolves `F12` / `Ctrl+Click` Go-to-Definition for a `.uw` cursor position. */
+export async function resolveUwDefinition(
+  model: monaco.editor.ITextModel,
+  position: monaco.Position,
+  workspace: string | null,
+): Promise<{ file: string; line: number; column: number } | null> {
+  const hit = dottedWordAt(model, position);
+  if (!hit || !workspace) return null;
+  const ws = workspace.replace(/\\/g, "/").replace(/\/+$/, "");
+  const lineText = model.getLineContent(position.lineNumber).trimStart();
+
+  // 1. `import features.trading` / `import lib.map_zones`
+  if (lineText.startsWith("import ") && !hit.word.startsWith("std.")) {
+    const rel = `${hit.word.replace(/\./g, "/")}.uw`;
+    const syms = await loadWorkspaceSymbols(ws);
+    const matchingFile = syms.find(
+      (s) =>
+        s.file === rel ||
+        s.file === `features/${rel}` ||
+        s.file === `lib/${rel}`,
+    )?.file;
+    if (matchingFile) {
+      return { file: `${ws}/${matchingFile}`, line: 1, column: 1 };
+    }
+  }
+
+  // 2. Declared symbols across workspace (`module.sym`, `kind.id`, or bare `sym`)
+  const syms = await loadWorkspaceSymbols(ws);
+  const tail = hit.word.includes(".") ? hit.word.slice(hit.word.lastIndexOf(".") + 1) : hit.word;
+  const exact =
+    syms.find((s) => s.qualified === hit.word) ??
+    syms.find((s) => s.name === hit.word) ??
+    syms.find((s) => s.name === tail);
+  if (exact) {
+    return {
+      file: `${ws}/${exact.file}`,
+      line: exact.line,
+      column: exact.column,
+    };
+  }
+  return null;
+}
 
 function registerUwLanguage(): void {
   const exists = monaco.languages
@@ -72,6 +289,7 @@ function registerUwLanguage(): void {
   // Bake the lists into regexes instead — deterministic and version-proof.
   const controlRe = new RegExp(`\\b(${CONTROL_KEYWORDS.join("|")})\\b`);
   const keywordRe = new RegExp(`\\b(${KEYWORDS.join("|")})\\b`);
+  const builtinTypeRe = new RegExp(`\\b(${BUILTIN_TYPES.join("|")})\\b`);
 
   // The kit reference prefixes (`p_town_6`, `fac_kingdom_1`, `slot_troop_renown` is a
   // constant of another shape): the atlas tables' ref_tags (kit-meta atlas dump),
@@ -112,9 +330,10 @@ function registerUwLanguage(): void {
         [/\b(neg|this_or_next)\|/, "keyword.control"],
         [constantRe, "constant"],
 
-        // Keywords before the function-call rule so `if (` stays a keyword.
+        // Keywords and builtin UW types before the function-call rule so `if (` stays a keyword.
         [controlRe, "keyword.control"],
         [keywordRe, "keyword"],
+        [builtinTypeRe, "type"],
 
         // Capitalized identifiers are types in UW code.
         [/[A-Z][A-Za-z0-9_]*/, "type"],
@@ -174,6 +393,211 @@ function registerUwLanguage(): void {
       { open: '"', close: '"' },
       { open: "'", close: "'" },
     ],
+  });
+
+  // Completion provider: Atlas vocabulary + UW v1 keywords + std.* + live workspace symbols.
+  monaco.languages.registerCompletionItemProvider(UW_LANG, {
+    triggerCharacters: ["."],
+    provideCompletionItems: async (model, position) => {
+      const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+      const match = linePrefix.match(/[A-Za-z0-9_.$]+$/);
+      const fragment = match ? match[0] : "";
+      const startCol = position.column - fragment.length;
+      const range: monaco.IRange = {
+        startLineNumber: position.lineNumber,
+        endLineNumber: position.lineNumber,
+        startColumn: startCol,
+        endColumn: position.column,
+      };
+      const fragLower = fragment.toLowerCase();
+      const seen = new Set<string>();
+      const suggestions: monaco.languages.CompletionItem[] = [];
+      const push = (
+        label: string,
+        kind: monaco.languages.CompletionItemKind,
+        detail: string,
+        sortPrefix: string,
+      ) => {
+        if (seen.has(label)) return;
+        if (fragLower && !label.toLowerCase().startsWith(fragLower)) return;
+        seen.add(label);
+        suggestions.push({
+          label,
+          kind,
+          detail,
+          insertText: label,
+          range,
+          sortText: `${sortPrefix}_${label}`,
+        });
+      };
+
+      // 1. Live workspace symbols (highest priority for user's own code).
+      if (activeWorkspaceRoot) {
+        const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
+        for (const s of syms) {
+          const k =
+            s.kind === "fn"
+              ? monaco.languages.CompletionItemKind.Function
+              : s.kind === "const"
+                ? monaco.languages.CompletionItemKind.Constant
+                : s.kind === "class"
+                  ? monaco.languages.CompletionItemKind.Class
+                  : s.kind === "event"
+                    ? monaco.languages.CompletionItemKind.Event
+                    : s.kind === "record"
+                      ? monaco.languages.CompletionItemKind.Struct
+                      : monaco.languages.CompletionItemKind.Variable;
+          push(s.name, k, `${s.detail} (${s.file}:${s.line})`, "0");
+          if (s.qualified !== s.name) {
+            push(s.qualified, k, `${s.detail} (${s.file}:${s.line})`, "0");
+          }
+        }
+      }
+
+      // 2. Built-in `std.*` modules.
+      for (const m of STD_MODULES) {
+        push(m.label, monaco.languages.CompletionItemKind.Module, m.detail, "1");
+      }
+
+      // 3. UW v1 keywords & primitive types.
+      for (const kw of KEYWORDS) {
+        push(kw, monaco.languages.CompletionItemKind.Keyword, "UW anahtar kelime", "2");
+      }
+      for (const ty of BUILTIN_TYPES) {
+        push(ty, monaco.languages.CompletionItemKind.TypeParameter, "UW temel tür", "2");
+      }
+
+      // 4. Atlas vocabulary (lazy-loaded once per session, capped to keep dropdown snappy).
+      const atlas = await loadAtlasCandidates();
+      for (const item of atlas) {
+        if (suggestions.length >= 250) break;
+        const k =
+          item.kind === "word"
+            ? monaco.languages.CompletionItemKind.Method
+            : item.kind === "field"
+              ? monaco.languages.CompletionItemKind.Field
+              : item.kind === "keyword"
+                ? monaco.languages.CompletionItemKind.Keyword
+                : monaco.languages.CompletionItemKind.EnumMember;
+        push(item.label, k, item.detail, "3");
+        if (item.reference && suggestions.length < 250) {
+          push(item.reference, k, item.detail, "3");
+        }
+      }
+
+      return { suggestions };
+    },
+  });
+
+  // Hover provider: workspace symbol signatures first, then `uw explain` docs & kit trap warnings.
+  monaco.languages.registerHoverProvider(UW_LANG, {
+    provideHover: async (model, position) => {
+      const hit = dottedWordAt(model, position);
+      if (!hit || hit.word.length < 2) return null;
+      const range: monaco.IRange = {
+        startLineNumber: position.lineNumber,
+        endLineNumber: position.lineNumber,
+        startColumn: hit.startCol,
+        endColumn: hit.endCol,
+      };
+
+      if (activeWorkspaceRoot) {
+        const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
+        const tail = hit.word.includes(".") ? hit.word.slice(hit.word.lastIndexOf(".") + 1) : hit.word;
+        const sym =
+          syms.find((s) => s.qualified === hit.word) ??
+          syms.find((s) => s.name === hit.word) ??
+          syms.find((s) => s.name === tail);
+        if (sym) {
+          return {
+            range,
+            contents: [
+              { value: `\`\`\`uw\n${sym.detail}\n\`\`\`` },
+              { value: `Tanım: \`${sym.file}:${sym.line}\` *(F12 / Ctrl+Tık ile git)*` },
+            ],
+          };
+        }
+      }
+
+      const stdHit = STD_MODULES.find((m) => m.label === hit.word);
+      if (stdHit) {
+        return {
+          range,
+          contents: [{ value: `**${stdHit.label}**\n\n${stdHit.detail}` }],
+        };
+      }
+
+      if (!inTauri) return null;
+      const cacheKey = `${activeWorkspaceRoot ?? ""}::${hit.word}`;
+      let explained: string | null;
+      if (hoverCache.has(cacheKey)) {
+        explained = hoverCache.get(cacheKey) ?? null;
+      } else {
+        try {
+          explained = await api.explainWord(hit.word, activeWorkspaceRoot);
+        } catch {
+          explained = null;
+        }
+        if (hoverCache.size >= MAX_HOVER_CACHE) {
+          const oldest = hoverCache.keys().next().value;
+          if (oldest !== undefined) hoverCache.delete(oldest);
+        }
+        hoverCache.set(cacheKey, explained);
+      }
+      if (!explained || !explained.trim()) return null;
+      return {
+        range,
+        contents: [{ value: `\`\`\`text\n${explained.trim()}\n\`\`\`` }],
+      };
+    },
+  });
+
+  // Document symbol provider (`Ctrl+Shift+O` outline for top-level UW items).
+  monaco.languages.registerDocumentSymbolProvider(UW_LANG, {
+    provideDocumentSymbols: (model) => {
+      const symbols: monaco.languages.DocumentSymbol[] = [];
+      const count = model.getLineCount();
+      const patterns: Array<{
+        re: RegExp;
+        kind: monaco.languages.SymbolKind;
+        detail: string;
+      }> = [
+        { re: /^\s*(?:inline\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)/, kind: monaco.languages.SymbolKind.Function, detail: "fn" },
+        { re: /^\s*class\s+([A-Za-z_][A-Za-z0-9_]*)/, kind: monaco.languages.SymbolKind.Class, detail: "class" },
+        { re: /^\s*const\s+([A-Za-z_][A-Za-z0-9_]*)/, kind: monaco.languages.SymbolKind.Constant, detail: "const" },
+        { re: /^\s*var\s+([A-Za-z_][A-Za-z0-9_.]*)/, kind: monaco.languages.SymbolKind.Variable, detail: "var" },
+        { re: /^\s*event\s+([A-Za-z_][A-Za-z0-9_]*)/, kind: monaco.languages.SymbolKind.Event, detail: "event" },
+        { re: /^\s*new\s+([A-Za-z_][A-Za-z0-9_.]*(?:\s+[A-Za-z_][A-Za-z0-9_]*)?)/, kind: monaco.languages.SymbolKind.Struct, detail: "new" },
+        { re: /^\s*override\s+([A-Za-z_][A-Za-z0-9_.\[\]]*)/, kind: monaco.languages.SymbolKind.Method, detail: "override" },
+        { re: /^\s*(?:menu|screen)\s+([A-Za-z_][A-Za-z0-9_]*)/, kind: monaco.languages.SymbolKind.Namespace, detail: "ui" },
+        { re: /^\s*on\s+([A-Za-z_][A-Za-z0-9_.]*)/, kind: monaco.languages.SymbolKind.Event, detail: "on" },
+      ];
+      for (let ln = 1; ln <= count; ln++) {
+        const line = model.getLineContent(ln);
+        for (const p of patterns) {
+          const m = line.match(p.re);
+          if (m && m[1]) {
+            const name = m[1].trim();
+            const range: monaco.IRange = {
+              startLineNumber: ln,
+              startColumn: 1,
+              endLineNumber: ln,
+              endColumn: line.length + 1,
+            };
+            symbols.push({
+              name,
+              detail: p.detail,
+              kind: p.kind,
+              tags: [],
+              range,
+              selectionRange: range,
+            });
+            break;
+          }
+        }
+      }
+      return symbols;
+    },
   });
 }
 

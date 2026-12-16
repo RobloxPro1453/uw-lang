@@ -12,7 +12,13 @@ import { AlertTriangle, FileCode, WrapText } from "lucide-react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api, inTauri, severityOf } from "../../api";
 import { useStudio } from "../../store";
-import { ensureMonaco, UW_LANG } from "../../monacoSetup";
+import {
+  ensureMonaco,
+  invalidateUwSymbols,
+  resolveUwDefinition,
+  setUwIntelligenceWorkspace,
+  UW_LANG,
+} from "../../monacoSetup";
 
 /** Only `.uw` sources get the UW dialect; every other file (txt/md/csv/…)
  *  is plain text — the UW Monarch keywords must not paint plain prose
@@ -323,6 +329,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   const {
     theme,
     diagnostics,
+    workspace,
+    openEditor,
     pushConsole,
     externalChangedPaths,
     registerFileBaseline,
@@ -330,6 +338,14 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     reloadExternalFile,
     checkExternalChanges,
   } = store;
+  const openEditorRef = useRef(openEditor);
+  openEditorRef.current = openEditor;
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+
+  useEffect(() => {
+    setUwIntelligenceWorkspace(workspace);
+  }, [workspace]);
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<StandaloneEditor | null>(null);
@@ -571,6 +587,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       dirtyByKeyRef.current.set(path, nowDirty);
       syncDirtyToStore();
       if (modelRef.current === model) setDirtyBoth(nowDirty);
+      if (path.toLowerCase().endsWith(".uw")) invalidateUwSymbols();
       pushConsole(`Kaydedildi: ${path}`);
     } catch (e) {
       pushConsole(`Kaydetme başarısız: ${String(e)}`);
@@ -705,6 +722,39 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       },
     );
 
+    const jumpToDefAt = async (pos: monaco.Position | null) => {
+      const m = editor.getModel();
+      if (!m || !pos) return;
+      const target = await resolveUwDefinition(m, pos, workspaceRef.current);
+      if (!target) return;
+      const curPath = currentKeyRef.current?.replace(/\\/g, "/").toLowerCase();
+      const targetNorm = target.file.replace(/\\/g, "/").toLowerCase();
+      if (curPath && curPath === targetNorm) {
+        editor.revealLineInCenter(target.line);
+        editor.setPosition({ lineNumber: target.line, column: target.column });
+        editor.focus();
+      } else {
+        openEditorRef.current(target.file, target.line);
+      }
+    };
+
+    const gotoAction = editor.addAction({
+      id: "uw.gotoDefinition",
+      label: "Tanıma Git (UW)",
+      keybindings: [monaco.KeyCode.F12],
+      contextMenuGroupId: "navigation",
+      contextMenuOrder: 1.5,
+      run: (ed) => {
+        void jumpToDefAt(ed.getPosition());
+      },
+    });
+
+    const ctrlClickSub = editor.onMouseDown((ev) => {
+      if ((ev.event.ctrlKey || ev.event.metaKey) && ev.target.position) {
+        void jumpToDefAt(ev.target.position);
+      }
+    });
+
     setEditorReady(true);
     requestAnimationFrame(() => editor.layout());
     return () => {
@@ -717,6 +767,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       unregisterFileBaselinesRef.current(dirtyOwnerId);
       focusSub?.dispose();
       contentSub.dispose();
+      gotoAction.dispose();
+      ctrlClickSub.dispose();
       const model = editor.getModel();
       editorRef.current = null;
       modelRef.current = null;

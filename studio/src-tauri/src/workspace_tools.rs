@@ -731,3 +731,316 @@ mod watch_snapshot_tests {
     }
 }
 
+/// Calls `uw explain --json <word>` (for Monaco hover documentation & kit traps).
+#[tauri::command]
+pub(crate) async fn explain_word_json(
+    word: String,
+    root: Option<String>,
+) -> Result<Option<String>, String> {
+    let trimmed = word.trim().to_owned();
+    if trimmed.is_empty() || trimmed.len() > 160 || trimmed.starts_with('-') {
+        return Ok(None);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let exe = locate_uw_inner()?;
+        let cwd = staging_atlas_cwd();
+        let mut cmd = Command::new(&exe);
+        cmd.args(["explain", "--json", &trimmed]);
+        if let Some(folder) = root.filter(|r| !r.trim().is_empty()) {
+            cmd.arg(folder);
+        }
+        cmd.current_dir(&cwd).stdin(Stdio::null());
+        hide_window(&mut cmd);
+        let Ok(out) = cmd.output() else {
+            return Ok(None);
+        };
+        if !out.status.success() {
+            return Ok(None);
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(text.trim()) else {
+            return Ok(None);
+        };
+        Ok(val.get("text").and_then(|v| v.as_str()).map(str::to_owned))
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
+/// Scans `.uw` files in `root` with `uw_core::parse` (with a lightweight line-scanner fallback for
+/// files with in-progress syntax errors) and returns all top-level declarations for Monaco
+/// Completion, Hover and F12 Go-to-Definition.
+pub(crate) fn workspace_symbols_inner(
+    root: &Path,
+) -> Result<Vec<crate::dto::WorkspaceSymbolOut>, String> {
+    use crate::dto::WorkspaceSymbolOut;
+    if !root.is_dir() {
+        return Err(format!("Klasör bulunamadı: {}", root.display()));
+    }
+    const MAX_FILES: usize = 1000;
+    const MAX_FILE_BYTES: u64 = 1024 * 1024;
+    let mut uw_files: Vec<PathBuf> = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let mut children: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+        children.sort();
+        for p in children {
+            if uw_files.len() >= MAX_FILES {
+                break;
+            }
+            if p.is_dir() {
+                let skip = p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| matches!(n, "target" | ".git" | "node_modules" | ".decompile"));
+                if !skip {
+                    stack.push(p);
+                }
+            } else if p
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("uw"))
+            {
+                uw_files.push(p);
+            }
+        }
+    }
+
+    let mut out: Vec<WorkspaceSymbolOut> = Vec::new();
+    for file_path in uw_files {
+        let Ok(meta) = std::fs::metadata(&file_path) else { continue };
+        if meta.len() > MAX_FILE_BYTES {
+            continue;
+        }
+        let Ok(src) = std::fs::read_to_string(&file_path) else { continue };
+        let rel = file_path
+            .strip_prefix(root)
+            .unwrap_or(&file_path)
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        let stem = file_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("main")
+            .to_owned();
+        if let Ok(parsed) = uw_core::parse(&stem, &rel, &src) {
+            for item in &parsed.items {
+                match item {
+                    uw_core::ast::Item::Fn { inline, name, params, ret_kind, .. } => {
+                        let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
+                        let pnames: Vec<&str> = params.iter().map(|p| p.text.as_str()).collect();
+                        let ret = ret_kind
+                            .as_ref()
+                            .map(|r| format!(" -> {}", r.text))
+                            .unwrap_or_default();
+                        let kw = if *inline { "inline fn" } else { "fn" };
+                        out.push(WorkspaceSymbolOut {
+                            name: name.text.clone(),
+                            qualified: format!("{stem}.{}", name.text),
+                            kind: "fn".to_owned(),
+                            detail: format!("{kw} {}({}){ret}", name.text, pnames.join(", ")),
+                            file: rel.clone(),
+                            line: line as u32,
+                            column: col as u32,
+                        });
+                    }
+                    uw_core::ast::Item::Const { name, .. } => {
+                        let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
+                        out.push(WorkspaceSymbolOut {
+                            name: name.text.clone(),
+                            qualified: format!("{stem}.{}", name.text),
+                            kind: "const".to_owned(),
+                            detail: format!("const {}", name.text),
+                            file: rel.clone(),
+                            line: line as u32,
+                            column: col as u32,
+                        });
+                    }
+                    uw_core::ast::Item::Var(decl) => {
+                        let (line, col) = uw_core::error::line_col(&src, decl.name.span.start.min(src.len()));
+                        let qualified = match &decl.kind {
+                            Some(k) => format!("{}.{}", k.text, decl.name.text),
+                            None => format!("{stem}.{}", decl.name.text),
+                        };
+                        let ty = decl
+                            .ty
+                            .as_ref()
+                            .map(|t| format!(": {}", t.name.text))
+                            .unwrap_or_default();
+                        out.push(WorkspaceSymbolOut {
+                            name: decl.name.text.clone(),
+                            qualified,
+                            kind: "var".to_owned(),
+                            detail: format!("var {}{ty}", decl.name.text),
+                            file: rel.clone(),
+                            line: line as u32,
+                            column: col as u32,
+                        });
+                    }
+                    uw_core::ast::Item::Class { name, fields, .. } => {
+                        let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
+                        out.push(WorkspaceSymbolOut {
+                            name: name.text.clone(),
+                            qualified: name.text.clone(),
+                            kind: "class".to_owned(),
+                            detail: format!("class {} ({} alan)", name.text, fields.len()),
+                            file: rel.clone(),
+                            line: line as u32,
+                            column: col as u32,
+                        });
+                    }
+                    uw_core::ast::Item::Event { name, params, .. } => {
+                        let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
+                        let pnames: Vec<&str> = params.iter().map(|p| p.text.as_str()).collect();
+                        out.push(WorkspaceSymbolOut {
+                            name: name.text.clone(),
+                            qualified: format!("{stem}.{}", name.text),
+                            kind: "event".to_owned(),
+                            detail: format!("event {}({})", name.text, pnames.join(", ")),
+                            file: rel.clone(),
+                            line: line as u32,
+                            column: col as u32,
+                        });
+                    }
+                    uw_core::ast::Item::NewRecord { kind, id, .. } => {
+                        let (line, col) = uw_core::error::line_col(&src, id.span.start.min(src.len()));
+                        let q = format!("{}.{}", kind.text, id.text);
+                        out.push(WorkspaceSymbolOut {
+                            name: id.text.clone(),
+                            qualified: q.clone(),
+                            kind: "record".to_owned(),
+                            detail: format!("new {q}"),
+                            file: rel.clone(),
+                            line: line as u32,
+                            column: col as u32,
+                        });
+                    }
+                    uw_core::ast::Item::Override { target, .. } => {
+                        let (line, col) = uw_core::error::line_col(&src, target.span.start.min(src.len()));
+                        let dotted: String = target
+                            .parts
+                            .iter()
+                            .map(|p| p.text.as_str())
+                            .collect::<Vec<_>>()
+                            .join(".");
+                        out.push(WorkspaceSymbolOut {
+                            name: dotted.clone(),
+                            qualified: dotted.clone(),
+                            kind: "override".to_owned(),
+                            detail: format!("override {dotted}"),
+                            file: rel.clone(),
+                            line: line as u32,
+                            column: col as u32,
+                        });
+                    }
+                    uw_core::ast::Item::Menu { name, .. } => {
+                        let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
+                        out.push(WorkspaceSymbolOut {
+                            name: name.text.clone(),
+                            qualified: format!("menu.{}", name.text),
+                            kind: "menu".to_owned(),
+                            detail: format!("menu {}", name.text),
+                            file: rel.clone(),
+                            line: line as u32,
+                            column: col as u32,
+                        });
+                    }
+                    uw_core::ast::Item::Screen { name, .. } => {
+                        let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
+                        out.push(WorkspaceSymbolOut {
+                            name: name.text.clone(),
+                            qualified: format!("screen.{}", name.text),
+                            kind: "screen".to_owned(),
+                            detail: format!("screen {}", name.text),
+                            file: rel.clone(),
+                            line: line as u32,
+                            column: col as u32,
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        } else {
+            // Lightweight fallback for files currently being edited with partial syntax.
+            for (idx, line_text) in src.lines().enumerate() {
+                let trimmed = line_text.trim_start();
+                let (kind, rest) = if let Some(r) = trimmed.strip_prefix("inline fn ") {
+                    ("fn", r)
+                } else if let Some(r) = trimmed.strip_prefix("fn ") {
+                    ("fn", r)
+                } else if let Some(r) = trimmed.strip_prefix("const ") {
+                    ("const", r)
+                } else if let Some(r) = trimmed.strip_prefix("var ") {
+                    ("var", r)
+                } else if let Some(r) = trimmed.strip_prefix("class ") {
+                    ("class", r)
+                } else if let Some(r) = trimmed.strip_prefix("event ") {
+                    ("event", r)
+                } else {
+                    continue;
+                };
+                let tok: String = rest
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                if tok.is_empty() {
+                    continue;
+                }
+                out.push(WorkspaceSymbolOut {
+                    name: tok.clone(),
+                    qualified: format!("{stem}.{tok}"),
+                    kind: kind.to_owned(),
+                    detail: format!("{kind} {tok}"),
+                    file: rel.clone(),
+                    line: (idx + 1) as u32,
+                    column: 1,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub(crate) async fn workspace_symbols(
+    root: String,
+) -> Result<Vec<crate::dto::WorkspaceSymbolOut>, String> {
+    tauri::async_runtime::spawn_blocking(move || workspace_symbols_inner(Path::new(&root)))
+        .await
+        .map_err(|e| format!("sembol taraması başarısız: {e}"))?
+}
+
+#[cfg(test)]
+mod workspace_symbols_tests {
+    use super::workspace_symbols_inner;
+
+    #[test]
+    fn extracts_functions_consts_records_and_classes() {
+        let base = std::env::temp_dir().join(format!(
+            "uw_studio_ws_syms_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("features")).unwrap();
+        std::fs::write(
+            base.join("main.uw"),
+            "const TAX = 10\nvar gold_pool = 0\nfn start_mod() {\n  gold_pool += TAX\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            base.join("features").join("caravan.uw"),
+            "class Caravan max 8 {\n  gold = 0\n}\nnew party.guild_caravan like town_1 {\n  name = \"Lonca\"\n}\n",
+        )
+        .unwrap();
+
+        let syms = workspace_symbols_inner(&base).expect("symbols");
+        assert!(syms.iter().any(|s| s.name == "TAX" && s.kind == "const" && s.file == "main.uw"));
+        assert!(syms.iter().any(|s| s.name == "start_mod" && s.kind == "fn" && s.line == 3));
+        assert!(syms.iter().any(|s| s.name == "Caravan" && s.kind == "class"));
+        assert!(syms.iter().any(|s| s.qualified == "party.guild_caravan" && s.kind == "record"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+

@@ -395,6 +395,14 @@ export const api = {
   atlasWords(): Promise<string> {
     return invoke("atlas_words_json");
   },
+  /** `uw explain --json <word>` plain-text explanation for Monaco hover tooltips. */
+  explainWord(word: string, root?: string | null): Promise<string | null> {
+    return invoke("explain_word_json", { word, root: root ?? null });
+  },
+  /** AST-indexed top-level UW declarations across `.uw` files in `root` (Monaco IntelliSense / F12). */
+  workspaceSymbols(root: string): Promise<WorkspaceSymbol[]> {
+    return invoke("workspace_symbols", { root });
+  },
   /** `uw coverage --json` stdout (single JSON object, Coverage panel).
    *  `all` adds `--all`: the empty list then also carries hook/op cells. */
   coverageJson(all: boolean): Promise<string> {
@@ -690,6 +698,16 @@ export interface MapZonesExportResult {
   zoneCount: number;
   lines: number;
   code: string;
+}
+
+export interface WorkspaceSymbol {
+  name: string;
+  qualified: string;
+  kind: "fn" | "var" | "const" | "class" | "event" | "record" | "override" | "menu" | "screen" | string;
+  detail: string;
+  file: string;
+  line: number;
+  column: number;
 }
 
 export interface MapTerrainResult {

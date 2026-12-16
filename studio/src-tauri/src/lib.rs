@@ -76,6 +76,8 @@ pub fn run() {
             read_log_tail,
             run_capture_prog,
             atlas_words_json,
+            explain_word_json,
+            workspace_symbols,
             coverage_json,
             references_search,
             watch_snapshot,

@@ -416,3 +416,17 @@ pub(crate) struct SimRunOut {
     pub(crate) trigger_result: i64,
     pub(crate) unbound_names: Vec<String>,
 }
+
+/// One declared UW symbol in the active workspace (Monaco Completion, Hover & F12 Go-to-Definition).
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceSymbolOut {
+    pub(crate) name: String,
+    pub(crate) qualified: String,
+    /// `"fn" | "var" | "const" | "class" | "event" | "record" | "override" | "menu" | "screen"`
+    pub(crate) kind: String,
+    pub(crate) detail: String,
+    pub(crate) file: String,
+    pub(crate) line: u32,
+    pub(crate) column: u32,
+}
