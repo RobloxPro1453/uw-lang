@@ -65,7 +65,8 @@ pub struct ReleaseInfo {
 
 /// Detect which channel `exe` belongs to.
 pub fn detect_channel(exe: &Path) -> InstallChannel {
-    if exe.components().any(|part| part.as_os_str() == "target") {
+    let norm = exe.to_string_lossy().replace('\\', "/");
+    if norm.split('/').any(|part| part == "target") {
         return InstallChannel::DevTarget;
     }
     if std::env::var("UW_UPDATE_SOURCE").ok().as_deref() == Some("github") {

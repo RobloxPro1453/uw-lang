@@ -488,6 +488,50 @@ fn lower_with_outcome_inner(
     Ok(second)
 }
 
+/// True when `src` mentions `ident` as a standalone word (not part of a longer identifier).
+fn source_mentions_word(src: &str, word: &str) -> bool {
+    let bytes = src.as_bytes();
+    let wlen = word.len();
+    let is_id = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut start = 0usize;
+    while let Some(pos) = src[start..].find(word) {
+        let at = start + pos;
+        let before_ok = at == 0 || !is_id(bytes[at - 1]);
+        let after = at + wlen;
+        let after_ok = after >= bytes.len() || !is_id(bytes[after]);
+        if before_ok && after_ok {
+            return true;
+        }
+        start = at + 1;
+    }
+    false
+}
+
+/// Top-level `class <Name>` names declared inside a `std/*.uw` source (so a project referencing
+/// `Timer` or `ModOption` without `import std.time` still pulls that std module in, while projects
+/// that never touch stateful std modules never allocate phantom slots or `uwtext` dummy troops).
+fn std_declared_classes(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter_map(|line| {
+            let rest = line.trim_start().strip_prefix("class ")?;
+            let name = rest.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').next()?;
+            (!name.is_empty()).then_some(name)
+        })
+        .collect()
+}
+
+/// True when any already-included file imports or references `std/<feature>.uw`.
+fn std_module_needed(included: &[File], feature: &str, text: &str) -> bool {
+    let dotted = format!("{feature}.");
+    let classes = std_declared_classes(text);
+    included.iter().any(|file| {
+        file.imports.iter().any(|imp| {
+            imp.parts.last().is_some_and(|p| p.text == feature)
+        }) || file.source.contains(&dotted)
+            || classes.iter().any(|cls| source_mentions_word(&file.source, cls))
+    })
+}
+
 /// One full lowering. With `mint_plan = None` this is pass 1 (the original
 /// behaviour, and the plan comes back); with `Some(plan)` it is pass 2: the
 /// context mints window registers from the plan and `finish` turns the plan's
@@ -504,11 +548,28 @@ fn lower_once(
     let given = files.len();
     let mut all: Vec<File> = files.to_vec();
     if !options.skip_std {
-        for (feature, text) in STD {
-            if files.iter().any(|file| file.feature == *feature) {
-                continue; // the project's own file of that name replaces the standard one
+        // Demand-driven stdlib inclusion (with transitive fixpoint, e.g. `std/ui` -> `std/math`):
+        // projects that never reference stateful std modules (`settings`, `time`, `debug`) never
+        // allocate unused class/list slots in `slots.lock` or dummy `uwtext` troops.
+        let mut added: BTreeSet<&str> = BTreeSet::new();
+        loop {
+            let mut progressed = false;
+            for (feature, text) in STD {
+                if added.contains(feature) || files.iter().any(|file| file.feature == *feature) {
+                    continue; // already added, or project's own file of that name replaces std
+                }
+                if std_module_needed(&all, feature, text) {
+                    all.push(
+                        crate::parse(feature, &format!("std/{feature}.uw"), text)
+                            .map_err(|e| (e, Vec::new()))?,
+                    );
+                    added.insert(feature);
+                    progressed = true;
+                }
             }
-            all.push(crate::parse(feature, &format!("std/{feature}.uw"), text).map_err(|e| (e, Vec::new()))?);
+            if !progressed {
+                break;
+            }
         }
     }
     // clashing names and `_` names used from another file (C1.2-C1.3); a std file is a library like any other

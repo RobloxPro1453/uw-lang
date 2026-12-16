@@ -1775,7 +1775,11 @@ mod tests {
         let path = uri_to_path("file:///C:/Users/x/my%20mod/main.uw");
         let shown = path.display().to_string().replace('\\', "/");
         assert!(shown.contains("my mod/main.uw"), "{shown}");
-        assert!(shown.to_lowercase().starts_with("c:"), "the drive survives: {shown}");
+        if cfg!(windows) {
+            assert!(shown.to_lowercase().starts_with("c:"), "the drive survives: {shown}");
+        } else {
+            assert!(shown.to_lowercase().starts_with("/c:"), "the POSIX root survives: {shown}");
+        }
     }
 
     #[test]
