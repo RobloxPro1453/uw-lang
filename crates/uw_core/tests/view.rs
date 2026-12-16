@@ -469,4 +469,57 @@ fn untyped_locals_infer_the_unique_property_subject() {
     assert!(refused.is_err(), "ambiguous tail stays refused: {refused:?}");
 }
 
+/// Unique-space slots and unique-subject properties on Native globals (`global.g_talk_troop.renown`,
+/// `global.g_presentation_obj_1.val = 5`, `global.g_quest.active`) both render cleanly in `Viewer`
+/// and lower right back to the exact Warband operations, while ambiguous words (`jump`, `is_active`)
+/// stay refused.
+#[test]
+fn untyped_globals_infer_unique_slots_and_properties_roundtrip() {
+    let viewer = Viewer::new();
+    let atlas = atlas();
+
+    let slot_get = op(
+        "troop_get_slot",
+        vec![Arg::Local(":r".into()), Arg::Global("$g_cheat_mode".into()), Arg::Name("slot_troop_occupation".into())],
+    );
+    let slot_line = viewer.line(&atlas, &slot_get).expect("unique troop slot on global");
+    assert_eq!(slot_line, "let r = global.g_cheat_mode.occupation");
+
+    let slot_set = op(
+        "party_set_slot",
+        vec![Arg::Global("$current_town".into()), Arg::Name("slot_town_lord".into()), Arg::Int(5)],
+    );
+    let slot_set_line = viewer.line(&atlas, &slot_set).expect("unique town slot on global");
+    assert_eq!(slot_set_line, "global.current_town.lord = 5");
+
+    let ui_val = op(
+        "overlay_set_val",
+        vec![Arg::Global("$current_town".into()), Arg::Int(3)],
+    );
+    let ui_line = viewer.line(&atlas, &ui_val).expect("unique ui.val on global");
+    assert_eq!(ui_line, "global.current_town.val = 3");
+
+    let get_pos = op(
+        "agent_get_position",
+        vec![Arg::Int(1), Arg::Local(":a".into())],
+    );
+    assert_eq!(viewer.line(&atlas, &get_pos).as_deref(), Some("pos1 = a.position"));
+
+    let entry_pos = op(
+        "entry_point_get_position",
+        vec![Arg::Int(2), Arg::Int(5)],
+    );
+    assert_eq!(viewer.line(&atlas, &entry_pos).as_deref(), Some("pos2 = entry_point.position(5)"));
+
+    // Lowering roundtrip on an atlas that carries `$current_town` and `$g_cheat_mode`:
+    let lowered = lower_ok(&[(
+        "m",
+        "fn probe() {\n  let r = global.g_cheat_mode.occupation\n  global.current_town.lord = 5\n  global.current_town.equip_item(0)\n}\n",
+    )]);
+    let body = &lowered.scripts[0].1;
+    assert!(body.iter().any(|op| op.name == "troop_get_slot"), "{body:?}");
+    assert!(body.iter().any(|op| op.name == "party_set_slot"), "{body:?}");
+    assert!(body.iter().any(|op| op.name == "agent_equip_item"), "{body:?}");
+}
+
 

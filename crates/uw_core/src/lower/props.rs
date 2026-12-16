@@ -158,13 +158,19 @@ impl Ctx<'_> {
         best.map(|(prop, _)| Hit { prop })
     }
 
-    /// The unique-subject property a bare untyped local's tail names, if exactly one subject
-    /// carries that tail (after the same arity rule as [`Self::find_property`]).
+    /// The unique-subject property an untyped bare local (`a.equip_item`) or Native global
+    /// (`global.g_presentation_obj_1.val`) names, if exactly one subject carries that tail
+    /// (after the same arity rule as [`Self::find_property`]).
     fn infer_bare_local_property(&self, parts: &[String], arity: Option<usize>) -> Option<Hit> {
-        let [name, tail] = parts else { return None };
-        if self.local(name).is_none() || self.local_kind(name).is_some() {
-            return None;
-        }
+        let tail = match parts {
+            [name, tail] if self.local(name).is_some() && self.local_kind(name).is_none() => tail,
+            [g, name, tail]
+                if g == "global" && self.local("global").is_none() && self.atlas.has_global(name) =>
+            {
+                tail
+            }
+            _ => return None,
+        };
         let mut found: Option<(usize, &str)> = None;
         for (index, prop) in self.data.properties.iter().enumerate() {
             let pattern: Vec<&str> = prop.path.split('.').collect();

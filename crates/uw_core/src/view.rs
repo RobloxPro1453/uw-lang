@@ -37,6 +37,8 @@ pub struct Viewer {
     /// The slot vocabulary over one atlas, built once and reused (keyed by the atlas hash and
     /// shape counts) instead of re-reading the slot table for every slot operation.
     slots: RefCell<Option<(String, crate::view_f6::SlotView)>>,
+    /// `word` → `Some(subject)` when only one subject carries that property/method.
+    unique_subjects: HashMap<String, Option<String>>,
 }
 
 /// One line of a block written back: its indentation depth, its text, and whether the language wrote it
@@ -67,7 +69,9 @@ impl Viewer {
     pub fn new() -> Viewer {
         let mut by_native = HashMap::new();
         let mut conditions = HashMap::new();
-        for prop in kit_properties(&kit_ops()) {
+        let props = kit_properties(&kit_ops());
+        let unique_subjects = crate::view_h1::build_unique_subjects(&props);
+        for prop in props {
             for step in prop.run.iter().chain(&prop.set) {
                 by_native.entry(step.op.clone()).or_insert_with(|| prop.clone());
             }
@@ -83,6 +87,7 @@ impl Viewer {
             h1: H1Viewer::new(),
             text_view: TextPosView,
             slots: RefCell::new(None),
+            unique_subjects,
         }
     }
 
@@ -180,11 +185,7 @@ impl Viewer {
         let (subject, name) = pattern.rsplit_once('.')?;
         let target = match object {
             Some(object) => {
-                // The object must be a thing of the word's own kind (`troop.player` for `troop.*`); a bare
-                // local (`:t` → `t`) carries no kind to check, as in `condition` below.
-                if (object.split('.').next() != Some(subject) && object.contains('.'))
-                    || object.chars().next().is_some_and(|c| c.is_ascii_digit())
-                {
+                if !crate::view_h1::object_ok_for(&self.unique_subjects, subject, name, &object) {
                     return None;
                 }
                 format!("{object}.{name}")
@@ -213,6 +214,9 @@ impl Viewer {
                 self.text_view.text_arg(arg)
             }
             Arg::Name(name) => {
+                if crate::view_h1::is_register_name(name) {
+                    return Some(name.clone());
+                }
                 if let Some(easy) = self.constants.get(name) {
                     if atlas.constant(name).is_some() {
                         return Some(easy.clone());
@@ -290,9 +294,7 @@ impl Viewer {
                 let (subject, word) = pattern.rsplit_once('.')?;
                 let target = match object {
                     Some(object) => {
-                        if (object.split('.').next() != Some(subject) && object.contains('.'))
-                            || object.chars().next().is_some_and(|c| c.is_ascii_digit())
-                        {
+                        if !crate::view_h1::object_ok_for(&self.unique_subjects, subject, word, &object) {
                             return None;
                         }
                         format!("{object}.{word}")

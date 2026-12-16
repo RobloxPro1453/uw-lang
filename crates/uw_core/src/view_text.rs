@@ -244,6 +244,58 @@ impl TextPosView {
             ));
         }
         match op.name.as_str() {
+            "agent_get_position" | "party_get_position" | "prop_instance_get_position" => {
+                let [pos, obj] = op.args.as_slice() else {
+                    return None;
+                };
+                let expected = match op.name.as_str() {
+                    "agent_get_position" => "agent",
+                    "party_get_position" => "party",
+                    _ => "prop",
+                };
+                let obj_text = self.word(obj, render)?;
+                if obj_text.chars().next().is_some_and(|c| c.is_ascii_digit())
+                    || (obj_text.contains('.') && obj_text.split('.').next() != Some(expected))
+                {
+                    return None;
+                }
+                return Some(format!("{} = {obj_text}.position", self.position(pos, render)?));
+            }
+            "agent_get_look_position" => {
+                let [pos, obj] = op.args.as_slice() else {
+                    return None;
+                };
+                let obj_text = self.word(obj, render)?;
+                if obj_text.chars().next().is_some_and(|c| c.is_ascii_digit())
+                    || (obj_text.contains('.')
+                        && !matches!(obj_text.split('.').next(), Some("agent" | "global")))
+                {
+                    return None;
+                }
+                return Some(format!(
+                    "{} = {obj_text}.look_position",
+                    self.position(pos, render)?
+                ));
+            }
+            "entry_point_get_position" => {
+                let [pos, entry] = op.args.as_slice() else {
+                    return None;
+                };
+                return Some(format!(
+                    "{} = entry_point.position({})",
+                    self.position(pos, render)?,
+                    self.word(entry, render)?
+                ));
+            }
+            "mission_cam_get_position" => {
+                let [pos] = op.args.as_slice() else {
+                    return None;
+                };
+                return Some(format!(
+                    "{} = mission.cam_position",
+                    self.position(pos, render)?
+                ));
+            }
             "position_move_x" | "position_move_y" | "position_move_z" => {
                 let [pos, movement, value] = op.args.as_slice() else {
                     return None;
@@ -332,11 +384,12 @@ impl TextPosView {
         }
     }
 
-    /// A position argument: the renderer's word, or its kit register name (`pos53`) — a kit
-    /// word in the view, where the renderer's atlas has no entry for a register.
+    /// A position argument: the renderer's word, a kit register name (`pos53`), or a raw kit
+    /// position register index `0..=63` (`header_common.py`: `pos0 = 0 .. pos63 = 63`).
     fn position(&self, arg: &Arg, render: &dyn Fn(&Arg) -> Option<String>) -> Option<String> {
         match arg {
-            Arg::Name(name) if reg_named(name, "pos") => render(arg).or_else(|| Some(name.clone())),
+            Arg::Name(name) if reg_named(name, "pos") => Some(name.clone()),
+            Arg::Int(n) if (0..=63).contains(n) => Some(format!("pos{n}")),
             _ => render(arg),
         }
     }

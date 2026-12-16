@@ -99,6 +99,31 @@ pub fn kit_slot_in_families(tail: &str, families: &[String]) -> Option<&'static 
     found
 }
 
+/// The unique `(slot_space, native_slot_constant)` across all slot spaces when `tail` names a
+/// slot that belongs to only one slot space (`renown` → `("troop", "slot_troop_renown")`,
+/// `lord` → `("party", "slot_town_lord")`). Returns `None` when `tail` is unknown or shared by
+/// more than one slot space so an untyped object (`global.g_talk_troop.renown`) never guesses.
+pub fn kit_slot_unique_space(
+    tail: &str,
+    spaces: &std::collections::BTreeMap<String, Vec<String>>,
+) -> Option<(String, &'static str)> {
+    let mut found: Option<(String, &'static str)> = None;
+    for (space, families) in spaces {
+        let native = kit_slot(&format!("{space}.{tail}"))
+            .or_else(|| kit_slot_in_families(tail, families));
+        if let Some(native) = native {
+            if let Some((prev_space, prev_native)) = &found {
+                if prev_space != space || *prev_native != native {
+                    return None;
+                }
+            } else {
+                found = Some((space.clone(), native));
+            }
+        }
+    }
+    found
+}
+
 /// The Native slot constant of a kit slot written by its easy name (`troop.occupation` → `slot_troop_occupation`,
 /// kit-meta/easy/slots.json).
 pub fn kit_slot(easy: &str) -> Option<&'static str> {
