@@ -609,4 +609,209 @@ on game.start {
 
         let _ = fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn upsert_party_creates_new_and_override_and_parses_cleanly() {
+        let root = std::env::temp_dir().join(format!("uw-map-upsert-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+
+        let created = map_upsert_party_uw_inner(
+            &root,
+            "new",
+            "north_citadel",
+            Some("Kuzey Hisarı"),
+            Some("town_1"),
+            -42.5,
+            18.25,
+        )
+        .expect("create new party");
+        assert_eq!(created.id, "north_citadel");
+        assert_eq!(created.mode, "new");
+        assert!(created.path.ends_with("features/map_parties.uw"));
+        let txt = fs::read_to_string(root.join("features/map_parties.uw")).unwrap();
+        assert!(txt.contains("new party.north_citadel like town_1"));
+        assert!(txt.contains("name = \"Kuzey Hisarı\""));
+        assert!(txt.contains("initial_coordinates = (-42.5, 18.25)"));
+
+        // Duplicate refusal keeps original intact
+        assert!(map_upsert_party_uw_inner(
+            &root,
+            "new",
+            "north_citadel",
+            Some("Dup"),
+            Some("town_1"),
+            0.0,
+            0.0,
+        )
+        .is_err());
+
+        let ov = map_upsert_party_uw_inner(
+            &root,
+            "override",
+            "town_6",
+            None,
+            None,
+            -95.0,
+            26.4,
+        )
+        .expect("override native party");
+        assert_eq!(ov.mode, "override");
+        assert!(ov.path.ends_with("features/map_overrides.uw"));
+        let ov_txt = fs::read_to_string(root.join("features/map_overrides.uw")).unwrap();
+        assert!(ov_txt.contains("override party.town_6"));
+        assert!(ov_txt.contains("initial_coordinates = (-95, 26.4)"));
+
+        // Invalid ident rejected
+        assert!(map_upsert_party_uw_inner(&root, "new", "Kuzey Hisar", None, None, 0.0, 0.0).is_err());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+/// Creates a brand-new party (`mode == "new"`) in `features/map_parties.uw` or overrides a
+/// Native party (`mode == "override"`) in `features/map_overrides.uw`. Validates the complete
+/// resulting `.uw` file with `uw_core::parse` before atomic write.
+pub(crate) fn map_upsert_party_uw_inner(
+    root: &Path,
+    mode: &str,
+    id: &str,
+    name: Option<&str>,
+    like_id: Option<&str>,
+    x: f64,
+    y: f64,
+) -> Result<crate::dto::MapPartyWriteOut, String> {
+    if !is_valid_uw_ident(id) {
+        return Err(format!(
+            "Geçersiz parti kimliği '{id}': yalnız küçük ASCII harf, rakam ve '_' kullanın."
+        ));
+    }
+    if !x.is_finite() || !y.is_finite() {
+        return Err("Geçersiz harita koordinatı (sonlu sayı olmalı).".to_owned());
+    }
+    let (rel_path, snippet) = match mode {
+        "new" => {
+            let tpl = like_id.unwrap_or("town_1").trim();
+            if !is_valid_uw_ident(tpl) {
+                return Err(format!("Geçersiz şablon kimliği '{tpl}'."));
+            }
+            let raw_name = name.unwrap_or(id).trim();
+            let safe_name = if raw_name.is_empty() { id } else { raw_name }
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace(['\r', '\n'], " ");
+            let block = format!(
+                "new party.{id} like {tpl} {{\n    name = \"{safe_name}\"\n    initial_coordinates = ({}, {})\n}}\n",
+                fmt_coord(x),
+                fmt_coord(y)
+            );
+            ("features/map_parties.uw", block)
+        }
+        "override" => {
+            let block = format!(
+                "override party.{id} {{\n    initial_coordinates = ({}, {})\n}}\n",
+                fmt_coord(x),
+                fmt_coord(y)
+            );
+            ("features/map_overrides.uw", block)
+        }
+        other => return Err(format!("Geçersiz yazma kipi '{other}' ('new' veya 'override' olmalı).")),
+    };
+
+    let target = resolve_safe_rel(root, rel_path)?;
+    let existing = if target.is_file() {
+        fs::read_to_string(&target)
+            .map_err(|e| format!("Mevcut dosya okunamadı ({}): {e}", target.display()))?
+    } else {
+        String::new()
+    };
+
+    // Refuse duplicate declaration for the same party in the target file.
+    if !existing.is_empty() {
+        let feature = target
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("map_parties");
+        if let Ok(parsed) = uw_core::parse(feature, rel_path, &existing) {
+            let dup = parsed.items.iter().any(|item| match item {
+                uw_core::ast::Item::NewRecord { kind, id: rec_id, .. } => {
+                    mode == "new" && kind.text == "party" && rec_id.text == id
+                }
+                uw_core::ast::Item::Override { target: t, .. } => {
+                    mode == "override"
+                        && t.parts.len() == 2
+                        && t.parts[0].text == "party"
+                        && t.parts[1].text == id
+                }
+                _ => false,
+            });
+            if dup {
+                return Err(format!(
+                    "'party.{id}' zaten {rel_path} içinde tanımlı; haritada sürükleyip kaydedebilirsiniz."
+                ));
+            }
+        }
+    }
+
+    let mut next = existing.clone();
+    let start_line: u32 = if next.is_empty() {
+        next.push_str(if mode == "new" {
+            "// UW Studio Harita Editörü tarafından oluşturulan yerleşimler.\n\n"
+        } else {
+            "// UW Studio Harita Editörü tarafından oluşturulan Native yerleşim ezmeleri.\n\n"
+        });
+        3
+    } else {
+        if !next.ends_with('\n') {
+            next.push('\n');
+        }
+        next.push('\n');
+        (next.lines().count() + 1) as u32
+    };
+    next.push_str(&snippet);
+
+    let feature = target
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("map_parties");
+    if let Err(errs) = uw_core::parse(feature, rel_path, &next) {
+        let first = errs
+            .first()
+            .map(|e| e.message.clone())
+            .unwrap_or_else(|| "sözdizimi hatası".to_owned());
+        return Err(format!("Üretilen UW kodu ayrıştırılamadı (yazma iptal): {first}"));
+    }
+
+    write_atomic_bytes(&target, next.as_bytes())?;
+    Ok(crate::dto::MapPartyWriteOut {
+        path: rel_path.to_owned(),
+        line: start_line,
+        id: id.to_owned(),
+        mode: mode.to_owned(),
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn map_upsert_party_uw(
+    root: String,
+    mode: String,
+    id: String,
+    name: Option<String>,
+    like_id: Option<String>,
+    x: f64,
+    y: f64,
+) -> Result<crate::dto::MapPartyWriteOut, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        map_upsert_party_uw_inner(
+            Path::new(&root),
+            &mode,
+            &id,
+            name.as_deref(),
+            like_id.as_deref(),
+            x,
+            y,
+        )
+    })
+    .await
+    .map_err(|e| format!("Yerleşim yazma hatası: {e}"))?
 }

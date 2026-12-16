@@ -8,11 +8,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import {
+  Box,
   Check,
   Circle,
   Code2,
   Copy,
   FileCode2,
+  MapPinPlus,
   MousePointer2,
   Pentagon,
   RefreshCw,
@@ -37,9 +39,11 @@ import {
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
 import { copyToClipboard } from "../../components/ContextMenu";
+import MapTerrain3D from "./MapTerrain3D";
 
-type ToolMode = "select" | "polygon" | "circle" | "route";
+type ToolMode = "select" | "polygon" | "circle" | "route" | "place";
 type InspectorTab = "parties" | "zones";
+type ViewMode = "2d" | "3d";
 
 const ZONE_COLORS = [
   "#ef4444",
@@ -169,6 +173,27 @@ function zoneCenter(z: MapZone): [number, number] | null {
   return [sx / z.points.length, sy / z.points.length];
 }
 
+function polygonArea(pts: Array<[number, number]>): number {
+  if (pts.length < 3) return 0;
+  let acc = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    acc += pts[j]![0] * pts[i]![1] - pts[i]![0] * pts[j]![1];
+  }
+  return Math.abs(acc) / 2;
+}
+
+function routeLength(pts: Array<[number, number]>, looping: boolean): number {
+  if (pts.length < 2) return 0;
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    total += Math.hypot(pts[i + 1]![0] - pts[i]![0], pts[i + 1]![1] - pts[i]![1]);
+  }
+  if (looping && pts.length >= 3) {
+    total += Math.hypot(pts[0]![0] - pts[pts.length - 1]![0], pts[0]![1] - pts[pts.length - 1]![1]);
+  }
+  return total;
+}
+
 function usageSnippetFor(z: MapZone): string {
   if (z.kind === "route") {
     return [
@@ -237,6 +262,12 @@ export default function MapPanel(props: IDockviewPanelProps) {
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   const [drawingPts, setDrawingPts] = useState<Array<[number, number]>>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>("2d");
+  const [pendingPlace, setPendingPlace] = useState<[number, number] | null>(null);
+  const [newPartyId, setNewPartyId] = useState("");
+  const [newPartyName, setNewPartyName] = useState("");
+  const [newPartyTpl, setNewPartyTpl] = useState<"town_1" | "castle_1" | "village_1">("town_1");
+  const [authoringBusy, setAuthoringBusy] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -388,6 +419,67 @@ export default function MapPanel(props: IDockviewPanelProps) {
     parties.find((p) => partyKey(p) === selectedKey) ?? null;
   const selectedZone: MapZone | null =
     zones.find((z) => z.id === selectedZoneId) ?? null;
+
+  const isDecompileProject = useMemo(
+    () => parties.some((r) => r.mode === "decompile"),
+    [parties],
+  );
+
+  // Live spatial analytics: which Native settlements & Project parties sit inside the selected zone?
+  const zoneAnalytics = useMemo(() => {
+    if (!selectedZone) return null;
+    if (selectedZone.kind === "route") {
+      return {
+        kind: "route" as const,
+        length: routeLength(selectedZone.points, selectedZone.looping),
+        segments: Math.max(0, selectedZone.points.length - 1 + (selectedZone.looping && selectedZone.points.length >= 3 ? 1 : 0)),
+        inside: [] as Array<{ id: string; name: string; x: number; y: number; source: "native" | "project" }>,
+        area: 0,
+      };
+    }
+    const contains = (px: number, py: number): boolean => {
+      if (selectedZone.kind === "circle" && selectedZone.points.length >= 1) {
+        const [cx, cy] = selectedZone.points[0]!;
+        return Math.hypot(px - cx, py - cy) <= selectedZone.radius;
+      }
+      if (selectedZone.kind === "polygon" && selectedZone.points.length >= 3) {
+        return pointInPolygon(px, py, selectedZone.points);
+      }
+      return false;
+    };
+    const inside: Array<{ id: string; name: string; x: number; y: number; source: "native" | "project" }> = [];
+    for (const { party, coords } of placed) {
+      const c = drafts[partyKey(party)] ?? coords;
+      if (contains(c[0], c[1])) {
+        inside.push({ id: party.id, name: displayName(party), x: c[0], y: c[1], source: "project" });
+      }
+    }
+    for (const bp of visibleBaseParties) {
+      if (contains(bp.x, bp.y)) {
+        inside.push({ id: bp.id, name: bp.name, x: bp.x, y: bp.y, source: "native" });
+      }
+    }
+    const area =
+      selectedZone.kind === "circle"
+        ? Math.PI * selectedZone.radius * selectedZone.radius
+        : polygonArea(selectedZone.points);
+    return {
+      kind: selectedZone.kind,
+      length: 0,
+      segments: 0,
+      inside,
+      area,
+    };
+  }, [selectedZone, placed, drafts, visibleBaseParties]);
+
+  const project3DPins = useMemo(
+    () =>
+      placed.map(({ party, coords }) => {
+        const c = drafts[partyKey(party)] ?? coords;
+        return { id: party.id, label: displayName(party), x: c[0], y: c[1], kind: party.kind };
+      }),
+    [placed, drafts],
+  );
 
   const dirtyParties = useMemo(
     () =>
@@ -1017,6 +1109,13 @@ export default function MapPanel(props: IDockviewPanelProps) {
     if (e.button !== 0) return;
 
     // Drawing modes
+    if (tool === "place") {
+      setPendingPlace([round2(wx), round2(wy)]);
+      setNewPartyId(`yerlesim_${placed.length + 1}`);
+      setNewPartyName("");
+      setTool("select");
+      return;
+    }
     if (tool === "polygon") {
       if (drawingPts.length >= 3) {
         const [sx0, sy0] = toScreen(drawingPts[0]![0], drawingPts[0]![1]);
@@ -1313,6 +1412,60 @@ export default function MapPanel(props: IDockviewPanelProps) {
     setSelectedZoneId(null);
   };
 
+  const handleOverrideNativeParty = async (np: NativeParty) => {
+    if (!workspace || authoringBusy) return;
+    setAuthoringBusy(true);
+    setSaveError(null);
+    try {
+      const res = await api.mapUpsertPartyUw(
+        workspace,
+        "override",
+        np.id,
+        null,
+        null,
+        round2(np.x),
+        round2(np.y),
+      );
+      pushConsole(`Harita: ${res.path}:${res.line} -> override party.${res.id} eklendi`);
+      await load({ includeZones: false });
+      setBaseSelectedId(null);
+    } catch (e) {
+      setSaveError(String(e));
+    } finally {
+      setAuthoringBusy(false);
+    }
+  };
+
+  const handleCreatePlacedParty = async () => {
+    if (!workspace || !pendingPlace || authoringBusy) return;
+    const cleanedId = newPartyId.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+    if (!isValidUwIdent(cleanedId)) {
+      setSaveError("Geçersiz kimlik: yalnız küçük harf (a-z), rakam ve '_' kullanın.");
+      return;
+    }
+    setAuthoringBusy(true);
+    setSaveError(null);
+    try {
+      const res = await api.mapUpsertPartyUw(
+        workspace,
+        "new",
+        cleanedId,
+        newPartyName.trim() || cleanedId,
+        newPartyTpl,
+        pendingPlace[0],
+        pendingPlace[1],
+      );
+      pushConsole(`Harita: ${res.path}:${res.line} -> new party.${res.id} like ${newPartyTpl} oluşturuldu`);
+      setPendingPlace(null);
+      await load({ includeZones: false });
+      setInspectorTab("parties");
+    } catch (e) {
+      setSaveError(String(e));
+    } finally {
+      setAuthoringBusy(false);
+    }
+  };
+
   const selectedCoords = selected ? effectiveCoords(selected) : null;
   const baseSelectedParty: NativeParty | null =
     visibleBaseParties.find((b) => b.id === baseSelectedId) ?? null;
@@ -1361,14 +1514,14 @@ export default function MapPanel(props: IDockviewPanelProps) {
         <CenterNote icon="info" title="Henüz okunmadı." />
       ) : (
         <div className="uw-split">
-          {/* Full-bleed strategic map canvas */}
+          {/* Full-bleed strategic map canvas (2D Canvas or Three.js 3D Calradia Terrain) */}
           <div ref={wrapRef} style={{ flex: 1, minWidth: 0, position: "relative", overflow: "hidden" }}>
             <canvas
               ref={canvasRef}
               style={{
                 width: size.w || "100%",
                 height: size.h || "100%",
-                display: "block",
+                display: viewMode === "2d" ? "block" : "none",
                 touchAction: "none",
                 cursor: tool === "select" ? "default" : "crosshair",
               }}
@@ -1381,6 +1534,19 @@ export default function MapPanel(props: IDockviewPanelProps) {
               }}
               onWheel={onWheel}
             />
+
+            {viewMode === "3d" && (
+              <MapTerrain3D
+                workspace={workspace}
+                dark={theme === "dark"}
+                nativeParties={visibleBaseParties}
+                projectPins={project3DPins}
+                zones={zones}
+                showBase={showBase}
+                showZones={showZones}
+                hudStyle={hudBar}
+              />
+            )}
 
             {/* Top-left floating tools + search + layer HUD */}
             <div
@@ -1408,31 +1574,50 @@ export default function MapPanel(props: IDockviewPanelProps) {
 
               <span style={{ width: 1, height: 16, background: "var(--border)" }} />
 
-              {(
-                [
-                  { id: "select", label: "Seç", Icon: MousePointer2, tip: "Seç ve sürükle (Alt+sürükle = kaydır)" },
-                  { id: "polygon", label: "Poligon", Icon: Pentagon, tip: "Çokgen bölge çiz (çift tık / Enter bitirir)" },
-                  { id: "circle", label: "Daire", Icon: Circle, tip: "Merkez + yarıçap tıkla" },
-                  { id: "route", label: "Rota", Icon: Route, tip: "Devriye / kervan durakları çiz" },
-                ] as const
-              ).map(({ id, label, Icon, tip }) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`uw-pill ${tool === id ? "active" : ""}`}
-                  aria-pressed={tool === id}
-                  title={tip}
-                  onClick={() => {
-                    setTool(id);
-                    setDrawingPts([]);
-                    if (id !== "select") setInspectorTab("zones");
-                  }}
-                  style={{ height: 24, fontSize: 11.5, display: "inline-flex", alignItems: "center", gap: 4 }}
-                >
-                  <Icon size={12} />
-                  {label}
-                </button>
-              ))}
+              <button
+                type="button"
+                className={`uw-pill ${viewMode === "3d" ? "active" : ""}`}
+                aria-pressed={viewMode === "3d"}
+                onClick={() => setViewMode((m) => (m === "2d" ? "3d" : "2d"))}
+                title="Gerçek Warband map.txt 3B arazi görünümünü aç/kapat"
+                style={{ height: 24, fontSize: 11.5, display: "inline-flex", alignItems: "center", gap: 4 }}
+              >
+                <Box size={12} />
+                {viewMode === "3d" ? "3B Arazi" : "3B"}
+              </button>
+
+              <span style={{ width: 1, height: 16, background: "var(--border)" }} />
+
+              {viewMode === "2d" &&
+                (
+                  [
+                    { id: "select", label: "Seç", Icon: MousePointer2, tip: "Seç ve sürükle (Alt+sürükle = kaydır)" },
+                    { id: "polygon", label: "Poligon", Icon: Pentagon, tip: "Çokgen bölge çiz (çift tık / Enter bitirir)" },
+                    { id: "circle", label: "Daire", Icon: Circle, tip: "Merkez + yarıçap tıkla" },
+                    { id: "route", label: "Rota", Icon: Route, tip: "Devriye / kervan durakları çiz" },
+                    ...(!isDecompileProject
+                      ? [{ id: "place" as const, label: "+ Yerleşim", Icon: MapPinPlus, tip: "Haritaya tıklayarak yeni şehir/kale/köy ekle (features/map_parties.uw)" }]
+                      : []),
+                  ] as const
+                ).map(({ id, label, Icon, tip }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`uw-pill ${tool === id ? "active" : ""}`}
+                    aria-pressed={tool === id}
+                    title={tip}
+                    onClick={() => {
+                      setTool(id);
+                      setDrawingPts([]);
+                      setPendingPlace(null);
+                      if (id !== "select" && id !== "place") setInspectorTab("zones");
+                    }}
+                    style={{ height: 24, fontSize: 11.5, display: "inline-flex", alignItems: "center", gap: 4 }}
+                  >
+                    <Icon size={12} />
+                    {label}
+                  </button>
+                ))}
 
               <span style={{ width: 1, height: 16, background: "var(--border)" }} />
 
@@ -1492,8 +1677,8 @@ export default function MapPanel(props: IDockviewPanelProps) {
               )}
             </div>
 
-            {/* Active drawing status banner */}
-            {tool !== "select" && (
+            {/* Active drawing / placement status banner */}
+            {viewMode === "2d" && tool !== "select" && (
               <div
                 style={{
                   ...hudBar,
@@ -1509,13 +1694,15 @@ export default function MapPanel(props: IDockviewPanelProps) {
                 }}
               >
                 <span>
-                  {tool === "polygon"
-                    ? `Poligon çiziliyor (${drawingPts.length} köşe) — tıkla, bitirmek için çift tık / Enter`
-                    : tool === "route"
-                      ? `Rota çiziliyor (${drawingPts.length} durak) — tıkla, bitirmek için çift tık / Enter`
-                      : drawingPts.length === 0
-                        ? "Daire merkezi için haritaya tıkla"
-                        : "Yarıçapı belirlemek için ikinci kez tıkla"}
+                  {tool === "place"
+                    ? "Yeni yerleşim eklemek için haritada bir noktaya tıkla"
+                    : tool === "polygon"
+                      ? `Poligon çiziliyor (${drawingPts.length} köşe) — tıkla, bitirmek için çift tık / Enter`
+                      : tool === "route"
+                        ? `Rota çiziliyor (${drawingPts.length} durak) — tıkla, bitirmek için çift tık / Enter`
+                        : drawingPts.length === 0
+                          ? "Daire merkezi için haritaya tıkla"
+                          : "Yarıçapı belirlemek için ikinci kez tıkla"}
                 </span>
                 {((tool === "polygon" && drawingPts.length >= 3) ||
                   (tool === "route" && drawingPts.length >= 2)) && (
@@ -1532,6 +1719,68 @@ export default function MapPanel(props: IDockviewPanelProps) {
                   }}
                 >
                   <X size={12} /> İptal
+                </button>
+              </div>
+            )}
+
+            {/* Inline New Settlement Placement Popover */}
+            {viewMode === "2d" && pendingPlace && (
+              <div
+                style={{
+                  ...hudBar,
+                  position: "absolute",
+                  top: 54,
+                  left: 10,
+                  display: "flex",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 6,
+                  padding: "7px 10px",
+                  fontSize: 11.5,
+                  zIndex: 6,
+                }}
+              >
+                <span className="mono" style={{ color: "var(--muted)", fontSize: 11 }}>
+                  ({pendingPlace[0].toFixed(1)}, {pendingPlace[1].toFixed(1)})
+                </span>
+                <input
+                  value={newPartyId}
+                  onChange={(e) => setNewPartyId(e.target.value)}
+                  placeholder="kimlik (ör. kuzey_hisari)"
+                  className="uw-input mono"
+                  style={{ width: 138, height: 24, fontSize: 11.5 }}
+                />
+                <input
+                  value={newPartyName}
+                  onChange={(e) => setNewPartyName(e.target.value)}
+                  placeholder="Görünen ad"
+                  className="uw-input"
+                  style={{ width: 138, height: 24, fontSize: 11.5 }}
+                />
+                <select
+                  value={newPartyTpl}
+                  onChange={(e) => setNewPartyTpl(e.target.value as "town_1" | "castle_1" | "village_1")}
+                  className="uw-input"
+                  style={{ height: 24, fontSize: 11.5 }}
+                >
+                  <option value="town_1">Şehir (town_1)</option>
+                  <option value="castle_1">Kale (castle_1)</option>
+                  <option value="village_1">Köy (village_1)</option>
+                </select>
+                <button
+                  type="button"
+                  className="uw-btn uw-btn-primary uw-btn-sm"
+                  disabled={authoringBusy}
+                  onClick={() => void handleCreatePlacedParty()}
+                >
+                  <Check size={12} /> Oluştur
+                </button>
+                <button
+                  type="button"
+                  className="uw-btn uw-btn-sm"
+                  onClick={() => setPendingPlace(null)}
+                >
+                  <X size={12} />
                 </button>
               </div>
             )}
@@ -1579,65 +1828,67 @@ export default function MapPanel(props: IDockviewPanelProps) {
               </button>
             </div>
 
-            {/* Bottom-left zoom + legend HUD */}
-            <div
-              style={{
-                ...hudBar,
-                position: "absolute",
-                bottom: 10,
-                left: 10,
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                padding: "4px 9px",
-                fontSize: 11,
-                color: "var(--muted)",
-              }}
-            >
-              <div style={{ display: "flex", gap: 4 }}>
-                <button
-                  type="button"
-                  className="uw-btn uw-btn-sm"
-                  style={{ width: 22, padding: 0 }}
-                  onClick={() => setView((v) => ({ ...v, scale: Math.min(40, v.scale * 1.35) }))}
-                  title="Yakınlaştır"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  className="uw-btn uw-btn-sm"
-                  style={{ width: 22, padding: 0 }}
-                  onClick={() => setView((v) => ({ ...v, scale: Math.max(0.4, v.scale / 1.35) }))}
-                  title="Uzaklaştır"
-                >
-                  -
-                </button>
+            {/* Bottom-left zoom + legend HUD (2D mode only; 3D has its own elevation HUD) */}
+            {viewMode === "2d" && (
+              <div
+                style={{
+                  ...hudBar,
+                  position: "absolute",
+                  bottom: 10,
+                  left: 10,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "4px 9px",
+                  fontSize: 11,
+                  color: "var(--muted)",
+                }}
+              >
+                <div style={{ display: "flex", gap: 4 }}>
+                  <button
+                    type="button"
+                    className="uw-btn uw-btn-sm"
+                    style={{ width: 22, padding: 0 }}
+                    onClick={() => setView((v) => ({ ...v, scale: Math.min(40, v.scale * 1.35) }))}
+                    title="Yakınlaştır"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    className="uw-btn uw-btn-sm"
+                    style={{ width: 22, padding: 0 }}
+                    onClick={() => setView((v) => ({ ...v, scale: Math.max(0.4, v.scale / 1.35) }))}
+                    title="Uzaklaştır"
+                  >
+                    -
+                  </button>
+                </div>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#eab308" }} />
+                  Şehir
+                </span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#94a3b8" }} />
+                  Kale
+                </span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#64748b" }} />
+                  Köy
+                </span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--accent)" }} />
+                  Proje
+                </span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <span style={{ width: 8, height: 8, borderRadius: 2, border: "1.5px solid #ef4444", background: "rgba(239,68,68,0.2)" }} />
+                  Bölge
+                </span>
               </div>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#eab308" }} />
-                Şehir
-              </span>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#94a3b8" }} />
-                Kale
-              </span>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#64748b" }} />
-                Köy
-              </span>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--accent)" }} />
-                Proje
-              </span>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 2, border: "1.5px solid #ef4444", background: "rgba(239,68,68,0.2)" }} />
-                Bölge
-              </span>
-            </div>
+            )}
 
-            {/* Bottom-right live world coordinate pill */}
-            {cursorWorld && (
+            {/* Bottom-right live world coordinate pill (2D) */}
+            {viewMode === "2d" && cursorWorld && (
               <div
                 className="mono"
                 style={{
@@ -1775,17 +2026,32 @@ export default function MapPanel(props: IDockviewPanelProps) {
                         <div className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
                           party.{baseSelectedParty.id} · ({baseSelectedParty.x.toFixed(1)}, {baseSelectedParty.y.toFixed(1)})
                         </div>
-                        <button
-                          type="button"
-                          className="uw-btn uw-btn-sm"
-                          onClick={() =>
-                            void copyToClipboard(
-                              `(${baseSelectedParty.x.toFixed(1)}, ${baseSelectedParty.y.toFixed(1)})`,
-                            )
-                          }
-                        >
-                          <Copy size={12} /> Koordinatı Kopyala
-                        </button>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button
+                            type="button"
+                            className="uw-btn uw-btn-sm"
+                            style={{ flex: 1, justifyContent: "center" }}
+                            onClick={() =>
+                              void copyToClipboard(
+                                `(${baseSelectedParty.x.toFixed(1)}, ${baseSelectedParty.y.toFixed(1)})`,
+                              )
+                            }
+                          >
+                            <Copy size={12} /> Koordinat
+                          </button>
+                          {!isDecompileProject && !baseSelectedParty.system && (
+                            <button
+                              type="button"
+                              className="uw-btn uw-btn-primary uw-btn-sm"
+                              style={{ flex: 1, justifyContent: "center" }}
+                              disabled={authoringBusy}
+                              title="features/map_overrides.uw içine override party.<id> ekler; artık sürükleyip taşıyabilirsiniz"
+                              onClick={() => void handleOverrideNativeParty(baseSelectedParty)}
+                            >
+                              <MapPinPlus size={12} /> Projede Ez
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ) : selected && selectedCoords ? (
                       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -2002,6 +2268,64 @@ export default function MapPanel(props: IDockviewPanelProps) {
                         </label>
                       )}
                     </div>
+
+                    {zoneAnalytics && (
+                      <div
+                        style={{
+                          padding: "6px 8px",
+                          background: "var(--bg)",
+                          border: "1px solid var(--border)",
+                          borderRadius: "var(--radius-control)",
+                          fontSize: 11,
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 5,
+                        }}
+                      >
+                        {zoneAnalytics.kind === "route" ? (
+                          <div style={{ display: "flex", justifyContent: "space-between", color: "var(--muted)" }}>
+                            <span>Toplam uzunluk ({zoneAnalytics.segments} segment)</span>
+                            <span className="mono" style={{ color: "var(--text)" }}>
+                              {zoneAnalytics.length.toFixed(1)} birim
+                            </span>
+                          </div>
+                        ) : (
+                          <>
+                            <div style={{ display: "flex", justifyContent: "space-between", color: "var(--muted)" }}>
+                              <span>Alan · İçindeki yerleşimler</span>
+                              <span className="mono" style={{ color: "var(--text)" }}>
+                                {zoneAnalytics.area.toFixed(0)} br² · {zoneAnalytics.inside.length}
+                              </span>
+                            </div>
+                            {zoneAnalytics.inside.length > 0 && (
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, maxHeight: 58, overflowY: "auto" }}>
+                                {zoneAnalytics.inside.slice(0, 14).map((item) => (
+                                  <button
+                                    key={`${item.source}:${item.id}`}
+                                    type="button"
+                                    className="uw-badge"
+                                    style={{
+                                      cursor: "pointer",
+                                      fontSize: 10,
+                                      border: "1px solid var(--border-strong)",
+                                    }}
+                                    title={`${item.name} (${item.x.toFixed(1)}, ${item.y.toFixed(1)})`}
+                                    onClick={() => setView((v) => ({ ...v, cx: item.x, cy: item.y }))}
+                                  >
+                                    {item.name}
+                                  </button>
+                                ))}
+                                {zoneAnalytics.inside.length > 14 && (
+                                  <span style={{ color: "var(--faint)", fontSize: 10 }}>
+                                    +{zoneAnalytics.inside.length - 14}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
 
                     <pre
                       className="mono"

@@ -9,7 +9,7 @@ use base64::Engine as _;
 use image::{ImageEncoder, RgbaImage};
 use std::path::{Path, PathBuf};
 
-use crate::dto::MapTerrainOut;
+use crate::dto::{MapTerrainMeshOut, MapTerrainOut};
 
 /// Locate a Warband `map.txt`, preferring the active workspace (for custom
 /// campaign maps like Light&Darkness or total conversions) before falling
@@ -362,6 +362,194 @@ pub(crate) fn render_map_txt(path: &Path, dark: bool) -> Result<MapTerrainOut, S
     })
 }
 
+/// Builds a Three.js-ready 3D terrain mesh directly from Warband's `map.txt`:
+/// flat-shaded biome-colored triangles with directional mountain hillshading +
+/// a `64x64` elevation heightfield for draping 3D settlement pins and spatial zones.
+pub(crate) fn render_map_txt_mesh(path: &Path, dark: bool) -> Result<MapTerrainMeshOut, String> {
+    let raw = std::fs::read_to_string(path)
+        .map_err(|e| format!("Harita dosyası okunamadı ({}): {e}", path.display()))?;
+    let mut lines = raw.lines().map(str::trim).filter(|l| !l.is_empty());
+
+    let vertex_count: usize = lines
+        .next()
+        .ok_or_else(|| "map.txt boş".to_string())?
+        .parse()
+        .map_err(|_| "map.txt vertex sayısı okunamadı".to_string())?;
+    if vertex_count == 0 || vertex_count > 500_000 {
+        return Err(format!("Geçersiz map.txt vertex sayısı: {vertex_count}"));
+    }
+
+    let mut verts: Vec<[f32; 3]> = Vec::with_capacity(vertex_count);
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    let mut min_z = f32::INFINITY;
+    let mut max_z = f32::NEG_INFINITY;
+
+    for _ in 0..vertex_count {
+        let line = lines
+            .next()
+            .ok_or_else(|| "map.txt vertex listesi eksik".to_string())?;
+        let mut it = line.split_whitespace();
+        let x: f32 = it.next().and_then(|s| s.parse().ok()).unwrap_or(0.0);
+        let y: f32 = it.next().and_then(|s| s.parse().ok()).unwrap_or(0.0);
+        let z: f32 = it.next().and_then(|s| s.parse().ok()).unwrap_or(0.0);
+        if x < min_x { min_x = x; }
+        if x > max_x { max_x = x; }
+        if y < min_y { min_y = y; }
+        if y > max_y { max_y = y; }
+        if z < min_z { min_z = z; }
+        if z > max_z { max_z = z; }
+        verts.push([x, y, z]);
+    }
+
+    let face_count: usize = lines
+        .next()
+        .ok_or_else(|| "map.txt yüz sayısı eksik".to_string())?
+        .parse()
+        .map_err(|_| "map.txt yüz sayısı okunamadı".to_string())?;
+    if face_count == 0 || face_count > 1_000_000 {
+        return Err(format!("Geçersiz map.txt yüz sayısı: {face_count}"));
+    }
+
+    const GRID: usize = 64;
+    let mut grid_sum = vec![0.0f32; GRID * GRID];
+    let mut grid_cnt = vec![0u32; GRID * GRID];
+    let world_w = (max_x - min_x).max(1.0);
+    let world_h = (max_y - min_y).max(1.0);
+    for v in &verts {
+        let gx = (((v[0] - min_x) / world_w) * (GRID - 1) as f32)
+            .round()
+            .clamp(0.0, (GRID - 1) as f32) as usize;
+        let gy = (((v[1] - min_y) / world_h) * (GRID - 1) as f32)
+            .round()
+            .clamp(0.0, (GRID - 1) as f32) as usize;
+        let idx = gy * GRID + gx;
+        grid_sum[idx] += v[2];
+        grid_cnt[idx] += 1;
+    }
+    let height_grid: Vec<f32> = grid_sum
+        .into_iter()
+        .zip(grid_cnt)
+        .map(|(s, c)| if c > 0 { s / (c as f32) } else { 0.0 })
+        .collect();
+
+    let lx = -0.55f32;
+    let ly = 0.55f32;
+    let lz = 0.63f32;
+
+    let mut pos_bytes: Vec<u8> = Vec::with_capacity(face_count.min(100_000) * 3 * 12);
+    let mut col_bytes: Vec<u8> = Vec::with_capacity(face_count.min(100_000) * 3 * 3);
+    let mut parsed_faces = 0usize;
+
+    for _ in 0..face_count {
+        let Some(line) = lines.next() else {
+            break;
+        };
+        let mut it = line.split_whitespace();
+        let t_raw: u32 = match it.next().and_then(|s| s.parse().ok()) {
+            Some(v) => v,
+            None => continue,
+        };
+        let terrain = (t_raw & 0x0F) as u8;
+        let _unused = it.next();
+        let n_verts: usize = it.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        if n_verts < 3 {
+            continue;
+        }
+        let i0: usize = match it.next().and_then(|s| s.parse().ok()) {
+            Some(v) if v < verts.len() => v,
+            _ => continue,
+        };
+        let i1: usize = match it.next().and_then(|s| s.parse().ok()) {
+            Some(v) if v < verts.len() => v,
+            _ => continue,
+        };
+        let i2: usize = match it.next().and_then(|s| s.parse().ok()) {
+            Some(v) if v < verts.len() => v,
+            _ => continue,
+        };
+        parsed_faces += 1;
+
+        let v0 = verts[i0];
+        let v1 = verts[i1];
+        let v2 = verts[i2];
+
+        let shade = if is_water(terrain) {
+            1.0f32
+        } else {
+            let ux = v1[0] - v0[0];
+            let uy = v1[1] - v0[1];
+            let uz = (v1[2] - v0[2]) * 1.45;
+            let vx = v2[0] - v0[0];
+            let vy = v2[1] - v0[1];
+            let vz = (v2[2] - v0[2]) * 1.45;
+            let mut nx = uy * vz - uz * vy;
+            let mut ny = uz * vx - ux * vz;
+            let mut nz = ux * vy - uy * vx;
+            if nz < 0.0 {
+                nx = -nx;
+                ny = -ny;
+                nz = -nz;
+            }
+            let len = (nx * nx + ny * ny + nz * nz).sqrt().max(1e-5);
+            let dot = ((nx * lx + ny * ly + nz * lz) / len).clamp(0.0, 1.0);
+            let avg_z = ((v0[2] + v1[2] + v2[2]) / 3.0).clamp(0.0, 16.0);
+            let elev_boost = 1.0 + (avg_z / 16.0) * 0.25;
+            (0.68 + dot * 0.55) * elev_boost
+        };
+
+        let base = biome_rgb(terrain, dark);
+        let r = (base[0] * shade).clamp(0.0, 255.0) as u8;
+        let g = (base[1] * shade).clamp(0.0, 255.0) as u8;
+        let b = (base[2] * shade).clamp(0.0, 255.0) as u8;
+
+        // Water vertices sit cleanly at z = 0; land uses real elevation.
+        for v in [v0, v1, v2] {
+            let z = if is_water(terrain) { 0.0 } else { v[2] };
+            pos_bytes.extend_from_slice(&v[0].to_le_bytes());
+            pos_bytes.extend_from_slice(&v[1].to_le_bytes());
+            pos_bytes.extend_from_slice(&z.to_le_bytes());
+            col_bytes.push(r);
+            col_bytes.push(g);
+            col_bytes.push(b);
+        }
+    }
+
+    Ok(MapTerrainMeshOut {
+        positions: base64::engine::general_purpose::STANDARD.encode(&pos_bytes),
+        colors: base64::engine::general_purpose::STANDARD.encode(&col_bytes),
+        face_count: parsed_faces,
+        vertex_count,
+        min_x: min_x as f64,
+        max_x: max_x as f64,
+        min_y: min_y as f64,
+        max_y: max_y as f64,
+        min_z: min_z as f64,
+        max_z: max_z as f64,
+        grid_size: GRID,
+        height_grid,
+        source_path: path.display().to_string(),
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn read_map_terrain_mesh(
+    root: Option<String>,
+    dark: bool,
+) -> Result<Option<MapTerrainMeshOut>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root_path = root.as_deref().map(Path::new);
+        let Some(map_path) = find_map_txt(root_path) else {
+            return Ok(None);
+        };
+        render_map_txt_mesh(&map_path, dark).map(Some)
+    })
+    .await
+    .map_err(|e| format!("3B harita görev hatası: {e}"))?
+}
+
 #[tauri::command]
 pub(crate) async fn read_map_terrain(
     root: Option<String>,
@@ -405,5 +593,38 @@ mod tests {
         assert!((out.max_x - 100.0).abs() < 1e-3);
         assert!((out.min_y - (-80.0)).abs() < 1e-3);
         assert!((out.max_y - 80.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn renders_synthetic_map_txt_to_3d_mesh_and_heightgrid() {
+        let tmp = std::env::temp_dir().join("uw_test_map_terrain_3d.txt");
+        let content = "\
+4
+-100.0 -80.0 0.0
+100.0 -80.0 0.0
+100.0 80.0 6.0
+-100.0 80.0 3.0
+2
+0 0 3 0 1 2
+3 0 3 0 2 3
+";
+        std::fs::write(&tmp, content).expect("write synthetic map.txt");
+        let mesh = render_map_txt_mesh(&tmp, true).expect("render 3d mesh");
+        let _ = std::fs::remove_file(&tmp);
+        assert_eq!(mesh.face_count, 2);
+        assert_eq!(mesh.vertex_count, 4);
+        assert_eq!(mesh.grid_size, 64);
+        assert_eq!(mesh.height_grid.len(), 64 * 64);
+        let pos_raw = base64::engine::general_purpose::STANDARD
+            .decode(&mesh.positions)
+            .expect("decode positions");
+        let col_raw = base64::engine::general_purpose::STANDARD
+            .decode(&mesh.colors)
+            .expect("decode colors");
+        // 2 faces * 3 vertices * 3 f32 (12 bytes) = 72 bytes
+        assert_eq!(pos_raw.len(), 2 * 3 * 12);
+        // 2 faces * 3 vertices * 3 u8 = 18 bytes
+        assert_eq!(col_raw.len(), 2 * 3 * 3);
+        assert!((mesh.max_z - 6.0).abs() < 1e-3);
     }
 }

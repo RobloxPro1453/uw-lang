@@ -430,3 +430,36 @@ pub(crate) struct WorkspaceSymbolOut {
     pub(crate) line: u32,
     pub(crate) column: u32,
 }
+
+/// Interactive 3D terrain mesh extracted directly from Warband's `map.txt`
+/// (Map Editor 2.0 Phase 2 — Three.js WebGL 3D Calradia viewport).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MapTerrainMeshOut {
+    /// Base64 little-endian `f32` triples `[worldX, worldY, worldZ]` per triangle corner (3 * faces).
+    pub(crate) positions: String,
+    /// Base64 `u8` RGB triples per triangle corner (3 * faces), pre-shaded with Warband biome + hillshade.
+    pub(crate) colors: String,
+    pub(crate) face_count: usize,
+    pub(crate) vertex_count: usize,
+    pub(crate) min_x: f64,
+    pub(crate) max_x: f64,
+    pub(crate) min_y: f64,
+    pub(crate) max_y: f64,
+    pub(crate) min_z: f64,
+    pub(crate) max_z: f64,
+    /// `gridSize x gridSize` row-major elevation lookup (world Z) for draping 3D pins & zones.
+    pub(crate) grid_size: usize,
+    pub(crate) height_grid: Vec<f32>,
+    pub(crate) source_path: String,
+}
+
+/// Result of creating a new settlement or overriding a Native settlement from Map Editor.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MapPartyWriteOut {
+    pub(crate) path: String,
+    pub(crate) line: u32,
+    pub(crate) id: String,
+    pub(crate) mode: String,
+}

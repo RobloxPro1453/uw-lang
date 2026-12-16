@@ -462,6 +462,10 @@ export const api = {
   readMapTerrain(root: string | null, dark: boolean): Promise<MapTerrainResult | null> {
     return invoke("read_map_terrain", { root, dark });
   },
+  /** Extract a Three.js-ready 3D terrain mesh + heightfield directly from Warband's `map.txt`. */
+  readMapTerrainMesh(root: string | null, dark: boolean): Promise<MapTerrainMeshResult | null> {
+    return invoke("read_map_terrain_mesh", { root, dark });
+  },
   /** Load Map Editor 2.0 spatial zones/routes from `.uw-studio/map_zones.json`. */
   mapZonesLoad(root: string): Promise<MapZonesDoc> {
     return invoke("map_zones_load", { root });
@@ -473,6 +477,18 @@ export const api = {
   /** Export spatial zones/routes as a pure UW module (`import std.geo`). */
   mapZonesExportUw(root: string, relPath: string | null, doc: MapZonesDoc): Promise<MapZonesExportResult> {
     return invoke("map_zones_export_uw", { root, relPath, doc });
+  },
+  /** Create a new party (`mode="new"`) or override a Native party (`mode="override"`) in project `.uw`. */
+  mapUpsertPartyUw(
+    root: string,
+    mode: "new" | "override",
+    id: string,
+    name: string | null,
+    likeId: string | null,
+    x: number,
+    y: number,
+  ): Promise<MapPartyWriteResult> {
+    return invoke("map_upsert_party_uw", { root, mode, id, name, likeId, x, y });
   },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
@@ -698,6 +714,29 @@ export interface MapZonesExportResult {
   zoneCount: number;
   lines: number;
   code: string;
+}
+
+export interface MapTerrainMeshResult {
+  positions: string;
+  colors: string;
+  faceCount: number;
+  vertexCount: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+  gridSize: number;
+  heightGrid: number[];
+  sourcePath: string;
+}
+
+export interface MapPartyWriteResult {
+  path: string;
+  line: number;
+  id: string;
+  mode: "new" | "override" | string;
 }
 
 export interface WorkspaceSymbol {
