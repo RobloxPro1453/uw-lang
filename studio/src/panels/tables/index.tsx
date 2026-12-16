@@ -21,6 +21,7 @@ import {
   type TableSchemaField,
 } from "../../api";
 import { quoteKitText, unquoteKitText } from "../../lib/kitText";
+import { notifyExplorerRefresh } from "../../lib/workspaceEvents";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
 
@@ -347,6 +348,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
         return next;
       });
       pushConsole(`✔ Tablo kaydı kaydedildi: ${selected.kind}.${selected.id} (${selected.file})`);
+      notifyExplorerRefresh();
       await load();
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : String(e);

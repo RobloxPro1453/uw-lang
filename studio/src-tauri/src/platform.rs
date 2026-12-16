@@ -54,10 +54,15 @@ pub(crate) fn locate_uw_inner() -> Result<String, String> {
         }
     }
 
-    // 3) Dev fallback: <repo>/target/{release,debug}/uw.exe, relative to this
-    //    crate's manifest dir (studio/src-tauri).
+    // 3) Dev fallback: <repo>/target/{debug,release}/uw.exe, relative to this
+    //    crate's manifest dir (studio/src-tauri). Debug Studio prefers fresh debug `uw.exe`.
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for profile in ["release", "debug"] {
+    let profiles: [&str; 2] = if cfg!(debug_assertions) {
+        ["debug", "release"]
+    } else {
+        ["release", "debug"]
+    };
+    for profile in profiles {
         for name in exe_names {
             let candidate = manifest_dir
                 .join("..")

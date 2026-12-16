@@ -11,17 +11,17 @@ import {
   Box,
   Check,
   Circle,
-  Code2,
-  Copy,
   FileCode2,
   MapPinPlus,
+  Maximize2,
+  Minus,
   MousePointer2,
   Pentagon,
+  Plus,
   RefreshCw,
   Route,
   Save,
   Search,
-  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -36,13 +36,13 @@ import {
   type TableProjectRecordsResult,
   type TableRecord,
 } from "../../api";
+import { notifyExplorerRefresh } from "../../lib/workspaceEvents";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
-import { copyToClipboard } from "../../components/ContextMenu";
 import MapTerrain3D from "./MapTerrain3D";
+import MapLayersPanel, { type RightPanelTab } from "./MapLayersPanel";
 
 type ToolMode = "select" | "polygon" | "circle" | "route" | "place";
-type InspectorTab = "parties" | "zones";
 type ViewMode = "2d" | "3d";
 
 const ZONE_COLORS = [
@@ -56,19 +56,6 @@ const ZONE_COLORS = [
 
 function partyKey(r: TableRecord): string {
   return `${r.file}::${r.line}::${r.kind}::${r.id}::${r.mode}`;
-}
-
-function kindColor(kind: string): string {
-  switch (kind) {
-    case "town":
-      return "var(--accent)";
-    case "castle":
-      return "var(--success)";
-    case "village":
-      return "var(--link)";
-    default:
-      return "var(--muted)";
-  }
 }
 
 /** World coordinates of a party from its `initial_coordinates` field.
@@ -194,26 +181,6 @@ function routeLength(pts: Array<[number, number]>, looping: boolean): number {
   return total;
 }
 
-function usageSnippetFor(z: MapZone): string {
-  if (z.kind === "route") {
-    return [
-      "import lib.map_zones",
-      "",
-      `let i = map_zones.${z.id}_nearest(p.x, p.y)`,
-      `let next_i = map_zones.${z.id}_next(i)`,
-      `let (tx, ty) = map_zones.${z.id}_point(next_i)`,
-    ].join("\n");
-  }
-  return [
-    "import lib.map_zones",
-    "",
-    "let p = party.main_party.position",
-    `if map_zones.in_${z.id}(p.x, p.y) {`,
-    "    // Bölge içi özel kuralın (spawn, devriye, pusu...)",
-    "}",
-  ].join("\n");
-}
-
 function resolveProjectFile(file: string, workspace: string | null): string {
   if (!workspace) return file;
   const norm = file.replace(/\\/g, "/");
@@ -244,9 +211,14 @@ export default function MapPanel(props: IDockviewPanelProps) {
   const [view, setView] = useState<View>({ cx: 0, cy: 0, scale: 1.6 });
   const [baseParties, setBaseParties] = useState<NativeParty[]>([]);
   const [showBase, setShowBase] = useState(true);
+  const [showNativeTowns, setShowNativeTowns] = useState(true);
+  const [showNativeCastles, setShowNativeCastles] = useState(true);
+  const [showNativeVillages, setShowNativeVillages] = useState(true);
+  const [showProjectParties, setShowProjectParties] = useState(true);
   const [showSystem, setShowSystem] = useState(false);
   const [showTerrain, setShowTerrain] = useState(true);
   const [showZones, setShowZones] = useState(true);
+  const [hiddenZoneIds, setHiddenZoneIds] = useState<Set<string>>(() => new Set());
   const [showGrid, setShowGrid] = useState(false);
   const [terrain, setTerrain] = useState<MapTerrainResult | null>(null);
   const [terrainImg, setTerrainImg] = useState<HTMLImageElement | null>(null);
@@ -256,12 +228,11 @@ export default function MapPanel(props: IDockviewPanelProps) {
 
   // Map Editor 2.0 spatial zones/routes state
   const [tool, setTool] = useState<ToolMode>("select");
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("parties");
+  const [rightTab, setRightTab] = useState<RightPanelTab>("layers");
   const [zones, setZones] = useState<MapZone[]>([]);
   const [savedZonesJson, setSavedZonesJson] = useState<string>("[]");
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   const [drawingPts, setDrawingPts] = useState<Array<[number, number]>>([]);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("2d");
   const [pendingPlace, setPendingPlace] = useState<[number, number] | null>(null);
   const [newPartyId, setNewPartyId] = useState("");
@@ -284,13 +255,41 @@ export default function MapPanel(props: IDockviewPanelProps) {
   >(null);
 
   const visibleBaseParties = useMemo(
-    () => (showSystem ? baseParties : baseParties.filter((b) => !b.system)),
-    [baseParties, showSystem],
+    () =>
+      baseParties.filter((b) => {
+        if (b.system) return showSystem;
+        if (b.id.startsWith("town_")) return showNativeTowns;
+        if (b.id.startsWith("castle_")) return showNativeCastles;
+        if (b.id.startsWith("village_")) return showNativeVillages;
+        return true;
+      }),
+    [baseParties, showSystem, showNativeTowns, showNativeCastles, showNativeVillages],
   );
-  const hiddenSystemCount = useMemo(
-    () => baseParties.filter((b) => b.system).length,
-    [baseParties],
+  const nativeCounts = useMemo(() => {
+    let towns = 0;
+    let castles = 0;
+    let villages = 0;
+    let system = 0;
+    for (const b of baseParties) {
+      if (b.system) system += 1;
+      else if (b.id.startsWith("town_")) towns += 1;
+      else if (b.id.startsWith("castle_")) castles += 1;
+      else if (b.id.startsWith("village_")) villages += 1;
+    }
+    return { towns, castles, villages, system };
+  }, [baseParties]);
+  const visibleZones = useMemo(
+    () => zones.filter((z) => !hiddenZoneIds.has(z.id)),
+    [zones, hiddenZoneIds],
   );
+  const toggleZoneVisible = useCallback((id: string) => {
+    setHiddenZoneIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
 
   const zonesDirty = useMemo(() => JSON.stringify(zones) !== savedZonesJson, [zones, savedZonesJson]);
 
@@ -527,7 +526,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
       setSelectedZoneId(id);
       setSelectedKey(null);
       setBaseSelectedId(null);
-      setInspectorTab("zones");
+      setRightTab("inspector");
       setDrawingPts([]);
       setTool("select");
       setShowZones(true);
@@ -547,31 +546,69 @@ export default function MapPanel(props: IDockviewPanelProps) {
       setSelectedZoneId(id);
       setSelectedKey(null);
       setBaseSelectedId(null);
-      setInspectorTab("zones");
+      setRightTab("inspector");
       setDrawingPts([]);
       setTool("select");
       setShowZones(true);
     }
   }, [tool, drawingPts, zones]);
 
-  // Keyboard shortcuts for active drawing (Enter = finish, Esc = cancel, Backspace = undo vertex)
+  // Keyboard shortcuts: drawing controls (Enter/Esc/Backspace) + Photoshop-style single-key tools (V/P/C/R/N/F).
   useEffect(() => {
-    if (tool === "select") return;
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target != null &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
       if (e.key === "Escape") {
         setDrawingPts([]);
+        setPendingPlace(null);
         setTool("select");
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        commitDrawing();
-      } else if (e.key === "Backspace" && drawingPts.length > 0) {
-        e.preventDefault();
-        setDrawingPts((pts) => pts.slice(0, -1));
+        return;
+      }
+      if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (tool !== "select") {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commitDrawing();
+          return;
+        }
+        if (e.key === "Backspace" && drawingPts.length > 0) {
+          e.preventDefault();
+          setDrawingPts((pts) => pts.slice(0, -1));
+          return;
+        }
+      }
+      if (viewMode !== "2d") return;
+      const k = e.key.toLowerCase();
+      if (k === "v") {
+        setTool("select");
+        setDrawingPts([]);
+        setPendingPlace(null);
+      } else if (k === "p") {
+        setTool("polygon");
+        setDrawingPts([]);
+        setPendingPlace(null);
+      } else if (k === "c") {
+        setTool("circle");
+        setDrawingPts([]);
+        setPendingPlace(null);
+      } else if (k === "r") {
+        setTool("route");
+        setDrawingPts([]);
+        setPendingPlace(null);
+      } else if (k === "n" && !isDecompileProject) {
+        setTool("place");
+        setDrawingPts([]);
+        setPendingPlace(null);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tool, drawingPts.length, commitDrawing]);
+  }, [tool, drawingPts.length, commitDrawing, viewMode, isDecompileProject]);
 
   const fitAll = useCallback(() => {
     if (size.w === 0) return;
@@ -703,7 +740,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
 
     // --- Spatial zones & patrol routes layer (under pins so pins remain easy to click) ---
     if (showZones) {
-      for (const z of zones) {
+      for (const z of visibleZones) {
         const isSel = z.id === selectedZoneId;
         const matchZone =
           needle !== "" &&
@@ -961,7 +998,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
     }
 
     // Project parties layer
-    for (const { party } of placed) {
+    if (showProjectParties) for (const { party } of placed) {
       const c = effectiveCoords(party);
       if (!c) continue;
       const [sx, sy] = toScreen(c[0], c[1]);
@@ -1009,6 +1046,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
     toWorld,
     visibleBaseParties,
     showBase,
+    showProjectParties,
     showTerrain,
     showZones,
     showGrid,
@@ -1016,7 +1054,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
     terrainImg,
     baseSelectedId,
     parties,
-    zones,
+    visibleZones,
     selectedZoneId,
     tool,
     drawingPts,
@@ -1030,6 +1068,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
   };
 
   const hitParty = (sx: number, sy: number): TableRecord | null => {
+    if (!showProjectParties) return null;
     let best: TableRecord | null = null;
     let bestDist = 14 * 14;
     for (const { party } of placed) {
@@ -1066,8 +1105,8 @@ export default function MapPanel(props: IDockviewPanelProps) {
     if (!showZones) return null;
     const [wx, wy] = toWorld(sx, sy);
     // Check routes first (thin lines), then circles, then polygons (topmost last wins)
-    for (let i = zones.length - 1; i >= 0; i--) {
-      const z = zones[i]!;
+    for (let i = visibleZones.length - 1; i >= 0; i--) {
+      const z = visibleZones[i]!;
       if (z.kind === "route" && z.points.length >= 2) {
         const segCount = z.looping ? z.points.length : z.points.length - 1;
         for (let s = 0; s < segCount; s++) {
@@ -1152,7 +1191,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
         setSelectedZoneId(id);
         setSelectedKey(null);
         setBaseSelectedId(null);
-        setInspectorTab("zones");
+        setRightTab("inspector");
         setDrawingPts([]);
         setTool("select");
         setShowZones(true);
@@ -1194,7 +1233,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
       setBaseSelectedId(null);
       setSelectedZoneId(null);
       setSelectedKey(key);
-      setInspectorTab("parties");
+      setRightTab("inspector");
       if (hit.mode !== "decompile") {
         const c = effectiveCoords(hit);
         if (c) {
@@ -1217,7 +1256,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
       setSelectedKey(null);
       setSelectedZoneId(null);
       setBaseSelectedId(baseHit.id);
-      setInspectorTab("parties");
+      setRightTab("inspector");
       return;
     }
 
@@ -1227,7 +1266,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
       setSelectedKey(null);
       setBaseSelectedId(null);
       setSelectedZoneId(zHit.id);
-      setInspectorTab("zones");
+      setRightTab("inspector");
       return;
     }
 
@@ -1343,7 +1382,10 @@ export default function MapPanel(props: IDockviewPanelProps) {
     }
 
     setSaving(false);
-    if (savedParties > 0) pushConsole(`✔ Harita: ${savedParties} parti konumu kaydedildi`);
+    if (savedParties > 0) {
+      pushConsole(`✔ Harita: ${savedParties} parti konumu kaydedildi`);
+      notifyExplorerRefresh({ expandDir: "features" });
+    }
     if (savedZonesOk) pushConsole(`✔ Harita: ${zonesSnapshot.length} bölge/rota kaydedildi (.uw-studio/map_zones.json)`);
     if (failures.length > 0 && workspaceRef.current === wsAtStart) setSaveError(failures.join("\n"));
 
@@ -1378,6 +1420,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
       });
       if (workspaceRef.current !== wsAtStart) return;
       setSavedZonesJson(JSON.stringify(zonesSnapshot));
+      notifyExplorerRefresh({ expandDir: "lib" });
       pushConsole(`✔ Harita UW kodu üretildi: lib/map_zones.uw (${res.zoneCount} katman, ${res.lines} satır)`);
       if (openAfter) {
         openEditor(res.path, 1);
@@ -1406,10 +1449,15 @@ export default function MapPanel(props: IDockviewPanelProps) {
     }
   };
 
-  const deleteSelectedZone = () => {
-    if (!selectedZoneId) return;
-    setZones((prev) => prev.filter((z) => z.id !== selectedZoneId));
-    setSelectedZoneId(null);
+  const deleteZoneById = (id: string) => {
+    setZones((prev) => prev.filter((z) => z.id !== id));
+    setHiddenZoneIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    if (selectedZoneId === id) setSelectedZoneId(null);
   };
 
   const handleOverrideNativeParty = async (np: NativeParty) => {
@@ -1426,9 +1474,11 @@ export default function MapPanel(props: IDockviewPanelProps) {
         round2(np.x),
         round2(np.y),
       );
-      pushConsole(`Harita: ${res.path}:${res.line} -> override party.${res.id} eklendi`);
+      pushConsole(`✔ Harita: ${res.path}:${res.line} -> override party.${res.id} eklendi`);
+      notifyExplorerRefresh({ expandDir: "features" });
       await load({ includeZones: false });
       setBaseSelectedId(null);
+      setRightTab("inspector");
     } catch (e) {
       setSaveError(String(e));
     } finally {
@@ -1455,10 +1505,21 @@ export default function MapPanel(props: IDockviewPanelProps) {
         pendingPlace[0],
         pendingPlace[1],
       );
-      pushConsole(`Harita: ${res.path}:${res.line} -> new party.${res.id} like ${newPartyTpl} oluşturuldu`);
+      pushConsole(`✔ Harita: ${res.path}:${res.line} -> new party.${res.id} like ${newPartyTpl} oluşturuldu`);
+      notifyExplorerRefresh({ expandDir: "features" });
       setPendingPlace(null);
-      await load({ includeZones: false });
-      setInspectorTab("parties");
+      const refreshed = await api.tableProjectRecords(workspace, "parties");
+      if (workspaceRef.current === workspace) {
+        setData(refreshed);
+        const created = (refreshed.tables.parties ?? []).find((p) => p.id === res.id);
+        if (created) {
+          setSelectedKey(partyKey(created));
+          setBaseSelectedId(null);
+          setSelectedZoneId(null);
+          setRightTab("inspector");
+        }
+      }
+      setShowProjectParties(true);
     } catch (e) {
       setSaveError(String(e));
     } finally {
@@ -1485,6 +1546,11 @@ export default function MapPanel(props: IDockviewPanelProps) {
       )
     : zones;
 
+  const dirtyPartyKeys = useMemo(
+    () => new Set(dirtyParties.map((p) => partyKey(p))),
+    [dirtyParties],
+  );
+
   const hudBar: CSSProperties = {
     background:
       theme === "dark"
@@ -1496,8 +1562,31 @@ export default function MapPanel(props: IDockviewPanelProps) {
     borderRadius: "var(--radius-control)",
   };
 
+  const toolItems: Array<{
+    id: ToolMode;
+    label: string;
+    shortcut: string;
+    Icon: typeof MousePointer2;
+    tip: string;
+  }> = [
+    { id: "select", label: "Seç", shortcut: "V", Icon: MousePointer2, tip: "Seç ve sürükle (V · Alt+sürükle = haritayı kaydır)" },
+    ...(!isDecompileProject
+      ? [{ id: "place" as const, label: "Yerleşim", shortcut: "N", Icon: MapPinPlus, tip: "Yeni şehir / kale / köy ekle (N)" }]
+      : []),
+    { id: "polygon", label: "Poligon", shortcut: "P", Icon: Pentagon, tip: "Çokgen bölge çiz (P · çift tık / Enter bitirir)" },
+    { id: "circle", label: "Daire", shortcut: "C", Icon: Circle, tip: "Daire bölge çiz (C · merkez + yarıçap)" },
+    { id: "route", label: "Rota", shortcut: "R", Icon: Route, tip: "Devriye / kervan rotası çiz (R)" },
+  ];
+
+  const activateTool = (nextTool: ToolMode) => {
+    setViewMode("2d");
+    setTool(nextTool);
+    setDrawingPts([]);
+    setPendingPlace(null);
+  };
+
   return (
-    <div className="uw-panel">
+    <div className="uw-panel" style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       {!inTauri ? (
         <CenterNote icon="info" title="Harita editörü masaüstü uygulamasında çalışır." />
       ) : !workspace ? (
@@ -1513,209 +1602,60 @@ export default function MapPanel(props: IDockviewPanelProps) {
       ) : !data ? (
         <CenterNote icon="info" title="Henüz okunmadı." />
       ) : (
-        <div className="uw-split">
-          {/* Full-bleed strategic map canvas (2D Canvas or Three.js 3D Calradia Terrain) */}
-          <div ref={wrapRef} style={{ flex: 1, minWidth: 0, position: "relative", overflow: "hidden" }}>
-            <canvas
-              ref={canvasRef}
-              style={{
-                width: size.w || "100%",
-                height: size.h || "100%",
-                display: viewMode === "2d" ? "block" : "none",
-                touchAction: "none",
-                cursor: tool === "select" ? "default" : "crosshair",
-              }}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-              onDoubleClick={() => {
-                if (tool === "polygon" || tool === "route") commitDrawing();
-              }}
-              onWheel={onWheel}
-            />
-
-            {viewMode === "3d" && (
-              <MapTerrain3D
-                workspace={workspace}
-                dark={theme === "dark"}
-                nativeParties={visibleBaseParties}
-                projectPins={project3DPins}
-                zones={zones}
-                showBase={showBase}
-                showZones={showZones}
-                hudStyle={hudBar}
-                onSelectNativeParty={(id) => {
-                  setSelectedKey(null);
-                  setBaseSelectedId(id);
-                  setInspectorTab("parties");
-                }}
-                onSelectProjectParty={(id) => {
-                  const found = placed.find((item) => item.party.id === id);
-                  if (found) {
-                    setBaseSelectedId(null);
-                    setSelectedKey(partyKey(found.party));
-                    setInspectorTab("parties");
-                  }
-                }}
+        <>
+          {/* Flush Corporate Top Bar (replaces the old overcrowded floating strip) */}
+          <div
+            style={{
+              height: 36,
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "0 10px",
+              background: "var(--surface)",
+              borderBottom: "1px solid var(--border)",
+              minWidth: 0,
+            }}
+          >
+            <div className="uw-search" style={{ width: 200, height: 24 }}>
+              <Search size={12} color="var(--faint)" style={{ flexShrink: 0 }} />
+              <input
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Şehir, parti, bölge ara..."
               />
-            )}
-
-            {/* Top-left floating tools + search + layer HUD */}
-            <div
-              style={{
-                ...hudBar,
-                position: "absolute",
-                top: 10,
-                left: 10,
-                display: "flex",
-                alignItems: "center",
-                flexWrap: "wrap",
-                gap: 5,
-                padding: "4px 6px",
-                maxWidth: "calc(100% - 290px)",
-              }}
-            >
-              <div className="uw-search" style={{ width: 170, height: 24 }}>
-                <Search size={12} color="var(--faint)" style={{ flexShrink: 0 }} />
-                <input
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  placeholder="Şehir, parti, bölge..."
-                />
-              </div>
-
-              <span style={{ width: 1, height: 16, background: "var(--border)" }} />
-
-              <button
-                type="button"
-                className={`uw-pill ${viewMode === "3d" ? "active" : ""}`}
-                aria-pressed={viewMode === "3d"}
-                onClick={() => setViewMode((m) => (m === "2d" ? "3d" : "2d"))}
-                title="Gerçek Warband map.txt 3B arazi görünümünü aç/kapat"
-                style={{ height: 24, fontSize: 11.5, display: "inline-flex", alignItems: "center", gap: 4 }}
-              >
-                <Box size={12} />
-                {viewMode === "3d" ? "3B Arazi" : "3B"}
-              </button>
-
-              <span style={{ width: 1, height: 16, background: "var(--border)" }} />
-
-              {viewMode === "2d" &&
-                (
-                  [
-                    { id: "select", label: "Seç", Icon: MousePointer2, tip: "Seç ve sürükle (Alt+sürükle = kaydır)" },
-                    { id: "polygon", label: "Poligon", Icon: Pentagon, tip: "Çokgen bölge çiz (çift tık / Enter bitirir)" },
-                    { id: "circle", label: "Daire", Icon: Circle, tip: "Merkez + yarıçap tıkla" },
-                    { id: "route", label: "Rota", Icon: Route, tip: "Devriye / kervan durakları çiz" },
-                    ...(!isDecompileProject
-                      ? [{ id: "place" as const, label: "+ Yerleşim", Icon: MapPinPlus, tip: "Haritaya tıklayarak yeni şehir/kale/köy ekle (features/map_parties.uw)" }]
-                      : []),
-                  ] as const
-                ).map(({ id, label, Icon, tip }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`uw-pill ${tool === id ? "active" : ""}`}
-                    aria-pressed={tool === id}
-                    title={tip}
-                    onClick={() => {
-                      setTool(id);
-                      setDrawingPts([]);
-                      setPendingPlace(null);
-                      if (id !== "select" && id !== "place") setInspectorTab("zones");
-                    }}
-                    style={{ height: 24, fontSize: 11.5, display: "inline-flex", alignItems: "center", gap: 4 }}
-                  >
-                    <Icon size={12} />
-                    {label}
-                  </button>
-                ))}
-
-              <span style={{ width: 1, height: 16, background: "var(--border)" }} />
-
-              <button type="button" className="uw-btn uw-btn-sm" onClick={fitAll} title="Kalradya'yı ekrana sığdır">
-                Sığdır
-              </button>
-              <button
-                type="button"
-                className={`uw-pill ${showTerrain ? "active" : ""}`}
-                aria-pressed={showTerrain}
-                disabled={!terrainImg}
-                onClick={() => setShowTerrain((v) => !v)}
-                title={terrain ? `Arazi: ${terrain.sourcePath} (${terrain.faces.toLocaleString("tr-TR")} üçgen)` : "map.txt bulunamadı"}
-                style={{ height: 24, fontSize: 11.5 }}
-              >
-                Arazi
-              </button>
-              <button
-                type="button"
-                className={`uw-pill ${showBase ? "active" : ""}`}
-                aria-pressed={showBase}
-                disabled={visibleBaseParties.length === 0}
-                onClick={() => setShowBase((v) => !v)}
-                style={{ height: 24, fontSize: 11.5 }}
-              >
-                Yerleşimler ({visibleBaseParties.length})
-              </button>
-              <button
-                type="button"
-                className={`uw-pill ${showZones ? "active" : ""}`}
-                aria-pressed={showZones}
-                onClick={() => setShowZones((v) => !v)}
-                style={{ height: 24, fontSize: 11.5 }}
-              >
-                Bölgeler ({zones.length})
-              </button>
-              <button
-                type="button"
-                className={`uw-pill ${showGrid ? "active" : ""}`}
-                aria-pressed={showGrid}
-                onClick={() => setShowGrid((v) => !v)}
-                style={{ height: 24, fontSize: 11.5 }}
-              >
-                Izgara
-              </button>
-              {hiddenSystemCount > 0 && (
+              {filter && (
                 <button
                   type="button"
-                  className={`uw-pill ${showSystem ? "active" : ""}`}
-                  aria-pressed={showSystem}
-                  onClick={() => setShowSystem((v) => !v)}
-                  title="Gizli {!} / pf_disabled Native motor kuklalarını göster"
-                  style={{ height: 24, fontSize: 11 }}
+                  onClick={() => setFilter("")}
+                  title="Aramayı temizle"
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    color: "var(--faint)",
+                    padding: 0,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                  }}
                 >
-                  Sistem ({hiddenSystemCount})
+                  <X size={11} />
                 </button>
               )}
             </div>
 
-            {/* Active drawing / placement status banner */}
-            {viewMode === "2d" && tool !== "select" && (
-              <div
-                style={{
-                  ...hudBar,
-                  position: "absolute",
-                  top: 52,
-                  left: 10,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "5px 10px",
-                  fontSize: 11.5,
-                  color: "var(--text)",
-                }}
-              >
-                <span>
+            {/* Active drawing status OR subtle map summary */}
+            {viewMode === "2d" && tool !== "select" ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 11.5, color: "var(--text)" }}>
+                <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {tool === "place"
-                    ? "Yeni yerleşim eklemek için haritada bir noktaya tıkla"
+                    ? "Yeni yerleşim için haritada bir noktaya tıklayın"
                     : tool === "polygon"
-                      ? `Poligon çiziliyor (${drawingPts.length} köşe) — tıkla, bitirmek için çift tık / Enter`
+                      ? `Poligon (${drawingPts.length} köşe) — çift tık veya Enter bitirir`
                       : tool === "route"
-                        ? `Rota çiziliyor (${drawingPts.length} durak) — tıkla, bitirmek için çift tık / Enter`
+                        ? `Rota (${drawingPts.length} durak) — çift tık veya Enter bitirir`
                         : drawingPts.length === 0
-                          ? "Daire merkezi için haritaya tıkla"
-                          : "Yarıçapı belirlemek için ikinci kez tıkla"}
+                          ? "Daire merkezi için haritaya tıklayın"
+                          : "Yarıçap için ikinci noktaya tıklayın"}
                 </span>
                 {((tool === "polygon" && drawingPts.length >= 3) ||
                   (tool === "route" && drawingPts.length >= 2)) && (
@@ -1734,660 +1674,492 @@ export default function MapPanel(props: IDockviewPanelProps) {
                   <X size={12} /> İptal
                 </button>
               </div>
-            )}
-
-            {/* Inline New Settlement Placement Popover */}
-            {viewMode === "2d" && pendingPlace && (
-              <div
+            ) : (
+              <span
                 style={{
-                  ...hudBar,
-                  position: "absolute",
-                  top: 54,
-                  left: 10,
-                  display: "flex",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: 6,
-                  padding: "7px 10px",
                   fontSize: 11.5,
-                  zIndex: 6,
+                  color: "var(--muted)",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
                 }}
               >
-                <span className="mono" style={{ color: "var(--muted)", fontSize: 11 }}>
-                  ({pendingPlace[0].toFixed(1)}, {pendingPlace[1].toFixed(1)})
-                </span>
-                <input
-                  value={newPartyId}
-                  onChange={(e) => setNewPartyId(e.target.value)}
-                  placeholder="kimlik (ör. kuzey_hisari)"
-                  className="uw-input mono"
-                  style={{ width: 138, height: 24, fontSize: 11.5 }}
-                />
-                <input
-                  value={newPartyName}
-                  onChange={(e) => setNewPartyName(e.target.value)}
-                  placeholder="Görünen ad"
-                  className="uw-input"
-                  style={{ width: 138, height: 24, fontSize: 11.5 }}
-                />
-                <select
-                  value={newPartyTpl}
-                  onChange={(e) => setNewPartyTpl(e.target.value as "town_1" | "castle_1" | "village_1")}
-                  className="uw-input"
-                  style={{ height: 24, fontSize: 11.5 }}
-                >
-                  <option value="town_1">Şehir (town_1)</option>
-                  <option value="castle_1">Kale (castle_1)</option>
-                  <option value="village_1">Köy (village_1)</option>
-                </select>
-                <button
-                  type="button"
-                  className="uw-btn uw-btn-primary uw-btn-sm"
-                  disabled={authoringBusy}
-                  onClick={() => void handleCreatePlacedParty()}
-                >
-                  <Check size={12} /> Oluştur
-                </button>
-                <button
-                  type="button"
-                  className="uw-btn uw-btn-sm"
-                  onClick={() => setPendingPlace(null)}
-                >
-                  <X size={12} />
-                </button>
-              </div>
+                Kalradya · {parties.length} proje · {zones.length} bölge · {visibleBaseParties.length} Native
+              </span>
             )}
 
-            {/* Top-right floating save/export/refresh HUD */}
+            <span style={{ flex: 1 }} />
+
+            {/* Segmented 2B / 3B switch */}
             <div
               style={{
-                ...hudBar,
-                position: "absolute",
-                top: 10,
-                right: 10,
-                display: "flex",
-                alignItems: "center",
-                gap: 5,
-                padding: "4px 6px",
+                display: "inline-flex",
+                border: "1px solid var(--border-strong)",
+                borderRadius: "var(--radius-control)",
+                overflow: "hidden",
+                background: "var(--bg)",
               }}
             >
               <button
                 type="button"
-                className="uw-btn uw-btn-sm"
-                disabled={loading || saving || exporting}
-                onClick={() => void handleManualRefresh()}
-                title="Konumları ve bölgeleri yeniden oku"
+                onClick={() => setViewMode("2d")}
+                style={{
+                  height: 22,
+                  padding: "0 8px",
+                  border: "none",
+                  background: viewMode === "2d" ? "var(--accent)" : "transparent",
+                  color: viewMode === "2d" ? "#fff" : "var(--muted)",
+                  fontSize: 11,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
               >
-                <RefreshCw size={12} />
+                2B
               </button>
               <button
                 type="button"
-                className="uw-btn uw-btn-sm"
-                disabled={exporting || saving || zones.length === 0}
-                onClick={() => void exportUwZones(true)}
-                title="Çizili bölge ve rotaları saf UW kodu olarak lib/map_zones.uw dosyasına yaz"
+                onClick={() => setViewMode("3d")}
+                title="Gerçek Warband map.txt 3B arazi görünümü"
+                style={{
+                  height: 22,
+                  padding: "0 8px",
+                  border: "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  background: viewMode === "3d" ? "var(--accent)" : "transparent",
+                  color: viewMode === "3d" ? "#fff" : "var(--muted)",
+                  fontSize: 11,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
               >
-                <FileCode2 size={12} />
-                UW Üret
-              </button>
-              <button
-                type="button"
-                className={totalDirtyCount > 0 ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
-                disabled={saving || exporting || totalDirtyCount === 0}
-                onClick={() => void saveAll()}
-              >
-                <Save size={12} />
-                Kaydet{totalDirtyCount > 0 ? ` (${totalDirtyCount})` : ""}
+                <Box size={11} /> 3B
               </button>
             </div>
 
-            {/* Bottom-left zoom + legend HUD (2D mode only; 3D has its own elevation HUD) */}
-            {viewMode === "2d" && (
-              <div
-                style={{
-                  ...hudBar,
-                  position: "absolute",
-                  bottom: 10,
-                  left: 10,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: "4px 9px",
-                  fontSize: 11,
-                  color: "var(--muted)",
-                }}
-              >
-                <div style={{ display: "flex", gap: 4 }}>
-                  <button
-                    type="button"
-                    className="uw-btn uw-btn-sm"
-                    style={{ width: 22, padding: 0 }}
-                    onClick={() => setView((v) => ({ ...v, scale: Math.min(40, v.scale * 1.35) }))}
-                    title="Yakınlaştır"
-                  >
-                    +
-                  </button>
-                  <button
-                    type="button"
-                    className="uw-btn uw-btn-sm"
-                    style={{ width: 22, padding: 0 }}
-                    onClick={() => setView((v) => ({ ...v, scale: Math.max(0.4, v.scale / 1.35) }))}
-                    title="Uzaklaştır"
-                  >
-                    -
-                  </button>
-                </div>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#eab308" }} />
-                  Şehir
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#94a3b8" }} />
-                  Kale
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#64748b" }} />
-                  Köy
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--accent)" }} />
-                  Proje
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <span style={{ width: 8, height: 8, borderRadius: 2, border: "1.5px solid #ef4444", background: "rgba(239,68,68,0.2)" }} />
-                  Bölge
-                </span>
-              </div>
-            )}
-
-            {/* Bottom-right live world coordinate pill (2D) */}
-            {viewMode === "2d" && cursorWorld && (
-              <div
-                className="mono"
-                style={{
-                  ...hudBar,
-                  position: "absolute",
-                  bottom: 10,
-                  right: 10,
-                  padding: "4px 9px",
-                  fontSize: 11,
-                  color: "var(--muted)",
-                }}
-              >
-                X {cursorWorld[0].toFixed(1)} · Y {cursorWorld[1].toFixed(1)}
-              </div>
-            )}
-
-            {(error || saveError) && (
-              <div
-                className="uw-banner uw-banner-error"
-                style={{ position: "absolute", top: 56, right: 12, maxWidth: 420, zIndex: 5 }}
-              >
-                {saveError || error}
-              </div>
-            )}
+            <button
+              type="button"
+              className="uw-btn uw-btn-sm"
+              disabled={exporting || saving || zones.length === 0}
+              onClick={() => void exportUwZones(true)}
+              title="Çizili bölge ve rotaları saf UW kodu olarak lib/map_zones.uw dosyasına yaz"
+            >
+              <FileCode2 size={12} />
+              UW Üret
+            </button>
+            <button
+              type="button"
+              className={totalDirtyCount > 0 ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
+              disabled={saving || exporting || totalDirtyCount === 0}
+              onClick={() => void saveAll()}
+            >
+              <Save size={12} />
+              Kaydet{totalDirtyCount > 0 ? ` (${totalDirtyCount})` : ""}
+            </button>
+            <button
+              type="button"
+              className="uw-btn uw-btn-sm"
+              disabled={loading || saving || exporting}
+              onClick={() => void handleManualRefresh()}
+              title="Konumları ve bölgeleri diskten yeniden oku"
+            >
+              <RefreshCw size={12} />
+            </button>
           </div>
 
-          {/* Right Inspector: Parties | Zones & Routes */}
-          <div className="uw-pane-inspector" style={{ width: 286 }}>
+          {/* Main 3-Column Photoshop-Style Workspace: Left Tool Rail | Canvas | Right Layers/Inspector */}
+          <div style={{ flex: 1, minHeight: 0, display: "flex", minWidth: 0 }}>
+            {/* Slim Left Vertical Tool Rail (40px) */}
             <div
               style={{
-                padding: "8px 10px",
-                borderBottom: "1px solid var(--border)",
+                width: 40,
+                flexShrink: 0,
+                background: "var(--surface)",
+                borderRight: "1px solid var(--border)",
                 display: "flex",
-                gap: 6,
+                flexDirection: "column",
+                alignItems: "center",
+                padding: "6px 0",
+                gap: 4,
+                userSelect: "none",
               }}
             >
-              <button
-                type="button"
-                className={`uw-pill ${inspectorTab === "parties" ? "active" : ""}`}
-                style={{ flex: 1, justifyContent: "center", height: 26, fontSize: 12 }}
-                onClick={() => setInspectorTab("parties")}
-              >
-                Partiler ({listedParties.length})
-              </button>
-              <button
-                type="button"
-                className={`uw-pill ${inspectorTab === "zones" ? "active" : ""}`}
-                style={{ flex: 1, justifyContent: "center", height: 26, fontSize: 12 }}
-                onClick={() => setInspectorTab("zones")}
-              >
-                Bölgeler ({listedZones.length})
-              </button>
-            </div>
-
-            {inspectorTab === "parties" ? (
-              <>
-                <div className="uw-scroll" style={{ padding: "6px 0", flex: 1 }}>
-                  {listedParties.map((p) => {
-                    const key = partyKey(p);
-                    const isSelected = selected !== null && partyKey(selected) === key;
-                    const c = effectiveCoords(p);
-                    const dirty = dirtyParties.some((d) => partyKey(d) === key);
-                    return (
-                      <div
-                        key={key}
-                        role="button"
-                        tabIndex={0}
-                        title={`${p.file}:${p.line}`}
-                        className={`uw-list-row ${isSelected ? "selected" : ""}`}
-                        onClick={() => {
-                          setBaseSelectedId(null);
-                          setSelectedZoneId(null);
-                          setSelectedKey(key);
-                          if (c) setView((v) => ({ ...v, cx: c[0], cy: c[1] }));
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setBaseSelectedId(null);
-                            setSelectedZoneId(null);
-                            setSelectedKey(key);
-                          }
-                        }}
-                      >
-                        <span
-                          aria-hidden
-                          style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: "50%",
-                            background: kindColor(p.kind),
-                            flexShrink: 0,
-                          }}
-                        />
-                        <span
-                          style={{
-                            fontSize: 12.5,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            flex: 1,
-                            minWidth: 0,
-                          }}
-                        >
-                          {displayName(p)}
-                        </span>
-                        {dirty && <span style={{ color: "var(--accent)", fontSize: 10 }}>●</span>}
-                        <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: 10.5, flexShrink: 0 }}>
-                          {c ? `${c[0].toFixed(0)}, ${c[1].toFixed(0)}` : "-"}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {listedParties.length === 0 && (
-                    <div style={{ color: "var(--muted)", fontSize: 12, padding: "12px 14px" }}>
-                      {parties.length === 0 ? "Bu projede parti kaydı yok." : "Eşleşen parti yok."}
-                    </div>
-                  )}
-                  {unplaced.length > 0 && needle === "" && (
-                    <div style={{ color: "var(--faint)", fontSize: 11, padding: "6px 14px", lineHeight: 1.5 }}>
-                      {unplaced.length} parti konumsuz.
-                    </div>
-                  )}
-                </div>
-
-                {/* Selected party / Native settlement detail card */}
-                {(selected && selectedCoords) || baseSelectedParty ? (
-                  <div style={{ padding: 12, borderTop: "1px solid var(--border)", background: "var(--surface)" }}>
-                    {baseSelectedParty ? (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                          <span className="uw-heading" style={{ fontSize: 13 }}>{baseSelectedParty.name}</span>
-                          <span className="uw-badge">{baseSelectedParty.system ? "Sistem" : "Native"}</span>
-                        </div>
-                        <div className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
-                          party.{baseSelectedParty.id} · ({baseSelectedParty.x.toFixed(1)}, {baseSelectedParty.y.toFixed(1)})
-                        </div>
-                        <div style={{ display: "flex", gap: 6 }}>
-                          <button
-                            type="button"
-                            className="uw-btn uw-btn-sm"
-                            style={{ flex: 1, justifyContent: "center" }}
-                            onClick={() =>
-                              void copyToClipboard(
-                                `(${baseSelectedParty.x.toFixed(1)}, ${baseSelectedParty.y.toFixed(1)})`,
-                              )
-                            }
-                          >
-                            <Copy size={12} /> Koordinat
-                          </button>
-                          {!isDecompileProject && !baseSelectedParty.system && (
-                            <button
-                              type="button"
-                              className="uw-btn uw-btn-primary uw-btn-sm"
-                              style={{ flex: 1, justifyContent: "center" }}
-                              disabled={authoringBusy}
-                              title="features/map_overrides.uw içine override party.<id> ekler; artık sürükleyip taşıyabilirsiniz"
-                              onClick={() => void handleOverrideNativeParty(baseSelectedParty)}
-                            >
-                              <MapPinPlus size={12} /> Projede Ez
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ) : selected && selectedCoords ? (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                          <span className="uw-heading" style={{ fontSize: 13 }}>{displayName(selected)}</span>
-                          <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>{selected.id}</span>
-                        </div>
-                        {selected.mode === "decompile" ? (
-                          <div className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
-                            ({selectedCoords[0].toFixed(1)}, {selectedCoords[1].toFixed(1)})
-                          </div>
-                        ) : (
-                          <form
-                            key={`${partyKey(selected)}:${Math.round(selectedCoords[0] * 100)},${Math.round(selectedCoords[1] * 100)}`}
-                            style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 6, alignItems: "center" }}
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              const fd = new FormData(e.currentTarget);
-                              const x = Number.parseFloat(String(fd.get("x") ?? ""));
-                              const y = Number.parseFloat(String(fd.get("y") ?? ""));
-                              if (Number.isFinite(x) && Number.isFinite(y)) {
-                                setDrafts((prev) => ({ ...prev, [partyKey(selected)]: [x, y] }));
-                              }
-                            }}
-                          >
-                            <input name="x" aria-label="X" defaultValue={selectedCoords[0].toFixed(1)} className="uw-input mono" style={{ height: 26, fontSize: 12 }} />
-                            <input name="y" aria-label="Y" defaultValue={selectedCoords[1].toFixed(1)} className="uw-input mono" style={{ height: 26, fontSize: 12 }} />
-                            <button type="submit" className="uw-btn uw-btn-sm">Taşı</button>
-                          </form>
-                        )}
-                        <button
-                          type="button"
-                          className="uw-btn uw-btn-sm"
-                          onClick={() => openEditor(resolveProjectFile(selected.file, workspace), selected.line)}
-                        >
-                          <Code2 size={12} /> Koda Git ({selected.file}:{selected.line})
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <>
-                <div className="uw-scroll" style={{ padding: "6px 0", flex: 1 }}>
-                  {listedZones.map((z) => {
-                    const isSel = z.id === selectedZoneId;
-                    return (
-                      <div
-                        key={z.id}
-                        role="button"
-                        tabIndex={0}
-                        className={`uw-list-row ${isSel ? "selected" : ""}`}
-                        onClick={() => {
-                          setSelectedKey(null);
-                          setBaseSelectedId(null);
-                          setSelectedZoneId(z.id);
-                          const c = zoneCenter(z);
-                          if (c) setView((v) => ({ ...v, cx: c[0], cy: c[1] }));
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setSelectedZoneId(z.id);
-                          }
-                        }}
-                      >
-                        <span
-                          aria-hidden
-                          style={{
-                            width: 9,
-                            height: 9,
-                            borderRadius: z.kind === "circle" ? "50%" : 2,
-                            background: z.color,
-                            flexShrink: 0,
-                          }}
-                        />
-                        <span
-                          style={{
-                            fontSize: 12.5,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            flex: 1,
-                            minWidth: 0,
-                          }}
-                        >
-                          {z.label || z.id}
-                        </span>
-                        <span className="uw-badge" style={{ fontSize: 10 }}>
-                          {z.kind === "polygon"
-                            ? `${z.points.length} köşe`
-                            : z.kind === "circle"
-                              ? `r=${z.radius}`
-                              : `${z.points.length} durak`}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {listedZones.length === 0 && (
-                    <div style={{ color: "var(--muted)", fontSize: 12, padding: "14px", lineHeight: 1.55 }}>
-                      Henüz bölge veya rota çizilmedi. Üstten <strong>Poligon</strong>,{" "}
-                      <strong>Daire</strong> veya <strong>Rota</strong> seçip haritada çiz; tek tıkla{" "}
-                      <code className="mono">lib/map_zones.uw</code> üret.
-                    </div>
-                  )}
-                </div>
-
-                {/* Selected Zone / Route Inspector + Pure UW Code Bridge */}
-                {selectedZone && (
-                  <div
-                    style={{
-                      padding: 12,
-                      borderTop: "1px solid var(--border)",
-                      background: "var(--surface)",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 8,
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                      <span className="uw-section-title" style={{ margin: 0 }}>
-                        {selectedZone.kind === "polygon"
-                          ? "Poligon Bölge"
-                          : selectedZone.kind === "circle"
-                            ? "Daire Bölge"
-                            : "Devriye Rotası"}
-                      </span>
-                      <button
-                        type="button"
-                        className="uw-btn uw-btn-sm"
-                        title="Bu katmanı sil"
-                        onClick={deleteSelectedZone}
-                        style={{ color: "var(--danger)" }}
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                      <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
-                        UW Kimliği
-                        <input
-                          value={selectedZone.id}
-                          onChange={(e) => {
-                            const cleaned = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "");
-                            if (cleaned && !zones.some((z) => z.id === cleaned && z.id !== selectedZone.id)) {
-                              updateSelectedZone({ id: cleaned });
-                            }
-                          }}
-                          className="uw-input mono"
-                          style={{
-                            height: 25,
-                            fontSize: 11.5,
-                            borderColor: isValidUwIdent(selectedZone.id) ? undefined : "var(--danger)",
-                          }}
-                        />
-                      </label>
-                      <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
-                        Etiket
-                        <input
-                          value={selectedZone.label}
-                          onChange={(e) => updateSelectedZone({ label: e.target.value })}
-                          className="uw-input"
-                          style={{ height: 25, fontSize: 11.5 }}
-                        />
-                      </label>
-                    </div>
-
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                      <div style={{ display: "flex", gap: 5 }}>
-                        {ZONE_COLORS.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            aria-label={`Renk ${c}`}
-                            onClick={() => updateSelectedZone({ color: c })}
-                            style={{
-                              width: 16,
-                              height: 16,
-                              borderRadius: 3,
-                              background: c,
-                              border: selectedZone.color === c ? "2px solid var(--text-strong)" : "1px solid rgba(0,0,0,0.3)",
-                              padding: 0,
-                            }}
-                          />
-                        ))}
-                      </div>
-                      {selectedZone.kind === "circle" && (
-                        <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}>
-                          r=
-                          <input
-                            type="number"
-                            min={0.5}
-                            step={0.5}
-                            value={selectedZone.radius}
-                            onChange={(e) => {
-                              const r = Number.parseFloat(e.target.value);
-                              if (Number.isFinite(r) && r > 0) updateSelectedZone({ radius: round2(r) });
-                            }}
-                            className="uw-input mono"
-                            style={{ width: 62, height: 24, fontSize: 11.5 }}
-                          />
-                        </label>
-                      )}
-                      {selectedZone.kind === "route" && (
-                        <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--text)" }}>
-                          <input
-                            type="checkbox"
-                            checked={selectedZone.looping}
-                            onChange={(e) => updateSelectedZone({ looping: e.target.checked })}
-                          />
-                          Döngüsel
-                        </label>
-                      )}
-                    </div>
-
-                    {zoneAnalytics && (
-                      <div
-                        style={{
-                          padding: "6px 8px",
-                          background: "var(--bg)",
-                          border: "1px solid var(--border)",
-                          borderRadius: "var(--radius-control)",
-                          fontSize: 11,
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 5,
-                        }}
-                      >
-                        {zoneAnalytics.kind === "route" ? (
-                          <div style={{ display: "flex", justifyContent: "space-between", color: "var(--muted)" }}>
-                            <span>Toplam uzunluk ({zoneAnalytics.segments} segment)</span>
-                            <span className="mono" style={{ color: "var(--text)" }}>
-                              {zoneAnalytics.length.toFixed(1)} birim
-                            </span>
-                          </div>
-                        ) : (
-                          <>
-                            <div style={{ display: "flex", justifyContent: "space-between", color: "var(--muted)" }}>
-                              <span>Alan · İçindeki yerleşimler</span>
-                              <span className="mono" style={{ color: "var(--text)" }}>
-                                {zoneAnalytics.area.toFixed(0)} br² · {zoneAnalytics.inside.length}
-                              </span>
-                            </div>
-                            {zoneAnalytics.inside.length > 0 && (
-                              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, maxHeight: 58, overflowY: "auto" }}>
-                                {zoneAnalytics.inside.slice(0, 14).map((item) => (
-                                  <button
-                                    key={`${item.source}:${item.id}`}
-                                    type="button"
-                                    className="uw-badge"
-                                    style={{
-                                      cursor: "pointer",
-                                      fontSize: 10,
-                                      border: "1px solid var(--border-strong)",
-                                    }}
-                                    title={`${item.name} (${item.x.toFixed(1)}, ${item.y.toFixed(1)})`}
-                                    onClick={() => setView((v) => ({ ...v, cx: item.x, cy: item.y }))}
-                                  >
-                                    {item.name}
-                                  </button>
-                                ))}
-                                {zoneAnalytics.inside.length > 14 && (
-                                  <span style={{ color: "var(--faint)", fontSize: 10 }}>
-                                    +{zoneAnalytics.inside.length - 14}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
+              {toolItems.map(({ id, Icon, tip, shortcut }, idx) => {
+                const active = viewMode === "2d" && tool === id;
+                return (
+                  <div key={id} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
+                    {idx === 2 && (
+                      <div style={{ width: 22, height: 1, background: "var(--border)", margin: "4px 0 6px" }} />
                     )}
-
-                    <pre
-                      className="mono"
+                    <button
+                      type="button"
+                      title={tip}
+                      aria-label={tip}
+                      aria-pressed={active}
+                      onClick={() => activateTool(id)}
                       style={{
-                        margin: 0,
-                        padding: "7px 8px",
-                        fontSize: 10.5,
-                        lineHeight: 1.45,
-                        background: "var(--bg)",
-                        border: "1px solid var(--border)",
-                        borderRadius: "var(--radius-control)",
-                        overflowX: "auto",
-                        color: "var(--text)",
+                        width: 28,
+                        height: 28,
+                        padding: 0,
+                        borderRadius: 4,
+                        border: active ? "1px solid var(--accent)" : "1px solid transparent",
+                        background: active ? "color-mix(in srgb, var(--accent) 18%, transparent)" : "transparent",
+                        color: active ? "var(--accent)" : "var(--muted)",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        cursor: "pointer",
+                        position: "relative",
                       }}
                     >
-                      {usageSnippetFor(selectedZone)}
-                    </pre>
-
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <button
-                        type="button"
-                        className="uw-btn uw-btn-sm"
-                        style={{ flex: 1, justifyContent: "center" }}
-                        onClick={() => {
-                          void copyToClipboard(usageSnippetFor(selectedZone));
-                          setCopiedId(selectedZone.id);
-                          window.setTimeout(() => setCopiedId((cur) => (cur === selectedZone.id ? null : cur)), 1400);
+                      <Icon size={15} strokeWidth={1.8} />
+                      <span
+                        style={{
+                          position: "absolute",
+                          right: 2,
+                          bottom: 1,
+                          fontSize: 8,
+                          fontWeight: 700,
+                          opacity: 0.65,
+                          lineHeight: 1,
                         }}
                       >
-                        <Copy size={12} />
-                        {copiedId === selectedZone.id ? "Kopyalandı" : "Örneği Kopyala"}
-                      </button>
-                      <button
-                        type="button"
-                        className="uw-btn uw-btn-primary uw-btn-sm"
-                        style={{ flex: 1, justifyContent: "center" }}
-                        disabled={exporting || saving}
-                        onClick={() => void exportUwZones(true)}
-                      >
-                        <FileCode2 size={12} />
-                        lib/map_zones.uw Yaz
-                      </button>
-                    </div>
+                        {shortcut}
+                      </span>
+                    </button>
                   </div>
-                )}
-              </>
-            )}
+                );
+              })}
+
+              <div style={{ width: 22, height: 1, background: "var(--border)", margin: "4px 0" }} />
+
+              {viewMode === "2d" && (
+                <>
+                  <button
+                    type="button"
+                    title="Haritayı ekrana sığdır"
+                    aria-label="Haritayı ekrana sığdır"
+                    onClick={fitAll}
+                    style={{
+                      width: 28,
+                      height: 28,
+                      padding: 0,
+                      borderRadius: 4,
+                      border: "1px solid transparent",
+                      background: "transparent",
+                      color: "var(--muted)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Maximize2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    title="Yakınlaştır"
+                    aria-label="Yakınlaştır"
+                    onClick={() => setView((v) => ({ ...v, scale: Math.min(40, v.scale * 1.35) }))}
+                    style={{
+                      width: 28,
+                      height: 26,
+                      padding: 0,
+                      borderRadius: 4,
+                      border: "1px solid transparent",
+                      background: "transparent",
+                      color: "var(--muted)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Plus size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    title="Uzaklaştır"
+                    aria-label="Uzaklaştır"
+                    onClick={() => setView((v) => ({ ...v, scale: Math.max(0.4, v.scale / 1.35) }))}
+                    style={{
+                      width: 28,
+                      height: 26,
+                      padding: 0,
+                      borderRadius: 4,
+                      border: "1px solid transparent",
+                      background: "transparent",
+                      color: "var(--muted)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Minus size={14} />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Clean Center Map Viewport (2D Canvas or 3D Three.js Terrain) */}
+            <div ref={wrapRef} style={{ flex: 1, minWidth: 0, position: "relative", overflow: "hidden" }}>
+              <canvas
+                ref={canvasRef}
+                style={{
+                  width: size.w || "100%",
+                  height: size.h || "100%",
+                  display: viewMode === "2d" ? "block" : "none",
+                  touchAction: "none",
+                  cursor: tool === "select" ? "default" : "crosshair",
+                }}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerUp}
+                onDoubleClick={() => {
+                  if (tool === "polygon" || tool === "route") commitDrawing();
+                }}
+                onWheel={onWheel}
+              />
+
+              {viewMode === "3d" && (
+                <MapTerrain3D
+                  workspace={workspace}
+                  dark={theme === "dark"}
+                  nativeParties={visibleBaseParties}
+                  projectPins={showProjectParties ? project3DPins : []}
+                  zones={visibleZones}
+                  showBase={showBase}
+                  showZones={showZones}
+                  hudStyle={hudBar}
+                  onSelectNativeParty={(id) => {
+                    setSelectedKey(null);
+                    setSelectedZoneId(null);
+                    setBaseSelectedId(id);
+                    setRightTab("inspector");
+                  }}
+                  onSelectProjectParty={(id) => {
+                    const found = placed.find((item) => item.party.id === id);
+                    if (found) {
+                      setBaseSelectedId(null);
+                      setSelectedZoneId(null);
+                      setSelectedKey(partyKey(found.party));
+                      setRightTab("inspector");
+                    }
+                  }}
+                />
+              )}
+
+              {/* Compact New Settlement Placement Popover */}
+              {viewMode === "2d" && pendingPlace && (
+                <div
+                  style={{
+                    ...hudBar,
+                    position: "absolute",
+                    top: 10,
+                    left: 10,
+                    display: "flex",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 6,
+                    padding: "7px 10px",
+                    fontSize: 11.5,
+                    zIndex: 6,
+                  }}
+                >
+                  <span className="mono" style={{ color: "var(--muted)", fontSize: 11 }}>
+                    ({pendingPlace[0].toFixed(1)}, {pendingPlace[1].toFixed(1)})
+                  </span>
+                  <input
+                    value={newPartyId}
+                    onChange={(e) => setNewPartyId(e.target.value)}
+                    placeholder="kimlik (ör. kuzey_hisari)"
+                    className="uw-input mono"
+                    style={{ width: 138, height: 24, fontSize: 11.5 }}
+                  />
+                  <input
+                    value={newPartyName}
+                    onChange={(e) => setNewPartyName(e.target.value)}
+                    placeholder="Görünen ad"
+                    className="uw-input"
+                    style={{ width: 138, height: 24, fontSize: 11.5 }}
+                  />
+                  <select
+                    value={newPartyTpl}
+                    onChange={(e) => setNewPartyTpl(e.target.value as "town_1" | "castle_1" | "village_1")}
+                    className="uw-input"
+                    style={{ height: 24, fontSize: 11.5 }}
+                  >
+                    <option value="town_1">Şehir (town_1)</option>
+                    <option value="castle_1">Kale (castle_1)</option>
+                    <option value="village_1">Köy (village_1)</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="uw-btn uw-btn-primary uw-btn-sm"
+                    disabled={authoringBusy}
+                    onClick={() => void handleCreatePlacedParty()}
+                  >
+                    <Check size={12} /> Oluştur
+                  </button>
+                  <button
+                    type="button"
+                    className="uw-btn uw-btn-sm"
+                    onClick={() => setPendingPlace(null)}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              )}
+
+              {/* Subtle bottom-left legend pill (2D) */}
+              {viewMode === "2d" && (
+                <div
+                  style={{
+                    ...hudBar,
+                    position: "absolute",
+                    bottom: 10,
+                    left: 10,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    padding: "4px 9px",
+                    fontSize: 11,
+                    color: "var(--muted)",
+                  }}
+                >
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#eab308" }} />
+                    Şehir
+                  </span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#94a3b8" }} />
+                    Kale
+                  </span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#64748b" }} />
+                    Köy
+                  </span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--accent)" }} />
+                    Proje
+                  </span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: 2, border: "1.5px solid #ef4444", background: "rgba(239,68,68,0.2)" }} />
+                    Bölge
+                  </span>
+                </div>
+              )}
+
+              {/* Subtle bottom-right live world coordinate pill (2D) */}
+              {viewMode === "2d" && cursorWorld && (
+                <div
+                  className="mono"
+                  style={{
+                    ...hudBar,
+                    position: "absolute",
+                    bottom: 10,
+                    right: 10,
+                    padding: "4px 9px",
+                    fontSize: 11,
+                    color: "var(--muted)",
+                  }}
+                >
+                  X {cursorWorld[0].toFixed(1)} · Y {cursorWorld[1].toFixed(1)}
+                </div>
+              )}
+
+              {(error || saveError) && (
+                <div
+                  className="uw-banner uw-banner-error"
+                  style={{ position: "absolute", top: 10, right: 10, maxWidth: 400, zIndex: 5 }}
+                >
+                  {saveError || error}
+                </div>
+              )}
+            </div>
+
+            {/* Right Photoshop-Style Dock: Katmanlar (Layers) & Özellikler (Inspector) */}
+            <MapLayersPanel
+              workspace={workspace}
+              rightTab={rightTab}
+              setRightTab={setRightTab}
+              isDecompileProject={isDecompileProject}
+              showZones={showZones}
+              setShowZones={setShowZones}
+              hiddenZoneIds={hiddenZoneIds}
+              toggleZoneVisible={toggleZoneVisible}
+              showProjectParties={showProjectParties}
+              setShowProjectParties={setShowProjectParties}
+              showBase={showBase}
+              setShowBase={setShowBase}
+              showNativeTowns={showNativeTowns}
+              setShowNativeTowns={setShowNativeTowns}
+              showNativeCastles={showNativeCastles}
+              setShowNativeCastles={setShowNativeCastles}
+              showNativeVillages={showNativeVillages}
+              setShowNativeVillages={setShowNativeVillages}
+              showSystem={showSystem}
+              setShowSystem={setShowSystem}
+              showTerrain={showTerrain}
+              setShowTerrain={setShowTerrain}
+              showGrid={showGrid}
+              setShowGrid={setShowGrid}
+              terrain={terrain}
+              hasTerrainImg={Boolean(terrainImg)}
+              nativeCounts={nativeCounts}
+              listedParties={listedParties}
+              totalPartiesCount={parties.length}
+              unplacedCount={unplaced.length}
+              dirtyPartyKeys={dirtyPartyKeys}
+              listedZones={listedZones}
+              allZones={zones}
+              effectiveCoords={effectiveCoords}
+              partyKey={partyKey}
+              selectedParty={selected}
+              selectedPartyCoords={selectedCoords}
+              baseSelectedParty={baseSelectedParty}
+              selectedZone={selectedZone}
+              zoneAnalytics={zoneAnalytics}
+              onSelectParty={(p) => {
+                const key = partyKey(p);
+                setBaseSelectedId(null);
+                setSelectedZoneId(null);
+                setSelectedKey(key);
+                setRightTab("inspector");
+                const c = effectiveCoords(p);
+                if (c) setView((v) => ({ ...v, cx: c[0], cy: c[1] }));
+              }}
+              onSelectZone={(z) => {
+                setSelectedKey(null);
+                setBaseSelectedId(null);
+                setSelectedZoneId(z.id);
+                setRightTab("inspector");
+                const c = zoneCenter(z);
+                if (c) setView((v) => ({ ...v, cx: c[0], cy: c[1] }));
+              }}
+              onDeleteZoneById={deleteZoneById}
+              onUpdateSelectedZone={updateSelectedZone}
+              onStartDrawTool={(t) => activateTool(t)}
+              onFocusWorld={(x, y) => setView((v) => ({ ...v, cx: x, cy: y }))}
+              onUpdatePartyCoordsDraft={(p, x, y) => {
+                setDrafts((prev) => ({ ...prev, [partyKey(p)]: [x, y] }));
+              }}
+              onPartySaved={async () => {
+                await load({ includeZones: false });
+              }}
+              onOpenPartyCode={(p) => openEditor(resolveProjectFile(p.file, workspace), p.line)}
+              onOverrideNativeParty={handleOverrideNativeParty}
+              onExportZones={() => exportUwZones(true)}
+              onLog={pushConsole}
+              authoringBusy={authoringBusy}
+              exporting={exporting}
+              saving={saving}
+            />
           </div>
-        </div>
+        </>
       )}
     </div>
   );

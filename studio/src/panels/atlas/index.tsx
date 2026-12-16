@@ -8,6 +8,7 @@ import type { KeyboardEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { BookOpen, Code2, Copy, Loader2, RefreshCw, Search, ShieldOff, Wand2 } from "lucide-react";
 import { api, inTauri, type AtlasEntry as AtlasWordEntry, type NativeViewResult } from "../../api";
+import { notifyExplorerRefresh } from "../../lib/workspaceEvents";
 import { useStudio } from "../../store";
 import { copyToClipboard, useContextMenu } from "../../components/ContextMenu";
 
@@ -973,6 +974,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                                 : `✓ ${res.target} ezme taslağı oluşturuldu: ${res.path}:${res.line}`,
                             );
                             const fullPath = `${workspace.replace(/[\\/]+$/, "")}/${res.path}`;
+                            notifyExplorerRefresh({ expandDir: "features" });
                             openEditor(fullPath, res.line);
                           } catch (e) {
                             pushConsole(`✖ Override oluşturulamadı: ${String(e)}`);

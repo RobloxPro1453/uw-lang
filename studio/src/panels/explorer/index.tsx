@@ -41,6 +41,8 @@ import {
 } from "lucide-react";
 import { api, inTauri, validateCreateName, type FileEntry } from "../../api";
 import { baseName } from "../../lib/paths";
+import { EXPLORER_REFRESH_EVENT, type ExplorerRefreshDetail } from "../../lib/workspaceEvents";
+import { invalidateUwSymbols } from "../../monacoSetup";
 import { normalizePath, useStudio } from "../../store";
 import { copyToClipboard, useContextMenu, type ContextMenuEntry } from "../../components/ContextMenu";
 
@@ -56,7 +58,6 @@ const SKIP_DIR_NAMES = new Set([".git", ".svn", ".hg", "node_modules", "target",
 
 const ROW_HEIGHT = 24;
 const OVERSCAN = 18;
-const EXPLORER_REFRESH_EVENT = "uw-explorer-refresh";
 
 function cleanRel(rel: string): string {
   return rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
@@ -371,9 +372,42 @@ export default function Explorer({
   }, [workspace]);
 
   useEffect(() => {
-    const onRefresh = () => setRefreshTick((t) => t + 1);
+    const onRefresh = (ev: Event) => {
+      const detail = (ev as CustomEvent<ExplorerRefreshDetail>).detail;
+      if (detail?.expandDir) {
+        const clean = cleanRel(detail.expandDir);
+        if (clean) {
+          const parts = clean.split("/").filter(Boolean);
+          setCollapsedDirs((prev) => {
+            const next = new Set(prev);
+            for (let i = 1; i <= parts.length; i++) {
+              next.delete(parts.slice(0, i).join("/"));
+            }
+            return next;
+          });
+        }
+      }
+      if (detail?.refreshSymbols !== false) {
+        invalidateUwSymbols();
+      }
+      setRefreshTick((t) => t + 1);
+    };
     window.addEventListener(EXPLORER_REFRESH_EVENT, onRefresh);
-    return () => window.removeEventListener(EXPLORER_REFRESH_EVENT, onRefresh);
+
+    // Lightly sync Explorer when returning focus to UW Studio (e.g. files created via CLI/external tools).
+    let lastFocusRefresh = 0;
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusRefresh < 2500) return;
+      lastFocusRefresh = now;
+      setRefreshTick((t) => t + 1);
+    };
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      window.removeEventListener(EXPLORER_REFRESH_EVENT, onRefresh);
+      window.removeEventListener("focus", onFocus);
+    };
   }, []);
 
   useEffect(() => {

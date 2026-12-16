@@ -4,6 +4,10 @@
 // Symbols `Ctrl+Shift+O`, and `F12`/`Ctrl+Click` Go-to-Definition).
 
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
+// Load Monaco's built-in editor UI contributions (Hover, Suggest, Parameter Hints,
+// Find/Replace, Folding, Comment toggle, GoToSymbol, GoToError, Bracket Matching,
+// Word Highlight, Snippets, and Codicons) without bundling unused TS/CSS/HTML workers.
+import "monaco-editor/esm/vs/editor/editor.all.js";
 import editorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { api, inTauri, type WorkspaceSymbol } from "./api";
 
@@ -106,6 +110,141 @@ const STD_MODULES: Array<{ label: string; detail: string }> = [
   { label: "std.settings", detail: "Standart kütüphane — ModOption, make_toggle, make_slider (kalıcı mod ayarları)" },
   { label: "std.debug", detail: "Standart kütüphane — counter_inc/get/reset, assert_eq, assert_true, summary" },
 ];
+
+const STD_SHORT_NAMES = new Set(STD_MODULES.map((m) => m.label.slice("std.".length)));
+
+const UW_KEYWORD_DOCS: Record<string, { title: string; body: string; example?: string }> = {
+  fn: { title: "Fonksiyon tanımı", body: "Yeniden kullanılabilir Warband betiği (script) tanımlar.", example: "fn bonus_ver(miktar: number) -> number {\n    return miktar * 2\n}" },
+  inline: { title: "Satır içi fonksiyon", body: "Çağrıldığı yere doğrudan açılır; script çağrı maliyeti ve reg kopyalaması yapmaz.", example: "inline fn kare(x: number) -> number { return x * x }" },
+  var: { title: "Kalıcı değişken / nesne alanı", body: "Kayıt dosyasında (save) saklanan global değişken veya oyun nesnesi (party/troop/agent) alanı tanımlar.", example: "var vergi_orani = 15\nvar party.refah: number = 50" },
+  let: { title: "Yerel değişken", body: "Yalnızca içinde bulunduğu blokta geçerli geçici değişken tanımlar.", example: "let altin = player.gold" },
+  const: { title: "Derleme zamanı sabiti", body: "Değeri değişmeyen sabit tanımlar; derlemede doğrudan sayıya/metne indirgenir.", example: "const KIRA = 250" },
+  class: { title: "Kalıcı veri sınıfı", body: "Kayıt uyumlu sabit kapasiteli (`max N`) nesne/kayıt yapısı tanımlar.", example: "class Kervan max 32 {\n    altin = 0\n    hedef: party = none\n}" },
+  new: { title: "Yeni oyun kaydı", body: "27 Warband tablosundan birine (`party`, `troop`, `item`, `faction`, `scene`, vb.) yeni kayıt ekler.", example: "new party.kuzey_hisari like town_1 {\n    name = \"Kuzey Hisarı\"\n    faction = faction.kingdom_4\n    initial_coordinates = (-40.0, 52.0)\n}" },
+  like: { title: "Şablon miras alma", body: "Yeni kaydın yazılmayan tüm alanlarını seçilen Native kaydından kopyalar (`like town_1`, `like swadian_knight`)." },
+  override: { title: "Native kaydını / betiğini ezme", body: "Native betik, menü, parti, birlik veya eşyayı güvenli biçimde değiştirir ya da `native()` ile sarmalar.", example: "override script.game_start {\n    native()\n    player.add_gold(500)\n}" },
+  extend: { title: "Mevcut kaydı genişletme", body: "Var olan Native menüye, diyaloğa veya görev şablonuna yeni seçenek/tetik ekler." },
+  event: { title: "Özel olay tanımı", body: "Mod içi abonelik (pub/sub) olayı tanımlar; `emit` ile tetiklenir, `on` ile dinlenir.", example: "event ticaret_bitti(kar: number)" },
+  emit: { title: "Olay tetikleme", body: "Tanımlı `event` için tüm `on <olay>` dinleyicilerini çalıştırır.", example: "emit ticaret_bitti(120)" },
+  on: { title: "Olay dinleyici", body: "Motor olayı (`on game.start`, `on mission.tick`, `on key.pressed(k)`) veya özel `event` dinler." },
+  every: { title: "Periyodik zamanlayıcı", body: "Belirli oyun saati, günü veya saniye aralığında otomatik çalışan kural tanımlar.", example: "every 1 days {\n    vergi_topla()\n}" },
+  when: { title: "Koşullu kural / filtre", body: "Bir dinleyicinin, menü seçeneğinin veya override bloğunun yalnızca koşul doğruyken çalışmasını sağlar." },
+  after: { title: "Gecikmeli çalışma", body: "Belirtilen süre sonra tek seferlik kod bloğu çalıştırır.", example: "after 3 hours {\n    ui.message(\"Kervan ulaştı.\")\n}" },
+  menu: { title: "Oyun menüsü", body: "Harita / kamp / şehir arayüzü için yeni `game_menu` tanımlar (`option` satırlarıyla)." },
+  screen: { title: "Özel arayüz ekranı (Presentation)", body: "HUD, pencere veya özel görsel arayüz ekranı (`presentation`) tanımlar." },
+  option: { title: "Menü seçeneği", body: "Bir `menu` bloğu içinde oyuncunun tıklayabileceği seçenek satırı ekler." },
+  talk: { title: "Diyalog satırı (NPC)", body: "Bir karakterin konuşma durumunda söyleyeceği satırı tanımlar." },
+  reply: { title: "Oyuncu diyalog cevabı", body: "Konuşmada oyuncunun seçebileceği yanıt satırını tanımlar." },
+  import: { title: "Modül içe aktarma", body: "Standart kütüphaneyi (`import std.math`) veya proje modülünü (`import lib.map_zones`) içe aktarır." },
+  ms: { title: "Ham Module System bloğu", body: "Gerektiğinde doğrudan Warband işlem adlarıyla kaçış bloğu açar." },
+  native: { title: "Orijinal Native gövdesini çağır", body: "`override` içinde orijinal Native betiğini veya menü gövdesini çalıştırır." },
+  attempt: { title: "Hata/başarısızlık bloğu", body: "`require` koşulu sağlanmazsa temiz biçimde çıkış yapan doğrulama bloğu." },
+  require: { title: "Önkoşul kontrolü", body: "`attempt` bloğunda koşul yanlışsa bloğu güvenle sonlandırır." },
+  number: { title: "Sayı türü (fixed-point)", body: "UW temel sayı türü; derleyici ondalık ölçeklemeyi (×1000) otomatik yönetir." },
+  bool: { title: "Mantıksal tür", body: "`true` veya `false` değeri tutar." },
+  text: { title: "Metin türü", body: "Kayıt ve yazmaç yönetimi derleyici tarafından yapılan metin değeri." },
+  pos: { title: "3B Konum/Yön türü", body: "Warband `posN` konum ve yönelim değeri (`x`, `y`, `z`)." },
+  list: { title: "Sabit kapasiteli liste", body: "Slot tabanlı dinamik uzunluklu koleksiyon (`list<number, 32>`)." },
+};
+
+interface RecordFieldDoc {
+  name: string;
+  ty: string;
+  summary: string;
+  example: string;
+  insertText: string;
+}
+
+const RECORD_FIELD_DOCS: Record<string, RecordFieldDoc[]> = {
+  party: [
+    { name: "name", ty: "text", summary: "Yerleşimin veya partinin haritada görünen adı.", example: 'name = "Kuzey Hisarı"', insertText: 'name = ""' },
+    { name: "initial_coordinates", ty: "(x, y)", summary: "Haritadaki başlangıç koordinatı (Kalradya dünya birimi).", example: "initial_coordinates = (-65.43, 44.13)", insertText: "initial_coordinates = (0.0, 0.0)" },
+    { name: "faction", ty: "ref:factions", summary: "Yerleşimin bağlı olduğu krallık veya grup (`faction.kingdom_1` .. `kingdom_6`, `commoners`, `outlaws`, `neutral`).", example: "faction = faction.kingdom_1", insertText: "faction = faction.kingdom_1" },
+    { name: "icon", ty: "ref:map_icons", summary: "Haritada çizilecek 3B simge (`map_icon.town`, `castle_a`, `village_a`, `camp`, `town_snow`, `town_desert`).", example: "icon = map_icon.town", insertText: "icon = map_icon.town" },
+    { name: "menu", ty: "ref:menus", summary: "Oyuncu bu yerleşime girdiğinde açılacak menü (`menu.town`, `menu.castle`, `menu.village`, özel menü veya `none`).", example: "menu = menu.town", insertText: "menu = menu.town" },
+    { name: "flags", ty: "flags:pf_*", summary: "Parti davranış bayrakları (`pf_town`, `pf_castle`, `pf_village`, `pf_is_static`, `pf_always_visible`, `pf_label_large`).", example: "flags = [pf_town, pf_is_static, pf_always_visible]", insertText: "flags = [pf_is_static, pf_always_visible]" },
+    { name: "party_template", ty: "ref:party_templates", summary: "Partinin türetildiği şablon (`pt_none` varsayılandır).", example: "party_template = party_template.none", insertText: "party_template = party_template.none" },
+    { name: "ai_behavior", ty: "flags:ai_bhvr_*", summary: "Yapay zekâ hareket kipi (`ai_bhvr_hold`, `ai_bhvr_patrol_location`, `ai_bhvr_travel_to_party`).", example: "ai_behavior = ai_bhvr_hold", insertText: "ai_behavior = ai_bhvr_hold" },
+    { name: "ai_target", ty: "ref:parties", summary: "Yapay zekânın takip veya devriye hedefi olan parti.", example: "ai_target = party.town_1", insertText: "ai_target = party.town_1" },
+    { name: "courage", ty: "number (0..15)", summary: "Partinin savaş cesareti düzeyi (0-15).", example: "courage = 10", insertText: "courage = 10" },
+    { name: "aggressiveness", ty: "number (0..15)", summary: "Partinin saldırganlık düzeyi (0-15).", example: "aggressiveness = 8", insertText: "aggressiveness = 8" },
+    { name: "banditness", ty: "number (0..1)", summary: "Haydutluk bayrağı (1 = haydut grubu, 0 = normal).", example: "banditness = 0", insertText: "banditness = 0" },
+    { name: "troops", ty: "list", summary: "Partinin başlangıç garnizonu / asker listesi.", example: "troops = [(troop.swadian_footman, 20, 0)]", insertText: "troops = []" },
+  ],
+  troop: [
+    { name: "name", ty: "text", summary: "Birliğin tekil adı.", example: 'name = "Kuzey Muhafızı"', insertText: 'name = ""' },
+    { name: "plural_name", ty: "text", summary: "Birliğin çoğul adı.", example: 'plural_name = "Kuzey Muhafızları"', insertText: 'plural_name = ""' },
+    { name: "faction", ty: "ref:factions", summary: "Birliğin bağlı olduğu krallık/grup.", example: "faction = faction.kingdom_4", insertText: "faction = faction.kingdom_1" },
+    { name: "level", ty: "number", summary: "Birlik seviyesi (asker maaşı ve tecrübe hesabını etkiler).", example: "level = 20", insertText: "level = 15" },
+    { name: "strength", ty: "number", summary: "Güç (STR) niteliği.", example: "strength = 16", insertText: "strength = 12" },
+    { name: "agility", ty: "number", summary: "Çeviklik (AGI) niteliği.", example: "agility = 14", insertText: "agility = 12" },
+    { name: "intelligence", ty: "number", summary: "Zekâ (INT) niteliği.", example: "intelligence = 8", insertText: "intelligence = 8" },
+    { name: "charisma", ty: "number", summary: "Karizma (CHA) niteliği.", example: "charisma = 8", insertText: "charisma = 8" },
+    { name: "items", ty: "list", summary: "Birliğin kuşanabileceği eşyalar.", example: "items = [item.nordic_sword, item.mail_shirt]", insertText: "items = []" },
+  ],
+  item: [
+    { name: "name", ty: "text", summary: "Eşyanın görünen adı.", example: 'name = "Çelik Kılıç"', insertText: 'name = ""' },
+    { name: "price", ty: "number", summary: "Eşyanın temel dinar fiyatı.", example: "price = 850", insertText: "price = 500" },
+    { name: "weight", ty: "number", summary: "Eşya ağırlığı (kg).", example: "weight = 2.5", insertText: "weight = 2.0" },
+    { name: "abundance", ty: "number", summary: "Pazarlarda çıkma sıklığı (0-100).", example: "abundance = 60", insertText: "abundance = 80" },
+    { name: "difficulty", ty: "number", summary: "Kullanmak için gereken güç/yetenek eşiği.", example: "difficulty = 10", insertText: "difficulty = 8" },
+    { name: "head_armor", ty: "number", summary: "Kafa zırh değeri.", example: "head_armor = 42", insertText: "head_armor = 0" },
+    { name: "body_armor", ty: "number", summary: "Gövde zırh değeri.", example: "body_armor = 48", insertText: "body_armor = 0" },
+    { name: "leg_armor", ty: "number", summary: "Bacak zırh değeri.", example: "leg_armor = 18", insertText: "leg_armor = 0" },
+    { name: "swing_damage", ty: "number", summary: "Savurma hasarı.", example: "swing_damage = 34", insertText: "swing_damage = 28" },
+    { name: "thrust_damage", ty: "number", summary: "Saplama hasarı.", example: "thrust_damage = 26", insertText: "thrust_damage = 22" },
+    { name: "speed", ty: "number", summary: "Saldırı hızı puanı.", example: "speed = 98", insertText: "speed = 95" },
+    { name: "length", ty: "number", summary: "Silah erişim uzunluğu.", example: "length = 102", insertText: "length = 95" },
+  ],
+  faction: [
+    { name: "name", ty: "text", summary: "Krallık veya grubun adı.", example: 'name = "Kuzey Birliği"', insertText: 'name = ""' },
+    { name: "color", ty: "color", summary: "Harita ve sancak rengi (`0xRRGGBB`).", example: "color = 0x3366CC", insertText: "color = 0xCC9933" },
+    { name: "flags", ty: "flags:ff_*", summary: "Krallık bayrakları (`ff_always_hide_label`, vb.).", example: "flags = []", insertText: "flags = []" },
+  ],
+};
+
+/** Walks upward from `lineNumber` to detect an enclosing `new <kind>.<id> { ... }`
+ *  or `override <kind>.<id> { ... }` record block for context-aware fields. */
+function enclosingRecordKind(model: monaco.editor.ITextModel, lineNumber: number): string | null {
+  let depth = 0;
+  for (let ln = lineNumber; ln >= Math.max(1, lineNumber - 80); ln--) {
+    const line = model.getLineContent(ln);
+    const cleaned = line.replace(/\/\/.*$/, "").replace(/"(?:\\.|[^"])*"/g, '""');
+    for (let i = cleaned.length - 1; i >= 0; i--) {
+      if (cleaned[i] === "}") depth += 1;
+      else if (cleaned[i] === "{") depth -= 1;
+    }
+    if (depth < 0) {
+      const m = cleaned.match(/^\s*(?:new|override|extend)\s+([a-z_]+)\.[a-z0-9_]+/i);
+      if (m && m[1]) return m[1].toLowerCase();
+      return null;
+    }
+  }
+  return null;
+}
+
+function formatExplainMarkdown(raw: string): string {
+  const lines = raw.trim().split(/\r?\n/);
+  if (lines.length === 0) return "";
+  const header = lines[0]!.trim();
+  const rest = lines.slice(1).map((l) => {
+    const m = l.match(/^\s{2}([a-zA-Z0-9_ ()-]+):\s*(.*)$/);
+    if (m && m[1]) {
+      return `- **${m[1].trim()}:** ${m[2]!.trim()}`;
+    }
+    return l.trim();
+  }).filter((l) => l.length > 0);
+  if (rest.length === 0) return `\`${header}\``;
+  return `**\`${header}\`**\n\n${rest.join("\n")}`;
+}
+
+function parseFnSignature(detail: string): { name: string; params: string[]; ret: string } | null {
+  const m = detail.match(/^(?:inline\s+)?(?:fn|event)\s+([A-Za-z_][A-Za-z0-9_]*)\(([^)]*)\)(?:\s*->\s*(.+))?$/);
+  if (!m || !m[1]) return null;
+  const rawParams = (m[2] ?? "").trim();
+  const params = rawParams ? rawParams.split(",").map((p) => p.trim()).filter(Boolean) : [];
+  return { name: m[1], params, ret: (m[3] ?? "").trim() };
+}
 
 // ---------------------------------------------------------------------------
 // Live UW IntelliSense cache (shared across all mounted EditorPanel instances)
@@ -419,6 +558,8 @@ function registerUwLanguage(): void {
         kind: monaco.languages.CompletionItemKind,
         detail: string,
         sortPrefix: string,
+        insertText?: string,
+        documentation?: string,
       ) => {
         if (seen.has(label)) return;
         if (fragLower && !label.toLowerCase().startsWith(fragLower)) return;
@@ -427,11 +568,27 @@ function registerUwLanguage(): void {
           label,
           kind,
           detail,
-          insertText: label,
+          documentation: documentation ? { value: documentation } : undefined,
+          insertText: insertText ?? label,
           range,
           sortText: `${sortPrefix}_${label}`,
         });
       };
+
+      // 0. Context-aware record fields inside `new <kind>.* { ... }` / `override <kind>.* { ... }`.
+      const recKind = enclosingRecordKind(model, position.lineNumber);
+      if (recKind && !fragment.includes(".") && RECORD_FIELD_DOCS[recKind]) {
+        for (const f of RECORD_FIELD_DOCS[recKind]!) {
+          push(
+            f.name,
+            monaco.languages.CompletionItemKind.Property,
+            `${recKind}.${f.name}: ${f.ty}`,
+            "00",
+            f.insertText,
+            `${f.summary}\n\n\`\`\`uw\n${f.example}\n\`\`\``,
+          );
+        }
+      }
 
       // 1. Live workspace symbols (highest priority for user's own code).
       if (activeWorkspaceRoot) {
@@ -491,7 +648,7 @@ function registerUwLanguage(): void {
     },
   });
 
-  // Hover provider: workspace symbol signatures first, then `uw explain` docs & kit trap warnings.
+  // Hover provider: record fields, workspace symbols, std.*, UW keywords, and `uw explain` docs & kit trap warnings.
   monaco.languages.registerHoverProvider(UW_LANG, {
     provideHover: async (model, position) => {
       const hit = dottedWordAt(model, position);
@@ -503,6 +660,22 @@ function registerUwLanguage(): void {
         endColumn: hit.endCol,
       };
 
+      // 1. Context-aware record field docs inside `new <kind>.* { ... }` / `override <kind>.* { ... }`.
+      const recKind = enclosingRecordKind(model, position.lineNumber);
+      if (recKind && !hit.word.includes(".")) {
+        const fieldDoc = RECORD_FIELD_DOCS[recKind]?.find((f) => f.name === hit.word);
+        if (fieldDoc) {
+          return {
+            range,
+            contents: [
+              { value: `**\`${recKind}.${fieldDoc.name}\`** · \`${fieldDoc.ty}\`` },
+              { value: `${fieldDoc.summary}\n\n\`\`\`uw\n${fieldDoc.example}\n\`\`\`` },
+            ],
+          };
+        }
+      }
+
+      // 2. Declared workspace symbols (`fn`, `class`, `const`, `var`, `event`, `new`, `override`, `menu`, `screen`).
       if (activeWorkspaceRoot) {
         const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
         const tail = hit.word.includes(".") ? hit.word.slice(hit.word.lastIndexOf(".") + 1) : hit.word;
@@ -521,35 +694,133 @@ function registerUwLanguage(): void {
         }
       }
 
+      // 3. Built-in `std.*` modules.
       const stdHit = STD_MODULES.find((m) => m.label === hit.word);
       if (stdHit) {
         return {
           range,
-          contents: [{ value: `**${stdHit.label}**\n\n${stdHit.detail}` }],
+          contents: [{ value: `**\`${stdHit.label}\`**\n\n${stdHit.detail}` }],
         };
       }
 
-      if (!inTauri) return null;
-      const cacheKey = `${activeWorkspaceRoot ?? ""}::${hit.word}`;
-      let explained: string | null;
-      if (hoverCache.has(cacheKey)) {
-        explained = hoverCache.get(cacheKey) ?? null;
-      } else {
-        try {
-          explained = await api.explainWord(hit.word, activeWorkspaceRoot);
-        } catch {
-          explained = null;
+      // 4. Built-in UW v1 keywords & primitive types.
+      const kwDoc = UW_KEYWORD_DOCS[hit.word];
+      if (kwDoc) {
+        const parts = [{ value: `**\`${hit.word}\`** — ${kwDoc.title}\n\n${kwDoc.body}` }];
+        if (kwDoc.example) {
+          parts.push({ value: `\`\`\`uw\n${kwDoc.example}\n\`\`\`` });
         }
-        if (hoverCache.size >= MAX_HOVER_CACHE) {
-          const oldest = hoverCache.keys().next().value;
-          if (oldest !== undefined) hoverCache.delete(oldest);
-        }
-        hoverCache.set(cacheKey, explained);
+        return { range, contents: parts };
       }
-      if (!explained || !explained.trim()) return null;
+
+      // 5. Native kit / `std.*` function explanation via `uw explain --json`.
+      if (!inTauri) return null;
+      const queryCandidates = [hit.word];
+      if (hit.word.includes(".")) {
+        const firstSeg = hit.word.split(".")[0]!;
+        if (STD_SHORT_NAMES.has(firstSeg)) {
+          queryCandidates.push(`std.${hit.word}`);
+        }
+      }
+      for (const candidate of queryCandidates) {
+        const cacheKey = `${activeWorkspaceRoot ?? ""}::${candidate}`;
+        let explained: string | null;
+        if (hoverCache.has(cacheKey)) {
+          explained = hoverCache.get(cacheKey) ?? null;
+        } else {
+          try {
+            explained = await api.explainWord(candidate, activeWorkspaceRoot);
+          } catch {
+            explained = null;
+          }
+          if (hoverCache.size >= MAX_HOVER_CACHE) {
+            const oldest = hoverCache.keys().next().value;
+            if (oldest !== undefined) hoverCache.delete(oldest);
+          }
+          hoverCache.set(cacheKey, explained);
+        }
+        if (explained && explained.trim()) {
+          return {
+            range,
+            contents: [{ value: formatExplainMarkdown(explained) }],
+          };
+        }
+      }
+      return null;
+    },
+  });
+
+  // Native Monaco Definition Provider (enables Ctrl+Hover underline & preview for workspace symbols).
+  monaco.languages.registerDefinitionProvider(UW_LANG, {
+    provideDefinition: async (model, position) => {
+      if (!activeWorkspaceRoot) return null;
+      const target = await resolveUwDefinition(model, position, activeWorkspaceRoot);
+      if (!target) return null;
+      const uri = monaco.Uri.file(target.file);
       return {
-        range,
-        contents: [{ value: `\`\`\`text\n${explained.trim()}\n\`\`\`` }],
+        uri,
+        range: {
+          startLineNumber: target.line,
+          startColumn: target.column,
+          endLineNumber: target.line,
+          endColumn: target.column + 1,
+        },
+      };
+    },
+  });
+
+  // Signature Help Provider (live parameter hints when typing `my_fn(` or `emit my_event(`).
+  monaco.languages.registerSignatureHelpProvider(UW_LANG, {
+    signatureHelpTriggerCharacters: ["(", ","],
+    signatureHelpRetriggerCharacters: [","],
+    provideSignatureHelp: async (model, position) => {
+      if (!activeWorkspaceRoot) return null;
+      const prefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+      // Walk backward to find the nearest unmatched `(`.
+      let depth = 0;
+      let commaCount = 0;
+      let openIdx = -1;
+      for (let i = prefix.length - 1; i >= 0; i--) {
+        const ch = prefix[i]!;
+        if (ch === ")") depth += 1;
+        else if (ch === "(") {
+          if (depth === 0) {
+            openIdx = i;
+            break;
+          }
+          depth -= 1;
+        } else if (ch === "," && depth === 0) {
+          commaCount += 1;
+        }
+      }
+      if (openIdx <= 0) return null;
+      const beforeOpen = prefix.slice(0, openIdx).trimEnd();
+      const identMatch = beforeOpen.match(/([A-Za-z_][A-Za-z0-9_.]*)$/);
+      if (!identMatch || !identMatch[1]) return null;
+      const callName = identMatch[1];
+      const tail = callName.includes(".") ? callName.slice(callName.lastIndexOf(".") + 1) : callName;
+
+      const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
+      const sym =
+        syms.find((s) => (s.kind === "fn" || s.kind === "event") && s.qualified === callName) ??
+        syms.find((s) => (s.kind === "fn" || s.kind === "event") && s.name === tail);
+      if (!sym) return null;
+      const parsed = parseFnSignature(sym.detail);
+      if (!parsed) return null;
+
+      return {
+        value: {
+          activeSignature: 0,
+          activeParameter: Math.min(commaCount, Math.max(0, parsed.params.length - 1)),
+          signatures: [
+            {
+              label: sym.detail,
+              documentation: `Tanım: ${sym.file}:${sym.line}`,
+              parameters: parsed.params.map((p) => ({ label: p })),
+            },
+          ],
+        },
+        dispose: () => {},
       };
     },
   });
@@ -639,6 +910,12 @@ function defineThemes(): void {
       "editorWhitespace.foreground": "#2C2C2C",
       "editorWidget.background": "#242424",
       "editorWidget.border": "#3A3A3A",
+      "editorHoverWidget.background": "#252526",
+      "editorHoverWidget.border": "#454545",
+      "editorHoverWidget.foreground": "#CCCCCC",
+      "editorSuggestWidget.background": "#252526",
+      "editorSuggestWidget.border": "#454545",
+      "editorSuggestWidget.selectedBackground": "#094771",
     },
   });
 
@@ -677,6 +954,12 @@ function defineThemes(): void {
       "editorWhitespace.foreground": "#C8C8C8",
       "editorWidget.background": "#FFFFFF",
       "editorWidget.border": "#CECECE",
+      "editorHoverWidget.background": "#F8F8F8",
+      "editorHoverWidget.border": "#C8C8C8",
+      "editorHoverWidget.foreground": "#333333",
+      "editorSuggestWidget.background": "#FFFFFF",
+      "editorSuggestWidget.border": "#C8C8C8",
+      "editorSuggestWidget.selectedBackground": "#D6EBFF",
     },
   });
 
@@ -715,6 +998,12 @@ function defineThemes(): void {
       "editorWhitespace.foreground": "#CFC1A3",
       "editorWidget.background": "#EFE7D5",
       "editorWidget.border": "#8F7C5E",
+      "editorHoverWidget.background": "#EFE7D5",
+      "editorHoverWidget.border": "#8F7C5E",
+      "editorHoverWidget.foreground": "#2B2014",
+      "editorSuggestWidget.background": "#F4ECD9",
+      "editorSuggestWidget.border": "#8F7C5E",
+      "editorSuggestWidget.selectedBackground": "#D9C39A",
     },
   });
 }
