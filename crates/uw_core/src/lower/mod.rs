@@ -694,16 +694,12 @@ pub fn std_sources() -> &'static [(&'static str, &'static str)] {
     STD
 }
 
-/// The standard library (C1.5, DIL_V1 §9): UW files shipped with the compiler (`crates/uw_core/std/`), lowered
-/// with every project (`import std.math` names one; `math.clamp(…)` works either way). Each is a library file
-/// like `lib/x.uw` (same rules, no word of its own in the compiler); a function nobody calls is left out.
-const STD: &[(&str, &str)] = &[
-    ("math", include_str!("../../std/math.uw")),
-    ("ui", include_str!("../../std/ui.uw")),
-    ("list", include_str!("../../std/list.uw")),
-    ("text", include_str!("../../std/text.uw")),
-    ("time", include_str!("../../std/time.uw")),
-];
+// The standard library (C1.5, DIL_V1 §9, ROADMAP K6): UW files shipped with the compiler
+// (`crates/uw_core/std/*.uw`), auto-discovered at build time by `crates/uw_core/build.rs` and
+// lowered with every project (`import std.math` names one; `math.clamp(…)` works either way).
+// Each is a library file like `lib/x.uw` (same rules, no word of its own in the compiler); a
+// function nobody calls is left out.
+include!(concat!(env!("OUT_DIR"), "/std_modules.rs"));
 
 /// Leaves out every standard-library function (`std_scripts`) no code calls (directly or through another one).
 fn drop_unused_std(lowered: &mut Lowered, std_scripts: &BTreeSet<String>) -> BTreeSet<String> {

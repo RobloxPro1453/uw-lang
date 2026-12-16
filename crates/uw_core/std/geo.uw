@@ -1,0 +1,155 @@
+// std/geo.uw — 2D spatial geometry helpers written in pure UW (no compiler keywords).
+// Every project may call them (`import std.geo`, then `geo.point_in_poly(...)`,
+// `geo.in_circle(...)`, `geo.nearest_waypoint(...)`); unused functions are dropped at build time.
+
+// Squared Euclidean distance between `(x1, y1)` and `(x2, y2)`.
+// Comparing squared distances avoids square-root cost in hot loops.
+fn dist_sq(x1: number, y1: number, x2: number, y2: number) -> number {
+    let dx = x2 - x1
+    let dy = y2 - y1
+    return dx * dx + dy * dy
+}
+
+// True when `(x, y)` lies inside or on the circle centered at `(cx, cy)` with `radius`.
+fn in_circle(x: number, y: number, cx: number, cy: number, radius: number) -> bool {
+    if radius < 0 {
+        return false
+    }
+    return dist_sq(x, y, cx, cy) <= radius * radius
+}
+
+// True when `(x, y)` lies inside or on the axis-aligned rectangle `[min_x..max_x] x [min_y..max_y]`.
+fn in_rect(x: number, y: number, min_x: number, min_y: number, max_x: number, max_y: number) -> bool {
+    return x >= min_x and x <= max_x and y >= min_y and y <= max_y
+}
+
+// True when `(x, y)` lies inside the simple polygon defined by parallel coordinate lists
+// `(xs[0..count], ys[0..count])`, using the even-odd ray-casting test (works for both
+// convex and concave polygons). Returns `false` for fewer than 3 vertices.
+fn point_in_poly(x: number, y: number, xs: list, ys: list, count: number) -> bool {
+    let n = count
+    if n > xs.length {
+        n = xs.length
+    }
+    if n > ys.length {
+        n = ys.length
+    }
+    if n < 3 {
+        return false
+    }
+    let inside = 0
+    let j = n - 1
+    for i in 0..n {
+        let xi = xs[i]
+        let yi = ys[i]
+        let xj = xs[j]
+        let yj = ys[j]
+        if (yi > y and yj <= y) or (yj > y and yi <= y) {
+            let x_hit = xi + (y - yi) * (xj - xi) / (yj - yi)
+            if x < x_hit {
+                if inside == 0 {
+                    inside = 1
+                } else {
+                    inside = 0
+                }
+            }
+        }
+        j = i
+    }
+    return inside == 1
+}
+
+// Arithmetic mean of `xs[0..count]` (polygon vertex centroid X). Returns 0 when `count <= 0`.
+fn poly_centroid_x(xs: list, count: number) -> number {
+    let n = count
+    if n > xs.length {
+        n = xs.length
+    }
+    if n <= 0 {
+        return 0
+    }
+    let total = 0
+    for i in 0..n {
+        total += xs[i]
+    }
+    return total / n
+}
+
+// Arithmetic mean of `ys[0..count]` (polygon vertex centroid Y). Returns 0 when `count <= 0`.
+fn poly_centroid_y(ys: list, count: number) -> number {
+    let n = count
+    if n > ys.length {
+        n = ys.length
+    }
+    if n <= 0 {
+        return 0
+    }
+    let total = 0
+    for i in 0..n {
+        total += ys[i]
+    }
+    return total / n
+}
+
+// Squared distance from point `(px, py)` to the line segment `(ax, ay) -> (bx, by)`.
+fn point_segment_dist_sq(px: number, py: number, ax: number, ay: number, bx: number, by: number) -> number {
+    let abx = bx - ax
+    let aby = by - ay
+    let len_sq = abx * abx + aby * aby
+    if len_sq <= 0 {
+        return dist_sq(px, py, ax, ay)
+    }
+    let t = ((px - ax) * abx + (py - ay) * aby) / len_sq
+    if t < 0 {
+        t = 0
+    }
+    if t > 1 {
+        t = 1
+    }
+    let cx = ax + abx * t
+    let cy = ay + aby * t
+    return dist_sq(px, py, cx, cy)
+}
+
+// Index (`0..count-1`) of the waypoint in `(xs, ys)` closest to `(x, y)`, or `-1` when empty.
+fn nearest_waypoint(x: number, y: number, xs: list, ys: list, count: number) -> number {
+    let n = count
+    if n > xs.length {
+        n = xs.length
+    }
+    if n > ys.length {
+        n = ys.length
+    }
+    if n <= 0 {
+        return -1
+    }
+    let best = 0
+    let best_d = dist_sq(x, y, xs[0], ys[0])
+    for i in 1..n {
+        let d = dist_sq(x, y, xs[i], ys[i])
+        if d < best_d {
+            best_d = d
+            best = i
+        }
+    }
+    return best
+}
+
+// Next waypoint index after `idx` in a route of `count` points: wraps to 0 when `looping` is true,
+// otherwise clamps to `count - 1`. Returns `-1` when `count <= 0`.
+fn next_waypoint(idx: number, count: number, looping: bool) -> number {
+    if count <= 0 {
+        return -1
+    }
+    let next = idx + 1
+    if next >= count {
+        if looping {
+            return 0
+        }
+        return count - 1
+    }
+    if next < 0 {
+        return 0
+    }
+    return next
+}

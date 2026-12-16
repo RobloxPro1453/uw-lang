@@ -1,3 +1,28 @@
-ERRORS
-when_template_named:9: the kit has no mission_template 'town_center'
-when_template_named:14: the kit has no mission_template 'town_center'
+OK
+
+== script_append game_start
+  assign $uw_when_template_named_hits, 0
+  assign $uw_when_template_named_sneaking, 0
+
+== mission_trigger 0 (event ti_on_agent_hit) -> with_player
+  conditions:
+    (none)
+  body:
+    store_trigger_param_1 :a
+    val_add $uw_when_template_named_hits, 1000
+
+== mission_trigger 1 (event ti_on_agent_hit) -> town_center
+  conditions:
+    store_trigger_param_1 :a
+    agent_is_alive :a
+  body:
+    store_trigger_param_1 :a
+    val_add $uw_when_template_named_hits, 2000
+
+== mission_trigger 2 (event ti_on_agent_hit) -> town_center
+  conditions:
+    store_trigger_param_1 :a
+    gt $uw_when_template_named_sneaking, 0
+  body:
+    store_trigger_param_1 :a
+    val_add $uw_when_template_named_hits, 3000

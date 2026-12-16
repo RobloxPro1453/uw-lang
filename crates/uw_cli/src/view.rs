@@ -44,29 +44,49 @@ fn core_args(raw: &RawOp) -> Vec<Arg> {
         .collect()
 }
 
-/// How many operations of each table the language writes, and which operations it leaves most often.
+/// How many operations and blocks of each table the language writes, and which operations it leaves most often.
 pub struct Measure {
-    /// table → (written, total)
+    /// table → (written_ops, total_ops)
     pub tables: BTreeMap<String, (usize, usize)>,
+    /// table → (fully_written_blocks, total_blocks)
+    pub blocks: BTreeMap<String, (usize, usize)>,
     /// operation → times left in the kit's form
     pub left: BTreeMap<String, usize>,
 }
 
+/// Block-based Native readability measure (ROADMAP F2): renders every block through
+/// `Viewer::block_measure` so control-flow (`if`/`else`/`for`/`attempt`/`require`) and
+/// conditions count honestly alongside single-line operations.
 pub fn measure(atlas: &Atlas, viewer: &Viewer) -> Measure {
     let mut tables: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let mut blocks: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut left: BTreeMap<String, usize> = BTreeMap::new();
     for block in uw_decomp::extract::all(atlas) {
-        let count = tables.entry(block.table.clone()).or_default();
+        let op_count = tables.entry(block.table.clone()).or_default();
+        let blk_count = blocks.entry(block.table.clone()).or_default();
+        blk_count.1 += 1;
+        let mut core_ops = Vec::with_capacity(block.ops.len());
+        let mut unknown = 0usize;
         for raw in &block.ops {
-            count.1 += 1;
+            op_count.1 += 1;
             match core_op(atlas, raw) {
-                Some(op) if viewer.line(atlas, &op).is_some() => count.0 += 1,
-                Some(op) => *left.entry(op.name).or_default() += 1,
-                None => *left.entry(format!("code {}", raw.code)).or_default() += 1,
+                Some(op) => core_ops.push(op),
+                None => {
+                    unknown += 1;
+                    *left.entry(format!("code {}", raw.code)).or_default() += 1;
+                }
             }
         }
+        let bm = viewer.block_measure(atlas, &core_ops);
+        op_count.0 += bm.written;
+        if unknown == 0 && bm.fully_written {
+            blk_count.0 += 1;
+        }
+        for name in bm.left {
+            *left.entry(name).or_default() += 1;
+        }
     }
-    Measure { tables, left }
+    Measure { tables, blocks, left }
 }
 
 /// One listener's block without the outermost `try_begin … try_end` the lowering wraps it in
@@ -867,13 +887,26 @@ pub fn cmd(args: &[String]) -> Result<(), String> {
     }
     let m = measure(&atlas, &viewer);
     let (mut written, mut total) = (0, 0);
-    println!("Native operations the core language writes (D8a, read-only view):");
+    let (mut full_blocks, mut total_blocks) = (0, 0);
+    println!("Native operations the core language writes (F2 block-based, read-only view):");
     for (table, (w, t)) in &m.tables {
         written += w;
         total += t;
-        println!("  {table:<20} {w:>6}/{t:<6} {:>5.1}%", percent(*w, *t));
+        let (fb, tb) = m.blocks.get(table).copied().unwrap_or((0, 0));
+        full_blocks += fb;
+        total_blocks += tb;
+        println!(
+            "  {table:<20} {w:>6}/{t:<6} {:>5.1}%   blocks {fb:>4}/{tb:<4} ({:>5.1}%)",
+            percent(*w, *t),
+            percent(fb, tb)
+        );
     }
-    println!("  {:<20} {written:>6}/{total:<6} {:>5.1}%", "all", percent(written, total));
+    println!(
+        "  {:<20} {written:>6}/{total:<6} {:>5.1}%   blocks {full_blocks:>4}/{total_blocks:<4} ({:>5.1}%)",
+        "all",
+        percent(written, total),
+        percent(full_blocks, total_blocks)
+    );
     let mut left: Vec<(&String, &usize)> = m.left.iter().collect();
     left.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
     println!("most often left in the kit's form:");

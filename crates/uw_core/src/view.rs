@@ -48,6 +48,20 @@ pub struct Line {
     pub written: bool,
 }
 
+/// Exact block-level readability summary for one operation block (ROADMAP F2).
+///
+/// Every raw operation that `Viewer::block` could not render in the core language is recorded
+/// by its kit operation name in `left`; `written` is `total - left.len()`. `fully_written` is
+/// true iff every rendered line of the block is written in the core language (no raw ops and no
+/// malformed control-flow markers).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BlockMeasure {
+    pub total: usize,
+    pub written: usize,
+    pub left: Vec<String>,
+    pub fully_written: bool,
+}
+
 impl Viewer {
     /// The viewer of the committed kit vocabulary.
     pub fn new() -> Viewer {
@@ -346,6 +360,34 @@ impl Viewer {
         Some(format!("require {text}"))
     }
 
+    /// A contiguous `this_or_next|` OR-chain standing in a body (such as dialog condition blocks
+    /// or mid-script guards): `this_or_next|A, B` renders as `require A or B`, which lowers back
+    /// through `Stmt::Require` -> `Ctx::cond` to the exact same `this_or_next|A, B` pair.
+    fn require_or_chain(&self, atlas: &Atlas, ops: &[Op], at: usize) -> Option<(String, usize)> {
+        if !ops[at].this_or_next {
+            return None;
+        }
+        let mut end = at;
+        while end < ops.len() && ops[end].this_or_next {
+            end += 1;
+        }
+        if end >= ops.len() {
+            return None; // dangling this_or_next with nothing to OR against
+        }
+        let slice = &ops[at..=end];
+        if slice.iter().any(|o| !Self::is_condition(atlas, o)) {
+            return None;
+        }
+        if slice.iter().any(|o| o.args.iter().any(|a| matches!(a, Arg::Reg(_)))) {
+            return None;
+        }
+        let text = self.conditions_text(atlas, slice)?;
+        if text.contains("72057594037927936") {
+            return None;
+        }
+        Some((format!("require {text}"), slice.len()))
+    }
+
     /// A whole operation block as lines of the language: `try_begin … else_try … try_end` become
     /// `if … { } else if … { } else { }`, `this_or_next` conditions join with `or`. What the language
     /// cannot write stays in the kit's form, one line each, so nothing is hidden.
@@ -361,6 +403,29 @@ impl Viewer {
             i += 1;
         }
         out
+    }
+
+    /// Block-level readability measurement (ROADMAP F2): renders `ops` through [`Self::block`]
+    /// and counts the exact kit operations left unwritten (`raw(op)` or `// (raw op)` lines).
+    pub fn block_measure(&self, atlas: &Atlas, ops: &[Op]) -> BlockMeasure {
+        let lines = self.block(atlas, ops);
+        let mut left = Vec::new();
+        for line in &lines {
+            if line.written {
+                continue;
+            }
+            if let Some(op_name) = raw_line_op_name(&line.text) {
+                left.push(op_name.to_owned());
+            }
+        }
+        let total = ops.len();
+        let left_capped = left.len().min(total);
+        BlockMeasure {
+            total,
+            written: total - left_capped,
+            left,
+            fully_written: lines.iter().all(|l| l.written),
+        }
     }
 
     fn is_condition(atlas: &Atlas, op: &Op) -> bool {
@@ -397,6 +462,11 @@ impl Viewer {
                             *i += 2;
                             continue;
                         }
+                    }
+                    if let Some((text, consumed)) = self.require_or_chain(atlas, ops, *i) {
+                        out.push(Line { depth, text, written: true });
+                        *i += consumed;
+                        continue;
                     }
                     let text = scope
                         .line(&self.f4, atlas, op)
@@ -613,6 +683,19 @@ impl Viewer {
         }
         crate::view_f3::join_conditions(&parts)
     }
+}
+
+/// Extracts the bare kit operation name from a raw line produced by [`raw`] (`(op, ...)` or
+/// `// (neg|this_or_next|op, ...)`), ignoring synthetic structural markers like `if (kit conditions) {`.
+fn raw_line_op_name(text: &str) -> Option<&str> {
+    let body = text.strip_prefix("// ").unwrap_or(text);
+    let inner = body.strip_prefix('(')?.strip_suffix(')')?;
+    let head = inner.split(',').next()?.trim();
+    let bare = head.rsplit('|').next()?.trim();
+    if bare.is_empty() || !bare.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return None;
+    }
+    Some(bare)
 }
 
 /// An operation in the kit's own form: `(neg|eq, $g_x, 1)`.

@@ -420,15 +420,14 @@ fn body_conditions_read_as_require_and_lower_back() {
             (1, "x = 2", true),
             (1, "(eq, 72057594037927936, 0)", false),
             (1, "(eq, reg0, 0)", false),
-            (1, "(this_or_next|eq, :x, 7)", false),
-            (1, "(eq, :x, 7)", false),
+            (1, "require x == 7 or x == 7", true),
             (0, "} else {", true),
             (1, "x = 3", true),
             (0, "}", true),
         ],
         "{lines:?}"
     );
-    // The written reading (without the kit-form lines) relowers with the same guard in place:
+    // The written reading (without the kit-form lines) relowers with the same guards in place:
     let written: String = lines
         .iter()
         .filter(|l| l.written)
@@ -437,7 +436,9 @@ fn body_conditions_read_as_require_and_lower_back() {
     let lowered = lower_ok(&[("m", &format!("fn probe() {{\n{written}}}\n"))]);
     let body = &lowered.scripts[0].1;
     let guards = body.iter().filter(|op| op.name == "eq").count();
-    assert_eq!(guards, 2, "head and require both lower to eq: {body:?}");
+    let or_guards = body.iter().filter(|op| op.name == "eq" && op.this_or_next).count();
+    assert_eq!(guards, 4, "head, single require, and OR-chain require lower to eq: {body:?}");
+    assert_eq!(or_guards, 1, "require OR-chain lowers with this_or_next: {body:?}");
 }
 
 /// Bare-local kind inference: an untyped local used as an object takes the kind of the
