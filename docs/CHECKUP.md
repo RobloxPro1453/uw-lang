@@ -3,12 +3,16 @@
 > Son düzenleme: **2026-12-15**. Bu sayfa baştan temizlendi: üstte **yalnız şu an gerçekten oynayabileceğin açık testler** adım adım ve tek tek yer alır.
 > Önceki tüm sonuçların, eski turların ve teknik derleyici notlarının tamamı **silinmeden en alttaki Bölüm 5 (Arşiv)** kısmına alındı.
 
-## AÇIK KRİTİK NOT — UW Studio Harita Editörü (Sahip bildirimi, 2026-12-16)
+## AÇIK KRİTİK DOĞRULAMA — UW Studio Harita Editörü (`v0.3.0` Kök-Neden Onarımı, 2026-12-16)
 
-- **Durum:** Harita Editörü'nde **şehir / mekân koyma fiilen çalışmadı**; genel kullanıcı deneyimi ve mimari olgunluğu şu an **çok zayıf / yetersiz** (bilgi yığını, akış kopukluğu, gerçek uçtan uca oyun+Studio çalışması doğrulanmamış).
-- **Sonraki oturumda yapılacak (öncelikli derin revizyon):**
-  1. Haritaya yeni şehir/mekân ekleme → `.uw` yazma → haritada görünme → düzenleme → `uw build` → Warband'da gerçek oyunda haritada çıkıp tıklanınca açılma akışının **baştan sona** canlı hata ayıklanması ve kanıtlanması (neden koyulmadığı/çalışmadığı kök neden analizi).
-  2. Harita Editörü arayüzünün sıfırdan sakin, okunabilir, olgun (Photoshop/profesyonel masaüstü düzeyinde) bir UX ile olgunlaştırılması — asla sabit sohbet örnekleri gömmeden, tamamen genel amaçlı ve hatasız çalışır hâle getirilmesi.
+- **Durum:** Harita Editörü'nde şehir/mekân koymanın çalışmamasının **5 gerçek kök nedeni** bulunup düzeltildi ve testlerle sabitlendi:
+  1. Üretilen `features/map_parties.uw`, `map_icons.uw`, `map_scenes.uw`, `map_locations.uw` ve `lib/map_zones.uw` dosyaları `main.uw`'ye `import` edilmediği için `uw build` tarafından tamamen atlanıyordu → artık otomatik `main.uw` import yazımı + açılışta eksik import onarımı (`map_sync_main_imports`) var.
+  2. Çekirdek derleyicide `on game.event_party_encounter(enc) when enc == party.<id>` içindeki `enc` parametresi türsüz sayı sanılıp `÷ 1000` (`store_div :enc, 1000`) yapıldığı için özel şehir menüsü oyunda **asla** açılmıyordu → `uw_core` `game_hook_item` + `Hook::param_kind` düzeltildi (`game_event_party_encounter_bound_party_stays_unscaled` testi yeşil).
+  3. `uw_patch::record::set_part` `[pf_is_static, pf_always_visible, ...]` bayrak listesinin içindeki virgülleri böldüğü ve `table_records` kısmi `party_flags` struct'ı ürettiği için ikon değiştirmek `E0218` ile reddediliyordu → ikisi de düzeltildi (`save_single_party_icon_part_keeps_inherited_flags` testi yeşil).
+  4. Menü arka plan resmi Warband'ın yoksaydığı 4. tuple yuvasına yazılıyordu → gerçek Warband `on enter { game.background_mesh = mesh.<bg> }` (`set_background_mesh`) biçimine alındı; özel BRF ikonları `on game.start { party.<id>.icon = map_icon.<id> }` ile bağlanıyor; `like none` artık geçerli bağımsız parti üretiyor.
+  5. Yerleşim ekleme kartı (otomatik odak, Türkçe güvenli otomatik `id` türetme, `Enter`/`Esc`, kanvas hedef pini) ve güvenli yerleşim silme (`map_delete_party_uw`) eklendi.
+- **Oyunda doğrulama adımı (~2 dk):** Harita Editörü'nde `N` ile haritaya yeni bir şehir koy → isteğe bağlı ikon/menü ekle → `uw build` → Warband'da **Yeni Oyun** açıp yeni şehrin haritada görünmesini ve tıklanınca menüsünün arka plan görseliyle açılmasını doğrula.
+- **Sonuç:**
 
 ---
 

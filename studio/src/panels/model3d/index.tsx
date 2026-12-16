@@ -629,7 +629,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     }
   };
 
-  const header = (
+  const header = path || brfFiles.length > 0 ? (
     <div
       style={{
         display: "flex",
@@ -641,7 +641,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
         flexShrink: 0,
       }}
     >
-      <Box size={16} style={{ color: "var(--muted)", flexShrink: 0 }} />
+      <Box size={15} style={{ color: "var(--muted)", flexShrink: 0 }} />
       {brfFiles.length > 0 ? (
         <div style={{ width: 270, maxWidth: 320 }}>
           <SearchSelect
@@ -664,8 +664,8 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
           />
         </div>
       ) : (
-        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>
-          {info ? info.name : "3B Model"}
+        <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>
+          {info ? info.name : "BRF İnceleyici"}
         </span>
       )}
       <span style={{ flex: 1 }} />
@@ -700,17 +700,18 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
         <FolderOpen size={13} />
         Aç
       </button>
-      <button
-        type="button"
-        className="uw-btn uw-btn-ghost uw-btn-sm"
-        title="Dışarıda aç"
-        disabled={!path}
-        onClick={() => void openExternal()}
-      >
-        <ExternalLink size={13} />
-      </button>
+      {path && (
+        <button
+          type="button"
+          className="uw-btn uw-btn-ghost uw-btn-sm"
+          title="Dışarıda aç (OpenBRF / Blender)"
+          onClick={() => void openExternal()}
+        >
+          <ExternalLink size={13} />
+        </button>
+      )}
     </div>
-  );
+  ) : null;
 
   const placeholder = (body: React.ReactNode) => (
     <div
@@ -744,11 +745,11 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
       <div className="uw-scroll" style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: 32 }}>
         <div style={{ maxWidth: 560, width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
           <Box size={32} strokeWidth={1.3} style={{ color: "var(--muted)" }} />
-          <div className="uw-heading" style={{ fontSize: 15 }}>BRF Dosyası Aç</div>
-          <div style={{ fontSize: 12.5, color: "var(--muted)", textAlign: "center" }}>
+          <div className="uw-heading" style={{ fontSize: 15 }}>BRF Model İnceleyici</div>
+          <div style={{ fontSize: 12.5, color: "var(--muted)", textAlign: "center", lineHeight: 1.55 }}>
             {brfFiles.length > 0
-              ? `Projede ${brfFiles.length} BRF dosyası bulundu — aşağıdan seçin veya diskten açın.`
-              : "Mesh, malzeme ve doku önizlemesi için bir .brf dosyası seçin."}
+              ? `Projede ${brfFiles.length} BRF paketi bulundu — aşağıdan seçin veya diskten açın.`
+              : "Mesh, malzeme ve DDS doku önizlemesi için modunuzun Resource/ veya Warband CommonRes/ klasöründen bir .brf dosyası seçin."}
           </div>
           <button type="button" className="uw-btn uw-btn-primary" onClick={() => void pick()}>
             <FolderOpen size={13} />

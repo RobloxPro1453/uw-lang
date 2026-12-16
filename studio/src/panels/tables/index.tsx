@@ -537,7 +537,8 @@ export default function TablesPanel(props: IDockviewPanelProps) {
 
   return (
     <div className="uw-panel">
-      {/* Single unified toolbar: table selector + search + atlas indicator + refresh/save */}
+      {/* Single unified toolbar: only shown when an interactive workspace is loaded */}
+      {inTauri && workspace && (
       <div className="uw-toolbar">
         {data && (
           <div style={{ width: 200 }}>
@@ -593,7 +594,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
         <button
           type="button"
           className="uw-btn uw-btn-sm"
-          disabled={!inTauri || !workspace || loading}
+          disabled={loading}
           onClick={() => void load()}
         >
           <RefreshCw size={12} />
@@ -602,13 +603,14 @@ export default function TablesPanel(props: IDockviewPanelProps) {
         <button
           type="button"
           className={selectedDirtyCount > 0 ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
-          disabled={!inTauri || !selected || selectedDirtyCount === 0 || saving}
+          disabled={!selected || selectedDirtyCount === 0 || saving}
           onClick={() => void saveSelected()}
         >
           <Save size={12} />
           Kaydet{selectedDirtyCount > 0 ? ` (${selectedDirtyCount})` : ""}
         </button>
       </div>
+      )}
 
       {!inTauri ? (
         <CenterNote icon="info" title="Tablo düzenleme masaüstü uygulamasında çalışır." />

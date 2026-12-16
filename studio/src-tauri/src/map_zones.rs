@@ -394,12 +394,114 @@ pub(crate) fn export_map_zones_uw_inner(
     // Also persist the JSON blueprint so the editor remembers editable geometry.
     save_map_zones_inner(root, doc)?;
     write_atomic_bytes(&path, code.as_bytes())?;
+    let import_mod = rel_path_to_import_module(rel);
+    if let Some(m) = import_mod.as_deref() {
+        let _ = ensure_main_import_inner(root, m);
+    }
     Ok(MapZonesExportOut {
         path: path.to_string_lossy().into_owned(),
         zone_count: doc.zones.len(),
         lines: code.lines().count(),
         code,
     })
+}
+
+/// Converts a project-relative `.uw` path into its `main.uw` import module path:
+/// `features/map_parties.uw` -> `map_parties`, `lib/map_zones.uw` -> `lib.map_zones`.
+fn rel_path_to_import_module(rel: &str) -> Option<String> {
+    let norm = rel.replace('\\', "/");
+    let no_ext = norm.strip_suffix(".uw")?;
+    if let Some(rest) = no_ext.strip_prefix("features/") {
+        let mod_name = rest.replace('/', ".");
+        if !mod_name.is_empty() {
+            return Some(mod_name);
+        }
+    }
+    let mod_name = no_ext.replace('/', ".");
+    if !mod_name.is_empty() {
+        Some(mod_name)
+    } else {
+        None
+    }
+}
+
+/// Ensures `main.uw` inside `root` imports `module_ref` (e.g. `map_parties`, `map_locations`,
+/// `lib.map_zones`). No-ops cleanly if `main.uw` does not exist, uses legacy `mod ...` syntax,
+/// or already imports the module. Validates with `uw_core::parse` before atomic write.
+pub(crate) fn ensure_main_import_inner(root: &Path, module_ref: &str) -> Result<bool, String> {
+    let main_path = root.join("main.uw");
+    if !main_path.is_file() {
+        return Ok(false);
+    }
+    let source = fs::read_to_string(&main_path)
+        .map_err(|e| format!("main.uw okunamadı: {e}"))?;
+    let is_legacy = source
+        .lines()
+        .any(|l| l.trim_start().starts_with("mod "));
+    if is_legacy {
+        return Ok(false);
+    }
+    let import_stmt = format!("import {module_ref}");
+    let already = source.lines().any(|line| {
+        let trimmed = line.split("//").next().unwrap_or("").trim();
+        trimmed == import_stmt
+    });
+    if already {
+        return Ok(false);
+    }
+
+    // Insert right after the last existing top-level `import ...` line (or at the top).
+    let lines: Vec<&str> = source.lines().collect();
+    let last_import_idx = lines
+        .iter()
+        .rposition(|l| l.trim_start().starts_with("import "));
+    let mut out_lines: Vec<String> = lines.iter().map(|s| (*s).to_owned()).collect();
+    match last_import_idx {
+        Some(idx) => out_lines.insert(idx + 1, import_stmt),
+        None => out_lines.insert(0, import_stmt),
+    }
+    let mut next = out_lines.join("\n");
+    if source.ends_with('\n') || !next.ends_with('\n') {
+        next.push('\n');
+    }
+
+    // Verify `main.uw` still parses cleanly before touching disk.
+    if let Err(errs) = uw_core::parse("main", "main.uw", &next) {
+        let first = errs
+            .first()
+            .map(|e| e.message.clone())
+            .unwrap_or_else(|| "sözdizimi hatası".to_owned());
+        return Err(format!("main.uw import güncellemesi ayrıştırılamadı: {first}"));
+    }
+    write_atomic_bytes(&main_path, next.as_bytes())?;
+    Ok(true)
+}
+
+/// Scans standard Map Editor output modules in `root` and adds any missing `import` lines
+/// to `main.uw`. Returns the list of newly imported module names.
+pub(crate) fn sync_map_main_imports_inner(root: &Path) -> Result<Vec<String>, String> {
+    const MAP_FILES: &[(&str, &str)] = &[
+        ("features/map_icons.uw", "map_icons"),
+        ("features/map_scenes.uw", "map_scenes"),
+        ("features/map_parties.uw", "map_parties"),
+        ("features/map_overrides.uw", "map_overrides"),
+        ("features/map_locations.uw", "map_locations"),
+        ("lib/map_zones.uw", "lib.map_zones"),
+    ];
+    let mut added = Vec::new();
+    for (rel, mod_ref) in MAP_FILES {
+        if root.join(rel).is_file() && ensure_main_import_inner(root, mod_ref)? {
+            added.push((*mod_ref).to_owned());
+        }
+    }
+    Ok(added)
+}
+
+#[tauri::command]
+pub(crate) async fn map_sync_main_imports(root: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || sync_map_main_imports_inner(Path::new(&root)))
+        .await
+        .map_err(|e| format!("main.uw import eşitleme hatası: {e}"))?
 }
 
 #[tauri::command]
@@ -691,20 +793,28 @@ pub(crate) fn map_upsert_party_uw_inner(
     }
     let (rel_path, snippet) = match mode {
         "new" => {
-            let tpl = like_id.unwrap_or("town_1").trim();
-            if !is_valid_uw_ident(tpl) {
-                return Err(format!("Geçersiz şablon kimliği '{tpl}'."));
-            }
+            let raw_tpl = like_id.unwrap_or("town_1").trim();
             let raw_name = name.unwrap_or(id).trim();
             let safe_name = if raw_name.is_empty() { id } else { raw_name }
                 .replace('\\', "\\\\")
                 .replace('"', "\\\"")
                 .replace(['\r', '\n'], " ");
-            let block = format!(
-                "new party.{id} like {tpl} {{\n    name = \"{safe_name}\"\n    initial_coordinates = ({}, {})\n}}\n",
-                fmt_coord(x),
-                fmt_coord(y)
-            );
+            let block = if raw_tpl.is_empty() || raw_tpl == "none" {
+                format!(
+                    "new party.{id} {{\n    name = \"{safe_name}\"\n    party_flags = {{ icon = icon_town, flags = [pf_town, pf_is_static, pf_always_visible], carry_goods = 0, carry_gold = 0 }}\n    faction = fac_neutral\n    initial_coordinates = ({}, {})\n}}\n",
+                    fmt_coord(x),
+                    fmt_coord(y)
+                )
+            } else {
+                if !is_valid_uw_ident(raw_tpl) {
+                    return Err(format!("Geçersiz şablon kimliği '{raw_tpl}'."));
+                }
+                format!(
+                    "new party.{id} like {raw_tpl} {{\n    name = \"{safe_name}\"\n    initial_coordinates = ({}, {})\n}}\n",
+                    fmt_coord(x),
+                    fmt_coord(y)
+                )
+            };
             ("features/map_parties.uw", block)
         }
         "override" => {
@@ -783,12 +893,107 @@ pub(crate) fn map_upsert_party_uw_inner(
     }
 
     write_atomic_bytes(&target, next.as_bytes())?;
+    if let Some(mod_ref) = rel_path_to_import_module(rel_path) {
+        let _ = ensure_main_import_inner(root, &mod_ref);
+    }
     Ok(crate::dto::MapPartyWriteOut {
         path: rel_path.to_owned(),
         line: start_line,
         id: id.to_owned(),
         mode: mode.to_owned(),
     })
+}
+
+/// Removes a `new party.<id>` or `override party.<id>` declaration from its `.uw` source file
+/// cleanly (re-parsed with `uw_core::parse` before atomic write so unrelated code stays intact).
+pub(crate) fn map_delete_party_uw_inner(
+    root: &Path,
+    file: &str,
+    mode: &str,
+    id: &str,
+) -> Result<String, String> {
+    if !is_valid_uw_ident(id) {
+        return Err(format!("Geçersiz yerleşim kimliği: '{id}'."));
+    }
+    let rel = file.replace('\\', "/");
+    let rel = rel.trim_start_matches("./");
+    let target = resolve_safe_rel(root, rel)?;
+    if !target.is_file() {
+        return Err(format!("Kaynak dosya bulunamadı: {rel}"));
+    }
+    let source = fs::read_to_string(&target)
+        .map_err(|e| format!("Dosya okunamadı ({rel}): {e}"))?;
+    let stem = target
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("map_parties");
+    let parsed = uw_core::parse(stem, rel, &source).map_err(|errs| {
+        errs.first()
+            .map(|e| format!("{rel} ayrıştırılamadı: {}", e.message))
+            .unwrap_or_else(|| format!("{rel} ayrıştırılamadı"))
+    })?;
+    let mut match_span: Option<(usize, usize)> = None;
+    for item in &parsed.items {
+        let hit = match (mode, item) {
+            ("new", uw_core::ast::Item::NewRecord { kind, id: rid, span, .. })
+                if kind.text == "party" && rid.text == id =>
+            {
+                Some((span.start, span.end))
+            }
+            ("override", uw_core::ast::Item::Override { target: t, span, .. })
+                if t.parts.len() == 2 && t.parts[0].text == "party" && t.parts[1].text == id =>
+            {
+                Some((span.start, span.end))
+            }
+            _ => None,
+        };
+        if hit.is_some() {
+            match_span = hit;
+            break;
+        }
+    }
+    let Some((start, end)) = match_span else {
+        return Err(format!("'{mode} party.{id}' bildirimi {rel} içinde bulunamadı."));
+    };
+    let bytes = source.as_bytes();
+    let mut del_start = start;
+    while del_start > 0 && (bytes[del_start - 1] == b' ' || bytes[del_start - 1] == b'\t') {
+        del_start -= 1;
+    }
+    let mut del_end = end;
+    while del_end < bytes.len() && matches!(bytes[del_end], b'\r' | b'\n') {
+        del_end += 1;
+    }
+    let mut next = String::with_capacity(source.len());
+    next.push_str(&source[..del_start]);
+    next.push_str(&source[del_end..]);
+    // Collapse excess blank lines cleanly.
+    while next.contains("\n\n\n") {
+        next = next.replace("\n\n\n", "\n\n");
+    }
+    if let Err(errs) = uw_core::parse(stem, rel, &next) {
+        let first = errs
+            .first()
+            .map(|e| e.message.clone())
+            .unwrap_or_else(|| "sözdizimi hatası".to_owned());
+        return Err(format!("Silme sonrası {rel} ayrıştırılamadı (iptal): {first}"));
+    }
+    write_atomic_bytes(&target, next.as_bytes())?;
+    Ok(rel.to_owned())
+}
+
+#[tauri::command]
+pub(crate) async fn map_delete_party_uw(
+    root: String,
+    file: String,
+    mode: String,
+    id: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        map_delete_party_uw_inner(Path::new(&root), &file, &mode, &id)
+    })
+    .await
+    .map_err(|e| format!("Yerleşim silme hatası: {e}"))?
 }
 
 #[tauri::command]
@@ -847,6 +1052,8 @@ pub(crate) enum MapLocationAssetSpec {
         mesh_name: String,
         #[serde(default)]
         scale: Option<f64>,
+        #[serde(default)]
+        party_id: Option<String>,
     },
     Scene {
         id: String,
@@ -903,6 +1110,7 @@ pub(crate) fn map_scaffold_location_asset_inner(
             like_id,
             mesh_name,
             scale,
+            party_id,
         } => {
             let id = id.trim();
             if !is_valid_uw_ident(id) {
@@ -922,11 +1130,21 @@ pub(crate) fn map_scaffold_location_asset_inner(
             if !sc.is_finite() || sc <= 0.01 || sc > 20.0 {
                 return Err("İkon ölçeği 0.01 ile 20.0 arasında olmalıdır.".to_owned());
             }
-            let block = format!(
+            let mut block = format!(
                 "new map_icon.{id} like {base} {{\n    mesh_name = \"{}\"\n    scale = {}\n}}\n",
                 escape_uw_str(mesh),
                 fmt_coord(sc)
             );
+            // Bind the custom map_icon to the target party via `on game.start` (`party_set_icon`)
+            // so custom project icons (not present in Native atlas.json) apply cleanly in Warband.
+            if let Some(pid) = party_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                if !is_valid_uw_ident(pid) {
+                    return Err(format!("Geçersiz yerleşim kimliği: '{pid}'."));
+                }
+                block.push_str(&format!(
+                    "\non game.start {{\n    party.{pid}.icon = map_icon.{id}\n}}\n"
+                ));
+            }
             (
                 "features/map_icons.uw",
                 "// UW Studio Harita Editörü tarafından oluşturulan özel harita ikonları.\n\n",
@@ -1030,12 +1248,17 @@ pub(crate) fn map_scaffold_location_asset_inner(
                 lines.push(format!("    flags = ({})", flag_items.join(", ")));
             }
 
+            // Warband ignores menu tuple slot 4 (`mesh_name`); background pictures are actually
+            // rendered via `(set_background_mesh, "mesh_...")` inside the menu's `on enter` block.
             if let Some(m) = mesh_name.as_deref().map(str::trim).filter(|s| !s.is_empty() && *s != "none") {
                 let bare = m.strip_prefix("mesh.").unwrap_or(m);
                 if !is_valid_uw_ident(bare) {
                     return Err(format!("Geçersiz menü arka plan resmi: '{m}'."));
                 }
-                lines.push(format!("    mesh_name = mesh.{bare}"));
+                lines.push(String::new());
+                lines.push("    on enter {".to_owned());
+                lines.push(format!("        game.background_mesh = mesh.{bare}"));
+                lines.push("    }".to_owned());
             }
 
             let effective_opts: Vec<MenuOptionSpec> = if options.is_empty() {
@@ -1215,6 +1438,9 @@ pub(crate) fn map_scaffold_location_asset_inner(
     }
 
     write_atomic_bytes(&target, next.as_bytes())?;
+    if let Some(mod_ref) = rel_path_to_import_module(rel_path) {
+        let _ = ensure_main_import_inner(root, &mod_ref);
+    }
     Ok(crate::dto::MapLocationAssetOut {
         path: rel_path.to_owned(),
         line: start_line,
@@ -1245,6 +1471,7 @@ mod location_asset_tests {
         let root = std::env::temp_dir().join(format!("uw-loc-assets-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("main.uw"), "on game.start {\n}\n").unwrap();
 
         let party = map_upsert_party_uw_inner(
             &root,
@@ -1265,10 +1492,12 @@ mod location_asset_tests {
                 like_id: Some("town".to_owned()),
                 mesh_name: "map_town_a".to_owned(),
                 scale: Some(0.42),
+                party_id: Some("zendar_hub".to_owned()),
             },
         )
         .expect("create map icon");
         assert_eq!(icon.path, "features/map_icons.uw");
+        assert!(icon.code.contains("party.zendar_hub.icon = map_icon.zendar_tower"));
 
         let scene = map_scaffold_location_asset_inner(
             &root,
@@ -1326,6 +1555,7 @@ mod location_asset_tests {
                 like_id: None,
                 mesh_name: "map_town_a".to_owned(),
                 scale: None,
+                party_id: None,
             }
         )
         .is_err());
@@ -1365,7 +1595,46 @@ mod location_asset_tests {
             let lowered = uw_core::lower::lower(&[p_file, i_file, s_file, m_file], &atlas, &data)
                 .unwrap_or_else(|errs| panic!("scaffolded location assets failed lower: {errs:?}"));
             assert!(lowered.menus.iter().any(|m| m.name.contains("zendar_entry")));
+            let menu_obj = lowered
+                .menus
+                .iter()
+                .find(|m| m.name.contains("zendar_entry"))
+                .unwrap();
+            assert!(
+                menu_obj.enter.iter().any(|op| op.name == "set_background_mesh"),
+                "menu background picture must lower to set_background_mesh in on enter"
+            );
         }
+
+        // Verify main.uw auto-imports all generated map modules cleanly and stays parseable.
+        let main_txt = fs::read_to_string(root.join("main.uw")).unwrap();
+        assert!(main_txt.contains("import map_parties"), "{main_txt}");
+        assert!(main_txt.contains("import map_icons"), "{main_txt}");
+        assert!(main_txt.contains("import map_scenes"), "{main_txt}");
+        assert!(main_txt.contains("import map_locations"), "{main_txt}");
+        uw_core::parse("main", "main.uw", &main_txt).expect("updated main.uw parses cleanly");
+
+        // Standalone (`like none`) party + safe deletion roundtrip.
+        let solo = map_upsert_party_uw_inner(
+            &root,
+            "new",
+            "solo_outpost",
+            Some("Tek Karakol"),
+            Some("none"),
+            10.5,
+            -12.25,
+        )
+        .expect("create standalone party without like");
+        assert_eq!(solo.id, "solo_outpost");
+        let after_solo = fs::read_to_string(root.join("features/map_parties.uw")).unwrap();
+        assert!(after_solo.contains("new party.solo_outpost {"), "{after_solo}");
+        assert!(!after_solo.contains("like none"), "{after_solo}");
+
+        map_delete_party_uw_inner(&root, "features/map_parties.uw", "new", "solo_outpost")
+            .expect("delete standalone party");
+        let after_del = fs::read_to_string(root.join("features/map_parties.uw")).unwrap();
+        assert!(!after_del.contains("solo_outpost"), "{after_del}");
+        assert!(after_del.contains("zendar_hub"), "other party must remain intact: {after_del}");
 
         let _ = fs::remove_dir_all(&root);
     }

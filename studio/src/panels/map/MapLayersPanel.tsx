@@ -279,6 +279,7 @@ export interface MapLayersPanelProps {
   onFocusWorld: (x: number, y: number) => void;
   onUpdatePartyCoordsDraft: (party: TableRecord, x: number, y: number) => void;
   onPartySaved: () => Promise<void>;
+  onDeleteParty?: (party: TableRecord) => Promise<void>;
   onOpenPartyCode: (party: TableRecord) => void;
   onOpenFile?: (relPath: string, line?: number) => void;
   onOverrideNativeParty: (np: NativeParty) => Promise<void>;
@@ -339,6 +340,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
     onFocusWorld,
     onUpdatePartyCoordsDraft,
     onPartySaved,
+    onDeleteParty,
     onOpenPartyCode,
     onOpenFile,
     onOverrideNativeParty,
@@ -482,6 +484,32 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                     <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: 10, flexShrink: 0 }}>
                       {c ? `${c[0].toFixed(0)}, ${c[1].toFixed(0)}` : "—"}
                     </span>
+                    {!isDecompileProject && onDeleteParty && p.mode !== "decompile" && (
+                      <button
+                        type="button"
+                        className="uw-ps-row-del"
+                        title={`party.${p.id} kaydını sil`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void onDeleteParty(p);
+                        }}
+                        style={{
+                          width: 20,
+                          height: 20,
+                          padding: 0,
+                          border: "none",
+                          borderRadius: 3,
+                          background: "transparent",
+                          color: "var(--muted)",
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -734,10 +762,28 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
             <button
               type="button"
               className="uw-btn uw-btn-ghost uw-btn-sm"
-              title={selectedZone ? `“${selectedZone.label || selectedZone.id}” katmanını sil` : "Silmek için bir bölge seçin"}
-              disabled={!selectedZone}
-              onClick={() => selectedZone && onDeleteZoneById(selectedZone.id)}
-              style={{ padding: "0 6px", color: selectedZone ? "var(--error)" : undefined }}
+              title={
+                selectedZone
+                  ? `“${selectedZone.label || selectedZone.id}” katmanını sil`
+                  : selectedParty && !isDecompileProject && selectedParty.mode !== "decompile" && onDeleteParty
+                    ? `“${displayName(selectedParty)}” yerleşimini sil`
+                    : "Silmek için bir bölge veya proje yerleşimi seçin"
+              }
+              disabled={!selectedZone && !(selectedParty && !isDecompileProject && selectedParty.mode !== "decompile" && onDeleteParty)}
+              onClick={() => {
+                if (selectedZone) {
+                  onDeleteZoneById(selectedZone.id);
+                } else if (selectedParty && !isDecompileProject && selectedParty.mode !== "decompile" && onDeleteParty) {
+                  void onDeleteParty(selectedParty);
+                }
+              }}
+              style={{
+                padding: "0 6px",
+                color:
+                  selectedZone || (selectedParty && !isDecompileProject && selectedParty.mode !== "decompile" && onDeleteParty)
+                    ? "var(--error)"
+                    : undefined,
+              }}
             >
               <Trash2 size={13} />
             </button>
@@ -752,6 +798,11 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
               coords={selectedPartyCoords}
               onUpdateCoordsDraft={(x, y) => onUpdatePartyCoordsDraft(selectedParty, x, y)}
               onSaved={onPartySaved}
+              onDelete={
+                !isDecompileProject && selectedParty.mode !== "decompile" && onDeleteParty
+                  ? () => onDeleteParty(selectedParty)
+                  : undefined
+              }
               onOpenCode={() => onOpenPartyCode(selectedParty)}
               onOpenFile={onOpenFile}
               onLog={onLog}
@@ -817,8 +868,8 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                 </button>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
                   UW Kimliği
                   <input
                     value={selectedZone.id}
@@ -830,19 +881,20 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                     }}
                     className="uw-input mono"
                     style={{
+                      width: "100%",
                       height: 26,
                       fontSize: 11.5,
                       borderColor: isValidUwIdent(selectedZone.id) ? undefined : "var(--error)",
                     }}
                   />
                 </label>
-                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
                   Etiket
                   <input
                     value={selectedZone.label}
                     onChange={(e) => onUpdateSelectedZone({ label: e.target.value })}
                     className="uw-input"
-                    style={{ height: 26, fontSize: 11.5 }}
+                    style={{ width: "100%", height: 26, fontSize: 11.5 }}
                   />
                 </label>
               </div>

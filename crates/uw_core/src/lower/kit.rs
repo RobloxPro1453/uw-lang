@@ -1057,7 +1057,10 @@ impl Hook {
                     continue;
                 }
                 let word: String = what.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
-                let stem = word.strip_suffix("_id").or_else(|| word.strip_suffix("-id")).or_else(|| word.strip_suffix("_no"));
+                let stem = word
+                    .strip_suffix("_id")
+                    .or_else(|| word.strip_suffix("-id"))
+                    .or_else(|| word.strip_suffix("_no"));
                 if let Some(stem) = stem {
                     let normalized = match stem {
                         "item_kind" => "item",
@@ -1065,6 +1068,21 @@ impl Hook {
                         other => other,
                     };
                     return Some(normalized.to_owned());
+                }
+                // Some kit comments omit `_id`/`_no` (e.g. `game_event_party_encounter` writes
+                // `param1: encountered_party`). Recognize exact kind or `_<kind>` suffix cleanly.
+                for (suffix, kind) in [
+                    ("party", "party"),
+                    ("center", "party"),
+                    ("troop", "troop"),
+                    ("agent", "agent"),
+                    ("faction", "faction"),
+                    ("scene", "scene"),
+                    ("item", "item"),
+                ] {
+                    if word == suffix || word.ends_with(&format!("_{suffix}")) {
+                        return Some(kind.to_owned());
+                    }
                 }
             }
         }

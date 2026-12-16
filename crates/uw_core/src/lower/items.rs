@@ -1150,7 +1150,16 @@ impl Ctx<'_> {
                 vec![Arg::Local(local.clone()), Arg::Int(1)],
                 bound.span,
             );
-            self.declare_local(&bound.text, &local, None);
+            // Infer the first parameter's object kind from hooks.toml (e.g. `game_event_party_encounter`
+            // param1 is `party`) so comparisons like `enc == party.my_town` stay in engine units instead
+            // of dividing raw IDs by 1000.
+            let bound_kind = self
+                .hook_param_kinds(&script, std::slice::from_ref(bound), &[None])
+                .into_iter()
+                .next()
+                .flatten()
+                .map(|ident| ident.text);
+            self.declare_local(&bound.text, &local, bound_kind);
         }
         if let (Ok(()), Some(condition)) = (&result, when) {
             result = self

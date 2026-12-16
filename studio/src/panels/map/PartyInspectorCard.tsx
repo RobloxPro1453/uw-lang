@@ -1,9 +1,9 @@
 // Comprehensive 4-Tab Location & Structure Inspector for UW Studio Map Editor:
 // 1. Genel: identity (`name`), live Atlas/project `faction`, world `(X, Y)` coordinates.
-// 2. İkon: live Atlas/project `map_icon` SearchSelect + custom `new map_icon.*` creator (BRF meshes + scale).
-// 3. Menü: live Atlas/project `menu` SearchSelect + visual Custom Menu Builder (presets like Zendar / Labyrinth,
-//    background `mesh.pic_*` picker, `text_color`, options, and automatic `on game.event_party_encounter` hook).
-// 4. İç Mekân: custom `new scene.*` creator for streets, taverns, halls, ruins, and labyrinths.
+// 2. İkon: live Atlas/project `map_icon` SearchSelect + custom `new map_icon.*` creator (BRF meshes + scale + auto `on game.start` bind).
+// 3. Menü: live Atlas/project `menu` SearchSelect + visual Custom Menu Builder (live Atlas `mesh.pic_*`
+//    background via `on enter { game.background_mesh = ... }`, `text_color`, options, and `on game.event_party_encounter` hook).
+// 4. İç Mekân: custom `new scene.*` creator with live Atlas scenes, `scene_flags`, `terrain_code`, and BRF mesh.
 // Everything generates 100% pure, Atlas-validated UW code (zero compiler gameplay keywords).
 
 import { useEffect, useMemo, useState } from "react";
@@ -169,6 +169,7 @@ export interface PartyInspectorCardProps {
   coords: [number, number] | null;
   onUpdateCoordsDraft: (x: number, y: number) => void;
   onSaved: () => Promise<void>;
+  onDelete?: () => Promise<void>;
   onOpenCode: () => void;
   onOpenFile?: (relPath: string, line?: number) => void;
   onLog: (msg: string) => void;
@@ -180,6 +181,7 @@ export default function PartyInspectorCard({
   coords,
   onUpdateCoordsDraft,
   onSaved,
+  onDelete,
   onOpenCode,
   onOpenFile,
   onLog,
@@ -458,15 +460,15 @@ export default function PartyInspectorCard({
         like_id: newIconLike || "town",
         mesh_name: newIconMesh.trim() || "map_town_a",
         scale,
+        party_id: record.id,
       });
       const iconRef = `map_icon.${res.id}`;
       setIconVal(iconRef);
       setCatalogTick((t) => t + 1);
       notifyExplorerRefresh({ expandDir: "features" });
-      await savePartyFields([{ name: "icon", text: iconRef }]);
       setShowIconBuilder(false);
-      onLog(`✔ Özel harita ikonu oluşturuldu ve bağlandı: ${iconRef} → ${res.path}:${res.line}`);
-      showSuccess(`${iconRef} oluşturuldu`);
+      onLog(`✔ Özel harita ikonu oluşturuldu ve bağlandı (on game.start): ${iconRef} → ${res.path}:${res.line}`);
+      showSuccess(`${iconRef} oluşturuldu ve bağlandı`);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       setError(msg);
@@ -559,7 +561,7 @@ export default function PartyInspectorCard({
     { id: "general", label: "Genel", Icon: MapPin },
     { id: "icon", label: "İkon", Icon: Compass },
     { id: "menu", label: "Menü", Icon: ScrollText },
-    { id: "scene", label: "İç Mekân", Icon: DoorOpen },
+    { id: "scene", label: "Sahne", Icon: DoorOpen },
   ];
 
   return (
@@ -587,6 +589,17 @@ export default function PartyInspectorCard({
             >
               <Code2 size={12} />
             </button>
+            {!isReadOnly && onDelete && (
+              <button
+                type="button"
+                className="uw-btn uw-btn-sm uw-btn-ghost"
+                style={{ padding: "0 5px", color: "var(--error)" }}
+                onClick={() => void onDelete()}
+                title={`party.${record.id} kaydını sil`}
+              >
+                <Trash2 size={12} />
+              </button>
+            )}
           </div>
         </div>
         <div className="mono" style={{ fontSize: 10.5, color: "var(--muted)" }}>
@@ -620,16 +633,19 @@ export default function PartyInspectorCard({
                 }}
                 style={{
                   height: 24,
+                  padding: "0 4px",
+                  minWidth: 0,
                   border: "none",
                   borderRadius: 2,
                   background: active ? "var(--surface-elevated)" : "transparent",
                   color: active ? "var(--text-strong)" : "var(--muted)",
-                  fontSize: 11,
+                  fontSize: 10.5,
                   fontWeight: active ? 600 : 500,
+                  whiteSpace: "nowrap",
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  gap: 4,
+                  gap: 3,
                   cursor: "pointer",
                   boxShadow: active ? "0 1px 2px rgba(0,0,0,0.22)" : "none",
                 }}
@@ -696,8 +712,8 @@ export default function PartyInspectorCard({
             />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
               Konum X
               <input
                 value={xStr}
@@ -708,10 +724,10 @@ export default function PartyInspectorCard({
                   if (Number.isFinite(nx) && Number.isFinite(ny)) onUpdateCoordsDraft(nx, ny);
                 }}
                 className="uw-input mono"
-                style={{ height: 27, fontSize: 11.5 }}
+                style={{ width: "100%", height: 27, fontSize: 11.5 }}
               />
             </label>
-            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
               Konum Y
               <input
                 value={yStr}
@@ -722,7 +738,7 @@ export default function PartyInspectorCard({
                   if (Number.isFinite(nx) && Number.isFinite(ny)) onUpdateCoordsDraft(nx, ny);
                 }}
                 className="uw-input mono"
-                style={{ height: 27, fontSize: 11.5 }}
+                style={{ width: "100%", height: 27, fontSize: 11.5 }}
               />
             </label>
           </div>
@@ -940,7 +956,7 @@ export default function PartyInspectorCard({
               </label>
 
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                <span style={{ fontSize: 11, color: "var(--muted)" }}>Arka Plan Resmi (mesh_name)</span>
+                <span style={{ fontSize: 11, color: "var(--muted)" }}>Arka Plan Resmi (on enter · set_background_mesh)</span>
                 <SearchSelect
                   value={newMenuMesh}
                   options={bgMeshOptions}

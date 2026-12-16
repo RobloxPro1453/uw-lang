@@ -1139,28 +1139,40 @@ pub(crate) fn table_save_record_fields_inner(
                             ))
                         }
                         _ => {
-                            // Grouped: only the first edit of the pack inserts
-                            // the combined struct; later ones fold into it.
+                            // Grouped: only synthesize a whole struct when EVERY part of the pack
+                            // is supplied in one save (partial structs are refused with E0218).
+                            // A partial edit (e.g. only `icon` of `party_flags`) is written as a
+                            // standalone top-level part field so inherited bits stay intact.
                             let group = &absent_groups[&pack.name];
-                            if group.first() != Some(&edit_index) {
-                                continue;
+                            if group.len() == pack.parts.len() {
+                                if group.first() != Some(&edit_index) {
+                                    continue;
+                                }
+                                let inner_sep = if decl_eq { " = " } else { " " };
+                                let pairs: Vec<String> = group
+                                    .iter()
+                                    .map(|&gi| {
+                                        let e = &edits[gi];
+                                        format!("{}{}{}", e.name, inner_sep, e.text)
+                                    })
+                                    .collect();
+                                let whole_text = format!("{{{}}}", pairs.join(", "));
+                                let close = decl_close(&source, span.end)?;
+                                push_splice(
+                                    close,
+                                    close,
+                                    format!("\n  {}{}{}", pack.name, sep, whole_text),
+                                    &mut splices,
+                                );
+                            } else {
+                                let close = decl_close(&source, span.end)?;
+                                push_splice(
+                                    close,
+                                    close,
+                                    format!("\n  {}{}{}", edit.name, sep, edit.text),
+                                    &mut splices,
+                                );
                             }
-                            let inner_sep = if decl_eq { " = " } else { " " };
-                            let pairs: Vec<String> = group
-                                .iter()
-                                .map(|&gi| {
-                                    let e = &edits[gi];
-                                    format!("{}{}{}", e.name, inner_sep, e.text)
-                                })
-                                .collect();
-                            let whole_text = format!("{{{}}}", pairs.join(", "));
-                            let close = decl_close(&source, span.end)?;
-                            push_splice(
-                                close,
-                                close,
-                                format!("\n  {}{}{}", pack.name, sep, whole_text),
-                                &mut splices,
-                            );
                         }
                     }
                     continue;
@@ -1226,19 +1238,33 @@ pub(crate) fn table_save_record_fields_inner(
                         );
                     }
                     None => {
-                        let pairs: Vec<String> = group
-                            .iter()
-                            .map(|&gi| {
+                        let pack = schema.fields.iter().find(|f| f.name == *pack_name);
+                        let full_pack = pack.is_some_and(|p| group.len() == p.parts.len());
+                        if full_pack {
+                            let pairs: Vec<String> = group
+                                .iter()
+                                .map(|&gi| {
+                                    let e = &edits[gi];
+                                    format!("{} {}", e.name, e.text)
+                                })
+                                .collect();
+                            push_splice(
+                                non_ws_end,
+                                non_ws_end,
+                                format!("\n  {} {{{}}}", pack_name, pairs.join(", ")),
+                                &mut splices,
+                            );
+                        } else {
+                            for &gi in group {
                                 let e = &edits[gi];
-                                format!("{} {}", e.name, e.text)
-                            })
-                            .collect();
-                        push_splice(
-                            non_ws_end,
-                            non_ws_end,
-                            format!("\n  {} {{{}}}", pack_name, pairs.join(", ")),
-                            &mut splices,
-                        );
+                                push_splice(
+                                    non_ws_end,
+                                    non_ws_end,
+                                    format!("\n  {} {}", e.name, e.text),
+                                    &mut splices,
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -2087,5 +2113,31 @@ mod tests {
         assert_eq!(record_milli(1250), "1.25");
         assert_eq!(record_milli(-500), "-0.5");
         assert_eq!(record_milli(0), "0");
+    }
+
+    #[test]
+    fn save_single_party_icon_part_keeps_inherited_flags() {
+        let root = std::env::temp_dir().join(format!(
+            "uw-table-records-test-{}-party-icon",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        if !atlas_or_skip(&root) {
+            return;
+        }
+        std::fs::create_dir_all(root.join("features")).unwrap();
+        std::fs::write(root.join("main.uw"), "import demo\n").unwrap();
+        std::fs::write(
+            root.join("features/demo.uw"),
+            "new party.test_hub like town_1 {\n  name = \"Test Hub\"\n  initial_coordinates = (-50, 20)\n}\n",
+        )
+        .unwrap();
+
+        save_fields(&root, "new", "party", "test_hub", &[("icon", "map_icon.town_desert")])
+            .expect("single icon part save must not synthesize partial party_flags struct");
+        let text = std::fs::read_to_string(root.join("features/demo.uw")).unwrap();
+        assert!(text.contains("icon = map_icon.town_desert"), "{text}");
+        assert!(!text.contains("party_flags"), "must not overwrite whole party_flags: {text}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

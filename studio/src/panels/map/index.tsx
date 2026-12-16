@@ -182,6 +182,31 @@ function routeLength(pts: Array<[number, number]>, looping: boolean): number {
   return total;
 }
 
+function slugifyPartyId(raw: string): string {
+  const trMap: Record<string, string> = {
+    ç: "c",
+    Ç: "c",
+    ğ: "g",
+    Ğ: "g",
+    ı: "i",
+    İ: "i",
+    ö: "o",
+    Ö: "o",
+    ş: "s",
+    Ş: "s",
+    ü: "u",
+    Ü: "u",
+  };
+  const replaced = Array.from(raw, (ch) => trMap[ch] ?? ch).join("");
+  const s = replaced
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48);
+  if (!s) return "";
+  return /^[a-z]/.test(s) ? s : `p_${s}`;
+}
+
 function resolveProjectFile(file: string, workspace: string | null): string {
   if (!workspace) return file;
   const norm = file.replace(/\\/g, "/");
@@ -237,9 +262,17 @@ export default function MapPanel(props: IDockviewPanelProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("2d");
   const [pendingPlace, setPendingPlace] = useState<[number, number] | null>(null);
   const [newPartyId, setNewPartyId] = useState("");
+  const [newPartyIdTouched, setNewPartyIdTouched] = useState(false);
   const [newPartyName, setNewPartyName] = useState("");
   const [newPartyTpl, setNewPartyTpl] = useState<string>("town_1");
   const [authoringBusy, setAuthoringBusy] = useState(false);
+  const placeNameInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isBrowserPreview =
+    import.meta.env.DEV &&
+    !inTauri &&
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("preview") === "map";
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -296,12 +329,73 @@ export default function MapPanel(props: IDockviewPanelProps) {
 
   const load = useCallback(async (opts?: { includeZones?: boolean }): Promise<boolean> => {
     const includeZones = opts?.includeZones ?? true;
+    if (isBrowserPreview) {
+      const demoRecord: TableRecord = {
+        kind: "party",
+        id: "kuzey_hisari",
+        mode: "new",
+        like: "town_1",
+        file: "features/map_parties.uw",
+        line: 3,
+        error: null,
+        fields: [
+          { name: "name", ty: "text", written: true, value: "Kuzey Hisarı", text: '"Kuzey Hisarı"' },
+          { name: "faction", ty: "ref:factions", written: true, value: "fac_kingdom_4", text: "faction.kingdom_4" },
+          { name: "initial_coordinates", ty: "tuple:number_milli,number_milli", written: true, value: [-48, 38], text: "(-48, 38)" },
+        ],
+      };
+      setData({
+        tables: { parties: [demoRecord] },
+        schemas: [],
+        warnings: [],
+        atlasFound: true,
+        truncated: false,
+        coreProject: true,
+      });
+      setBaseParties([
+        { id: "town_6", name: "Praven", kind: "town", x: -96, y: 26.4, system: false },
+        { id: "town_4", name: "Suno", kind: "town", x: -70, y: 15, system: false },
+        { id: "town_16", name: "Dhirim", kind: "town", x: -5, y: 0, system: false },
+        { id: "town_1", name: "Sargoth", kind: "town", x: -17, y: 66, system: false },
+        { id: "town_2", name: "Tihr", kind: "town", x: -53, y: 78, system: false },
+        { id: "town_8", name: "Reyvadin", kind: "town", x: 35, y: 40, system: false },
+        { id: "castle_1", name: "Culmarr Kalesi", kind: "castle", x: -101, y: -38, system: false },
+        { id: "village_1", name: "Yaragar", kind: "village", x: -80, y: 20, system: false },
+      ]);
+      if (includeZones) {
+        const demoZones: MapZone[] = [
+          {
+            id: "suno_haydut_bolgesi",
+            label: "Suno Haydut Bölgesi",
+            kind: "polygon",
+            color: "#ef4444",
+            points: [[-85, 22], [-60, 28], [-58, 6], [-84, 8]],
+            radius: 0,
+            looping: false,
+            notes: "Örnek poligon katmanı",
+          },
+        ];
+        setZones(demoZones);
+        setSavedZonesJson(JSON.stringify(demoZones));
+      }
+      setSelectedKey(partyKey(demoRecord));
+      return true;
+    }
     if (!inTauri || !workspace) return false;
     const run = ++runRef.current;
     const stale = () => runRef.current !== run;
     setLoading(true);
     let ok = false;
     try {
+      // Auto-heal missing `import map_*` lines in main.uw so generated map files always compile.
+      api
+        .mapSyncMainImports(workspace)
+        .then((added) => {
+          if (!stale() && added.length > 0) {
+            pushConsole(`✔ main.uw eşitlendi: ${added.map((m) => `import ${m}`).join(", ")}`);
+          }
+        })
+        .catch(() => {});
       const result = await api.tableProjectRecords(workspace, "parties");
       if (stale()) return false;
       setData(result);
@@ -998,6 +1092,27 @@ export default function MapPanel(props: IDockviewPanelProps) {
       }
     }
 
+    // Pending new-settlement target marker on canvas
+    if (pendingPlace) {
+      const [px, py] = toScreen(pendingPlace[0], pendingPlace[1]);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(px, py, 11, 0, Math.PI * 2);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Project parties layer
     if (showProjectParties) for (const { party } of placed) {
       const c = effectiveCoords(party);
@@ -1059,6 +1174,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
     selectedZoneId,
     tool,
     drawingPts,
+    pendingPlace,
     cursorWorld,
   ]);
 
@@ -1152,8 +1268,10 @@ export default function MapPanel(props: IDockviewPanelProps) {
     if (tool === "place") {
       setPendingPlace([round2(wx), round2(wy)]);
       setNewPartyId(`yerlesim_${placed.length + 1}`);
+      setNewPartyIdTouched(false);
       setNewPartyName("");
       setTool("select");
+      window.setTimeout(() => placeNameInputRef.current?.focus(), 20);
       return;
     }
     if (tool === "polygon") {
@@ -1489,9 +1607,10 @@ export default function MapPanel(props: IDockviewPanelProps) {
 
   const handleCreatePlacedParty = async () => {
     if (!workspace || !pendingPlace || authoringBusy) return;
-    const cleanedId = newPartyId.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+    const rawId = newPartyId.trim() || slugifyPartyId(newPartyName);
+    const cleanedId = rawId.toLowerCase().replace(/[^a-z0-9_]/g, "");
     if (!isValidUwIdent(cleanedId)) {
-      setSaveError("Geçersiz kimlik: yalnız küçük harf (a-z), rakam ve '_' kullanın.");
+      setSaveError("Geçersiz kimlik: küçük harf ile başlamalı ve yalnız a-z, 0-9, '_' içermelidir.");
       return;
     }
     setAuthoringBusy(true);
@@ -1506,7 +1625,9 @@ export default function MapPanel(props: IDockviewPanelProps) {
         pendingPlace[0],
         pendingPlace[1],
       );
-      pushConsole(`✔ Harita: ${res.path}:${res.line} -> new party.${res.id} like ${newPartyTpl} oluşturuldu`);
+      pushConsole(
+        `✔ Harita: ${res.path}:${res.line} -> new party.${res.id}${newPartyTpl && newPartyTpl !== "none" ? ` like ${newPartyTpl}` : ""} oluşturuldu (main.uw bağlı)`,
+      );
       notifyExplorerRefresh({ expandDir: "features" });
       setPendingPlace(null);
       const refreshed = await api.tableProjectRecords(workspace, "parties");
@@ -1523,6 +1644,33 @@ export default function MapPanel(props: IDockviewPanelProps) {
       setShowProjectParties(true);
     } catch (e) {
       setSaveError(String(e));
+    } finally {
+      setAuthoringBusy(false);
+    }
+  };
+
+  const handleDeleteParty = async (party: TableRecord) => {
+    if (!workspace || authoringBusy || party.mode === "decompile") return;
+    const ok = await dialogs.confirm(
+      `“${displayName(party)}” (party.${party.id}) kaydını ${party.file} dosyasından silmek istiyor musun?`,
+    );
+    if (!ok) return;
+    setAuthoringBusy(true);
+    setSaveError(null);
+    try {
+      await api.mapDeletePartyUw(workspace, party.file, party.mode, party.id);
+      pushConsole(`✔ Harita: party.${party.id} silindi (${party.file})`);
+      notifyExplorerRefresh({ expandDir: "features" });
+      if (selectedKey === partyKey(party)) setSelectedKey(null);
+      setDrafts((prev) => {
+        const next = { ...prev };
+        delete next[partyKey(party)];
+        return next;
+      });
+      await load({ includeZones: false });
+    } catch (e) {
+      setSaveError(String(e));
+      pushConsole(`✖ Silme hatası (${party.id}): ${String(e)}`);
     } finally {
       setAuthoringBusy(false);
     }
@@ -1588,9 +1736,13 @@ export default function MapPanel(props: IDockviewPanelProps) {
 
   return (
     <div className="uw-panel" style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
-      {!inTauri ? (
-        <CenterNote icon="info" title="Harita editörü masaüstü uygulamasında çalışır." />
-      ) : !workspace ? (
+      {!inTauri && !isBrowserPreview ? (
+        <CenterNote
+          icon="info"
+          title="Harita editörü masaüstü uygulamasında çalışır."
+          body="Kalradia 2B/3B arazi, yerleşim ekleme ve bölge/rota katmanları masaüstü uygulamasında etkindir."
+        />
+      ) : !workspace && !isBrowserPreview ? (
         <CenterNote
           icon="info"
           title="Önce bir klasör açın."
@@ -1953,48 +2105,97 @@ export default function MapPanel(props: IDockviewPanelProps) {
                 />
               )}
 
-              {/* Compact New Settlement Placement Popover */}
+              {/* Clean Vertical New Settlement Placement Card */}
               {viewMode === "2d" && pendingPlace && (
                 <div
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      e.stopPropagation();
+                      setPendingPlace(null);
+                    } else if (e.key === "Enter" && !authoringBusy) {
+                      e.preventDefault();
+                      void handleCreatePlacedParty();
+                    }
+                  }}
                   style={{
                     ...hudBar,
                     position: "absolute",
                     top: 10,
-                    left: 10,
+                    right: 10,
+                    width: 316,
+                    boxSizing: "border-box",
                     display: "flex",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: 6,
-                    padding: "7px 10px",
+                    flexDirection: "column",
+                    gap: 8,
+                    padding: "10px 12px",
                     fontSize: 11.5,
+                    boxShadow: "var(--shadow-menu)",
                     zIndex: 6,
                   }}
                 >
-                  <span className="mono" style={{ color: "var(--muted)", fontSize: 11 }}>
-                    ({pendingPlace[0].toFixed(1)}, {pendingPlace[1].toFixed(1)})
-                  </span>
-                  <input
-                    value={newPartyId}
-                    onChange={(e) => setNewPartyId(e.target.value)}
-                    placeholder="kimlik (ör. kuzey_hisari)"
-                    className="uw-input mono"
-                    style={{ width: 138, height: 24, fontSize: 11.5 }}
-                  />
-                  <input
-                    value={newPartyName}
-                    onChange={(e) => setNewPartyName(e.target.value)}
-                    placeholder="Görünen ad"
-                    className="uw-input"
-                    style={{ width: 138, height: 24, fontSize: 11.5 }}
-                  />
-                  <div style={{ width: 196 }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>
+                      Yeni Yerleşim
+                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span className="mono" style={{ color: "var(--muted)", fontSize: 10.5 }}>
+                        ({pendingPlace[0].toFixed(1)}, {pendingPlace[1].toFixed(1)})
+                      </span>
+                      <button
+                        type="button"
+                        className="uw-btn uw-btn-ghost uw-btn-sm"
+                        style={{ padding: "0 4px" }}
+                        title="İptal (Esc)"
+                        onClick={() => setPendingPlace(null)}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
+                    <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 10.5, color: "var(--muted)", minWidth: 0 }}>
+                      Görünen Ad
+                      <input
+                        ref={placeNameInputRef}
+                        value={newPartyName}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setNewPartyName(v);
+                          if (!newPartyIdTouched) {
+                            const slug = slugifyPartyId(v);
+                            if (slug) setNewPartyId(slug);
+                          }
+                        }}
+                        placeholder="ör. Kuzey Hisarı"
+                        className="uw-input"
+                        style={{ width: "100%", height: 26, fontSize: 11.5 }}
+                      />
+                    </label>
+                    <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 10.5, color: "var(--muted)", minWidth: 0 }}>
+                      UW Kimliği
+                      <input
+                        value={newPartyId}
+                        onChange={(e) => {
+                          setNewPartyIdTouched(true);
+                          setNewPartyId(e.target.value);
+                        }}
+                        placeholder="kuzey_hisari"
+                        className="uw-input mono"
+                        style={{ width: "100%", height: 26, fontSize: 11.5 }}
+                      />
+                    </label>
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                    <span style={{ fontSize: 10.5, color: "var(--muted)" }}>Miras (like) veya Sıfırdan</span>
                     <SearchSelect
                       value={newPartyTpl}
                       onChange={setNewPartyTpl}
-                      height={24}
+                      height={26}
                       searchPlaceholder="Miras alınacak parti (like)…"
                       options={[
-                        { value: "none", label: "Sıfırdan (like none)", sublabel: "none", group: "Temel" },
+                        { value: "none", label: "Sıfırdan (bağımsız parti)", sublabel: "none", group: "Temel" },
                         ...baseParties
                           .filter((b) => !b.system)
                           .map((b) => ({
@@ -2012,21 +2213,20 @@ export default function MapPanel(props: IDockviewPanelProps) {
                       ]}
                     />
                   </div>
-                  <button
-                    type="button"
-                    className="uw-btn uw-btn-primary uw-btn-sm"
-                    disabled={authoringBusy}
-                    onClick={() => void handleCreatePlacedParty()}
-                  >
-                    <Check size={12} /> Oluştur
-                  </button>
-                  <button
-                    type="button"
-                    className="uw-btn uw-btn-sm"
-                    onClick={() => setPendingPlace(null)}
-                  >
-                    <X size={12} />
-                  </button>
+
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: 2 }}>
+                    <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                      features/map_parties.uw · main.uw otomatik bağlanır
+                    </span>
+                    <button
+                      type="button"
+                      className="uw-btn uw-btn-primary uw-btn-sm"
+                      disabled={authoringBusy || (!inTauri && isBrowserPreview)}
+                      onClick={() => void handleCreatePlacedParty()}
+                    >
+                      <Check size={12} /> {authoringBusy ? "Yazılıyor…" : "Oluştur"}
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -2099,7 +2299,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
 
             {/* Right Photoshop-Style Dock: Katmanlar (Layers) & Özellikler (Inspector) */}
             <MapLayersPanel
-              workspace={workspace}
+              workspace={workspace ?? "preview"}
               rightTab={rightTab}
               setRightTab={setRightTab}
               isDecompileProject={isDecompileProject}
@@ -2164,6 +2364,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
               onPartySaved={async () => {
                 await load({ includeZones: false });
               }}
+              onDeleteParty={handleDeleteParty}
               onOpenPartyCode={(p) => openEditor(resolveProjectFile(p.file, workspace), p.line)}
               onOpenFile={(rel, line) => openEditor(resolveProjectFile(rel, workspace), line)}
               onOverrideNativeParty={handleOverrideNativeParty}

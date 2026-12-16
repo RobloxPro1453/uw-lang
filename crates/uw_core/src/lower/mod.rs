@@ -520,15 +520,36 @@ fn std_declared_classes(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// True when any already-included file imports or references `std/<feature>.uw`.
+/// True when a `std/*.uw` module declares persistent state (`class` or top-level `var`) that
+/// would allocate `slots.lock` entries or `uwtext` dummy troops even if no user file touches it.
+/// Stateless std modules (`math`, `ui`, `list`, `text`, etc.) stay eagerly available in their
+/// historical order so golden temp-local numbering (`:_uwN`) stays byte-identical.
+fn std_module_is_stateful(text: &str) -> bool {
+    text.lines().any(|line| {
+        let trimmed = line.trim_start();
+        trimmed.starts_with("class ") || trimmed.starts_with("var ")
+    })
+}
+
+/// True when any already-included file's non-comment code imports or references `std/<feature>.uw`.
 fn std_module_needed(included: &[File], feature: &str, text: &str) -> bool {
+    if !std_module_is_stateful(text) {
+        return true;
+    }
     let dotted = format!("{feature}.");
     let classes = std_declared_classes(text);
     included.iter().any(|file| {
-        file.imports.iter().any(|imp| {
-            imp.parts.last().is_some_and(|p| p.text == feature)
-        }) || file.source.contains(&dotted)
-            || classes.iter().any(|cls| source_mentions_word(&file.source, cls))
+        if file
+            .imports
+            .iter()
+            .any(|imp| imp.parts.last().is_some_and(|p| p.text == feature))
+        {
+            return true;
+        }
+        file.source.lines().any(|line| {
+            let code = line.split("//").next().unwrap_or("");
+            code.contains(&dotted) || classes.iter().any(|cls| source_mentions_word(code, cls))
+        })
     })
 }
 
@@ -2516,6 +2537,24 @@ mod op_names {
             !ops.iter()
                 .any(|op| op.name == "eq" && op.args == [town.clone(), Arg::Int(1)]),
             "1.5 must never be truncated to 1 against a kit global: {ops:?}"
+        );
+    }
+
+    #[test]
+    fn game_event_party_encounter_bound_party_stays_unscaled() {
+        let src = "on game.event_party_encounter(enc) when enc == party.town_1 {\n  menu.camp.jump()\n}\n";
+        let lowered = lower_kit(src, false);
+        let ops = all_ops(&lowered);
+        assert!(
+            ops.iter().any(|op| {
+                op.name == "eq"
+                    && op.args == [Arg::Local(":enc".to_owned()), Arg::Name("p_town_1".to_owned())]
+            }),
+            "bound `enc` must compare directly against p_town_1 without /1000 scaling: {ops:?}"
+        );
+        assert!(
+            !ops.iter().any(|op| op.name == "store_div" && op.args.get(2) == Some(&Arg::Int(1000))),
+            "bound party ID must never be divided by 1000: {ops:?}"
         );
     }
 }

@@ -21,6 +21,46 @@ pub fn printed_field(line: &str) -> Option<&str> {
     rest.split_once(' ').map(|(name, _)| name)
 }
 
+/// Splits a `{a 1, b [x, y], c 3}` body on top-level commas only, ignoring commas inside
+/// `[...]`, `{...}`, `(...)`, and `"..."`.
+fn split_top_level_commas(inner: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0usize;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut start = 0usize;
+    for (idx, ch) in inner.char_indices() {
+        if in_str {
+            if esc {
+                esc = false;
+            } else if ch == '\\' {
+                esc = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_str = true,
+            '[' | '{' | '(' => depth += 1,
+            ']' | '}' | ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                let piece = inner[start..idx].trim();
+                if !piece.is_empty() {
+                    parts.push(piece);
+                }
+                start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    let tail = inner[start..].trim();
+    if !tail.is_empty() {
+        parts.push(tail);
+    }
+    parts
+}
+
 /// One `  <field> {a 1, b 2}` line with the packed part `part` set to `value`; `None` when the line
 /// does not hold a `{…}` of named parts.
 pub fn set_part(line: &str, part: &str, value: &str) -> Option<String> {
@@ -31,11 +71,7 @@ pub fn set_part(line: &str, part: &str, value: &str) -> Option<String> {
         return None;
     }
     let mut pairs: Vec<(String, String)> = Vec::new();
-    for item in line[open + 1..close]
-        .split(',')
-        .map(str::trim)
-        .filter(|item| !item.is_empty())
-    {
+    for item in split_top_level_commas(&line[open + 1..close]) {
         let (part_name, part_value) = item.split_once(' ')?;
         pairs.push((part_name.to_owned(), part_value.trim().to_owned()));
     }

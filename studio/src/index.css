@@ -54,10 +54,10 @@
   --border-strong: #404040;
 
   /* High-legibility neutral ink */
-  --text-strong: #ebebeb;
-  --text: #c6c6c6;
-  --muted: #868686;
-  --faint: #5c5c5c;
+  --text-strong: #ededed;
+  --text: #c9c9c9;
+  --muted: #989898;
+  --faint: #767676;
 
   /* Restrained institutional steel — never neon */
   --accent: #3d6b99;
@@ -89,7 +89,7 @@
 
   /* Tabs & crisp minimal elevation */
   --tab-inactive-bg: #181818;
-  --tab-inactive-fg: #808080;
+  --tab-inactive-fg: #989898;
   --shadow: rgba(0, 0, 0, 0.45);
   --shadow-menu: 0 4px 14px rgba(0, 0, 0, 0.48);
   --shadow-dialog: 0 10px 28px rgba(0, 0, 0, 0.56);
@@ -130,14 +130,14 @@
   --input-border: #c2c2c2;
   --quick-bg: #ffffff;
 
-  --border: #dcdcdc;
-  --widget-border: #c4c4c4;
-  --border-strong: #b4b4b4;
+  --border: #d0d0d0;
+  --widget-border: #bcbcbc;
+  --border-strong: #a8a8a8;
 
-  --text-strong: #171717;
-  --text: #303030;
-  --muted: #666666;
-  --faint: #969696;
+  --text-strong: #151515;
+  --text: #2c2c2c;
+  --muted: #595959;
+  --faint: #737373;
 
   --accent: #244c73;
   --accent-hover: #1d3f60;
@@ -164,8 +164,8 @@
   --error: #b53a35;
   --error-soft: rgba(181, 58, 53, 0.1);
 
-  --tab-inactive-bg: #eeeeee;
-  --tab-inactive-fg: #666666;
+  --tab-inactive-bg: #e7e7e7;
+  --tab-inactive-fg: #545454;
   --shadow: rgba(0, 0, 0, 0.16);
   --shadow-menu: 0 3px 12px rgba(0, 0, 0, 0.14);
   --shadow-dialog: 0 8px 24px rgba(0, 0, 0, 0.18);
@@ -217,9 +217,9 @@
   --border-strong: #856d47;
 
   --text-strong: #1c1209;
-  --text: #312314;
-  --muted: #5e4b34;
-  --faint: #846f53;
+  --text: #2f2112;
+  --muted: #52402b;
+  --faint: #6c573e;
 
   /* Crimson wax seal & antique brass */
   --accent: #7f2219;
@@ -248,7 +248,7 @@
   --error-soft: rgba(148, 31, 24, 0.12);
 
   --tab-inactive-bg: #2b2117;
-  --tab-inactive-fg: #b8a382;
+  --tab-inactive-fg: #cbb796;
   --shadow: rgba(24, 16, 8, 0.36);
   --shadow-menu: 0 6px 18px rgba(24, 16, 8, 0.42);
   --shadow-dialog: 0 14px 36px rgba(18, 12, 6, 0.56);
@@ -396,6 +396,11 @@
   color: #1c1209 !important;
   font-weight: 600;
   box-shadow: inset 0 2px 0 #9b7a3f, inset 1px 0 0 rgba(255, 250, 238, 0.65) !important;
+}
+:root[data-theme="warband"] .dockview-theme-dark .dv-tab.dv-active-tab *,
+:root[data-theme="warband"] .dockview-theme-dark .dv-tab.dv-active-tab .dv-default-tab-content,
+:root[data-theme="warband"] .dockview-theme-dark .dv-tab.dv-active-tab .dv-default-tab-action {
+  color: #1c1209 !important;
 }
 :root[data-theme="warband"] .dockview-theme-dark .dv-tab.dv-active-tab::after {
   background: #ece0c6 !important;
@@ -648,6 +653,9 @@ button {
 button {
   cursor: pointer;
 }
+button:disabled {
+  cursor: not-allowed !important;
+}
 ::selection {
   background: var(--selection);
 }
@@ -720,6 +728,18 @@ button {
 .dockview-theme-dark .dv-tab:hover:not(.dv-active-tab) {
   background: var(--surface-hover);
   color: var(--text-strong);
+}
+.dockview-theme-dark .dv-tab .dv-default-tab-action {
+  opacity: 0;
+  transition: opacity var(--motion-fast) ease;
+}
+.dockview-theme-dark .dv-tab.dv-active-tab .dv-default-tab-action,
+.dockview-theme-dark .dv-tab:hover .dv-default-tab-action,
+.dockview-theme-dark .dv-tab:focus-within .dv-default-tab-action {
+  opacity: 0.8;
+}
+.dockview-theme-dark .dv-tab .dv-default-tab-action:hover {
+  opacity: 1;
 }
 .dockview-theme-dark .dv-tab.dv-active-tab {
   position: relative;
@@ -1259,6 +1279,8 @@ select:focus-visible,
 
 /* Inputs */
 .uw-input {
+  box-sizing: border-box;
+  min-width: 0;
   height: 26px;
   padding: 0 8px;
   border-radius: var(--radius-control);

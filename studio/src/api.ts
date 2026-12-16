@@ -482,6 +482,10 @@ export const api = {
   mapZonesExportUw(root: string, relPath: string | null, doc: MapZonesDoc): Promise<MapZonesExportResult> {
     return invoke("map_zones_export_uw", { root, relPath, doc });
   },
+  /** Ensure main.uw imports all generated Map Editor modules (`map_parties`, `map_icons`, ...). */
+  mapSyncMainImports(root: string): Promise<string[]> {
+    return invoke("map_sync_main_imports", { root });
+  },
   /** Create a new party (`mode="new"`) or override a Native party (`mode="override"`) in project `.uw`. */
   mapUpsertPartyUw(
     root: string,
@@ -493,6 +497,15 @@ export const api = {
     y: number,
   ): Promise<MapPartyWriteResult> {
     return invoke("map_upsert_party_uw", { root, mode, id, name, likeId, x, y });
+  },
+  /** Safely delete a `new party.<id>` or `override party.<id>` declaration from its `.uw` file. */
+  mapDeletePartyUw(
+    root: string,
+    file: string,
+    mode: "new" | "override",
+    id: string,
+  ): Promise<string> {
+    return invoke("map_delete_party_uw", { root, file, mode, id });
   },
   /** Scaffold a pure-UW custom map_icon, scene, or menu (+ encounter hook) into project `.uw`. */
   mapScaffoldLocationAsset(
@@ -812,6 +825,7 @@ export type MapLocationAssetSpec =
       like_id?: string | null;
       mesh_name: string;
       scale?: number | null;
+      party_id?: string | null;
     }
   | {
       kind: "scene";

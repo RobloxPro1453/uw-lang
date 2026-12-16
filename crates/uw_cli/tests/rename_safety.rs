@@ -126,9 +126,12 @@ fn a_failed_rename_leaves_the_old_files_and_the_lock_exactly_as_they_were() {
 }
 
 #[test]
+#[cfg(windows)]
 fn rename_module_failure_after_the_move_puts_the_file_back() {
     // The move succeeds, then the lock's own write fails (`slots.lock` is read-only, which Windows
-    // will not replace). The moved file must go back to its old name and the lock must stay as it was.
+    // will not replace; on POSIX `rename(2)` over a read-only file succeeds whenever the parent
+    // directory is writable). The moved file must go back to its old name and the lock must stay
+    // as it was.
     let dir = built_project("rollback");
     let lock = dir.join("slots.lock");
     let lock_text = read(&lock);

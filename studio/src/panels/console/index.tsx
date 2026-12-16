@@ -5,7 +5,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, UIEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Check, Copy, Eraser, Loader2, Search, Trash2 } from "lucide-react";
+import { Check, Copy, Loader2, Search, Trash2 } from "lucide-react";
 import { useStudio } from "../../store";
 
 const headerBtnBase: CSSProperties = {
@@ -217,7 +217,7 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
             </span>
           ) : null}
           <span style={{ flex: 1 }} />
-          {effectiveCleared > 0 ? (
+          {effectiveCleared > 0 && (
             <button
               type="button"
               className="uw-btn uw-btn-sm"
@@ -225,17 +225,6 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
               onClick={() => setClearedCount(0)}
             >
               Gizlenenleri göster ({effectiveCleared})
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="uw-btn uw-btn-ghost uw-btn-sm"
-              disabled={consoleLines.length === 0}
-              aria-label="Görünümü temizle"
-              title="Görünümü temizle"
-              onClick={() => setClearedCount(consoleLines.length)}
-            >
-              <Eraser size={13} />
             </button>
           )}
           <button
@@ -247,16 +236,18 @@ export default function ConsolePanel(_props: IDockviewPanelProps) {
             onClick={() => void handleCopy()}
           >
             {copied ? <Check size={13} /> : <Copy size={13} />}
+            <span>{copied ? "Kopyalandı" : "Kopyala"}</span>
           </button>
           <button
             type="button"
             className="uw-btn uw-btn-ghost uw-btn-sm"
             disabled={consoleLines.length === 0}
             aria-label="Temizle"
-            title="Tüm satırları temizle"
+            title="Konsolu temizle"
             onClick={handleStoreClear}
           >
             <Trash2 size={13} />
+            <span>Temizle</span>
           </button>
         </div>
 

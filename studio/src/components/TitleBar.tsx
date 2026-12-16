@@ -12,7 +12,6 @@ import {
   Check,
   CheckCircle2,
   Code2,
-  Command,
   Cpu,
   Eye,
   FileCode2,
@@ -380,6 +379,10 @@ export default function TitleBar({
         { separator: true },
         { label: "Sorunlar", icon: mi(<AlertCircle size={13.5} strokeWidth={1.65} />), onSelect: () => open("problems", "Sorunlar") },
         { label: "Konsol", icon: mi(<Terminal size={13.5} strokeWidth={1.65} />), onSelect: () => open("console", "Konsol") },
+        { separator: true },
+        { heading: "Öğrenme ve Ekip" },
+        { label: "UW Akademi", icon: mi(<GraduationCap size={13.5} strokeWidth={1.65} />), onSelect: () => open("academy", "Akademi") },
+        { label: "Ekip Notları", icon: mi(<Users size={13.5} strokeWidth={1.65} />), onSelect: () => open("team", "Ekip") },
       ],
     },
     {
@@ -428,10 +431,6 @@ export default function TitleBar({
         { label: "Açık", icon: mi(<Sun size={13.5} strokeWidth={1.65} />), checked: themePref === "light", onSelect: () => setTheme("light") },
         { label: "UWLang", icon: mi(<Scroll size={13.5} strokeWidth={1.65} />), checked: themePref === "warband", onSelect: () => setTheme("warband") },
         { label: "Sistem", icon: mi(<Monitor size={13.5} strokeWidth={1.65} />), checked: themePref === "system", onSelect: () => setTheme("system") },
-        { separator: true },
-        { label: "Komut Paleti", icon: mi(<Command size={13.5} strokeWidth={1.65} />), shortcut: "Ctrl+K", onSelect: onOpenPalette },
-        { label: "Ekip Notları", icon: mi(<Users size={13.5} strokeWidth={1.65} />), onSelect: () => open("team", "Ekip") },
-        { label: "UW Akademi", icon: mi(<GraduationCap size={13.5} strokeWidth={1.65} />), onSelect: () => open("academy", "Akademi") },
         ...(workMode === "photo"
           ? [{ separator: true } as const, { label: "Kod Görünümüne Dön", icon: mi(<Code2 size={13.5} strokeWidth={1.65} />), onSelect: () => void setWorkMode("code") }]
           : []),
@@ -680,22 +679,27 @@ export default function TitleBar({
         </ChromeIconBtn>
         <ChromeIconBtn
           title="Konsol / Sorunlar alt panelini aç"
+          active={false}
           onClick={() => open("console", "Konsol")}
         >
           <PanelBottom size={14} strokeWidth={1.6} />
         </ChromeIconBtn>
 
-        <span aria-hidden style={{ width: 1, height: 14, background: "var(--border)", margin: "0 4px" }} />
+        {inTauri && (
+          <>
+            <span aria-hidden style={{ width: 1, height: 14, background: "var(--border)", margin: "0 4px" }} />
 
-        <CaptionButton title="Küçült" onClick={() => act(win()?.minimize())}>
-          <Minus size={14} strokeWidth={1.5} />
-        </CaptionButton>
-        <CaptionButton title="Büyüt / Geri yükle" onClick={() => act(win()?.toggleMaximize())}>
-          <Square size={10.5} strokeWidth={1.5} />
-        </CaptionButton>
-        <CaptionButton danger title="Kapat" onClick={() => act(win()?.close())}>
-          <X size={15} strokeWidth={1.5} />
-        </CaptionButton>
+            <CaptionButton title="Küçült" onClick={() => act(win()?.minimize())}>
+              <Minus size={14} strokeWidth={1.5} />
+            </CaptionButton>
+            <CaptionButton title="Büyüt / Geri yükle" onClick={() => act(win()?.toggleMaximize())}>
+              <Square size={10.5} strokeWidth={1.5} />
+            </CaptionButton>
+            <CaptionButton danger title="Kapat" onClick={() => act(win()?.close())}>
+              <X size={15} strokeWidth={1.5} />
+            </CaptionButton>
+          </>
+        )}
       </div>
 
       {/* Modal: Create File / Folder */}

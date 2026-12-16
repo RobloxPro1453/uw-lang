@@ -481,19 +481,29 @@ export default function WelcomePanel() {
               Araçlar
             </div>
             <QuickLink
+              title="Harita Editörü"
+              desc="Calradia yerleşimleri, 3B arazi ve bölgeler"
+              onClick={() => open("map", "Harita Editörü")}
+            />
+            <QuickLink
               title="Tablo Editörü"
               desc="Asker, eşya, parti ve görev kayıtları"
               onClick={() => open("tables", "Tablo Editörü")}
             />
             <QuickLink
-              title="Harita Editörü"
-              desc="Calradia yerleşim ve parti konumları"
-              onClick={() => open("map", "Harita Editörü")}
+              title="3B Model (BRF)"
+              desc="BRF ağ ve DDS doku inceleyici"
+              onClick={() => open("model3d", "3B Model")}
             />
             <QuickLink
-              title="3B Model"
-              desc="BRF ağ ve doku inceleyici"
-              onClick={() => open("model3d", "3B Model")}
+              title="Çeviri"
+              desc="Oyun içi metin ve languages/*.csv yönetimi"
+              onClick={() => open("translate", "Çeviri")}
+            />
+            <QuickLink
+              title="Sözlük (Atlas)"
+              desc="Warband motor işlemleri ve Native kayıtları"
+              onClick={() => open("atlas", "Atlas")}
             />
             <QuickLink
               title="UW Akademi"
