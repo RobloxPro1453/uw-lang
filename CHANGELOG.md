@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.5.0] - 2026-12-16
+
+- **Historic v1 readability gate passed (`uw view` 91.8% → 95.3%):** added unambiguous unique-space slot inference (`kit_slot_unique_space`) and unique-subject property inference for Native globals in both `uw_core::lower` and `uw_core::view`, added `*_get_position` + `pos0..pos63` register decoding in `view_text.rs`, added `global.*`/`reg*` bounds + `OnceLock` caching (~20× faster) in `view_f7.rs`, and prioritized register names over aliased constants in `Viewer::arg`. Live Native score: **81,260/85,308 ops (95.3%)** and **7,994/9,113 whole blocks (87.7%)**.
+- **Expanded pure-UW standard library (`std.list` K1, `std.time` K3, `std.rand`, `std.curve`):** zero compiler keywords; added `sort_asc`, `sort_desc`, `shuffle`, `shuffle_seeded`, `swap`, `fill`, `copy`, `count_eq`, `average` to `std/list.uw`; `deadline_hours`, `deadline_days`, `progress`, `mission_b_seconds`, `mission_b_passed_ms` to `std/time.uw`; and auto-discovered `std/rand.uw` + `std/curve.uw` — all verified end-to-end on `uw_sim` (`std_stdlib.rs` 3/3).
+- **`uw lsp` v2 (ROADMAP L3) & UW Studio Monaco IntelliSense:** added `textDocument/definition`, `textDocument/documentSymbol`, and `textDocument/references` to `uw lsp` (`lsp::tests` 11/11). Upgraded UW Studio's Monaco editor with authentic UW v1 keywords, live Completion (workspace symbols + 8 `std.*` modules + Atlas vocabulary), live Hover (`uw explain` + declaration signatures), `Ctrl+Shift+O` outline, and `F12` / `Ctrl+Click` Go-to-Definition across files.
+- **Map Editor 2.0 Phase 2 (3D Calradia Terrain, Settlement Authoring & Spatial Analytics):** added interactive Three.js WebGL `3B Arazi` mode from Warband's real `map.txt` (41,387 triangles, biome hillshading, `OrbitControls`, elevation slider, wireframe, 3D settlement pins, draped 3D zones/routes), one-click **Projede Ez** (`override party.<id>`) & **+ Yerleşim** (`new party.<id> like town_1|castle_1|village_1`) backed by `uw_core::parse`-validated atomic writes, and live inside-zone settlement analytics + patrol route distance readouts.
+
 ## [0.4.0] - 2026-12-16
 
 - **Map Editor 2.0 spatial zones, circles & patrol routes (`std.geo` bridge):** draw named polygon zones, circles, and waypoint routes over the real rasterized Calradia `map.txt` terrain in UW Studio, drag vertices/radius handles, inspect live world coordinates, jump from project parties to `.uw` lines, save atomically to `.uw-studio/map_zones.json`, and export deterministic pure-UW modules (`lib/map_zones.uw` importing `std.geo`) — verified to parse cleanly with `uw_core` and zero gameplay keywords in the compiler.
