@@ -738,7 +738,7 @@ akış+koşul `try_*/else_try/eq/ge/gt/lt` ≈ %35,6 · atama/aritmetik/`store_*
 
 **Adımlar.**
 - **F1** `uw_cli/src/view.rs`: `uw view --help`, `uw view <yol>` (kayıt yolu M3 K8 biçimi: `menu.village`, `dialog.start[3]`, `script.x`; her diyalog satırının yanına anahtarı) — dosya başlığının vaadi (`view.rs:1-3`) gerçekleşir. Test: `uw_cli/tests/view_cmd.rs` (yol → beklenen metin altın; olmayan yol E5 hata metni).
-- **F2** `measure()` blok tabanlı + dört rakam: `uw_cli/src/view.rs` ve `coverage.rs` çıktısı "named / lowered / golden / game" satırları; "reachable" sözcüğü yalnız "named" diye çıkar. Test: `uw_cli/tests/view_measure.rs` (küçük atlas, bilinen oran).
+- [x] **F2** `measure()` blok tabanlı + dört rakam: `uw_cli/src/view.rs` ve `coverage.rs` çıktısı "named / lowered / golden / game" satırları; "reachable" sözcüğü yalnız "named" diye çıkar. Test: `uw_cli/tests/view_measure.rs` (küçük atlas, bilinen oran). **Bitti (2026-12-16, v0.4.0):** `Viewer::block_measure` + `require_or_chain` (`this_or_next` gövde zincirleri) ile `uw view` tam blok tabanlı ölçüme geçti (`crates/uw_cli/tests/view_measure.rs` yeşil; canlı Native ölçümü **78.284/85.308 op %91,8**, `scripts` **%95,5**, tam blok **7.263/9.113 %79,7**).
 - **F3** Akış + koşul (≈ %35,6): `try_begin/else_try/try_end` → `if/else if/else`; `eq/ge/gt/lt/is_between` → ifade; `this_or_next`/`neg` → `or`/`not` (A7.4 `cond_not` kuralı aynı tablo). `uw_core/src/view.rs` `block()`+`condition()`. Test: `uw_core/tests/view.rs` genişler (her koşul kalıbı gidiş-dönüş, doğruluk tablosu `and_or_not` altınıyla aynı).
 - **F4** Atama/aritmetik (≈ %20,9): `assign`, `val_*`, `store_*` → `let`/`+=`/atama; Native global/yazmaç yazımı (yukarıda). Test: view testlerine her `val_*` işlemi; `uw_sim` ile "görünüm = ham işlem" değer eşitliği (B0 `uw_sim`).
 - **F5** `call_script` (%4,3) → `script.<ad>(…)`; dönüş `reg0` ise `let v = script.f(…)` (atlas çıkış kanalı); kit çıkışı yoksa `reg0` açık okunur. Test: 20 gerçek Native çağrısı altın.
@@ -980,7 +980,7 @@ std'ye taşınması ve `STD` sabitinin dizin taramasına dönmesi C'ye çekildi 
   `E1/08`) kurulur; "ham metin/Rust" dalı eklenmez. Gerekli genel Rust ilkeleri C'de bitmiş olmalı (HUD'a asılı overlay + canlı bağlı değer); eksikse **K0** adımı: eksik ilkel adı ve
   testi C'ye geri bildirilir, Rust'ta yeni "button" kelimesi eklenmez. Test: kit derlemesi `std_ui_components.uw` + `uw_sim` ekran bağlama.
 - K5 `std/settings.uw`: kalıcı mod ayarı (`var global.mod_options`, `slider/checkbox` + menü, kayıtta kalır). Test: `uw_sim` kaydet-yükle (S1 küçük sürümü: ayar ekle, derle, yükle).
-- K6 Dizin taraması sözleşme testi: `crates/uw_core/tests/std_dir.rs` (yeni dosya `std/x.uw` bırak → `import std.x` çalışır, Rust'a dokunulmaz); Rust'ta `ui`/`std` dize sabiti yok (grep testi).
+- [x] **K6** Dizin taraması sözleşme testi: `crates/uw_core/tests/std_dir.rs` (yeni dosya `std/x.uw` bırak → `import std.x` çalışır, Rust'a dokunulmaz); Rust'ta `ui`/`std` dize sabiti yok (grep testi). **Bitti (2026-12-16, v0.4.0):** `crates/uw_core/build.rs` `std/*.uw` dizinini otomatik tarar (tarihî temp sırası korunur); `crates/uw_core/std/geo.uw` sıfır Rust dokunuşuyla keşfedildi (`tests/std_dir.rs` + `tests/std_geo.rs` `uw_sim` VM kanıtlı).
 - K7 Eski 3 sınavı std'ye taşı: `examples/alex/features/*` içinde en uzun 3'ü (sıralama/sayı biçimi/cooldown kullanan) std ile **kısalır**; satır sayısı önce/sonra `uw coverage` yanında basılır.
 - K8 Belge: `docs/kilavuz/UW_KILAVUZU.md` std bölümü; `docs/dil/CORE-v1` std sürümü.
 

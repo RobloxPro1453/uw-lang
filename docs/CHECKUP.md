@@ -208,18 +208,14 @@ Eski listede 40'a yakın madde görünmesinin nedeni iki gruptu — bunları üs
 
 ---
 
-## BÖLÜM 4 — UW Studio Açık Hatalar ve Harita Editörü 2.0 Notları (2026-12-15)
+## BÖLÜM 4 — UW Studio Hataları (Düzeltildi) ve Harita Editörü 2.0 (2026-12-16, v0.4.0)
 
-- **[KRİTİK BUG] Sahte "kaydedilmemiş değişiklik var" uyarısı:** Kullanıcı hiçbir dosya/kayıt düzenlemediği halde bazen kaydedilmemiş değişiklik uyarısı çıkıyor. İncelenecek yerler: `studio/src/store.tsx` (`dirtyPaths`/`registerGuard`), `studio/src/panels/editor/index.tsx` (Monaco `setValue` + CRLF/LF → `onDidChangeModelContent`), `tables`/`team`/`map`.
-- **[BUG] Harita Editörü — proje partisi koordinatlarının 1000'e bölünmesi (`studio/src/panels/map/index.tsx` `coordsOf`):** `read_record_value` dünya koordinatlarını zaten doğrudan `[-95, 25]` dönerken (`crates/uw_decomp/src/records.rs:1074`), `coordsOf` bunu `nums / 1000` yaptığı için `Lonca Kervanı` Praven `(-95, 25)` yerine `(-0.095, 0.025)` noktasında Dhirim dibine çöküyor.
-- **[BUG] Harita Editörü — 25 gizli Native motor kuklası `(0,0)` / `(1,1)` üstüne yığılıyor (`studio/src-tauri/src/table_records.rs` `native_parties_inner`):** `{!}temp_party`, `{!}camp_bandits`, `{!}routed_enemies`, `{!}last_spawn_point`, `reserved_1..5` gibi 25 adet görünmez sistem partisi filtrelenmeden çiziliyor ve Dhirim ortasında okunmaz etiket yığını oluşturuyor.
-- **[UX / ÖZELLİK] Harita Editörü 2.0 ("Hidden Gem") vizyonu (şimdilik not — derin tasarım sonra, `KARARNAMELER.md`):**
-  - Kısa vadeli: tam lejant (köy/kale/şehir/proje partisi), Native şehre tek tık "Override ile taşı", haritaya sağ tıklayıp "Yeni yerleşim/parti ekle".
-  - Büyük vizyon (sahibi, 2026-12-15): Harita Editörü pasif izleme alanı değil, **kodla canlı bağlı mekansal tezgâh** olacak (Perspektif Anayasası korunarak derleyiciye oyun kelimesi eklenmeden):
-    1. **Adlandırılmış poligon / bölge katmanları:** Haritada ör. Suno yakınına `haydutzone` poligonu çiz → proje içine saf UW geometri verisi üretilir → modcu normal UW kodunda `std.geo` (`haydutzone.contains(pos)`, `haydutzone.random_point()`) ile 10x nehir korsanı spawn'ı, deniz yağmacısı devriyesi, pusu/gümrük/krallık sınır mekaniği yazar.
-    2. **Rota & koridor katmanları (polyline):** Kervan güzergâhları, devriye yolları, stratejik geçitler, mesafe/süre cetveli.
-    3. **Kod ↔ Harita çift yönlü bağ + sim ısı haritası:** Koddaki bölge/partiye tıklayınca haritada odaklama; haritadaki bölgeyi kullanan `.uw` satırlarını listeleme; `uw sim` sonuçlarını haritada iz/ısı haritası olarak görme.
-    4. **Gerçek 3B WebGL `map.txt` arazi motoru:** Mevcut 1400px düz 2B PNG yerine Three.js 3B arazi + Warband DDS arazi dokuları + yükseklik/biyom boyama fırçası + `map.txt` kaydetme.
+- **[DÜZELTİLDİ 2026-12-16] Sahte "kaydedilmemiş değişiklik var" uyarısı:** `editor/index.tsx` artık Monaco `alternativeVersionId` + kaydedilmiş taban metin karşılaştırmasıyla çalışıyor (yükleme/CRLF normalizasyonu kirli yapmaz, `Ctrl+Z` ile geri alınca kirli işareti temizlenir); `App.tsx`/`store.tsx` sekme kapatma koruyucusunu yalnız kapatılan sekmeye (`targetPanelId`) daralttı; `tables/index.tsx` geri alınan taslak bug'ı düzeltildi ve Map/Tables çift `dirtyPaths` uyarısı kaldırıldı.
+- **[DÜZELTİLDİ 2026-12-16] Harita Editörü — proje partisi koordinatlarının 1000'e bölünmesi:** `studio/src/panels/map/index.tsx` `coordsOf` düzeltildi (dünya birimleri doğrudan okunur; `Lonca Kervanı` artık Praven yanında `(-95, 25)` noktasında) ve `table_records.rs::save_updates_party_coordinates` testiyle sabitlendi.
+- **[DÜZELTİLDİ 2026-12-16] Harita Editörü — 25 gizli Native motor kuklası yığılması:** `table_records.rs::native_parties_inner` `{!}` önekli ve `pf_disabled` (`256`) bayraklı sistem partilerini `system: true` olarak işaretliyor (test pinli); haritada varsayılan olarak gizli, isteğe bağlı `Sistem` anahtarıyla açılabilir.
+- **[TAMAMLANDI — FAZ 1, 2026-12-16] Harita Editörü 2.0 Mekansal Katmanlar & `std.geo` Köprüsü:**
+  - Harita üstünde etkileşimli **Poligon Bölge**, **Daire Bölge** ve **Devriye/Kervan Rotası** çizimi, köşe/yarıçap sürükleme, canlı imleç koordinatı, tam lejant (`Şehir / Kale / Köy / Proje / Bölge`), proje partisinde `Koda Git`, atomik `.uw-studio/map_zones.json` kaydı ve tek tık saf UW `lib/map_zones.uw` (`import std.geo`) üretimi eklendi (`map_zones.rs` `uw_core::parse` + `std_geo.rs` `uw_sim` VM testli).
+  - **Sonraki faz (v0.5+):** Native şehre tek tık "Override ile taşı", haritaya sağ tık "Yeni yerleşim ekle", `uw sim` harita ısı haritası ve Three.js 3B WebGL `map.txt` + DDS arazi boyama editörü.
 
 ---
 
