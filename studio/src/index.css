@@ -1884,40 +1884,56 @@ kbd {
 }
 
 /* ── Enterprise Monaco LSP Hover, Suggest & Signature Help Styling ───────── */
+.monaco-editor .overflowingContentWidgets {
+  z-index: 60 !important;
+}
 .monaco-editor .monaco-hover {
-  border-radius: 5px !important;
+  border-radius: 6px !important;
   border: 1px solid var(--border-strong) !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48) !important;
   background: var(--surface-elevated) !important;
   color: var(--text) !important;
-  max-width: 520px !important;
+  max-width: min(600px, calc(100vw - 32px)) !important;
   font-family: "Segoe UI", "Inter", system-ui, sans-serif !important;
-  font-size: 12px !important;
-  line-height: 1.5 !important;
+  font-size: 12.5px !important;
+  line-height: 1.55 !important;
+}
+.monaco-editor .monaco-hover:has(.markdown-hover) {
+  min-width: 340px !important;
+}
+.monaco-editor .monaco-hover .monaco-hover-content {
+  padding: 0 !important;
+  max-width: min(598px, calc(100vw - 34px)) !important;
 }
 .monaco-editor .monaco-hover .hover-row:not(:first-child):not(:empty) {
   border-top: 1px solid var(--border) !important;
 }
-.monaco-editor .monaco-hover .monaco-hover-content {
-  padding: 0 !important;
-}
 .monaco-editor .monaco-hover .markdown-hover > .hover-contents {
-  padding: 7px 11px !important;
+  padding: 8px 13px !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+.monaco-editor .monaco-hover .rendered-markdown {
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 .monaco-editor .monaco-hover .rendered-markdown p {
-  margin: 0 0 5px 0 !important;
+  margin: 0 0 6px 0 !important;
 }
 .monaco-editor .monaco-hover .rendered-markdown p:last-child {
   margin-bottom: 0 !important;
 }
 .monaco-editor .monaco-hover .rendered-markdown ul {
-  margin: 3px 0 !important;
-  padding-left: 16px !important;
+  margin: 4px 0 2px 0 !important;
+  padding-left: 18px !important;
+}
+.monaco-editor .monaco-hover .rendered-markdown li {
+  margin: 2px 0 !important;
 }
 .monaco-editor .monaco-hover .rendered-markdown code {
   font-family: "Cascadia Code", Consolas, monospace !important;
   font-size: 11.5px !important;
-  padding: 1px 4px;
+  padding: 1px 5px;
   border-radius: 3px;
   background: var(--surface-subtle);
   border: 1px solid var(--border);
@@ -1926,33 +1942,40 @@ kbd {
 .monaco-editor .monaco-hover .rendered-markdown .monaco-tokenized-source,
 .monaco-editor .monaco-hover .rendered-markdown pre {
   font-family: "Cascadia Code", Consolas, monospace !important;
-  font-size: 11.5px !important;
-  line-height: 1.48 !important;
+  font-size: 12px !important;
+  line-height: 1.5 !important;
   background: var(--input-bg) !important;
   border: 1px solid var(--border) !important;
-  border-radius: 3px !important;
-  padding: 6px 8px !important;
-  margin: 3px 0 !important;
+  border-radius: 4px !important;
+  padding: 7px 10px !important;
+  margin: 2px 0 !important;
   white-space: pre-wrap !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  box-sizing: border-box !important;
 }
 .monaco-editor .monaco-hover .rendered-markdown blockquote {
   margin: 4px 0 0 0 !important;
-  padding: 5px 8px !important;
+  padding: 6px 10px !important;
   border-left: 3px solid var(--warning) !important;
   background: var(--warning-soft) !important;
-  border-radius: 0 3px 3px 0 !important;
+  border-radius: 0 4px 4px 0 !important;
   color: var(--text-strong) !important;
 }
+.monaco-editor .monaco-hover .rendered-markdown em {
+  color: var(--muted);
+  font-size: 11.5px;
+}
 .monaco-editor .suggest-widget {
-  border-radius: 5px !important;
+  border-radius: 6px !important;
   border: 1px solid var(--border-strong) !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42) !important;
   overflow: hidden !important;
 }
 .monaco-editor .parameter-hints-widget {
-  border-radius: 5px !important;
+  border-radius: 6px !important;
   border: 1px solid var(--border-strong) !important;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38) !important;
 }
 :root[data-theme="warband"] .monaco-editor .monaco-hover,
 :root[data-theme="warband"] .monaco-editor .suggest-widget,

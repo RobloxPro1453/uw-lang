@@ -208,7 +208,8 @@ export function CodeView({
       renderLineHighlight: initialReadOnlyRef.current ? "none" : "all",
       smoothScrolling: true,
       bracketPairColorization: { enabled: true },
-      hover: { enabled: true, delay: 220, sticky: true },
+      fixedOverflowWidgets: true,
+      hover: { enabled: true, delay: 220, sticky: true, above: true },
       });
     } catch (e) {
       host.textContent = `Editör açılamadı: ${String(e)}`;
@@ -653,7 +654,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       renderLineHighlight: "all",
       smoothScrolling: true,
       bracketPairColorization: { enabled: true },
-      hover: { enabled: true, delay: 220, sticky: true },
+      fixedOverflowWidgets: true,
+      hover: { enabled: true, delay: 220, sticky: true, above: true },
       quickSuggestions: { other: true, comments: false, strings: false },
       suggestOnTriggerCharacters: true,
       parameterHints: { enabled: true },

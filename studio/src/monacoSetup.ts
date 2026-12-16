@@ -122,44 +122,44 @@ interface StdFnDoc {
 }
 
 const STD_FN_DOCS: Record<string, StdFnDoc> = {
-  "math.min": { sig: "fn math.min(a: number, b: number) -> number", summary: "İki sayıdan küçük olanı döndürür.", example: "let m = math.min(can, 100)" },
-  "math.max": { sig: "fn math.max(a: number, b: number) -> number", summary: "İki sayıdan büyük olanı döndürür.", example: "let d = math.max(hasar, 1)" },
-  "math.clamp": { sig: "fn math.clamp(x: number, lo: number, hi: number) -> number", summary: "Değeri `[lo, hi]` aralığına sıkıştırır.", params: ["`x`: giriş değeri", "`lo`: alt sınır", "`hi`: üst sınır"], example: "let oran = math.clamp(vergi, 0, 100)" },
-  "math.abs": { sig: "fn math.abs(x: number) -> number", summary: "Sayının mutlak değerini döndürür." },
-  "math.floor": { sig: "fn math.floor(x: number) -> number", summary: "Ondalıklı sayıyı aşağı tam sayıya yuvarlar." },
-  "math.ceil": { sig: "fn math.ceil(x: number) -> number", summary: "Ondalıklı sayıyı yukarı tam sayıya yuvarlar." },
-  "math.round": { sig: "fn math.round(x: number) -> number", summary: "Ondalıklı sayıyı en yakın tam sayıya yuvarlar." },
-  "math.lerp": { sig: "fn math.lerp(a: number, b: number, t: number) -> number", summary: "`a` ile `b` arasında `t` (0..1) oranında doğrusal ara değer hesaplar.", example: "let hiz = math.lerp(4.0, 7.5, 0.5)" },
-  "math.wrap": { sig: "fn math.wrap(x: number, lo: number, hi: number) -> number", summary: "Değeri `[lo, hi)` aralığında döngüsel olarak sarar (saat, açı vb.)." },
-  "geo.dist_sq": { sig: "fn geo.dist_sq(ax: number, ay: number, bx: number, by: number) -> number", summary: "İki 2B nokta arasındaki mesafenin karesini döndürür (karekök maliyeti olmadan hızlı karşılaştırma)." },
-  "geo.in_circle": { sig: "fn geo.in_circle(px: number, py: number, cx: number, cy: number, r: number) -> bool", summary: "`(px, py)` noktasının `(cx, cy)` merkezli `r` yarıçaplı daire içinde olup olmadığını kontrol eder.", example: "if geo.in_circle(p.x, p.y, -95, 26, 12) {\n    // Praven civarında\n}" },
-  "geo.in_rect": { sig: "fn geo.in_rect(px: number, py: number, x0: number, y0: number, x1: number, y1: number) -> bool", summary: "Noktanın dikdörtgen sınır kutusu içinde olup olmadığını döndürür." },
-  "geo.point_in_poly": { sig: "fn geo.point_in_poly(px: number, py: number, xs: list, ys: list, n: number) -> bool", summary: "Ray-casting algoritmasıyla noktanın `n` köşeli çokgen (poligon) içinde olup olmadığını hesaplar. Harita Editörü'nün ürettiği bölgeler bu fonksiyonu kullanır." },
-  "geo.nearest_waypoint": { sig: "fn geo.nearest_waypoint(px: number, py: number, xs: list, ys: list, n: number) -> number", summary: "Bir rotadaki noktalardan `(px, py)` konumuna en yakın durağın indeksini döndürür." },
-  "geo.next_waypoint": { sig: "fn geo.next_waypoint(idx: number, n: number, looping: bool) -> number", summary: "Bir sonraki devriye durağının indeksini hesaplar (`looping = true` ise başa sarar)." },
-  "ui.panel": { sig: "fn ui.panel(x: number, y: number, w: number, h: number, color: color, alpha: number) -> ui", summary: "Presentation ekranında konumlandırılmış yarı saydam dikdörtgen panel oluşturur." },
-  "ui.bar": { sig: "fn ui.bar(x: number, y: number, w: number, h: number, ratio: number, fill: color) -> ui", summary: "0..1 arası oranla dolan ilerleme/dayanıklılık çubuğu çizer." },
-  "ui.text_at": { sig: "fn ui.text_at(x: number, y: number, msg: text, color: color) -> ui", summary: "Belirtilen ekran koordinatına metin etiketi yerleştirir." },
-  "ui.keep_alive": { sig: "fn ui.keep_alive(scr: presentation)", summary: "HUD ekranı aktif değilse yeniden başlatır; `every frame` içinde kullanılır." },
-  "rand.range": { sig: "fn rand.range(lo: number, hi: number) -> number", summary: "`[lo, hi]` aralığında rastgele tam sayı üretir." },
-  "rand.chance": { sig: "fn rand.chance(pct: number) -> bool", summary: "Yüzde `pct` olasılıkla `true` döndürür.", example: "if rand.chance(25) {\n    // %25 şansla tetiklenir\n}" },
-  "rand.roll": { sig: "fn rand.roll(sides: number) -> number", summary: "`1..sides` aralığında zar atar." },
-  "time.now_hours": { sig: "fn time.now_hours() -> number", summary: "Oyunun başlangıcından bu yana geçen toplam oyun saatini döndürür." },
-  "time.cooldown": { sig: "fn time.cooldown(last: number, duration: number) -> bool", summary: "`last` zamanından bu yana `duration` saat geçip geçmediğini kontrol eder." },
-  "time.deadline_hours": { sig: "fn time.deadline_hours(hours: number) -> number", summary: "Şimdiki oyun saatine `hours` ekleyerek bitiş zamanı üretir." },
-  "time.deadline_days": { sig: "fn time.deadline_days(days: number) -> number", summary: "Şimdiki oyun saatine `days * 24` ekleyerek bitiş zamanı üretir." },
-  "curve.remap": { sig: "fn curve.remap(x: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number) -> number", summary: "Bir aralıktaki değeri başka bir aralığa doğrusal ölçekler." },
-  "curve.remap_clamped": { sig: "fn curve.remap_clamped(x: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number) -> number", summary: "Değeri hedef aralığa ölçekler ve sınırlar dışına taşmasını engeller." },
-  "curve.smoothstep": { sig: "fn curve.smoothstep(edge0: number, edge1: number, x: number) -> number", summary: "Yumuşak S-eğrisi (Hermite) geçiş değeri (0..1) üretir." },
-  "curve.approach": { sig: "fn curve.approach(cur: number, target: number, step: number) -> number", summary: "`cur` değerini hedefe en fazla `step` kadar yaklaştırır." },
-  "list.sum": { sig: "fn list.sum(xs: list, n: number) -> number", summary: "Listenin ilk `n` elemanının toplamını döndürür." },
-  "list.max": { sig: "fn list.max(xs: list, n: number) -> number", summary: "Listedeki en büyük değeri döndürür." },
-  "list.min": { sig: "fn list.min(xs: list, n: number) -> number", summary: "Listedeki en küçük değeri döndürür." },
-  "list.sort_asc": { sig: "fn list.sort_asc(xs: list, n: number)", summary: "Listeyi küçükten büyüğe yerinde (in-place) sıralar." },
-  "list.sort_desc": { sig: "fn list.sort_desc(xs: list, n: number)", summary: "Listeyi büyükten küçüğe yerinde (in-place) sıralar." },
-  "list.shuffle": { sig: "fn list.shuffle(xs: list, n: number)", summary: "Liste elemanlarını rastgele karıştırır." },
-  "debug.assert_eq": { sig: "fn debug.assert_eq(got: number, expected: number, label: text)", summary: "Simülatör veya hata ayıklama sırasında beklenen değer eşitliğini doğrular." },
-  "debug.assert_true": { sig: "fn debug.assert_true(cond: bool, label: text)", summary: "Koşulun doğru olduğunu doğrular; yanlışsa kayıt düşer." },
+  "math.min": { sig: "fn math.min(a: number, b: number) -> number", summary: "İki sayıdan küçük olanı döndürür.", params: ["`a`, `b`: karşılaştırılacak sayılar"], returns: "İki değerden küçük olanı (`number`)", example: "let m = math.min(can, 100)" },
+  "math.max": { sig: "fn math.max(a: number, b: number) -> number", summary: "İki sayıdan büyük olanı döndürür.", params: ["`a`, `b`: karşılaştırılacak sayılar"], returns: "İki değerden büyük olanı (`number`)", example: "let d = math.max(hasar, 1)" },
+  "math.clamp": { sig: "fn math.clamp(x: number, lo: number, hi: number) -> number", summary: "Değeri `[lo, hi]` aralığına sıkıştırır.", params: ["`x`: giriş değeri", "`lo`: alt sınır", "`hi`: üst sınır"], returns: "`lo` ile `hi` arasında sınırlandırılmış değer (`number`)", example: "let oran = math.clamp(vergi, 0, 100)" },
+  "math.abs": { sig: "fn math.abs(x: number) -> number", summary: "Sayının mutlak değerini (negatifse pozitif hâlini) döndürür.", params: ["`x`: giriş sayısı"], returns: "`|x|` (`number`)" },
+  "math.floor": { sig: "fn math.floor(x: number) -> number", summary: "Ondalıklı sayıyı aşağı tam sayıya yuvarlar.", params: ["`x`: ondalıklı sayı"], returns: "Taban tam sayı (`number`)" },
+  "math.ceil": { sig: "fn math.ceil(x: number) -> number", summary: "Ondalıklı sayıyı yukarı tam sayıya yuvarlar.", params: ["`x`: ondalıklı sayı"], returns: "Tavan tam sayı (`number`)" },
+  "math.round": { sig: "fn math.round(x: number) -> number", summary: "Ondalıklı sayıyı en yakın tam sayıya yuvarlar.", params: ["`x`: ondalıklı sayı"], returns: "En yakın tam sayı (`number`)" },
+  "math.lerp": { sig: "fn math.lerp(a: number, b: number, t: number) -> number", summary: "`a` ile `b` arasında `t` (`0..1`) oranında doğrusal ara değer hesaplar.", params: ["`a`: başlangıç değeri", "`b`: hedef değer", "`t`: geçiş oranı (`0.0`–`1.0`)"], returns: "Doğrusal ara değer (`number`)", example: "let hiz = math.lerp(4.0, 7.5, 0.5)" },
+  "math.wrap": { sig: "fn math.wrap(x: number, lo: number, hi: number) -> number", summary: "Değeri `[lo, hi)` aralığında döngüsel olarak sarar (saat, açı vb.).", params: ["`x`: giriş değeri", "`lo`, `hi`: döngü sınırları"], returns: "`[lo, hi)` içinde sarılmış değer (`number`)" },
+  "geo.dist_sq": { sig: "fn geo.dist_sq(ax: number, ay: number, bx: number, by: number) -> number", summary: "İki 2B nokta arasındaki Öklid mesafesinin karesini döndürür (karekök maliyeti olmadan hızlı mesafe karşılaştırması).", params: ["`ax`, `ay`: birinci nokta", "`bx`, `by`: ikinci nokta"], returns: "`(bx - ax)² + (by - ay)²` (`number`)", example: "if geo.dist_sq(p.x, p.y, -95, 26) <= 144 { /* 12 birim içi */ }" },
+  "geo.in_circle": { sig: "fn geo.in_circle(px: number, py: number, cx: number, cy: number, r: number) -> bool", summary: "`(px, py)` noktasının `(cx, cy)` merkezli `r` yarıçaplı daire içinde olup olmadığını kontrol eder.", params: ["`px`, `py`: test edilecek nokta", "`cx`, `cy`: daire merkezi", "`r`: yarıçap (harita birimi)"], returns: "Nokta dairenin içindeyse veya sınırındaysa `true`", example: "if geo.in_circle(p.x, p.y, -95, 26, 12) {\n    // Praven civarında\n}" },
+  "geo.in_rect": { sig: "fn geo.in_rect(px: number, py: number, x0: number, y0: number, x1: number, y1: number) -> bool", summary: "Noktanın `(x0, y0)`–`(x1, y1)` eksen hizalı dikdörtgen sınır kutusu içinde olup olmadığını döndürür.", params: ["`px`, `py`: test edilecek nokta", "`x0`, `y0`: sol-alt köşe", "`x1`, `y1`: sağ-üst köşe"], returns: "Dikdörtgen içindeyse `true`" },
+  "geo.point_in_poly": { sig: "fn geo.point_in_poly(px: number, py: number, xs: list, ys: list, n: number) -> bool", summary: "Ray-casting algoritmasıyla `(px, py)` noktasının `n` köşeli çokgen (konveks veya konkav poligon) içinde olup olmadığını hesaplar. Harita Editörü'nün `lib/map_zones.uw` çıktıları bu fonksiyonu kullanır.", params: ["`px`, `py`: test edilecek 2B nokta (ör. parti konumu)", "`xs`, `ys`: köşe X ve Y koordinat listeleri", "`n`: poligonun köşe sayısı (`>= 3`)"], returns: "Nokta poligonun içindeyse `true`, dışındaysa `false` (`bool`)", example: "let pos = party.main_party.position\nif geo.point_in_poly(pos.x, pos.y, xs, ys, 5) {\n    // Bölge içinde\n}" },
+  "geo.nearest_waypoint": { sig: "fn geo.nearest_waypoint(px: number, py: number, xs: list, ys: list, n: number) -> number", summary: "Bir rotadaki `n` duraktan `(px, py)` konumuna en yakın olanın indeksini döndürür.", params: ["`px`, `py`: mevcut konum", "`xs`, `ys`: durak koordinat listeleri", "`n`: toplam durak sayısı"], returns: "En yakın durağın `0..n-1` indeksi (`number`)" },
+  "geo.next_waypoint": { sig: "fn geo.next_waypoint(idx: number, n: number, looping: bool) -> number", summary: "Bir sonraki devriye veya kervan durağının indeksini hesaplar.", params: ["`idx`: mevcut durak indeksi", "`n`: toplam durak sayısı", "`looping`: `true` ise son duraktan `0`'a sarar"], returns: "Sonraki durak indeksi (`number`)" },
+  "ui.panel": { sig: "fn ui.panel(x: number, y: number, w: number, h: number, color: color, alpha: number) -> ui", summary: "Presentation ekranında konumlandırılmış yarı saydam dikdörtgen panel oluşturur.", params: ["`x`, `y`: sol-alt konum (0..1)", "`w`, `h`: genişlik ve yükseklik", "`color`: dolgu rengi (`#RRGGBB`)", "`alpha`: saydamlık (`0..255`)"], returns: "Oluşturulan `ui` katman tutamacı" },
+  "ui.bar": { sig: "fn ui.bar(x: number, y: number, w: number, h: number, ratio: number, fill: color) -> ui", summary: "`0..1` arası oranla dolan ilerleme, can veya dayanıklılık çubuğu çizer.", params: ["`x`, `y`, `w`, `h`: ekran konumu ve boyutu", "`ratio`: doluluk oranı (`0.0`–`1.0`)", "`fill`: çubuk rengi"], returns: "Oluşturulan `ui` çubuk tutamacı" },
+  "ui.text_at": { sig: "fn ui.text_at(x: number, y: number, msg: text, color: color) -> ui", summary: "Belirtilen ekran koordinatına metin etiketi yerleştirir.", params: ["`x`, `y`: ekran konumu", "`msg`: gösterilecek metin", "`color`: yazı rengi"], returns: "Oluşturulan `ui` metin tutamacı" },
+  "ui.keep_alive": { sig: "fn ui.keep_alive(scr: presentation)", summary: "HUD ekranı aktif değilse (ve başka bir Native ekranı açık değilse) yeniden başlatır; `every frame` içinde kullanılır.", params: ["`scr`: canlı tutulacak `screen` (presentation) kimliği"] },
+  "rand.range": { sig: "fn rand.range(lo: number, hi: number) -> number", summary: "`[lo, hi]` kapalı aralığında rastgele tam sayı üretir.", params: ["`lo`: en küçük değer", "`hi`: en büyük değer"], returns: "Rastgele tam sayı (`number`)" },
+  "rand.chance": { sig: "fn rand.chance(pct: number) -> bool", summary: "Yüzde `pct` (`0..100`) olasılıkla `true` döndürür.", params: ["`pct`: gerçekleşme yüzdesi (`0`–`100`)"], returns: "Olasılık tutarsa `true` (`bool`)", example: "if rand.chance(25) {\n    // %25 şansla tetiklenir\n}" },
+  "rand.roll": { sig: "fn rand.roll(sides: number) -> number", summary: "`1..sides` aralığında zar atar.", params: ["`sides`: zar yüz sayısı (ör. `6`, `20`, `100`)"], returns: "`1` ile `sides` arası sayı (`number`)" },
+  "time.now_hours": { sig: "fn time.now_hours() -> number", summary: "Oyunun başlangıcından bu yana geçen toplam oyun saatini döndürür.", returns: "Geçen toplam oyun saati (`number`)" },
+  "time.cooldown": { sig: "fn time.cooldown(last: number, duration: number) -> bool", summary: "`last` zamanından bu yana en az `duration` saat geçip geçmediğini kontrol eder.", params: ["`last`: son çalışma saati (`time.now_hours()`)", "`duration`: bekleme süresi (saat)"], returns: "Süre dolduysa `true` (`bool`)" },
+  "time.deadline_hours": { sig: "fn time.deadline_hours(hours: number) -> number", summary: "Şimdiki oyun saatine `hours` ekleyerek hedef zaman damgası üretir.", params: ["`hours`: eklenecek oyun saati"], returns: "Hedef saat damgası (`number`)" },
+  "time.deadline_days": { sig: "fn time.deadline_days(days: number) -> number", summary: "Şimdiki oyun saatine `days * 24` ekleyerek hedef zaman damgası üretir.", params: ["`days`: eklenecek oyun günü"], returns: "Hedef saat damgası (`number`)" },
+  "curve.remap": { sig: "fn curve.remap(x: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number) -> number", summary: "Bir aralıktaki değeri başka bir aralığa doğrusal ölçekler.", params: ["`x`: giriş değeri", "`in_lo`, `in_hi`: kaynak aralık", "`out_lo`, `out_hi`: hedef aralık"], returns: "Ölçeklenmiş değer (`number`)" },
+  "curve.remap_clamped": { sig: "fn curve.remap_clamped(x: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number) -> number", summary: "Değeri hedef aralığa ölçekler ve `[out_lo, out_hi]` dışına taşmasını engeller.", params: ["`x`: giriş değeri", "`in_lo`, `in_hi`: kaynak aralık", "`out_lo`, `out_hi`: hedef aralık"], returns: "Sınırlandırılmış ölçekli değer (`number`)" },
+  "curve.smoothstep": { sig: "fn curve.smoothstep(edge0: number, edge1: number, x: number) -> number", summary: "`edge0`–`edge1` arasında yumuşak S-eğrisi (Hermite) geçiş değeri (`0..1`) üretir.", params: ["`edge0`, `edge1`: geçiş sınırları", "`x`: giriş değeri"], returns: "`0.0`–`1.0` arası yumuşatılmış oran (`number`)" },
+  "curve.approach": { sig: "fn curve.approach(cur: number, target: number, step: number) -> number", summary: "`cur` değerini hedefe en fazla `step` kadar yaklaştırır; hedefi aşmaz.", params: ["`cur`: mevcut değer", "`target`: hedef değer", "`step`: tek adımda en fazla değişim"], returns: "Yeni değer (`number`)" },
+  "list.sum": { sig: "fn list.sum(xs: list, n: number) -> number", summary: "Listenin ilk `n` elemanının toplamını döndürür.", params: ["`xs`: sayı listesi", "`n`: toplanacak eleman sayısı"], returns: "Elemanların toplamı (`number`)" },
+  "list.max": { sig: "fn list.max(xs: list, n: number) -> number", summary: "Listenin ilk `n` elemanı arasındaki en büyük değeri döndürür.", params: ["`xs`: sayı listesi", "`n`: eleman sayısı"], returns: "En büyük eleman (`number`)" },
+  "list.min": { sig: "fn list.min(xs: list, n: number) -> number", summary: "Listenin ilk `n` elemanı arasındaki en küçük değeri döndürür.", params: ["`xs`: sayı listesi", "`n`: eleman sayısı"], returns: "En küçük eleman (`number`)" },
+  "list.sort_asc": { sig: "fn list.sort_asc(xs: list, n: number)", summary: "Listenin ilk `n` elemanını küçükten büyüğe yerinde (in-place) sıralar.", params: ["`xs`: sıralanacak liste", "`n`: eleman sayısı"] },
+  "list.sort_desc": { sig: "fn list.sort_desc(xs: list, n: number)", summary: "Listenin ilk `n` elemanını büyükten küçüğe yerinde (in-place) sıralar.", params: ["`xs`: sıralanacak liste", "`n`: eleman sayısı"] },
+  "list.shuffle": { sig: "fn list.shuffle(xs: list, n: number)", summary: "Listenin ilk `n` elemanını Fisher–Yates ile rastgele karıştırır.", params: ["`xs`: karıştırılacak liste", "`n`: eleman sayısı"] },
+  "debug.assert_eq": { sig: "fn debug.assert_eq(got: number, expected: number, label: text)", summary: "Simülatör (`uw sim`) veya hata ayıklama sırasında beklenen değer eşitliğini doğrular.", params: ["`got`: elde edilen değer", "`expected`: beklenen değer", "`label`: tanı etiketi"] },
+  "debug.assert_true": { sig: "fn debug.assert_true(cond: bool, label: text)", summary: "Koşulun doğru olduğunu doğrular; yanlışsa tanı kaydı düşer.", params: ["`cond`: beklenen koşul", "`label`: tanı etiketi"] },
 };
 
 const KIT_PREFIX_BY_KIND: Record<string, string> = {
@@ -209,11 +209,11 @@ const UW_KEYWORD_DOCS: Record<string, { title: string; body: string; example?: s
   native: { title: "Orijinal Native gövdesini çağır", body: "`override` içinde orijinal Native betiğini veya menü gövdesini çalıştırır." },
   attempt: { title: "Hata/başarısızlık bloğu", body: "`require` koşulu sağlanmazsa temiz biçimde çıkış yapan doğrulama bloğu." },
   require: { title: "Önkoşul kontrolü", body: "`attempt` bloğunda koşul yanlışsa bloğu güvenle sonlandırır." },
-  number: { title: "Sayı türü (fixed-point)", body: "UW temel sayı türü; derleyici ondalık ölçeklemeyi (×1000) otomatik yönetir." },
-  bool: { title: "Mantıksal tür", body: "`true` veya `false` değeri tutar." },
-  text: { title: "Metin türü", body: "Kayıt ve yazmaç yönetimi derleyici tarafından yapılan metin değeri." },
-  pos: { title: "3B Konum/Yön türü", body: "Warband `posN` konum ve yönelim değeri (`x`, `y`, `z`)." },
-  list: { title: "Sabit kapasiteli liste", body: "Slot tabanlı dinamik uzunluklu koleksiyon (`list<number, 32>`)." },
+  number: { title: "Sayı türü (fixed-point)", body: "UW temel sayı türü (`×1000` sabit nokta ölçeklemesini derleyici otomatik yönetir; hem tam hem ondalıklı sayıları tutar).", example: "var oran: number = 1.25" },
+  bool: { title: "Mantıksal tür", body: "`true` veya `false` değeri tutar; `if`, `when`, `require` koşullarında kullanılır.", example: "var aktif: bool = true" },
+  text: { title: "Metin türü", body: "Yazmaç (`s0..s63`) ve kayıt yönetimi derleyici tarafından yapılan metin değeri; `{ifade}` yerleştirmesini destekler.", example: 'var baslik: text = "Kuzey Loncası"' },
+  pos: { title: "3B Konum/Yön türü", body: "Warband `posN` 3B konum ve yönelim değeri (`p.x`, `p.y`, `p.z` alanlarıyla okunur ve yazılır).", example: "let p: pos = party.main_party.position" },
+  list: { title: "Sabit kapasiteli liste türü", body: "Kayıt uyumlu slot tabanlı koleksiyon (`list<T, N>`). Elemanlara `xs[i]` ile erişilir; `import std.list` ile `sum`, `max`, `sort_asc`, `shuffle` gibi yardımcılar kullanılabilir.", example: "var xs: list<number, 16>\nxs[0] = 42" },
 };
 
 interface RecordFieldDoc {
@@ -929,6 +929,9 @@ function registerUwLanguage(): void {
         if (stdFn.params && stdFn.params.length > 0) {
           blocks.push({ value: `**Parametreler**\n${stdFn.params.map((p) => `- ${p}`).join("\n")}` });
         }
+        if (stdFn.returns) {
+          blocks.push({ value: `**Dönüş:** ${stdFn.returns}` });
+        }
         if (stdFn.example) {
           blocks.push({ value: `**Örnek**\n\`\`\`uw\n${stdFn.example}\n\`\`\`` });
         }
@@ -973,14 +976,29 @@ function registerUwLanguage(): void {
         }
       }
 
-      // 5. Built-in `std.*` modules.
-      const stdHit = STD_MODULES.find((m) => m.label === hit.word || m.label === `std.${hit.word}`);
+      // 5. Built-in `std.*` modules — only match bare short names (`list`, `text`, `geo`...)
+      //    when explicitly qualified (`std.list`), in an `import` line, or before a member dot
+      //    (`list.sum`), so type annotations like `: list<number, 5>` show the primitive type card.
+      const lineStr = model.getLineContent(position.lineNumber);
+      const isImportLine = /^\s*import\b/.test(lineStr);
+      const charAfter = lineStr[hit.endCol - 1] ?? "";
+      const isModuleContext =
+        hit.word.startsWith("std.") || isImportLine || charAfter === ".";
+      const stdHit = STD_MODULES.find(
+        (m) =>
+          m.label === hit.word ||
+          (isModuleContext && m.label === `std.${hit.word}`),
+      );
       if (stdHit) {
+        const shortMod = stdHit.label.slice("std.".length);
+        const fnsText = stdHit.detail.replace(/^Standart kütüphane\s*—\s*/i, "");
         return {
           range,
           contents: [
             { value: `\`\`\`uw\nimport ${stdHit.label}\n\`\`\`` },
-            { value: stdHit.detail },
+            { value: `**Standart Kütüphane Modülü** — \`${stdHit.label}\`` },
+            { value: `**İçerik:** ${fnsText}` },
+            { value: `*Kullanım: \`import ${stdHit.label}\` ardından \`${shortMod}.<fonksiyon>(...)\`*` },
           ],
         };
       }
@@ -988,13 +1006,22 @@ function registerUwLanguage(): void {
       // 6. Built-in UW v1 keywords & primitive types.
       const kwDoc = UW_KEYWORD_DOCS[hit.word];
       if (kwDoc) {
+        const isBuiltinType = BUILTIN_TYPES.includes(hit.word);
+        const header = isBuiltinType
+          ? `type ${hit.word}  // ${kwDoc.title}`
+          : `${hit.word}  // ${kwDoc.title}`;
         const parts: monaco.IMarkdownString[] = [
-          { value: `\`\`\`uw\n${hit.word}  // ${kwDoc.title}\n\`\`\`` },
+          { value: `\`\`\`uw\n${header}\n\`\`\`` },
           { value: kwDoc.body },
         ];
         if (kwDoc.example) {
           parts.push({ value: `**Örnek**\n\`\`\`uw\n${kwDoc.example}\n\`\`\`` });
         }
+        parts.push({
+          value: isBuiltinType
+            ? "*Yerleşik Tür · UW v1*"
+            : "*Dil Anahtar Kelimesi · UW v1*",
+        });
         return { range, contents: parts };
       }
 
