@@ -40,7 +40,14 @@ impl Ctx<'_> {
     ) -> Result<(Property, Vec<(String, SubArg)>), Error> {
         self.no_names(call)?;
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
-        let Some(hit) = self.find_property_for(&parts, Some(call.args.len()), role) else {
+        let Some(hit) = self
+            .find_property_for(&parts, Some(call.args.len()), role)
+            .or_else(|| {
+                (role != PropRole::Any)
+                    .then(|| self.find_property_for(&parts, Some(call.args.len()), PropRole::Any))
+                    .flatten()
+            })
+        else {
             // `var display: ui` hides the kit's `display.message(…)`: say so instead of a bare "unknown".
             let head = &parts[0];
             let own = self.local(head).is_some()

@@ -645,10 +645,7 @@ impl Ctx<'_> {
         if self.cond_entry(call)? {
             return Ok(());
         }
-        let (prop, args) = match self.resolve_call_for(call, props::PropRole::Run) {
-            Ok(found) => found,
-            Err(_) => self.resolve_call(call)?,
-        };
+        let (prop, args) = self.resolve_call_for(call, props::PropRole::Run)?;
         if !prop.run.is_empty() {
             let subst = Subst { object: Some(&call.callee), value: None, args };
             return self.emit_steps(&prop.run, &subst, call.span);
