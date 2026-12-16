@@ -1,5 +1,4 @@
-// UW Studio shell: TitleBar / ActivityBar + SideBar / Dockview / StatusBar.
-// Panels talk to the shell only through the store + dockview api (store.tsx).
+// UW Studio Shell — Single Clean 34px Menu Bar + Smart Explorer + Edge-to-Edge Dockview + StatusBar.
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import {
@@ -8,19 +7,20 @@ import {
   type DockviewApi,
   type IDockviewPanelHeaderProps,
 } from "dockview-react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { PHOTO_PANEL_HIDDEN, useStudio } from "./store";
+import { PHOTO_PANEL_HIDDEN, readLastWorkspace, saveBottomHeight, useStudio } from "./store";
 import TitleBar from "./components/TitleBar";
-import ActivityBar from "./components/ActivityBar";
-import SideBar from "./components/SideBar";
+import SideBar, { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "./components/SideBar";
 import StatusBar from "./components/StatusBar";
 import CommandPalette from "./components/CommandPalette";
+import SettingsDialog from "./components/SettingsDialog";
 import PanelErrorBoundary from "./components/ErrorBoundary";
+import { ContextMenuProvider, copyToClipboard, useContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
+import { Copy, FolderOpen, X } from "lucide-react";
 import { api as tauriApi, inTauri } from "./api";
 import WelcomePanel from "./panels/welcome";
-// Polish (Tur16-V3): panels load on demand instead of bloating the first chunk
-// (index was 1.377 MB after the vendor split; each panel is now its own chunk).
+
 const EditorPanel = lazy(() => import("./panels/editor"));
 const FlowPanel = lazy(() => import("./panels/flow"));
 const DecompilePanel = lazy(() => import("./panels/decompile"));
@@ -51,7 +51,6 @@ const SimPanel = lazy(() => import("./panels/sim"));
 function wrapped(label: string, Panel: ComponentType<any>) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return function WrappedPanel(props: any) {
-    // New params (different file/block) retry a crashed panel automatically.
     let resetKey: string | undefined;
     try {
       resetKey = JSON.stringify(props?.params ?? {});
@@ -60,7 +59,7 @@ function wrapped(label: string, Panel: ComponentType<any>) {
     }
     return (
       <PanelErrorBoundary panelLabel={label} resetKey={resetKey}>
-        <Suspense fallback={<div style={{ padding: 16, color: "var(--muted)", fontSize: 13 }}>Yükleniyor…</div>}>
+        <Suspense fallback={<div style={{ padding: 16, color: "var(--muted)", fontSize: 12.5 }}>Yükleniyor…</div>}>
           <Panel {...props} />
         </Suspense>
       </PanelErrorBoundary>
@@ -69,7 +68,7 @@ function wrapped(label: string, Panel: ComponentType<any>) {
 }
 
 const components = {
-  welcome: wrapped("Hoş geldin", WelcomePanel),
+  welcome: wrapped("Başlangıç", WelcomePanel),
   editor: wrapped("Editör", EditorPanel),
   flow: wrapped("Flow", FlowPanel),
   decompile: wrapped("Decompile", DecompilePanel),
@@ -99,8 +98,6 @@ const components = {
 
 const PhotoStandalone = PhotoPanel as unknown as ComponentType<{ params: { path?: string } }>;
 
-/** Kayıtlı dock düzeninden gizli fotoğraf panellerini ayıklar (dockview
- *  JSON ağacını bileşen adına göre süpürür; düzenin geri kalanı aynen kalır). */
 function stripHiddenPhotoPanels(node: unknown): unknown {
   if (Array.isArray(node)) {
     return node
@@ -117,25 +114,19 @@ function stripHiddenPhotoPanels(node: unknown): unknown {
   return node;
 }
 
-/** Sekme kapatma vetosu: dockview'de panel kapatmayı engelleyen olay yoktur;
- *  tek gerçek veto noktası, varsayılan sekmenin kapatma düğmesini (ve orta
- *  tıkla kapatmayı) kendi denetimimizden geçirmektir. Kurulu dockview-react
- *  (4.13.1) `DockviewDefaultTab`'in `closeActionOverride` desteğini veriyor:
- *  görünüm/sürükleme bire bir varsayılanla aynı kalır, yalnızca ×/orta-tık
- *  davranışı değişir. Bu panelin dosyası kirliyse önce sorulur; kayıtlı çıkış
- *  koruyucuları da ("tab-close") sorulur. Fotoğraf koruyucusu burada
- *  BİLEREK sormaz (tezgâh dock'ta değildir, sekme kapatmak onu silmez).
- *
- *  Kalan kaçışlar (dürüst sınır): programatik panel kaldırma
- *  (removePanel/fromJSON düzen geri yükleme) ve popout kapatma bu vetodan
- *  geçmez — uygulamada bu yollar kullanılmıyor. */
 function GuardedTab(props: IDockviewPanelHeaderProps) {
   const { dirtyPaths, consultGuards, pushConsole } = useStudio();
+  const { openContextMenu } = useContextMenu();
+
+  const resolvePath = useCallback((): string | undefined => {
+    const paramsPath = (props.params as { path?: unknown } | undefined)?.path;
+    const fromId = props.api.id.startsWith("editor:") ? props.api.id.slice("editor:".length) : undefined;
+    return typeof paramsPath === "string" ? paramsPath : fromId;
+  }, [props.api.id, props.params]);
+
   const closeActionOverride = useCallback(() => {
     void (async () => {
-      const paramsPath = (props.params as { path?: unknown } | undefined)?.path;
-      const fromId = props.api.id.startsWith("editor:") ? props.api.id.slice("editor:".length) : undefined;
-      const path = typeof paramsPath === "string" ? paramsPath : fromId;
+      const path = resolvePath();
       if (path && dirtyPaths.includes(path)) {
         const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
         const ok = await ask(
@@ -147,8 +138,86 @@ function GuardedTab(props: IDockviewPanelHeaderProps) {
       if (!(await consultGuards("tab-close"))) return;
       props.api.close();
     })().catch((e) => pushConsole(`✖ Sekme kapatılamadı: ${String(e)}`));
-  }, [props.api, props.params, dirtyPaths, consultGuards, pushConsole]);
-  return <DockviewDefaultTab {...props} closeActionOverride={closeActionOverride} />;
+  }, [props.api, resolvePath, dirtyPaths, consultGuards, pushConsole]);
+
+  const onTabContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      const panels = props.api.group.panels;
+      const myIdx = panels.findIndex((p) => p.id === props.api.id);
+      const others = panels.filter((p) => p.id !== props.api.id);
+      const rightPanels = myIdx >= 0 ? panels.slice(myIdx + 1) : [];
+      const path = resolvePath();
+
+      const closeMany = (list: typeof panels) => {
+        for (const p of [...list]) {
+          try {
+            p.api.close();
+          } catch {
+            /* ignore */
+          }
+        }
+      };
+
+      const items: ContextMenuEntry[] = [
+        {
+          label: "Sekmeyi Kapat",
+          icon: <X size={13} />,
+          onSelect: () => closeActionOverride(),
+        },
+        {
+          label: "Diğer Sekmeleri Kapat",
+          disabled: others.length === 0,
+          onSelect: () => closeMany(others),
+        },
+        {
+          label: "Sağdaki Sekmeleri Kapat",
+          disabled: rightPanels.length === 0,
+          onSelect: () => closeMany(rightPanels),
+        },
+        {
+          label: "Tüm Sekmeleri Kapat",
+          disabled: panels.length === 0,
+          onSelect: () => closeMany(panels),
+        },
+      ];
+
+      if (path) {
+        items.push({ separator: true });
+        items.push({
+          label: "Dosya Yolunu Kopyala",
+          icon: <Copy size={13} />,
+          onSelect: async () => {
+            await copyToClipboard(path);
+          },
+        });
+        if (inTauri) {
+          items.push({
+            label: "Gezgin'de Göster",
+            icon: <FolderOpen size={13} />,
+            onSelect: async () => {
+              try {
+                await tauriApi.revealInExplorer(path);
+              } catch (err) {
+                pushConsole(`✖ Gezgin açılamadı: ${String(err)}`);
+              }
+            },
+          });
+        }
+      }
+
+      openContextMenu(e, items);
+    },
+    [props.api, resolvePath, closeActionOverride, openContextMenu, pushConsole],
+  );
+
+  return (
+    <div
+      onContextMenu={onTabContextMenu}
+      style={{ display: "flex", alignItems: "center", width: "100%", height: "100%" }}
+    >
+      <DockviewDefaultTab {...props} closeActionOverride={closeActionOverride} />
+    </div>
+  );
 }
 
 export default function App() {
@@ -165,34 +234,146 @@ export default function App() {
     dirtyPaths,
     consultGuards,
   } = useStudio();
-  // Sidebar visibility persists across sessions (VS Code keeps it; ours
-  // reset to open every launch, which read as "ayarlarım tutulmuyo").
+
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem("uw-sidebar-open") !== "0";
+      const saved = window.localStorage.getItem("uw-sidebar-open");
+      if (saved === "1") return true;
+      if (saved === "0") return false;
     } catch {
-      return true;
+      /* ignore */
     }
+    return Boolean(readLastWorkspace());
   });
-  useEffect(() => {
+  const setSidebarOpenPersisted = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setSidebarOpen((prev) => {
+      const val = typeof next === "function" ? next(prev) : next;
+      try {
+        window.localStorage.setItem("uw-sidebar-open", val ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return val;
+    });
+  }, []);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
-      window.localStorage.setItem("uw-sidebar-open", sidebarOpen ? "1" : "0");
+      const saved = Number(window.localStorage.getItem("uw-sidebar-width"));
+      if (Number.isFinite(saved) && saved >= SIDEBAR_MIN_WIDTH && saved <= SIDEBAR_MAX_WIDTH) {
+        return saved;
+      }
     } catch {
-      /* best-effort */
+      /* ignore */
     }
-    // Let the dock re-measure once the width transition settles (closing
-    // the sidebar used to leave a grey gap until the next manual resize).
-    const id = window.setTimeout(() => window.dispatchEvent(new Event("resize")), 210);
+    return SIDEBAR_DEFAULT_WIDTH;
+  });
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const handleSidebarResize = useCallback((nextWidth: number) => {
+    setSidebarWidth(nextWidth);
+    try {
+      window.localStorage.setItem("uw-sidebar-width", String(Math.round(nextWidth)));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  // Restore & persist Tauri window bounds (size, position, maximized) across restarts.
+  const saveWindowBoundsNow = useCallback(async () => {
+    if (!inTauri) return;
+    try {
+      const win = getCurrentWindow();
+      const maximized = await win.isMaximized();
+      const prevRaw = window.localStorage.getItem("uw-window-state");
+      const prev = prevRaw ? (JSON.parse(prevRaw) as Record<string, unknown>) : {};
+      if (maximized) {
+        window.localStorage.setItem("uw-window-state", JSON.stringify({ ...prev, maximized: true }));
+        return;
+      }
+      const [size, pos] = await Promise.all([win.innerSize(), win.outerPosition()]);
+      if (size.width >= 640 && size.height >= 440) {
+        window.localStorage.setItem(
+          "uw-window-state",
+          JSON.stringify({
+            width: size.width,
+            height: size.height,
+            x: pos.x,
+            y: pos.y,
+            maximized: false,
+          }),
+        );
+      }
+    } catch {
+      /* best effort */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!inTauri) return;
+    const win = getCurrentWindow();
+    // Restore saved window bounds once on launch.
+    void (async () => {
+      try {
+        const raw = window.localStorage.getItem("uw-window-state");
+        if (!raw) return;
+        const st = JSON.parse(raw) as {
+          width?: number;
+          height?: number;
+          x?: number;
+          y?: number;
+          maximized?: boolean;
+        };
+        if (st.maximized) {
+          await win.maximize();
+          return;
+        }
+        if (typeof st.width === "number" && typeof st.height === "number" && st.width >= 640 && st.height >= 440) {
+          await win.setSize(new PhysicalSize(Math.round(st.width), Math.round(st.height)));
+        }
+        if (typeof st.x === "number" && typeof st.y === "number" && st.x > -2000 && st.y > -2000 && st.x < 10000 && st.y < 10000) {
+          await win.setPosition(new PhysicalPosition(Math.round(st.x), Math.round(st.y)));
+        }
+      } catch {
+        /* ignore invalid or off-screen bounds */
+      }
+    })();
+
+    let timer: number | undefined;
+    const scheduleSave = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void saveWindowBoundsNow();
+      }, 350);
+    };
+    let unlistenResize: (() => void) | undefined;
+    let unlistenMove: (() => void) | undefined;
+    let cancelled = false;
+    win.onResized(scheduleSave).then((u) => {
+      if (cancelled) u();
+      else unlistenResize = u;
+    }).catch(() => {});
+    win.onMoved(scheduleSave).then((u) => {
+      if (cancelled) u();
+      else unlistenMove = u;
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+      unlistenResize?.();
+      unlistenMove?.();
+    };
+  }, [saveWindowBoundsNow]);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => window.dispatchEvent(new Event("resize")), 130);
     return () => window.clearTimeout(id);
   }, [sidebarOpen]);
-  const [paletteOpen, setPaletteOpen] = useState(false);
 
-  // Photo bench unmounts nothing: when returning to code, re-measure the dock.
   useEffect(() => {
     if (workMode !== "code") return;
     const t = requestAnimationFrame(() => {
       try {
-        // dockview measures its container; a relayout pass restores sizes.
         window.dispatchEvent(new Event("resize"));
       } catch {
         /* best effort */
@@ -201,31 +382,25 @@ export default function App() {
     return () => cancelAnimationFrame(t);
   }, [workMode]);
 
-  // Opening a folder should reveal the file tree (manual close afterwards sticks).
-  useEffect(() => {
-    if (workspace) setSidebarOpen(true);
-  }, [workspace]);
-
-  // CLI folder arg (`uw-studio.exe --folder <mod>`): open it on start.
-  // Ref guard: StrictMode runs effects twice in dev — without it the same
-  // folder would be loaded twice on startup.
   const initialFolderStartedRef = useRef(false);
-  // Latest workspace for the (once-only) dock-ready restore prune below.
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
+  const dockApiRef = useRef<DockviewApi | null>(null);
+  const saveDockLayoutRef = useRef<() => void>(() => {});
+
   useEffect(() => {
     if (!inTauri || initialFolderStartedRef.current) return;
     initialFolderStartedRef.current = true;
     tauriApi
       .initialFolder()
       .then((f) => {
-        if (f) void openFolder(f);
+        const target = f || readLastWorkspace();
+        if (target) void openFolder(target);
       })
       .catch((e) => pushConsole(`✖ Komut satırındaki klasör okunamadı: ${String(e)}`));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Surface uncaught JS errors in the Console panel instead of a gray window.
   useEffect(() => {
     const onError = (e: ErrorEvent) => {
       pushConsole(`✖ JS hatası: ${e.message} (${e.filename}:${e.lineno})`);
@@ -241,8 +416,6 @@ export default function App() {
     };
   }, [pushConsole]);
 
-  // Global IDE shortcuts: Ctrl+K / Ctrl+Shift+P (palette), Ctrl+B (sidebar),
-  // Ctrl+Shift+F (global references search), Ctrl+Shift+B (build), Escape.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
@@ -256,7 +429,7 @@ export default function App() {
         setPaletteOpen((v) => !v);
       } else if (mod && !e.shiftKey && key === "b") {
         e.preventDefault();
-        setSidebarOpen((v) => !v);
+        setSidebarOpenPersisted((v) => !v);
       } else if (mod && e.shiftKey && key === "f") {
         e.preventDefault();
         openPanel("references", { title: "Referanslar" });
@@ -264,8 +437,7 @@ export default function App() {
         e.preventDefault();
         void runBuild();
       } else if (e.key === "Escape") {
-        if (paletteOpen) return;
-        setPaletteOpen(false);
+        if (paletteOpen || settingsOpen) return;
         if (workMode === "photo") {
           void setWorkMode("code");
         }
@@ -273,21 +445,11 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, workMode, setWorkMode, openPanel, runBuild]);
+  }, [paletteOpen, settingsOpen, workMode, setWorkMode, openPanel, runBuild]);
 
-  // Tauri pencere kapatma koruması: × düğmesi ve Dosya → Çıkış, webview
-  // dışından pencereyi kapatmaya çalışır; beforeunload bunu göremez.
-  // onCloseRequested'ta önce çıkış koruyucuları (fotoğraf koruyucusu
-  // dahil) sorulur, sonra kirli editör dosyaları tek onayda listelenir.
-  // İki taraf da kirliyse kullanıcı en fazla iki onay görür (güvenli yön).
-  // Tarayıcı modunda bu etki yoktur; orada editör panelinin kendi
-  // beforeunload koruyucusu sekme/yoklama kapatmayı korur.
   const dirtyPathsRef = useRef(dirtyPaths);
   dirtyPathsRef.current = dirtyPaths;
   const closingRef = useRef(false);
-  // async: onay WebView'ın window.confirm'ine değil dialog eklentisine sorulur —
-  // window.confirm bu kabukta görünmeden false dönebiliyor, o da her kapatmayı
-  // sessizce engelliyordu (sahip bulgusu, 2026-12-11). Her deneme konsola yazılır.
   const canCloseWindow = useCallback(async (): Promise<boolean> => {
     if (!(await consultGuards("window-close"))) {
       pushConsole("Kapatma engellendi: açık bir panel kaydedilmemiş iş nedeniyle onay vermedi.");
@@ -318,9 +480,11 @@ export default function App() {
     let cancelled = false;
     getCurrentWindow()
       .onCloseRequested(async (event) => {
-        if (closingRef.current) return; // destroy() ikinci kez tetiklerse bırak geçsin
+        if (closingRef.current) return;
         event.preventDefault();
         if (await canCloseWindow()) {
+          saveDockLayoutRef.current();
+          await saveWindowBoundsNow();
           closingRef.current = true;
           try {
             await getCurrentWindow().destroy();
@@ -335,43 +499,39 @@ export default function App() {
         else unlisten = u;
       })
       .catch((e) => {
-        if (!cancelled) pushConsole(`✖ Pencere kapatma koruyucusu kurulamadı (kayıtsız değişiklik uyarısı çalışmayabilir): ${String(e)}`);
+        if (!cancelled) pushConsole(`✖ Pencere kapatma koruyucusu kurulamadı: ${String(e)}`);
       });
     return () => {
       cancelled = true;
       unlisten?.();
     };
-  }, [canCloseWindow, pushConsole]);
+  }, [canCloseWindow, pushConsole, saveWindowBoundsNow]);
 
   const handleReady = useCallback(
     (event: { api: DockviewApi }) => {
       const api = event.api;
+      dockApiRef.current = api;
       setDock(api);
       try {
-        // Session focus (Tur21-AA2): restore last session's dock layout when present;
-        // the ensure-block below still guarantees welcome/console/problems exist.
-        // A stale/corrupt layout falls through to the defaults.
         let restored = false;
         try {
-          const saved = window.localStorage.getItem("uw-dock-layout-v1");
+          const saved =
+            window.localStorage.getItem("uw-dock-layout-v3") ??
+            window.localStorage.getItem("uw-dock-layout-v2");
           if (saved) {
             const layout: unknown = JSON.parse(saved);
-            // Gizli fotoğraf paneli kayıtlı düzenden geri dirilemez: bayrak
-            // kapalıyken "photo" bileşenli paneller yüklemeden önce ayıklanır
-            // (eski düzenlerdeki fotoğraf sekmesi sessizce düşer).
             const pruned = PHOTO_PANEL_HIDDEN ? stripHiddenPhotoPanels(layout) : layout;
             api.fromJSON(pruned as never);
             restored = true;
           }
         } catch {
-          /* bozuk/eski düzen: varsayılanlarla devam */
           restored = false;
         }
-        // Restored editor tabs from a previous session point at files of
-        // whatever folder was open then. With no workspace (or a different
-        // one) they open as dead tabs over the welcome screen — prune them.
         try {
-          const ws = workspaceRef.current
+          // Compare restored editor tabs against the active OR last-opened workspace
+          // (so startup doesn't wipe editor tabs while last workspace is still loading!).
+          const activeWs = workspaceRef.current ?? readLastWorkspace();
+          const ws = activeWs
             ?.replace(/\\/g, "/")
             .replace(/\/+$/, "")
             .toLowerCase();
@@ -389,110 +549,61 @@ export default function App() {
               try {
                 panel.api.close();
               } catch {
-                /* tek panel hatası süpürmeyi durdurmaz */
+                /* best-effort */
               }
             }
-          }
-        } catch {
-          /* budama best-effort */
-        }
-        // Save layout on changes (throttled): panel open/close, moves, resizes.
-        // Also flush synchronously on window close — the throttle timer
-        // alone lost the last change when the app was closed quickly
-        // ("ayarlarım tutulmuyo" half of it).
-        const saveLayoutNow = () => {
-          try {
-            window.localStorage.setItem("uw-dock-layout-v1", JSON.stringify(api.toJSON()));
-          } catch {
-            /* storage full/unavailable: layout just does not persist */
-          }
-        };
-        // Write immediately on every layout change: the throttled version
-        // lost closes made right before exit (console kept resurrecting at
-        // half height). toJSON on this dock is small; beforeunload is a
-        // second belt, not the only one.
-        api.onDidLayoutChange(saveLayoutNow);
-        window.addEventListener("beforeunload", saveLayoutNow);
-        // onReady can fire again on a remount (StrictMode dev): reuse what
-        // exists, but still ensure the bottom panels — the old early return
-        // left a welcome-only dock if the first attempt died halfway.
-        let welcome = api.getPanel("welcome");
-        if (!welcome) {
-          welcome = api.addPanel({
-            id: "welcome",
-            component: "welcome",
-            title: "Hoş geldin",
-          });
-        }
-        if (!restored) welcome.focus();
-
-        // Bottom group: console below welcome, problems tabbed next to it.
-        // Positioning extras are best-effort; any failure falls back to a
-        // plain addPanel so the dock always ends up usable.
-        let consolePanel = api.getPanel("console");
-        // A restored layout is respected as-is: if the user closed the
-        // console last session it stays closed (re-adding it every launch
-        // was the "ayarlarım tutulmuyo" bug's other half).
-        if (!consolePanel && !restored) {
-          try {
-            consolePanel = api.addPanel({
-              id: "console",
-              component: "console",
-              title: "Konsol",
-              inactive: true,
-              position: { direction: "below", referencePanel: welcome },
-            });
-          } catch {
-            consolePanel =
-              api.getPanel("console") ??
-              api.addPanel({ id: "console", component: "console", title: "Konsol", inactive: true });
-          }
-        }
-
-        if (!restored && !api.getPanel("problems")) {
-          try {
-            api.addPanel({
-              id: "problems",
-              component: "problems",
-              title: "Sorunlar",
-              inactive: true,
-              position: { direction: "within", referencePanel: consolePanel },
-            });
-          } catch {
-            if (!api.getPanel("problems")) {
-              try {
-                api.addPanel({ id: "problems", component: "problems", title: "Sorunlar", inactive: true });
-              } catch {
-                /* store.openPanel can open it later */
-              }
-            }
-          }
-        }
-
-        // A restored bottom group from an older layout can come back at
-        // half the window height; clamp it to a slim panel once.
-        try {
-          const bottom = api.getPanel("console") ?? api.getPanel("problems");
-          const grp = bottom?.group?.api as { height?: number; setSize?: (s: { height: number }) => void } | undefined;
-          if (grp && typeof grp.height === "number" && grp.height > 260) {
-            grp.setSize?.({ height: 200 });
           }
         } catch {
           /* best-effort */
         }
 
-        // Bottom group should start as a slim panel (~190px), not half the window.
-        // Only on first-run defaults: a restored layout keeps its own height (CR fix).
-        if (!restored) {
+        const captureBottomHeight = () => {
           try {
-            (consolePanel as unknown as { group?: { api?: { setSize?: (e: { height: number }) => void } } })
-              .group?.api?.setSize?.({ height: 190 });
+            for (const p of api.panels) {
+              const base = p.id.split(":")[0];
+              if (base === "console" || base === "problems") {
+                const h = p.api?.group?.api?.height ?? p.group?.api?.height;
+                if (typeof h === "number" && h >= 96) {
+                  saveBottomHeight(h);
+                  break;
+                }
+              }
+            }
           } catch {
-            /* user can drag the sash */
+            /* best effort */
           }
-        }
+        };
 
-        if (!restored) welcome.focus();
+        const saveLayoutNow = () => {
+          captureBottomHeight();
+          try {
+            window.localStorage.setItem("uw-dock-layout-v3", JSON.stringify(api.toJSON()));
+          } catch {
+            /* storage unavailable */
+          }
+        };
+        saveDockLayoutRef.current = saveLayoutNow;
+
+        let saveTimer: number | undefined;
+        const scheduleLayoutSave = () => {
+          if (saveTimer) window.clearTimeout(saveTimer);
+          saveTimer = window.setTimeout(saveLayoutNow, 150);
+        };
+
+        api.onDidLayoutChange(scheduleLayoutSave);
+        // Dockview sash drags resize groups without always emitting a layout-change event until mouseup.
+        window.addEventListener("pointerup", scheduleLayoutSave);
+        window.addEventListener("beforeunload", saveLayoutNow);
+
+        let welcome = api.getPanel("welcome");
+        if (!welcome && api.panels.length === 0) {
+          welcome = api.addPanel({
+            id: "welcome",
+            component: "welcome",
+            title: "Başlangıç",
+          });
+        }
+        if (!restored && welcome) welcome.focus();
       } catch {
         /* dock still usable via store.openPanel */
       }
@@ -501,72 +612,96 @@ export default function App() {
   );
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100vh",
-        width: "100vw",
-        background: "var(--bg)",
-        color: "var(--text)",
-        overflow: "hidden",
-      }}
+    <ContextMenuProvider
+      onOpenPalette={() => setPaletteOpen(true)}
+      onToggleSidebar={() => setSidebarOpenPersisted((v) => !v)}
+      onOpenWelcome={() => openPanel("welcome", { title: "Başlangıç" })}
     >
-      <TitleBar onOpenPalette={() => setPaletteOpen(true)} />
-      <div style={{ display: "flex", flex: 1, minHeight: 0, background: "var(--chrome)" }}>
-        <ActivityBar
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          height: "100vh",
+          width: "100vw",
+          background: "var(--chrome)",
+          color: "var(--text)",
+          overflow: "hidden",
+        }}
+      >
+        <TitleBar
+          onOpenPalette={() => setPaletteOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
           sidebarOpen={sidebarOpen}
-          onToggleSidebar={() => setSidebarOpen((v) => !v)}
+          onToggleSidebar={() => setSidebarOpenPersisted((v) => !v)}
         />
-        {/* Always mounted (display:none when closed/photo) so Explorer
-            state survives sidebar toggles and photo-mode round-trips. */}
-        <SideBar hidden={!sidebarOpen || workMode !== "code"} />
-        <main
+        <div
+          className="uw-shell-body"
           style={{
-            flex: 1,
-            minWidth: 0,
             display: "flex",
-            flexDirection: "column",
-            background: "var(--bg)",
-            margin: "4px 6px 4px 6px",
-            borderRadius: 8,
-            border: "1px solid var(--border)",
-            boxShadow: "var(--shadow-pane)",
-            overflow: "hidden",
+            flex: 1,
+            minHeight: 0,
+            padding: "5px 0 4px 5px",
+            background: "var(--chrome)",
           }}
         >
-          {/* Dockview gizlenerek asılı kalır: photo moduna girip çıkmak
-              kod düzenini (sekmeler, Monaco modelleri) sıfırlamaz. */}
-          <div
+          <SideBar
+            hidden={!sidebarOpen}
+            disableRail={workMode !== "code"}
+            width={sidebarWidth}
+            onResize={handleSidebarResize}
+            onCollapse={() => setSidebarOpenPersisted(false)}
+            onExpand={() => setSidebarOpenPersisted(true)}
+          />
+          <main
+            className="uw-shell-pane uw-main-pane"
             style={{
-              position: "relative",
               flex: 1,
-              minHeight: 0,
-              display: workMode === "photo" ? "none" : "block",
+              minWidth: 0,
+              display: "flex",
+              flexDirection: "column",
+              background: "var(--bg)",
+              borderRight: "none",
+              borderTopRightRadius: 0,
+              borderBottomRightRadius: 0,
+              overflow: "hidden",
             }}
           >
-            <div style={{ position: "absolute", inset: 0 }}>
-              <DockviewReact
-                components={components}
-                defaultTabComponent={GuardedTab}
-                theme={{ name: "uw", className: "dockview-theme-dark" }}
-                onReady={handleReady}
-              />
+            <div
+              style={{
+                position: "relative",
+                flex: 1,
+                minHeight: 0,
+                display: workMode === "photo" ? "none" : "block",
+              }}
+            >
+              <div style={{ position: "absolute", inset: 0 }}>
+                <DockviewReact
+                  components={components}
+                  defaultTabComponent={GuardedTab}
+                  theme={{ name: "uw", className: "dockview-theme-dark" }}
+                  onReady={handleReady}
+                />
+              </div>
             </div>
-          </div>
-          {workMode === "photo" && (
-            <div style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-              <PanelErrorBoundary panelLabel="Fotoğraf tezgâhı" resetKey={photoPath ?? ""}>
-                <Suspense fallback={<div style={{ padding: 16, color: "var(--muted)", fontSize: 13 }}>Yükleniyor…</div>}>
-                  <PhotoStandalone params={{ path: photoPath ?? undefined }} />
-                </Suspense>
-              </PanelErrorBoundary>
-            </div>
-          )}
-        </main>
+            {workMode === "photo" && (
+              <div style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
+                <PanelErrorBoundary panelLabel="Fotoğraf tezgâhı" resetKey={photoPath ?? ""}>
+                  <Suspense fallback={<div style={{ padding: 16, color: "var(--muted)", fontSize: 12.5 }}>Yükleniyor…</div>}>
+                    <PhotoStandalone params={{ path: photoPath ?? undefined }} />
+                  </Suspense>
+                </PanelErrorBoundary>
+              </div>
+            )}
+          </main>
+        </div>
+        <StatusBar onOpenSettings={() => setSettingsOpen(true)} />
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+        <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       </div>
-      <StatusBar />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-    </div>
+    </ContextMenuProvider>
   );
 }

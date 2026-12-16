@@ -9,6 +9,7 @@ import type { IDockviewPanelProps } from "dockview-react";
 import { BookOpen, Copy, Loader2, RefreshCw, Search } from "lucide-react";
 import { api, inTauri, type AtlasEntry as AtlasWordEntry } from "../../api";
 import { useStudio } from "../../store";
+import { copyToClipboard, useContextMenu } from "../../components/ContextMenu";
 
 const MONO = "'Cascadia Code', Consolas, monospace";
 const ROW_CAP = 400;
@@ -239,6 +240,7 @@ async function copyText(text: string): Promise<void> {
 
 export default function AtlasPanel(_props: IDockviewPanelProps) {
   const { pushConsole } = useStudio();
+  const { openContextMenu } = useContextMenu();
   const [loading, setLoading] = useState<boolean>(inTauri);
   const [entries, setEntries] = useState<AtlasPanelEntry[]>([]);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
@@ -541,10 +543,10 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 12, userSelect: "text" }}>
             <div
               style={{
-                borderLeft: "3px solid var(--error)",
+                border: "1px solid var(--border-strong)",
                 background: "var(--surface)",
-                padding: "8px 10px",
-                borderRadius: 2,
+                padding: "10px 12px",
+                borderRadius: 4,
               }}
             >
               <div style={{ color: "var(--error)", fontSize: 12.5, fontWeight: 600 }}>
@@ -679,9 +681,9 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
             </span>
           </div>
         ) : (
-          <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+          <div className="uw-split">
             {/* List */}
-            <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }}>
+            <div className="uw-pane-detail" style={{ overflowY: "auto" }}>
               {visible.map(({ e, i }) => {
                 const isSelected = i === effectiveSelectedIdx;
                 const rowBg = isSelected ? "var(--list-selected)" : "transparent";
@@ -693,9 +695,8 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                     title={`${e.name}${e.detail ? `\n${e.detail}` : ""}`}
                     aria-selected={isSelected}
                     style={{
-                      padding: "7px 10px",
+                      padding: "9px 14px",
                       borderBottom: "1px solid var(--border)",
-                      borderLeft: isSelected ? "3px solid var(--accent)" : "3px solid transparent",
                       background: rowBg,
                       cursor: "pointer",
                       minWidth: 0,
@@ -707,6 +708,32 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                       ev.currentTarget.style.background = rowBg;
                     }}
                     onClick={() => setSelectedIdx(i)}
+                    onContextMenu={(ev) => {
+                      setSelectedIdx(i);
+                      openContextMenu(ev, [
+                        {
+                          label: `Adı Kopyala (${e.name})`,
+                          icon: <Copy size={13} />,
+                          onSelect: async () => {
+                            await copyToClipboard(e.name);
+                          },
+                        },
+                        {
+                          label: "Açıklamayı Kopyala",
+                          disabled: !e.detail,
+                          onSelect: async () => {
+                            if (e.detail) await copyToClipboard(e.detail);
+                          },
+                        },
+                        { separator: true },
+                        {
+                          label: "Ham JSON Kopyala",
+                          onSelect: async () => {
+                            await copyToClipboard(e.rawText);
+                          },
+                        },
+                      ]);
+                    }}
                     onKeyDown={(ev: KeyboardEvent<HTMLDivElement>) => {
                       if (ev.key === "Enter" || ev.key === " ") {
                         ev.preventDefault();
@@ -780,14 +807,11 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
             {/* Detail pane */}
             {selected ? (
               <div
+                className="uw-pane-inspector"
                 style={{
-                  width: 300,
-                  flexShrink: 0,
-                  borderLeft: "1px solid var(--border)",
-                  background: "var(--bg)",
-                  minHeight: 0,
+                  width: 320,
                   overflowY: "auto",
-                  padding: "12px 12px 16px",
+                  padding: "14px 16px 18px",
                 }}
               >
                 <div

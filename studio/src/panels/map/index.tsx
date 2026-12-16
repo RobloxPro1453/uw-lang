@@ -358,7 +358,7 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     const accent = cs.getPropertyValue("--accent").trim() || "#4db3ff";
 
     // Ocean backdrop + real Warband map.txt rasterized topographic terrain
-    const oceanBg = theme === "dark" ? "#0d1520" : "#9ab6d0";
+    const oceanBg = theme === "dark" ? "#0d1520" : theme === "warband" ? "#b4bda9" : "#9ab6d0";
     ctx.fillStyle = showTerrain && terrainImg ? oceanBg : bg;
     ctx.fillRect(0, 0, size.w, size.h);
 
@@ -688,7 +688,12 @@ export default function MapPanel(_props: IDockviewPanelProps) {
     : parties;
 
   const hudBar: CSSProperties = {
-    background: theme === "dark" ? "rgba(20, 20, 26, 0.9)" : "rgba(248, 249, 251, 0.92)",
+    background:
+      theme === "dark"
+        ? "rgba(20, 20, 26, 0.9)"
+        : theme === "warband"
+          ? "rgba(239, 231, 213, 0.94)"
+          : "rgba(248, 249, 251, 0.92)",
     border: "1px solid var(--border-strong)",
     borderRadius: "var(--radius-control)",
   };

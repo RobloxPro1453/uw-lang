@@ -351,6 +351,22 @@ pub fn atlas() -> Atlas {
     "map_icons": {{
       "module": "module_map_icons.py", "var": "map_icons", "id_file": null, "id_prefix": "icon", "ref_tag": "icon",
       "entries": [{{"index": 0, "name": "town", "id": "icon_town", "dup": null, "line": null, "value": "icon_town"}}]
+    }},
+    "triggers": {{
+      "module": "module_triggers.py", "var": "triggers", "id_file": null, "id_prefix": null, "ref_tag": null,
+      "entries": [{{"index": 0, "name": null, "id": null, "dup": null, "line": null, "value": {{"list": [0.0, 0.0, 0.0, {{"list": []}}, {{"list": []}}]}}}}, {{"index": 1, "name": null, "id": null, "dup": null, "line": null, "value": {{"list": [1.0, 0.0, 0.0, {{"list": []}}, {{"list": []}}]}}}}]
+    }},
+    "simple_triggers": {{
+      "module": "module_simple_triggers.py", "var": "simple_triggers", "id_file": null, "id_prefix": null, "ref_tag": null,
+      "entries": [{{"index": 0, "name": null, "id": null, "dup": null, "line": null, "value": {{"list": [0.0, {{"list": []}}]}}}}, {{"index": 1, "name": null, "id": null, "dup": null, "line": null, "value": {{"list": [1.0, {{"list": []}}]}}}}]
+    }},
+    "mission_templates": {{
+      "module": "module_mission_templates.py", "var": "mission_templates", "id_file": null, "id_prefix": "mt", "ref_tag": "mt",
+      "entries": [{{"index": 0, "name": "town_default", "id": "mt_town_default", "dup": null, "line": null, "value": {{"list": ["town_default", 0, -1, "Default", {{"list": []}}, {{"list": [[0.0, 0.0, 0.0, {{"list": []}}, {{"list": []}}], [1.0, 0.0, 0.0, {{"list": []}}, {{"list": []}}]]}}]}}}}]
+    }},
+    "presentations": {{
+      "module": "module_presentations.py", "var": "presentations", "id_file": null, "id_prefix": "prsnt", "ref_tag": "prsnt",
+      "entries": [{{"index": 0, "name": "game_credits", "id": "prsnt_game_credits", "dup": null, "line": null, "value": {{"list": ["game_credits", 0, 0, {{"list": [[-60.0, {{"list": []}}]]}}]}}}}]
     }}
   }}
 }}"#,

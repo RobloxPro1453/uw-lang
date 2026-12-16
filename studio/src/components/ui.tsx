@@ -1,5 +1,5 @@
-// Shared UW Studio UI primitives — every panel composes from these so
-// spacing, elevation, typography, inputs, and buttons feel like one cohesive IDE.
+// Shared UW Studio Enterprise UI primitives — crisp toolbars, metric strips,
+// recessed search fields, technical badges, and structured group frames.
 
 import type { CSSProperties, ReactNode } from "react";
 import { Search, X } from "lucide-react";
@@ -14,7 +14,7 @@ export function PanelShell({
   style?: CSSProperties;
 }) {
   return (
-    <div className={`uw-panel uw-panel-fade-in ${className}`} style={style}>
+    <div className={`uw-panel ${className}`} style={style}>
       {children}
     </div>
   );
@@ -45,7 +45,7 @@ export function PanelToolbar({
       {children}
       <div style={{ flex: 1 }} />
       {actions && (
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
           {actions}
         </div>
       )}
@@ -101,7 +101,7 @@ export function EmptyState({
     <div className="uw-empty">
       <div className="uw-empty-title">{title}</div>
       {description && <div className="uw-empty-desc">{description}</div>}
-      {action && <div style={{ marginTop: 4 }}>{action}</div>}
+      {action && <div style={{ marginTop: 6 }}>{action}</div>}
     </div>
   );
 }
@@ -119,7 +119,7 @@ export function SearchField({
 }) {
   return (
     <div className="uw-search" style={style}>
-      <Search size={13} color="var(--faint)" style={{ flexShrink: 0 }} />
+      <Search size={13} color="var(--muted)" style={{ flexShrink: 0 }} />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -130,13 +130,14 @@ export function SearchField({
           type="button"
           onClick={() => onChange("")}
           title="Temizle"
+          aria-label="Aramayı temizle"
           style={{
             border: "none",
             background: "transparent",
-            color: "var(--faint)",
+            color: "var(--muted)",
             padding: 2,
             display: "inline-flex",
-            borderRadius: 4,
+            borderRadius: 2,
           }}
         >
           <X size={12} />

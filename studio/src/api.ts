@@ -467,7 +467,49 @@ export const api = {
   parseBrfMesh(path: string, meshName: string): Promise<BrfMeshDetail> {
     return invoke("parse_brf_mesh", { path, meshName });
   },
+  /** Safely delete a file or folder strictly inside the active workspace. */
+  deleteEntry(path: string, workspaceRoot: string): Promise<void> {
+    return invoke("delete_entry", { path, workspaceRoot });
+  },
+  /** Safely rename a file or folder strictly inside the active workspace. */
+  renameEntry(oldPath: string, newPath: string, workspaceRoot: string): Promise<void> {
+    return invoke("rename_entry", { oldPath, newPath, workspaceRoot });
+  },
+  /** Reveal a file or folder in the OS file manager (Windows Explorer / Finder). */
+  revealInExplorer(path: string): Promise<void> {
+    return invoke("reveal_in_explorer", { path });
+  },
+  /** Unified UW Studio + CLI version, binary paths, channel, and PATH status. */
+  ecosystemStatus(): Promise<EcosystemStatus> {
+    return invoke("ecosystem_status");
+  },
+  /** Copy uw + uw-studio into %LOCALAPPDATA%\UW\bin and add to User PATH. */
+  installEcosystemToPath(): Promise<string> {
+    return invoke("install_ecosystem_to_path");
+  },
+  /** Check GitHub Releases (RobloxPro1453/uw-lang) for a newer UW version. */
+  checkEcosystemUpdate(): Promise<EcosystemUpdateInfo> {
+    return invoke("check_ecosystem_update");
+  },
 };
+
+export interface EcosystemStatus {
+  studioVersion: string;
+  studioPath: string;
+  uwVersion: string | null;
+  uwPath: string | null;
+  channel: "dev" | "release" | string;
+  installBinDir: string;
+  inPath: boolean;
+}
+
+export interface EcosystemUpdateInfo {
+  current: string;
+  latest: string | null;
+  updateAvailable: boolean;
+  url: string;
+  error: string | null;
+}
 
 export interface CaptureResult {
   code: number;

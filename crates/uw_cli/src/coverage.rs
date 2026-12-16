@@ -563,11 +563,14 @@ impl Cell {
     }
 }
 
-/// Proves a table cell from a core golden's `expected.ops`: the dump prints one section per
-/// new record (`== new <kind> <table> <id> like <source> (<origin>)`, `like none` for a record
-/// written from scratch) and one per record override (`== native_edit <table> <name> record
-/// <kind> (<origin>)`). A `new` tag needs the `like none` shape, a `like` tag a copied source;
-/// `disable`/`hook` have no core section and stay unproven from core cases.
+/// Proves a table cell from a core golden's `expected.ops`:
+/// - `new` / `like`: `== new <kind> <table> <id> like none|<source>`
+/// - `override`: `== native_edit <table> …` (record, op-block, conditional, text), or `== override scripts <name>`
+/// - `disable`: `== override scripts <name>` followed by `(emptied)`, or `== native_edit <table> … ops replace …`
+///   followed by `eq 1, 0` or `(none)`
+/// - `hook`: `== scene_prop …` (`scene_props`), `== item …` (`items`), `== map_icon …` (`map_icons`),
+///   `== simple_trigger … (event …)` (`simple_triggers`), `== mission_trigger … (event …)` (`mission_templates`),
+///   `== presentation … ti_on_presentation_*` (`presentations`).
 fn core_table_proof(test: &Test, tag: &str) -> Result<(), String> {
     if test.error {
         return Err("an error_ test proves no cell".to_owned());
@@ -575,8 +578,16 @@ fn core_table_proof(test: &Test, tag: &str) -> Result<(), String> {
     let Some((table, action)) = tag.rsplit_once('.') else {
         return Err(format!("{tag} is not a <table>.<action> cell"));
     };
-    let text: Vec<&str> = test.expected.iter().map(|(_, text)| text.as_str()).collect();
-    let found = text.iter().flat_map(|text| text.lines()).any(|line| {
+    let all_lines: Vec<&str> = test
+        .expected
+        .iter()
+        .flat_map(|(_, text)| text.lines())
+        .collect();
+    let native_edit_matches_table = |target: Option<&str>| -> bool {
+        let Some(tok) = target else { return false };
+        tok == table || tok.strip_prefix(table).is_some_and(|rest| rest.starts_with('#'))
+    };
+    let found = all_lines.iter().enumerate().any(|(idx, line)| {
         let mut words = line.split_whitespace();
         match action {
             "new" | "like" => {
@@ -590,17 +601,65 @@ fn core_table_proof(test: &Test, tag: &str) -> Result<(), String> {
                     && words.next().is_some_and(|source| (source == "none") == (action == "new"))
             }
             "override" => {
-                // == native_edit <table> <name> record <kind> (<origin>), or, for the
-                // scripts table, the script-override section == override scripts <name> …
-                let mut words = line.split_whitespace();
                 if words.next() != Some("==") {
                     return false;
                 }
                 match words.next() {
                     Some("native_edit") => {
-                        words.next() == Some(table) && words.next().is_some() && words.next() == Some("record")
+                        if !native_edit_matches_table(words.next()) {
+                            return false;
+                        }
+                        // Record, text, conditional, or non-disable ops edit proves override.
+                        let next_line = all_lines.get(idx + 1).map(|l| l.trim()).unwrap_or("");
+                        let is_disable_only = line.contains(" ops replace ")
+                            && (next_line == "eq 1, 0" || next_line == "(none)");
+                        !is_disable_only
                     }
-                    Some("override") => table == "scripts" && words.next() == Some("scripts") && words.next().is_some(),
+                    Some("override") => {
+                        table == "scripts"
+                            && words.next() == Some("scripts")
+                            && words.next().is_some()
+                    }
+                    _ => false,
+                }
+            }
+            "disable" => {
+                if words.next() != Some("==") {
+                    return false;
+                }
+                let next_line = all_lines.get(idx + 1).map(|l| l.trim()).unwrap_or("");
+                match words.next() {
+                    Some("override") => {
+                        table == "scripts"
+                            && words.next() == Some("scripts")
+                            && words.next().is_some()
+                            && (next_line == "(emptied)" || next_line == "(none)")
+                    }
+                    Some("native_edit") => {
+                        native_edit_matches_table(words.next())
+                            && line.contains(" ops replace ")
+                            && (next_line == "eq 1, 0" || next_line == "(none)")
+                    }
+                    _ => false,
+                }
+            }
+            "hook" => {
+                if words.next() != Some("==") {
+                    return false;
+                }
+                match table {
+                    "scene_props" => words.next() == Some("scene_prop") && words.next().is_some(),
+                    "items" => words.next() == Some("item") && words.next().is_some(),
+                    "map_icons" => words.next() == Some("map_icon") && words.next().is_some(),
+                    "simple_triggers" => {
+                        words.next() == Some("simple_trigger") && line.contains("(event ")
+                    }
+                    "mission_templates" => {
+                        words.next() == Some("mission_trigger") && line.contains("(event ")
+                    }
+                    "presentations" => {
+                        words.next() == Some("presentation") && line.contains("ti_on_presentation_")
+                    }
                     _ => false,
                 }
             }
@@ -611,8 +670,8 @@ fn core_table_proof(test: &Test, tag: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "a core golden proves a table cell only with its dump section (`== new … {table} …` \
-             for new/like, `== native_edit {table} … record …` for override); its expected.ops \
+            "a core golden proves a table cell only with its dump section (`== new … {table} …`, \
+             `== native_edit {table} …`, `== override scripts …`, or hook section); its expected.ops \
              has no such section for {tag}"
         ))
     }

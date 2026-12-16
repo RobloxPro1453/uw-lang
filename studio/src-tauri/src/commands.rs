@@ -397,6 +397,336 @@ pub(crate) fn create_dir(path: String) -> Result<(), String> {
     create_dir_inner(&path)
 }
 
+fn ensure_strictly_inside_workspace(
+    target: &Path,
+    workspace_root: &str,
+) -> Result<(PathBuf, PathBuf), String> {
+    let root_trimmed = workspace_root.trim();
+    if root_trimmed.is_empty() {
+        return Err("çalışma alanı kökü boş olamaz".to_string());
+    }
+    let canon_root = Path::new(root_trimmed)
+        .canonicalize()
+        .map_err(|e| format!("çalışma alanı açılamadı: {e}"))?;
+    if !canon_root.is_dir() {
+        return Err("çalışma alanı bir klasör değil".to_string());
+    }
+    let canon_target = target
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", target.display()))?;
+    if canon_target == canon_root {
+        return Err("çalışma alanı kök klasörünün kendisi değiştirilemez veya silinemez".to_string());
+    }
+    if !canon_target.starts_with(&canon_root) {
+        return Err("işlem yalnızca açık çalışma alanı içindeki dosyalar için izinlidir".to_string());
+    }
+    Ok((canon_root, canon_target))
+}
+
+pub(crate) fn delete_entry_inner(path: &str, workspace_root: &str) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("silinecek yol boş olamaz".to_string());
+    }
+    ensure_write_allowed(trimmed)?;
+    let p = Path::new(trimmed);
+    let (_canon_root, _canon_target) = ensure_strictly_inside_workspace(p, workspace_root)?;
+    let meta = std::fs::symlink_metadata(p).map_err(|e| format!("{trimmed}: {e}"))?;
+    if meta.file_type().is_symlink() || meta.is_file() {
+        std::fs::remove_file(p).map_err(|e| format!("{trimmed}: {e}"))
+    } else if meta.is_dir() {
+        std::fs::remove_dir_all(p).map_err(|e| format!("{trimmed}: {e}"))
+    } else {
+        Err(format!("desteklenmeyen dosya türü: {trimmed}"))
+    }
+}
+
+#[tauri::command]
+pub(crate) fn delete_entry(path: String, workspace_root: String) -> Result<(), String> {
+    delete_entry_inner(&path, &workspace_root)
+}
+
+pub(crate) fn rename_entry_inner(
+    old_path: &str,
+    new_path: &str,
+    workspace_root: &str,
+) -> Result<(), String> {
+    let old_t = old_path.trim();
+    let new_t = new_path.trim();
+    if old_t.is_empty() || new_t.is_empty() {
+        return Err("dosya yolu boş olamaz".to_string());
+    }
+    ensure_write_allowed(old_t)?;
+    ensure_write_allowed(new_t)?;
+    let old_p = Path::new(old_t);
+    let new_p = Path::new(new_t);
+    let (canon_root, _canon_old) = ensure_strictly_inside_workspace(old_p, workspace_root)?;
+
+    let new_parent = new_p
+        .parent()
+        .ok_or_else(|| format!("hedef klasör bulunamadı: {new_t}"))?;
+    let canon_new_parent = new_parent
+        .canonicalize()
+        .map_err(|e| format!("hedef klasör geçersiz: {e}"))?;
+    if !canon_new_parent.starts_with(&canon_root) {
+        return Err("hedef yol çalışma alanı dışına çıkamaz".to_string());
+    }
+    let Some(new_name) = new_p.file_name().and_then(|s| s.to_str()) else {
+        return Err("geçersiz hedef adı".to_string());
+    };
+    if new_name.is_empty() || new_name == "." || new_name == ".." {
+        return Err("geçersiz hedef adı".to_string());
+    }
+    if old_p == new_p {
+        return Ok(());
+    }
+    // Allow case-only rename on Windows, but block overwriting a distinct existing file/dir.
+    let same_ci = old_t.eq_ignore_ascii_case(new_t);
+    if !same_ci && new_p.exists() {
+        return Err(format!("hedef zaten mevcut: {new_name}"));
+    }
+    std::fs::rename(old_p, new_p).map_err(|e| format!("yeniden adlandırılamadı: {e}"))
+}
+
+#[tauri::command]
+pub(crate) fn rename_entry(
+    old_path: String,
+    new_path: String,
+    workspace_root: String,
+) -> Result<(), String> {
+    rename_entry_inner(&old_path, &new_path, &workspace_root)
+}
+
+#[tauri::command]
+pub(crate) fn reveal_in_explorer(path: String) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("yol boş olamaz".to_string());
+    }
+    let p = Path::new(trimmed);
+    if !p.exists() {
+        return Err(format!("yol bulunamadı: {trimmed}"));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new("explorer.exe");
+        if p.is_file() {
+            cmd.arg(format!("/select,{}", p.display()));
+        } else {
+            cmd.arg(p);
+        }
+        cmd.spawn().map_err(|e| format!("Gezgin açılamadı: {e}"))?;
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg("-R")
+            .arg(p)
+            .spawn()
+            .map_err(|e| format!("Finder açılamadı: {e}"))?;
+        Ok(())
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let target = if p.is_dir() {
+            p
+        } else {
+            p.parent().unwrap_or(p)
+        };
+        Command::new("xdg-open")
+            .arg(target)
+            .spawn()
+            .map_err(|e| format!("Dosya yöneticisi açılamadı: {e}"))?;
+        Ok(())
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EcosystemStatus {
+    studio_version: String,
+    studio_path: String,
+    uw_version: Option<String>,
+    uw_path: Option<String>,
+    channel: String,
+    install_bin_dir: String,
+    in_path: bool,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EcosystemUpdateInfo {
+    current: String,
+    latest: Option<String>,
+    update_available: bool,
+    url: String,
+    error: Option<String>,
+}
+
+fn uw_install_bin_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .map(|v| PathBuf::from(v).join("UW").join("bin"))
+            .unwrap_or_else(|| PathBuf::from(r"C:\UW\bin"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::env::var_os("HOME")
+            .map(|v| PathBuf::from(v).join(".local").join("bin"))
+            .unwrap_or_else(|| PathBuf::from("/usr/local/bin"))
+    }
+}
+
+fn path_env_contains(dir: &Path) -> bool {
+    let target = dir.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase();
+    let path_var = std::env::var("PATH").unwrap_or_default();
+    path_var.split(if cfg!(windows) { ';' } else { ':' }).any(|seg| {
+        seg.trim().replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase() == target
+    })
+}
+
+fn swap_copy_binary(src: &Path, dst: &Path) -> Result<(), String> {
+    if let Ok(a) = src.canonicalize() {
+        if let Ok(b) = dst.canonicalize() {
+            if a == b {
+                return Ok(());
+            }
+        }
+    }
+    let old = dst.with_extension("old.exe");
+    let _ = std::fs::remove_file(&old);
+    if dst.exists() {
+        let _ = std::fs::rename(dst, &old);
+    }
+    std::fs::copy(src, dst)
+        .map(|_| ())
+        .map_err(|e| format!("{} -> {} kopyalanamadı: {e}", src.display(), dst.display()))
+}
+
+#[tauri::command]
+pub(crate) fn ecosystem_status() -> Result<EcosystemStatus, String> {
+    let studio_exe = std::env::current_exe().unwrap_or_default();
+    let channel = if studio_exe.components().any(|c| c.as_os_str() == "target") {
+        "dev".to_string()
+    } else {
+        "release".to_string()
+    };
+    let uw_path = locate_uw_inner().ok();
+    let uw_version = uw_path.as_deref().and_then(|exe| {
+        let mut cmd = Command::new(exe);
+        cmd.arg("--version")
+            .env("UW_NO_SELF_UPDATE", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        hide_window(&mut cmd);
+        let out = cmd.output().ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if s.is_empty() { None } else { Some(s) }
+    });
+    let bin_dir = uw_install_bin_dir();
+    let in_path = path_env_contains(&bin_dir) && bin_dir.join(if cfg!(windows) { "uw.exe" } else { "uw" }).is_file();
+    Ok(EcosystemStatus {
+        studio_version: env!("CARGO_PKG_VERSION").to_string(),
+        studio_path: studio_exe.display().to_string(),
+        uw_version,
+        uw_path,
+        channel,
+        install_bin_dir: bin_dir.display().to_string(),
+        in_path,
+    })
+}
+
+#[tauri::command]
+pub(crate) fn install_ecosystem_to_path() -> Result<String, String> {
+    let bin_dir = uw_install_bin_dir();
+    std::fs::create_dir_all(&bin_dir)
+        .map_err(|e| format!("kurulum klasörü açılamadı ({}): {e}", bin_dir.display()))?;
+
+    let uw_src = PathBuf::from(locate_uw_inner()?);
+    let uw_dst = bin_dir.join(if cfg!(windows) { "uw.exe" } else { "uw" });
+    swap_copy_binary(&uw_src, &uw_dst)?;
+
+    if let Ok(studio_src) = std::env::current_exe() {
+        let studio_dst = bin_dir.join(if cfg!(windows) { "uw-studio.exe" } else { "uw-studio" });
+        let _ = swap_copy_binary(&studio_src, &studio_dst);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let bin_str = bin_dir.to_string_lossy().replace('\'', "''");
+        let ps_script = format!(
+            "$target = '{bin_str}'; \
+             $cur = [Environment]::GetEnvironmentVariable('Path', 'User'); \
+             $parts = @(); \
+             if ($cur) {{ $parts = $cur -split ';' | Where-Object {{ $_.Trim() -ne '' }} }}; \
+             $has = $false; \
+             foreach ($p in $parts) {{ if ($p.Trim().TrimEnd('\\').ToLowerInvariant() -eq $target.TrimEnd('\\').ToLowerInvariant()) {{ $has = $true }} }}; \
+             if (-not $has) {{ $next = ($parts + $target) -join ';'; [Environment]::SetEnvironmentVariable('Path', $next, 'User') }}"
+        );
+        let mut cmd = Command::new("powershell.exe");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps_script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        hide_window(&mut cmd);
+        let out = cmd.output().map_err(|e| format!("PATH güncellenemedi: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "PATH yazma hatası: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+    }
+
+    Ok(format!(
+        "Eşitlendi: {} (uw + uw-studio). Yeni açılan terminalde 'uw' ve 'uw studio' komutları doğrudan çalışır.",
+        bin_dir.display()
+    ))
+}
+
+#[tauri::command]
+pub(crate) fn check_ecosystem_update() -> Result<EcosystemUpdateInfo, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let default_url = "https://github.com/RobloxPro1453/uw-lang/releases".to_string();
+    if let Ok(uw_exe) = locate_uw_inner() {
+        let mut cmd = Command::new(&uw_exe);
+        cmd.args(["update", "--check", "--json"])
+            .env("UW_NO_SELF_UPDATE", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        hide_window(&mut cmd);
+        if let Ok(out) = cmd.output() {
+            if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+                let latest = val.get("latest").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let update_available = val.get("updateAvailable").and_then(|v| v.as_bool()).unwrap_or(false);
+                let url = val.get("url").and_then(|v| v.as_str()).unwrap_or(&default_url).to_string();
+                let error = val.get("error").and_then(|v| v.as_str()).map(|s| s.to_string());
+                return Ok(EcosystemUpdateInfo {
+                    current,
+                    latest,
+                    update_available,
+                    url,
+                    error,
+                });
+            }
+        }
+    }
+    Ok(EcosystemUpdateInfo {
+        current,
+        latest: None,
+        update_available: false,
+        url: default_url,
+        error: Some("Güncelleme sunucusuna ulaşılamadı veya uw ikilisi bulunamadı.".to_string()),
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Locating the `uw` binary and running it
 // ---------------------------------------------------------------------------
@@ -2168,7 +2498,59 @@ mod talk_line_tests {
 
 #[cfg(test)]
 mod create_dir_tests {
-    use super::create_dir_inner;
+    use super::{create_dir_inner, delete_entry_inner, rename_entry_inner};
+
+    #[test]
+    fn delete_and_rename_enforce_workspace_boundary_and_safe_ops() {
+        let root = std::env::temp_dir().join(format!(
+            "uw_studio_fs_ops_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let outside = std::env::temp_dir().join(format!(
+            "uw_studio_fs_outside_{}.txt",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(root.join("features")).unwrap();
+        let f1 = root.join("features").join("a.uw");
+        let f2 = root.join("features").join("b.uw");
+        let f_existing = root.join("features").join("keep.uw");
+        std::fs::write(&f1, "fn a() {}").unwrap();
+        std::fs::write(&f_existing, "fn keep() {}").unwrap();
+        std::fs::write(&outside, "do not touch").unwrap();
+
+        let root_s = root.to_string_lossy().to_string();
+        let f1_s = f1.to_string_lossy().to_string();
+        let f2_s = f2.to_string_lossy().to_string();
+        let keep_s = f_existing.to_string_lossy().to_string();
+        let out_s = outside.to_string_lossy().to_string();
+
+        // Refuses deleting root or outside workspace.
+        assert!(delete_entry_inner(&root_s, &root_s).is_err());
+        assert!(delete_entry_inner(&out_s, &root_s).is_err());
+        assert!(outside.exists());
+
+        // Refuses overwriting existing distinct file on rename.
+        assert!(rename_entry_inner(&f1_s, &keep_s, &root_s).is_err());
+        assert!(f1.exists());
+
+        // Happy-path rename within workspace.
+        rename_entry_inner(&f1_s, &f2_s, &root_s).expect("rename file");
+        assert!(!f1.exists());
+        assert!(f2.exists());
+
+        // Happy-path delete file and directory within workspace.
+        delete_entry_inner(&f2_s, &root_s).expect("delete file");
+        assert!(!f2.exists());
+        delete_entry_inner(&root.join("features").to_string_lossy(), &root_s).expect("delete dir");
+        assert!(!root.join("features").exists());
+
+        let _ = std::fs::remove_file(&outside);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn create_dir_creates_parents_and_rejects_empty_and_file_paths() {

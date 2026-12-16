@@ -1,47 +1,47 @@
-// Ctrl+K / Ctrl+Shift+P command palette (cmdk). Overlay click or Escape
-// closes; every item runs its store action and then closes.
-// Panel entries come from the single registry (lib/panels.ts) grouped by workflow.
+// Ctrl+K / Ctrl+Shift+P Minimalist Command Palette with direct Theme & Settings access.
 
 import { useEffect, useRef } from "react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "cmdk";
-import { FolderOpen, Hammer, Layers, Play, Sparkles, Sun, type LucideIcon } from "lucide-react";
 import { inTauri } from "../api";
-import { PANEL_CATEGORIES, panelsByCategory } from "../lib/panels";
+import { MODDER_DOMAINS } from "../lib/domains";
 import { useStudio } from "../store";
 
 function CmdItem({
   value,
-  icon: Icon,
   label,
   hint,
   onSelect,
 }: {
   value: string;
-  icon: LucideIcon;
   label: string;
   hint?: string;
   onSelect: () => void;
 }) {
   return (
     <CommandItem value={value} onSelect={onSelect}>
-      <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-        <Icon size={14} style={{ flexShrink: 0 }} />
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
-      </span>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
       {hint && <span className="hint">{hint}</span>}
     </CommandItem>
   );
 }
 
-export default function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { workspace, workspaceMode, jobLabel, openFolderDialog, runDecompile, runCheck, runBuild, openPanel, openPhoto, theme, setTheme } =
+export default function CommandPalette({
+  open,
+  onClose,
+  onOpenSettings,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onOpenSettings: () => void;
+}) {
+  const { workspace, workspaceMode, jobLabel, openFolderDialog, runDecompile, runCheck, runBuild, openPanel, themePref, setTheme } =
     useStudio();
   const jobHint = !inTauri
-    ? "tarayıcıda çalışmaz"
+    ? "masaüstü"
     : jobLabel !== null
       ? `çalışıyor: ${jobLabel}`
       : !workspace
-        ? "önce klasör açın"
+        ? "klasör yok"
         : undefined;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
@@ -91,73 +91,76 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
     >
       <div className="uw-palette-box" role="dialog" aria-modal="true" aria-label="Komut paleti">
         <Command className="uw-cmdk" label="Komutlar">
-          <CommandInput ref={inputRef} autoFocus placeholder="Araç, panel veya komut ara…" />
+          <div className="uw-cmdk-header">
+            <span>Komut Paleti</span>
+            <span style={{ fontSize: 10.5, fontWeight: 400 }}>
+              <kbd>Esc</kbd>
+            </span>
+          </div>
+          <CommandInput ref={inputRef} autoFocus placeholder="Araç, panel, tema veya komut yazın…" />
           <CommandList>
-            <CommandEmpty>Sonuç yok</CommandEmpty>
+            <CommandEmpty>Eşleşen sonuç yok.</CommandEmpty>
 
-            <CommandGroup heading="Dosya ve Proje">
-              <CmdItem value="Klasör aç" icon={FolderOpen} label="Klasör aç" onSelect={run(() => void openFolderDialog())} />
+            <CommandGroup heading="Proje">
+              <CmdItem value="Klasör aç" label="Klasör Aç…" onSelect={run(() => void openFolderDialog())} />
               <CmdItem
-                value="Boş proje oluştur hoş geldin"
-                icon={Sparkles}
-                label="Boş proje oluştur"
-                hint="hoş geldin"
-                onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))}
+                value="Başlangıç yeni proje"
+                label="Başlangıç / Yeni Proje"
+                onSelect={run(() => openPanel("welcome", { title: "Başlangıç" }))}
               />
               {workspaceMode !== "decompile" && workspaceMode !== "compiled" && (
                 <>
-                  <CmdItem value="Kontrol et uw check" icon={Play} label="Kontrol et (uw check)" hint={jobHint} onSelect={run(() => void runCheck())} />
-                  <CmdItem value="Derle uw build" icon={Hammer} label="Derle (uw build)" hint={jobHint} onSelect={run(() => void runBuild())} />
+                  <CmdItem value="Kontrol et uw check" label="Kontrol Et (uw check)" hint={jobHint} onSelect={run(() => void runCheck())} />
+                  <CmdItem value="Derle uw build" label="Derle (uw build)" hint={jobHint ?? "Ctrl+Shift+B"} onSelect={run(() => void runBuild())} />
                 </>
               )}
               {workspaceMode !== "uw" && (
-                <CmdItem value="Decompile çalıştır uw decompile" icon={Layers} label="Decompile çalıştır" hint={jobHint ?? "uw decompile"} onSelect={run(() => void runDecompile())} />
+                <CmdItem value="Decompile çalıştır uw decompile" label="Decompile Et" hint={jobHint} onSelect={run(() => void runDecompile())} />
               )}
             </CommandGroup>
 
-            {PANEL_CATEGORIES.map((cat) => {
-              const items = panelsByCategory(cat.id);
-              if (items.length === 0) return null;
-              return (
-                <CommandGroup key={cat.id} heading={cat.label}>
-                  {items.map((p) => (
-                    <CmdItem
-                      key={p.kind}
-                      value={`${p.title} ${p.label} ${p.hint}`}
-                      icon={p.icon}
-                      label={p.title}
-                      hint={p.hint}
-                      onSelect={run(() => {
-                        if (p.kind === "photo") openPhoto();
-                        else openPanel(p.kind, { title: p.title });
-                      })}
-                    />
-                  ))}
-                </CommandGroup>
-              );
-            })}
+            {MODDER_DOMAINS.map((domain) => (
+              <CommandGroup key={domain.id} heading={domain.label}>
+                {domain.tools.map((t) => (
+                  <CmdItem
+                    key={t.kind}
+                    value={`${domain.label} ${t.label} ${t.panelTitle} ${t.kind}`}
+                    label={t.panelTitle}
+                    hint={domain.label}
+                    onSelect={run(() => openPanel(t.kind, { title: t.panelTitle }))}
+                  />
+                ))}
+              </CommandGroup>
+            ))}
 
-            <CommandGroup heading="Görünüm">
+            <CommandGroup heading="Ayarlar ve Tema">
+              <CmdItem value="Ayarlar tema seçimi" label="Ayarlar ve Tema Seçimi…" onSelect={run(onOpenSettings)} />
               <CmdItem
-                value="Hoş geldin ekranı"
-                icon={Sparkles}
-                label="Hoş geldin ekranı"
-                onSelect={run(() => openPanel("welcome", { title: "Hoş geldin" }))}
+                value="Tema Koyu dark"
+                label="Tema: Koyu"
+                hint={themePref === "dark" ? "aktif" : undefined}
+                onSelect={run(() => setTheme("dark"))}
               />
               <CmdItem
-                value="Flow demosunu aç"
-                icon={Sparkles}
-                label="Flow demosunu aç"
-                hint="demo"
-                onSelect={run(() => openPanel("flow", { title: "Flow", params: { demo: true } }))}
+                value="Tema Açık light"
+                label="Tema: Açık"
+                hint={themePref === "light" ? "aktif" : undefined}
+                onSelect={run(() => setTheme("light"))}
               />
               <CmdItem
-                value="Temayı değiştir koyu açık"
-                icon={Sun}
-                label="Temayı değiştir"
-                hint={theme === "dark" ? "koyu" : "açık"}
-                onSelect={run(() => setTheme(theme === "dark" ? "light" : "dark"))}
+                value="Tema UWLang warband ortaçağ parşömen"
+                label="Tema: UWLang"
+                hint={themePref === "warband" ? "aktif" : undefined}
+                onSelect={run(() => setTheme("warband"))}
               />
+              <CmdItem
+                value="Tema Sistem otomatik system"
+                label="Tema: Sistem"
+                hint={themePref === "system" ? "aktif" : undefined}
+                onSelect={run(() => setTheme("system"))}
+              />
+              <CmdItem value="Sorunlar" label="Sorunlar" onSelect={run(() => openPanel("problems", { title: "Sorunlar" }))} />
+              <CmdItem value="Konsol" label="Konsol" onSelect={run(() => openPanel("console", { title: "Konsol" }))} />
             </CommandGroup>
           </CommandList>
         </Command>

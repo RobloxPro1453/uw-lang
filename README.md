@@ -97,16 +97,21 @@ fn rest(c: Camp) {
 
 ## Getting started
 
-**Windows.** Take `uw-v0.2.0-windows-x64.zip` from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest) and
-extract it. Nothing else has to be installed, only Warband 1.174.
+**Windows.** Download the latest release from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest) and
+extract it — both the `uw` CLI and **UW Studio** desktop workbench live under one roof. Nothing else has to be installed,
+only Warband 1.174.
 
 ```powershell
-.\uw.exe create my_mod
-.\uw.exe check my_mod
-.\uw.exe build my_mod
+uw studio               # open the UW Studio desktop workbench
+uw create my_mod        # create a new UW mod folder
+uw check my_mod         # check without building
+uw build my_mod         # compile with the kit and install into Warband/Modules
+uw update               # update uw & uw-studio from GitHub Releases
 ```
 
-Your code is in `my_mod\main.uw`. `.\uw.exe build examples\alex` builds an example.
+Your code is in `my_mod\main.uw`. `uw build examples\alex` builds an example, `uw version` prints your active binary and
+channel, and **Settings → PATH'e Kur / Eşitle** in UW Studio installs both `uw` and `uw studio` onto your User PATH in one
+click (installed PATH copies auto-update against GitHub Releases; local dev `target/` builds never overwrite themselves).
 
 **From source**, with Rust:
 
@@ -132,12 +137,16 @@ The first build downloads the Module System from TaleWorlds and checks it. The m
 
 ## Where we are
 
+<p align="center">
+  <img src="assets/readme/roadmap-progress.svg" alt="UWLANG live roadmap and progress dashboard" width="100%">
+</p>
+
 The design of v1 is frozen and the compiler is catching up with it. Progress is measured by the weighted standard in
 `docs/bilgi/ilerleme-yuzdesi.md` (evidence ladder per stop; headline **45.8% of v1 capability, 67.9% of the S–D core**,
 official measurement 2026-12-14, base `4c5745f0`, range 40.8–51.0%). The coverage axis is separate and is
-not added to the headline: measured 2026-12-14 with `uw coverage --json`, overall **78.1%** — operations 1055/1060
+not added to the headline: measured 2026-12-15 with `uw coverage --json --strict`, overall **84.0%** — operations 1055/1060
 (99.5%; the five empty cells are by design: deprecated aliases, no written form, no signature evidence anywhere in
-the kit), tables 76/135 (56.3%), `ti_*` hooks 45/45 (100%), `game_*` hooks 49/49 (100%); gold cells still 3. The
+the kit), tables 92/135 (68.1%), `ti_*` hooks 45/45 (100%), `game_*` hooks 49/49 (100%); gold cells still 3. The
 fn-value slice 1 is in (indirect calls through fn-typed parameters/locals; the in-game half is the owner's CHECKUP
 item), the `ti_*` item/map-icon record triggers and simple-trigger events are written, and from-scratch `new` works
 for the six ref-tag-less tables. Roundtrip measured 2026-12-13: all 9,113 Native operation blocks decompile and
@@ -193,6 +202,7 @@ The largest test mod is [Free Company of Calradia](examples/company/).
 | 10 Dec | Revolution waves 6-7 (50-lane wave) | Decompile X5 gate now 32/32 rebuilt files byte-identical (item_kinds trailing-space fix); liveness-based register planning removes the false E5 pool-full errors; core type/scale checker wired into `uw build`; unified diagnostic catalog with canonical long codes (E030x/W030x); HUD keep-alive defers to all 49 Native presentations; `uw sim` models 128 ops (was 101); first 3 in-game-proved (gold) coverage cells (`menus.new`, `ti_on_agent_spawn`, `display_message`); key waits, Diplomacy overrides, farewell exam, fn-local lists, dotted `new <kind>.<id>`; hardening: slots lock (5 fixes), atlas duplicate dialog ids reachable, composed-depth stack guard, experiment loader (7 holes closed), BRF sibling material cache, Photocraft version compare (no silent downgrade); Studio gains save-conflict detection (store layer) and panel filters/exports |
 | 11 Dec | Revolution waves 0-5 | Weighted progress standard adopted (headline ~33% of v1, ~61% of the usable core, measured 2026-12-11); register allocation planned (M1), type checker and `uw_sim` in; core coverage measured 2026-12-10: 1,038 of 1,060 operations reachable, 689 of 701 core words lowered, 0 cells proved in game yet; UW Studio on Tauri (14 dock panels + Explorer, Monaco, flow graph, BRF viewer, Photocraft photo bench opening in its own window); `uw graph --project`, `uw report`/`llm`/`tries`/`why`, `ms{}` escape hatch |
 | 12 Dec | Coverage campaign waves 1–41 (Tur26) | Coverage overall 14.8% → 69.6% (`uw coverage --json`): operations 949/1060, `game_*` hooks 49/49 complete, `ti_*` hooks 34/45, tables 68/135, still 3 gold cells and 0 proof-less tags; merchant caravan wired in (record-reader fixes for `kind.name`/bare refs and dotted flag constants) plus a story layer (H1–H8) compiling with the real kit; fn-value slice 0 (`Ty::Fn` shape, const-alias calls lower, runtime value calls refused); record disable refusal pinned by design, `ti_*` item-event design drafted; waves 42–43 then pinned the last `player_*`/`team_*` and miscellaneous operations (1050/1060, 99.1%) and the first owner play test ran (merchant ledger/delivery/dialog proven in game; caravan party-id scaling and empty-base skins found and fixed from it) |
+| 14–15 Dec | Unified UW Studio workbench & CLI ecosystem | 25 Studio panels overhauled into a clean minimalist enterprise workbench (centered search bar, uniform SVG dropdown icons, resizable/collapsible left rail, flush-right scrollbars, dynamic adaptive context menus, virtualized unlimited Explorer with folder-targeted create/rename/delete, BRF UV texture fix, real `map.txt` 41k-triangle terrain renderer, 4 themes: `Koyu`, `Açık`, textured medieval `UWLang`, `Sistem`); unified `uw studio`, `uw version`, `uw update` + GitHub Releases auto-updater + one-click PATH sync; readable Turkish `uw --help` and 4-step `uw build` output |
 
 Every change is in the [changelog](CHANGELOG.md).
 

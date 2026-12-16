@@ -60,8 +60,9 @@ function ProgressBar({ percent }: { percent: number }) {
     <div
       style={{
         height: 6,
-        borderRadius: 999,
+        borderRadius: 1,
         background: "var(--surface-hover)",
+        border: "1px solid var(--border)",
         overflow: "hidden",
       }}
     >
@@ -69,9 +70,9 @@ function ProgressBar({ percent }: { percent: number }) {
         style={{
           width: `${w}%`,
           height: "100%",
-          borderRadius: 999,
+          borderRadius: 0,
           background: w >= 100 ? "var(--success)" : "var(--accent)",
-          transition: "width 220ms ease",
+          transition: "width 120ms ease",
         }}
       />
     </div>

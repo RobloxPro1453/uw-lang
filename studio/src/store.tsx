@@ -48,6 +48,8 @@ export interface OpenPanelOpts {
 }
 
 export type WorkMode = "code" | "photo";
+export type StudioTheme = "dark" | "light" | "warband";
+export type ThemePreference = StudioTheme | "system";
 
 /** Semantic kind of the currently opened workspace folder:
  *  - "uw": editable UW mod project (`uw.toml` or `main.uw` + `features/`)
@@ -255,7 +257,8 @@ export interface StudioStore {
   checkState: CheckState;
   consoleLines: string[];
   jobLabel: string | null;
-  theme: "dark" | "light";
+  theme: StudioTheme;
+  themePref: ThemePreference;
   selectedBlock: string | null;
   dock: DockviewApi | null;
   setDock(api: DockviewApi | null): void;
@@ -265,7 +268,7 @@ export interface StudioStore {
   pushConsole(line: string): void;
   clearConsole(): void;
   setJobLabel(label: string | null): void;
-  setTheme(t: "dark" | "light"): void;
+  setTheme(t: ThemePreference): void;
   setSelectedBlock(label: string | null): void;
   openPanel(kind: PanelKind, opts?: OpenPanelOpts): void;
   openEditor(path: string, line?: number): void;
@@ -287,6 +290,37 @@ const Ctx = createContext<StudioStore | null>(null);
  *  instead of the center. openPanel therefore always names a reference
  *  panel in the target area ("within" = a tab in that panel's group). */
 const BOTTOM_KINDS = new Set<string>(["console", "problems"]);
+const BOTTOM_HEIGHT_KEY = "uw-bottom-panel-height";
+const LAST_WORKSPACE_KEY = "uw-last-workspace";
+
+export function readSavedBottomHeight(): number {
+  try {
+    const raw = Number(window.localStorage.getItem(BOTTOM_HEIGHT_KEY));
+    if (Number.isFinite(raw) && raw >= 96 && raw <= 680) return Math.round(raw);
+  } catch {
+    /* ignore */
+  }
+  return 200;
+}
+
+export function saveBottomHeight(height: number): void {
+  if (!Number.isFinite(height) || height < 96) return;
+  const clamped = Math.max(96, Math.min(680, Math.round(height)));
+  try {
+    window.localStorage.setItem(BOTTOM_HEIGHT_KEY, String(clamped));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function readLastWorkspace(): string | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_WORKSPACE_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Center reference preference, most stable anchor first. */
 const CENTER_PREFERENCE = [
@@ -356,17 +390,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [checkState, setCheckState] = useState<CheckState>({ status: "idle" });
   const [consoleLines, setConsoleLines] = useState<string[]>([]);
   const [jobLabel, setJobLabel] = useState<string | null>(null);
-  const [theme, setThemeState] = useState<"dark" | "light">(() => {
-    // Theme seçimini kalıcı yap (editör görünümü/recent/dock gibi): bozuk
-    // ya da bilinmeyen kayıt koyu temaya düşer.
+  const [themePref, setThemePrefState] = useState<ThemePreference>(() => {
     try {
-      return localStorage.getItem("uw-theme") === "light" ? "light" : "dark";
+      const v = localStorage.getItem("uw-theme");
+      if (v === "light" || v === "warband" || v === "dark" || v === "system") return v;
+      return "dark";
     } catch {
       return "dark";
     }
   });
-  const setTheme = useCallback((t: "dark" | "light") => {
-    setThemeState(t);
+  const [systemDark, setSystemDark] = useState<boolean>(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return true;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    setSystemDark(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const theme: StudioTheme = themePref === "system" ? (systemDark ? "dark" : "light") : themePref;
+  const setTheme = useCallback((t: ThemePreference) => {
+    setThemePrefState(t);
     try {
       localStorage.setItem("uw-theme", t);
     } catch {
@@ -706,14 +753,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ? { direction: "within" as const, referencePanel: centerRef }
           : undefined;
 
+      const openingNewBottomSplit = isBottom && !bottomRef && !!centerRef;
+      const savedBottomH = openingNewBottomSplit ? readSavedBottomHeight() : undefined;
       try {
-        dock.addPanel({
+        const added = dock.addPanel({
           id,
           component: kind,
           title: opts?.title ?? kind,
           params: opts?.params ?? {},
           ...(position ? { position } : {}),
+          ...(savedBottomH ? { initialHeight: savedBottomH } : {}),
         });
+        if (savedBottomH && added?.group?.api?.setSize) {
+          requestAnimationFrame(() => {
+            try {
+              added.group.api.setSize({ height: savedBottomH });
+            } catch {
+              /* best effort */
+            }
+          });
+        }
       } catch {
         // Reference went stale between lookup and add (double-mount / rapid
         // open+close): focus the panel if it now exists, else plain add.
@@ -844,6 +903,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // aynı tek kaynaktan (`rememberRecentFolder`): normalize + dedup,
       // en yeni başta, en çok 5, bozuk kayıt → boş liste.
       rememberRecentFolder(path);
+      try {
+        window.localStorage.setItem(LAST_WORKSPACE_KEY, path);
+      } catch {
+        /* ignore */
+      }
       setMod(null);
       setWorkspaceMode(null);
       setDiagnostics([]);
@@ -1019,6 +1083,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       consoleLines,
       jobLabel,
       theme,
+      themePref,
       selectedBlock,
       dock,
       setDock,
@@ -1061,6 +1126,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       consoleLines,
       jobLabel,
       theme,
+      themePref,
       selectedBlock,
       dock,
       pushConsole,

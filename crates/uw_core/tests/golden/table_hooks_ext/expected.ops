@@ -1,0 +1,29 @@
+OK
+
+== script_append game_start
+  assign $uw_table_hooks_ext_hook_hits, 0
+
+== mission_trigger 0 (event ti_on_agent_spawn) -> with_player
+  conditions:
+    (none)
+  body:
+    val_add $uw_table_hooks_ext_hook_hits, 1000
+
+== simple_trigger 0 (event ti_on_party_encounter)
+  val_add $uw_table_hooks_ext_hook_hits, 1000
+
+== presentation uw_table_hooks_ext_uw_cov_hook_screen flags [] mesh None ti_on_presentation_load
+  on_load:
+    presentation_set_duration 999999
+    val_add $uw_table_hooks_ext_hook_hits, 1000
+  on_run:
+    (none)
+
+== scene_prop table_tavern ti_on_scene_prop_hit
+  val_add $uw_table_hooks_ext_hook_hits, 1000
+
+== item practice_sword ti_on_init_item
+  val_add $uw_table_hooks_ext_hook_hits, 1000
+
+== map_icon player ti_on_init_map_icon
+  val_add $uw_table_hooks_ext_hook_hits, 1000

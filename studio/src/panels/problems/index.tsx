@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Info,
-  Play,
   XCircle,
 } from "lucide-react";
 import { inTauri, severityOf } from "../../api";
@@ -58,7 +57,7 @@ function splitPath(p: string): { name: string; dir: string } {
 }
 
 export default function ProblemsPanel(_props: IDockviewPanelProps) {
-  const { diagnostics, checkState, openEditor, runCheck, workspace } = useStudio();
+  const { diagnostics, checkState, openEditor, workspace } = useStudio();
   const [filter, setFilter] = useState<SeverityFilter>("all");
 
   const errorCount = diagnostics.filter((d) => severityOf(d) === "error").length;
@@ -119,16 +118,6 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
         ) : (
           <span className="uw-toolbar-meta">0 sorun</span>
         )}
-        <span style={{ flex: 1 }} />
-        <button
-          type="button"
-          className="uw-btn uw-btn-primary uw-btn-sm"
-          disabled={!inTauri || !workspace}
-          onClick={() => void runCheck()}
-        >
-          <Play size={11} />
-          Kontrol et
-        </button>
       </div>
 
       {/* Body */}
@@ -199,7 +188,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
               Önce bir klasör açın
             </span>
             <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
-              Kontrol, açık proje kökünde çalışır. Klasörü açıp “Kontrol et”e basın.
+              Kontrol, açık proje kökünde çalışır. Klasörü açıp üst çubuktaki kontrol simgesini kullanın.
             </span>
           </div>
         ) : checkState.status === "clean" ? (
@@ -241,7 +230,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
               Henüz kontrol edilmedi
             </span>
             <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
-              Kontrol etmek için yukarıdaki “Kontrol et”e basın.
+              Üst çubuktaki kontrol simgesiyle projeyi doğrulayabilirsiniz.
             </span>
           </div>
         )
@@ -360,8 +349,8 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
                         color: "var(--muted)",
                         background: "var(--surface)",
                         border: "1px solid var(--border)",
-                        borderRadius: 6,
-                        padding: "1px 6px",
+                        borderRadius: 2,
+                        padding: "1px 5px",
                         whiteSpace: "nowrap",
                         flexShrink: 0,
                         marginLeft: "auto",

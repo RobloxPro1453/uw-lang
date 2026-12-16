@@ -313,18 +313,43 @@ fn dump(result: &Result<Lowered, Vec<String>>, check_text: &str) -> (String, Str
         );
         let _ = writeln!(out, "  {}", r.body);
     }
-    // Record overrides (`override troop.x { … }`) land in `native_edits`, which the dump
-    // otherwise never prints: without this section they pin nothing (Tur7-T26 found two
-    // vacuous `OK` goldens). Only the Record change prints, so older cases keep their text.
+    // Record & op-block overrides (`override troop.x { … }`, `override dialog.start[0] …`,
+    // `override trigger[0] when false`, etc.) land in `native_edits`. Print them cleanly
+    // so every golden genuinely pins its lowered native edits and coverage can prove them.
     for edit in &lowered.native_edits {
-        if let EditChange::Record { kind, body } = &edit.change {
-            let at = match &edit.at {
-                EditAt::Entry { table, name } => format!("{table} {name}"),
-                EditAt::Line { state, n } => format!("dialog line {state}#{n}"),
-                EditAt::Indexed { table, index } => format!("{table}#{index}"),
-            };
-            section(&mut out, &format!("native_edit {at} record {kind} ({})", edit.origin));
-            let _ = writeln!(out, "  {body}");
+        let at = match &edit.at {
+            EditAt::Entry { table, name } => format!("{table} {name}"),
+            EditAt::Line { state, n } => format!("dialogs {state}#{n}"),
+            EditAt::Indexed { table, index } => format!("{table}#{index}"),
+        };
+        match &edit.change {
+            EditChange::Record { kind, body } => {
+                section(&mut out, &format!("native_edit {at} record {kind} ({})", edit.origin));
+                let _ = writeln!(out, "  {body}");
+            }
+            EditChange::Ops { path, how, ops: list } => {
+                let path_s = path.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(".");
+                let kind = match how {
+                    uw_core::BlockEdit::Replace => "replace",
+                    uw_core::BlockEdit::Prepend => "prepend",
+                    uw_core::BlockEdit::Append => "append",
+                };
+                section(&mut out, &format!("native_edit {at} ops {kind} [{path_s}] ({})", edit.origin));
+                ops(&mut out, 2, list);
+            }
+            EditChange::Conditional { path, cond, body, .. } => {
+                let path_s = path.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(".");
+                section(&mut out, &format!("native_edit {at} conditional [{path_s}] ({})", edit.origin));
+                out.push_str("  cond:\n");
+                ops(&mut out, 4, cond);
+                out.push_str("  body:\n");
+                ops(&mut out, 4, body);
+            }
+            EditChange::Text { path, text } => {
+                let path_s = path.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(".");
+                section(&mut out, &format!("native_edit {at} text [{path_s}] ({})", edit.origin));
+                let _ = writeln!(out, "  {text:?}");
+            }
         }
     }
     for (prop, event, list) in &lowered.scene_prop_triggers {

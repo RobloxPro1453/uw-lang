@@ -52,7 +52,42 @@ mod words;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+const QUICK_HELP: &str = "\
+UW — Mount & Blade: Warband 1.174 modlama dili ve derleyicisi
+
+Kullanım:
+  uw <komut> [seçenekler]
+
+Temel Komutlar:
+  uw studio [klasör]        UW Studio masaüstü arayüzünü açar
+  uw create <mod-adı>       Yeni UW mod projesi oluşturur
+  uw check [klasör]         Modu derlemeden hata kontrolünden geçirir
+  uw build [klasör]         Modu derler ve Warband/Modules içine kurar (--verbose ile ayrıntılı)
+  uw decompile <mod>        Derlenmiş Warband modunu .uw koduna çevirir
+  uw setup                  Module System 1.171 ve atlas.json kurulumunu yapar
+
+İnceleme & Araçlar:
+  uw words [arama]          Oyun kelimeleri, işlemler ve sabitler (Atlas)
+  uw explain <ad>           Bir işlem veya oyun adının açıklamasını gösterir
+  uw find <ad>              Proje genelinde referans arar
+  uw graph [klasör]         Menü, diyalog ve betik akış grafını çıkarır
+  uw sim <senaryo>          Betikleri oyun açmadan çalıştırır
+
+Ekosistem & Güncelleme:
+  uw version                Sürüm, kurulum kanalı ve ikili dosya yollarını gösterir
+  uw update [--check]       GitHub Releases üzerinden en son UW sürümüne günceller
+
+Daha fazla bilgi:
+  uw <komut> --help         Bir komutun tüm bayraklarını ve ayrıntılarını gösterir
+  uw --help --all           Tüm gelişmiş ve dahili komutların tam listesini gösterir";
+
 const USAGE: &str = "usage:
+  uw studio [folder]
+      launch the UW Studio desktop app (optionally opening the given mod folder)
+  uw version [--json]
+      print UW CLI version, install channel (dev vs release), binary path and Studio path
+  uw update [--check] [--force] [--json]
+      check GitHub Releases (RobloxPro1453/uw-lang) and update uw / uw-studio in place
   uw setup [--force] [--kit <folder>] [--python <python27.exe>]
       download the official TaleWorlds Module System 1.171 and build atlas.json (automatic on first build)
   uw create <mod name>
@@ -216,6 +251,9 @@ fn main() -> ExitCode {
             println!("uw {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        Some("version") => self_update::cmd_version(&args[1..]),
+        Some("update") => self_update::cmd_update(&args[1..]),
+        Some("studio") => self_update::cmd_studio(&args[1..]),
         Some("setup") => setup::cmd(&args[1..]),
         Some("explain") => cmd_explain(&args[1..]),
         Some("browse") => cmd_browse(&args[1..]),
@@ -254,8 +292,9 @@ fn main() -> ExitCode {
         Some("log") => log::cmd(&args[1..]),
         Some("fix") => fix::cmd(&args[1..]),
         _ => {
-            println!("uw {}", env!("CARGO_PKG_VERSION"));
-            println!("{USAGE}");
+            println!("uw v{}", env!("CARGO_PKG_VERSION"));
+            println!();
+            println!("{QUICK_HELP}");
             ExitCode::SUCCESS
         }
     };
@@ -300,17 +339,26 @@ fn help_exit(args: &[String]) -> Option<ExitCode> {
     } else {
         return None;
     };
+    let show_all = args.iter().any(|a| a == "--all");
     match cmd {
         Some(cmd) => {
             let section = usage_section(cmd);
             if section.is_empty() {
-                println!("no help section for `{cmd}` yet; the full usage follows\n");
-                println!("{USAGE}");
+                println!("`{cmd}` için özel yardım bölümü bulunamadı; genel kullanım:\n");
+                println!("{QUICK_HELP}");
             } else {
                 print!("{section}");
             }
         }
-        None => println!("{USAGE}"),
+        None if show_all => {
+            println!("uw v{}", env!("CARGO_PKG_VERSION"));
+            println!("{USAGE}");
+        }
+        None => {
+            println!("uw v{}", env!("CARGO_PKG_VERSION"));
+            println!();
+            println!("{QUICK_HELP}");
+        }
     }
     Some(ExitCode::SUCCESS)
 }
@@ -489,6 +537,7 @@ fn cmd_build(args: &[String]) -> ExitCode {
         relock: Vec::new(),
         save_break_ok: false,
         json: false,
+        verbose: std::env::var_os("UW_VERBOSE").is_some(),
         experiment: None,
     };
     let mut dir = None;
@@ -528,6 +577,10 @@ fn cmd_build(args: &[String]) -> ExitCode {
             }
             "--json" => {
                 opts.json = true;
+                Ok(())
+            }
+            "--verbose" | "-v" => {
+                opts.verbose = true;
                 Ok(())
             }
             "--atlas" => value("--atlas").map(|p| opts.atlas = Some(p)),

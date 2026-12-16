@@ -1,0 +1,29 @@
+// covers: scene_props.hook, items.hook, map_icons.hook, simple_triggers.hook, mission_templates.hook, presentations.hook
+
+var hook_hits = 0
+
+on scene_prop.table_tavern.hit {
+  hook_hits += 1
+}
+
+on item.practice_sword.init {
+  hook_hits += 1
+}
+
+on map_icon.player.init {
+  hook_hits += 1
+}
+
+on simple_trigger.party_encounter {
+  hook_hits += 1
+}
+
+on mission.agent_spawn {
+  hook_hits += 1
+}
+
+screen uw_cov_hook_screen {
+  on load {
+    hook_hits += 1
+  }
+}

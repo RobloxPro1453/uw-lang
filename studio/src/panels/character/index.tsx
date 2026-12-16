@@ -521,7 +521,7 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
                         gap: 1,
                         background: "var(--border)",
                         border: "1px solid var(--border)",
-                        borderRadius: 6,
+                        borderRadius: 2,
                         overflow: "hidden",
                       }}
                     >
@@ -548,7 +548,7 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
 
                 {/* Optional 3D preview — only rendered when user actually toggled a mesh */}
                 {sceneMeshes.length > 0 && (
-                  <div style={{ border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden", background: "var(--surface-subtle)" }}>
+                  <div style={{ border: "1px solid var(--border)", borderRadius: 2, overflow: "hidden", background: "var(--surface-subtle)" }}>
                     <BrfMeshScene meshes={sceneMeshes} height={320} onError={(msg) => setSceneError(msg)} />
                   </div>
                 )}

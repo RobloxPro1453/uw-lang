@@ -26,14 +26,16 @@ const fetchBrfMesh = (path: string, name: string): Promise<BrfMeshDetail> => api
 const btnSecondary: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  padding: "6px 12px",
-  fontSize: 12.5,
+  gap: 5,
+  height: 25,
+  padding: "0 10px",
+  fontSize: 12,
   fontWeight: 500,
   color: "var(--text)",
   background: "var(--btn-secondary)",
-  border: "1px solid var(--widget-border)",
-  borderRadius: 4,
+  border: "1px solid var(--border-strong)",
+  boxShadow: "var(--btn-bevel)",
+  borderRadius: 2,
   cursor: "pointer",
   whiteSpace: "nowrap",
 };
@@ -174,7 +176,8 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
   const [brfFiles, setBrfFiles] = useState<FileEntry[]>([]);
   const [meshSearch, setMeshSearch] = useState("");
   const [hideLod, setHideLod] = useState(true);
-  const [showInspector, setShowInspector] = useState(true);
+  const [showInspector, setShowInspector] = useState(false);
+  const [flipUvV, setFlipUvV] = useState(false);
   const workspace = store.workspace;
   useEffect(() => {
     if (!workspace || !inTauri) {
@@ -523,7 +526,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
 
     let mesh: THREE.Mesh;
     try {
-      mesh = buildMesh(threeNs, detail);
+      mesh = buildMesh(threeNs, detail, flipUvV);
     } catch (e) {
       setDetailError(String(e));
       return;
@@ -548,12 +551,13 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 tex.dispose();
                 return;
               }
-              // flipY AÇIKÇA true: buildMesh'teki (1 - v) decode'u ile TEK
-              // çevirme çiftini kurar (varsayılan true'ya güvenilmez).
-              // GPU'ya ilk yüklemeden önce, map atanmadan önce kurulur.
               tex.flipY = true;
+              tex.wrapS = threeNs.RepeatWrapping;
+              tex.wrapT = threeNs.RepeatWrapping;
               tex.colorSpace = threeNs.SRGBColorSpace;
+              tex.needsUpdate = true;
               const mat = mesh.material as THREE.MeshStandardMaterial;
+              mat.color.setHex(0xffffff);
               mat.map = tex;
               mat.needsUpdate = true;
             },
@@ -589,7 +593,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     // sceneReady: lazy three yüklenip sahne kurulunca bu etki yeniden koşar
     // (ilk koşuda grup henüz yoktu, erken dönülmüştü).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detail, scenePath, sceneReady]);
+  }, [detail, scenePath, sceneReady, flipUvV]);
 
   // --- Dosya seç / dışarıda aç (korunan davranış) ---
 
@@ -822,27 +826,27 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
   } else {
     body = (
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
-        {/* Sol: yalnızca mesh arama + temiz mesh listesi */}
+        {/* Sol: sade tek-satır mesh listesi */}
         <aside
           className="uw-pane-list"
           style={{
-            width: 236,
+            width: 212,
             flexShrink: 0,
             overflow: "hidden",
           }}
         >
-          <div style={{ padding: "8px 10px", borderBottom: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ padding: "6px 8px", borderBottom: "1px solid var(--border)" }}>
             <input
               className="uw-input"
               value={meshSearch}
               onChange={(e) => setMeshSearch(e.target.value)}
               placeholder={`Mesh ara${summary ? ` (${summary.meshes.length})` : ""}…`}
-              style={{ width: "100%", height: 27, fontSize: 12 }}
+              style={{ width: "100%", height: 24, fontSize: 11.5 }}
             />
           </div>
-          <div className="uw-scroll" style={{ padding: "6px 6px" }}>
+          <div className="uw-scroll" style={{ padding: "2px 0" }}>
           {summaryLoading && (
-            <div style={{ fontSize: 12, color: "var(--muted)", padding: "6px 8px" }}>
+            <div style={{ fontSize: 12, color: "var(--muted)", padding: "8px 10px" }}>
               Yükleniyor…
             </div>
           )}
@@ -850,9 +854,9 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             <div
               style={{
                 fontSize: 12,
-                lineHeight: 1.6,
+                lineHeight: 1.5,
                 color: "var(--error)",
-                padding: "4px 8px",
+                padding: "8px 10px",
                 overflowWrap: "anywhere",
               }}
             >
@@ -860,11 +864,11 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             </div>
           )}
           {summary && summary.meshes.length === 0 && !summaryError && (
-            <div style={{ fontSize: 12, color: "var(--muted)", padding: "4px 8px" }}>
+            <div style={{ fontSize: 12, color: "var(--muted)", padding: "8px 10px" }}>
               Bu dosyada mesh yok.
             </div>
           )}
-          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <div style={{ display: "flex", flexDirection: "column" }}>
             {(summary?.meshes ?? [])
               .filter((m) => {
                 if (hideLod && /\.lod\d+$/i.test(m.name)) return false;
@@ -873,73 +877,54 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               })
               .map((m) => {
               const active = selectedMesh?.name === m.name;
-              const flagBase = m.flags & ~0x30000;
-              const flagBad = flagBase !== 0 && flagBase !== 1;
-              // Summary'den doku ipucu (W9-23): ayrıntı gelmeden de mesh
-              // listesinde görünür; beklenen doku adı var, çözülen yol yok.
               const textureMissing = !!m.textureName?.trim() && !m.texturePath;
               return (
                 <button
                   key={m.name}
                   type="button"
                   onClick={() => setSelectedName(m.name)}
-                  title={m.name}
+                  title={`${m.name} · ${m.triangleCount} üçgen · ${m.vertexCount} köşe`}
                   style={{
+                    height: 25,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
                     textAlign: "left",
-                    padding: "4px 8px",
-                    borderRadius: 3,
-                    border: "1px solid transparent",
+                    padding: "0 10px",
+                    borderRadius: 0,
+                    border: "none",
+                    borderLeft: active ? "2px solid var(--accent)" : "2px solid transparent",
                     background: active ? "var(--list-selected)" : "transparent",
-                    color: "var(--text)",
+                    color: active ? "var(--text-strong)" : "var(--text)",
+                    fontSize: 12,
+                    fontWeight: active ? 600 : 400,
                     cursor: "pointer",
                     minWidth: 0,
                   }}
                 >
                   <span
                     style={{
-                      display: "block",
-                      fontSize: 12.5,
-                      fontWeight: active ? 600 : 400,
-                      color: active ? "var(--text-strong)" : "var(--text)",
+                      flex: 1,
+                      minWidth: 0,
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
                     }}
                   >
                     {m.name}
-                    {m.boneGroups > 0 && (
-                      <span style={{ marginLeft: 6, fontSize: 10.5, color: "var(--faint)" }}>
-                        iskelet
-                      </span>
-                    )}
-                    {textureMissing && (
-                      <span
-                        title={`doku bulunamadı: ${m.textureName}`}
-                        style={{
-                          display: "inline-block",
-                          width: 6,
-                          height: 6,
-                          marginLeft: 6,
-                          borderRadius: "50%",
-                          background: "var(--warning)",
-                          verticalAlign: "middle",
-                        }}
-                      />
-                    )}
                   </span>
-                  <span
-                    className="mono"
-                    style={{
-                      display: "block",
-                      fontSize: 10.5,
-                      color: flagBad ? "var(--warning)" : "var(--faint)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {m.vertexCount} v · {m.triangleCount} t · f={m.flags}
-                  </span>
+                  {textureMissing && (
+                    <span
+                      title={`Doku bulunamadı: ${m.textureName}`}
+                      style={{
+                        width: 5,
+                        height: 5,
+                        borderRadius: "50%",
+                        background: "var(--warning)",
+                        flexShrink: 0,
+                      }}
+                    />
+                  )}
                 </button>
               );
             })}
@@ -966,8 +951,8 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 fontSize: 12,
                 color: "var(--text)",
                 background: "var(--surface)",
-                border: "1px solid var(--border)",
-                borderRadius: 4,
+                border: "1px solid var(--border-strong)",
+                borderRadius: 2,
                 padding: "4px 10px",
                 pointerEvents: "none",
               }}
@@ -990,7 +975,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 color: "var(--error)",
                 background: "var(--surface)",
                 border: "1px solid var(--error)",
-                borderRadius: 4,
+                borderRadius: 2,
                 padding: "6px 12px",
                 overflowWrap: "anywhere",
               }}
@@ -1011,7 +996,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 color: "var(--error)",
                 background: "var(--surface)",
                 border: "1px solid var(--error)",
-                borderRadius: 4,
+                borderRadius: 2,
                 padding: "6px 12px",
                 overflowWrap: "anywhere",
               }}
@@ -1035,101 +1020,107 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               <TextureIssueBadge text={textureIssueText} />
             </div>
           )}
+          {selectedMesh && (
+            <div
+              style={{
+                position: "absolute",
+                left: 10,
+                bottom: 10,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "3px 8px",
+                background: "var(--surface)",
+                border: "1px solid var(--border)",
+                borderRadius: 2,
+                fontSize: 11.5,
+                color: "var(--muted)",
+              }}
+            >
+              <span style={{ color: "var(--text-strong)", fontWeight: 500 }}>{selectedMesh.name}</span>
+              <span className="mono">{selectedMesh.triangleCount} üçgen</span>
+              {effectiveTextureName && <span className="mono">· {effectiveTextureName}</span>}
+              <button
+                type="button"
+                className={`uw-btn uw-btn-ghost uw-btn-sm`}
+                style={{
+                  height: 19,
+                  padding: "0 6px",
+                  fontSize: 10.5,
+                  color: flipUvV ? "var(--text-strong)" : "var(--muted)",
+                }}
+                title="Dikey UV yönünü ters çevir (standart dışı aktarımlar için)"
+                onClick={() => setFlipUvV((v) => !v)}
+              >
+                {flipUvV ? "UV ters" : "UV çevir"}
+              </button>
+            </div>
+          )}
         </main>
 
-        {/* Sağ: malzeme / doku / uyarılar */}
+        {/* Sağ: sade bilgi çekmecesi (varsayılan kapalı, Bilgi tuşuyla açılır) */}
         <aside
           className="uw-pane-inspector"
           style={{
             display: showInspector ? "block" : "none",
-            width: 264,
+            width: 244,
             flexShrink: 0,
             borderLeft: "1px solid var(--border)",
             overflow: "auto",
             padding: "10px 12px",
           }}
         >
-          {flagWarnings.length > 0 && (
-            <div
-              style={{
-                display: "flex",
-                gap: 8,
-                alignItems: "flex-start",
-                marginBottom: 4,
-                color: "var(--text)",
-                fontSize: 12,
-                lineHeight: 1.55,
-              }}
-            >
-              <AlertTriangle
-                size={14}
-                style={{ color: "var(--warning)", flexShrink: 0, marginTop: 1 }}
-              />
-              <span>
-                {flagWarnings.map((w) => (
-                  <span key={w} style={{ display: "block" }}>
-                    {w}
-                  </span>
-                ))}
-              </span>
-            </div>
-          )}
-
           {selectedMesh ? (
             <>
-              <SectionTitle>Seçili mesh</SectionTitle>
+              <SectionTitle>Model</SectionTitle>
               <Row label="Ad" value={selectedMesh.name} />
+              <Row label="Üçgen" value={String(selectedMesh.triangleCount)} />
+              <Row label="Köşe" value={String(selectedMesh.vertexCount)} />
+              <Row label="İskelet" value={selectedMesh.boneGroups > 0 ? "Var" : "Yok"} />
+
+              <SectionTitle>Doku</SectionTitle>
               <Row label="Malzeme" value={selectedMesh.materialName || "—"} />
               <Row
-                label="Bayrak"
-                value={`${selectedMesh.flags} (0x${selectedMesh.flags.toString(16)})`}
+                label="Dosya"
+                value={effectiveTexturePath ? effectiveTexturePath.split(/[\\/]/).pop() ?? effectiveTexturePath : effectiveTextureName ?? "—"}
               />
-              <Row label="Köşe" value={String(selectedMesh.vertexCount)} />
-              <Row label="Üçgen" value={String(selectedMesh.triangleCount)} />
-              <Row label="İskelet" value={selectedMesh.boneGroups > 0 ? "var" : "yok"} />
-              <Row
-                label="Min"
-                value={selectedMesh.bbox?.min?.map(fmt).join(", ") ?? "—"}
-              />
-              <Row
-                label="Max"
-                value={selectedMesh.bbox?.max?.map(fmt).join(", ") ?? "—"}
-              />
+              {textureIssueText && (
+                <div style={{ marginTop: 8 }}>
+                  <TextureIssueBadge text={textureIssueText} />
+                </div>
+              )}
+
+              <details style={{ marginTop: 14 }}>
+                <summary style={{ cursor: "pointer", fontSize: 11.5, color: "var(--muted)", userSelect: "none" }}>
+                  Teknik ayrıntılar
+                </summary>
+                <div style={{ marginTop: 8 }}>
+                  <Row label="Bayrak" value={`${selectedMesh.flags} (0x${selectedMesh.flags.toString(16)})`} />
+                  <Row label="Min" value={selectedMesh.bbox?.min?.map(fmt).join(", ") ?? "—"} />
+                  <Row label="Max" value={selectedMesh.bbox?.max?.map(fmt).join(", ") ?? "—"} />
+                  {selectedMaterial && (
+                    <>
+                      <Row label="Shader" value={selectedMaterial.shaderName || "—"} />
+                      <Row label="Diffuse A" value={selectedMaterial.diffuseA ?? "—"} />
+                      {selectedMaterial.bump && selectedMaterial.bump !== "none" && (
+                        <Row label="Bump" value={selectedMaterial.bump} />
+                      )}
+                      {selectedMaterial.specular && selectedMaterial.specular !== "none" && (
+                        <Row label="Specular" value={selectedMaterial.specular} />
+                      )}
+                    </>
+                  )}
+                  {flagWarnings.length > 0 && (
+                    <div style={{ marginTop: 8, fontSize: 11, color: "var(--warning)", lineHeight: 1.5 }}>
+                      {flagWarnings.join(" · ")}
+                    </div>
+                  )}
+                </div>
+              </details>
             </>
           ) : (
             <div style={{ fontSize: 12, color: "var(--muted)" }}>
-              {summaryLoading ? "Özet yükleniyor…" : "Mesh seçilmedi."}
-            </div>
-          )}
-
-          <SectionTitle>Malzeme</SectionTitle>
-          {selectedMaterial ? (
-            <>
-              <Row label="Ad" value={selectedMaterial.name} />
-              <Row label="Gölgelendirici" value={selectedMaterial.shaderName || "—"} />
-              <Row
-                label="Bayrak"
-                value={`${selectedMaterial.flags} (0x${selectedMaterial.flags.toString(16)})`}
-              />
-              <Row label="Diffuse A" value={selectedMaterial.diffuseA ?? "—"} />
-              <Row label="Diffuse B" value={selectedMaterial.diffuseB ?? "—"} />
-              <Row label="Bump" value={selectedMaterial.bump ?? "—"} />
-              <Row label="Specular" value={selectedMaterial.specular ?? "—"} />
-              <Row label="Environ" value={selectedMaterial.environ ?? "—"} />
-            </>
-          ) : (
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>Malzeme bulunamadı.</div>
-          )}
-
-          <SectionTitle>Doku</SectionTitle>
-          <Row label="Ad" value={effectiveTextureName ?? "—"} />
-          <Row
-            label="Dosya"
-            value={effectiveTexturePath ? effectiveTexturePath.split(/[\\/]/).pop() ?? effectiveTexturePath : "—"}
-          />
-          {textureIssueText && (
-            <div style={{ marginTop: 8 }}>
-              <TextureIssueBadge text={textureIssueText} />
+              {summaryLoading ? "Yükleniyor…" : "Mesh seçilmedi."}
             </div>
           )}
 

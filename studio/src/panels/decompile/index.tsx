@@ -810,9 +810,10 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     gap: 3,
     height: 24,
     padding: "0 8px",
-    borderRadius: 4,
-    border: "1px solid var(--widget-border)",
+    borderRadius: 2,
+    border: "1px solid var(--border-strong)",
     background: "var(--btn-secondary)",
+    boxShadow: "var(--btn-bevel)",
     color: "var(--text)",
     fontSize: 12,
     cursor: n ? "pointer" : "default",
@@ -1318,12 +1319,12 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                       title={`${hit.opName} — ${hit.blockLabel}`}
                       onClick={() => applyBlockLabel(hit.blockLabel, hit.table || undefined)}
                       style={{
-                        padding: "3px 8px",
-                        borderRadius: 10,
-                        border: "1px solid var(--widget-border)",
-                        background: "var(--bg)",
+                        padding: "2px 7px",
+                        borderRadius: 2,
+                        border: "1px solid var(--border-strong)",
+                        background: "var(--btn-secondary)",
                         color: "var(--text)",
-                        fontSize: 12,
+                        fontSize: 11.5,
                         maxWidth: "100%",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
@@ -1579,10 +1580,10 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                       );
                       const slotColor = (t: (typeof overviewTables)[number], i: number) => {
                         if (t.blocks > 0) {
-                          const codePalette = ["#3b82f6", "#6366f1", "#8b5cf6", "#0ea5e9", "#06b6d4"];
+                          const codePalette = ["#2b6cb0", "#3b76a8", "#4c6ef5", "#2c7a7b", "#5a67d8"];
                           return codePalette[i % codePalette.length];
                         }
-                        const dataPalette = ["#10b981", "#f59e0b", "#14b8a6", "#eab308", "#84cc16"];
+                        const dataPalette = ["#2f855a", "#b7791f", "#319795", "#975a16", "#4a7c59"];
                         return dataPalette[i % dataPalette.length];
                       };
                       return (
@@ -1594,11 +1595,11 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                               </span>
                               <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 11, color: "var(--muted)" }}>
                                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                                  <span style={{ width: 8, height: 8, borderRadius: 2, background: "#3b82f6" }} />
+                                  <span style={{ width: 8, height: 8, borderRadius: 1, background: "#2b6cb0" }} />
                                   Kod Blokları
                                 </span>
                                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                                  <span style={{ width: 8, height: 8, borderRadius: 2, background: "#10b981" }} />
+                                  <span style={{ width: 8, height: 8, borderRadius: 1, background: "#2f855a" }} />
                                   Veri Tabloları
                                 </span>
                               </div>
@@ -1606,8 +1607,8 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                             <div
                               style={{
                                 display: "flex",
-                                height: 22,
-                                borderRadius: 6,
+                                height: 20,
+                                borderRadius: 2,
                                 overflow: "hidden",
                                 border: "1px solid var(--border)",
                                 background: "var(--input-bg)",
@@ -1670,8 +1671,8 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                                       {count.toLocaleString("tr-TR")}
                                     </span>
                                   </span>
-                                  <div style={{ height: 4, borderRadius: 999, background: "var(--surface-hover)", overflow: "hidden" }}>
-                                    <div style={{ width: `${barW}%`, height: "100%", background: color, borderRadius: 999 }} />
+                                  <div style={{ height: 4, borderRadius: 0, background: "var(--surface-hover)", overflow: "hidden" }}>
+                                    <div style={{ width: `${barW}%`, height: "100%", background: color, borderRadius: 0 }} />
                                   </div>
                                   <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
                                     {t.table}

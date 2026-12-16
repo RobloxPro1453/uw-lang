@@ -192,10 +192,6 @@ function previewOf(fields: HumanField[]): string {
   return fields.length > 2 ? `${joined} …` : joined;
 }
 
-function isEmptyRecord(value: unknown): boolean {
-  return extractHumanFields(value).length === 0;
-}
-
 function prettyValue(value: unknown): string {
   try {
     return JSON.stringify(value, null, 2) ?? "";
@@ -249,20 +245,36 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
+const TEXT_TABLES = new Set([
+  "strings",
+  "dialogs",
+  "menus",
+  "items",
+  "troops",
+  "quests",
+  "parties",
+  "factions",
+  "info_pages",
+  "skills",
+  "presentations",
+  "scenes",
+]);
+
 const NATIVE_HINT =
   "İpucu: Native tabloları için oyunun Native/ModuleSystem klasörünü (kökte .txt dosyaları olan) açın; strings decompile çıktısıyla görünür. UW projesi açarsanız strings doğrudan .uw kaynaklarından okunur.";
 
 const copyBtnStyle: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  height: 28,
-  padding: "0 11px",
-  borderRadius: 4,
-  border: "1px solid var(--border)",
+  gap: 5,
+  height: 25,
+  padding: "0 9px",
+  borderRadius: 2,
+  border: "1px solid var(--border-strong)",
   background: "var(--btn-secondary)",
+  boxShadow: "var(--btn-bevel)",
   color: "var(--text)",
-  fontSize: 12.5,
+  fontSize: 12,
   fontWeight: 500,
   flexShrink: 0,
 };
@@ -343,14 +355,15 @@ function TranslateEmptyState(props: {
     display: "inline-flex",
     alignItems: "center",
     gap: 6,
-    height: 34,
-    padding: "0 16px",
-    borderRadius: 4,
-    border: "1px solid var(--accent)",
+    height: 28,
+    padding: "0 14px",
+    borderRadius: 2,
+    border: "1px solid var(--accent-border)",
     background: "var(--accent)",
+    boxShadow: "var(--btn-bevel)",
     color: "#fff",
     fontWeight: 600,
-    fontSize: 13,
+    fontSize: 12.5,
   };
   return (
     <div
@@ -367,12 +380,11 @@ function TranslateEmptyState(props: {
       <div
         style={{
           maxWidth: 460,
-          textAlign: "center",
+          textAlign: "left",
           background: "var(--surface)",
-          border: "1px solid var(--border)",
-          borderRadius: 6,
-          padding: "28px 24px",
-          boxShadow: "0 4px 20px var(--shadow)",
+          border: "1px solid var(--border-strong)",
+          borderRadius: 2,
+          padding: "20px 22px",
         }}
       >
         <Languages size={32} style={{ color: "var(--faint)", marginBottom: 12 }} />
@@ -493,6 +505,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const [hasUw, setHasUw] = useState<boolean | null>(null);
   // Kökte değil alt klasörde .txt var mı? Yalnız dürüst kopya için; düğme ölçütü değil (aşağıdaki nota bakın).
   const [hasNestedTxt, setHasNestedTxt] = useState(false);
+  const [showAllTables, setShowAllTables] = useState(false);
 
   useEffect(() => {
     return () => window.clearTimeout(copiedTimer.current);
@@ -543,22 +556,6 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         : tableNames.includes("strings")
           ? "strings"
           : (tableNames[0] ?? null);
-
-  // UW kaynağında her tablonun boş-metin sayısı kayıtlar zaten elde olduğundan
-  // hesaplanabilir (sol ray noktası için). Mod kaynağında yalnız seçili tablo
-  // bilinir; diğerleri bilinmiyor işaretlenir, uydurulmaz.
-  const uwTableEmpty = useMemo(() => {
-    const m = new Map<string, number>();
-    if (mod || !projData) return m;
-    for (const [name, rows] of Object.entries(projData)) {
-      let empty = 0;
-      for (const r of rows) {
-        if (isEmptyRecord(r.value)) empty += 1;
-      }
-      m.set(name, empty);
-    }
-    return m;
-  }, [mod, projData]);
 
   // Workspace kökünde .txt / .uw var mı? (boş-durum düğmeleri için tek yoklama)
   // W7-29 K3 kararı: hasTxt bilerek yalnız kökteki .txt'yi sayar. Kanıt: `runDecompile`,
@@ -967,28 +964,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
   const sourceFolder = mod?.folder ?? workspace ?? "";
   const moduleName =
     sourceFolder.replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean).pop() ?? "Projem";
-  const sourceSentence = isUwSource
-    ? "UW projesi (.uw) · düzenlenebilir"
-    : "Decompile çıktısı · salt okunur";
-  const sourceHelp = isUwSource
-    ? "Metinler, açık olan UW projesinin .uw dosyalarından okunur. Kaydet düğmesi değişikliği doğrudan .uw kaynağına yazar."
-    : "Metinler, açılan mod klasöründeki decompile çıktısından okunur. Bu kaynak salt görüntülemedir; düzenleme UW projesi (.uw) açıldığında yapılır.";
-
-  /** Sol ray noktası: bilinen boş-metin durumu renkli, bilinmeyen soluk. */
-  const tableDot = (name: string): { color: string; title: string } => {
-    const known = uwTableEmpty.get(name);
-    if (known !== undefined) {
-      return known > 0
-        ? { color: "var(--warning)", title: `Boş metin var: ${known.toLocaleString("tr-TR")} kayıt` }
-        : { color: "var(--success)", title: "Tüm kayıtlarda metin var" };
-    }
-    if (mod && name === effectiveTable && !displayLoading && records.length > 0) {
-      return stats.empty > 0
-        ? { color: "var(--warning)", title: `Boş metin var: ${stats.empty.toLocaleString("tr-TR")} kayıt` }
-        : { color: "var(--success)", title: "Tüm kayıtlarda metin var" };
-    }
-    return { color: "var(--faint)", title: "Boş-metin durumu bu tablo seçilince görünür" };
-  };
+  const sourceSentence = isUwSource ? "UW projesi" : "Mod kaynağı";
 
   const textareaRows = (text: string) => (text.length > 160 ? 5 : text.length > 70 || text.includes("\n") ? 3 : 2);
 
@@ -1087,8 +1063,8 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           type="button"
           className={`uw-pill ${showTableCol ? "active" : ""}`}
           onClick={() => setShowTableCol((v) => !v)}
-          title="Tablo listesini aç / kapat"
-          style={{ height: 24, fontSize: 11.5 }}
+          title="Tablo sütununu göster / gizle"
+          style={{ height: 22, fontSize: 11.5 }}
         >
           Tablolar
         </button>
@@ -1096,35 +1072,12 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           type="button"
           className={`uw-pill ${showRecordCol ? "active" : ""}`}
           onClick={() => setShowRecordCol((v) => !v)}
-          title="Kayıt listesini aç / kapat"
-          style={{ height: 24, fontSize: 11.5 }}
+          title="Kayıt sütununu göster / gizle"
+          style={{ height: 22, fontSize: 11.5 }}
         >
           Kayıtlar
         </button>
-        <span style={{ fontSize: 12, color: "var(--muted)", whiteSpace: "nowrap" }}>{sourceSentence}</span>
-        <button
-          type="button"
-          aria-label="Kaynak hakkında bilgi"
-          title={sourceHelp}
-          onClick={() => setShowIntro((v) => !v)}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            width: 18,
-            height: 18,
-            borderRadius: "50%",
-            border: "1px solid var(--border-strong)",
-            background: "var(--btn-secondary)",
-            color: "var(--muted)",
-            fontSize: 11,
-            fontWeight: 700,
-            flexShrink: 0,
-            padding: 0,
-          }}
-        >
-          ?
-        </button>
+        <span style={{ fontSize: 11.5, color: "var(--muted)", whiteSpace: "nowrap" }}>{sourceSentence}</span>
       </div>
 
       {/* 3 adımlı giriş kartı (kapatılabilir; hatırlanmaz) */}
@@ -1135,11 +1088,11 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
             display: "flex",
             alignItems: "flex-start",
             gap: 10,
-            margin: "10px 10px 0",
-            padding: "9px 12px",
+            margin: "8px 10px 0",
+            padding: "8px 10px",
             background: "var(--surface)",
-            border: "1px solid var(--border)",
-            borderRadius: 6,
+            border: "1px solid var(--border-strong)",
+            borderRadius: 2,
           }}
         >
           <div style={{ flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 1.55, color: "var(--text)" }}>
@@ -1192,10 +1145,11 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
             borderRight: "1px solid var(--border)",
           }}
         >
-          <SectionTitle text="Tablo" />
-          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 6px 8px" }}>
-            {tableEntries.map(([name, count]) => {
-              const dot = tableDot(name);
+          <SectionTitle text="Metin Tabloları" />
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "2px 0" }}>
+            {tableEntries
+              .filter(([name]) => showAllTables || TEXT_TABLES.has(name) || name === effectiveTable)
+              .map(([name, count]) => {
               const isSel = name === effectiveTable;
               return (
                 <button
@@ -1208,28 +1162,20 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                   style={{
                     display: "flex",
                     alignItems: "center",
-                    gap: 7,
+                    gap: 8,
                     width: "100%",
-                    padding: "5px 8px",
-                    borderRadius: 4,
+                    height: 26,
+                    padding: "0 10px",
+                    borderRadius: 0,
                     border: "none",
+                    borderLeft: isSel ? "2px solid var(--accent)" : "2px solid transparent",
                     background: isSel ? "var(--list-selected)" : "transparent",
                     color: isSel ? "var(--text-strong)" : "var(--text)",
-                    fontSize: 12.5,
+                    fontSize: 12,
                     textAlign: "left",
                     cursor: "pointer",
                   }}
                 >
-                  <span
-                    title={dot.title}
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: "50%",
-                      background: dot.color,
-                      flexShrink: 0,
-                    }}
-                  />
                   <span
                     style={{
                       flex: 1,
@@ -1242,17 +1188,25 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                   >
                     {name}
                   </span>
-                  <span style={{ color: "var(--muted)", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>
+                  <span style={{ fontSize: 11, color: "var(--faint)", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>
                     {count.toLocaleString("tr-TR")}
                   </span>
                 </button>
               );
             })}
           </div>
-          <div style={{ flexShrink: 0, padding: "6px 10px", fontSize: 11, color: "var(--faint)", lineHeight: 1.45, borderTop: "1px solid var(--border)" }}>
-            <span style={{ color: "var(--warning)" }}>●</span> boş metin var ·{" "}
-            <span style={{ color: "var(--success)" }}>●</span> hepsinde metin var
-          </div>
+          {tableEntries.some(([name]) => !TEXT_TABLES.has(name)) && (
+            <div style={{ flexShrink: 0, padding: "5px 10px", borderTop: "1px solid var(--border)" }}>
+              <button
+                type="button"
+                className="uw-btn uw-btn-ghost uw-btn-sm"
+                style={{ width: "100%", justifyContent: "flex-start", padding: "0 4px", fontSize: 11 }}
+                onClick={() => setShowAllTables((v) => !v)}
+              >
+                {showAllTables ? "Yalnız metin tabloları" : `Diğer tabloları göster (${tableEntries.length})`}
+              </button>
+            </div>
+          )}
         </div>
 
         <ColSplitter
@@ -1399,8 +1353,8 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                           className="mono"
                           title={row.id}
                           style={{
-                            fontSize: 11.5,
-                            color: "var(--link)",
+                            fontSize: 11,
+                            color: isSel ? "var(--text-strong)" : "var(--muted)",
                             minWidth: 0,
                             overflow: "hidden",
                             textOverflow: "ellipsis",
@@ -1561,15 +1515,9 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                 </button>
               </div>
 
-              <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px 16px 16px" }}>
-                {!isUwSource && (
-                  <div className="uw-banner uw-banner-warn" style={{ marginBottom: 12 }}>
-                    Salt görüntüleme (decompile kaynağı).
-                  </div>
-                )}
-
+              <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "14px 18px 20px" }}>
                 {selectedFields.length === 0 ? (
-                  <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginBottom: 12 }}>
+                  <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55, marginBottom: 12 }}>
                     Bu kayıtta çevrilecek metin bulunamadı.
                   </div>
                 ) : (
@@ -1579,23 +1527,21 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                     return (
                       <div
                         key={`${selectedRow.id}:${i}`}
-                        className="uw-card"
                         style={{
-                          padding: "12px 14px",
-                          marginBottom: 10,
+                          paddingBottom: 14,
+                          marginBottom: 14,
+                          borderBottom: "1px solid var(--border)",
                           display: "flex",
                           flexDirection: "column",
                           gap: 8,
                         }}
                       >
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", flex: 1 }}>
+                          <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.04em", flex: 1 }}>
                             {field.label}
                           </span>
-                          {canWrite ? (
-                            <span className="uw-badge uw-badge-accent">{field.field}</span>
-                          ) : (
-                            <span className="uw-badge">Salt-okur</span>
+                          {canWrite && (
+                            <span className="mono" style={{ fontSize: 11, color: "var(--faint)" }}>{field.field}</span>
                           )}
                           <button
                             type="button"
@@ -1605,6 +1551,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                             onClick={() => void copyField(i, field.text, selectedRow.id)}
                           >
                             {copiedField === i ? <Check size={12} /> : <Copy size={12} />}
+                            <span>{copiedField === i ? "Kopyalandı" : "Kopyala"}</span>
                           </button>
                         </div>
 
@@ -1614,8 +1561,8 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                             lineHeight: 1.55,
                             color: "var(--text-strong)",
                             background: "var(--input-bg)",
-                            border: "1px solid var(--border)",
-                            borderRadius: 6,
+                            border: "1px solid var(--input-border)",
+                            borderRadius: 2,
                             padding: "8px 10px",
                             whiteSpace: "pre-wrap",
                             overflowWrap: "anywhere",

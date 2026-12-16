@@ -2192,13 +2192,19 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         }
     };
     let GatedLowering { lowered, checker, scale_changed, modules_changed, placements_changed } = gated;
+    let verbose = opts.verbose;
     if opts.json {
         let warnings: Vec<Problem> =
             lowered.warnings.iter().map(|w| Problem::warning(w.to_string())).collect();
         json_problems(&dir, &warnings);
     } else {
         for warning in &lowered.warnings {
-            eprintln!("{}", crate::anlam::with_trap_notes(format!("warning: {warning}")));
+            let text = warning.to_string();
+            // Hide noisy static game-clock op breakdown unless `--verbose` is passed.
+            if !verbose && text.starts_with("Game clock:") {
+                continue;
+            }
+            eprintln!("{}", crate::anlam::with_trap_notes(format!("warning: {text}")));
         }
     }
     let files = read_project(&dir)?.len();
@@ -2208,7 +2214,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         );
     } else {
         println!(
-            "checked   {files} file(s) of core project '{name}' [{}]",
+            "[1/4] Kontrol       {files} dosya · '{name}' ({})",
             crate::core_build_empty::describe(&settings)
         );
     }
@@ -2411,7 +2417,7 @@ pub fn run(opts: build::Options) -> Result<(), String> {
         if !report.is_empty() {
             if json {
                 eprint!("{report}");
-            } else {
+            } else if verbose {
                 print!("{report}");
             }
             let _ = fs::write(work.join("report.txt"), &report);
@@ -3706,6 +3712,7 @@ fn f() {
             relock: Vec::new(),
             save_break_ok: false,
             json: false,
+            verbose: false,
             experiment: None,
         }
     }

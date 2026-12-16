@@ -29,13 +29,14 @@ const RECORD_RENDER_CAP = 400;
 const inputStyle: CSSProperties = {
   flex: 1,
   minWidth: 0,
-  height: 30,
+  height: 26,
   background: "var(--input-bg)",
   border: "1px solid var(--input-border)",
-  borderRadius: 6,
+  borderRadius: 2,
+  boxShadow: "var(--input-inset)",
   padding: "0 8px",
-  color: "var(--text)",
-  fontSize: 12.5,
+  color: "var(--text-strong)",
+  fontSize: 12,
   fontFamily: "inherit",
   outline: "none",
 };

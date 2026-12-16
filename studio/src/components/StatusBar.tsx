@@ -1,173 +1,161 @@
-// 22px bottom status bar: workspace/mod summary + running job on the left,
-// diagnostics summary (opens Problems), theme and brand on the right.
+// Quiet 24px Status Bar (supports Kurumsal Koyu, Kurumsal Açık, Warband Klasik).
 
-import { useState, type CSSProperties } from "react";
-import { AlertTriangle, Check, FolderOpen, Info, Loader2, XCircle } from "lucide-react";
+import { type CSSProperties } from "react";
+import { Loader2 } from "lucide-react";
 import { severityOf } from "../api";
 import { baseName } from "../lib/paths";
 import { useStudio } from "../store";
 
-const segment: CSSProperties = {
-  display: "flex",
+const segBtn: CSSProperties = {
+  display: "inline-flex",
   alignItems: "center",
   gap: 5,
+  height: 24,
+  padding: "0 9px",
+  border: "none",
+  borderRadius: 0,
+  background: "transparent",
+  color: "var(--muted)",
+  fontSize: 11.5,
+  fontVariantNumeric: "tabular-nums",
   whiteSpace: "nowrap",
+  cursor: "pointer",
 };
 
-export default function StatusBar() {
-  const { workspace, mod, diagnostics, checkState, jobLabel, theme, setTheme, openPanel, openFolderDialog } = useStudio();
-  const [hover, setHover] = useState(false);
+export default function StatusBar({ onOpenSettings }: { onOpenSettings: () => void }) {
+  const {
+    workspace,
+    workspaceMode,
+    mod,
+    diagnostics,
+    checkState,
+    jobLabel,
+    themePref,
+    openPanel,
+    openFolderDialog,
+  } = useStudio();
 
-  // Şiddet normalizasyonu tek kaynaktan (`api.severityOf`): Problems paneli,
-  // ActivityBar rozeti ve burası aynı sayıları söyler.
   const errors = diagnostics.filter((d) => severityOf(d) === "error").length;
   const warnings = diagnostics.filter((d) => severityOf(d) === "warning").length;
-  const infos = diagnostics.length - errors - warnings;
-  const hasProblems = diagnostics.length > 0;
-  // "Sorun yok" yalnız son kontrol gerçekten temiz bittiyse söylenir:
-  // idle (hiç koşulmadı) ve running durumlarında boş liste temiz demek
-  // değildir; failed durumu hata olarak gösterilir.
-  const showCheckButton = hasProblems || workspace !== null;
+
+  const modeLabel =
+    workspaceMode === "uw"
+      ? "UW"
+      : workspaceMode === "decompile"
+        ? "Decompile"
+        : workspaceMode === "compiled"
+          ? "Derlenmiş"
+          : null;
+
+  const themeLabel =
+    themePref === "system"
+      ? "Sistem"
+      : themePref === "warband"
+        ? "UWLang"
+        : themePref === "light"
+          ? "Açık"
+          : "Koyu";
 
   return (
     <footer
+      className="uw-statusbar"
       style={{
-        height: 22,
+        height: 24,
         flexShrink: 0,
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: 8,
-        padding: "0 8px",
         background: "var(--chrome)",
         borderTop: "1px solid var(--border)",
         color: "var(--muted)",
-        fontSize: 12,
+        fontSize: 11.5,
         overflow: "hidden",
       }}
     >
-      <style>{`@keyframes uw-spin{to{transform:rotate(360deg)}}.uw-spin{animation:uw-spin 1s linear infinite}`}</style>
-
-      {/* left */}
-      <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 0 }}>
+      {/* Left */}
+      <div style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
         <button
           type="button"
           title={workspace ? `${workspace} — klasör değiştirmek için tıklayın` : "Mod klasörü aç"}
           onClick={() => void openFolderDialog()}
           style={{
-            ...segment,
-            border: "none",
-            background: "transparent",
-            padding: "0 4px",
-            height: 22,
-            borderRadius: 3,
-            color: workspace ? "var(--text)" : "var(--faint)",
-            fontSize: 12,
-            cursor: "pointer",
+            ...segBtn,
+            color: workspace ? "var(--text)" : "var(--muted)",
+            borderRight: "1px solid var(--border)",
             minWidth: 0,
           }}
         >
-          <FolderOpen size={13} style={{ flexShrink: 0 }} />
           <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-            {workspace ? baseName(workspace) : "Klasör açılmadı"}
+            {workspace ? baseName(workspace) : "Klasör açık değil"}
           </span>
+          {modeLabel && <span style={{ color: "var(--faint)" }}>· {modeLabel}</span>}
         </button>
+
         {mod && (
-          <span style={segment}>
-            {mod.blockCount} blok • {mod.recordCount} kayıt
+          <span
+            style={{
+              ...segBtn,
+              cursor: "default",
+              color: "var(--faint)",
+              borderRight: "1px solid var(--border)",
+            }}
+          >
+            {mod.blockCount.toLocaleString("tr-TR")} blok · {mod.recordCount.toLocaleString("tr-TR")} kayıt
           </span>
         )}
+
         {jobLabel && (
-          <span style={{ ...segment, color: "var(--link)" }}>
-            <Loader2 size={12} className="uw-spin" style={{ flexShrink: 0 }} />
-            {jobLabel}
+          <span style={{ ...segBtn, cursor: "default", color: "var(--text)" }}>
+            <Loader2 size={11} className="uw-spin" />
+            <span>{jobLabel}</span>
           </span>
         )}
       </div>
 
-      {/* right */}
-      <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
-        {showCheckButton && (
-          <button
-            type="button"
-            title="Sorunlar panelini aç"
-            onClick={() => openPanel("problems", { title: "Sorunlar" })}
-            onMouseEnter={() => setHover(true)}
-            onMouseLeave={() => setHover(false)}
-            style={{
-              ...segment,
-              padding: "0 4px",
-              height: 22,
-              border: "none",
-              borderRadius: 3,
-              background: hover ? "var(--surface-hover)" : "transparent",
-              color: "var(--muted)",
-              fontSize: 12,
-              cursor: "pointer",
-            }}
-          >
-            {hasProblems ? (
-              <>
-                {errors > 0 && (
-                  <>
-                    <XCircle size={13} style={{ color: "var(--error)", flexShrink: 0 }} />
-                    <span>{errors}</span>
-                  </>
-                )}
-                {warnings > 0 && (
-                  <>
-                    <AlertTriangle size={13} style={{ color: "var(--warning)", flexShrink: 0 }} />
-                    <span>{warnings}</span>
-                  </>
-                )}
-                {infos > 0 && (
-                  <>
-                    <Info size={13} style={{ color: "var(--link)", flexShrink: 0 }} />
-                    <span>{infos}</span>
-                  </>
-                )}
-              </>
-            ) : checkState.status === "running" ? (
-              <>
-                <Loader2 size={13} className="uw-spin" style={{ flexShrink: 0 }} />
-                <span>kontrol ediliyor…</span>
-              </>
-            ) : checkState.status === "failed" ? (
-              <>
-                <XCircle size={13} style={{ color: "var(--error)", flexShrink: 0 }} />
-                <span>kontrol çalışmadı</span>
-              </>
-            ) : checkState.status === "clean" ? (
-              <>
-                <Check size={13} style={{ flexShrink: 0 }} />
-                <span>sorun yok</span>
-              </>
-            ) : (
-              <>
-                <Info size={13} style={{ flexShrink: 0 }} />
-                <span>kontrol edilmedi</span>
-              </>
-            )}
-          </button>
-        )}
+      {/* Right */}
+      <div style={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
         <button
           type="button"
-          title="Temayı değiştir"
-          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          title="Sorunlar panelini aç"
+          onClick={() => openPanel("problems", { title: "Sorunlar" })}
           style={{
-            ...segment,
-            border: "none",
-            background: "transparent",
-            padding: "0 4px",
-            height: 22,
-            color: "var(--muted)",
-            fontSize: 12,
-            cursor: "pointer",
+            ...segBtn,
+            borderLeft: "1px solid var(--border)",
+            color: errors > 0 ? "var(--error)" : warnings > 0 ? "var(--warning)" : "var(--muted)",
           }}
         >
-          {theme === "dark" ? "Koyu tema" : "Açık tema"}
+          {errors > 0 || warnings > 0 ? (
+            <span>
+              Sorunlar ({errors > 0 ? `${errors} hata` : ""}
+              {errors > 0 && warnings > 0 ? ", " : ""}
+              {warnings > 0 ? `${warnings} uyarı` : ""})
+            </span>
+          ) : checkState.status === "running" ? (
+            <span>Kontrol ediliyor…</span>
+          ) : checkState.status === "clean" ? (
+            <span>Sorun yok</span>
+          ) : (
+            <span>Sorunlar</span>
+          )}
         </button>
-        <span style={{ ...segment, fontWeight: 700, fontSize: 11, letterSpacing: "0.04em" }}>UW</span>
+
+        <button
+          type="button"
+          title="Konsol çıktısını aç"
+          onClick={() => openPanel("console", { title: "Konsol" })}
+          style={{ ...segBtn, borderLeft: "1px solid var(--border)" }}
+        >
+          Konsol
+        </button>
+
+        <button
+          type="button"
+          title="Tema ve görünüm ayarlarını aç"
+          onClick={onOpenSettings}
+          style={{ ...segBtn, borderLeft: "1px solid var(--border)" }}
+        >
+          {themeLabel}
+        </button>
       </div>
     </footer>
   );

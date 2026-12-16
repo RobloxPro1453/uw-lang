@@ -24,10 +24,27 @@ Aşağıdaki kararnamelerin şu an geçerli çekirdeği (ayrıntı ve gerekçe i
 - **Native belleği ölçülür (2026-11-29, A0):** tahmin edilmez; **mikro/makro (2026-11-29):** oyun bulgusu önce sınıflanır.
 - **DIL_V1 donmuş (2026-11-29):** `docs/meclis/v2/DIL_V1.md`; mimariyi değiştiren karar meclis olmadan alınmaz.
 - **MS eşitlik kapısı (2026-12-05):** ROADMAP O0.1–O0.5 geçmeden v1 ilan edilmez; **motor sınırı** ancak 3+ dolambaçlı yol kanıtla denenince yazılır.
-- **CodeRabbit (2026-12-02):** kalıcı kod denetçisi; bulgu karar tablosu AGENTS.md'de.
+- **Hibrit test & derleme (2026-12-15):** Hafif/hedefli testler (`cargo check`, tek paket, `tsc --noEmit`, `docs_map`) yerelde; ağır tam kapı (`cargo test --workspace`, `uw coverage`, release `.exe` derlemeleri) **GitHub Actions bulutunda** koşulur (yerel PC'yi yakmama kuralı; `AGENTS.md`).
+- **CodeRabbit (2026-12-15 güncelleme):** Advanced bitti (≤150 dosya, 3 saat pencere); artık her turda değil **yalnız kritik/yüksek riskli dönemeçlerde** ve `--dir` ile daraltılarak kullanılır (`AGENTS.md`).
+- **Harita Editörü 2.0 vizyonu (2026-12-15):** Pasif harita değil, mekansal katman → saf UW kod köprüsü (poligon/bölge, devriye rotası, çember, 3B `map.txt`; derleyiciye mekanik kelime eklemeden saf geometri verisi + `std.geo`). Şimdilik not alındı, derin tasarım sonra.
 - **İş bölümü + tek tezgâh (2026-12-14):** ince/karmaşık iş Claude+Antigravity'de, hacimli inşaat bu hatta; her şey UW Studio platformu altında, mevcut tasarım dili bozulmadan; dokunulan her şey anında DEVIR/PROGRESS'e (devirde mal kalmasın).
 
 ## Etkin kararnameler
+
+## [2026-12-15] [arac] Hibrit test & derleme düzeni: hafif yerelde, ağır GitHub Actions bulutunda (sahibi kararı)
+- **Bulgu:** Yerel PC eski ve 2.300+ testlik `cargo test --workspace`, `uw coverage` ve release `.exe` / Tauri derlemelerinde aşırı ısınıp zorlanıyor; buna karşın yerel ajanlı geliştirme (Antigravity, Claude, OpenCode) konforlu.
+- **Karar:** (1) Geliştirme ve hafif/hedefli doğrulama (Katman 1–2: `cargo check`, tek dosya/paket testi, `docs_map`, `tsc --noEmit`) **yerel PC'de** sürer. (2) Ağır tam kapı işleri (Katman 3: `cargo test --workspace`, `uw coverage`, `uw.exe` / `uw-studio.exe` release derlemeleri) **GitHub Actions** bulutuna taşınır (public repoda standart Linux/Windows runner'lar ücretsiz ve sınırsız; private geliştirme aynasında GitHub Pro ile aylık ~3.000 dk Linux). (3) Ajanlar yerel PC'de gereksiz yere tam `cargo test --workspace` veya tekrarlı `--release` derlemesi koşturmaz; buluttan dönen adım/hata loglarını (`gh run view --log-failed` veya GitHub Actions API) okuyarak teşhis koyar. (4) İç belgeler (`.evrim/`, `docs/meclis/`) public repoya asla gitmez; public Actions yalnız filtreli açık kaynak ağacında çalışır. `AGENTS.md` güncellendi.
+- **Beklenen etki:** Yerel PC serin ve hızlı kalır, ajan konforu korunur, tam test ve Windows `.exe` derlemeleri bedava bulut makinelerinde daha hızlı ve temiz loglarla biter.
+
+## [2026-12-15] [arac] CodeRabbit CLI sıkı kota kuralı (Advanced bitti — sahibi kararı)
+- **Bulgu:** CodeRabbit Advanced üyeliği sona erdi; yeni sınırlar **en çok 150 dosya** ve **3 saatlik pencere**. Eski "her kod turunda otomatik çalıştır" kuralı kotayı anında tüketir.
+- **Karar:** (1) CodeRabbit artık her turda otomatik koşulmaz; yalnız **kritik/yüksek riskli noktalarda** (çekirdek bellek/kayıt güvenliği, büyük birleştirme/refactor, durak kapanışı, release öncesi) çalıştırılır. (2) Her koşuda değişen dosya sayısı 150 altında tutulur, gerekirse `--dir` ile yalnızca kritik klasör taranır. (3) Küçük düzeltmeler, UI cilası ve rutin turlar yerel testlerle (`cargo test`) kapanır. `AGENTS.md` buna göre güncellendi.
+- **Beklenen etki:** Sınırlı CodeRabbit hakkı gerçekten gizli mantık/veri kaybı riski taşıyan kritik noktalara saklanır.
+
+## [2026-12-15] [strateji] Harita Editörü 2.0 ("Hidden Gem" — Mekansal Katman → Saf UW Kod Köprüsü, sahibi vizyonu)
+- **Bulgu:** Harita Editörü şu an sadece 1400px 2B PNG + tekil parti taşıma ekranı; modcu için "aa ne güzel harita" izleme alanının ötesine geçmiyor ve iki bug taşıyor (`coordsOf` ÷1000 ve 25 `{!}` kuklası).
+- **Karar (tasarım notu — henüz uygulanmayacak, ileride derinlemesine tasarlanacak):** Harita Editörü pasif görüntüleyici olmaktan çıkarılıp **kodla canlı bağlı mekansal tasarım tezgâhına** dönüştürülecek. Perspektif Anayasası korunur: derleyiciye asla `haydutzone` veya `patrol` gibi oyun mekaniği kelimesi eklenmez; bunun yerine Harita Editörü haritada çizilen **saf geometri katmanlarını** (adlandırılmış poligonlar/bölgeler, çoklu-nokta rotaları/koridorlar, çember/yarıçaplar, referans noktaları) proje içine **saf UW veri/sabit dosyası** olarak üretir ve modcu normal UW kodunda (`std.geo` / `contains(pos)`, `random_point()`, `waypoints()`, mesafe/bölge denetimi) bunu istediğini yapmak için kullanır (ör. Suno yakınında `haydutzone` poligonu çizip içinde nehir korsanı spawn çarpanını 10x yapmak, deniz yağmacısı devriyesi gezdirmek, pusu/gümrük/krallık sınır alanı, kervan ticaret koridorları, canlı `uw sim` yoğunluk ısı haritası, 3B WebGL `map.txt` arazi/biyom düzenleme, tek tık Native şehir override & yeni yerleşim ekleme).
+- **Beklenen etki:** Warband modlamasında kimsenin elinde olmayan, elle `(x, y)` koordinatı ezberlemeyi bitiren amiral gemisi bir Studio yeteneği.
 
 ## [2026-12-14] [strateji] İş bölümü + UW Studio tek-tezgâh platformu (sahibi kararı)
 - **Bulgu:** Beyin fırtınası (2026-12-14 gece): küçük araçlar/tool'lar yetmiyor; kullanıcı (standart modcu) her şeyi tek yerde istiyor ve iş, ince compiler işçiliği ile hacimli inşaat arasında bölünebiliyor.

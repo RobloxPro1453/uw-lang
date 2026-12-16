@@ -427,26 +427,8 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
         </p>
         <button
           type="button"
+          className="uw-btn uw-btn-primary"
           onClick={() => void openFolderDialog()}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "6px 12px",
-            border: "none",
-            borderRadius: 4,
-            background: "var(--accent)",
-            color: "#fff",
-            fontSize: 12.5,
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = "var(--accent-hover)";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "var(--accent)";
-          }}
         >
           <FolderOpen size={14} />
           Mod klasörü aç
@@ -604,8 +586,8 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
                     color: "var(--muted)",
                     background: "var(--btn-secondary)",
                     border: "1px solid var(--widget-border)",
-                    borderRadius: 8,
-                    padding: "0 6px",
+                    borderRadius: 2,
+                    padding: "0 5px",
                     whiteSpace: "nowrap",
                     flexShrink: 0,
                   }}
@@ -752,8 +734,8 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
                   color: "var(--muted)",
                   background: "var(--btn-secondary)",
                   border: "1px solid var(--widget-border)",
-                  borderRadius: 8,
-                  padding: "0 6px",
+                  borderRadius: 2,
+                  padding: "0 5px",
                   whiteSpace: "nowrap",
                   flexShrink: 0,
                 }}

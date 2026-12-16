@@ -69,39 +69,38 @@ Belgeleri baştan sona okumayın: tablodaki "yalnız" notlarına uyun, gerisini 
 5. Mimari `docs/ARCHITECTURE.md` + `.evrim/otonom/KARARNAMELER.md`'dir; onları değiştiren karar meclis olmadan alınmaz. Motor davranışına dayanan her şey oyun deneyiyle (`docs/CHECKUP.md` kuyruğu) kanıtlanmadan kesin sayılmaz.
 6. Commit messages (subject and body) are written in English; never in Turkish.
 
-## Her değişiklikten sonra (Esnek 3 Katmanlı Test Düzeni)
+## Her değişiklikten sonra (Hibrit 3 Katmanlı Test Düzeni — Hafif Yerelde, Ağır Bulutta)
 
-Kaliteden ödün vermeden zaman kazanmak için her adımda etki alanına göre doğru test katmanı seçilir (`docs/DEVELOPMENT.md` > "3 Katmanlı Test Sistemi"):
+> **Donanım / Bulut kuralı (sahibi, 2026-12-15):** Sahibinin yerel PC'si tam workspace test ve release derlemelerinde aşırı ısınıyor/zorlanıyor. Bu nedenle **hafif, hedefli kontroller yerelde**, **ağır tam kapı testleri (`cargo test --workspace`, `uw coverage`, release `.exe` derlemeleri) GitHub Actions bulutunda** çalıştırılır. Yerel PC'de gereksiz yere tekrarlı `cargo test --workspace` veya `cargo build --release` koşturma!
 
-- **Katman 1 — Hedefli hızlı döngü (~1–3 sn):** Kod yazarken her ara adımda yalnız dokunulan paket veya tek test (`cargo test -p uw_core`, `cargo test --test docs_map -p uw_cli`).
-- **Katman 2 — Etkilenen paketler (~5–15 sn):** Paketler arası değişiklikte ilgili paketler (`cargo test -p uw_core -p uw_easy -p uw_cli --bin uw`).
-- **Katman 3 — Tam kapı (commit / push öncesi zorunlu):** Kod değiştiyse anlamlı iş bitince tam doğrulama:
+Kaliteden ödün vermeden yerel PC'yi korumak için her adımda etki alanına göre doğru test katmanı seçilir (`docs/DEVELOPMENT.md` > "3 Katmanlı Test Sistemi"):
 
-```
-cargo build --workspace
-cargo test --workspace
-```
+- **Katman 1 — Yerel hedefli hızlı döngü (~1–3 sn, YERELDE):** Kod yazarken yalnız dokunulan tek paket veya tek test (`cargo check -p <paket>`, `cargo test -p uw_core --test <ad>`, `cargo test --test docs_map -p uw_cli`, Studio için `npx tsc --noEmit`).
+- **Katman 2 — Yerel etkilenen paketler (~5–15 sn, YERELDE):** Paketler arası değişiklikte yalnız dokunulan 1–2 paketin birim testleri (`cargo test -p uw_cli --bin uw` vb. — tüm workspace'i açma).
+- **Katman 3 — Ağır tam kapı (BULUTTA — GitHub Actions):** Tam doğrulama (`cargo build --workspace`, `cargo test --workspace`, `uw coverage`, `uw.exe` / `uw-studio.exe` release derlemeleri) yerel PC yerine **GitHub Actions** (`ci.yml` / `release.yml`) üzerinde koşturulur; patlayan adım ve loglar doğrudan Actions çıktısından (veya `gh run view --log-failed` / GitHub API) okunur. *(Yerelde Katman 3 yalnız bulut erişilemezse ve sahibinin açık bilgisiyle koşulur.)*
 
-*(Yalnız `.md` belgeleri değiştiyse `cargo test --test docs_map -p uw_cli` yeterlidir; yeni kod düzenlemesi olmadan geçmiş tam testi tekrar koşturmayın.)*
+*(Yalnız `.md` belgeleri değiştiyse yerelde `cargo test --test docs_map -p uw_cli` yeterlidir.)*
 
 - Yeni davranış için test ekleyin; her zaman doğru dönen kontrol test değildir.
 - Testin geçmesi gerçek kullanımı kanıtlamaz: sahibinin göreceği akışı bir kez gerçekten deneyin.
 - **Verim kaydı (her iş turunun sonu, zorunlu):** `python py/verim.py kaydet …` (ölçülmüş 5 saatlik kota puanı + çıktılar + yöntem etiketleri); `durum` "ANALIZ_ZAMANI" derse `analiz` (`.evrim/otonom/VERIM.md`). Kural: KARARNAMELER "Verim döngüsü".
 - Raporladığınız her sayıyı (test sayısı, satır, maliyet) bir komutun çıktısından alın; ezberden sayı yazmayın.
 
-## CodeRabbit CLI (Kalıcı Kod Denetimi ve Karar Sistemi)
+## CodeRabbit CLI (Kritik Noktalarda Seçici Kod Denetimi — Sınırlı Kota)
 
-CodeRabbit CLI ekibin kalıcı üyesidir ve **her kod aşamasında otomatik çalışır**: sahibi "CodeRabbit çalıştır" demese bile kod dosyası (`crates/`, `py/`, `examples/**/*.uw`, `lib/**/*.uw`, `editors/`, `.github/`) değişen neredeyse **her** geliştirme/düzeltme turunun sonunda ajan bunu kendiliğinden çalıştırır (**token tasarrufu** ve **gözden kaçan hataları yakalamak** için). `.coderabbit.yaml` otomatik okunur; ağır arşiv/üretilmiş klasörleri (`docs/arsiv/`, `kit-meta/`, `.evrim/`, fixture, lock) dışlar ama yaşayan bağlam belgelerini (`README.md`, `docs/VISION.md`, `docs/ARCHITECTURE.md` vb.) açık bırakır ve esnek/ucu açık talimatlarla serbest analiz yaptırır. Yalnız `README`/belge/`.md` değişen turlarda kota korumak için CodeRabbit çalıştırılmaz.
+> **Güncel kota kuralı (sahibi, 2026-12-15):** CodeRabbit Advanced üyeliği sona erdi; artık **en fazla 150 dosya** ve **3 saatlik pencere** sınırı vardır. Bu nedenle CodeRabbit **her küçük turda otomatik çalıştırılmaz** — yalnız **çok önemli/yüksek riskli dönemeçlerde** (çekirdek derleyici bellek/kayıt güvenliği, büyük mimari/refactor birleştirmeleri, durak kapanışı, release öncesi) ve `--dir` ile daraltılmış olarak kullanılır. Küçük düzeltmeler, arayüz cilaları, tek-dosya yamaları veya belge turları için kota harcanmaz.
+
+`.coderabbit.yaml` otomatik okunur; ağır arşiv/üretilmiş klasörleri (`docs/arsiv/`, `kit-meta/`, `.evrim/`, fixture, lock) dışlar ama yaşayan bağlam belgelerini (`README.md`, `docs/VISION.md`, `docs/ARCHITECTURE.md` vb.) açık bırakır.
 
 - **Komut yolu:** `coderabbit` PATH'tedir (Windows'ta PATH'te yoksa `$env:LOCALAPPDATA\Programs\coderabbit\coderabbit.exe`). Rapor dosyası üretme; `--agent` NDJSON çıktısını (`finding`, `severity`, `fileName`, `startLine`, `codegenInstructions`) doğrudan terminalden oku.
-- **Git tabanlı akış ve kota disiplini (saatte 10 inceleme):**
-  1. Kod yazmaya başlamadan önce başlangıç noktasını kaydet: `$startCommit = git rev-parse HEAD`
+- **Git tabanlı akış ve sıkı kota disiplini (≤150 dosya, 3 saatlik pencere):**
+  1. Kritik bir iş birimine başlamadan önce başlangıç noktasını kaydet: `$startCommit = git rev-parse HEAD`
   2. Önce yerel testleri (`cargo test`) yeşil yapıp temiz bir commit at (kırık/test geçmeyen koda inceleme hakkı harcama).
-  3. Oturum/iş birimi commit'lerini tara:
+  3. Yalnız kritik/yüksek riskli dönemeçte, değişen dosya sayısını kontrol ederek (`git diff --name-only $startCommit..HEAD | Measure-Object`) 150 dosya altında kalacak biçimde tara:
      ```powershell
      coderabbit review --agent --committed --base-commit $startCommit --gate major
      ```
-     *(İnceleme genelde 2–6 dk, en çok 15 dk sürer; arka planda bitmesini bekle, erken kesme. Commit öncesi küçük yerel kontrol için `coderabbit review --agent --uncommitted`, yeni dosya varsa `--include-untracked`. Çok büyük diff'lerde `--dir crates/uw_core`, `--dir crates/uw_cli`, `--dir py` diye böl; dış bağlam gerekirse `--context <yol>`. Durak sonunda tam PR derinliği için `--deep`. Kayıtlı son bulguları kota harcamadan okumak için `coderabbit review findings`, kota kontrolü için `coderabbit usage`. Oran sınırına girilirse kör döngü yapma, `--use-credits` izinsiz kullanma; sonraki adıma geçip pencere açılınca toplu tara.)*
+     *(Büyük diff'lerde 150 dosya sınırını aşmamak için mutlaka `--dir crates/uw_core`, `--dir crates/uw_cli`, `--dir studio/src-tauri/src` diye kritik alt klasörü hedefle. Kayıtlı son bulguları kota harcamadan okumak için `coderabbit review findings`, kota kontrolü için `coderabbit usage`. Oran sınırına girilirse kör döngü yapma, `--use-credits` izinsiz kullanma; 3 saatlik pencere açılınca devam et.)*
   4. **Diff yokken tam kod taraması gerekirse (yalnız nadiren, ör. durak sonu):** `master` tarihçesine sahte boş commit **atma**. Geçici bir orphan dalda boş commit → anlık kopya commit oluşturup `--committed --base-commit <bos-commit> --dir <klasor>` ile tara, bitince `master`'a dönüp geçici dalı sil (`docs/DEVELOPMENT.md`).
 - **Doğrulama şartı:** `Unverified finding`, yanlış pozitif veya Perspektif Anayasası / Python 2.7 uyumuyla çelişen öneri körü körüne uygulanmaz; geçerli bulgulara göre karar tablosu işler:
 

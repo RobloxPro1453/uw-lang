@@ -80,10 +80,15 @@ function storeEditorViewOptions(opts: EditorViewOptions): void {
   }
 }
 
+function monacoThemeFor(t: string | undefined): string {
+  if (t === "warband") return "uw-warband";
+  if (t === "light") return "uw-light";
+  return "uw-dark";
+}
+
 function documentThemeName(): string {
-  return typeof document !== "undefined" &&
-    document.documentElement.dataset.theme === "light"
-    ? "uw-light"
+  return typeof document !== "undefined"
+    ? monacoThemeFor(document.documentElement.dataset.theme)
     : "uw-dark";
 }
 
@@ -108,14 +113,15 @@ function splitPath(p: string): { name: string; dir: string } {
 const secondaryBtnBase: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  height: 26,
-  padding: "0 10px",
-  borderRadius: 4,
-  border: "1px solid var(--widget-border)",
+  gap: 5,
+  height: 24,
+  padding: "0 9px",
+  borderRadius: 2,
+  border: "1px solid var(--border-strong)",
   background: "var(--btn-secondary)",
+  boxShadow: "var(--btn-bevel)",
   color: "var(--text)",
-  fontSize: 12.5,
+  fontSize: 12,
   fontWeight: 500,
   whiteSpace: "nowrap",
   flexShrink: 0,
@@ -600,7 +606,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       editor = monaco.editor.create(host, {
       value: initialContentRef.current,
       language: languageForPath(path),
-      theme: initialThemeRef.current === "light" ? "uw-light" : "uw-dark",
+      theme: monacoThemeFor(initialThemeRef.current),
       readOnly: initialReadOnlyRef.current,
       domReadOnly: initialReadOnlyRef.current,
       fontFamily: FONT_FAMILY,
@@ -829,7 +835,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   // Theme.
   useEffect(() => {
     editorRef.current?.updateOptions({
-      theme: theme === "light" ? "uw-light" : "uw-dark",
+      theme: monacoThemeFor(theme),
     });
   }, [theme, editorReady]);
 
@@ -1029,8 +1035,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
             width: 26,
             height: 26,
             padding: 0,
-            border: "none",
-            borderRadius: 4,
+            border: "1px solid transparent",
+            borderRadius: 2,
             background: viewOpts.wordWrap ? "var(--list-selected)" : "transparent",
             color: viewOpts.wordWrap ? "var(--text-strong)" : "var(--muted)",
             cursor: "pointer",

@@ -340,14 +340,16 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 const btnSecondary: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  gap: 6,
-  padding: "5px 12px",
+  gap: 5,
+  height: 25,
+  padding: "0 10px",
   fontSize: 12,
   fontWeight: 500,
   color: "var(--text)",
   background: "var(--btn-secondary)",
-  border: "1px solid var(--widget-border)",
-  borderRadius: 4,
+  border: "1px solid var(--border-strong)",
+  boxShadow: "var(--btn-bevel)",
+  borderRadius: 2,
   cursor: "pointer",
   whiteSpace: "nowrap",
 };
@@ -355,11 +357,12 @@ const btnSecondary: React.CSSProperties = {
 const inputStyle: React.CSSProperties = {
   background: "var(--input-bg)",
   border: "1px solid var(--input-border)",
-  borderRadius: 4,
-  color: "var(--text)",
+  borderRadius: 2,
+  boxShadow: "var(--input-inset)",
+  color: "var(--text-strong)",
   outline: "none",
-  padding: "5px 8px",
-  fontSize: 12.5,
+  padding: "4px 8px",
+  fontSize: 12,
 };
 
 const NATIVE_HINT =

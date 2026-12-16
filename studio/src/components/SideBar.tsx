@@ -1,59 +1,181 @@
-// Left sidebar (280px): "GEZGİN" header + the Explorer file tree.
-// Collapsing animates the width (content keeps its 280px layout width
-// inside an overflow-hidden shell, so the tree never squishes mid-slide).
-// Hidden (not unmounted) so toggling or entering photo mode keeps
-// Explorer's expanded folders / search text / scroll.
+// Resizable, collapsible VS Code-style Explorer sidebar with interactive drag sash.
+// Collapsing shrinks to a slim 30px left rail so the sidebar NEVER disappears and can
+// always be re-expanded with one click (or Ctrl+B / top-right icon).
 
+import { useCallback, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { PanelLeftOpen } from "lucide-react";
 import Explorer from "../panels/explorer";
 
-export default function SideBar({ hidden = false }: { hidden?: boolean }) {
-  return (
-    <aside
-      aria-hidden={hidden || undefined}
-      inert={hidden}
-      style={{
-        width: hidden ? 0 : 272,
-        flexShrink: 0,
-        margin: hidden ? 0 : "4px 0 4px 2px",
-        background: "var(--surface-subtle)",
-        border: hidden ? "none" : "1px solid var(--border)",
-        borderRadius: hidden ? 0 : 8,
-        boxShadow: hidden ? "none" : "var(--shadow-pane)",
-        minHeight: 0,
-        overflow: "hidden",
-        transition: "width 180ms ease, margin 180ms ease",
-      }}
-    >
+export const SIDEBAR_MIN_WIDTH = 180;
+export const SIDEBAR_MAX_WIDTH = 520;
+export const SIDEBAR_DEFAULT_WIDTH = 260;
+const COLLAPSE_DRAG_THRESHOLD = 110;
+
+interface SideBarProps {
+  hidden?: boolean;
+  /** Completely omit rail in non-code modes (e.g., standalone photo mode). */
+  disableRail?: boolean;
+  width: number;
+  onResize: (nextWidth: number) => void;
+  onCollapse: () => void;
+  onExpand: () => void;
+}
+
+export default function SideBar({
+  hidden = false,
+  disableRail = false,
+  width,
+  onResize,
+  onCollapse,
+  onExpand,
+}: SideBarProps) {
+  const [dragging, setDragging] = useState(false);
+  const startXRef = useRef(0);
+  const startWRef = useRef(width);
+
+  const onSashMouseDown = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      startXRef.current = e.clientX;
+      startWRef.current = width;
+      setDragging(true);
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+
+      const onMove = (ev: MouseEvent) => {
+        const raw = startWRef.current + (ev.clientX - startXRef.current);
+        if (raw < COLLAPSE_DRAG_THRESHOLD) {
+          onCollapse();
+          return;
+        }
+        const clamped = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, raw));
+        onResize(clamped);
+      };
+
+      const onUp = () => {
+        setDragging(false);
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        window.dispatchEvent(new Event("resize"));
+      };
+
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    },
+    [width, onResize, onCollapse],
+  );
+
+  if (disableRail) return null;
+
+  if (hidden) {
+    return (
       <div
+        className="uw-shell-pane uw-sidebar-rail"
         style={{
-          width: 270,
-          height: "100%",
+          width: 30,
+          marginRight: 5,
+          flexShrink: 0,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          paddingTop: 6,
+          gap: 10,
+          userSelect: "none",
+        }}
+      >
+        <button
+          type="button"
+          onClick={onExpand}
+          title="Dosya gezginini genişlet (Ctrl+B)"
+          aria-label="Dosya gezginini genişlet"
+          style={{
+            width: 22,
+            height: 22,
+            padding: 0,
+            border: "none",
+            borderRadius: 3,
+            background: "transparent",
+            color: "var(--muted)",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = "var(--surface-hover)";
+            e.currentTarget.style.color = "var(--text-strong)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = "transparent";
+            e.currentTarget.style.color = "var(--muted)";
+          }}
+        >
+          <PanelLeftOpen size={14} strokeWidth={1.7} />
+        </button>
+        <button
+          type="button"
+          onClick={onExpand}
+          title="Dosya gezginini genişlet (Ctrl+B)"
+          style={{
+            border: "none",
+            background: "transparent",
+            color: "var(--faint)",
+            fontSize: 10,
+            fontWeight: 600,
+            letterSpacing: "0.08em",
+            writingMode: "vertical-rl",
+            transform: "rotate(180deg)",
+            cursor: "pointer",
+            padding: "6px 2px",
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.color = "var(--text-strong)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.color = "var(--faint)";
+          }}
+        >
+          DOSYALAR
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <aside
+        className="uw-shell-pane uw-sidebar-pane"
+        style={{
+          width,
+          minWidth: SIDEBAR_MIN_WIDTH,
+          maxWidth: SIDEBAR_MAX_WIDTH,
+          flexShrink: 0,
           display: "flex",
           flexDirection: "column",
           minHeight: 0,
+          overflow: "hidden",
         }}
       >
-        <div
-          style={{
-            height: 36,
-            padding: "0 14px",
-            display: "flex",
-            alignItems: "center",
-            fontSize: 11,
-            fontWeight: 600,
-            letterSpacing: "0.07em",
-            color: "var(--muted)",
-            textTransform: "uppercase",
-            borderBottom: "1px solid var(--border)",
-            flexShrink: 0,
-          }}
-        >
-          Gezgin
-        </div>
-        <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-          <Explorer />
-        </div>
+        <Explorer onCollapseSidebar={onCollapse} />
+      </aside>
+      {/* Interactive VS Code-style gutter + resize sash between Sidebar and Main Workspace */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Kenar çubuğu genişliğini ayarla"
+        title="Sürükleyerek genişliği ayarla (çift tıkla: varsayılan)"
+        className={`uw-resize-sash${dragging ? " dragging" : ""}`}
+        onMouseDown={onSashMouseDown}
+        onDoubleClick={() => {
+          onResize(SIDEBAR_DEFAULT_WIDTH);
+          window.setTimeout(() => window.dispatchEvent(new Event("resize")), 30);
+        }}
+      >
+        <span className="uw-resize-sash-grip" aria-hidden />
       </div>
-    </aside>
+    </>
   );
 }
