@@ -597,12 +597,18 @@ pub(crate) fn native_parties_inner(root: &Path) -> Result<crate::dto::NativePart
             .find(|p| bare.starts_with(&format!("{p}_")))
             .map(|p| (*p).to_owned())
             .unwrap_or_else(|| "party".to_owned());
+        // `pf_disabled = 256` (`header_parties.py:14`, bit 8 of field 3 `party_flags`),
+        // plus `{!}` internal engine display prefix used by placeholders (`temp_party`,
+        // `camp_bandits`, `routed_enemies`, `spawn_points_end`, `reserved_*`, etc.).
+        let flags_raw = v.get(2).and_then(|f| f.as_u64()).unwrap_or(0);
+        let system = name.starts_with("{!}") || (flags_raw & 256) != 0;
         parties.push(NativePartyOut {
             id: bare,
             name,
             kind,
             x,
             y,
+            system,
         });
     }
     Ok(NativePartiesOut { parties, skipped })
@@ -1928,8 +1934,13 @@ mod tests {
             .expect("town_6 in atlas base");
         assert_eq!(praven.name, "Praven");
         assert_eq!(praven.kind, "town");
+        assert!(!praven.system, "Praven is a visible settlement, not a system dummy");
         assert!((praven.x - -96.0).abs() < 0.001, "x={}", praven.x);
         assert!((praven.y - 26.4).abs() < 0.001, "y={}", praven.y);
+        assert!(
+            out.parties.iter().any(|p| p.system && p.name.starts_with("{!}")),
+            "internal {{!}} engine placeholders must be flagged system=true"
+        );
     }
 
     /// Real-data smoke: the decompile output the owner actually opens
@@ -2001,6 +2012,13 @@ mod tests {
             .expect("coordinates field");
         assert!(coords.written);
         assert_eq!(coords.text, "(-90.5, 26.25)");
+        // Map Editor contract: `read_record_value` returns world units directly (NOT thousandths),
+        // so the frontend must never divide `initial_coordinates` by 1000.
+        if let Some(arr) = coords.value.as_array() {
+            assert_eq!(arr.len(), 2);
+            assert!((arr[0].as_f64().unwrap() - (-90.5)).abs() < 1e-6, "world X: {arr:?}");
+            assert!((arr[1].as_f64().unwrap() - 26.25).abs() < 1e-6, "world Y: {arr:?}");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

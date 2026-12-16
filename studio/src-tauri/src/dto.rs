@@ -361,7 +361,8 @@ pub(crate) struct SimProjectOut {
 
 /// One Native-base party from the atlas (Map Editor overlay): bare id,
 /// display name, kind from the id prefix (`town`/`castle`/`village`, else
-/// `party`), and world coordinates.
+/// `party`), world coordinates, and `system` (true for `{!}` / `pf_disabled`
+/// hidden engine placeholders that must not clutter the campaign map).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NativePartyOut {
@@ -370,6 +371,7 @@ pub(crate) struct NativePartyOut {
     pub(crate) kind: String,
     pub(crate) x: f64,
     pub(crate) y: f64,
+    pub(crate) system: bool,
 }
 
 /// Atlas Native parties for the Map Editor base layer (`native_parties`).

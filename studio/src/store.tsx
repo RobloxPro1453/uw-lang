@@ -74,7 +74,7 @@ export type ExitReason = "photo-exit" | "window-close" | "tab-close" | "panel-op
  *  koruyucular aynı deneme içinde aynı cevabı vermeli, onay penceresi
  *  gösteren koruyucular (fotoğraf koruyucusu gibi) aynı iş için ikinci kez
  *  sormamalıdır. */
-export type ExitGuard = (reason: ExitReason) => boolean | Promise<boolean>;
+export type ExitGuard = (reason: ExitReason, targetPanelId?: string) => boolean | Promise<boolean>;
 
 /** Outcome of the last `uw check` run. The Problems panel must never read
  *  "temiz" for idle/running/failed, so this is tracked separately from the
@@ -218,7 +218,7 @@ export interface StudioStore {
    *  Koruyucu hata fırlatırsa (ya da reddederse) çıkış engellenmez
    *  yalnızca açık `false` cevabında engellenir
    *  (kullanıcı sonsuza dek kilitlenmesin). */
-  consultGuards(reason: ExitReason): Promise<boolean>;
+  consultGuards(reason: ExitReason, targetPanelId?: string): Promise<boolean>;
   /** Dışarıdan değiştiği saptanan açık editör dosyalarının yolları. Panel
    *  bu listeye giren yol için sessizce üzerine yazmak yerine engellemeden
    *  bildirim gösterir ("dosya dışarıdan değişti — yeniden yükle / kaldır").
@@ -454,11 +454,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const consultGuards = useCallback(async (reason: ExitReason): Promise<boolean> => {
+  const consultGuards = useCallback(async (reason: ExitReason, targetPanelId?: string): Promise<boolean> => {
     for (const g of guardsRef.current) {
       let ok = true;
       try {
-        ok = await g(reason);
+        ok = await g(reason, targetPanelId);
       } catch {
         ok = true; // koruyucu hatası çıkışı sonsuza dek kilitlemesin
       }

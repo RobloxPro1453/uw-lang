@@ -454,6 +454,18 @@ export const api = {
   readMapTerrain(root: string | null, dark: boolean): Promise<MapTerrainResult | null> {
     return invoke("read_map_terrain", { root, dark });
   },
+  /** Load Map Editor 2.0 spatial zones/routes from `.uw-studio/map_zones.json`. */
+  mapZonesLoad(root: string): Promise<MapZonesDoc> {
+    return invoke("map_zones_load", { root });
+  },
+  /** Save Map Editor 2.0 spatial zones/routes atomically to `.uw-studio/map_zones.json`. */
+  mapZonesSave(root: string, doc: MapZonesDoc): Promise<MapZonesDoc> {
+    return invoke("map_zones_save", { root, doc });
+  },
+  /** Export spatial zones/routes as a pure UW module (`import std.geo`). */
+  mapZonesExportUw(root: string, relPath: string | null, doc: MapZonesDoc): Promise<MapZonesExportResult> {
+    return invoke("map_zones_export_uw", { root, relPath, doc });
+  },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
@@ -646,11 +658,38 @@ export interface NativeParty {
   kind: string;
   x: number;
   y: number;
+  /** True for internal `{!}` / `pf_disabled` engine placeholder parties. */
+  system?: boolean;
 }
 
 export interface NativePartiesResult {
   parties: NativeParty[];
   skipped: number;
+}
+
+export type MapZoneKind = "polygon" | "circle" | "route";
+
+export interface MapZone {
+  id: string;
+  label: string;
+  kind: MapZoneKind;
+  color: string;
+  points: Array<[number, number]>;
+  radius: number;
+  looping: boolean;
+  notes: string;
+}
+
+export interface MapZonesDoc {
+  version: number;
+  zones: MapZone[];
+}
+
+export interface MapZonesExportResult {
+  path: string;
+  zoneCount: number;
+  lines: number;
+  code: string;
 }
 
 export interface MapTerrainResult {

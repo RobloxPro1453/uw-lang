@@ -9,6 +9,7 @@ mod commands;
 mod dto;
 mod image_dds;
 mod map_terrain;
+mod map_zones;
 mod sim;
 mod platform;
 mod state;
@@ -22,6 +23,7 @@ use commands::*;
 use dto::*;
 use image_dds::*;
 use map_terrain::*;
+use map_zones::*;
 use workspace_tools::*;
 #[allow(unused_imports)]
 use sim::{sim_project, sim_run};
@@ -88,6 +90,9 @@ pub fn run() {
             sim_run,
             native_parties,
             read_map_terrain,
+            map_zones_load,
+            map_zones_save,
+            map_zones_export_uw,
             photocraft_path,
             photocraft_ensure,
             parse_brf_summary,

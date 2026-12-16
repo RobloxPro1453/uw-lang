@@ -9,7 +9,7 @@ import {
 } from "dockview-react";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { PHOTO_PANEL_HIDDEN, readLastWorkspace, saveBottomHeight, useStudio } from "./store";
+import { normalizePath, PHOTO_PANEL_HIDDEN, readLastWorkspace, saveBottomHeight, useStudio } from "./store";
 import TitleBar from "./components/TitleBar";
 import SideBar, { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "./components/SideBar";
 import StatusBar from "./components/StatusBar";
@@ -127,15 +127,16 @@ function GuardedTab(props: IDockviewPanelHeaderProps) {
   const closeActionOverride = useCallback(() => {
     void (async () => {
       const path = resolvePath();
-      if (path && dirtyPaths.includes(path)) {
-        const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+      const normPath = path ? normalizePath(path) : null;
+      if (normPath && dirtyPaths.some((p) => normalizePath(p) === normPath)) {
+        const name = path!.split(/[\\/]/).filter(Boolean).pop() ?? path!;
         const ok = await ask(
           `“${name}” dosyasında kaydedilmemiş değişiklikler var.\nSekme kapatılırsa bu değişiklikler silinecek. Yine de kapatmak istiyor musun?`,
           { title: "UW Studio", kind: "warning" },
         );
         if (!ok) return;
       }
-      if (!(await consultGuards("tab-close"))) return;
+      if (!(await consultGuards("tab-close", props.api.id))) return;
       props.api.close();
     })().catch((e) => pushConsole(`✖ Sekme kapatılamadı: ${String(e)}`));
   }, [props.api, resolvePath, dirtyPaths, consultGuards, pushConsole]);

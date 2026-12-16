@@ -128,8 +128,8 @@ function partValues(field: TableField, schemaField: TableSchemaField): Map<strin
 
 type Drafts = Record<string, Record<string, string>>;
 
-export default function TablesPanel(_props: IDockviewPanelProps) {
-  const { workspace, openEditor, pushConsole, registerGuard, setDirtyPaths } = useStudio();
+export default function TablesPanel(props: IDockviewPanelProps) {
+  const { workspace, openEditor, pushConsole, registerGuard } = useStudio();
   const [data, setData] = useState<TableProjectRecordsResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -141,8 +141,6 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
   const [saving, setSaving] = useState(false);
   const [onlyWritten, setOnlyWritten] = useState(false);
   const runRef = useRef(0);
-  const draftsRef = useRef(drafts);
-  draftsRef.current = drafts;
 
   const load = useCallback(async () => {
     if (!inTauri || !workspace) return;
@@ -261,28 +259,22 @@ export default function TablesPanel(_props: IDockviewPanelProps) {
   );
   const dirtyCount = dirtyKeys.reduce((n, k) => n + dirtyEntriesFor(k).length, 0);
 
-  // Dirty reporting + exit guard (ask before discarding drafts).
-  useEffect(() => {
-    const paths = dirtyKeys
-      .map((k) => records.find((r) => recordKey(r) === k)?.file)
-      .filter((f): f is string => !!f)
-      .map((f) => resolveProjectFile(f, workspace));
-    setDirtyPaths("tables", paths);
-    return () => setDirtyPaths("tables", []);
-  }, [dirtyKeys, records, setDirtyPaths, workspace]);
+  const dirtyCountRef = useRef(dirtyCount);
+  dirtyCountRef.current = dirtyCount;
+  const panelId = props.api.id;
 
+  // Exit guard scoped to closing this tab or closing the whole window.
   useEffect(() => {
-    const unregister = registerGuard(async () => {
-      const hasDrafts = Object.values(draftsRef.current).some((m) =>
-        Object.values(m).length > 0,
-      );
-      if (!hasDrafts) return true;
+    const unregister = registerGuard(async (reason, targetPanelId) => {
+      if (dirtyCountRef.current === 0) return true;
+      if (reason === "tab-close" && targetPanelId !== panelId) return true;
+      if (reason === "photo-exit" || reason === "panel-open") return true;
       return dialogs.confirm(
         "Kaydedilmemiş tablo düzenlemeleri var.\nAtılırlarsa bu değişiklikler silinecek. Yine de devam etmek istiyor musun?",
       );
     });
     return unregister;
-  }, [registerGuard]);
+  }, [registerGuard, panelId]);
 
   const setDraft = (record: TableRecord, draftKey: string, text: string) => {
     const key = recordKey(record);

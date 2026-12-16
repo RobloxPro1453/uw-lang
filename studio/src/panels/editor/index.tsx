@@ -353,6 +353,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   // its edits instead of overwriting them with the disk content.
   const modelsRef = useRef(new Map<string, TextModel>());
   const dirtyByKeyRef = useRef(new Map<string, boolean>());
+  const savedVersionByKeyRef = useRef(new Map<string, number>());
+  const savedTextByKeyRef = useRef(new Map<string, string>());
   const currentKeyRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
   const [modelKey, setModelKey] = useState<string | null>(null);
@@ -488,6 +490,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       } finally {
         suppressDirtyRef.current = false;
       }
+      savedVersionByKeyRef.current.set(path, target.getAlternativeVersionId());
+      savedTextByKeyRef.current.set(path, target.getValue());
       // Panel-geneli durumlar yalnız hedef hâlâ görünürdeyse güncellenir;
       // arka plandaki bir hedefin reload'u görünür dosyanın kilidini açamaz
       // (bayat tamamlama + kırpılmış salt-okur → üzerine yazma felaketi).
@@ -557,6 +561,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       setSaveBlockedExternal(false);
       // Only clear dirty when nothing changed while the write was in flight.
       if (model.getValue() === value) {
+        savedVersionByKeyRef.current.set(path, model.getAlternativeVersionId());
+        savedTextByKeyRef.current.set(path, value);
         dirtyByKeyRef.current.set(path, false);
         syncDirtyToStore();
         if (modelRef.current === model) setDirtyBoth(false);
@@ -632,7 +638,11 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     const initialKey =
       initialPathRef.current ??
       (contentParam !== undefined ? `inline:${contentParam}` : "untitled");
-    if (modelRef.current) modelsRef.current.set(initialKey, modelRef.current);
+    if (modelRef.current) {
+      modelsRef.current.set(initialKey, modelRef.current);
+      savedVersionByKeyRef.current.set(initialKey, modelRef.current.getAlternativeVersionId());
+      savedTextByKeyRef.current.set(initialKey, modelRef.current.getValue());
+    }
     currentKeyRef.current = initialKey;
 
     // Re-layout when the panel becomes focused/sized (hidden-at-birth panels
@@ -649,11 +659,21 @@ export default function EditorPanel(props: IDockviewPanelProps) {
 
     const contentSub = editor.onDidChangeModelContent(() => {
       if (suppressDirtyRef.current) return;
-      dirtyRef.current = true;
+      const m = modelRef.current;
       const key = currentKeyRef.current;
-      if (key) dirtyByKeyRef.current.set(key, true);
+      if (!m || !key) return;
+      const savedVer = savedVersionByKeyRef.current.get(key);
+      const savedTxt = savedTextByKeyRef.current.get(key);
+      const isDirty =
+        savedVer !== undefined && m.getAlternativeVersionId() === savedVer
+          ? false
+          : savedTxt !== undefined
+            ? m.getValue() !== savedTxt
+            : true;
+      dirtyRef.current = isDirty;
+      dirtyByKeyRef.current.set(key, isDirty);
       syncDirtyToStore();
-      setDirty(true);
+      setDirty(isDirty);
     });
     // Window-close guard: warn before the window/browser closes with
     // unsaved edits in ANY target of this panel (not just the visible
@@ -700,6 +720,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       if (model) all.add(model);
       modelsRef.current.clear();
       dirtyByKeyRef.current.clear();
+      savedVersionByKeyRef.current.clear();
+      savedTextByKeyRef.current.clear();
       dirtyRef.current = false;
       for (const m of all) {
         try {
@@ -748,6 +770,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       if (!next) {
         next = monaco.editor.createModel(value, languageForPath(path));
         modelsRef.current.set(key, next);
+        savedVersionByKeyRef.current.set(key, next.getAlternativeVersionId());
+        savedTextByKeyRef.current.set(key, next.getValue());
         resultDirty = false;
       } else if (next !== prevModel) {
         resultDirty = dirtyByKeyRef.current.get(key) ?? false;
@@ -758,6 +782,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           } finally {
             suppressDirtyRef.current = false;
           }
+          savedVersionByKeyRef.current.set(key, next.getAlternativeVersionId());
+          savedTextByKeyRef.current.set(key, next.getValue());
         }
       } else {
         // Same model (first load of this target, or the effect re-running
@@ -770,6 +796,8 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           } finally {
             suppressDirtyRef.current = false;
           }
+          savedVersionByKeyRef.current.set(key, next.getAlternativeVersionId());
+          savedTextByKeyRef.current.set(key, next.getValue());
         }
       }
       if (editor.getModel() !== next) editor.setModel(next);
