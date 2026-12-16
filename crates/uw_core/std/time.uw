@@ -101,3 +101,40 @@ fn mission_b_ms() -> number {
 fn reset_mission_timer_b() {
     mission.reset_timer_b()
 }
+
+// Whole seconds on mission timer B.
+fn mission_b_seconds() -> number {
+    return mission.timer_b
+}
+
+// Whether timer B has counted at least `limit` milliseconds.
+fn mission_b_passed_ms(limit: number) -> bool {
+    return mission.timer_b_msec >= limit
+}
+
+// A future `now_hours` mark `hours` from right now (use with `has_passed` / `hours_left`).
+fn deadline_hours(hours: number) -> number {
+    return now_hours() + hours
+}
+
+// A future `now_hours` mark `days` (24-hour spans) from right now.
+fn deadline_days(days: number) -> number {
+    return now_hours() + days * 24
+}
+
+// Clamped 0..1 progress from `start` toward `deadline` on the game hour clock.
+// Returns 1 when `deadline <= start` or the deadline has already passed, and 0 before `start`.
+fn progress(start: number, deadline: number) -> number {
+    let span = deadline - start
+    if span <= 0 {
+        return 1
+    }
+    let now = now_hours()
+    if now <= start {
+        return 0
+    }
+    if now >= deadline {
+        return 1
+    }
+    return (now - start) / span
+}

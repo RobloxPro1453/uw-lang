@@ -1,0 +1,120 @@
+// std/curve.uw — pure-UW interpolation, remapping and easing curves (zero compiler words;
+// auto-discovered from `std/`). Every function is pure arithmetic over UW numbers.
+
+// True when `lo <= x <= hi`.
+fn in_range(x: number, lo: number, hi: number) -> bool {
+    if x < lo {
+        return false
+    }
+    return x <= hi
+}
+
+// Maps `x` linearly from `[in_lo, in_hi]` to `[out_lo, out_hi]` (returns `out_lo` if `in_lo == in_hi`).
+fn remap(x: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number) -> number {
+    if in_lo == in_hi {
+        return out_lo
+    }
+    let t = (x - in_lo) / (in_hi - in_lo)
+    return out_lo + (out_hi - out_lo) * t
+}
+
+// Maps `x` from `[in_lo, in_hi]` to `[out_lo, out_hi]`, clamping `t` to `0..1`.
+fn remap_clamped(x: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number) -> number {
+    if in_lo == in_hi {
+        return out_lo
+    }
+    let t = (x - in_lo) / (in_hi - in_lo)
+    if t < 0 {
+        t = 0
+    }
+    if t > 1 {
+        t = 1
+    }
+    return out_lo + (out_hi - out_lo) * t
+}
+
+// Smooth Hermite interpolation (`3t^2 - 2t^3`) between `edge0` and `edge1`, clamped to `0..1`.
+fn smoothstep(edge0: number, edge1: number, x: number) -> number {
+    if edge0 == edge1 {
+        if x < edge0 {
+            return 0
+        }
+        return 1
+    }
+    let t = (x - edge0) / (edge1 - edge0)
+    if t <= 0 {
+        return 0
+    }
+    if t >= 1 {
+        return 1
+    }
+    return t * t * (3 - 2 * t)
+}
+
+// Quadratic ease-in curve (`t^2`), clamped to `0..1`.
+fn ease_in(t: number) -> number {
+    if t <= 0 {
+        return 0
+    }
+    if t >= 1 {
+        return 1
+    }
+    return t * t
+}
+
+// Quadratic ease-out curve (`1 - (1 - t)^2`), clamped to `0..1`.
+fn ease_out(t: number) -> number {
+    if t <= 0 {
+        return 0
+    }
+    if t >= 1 {
+        return 1
+    }
+    let inv = 1 - t
+    return 1 - inv * inv
+}
+
+// Quadratic ease-in-out curve, clamped to `0..1`.
+fn ease_in_out(t: number) -> number {
+    if t <= 0 {
+        return 0
+    }
+    if t >= 1 {
+        return 1
+    }
+    if t < 0.5 {
+        return 2 * t * t
+    }
+    let inv = -2 * t + 2
+    return 1 - (inv * inv) / 2
+}
+
+// Moves `current` toward `target` by at most `step` (positive) without overshooting.
+fn approach(current: number, target: number, step: number) -> number {
+    if step <= 0 {
+        return current
+    }
+    if current < target {
+        let next = current + step
+        if next > target {
+            return target
+        }
+        return next
+    }
+    if current > target {
+        let next = current - step
+        if next < target {
+            return target
+        }
+        return next
+    }
+    return target
+}
+
+// Safe percentage `(part * 100) / whole` (returns 0 when `whole == 0`).
+fn percent(part: number, whole: number) -> number {
+    if whole == 0 {
+        return 0
+    }
+    return (part * 100) / whole
+}

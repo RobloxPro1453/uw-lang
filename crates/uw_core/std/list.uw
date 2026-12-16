@@ -58,3 +58,131 @@ fn reverse(l: list) {
         l[l.length - 1 - i] = t
     }
 }
+
+// Exchanges the two slots `i` and `j` in place when both are valid indices.
+fn swap(l: list, i: number, j: number) {
+    if i < 0 or j < 0 or i >= l.length or j >= l.length {
+        return
+    }
+    let t = l[i]
+    l[i] = l[j]
+    l[j] = t
+}
+
+// Sets every element of `l` to `value`.
+fn fill(l: list, value: number) {
+    for i in 0..l.length {
+        l[i] = value
+    }
+}
+
+// Copies elements from `src` into `dst` up to the shorter list's length.
+fn copy(dst: list, src: list) {
+    let n = dst.length
+    if src.length < n {
+        n = src.length
+    }
+    for i in 0..n {
+        dst[i] = src[i]
+    }
+}
+
+// How many elements of `l` equal `x`.
+fn count_eq(l: list, x: number) -> number {
+    let n = 0
+    for v in l {
+        if v == x {
+            n += 1
+        }
+    }
+    return n
+}
+
+// Arithmetic mean of `l`'s elements (`sum(l) / l.length`).
+fn average(l: list) -> number {
+    return sum(l) / l.length
+}
+
+// Sorts `l` in ascending order in place (deterministic selection sort; works for any list size).
+fn sort_asc(l: list) {
+    let n = l.length
+    if n <= 1 {
+        return
+    }
+    for i in 0..n - 1 {
+        let best = i
+        for j in i + 1..n {
+            if l[j] < l[best] {
+                best = j
+            }
+        }
+        if best != i {
+            let t = l[i]
+            l[i] = l[best]
+            l[best] = t
+        }
+    }
+}
+
+// Sorts `l` in descending order in place (highest value first).
+fn sort_desc(l: list) {
+    let n = l.length
+    if n <= 1 {
+        return
+    }
+    for i in 0..n - 1 {
+        let best = i
+        for j in i + 1..n {
+            if l[j] > l[best] {
+                best = j
+            }
+        }
+        if best != i {
+            let t = l[i]
+            l[i] = l[best]
+            l[best] = t
+        }
+    }
+}
+
+// Shuffles `l` in place using the Warband engine's random generator (Fisher-Yates).
+fn shuffle(l: list) {
+    let n = l.length
+    if n <= 1 {
+        return
+    }
+    for k in 0..n - 1 {
+        let i = n - 1 - k
+        let j = math.random_in_range(0, i + 1)
+        if j != i {
+            let t = l[i]
+            l[i] = l[j]
+            l[j] = t
+        }
+    }
+}
+
+// Deterministic Fisher-Yates shuffle using a 12-bit Hull-Dobell LCG (`seed -> next_seed`).
+// Returns the updated seed so callers can chain reproducible shuffles without engine RNG.
+fn shuffle_seeded(l: list, seed: number) -> number {
+    let s = seed % 4096
+    if s < 0 {
+        s = s + 4096
+    }
+    let n = l.length
+    if n <= 1 {
+        return s
+    }
+    for k in 0..n - 1 {
+        let i = n - 1 - k
+        s = (s * 257 + 1021) % 4096
+        let span = i + 1
+        let j = s % span
+        if j != i {
+            let t = l[i]
+            l[i] = l[j]
+            l[j] = t
+        }
+    }
+    return s
+}
