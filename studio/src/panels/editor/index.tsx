@@ -553,20 +553,24 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       // Yakalanan modele bağlı kal: await sırasında panel başka hedefe
       // geçtiyse aktif model onundur; onun içeriği bu yola yazılamaz.
       const value = model.getValue();
+      const submittedVersion = model.getAlternativeVersionId();
       await api.writeTextFile(path, value);
-      // The written text is the new disk baseline, registered immediately
-      // so the next poll compares against what we just saved.
+      // Always advance the saved baseline to what landed on disk, even if the
+      // user edited the buffer again while the write was in flight.
+      savedTextByKeyRef.current.set(path, value);
+      if (model.getAlternativeVersionId() === submittedVersion) {
+        savedVersionByKeyRef.current.set(path, submittedVersion);
+      } else {
+        savedVersionByKeyRef.current.delete(path);
+      }
       registerFileBaseline(dirtyOwnerId, path, value);
       externalChangedPathsRef.current = externalChangedPathsRef.current.filter((p) => p !== path);
       setSaveBlockedExternal(false);
-      // Only clear dirty when nothing changed while the write was in flight.
-      if (model.getValue() === value) {
-        savedVersionByKeyRef.current.set(path, model.getAlternativeVersionId());
-        savedTextByKeyRef.current.set(path, value);
-        dirtyByKeyRef.current.set(path, false);
-        syncDirtyToStore();
-        if (modelRef.current === model) setDirtyBoth(false);
-      }
+      // Recompute dirty against the freshly written disk content.
+      const nowDirty = model.getValue() !== value;
+      dirtyByKeyRef.current.set(path, nowDirty);
+      syncDirtyToStore();
+      if (modelRef.current === model) setDirtyBoth(nowDirty);
       pushConsole(`Kaydedildi: ${path}`);
     } catch (e) {
       pushConsole(`Kaydetme başarısız: ${String(e)}`);
@@ -609,9 +613,14 @@ export default function EditorPanel(props: IDockviewPanelProps) {
 
     let editor: StandaloneEditor;
     try {
+      // Explicit model creation guarantees Monaco will never auto-dispose the
+      // initial model when switching targets via `editor.setModel(...)`.
+      const initialModel = monaco.editor.createModel(
+        initialContentRef.current,
+        languageForPath(path),
+      );
       editor = monaco.editor.create(host, {
-      value: initialContentRef.current,
-      language: languageForPath(path),
+      model: initialModel,
       theme: monacoThemeFor(initialThemeRef.current),
       readOnly: initialReadOnlyRef.current,
       domReadOnly: initialReadOnlyRef.current,

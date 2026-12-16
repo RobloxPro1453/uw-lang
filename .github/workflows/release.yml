@@ -162,7 +162,9 @@ jobs:
           UWLANG: quick start
           ===================
 
-          You need Mount & Blade: Warband 1.174. Nothing else has to be installed.
+          You need Mount & Blade: Warband 1.174.
+          `uw.exe` needs nothing else installed; `uw-studio.exe` uses Windows' built-in
+          Microsoft Edge WebView2 Runtime (preinstalled on Windows 10/11).
 
           Your first mod
             1. Double-click `uw-studio.exe` (or run `.\uw.exe studio`) for the desktop workbench, OR

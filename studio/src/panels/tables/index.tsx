@@ -207,7 +207,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
 
   // --- drafts -------------------------------------------------------------
   const initialFor = useCallback(
-    (record: TableRecord, draftKey: string): string => {
+    (record: TableRecord, draftKey: string, tableName: string = selectedTable): string => {
       const field = record.fields.find((f) => f.name === draftKey);
       if (field) {
         if (field.ty === "text") {
@@ -231,7 +231,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
         const packName = draftKey.slice(0, dot);
         const partName = draftKey.slice(dot + 1);
         const pack = record.fields.find((f) => f.name === packName);
-        const packSchema = schemaOf(selectedTable)?.fields.find((f) => f.name === packName);
+        const packSchema = schemaOf(tableName)?.fields.find((f) => f.name === packName);
         if (pack && packSchema) {
           return partValues(pack, packSchema).get(partName) ?? "";
         }
@@ -247,10 +247,10 @@ export default function TablesPanel(props: IDockviewPanelProps) {
       const recordDrafts = drafts[key];
       if (!record || !recordDrafts) return [];
       return Object.entries(recordDrafts).filter(
-        ([draftKey, text]) => text !== initialFor(record, draftKey),
+        ([draftKey, text]) => text !== initialFor(record, draftKey, selectedTable),
       );
     },
-    [drafts, initialFor, records],
+    [drafts, initialFor, records, selectedTable],
   );
 
   const dirtyKeys = useMemo(
@@ -259,8 +259,25 @@ export default function TablesPanel(props: IDockviewPanelProps) {
   );
   const dirtyCount = dirtyKeys.reduce((n, k) => n + dirtyEntriesFor(k).length, 0);
 
-  const dirtyCountRef = useRef(dirtyCount);
-  dirtyCountRef.current = dirtyCount;
+  // Closure guard inspects unsaved drafts across ALL loaded tables, not just the
+  // currently visible tab (editing table A then switching to table B stays protected).
+  const allTablesDirtyCount = useMemo(() => {
+    if (!data) return 0;
+    let total = 0;
+    for (const [tableName, tableRecords] of Object.entries(data.tables)) {
+      for (const record of tableRecords) {
+        const recordDrafts = drafts[recordKey(record)];
+        if (!recordDrafts) continue;
+        for (const [draftKey, text] of Object.entries(recordDrafts)) {
+          if (text !== initialFor(record, draftKey, tableName)) total += 1;
+        }
+      }
+    }
+    return total;
+  }, [data, drafts, initialFor]);
+
+  const dirtyCountRef = useRef(allTablesDirtyCount);
+  dirtyCountRef.current = allTablesDirtyCount;
   const panelId = props.api.id;
 
   // Exit guard scoped to closing this tab or closing the whole window.

@@ -263,7 +263,8 @@ export default function MapPanel(props: IDockviewPanelProps) {
 
   const zonesDirty = useMemo(() => JSON.stringify(zones) !== savedZonesJson, [zones, savedZonesJson]);
 
-  const load = useCallback(async (): Promise<boolean> => {
+  const load = useCallback(async (opts?: { includeZones?: boolean }): Promise<boolean> => {
+    const includeZones = opts?.includeZones ?? true;
     if (!inTauri || !workspace) return false;
     const run = ++runRef.current;
     const stale = () => runRef.current !== run;
@@ -286,20 +287,32 @@ export default function MapPanel(props: IDockviewPanelProps) {
     } catch {
       if (!stale()) setBaseParties([]);
     }
-    try {
-      const zdoc = await api.mapZonesLoad(workspace);
-      if (!stale()) {
-        setZones(zdoc.zones ?? []);
-        setSavedZonesJson(JSON.stringify(zdoc.zones ?? []));
-      }
-    } catch {
-      if (!stale()) {
-        setZones([]);
-        setSavedZonesJson("[]");
+    if (includeZones) {
+      try {
+        const zdoc = await api.mapZonesLoad(workspace);
+        if (!stale()) {
+          setZones(zdoc.zones ?? []);
+          setSavedZonesJson(JSON.stringify(zdoc.zones ?? []));
+        }
+      } catch (e: unknown) {
+        if (!stale()) {
+          setSaveError(`Harita bölgeleri okunamadı: ${e instanceof Error ? e.message : String(e)}`);
+        }
       }
     }
     return ok;
   }, [workspace]);
+
+  const handleManualRefresh = useCallback(async () => {
+    if (loading || saving || exporting) return;
+    if (zonesDirty) {
+      const ok = await dialogs.confirm(
+        "Kaydedilmemiş harita bölge/rota değişiklikleri var.\nYenilenirse bu değişiklikler diskteki hâline dönecek. Yine de yenilemek istiyor musun?",
+      );
+      if (!ok) return;
+    }
+    await load({ includeZones: true });
+  }, [loading, saving, exporting, zonesDirty, load]);
 
   useEffect(() => {
     void load();
@@ -339,9 +352,12 @@ export default function MapPanel(props: IDockviewPanelProps) {
     setDrafts({});
     setSelectedKey(null);
     setBaseSelectedId(null);
+    setZones([]);
+    setSavedZonesJson("[]");
     setSelectedZoneId(null);
     setDrawingPts([]);
     setTool("select");
+    setSaveError(null);
     fittedRef.current = false;
   }, [workspace]);
 
@@ -1181,10 +1197,12 @@ export default function MapPanel(props: IDockviewPanelProps) {
     });
   };
 
-  // --- save & export ----------------------------------------------------------
+  // --- save & export (serialized so Save and Export never race on map_zones.json) ---
   const saveAll = async () => {
-    if (!workspace || saving || totalDirtyCount === 0) return;
+    if (!workspace || saving || exporting || totalDirtyCount === 0) return;
     const wsAtStart = workspace;
+    const zonesSnapshot = zones;
+    const shouldSaveZones = zonesDirty;
     setSaving(true);
     setSaveError(null);
     const failures: string[] = [];
@@ -1199,7 +1217,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
       const draft = drafts[partyKey(party)];
       if (!draft) continue;
       try {
-        await api.tableSaveRecordFields(workspace, party.file, party.mode, party.kind, party.id, [
+        await api.tableSaveRecordFields(wsAtStart, party.file, party.mode, party.kind, party.id, [
           {
             name: "initial_coordinates",
             text: `(${fmtMilli(Math.round(draft[0] * 1000))}, ${fmtMilli(Math.round(draft[1] * 1000))})`,
@@ -1213,11 +1231,13 @@ export default function MapPanel(props: IDockviewPanelProps) {
     }
 
     let savedZonesOk = false;
-    if (zonesDirty) {
+    if (shouldSaveZones && workspaceRef.current === wsAtStart) {
       try {
-        const res = await api.mapZonesSave(workspace, { version: 1, zones });
-        setSavedZonesJson(JSON.stringify(res.zones));
-        savedZonesOk = true;
+        const res = await api.mapZonesSave(wsAtStart, { version: 1, zones: zonesSnapshot });
+        if (workspaceRef.current === wsAtStart) {
+          setSavedZonesJson(JSON.stringify(res.zones));
+          savedZonesOk = true;
+        }
       } catch (e: unknown) {
         failures.push(`Bölgeler: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -1225,12 +1245,13 @@ export default function MapPanel(props: IDockviewPanelProps) {
 
     setSaving(false);
     if (savedParties > 0) pushConsole(`✔ Harita: ${savedParties} parti konumu kaydedildi`);
-    if (savedZonesOk) pushConsole(`✔ Harita: ${zones.length} bölge/rota kaydedildi (.uw-studio/map_zones.json)`);
-    if (failures.length > 0) setSaveError(failures.join("\n"));
+    if (savedZonesOk) pushConsole(`✔ Harita: ${zonesSnapshot.length} bölge/rota kaydedildi (.uw-studio/map_zones.json)`);
+    if (failures.length > 0 && workspaceRef.current === wsAtStart) setSaveError(failures.join("\n"));
 
+    // Reload ONLY parties after a party write so rejected or concurrent zone edits stay intact.
     if (savedParties > 0 && workspaceRef.current === wsAtStart) {
-      const ok = await load();
-      if (ok) {
+      const ok = await load({ includeZones: false });
+      if (ok && workspaceRef.current === wsAtStart) {
         setDrafts((prev) => {
           const next = { ...prev };
           for (const [key, sent] of submitted) {
@@ -1246,17 +1267,24 @@ export default function MapPanel(props: IDockviewPanelProps) {
   };
 
   const exportUwZones = async (openAfter: boolean) => {
-    if (!workspace || exporting) return;
+    if (!workspace || exporting || saving) return;
+    const wsAtStart = workspace;
+    const zonesSnapshot = zones;
     setExporting(true);
     setSaveError(null);
     try {
-      const res = await api.mapZonesExportUw(workspace, "lib/map_zones.uw", { version: 1, zones });
-      setSavedZonesJson(JSON.stringify(zones));
+      const res = await api.mapZonesExportUw(wsAtStart, "lib/map_zones.uw", {
+        version: 1,
+        zones: zonesSnapshot,
+      });
+      if (workspaceRef.current !== wsAtStart) return;
+      setSavedZonesJson(JSON.stringify(zonesSnapshot));
       pushConsole(`✔ Harita UW kodu üretildi: lib/map_zones.uw (${res.zoneCount} katman, ${res.lines} satır)`);
       if (openAfter) {
         openEditor(res.path, 1);
       }
     } catch (e: unknown) {
+      if (workspaceRef.current !== wsAtStart) return;
       const msg = e instanceof Error ? e.message : String(e);
       setSaveError(msg);
       pushConsole(`✖ Harita UW kodu üretilemedi: ${msg}`);
@@ -1524,8 +1552,8 @@ export default function MapPanel(props: IDockviewPanelProps) {
               <button
                 type="button"
                 className="uw-btn uw-btn-sm"
-                disabled={loading}
-                onClick={() => void load()}
+                disabled={loading || saving || exporting}
+                onClick={() => void handleManualRefresh()}
                 title="Konumları ve bölgeleri yeniden oku"
               >
                 <RefreshCw size={12} />
@@ -1533,7 +1561,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
               <button
                 type="button"
                 className="uw-btn uw-btn-sm"
-                disabled={exporting || zones.length === 0}
+                disabled={exporting || saving || zones.length === 0}
                 onClick={() => void exportUwZones(true)}
                 title="Çizili bölge ve rotaları saf UW kodu olarak lib/map_zones.uw dosyasına yaz"
               >
@@ -1543,7 +1571,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
               <button
                 type="button"
                 className={totalDirtyCount > 0 ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
-                disabled={saving || totalDirtyCount === 0}
+                disabled={saving || exporting || totalDirtyCount === 0}
                 onClick={() => void saveAll()}
               >
                 <Save size={12} />
@@ -2010,7 +2038,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
                         type="button"
                         className="uw-btn uw-btn-primary uw-btn-sm"
                         style={{ flex: 1, justifyContent: "center" }}
-                        disabled={exporting}
+                        disabled={exporting || saving}
                         onClick={() => void exportUwZones(true)}
                       >
                         <FileCode2 size={12} />
