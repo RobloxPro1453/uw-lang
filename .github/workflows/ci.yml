@@ -10,6 +10,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -87,6 +88,12 @@ jobs:
         shell: pwsh
         run: cargo test --workspace --locked
 
+      - name: Test UW Studio Rust backend
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path studio/dist | Out-Null
+          cargo test --manifest-path studio/src-tauri/Cargo.toml --locked
+
       - name: uw_runtime unit tests (py3)
         shell: pwsh
         run: |
@@ -120,7 +127,7 @@ jobs:
       - name: Fetch the kit (uw setup) for the generator gate
         shell: pwsh
         run: |
-          & target\debug\uw.exe setup
+          & target\debug\uw.exe setup --python $env:UW_PYTHON27
           if ($LASTEXITCODE -ne 0) { throw 'uw setup failed' }
           "UW_KIT_DIR=$env:LOCALAPPDATA\uw\Module_system 1.171" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
