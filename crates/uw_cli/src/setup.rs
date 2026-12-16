@@ -370,17 +370,33 @@ pub fn generate_atlas(kit: &Path, python: &Path, out_atlas: &Path) -> Result<(),
         kept: uw_kitrun::Kept::default(),
     };
     progress("setup     generating Native atlas from Module System 1.171...".to_owned());
-    let kit_hash = uw_kitrun::kit_hash(kit).map_err(|e| e.to_string())?;
-    uw_kitrun::stage(&stage).map_err(|e| e.to_string())?;
+    let report = uw_kitrun::build(&stage, python).map_err(|e| {
+        let _ = fs::remove_dir_all(&staging);
+        e.to_string()
+    })?;
+    if !report.failed_steps.is_empty() {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(format!(
+            "atlas generation failed: kit build failed in {}",
+            report.failed_steps.join(", ")
+        ));
+    }
+    let kit_hash = report.kit_hash;
     let script = staging.join("_uw_atlas_dump.py");
     fs::write(&script, ATLAS_DUMP_PY).map_err(|e| format!("{}: {e}", script.display()))?;
     let tmp_atlas = out_atlas.with_extension("json.tmp");
-    let output = Command::new(python)
-        .args(["-B", "-E", "-s"])
+    let mut cmd = Command::new(python);
+    cmd.args(["-B", "-E", "-s"])
         .arg(&script)
         .arg(&tmp_atlas)
         .arg(&kit_hash)
-        .current_dir(&staging)
+        .current_dir(&staging);
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().to_uppercase().starts_with("PYTHON") {
+            cmd.env_remove(&key);
+        }
+    }
+    let output = cmd
         .output()
         .map_err(|e| format!("failed to run Python 2.7 at {}: {e}", python.display()))?;
     let _ = fs::remove_dir_all(&staging);
