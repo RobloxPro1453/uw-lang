@@ -1987,21 +1987,28 @@ export default function MapPanel(props: IDockviewPanelProps) {
                     className="uw-input"
                     style={{ width: 138, height: 24, fontSize: 11.5 }}
                   />
-                  <div style={{ width: 178 }}>
+                  <div style={{ width: 196 }}>
                     <SearchSelect
                       value={newPartyTpl}
                       onChange={setNewPartyTpl}
                       height={24}
-                      searchable={false}
+                      searchPlaceholder="Miras alınacak parti (like)…"
                       options={[
-                        { value: "town_1", label: "Şehir", sublabel: "town_1", group: "Yerleşim" },
-                        { value: "castle_1", label: "Kale", sublabel: "castle_1", group: "Yerleşim" },
-                        { value: "village_1", label: "Köy", sublabel: "village_1", group: "Yerleşim" },
-                        { value: "zendar", label: "Özgür Merkez (Zendar)", sublabel: "zendar", group: "Özel Yapı" },
-                        { value: "four_ways_inn", label: "Han / Kavşak", sublabel: "four_ways_inn", group: "Özel Yapı" },
-                        { value: "salt_mine", label: "Labirent / Maden / Zindan", sublabel: "salt_mine", group: "Özel Yapı" },
-                        { value: "dhorak_keep", label: "Harabe / Gizli Kale", sublabel: "dhorak_keep", group: "Özel Yapı" },
-                        { value: "training_ground_1", label: "Eğitim / Kamp Alanı", sublabel: "training_ground_1", group: "Özel Yapı" },
+                        { value: "none", label: "Sıfırdan (like none)", sublabel: "none", group: "Temel" },
+                        ...baseParties
+                          .filter((b) => !b.system)
+                          .map((b) => ({
+                            value: b.id,
+                            label: b.name || b.id,
+                            sublabel: b.id,
+                            group: b.id.startsWith("town_")
+                              ? "Şehirler"
+                              : b.id.startsWith("castle_")
+                                ? "Kaleler"
+                                : b.id.startsWith("village_")
+                                  ? "Köyler"
+                                  : "Diğer Native Partiler",
+                          })),
                       ]}
                     />
                   </div>

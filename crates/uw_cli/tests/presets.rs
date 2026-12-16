@@ -22,6 +22,19 @@ fn repo_root() -> PathBuf {
         .join("..")
 }
 
+fn atlas_fixture() -> PathBuf {
+    let root = repo_root();
+    let staging = root.join("target").join("uw-staging").join("atlas.json");
+    if staging.is_file() {
+        return staging;
+    }
+    root.join("crates")
+        .join("uw_core")
+        .join("tests")
+        .join("fixtures")
+        .join("atlas_kit.json")
+}
+
 #[test]
 fn preset_native_and_empty_write_valid_checkable_projects() {
     let native_dir = scratch("native");
@@ -42,6 +55,7 @@ fn preset_native_and_empty_write_valid_checkable_projects() {
 
     let check_native = Command::new(uw_bin())
         .args(["check", &native_dir.to_string_lossy()])
+        .env("UW_ATLAS", atlas_fixture())
         .current_dir(repo_root())
         .output()
         .expect("check native preset");
@@ -70,6 +84,7 @@ fn preset_native_and_empty_write_valid_checkable_projects() {
 
     let check_empty = Command::new(uw_bin())
         .args(["check", &empty_dir.to_string_lossy()])
+        .env("UW_ATLAS", atlas_fixture())
         .current_dir(repo_root())
         .output()
         .expect("check empty preset");

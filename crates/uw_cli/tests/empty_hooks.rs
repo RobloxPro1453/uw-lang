@@ -14,6 +14,19 @@ fn repo_root() -> PathBuf {
         .join("..")
 }
 
+fn atlas_fixture() -> PathBuf {
+    let root = repo_root();
+    let staging = root.join("target").join("uw-staging").join("atlas.json");
+    if staging.is_file() {
+        return staging;
+    }
+    root.join("crates")
+        .join("uw_core")
+        .join("tests")
+        .join("fixtures")
+        .join("atlas_kit.json")
+}
+
 fn scratch(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "uw-empty-hooks-test-{}-{tag}",
@@ -37,6 +50,7 @@ fn empty_base_reports_unwritten_channeled_hooks_and_accepts_hook_overrides() {
 
     let out = Command::new(uw_bin())
         .args(["check", &dir.to_string_lossy()])
+        .env("UW_ATLAS", atlas_fixture())
         .current_dir(repo_root())
         .output()
         .expect("run uw check on empty base");
@@ -68,6 +82,7 @@ fn empty_base_refuses_native_call_with_clear_error() {
 
     let out = Command::new(uw_bin())
         .args(["check", &dir.to_string_lossy()])
+        .env("UW_ATLAS", atlas_fixture())
         .current_dir(repo_root())
         .output()
         .expect("run uw check with native() on empty base");
@@ -101,6 +116,7 @@ fn base_lock_refuses_switching_between_empty_and_native() {
 
     let out = Command::new(uw_bin())
         .args(["check", &dir.to_string_lossy()])
+        .env("UW_ATLAS", atlas_fixture())
         .current_dir(repo_root())
         .output()
         .expect("run uw check with mismatched base.lock");

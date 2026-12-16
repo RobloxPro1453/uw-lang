@@ -72,13 +72,10 @@ pub fn detect_channel(exe: &Path) -> InstallChannel {
     if std::env::var("UW_UPDATE_SOURCE").ok().as_deref() == Some("github") {
         return InstallChannel::Release;
     }
-    let in_uw_bin = exe
-        .parent()
-        .is_some_and(|dir| {
-            dir.join("uw-studio.exe").is_file()
-                || dir.join("python27").is_dir()
-                || dir.to_string_lossy().to_ascii_lowercase().contains("\\uw\\bin")
-                || dir.to_string_lossy().to_ascii_lowercase().contains("/uw/bin")
+    let norm_lower = norm.to_ascii_lowercase();
+    let in_uw_bin = norm_lower.contains("/uw/bin/")
+        || exe.parent().is_some_and(|dir| {
+            dir.join("uw-studio.exe").is_file() || dir.join("python27").is_dir()
         });
     if in_uw_bin {
         return InstallChannel::Release;

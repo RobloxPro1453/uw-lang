@@ -73,50 +73,12 @@ const MENU_FALLBACK: SearchSelectOption[] = [
   { value: "none", label: "Menü Yok", sublabel: "none", group: "Varsayılan" },
 ];
 
-const SCENE_PRESETS: Array<{
-  id: string;
-  label: string;
-  like: string;
-  flags: string[];
-  mission: string;
-}> = [
-  { id: "street", label: "Şehir Sokağı", like: "town_1_center", flags: ["sf_generate"], mission: "town_center" },
-  { id: "village", label: "Köy Meydanı", like: "village_1", flags: ["sf_generate"], mission: "village_center" },
-  { id: "castle", label: "Kale Avlusu", like: "castle_1_exterior", flags: ["sf_generate"], mission: "visit_town_castle" },
-  { id: "tavern", label: "Han / Salon", like: "town_1_tavern", flags: ["sf_indoors", "sf_no_horses"], mission: "town_center" },
-  { id: "labyrinth", label: "Labirent / Zindan", like: "salt_mine", flags: ["sf_indoors", "sf_no_horses"], mission: "lead_charge" },
-];
-
-const TERRAIN_PRESETS: SearchSelectOption[] = [
-  { value: "", label: "Şablondan miras al (önerilen)" },
-  {
-    value: "0x00000001300389800003a4ea000058340000637a0000399b",
-    label: "Düz Ova / Kasaba Çevresi",
-    sublabel: "plain",
-  },
-  {
-    value: "0x000000012000050000054954000046280000584e000073a7",
-    label: "Sık Ormanlık Alan",
-    sublabel: "forest",
-  },
-  {
-    value: "0x000000024000050000046118000032d10000782c00002976",
-    label: "Karlı Kuzey Yaylası",
-    sublabel: "snow",
-  },
-  {
-    value: "0x0000000350000500000525490000192b00005f0e00004361",
-    label: "Çöl / Kanyon",
-    sublabel: "desert",
-  },
-];
-
 const SCENE_FLAG_OPTIONS: Array<{ id: string; label: string }> = [
-  { id: "sf_indoors", label: "Kapalı Mekân" },
-  { id: "sf_generate", label: "Arazi Üret" },
-  { id: "sf_no_horses", label: "At Yasak" },
-  { id: "sf_force_skybox", label: "Gökyüzü" },
-  { id: "sf_muddy_water", label: "Çamurlu Su" },
+  { id: "sf_indoors", label: "Kapalı Mekân (sf_indoors)" },
+  { id: "sf_generate", label: "Arazi Üret (sf_generate)" },
+  { id: "sf_no_horses", label: "At Yasak (sf_no_horses)" },
+  { id: "sf_force_skybox", label: "Gökyüzü (sf_force_skybox)" },
+  { id: "sf_muddy_water", label: "Çamurlu Su (sf_muddy_water)" },
 ];
 
 const MISSION_TEMPLATE_PRESETS: SearchSelectOption[] = [
@@ -247,6 +209,7 @@ export default function PartyInspectorCard({
   const [atlasMenus, setAtlasMenus] = useState<AtlasTableEntry[]>([]);
   const [atlasScenes, setAtlasScenes] = useState<AtlasTableEntry[]>([]);
   const [atlasMeshes, setAtlasMeshes] = useState<AtlasTableEntry[]>([]);
+  const [atlasMissions, setAtlasMissions] = useState<AtlasTableEntry[]>([]);
   const [brfMeshes, setBrfMeshes] = useState<AtlasTableEntry[]>([]);
   const [catalogTick, setCatalogTick] = useState(0);
 
@@ -325,14 +288,16 @@ export default function PartyInspectorCard({
       api.atlasTableEntries("menus", workspace).catch(() => []),
       api.atlasTableEntries("scenes", workspace).catch(() => []),
       api.atlasTableEntries("meshes", workspace).catch(() => []),
+      api.atlasTableEntries("mission_templates", workspace).catch(() => []),
       api.atlasTableEntries("brf_meshes", workspace).catch(() => []),
-    ]).then(([facs, icons, menus, scenes, meshes, brf]) => {
+    ]).then(([facs, icons, menus, scenes, meshes, missions, brf]) => {
       if (!alive) return;
       setAtlasFactions(facs);
       setAtlasIcons(icons);
       setAtlasMenus(menus);
       setAtlasScenes(scenes);
       setAtlasMeshes(meshes);
+      setAtlasMissions(missions);
       setBrfMeshes(brf);
     });
     return () => {
@@ -358,6 +323,10 @@ export default function PartyInspectorCard({
   const sceneOptions = useMemo(
     () => buildOptionsFromAtlas(atlasScenes, "", false, [{ value: "town_1_center", label: "town_1_center", group: "Native" }]),
     [atlasScenes],
+  );
+  const missionOptions = useMemo(
+    () => buildOptionsFromAtlas(atlasMissions, "", false, MISSION_TEMPLATE_PRESETS),
+    [atlasMissions],
   );
   const bgMeshOptions = useMemo(() => {
     const picMeshes = atlasMeshes.filter(
@@ -543,39 +512,6 @@ export default function PartyInspectorCard({
     }
   };
 
-  const applyMenuTemplate = (preset: "zendar" | "labyrinth" | "guild" | "empty") => {
-    const sceneTarget = lastCreatedScene || `${sanitizeIdent(record.id) || "loc"}_street`;
-    const hasSceneTarget =
-      lastCreatedScene !== null || atlasScenes.some((s) => s.id === sceneTarget);
-    const safeScene = hasSceneTarget ? sceneTarget : "town_1_center";
-    if (preset === "zendar") {
-      setNewMenuText(`${nameVal || initialName} özgür kentinin hareketli meydanına ulaştın.`);
-      setNewMenuMesh("mesh.pic_camp");
-      setNewMenuOptions([
-        { id: "walk_streets", label: "Sokaklarda dolaş", action: "scene", targetScene: safeScene, missionTemplate: "town_center" },
-        { id: "visit_tavern", label: "Hana gir", action: "scene", targetScene: "town_1_tavern", missionTemplate: "town_center" },
-        { id: "leave", label: "Şehirden ayrıl", action: "return" },
-      ]);
-    } else if (preset === "labyrinth") {
-      setNewMenuText(`${nameVal || initialName} girişindeki kadim taş kemerlerin önünde duruyorsun.`);
-      setNewMenuMesh("mesh.pic_camp");
-      setNewMenuOptions([
-        { id: "enter_labyrinth", label: "Labirente gir ve keşfet", action: "scene", targetScene: hasSceneTarget ? safeScene : "salt_mine", missionTemplate: "lead_charge" },
-        { id: "leave", label: "Geri çekil", action: "return" },
-      ]);
-    } else if (preset === "guild") {
-      setNewMenuText(`${nameVal || initialName} karargâhına giriş yaptın.`);
-      setNewMenuMesh("mesh.pic_arms_swadian");
-      setNewMenuOptions([
-        { id: "enter_hall", label: "Ana salona gir", action: "scene", targetScene: hasSceneTarget ? safeScene : "castle_1_interior", missionTemplate: "visit_town_castle" },
-        { id: "leave", label: "Ayrıl", action: "return" },
-      ]);
-    } else {
-      setNewMenuText(`${nameVal || initialName} noktasına ulaştın.`);
-      setNewMenuOptions([{ id: "leave", label: "Ayrıl", action: "return" }]);
-    }
-  };
-
   const handleCreateCustomMenu = async () => {
     if (builderBusy || record.mode === "decompile") return;
     const id = sanitizeIdent(newMenuId);
@@ -745,7 +681,7 @@ export default function PartyInspectorCard({
               onChange={(e) => setNameVal(e.target.value)}
               className="uw-input"
               style={{ height: 27, fontSize: 12 }}
-              placeholder="Ör. Zendar, Kuzey Labirenti…"
+              placeholder="Görünen ad"
             />
           </label>
 
@@ -868,7 +804,7 @@ export default function PartyInspectorCard({
                   onChange={(e) => setNewIconId(e.target.value)}
                   className="uw-input mono"
                   style={{ height: 26, fontSize: 11.5 }}
-                  placeholder="orn: labirent_kapisi"
+                  placeholder="ozel_ikon"
                 />
               </label>
 
@@ -899,17 +835,14 @@ export default function PartyInspectorCard({
                   />
                 </label>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <span style={{ fontSize: 11, color: "var(--muted)" }}>Miras Şablon</span>
+                  <span style={{ fontSize: 11, color: "var(--muted)" }}>Miras (like)</span>
                   <SearchSelect
                     value={newIconLike}
-                    options={[
-                      { value: "town", label: "town" },
-                      { value: "castle_a", label: "castle_a" },
-                      { value: "village_a", label: "village_a" },
-                      { value: "camp", label: "camp" },
-                    ]}
+                    options={iconOptions
+                      .filter((o) => o.value.startsWith("map_icon."))
+                      .map((o) => ({ ...o, value: o.value.slice("map_icon.".length) }))}
                     onChange={setNewIconLike}
-                    searchable={false}
+                    searchPlaceholder="Temel ikon ara…"
                     height={26}
                   />
                 </div>
@@ -965,7 +898,7 @@ export default function PartyInspectorCard({
               style={{ justifyContent: "center", height: 27 }}
               onClick={() => setShowMenuBuilder(true)}
             >
-              <Plus size={12} /> Özel Giriş Menüsü Oluştur (Zendar / Labirent…)
+              <Plus size={12} /> Yeni Özel Menü Oluştur
             </button>
           ) : (
             <div
@@ -974,7 +907,7 @@ export default function PartyInspectorCard({
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>
-                  Özel Menü Oluşturucu
+                  Yeni Menü (menu)
                 </span>
                 <button
                   type="button"
@@ -983,28 +916,6 @@ export default function PartyInspectorCard({
                 >
                   Kapat
                 </button>
-              </div>
-
-              {/* 1-Click Menu Templates */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
-                {(
-                  [
-                    { id: "zendar", label: "Zendar / Şehir" },
-                    { id: "labyrinth", label: "Labirent / Harabe" },
-                    { id: "guild", label: "Lonca / Salon" },
-                    { id: "empty", label: "Boş Menü" },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className="uw-btn uw-btn-sm"
-                    style={{ justifyContent: "center", fontSize: 10.5 }}
-                    onClick={() => applyMenuTemplate(t.id)}
-                  >
-                    {t.label}
-                  </button>
-                ))}
               </div>
 
               <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
@@ -1170,9 +1081,10 @@ export default function PartyInspectorCard({
                         />
                         <SearchSelect
                           value={opt.missionTemplate || "town_center"}
-                          options={MISSION_TEMPLATE_PRESETS}
+                          options={missionOptions}
                           height={24}
-                          searchable={false}
+                          placeholder="Görev şablonu…"
+                          searchPlaceholder="mission_template ara…"
                           onChange={(val) =>
                             setNewMenuOptions((prev) =>
                               prev.map((x, i) => (i === idx ? { ...x, missionTemplate: val } : x)),
@@ -1193,6 +1105,21 @@ export default function PartyInspectorCard({
                             prev.map((x, i) => (i === idx ? { ...x, targetMenu: val } : x)),
                           )
                         }
+                      />
+                    )}
+                    {opt.action === "custom" && (
+                      <textarea
+                        value={opt.customCode ?? ""}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setNewMenuOptions((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, customCode: v } : x)),
+                          );
+                        }}
+                        rows={2}
+                        className="uw-input mono"
+                        style={{ height: "auto", padding: "4px 6px", fontSize: 11, resize: "vertical" }}
+                        placeholder="// Özel UW ifadeleri…"
                       />
                     )}
                   </div>
@@ -1263,27 +1190,8 @@ export default function PartyInspectorCard({
             style={{ display: "flex", flexDirection: "column", gap: 8, padding: 10 }}
           >
             <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>
-              Yeni Sokak / İç Mekân Sahnesi
+              Yeni Sahne (new scene)
             </span>
-
-            {/* Quick Scene Presets */}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-              {SCENE_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={newSceneLike === p.like ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
-                  style={{ fontSize: 10.5, height: 22 }}
-                  onClick={() => {
-                    setNewSceneLike(p.like);
-                    setNewSceneFlags(p.flags);
-                    setNewSceneId(`${sanitizeIdent(record.id) || "loc"}_${p.id}`);
-                  }}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
 
             <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
               Sahne Kimliği
@@ -1292,22 +1200,22 @@ export default function PartyInspectorCard({
                 onChange={(e) => setNewSceneId(e.target.value)}
                 className="uw-input mono"
                 style={{ height: 26, fontSize: 11.5 }}
-                placeholder="orn: zendar_sokak, kadim_labirent"
+                placeholder="ozel_sahne"
               />
             </label>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>Temel Alınacak Sahne (like)</span>
+              <span style={{ fontSize: 11, color: "var(--muted)" }}>Miras Alınacak Sahne (like)</span>
               <SearchSelect
                 value={newSceneLike}
                 options={sceneOptions}
                 onChange={setNewSceneLike}
-                searchPlaceholder="Native sahne ara (town_1_center, tavern…)…"
+                searchPlaceholder="Atlas veya proje sahnesi ara…"
               />
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>Sahne Özellikleri</span>
+              <span style={{ fontSize: 11, color: "var(--muted)" }}>Sahne Bayrakları (scene_flags)</span>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                 {SCENE_FLAG_OPTIONS.map((f) => {
                   const active = newSceneFlags.includes(f.id);
@@ -1330,16 +1238,16 @@ export default function PartyInspectorCard({
               </div>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>Arazi Tohumu (isteğe bağlı)</span>
-              <SearchSelect
+            <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
+              Arazi Kodu — terrain_code (isteğe bağlı)
+              <input
                 value={newSceneTerrain}
-                options={TERRAIN_PRESETS}
-                onChange={setNewSceneTerrain}
-                allowCustom
-                searchPlaceholder="Hazır biyom seç veya 0x… kodu yaz"
+                onChange={(e) => setNewSceneTerrain(e.target.value)}
+                className="uw-input mono"
+                style={{ height: 26, fontSize: 11 }}
+                placeholder="0x… (boş = şablondan miras)"
               />
-            </div>
+            </label>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
               <span style={{ fontSize: 11, color: "var(--muted)" }}>Özel İç Mekân Mesh'i (isteğe bağlı)</span>
