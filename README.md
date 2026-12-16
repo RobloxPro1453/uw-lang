@@ -5,7 +5,6 @@
 <p align="center">
   <a href="https://github.com/RobloxPro1453/uw-lang/releases/latest"><img src="https://img.shields.io/badge/release-v0.3.0%20Windows-3e7b4f?style=flat-square" alt="Release v0.3.0 Windows"></a>
   <a href="docs/guide.md"><img src="https://img.shields.io/badge/documentation-Language%20Reference-2f5d8a?style=flat-square" alt="Language Reference"></a>
-  <a href="https://discord.gg/cjKbchTa2c"><img src="https://img.shields.io/badge/community-Discord-6e4a7e?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20NC%201.0-555555?style=flat-square" alt="PolyForm Noncommercial 1.0.0"></a>
 </p>
 

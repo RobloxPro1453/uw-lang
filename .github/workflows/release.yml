@@ -63,7 +63,7 @@ jobs:
           if (!(Test-Path 'target\x86_64-pc-windows-msvc\release\uw.exe')) { throw 'uw.exe missing' }
 
       - name: Setup Node.js 22 for UW Studio
-        uses: actions/setup-node@39370e3970a6d050c480ffad7ff0ed4d3fdee5af # v4.1.0
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'

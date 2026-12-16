@@ -1,8 +1,8 @@
 // Quiet 24px Status Bar (supports Kurumsal Koyu, Kurumsal Açık, Warband Klasik).
 
-import { type CSSProperties } from "react";
-import { Loader2 } from "lucide-react";
-import { severityOf } from "../api";
+import { useEffect, useState, type CSSProperties } from "react";
+import { ArrowUpCircle, Loader2 } from "lucide-react";
+import { api, inTauri, severityOf } from "../api";
 import { baseName } from "../lib/paths";
 import { useStudio } from "../store";
 
@@ -34,6 +34,29 @@ export default function StatusBar({ onOpenSettings }: { onOpenSettings: () => vo
     openPanel,
     openFolderDialog,
   } = useStudio();
+
+  const [availableUpdate, setAvailableUpdate] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!inTauri) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      api
+        .checkEcosystemUpdate()
+        .then((res) => {
+          if (!cancelled && res.updateAvailable && res.latest) {
+            setAvailableUpdate(res.latest);
+          }
+        })
+        .catch(() => {
+          /* silent on offline */
+        });
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   const errors = diagnostics.filter((d) => severityOf(d) === "error").length;
   const warnings = diagnostics.filter((d) => severityOf(d) === "warning").length;
@@ -147,6 +170,23 @@ export default function StatusBar({ onOpenSettings }: { onOpenSettings: () => vo
         >
           Konsol
         </button>
+
+        {availableUpdate && (
+          <button
+            type="button"
+            title={`Yeni UW sürümü hazır (${availableUpdate}) — güncellemek için tıklayın`}
+            onClick={onOpenSettings}
+            style={{
+              ...segBtn,
+              borderLeft: "1px solid var(--border)",
+              color: "var(--accent)",
+              fontWeight: 500,
+            }}
+          >
+            <ArrowUpCircle size={12} />
+            <span>{availableUpdate} hazır</span>
+          </button>
+        )}
 
         <button
           type="button"

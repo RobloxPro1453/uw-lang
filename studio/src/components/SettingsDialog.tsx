@@ -57,6 +57,7 @@ export default function SettingsDialog({
   const [ecoMsg, setEcoMsg] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<EcosystemUpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [applyingUpdate, setApplyingUpdate] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -82,6 +83,14 @@ export default function SettingsDialog({
       })
       .catch(() => {
         /* best effort */
+      });
+    api
+      .checkEcosystemUpdate()
+      .then((res) => {
+        if (!cancelled) setUpdateInfo(res);
+      })
+      .catch(() => {
+        /* silent when offline */
       });
     return () => {
       cancelled = true;
@@ -124,6 +133,23 @@ export default function SettingsDialog({
       });
     } finally {
       setCheckingUpdate(false);
+    }
+  };
+
+  const handleApplyUpdate = async () => {
+    if (!inTauri || applyingUpdate) return;
+    setApplyingUpdate(true);
+    setEcoMsg(null);
+    try {
+      const msg = await api.applyEcosystemUpdate();
+      setEcoMsg(msg);
+      pushConsole(`✓ ${msg}`);
+    } catch (e) {
+      const err = `Güncelleme hatası: ${String(e)}`;
+      setEcoMsg(err);
+      pushConsole(`✖ ${err}`);
+    } finally {
+      setApplyingUpdate(false);
     }
   };
 
@@ -352,10 +378,25 @@ export default function SettingsDialog({
                     {updateInfo.error ? (
                       <span>{updateInfo.error}</span>
                     ) : updateInfo.updateAvailable ? (
-                      <span>
-                        Yeni sürüm hazır: <strong>{updateInfo.latest}</strong> (mevcut v{updateInfo.current}).{" "}
-                        Terminalden <span className="mono">uw update</span> çalıştırarak güncelleyebilirsiniz.
-                      </span>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                        <span>
+                          Yeni sürüm hazır: <strong>{updateInfo.latest}</strong> (mevcut v{updateInfo.current}).
+                        </span>
+                        <button
+                          type="button"
+                          className="uw-btn uw-btn-primary"
+                          disabled={applyingUpdate}
+                          onClick={() => void handleApplyUpdate()}
+                          style={{ height: 24, padding: "0 10px", fontSize: 11.5 }}
+                        >
+                          {applyingUpdate ? (
+                            <RefreshCw size={12} className="uw-spin" />
+                          ) : (
+                            <Download size={12} />
+                          )}
+                          {applyingUpdate ? "Güncelleniyor…" : "Şimdi Güncelle"}
+                        </button>
+                      </div>
                     ) : (
                       <span>
                         En güncel sürüm kullanılıyor (v{updateInfo.current}
