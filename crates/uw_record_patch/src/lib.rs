@@ -433,7 +433,10 @@ fn patch_record(
         let hits: Vec<&Entry> = table
             .entries
             .iter()
-            .filter(|e| entry_label(e).is_some_and(|n| n.eq_ignore_ascii_case(base)))
+            .filter(|e| {
+                entry_label(e).is_some_and(|n| n.eq_ignore_ascii_case(base))
+                    || e.id.as_deref().is_some_and(|id| id.eq_ignore_ascii_case(base))
+            })
             .collect();
         // The refusal says which case it is: the name is absent, `#0` was written, the occurrence
         // runs past the hits, or the name is ambiguous without an occurrence. (Saying "no such
@@ -718,6 +721,23 @@ mod tests {
         )
         .expect_err("an unknown like target is reported");
         assert!(err.contains("has no troop 'yokboyle_biri'"), "{err}");
+    }
+
+    #[test]
+    fn patch_new_record_accepts_kit_id_prefix_in_like() {
+        let atlas = troop_atlas();
+        let patch = patch_new_record(
+            &atlas,
+            &[troops_schema()],
+            "troops",
+            "trp_swadian_crossbowman",
+            "troop",
+            "guild_crossbowman",
+            "agility 18",
+            "mod.uw:1",
+        )
+        .expect("kit-prefixed like id (trp_*) resolves against entry.id");
+        assert_eq!(patch.entry, "guild_crossbowman");
     }
 
     /// The troop atlas with the same troop name twice (duplicate names do repeat in Native).

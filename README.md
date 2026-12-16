@@ -74,8 +74,9 @@ override script.game_get_troop_wage(troop, party) -> number {
 }
 
 // Intercept an engine hook conditionally without altering Native behavior elsewhere.
-on game.event_party_encounter(enc) when enc == party.northern_keep {
-    menu.open(menu.northern_keep_menu)
+override script.game_event_party_encounter(other) {
+    display.message("Encounter initialized")
+    native()
 }
 ```
 
@@ -83,7 +84,6 @@ on game.event_party_encounter(enc) when enc == party.northern_keep {
 
 ```uw
 import std.geo
-import lib.map_zones
 
 class Camp max 16 {
     name: text
@@ -98,8 +98,8 @@ fn rest(c: Camp) {
 
 every 1 hours {
     let p = party.main_party.position
-    if map_zones.in_northern_pass(p.x, p.y) {
-        // Spatial condition evaluated via std.geo ray-casting
+    if geo.in_circle(p.x, p.y, -95, 26, 12) {
+        display.message("Entered Praven perimeter")
     }
 }
 ```
