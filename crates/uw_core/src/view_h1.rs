@@ -131,8 +131,9 @@ pub struct H1Viewer {
     cond: HashMap<String, Vec<CondWord>>,
     /// Native constant → its easy name (`ca_strength` → `ca.strength`).
     constants: HashMap<String, String>,
-    /// `word` → `Some(subject)` when only one subject carries that property/method (regardless of arity).
-    unique_subjects: HashMap<String, Option<String>>,
+    /// Role-split `word` → `Some(subject)` maps when only one subject carries that word
+    /// with `{object}` in that role (`set`, `run`, `get`, `cond`).
+    unique_subjects: UniqueSubjects,
 }
 
 impl Default for H1Viewer {
@@ -197,13 +198,43 @@ fn object_ok(subject: &str, object: &str) -> bool {
         && (object.split('.').next() == Some(subject) || !object.contains('.'))
 }
 
-/// Builds the `word -> Some(unique_subject)` map so untyped `global.<name>.<word>` paths render
-/// only when a single subject in the entire kit carries that word (e.g. `ui.val`, `ui.animate_to_alpha`,
-/// never `jump` which is shared by `menu` and `scene`, nor `is_active` shared by `quest`/`presentation`).
-pub(crate) fn build_unique_subjects(
-    props: &[crate::lower::Property],
-) -> HashMap<String, Option<String>> {
-    let mut map: HashMap<String, Option<String>> = HashMap::new();
+/// Role-scoped unique-subject tables: `word -> Some(subject)` when exactly one subject in the
+/// kit implements that word with an `{object}` step in the given role (e.g. `ui.size` is the
+/// only setter named `size`, while `party.size` is the only getter named `size`).
+#[derive(Debug, Default)]
+pub(crate) struct UniqueSubjects {
+    pub set: HashMap<String, Option<String>>,
+    pub run: HashMap<String, Option<String>>,
+    pub get: HashMap<String, Option<String>>,
+    pub cond: HashMap<String, Option<String>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewRole {
+    Set,
+    Run,
+    Get,
+    Cond,
+}
+
+fn insert_unique(map: &mut HashMap<String, Option<String>>, word: &str, subject: &str) {
+    map.entry(word.to_owned())
+        .and_modify(|slot| {
+            if slot.as_deref() != Some(subject) {
+                *slot = None;
+            }
+        })
+        .or_insert_with(|| Some(subject.to_owned()));
+}
+
+/// Builds role-scoped `word -> Some(unique_subject)` maps so untyped `global.<name>.<word>` paths
+/// render only when a single subject in the kit carries that word in that exact role (`set`, `run`,
+/// `get`, or `cond`) — mirroring `lower::props::infer_bare_local_property` 1-to-1.
+pub(crate) fn build_unique_subjects(props: &[crate::lower::Property]) -> UniqueSubjects {
+    let mut out = UniqueSubjects::default();
+    let has_obj = |steps: &[crate::lower::Step]| {
+        steps.iter().any(|s| s.args.iter().any(|a| a == "{object}"))
+    };
     for prop in props {
         let mut parts = prop.path.split('.');
         let Some(subject) = parts.next() else { continue };
@@ -211,20 +242,26 @@ pub(crate) fn build_unique_subjects(
         if parts.next().is_some() {
             continue;
         }
-        let word = tail.split('(').next().unwrap_or(tail).to_owned();
-        map.entry(word)
-            .and_modify(|slot| {
-                if slot.as_deref() != Some(subject) {
-                    *slot = None;
-                }
-            })
-            .or_insert_with(|| Some(subject.to_owned()));
+        let word = tail.split('(').next().unwrap_or(tail);
+        if has_obj(&prop.set) {
+            insert_unique(&mut out.set, word, subject);
+        }
+        if has_obj(&prop.run) {
+            insert_unique(&mut out.run, word, subject);
+        }
+        if has_obj(&prop.get) || has_obj(&prop.cond) {
+            insert_unique(&mut out.get, word, subject);
+        }
+        if has_obj(&prop.cond) {
+            insert_unique(&mut out.cond, word, subject);
+        }
     }
-    map
+    out
 }
 
 pub(crate) fn object_ok_for(
-    unique: &HashMap<String, Option<String>>,
+    unique: &UniqueSubjects,
+    role: ViewRole,
     subject: &str,
     word: &str,
     object: &str,
@@ -232,10 +269,16 @@ pub(crate) fn object_ok_for(
     if object_ok(subject, object) {
         return true;
     }
+    let map = match role {
+        ViewRole::Set => &unique.set,
+        ViewRole::Run => &unique.run,
+        ViewRole::Get => &unique.get,
+        ViewRole::Cond => &unique.cond,
+    };
     object
         .strip_prefix("global.")
         .is_some_and(|g| ident(g))
-        && unique.get(word).and_then(|s| s.as_deref()) == Some(subject)
+        && map.get(word).and_then(|s| s.as_deref()) == Some(subject)
 }
 
 /// The arithmetic family SAL-B02/F4 owns (mirrors `view_f4::ARITH_OPS`): the generated easy
@@ -410,9 +453,10 @@ impl H1Viewer {
         call_args.extend(extra.iter().cloned());
         let pattern = word.path.split('(').next().unwrap_or(&word.path);
         let (subject, name) = pattern.rsplit_once('.')?;
+        let role = if word.set { ViewRole::Set } else { ViewRole::Run };
         let target = match object {
             Some(object) => {
-                if !object_ok_for(&self.unique_subjects, subject, name, &object) {
+                if !object_ok_for(&self.unique_subjects, role, subject, name, &object) {
                     return None;
                 }
                 format!("{object}.{name}")
@@ -491,7 +535,7 @@ impl H1Viewer {
                         .filter(|(at, _)| *at != dest_at && *at != object_at)
                         .map(|(_, text)| text.clone())
                         .collect();
-                    if !object_ok_for(&self.unique_subjects, subject, name, object) {
+                    if !object_ok_for(&self.unique_subjects, ViewRole::Get, subject, name, object) {
                         return None;
                     }
                     Some(format!("{object}.{name}({})", rest.join(", ")))
@@ -521,7 +565,13 @@ impl H1Viewer {
                     .any(|(at, t)| at != dest_at && Some(at) != object_at && t != "{dest}");
                 match object_at {
                     Some(at)
-                        if object_ok_for(&self.unique_subjects, subject, name, &rendered[at]) =>
+                        if object_ok_for(
+                            &self.unique_subjects,
+                            ViewRole::Get,
+                            subject,
+                            name,
+                            &rendered[at],
+                        ) =>
                     {
                         if has_other {
                             continue;
@@ -623,7 +673,7 @@ fn comparison_sign(name: &str, neg: bool) -> Option<&'static str> {
 
 /// A kit condition word over rendered arguments, as `Viewer::condition` renders it.
 fn render_cond(
-    unique: &HashMap<String, Option<String>>,
+    unique: &UniqueSubjects,
     path: &str,
     template: &[String],
     args: &[String],
@@ -642,7 +692,7 @@ fn render_cond(
     let (subject, word) = pattern.rsplit_once('.')?;
     let target = match object {
         Some(object) => {
-            if !object_ok_for(unique, subject, word, &object) {
+            if !object_ok_for(unique, ViewRole::Cond, subject, word, &object) {
                 return None;
             }
             format!("{object}.{word}")

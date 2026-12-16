@@ -905,7 +905,7 @@ write it inside the `new … { … }` body whose field takes it",
                 }
             }
         }
-        if let Some(hit) = self.find_property(&parts, None) {
+        if let Some(hit) = self.find_property_for(&parts, None, props::PropRole::Get) {
             let prop = self.data.properties[hit.prop].clone();
             if prop.get.is_empty() && !prop.cond.is_empty() {
                 // A yes/no property read as a value: the number 1 when its condition holds, 0 otherwise.

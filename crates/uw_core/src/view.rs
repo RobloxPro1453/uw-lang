@@ -37,8 +37,8 @@ pub struct Viewer {
     /// The slot vocabulary over one atlas, built once and reused (keyed by the atlas hash and
     /// shape counts) instead of re-reading the slot table for every slot operation.
     slots: RefCell<Option<(String, crate::view_f6::SlotView)>>,
-    /// `word` → `Some(subject)` when only one subject carries that property/method.
-    unique_subjects: HashMap<String, Option<String>>,
+    /// Role-split `word` → `Some(subject)` maps when only one subject carries that word with `{object}`.
+    unique_subjects: crate::view_h1::UniqueSubjects,
 }
 
 /// One line of a block written back: its indentation depth, its text, and whether the language wrote it
@@ -166,8 +166,17 @@ impl Viewer {
         let mut call_args = Vec::new();
         for (template, arg) in step.args.iter().zip(&op.args) {
             // K1: a `*_fixed_point` milli parameter is written in thousandths (`1.5` for the
-            // engine's 1500); every other parameter keeps the engine number as it stands.
-            let text = if template == "{value}" && is_set {
+            // engine's 1500); a `position` setter renders integer register indices 0..=63 as
+            // `pos{n}` so `overlay_set_size(obj, 1)` reads as `obj.size = pos1` and round-trips.
+            let pos_setter = is_set
+                && template == "{value}"
+                && prop.set_unit.as_deref().or(prop.unit.as_deref()) == Some("position");
+            let text = if pos_setter {
+                match arg {
+                    Arg::Int(n) if (0..=63).contains(n) => format!("pos{n}"),
+                    _ => self.arg(atlas, arg)?,
+                }
+            } else if template == "{value}" && is_set {
                 milli_set_value(&op.name, arg).or_else(|| self.arg(atlas, arg))?
             } else if template != "{object}" {
                 milli_fixed_value(&op.name, template, arg).or_else(|| self.arg(atlas, arg))?
@@ -183,9 +192,14 @@ impl Viewer {
         // `troop.raise_attribute({attribute_id}, {value})` → name `raise_attribute`, subject `troop`.
         let pattern = prop.path.split('(').next().unwrap_or(&prop.path);
         let (subject, name) = pattern.rsplit_once('.')?;
+        let role = if is_set {
+            crate::view_h1::ViewRole::Set
+        } else {
+            crate::view_h1::ViewRole::Run
+        };
         let target = match object {
             Some(object) => {
-                if !crate::view_h1::object_ok_for(&self.unique_subjects, subject, name, &object) {
+                if !crate::view_h1::object_ok_for(&self.unique_subjects, role, subject, name, &object) {
                     return None;
                 }
                 format!("{object}.{name}")
@@ -294,7 +308,13 @@ impl Viewer {
                 let (subject, word) = pattern.rsplit_once('.')?;
                 let target = match object {
                     Some(object) => {
-                        if !crate::view_h1::object_ok_for(&self.unique_subjects, subject, word, &object) {
+                        if !crate::view_h1::object_ok_for(
+                            &self.unique_subjects,
+                            crate::view_h1::ViewRole::Cond,
+                            subject,
+                            word,
+                            &object,
+                        ) {
                             return None;
                         }
                         format!("{object}.{word}")
