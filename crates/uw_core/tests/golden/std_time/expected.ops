@@ -68,45 +68,45 @@ OK
   display_message s27
 
 == script uw_time_now_hours
-  store_current_hours :_uw241
-  val_mul :_uw241, 1000
-  assign reg0, :_uw241
+  store_current_hours :_uw393
+  val_mul :_uw393, 1000
+  assign reg0, :_uw393
 
 == script uw_time_hour_of_day
-  store_time_of_day :_uw242
-  val_mul :_uw242, 1000
-  assign reg0, :_uw242
+  store_time_of_day :_uw394
+  val_mul :_uw394, 1000
+  assign reg0, :_uw394
 
 == script uw_time_current_day
-  store_current_day :_uw243
-  val_mul :_uw243, 1000
-  assign reg0, :_uw243
+  store_current_day :_uw395
+  val_mul :_uw395, 1000
+  assign reg0, :_uw395
 
 == script uw_time_hours_since
   store_script_param :mark, 1
   call_script script_uw_time_now_hours
-  assign :_uw244, reg0
-  store_sub :_uw245, :_uw244, :mark
-  assign reg0, :_uw245
+  assign :_uw396, reg0
+  store_sub :_uw397, :_uw396, :mark
+  assign reg0, :_uw397
 
 == script uw_time_hours_left
   store_script_param :deadline, 1
   call_script script_uw_time_now_hours
-  assign :_uw246, reg0
-  store_sub :_uw247, :deadline, :_uw246
-  assign reg0, :_uw247
+  assign :_uw398, reg0
+  store_sub :_uw399, :deadline, :_uw398
+  assign reg0, :_uw399
 
 == script uw_time_hours_until_hour
   store_script_param :target, 1
   call_script script_uw_time_hour_of_day
-  assign :_uw250, reg0
-  store_sub :_uw251, :target, :_uw250
-  assign :wait, :_uw251
+  assign :_uw402, reg0
+  store_sub :_uw403, :target, :_uw402
+  assign :wait, :_uw403
   assign :_uw_ret, 0
   try_begin
     neg|ge :wait, 0
-    store_add :_uw252, :wait, 24000
-    assign reg0, :_uw252
+    store_add :_uw404, :wait, 24000
+    assign reg0, :_uw404
     assign :_uw_ret, 1
   try_end
   try_begin
@@ -119,19 +119,19 @@ OK
   store_script_param :end, 2
   assign :_uw_bool_ret, 0
   call_script script_uw_time_hour_of_day
-  assign :_uw253, reg0
-  assign :tod, :_uw253
+  assign :_uw405, reg0
+  assign :tod, :_uw405
   assign :_uw_ret, 0
   try_begin
     neg|ge :start, :end
     try_begin
       ge :tod, :start
-      assign :_uw254, 0
+      assign :_uw406, 0
       try_begin
         neg|ge :tod, :end
-        assign :_uw254, 1000
+        assign :_uw406, 1000
       try_end
-      assign :_uw_bool_ret, :_uw254
+      assign :_uw_bool_ret, :_uw406
       assign :_uw_ret, 1
     try_end
     try_begin
@@ -151,12 +151,12 @@ OK
       try_end
       try_begin
         eq :_uw_ret, 0
-        assign :_uw255, 0
+        assign :_uw407, 0
         try_begin
           neg|ge :tod, :end
-          assign :_uw255, 1000
+          assign :_uw407, 1000
         try_end
-        assign :_uw_bool_ret, :_uw255
+        assign :_uw_bool_ret, :_uw407
         assign :_uw_ret, 1
       try_end
     try_end
@@ -168,22 +168,22 @@ OK
   assign reg0, :_uw_bool_ret
 
 == script uw_time_mission_ms
-  store_mission_timer_a_msec :_uw256
-  val_mul :_uw256, 1000
-  assign reg0, :_uw256
+  store_mission_timer_a_msec :_uw408
+  val_mul :_uw408, 1000
+  assign reg0, :_uw408
 
 == script uw_time_mission_seconds
-  store_mission_timer_a :_uw257
-  val_mul :_uw257, 1000
-  assign reg0, :_uw257
+  store_mission_timer_a :_uw409
+  val_mul :_uw409, 1000
+  assign reg0, :_uw409
 
 == script uw_time_reset_mission_timer
   reset_mission_timer_a
 
 == script uw_time_mission_b_ms
-  store_mission_timer_b_msec :_uw260
-  val_mul :_uw260, 1000
-  assign reg0, :_uw260
+  store_mission_timer_b_msec :_uw412
+  val_mul :_uw412, 1000
+  assign reg0, :_uw412
 
 == script uw_time_reset_mission_timer_b
   reset_mission_timer_b
@@ -191,30 +191,33 @@ OK
 == script cf_uw_time_has_passed
   store_script_param :deadline, 1
   assign :_uw_bool_ret, 0
-  assign :_uw248, 0
+  assign :_uw400, 0
   try_begin
     call_script script_uw_time_now_hours
-    assign :_uw249, reg0
-    ge :_uw249, :deadline
-    assign :_uw248, 1000
+    assign :_uw401, reg0
+    ge :_uw401, :deadline
+    assign :_uw400, 1000
   try_end
-  assign :_uw_bool_ret, :_uw248
+  assign :_uw_bool_ret, :_uw400
   assign reg0, :_uw_bool_ret
   neg|eq reg0, 0
 
 == script cf_uw_time_mission_passed_ms
   store_script_param :limit, 1
   assign :_uw_bool_ret, 0
-  assign :_uw258, 0
+  assign :_uw410, 0
   try_begin
-    store_mission_timer_a_msec :_uw259
-    val_mul :_uw259, 1000
-    ge :_uw259, :limit
-    assign :_uw258, 1000
+    store_mission_timer_a_msec :_uw411
+    val_mul :_uw411, 1000
+    ge :_uw411, :limit
+    assign :_uw410, 1000
   try_end
-  assign :_uw_bool_ret, :_uw258
+  assign :_uw_bool_ret, :_uw410
   assign reg0, :_uw_bool_ret
   neg|eq reg0, 0
+
+== appended
+  troops uwstore
 
 == script_origins
   uw_std_time_demo features/std_time.uw:16 [call_script:17 assign:17 assign:17 call_script:18 assign:18 assign:18 call_script:19 assign:19 assign:19 store_add:20 call_script:20 assign:20 assign:20 try_begin:21 call_script:21 assign:22 try_end:21 try_begin:24 call_script:24 assign:24 ge:24 assign:25 try_end:24 call_script:27 assign:27 assign:27 call_script:28 assign:28 assign:28 call_script:29 try_begin:30 call_script:30 assign:31 try_end:30 call_script:33 assign:33 assign:33 call_script:34 assign:34 assign:34 call_script:35 call_script:36 assign:36 assign:36 store_div:37 store_div:37 store_div:37 assign:37 assign:37 assign:37 str_store_string:37 display_message:37]

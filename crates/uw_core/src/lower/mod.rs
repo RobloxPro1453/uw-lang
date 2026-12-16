@@ -520,24 +520,34 @@ fn std_declared_classes(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// True when a `std/*.uw` module declares persistent state (`class` or top-level `var`) that
-/// would allocate `slots.lock` entries or `uwtext` dummy troops even if no user file touches it.
-/// Stateless std modules (`math`, `ui`, `list`, `text`, etc.) stay eagerly available in their
-/// historical order so golden temp-local numbering (`:_uwN`) stays byte-identical.
-fn std_module_is_stateful(text: &str) -> bool {
-    text.lines().any(|line| {
-        let trimmed = line.trim_start();
-        trimmed.starts_with("class ") || trimmed.starts_with("var ")
-    })
+/// Top-level `fn <name>` names declared inside a `std/*.uw` source.
+fn std_declared_fns(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter_map(|line| {
+            let trimmed = line.trim_start();
+            let rest = trimmed
+                .strip_prefix("fn ")
+                .or_else(|| trimmed.strip_prefix("inline fn "))?;
+            let name = rest
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .next()?;
+            (!name.is_empty()).then_some(name)
+        })
+        .collect()
 }
 
 /// True when any already-included file's non-comment code imports or references `std/<feature>.uw`.
+/// The four original stateless legacy modules (`math`, `ui`, `list`, `text`) stay eagerly loaded
+/// in historical order; newer/stateful std modules (`time`, `geo`, `rand`, `curve`, `settings`,
+/// `debug`) are included on demand when explicitly imported or when their declared `fn` / `class`
+/// symbols are referenced in code (so e.g. a user `screen settings { ... }; settings.start()` never
+/// falsely pulls in `std/settings.uw`).
 fn std_module_needed(included: &[File], feature: &str, text: &str) -> bool {
-    if !std_module_is_stateful(text) {
+    if matches!(feature, "math" | "ui" | "list" | "text") {
         return true;
     }
-    let dotted = format!("{feature}.");
     let classes = std_declared_classes(text);
+    let fns = std_declared_fns(text);
     included.iter().any(|file| {
         if file
             .imports
@@ -548,7 +558,10 @@ fn std_module_needed(included: &[File], feature: &str, text: &str) -> bool {
         }
         file.source.lines().any(|line| {
             let code = line.split("//").next().unwrap_or("");
-            code.contains(&dotted) || classes.iter().any(|cls| source_mentions_word(code, cls))
+            classes.iter().any(|cls| source_mentions_word(code, cls))
+                || fns
+                    .iter()
+                    .any(|f| code.contains(&format!("{feature}.{f}")))
         })
     })
 }
