@@ -727,6 +727,46 @@ pub(crate) fn check_ecosystem_update() -> Result<EcosystemUpdateInfo, String> {
     })
 }
 
+#[tauri::command]
+pub(crate) fn apply_ecosystem_update() -> Result<String, String> {
+    let uw_exe = locate_uw_inner()?;
+    let norm = uw_exe.replace('\\', "/");
+    if norm.split('/').any(|part| part == "target") {
+        return Err(
+            "Geliştirme derlemesi (target/) otomatik değiştirilmez. Önce 'PATH'e Kur / Eşitle' ile kurun veya kurulu kopyadan güncelleyin."
+                .to_string(),
+        );
+    }
+    let mut cmd = Command::new(&uw_exe);
+    cmd.args(["update", "--force"])
+        .env("UW_UPDATE_SOURCE", "github")
+        .env("UW_NO_SELF_UPDATE", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    hide_window(&mut cmd);
+    let out = cmd
+        .output()
+        .map_err(|e| format!("uw update başlatılamadı: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    if !out.status.success() {
+        let detail = if !stderr.is_empty() { stderr } else { stdout };
+        return Err(if detail.is_empty() {
+            "Güncelleme başarısız oldu.".to_string()
+        } else {
+            detail
+        });
+    }
+    if stdout.is_empty() {
+        Ok("Güncelleme tamamlandı. Yeni sürüm için UW Studio'yu yeniden başlatın.".to_string())
+    } else {
+        Ok(format!(
+            "{stdout} — Yeni sürüm için UW Studio'yu yeniden başlatın."
+        ))
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Locating the `uw` binary and running it
 // ---------------------------------------------------------------------------

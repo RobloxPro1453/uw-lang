@@ -66,6 +66,7 @@ pub fn run() {
             ecosystem_status,
             install_ecosystem_to_path,
             check_ecosystem_update,
+            apply_ecosystem_update,
             run_check,
             run_job,
             initial_folder,

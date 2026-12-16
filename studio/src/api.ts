@@ -563,6 +563,10 @@ export const api = {
   checkEcosystemUpdate(): Promise<EcosystemUpdateInfo> {
     return invoke("check_ecosystem_update");
   },
+  /** Download and atomically swap uw.exe + uw-studio.exe from the latest GitHub Release. */
+  applyEcosystemUpdate(): Promise<string> {
+    return invoke("apply_ecosystem_update");
+  },
 };
 
 export interface EcosystemStatus {
