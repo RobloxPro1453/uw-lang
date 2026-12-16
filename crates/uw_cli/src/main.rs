@@ -178,9 +178,11 @@ const USAGE: &str = "usage:
       (scripts/menus/dialogs/mission templates/presentations/triggers) and its records
   uw new <dir> --from native [--atlas <atlas.json>]
       write every Native record into a project folder as UW text (an export; not compiled yet, see P3b)
-  uw new <dir> --empty
-      write a fresh empty-base core project (uw.toml with base = \"empty\", main.uw, features/);
+  uw new <dir> --preset native|empty
+      write a fresh core project skeleton for the chosen base (uw.toml, main.uw, features/);
       refuses a folder that already has files
+  uw new <dir> --empty
+      shorthand for `uw new <dir> --preset empty` (uw.toml with base = \"empty\", main.uw, features/)
   uw new --check <dir>
       read such a folder back: how many records are still exactly the atlas value
   uw build-project <dir> [--compare-native] [--no-install] [--verbose]

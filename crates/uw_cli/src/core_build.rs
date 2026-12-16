@@ -708,10 +708,11 @@ fn lower_project_inner(
     let (mut parsed, left_out) = imported_files(parsed, &shown).map_err(|errs| {
         LowerProjectError::Problems(errs.into_iter().map(Problem::plain).collect::<Vec<_>>())
     })?;
-    // The empty base (SAL-C11/C13): a bare `native()` wrap/copy has no Native body to keep.
-    let empty_base = gated
-        && crate::core_build_empty::base_of(dir).unwrap_or(crate::core_build_empty::Base::Native)
-            == crate::core_build_empty::Base::Empty;
+    // The empty base (SAL-C11/C13): a bare `native()` wrap/copy has no Native body to keep,
+    // and unwritten channeled `game_*` hooks emit W2 warnings in both `uw check` and `uw build`.
+    let empty_base = crate::core_build_empty::base_of(dir)
+        .unwrap_or(crate::core_build_empty::Base::Native)
+        == crate::core_build_empty::Base::Empty;
     if empty_base {
         let problems = crate::core_build_native_empty::native_call_problems(&parsed);
         if !problems.is_empty() {

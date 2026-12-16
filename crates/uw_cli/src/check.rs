@@ -344,6 +344,13 @@ fn emit_core_problem(
 /// errors after the lowering's errors, checker warnings after its warnings — so the lowering's
 /// own output order and codes (`uw`) are unchanged. Errors fail the check, warnings do not.
 fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
+    let settings = match crate::core_build_empty::settings_of(dir) {
+        Ok(settings) => settings,
+        Err(message) => return failed(dir, &message, json),
+    };
+    if let Err(message) = crate::core_build_empty::check_base_unchanged(dir, settings.base) {
+        return failed(dir, &message, json);
+    }
     let atlas_path = match crate::atlas_path(atlas) {
         Ok(path) => path,
         Err(message) => return failed(dir, &message, json),
