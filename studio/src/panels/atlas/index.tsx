@@ -6,8 +6,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
-import { BookOpen, Copy, Loader2, RefreshCw, Search } from "lucide-react";
-import { api, inTauri, type AtlasEntry as AtlasWordEntry } from "../../api";
+import { BookOpen, Code2, Copy, Loader2, RefreshCw, Search, ShieldOff, Wand2 } from "lucide-react";
+import { api, inTauri, type AtlasEntry as AtlasWordEntry, type NativeViewResult } from "../../api";
 import { useStudio } from "../../store";
 import { copyToClipboard, useContextMenu } from "../../components/ContextMenu";
 
@@ -238,13 +238,66 @@ async function copyText(text: string): Promise<void> {
   if (!ok) throw new Error("pano kullanılamıyor");
 }
 
+const TABLE_TO_SINGULAR: Record<string, string> = {
+  scripts: "script",
+  menus: "menu",
+  dialogs: "dialog",
+  presentations: "presentation",
+  mission_templates: "mission_template",
+  scene_props: "scene_prop",
+  items: "item",
+  troops: "troop",
+  parties: "party",
+  factions: "faction",
+  scenes: "scene",
+  tableau_materials: "tableau_material",
+  simple_triggers: "simple_trigger",
+  triggers: "trigger",
+};
+
+const VIEWABLE_TABLES = new Set([
+  "scripts",
+  "menus",
+  "presentations",
+  "mission_templates",
+  "scene_props",
+  "items",
+  "tableau_materials",
+  "dialogs",
+]);
+
+const OVERRIDABLE_TABLES = new Set([
+  "scripts",
+  "menus",
+  "presentations",
+  "mission_templates",
+  "scene_props",
+  "items",
+  "troops",
+  "parties",
+  "factions",
+  "scenes",
+]);
+
 export default function AtlasPanel(_props: IDockviewPanelProps) {
-  const { pushConsole } = useStudio();
+  const { workspace, openEditor, pushConsole } = useStudio();
   const { openContextMenu } = useContextMenu();
   const [loading, setLoading] = useState<boolean>(inTauri);
   const [entries, setEntries] = useState<AtlasPanelEntry[]>([]);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [query, setQuery] = useState<string>("");
+  const [nativeView, setNativeView] = useState<NativeViewResult | null>(null);
+  const [nativeViewLoading, setNativeViewLoading] = useState(false);
+  const [nativeViewErr, setNativeViewErr] = useState<string | null>(null);
+  const [overrideBusy, setOverrideBusy] = useState(false);
+  const nativeViewReqRef = useRef(0);
+
+  useEffect(() => {
+    nativeViewReqRef.current += 1;
+    setNativeView(null);
+    setNativeViewErr(null);
+    setNativeViewLoading(false);
+  }, [selectedIdx]);
   // null = all kinds; "" is a real selection (entries without a kind).
   const [kindFilter, setKindFilter] = useState<string | null>(null);
   // null = all tables; a table name selects only entries with that table.
@@ -861,17 +914,158 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                     ) : null}
                   </div>
                 ) : null}
-                <button
-                  type="button"
-                  aria-label="Adı kopyala"
-                  title="Adı panoya kopyala"
-                  className="uw-btn uw-btn-sm"
-                  style={{ marginTop: 10 }}
-                  onClick={() => void handleCopyName()}
-                >
-                  <Copy size={12} />
-                  Adı Kopyala
-                </button>
+                <div style={{ marginTop: 10, display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  <button
+                    type="button"
+                    aria-label="Adı kopyala"
+                    title="Adı panoya kopyala"
+                    className="uw-btn uw-btn-sm"
+                    onClick={() => void handleCopyName()}
+                  >
+                    <Copy size={12} />
+                    Adı Kopyala
+                  </button>
+                  {inTauri && selected.table && VIEWABLE_TABLES.has(selected.table) ? (
+                    <button
+                      type="button"
+                      className="uw-btn uw-btn-sm"
+                      disabled={nativeViewLoading}
+                      onClick={() => {
+                        const singular = TABLE_TO_SINGULAR[selected.table!] ?? selected.table!;
+                        const target = `${singular}.${selected.name}`;
+                        const reqId = ++nativeViewReqRef.current;
+                        setNativeViewLoading(true);
+                        setNativeViewErr(null);
+                        setNativeView(null);
+                        api
+                          .viewNativeRecord(target, workspace)
+                          .then((res) => {
+                            if (nativeViewReqRef.current === reqId) setNativeView(res);
+                          })
+                          .catch((e) => {
+                            if (nativeViewReqRef.current === reqId) setNativeViewErr(String(e));
+                          })
+                          .finally(() => {
+                            if (nativeViewReqRef.current === reqId) setNativeViewLoading(false);
+                          });
+                      }}
+                    >
+                      {nativeViewLoading ? <Loader2 size={12} className="spin" /> : <Code2 size={12} />}
+                      Native Kodu (uw view)
+                    </button>
+                  ) : null}
+                  {inTauri && workspace && selected.table && OVERRIDABLE_TABLES.has(selected.table) ? (
+                    <>
+                      <button
+                        type="button"
+                        className="uw-btn uw-btn-sm uw-btn-primary"
+                        disabled={overrideBusy}
+                        title="features/overrides.uw içinde override taslağı oluştur ve aç"
+                        onClick={async () => {
+                          const singular = TABLE_TO_SINGULAR[selected.table!] ?? selected.table!;
+                          const target = `${singular}.${selected.name}`;
+                          setOverrideBusy(true);
+                          try {
+                            const res = await api.scaffoldNativeOverride(workspace, target, "wrap");
+                            pushConsole(
+                              res.alreadyExisted
+                                ? `ℹ ${res.target} zaten ${res.path}:${res.line} konumunda eziliyor.`
+                                : `✓ ${res.target} ezme taslağı oluşturuldu: ${res.path}:${res.line}`,
+                            );
+                            const fullPath = `${workspace.replace(/[\\/]+$/, "")}/${res.path}`;
+                            openEditor(fullPath, res.line);
+                          } catch (e) {
+                            pushConsole(`✖ Override oluşturulamadı: ${String(e)}`);
+                          } finally {
+                            setOverrideBusy(false);
+                          }
+                        }}
+                      >
+                        <Wand2 size={12} />
+                        Projede Ez (override)
+                      </button>
+                      {(selected.table === "scripts" || selected.table === "menus") ? (
+                        <button
+                          type="button"
+                          className="uw-btn uw-btn-sm"
+                          disabled={overrideBusy}
+                          title="Bu Native kaydı when false ile kapat"
+                          onClick={async () => {
+                            const singular = TABLE_TO_SINGULAR[selected.table!] ?? selected.table!;
+                            const target = `${singular}.${selected.name}`;
+                            setOverrideBusy(true);
+                            try {
+                              const res = await api.scaffoldNativeOverride(workspace, target, "disable");
+                              pushConsole(
+                                res.alreadyExisted
+                                  ? `ℹ ${res.target} zaten ${res.path}:${res.line} konumunda.`
+                                  : `✓ ${res.target} kapatma kuralı eklendi: ${res.path}:${res.line}`,
+                              );
+                              const fullPath = `${workspace.replace(/[\\/]+$/, "")}/${res.path}`;
+                              openEditor(fullPath, res.line);
+                            } catch (e) {
+                              pushConsole(`✖ Kapatma kuralı eklenemedi: ${String(e)}`);
+                            } finally {
+                              setOverrideBusy(false);
+                            }
+                          }}
+                        >
+                          <ShieldOff size={12} />
+                          Kapat (when false)
+                        </button>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
+
+                {nativeViewErr ? (
+                  <div className="uw-banner uw-banner-error" style={{ marginTop: 10 }}>
+                    {nativeViewErr}
+                  </div>
+                ) : null}
+
+                {nativeView && selected.table && nativeView.target.endsWith(`.${selected.name}`) ? (
+                  <div className="uw-card" style={{ marginTop: 12 }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        marginBottom: 8,
+                      }}
+                    >
+                      <span className="uw-section-title" style={{ margin: 0 }}>
+                        Native Kodu · {nativeView.target}
+                        {nativeView.totalOps > 0
+                          ? ` (%${Math.round((nativeView.writtenOps * 100) / nativeView.totalOps)} UW · ${nativeView.writtenOps}/${nativeView.totalOps} op)`
+                          : ""}
+                      </span>
+                      <button
+                        type="button"
+                        className="uw-btn uw-btn-sm"
+                        onClick={() => void copyText(nativeView.code).then(() => pushConsole(`Kopyalandı: ${nativeView.target}`))}
+                      >
+                        <Copy size={11} />
+                        Kopyala
+                      </button>
+                    </div>
+                    <pre
+                      className="uw-code-block"
+                      style={{
+                        margin: 0,
+                        maxHeight: 340,
+                        overflow: "auto",
+                        fontSize: 11.5,
+                        lineHeight: 1.5,
+                        whiteSpace: "pre",
+                        userSelect: "text",
+                      }}
+                    >
+                      {nativeView.code}
+                    </pre>
+                  </div>
+                ) : null}
 
                 <div className="uw-card" style={{ marginTop: 14 }}>
                   <div className="uw-section-title">Açıklama</div>

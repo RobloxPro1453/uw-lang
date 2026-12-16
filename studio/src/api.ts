@@ -490,6 +490,18 @@ export const api = {
   ): Promise<MapPartyWriteResult> {
     return invoke("map_upsert_party_uw", { root, mode, id, name, likeId, x, y });
   },
+  /** Render a Native atlas record (script/menu/presentation/dialog/...) as UW code in-process (`uw view`). */
+  viewNativeRecord(target: string, root?: string | null): Promise<NativeViewResult> {
+    return invoke("view_native_record", { root: root ?? null, target });
+  },
+  /** Scaffold a validated `override <target>` block into `features/overrides.uw` atomically. */
+  scaffoldNativeOverride(
+    root: string,
+    target: string,
+    mode: "wrap" | "disable" | "replace",
+  ): Promise<ScaffoldOverrideResult> {
+    return invoke("scaffold_native_override", { root, target, mode });
+  },
   /** Run `git` (allowlisted subcommands only, enforced in the backend) and
    *  capture output (Team panel). */
   runCaptureProg(program: string, args: string[], cwd?: string): Promise<CaptureResult> {
@@ -737,6 +749,20 @@ export interface MapPartyWriteResult {
   line: number;
   id: string;
   mode: "new" | "override" | string;
+}
+
+export interface NativeViewResult {
+  target: string;
+  code: string;
+  writtenOps: number;
+  totalOps: number;
+}
+
+export interface ScaffoldOverrideResult {
+  path: string;
+  line: number;
+  target: string;
+  alreadyExisted: boolean;
 }
 
 export interface WorkspaceSymbol {

@@ -78,6 +78,8 @@ pub fn run() {
             atlas_words_json,
             explain_word_json,
             workspace_symbols,
+            view_native_record,
+            scaffold_native_override,
             coverage_json,
             references_search,
             watch_snapshot,

@@ -1545,6 +1545,19 @@ export default function MapPanel(props: IDockviewPanelProps) {
                 showBase={showBase}
                 showZones={showZones}
                 hudStyle={hudBar}
+                onSelectNativeParty={(id) => {
+                  setSelectedKey(null);
+                  setBaseSelectedId(id);
+                  setInspectorTab("parties");
+                }}
+                onSelectProjectParty={(id) => {
+                  const found = placed.find((item) => item.party.id === id);
+                  if (found) {
+                    setBaseSelectedId(null);
+                    setSelectedKey(partyKey(found.party));
+                    setInspectorTab("parties");
+                  }
+                }}
               />
             )}
 

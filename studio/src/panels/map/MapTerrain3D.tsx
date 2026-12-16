@@ -32,6 +32,8 @@ interface Props {
   showBase: boolean;
   showZones: boolean;
   hudStyle: CSSProperties;
+  onSelectNativeParty?: (id: string) => void;
+  onSelectProjectParty?: (id: string) => void;
 }
 
 function sampleElevation(mesh: MapTerrainMeshResult, wx: number, wy: number): number {
@@ -65,6 +67,8 @@ export default function MapTerrain3D({
   showBase,
   showZones,
   hudStyle,
+  onSelectNativeParty,
+  onSelectProjectParty,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [mesh, setMesh] = useState<MapTerrainMeshResult | null>(null);
@@ -72,12 +76,20 @@ export default function MapTerrain3D({
   const [error, setError] = useState<string | null>(null);
   const [elevScale, setElevScale] = useState(1.8);
   const [wireframe, setWireframe] = useState(false);
+  const [hoverInfo, setHoverInfo] = useState<{ label?: string; x: number; y: number; z: number } | null>(null);
 
   const terrainMeshRef = useRef<THREE.Mesh | null>(null);
   const terrainMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const overlaysGroupRef = useRef<THREE.Group | null>(null);
+  const pickablePinsRef = useRef<THREE.Object3D[]>([]);
   const resetCamRef = useRef<(() => void) | null>(null);
   const threeRef = useRef<typeof THREE | null>(null);
+  const onSelectNativeRef = useRef(onSelectNativeParty);
+  onSelectNativeRef.current = onSelectNativeParty;
+  const onSelectProjectRef = useRef(onSelectProjectParty);
+  onSelectProjectRef.current = onSelectProjectParty;
+  const elevScaleRef = useRef(elevScale);
+  elevScaleRef.current = elevScale;
 
   // Load 3D terrain mesh from Rust backend whenever workspace or dark theme changes.
   useEffect(() => {
@@ -114,6 +126,7 @@ export default function MapTerrain3D({
     let controls: { update: () => void; dispose: () => void; target: THREE.Vector3 } | null = null;
     let terrainGeo: THREE.BufferGeometry | null = null;
     let terrainMat: THREE.MeshBasicMaterial | null = null;
+    let detachDomEvents: (() => void) | null = null;
 
     void loadThree()
       .then(({ THREE: T, OrbitControls }) => {
@@ -193,6 +206,97 @@ export default function MapTerrain3D({
         overlaysGroupRef.current = overlayGroup;
         scene.add(overlayGroup);
 
+        // Raycaster for 3D settlement pin picking + live terrain (X, Y, Z) coordinate HUD.
+        const raycaster = new T.Raycaster();
+        const ndc = new T.Vector2();
+        let downX = 0;
+        let downY = 0;
+        const domEl = renderer.domElement;
+
+        const updateNdc = (ev: PointerEvent): boolean => {
+          const rect = domEl.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return false;
+          ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+          ndc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+          return true;
+        };
+
+        const onPointerDown = (ev: PointerEvent) => {
+          downX = ev.clientX;
+          downY = ev.clientY;
+        };
+
+        const onPointerMove = (ev: PointerEvent) => {
+          if (ev.buttons !== 0 || !updateNdc(ev)) return;
+          raycaster.setFromCamera(ndc, camera);
+          const pinHits = raycaster.intersectObjects(pickablePinsRef.current, false);
+          if (pinHits.length > 0) {
+            const hit = pinHits[0]!;
+            const ud = hit.object.userData as {
+              pinLabel?: string;
+              worldX?: number;
+              worldY?: number;
+              worldZ?: number;
+            };
+            domEl.style.cursor = "pointer";
+            setHoverInfo({
+              label: ud.pinLabel,
+              x: ud.worldX ?? hit.point.x,
+              y: ud.worldY ?? -hit.point.z,
+              z: ud.worldZ ?? hit.point.y / Math.max(0.1, elevScaleRef.current),
+            });
+            return;
+          }
+          domEl.style.cursor = "grab";
+          if (terrainMeshRef.current) {
+            const tHits = raycaster.intersectObject(terrainMeshRef.current, false);
+            if (tHits.length > 0) {
+              const p = tHits[0]!.point;
+              setHoverInfo({
+                x: p.x,
+                y: -p.z,
+                z: p.y / Math.max(0.1, elevScaleRef.current),
+              });
+              return;
+            }
+          }
+          setHoverInfo(null);
+        };
+
+        const onPointerUp = (ev: PointerEvent) => {
+          if (ev.button !== 0) return;
+          if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 5) return;
+          if (!updateNdc(ev)) return;
+          raycaster.setFromCamera(ndc, camera);
+          const pinHits = raycaster.intersectObjects(pickablePinsRef.current, false);
+          if (pinHits.length > 0) {
+            const ud = pinHits[0]!.object.userData as {
+              pinSource?: "native" | "project";
+              pinId?: string;
+            };
+            if (ud.pinSource === "project" && ud.pinId) {
+              onSelectProjectRef.current?.(ud.pinId);
+            } else if (ud.pinSource === "native" && ud.pinId) {
+              onSelectNativeRef.current?.(ud.pinId);
+            }
+          }
+        };
+
+        const onPointerLeave = () => {
+          setHoverInfo(null);
+        };
+
+        domEl.addEventListener("pointerdown", onPointerDown);
+        domEl.addEventListener("pointermove", onPointerMove);
+        domEl.addEventListener("pointerup", onPointerUp);
+        domEl.addEventListener("pointerleave", onPointerLeave);
+        detachDomEvents = () => {
+          domEl.removeEventListener("pointerdown", onPointerDown);
+          domEl.removeEventListener("pointermove", onPointerMove);
+          domEl.removeEventListener("pointerup", onPointerUp);
+          domEl.removeEventListener("pointerleave", onPointerLeave);
+        };
+
         const onResize = () => {
           if (!renderer || !hostRef.current) return;
           const nw = Math.max(hostRef.current.clientWidth, 1);
@@ -219,6 +323,7 @@ export default function MapTerrain3D({
     return () => {
       disposed = true;
       cancelAnimationFrame(animId);
+      detachDomEvents?.();
       ro?.disconnect();
       controls?.dispose();
       terrainGeo?.dispose();
@@ -266,6 +371,7 @@ export default function MapTerrain3D({
       else m.material?.dispose?.();
     });
     group.clear();
+    const pickable: THREE.Object3D[] = [];
 
     const elevAt = (wx: number, wy: number) => Math.max(0, sampleElevation(mesh, wx, wy)) * elevScale;
 
@@ -279,19 +385,30 @@ export default function MapTerrain3D({
       const villageMat = new T.MeshBasicMaterial({ color: 0x64748b });
 
       for (const p of nativeParties) {
-        const y = elevAt(p.x, p.y);
+        const rawZ = Math.max(0, sampleElevation(mesh, p.x, p.y));
+        const y = rawZ * elevScale;
+        let pin: THREE.Mesh | null = null;
         if (p.kind === "town") {
-          const pin = new T.Mesh(townGeo, townMat);
+          pin = new T.Mesh(townGeo, townMat);
           pin.position.set(p.x, y + 1.6, -p.y);
-          group.add(pin);
         } else if (p.kind === "castle") {
-          const pin = new T.Mesh(castleGeo, castleMat);
+          pin = new T.Mesh(castleGeo, castleMat);
           pin.position.set(p.x, y + 1.1, -p.y);
-          group.add(pin);
         } else if (!p.system) {
-          const pin = new T.Mesh(villageGeo, villageMat);
+          pin = new T.Mesh(villageGeo, villageMat);
           pin.position.set(p.x, y + 0.5, -p.y);
+        }
+        if (pin) {
+          pin.userData = {
+            pinSource: "native",
+            pinId: p.id,
+            pinLabel: p.name || p.id,
+            worldX: p.x,
+            worldY: p.y,
+            worldZ: rawZ,
+          };
           group.add(pin);
+          pickable.push(pin);
         }
       }
     }
@@ -301,12 +418,23 @@ export default function MapTerrain3D({
       const projGeo = new T.CylinderGeometry(0.4, 1.1, 4.4, 8);
       const projMat = new T.MeshBasicMaterial({ color: 0x38bdf8 });
       for (const p of projectPins) {
-        const y = elevAt(p.x, p.y);
+        const rawZ = Math.max(0, sampleElevation(mesh, p.x, p.y));
+        const y = rawZ * elevScale;
         const pin = new T.Mesh(projGeo, projMat);
         pin.position.set(p.x, y + 2.3, -p.y);
+        pin.userData = {
+          pinSource: "project",
+          pinId: p.id,
+          pinLabel: p.label || p.id,
+          worldX: p.x,
+          worldY: p.y,
+          worldZ: rawZ,
+        };
         group.add(pin);
+        pickable.push(pin);
       }
     }
+    pickablePinsRef.current = pickable;
 
     // 3. Spatial zones & patrol routes draped cleanly over the 3D heightfield
     if (showZones && zones.length > 0) {
@@ -434,11 +562,16 @@ export default function MapTerrain3D({
         >
           <RotateCcw size={11} /> Sıfırla
         </button>
-        {mesh && (
-          <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
-            {mesh.faceCount.toLocaleString("tr-TR")} üçgen · Sol: Döndür · Sağ: Kaydır · Tekerlek: Yakınlaştır
+        {hoverInfo ? (
+          <span className="mono" style={{ fontSize: 11, color: "var(--text-strong)" }}>
+            {hoverInfo.label ? `${hoverInfo.label} · ` : ""}
+            ({hoverInfo.x.toFixed(1)}, {hoverInfo.y.toFixed(1)}, z={hoverInfo.z.toFixed(1)})
           </span>
-        )}
+        ) : mesh ? (
+          <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+            {mesh.faceCount.toLocaleString("tr-TR")} üçgen · Sol: Döndür / İğne Seç · Sağ: Kaydır · Tekerlek: Yakınlaştır
+          </span>
+        ) : null}
       </div>
     </div>
   );

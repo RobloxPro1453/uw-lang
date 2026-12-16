@@ -463,3 +463,23 @@ pub(crate) struct MapPartyWriteOut {
     pub(crate) id: String,
     pub(crate) mode: String,
 }
+
+/// Rendered UW-readable view of a Native atlas record (`uw view` in-process).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativeViewOut {
+    pub(crate) target: String,
+    pub(crate) code: String,
+    pub(crate) written_ops: usize,
+    pub(crate) total_ops: usize,
+}
+
+/// Result of scaffolding an `override <target>` block into `features/overrides.uw`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ScaffoldOverrideOut {
+    pub(crate) path: String,
+    pub(crate) line: u32,
+    pub(crate) target: String,
+    pub(crate) already_existed: bool,
+}

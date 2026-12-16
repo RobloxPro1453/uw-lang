@@ -1012,9 +1012,494 @@ pub(crate) async fn workspace_symbols(
         .map_err(|e| format!("sembol taraması başarısız: {e}"))?
 }
 
+// ---------------------------------------------------------------------------
+// In-process Native Code Inspector (`uw view`) & 1-Click `override` Scaffold
+// ---------------------------------------------------------------------------
+
+const REG0_CODE: i64 = 72057594037927936;
+
+fn studio_core_op(atlas: &uw_atlas::Atlas, raw: &uw_decomp::RawOp) -> Option<uw_core::Op> {
+    let bit = |name: &str| atlas.op(name).map_or(0, |op| op.code);
+    let (neg, ton) = (bit("neg"), bit("this_or_next"));
+    let op = atlas.op_for_code(raw.code)?;
+    let args = raw
+        .args
+        .iter()
+        .map(|arg| match arg {
+            uw_decomp::RawArg::Int(n) if (REG0_CODE..REG0_CODE + 64).contains(n) => {
+                uw_core::Arg::Reg((n - REG0_CODE) as u8)
+            }
+            uw_decomp::RawArg::Int(n) => uw_core::Arg::Int(*n),
+            uw_decomp::RawArg::Str(s) if s.starts_with(':') => uw_core::Arg::Local(s.clone()),
+            uw_decomp::RawArg::Str(s) if s.starts_with('$') => uw_core::Arg::Global(s.clone()),
+            uw_decomp::RawArg::Str(s) if s.starts_with('@') => uw_core::Arg::Text(s.clone()),
+            uw_decomp::RawArg::Str(s) => uw_core::Arg::Name(s.clone()),
+        })
+        .collect();
+    Some(uw_core::Op {
+        name: op.name.clone(),
+        args,
+        neg: neg != 0 && raw.code & neg != 0,
+        this_or_next: ton != 0 && raw.code & ton != 0,
+    })
+}
+
+fn studio_value_list(value: &serde_json::Value) -> Option<&Vec<serde_json::Value>> {
+    value
+        .as_array()
+        .or_else(|| value.get("list").and_then(serde_json::Value::as_array))
+}
+
+fn studio_trigger_label(atlas: &uw_atlas::Atlas, val: &serde_json::Value) -> String {
+    let as_whole = |v: &serde_json::Value| -> Option<i64> {
+        v.as_i64().or_else(|| {
+            v.as_f64()
+                .filter(|f| f.is_finite() && (f - f.trunc()).abs() < 1e-6)
+                .map(|f| f as i64)
+        })
+    };
+    if let Some(code) = as_whole(val) {
+        if code < 0 {
+            if let Some(c) = atlas.constants.iter().find(|c| {
+                c.name.starts_with("ti_") && as_whole(&c.value) == Some(code)
+            }) {
+                return c.name.clone();
+            }
+        }
+        return code.to_string();
+    }
+    if let Some(f) = val.as_f64() {
+        return format!("{f}");
+    }
+    val.to_string()
+}
+
+fn studio_render_ops(
+    atlas: &uw_atlas::Atlas,
+    viewer: &uw_core::view::Viewer,
+    raw_ops: &[uw_decomp::RawOp],
+    indent: &str,
+    written_total: &mut usize,
+    op_total: &mut usize,
+) -> String {
+    let core_ops: Vec<uw_core::Op> = raw_ops
+        .iter()
+        .map(|raw| {
+            studio_core_op(atlas, raw).unwrap_or_else(|| uw_core::Op {
+                name: format!("unknown_op_{}", raw.code),
+                args: Vec::new(),
+                neg: false,
+                this_or_next: false,
+            })
+        })
+        .collect();
+    let bm = viewer.block_measure(atlas, &core_ops);
+    *written_total += bm.written;
+    *op_total += bm.total;
+    let mut out = String::new();
+    for line in viewer.block(atlas, &core_ops) {
+        let pad = "  ".repeat(line.depth);
+        out.push_str(&format!("{indent}{pad}{}\n", line.text));
+    }
+    out
+}
+
+fn cached_atlas_and_viewer(
+    root: &Path,
+) -> Result<(&'static uw_atlas::Atlas, &'static std::sync::Mutex<uw_core::view::Viewer>), String> {
+    static VIEWER: std::sync::OnceLock<std::sync::Mutex<uw_core::view::Viewer>> =
+        std::sync::OnceLock::new();
+    static ATLAS: std::sync::OnceLock<Result<uw_atlas::Atlas, String>> = std::sync::OnceLock::new();
+    let viewer = VIEWER.get_or_init(|| std::sync::Mutex::new(uw_core::view::Viewer::new()));
+    let atlas_res = ATLAS.get_or_init(|| {
+        let path = crate::table_records::find_atlas(root)
+            .or_else(|| crate::table_records::find_atlas(&staging_atlas_cwd()))
+            .ok_or_else(|| "Native atlas.json bulunamadı (önce `uw build` veya kurulum yapın)".to_owned())?;
+        uw_atlas::Atlas::from_path(&path).map_err(|e| format!("{}: {e}", path.display()))
+    });
+    match atlas_res {
+        Ok(atlas) => Ok((atlas, viewer)),
+        Err(e) => Err(e.clone()),
+    }
+}
+
+pub(crate) fn view_native_record_in_atlas(
+    atlas: &uw_atlas::Atlas,
+    viewer: &uw_core::view::Viewer,
+    target: &str,
+) -> Result<crate::dto::NativeViewOut, String> {
+    let target = target.trim();
+    let Some((kind_raw, raw_name)) = target.split_once('.') else {
+        return Err(format!("geçersiz hedef '{target}' (`script.<ad>`, `menu.<ad>`, `presentation.<ad>` vb. beklenir)"));
+    };
+    let table_name = match kind_raw {
+        "script" | "scripts" => "scripts",
+        "menu" | "menus" => "menus",
+        "presentation" | "presentations" => "presentations",
+        "mission_template" | "mission_templates" => "mission_templates",
+        "scene_prop" | "scene_props" => "scene_props",
+        "item" | "items" => "items",
+        "tableau_material" | "tableau_materials" => "tableau_materials",
+        "dialog" | "dialogs" => "dialogs",
+        "simple_trigger" | "simple_triggers" => "simple_triggers",
+        "trigger" | "triggers" => "triggers",
+        other => other,
+    };
+
+    let mut out = String::new();
+    let mut written_ops = 0usize;
+    let mut total_ops = 0usize;
+
+    if table_name == "dialogs" {
+        let table = atlas
+            .tables
+            .get("dialogs")
+            .ok_or_else(|| "atlasta `dialogs` tablosu yok".to_owned())?;
+        let lines: Vec<&Vec<serde_json::Value>> = table
+            .entries
+            .iter()
+            .filter_map(|e| studio_value_list(&e.value))
+            .filter(|f| f.get(1).and_then(serde_json::Value::as_str) == Some(raw_name))
+            .collect();
+        if lines.is_empty() {
+            return Err(format!("Native diyalog durumu bulunamadı: '{raw_name}'"));
+        }
+        out.push_str(&format!("// dialog.{raw_name} ({} satır)\n", lines.len()));
+        for (idx, fields) in lines.iter().enumerate() {
+            let text = fields.get(3).and_then(serde_json::Value::as_str).unwrap_or("");
+            let next = fields.get(4).and_then(serde_json::Value::as_str).unwrap_or("");
+            out.push_str(&format!("dialog.{raw_name}[{idx}] -> {next}\n  text: {text:?}\n"));
+            if let Some(cond) = fields.get(2).and_then(uw_decomp::parse_ops) {
+                if !cond.is_empty() {
+                    out.push_str("  when:\n");
+                    out.push_str(&studio_render_ops(atlas, viewer, &cond, "    ", &mut written_ops, &mut total_ops));
+                }
+            }
+            if let Some(body) = fields.get(5).and_then(uw_decomp::parse_ops) {
+                if !body.is_empty() {
+                    out.push_str("  body:\n");
+                    out.push_str(&studio_render_ops(atlas, viewer, &body, "    ", &mut written_ops, &mut total_ops));
+                }
+            }
+        }
+        return Ok(crate::dto::NativeViewOut {
+            target: format!("dialog.{raw_name}"),
+            code: out,
+            written_ops,
+            total_ops,
+        });
+    }
+
+    let table = atlas
+        .tables
+        .get(table_name)
+        .ok_or_else(|| format!("atlasta `{table_name}` tablosu yok"))?;
+    let entry = if table_name == "simple_triggers" || table_name == "triggers" {
+        let idx = raw_name
+            .parse::<usize>()
+            .map_err(|_| format!("geçersiz indeks '{raw_name}'"))?;
+        table
+            .entries
+            .get(idx)
+            .ok_or_else(|| format!("{table_name}[{idx}] bulunamadı"))?
+    } else {
+        table
+            .entries
+            .iter()
+            .find(|e| {
+                e.name.as_deref() == Some(raw_name)
+                    || e.id.as_deref() == Some(raw_name)
+                    || e.name
+                        .as_deref()
+                        .is_some_and(|n| n.eq_ignore_ascii_case(raw_name))
+            })
+            .ok_or_else(|| format!("Native `{table_name}` kaydı bulunamadı: '{raw_name}'"))?
+    };
+    let fields = studio_value_list(&entry.value)
+        .ok_or_else(|| format!("'{target}' kayıt verisi okunamadı"))?;
+    let resolved = entry.name.as_deref().unwrap_or(raw_name);
+
+    match table_name {
+        "scripts" => {
+            out.push_str(&format!("script.{resolved} {{\n"));
+            if let Some(ops) = fields.get(1).and_then(uw_decomp::parse_ops) {
+                out.push_str(&studio_render_ops(atlas, viewer, &ops, "  ", &mut written_ops, &mut total_ops));
+            }
+            out.push_str("}\n");
+        }
+        "menus" => {
+            let text = fields.get(2).and_then(serde_json::Value::as_str).unwrap_or("");
+            out.push_str(&format!("menu.{resolved} {{\n  text = {text:?}\n"));
+            if let Some(enter) = fields.get(4).and_then(uw_decomp::parse_ops) {
+                if !enter.is_empty() {
+                    out.push_str("  on enter {\n");
+                    out.push_str(&studio_render_ops(atlas, viewer, &enter, "    ", &mut written_ops, &mut total_ops));
+                    out.push_str("  }\n");
+                }
+            }
+            if let Some(opts) = fields.get(5).and_then(studio_value_list) {
+                for opt in opts {
+                    let Some(parts) = studio_value_list(opt) else { continue };
+                    let oid = parts.first().and_then(serde_json::Value::as_str).unwrap_or("?");
+                    let otext = parts.get(2).and_then(serde_json::Value::as_str).unwrap_or("");
+                    out.push_str(&format!("\n  option {oid} {otext:?} {{\n"));
+                    if let Some(cond) = parts.get(1).and_then(uw_decomp::parse_ops) {
+                        if !cond.is_empty() {
+                            out.push_str("    // when:\n");
+                            out.push_str(&studio_render_ops(atlas, viewer, &cond, "    ", &mut written_ops, &mut total_ops));
+                        }
+                    }
+                    if let Some(body) = parts.get(3).and_then(uw_decomp::parse_ops) {
+                        if !body.is_empty() {
+                            out.push_str("    // body:\n");
+                            out.push_str(&studio_render_ops(atlas, viewer, &body, "    ", &mut written_ops, &mut total_ops));
+                        }
+                    }
+                    out.push_str("  }\n");
+                }
+            }
+            out.push_str("}\n");
+        }
+        "presentations" | "scene_props" | "items" => {
+            let trig_idx = match table_name {
+                "presentations" => 3,
+                "scene_props" => 4,
+                _ => 8,
+            };
+            out.push_str(&format!("{kind_raw}.{resolved} {{\n"));
+            if let Some(trigs) = fields.get(trig_idx).and_then(studio_value_list) {
+                for (i, trig) in trigs.iter().enumerate() {
+                    let Some(parts) = studio_value_list(trig) else { continue };
+                    let head = parts.first().map(|v| studio_trigger_label(atlas, v)).unwrap_or_else(|| format!("#{i}"));
+                    out.push_str(&format!("  // trigger[{i}] ({head})\n"));
+                    if let Some(body) = parts.get(1).and_then(uw_decomp::parse_ops) {
+                        out.push_str(&studio_render_ops(atlas, viewer, &body, "  ", &mut written_ops, &mut total_ops));
+                    }
+                }
+            }
+            out.push_str("}\n");
+        }
+        "mission_templates" => {
+            out.push_str(&format!("mission_template.{resolved} {{\n"));
+            if let Some(trigs) = fields.get(5).and_then(studio_value_list) {
+                for (i, trig) in trigs.iter().enumerate() {
+                    let Some(parts) = studio_value_list(trig) else { continue };
+                    let head = parts.first().map(|v| studio_trigger_label(atlas, v)).unwrap_or_else(|| format!("#{i}"));
+                    out.push_str(&format!("  // trigger[{i}] ({head})\n"));
+                    if let Some(cond) = parts.get(3).and_then(uw_decomp::parse_ops) {
+                        if !cond.is_empty() {
+                            out.push_str("  // when:\n");
+                            out.push_str(&studio_render_ops(atlas, viewer, &cond, "    ", &mut written_ops, &mut total_ops));
+                        }
+                    }
+                    if let Some(body) = parts.get(4).and_then(uw_decomp::parse_ops) {
+                        if !body.is_empty() {
+                            out.push_str("  // body:\n");
+                            out.push_str(&studio_render_ops(atlas, viewer, &body, "    ", &mut written_ops, &mut total_ops));
+                        }
+                    }
+                }
+            }
+            out.push_str("}\n");
+        }
+        "tableau_materials" => {
+            out.push_str(&format!("tableau_material.{resolved} {{\n"));
+            if let Some(ops) = fields.get(9).and_then(uw_decomp::parse_ops) {
+                out.push_str(&studio_render_ops(atlas, viewer, &ops, "  ", &mut written_ops, &mut total_ops));
+            }
+            out.push_str("}\n");
+        }
+        "simple_triggers" => {
+            let interval = fields.first().map(|v| studio_trigger_label(atlas, v)).unwrap_or_else(|| "?".into());
+            out.push_str(&format!("// simple_trigger.{raw_name} (interval={interval})\n"));
+            if let Some(ops) = fields.get(1).and_then(uw_decomp::parse_ops) {
+                out.push_str(&studio_render_ops(atlas, viewer, &ops, "", &mut written_ops, &mut total_ops));
+            }
+        }
+        "triggers" => {
+            let check = fields.first().map(|v| studio_trigger_label(atlas, v)).unwrap_or_else(|| "?".into());
+            out.push_str(&format!("// trigger.{raw_name} (check={check})\n"));
+            if let Some(cond) = fields.get(3).and_then(uw_decomp::parse_ops) {
+                if !cond.is_empty() {
+                    out.push_str("// when:\n");
+                    out.push_str(&studio_render_ops(atlas, viewer, &cond, "  ", &mut written_ops, &mut total_ops));
+                }
+            }
+            if let Some(body) = fields.get(4).and_then(uw_decomp::parse_ops) {
+                if !body.is_empty() {
+                    out.push_str("// body:\n");
+                    out.push_str(&studio_render_ops(atlas, viewer, &body, "  ", &mut written_ops, &mut total_ops));
+                }
+            }
+        }
+        _ => {
+            // Non-executable data record: print readable JSON summary.
+            out.push_str(&format!("// {kind_raw}.{resolved} (Native veri kaydı)\n"));
+            out.push_str(
+                &serde_json::to_string_pretty(&entry.value)
+                    .unwrap_or_else(|_| entry.value.to_string()),
+            );
+            out.push('\n');
+        }
+    }
+
+    Ok(crate::dto::NativeViewOut {
+        target: target.to_owned(),
+        code: out,
+        written_ops,
+        total_ops,
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn view_native_record(
+    root: Option<String>,
+    target: String,
+) -> Result<crate::dto::NativeViewOut, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let base = root
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(staging_atlas_cwd);
+        let (atlas, viewer_mu) = cached_atlas_and_viewer(&base)?;
+        let viewer = viewer_mu
+            .lock()
+            .map_err(|_| "Native görüntüleyici kilidi alınamadı".to_owned())?;
+        view_native_record_in_atlas(atlas, &viewer, &target)
+    })
+    .await
+    .map_err(|e| format!("Native kod görüntüleme başarısız: {e}"))?
+}
+
+fn is_valid_uw_ident(s: &str) -> bool {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+pub(crate) fn scaffold_native_override_inner(
+    root: &Path,
+    target: &str,
+    mode: &str,
+) -> Result<crate::dto::ScaffoldOverrideOut, String> {
+    let target = target.trim();
+    let Some((kind_raw, id)) = target.split_once('.') else {
+        return Err(format!("geçersiz hedef '{target}' (`script.<ad>` veya `menu.<ad>` beklenir)"));
+    };
+    let kind = match kind_raw {
+        "script" | "scripts" => "script",
+        "menu" | "menus" => "menu",
+        "troop" | "troops" => "troop",
+        "item" | "items" => "item",
+        "party" | "parties" => "party",
+        "faction" | "factions" => "faction",
+        "scene" | "scenes" => "scene",
+        "scene_prop" | "scene_props" => "scene_prop",
+        "presentation" | "presentations" => "presentation",
+        "mission_template" | "mission_templates" => "mission_template",
+        other => return Err(format!("override için desteklenmeyen tür: '{other}'")),
+    };
+    if !is_valid_uw_ident(id) {
+        return Err(format!("geçersiz kimlik '{id}'"));
+    }
+    let normalized = format!("{kind}.{id}");
+
+    let rel = "features/overrides.uw";
+    let dest = root.join("features").join("overrides.uw");
+    ensure_write_allowed(&dest.to_string_lossy())?;
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("features klasörü açılamadı: {e}"))?;
+    }
+    let existing = std::fs::read_to_string(&dest).unwrap_or_default();
+
+    // Check if this exact override header already exists in features/overrides.uw.
+    let needle = format!("override {normalized}");
+    for (idx, line) in existing.lines().enumerate() {
+        let trimmed = line.trim_start();
+        if let Some(after) = trimmed.strip_prefix(&needle) {
+            if after.is_empty()
+                || after.starts_with(' ')
+                || after.starts_with('{')
+                || after.starts_with('(')
+            {
+                return Ok(crate::dto::ScaffoldOverrideOut {
+                    path: rel.to_owned(),
+                    line: (idx + 1) as u32,
+                    target: normalized,
+                    already_existed: true,
+                });
+            }
+        }
+    }
+
+    let snippet = match (mode, kind) {
+        ("disable", "script" | "menu") => format!("override {normalized} when false\n"),
+        ("disable", _) => {
+            return Err(format!(
+                "`when false` ile kapatma yalnızca `script` ve `menu` hedeflerinde kullanılır ('{kind}' değil)"
+            ));
+        }
+        ("wrap", "script" | "menu") => format!(
+            "override {normalized} {{\n    // Native gövdesinden önce\n    native()\n    // Native gövdesinden sonra\n}}\n"
+        ),
+        ("replace", "script" | "menu") => format!(
+            "override {normalized} {{\n    // Özel gövde\n}}\n"
+        ),
+        ("wrap" | "replace", _) => format!(
+            "override {normalized} {{\n    // Değiştirmek istediğiniz alanları buraya yazın\n}}\n"
+        ),
+        (other, _) => return Err(format!("geçersiz override kipi: '{other}'")),
+    };
+
+    let mut candidate = existing.clone();
+    if candidate.is_empty() {
+        candidate.push_str("// Native ezme (override) blokları — UW Studio tarafından eklendi.\n\n");
+    } else if !candidate.ends_with("\n\n") {
+        if !candidate.ends_with('\n') {
+            candidate.push('\n');
+        }
+        candidate.push('\n');
+    }
+    let start_line = (candidate.lines().count() + 1) as u32;
+    candidate.push_str(&snippet);
+
+    // Validate full candidate file with core parser before touching disk.
+    uw_core::parse("overrides", rel, &candidate).map_err(|errs| {
+        let first = errs
+            .first()
+            .map(|e| e.message.clone())
+            .unwrap_or_else(|| "sözdizimi hatası".to_owned());
+        format!("üretilen override dosyası ayrıştırılamadı: {first}")
+    })?;
+
+    write_file_atomically(&dest, candidate.as_bytes())?;
+    Ok(crate::dto::ScaffoldOverrideOut {
+        path: rel.to_owned(),
+        line: start_line,
+        target: normalized,
+        already_existed: false,
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn scaffold_native_override(
+    root: String,
+    target: String,
+    mode: String,
+) -> Result<crate::dto::ScaffoldOverrideOut, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        scaffold_native_override_inner(Path::new(&root), &target, &mode)
+    })
+    .await
+    .map_err(|e| format!("override taslağı yazılamadı: {e}"))?
+}
+
 #[cfg(test)]
 mod workspace_symbols_tests {
-    use super::workspace_symbols_inner;
+    use super::{scaffold_native_override_inner, view_native_record_in_atlas, workspace_symbols_inner};
 
     #[test]
     fn extracts_functions_consts_records_and_classes() {
@@ -1040,6 +1525,61 @@ mod workspace_symbols_tests {
         assert!(syms.iter().any(|s| s.name == "start_mod" && s.kind == "fn" && s.line == 3));
         assert!(syms.iter().any(|s| s.name == "Caravan" && s.kind == "class"));
         assert!(syms.iter().any(|s| s.qualified == "party.guild_caravan" && s.kind == "record"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn view_native_and_scaffold_override_are_parseable_and_idempotent() {
+        let json = r#"{
+            "schema": 1,
+            "ops": [
+                {"name": "assign", "code": 2133, "line": null, "signature": "", "lhs": true, "can_fail": false, "global_lhs": true}
+            ],
+            "hooks": [],
+            "ranges": [],
+            "constants": [],
+            "globals": ["g_x"],
+            "tables": {
+                "scripts": {
+                    "module": "module_scripts",
+                    "var": "scripts",
+                    "entries": [
+                        {"index": 0, "name": "game_start", "id": "script_game_start", "value": ["game_start", [[2133, "$g_x", 42]]]}
+                    ]
+                }
+            }
+        }"#;
+        let atlas = uw_atlas::Atlas::from_str(json).expect("atlas");
+        let viewer = uw_core::view::Viewer::new();
+        let viewed = view_native_record_in_atlas(&atlas, &viewer, "script.game_start").expect("view");
+        assert!(viewed.code.contains("global.g_x = 42"), "got: {}", viewed.code);
+        assert_eq!(viewed.written_ops, 1);
+        assert_eq!(viewed.total_ops, 1);
+
+        let base = std::env::temp_dir().join(format!(
+            "uw_studio_scaffold_ov_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        let first = scaffold_native_override_inner(&base, "script.game_start", "wrap").expect("wrap");
+        assert!(!first.already_existed);
+        assert_eq!(first.path, "features/overrides.uw");
+
+        // Second call is idempotent and points to the existing line.
+        let again = scaffold_native_override_inner(&base, "script.game_start", "wrap").expect("idempotent");
+        assert!(again.already_existed);
+        assert_eq!(again.line, first.line);
+
+        // Disable mode works on menus, rejects non-script/menu.
+        let dis = scaffold_native_override_inner(&base, "menu.camp", "disable").expect("disable menu");
+        assert!(!dis.already_existed);
+        assert!(scaffold_native_override_inner(&base, "troop.player", "disable").is_err());
+
+        // Resulting file parses cleanly.
+        let text = std::fs::read_to_string(base.join("features/overrides.uw")).unwrap();
+        uw_core::parse("overrides", "features/overrides.uw", &text).expect("valid UW");
         let _ = std::fs::remove_dir_all(&base);
     }
 }

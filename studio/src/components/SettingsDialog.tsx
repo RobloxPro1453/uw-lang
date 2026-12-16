@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Check, Download, RefreshCw, Terminal, X } from "lucide-react";
 import { api, inTauri, type EcosystemStatus, type EcosystemUpdateInfo } from "../api";
 import { useStudio, type ThemePreference } from "../store";
+import pkg from "../../package.json";
 import BrandLogo from "./BrandLogo";
 
 interface ThemeOption {
@@ -115,7 +116,7 @@ export default function SettingsDialog({
       setUpdateInfo(res);
     } catch (e) {
       setUpdateInfo({
-        current: eco?.studioVersion ?? "0.2.0",
+        current: eco?.studioVersion ?? pkg.version,
         latest: null,
         updateAvailable: false,
         url: "https://github.com/RobloxPro1453/uw-lang/releases",

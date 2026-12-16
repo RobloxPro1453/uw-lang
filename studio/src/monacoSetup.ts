@@ -96,13 +96,15 @@ const CONTROL_KEYWORDS = [
 
 const STD_MODULES: Array<{ label: string; detail: string }> = [
   { label: "std.math", detail: "Standart kütüphane — min, max, clamp, abs, floor, ceil, round, lerp, wrap" },
-  { label: "std.list", detail: "Standart kütüphane — sum, max, min, sort_asc, sort_desc, shuffle, copy, fill, average" },
+  { label: "std.list", detail: "Standart kütüphane — sum, max, min, sort_asc/desc, shuffle, apply, count_where, sum_by" },
   { label: "std.text", detail: "Standart kütüphane — join, fallback" },
-  { label: "std.time", detail: "Standart kütüphane — now_hours, hour_of_day, deadline_hours, deadline_days, progress" },
+  { label: "std.time", detail: "Standart kütüphane — now_hours, Timer, cooldown, deadline_hours/days, progress" },
   { label: "std.ui", detail: "Standart kütüphane — panel, bar, text_at, top_left/center/right, keep_alive" },
   { label: "std.geo", detail: "Standart kütüphane — dist_sq, in_circle, in_rect, point_in_poly, nearest_waypoint" },
   { label: "std.rand", detail: "Standart kütüphane — range, roll, chance, weighted, lcg_next, lcg_in_range" },
   { label: "std.curve", detail: "Standart kütüphane — remap, remap_clamped, smoothstep, ease_in/out/in_out, approach" },
+  { label: "std.settings", detail: "Standart kütüphane — ModOption, make_toggle, make_slider (kalıcı mod ayarları)" },
+  { label: "std.debug", detail: "Standart kütüphane — counter_inc/get/reset, assert_eq, assert_true, summary" },
 ];
 
 // ---------------------------------------------------------------------------
