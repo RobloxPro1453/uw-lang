@@ -1,24 +1,22 @@
-//! Unified UW ecosystem launcher, version reporter, and self-updater.
+//! Unified UW version manager, Studio launcher, and GitHub Releases updater.
 //!
-//! Three install modes are handled cleanly without stepping on each other:
-//! 1. **Dev build** (`.../target/debug/` or `.../target/release/`): never overwrites itself
-//!    from GitHub so local testing always runs the freshly compiled workspace binary.
-//! 2. **Installed PATH binary (Release channel)**: automatically checks GitHub Releases
-//!    (`RobloxPro1453/uw-lang/releases/latest`, throttled to once per 15 min, 2s timeout,
-//!    offline-safe) on interactive commands (`uw check`, `uw build`, `uw decompile`, ...).
-//!    When a newer tag `vX.Y.Z` is published, downloads the release archive/exe, atomically
-//!    swaps `uw.exe` (and sibling `uw-studio.exe` if present), and re-runs the command.
-//! 3. **Local checkout PATH copy** (when `UW_DEV_SELF_UPDATE=1` or cargo-installed beside an
-//!    active checkout without a release marker): can keep itself in sync with local source.
+//! Single source of truth: **GitHub Releases (`RobloxPro1453/uw-lang/releases/latest`)**.
+//! Two simple modes only:
+//! 1. **Dev build** (`.../target/debug/` or `.../target/release/`): developer cargo run;
+//!    never overwrites itself from GitHub.
+//! 2. **Installed binary (Release)**: every installed copy (e.g. `%LOCALAPPDATA%\UW\bin`)
+//!    uses GitHub Releases as its sole authoritative version source, checks automatically
+//!    (15 min throttle, 2 s timeout, offline-safe), and atomically updates BOTH `uw.exe`
+//!    and its paired sibling `uw-studio.exe` together from one release archive.
 //!
 //! `UW_NO_SELF_UPDATE=1` or `UW_NO_AUTO_UPDATE=1` disables background checks completely.
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The workspace this binary was built from (if built from a local checkout).
+/// Dev workspace root (used ONLY when running directly inside `target/`).
 const WORKSPACE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 pub const GITHUB_REPO: &str = "RobloxPro1453/uw-lang";
 pub const GITHUB_LATEST_RELEASE_API: &str =
@@ -30,10 +28,8 @@ const CHECK_THROTTLE_SECS: u64 = 15 * 60;
 pub enum InstallChannel {
     /// Compiled inside `target/(debug|release)` during local development.
     DevTarget,
-    /// Installed on PATH (e.g. `%LOCALAPPDATA%\UW\bin`) — auto-updates from GitHub Releases.
+    /// Installed binary — GitHub Releases is the single authoritative version source.
     Release,
-    /// Cargo-installed from a live local checkout (syncs with local repo when newer).
-    LocalCheckout,
 }
 
 impl InstallChannel {
@@ -41,15 +37,13 @@ impl InstallChannel {
         match self {
             InstallChannel::DevTarget => "dev",
             InstallChannel::Release => "release",
-            InstallChannel::LocalCheckout => "local-checkout",
         }
     }
 
     pub fn label_tr(self) -> &'static str {
         match self {
             InstallChannel::DevTarget => "geliştirme (yerel target derlemesi)",
-            InstallChannel::Release => "kurulu (GitHub Releases otomatik güncel)",
-            InstallChannel::LocalCheckout => "yerel geliştirici kopyası",
+            InstallChannel::Release => "kurulu (tek kaynak: GitHub Releases)",
         }
     }
 }
@@ -63,28 +57,15 @@ pub struct ReleaseInfo {
     pub asset_url: Option<String>,
 }
 
-/// Detect which channel `exe` belongs to.
+/// Detect which channel `exe` belongs to: ONLY `target/` builds are dev; every installed
+/// binary anywhere follows GitHub Releases as the single source of truth.
 pub fn detect_channel(exe: &Path) -> InstallChannel {
     let norm = exe.to_string_lossy().replace('\\', "/");
     if norm.split('/').any(|part| part == "target") {
-        return InstallChannel::DevTarget;
+        InstallChannel::DevTarget
+    } else {
+        InstallChannel::Release
     }
-    if std::env::var("UW_UPDATE_SOURCE").ok().as_deref() == Some("github") {
-        return InstallChannel::Release;
-    }
-    let norm_lower = norm.to_ascii_lowercase();
-    let in_uw_bin = norm_lower.contains("/uw/bin/")
-        || exe.parent().is_some_and(|dir| {
-            dir.join("uw-studio.exe").is_file() || dir.join("python27").is_dir()
-        });
-    if in_uw_bin {
-        return InstallChannel::Release;
-    }
-    let root = PathBuf::from(WORKSPACE);
-    if root.join("Cargo.toml").is_file() && root.join("crates").join("uw_cli").is_dir() {
-        return InstallChannel::LocalCheckout;
-    }
-    InstallChannel::Release
 }
 
 /// Parse `v0.2.1` or `0.2.1-beta` into `(major, minor, patch)`.
@@ -133,7 +114,6 @@ pub fn ensure_current(args: &[String]) -> Option<ExitCode> {
     match detect_channel(&exe) {
         InstallChannel::DevTarget => None,
         InstallChannel::Release => maybe_auto_update_from_github(&exe, args),
-        InstallChannel::LocalCheckout => maybe_rebuild_local_checkout(&exe, args),
     }
 }
 
@@ -179,48 +159,6 @@ fn maybe_auto_update_from_github(exe: &Path, args: &[String]) -> Option<ExitCode
             None
         }
     }
-}
-
-fn maybe_rebuild_local_checkout(exe: &Path, args: &[String]) -> Option<ExitCode> {
-    let root = PathBuf::from(WORKSPACE);
-    if !root.join("Cargo.toml").is_file() || !root.join("crates").join("uw_cli").is_dir() {
-        return None;
-    }
-    let newest = newest_source(&root)?;
-    if newest <= built_from(exe) {
-        return None;
-    }
-    if newest <= failed_from(exe) {
-        return None;
-    }
-    eprintln!("uw: yerel derleyici kaynağı daha yeni; güncelleniyor (cargo install)…");
-    let staging = root.join("target").join("uw-self-update");
-    let status = Command::new("cargo")
-        .arg("install")
-        .arg("--path")
-        .arg(root.join("crates").join("uw_cli"))
-        .arg("--root")
-        .arg(&staging)
-        .args(["--locked", "--quiet", "--force"])
-        .status();
-    let fresh = staging.join("bin").join(exe.file_name().unwrap_or_default());
-    let built = matches!(&status, Ok(code) if code.success()) && fresh.is_file();
-    if !built || !swap_in(exe, &fresh) {
-        write_failed_stamp(exe, newest);
-        eprintln!("uw: yerel güncelleme başarısız; mevcut sürümle devam ediliyor.");
-        return None;
-    }
-    let _ = std::fs::remove_file(failed_stamp_path(exe));
-    write_stamp(exe, newest);
-    eprintln!("uw: güncellendi; yeni sürümle devam ediliyor…");
-    let status = Command::new(exe).args(args).env("UW_NO_SELF_UPDATE", "1").status();
-    Some(match status {
-        Ok(code) => ExitCode::from(code.code().unwrap_or(1).clamp(0, 255) as u8),
-        Err(err) => {
-            eprintln!("uw: yeni sürüm başlatılamadı: {err}");
-            ExitCode::FAILURE
-        }
-    })
 }
 
 /// `uw update [--check] [--force] [--json]`
@@ -377,8 +315,44 @@ pub fn cmd_version(args: &[String]) -> ExitCode {
         Some(p) => println!("UW Studio   {}", p.display()),
         None => println!("UW Studio   bulunamadı (kurulum için: uw update)"),
     }
-    println!("Depo        https://github.com/{GITHUB_REPO}");
+    println!("Kaynak      https://github.com/{GITHUB_REPO}/releases");
+    for extra in find_other_path_uw(exe.as_deref()) {
+        eprintln!("uyarı       PATH üzerinde başka bir uw kopyası var: {}", extra.display());
+    }
     ExitCode::SUCCESS
+}
+
+/// Finds other `uw` executables on `PATH` that differ from `current` (e.g. a stale `.cargo/bin/uw.exe`).
+fn find_other_path_uw(current: Option<&Path>) -> Vec<PathBuf> {
+    let Some(path_var) = std::env::var_os("PATH") else {
+        return Vec::new();
+    };
+    let bin_name = if cfg!(windows) { "uw.exe" } else { "uw" };
+    let cur_norm = current.map(|p| {
+        std::fs::canonicalize(p)
+            .unwrap_or_else(|_| p.to_path_buf())
+            .to_string_lossy()
+            .replace('\\', "/")
+            .to_ascii_lowercase()
+    });
+    let mut found = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for dir in std::env::split_paths(&path_var) {
+        let cand = dir.join(bin_name);
+        if !cand.is_file() {
+            continue;
+        }
+        let norm = std::fs::canonicalize(&cand)
+            .unwrap_or_else(|_| cand.clone())
+            .to_string_lossy()
+            .replace('\\', "/")
+            .to_ascii_lowercase();
+        if cur_norm.as_deref() == Some(norm.as_str()) || !seen.insert(norm) {
+            continue;
+        }
+        found.push(cand);
+    }
+    found
 }
 
 /// `uw studio [folder]` — launches the UW Studio desktop GUI right from the terminal.
@@ -407,7 +381,8 @@ pub fn cmd_studio(args: &[String]) -> ExitCode {
     }
 }
 
-/// Locate `uw-studio.exe` sibling first, then dev workspace, then `%LOCALAPPDATA%\UW\bin`.
+/// Locate `uw-studio.exe`: sibling first, then `%LOCALAPPDATA%\UW\bin` (and dev workspace
+/// `studio/src-tauri/target/` ONLY when `uw` itself is running from a dev `target/` build).
 pub fn find_studio_exe(current_uw: Option<&Path>) -> Option<PathBuf> {
     let bin_name = if cfg!(target_os = "windows") {
         "uw-studio.exe"
@@ -422,14 +397,17 @@ pub fn find_studio_exe(current_uw: Option<&Path>) -> Option<PathBuf> {
             }
         }
     }
-    let root = PathBuf::from(WORKSPACE);
-    for rel in [
-        "studio/src-tauri/target/release",
-        "studio/src-tauri/target/debug",
-    ] {
-        let cand = root.join(rel).join(bin_name);
-        if cand.is_file() {
-            return Some(cand);
+    let is_dev = current_uw.is_some_and(|p| detect_channel(p) == InstallChannel::DevTarget);
+    if is_dev {
+        let root = PathBuf::from(WORKSPACE);
+        for rel in [
+            "studio/src-tauri/target/release",
+            "studio/src-tauri/target/debug",
+        ] {
+            let cand = root.join(rel).join(bin_name);
+            if cand.is_file() {
+                return Some(cand);
+            }
         }
     }
     if let Some(local) = uw_data_dir() {
@@ -719,83 +697,6 @@ fn old_studio_path(exe: &Path) -> PathBuf {
     exe.with_file_name("uw-studio.old.exe")
 }
 
-fn stamp_path(exe: &Path) -> PathBuf {
-    exe.with_file_name("uw.source-stamp")
-}
-
-fn failed_stamp_path(exe: &Path) -> PathBuf {
-    exe.with_file_name("uw.failed-stamp")
-}
-
-fn read_stamp(path: &Path) -> SystemTime {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| text.trim().parse::<u128>().ok())
-        .map(|nanos| UNIX_EPOCH + Duration::from_nanos(nanos.min(u64::MAX as u128) as u64))
-        .unwrap_or(UNIX_EPOCH)
-}
-
-fn built_from(exe: &Path) -> SystemTime {
-    let stamp = read_stamp(&stamp_path(exe));
-    let mtime = std::fs::metadata(exe).and_then(|meta| meta.modified()).unwrap_or(UNIX_EPOCH);
-    stamp.max(mtime)
-}
-
-fn failed_from(exe: &Path) -> SystemTime {
-    read_stamp(&failed_stamp_path(exe))
-}
-
-fn write_stamp_file(path: &Path, newest: SystemTime) {
-    if let Ok(since) = newest.duration_since(UNIX_EPOCH) {
-        let _ = std::fs::write(path, since.as_nanos().to_string());
-    }
-}
-
-fn write_stamp(exe: &Path, newest: SystemTime) {
-    write_stamp_file(&stamp_path(exe), newest);
-}
-
-fn write_failed_stamp(exe: &Path, newest: SystemTime) {
-    write_stamp_file(&failed_stamp_path(exe), newest);
-}
-
-/// The newest modification time among the files that go into `uw`: `Cargo.toml`/`Cargo.lock`, every `.rs`, `.uw` (the
-/// standard library) and `Cargo.toml` under `crates/`, and everything under `kit-meta/` (compiled in with `include_str!`).
-pub fn newest_source(root: &Path) -> Option<SystemTime> {
-    let mut newest = None;
-    for file in ["Cargo.toml", "Cargo.lock"] {
-        bump(&mut newest, &root.join(file));
-    }
-    walk(&root.join("crates"), &mut newest, &|path| {
-        path.extension().is_some_and(|ext| ext == "rs" || ext == "uw") || path.file_name().is_some_and(|name| name == "Cargo.toml")
-    });
-    walk(&root.join("kit-meta"), &mut newest, &|_| true);
-    newest
-}
-
-fn walk(dir: &Path, newest: &mut Option<SystemTime>, keep: &dyn Fn(&Path) -> bool) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            if path.file_name().is_some_and(|name| name == "target" || name == "tests") {
-                continue;
-            }
-            walk(&path, newest, keep);
-        } else if keep(&path) {
-            bump(newest, &path);
-        }
-    }
-}
-
-fn bump(newest: &mut Option<SystemTime>, path: &Path) {
-    if let Ok(time) = std::fs::metadata(path).and_then(|meta| meta.modified()) {
-        if newest.is_none_or(|current| time > current) {
-            *newest = Some(time);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -847,46 +748,9 @@ mod tests {
             detect_channel(Path::new(r"C:\Users\u\AppData\Local\UW\bin\uw.exe")),
             InstallChannel::Release
         );
-    }
-
-    #[test]
-    fn newest_source_sees_rust_and_kit_meta_but_not_docs_or_tests() {
-        let root = std::env::temp_dir().join(format!("uw_self_update_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        for dir in ["crates/a/src", "crates/a/tests", "kit-meta/easy"] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-        }
-        let old = UNIX_EPOCH + Duration::from_secs(1_000_000);
-        let new = UNIX_EPOCH + Duration::from_secs(2_000_000);
-        let newer = UNIX_EPOCH + Duration::from_secs(3_000_000);
-        let set = |path: &str, time: SystemTime| {
-            let path = root.join(path);
-            std::fs::write(&path, "x").unwrap();
-            std::fs::File::options().write(true).open(&path).unwrap().set_modified(time).unwrap();
-        };
-        set("Cargo.toml", old);
-        set("crates/a/src/lib.rs", new);
-        set("crates/a/README.md", newer);
-        set("crates/a/tests/t.rs", newer);
-        assert_eq!(newest_source(&root), Some(new));
-        set("kit-meta/easy/ops.json", newer);
-        assert_eq!(newest_source(&root), Some(newer));
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn failed_stamp_skips_same_source_until_source_changes() {
-        let dir = std::env::temp_dir().join(format!("uw_self_update_fail_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let exe = dir.join("uw.exe");
-        std::fs::write(&exe, "bin").unwrap();
-        let broken = UNIX_EPOCH + Duration::from_secs(2_000_000);
-        let fixed = UNIX_EPOCH + Duration::from_secs(3_000_000);
-        assert!(broken > failed_from(&exe));
-        write_failed_stamp(&exe, broken);
-        assert!(broken <= failed_from(&exe), "same source timestamp is skipped");
-        assert!(fixed > failed_from(&exe), "a newer source edit triggers a retry");
-        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            detect_channel(Path::new(r"C:\Users\u\.cargo\bin\uw.exe")),
+            InstallChannel::Release
+        );
     }
 }

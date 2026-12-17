@@ -77,17 +77,18 @@ end;
 
 procedure EnvAddPath(DirToAdd: string);
 var
-  Paths, Entry, Target, Remainder: string;
+  Paths, Entry, Target, Remainder, Cleaned: string;
   SepPos: Integer;
-  Found: Boolean;
 begin
   if not RegQueryStringValue(HKEY_CURRENT_USER, EnvironmentKey, 'Path', Paths) then
     Paths := '';
 
   Target := NormalizeDir(DirToAdd);
   Remainder := Paths;
-  Found := False;
+  Cleaned := '';
 
+  // Remove any existing occurrence so {app} is always PREPENDED to the front of User PATH
+  // (preventing stale copies such as %USERPROFILE%\.cargo\bin\uw.exe from shadowing it).
   while Length(Remainder) > 0 do
   begin
     SepPos := Pos(';', Remainder);
@@ -101,20 +102,28 @@ begin
       Entry := Remainder;
       Remainder := '';
     end;
-    if NormalizeDir(Entry) = Target then
+    if (Length(Trim(Entry)) > 0) and (NormalizeDir(Entry) <> Target) then
     begin
-      Found := True;
-      Break;
+      if Length(Cleaned) > 0 then
+        Cleaned := Cleaned + ';';
+      Cleaned := Cleaned + Trim(Entry);
     end;
   end;
 
-  if not Found then
-  begin
-    if (Length(Paths) > 0) and (Paths[Length(Paths)] <> ';') then
-      Paths := Paths + ';';
-    Paths := Paths + DirToAdd;
-    RegWriteExpandStringValue(HKEY_CURRENT_USER, EnvironmentKey, 'Path', Paths);
-  end;
+  if Length(Cleaned) > 0 then
+    Paths := DirToAdd + ';' + Cleaned
+  else
+    Paths := DirToAdd;
+  RegWriteExpandStringValue(HKEY_CURRENT_USER, EnvironmentKey, 'Path', Paths);
+end;
+
+procedure CleanupLegacyCargoShadow();
+var
+  LegacyUw: string;
+begin
+  LegacyUw := ExpandConstant('{%USERPROFILE}\.cargo\bin\uw.exe');
+  if FileExists(LegacyUw) then
+    DeleteFile(LegacyUw);
 end;
 
 procedure EnvRemovePath(DirToRemove: string);
@@ -155,8 +164,12 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('addpath') then
-    EnvAddPath(ExpandConstant('{app}'));
+  if CurStep = ssPostInstall then
+  begin
+    CleanupLegacyCargoShadow();
+    if WizardIsTaskSelected('addpath') then
+      EnvAddPath(ExpandConstant('{app}'));
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
