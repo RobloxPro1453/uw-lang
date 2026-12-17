@@ -54,24 +54,32 @@ pub(crate) fn locate_uw_inner() -> Result<String, String> {
         }
     }
 
-    // 3) Dev fallback: <repo>/target/{debug,release}/uw.exe, relative to this
-    //    crate's manifest dir (studio/src-tauri). Debug Studio prefers fresh debug `uw.exe`.
-    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let profiles: [&str; 2] = if cfg!(debug_assertions) {
-        ["debug", "release"]
-    } else {
-        ["release", "debug"]
-    };
-    for profile in profiles {
-        for name in exe_names {
-            let candidate = manifest_dir
-                .join("..")
-                .join("..")
-                .join("target")
-                .join(profile)
-                .join(name);
-            if let Some(found) = existing_file(&candidate) {
-                return Ok(found.to_string_lossy().into_owned());
+    // 3) Dev fallback: <repo>/target/{debug,release}/uw.exe ONLY when Studio itself
+    //    is running inside a dev `target/` folder (installed Studio always uses sibling/installed uw).
+    let is_dev_studio = std::env::current_exe().ok().is_some_and(|p| {
+        p.to_string_lossy()
+            .replace('\\', "/")
+            .split('/')
+            .any(|seg| seg == "target")
+    });
+    if is_dev_studio {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let profiles: [&str; 2] = if cfg!(debug_assertions) {
+            ["debug", "release"]
+        } else {
+            ["release", "debug"]
+        };
+        for profile in profiles {
+            for name in exe_names {
+                let candidate = manifest_dir
+                    .join("..")
+                    .join("..")
+                    .join("target")
+                    .join(profile)
+                    .join(name);
+                if let Some(found) = existing_file(&candidate) {
+                    return Ok(found.to_string_lossy().into_owned());
+                }
             }
         }
     }
