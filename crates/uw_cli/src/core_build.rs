@@ -4703,4 +4703,46 @@ import deneme.stamina
         assert!(gate_overlay(&proj).join("module_scripts.py").is_file());
         let _ = fs::remove_dir_all(&root);
     }
+
+    /// C5.3: a core `new <kind>.<id> like <native> { field = value }` copies the Native record
+    /// and changes the written fields through `patch_new_record` directly (no legacy front-end
+    /// parse/check bridge on the `new` path).
+    #[test]
+    fn new_record_like_copies_the_native_record_and_changes_written_fields() {
+        let atlas = edit_atlas();
+        let dir = project(&[(
+            "main.uw",
+            "new troop.river_guard like swadian_crossbowman {\n  name = \"River Guard\"\n  level = 12\n}\n",
+        )]);
+        let lowered = lower_project(&dir, &atlas, &SlotLock::new(), false)
+            .unwrap_or_else(|errors| panic!("lowering failed: {errors:?}"));
+        let _ = fs::remove_dir_all(&dir);
+        let schema = uw_decomp::records::Schema::from_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../kit-meta/records/troops.toml"
+        ))
+        .expect("the troops schema loads");
+        let checked = to_patches_with(
+            "t",
+            &lowered,
+            &atlas,
+            &[schema],
+            native_script_count(&atlas),
+        )
+        .unwrap_or_else(|error| panic!("patch failed: {error}"));
+        let patch = checked
+            .patches
+            .iter()
+            .find(|patch| patch.module == "module_troops" && patch.entry == "river_guard")
+            .expect("the new troop is an appended module_troops record");
+        let Action::NewRecord { value } = &patch.action else {
+            panic!("expected NewRecord, got {:?}", patch.action);
+        };
+        assert!(value.starts_with("[\"river_guard\", \"River Guard\""), "{value}");
+        assert!(value.contains("\"Swadian Crossbowmen\""), "the uncopied fields keep Native's: {value}");
+        assert!(!value.contains("\"Swadian Crossbowman\""), "the written name replaced the copied one: {value}");
+        // level 12 is packed into the attributes field (12 << 32 | agility 8 << 8 | strength 21).
+        let packed = (12u64 << 32) | (8 << 8) | 21;
+        assert!(value.contains(&packed.to_string()), "expected packed attributes {packed}: {value}");
+    }
 }

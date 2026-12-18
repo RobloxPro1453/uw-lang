@@ -1,0 +1,10 @@
+OK
+
+== new info_page info_pages c53_page like none (record_info_pages:2)
+  
+  name "C53 Page"
+  field_3 "A page written from scratch."
+
+
+== appended
+  info_pages c53_page

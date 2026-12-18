@@ -1,0 +1,11 @@
+OK
+
+== new mission_template mission_templates c53_match like town_center (record_mission_templates:2)
+  
+  mission_template_flags mtf_arena_fight
+  mission_type -1
+  description "C53 match"
+
+
+== appended
+  mission_templates c53_match

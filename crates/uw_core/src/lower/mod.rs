@@ -26,6 +26,7 @@ mod ms;
 mod pos;
 mod props;
 mod purity;
+mod records;
 mod stmt;
 mod text;
 mod text_runs;

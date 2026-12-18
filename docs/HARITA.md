@@ -20,6 +20,7 @@
 | `docs/bilgi/sal-e09-migrate.md` | SAL-E09 hükmü: `migrate` açılmıyor — anayasa kapısı geçer ama M-D2 kanıtı yok (S1 DENEY yok, CHECKUP #16 boş, `$uw_save_schema` globali yok); açılma sırası | `migrate` sorulunca; S1/M2 bitince |
 | `docs/bilgi/sal-e02-s1-checkup.md` | SAL-E02 sahibi kartı: S1 eski kayıt deneyinin hazır adımları (merchant v1 kaydet → alan+liste ekle → v2 derle → eski kaydı yükle); `$uw_save_schema` yazımı kodda, sonuç alanı boş | S1 oyunu oynanırken; sonuç KNOWLEDGE'a `[DENEY S1]` yazılınca |
 | `docs/bilgi/fn-degeri-tasarimi.md` | SAL-A07/B3.6: fonksiyon değeri `fn(T) -> U` tasarımı — yüzey + izin matrisi, B-fnv oyun sonucuna bağlı çift-yollu indirme, entegratör bağlama noktaları ve K-maddeleri; bekleyen sözdizimi `examples/probes/fn_value_syntax/` | B3.6/parser iskeleti işinde; B-fnv sonucu yazılınca yol seçimi |
+| `docs/bilgi/DERLEME_SURESI.md` | Derleme süresi ölçümü (2026-12-18, HEAD 018fc7aa): `uw build examples/alex` debug duvar 38.8–40.6 s, kit %85–87 (29 Python 2.7 adımı); `UW_TIMINGS=1` alt adım ölçümü; güvenli hızlandırma önerileri ve riskleri | Derleme hızı sorusunda; kit adımları değişince yeniden ölçüm |
 | `docs/ILERLEME.md` | Eski betik-temelli ilerleme standardının kaydı (yerine yukarıdaki dosya geçerli) | Tarihçe |
 | `docs/PROGRESS.md` | Son 10 oturum kaydı (≤5 satır) | En üste eklenir; 10'u geçince eskiler arşive |
 | `docs/VISION.md` | Sahibinin hedefi ve kararları | Yalnız sahibinin sözüyle |
@@ -58,6 +59,7 @@
 | `docs/kilavuz/UW_KILAVUZU.md` | Çekirdek dilin (`uw_core`, `main.uw` + `features/*.uw`) Türkçe kullanıcı kılavuzu |
 | `docs/ogretici/` | SAL-E11/E12 öğretici dersleri (grup 1: menü/diyalog/when/wait; grup 2: class/override/std/assets); kod blokları derlenen örnek projelerden birebir |
 | `docs/bilgi/README.md` | Bilgi tabanı kuralları (kanıt etiketleri) |
+| `docs/bilgi/UI_ENVANTER.md` | Arayüz (presentation/overlay) envanteri: 52 motor işlemi + 5 sunum tetiği, bileşen türleri, animasyon/fare/klavye/koordinat/yazı sınırları, öncelik sıralı kanıtsız deney listesi (Faz 0/1) |
 | `docs/bilgi/otomatik-oyun-testi.md` | Oyunu yapay zekânın kendisi denemesi: dış araçlar, hat önerisi, ilk deney |
 | `docs/bilgi/baslangic-akisi.md` | Yeni oyunun başlangıç sırası ve nereden kesilir |
 | `docs/bilgi/krallik-araligi.md` | Krallık/merkez/lord aralıkları (`kingdoms_begin..end` vb.): kitin tanımı, `game_start` kullanımı, 17 modun yöntemi, E12 aday karşılaştırması |

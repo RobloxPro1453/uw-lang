@@ -1,0 +1,14 @@
+OK
+
+== new dialog dialogs c53_line like none (record_dialogs:2)
+  
+  dialogue_partner 4095
+  starting_dialog_state "c53_start"
+  conditions_block []
+  dialog_text "A C53 dialog line."
+  ending_dialog_state "close_window"
+  consequences_block []
+
+
+== appended
+  dialogs c53_line

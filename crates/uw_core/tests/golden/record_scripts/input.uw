@@ -1,0 +1,3 @@
+// C5.3 record golden: scripts table, like-copy (empty body).
+new script.c53_helper like game_start {
+}

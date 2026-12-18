@@ -1,0 +1,5 @@
+// C5.3 record golden: music table (kind track), like-copy with flags.
+new track.c53_theme like mount_and_blade_title_screen {
+  track_file = "c53_theme.ogg"
+  track_flags = 0
+}

@@ -1,0 +1,5 @@
+// C5.3 record golden: map_icons table, like-copy with text and decimal fields.
+new map_icon.c53_banner like town {
+  mesh_name = "map_town_a"
+  scale = 0.35
+}

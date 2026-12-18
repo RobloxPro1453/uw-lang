@@ -1,0 +1,8 @@
+// C5.3 record golden: triggers table, from-scratch record.
+new trigger.c53_trig {
+  check_interval = 1
+  delay_interval = 0
+  rearm_interval = 0
+  conditions_block = []
+  consequences_block = []
+}

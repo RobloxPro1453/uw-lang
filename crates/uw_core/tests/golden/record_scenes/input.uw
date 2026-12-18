@@ -1,0 +1,5 @@
+// C5.3 record golden: scenes table, like-copy with flags and a terrain code text.
+new scene.c53_center like town_6_center {
+  scene_flags = 0
+  terrain_code = "0x0000000030015f2b000350d4000011a4000017ee000054af"
+}

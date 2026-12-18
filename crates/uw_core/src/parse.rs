@@ -29,6 +29,7 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
         depth: 0,
         anon_fns: Vec::new(),
         anon_next: 0,
+        ct_consts: BTreeMap::new(),
     };
     let mut items = p.file();
     // Anonymous `fn(…) { … }` literals desugared to synthetic named functions ride at the
@@ -475,6 +476,9 @@ struct Parser<'a> {
     anon_fns: Vec<Item>,
     /// The next anonymous-function number in this file (parse order, so minting is stable).
     anon_next: usize,
+    /// Literal `const` values seen so far, for item-level compile-time `for` bounds/lists
+    /// (`const N = 3; for i in 0..N { … }`).
+    ct_consts: BTreeMap<String, CtVal>,
 }
 
 /// The deepest combined nesting (expression descent + block descent) the parser follows by
@@ -780,6 +784,16 @@ impl<'a> Parser<'a> {
                 continue;
             }
             // `class Camp max 16 { … }`: the class and its methods as plain functions (DIL_V1 §8, C3.1)
+            // Item-level compile-time `for` (DIL_V1 §13, §12.1): `for i in 0..3 { new troop.guard_{i} … }`
+            // expands to one copy of the body per constant value; the loop name is substituted in
+            // record identity templates (`guard_{i}`) and field expressions/text (`"Guard {i}"`).
+            if matches!(&self.peek().tok, Tok::Word(word) if word == "for") {
+                match self.ct_for_item() {
+                    Ok(inner) => items.extend(inner),
+                    Err(()) => self.recover(),
+                }
+                continue;
+            }
             if matches!(&self.peek().tok, Tok::Word(word) if word == "class")
                 && matches!(
                     self.toks.get(self.pos + 1).map(|n| &n.tok),
@@ -814,7 +828,14 @@ impl<'a> Parser<'a> {
                 continue;
             }
             match self.item() {
-                Ok(item) => items.push(item),
+                Ok(item) => {
+                    if let Item::Const { name, value, live: false, .. } = &item {
+                        if let Some(constant) = const_value(value) {
+                            self.ct_consts.insert(name.text.clone(), constant);
+                        }
+                    }
+                    items.push(item);
+                }
                 Err(()) => {
                     let before = self.pos;
                     self.recover();
@@ -1463,6 +1484,179 @@ impl<'a> Parser<'a> {
     /// and the id is read and dropped, so the [`Item::NewRecord`] carries the very same `kind` and `id`
     /// idents as the undotted spelling and everything downstream (the record's generated name, e.g.
     /// `mst_uw_match` in `declare`) is identical whichever spelling was written.
+    /// Reads a record id, including an identity template (`troop.guard_{i}`, DIL_V1 §3 path:
+    /// `IDENT { "_" "{" expr "}" }`). The template text is kept in the [`Ident`] (`guard_{i}`) for the
+    /// item-level `for` to fill in; a template left outside such a loop is refused by lowering with a
+    /// message naming the item-level loop. A brace separated from the id by whitespace is the
+    /// record body, as before.
+    fn record_id_ident(&mut self, dotted: bool) -> Result<Ident, ()> {
+        let first = self.ident(if dotted {
+            "the new record's id after '.'"
+        } else {
+            "the new record's id"
+        })?;
+        let mut text = first.text.clone();
+        let mut span = first.span;
+        loop {
+            let adjacent_brace = self.at(&Tok::LBrace)
+                && self.peek().span.start == span.end
+                && (text.ends_with('_') || text.contains('{'));
+            if adjacent_brace {
+                let open = self.peek().span;
+                self.bump();
+                let inner = match self.expr() {
+                    Ok(expr) => expr,
+                    Err(()) => {
+                        self.error(open, "expected a value after `{` in an identity template (`guard_{i}`)");
+                        return Err(());
+                    }
+                };
+                let close = self.expect(Tok::RBrace, "'}' after this identity template value")?;
+                let written = self
+                    .src
+                    .get(inner.span().start..inner.span().end)
+                    .unwrap_or_default()
+                    .trim();
+                text.push('{');
+                text.push_str(written);
+                text.push('}');
+                span = Span {
+                    start: span.start,
+                    end: close.span.end,
+                    line: span.line,
+                };
+                continue;
+            }
+            if text.contains('{') {
+                let adjacent_word = match &self.peek().tok {
+                    Tok::Word(next) if self.peek().span.start == span.end => Some(next.clone()),
+                    _ => None,
+                };
+                if let Some(next) = adjacent_word {
+                    let part = self.bump();
+                    text.push_str(&next);
+                    span = Span {
+                        start: span.start,
+                        end: part.span.end,
+                        line: span.line,
+                    };
+                    continue;
+                }
+            }
+            break;
+        }
+        Ok(Ident { text, span })
+    }
+
+    /// Item-level compile-time `for NAME in <const range|list> { items }` (DIL_V1 §13): the body is
+    /// parsed once, then one copy per constant value is produced with `NAME` substituted in
+    /// identity templates and record field expressions (including `{NAME}` inside text). The AST
+    /// carries no loop node, so every later pass sees the same plain items it already handles.
+    fn ct_for_item(&mut self) -> Result<Vec<Item>, ()> {
+        let start = self.bump().span;
+        let var = match self.peek().tok.clone() {
+            Tok::Word(text) => {
+                let token = self.bump();
+                Ident { text, span: token.span }
+            }
+            _ => {
+                self.expected("a loop name after `for` (`for i in 0..3 { … }`)");
+                return Err(());
+            }
+        };
+        if !self.at_word("in") {
+            self.expected("`in` after the loop name (`for i in 0..3 { … }`)");
+            return Err(());
+        }
+        self.bump();
+        let first = if self.at(&Tok::LBracket) {
+            self.record_value()?.0
+        } else {
+            self.expr()?
+        };
+        let values: Vec<CtVal> = if self.at(&Tok::DotDot) {
+            self.bump();
+            let last = self.expr()?;
+            let env = self.ct_consts.clone();
+            let (Some(lo), Some(hi)) = (const_int_with(&first, &env), const_int_with(&last, &env)) else {
+                self.error(
+                    join(first.span(), last.span()),
+                    "an item-level `for` range needs whole constant bounds: `for i in 0..3 { … }`",
+                );
+                return Err(());
+            };
+            if hi < lo {
+                self.error(
+                    self.toks.get(self.pos.wrapping_sub(1)).map(|t| t.span).unwrap_or(start),
+                    format!("the item-level `for` range {lo}..{hi} is empty (the end must not be below the start)"),
+                );
+                return Err(());
+            }
+            (lo..hi).map(|n| CtVal::Number(n * 1000)).collect()
+        } else {
+            match &first {
+                Expr::Tuple { items, .. } => {
+                    let mut values = Vec::new();
+                    let env = self.ct_consts.clone();
+                    for item in items {
+                        let Some(value) = const_value_with(item, &env) else {
+                            self.error(
+                                item.span(),
+                                "an item-level `for` list holds constant values (numbers, texts, `true`/`false`)",
+                            );
+                            return Err(());
+                        };
+                        values.push(value);
+                    }
+                    values
+                }
+                other => {
+                    self.error(
+                        other.span(),
+                        "an item-level `for` runs over a constant range (`0..3`) or list (`[a, b]`)",
+                    );
+                    return Err(());
+                }
+            }
+        };
+        self.expect(Tok::LBrace, "'{' after the item-level `for`")?;
+        let mut body = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.at(&Tok::RBrace) {
+                self.bump();
+                break;
+            }
+            if self.at(&Tok::Eof) {
+                self.error(start, "this `for` is never closed: expected '}'");
+                return Err(());
+            }
+            if matches!(&self.peek().tok, Tok::Word(word) if word == "for") {
+                match self.ct_for_item() {
+                    Ok(inner) => body.extend(inner),
+                    Err(()) => return Err(()),
+                }
+                continue;
+            }
+            match self.item() {
+                Ok(item) => body.push(item),
+                Err(()) => {
+                    self.recover();
+                    return Err(());
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for value in values {
+            let mut copy = body.clone();
+            for item in &mut copy {
+                substitute_item(item, &var.text, &value);
+            }
+            out.extend(copy);
+        }
+        Ok(out)
+    }
+
     fn new_record_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
         let kind = self.ident("a kind of record (`troop`, `item`, `town`, `scene_prop`, …)")?;
@@ -1470,11 +1664,7 @@ impl<'a> Parser<'a> {
         if dotted {
             self.bump();
         }
-        let id = self.ident(if dotted {
-            "the new record's id after '.'"
-        } else {
-            "the new record's id"
-        })?;
+        let id = self.record_id_ident(dotted)?;
         // DIL_V1: `like` is optional and header-only — no copy source writes the
         // record from scratch, which is exactly `like none` spelled shorter.
         let like = if self.at_word("like") {
@@ -4381,6 +4571,7 @@ write `a < b and b < c`",
                         // merge back below (same numbering sequence as the outer file).
                         anon_fns: Vec::new(),
                         anon_next: self.anon_next,
+                        ct_consts: BTreeMap::new(),
                     };
                     match sub.expr_d() {
                         Ok((expr, expr_depth)) => {
@@ -4519,6 +4710,381 @@ fn and(left: Expr, right: Expr) -> Expr {
         left: Box::new(left),
         right: Box::new(right),
         span,
+    }
+}
+
+/// One constant value an item-level `for` binds its name to (`for i in 0..3`).
+#[derive(Debug, Clone)]
+enum CtVal {
+    Number(i64),
+    Text(String),
+    Bool(bool),
+}
+
+impl CtVal {
+    /// The text substituted into an identity template (`guard_{i}`) and `"{i}"` text.
+    fn text(&self) -> String {
+        match self {
+            CtVal::Number(milli) => record_milli(*milli),
+            CtVal::Text(text) => text.clone(),
+            CtVal::Bool(value) => value.to_string(),
+        }
+    }
+
+    fn expr(&self, span: Span) -> Expr {
+        match self {
+            CtVal::Number(milli) => Expr::Number { milli: *milli, span },
+            CtVal::Text(text) => Expr::Text {
+                parts: vec![TextPart::Literal(text.clone())],
+                span,
+            },
+            CtVal::Bool(value) => Expr::Bool { value: *value, span },
+        }
+    }
+}
+
+/// A literal constant value of an item-level `for` list/range bound.
+fn const_value(expr: &Expr) -> Option<CtVal> {
+    const_value_with(expr, &BTreeMap::new())
+}
+
+fn const_value_with(expr: &Expr, env: &BTreeMap<String, CtVal>) -> Option<CtVal> {
+    match expr {
+        Expr::Number { milli, .. } => Some(CtVal::Number(*milli)),
+        Expr::Bool { value, .. } => Some(CtVal::Bool(*value)),
+        Expr::Unary { neg: true, expr, .. } => match &**expr {
+            Expr::Number { milli, .. } => Some(CtVal::Number(-*milli)),
+            _ => None,
+        },
+        Expr::Path(path) if path.parts.len() == 1 => env.get(&path.parts[0].text).cloned(),
+        Expr::Text { parts, .. } if parts.iter().all(|part| matches!(part, TextPart::Literal(_))) => {
+            let mut out = String::new();
+            for part in parts {
+                if let TextPart::Literal(text) = part {
+                    out.push_str(text);
+                }
+            }
+            Some(CtVal::Text(out))
+        }
+        _ => None,
+    }
+}
+
+/// A whole-number bound of an item-level `for` range (`0..3`).
+fn const_int_with(expr: &Expr, env: &BTreeMap<String, CtVal>) -> Option<i64> {
+    match expr {
+        Expr::Number { milli, .. } if milli % 1000 == 0 => Some(milli / 1000),
+        Expr::Unary { neg: true, expr, .. } => match &**expr {
+            Expr::Number { milli, .. } if milli % 1000 == 0 => Some(-(milli / 1000)),
+            _ => None,
+        },
+        Expr::Path(path) if path.parts.len() == 1 => match env.get(&path.parts[0].text) {
+            Some(CtVal::Number(milli)) if milli % 1000 == 0 => Some(milli / 1000),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Substitutes `{name}` occurrences inside an identity template (`guard_{i}`).
+fn substitute_template(text: &str, name: &str, value: &CtVal) -> String {
+    if !text.contains('{') {
+        return text.to_owned();
+    }
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('}') else {
+            out.push_str(&rest[open..]);
+            return out;
+        };
+        let inner = after[..close].trim();
+        if inner == name {
+            out.push_str(&value.text());
+        } else {
+            out.push('{');
+            out.push_str(&after[..close]);
+            out.push('}');
+        }
+        rest = &after[close + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Substitutes a loop name in one already-parsed item (item-level compile-time `for`).
+fn substitute_item(item: &mut Item, name: &str, value: &CtVal) {
+    match item {
+        Item::NewRecord { id, body, handlers, .. } => {
+            id.text = substitute_template(&id.text, name, value);
+            for (_, expr) in body.iter_mut() {
+                substitute_expr(expr, name, value);
+            }
+            for handler in handlers {
+                match handler {
+                    ast::RecordHandler::On { when, body, .. } => {
+                        if let Some(when) = when {
+                            substitute_expr(when, name, value);
+                        }
+                        substitute_block(body, name, value);
+                    }
+                    ast::RecordHandler::Every { period, when, body, .. } => {
+                        substitute_expr(period, name, value);
+                        if let Some(when) = when {
+                            substitute_expr(when, name, value);
+                        }
+                        substitute_block(body, name, value);
+                    }
+                }
+            }
+        }
+        Item::Const { value: const_value, .. } => {
+            substitute_expr(const_value, name, value);
+        }
+        Item::Var(decl) => {
+            if let Some(init) = &mut decl.init {
+                substitute_expr(init, name, value);
+            }
+            if let Some((lo, hi)) = &mut decl.range {
+                substitute_expr(lo, name, value);
+                substitute_expr(hi, name, value);
+            }
+        }
+        Item::Fn { param_defaults, max, body, .. } => {
+            for default in param_defaults.iter_mut().flatten() {
+                substitute_expr(default, name, value);
+            }
+            if let Some(max) = max {
+                substitute_expr(max, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Item::On { when, body, .. } => {
+            if let Some(when) = when {
+                substitute_expr(when, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Item::Every { period, when, body, .. } => {
+            substitute_expr(period, name, value);
+            if let Some(when) = when {
+                substitute_expr(when, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Item::Screen { fields, handlers, .. } => {
+            for (_, value_expr) in fields {
+                substitute_expr(value_expr, name, value);
+            }
+            for handler in handlers {
+                substitute_block(&mut handler.body, name, value);
+            }
+        }
+        Item::Menu { fields, handlers, options, .. } => {
+            for (_, value_expr) in fields {
+                substitute_expr(value_expr, name, value);
+            }
+            for handler in handlers {
+                substitute_block(&mut handler.body, name, value);
+            }
+            for option in options {
+                substitute_expr(&mut option.text, name, value);
+                if let Some(when) = &mut option.when {
+                    substitute_expr(when, name, value);
+                }
+                substitute_block(&mut option.body, name, value);
+            }
+        }
+        Item::Extend { options, .. } => {
+            for option in options {
+                substitute_expr(&mut option.text, name, value);
+                if let Some(when) = &mut option.when {
+                    substitute_expr(when, name, value);
+                }
+                substitute_block(&mut option.body, name, value);
+            }
+        }
+        Item::Talk { text, when, body, .. } => {
+            substitute_expr(text, name, value);
+            if let Some(when) = when {
+                substitute_expr(when, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Item::Override { text, when, body, .. } => {
+            if let Some(text) = text {
+                substitute_expr(text, name, value);
+            }
+            if let Some(when) = when {
+                substitute_expr(when, name, value);
+            }
+            if let Some(body) = body {
+                substitute_block(body, name, value);
+            }
+        }
+        Item::Class { max, fields, .. } => {
+            substitute_expr(max, name, value);
+            for field in fields {
+                if let Some(default) = &mut field.default {
+                    substitute_expr(default, name, value);
+                }
+                if let Some(size) = &mut field.size {
+                    substitute_expr(size, name, value);
+                }
+            }
+        }
+        Item::Event { .. } => {}
+    }
+}
+
+fn substitute_block(block: &mut Block, name: &str, value: &CtVal) {
+    for stmt in block.iter_mut() {
+        substitute_stmt(stmt, name, value);
+    }
+}
+
+fn substitute_stmt(stmt: &mut Stmt, name: &str, value: &CtVal) {
+    match stmt {
+        Stmt::Let { value: v, .. } | Stmt::LetTuple { value: v, .. } => {
+            substitute_expr(v, name, value);
+        }
+        Stmt::LetList { init, .. } => {
+            if let Some(init) = init {
+                substitute_expr(init, name, value);
+            }
+        }
+        Stmt::Assign { value: v, .. } => substitute_expr(v, name, value),
+        Stmt::SetIndex { index, value: v, .. } => {
+            substitute_expr(index, name, value);
+            substitute_expr(v, name, value);
+        }
+        Stmt::Call(call) => substitute_call(call, name, value),
+        Stmt::If { cond, then, otherwise, .. } => {
+            substitute_expr(cond, name, value);
+            substitute_block(then, name, value);
+            if let Some(otherwise) = otherwise {
+                substitute_block(otherwise, name, value);
+            }
+        }
+        Stmt::For { iter, filter, body, .. } => {
+            substitute_expr(iter, name, value);
+            if let Some(filter) = filter {
+                substitute_expr(filter, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Stmt::While { cond, max, body, .. } => {
+            substitute_expr(cond, name, value);
+            if let Some(max) = max {
+                substitute_expr(max, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Stmt::Break { .. } | Stmt::Continue { .. } | Stmt::Cancel { .. } => {}
+        Stmt::Return { value: v, .. } => {
+            if let Some(v) = v {
+                substitute_expr(v, name, value);
+            }
+        }
+        Stmt::After { delay, body, .. } => {
+            substitute_expr(delay, name, value);
+            substitute_block(body, name, value);
+        }
+        Stmt::Wait { what, .. } => match what {
+            Wait::Time(expr) | Wait::Until(expr) => substitute_expr(expr, name, value),
+            Wait::On { call, when } => {
+                substitute_call(call, name, value);
+                if let Some(when) = when {
+                    substitute_expr(when, name, value);
+                }
+            }
+        },
+        Stmt::Start { call, .. } | Stmt::Emit { call, .. } => substitute_call(call, name, value),
+        Stmt::Ms { ops, .. } => {
+            for op in ops {
+                for arg in &mut op.args {
+                    if let MsArg::Expr(expr) = arg {
+                        substitute_expr(expr, name, value);
+                    }
+                }
+            }
+        }
+        Stmt::Require { cond, .. } => substitute_expr(cond, name, value),
+        Stmt::Attempt { arms, .. } => {
+            for arm in arms {
+                substitute_block(arm, name, value);
+            }
+        }
+    }
+}
+
+fn substitute_call(call: &mut Call, name: &str, value: &CtVal) {
+    for arg in &mut call.args {
+        substitute_expr(arg, name, value);
+    }
+}
+
+fn substitute_expr(expr: &mut Expr, name: &str, value: &CtVal) {
+    match expr {
+        Expr::Path(path) => {
+            if path.parts.len() == 1 && path.parts[0].text == name {
+                *expr = value.expr(path.span);
+            }
+        }
+        Expr::Text { parts, span } => {
+            for part in parts.iter_mut() {
+                let replace = matches!(
+                    part,
+                    TextPart::Expr(Expr::Path(path))
+                        if path.parts.len() == 1 && path.parts[0].text == name
+                );
+                if replace {
+                    *part = TextPart::Literal(value.text());
+                } else if let TextPart::Expr(inner) = part {
+                    substitute_expr(inner, name, value);
+                }
+            }
+            let _ = span;
+        }
+        Expr::Tuple { items, .. } => {
+            for item in items {
+                substitute_expr(item, name, value);
+            }
+        }
+        Expr::Record { fields, .. } => {
+            for (_, value_expr) in fields {
+                substitute_expr(value_expr, name, value);
+            }
+        }
+        Expr::Call(call) => substitute_call(call, name, value),
+        Expr::Index { index, .. } => substitute_expr(index, name, value),
+        Expr::Unary { expr, .. } => substitute_expr(expr, name, value),
+        Expr::Binary { left, right, .. } => {
+            substitute_expr(left, name, value);
+            substitute_expr(right, name, value);
+        }
+        Expr::Aggregate { value: aggregate, iter, filter, .. } => {
+            if let Some(aggregate) = aggregate {
+                substitute_expr(aggregate, name, value);
+            }
+            substitute_expr(iter, name, value);
+            if let Some(filter) = filter {
+                substitute_expr(filter, name, value);
+            }
+        }
+        Expr::Start { call, .. } | Expr::Wait { call, .. } => substitute_call(call, name, value),
+        Expr::After { delay, body, .. } => {
+            substitute_expr(delay, name, value);
+            substitute_block(body, name, value);
+        }
+        Expr::Number { .. }
+        | Expr::Percent { .. }
+        | Expr::Rate { .. }
+        | Expr::Duration { .. }
+        | Expr::Color { .. }
+        | Expr::Bool { .. } => {}
     }
 }
 

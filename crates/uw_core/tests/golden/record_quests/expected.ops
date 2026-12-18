@@ -1,0 +1,10 @@
+OK
+
+== new quest quests c53_errand like deliver_message (record_quests:2)
+  
+  quest_name "C53 Errand"
+  description "Deliver the C53 message."
+
+
+== appended
+  quests c53_errand

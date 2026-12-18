@@ -1,0 +1,4 @@
+// C5.3 record golden: animations table, typed fields from kit-meta/records/animations.toml.
+new animation.c53_stand like stand {
+  animation_master_flags = 0
+}

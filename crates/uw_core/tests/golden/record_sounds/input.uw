@@ -1,0 +1,4 @@
+// C5.3 record golden: sounds table, like-copy with a whole-number flag word.
+new sound.c53_click like click {
+  field_2 = 0
+}

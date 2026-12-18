@@ -1,0 +1,5 @@
+// C5.3 record golden: quests table, like-copy with text fields.
+new quest.c53_errand like deliver_message {
+  quest_name = "C53 Errand"
+  description = "Deliver the C53 message."
+}

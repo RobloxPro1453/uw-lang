@@ -1,0 +1,6 @@
+// C5.3 record golden: party_templates table, like-copy with bits and list part.
+new party_template.c53_host like hero_party {
+  name = "C53 Host"
+  party_flags = { icon = map_icon.town, flags = [] }
+  personality = { courage = 8 }
+}

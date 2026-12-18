@@ -1,0 +1,9 @@
+// C5.3 record golden: dialogs table, from-scratch record with typed fields.
+new dialog.c53_line {
+  dialogue_partner = 4095
+  starting_dialog_state = "c53_start"
+  conditions_block = []
+  dialog_text = "A C53 dialog line."
+  ending_dialog_state = "close_window"
+  consequences_block = []
+}

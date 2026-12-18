@@ -1,0 +1,11 @@
+OK
+
+== new skill skills c53_craft like trade (record_skills:2)
+  
+  name "C53 Craft"
+  maximum_level 5
+  description "Improves C53 crafting."
+
+
+== appended
+  skills c53_craft

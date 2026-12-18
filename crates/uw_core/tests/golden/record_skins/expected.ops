@@ -1,0 +1,10 @@
+OK
+
+== new skin skins c53_skin like man (record_skins:2)
+  
+  scale 1
+  hair_meshes ["man_hair_s"]
+
+
+== appended
+  skins c53_skin

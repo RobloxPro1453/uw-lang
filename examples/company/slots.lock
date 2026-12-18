@@ -2,31 +2,16 @@
 # renumber it: saved games store field values by these numbers. A field you delete keeps
 # its line so its number is not given to another field.
 
+[schema]
+format = 2
+save_schema = 0
+
 [agent]
 bat_boost_until = 30
 bat_stamina = 29
 
 [faction]
 wld_standing = 185
-
-[new_quests]
-con_escort = 1
-con_garrison = 2
-con_hunt = 0
-
-[new_scene_props]
-cmp_campfire = 0
-company_desk = 1
-trn_butt = 2
-
-[new_troops]
-bat_blooded = 0
-eco_sergeant = 1
-sty_old_captain = 2
-uwstore = 4
-uwtext_hud_hud_note = 6
-uwtext_hud_hud_rank_name = 5
-wld_road_warden = 3
 
 [party]
 eco_favor = 535
@@ -78,6 +63,29 @@ uwlist_world_wld_towns = 262
 uwlist_world_wld_towns_end = 294
 uwlist_world_wld_villages = 295
 uwlist_world_wld_villages_end = 359
+
+[scale]
+"agent.bat_boost_until" = "raw"
+"agent.bat_stamina" = "raw"
+
+[new_quests]
+con_escort = 1
+con_garrison = 2
+con_hunt = 0
+
+[new_scene_props]
+cmp_campfire = 0
+company_desk = 1
+trn_butt = 2
+
+[new_troops]
+bat_blooded = 0
+eco_sergeant = 1
+sty_old_captain = 2
+uwstore = 4
+uwtext_hud_hud_note = 6
+uwtext_hud_hud_rank_name = 5
+wld_road_warden = 3
 
 [modules]
 "features/battle.uw" = "battle"

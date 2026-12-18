@@ -21,7 +21,8 @@ on game.start {
     player.equip_items()
 }
 
-// Menu 0: name, face and place, then straight to the map (skips the engine's creation chain).
+// Menu 0: name, face and place, then straight to the map. Going to the map here alone only DEFERS the
+// engine's creation chain (C brings it back); the C hook below keeps it from ever returning (A2.2/A8.7).
 on menu.start_game_0.enter {
     player.name = "steve"
     player.face_keys = FACE
@@ -29,8 +30,8 @@ on menu.start_game_0.enter {
     screen.map()
 }
 
-// Probe 4: the engine's character screen cannot be opened from a menu (probes 2-3: the menu froze, the hook
-// was not asked). The general way: block C and show our own screen, built from the kit's own readers.
+// The engine's character screen cannot be opened from a menu (probes 2-3: the menu froze, the hook was
+// not asked). The general way: block C and show our own screen, built from the kit's own readers.
 on game.character_screen_requested {
     game.trigger_result = 1
     sheet.start()
@@ -38,12 +39,19 @@ on game.character_screen_requested {
 
 screen sheet {
     on load {
+        let bg = ui.panel(0.05, 0.27, 0.85, 0.69)   // std/ui.uw: a dark box inside the 0..0.75 screen
+        bg.color = #1E1A14
+        bg.alpha = 220
         let title = ui.text("{player.name}")
-        title.position = (0.1, 0.8)
+        title.position = (0.10, 0.62)
+        title.color = #E8D9A0
+        title.size = (1.5, 1.5)
         let body = ui.text("STR {game.attribute_level(troop.player, ca.strength)}   AGI {game.attribute_level(troop.player, ca.agility)}   INT {game.attribute_level(troop.player, ca.intelligence)}   CHA {game.attribute_level(troop.player, ca.charisma)}")
-        body.position = (0.1, 0.7)
+        body.position = (0.10, 0.53)
+        body.color = #FFFFFF
         let money = ui.text("Gold {player.gold}   XP {player.xp}   (Esc closes)")
-        money.position = (0.1, 0.6)
+        money.position = (0.10, 0.44)
+        money.color = #E8D9A0
     }
     on run {
         if key.pressed(escape) {

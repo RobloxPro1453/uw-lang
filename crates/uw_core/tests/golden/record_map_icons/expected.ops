@@ -1,0 +1,10 @@
+OK
+
+== new map_icon map_icons c53_banner like town (record_map_icons:2)
+  
+  mesh_name "map_town_a"
+  scale 0.35
+
+
+== appended
+  map_icons c53_banner

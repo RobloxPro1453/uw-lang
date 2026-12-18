@@ -1,0 +1,4 @@
+// C5.3 record golden: meshes table, like-copy with a text field.
+new mesh.c53_pic like pic_bandits {
+  resource_name = "pic_bandits"
+}

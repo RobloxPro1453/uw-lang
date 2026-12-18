@@ -1,0 +1,6 @@
+// C5.3 record golden: items table, like-copy with typed flags and value.
+new item.c53_sword like practice_sword {
+  name = "C53 Sword"
+  item_flags = [itp_type_one_handed_wpn]
+  value = 250
+}

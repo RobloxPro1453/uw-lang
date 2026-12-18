@@ -30,6 +30,31 @@ pub const DEFAULT_PYTHON27: &str = r"C:\Python27\python.exe";
 /// Environment variable that overrides [`DEFAULT_PYTHON27`] (another machine's Python 2.7).
 pub const PYTHON27_ENV: &str = "UW_PYTHON27";
 
+/// Environment variable that makes the kit runner print per-phase timings to stderr on every
+/// `stage`/`run_steps`/`build` call (`UW_TIMINGS=1`). Unset, blank, `0` or `false`: no output.
+pub const TIMINGS_ENV: &str = "UW_TIMINGS";
+
+/// Whether `UW_TIMINGS` enables timing output, over an explicit environment value (keeps the
+/// tests from mutating the process environment, which other tests share).
+pub fn timings_enabled_from(value: Option<std::ffi::OsString>) -> bool {
+    match value.map(|v| v.to_string_lossy().trim().to_owned()) {
+        Some(v) => !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"),
+        None => false,
+    }
+}
+
+fn timings_enabled() -> bool {
+    timings_enabled_from(std::env::var_os(TIMINGS_ENV))
+}
+
+fn timing_line(label: &str, seconds: f64) -> String {
+    format!("[uw_kitrun timing] {label}: {seconds:.3} s")
+}
+
+fn emit_timing(label: &str, seconds: f64) {
+    eprintln!("{}", timing_line(label, seconds));
+}
+
 /// The Python 2.7 to run the kit with: `$UW_PYTHON27` when set and non-blank, else
 /// [`DEFAULT_PYTHON27`]. Read at call time, so tests and front-ends can point it elsewhere.
 pub fn python27() -> PathBuf {
@@ -394,6 +419,8 @@ fn copy_tree(src: &Path, dst: &Path) -> Result<()> {
 
 /// Builds a fresh staging copy and returns its `out/` folder (the kit's `export_dir`).
 pub fn stage(opts: &StageOptions) -> Result<PathBuf> {
+    let timings = timings_enabled();
+    let t0 = Instant::now();
     let kit = absolute(&opts.kit)?;
     let staging = absolute(&opts.staging)?;
     let (k, s) = (path_key(&kit), path_key(&staging));
@@ -401,6 +428,8 @@ pub fn stage(opts: &StageOptions) -> Result<PathBuf> {
         return Err(Error::StagingOverlapsKit { kit, staging });
     }
     clear_staging(&staging)?;
+    let cleared = t0.elapsed();
+    let t_copy = Instant::now();
     fs::create_dir_all(&staging).map_err(io_err(&staging))?;
     fs::write(staging.join(STAGING_MARKER), b"made by uw_kitrun; deleted on every build\n")
         .map_err(io_err(&staging))?;
@@ -412,9 +441,13 @@ pub fn stage(opts: &StageOptions) -> Result<PathBuf> {
         }
         copy_file(&kit.join(&rel), &staging.join(&rel))?;
     }
+    let copied = t_copy.elapsed();
+    let t_overlay = Instant::now();
     if let Some(overlay) = &opts.overlay {
         copy_tree(overlay, &staging)?;
     }
+    let overlaid = t_overlay.elapsed();
+    let t_finish = Instant::now();
     if let Some(kept) = &opts.kept.variables {
         let seed_path = staging.join("variables.txt");
         let seed = fs::read(&seed_path).map(|b| latin1(&b)).unwrap_or_default();
@@ -427,6 +460,16 @@ pub fn stage(opts: &StageOptions) -> Result<PathBuf> {
     let info = staging.join("module_info.py");
     fs::write(&info, format!("# written by uw kitrun\nexport_dir = \"{export}\"\n"))
         .map_err(io_err(&info))?;
+    let finished = t_finish.elapsed();
+    if timings {
+        emit_timing("stage.clear", cleared.as_secs_f64());
+        emit_timing("stage.kit_copy", copied.as_secs_f64());
+        if opts.overlay.is_some() {
+            emit_timing("stage.overlay", overlaid.as_secs_f64());
+        }
+        emit_timing("stage.finish", finished.as_secs_f64());
+        emit_timing("stage.total", t0.elapsed().as_secs_f64());
+    }
     Ok(out_dir)
 }
 
@@ -445,6 +488,7 @@ fn problem_lines(stdout: &str, stderr: &str) -> Vec<String> {
 /// variable removed. A failing step does not stop the run; the report lists it.
 pub fn run_steps(staging: &Path, steps: &[String], python: &Path) -> Result<Vec<StepResult>> {
     let mut results = Vec::with_capacity(steps.len());
+    let timings = timings_enabled();
     for step in steps {
         let mut cmd = Command::new(python);
         cmd.args(["-B", "-E", "-s", step]).current_dir(staging);
@@ -456,6 +500,9 @@ pub fn run_steps(staging: &Path, steps: &[String], python: &Path) -> Result<Vec<
         let t0 = Instant::now();
         let out = cmd.output().map_err(io_err(python))?;
         let seconds = (t0.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
+        if timings {
+            emit_timing(&format!("step.{step}"), seconds);
+        }
         let stdout = latin1(&out.stdout).replace("\r\n", "\n");
         let stderr = latin1(&out.stderr).replace("\r\n", "\n");
         results.push(StepResult {
@@ -498,30 +545,63 @@ fn all_files(dir: &Path, rel: &str) -> Result<Vec<String>> {
 /// Stage, run every step, collect outputs, write `<staging>/report.json`.
 pub fn build(opts: &StageOptions, python: &Path) -> Result<Report> {
     let t0 = Instant::now();
+    let timings = timings_enabled();
+    let t_bat = Instant::now();
     let steps = steps_from_bat(&opts.kit)?;
+    if timings {
+        emit_timing("build.steps_from_bat", t_bat.elapsed().as_secs_f64());
+    }
+    let t_stage = Instant::now();
     let out_dir = stage(opts)?;
+    let stage_wall = t_stage.elapsed();
     let staging = absolute(&opts.staging)?;
     let mut results = Vec::with_capacity(steps.len());
     for step in &steps {
         results.extend(run_steps(&staging, std::slice::from_ref(step), python)?);
         // `process_init` deletes `out/quick_strings.txt`; every later step loads it and appends.
         if let (true, Some(kept)) = (step.eq_ignore_ascii_case("process_init.py"), &opts.kept.quick_strings) {
+            let t_seed = Instant::now();
             let path = out_dir.join("quick_strings.txt");
             fs::write(&path, to_latin1(&quick_strings_seed(kept))).map_err(io_err(&path))?;
+            if timings {
+                emit_timing("build.quick_strings_seed", t_seed.elapsed().as_secs_f64());
+            }
         }
     }
+    let t_hash = Instant::now();
+    let kit_hash_value = kit_hash(&opts.kit)?;
+    let hash_seconds = t_hash.elapsed();
+    // `Report.total_seconds` keeps its original meaning: everything from the top through
+    // `kit_hash`; output hashing and writing `report.json` stay outside it.
+    let total_seconds = (t0.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
+    let no_ids = opts.no_ids;
+    let overlay = opts.overlay.as_ref().map(|p| p.to_string_lossy().into_owned());
+    let failed_steps = results.iter().filter(|r| r.exit != 0).map(|r| r.step.clone()).collect();
+    let t_outputs = Instant::now();
+    let out_map = outputs(&out_dir)?;
+    let outputs_seconds = t_outputs.elapsed();
     let report = Report {
-        kit_hash: kit_hash(&opts.kit)?,
-        no_ids: opts.no_ids,
-        overlay: opts.overlay.as_ref().map(|p| p.to_string_lossy().into_owned()),
-        failed_steps: results.iter().filter(|r| r.exit != 0).map(|r| r.step.clone()).collect(),
+        kit_hash: kit_hash_value,
+        no_ids,
+        overlay,
+        failed_steps,
         steps: results,
-        total_seconds: (t0.elapsed().as_secs_f64() * 1000.0).round() / 1000.0,
-        outputs: outputs(&out_dir)?,
+        total_seconds,
+        outputs: out_map,
     };
+    let t_write = Instant::now();
     let path = staging.join("report.json");
     let json = serde_json::to_string_pretty(&report).map_err(Error::Json)?;
     fs::write(&path, json).map_err(io_err(&path))?;
+    let write_seconds = t_write.elapsed();
+    if timings {
+        emit_timing("build.stage_wall", stage_wall.as_secs_f64());
+        emit_timing("build.kit_hash", hash_seconds.as_secs_f64());
+        emit_timing("build.outputs", outputs_seconds.as_secs_f64());
+        emit_timing("build.report_write", write_seconds.as_secs_f64());
+        emit_timing("build.report.total_seconds", total_seconds);
+        emit_timing("build.wall", t0.elapsed().as_secs_f64());
+    }
     Ok(report)
 }
 
@@ -581,5 +661,22 @@ mod tests {
     fn kept_quick_strings_are_recounted_and_bad_lines_dropped() {
         let seed = quick_strings_seed("3\nqstr_X X\nbroken line here\nqstr_Time:_{reg1} Time:_{reg1}\n");
         assert_eq!(seed, "2\nqstr_X X\nqstr_Time:_{reg1} Time:_{reg1}\n");
+    }
+
+    #[test]
+    fn timings_env_is_off_unless_set_to_a_nonzero_value() {
+        assert!(!timings_enabled_from(None));
+        assert!(!timings_enabled_from(Some("".into())));
+        assert!(!timings_enabled_from(Some("   ".into())));
+        assert!(!timings_enabled_from(Some("0".into())));
+        assert!(!timings_enabled_from(Some("false".into())));
+        assert!(!timings_enabled_from(Some(" FALSE ".into())));
+        assert!(timings_enabled_from(Some("1".into())));
+        assert!(timings_enabled_from(Some(" yes ".into())));
+    }
+
+    #[test]
+    fn timing_line_formats_label_and_seconds() {
+        assert_eq!(timing_line("step.process_init.py", 1.23456), "[uw_kitrun timing] step.process_init.py: 1.235 s");
     }
 }

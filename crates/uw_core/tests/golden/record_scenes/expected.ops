@@ -1,0 +1,10 @@
+OK
+
+== new scene scenes c53_center like town_6_center (record_scenes:2)
+  
+  scene_flags 0
+  terrain_code "0x0000000030015f2b000350d4000011a4000017ee000054af"
+
+
+== appended
+  scenes c53_center

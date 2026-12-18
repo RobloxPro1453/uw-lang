@@ -55,7 +55,7 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
   - (b) Kervanla konuşunca **"Aren toprakları"** gibi bozuk metin gitti mi, hedef şehir düzgün yazıyor mu?
   - (c) Artık kendi kervanına **saldırma / soygun** seçeneği yok mu?
   - (d) Varış ve geri dönüş mesajları düzgün düşüyor mu?
-- **Sonuç:**
+  - **Sonuç: a->evet, b->duzgun doğru yazıyo, c->senden birsey istiyorum seçeneğivar ama basında unut gitsin diyo saldırışeyi çıkmıyo sonuç olarak evet saldırma seçeneği yok, d-> evet dugun yazıyo(sadece kervan dondugunde "stand-down edildi" diyo anlamadım nedenini hata mı bilmiyorum), bonus->lonca kervanına gidip size bir önerim var diyince onlara refakat edebiliyoruz para karşılıgı kervan muhafzi gibi yani kendi kervanımıza paralı askerlik yapıyoruz amk saçma olmus ve refakat yptıktan sonra kervan katibi bize parayı verirken şunudiyo "Pardon -- sadece kendimle konuşuyordum [ERROR (no trigger noted]**
 
 ---
 
@@ -72,7 +72,7 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
   - (b) Yeni Oyun takılmadan haritaya geçti mi? (Hata verirse ekrandaki tam yazıyı yaz.)
   - (c) Haritada **"bos taban: merhaba"** mesajı çıktı mı ve paran **300 dinar** arttı mı?
   - (d) Lordla konuşma ve sahnede yürüyüş (donuk mu normal mi) çalıştı mı?
-- **Sonuç:**
+- **Sonuç: a-> ana ekran geldi o klask warband arkaplanı filan, b-> bos_taban_deneme/skills.txt ile ilgili bi hata verdi rgl_error başlıklıydı attı oyundan**
 
 ---
 
@@ -89,7 +89,7 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
   - (a) İlk denemede Tab ile çıkınca haritada **`2 of 3`** / **`3 of 3`** çıkmadı mı? (Çıkmamalı = iptal çalıştı.)
   - (b) İkinci denemede **`1 of 3`**, **`2 of 3`**, **`3 of 3`** yaklaşık 2'şer saniye arayla geldi mi?
   - (c) Kampta 1 gün bekleyince çıkan son satırda **`time of day`** başlangıçtaki saatle aynı mı (ör. ikisi de `time of day 6`) ve kaç saat geçti yazdı?
-- **Sonuç:**
+- **Sonuç: a-> haritadayken çıkadı evet ama tekrar i kaleye girince 2 of 3 diye devam etti kaldıgı yerden tekrar k ye bastım stopped dedi, b-> evet stopped dedikten sorna aynı mekanda yine k ya bastım bu sefer aralık 2 saniye idi, c-> evet tam 24 saat sorna (kuşluk vakti kapma girdim gece oldu şafak lodu kuşluk vakti geldi tak diye yazdı 24 saat sonra bu duzeldi) ama day 7 filan yazdı daha oyuna yeni girmiştim 1 gun geçmişti sadece 7 değil anlamadım**
 
 ---
 
@@ -108,7 +108,7 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
   - (b) Diyalog aç-kapa sonrası yazılar üst üste binmeden geri geldi mi?
   - (c) **Numpad 3** sinematiğinde bölüm başlığı göründü mü, çekim bitince çubuklar geri geldi mi?
   - (d) Hikâye ekranlarında ve hesap makinesinde bozuk/kaymış yazı veya yanlış sayı var mı?
-- **Sonuç:**
+- **Sonuç:  a-> evet sorunsuz çalıştı hatta staminayı azalttım ı ya bastım biraz bekledim sorna geri oyuna dondum stamina kaldıgı yerdeydi bu iyi bişey, b->evet kalede garidyanla konusup diyalogu bitirdim o yazı ve bar çakışmadan düzgünce geri geldi, c->evet yazı yazıyodu üstte kucuk boyutlu(her ne kadar tam ortalı olmasa da) ve hala karakter animasyonları oluyo yurume koşma vurma filan hareket etmesek bile sinematikte olablyo hala, d->hesap makiensi açılıyo ama çalışmadı nedense tuşlara basınca bişey olmuyo**
 
 ---
 
@@ -123,7 +123,7 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
 - **Kontrol et ve raporla:**
   - (a) Oyunda SCRIPT ERROR satırları çıktı mı?
   - (b) `uw log` çıktısında dosya/satır numarası ve `kit trap` notu doğru göründü mü?
-- **Sonuç:**
+- **Sonuç: a-> kırmızı script error yazısını göremedim haritada dolaştımbiraz zaman geçsin diye filan ama yok çıkmadı, b->"**error: no source map at C:\Users\yasink\Desktop\gerekli+dev\universal_warband\target\uw-build\log_probe\sourcemap.json: build the mod once with `uw build` first" dedi nedense sorna uw build yaptım tekrar girdi oyuna ama yok yine script error kırmızı yazısı gelmedi
 
 ---
 
@@ -146,7 +146,49 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
   - (b) Eski **`S1 v1`** kaydı çökmeden açıldı mı?
   - (c) Karakter adı, özellikler ve 140 dinar aynen duruyor mu?
   - (d) Ekranda veya `uw log`'da `SCRIPT ERROR` çıktı mı?
-- **Sonuç:**
+- **Sonuç: a->derlemede şunlar yazdı tum loglar bu terminaldeki:<br>"** <br>╰─❯❯❯ uw build examples/merchant
+
+[1/4] Kontrol       4 dosya · 'merchant' (base native (default: no base in uw.toml))
+
+wrote     slots.lock (commit it: saved games depend on these numbers)
+
+Game clock: 1 hidden trigger every game hour (script_uw_game_clock)
+
+  trading:236  every 1 days  (first run at hour +0)  22 ops
+
+  caravan:125  every 1 hours  (first run at hour +0)  31 ops
+
+  story:225  every 1 days  (first run at hour +12)  405 ops
+
+  busiest hour: 444 ops (hour 12 of a 24-hour cycle); quietest hour: 45 ops
+
+(counted statically: a loop's body counts as if it ran once — a floor, not a bound)
+
+  script_uw_game_clock: at most 745 ops in one tick (static upper bound)
+
+  worst tick: at most 745 ops
+
+441 assumed-number notes suppressed (declare types to silence)
+
+[2/4] Kod üretimi   7 dosya hazırlandı
+
+[3/4] Kit derleme   Module System 1.171 çalışıyor (yaklaşık 20–30 sn)…
+
+kit warning: WARNING: Global variable never used: uw_main_ziyaret
+
+      ✓ 32 dosya 63 sn içinde derlendi
+
+wrote     variables.lock (commit it: saved games depend on this order)
+
+record effect: silent
+
+  slots.lock: 0 breaking, 0 warning, +3 added; variables.lock: 0 breaking, 0 warning, +1 added
+
+  old saves stay valid
+
+[4/4] Kurulum       C:\Program Files (x86)\Steam\steamapps\common\MountBlade Warband\Modules\merchant
+
+✓ Hazır — Warband başlatıcısında 'merchant' modunu seçebilirsin.<br>**"<br>b->evet düzgün açıldı hata vermedi, c-> evet tek tek bakmadım da butun sayıları ezberlemedim ama duzgun gibiydi bariz bişey gormedim, d-> uw log şöyle diyo "**rgl_log.txt: no script errors in the last game session" hata yok sanırım
 
 ---
 
@@ -160,7 +202,7 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
 - **Kontrol et ve raporla:**
   - (a) Mod klasöründeki `.brf` dosyaları otomatik listelendi mi ve `wb_plus_blackjack_item.brf` gibi eski dosyalar hatasız açıldı mı?
   - (b) Bacak / at / zırh dokuları artık doğru oturuyor mu? (Değilse `UV çevir` tuşuna basınca düzeliyor mu?)
-- **Sonuç:**
+- **Sonuç: a-> evet hesi açıldı o blackjack gibi şeyler light and darkness moduna özel şeyler adam modun sahibi eklemiş onları btw, b-> şaşırtıcı derecede baktıklarıın hepsi duzgundu hatta bazıalrı duzgun ama kaymış haldeydi eskdien şuan hepsi duzgun ve kaymamış duzgun yani tamamen ben öyle gordum**
 
 ---
 
@@ -187,7 +229,41 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
   - (b) Kamera babanın önüne dönüp konuşma kutusunu açtı mı?
   - (c) Sahneyi ortasında Tab ile yarıda bırakınca akış iptal olup sonraki girişte baştan başladı mı?
   - (d) Tamamlayınca av yayı envanterde kaldı mı ve kaydet-yükle sonrası sahne tekrarlamadı mı?
-- **Sonuç:**
+- **Sonuç:<br><br>derlemede şu hatayı verdi:**<br>[1/4] Kontrol       3 dosya · 'farewell' (base native (default: no base in uw.toml))
+
+wrote     flows.lock (commit it: saved flow copies carry these numbers)
+
+flows     1 started, 0 gen bumped, 0 retired
+
+wrote     slots.lock (commit it: saved games depend on these numbers)
+
+Mission clock: 1 hidden trigger every frame + 1 at mission start (script_uw_mission_frame)
+
+  (flows):0  flow steps (1 flow(s); also every map frame)  (every frame)  3 ops
+
+  a usual frame: 14 ops; worst frame (every timed block due at once): 14 ops
+
+(counted statically: a loop's body counts as if it ran once — a floor, not a bound)
+
+  script_uw_mission_frame: at most 105 ops in one tick (static upper bound)
+
+  worst tick: at most 105 ops
+
+52 assumed-number notes suppressed (declare types to silence)
+
+error: error[E0218]: `troop_flags [troop.flag.hero]` is not a value `troop_flags` takes
+
+ --> farewell:12:3:3
+
+  |
+
+3 |   troop_flags [troop.flag.hero]
+
+  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+  |
+
+  = help: write the value as record text writes it, e.g. `level 22` or `name "Elite Crossbowman"`
 
 ---
 
@@ -202,7 +278,7 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
   - (a) Yoldaş partisi sensiz tek başına hedef şehre yürüdü mü?
   - (b) Hedefe varınca varış mesajı geldi mi ve geri döndü mü?
   - (c) Yoldayken kaydet-yükle yapınca yolculuk bozulmadan devam etti mi?
-- **Sonuç:**
+- **Sonuç: a,b,c -> sorunsuz geçti**
 
 ---
 
@@ -216,7 +292,63 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
 - **Kontrol et ve raporla:**
   - (a) Kaydet-yükle sonrası talim / sözleşme son tarihi doğru zamanda doldu mu (yoksa hiç bitmedi mi veya anında mı bitti)?
   - (b) Yükleme sonrası iptal seçeneği hem yazıyı hem bekleyen zamanlayıcıyı durdurdu mu?
+- **Sonuç: a-> bandit avlama seçtim contract board enusunden sonra kaydedip çıktım geri girdim sozleşme duruyodu anında btmemişti ama test etmedim 72 saat bekleyip bitme durumunu, b-> onu deneyemedim**
+
+---
+
+## BÖLÜM 2b — A8 Sahibinin 29 Kasım Turundan Kalan Tek Adımlık Denemeler (7 Test)
+
+> İlk 6 madde `alex` modunda; her birinin başında komut yazılı. Terminalde komutu çalıştır, Warband launcher'ından
+> ilgili modu seç ve **Yeni Oyun** aç. Her madde tek adım, en fazla ~2 dakika. Gördüğünü **Sonuç:** satırına yaz.
+
+### 1) `alex` — Dost selamı (`A8.1` · ~1 dk)
+
+- **Komut:** `uw build examples/alex` → launcher'da `alex` → **Yeni Oyun**
+- **Yap:** Hile menüsünden bir lordla ilişkini 10'un üstüne çıkar (ya da ilişkisi yüksek bir hazır kayıt kullan), o lordla konuş ve bir tık ilerle.
+- **Ne görülmeli:** İlk cümle **"Ah, Alex, my friend! It is good to see you."** olmalı; bir tık sonra **"Anything else?"** gelmeli, evlilik/ziyafet cümlesi ("We look forward to the wedding…" gibi) gelmemeli. İlişkisi düşük bir lordda oyunun normal selamı çıkmalı.
+- **Sonuç: evet**
+
+### 2) `alex` — Ağaç kesme (`A8.2` · ~2 dk)
+
+- **Komut:** `uw build examples/alex` → launcher'da `alex` → **Yeni Oyun**, bir şehir/köy sahnesine gir
+- **Yap:** **Numpad 7**'ye bas; önüne çıkan ağaca kılıçla vur (gerekirse birkaç açıdan yaklaş), devrilene kadar vur.
+- **Ne görülmeli:** Sol altta **"Tree ready: 300 hit points."**; her vuruşta **"Tree hit for …: … hit points left."** (kalan hiç eksiye inmez); son vuruşta ağaç yana devrilir, **"Timber! +5 wood (5 in all)."** yazar. Ağaca vurunca üstünde can çubuğu görünüyor mu? (görünmüyorsa "can çubuğu yok" yaz.)
+- **Sonuç: evet sorun yok**
+
+### 3) `alex` — Sinematik (`A8.3` · ~1 dk)
+
+- **Komut:** `uw build examples/alex` → launcher'da `alex` → **Yeni Oyun**, bir sahneye gir
+- **Yap:** **Numpad 3**'e bas; 6 saniyelik çekim boyunca **W/A/S/D**'ye ve fareyi oynat, bir kez daha **Numpad 3**'e bas; bitince yürü.
+- **Ne görülmeli:** Kamera arkandan yükselip öne kayarken ekranın üst ortasında beyaz **"Chapter I - The Road to Praven"** yazısı görünür; stamina çubuğu, dost/düşman sayısı ve gizlilik yazısı gizlenir. Tekrar Numpad 3 çekimi baştan başlatmaz. W/A/S/D karakteri yerinden oynatmaz (fare karakteri döndürüyor ya da oynatıyorsa yaz). 6 sn sonra kamera döner, yazı kalkar, çubuklar geri gelir, karakter yürür.
+- **Sonuç:evet sorunsuz ama karakter yerinden hareket etmeden animasyonları yonatabiliyoruz wasd ve mouse ile filan yumrutk attırabiliyoruz vb**
+
+### 4) `alex` — Konuşma kutusu portresi (`A8.4` · ~1 dk)
+
+- **Komut:** `uw build examples/alex` → launcher'da `alex` → **Yeni Oyun**, bir sahneye gir
+- **Yap:** **Numpad 6**'ya bas; ekranda Borcha'nın portresine, yazılara ve iki düğmeye bak; birini tıkla.
+- **Ne görülmeli:** Altta koyu gri yarı saydam kutu; solunda Borcha'nın yüz/omuz portresi (tüm gövde değil, yazıların üstüne binmiyor; boyut için "iyi", "küçük" ya da "büyük" yaz); adı, sözü ve iki düğme kutunun içinde; "Lead the way." yeni satıra, "I can manage alone." başka satıra götürür, "Wait, come back!" başa döndürür; **Esc** kapatır (oyunun kendi duraklatma menüsü de açılabilir, bilinen durum).
+- **Sonuç: çeyrek kadar kucuk olmus suan portre (ve bu dil özelliği olmamalı abi adam ayarlamalı bence isterse diyalog sistemini kendisi yazar kocaman yapar kafayı isterse kucuck yapar bunu "modu duzeltmek" den ziyade "derleyiciyi duzeltmek olanak tanımak" gibi dusunelim bence)**
+
+### 5) `alex` — Kamp görseli (`A8.5` · ~2 dk)
+
+- **Komut:** `uw build examples/alex` → launcher'da `alex` → **Yeni Oyun** (harita)
+- **Yap:** Haritada **Camp** → **"Set up a camp here"** → **"Rest until morning (8 hours)"**; dinlenirken haritadaki simgeye bak; sonra menüden **"Break camp"** de. Sonra yine Camp menüsünden **"Test: show my party as a town on the map"** ve ardından **"Test: show my party normally again"** seç.
+- **Ne görülmeli:** Kamp kurulunca/dinlenirken haritada parti simgesi **kamp (çadır)** simgesine döner; "Break camp" (ya da 8 saat) sonrası normal adam/atlı simgeye döner. "Test: show my party as a town on the map" seçilince parti **şehir** simgesiyle görünür; "normally again" eski simgeye döndürür.
 - **Sonuç:**
+
+### 6) `alex` — Hesap makinesi (`A8.6` · ~1 dk)
+
+- **Komut:** `uw build examples/alex` → launcher'da `alex` → **Yeni Oyun**, bir sahneye gir
+- **Yap:** **K**'ye bas; sırayla **1, 2, +, 3, =** düğmelerine tıkla; sonra **C**, ardından **7, /, 2, =**; en son **X** (ya da Esc) ile kapat.
+- **Ne görülmeli:** Koyu kahverengi kutu içinde 4×4 tuş ve üstte sonuç; `1 2 + 3 =` → **15**, `C` → **0**, `7 / 2 =` → **3**. Bir tuşa basınca hiç değişmiyorsa hangi tuş olduğunu ve kaç kez denediğini yaz. X kapatır; kapatınca üstteki dost/düşman yazısı geri gelir.
+- **Sonuç: tuşlar çalışmıyo hesap mkinesinin**
+
+### 7) `start_probe` — Başlangıç akışı (`A8.7` · ~1 dk)
+
+- **Komut:** `uw build examples/probes/start_probe` → launcher'da `start_probe` → **Yeni Oyun**
+- **Yap:** Yeni Oyun'un açılışını izle; haritaya inince **C**'ye bas, **Esc** ile kapat, tekrar **C**'ye bas.
+- **Ne görülmeli:** Karakter yaratma, stat/ad ekranı veya yüz editörü **hiç çıkmadan** doğrudan haritada Praven yanında başlarsın. **C**'ye basınca koyu kutulu kendi ekranımız açılır: üstte **steve**, altında **STR 7 AGI 7 INT 5 CHA 6**, **Gold 300** ve XP, "(Esc closes)"; çıplak/arkaplansız ham yazı kalmamıştır. **Esc** kapatır, tekrar **C** açar; karakter yaratma veya ad değiştirme ekranı geri gelmez.
+- **Sonuç: evet**
 
 ---
 

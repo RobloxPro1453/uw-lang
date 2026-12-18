@@ -235,7 +235,7 @@ impl Ctx<'_> {
                         handlers: _,
                         span,
                     } => {
-                        // W8-21: a partial `spawn_records` entry must fail here — the field is
+                        // W8-21: a partial `spawn_records` entry must fail here - the field is
                         // `raw`, so nothing downstream checks the kit tuple's completeness.
                         errors.extend(spawn_records_completeness_errors(file, body));
                         // Every atlas table is a record kind, `ref_tag`-less ones included
@@ -269,6 +269,13 @@ impl Ctx<'_> {
                         };
                         match (reference, table) {
                             (Some(tag), Some(table)) => {
+                                // C5.3: every written field is typed and checked against the kit's
+                                // record schema (`kit-meta/records/<table>.toml`), with English
+                                // errors and suggestions for unknown fields and wrong values.
+                                super::records::validate_record(file, &kind.text, &table, body, errors);
+                                if id.text.contains('{') {
+                                    errors.push(super::records::unexpanded_template_error(file, id, &kind.text));
+                                }
                                 if let Err(message) = self.lock_appended_result(&table, &id.text) {
                                     errors.push(Error { code: "",
                                         file: file.feature.clone(),

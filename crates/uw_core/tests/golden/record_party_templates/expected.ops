@@ -1,0 +1,11 @@
+OK
+
+== new party_template party_templates c53_host like hero_party (record_party_templates:2)
+  
+  name "C53 Host"
+  party_flags {icon map_icon.town, flags []}
+  personality {courage 8}
+
+
+== appended
+  party_templates c53_host

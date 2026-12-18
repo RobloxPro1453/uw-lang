@@ -1,0 +1,9 @@
+OK
+
+== new mesh meshes c53_pic like pic_bandits (record_meshes:2)
+  
+  resource_name "pic_bandits"
+
+
+== appended
+  meshes c53_pic

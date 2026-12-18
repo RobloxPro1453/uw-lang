@@ -1,0 +1,12 @@
+OK
+
+== new troop troops c53_guard like swadian_recruit (record_troops:2)
+  
+  name "C53 Guard"
+  plural_name "C53 Guards"
+  faction faction.kingdom_1
+  attributes {level 12, agility 14}
+
+
+== appended
+  troops c53_guard

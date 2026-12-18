@@ -1,0 +1,6 @@
+// C5.3 record golden: particle_systems table, like-copy with numbers and a tuple.
+new particle_system.c53_rain like game_rain {
+  number_particles_per_second = 1
+  particle_life = 1.0
+  alpha_key_1 = (0.0, 1.0)
+}

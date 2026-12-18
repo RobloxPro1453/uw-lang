@@ -1,0 +1,10 @@
+OK
+
+== new simple_trigger simple_triggers c53_tick like none (record_simple_triggers:2)
+  
+  check_interval 1
+  operation_block []
+
+
+== appended
+  simple_triggers c53_tick

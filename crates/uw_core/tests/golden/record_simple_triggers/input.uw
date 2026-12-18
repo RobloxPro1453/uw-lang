@@ -1,0 +1,5 @@
+// C5.3 record golden: simple_triggers table, from-scratch record.
+new simple_trigger.c53_tick {
+  check_interval = 1
+  operation_block = []
+}

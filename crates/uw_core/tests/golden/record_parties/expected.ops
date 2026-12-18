@@ -1,0 +1,12 @@
+OK
+
+== new party parties c53_party like main_party (record_parties:2)
+  
+  name "C53 Party"
+  party_flags {icon map_icon.town}
+  faction faction.kingdom_1
+  initial_coordinates (10, 20)
+
+
+== appended
+  parties c53_party
