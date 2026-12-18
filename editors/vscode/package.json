@@ -6,12 +6,16 @@
   "publisher": "uw-lang",
   "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {
-    "vscode": "^1.75.0"
+    "vscode": "^1.82.0"
   },
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:uw"
+    "onLanguage:uw",
+    "workspaceContains:**/*.uw"
   ],
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
   "categories": [
     "Programming Languages",
     "Snippets"
@@ -23,7 +27,12 @@
         "uw.path": {
           "type": "string",
           "default": "uw",
-          "description": "Path to the `uw` command. Default `uw` (must be on PATH). Example: %USERPROFILE%\\.cargo\\bin\\uw.exe"
+          "description": "Path to the `uw` command, also used to start `uw lsp`. Default `uw` (must be on PATH). Example: %USERPROFILE%\\.cargo\\bin\\uw.exe"
+        },
+        "uw.lsp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start `uw lsp` over stdio (diagnostics, completion, hover, definition, outline, references) with vscode-languageclient. When off or when `uw` cannot be found, highlighting and the built-in CLI helpers keep working."
         }
       }
     },

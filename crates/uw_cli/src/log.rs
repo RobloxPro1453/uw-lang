@@ -313,7 +313,7 @@ fn run(args: &[String]) -> Result<String, String> {
             other => return Err(format!("unexpected argument {other}")),
         }
     }
-    // From inside the project (`features/`) the root is found the way `uw build` finds it.
+    // From inside the project (root or any subfolder) the root is found the way `uw build` finds it.
     let dir = core_build::project_dir(&crate::enter_home(folder.as_deref().unwrap_or(Path::new(".")))?)?;
     let map_path = map.unwrap_or_else(|| core_build::sourcemap_path(&dir, &core_build::mod_name(&dir)));
     let map_text = fs::read_to_string(&map_path)

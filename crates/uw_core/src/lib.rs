@@ -324,6 +324,10 @@ pub struct Lowered {
     pub flows_lock: flows_lock::FlowsLock,
     /// Every flow (`fn` used with `wait`/`start`) with its state structure, in fid order.
     pub flows: Vec<FlowMeta>,
+    /// Each lowered file's feature name → its engine-name part (`ast::File::module`), the `<module>`
+    /// in the generated `uw_<module>_<name>` scripts and `$uw_<module>_<name>` globals. Recorded from
+    /// the files lowering actually saw, never guessed back from `slot_lock`.
+    pub modules: std::collections::BTreeMap<String, String>,
     /// Every record the build appends to a kit table, as (table, id without its tag), in `slots.lock` order
     /// (`[new_<table>]`): the hidden troops of text variables (`uwtext_<feature>_<name>`) and the `new` records.
     /// Records are numbered by place and a saved game keeps those numbers, so a table only grows at its end and

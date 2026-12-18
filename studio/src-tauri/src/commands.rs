@@ -462,6 +462,269 @@ pub(crate) fn delete_entry(path: String, workspace_root: String) -> Result<(), S
     delete_entry_inner(&path, &workspace_root)
 }
 
+/// A prepared `slots.lock` update (temporary file already written beside the lock).
+struct LockUpdate {
+    lock_path: PathBuf,
+    fresh_path: PathBuf,
+}
+
+fn slash_rel(base: &Path, path: &Path) -> Option<String> {
+    path.strip_prefix(base)
+        .ok()
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+}
+
+/// The nearest folder containing `main.uw` for `path`, never above `workspace_root`.
+/// `None` when the moved folder is itself a project root (its lock keys stay relative to it).
+fn find_core_project_root(path: &Path, workspace_root: &Path) -> Option<PathBuf> {
+    if path.is_dir() && path.join("main.uw").is_file() {
+        return None;
+    }
+    let mut cur = path.parent().map(Path::to_path_buf);
+    while let Some(dir) = cur {
+        if dir.join("main.uw").is_file() {
+            return Some(dir);
+        }
+        if dir == workspace_root || !dir.starts_with(workspace_root) {
+            break;
+        }
+        cur = dir.parent().map(Path::to_path_buf);
+    }
+    None
+}
+
+fn uw_stem(path: &str) -> &str {
+    let no_ext = path.strip_suffix(".uw").unwrap_or(path);
+    no_ext.rsplit('/').next().unwrap_or(no_ext)
+}
+
+fn dir_contains_uw(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if path.is_dir() {
+            if !name.starts_with('.')
+                && !matches!(name.as_str(), "target" | "node_modules")
+                && dir_contains_uw(&path)
+            {
+                return true;
+            }
+        } else if path.extension().and_then(|e| e.to_str()) == Some("uw") {
+            return true;
+        }
+    }
+    false
+}
+
+/// Every project `.uw` path (slashes, relative to `root`), the same walk core's `read_project` does.
+fn collect_core_uw_paths(dir: &Path, shown: &str, out: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    paths.sort();
+    for path in paths {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let rel = if shown.is_empty() {
+            name.clone()
+        } else {
+            format!("{shown}/{name}")
+        };
+        if path.is_dir() {
+            let skipped = name.starts_with('.')
+                || matches!(name.as_str(), "target" | "node_modules")
+                || (shown.is_empty() && name == "std")
+                || path.join("main.uw").is_file();
+            if !skipped {
+                collect_core_uw_paths(&path, &rel, out);
+            }
+        } else if path.extension().and_then(|e| e.to_str()) == Some("uw") && rel != "main.uw" {
+            out.push(rel);
+        }
+    }
+}
+
+fn core_project_uw_paths(root: &Path) -> Vec<String> {
+    let mut out = vec!["main.uw".to_string()];
+    collect_core_uw_paths(root, "", &mut out);
+    out.sort();
+    out
+}
+
+fn write_lock_temp(lock_path: &Path, text: &str) -> Result<PathBuf, String> {
+    use std::io::Write as _;
+    let fresh = lock_path.with_file_name("slots.lock.new");
+    let fresh_s = fresh.to_string_lossy().into_owned();
+    let lock_s = lock_path.to_string_lossy().into_owned();
+    ensure_write_allowed(&fresh_s)?;
+    ensure_write_allowed(&lock_s)?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&fresh)
+        .map_err(|e| format!("{fresh_s}: {e}; slots.lock yazılamadı, dosya taşınmadı"))?;
+    if let Err(e) = file.write_all(text.as_bytes()).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(&fresh);
+        return Err(format!("{fresh_s}: {e}; slots.lock yazılamadı, dosya taşınmadı"));
+    }
+    Ok(fresh)
+}
+
+/// Moves `slots.lock [modules]` entries for a renamed/moved `.uw` file (or a folder holding
+/// `.uw` files), keeping each file's module name. The new lock text is written to a fresh
+/// temporary file first; the caller swaps it in and rolls the file move back on failure.
+fn plan_lock_update(
+    old_abs: &Path,
+    new_abs: &Path,
+    workspace_root: &Path,
+) -> Result<Option<LockUpdate>, String> {
+    let old_is_dir = old_abs.is_dir();
+    let Some(core_root) = find_core_project_root(old_abs, workspace_root) else {
+        return Ok(None);
+    };
+    let Some(old_rel) = slash_rel(&core_root, old_abs).filter(|r| !r.is_empty()) else {
+        return Ok(None);
+    };
+    let is_uw_file = !old_is_dir
+        && old_rel
+            .rsplit('/')
+            .next()
+            .is_some_and(|n| n.to_ascii_lowercase().ends_with(".uw"));
+    let folder_has_uw = old_is_dir && dir_contains_uw(old_abs);
+    if !is_uw_file && !folder_has_uw {
+        return Ok(None);
+    }
+    let lock_path = core_root.join("slots.lock");
+    match std::fs::metadata(&lock_path) {
+        Ok(meta) if meta.is_file() => {}
+        Ok(_) => return Err("slots.lock bir dosya değil; dosya taşınmadı".to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("slots.lock okunamadı: {e}; dosya taşınmadı")),
+    }
+    let text = std::fs::read_to_string(&lock_path)
+        .map_err(|e| format!("slots.lock okunamadı: {e}; dosya taşınmadı"))?;
+    let mut lock = uw_core::slots::SlotLock::parse(&text)
+        .map_err(|e| format!("{e}; dosya taşınmadı"))?;
+    let new_rel = slash_rel(&core_root, new_abs).filter(|r| !r.is_empty());
+    let legacy = lock.is_legacy();
+    // (old lock key, new lock key, module name)
+    let mut mappings: Vec<(String, String, String)> = Vec::new();
+
+    if !old_is_dir {
+        if legacy {
+            let project_paths = core_project_uw_paths(&core_root);
+            if !project_paths.iter().any(|p| p == &old_rel) {
+                return Ok(None);
+            }
+            let Some(new_rel) = new_rel else {
+                return Err("core proje dışına taşınamaz; dosya taşınmadı".to_string());
+            };
+            let old_part = uw_stem(&old_rel).to_string();
+            for path in &project_paths {
+                lock.set_module(path, uw_stem(path));
+            }
+            mappings.push((old_rel, new_rel, old_part));
+        } else {
+            let Some(part) = lock.module(&old_rel).map(str::to_owned) else {
+                return Ok(None);
+            };
+            let Some(new_rel) = new_rel else {
+                return Err("core proje dışına taşınamaz; dosya taşınmadı".to_string());
+            };
+            if lock.module(&new_rel).is_some() {
+                return Err(format!(
+                    "{new_rel} zaten slots.lock'ta kayıtlı; başka bir ad veya yer seçin (dosya taşınmadı)"
+                ));
+            }
+            let stem = uw_stem(&new_rel);
+            let project_paths = core_project_uw_paths(&core_root);
+            if let Some(other) = project_paths.iter().find(|p| {
+                p.as_str() != old_rel.as_str() && p.as_str() != new_rel.as_str() && uw_stem(p) == stem
+            }) {
+                return Err(format!(
+                    "{other} zaten '{stem}' dosya adını kullanıyor; başka bir ad seçin (dosya taşınmadı)"
+                ));
+            }
+            mappings.push((old_rel, new_rel, part));
+        }
+    } else if legacy {
+        let project_paths = core_project_uw_paths(&core_root);
+        let prefix = format!("{old_rel}/");
+        let affected: Vec<String> = project_paths
+            .iter()
+            .filter(|p| p.starts_with(&prefix))
+            .cloned()
+            .collect();
+        if affected.is_empty() {
+            return Ok(None);
+        }
+        let Some(new_rel) = new_rel else {
+            return Err("core proje dışına taşınamaz; dosya taşınmadı".to_string());
+        };
+        for path in &project_paths {
+            lock.set_module(path, uw_stem(path));
+        }
+        for old_key in affected {
+            let part = uw_stem(&old_key).to_string();
+            let rest = old_key[old_rel.len()..].to_string();
+            mappings.push((old_key, format!("{new_rel}{rest}"), part));
+        }
+    } else {
+        let prefix = format!("{old_rel}/");
+        let affected: Vec<(String, String)> = lock
+            .modules()
+            .filter(|(path, _)| path.starts_with(&prefix))
+            .map(|(path, part)| (path.to_owned(), part.to_owned()))
+            .collect();
+        if affected.is_empty() {
+            return Ok(None);
+        }
+        let Some(new_rel) = new_rel else {
+            return Err("core proje dışına taşınamaz; dosya taşınmadı".to_string());
+        };
+        for (old_key, part) in affected {
+            let rest = old_key[old_rel.len()..].to_string();
+            mappings.push((old_key, format!("{new_rel}{rest}"), part));
+        }
+    }
+
+    let old_keys: BTreeSet<String> = mappings.iter().map(|(old_key, _, _)| old_key.clone()).collect();
+    for (_, new_key, _) in &mappings {
+        if !old_keys.contains(new_key) && lock.module(new_key).is_some() {
+            return Err(format!(
+                "{new_key} zaten slots.lock'ta kayıtlı; başka bir ad veya yer seçin (dosya taşınmadı)"
+            ));
+        }
+    }
+    for (old_key, _, _) in &mappings {
+        lock.remove_module(old_key);
+    }
+    for (_, new_key, part) in &mappings {
+        if lock.module(new_key).is_some() {
+            return Err(format!(
+                "{new_key} zaten slots.lock'ta kayıtlı; başka bir ad veya yer seçin (dosya taşınmadı)"
+            ));
+        }
+        lock.set_module(new_key, part);
+    }
+    let new_text = lock.to_text();
+    if new_text == text {
+        return Ok(None);
+    }
+    let fresh_path = write_lock_temp(&lock_path, &new_text)?;
+    Ok(Some(LockUpdate {
+        lock_path,
+        fresh_path,
+    }))
+}
+
 pub(crate) fn rename_entry_inner(
     old_path: &str,
     new_path: &str,
@@ -476,7 +739,7 @@ pub(crate) fn rename_entry_inner(
     ensure_write_allowed(new_t)?;
     let old_p = Path::new(old_t);
     let new_p = Path::new(new_t);
-    let (canon_root, _canon_old) = ensure_strictly_inside_workspace(old_p, workspace_root)?;
+    let (canon_root, canon_old) = ensure_strictly_inside_workspace(old_p, workspace_root)?;
 
     let new_parent = new_p
         .parent()
@@ -501,7 +764,36 @@ pub(crate) fn rename_entry_inner(
     if !same_ci && new_p.exists() {
         return Err(format!("hedef zaten mevcut: {new_name}"));
     }
-    std::fs::rename(old_p, new_p).map_err(|e| format!("yeniden adlandırılamadı: {e}"))
+    let new_abs = canon_new_parent.join(new_name);
+    if canon_old.is_dir() && new_abs.starts_with(&canon_old) {
+        return Err("bir klasör kendi içine taşınamaz".to_string());
+    }
+    // Prepare `slots.lock` first: if it cannot be written, the file/folder is never moved.
+    let pending_lock = plan_lock_update(&canon_old, &new_abs, &canon_root)?;
+    if let Err(e) = std::fs::rename(old_p, new_p) {
+        if let Some(update) = pending_lock {
+            let _ = std::fs::remove_file(&update.fresh_path);
+        }
+        return Err(format!("yeniden adlandırılamadı: {e}"));
+    }
+    if let Some(update) = pending_lock {
+        if let Err(e) = std::fs::rename(&update.fresh_path, &update.lock_path) {
+            let _ = std::fs::remove_file(&update.fresh_path);
+            let mut message = format!("slots.lock güncellenemedi: {e}");
+            if old_p.exists() {
+                message.push_str("; eski adreste başka bir öğe var, dosya geri alınamadı");
+            } else {
+                match std::fs::rename(new_p, old_p) {
+                    Ok(()) => message.push_str("; dosya taşınmadı, eski yerinde kaldı"),
+                    Err(back) => message.push_str(&format!(
+                        "; dosya geri alınamadı ({back}), {new_name} dosyasını eski yerine elle taşıyın"
+                    )),
+                }
+            }
+            return Err(message);
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -2555,6 +2847,109 @@ mod talk_line_tests {
 #[cfg(test)]
 mod create_dir_tests {
     use super::{create_dir_inner, delete_entry_inner, rename_entry_inner};
+
+    fn fresh_root(tag: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "uw_studio_rename_{}_{}_{}",
+            tag,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("features")).unwrap();
+        std::fs::write(root.join("main.uw"), "fn main() {}\n").unwrap();
+        root
+    }
+
+    #[test]
+    fn rename_in_core_project_moves_slots_lock_module_names() {
+        let root = fresh_root("lock_moves");
+        let root_s = root.to_string_lossy().to_string();
+        std::fs::create_dir_all(root.join("features").join("sistemler")).unwrap();
+        std::fs::create_dir_all(root.join("features").join("core")).unwrap();
+        let old = root.join("features").join("sistemler").join("stamina.uw");
+        let new = root.join("features").join("core").join("stamina.uw");
+        std::fs::write(&old, "fn drain() {}\n").unwrap();
+        std::fs::write(
+            root.join("slots.lock"),
+            "[agent]\nstamina = 7\n\n[modules]\n\"features/sistemler/stamina.uw\" = \"sistemler_stamina\"\n\"main.uw\" = \"main\"\n",
+        )
+        .unwrap();
+
+        rename_entry_inner(
+            &old.to_string_lossy(),
+            &new.to_string_lossy(),
+            &root_s,
+        )
+        .expect("rename file in core project");
+        assert!(!old.exists());
+        assert!(new.exists());
+        let lock = uw_core::slots::SlotLock::parse(
+            &std::fs::read_to_string(root.join("slots.lock")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(lock.module("features/core/stamina.uw"), Some("sistemler_stamina"));
+        assert_eq!(lock.module("features/sistemler/stamina.uw"), None);
+        assert_eq!(lock.module("main.uw"), Some("main"));
+        assert_eq!(lock.get("agent", "stamina"), Some(7));
+
+        // Renaming a folder moves every `.uw` lock key under it, keeping module names.
+        std::fs::write(root.join("features").join("core").join("extra.uw"), "fn x() {}\n").unwrap();
+        let mut lock = lock;
+        lock.set_module("features/core/extra.uw", "core_extra");
+        std::fs::write(root.join("slots.lock"), lock.to_text()).unwrap();
+        let old_dir = root.join("features").join("core");
+        let new_dir = root.join("features").join("cekirdek");
+        rename_entry_inner(
+            &old_dir.to_string_lossy(),
+            &new_dir.to_string_lossy(),
+            &root_s,
+        )
+        .expect("rename folder in core project");
+        assert!(!old_dir.exists());
+        assert!(new_dir.join("stamina.uw").is_file());
+        let lock = uw_core::slots::SlotLock::parse(
+            &std::fs::read_to_string(root.join("slots.lock")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(lock.module("features/cekirdek/stamina.uw"), Some("sistemler_stamina"));
+        assert_eq!(lock.module("features/cekirdek/extra.uw"), Some("core_extra"));
+        assert_eq!(lock.module("features/core/stamina.uw"), None);
+        assert_eq!(lock.module("features/core/extra.uw"), None);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rename_in_core_project_keeps_file_when_slots_lock_cannot_be_written() {
+        let root = fresh_root("lock_fails");
+        let root_s = root.to_string_lossy().to_string();
+        let old = root.join("features").join("a.uw");
+        let new = root.join("features").join("b.uw");
+        std::fs::write(&old, "fn a() {}\n").unwrap();
+        let lock_text = "[modules]\n\"features/a.uw\" = \"a\"\n";
+        std::fs::write(root.join("slots.lock"), lock_text).unwrap();
+        // A pre-existing `slots.lock.new` makes the fresh lock write fail deterministically.
+        std::fs::create_dir_all(root.join("slots.lock.new")).unwrap();
+
+        let refused = rename_entry_inner(
+            &old.to_string_lossy(),
+            &new.to_string_lossy(),
+            &root_s,
+        );
+        assert!(refused.is_err(), "lock could not be written: move must fail");
+        assert!(old.is_file(), "the file must stay at its old path");
+        assert!(!new.exists());
+        assert_eq!(
+            std::fs::read_to_string(root.join("slots.lock")).unwrap(),
+            lock_text
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn delete_and_rename_enforce_workspace_boundary_and_safe_ops() {

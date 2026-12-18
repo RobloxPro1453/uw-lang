@@ -75,6 +75,13 @@ function joinWorkspacePath(root: string, relClean: string): string {
   return `${trimmedRoot}${sep}${relClean.replace(/\//g, sep)}`;
 }
 
+// `features/a/x.uw` -> `a.x`, `lib/sight.uw` -> `lib.sight` (same form as `import …` in main.uw).
+function relToImportPath(rel: string): string {
+  const noExt = cleanRel(rel).replace(/\.uw$/i, "");
+  const stripped = noExt.startsWith("features/") ? noExt.slice("features/".length) : noExt;
+  return stripped.split("/").filter(Boolean).join(".");
+}
+
 const headerBtnStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
@@ -461,6 +468,19 @@ export default function Explorer({
     return map;
   }, [entries]);
 
+  const isInCoreProject = useCallback(
+    (rel: string): boolean => {
+      let dir = parentRelOf(cleanRel(rel));
+      for (;;) {
+        const mainEntry = entryByRel.get(dir ? `${dir}/main.uw` : "main.uw");
+        if (mainEntry && mainEntry.kind === "file") return true;
+        if (!dir) return false;
+        dir = parentRelOf(dir);
+      }
+    },
+    [entryByRel],
+  );
+
   const resolveTargetDirRel = useCallback(
     (explicitRel?: string | null): string => {
       const key = explicitRel !== undefined ? explicitRel : selectedRel;
@@ -635,11 +655,41 @@ export default function Explorer({
     const nextRel = parent ? `${parent}/${check.name}` : check.name;
     const nextPath = joinWorkspacePath(workspace, nextRel);
     renameBusyRef.current = true;
+    const oldRel = renamingRel;
+    const isDir = entry.kind === "dir";
     try {
       await api.renameEntry(entry.path, nextPath, workspace);
-      closeTabsForPath(entry.path, entry.kind === "dir");
+      closeTabsForPath(entry.path, isDir);
       setSelectedRel(nextRel);
-      pushConsole(`✓ Yeniden adlandırıldı: ${renamingRel} → ${nextRel}`);
+      pushConsole(`✓ Yeniden adlandırıldı: ${oldRel} → ${nextRel}`);
+      if (isInCoreProject(oldRel)) {
+        const movedUw = isDir
+          ? entries
+              .filter(
+                (e) =>
+                  e.kind === "file" &&
+                  extOf(e) === "uw" &&
+                  cleanRel(e.rel).startsWith(`${oldRel}/`),
+              )
+              .map((e) => cleanRel(e.rel))
+              .sort()
+          : extOf(entry) === "uw"
+            ? [oldRel]
+            : [];
+        if (movedUw.length > 0) {
+          const mappings = movedUw.map((oldFile) => {
+            const suffix = isDir ? oldFile.slice(oldRel.length) : "";
+            const newFile = isDir ? `${nextRel}${suffix}` : nextRel;
+            return `import ${relToImportPath(oldFile)} → import ${relToImportPath(newFile)}`;
+          });
+          const shown = mappings.slice(0, 3);
+          const more = mappings.length > 3 ? ` (+${mappings.length - 3} dosya daha)` : "";
+          const warning = mappings.length === 1
+            ? "main.uw'deki import satırını güncelle"
+            : "main.uw'deki import satırlarını güncelle";
+          pushConsole(`⚠ ${warning}: ${shown.join(", ")}${more}`);
+        }
+      }
       refresh();
     } catch (e) {
       pushConsole(`✖ Yeniden adlandırılamadı: ${String(e)}`);
@@ -647,7 +697,17 @@ export default function Explorer({
       renameBusyRef.current = false;
       setRenamingRel(null);
     }
-  }, [workspace, renamingRel, renameValue, entryByRel, closeTabsForPath, pushConsole, refresh]);
+  }, [
+    workspace,
+    renamingRel,
+    renameValue,
+    entryByRel,
+    entries,
+    isInCoreProject,
+    closeTabsForPath,
+    pushConsole,
+    refresh,
+  ]);
 
   const searching = query.trim().length > 0;
 

@@ -286,7 +286,7 @@ source = "module_widgets.py:1"
 #[test]
 fn unknown_table_and_missing_file_are_absent_not_panics() {
     let schemas = RecordSchema::load_dir(records_dir()).expect("record schemas load");
-    assert!(schemas.get("no_such_table").is_none());
+    assert!(!schemas.contains_key("no_such_table"));
     assert!(schemas["troops"].field("no_such_field").is_none());
     let missing = records_dir().join("no_such_schema.toml");
     assert!(RecordSchema::from_path(&missing).is_err());

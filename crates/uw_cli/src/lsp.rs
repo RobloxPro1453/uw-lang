@@ -877,6 +877,126 @@ fn import_bindings(folder: &Path, text: &str) -> BTreeMap<String, ImportBinding>
     out
 }
 
+/// The module paths of the `import` lines in `text`, from the parser when the buffer parses and
+/// from a direct line scan otherwise (the same fallback as [`import_bindings`]).
+fn imported_module_paths(text: &str) -> Vec<String> {
+    if let Ok(file) = uw_core::parse("doc", "doc.uw", text) {
+        return file
+            .imports
+            .iter()
+            .map(|import| {
+                import
+                    .path
+                    .parts
+                    .iter()
+                    .map(|part| part.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(".")
+            })
+            .collect();
+    }
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let code = line.split("//").next().unwrap_or(line).trim();
+        let Some(rest) = code.strip_prefix("import") else { continue };
+        if !rest.chars().next().is_some_and(char::is_whitespace) {
+            continue;
+        }
+        if let Some(module_path) = rest.split_whitespace().next() {
+            out.push(module_path.to_owned());
+        }
+    }
+    out
+}
+
+/// When the cursor is in the module path of an `import` line, the typed prefix of that path
+/// (`import oz` at the end gives `"oz"`, `import ` gives `""`); `None` outside an import path
+/// (after `as`, in a comment, or on any other line).
+fn import_path_at(line_text: &str, character: usize) -> Option<String> {
+    let chars: Vec<char> = line_text.chars().collect();
+    let at = character.min(chars.len());
+    let before: String = chars[..at].iter().collect();
+    let trimmed = before.trim_start();
+    let rest = trimmed.strip_prefix("import")?;
+    if !rest.chars().next().is_some_and(char::is_whitespace) {
+        return None;
+    }
+    let path = rest.trim_start();
+    if path.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.')) {
+        Some(path.to_owned())
+    } else {
+        None
+    }
+}
+
+/// Import path completions for an `import ` line: dotted project file paths (`a/b.uw` →
+/// `a.b`; `features/a/b.uw` only as the resolved short form `a.b`), folder-level prefixes
+/// (`ozellikler.`), and the standard library's `std.<name>` modules. The document itself and
+/// every file or std module already imported are left out.
+fn import_completion_candidates(
+    folder: &Path,
+    document_path: &Path,
+    text: &str,
+    prefix: &str,
+) -> Vec<CompletionCandidate> {
+    let mut out: BTreeMap<String, CompletionCandidate> = BTreeMap::new();
+    let imports = imported_module_paths(text);
+    let imported_targets: Vec<PathBuf> = imports
+        .iter()
+        .filter_map(|module_path| resolve_import_target(folder, module_path))
+        .collect();
+    let already_imported =
+        |target: &Path| imported_targets.iter().any(|used| same_fs_path(used, target));
+    let project = crate::core_build::read_project(folder).unwrap_or_default();
+    for (_, shown, _) in &project {
+        if shown == "main.uw" {
+            continue;
+        }
+        let inner = shown.strip_prefix("features/").unwrap_or(shown);
+        let Some(stem) = inner.strip_suffix(".uw") else { continue };
+        let dotted = stem.replace('/', ".");
+        if dotted.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = dotted.split('.').collect();
+        for depth in 1..parts.len() {
+            let label = format!("{}.", parts[..depth].join("."));
+            if label.starts_with(prefix) {
+                out.entry(label.clone()).or_insert(CompletionCandidate {
+                    label,
+                    kind: 19, // Folder
+                    detail: "klasör".to_owned(),
+                });
+            }
+        }
+        let target = folder.join(shown);
+        if same_fs_path(&target, document_path) || already_imported(&target) {
+            continue;
+        }
+        if dotted.starts_with(prefix) {
+            out.entry(dotted.clone()).or_insert(CompletionCandidate {
+                label: dotted,
+                kind: 17, // File
+                detail: shown.clone(),
+            });
+        }
+    }
+    for (name, _) in uw_core::lower::std_sources() {
+        let label = format!("std.{name}");
+        if imports.iter().any(|module_path| module_path == &label) {
+            continue;
+        }
+        if label.starts_with(prefix) {
+            out.entry(label.clone()).or_insert(CompletionCandidate {
+                label,
+                kind: 9, // Module
+                detail: "standart kütüphane".to_owned(),
+            });
+        }
+    }
+    out.into_values().collect()
+}
+
 /// `alias.rest` for an import of `module_path`: the canonical module word the explain provider
 /// knows (`import std.math as m` → `m.clamp` reads as `math.clamp`).
 fn canonical_import_word(module_path: &str, rest: &str) -> String {
@@ -1275,6 +1395,19 @@ impl<R: BufRead, W: Write> Server<R, W> {
             }
             item
         };
+
+        if let Some(line_text) = text.lines().nth(line) {
+            if let Some(import_prefix) = import_path_at(line_text, character) {
+                let items: Vec<Value> = import_completion_candidates(&folder, &path, &text, &import_prefix)
+                    .into_iter()
+                    .map(|c| {
+                        let (label, kind, detail) = (c.label, c.kind, c.detail);
+                        to_item(label, kind, &detail)
+                    })
+                    .collect();
+                return json!({ "isIncomplete": false, "items": items });
+            }
+        }
 
         let bindings = import_bindings(&folder, &text);
         if let Some((prefix, rest)) = fragment.split_once('.') {
@@ -2094,5 +2227,118 @@ mod tests {
         assert_ne!(result["uri"], other_uri, "ozellikler/stamina.uw must not be picked by file name");
         assert_eq!(result["range"]["start"]["line"], 0);
         assert_eq!(result["range"]["start"]["character"], 6);
+    }
+
+    fn temp_project(tag: &str, files: &[(&str, &str)]) -> PathBuf {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "uw_lsp_{tag}_{}_{}",
+            std::process::id(),
+            N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (name, text) in files {
+            let path = dir.join(name);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            std::fs::write(&path, text).unwrap();
+        }
+        dir
+    }
+
+    fn completion_items_at(
+        dir: &Path,
+        rel: &str,
+        text: &str,
+        line: usize,
+        character: usize,
+    ) -> Vec<Value> {
+        let uri = path_to_uri(&dir.join(rel));
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{
+                "textDocument":{"uri":uri},"position":{"line":line,"character":character}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let reply = out
+            .iter()
+            .find(|m| m.get("id") == Some(&json!(2)))
+            .expect("completion reply");
+        reply["result"]["items"].as_array().cloned().unwrap_or_default()
+    }
+
+    #[test]
+    fn completion_import_suggests_root_files_excluding_self_and_imported() {
+        let dir = temp_project(
+            "import_root",
+            &[
+                ("main.uw", "import ticaret2\n"),
+                ("ticaret.uw", "var a = 0\n"),
+                ("ticaret2.uw", "var b = 0\n"),
+                ("baska.uw", "var c = 0\n"),
+            ],
+        );
+        let text = "import ti\nimport ticaret2\n";
+        let items = completion_items_at(&dir, "main.uw", text, 0, 9);
+        let labels: Vec<&str> = items.iter().filter_map(|i| i["label"].as_str()).collect();
+        assert_eq!(labels, ["ticaret"], "self and already imported files are left out: {items:?}");
+        assert_eq!(items[0]["textEdit"]["range"]["start"], json!({"line":0,"character":7}));
+        assert_eq!(items[0]["textEdit"]["range"]["end"], json!({"line":0,"character":9}));
+        assert_eq!(items[0]["textEdit"]["newText"], "ticaret");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn completion_import_suggests_nested_folder_and_short_features_paths() {
+        let dir = temp_project(
+            "import_nested",
+            &[
+                ("main.uw", ""),
+                ("ozellikler/ticaret.uw", "var a = 0\n"),
+                ("features/ozellikler/sprint.uw", "var b = 0\n"),
+                ("features/ticaret.uw", "var c = 0\n"),
+            ],
+        );
+        let text = "import oz\nimport ti\n";
+        let items = completion_items_at(&dir, "main.uw", text, 0, 9);
+        let labels: Vec<&str> = items.iter().filter_map(|i| i["label"].as_str()).collect();
+        assert_eq!(
+            labels,
+            ["ozellikler.", "ozellikler.sprint", "ozellikler.ticaret"],
+            "folder prefix plus root and features short paths: {items:?}"
+        );
+        assert!(
+            !labels.iter().any(|label| label.starts_with("features.")),
+            "features/ files only complete in their short resolved form: {labels:?}"
+        );
+        let items = completion_items_at(&dir, "main.uw", text, 1, 9);
+        let labels: Vec<&str> = items.iter().filter_map(|i| i["label"].as_str()).collect();
+        assert_eq!(labels, ["ticaret"], "features/ticaret.uw completes as `ticaret`: {items:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn completion_import_suggests_std_modules_excluding_already_imported() {
+        let dir = temp_project("import_std", &[("main.uw", "")]);
+        let text = "import std.\nimport std.math\n";
+        let items = completion_items_at(&dir, "main.uw", text, 0, 11);
+        let labels: Vec<&str> = items.iter().filter_map(|i| i["label"].as_str()).collect();
+        let mut expected: Vec<String> = uw_core::lower::std_sources()
+            .iter()
+            .map(|(name, _)| format!("std.{name}"))
+            .filter(|label| label != "std.math")
+            .collect();
+        expected.sort();
+        assert_eq!(labels, expected, "std modules except the imported one: {items:?}");
+        assert!(labels.contains(&"std.ui"), "{labels:?}");
+        assert!(!labels.contains(&"std.math"), "already imported std.math is skipped: {labels:?}");
+        assert_eq!(items[0]["textEdit"]["range"]["start"], json!({"line":0,"character":7}));
+        assert_eq!(items[0]["textEdit"]["range"]["end"], json!({"line":0,"character":11}));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

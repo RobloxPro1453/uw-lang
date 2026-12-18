@@ -164,6 +164,7 @@ impl Atlas {
     }
 
     /// Parses and validates atlas JSON text. Rejects any `schema` other than [`SCHEMA`].
+    #[allow(clippy::should_implement_trait)] // existing workspace API; FromStr would need a trait import
     pub fn from_str(text: &str) -> Result<Atlas, Error> {
         let mut atlas: Atlas = serde_json::from_str(text)?;
         if atlas.schema != SCHEMA {

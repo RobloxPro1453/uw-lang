@@ -327,6 +327,38 @@ pub fn imported_files(
             warnings.push(uw_core::Error { file: shown(&file.feature), line: 0, message, ..Default::default() });
         }
     }
+    // An import in any file other than main.uw is there for the names it binds (`b.x`, `x.y`); if the file
+    // never uses that name, say so. main.uw is skipped: its imports enable the imported files' listeners.
+    for &i in &order {
+        let file = &parsed[i];
+        if file.feature == "main" {
+            continue;
+        }
+        let (tokens, _, _) = uw_core::lex::lex(&shown(&file.feature), &file.source);
+        for import in &file.imports {
+            let Some(bound) = import.bound_name() else { continue };
+            let used = tokens.windows(2).any(|pair| {
+                matches!(&pair[0].tok, uw_core::lex::Tok::Word(word) if word == bound)
+                    && matches!(pair[1].tok, uw_core::lex::Tok::Dot)
+            });
+            if used {
+                continue;
+            }
+            let dotted: Vec<&str> = import.path.parts.iter().map(|part| part.text.as_str()).collect();
+            let import_text = match &import.alias {
+                Some(alias) => format!("import {} as {}", dotted.join("."), alias.text),
+                None => format!("import {}", dotted.join(".")),
+            };
+            warnings.push(uw_core::Error {
+                file: shown(&file.feature),
+                line: import.path.span.line,
+                message: format!(
+                    "{import_text}: `{bound}` is never used in this file; remove the line, or keep it only if you want its listeners to run"
+                ),
+                ..Default::default()
+            });
+        }
+    }
     // the kept files leave in preorder; every other file was reported (and dropped) above
     let mut slots: Vec<Option<uw_core::ast::File>> = parsed.into_iter().map(Some).collect();
     let kept: Vec<uw_core::ast::File> =
@@ -1190,9 +1222,11 @@ mod os {
 pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String> {
     let (old, new) = (old.replace('\\', "/"), new.replace('\\', "/"));
     for path in [&old, &new] {
-        let under = path.starts_with("features/") || path.starts_with("lib/");
-        if !under || !path.ends_with(".uw") || path.split('/').any(|part| part.is_empty() || part == ".." || part == ".") {
-            return Err(format!("{path}: name a project file as shown in messages, like features/a/x.uw or lib/x.uw"));
+        let relative = !path.starts_with('/')
+            && !path.contains(':')
+            && !path.split('/').any(|part| part.is_empty() || part == ".." || part == ".");
+        if !relative || !path.ends_with(".uw") {
+            return Err(format!("{path}: name a project file as shown in messages, like a/x.uw or lib/x.uw"));
         }
     }
     // The lock covers reading `slots.lock` and the project up to the last write: a second run of this
@@ -2658,7 +2692,13 @@ mod tests {
         let parsed: Vec<_> = files.iter().map(|(f, p, t)| uw_core::parse(f, p, t).unwrap()).collect();
         let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
         let (kept, warnings) = imported_files(parsed, &shown)?;
-        Ok((kept.into_iter().map(|f| f.feature).collect(), warnings.into_iter().map(|w| w.file).collect()))
+        // These tests check which files are left out; unused-import warnings are covered separately.
+        let files_warned = warnings
+            .into_iter()
+            .filter(|w| !w.message.contains("is never used in this file"))
+            .map(|w| w.file)
+            .collect();
+        Ok((kept.into_iter().map(|f| f.feature).collect(), files_warned))
     }
 
     #[test]
@@ -2677,6 +2717,39 @@ mod tests {
         assert!(lonely.message.contains("2 listener(s)") && lonely.message.contains("line 2, 5"), "{}", lonely.message);
         let quiet = warnings.iter().find(|w| w.file.ends_with("quiet.uw")).expect("quiet.uw is reported");
         assert!(!quiet.message.contains("listener"), "{}", quiet.message);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unused_import_in_a_non_main_file_warns() {
+        let dir = project(&[
+            (
+                "main.uw",
+                "import used\nimport alias_used\nimport unused_holder\nimport alias_unused\n",
+            ),
+            ("features/used.uw", "import lib.helpers\nvar n = helpers.ONE\n"),
+            ("features/alias_used.uw", "import lib.helpers as h\nvar n = h.ONE\n"),
+            ("features/unused_holder.uw", "import lib.helpers\nvar n = 1\n"),
+            (
+                "features/alias_unused.uw",
+                "import lib.helpers as h\n// h.ONE in a comment\nvar label: text = \"h.ONE\"\n",
+            ),
+            ("lib/helpers.uw", "const ONE = 1\n"),
+        ]);
+        let files = read_project(&dir).unwrap();
+        let parsed: Vec<_> = files.iter().map(|(f, p, t)| uw_core::parse(f, p, t).unwrap()).collect();
+        let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
+        let (_, warnings) = imported_files(parsed, &shown).unwrap();
+        let texts: Vec<String> = warnings.iter().map(|w| w.to_string()).collect();
+        assert_eq!(texts.len(), 2, "{texts:?}");
+        assert!(
+            texts.contains(&"features/unused_holder.uw:1: import lib.helpers: `helpers` is never used in this file; remove the line, or keep it only if you want its listeners to run".to_owned()),
+            "{texts:?}"
+        );
+        assert!(
+            texts.contains(&"features/alias_unused.uw:1: import lib.helpers as h: `h` is never used in this file; remove the line, or keep it only if you want its listeners to run".to_owned()),
+            "{texts:?}"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

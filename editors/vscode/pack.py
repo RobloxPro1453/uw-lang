@@ -14,8 +14,10 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
 # Only what the extension needs at run time; tests, the packer and old packages stay out.
-SKIP_DIRS = {"test", "node_modules", ".vscode"}
-SKIP_FILES = {"pack.py"}
+# `node_modules` is packed when present (`npm install --omit=dev`) so vscode-languageclient
+# loads from the installed extension; dot-folders (`.bin`, `.vscode`) are skipped below.
+SKIP_DIRS = {"test", ".vscode"}
+SKIP_FILES = {"pack.py", ".gitignore"}
 
 # --- Grammar `kinds` generation (W7-47 K2/K6 policy) ---------------------------
 # The `kinds` pattern (support.type.uw) is GENERATED, never hand-edited. Its
@@ -132,6 +134,10 @@ def main():
   <Default Extension=".json" ContentType="application/json"/>
   <Default Extension=".md" ContentType="text/markdown"/>
   <Default Extension=".js" ContentType="application/javascript"/>
+  <Default Extension=".ts" ContentType="text/plain"/>
+  <Default Extension=".txt" ContentType="text/plain"/>
+  <Default Extension=".bnf" ContentType="text/plain"/>
+  <Default Extension=".yml" ContentType="text/plain"/>
   <Default Extension=".vsixmanifest" ContentType="text/xml"/>
 </Types>
 """

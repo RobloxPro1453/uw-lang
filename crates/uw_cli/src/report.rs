@@ -712,12 +712,12 @@ fn not_run(message: &str, dir: &Path) -> CheckSummary {
 /// globals and operation counts. Nothing here is an estimate: every number is read
 /// off the lowered build.
 fn measure_flow_costs(lowered: &uw_core::Lowered) -> Vec<FlowCost> {
-    let modules = feature_modules(lowered);
     lowered
         .flows
         .iter()
         .map(|flow| {
-            let module = modules
+            let module = lowered
+                .modules
                 .get(&flow.feature)
                 .cloned()
                 .unwrap_or_else(|| flow.feature.clone());
@@ -760,38 +760,6 @@ fn script_ops<'a>(lowered: &'a uw_core::Lowered, name: &str) -> Option<&'a [uw_c
         .iter()
         .find(|(script, _)| script == name)
         .map(|(_, ops)| ops.as_slice())
-}
-
-/// Maps each flow's feature name to the engine-name part its generated scripts use
-/// (slots.lock `[modules]`): a unique file stem keeps its stem as the feature, a
-/// colliding stem is named by its module part (read_project/assign_modules).
-fn feature_modules(lowered: &uw_core::Lowered) -> BTreeMap<String, String> {
-    let mut by_stem: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (path, part) in lowered.slot_lock.modules() {
-        let stem = path
-            .strip_suffix(".uw")
-            .unwrap_or(path)
-            .rsplit('/')
-            .next()
-            .unwrap_or(path);
-        by_stem
-            .entry(stem.to_owned())
-            .or_default()
-            .push(part.to_owned());
-    }
-    let mut out = BTreeMap::new();
-    for (stem, mut parts) in by_stem {
-        parts.sort();
-        parts.dedup();
-        if parts.len() == 1 {
-            out.insert(stem, parts.remove(0));
-        } else {
-            for part in parts {
-                out.insert(part.clone(), part);
-            }
-        }
-    }
-    out
 }
 
 /// One line of `message` with every personal path removed: the project folder and the home
@@ -1552,6 +1520,56 @@ mod tests {
         );
         assert_eq!(text, render_report(&data));
         assert_no_personal_paths(&text, &root);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn report_flow_cost_uses_the_real_module_of_a_colliding_file() {
+        let root = temp_project("collide");
+        write(&root.join("main.uw"), "// main\n");
+        write(&root.join("features/stamina.uw"), "// first stamina\n");
+        write(
+            &root.join("features/ozellikler/stamina.uw"),
+            "var ticks = 0\nvar mark: flow\n\nfn follow() {\n    wait 1 second\n    ticks += 1\n}\n\nfn go() {\n    start follow()\n}\n",
+        );
+        write(&root.join("ozellikler_stamina.uw"), "// root stamina\n");
+        // A lock written before `[modules]`: each file keeps the part in its own file name,
+        // so both colliding stamina.uw files build under the same engine-name part `stamina`.
+        write(&root.join("slots.lock"), "");
+        let atlas = Some(PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../uw_core/tests/fixtures/atlas_kit.json"
+        )));
+        let data = collect_inner(&root, true, atlas).unwrap();
+        assert!(
+            matches!(data.check, CheckSummary::Ran { errors: 0, .. }),
+            "{:?}",
+            data.check
+        );
+        let follow = data
+            .flows
+            .iter()
+            .find(|f| f.name == "follow")
+            .expect("follow flow");
+        assert_eq!(follow.feature, "ozellikler_stamina_2");
+        let cost = data
+            .flow_costs
+            .iter()
+            .find(|c| c.fid == follow.fid)
+            .expect("flow cost");
+        assert!(
+            cost.start_ops > 0 && cost.step_ops > 0 && cost.globals > 0,
+            "flow cost must be measured from the real module, not guessed: {cost:?}\nflows: {:?}",
+            data.flows
+        );
+        let text = render_report(&data);
+        assert!(
+            text.contains(&format!(
+                "  ozellikler_stamina_2.follow fid={} states={} clocks=mission copies=1 gen=1 mission_bound=yes globals={} start_ops={} step_ops={}",
+                follow.fid, follow.states, cost.globals, cost.start_ops, cost.step_ops
+            )),
+            "{text}"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

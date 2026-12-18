@@ -291,19 +291,19 @@ fn legacy_skipped_line(skipped: usize) -> Option<String> {
 /// One lowering problem in `check_core` output: the JSON object (its own code/severity, `uw`
 /// for lowering problems exactly as before) or the drawn frame / one-liner, with trap notes
 /// attached once per run.
-fn emit_core_problem(
+/// A plain lowering problem's place as `check` shows it: `Some(path)` problems carry their own
+/// span/text; a path-less `path/to/x.uw:12: message` is split into file, line and trimmed
+/// message (columns stay 1..1 until [`locate_import_problem`] gives an import error its span),
+/// and anything without a place points at the top of `main.uw`.
+fn core_problem_place(
     dir: &Path,
     problem: &crate::core_build::Problem,
-    json: bool,
-    notes: &mut crate::anlam::TrapNotes,
-) {
-    let severity = problem.severity.word();
-    let (file, line, column, end_line, end_column, message) = match &problem.path {
+) -> (String, usize, usize, usize, usize, String) {
+    match &problem.path {
         Some(path) => {
             let (line, column, end_line, end_column) = problem.columns();
             (dir.join(path).display().to_string(), line, column, end_line, end_column, problem.message.clone())
         }
-        // `path/to/x.uw:12: message` (a file of the project), or a message with no place.
         None => {
             let text = &problem.message;
             let mut parts = text.splitn(3, ':');
@@ -315,20 +315,36 @@ fn emit_core_problem(
                 _ => (dir.join("main.uw").display().to_string(), 1, 1, 1, 1, text.clone()),
             }
         }
-    };
-    let mut help = problem.help.clone().unwrap_or_default();
+    }
+}
+
+fn core_problem_json(
+    dir: &Path,
+    problem: &crate::core_build::Problem,
+    notes: &mut crate::anlam::TrapNotes,
+) -> serde_json::Value {
+    let severity = problem.severity.word();
+    let (file, line, column, end_line, end_column, message) = core_problem_place(dir, problem);
+    let help = help_with_notes(notes, &message, problem.help.clone().unwrap_or_default());
+    serde_json::json!({
+        "file": file, "line": line, "column": column, "end_line": end_line, "end_column": end_column,
+        "severity": severity, "code": problem.code, "message": message, "help": help,
+    })
+}
+
+fn emit_core_problem(
+    dir: &Path,
+    problem: &crate::core_build::Problem,
+    json: bool,
+    notes: &mut crate::anlam::TrapNotes,
+) {
     if json {
-        help = help_with_notes(notes, &message, help);
-        println!(
-            "{}",
-            serde_json::json!({
-                "file": file, "line": line, "column": column, "end_line": end_line, "end_column": end_column,
-                "severity": severity, "code": problem.code, "message": message, "help": help,
-            })
-        );
+        println!("{}", core_problem_json(dir, problem, notes));
     } else if problem.is_error() && problem.path.is_some() {
         eprintln!("{}\n", notes.attach(problem.render()));
     } else {
+        let severity = problem.severity.word();
+        let (file, line, _, _, _, message) = core_problem_place(dir, problem);
         eprintln!("{}", notes.attach(format!("{severity}: {file}:{line}: {message}")));
     }
 }
@@ -336,6 +352,121 @@ fn emit_core_problem(
 /// Checker findings in `check_core` output are [`crate::core_build::Problem`]s, emitted by
 /// [`emit_checker_problem`] above; the lowering's own problems go through
 /// [`emit_core_problem`]. Both read code/severity off the problem (SAL-A03).
+
+/// The import problems `core_build::imported_files` returns as plain `file:line: import …`
+/// strings carry no span, so `--json` would place them at column 1..1 and an editor could not
+/// draw them under the import path. Give each such problem its real file, line and span over
+/// the path on that line (from the source it names), keeping its message and help unchanged.
+fn locate_import_problem(dir: &Path, problem: &mut crate::core_build::Problem) {
+    if problem.path.is_some() || problem.line != 0 {
+        return;
+    }
+    let text = problem.message.clone();
+    let mut parts = text.splitn(3, ':');
+    let (Some(file), Some(line_text), Some(rest)) = (parts.next(), parts.next(), parts.next()) else {
+        return;
+    };
+    let Ok(line) = line_text.trim().parse::<usize>() else { return };
+    if line == 0 {
+        return;
+    }
+    let rest = rest.trim();
+    let dotted = if let Some(after) = rest.strip_prefix("import ") {
+        let path = after.split(':').next().unwrap_or("").trim();
+        if path.is_empty() {
+            return;
+        }
+        path.to_owned()
+    } else if rest.starts_with("a file cannot import itself") {
+        String::new()
+    } else {
+        return;
+    };
+    let Ok(source) = std::fs::read_to_string(dir.join(file)) else { return };
+    let Some((line_start, line_text)) = source_line(&source, line) else { return };
+    let Some((start, end)) = import_path_range(line_text, &dotted) else { return };
+    problem.path = Some(file.to_owned());
+    problem.line = line as u32;
+    problem.message = rest.to_owned();
+    problem.span = Some((line_start + start, line_start + end));
+    problem.text = Some(std::sync::Arc::from(source.as_str()));
+}
+
+/// The byte offset and text (without its line ending) of 1-based `line` in `source`.
+fn source_line(source: &str, line: usize) -> Option<(usize, &str)> {
+    let mut offset = 0usize;
+    for (index, segment) in source.split_inclusive('\n').enumerate() {
+        if index + 1 == line {
+            let text = segment.strip_suffix('\n').unwrap_or(segment);
+            let text = text.strip_suffix('\r').unwrap_or(text);
+            return Some((offset, text));
+        }
+        offset += segment.len();
+    }
+    None
+}
+
+fn is_ident_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// The byte range of the dotted import path on `line` (after `import`), matching `wanted`
+/// (`a.b`) when given; mirrors the parser's path span (first name start through last name end).
+fn import_path_range(line: &str, wanted: &str) -> Option<(usize, usize)> {
+    const KEYWORD: &str = "import";
+    for (pos, _) in line.match_indices(KEYWORD) {
+        let before_ok = !line[..pos].chars().next_back().is_some_and(is_ident_char);
+        let after = &line[pos + KEYWORD.len()..];
+        let after_ok = !after.chars().next().is_some_and(is_ident_char);
+        if !before_ok || !after_ok {
+            continue;
+        }
+        let mut cursor = pos + KEYWORD.len();
+        if let Some((start, end, dotted)) = import_path_at(line, &mut cursor) {
+            if wanted.is_empty() || dotted == wanted {
+                return Some((start, end));
+            }
+        }
+    }
+    None
+}
+
+/// Reads a path (`a.b.c`, whitespace around the dots allowed) at `cursor` in `line`.
+fn import_path_at(line: &str, cursor: &mut usize) -> Option<(usize, usize, String)> {
+    let skip_space = |at: &mut usize| {
+        while let Some(b' ' | b'\t') = line.as_bytes().get(*at) {
+            *at += 1;
+        }
+    };
+    skip_space(cursor);
+    let start = *cursor;
+    let mut end;
+    let mut parts = Vec::new();
+    loop {
+        let part_start = *cursor;
+        let first = line[*cursor..].chars().next()?;
+        if !is_ident_char(first) {
+            return None;
+        }
+        while let Some(c) = line[*cursor..].chars().next() {
+            if !is_ident_char(c) {
+                break;
+            }
+            *cursor += c.len_utf8();
+        }
+        parts.push(&line[part_start..*cursor]);
+        end = *cursor;
+        let save = *cursor;
+        skip_space(cursor);
+        if line.as_bytes().get(*cursor) == Some(&b'.') {
+            *cursor += 1;
+            skip_space(cursor);
+        } else {
+            *cursor = save;
+            return Some((start, end, parts.join(".")));
+        }
+    }
+}
 
 /// A core language project (a folder with `main.uw`; `.uw` files may live in any folder): parse and lower it the way `uw build` does, without the
 /// kit, so an editor can show the errors as they are typed: with `--json`, one object per error with its exact
@@ -370,7 +501,7 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => uw_core::slots::SlotLock::new(),
         Err(e) => return failed(dir, &format!("{}: {e}", lock_path.display()), json),
     };
-    let (errors, warnings) = match crate::core_build::lower_project(dir, &atlas, &lock, false) {
+    let (mut errors, warnings) = match crate::core_build::lower_project(dir, &atlas, &lock, false) {
         Ok(lowered) => (
             Vec::new(),
             lowered.warnings.iter().map(|w| crate::core_build::Problem::warning(w.to_string())).collect::<Vec<_>>(),
@@ -379,6 +510,9 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         // them out instead of dropping them.
         Err(problems) => problems.into_iter().partition::<Vec<_>, _>(|p| p.is_error()),
     };
+    for problem in &mut errors {
+        locate_import_problem(dir, problem);
+    }
     // The build gate's checker, merged in — the ONE loop (`core_build::checker_problems` over
     // the same kept-file set the gate uses, via `project_checker_problems`): its errors count
     // as errors, its shown warnings as warnings, and the suppressed assumed-number notes count
@@ -655,6 +789,96 @@ mod tests {
         let plain = "factions x: kayıt silinmiş";
         assert_eq!(project_line(plain), (1, 1, plain));
         assert_eq!(project_code(plain), (String::new(), plain.to_string()));
+    }
+
+    /// The `--json` objects `check_core` emits for a project's lowering errors, through the same
+    /// [`locate_import_problem`] + [`core_problem_json`] path (`uw check --json`).
+    fn core_json_errors(dir: &Path) -> Vec<serde_json::Value> {
+        let atlas = uw_atlas::Atlas::from_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../uw_core/tests/fixtures/atlas_kit.json"
+        ))
+        .expect("fixture atlas");
+        let mut problems = match crate::core_build::lower_project(dir, &atlas, &uw_core::slots::SlotLock::new(), false) {
+            Ok(_) => Vec::new(),
+            Err(problems) => problems,
+        };
+        for problem in &mut problems {
+            locate_import_problem(dir, problem);
+        }
+        let mut notes = crate::anlam::TrapNotes::default();
+        problems.iter().filter(|p| p.is_error()).map(|p| core_problem_json(dir, p, &mut notes)).collect()
+    }
+
+    #[test]
+    fn check_json_missing_import_covers_the_import_path() {
+        let dir = scratch("import-missing", "import yok.burada\n");
+        let errors = core_json_errors(&dir);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let error = &errors[0];
+        assert_eq!(error["file"], dir.join("main.uw").display().to_string());
+        assert_eq!(error["line"], 1);
+        assert_eq!(error["column"], 8, "`yok.burada` starts at column 8: {error}");
+        assert_eq!(error["end_line"], 1);
+        assert_eq!(error["end_column"], 18, "`yok.burada` ends (exclusive) at column 18: {error}");
+        assert_eq!(error["severity"], "error");
+        assert_eq!(error["code"], "uw");
+        assert_eq!(
+            error["message"],
+            "import yok.burada: there is no yok/burada.uw (nor features/yok/burada.uw)"
+        );
+        assert_eq!(error["help"], "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn check_json_duplicate_import_name_covers_the_second_name() {
+        let dir = scratch("import-duplicate", "import a.dup\nimport b.dup\n");
+        std::fs::create_dir_all(dir.join("a")).unwrap();
+        std::fs::create_dir_all(dir.join("b")).unwrap();
+        std::fs::write(dir.join("a/dup.uw"), "const A = 1\n").unwrap();
+        std::fs::write(dir.join("b/dup.uw"), "const B = 1\n").unwrap();
+        let errors = core_json_errors(&dir);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let error = &errors[0];
+        assert_eq!(error["file"], dir.join("main.uw").display().to_string());
+        assert_eq!(error["line"], 2);
+        assert_eq!(error["column"], 10, "the second `dup` starts at column 10: {error}");
+        assert_eq!(error["end_line"], 2);
+        assert_eq!(error["end_column"], 13, "the second `dup` ends (exclusive) at column 13: {error}");
+        assert_eq!(error["severity"], "error");
+        assert_eq!(error["code"], "uw");
+        assert_eq!(
+            error["message"],
+            "`dup` already names another import (line 1); add `as <another name>` to one of them"
+        );
+        assert_eq!(error["help"], "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn check_json_alias_clashing_with_a_module_covers_the_alias() {
+        let dir = scratch("import-alias", "import helper\nimport a.b as x\n");
+        std::fs::write(dir.join("helper.uw"), "import x\n").unwrap();
+        std::fs::write(dir.join("x.uw"), "const X = 1\n").unwrap();
+        std::fs::create_dir_all(dir.join("a")).unwrap();
+        std::fs::write(dir.join("a/b.uw"), "const B = 1\n").unwrap();
+        let errors = core_json_errors(&dir);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let error = &errors[0];
+        assert_eq!(error["file"], dir.join("main.uw").display().to_string());
+        assert_eq!(error["line"], 2);
+        assert_eq!(error["column"], 15, "the alias `x` starts at column 15: {error}");
+        assert_eq!(error["end_line"], 2);
+        assert_eq!(error["end_column"], 16, "the alias `x` ends (exclusive) at column 16: {error}");
+        assert_eq!(error["severity"], "error");
+        assert_eq!(error["code"], "uw");
+        assert_eq!(
+            error["message"],
+            "`x` is already the name of x.uw: `x.x` would not say which one; pick another short name after `as`"
+        );
+        assert_eq!(error["help"], "");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

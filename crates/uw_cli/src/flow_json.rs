@@ -519,7 +519,7 @@ pub fn summary(doc: &Value) -> String {
 
 // ---------------------------------------------------------------------------------------------------
 // Core projects (ROADMAP L7): the same uw-flow/1 document, built from a lowered core project
-// (`main.uw` + `features/`) instead of the atlas alone. Native menus come from the atlas as above;
+// (`main.uw` plus its `.uw` files in any folders) instead of the atlas alone. Native menus come from the atlas as above;
 // the mod's own menus, the options it adds to Native menus (`extend menu.x`), the code it appends
 // to a Native menu's opening (`on menu.x.enter`) and its dialog lines (`talk`/`reply`) are merged
 // on top. Fields are only added (`core`, `reachable`, `unreachable`, dialog `lines`), never renamed.

@@ -1975,6 +1975,7 @@ impl<'a> Ctx<'a> {
             .collect();
         lowered.slot_lock = self.lock.clone();
         lowered.flows_lock = self.flows_lock.clone();
+        lowered.modules = self.prefixes.clone();
         lowered.warnings.append(&mut self.debug_notes);
         lowered.menu_appends = std::mem::take(&mut self.menu_appends);
         let mut scripts = std::mem::take(&mut self.scripts);

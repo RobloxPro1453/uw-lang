@@ -18,7 +18,7 @@
 //!   `new scene <id>` record (J1's asset identity: the file name is the name, lowercase
 //!   `a-z0-9_`);
 //! - every `new scene` record must have that file: a missing one stops the copy with an error
-//!   naming the scene, its record's origin (`features/x.uw:<line>`) and the expected path, and
+//!   naming the scene, its record's origin (`x.uw:<line>`) and the expected path, and
 //!   nothing is copied — a scene without its layout file would fail only in the game, which is
 //!   exactly the silent half-shipping this binding exists to prevent. (Whether a scene whose
 //!   flags generate its terrain (`sf_generate`, the `random_scene` family of
@@ -77,7 +77,7 @@ pub fn scene_dest_rel(id: &str) -> String {
 /// Whether `id` may name a scene file stem: a nonempty lowercase `a-z0-9_` name that does not
 /// already carry the `scn_` prefix (the prefix is the compiler's to add, never the modder's to
 /// write — the same rule the record layer applies to a prefixed record id). `origin` names the
-/// record in the error (`features/x.uw:3`), empty when there is none.
+/// record in the error (`x.uw:3`), empty when there is none.
 pub fn validate_scene_id(id: &str, origin: &str) -> Result<(), String> {
     let place = if origin.is_empty() {
         String::new()

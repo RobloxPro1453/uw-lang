@@ -125,7 +125,7 @@ fn unwrap_listener(ops: &[Op]) -> Vec<Op> {
 /// full-lower ones whenever std participation matters.
 fn recompile(atlas: &Atlas, data: &uw_core::lower::CoreData, body: &str) -> Result<Vec<Op>, String> {
     let text = format!("on game.start {{\n{body}\n}}\n");
-    let file = uw_core::parse("main", "features/main.uw", &text)
+    let file = uw_core::parse("main", "main.uw", &text)
         .map_err(|errors| errors.into_iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "))?;
     let attempt = |skip_std: bool| {
         uw_core::lower::lower_with(
@@ -1212,6 +1212,21 @@ mod tests {
         assert_eq!(report.samples.get("assign").map(String::as_str), Some("first"));
         assert_eq!(report.samples.get("val_add").map(String::as_str), Some("other"));
         assert_eq!(report.samples.len(), 2);
+    }
+
+    /// Recompiled view text is an in-memory synthetic file: its diagnostics name `main.uw`
+    /// directly, never a `features/` folder the project may not have.
+    #[test]
+    fn recompile_diagnostics_do_not_assume_a_features_folder() {
+        let atlas = Atlas::from_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/atlas_coverage.json"
+        ))
+        .expect("fixture atlas");
+        let data = uw_core::lower::CoreData::builtin().expect("builtin CoreData");
+        let err = recompile(&atlas, &data, "  let = =").unwrap_err();
+        assert!(err.contains("main.uw:2:"), "{err}");
+        assert!(!err.contains("features/"), "{err}");
     }
 
     #[test]

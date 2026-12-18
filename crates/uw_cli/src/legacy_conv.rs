@@ -117,7 +117,7 @@ pub fn check_sources_for_check(sources: &[uw_check::Source]) -> (Vec<crate::buil
     (out, skipped)
 }
 
-/// The file stem `shown` names (`features/mill.uw` -> `mill`, `main.uw` -> `main`).
+/// The file stem `shown` names (`mod/mill.uw` -> `mill`, `main.uw` -> `main`).
 fn feature_of(shown: &str) -> String {
     let base = shown.rsplit(['/', '\\']).next().unwrap_or(shown);
     let stem = base.strip_suffix(".uw").unwrap_or(base);

@@ -452,10 +452,10 @@ impl Schema {
         let schema: Schema = toml::from_str(text).map_err(|e| format!("schema: {e}"))?;
         for (i, field) in schema.fields.iter().enumerate() {
             parse_ty(&field.ty, field).map_err(|e| format!("field `{}`: {e}", field.name))?;
-            if let Some(none) = &field.none {
-                if !matches!(none, toml::Value::Integer(value) if *value >= 0) {
-                    return Err(format!("field `{}`: `none` must be a non-negative integer", field.name));
-                }
+            if let Some(none) = &field.none
+                && !matches!(none, toml::Value::Integer(value) if *value >= 0)
+            {
+                return Err(format!("field `{}`: `none` must be a non-negative integer", field.name));
             }
             for (j, part) in field.parts.iter().enumerate() {
                 if part.width == 0 {

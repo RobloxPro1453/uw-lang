@@ -399,6 +399,113 @@ function runCoreWords(command) {
 
 /// The core language's editor help: completion after `x.`, hover with the kit's Turkish notes. Everything
 /// comes from `uw words --core`, so the editor knows exactly what the compiler knows.
+/// Short bilingual notice shown once when the configured `uw` command cannot be found.
+function missingUwMessage(command) {
+  return `uw bulunamadı ("${command}"). uw'yu PATH'e ekleyin veya "uw.path" ayarını doldurun. / uw not found ("${command}"). Add uw to PATH or set "uw.path".`;
+}
+
+/// Whether `command` can be spawned. `uw --version` is a cheap probe; ENOENT/EACCES reject,
+/// while a found-but-slow command is treated as available (the LSP start itself decides).
+function commandExists(command) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(command, ['--version'], {
+        windowsHide: true,
+        stdio: 'ignore',
+        env: Object.assign({}, process.env, { UW_NO_SELF_UPDATE: '1' }),
+      });
+    } catch (error) {
+      resolve(false);
+      return;
+    }
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (ok) {
+        try {
+          child.kill();
+        } catch (error) {
+          /* süreç zaten bitti */
+        }
+      }
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(true), 3000);
+    child.once('error', () => finish(false));
+    child.once('spawn', () => finish(true));
+    child.once('exit', () => finish(true));
+  });
+}
+
+/// Start `uw lsp` over stdio with vscode-languageclient. Returns the running client, or
+/// `undefined` after a single short notice/fallback when the dependency, `uw` or the server is
+/// missing; the declarative grammar/snippets stay active in every case.
+async function startLanguageClient(vscode, context, command, notices) {
+  let languageclient;
+  try {
+    languageclient = require('vscode-languageclient/node');
+  } catch (error) {
+    notices.missingClient();
+    return undefined;
+  }
+  const { LanguageClient } = languageclient || {};
+  if (typeof LanguageClient !== 'function') {
+    notices.missingClient();
+    return undefined;
+  }
+  if (!(await commandExists(command))) {
+    notices.missingTool();
+    return undefined;
+  }
+  const outputChannel = vscode.window.createOutputChannel('UW Language Server');
+  const client = new LanguageClient(
+    'uw-lsp',
+    'UW Language Server',
+    {
+      command,
+      args: ['lsp'],
+      // vscode-languageclient appends `--stdio` when `transport: TransportKind.stdio` is
+      // given for an executable, but `uw lsp` takes no flags: leaving transport unset uses
+      // the same stdio pipes without the extra argument.
+      options: {
+        windowsHide: true,
+        env: Object.assign({}, process.env, { UW_NO_SELF_UPDATE: '1' }),
+      },
+    },
+    {
+      documentSelector: [{ scheme: 'file', language: 'uw' }],
+      outputChannel,
+    },
+  );
+  // Failures are handled here (one short notice + CLI fallback); do not also let the
+  // client library pop up its own English error dialog.
+  if (typeof client.showNotificationMessage === 'function') {
+    client.showNotificationMessage = () => {};
+  }
+  try {
+    await client.start();
+  } catch (error) {
+    try {
+      await client.stop();
+    } catch (stopError) {
+      /* başlatılamayan istemci zaten durdu */
+    }
+    outputChannel.appendLine(`uw lsp başlatılamadı: ${(error && error.message) || error}`);
+    outputChannel.dispose();
+    notices.lspFailed();
+    return undefined;
+  }
+  context.subscriptions.push(outputChannel, {
+    dispose: () => {
+      void client.stop();
+    },
+  });
+  return client;
+}
+
 function activateCore(vscode, context, commandFor) {
   let loaded;
   const vocabulary = () => {
@@ -494,11 +601,10 @@ function activateCore(vscode, context, commandFor) {
   );
 }
 
-function activate(context) {
-  const vscode = require('vscode');
+function activateCliFeatures(vscode, context, commandFor, notices) {
   const collection = vscode.languages.createDiagnosticCollection('uw');
   context.subscriptions.push(collection);
-  activateCore(vscode, context, () => vscode.workspace.getConfiguration('uw').get('path', DEFAULT_COMMAND) || DEFAULT_COMMAND);
+  activateCore(vscode, context, commandFor);
 
   const severities = {
     error: vscode.DiagnosticSeverity.Error,
@@ -506,7 +612,6 @@ function activate(context) {
     info: vscode.DiagnosticSeverity.Information,
     hint: vscode.DiagnosticSeverity.Hint,
   };
-  let missingToolWarned = false;
   // Sıra koruması: art arda iki kayıt, sırası ters biten `uw check` ile eski
   // tanıları yeni sanmasın — yalnız en son başlayan kontrol yazabilir.
   let checkSeq = 0;
@@ -514,8 +619,7 @@ function activate(context) {
   const check = async (document) => {
     if (!document || document.languageId !== 'uw' || document.uri.scheme !== 'file') return;
     const seq = ++checkSeq;
-    const configured = vscode.workspace.getConfiguration('uw').get('path', DEFAULT_COMMAND);
-    const command = configured || DEFAULT_COMMAND;
+    const command = commandFor();
     let stdout;
     try {
       stdout = await runCheck(command, projectFolder(document.uri.fsPath));
@@ -523,12 +627,7 @@ function activate(context) {
     } catch (error) {
       if (seq !== checkSeq) return;
       if (error && error.code === 'ENOENT') {
-        if (!missingToolWarned) {
-          missingToolWarned = true;
-          vscode.window.showWarningMessage(
-            `uw bulunamadı ("${command}"). uw'yu PATH'e ekleyin veya "uw.path" ayarını doldurun.`,
-          );
-        }
+        notices.missingTool();
       } else {
         vscode.window.showWarningMessage(`uw check çalıştırılamadı: ${(error && error.message) || error}`);
       }
@@ -570,8 +669,7 @@ function activate(context) {
   };
   const wordsFor = (folder) => {
     if (!words.has(folder)) {
-      const configured = vscode.workspace.getConfiguration('uw').get('path', DEFAULT_COMMAND);
-      const command = configured || DEFAULT_COMMAND;
+      const command = commandFor();
       // Başarısız sonuç önbelleğe kalıcı yazılmaz (uçuş sırasındaki tekilleme
       // sürer): sonraki çağrı yeniden dener, kurulan `uw` hemen tanınır.
       const pending = runWords(command, folder)
@@ -591,8 +689,7 @@ function activate(context) {
   const explainFor = (folder, name) => {
     const key = folder + '\u0000' + name;
     if (!explanations.has(key)) {
-      const configured = vscode.workspace.getConfiguration('uw').get('path', DEFAULT_COMMAND);
-      const command = configured || DEFAULT_COMMAND;
+      const command = commandFor();
       // Başarısız sonuç önbelleğe kalıcı yazılmaz: sonraki hover yeniden dener.
       const pending = runExplain(command, name, folder)
         .then(parseExplain)
@@ -652,11 +749,55 @@ function activate(context) {
   );
 }
 
+async function activate(context) {
+  const vscode = require('vscode');
+  const commandFor = () => {
+    const configured = vscode.workspace.getConfiguration('uw').get('path', DEFAULT_COMMAND);
+    return configured || DEFAULT_COMMAND;
+  };
+  let missingToolNotified = false;
+  let missingClientNotified = false;
+  let lspFailedNotified = false;
+  const notices = {
+    missingTool() {
+      if (missingToolNotified) return;
+      missingToolNotified = true;
+      void vscode.window.showInformationMessage(missingUwMessage(commandFor()));
+    },
+    missingClient() {
+      if (missingClientNotified) return;
+      missingClientNotified = true;
+      void vscode.window.showInformationMessage(
+        'UW LSP istemcisi yüklenemedi (vscode-languageclient yok); temel özellikler çalışıyor. / UW LSP client unavailable (vscode-languageclient missing); basic features still work.',
+      );
+    },
+    lspFailed() {
+      if (lspFailedNotified) return;
+      lspFailedNotified = true;
+      void vscode.window.showInformationMessage(
+        'uw lsp başlatılamadı; temel özellikler çalışıyor. / Could not start uw lsp; basic features still work.',
+      );
+    },
+  };
+  const lspEnabled = vscode.workspace.getConfiguration('uw').get('lsp.enabled', true) !== false;
+  let client;
+  if (lspEnabled) {
+    client = await startLanguageClient(vscode, context, commandFor(), notices);
+  }
+  if (!client) {
+    // No LSP: keep the older one-shot CLI helpers (and the declarative highlighting,
+    // which never depends on a process). If `uw` is missing they simply return nothing.
+    activateCliFeatures(vscode, context, commandFor, notices);
+  }
+}
+
 function deactivate() {}
 
 module.exports = {
   activate,
   deactivate,
+  missingUwMessage,
+  commandExists,
   parseCheckOutput,
   parseWords,
   parseExplain,

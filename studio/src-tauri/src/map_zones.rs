@@ -427,7 +427,10 @@ fn rel_path_to_import_module(rel: &str) -> Option<String> {
 
 /// Ensures `main.uw` inside `root` imports `module_ref` (e.g. `map_parties`, `map_locations`,
 /// `lib.map_zones`). No-ops cleanly if `main.uw` does not exist, uses legacy `mod ...` syntax,
-/// or already imports the module. Validates with `uw_core::parse` before atomic write.
+/// or already imports the same module path (with or without `as`). A path whose last part
+/// clashes with another import's bound name gets `as <folder>_<name>` (e.g. `deneme.stamina`
+/// -> `as deneme_stamina`). Existing comments, line order and line endings are preserved.
+/// Validates with `uw_core::parse` before atomic write.
 pub(crate) fn ensure_main_import_inner(root: &Path, module_ref: &str) -> Result<bool, String> {
     let main_path = root.join("main.uw");
     if !main_path.is_file() {
@@ -441,29 +444,77 @@ pub(crate) fn ensure_main_import_inner(root: &Path, module_ref: &str) -> Result<
     if is_legacy {
         return Ok(false);
     }
-    let import_stmt = format!("import {module_ref}");
-    let already = source.lines().any(|line| {
-        let trimmed = line.split("//").next().unwrap_or("").trim();
-        trimmed == import_stmt
+
+    let parsed = match uw_core::parse("main", "main.uw", &source) {
+        Ok(parsed) => parsed,
+        Err(errs) => {
+            let first = errs
+                .first()
+                .map(|e| e.message.clone())
+                .unwrap_or_else(|| "sözdizimi hatası".to_owned());
+            return Err(format!("main.uw import güncellemesi ayrıştırılamadı: {first}"));
+        }
+    };
+
+    // (1) Same module path already imported, whether plain or aliased (`as ...`).
+    let already_imported = parsed.imports.iter().any(|import| {
+        import
+            .path
+            .parts
+            .iter()
+            .map(|part| part.text.as_str())
+            .collect::<Vec<_>>()
+            .join(".")
+            == module_ref
     });
-    if already {
+    if already_imported {
         return Ok(false);
     }
 
-    // Insert right after the last existing top-level `import ...` line (or at the top).
-    let lines: Vec<&str> = source.lines().collect();
-    let last_import_idx = lines
+    // (2) Last part clashes with another import's bound name -> alias as `<folder>_<name>`.
+    let parts: Vec<&str> = module_ref.split('.').collect();
+    let last_part = parts.last().copied().unwrap_or(module_ref);
+    let taken: BTreeSet<&str> = parsed
+        .imports
         .iter()
-        .rposition(|l| l.trim_start().starts_with("import "));
-    let mut out_lines: Vec<String> = lines.iter().map(|s| (*s).to_owned()).collect();
-    match last_import_idx {
-        Some(idx) => out_lines.insert(idx + 1, import_stmt),
-        None => out_lines.insert(0, import_stmt),
+        .filter_map(|import| import.bound_name())
+        .collect();
+    let import_stmt = if taken.contains(last_part) {
+        let base = if parts.len() > 1 {
+            parts.join("_")
+        } else {
+            last_part.to_owned()
+        };
+        let mut alias = base.clone();
+        let mut n = 2;
+        while alias == last_part || taken.contains(alias.as_str()) {
+            alias = format!("{base}_{n}");
+            n += 1;
+        }
+        format!("import {module_ref} as {alias}")
+    } else {
+        format!("import {module_ref}")
+    };
+
+    // Insert right after the last existing top-level `import ...` line (or at the top),
+    // touching only that spot: comments, other lines, order and line endings stay intact.
+    let newline = if source.contains("\r\n") { "\r\n" } else { "\n" };
+    let (bom, body) = match source.strip_prefix('\u{feff}') {
+        Some(rest) => ("\u{feff}", rest),
+        None => ("", source.as_str()),
+    };
+    let mut out_lines: Vec<String> = body.split_inclusive('\n').map(str::to_owned).collect();
+    let after = parsed
+        .imports
+        .last()
+        .map(|import| import.path.span.line as usize)
+        .unwrap_or(0)
+        .min(out_lines.len());
+    if after > 0 && !out_lines[after - 1].ends_with('\n') {
+        out_lines[after - 1].push_str(newline);
     }
-    let mut next = out_lines.join("\n");
-    if source.ends_with('\n') || !next.ends_with('\n') {
-        next.push('\n');
-    }
+    out_lines.insert(after, format!("{import_stmt}{newline}"));
+    let next = format!("{bom}{}", out_lines.concat());
 
     // Verify `main.uw` still parses cleanly before touching disk.
     if let Err(errs) = uw_core::parse("main", "main.uw", &next) {
@@ -652,6 +703,62 @@ on game.start {
             fs::read_to_string(&custom_path).unwrap().contains("keep_me"),
             "hand-authored file untouched"
         );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn main_import_skips_file_already_imported_with_or_without_alias() {
+        let root = std::env::temp_dir().join(format!("uw-map-import-dup-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let original = "// kullanıcı yorumu\nimport deneme.stamina\nimport baska.stamina as bs\n\nvar x = 0\n";
+        fs::write(root.join("main.uw"), original).unwrap();
+
+        assert!(!ensure_main_import_inner(&root, "deneme.stamina").expect("plain duplicate"));
+        assert_eq!(fs::read_to_string(root.join("main.uw")).unwrap(), original);
+        assert!(!ensure_main_import_inner(&root, "baska.stamina").expect("aliased duplicate"));
+        assert_eq!(fs::read_to_string(root.join("main.uw")).unwrap(), original);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn main_import_aliases_conflicting_bound_name_with_folder_and_name() {
+        let root = std::env::temp_dir().join(format!("uw-map-import-alias-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let initial = "import ozellikler.stamina\nimport baska.mod as harita\n\nvar x = 0\n";
+        fs::write(root.join("main.uw"), initial).unwrap();
+
+        assert!(ensure_main_import_inner(&root, "deneme.stamina").expect("alias add"));
+        let text = fs::read_to_string(root.join("main.uw")).unwrap();
+        assert!(text.contains("import deneme.stamina as deneme_stamina"), "{text}");
+        // Another import's `as` alias is a bound name too and must be avoided as well.
+        assert!(ensure_main_import_inner(&root, "yeni.harita").expect("alias add 2"));
+        let text = fs::read_to_string(root.join("main.uw")).unwrap();
+        assert!(text.contains("import yeni.harita as yeni_harita"), "{text}");
+        assert!(text.contains("import ozellikler.stamina\n"), "{text}");
+        assert!(text.contains("import baska.mod as harita\n"), "{text}");
+        uw_core::parse("main", "main.uw", &text).expect("aliased imports parse cleanly");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn main_import_preserves_comments_line_order_and_line_endings() {
+        let root = std::env::temp_dir().join(format!("uw-map-import-comments-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let crlf = |s: &str| s.replace('\n', "\r\n");
+        let before = crlf("// Başlık yorumu\nimport alpha.first // satır sonu yorumu\n\n// import beta.sahte (yorum satırı)\n// orta yorum\nimport beta.second\n\n// kod öncesi yorum\nvar x = 0\n");
+        fs::write(root.join("main.uw"), &before).unwrap();
+
+        assert!(ensure_main_import_inner(&root, "gamma.third").expect("add import"));
+        let after = fs::read_to_string(root.join("main.uw")).unwrap();
+        let expected = crlf("// Başlık yorumu\nimport alpha.first // satır sonu yorumu\n\n// import beta.sahte (yorum satırı)\n// orta yorum\nimport beta.second\nimport gamma.third\n\n// kod öncesi yorum\nvar x = 0\n");
+        assert_eq!(after, expected);
+        uw_core::parse("main", "main.uw", &after).expect("updated main parses cleanly");
 
         let _ = fs::remove_dir_all(&root);
     }
