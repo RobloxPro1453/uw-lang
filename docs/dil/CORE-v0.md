@@ -9,15 +9,24 @@ Crate: `crates/uw_core` (AST in `src/ast.rs` is the contract between parser and 
 
 ## 1. Files
 
-- `main.uw`: game-wide things (game start, player). `features/**/*.uw`: one feature per file, its name is
-  the file stem (`features/sistemler/stamina.uw` → feature `stamina`; two files of one stem are an error).
+- `main.uw`: the project entry (game-wide things: game start, player). UW imposes no folder name: every `.uw`
+  file in the project root or under any folders is a feature. Scanning skips hidden folders, `target`,
+  `node_modules`, the root `std/` folder and any folder with its own `main.uw` (a nested project). A file whose
+  stem is unique in the project keeps the stem as its feature name (`features/sistemler/stamina.uw` → feature
+  `stamina`; saved games and `slots.lock` keys stay the same). Files of one stem in different folders are
+  allowed; those get a path-derived feature name (`ozellikler/stamina.uw` → `ozellikler_stamina`: `features/`
+  dropped, folders joined with `_`; a clash with an already used name gets `_2`, `_3` in sorted path order).
   Order = `main.uw` first, then features sorted by path. Old-syntax files elsewhere keep compiling with the
   old front end.
-- `import sistemler.stamina` (a path under `features/`, folders joined by dots) brings a file in. When
-  `main.uw` imports anything, only `main.uw` and the files reachable through imports are built (a chain:
-  `sprint.uw` importing `sistemler.stamina` brings it too; importing twice or in a cycle is harmless); every
-  other file is a warning "not built". With no import in `main.uw` every file is built. A missing file is an
-  error.
+- `import a.b` (folders joined by dots) brings a file in: it looks for `a/b.uw` from the project root, then
+  for the older `features/a/b.uw`; there is no bare-name search across folders, so a single-word `import kok`
+  only finds `kok.uw` (or `features/kok.uw`). A missing file is an error naming both places. `import a.b as x`
+  binds the file to `x` instead of the last part `b`; the bound name is how code in that file reaches it
+  (`x.f(…)`). The same bound name twice in one file is an error (it suggests `as`), and an `as` name cannot be
+  another module's name or a top-level name of the same file. When `main.uw` imports anything, only `main.uw`
+  and the files reachable through imports are built (a chain: `sprint.uw` importing `sistemler.stamina` brings
+  it too; importing twice is harmless, a cycle is an error); every other file is a warning "not built". With
+  no import in `main.uw` every file is built (files under `lib/` only when imported).
 - Names declared in a file live in that feature's namespace (`stamina.MAX` from another file); object
   fields (`var agent.stamina`) are global to the mod (one field per object kind and name; a second
   declaration of the same field is an error naming both places).
@@ -117,8 +126,10 @@ The whole grammar is in [Appendix A](#appendix-a-grammar-ebnf), kept equal to th
   that kind's words.
 - **Standard library.** UW files shipped with the compiler (`crates/uw_core/std/*.uw`) are part of every project,
   written in UW like a feature (no compiler word): `std/ui.uw` gives `ui.panel(x1, y1, x2, y2)`, a rectangle from
-  corner to corner. A helper nobody calls is left out; one the kit cannot build is an error only when called; a
-  project file of the same name (`features/ui.uw`) replaces it.
+  corner to corner. A helper nobody calls is left out; one the kit cannot build is an error only when called.
+  `import std.<name>` clashes with a project file of the same feature name (`ui.uw` anywhere): the build errors
+  rather than guess which `ui.x` is meant. A project `std/` folder with `.uw` files is refused too; own
+  libraries go elsewhere (`lib/` by convention).
 - **The player is one object** (core council S3, dilim 6). `player.X` goes to the one side of the hero that has
   X: the body in a mission (`player.agent`), the troop (`troop.player`) or the main party (`party.main_party`):
   `player.stamina`, `player.gold`, `player.add_item(item.x)`, `player.relocate_near_party(party.town_6, 1)`. A word

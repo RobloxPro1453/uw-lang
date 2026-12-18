@@ -18,7 +18,7 @@ const EMPTY_UW_TOML =
 const EMPTY_MAIN_UW =
   "// main.uw — entry of an empty-base project (`uw new --empty`).\n" +
   '// base = "empty" means there are no Native records to patch: the world starts\n' +
-  "// from the empty seeds. Put feature code in features/*.uw and import it here.\n\n" +
+  "// from the empty seeds. Put mod code in .uw files and import it here.\n\n" +
   'on game.start {\n    display.message("empty-base mod loaded")\n}\n';
 
 function projectNameError(name: string): string | undefined {
@@ -289,8 +289,8 @@ export default function WelcomePanel() {
               </button>
             </div>
             <div style={{ fontSize: 11.5, color: "var(--faint)" }}>
-              Boş taban iskeleti (<code className="mono">uw.toml</code>, <code className="mono">main.uw</code>,{" "}
-              <code className="mono">features/</code>) oluşturulur.
+              Boş taban iskeleti (<code className="mono">uw.toml</code>, <code className="mono">main.uw</code>) ve
+              başlangıç için boş bir <code className="mono">features/</code> klasörü oluşturulur.
             </div>
             {createError && (
               <div role="alert" style={{ fontSize: 12, color: "var(--error)" }}>

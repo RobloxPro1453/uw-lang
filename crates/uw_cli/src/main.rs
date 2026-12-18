@@ -91,15 +91,15 @@ const USAGE: &str = "usage:
   uw setup [--force] [--kit <folder>] [--python <python27.exe>]
       download the official TaleWorlds Module System 1.171 and build atlas.json (automatic on first build)
   uw create <mod name>
-      start a new UW mod folder here (`main.uw` + `features/`);
+      start a new UW mod folder here (`main.uw` at the root; put `.uw` files in any folder);
       then `cd <mod name>` and `uw check` or `uw build`
   uw check [folder] [--json] [--atlas <atlas.json>]
-      parse and check a UW mod (`main.uw` + `features/`) or a `uw new --from native` project (`uw.lock`) without building;
+      parse and check a UW mod (`main.uw` at the root, `.uw` files in any folders) or a `uw new --from native` project (`uw.lock`) without building;
       --json: one JSON object per error, then {\"summary\":{\"errors\":N,\"warnings\":M}}
       core projects: the summary adds \"assumed_number\":K only when K>0 for suppressed assumed-number notes;
       \"warnings\" counts shown warnings only, so the suppressed count rides separately (additive field)
   uw build [folder] [--no-install] [--json] ...
-      no folder = this folder; builds a UW mod (`main.uw` + `features/`) or a `uw new --from native` project (`uw.lock`)
+      no folder = this folder; builds a UW mod (`main.uw` at the root, `.uw` files in any folders) or a `uw new --from native` project (`uw.lock`)
   uw build <mod folder> [--debug] [--no-install] [--modules <Warband/Modules>] [--kit <kit>] [--python <python27.exe>]
       check the .uw files, build them with the Module System kit and install the mod;
       --debug: in game every menu prints its id, so you see what to override
@@ -138,7 +138,7 @@ const USAGE: &str = "usage:
       read Warband's rgl_log.txt (next to the Modules folder) after playing a core project and point
       every script error of the last game session at its .uw file and line (needs one `uw build` first)
   uw fix imports [folder] [--write]
-      print the `import` lines main.uw lacks for files under features/ it does not reach;
+      print the `import` lines main.uw lacks for project `.uw` files it does not reach;
       --write: add them to main.uw after its own imports
   uw graph <thing> [--depth N] [--mermaid] [--html <file.html>] [--tr <languages/tr dir>]
       what <thing> leads to, as a tree (or a Mermaid chart / an HTML page with the drawing)
@@ -179,10 +179,10 @@ const USAGE: &str = "usage:
   uw new <dir> --from native [--atlas <atlas.json>]
       write every Native record into a project folder as UW text (an export; not compiled yet, see P3b)
   uw new <dir> --preset native|empty
-      write a fresh core project skeleton for the chosen base (uw.toml, main.uw, features/);
+      write a fresh core project skeleton for the chosen base (uw.toml, main.uw, a starter features/ folder);
       refuses a folder that already has files
   uw new <dir> --empty
-      shorthand for `uw new <dir> --preset empty` (uw.toml with base = \"empty\", main.uw, features/)
+      shorthand for `uw new <dir> --preset empty` (uw.toml with base = \"empty\", main.uw, a starter features/ folder)
   uw new --check <dir>
       read such a folder back: how many records are still exactly the atlas value
   uw build-project <dir> [--compare-native] [--no-install] [--verbose]
@@ -200,7 +200,7 @@ const USAGE: &str = "usage:
   uw rename <dir> <record> \"<new name>\" ...
       the same, for the project folder <dir>
   uw rename module <old file> <new file> [<dir>]
-      move a core project file (features/x.uw -> features/a/x.uw) keeping its engine names, so
+      move a core project file (x.uw -> a/x.uw) keeping its engine names, so
       saved games keep its values (slots.lock [modules]); a file moved by hand fails the build
   uw find \"<text>\" [<dir>] [--part] [--json]
       every project text that contains <text>: the .uw record texts and the
@@ -844,9 +844,10 @@ pub(crate) fn plain(path: PathBuf) -> PathBuf {
     }
 }
 
-/// Resolves `dir` relative to `cwd`. When `dir` is `.` inside a `features/` subfolder of a core
-/// mod (`main.uw` in a parent folder) or a subfolder of a `uw create` project (`uw.lock` in a
-/// parent folder), walks up to the mod root so bare `uw build` works without `cd ..`.
+/// Resolves `dir` relative to `cwd`. When `dir` is `.` inside any subfolder of a core mod
+/// (`main.uw` in a parent folder, at any depth and under any folder name) or a subfolder of a
+/// `uw create` project (`uw.lock` in a parent folder), walks up to the mod root so bare
+/// `uw build` works without `cd ..`.
 fn resolve_mod_dir_in(cwd: &Path, dir: &Path) -> PathBuf {
     let mut absolute = if dir == Path::new(".") {
         cwd.to_path_buf()
@@ -859,23 +860,11 @@ fn resolve_mod_dir_in(cwd: &Path, dir: &Path) -> PathBuf {
         && !core_build::is_core_project(&absolute)
         && !absolute.join("uw.lock").is_file()
     {
-        let has_uw = std::fs::read_dir(&absolute)
-            .ok()
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|e| e.path().extension().is_some_and(|x| x == "uw"));
-        let parent_core = absolute
-            .ancestors()
-            .skip(1)
-            .take(4)
-            .find(|anc| core_build::is_core_project(anc) && anc.join("features").is_dir());
-        if let Some(mod_root) = parent_core {
-            if !has_uw || absolute.components().any(|c| c.as_os_str() == "features") {
-                absolute = mod_root.to_path_buf();
-            }
+        if let Some(mod_root) = absolute.ancestors().skip(1).find(|anc| core_build::is_core_project(anc))
+        {
+            absolute = mod_root.to_path_buf();
         } else if let Some(proj_root) =
-            absolute.ancestors().skip(1).take(4).find(|anc| anc.join("uw.lock").is_file())
+            absolute.ancestors().skip(1).find(|anc| anc.join("uw.lock").is_file())
         {
             absolute = proj_root.to_path_buf();
         }
@@ -892,7 +881,7 @@ pub(crate) fn enter_home(dir: &Path) -> Result<PathBuf, String> {
 /// What kind of project folder `dir` is — shared by `uw check` and `uw build` so they never disagree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProjectKind {
-    /// Core UW mod (`main.uw` + optional `features/` and `lib/`).
+    /// Core UW mod (`main.uw` at the root; other `.uw` files in any folders; `lib/` is libraries).
     Core,
     /// Whole-Native record export (`uw.lock`, made by `uw new <dir> --from native`).
     WholeTable,
@@ -918,13 +907,13 @@ pub(crate) fn detect_project(dir: &Path) -> Result<ProjectKind, String> {
     }
 }
 
-/// `uw create <name>`: start a new core UW mod (`<name>/main.uw` + `<name>/features/`).
+/// `uw create <name>`: start a new core UW mod (`<name>/main.uw` + a starter `<name>/features/` folder).
 fn cmd_create(args: &[String]) -> ExitCode {
     if args.iter().any(|arg| arg == "--from") {
-        return fail("for a whole-Native record export use `uw new <dir> --from native`; `uw create <mod name>` starts a core UW mod (`main.uw` + `features/`)");
+        return fail("for a whole-Native record export use `uw new <dir> --from native`; `uw create <mod name>` starts a core UW mod (`main.uw` at the root, other `.uw` files in any folder)");
     }
     let [name] = args else {
-        return fail("usage: uw create <mod name>   (makes `<mod name>/main.uw` + `features/` in this folder)");
+        return fail("usage: uw create <mod name>   (makes `<mod name>/main.uw` and a starter `features/` folder in this folder)");
     };
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return fail(&format!("mod name '{name}' may only use letters, digits and _"));
@@ -943,7 +932,8 @@ fn cmd_create(args: &[String]) -> ExitCode {
     let main_uw = dir.join("main.uw");
     let starter = format!(
         "// {name} — UW mod entry point (`uw check`, `uw build`)\n\
-         // Put feature files under features/ and link them here with `import <name>`.\n\
+         // Put .uw files in any folder you like and link them here with `import folder.file`\n\
+         // (the file is `folder/file.uw`; `features/` is just a starter folder).\n\
          \n\
          on game.start {{\n\
              display.message(\"{name} loaded\")\n\
@@ -952,7 +942,7 @@ fn cmd_create(args: &[String]) -> ExitCode {
     if let Err(e) = std::fs::write(&main_uw, starter) {
         return fail(&format!("{}: {e}", main_uw.display()));
     }
-    println!("created {} (main.uw + features/)", dir.display());
+    println!("created {} (main.uw, plus a starter features/ folder)", dir.display());
     println!("next:  cd {name}   then   uw check   or   uw build");
     ExitCode::SUCCESS
 }
@@ -1035,7 +1025,7 @@ fn rename_module(args: &[String]) -> ExitCode {
     let (old, new, dir) = match args {
         [old, new] => (old, new, Path::new(".")),
         [old, new, dir] => (old, new, Path::new(dir.as_str())),
-        _ => return fail("usage: uw rename module <old file> <new file> [<project dir>], e.g. features/x.uw features/a/x.uw"),
+        _ => return fail("usage: uw rename module <old file> <new file> [<project dir>], e.g. x.uw a/x.uw"),
     };
     let dir = match enter_home(dir) {
         Ok(dir) => dir,
@@ -1090,6 +1080,33 @@ mod tests {
         assert_eq!(resolve_mod_dir_in(&features, Path::new(".")), mod_root);
         // Passing an explicit path from parent keeps that path.
         assert_eq!(resolve_mod_dir_in(&base, Path::new("company")), mod_root);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn resolve_mod_dir_walks_up_from_any_subfolder_to_first_main_uw() {
+        let base = std::env::temp_dir().join(format!("uw-resolve-any-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        // Free layout: no `features/` folder, and the root is found from any depth.
+        let mod_root = base.join("free_mod");
+        let deep = mod_root.join("sistemler").join("ekonomi").join("pazar").join("fiyat");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(mod_root.join("main.uw"), "import sistemler.ekonomi.pazar.fiyat\n").unwrap();
+        // A lone `.uw` file in a subfolder does not make that subfolder the project root.
+        std::fs::write(deep.join("notlar.uw"), "var x = 1\n").unwrap();
+        assert_eq!(resolve_mod_dir_in(&deep, Path::new(".")), mod_root);
+        assert_eq!(resolve_mod_dir_in(&mod_root.join("sistemler"), Path::new(".")), mod_root);
+
+        // The nearest `main.uw` above is the root: a nested core project stops the walk.
+        let inner = mod_root.join("sistemler").join("ic_mod");
+        let inner_deep = inner.join("a").join("b").join("c");
+        std::fs::create_dir_all(&inner_deep).unwrap();
+        std::fs::write(inner.join("main.uw"), "import a.b.c.x\n").unwrap();
+        assert_eq!(resolve_mod_dir_in(&inner_deep, Path::new(".")), inner);
+
+        // A folder holding its own `main.uw` stays itself.
+        assert_eq!(resolve_mod_dir_in(&inner, Path::new(".")), inner);
 
         let _ = std::fs::remove_dir_all(&base);
     }

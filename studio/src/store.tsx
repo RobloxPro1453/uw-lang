@@ -52,7 +52,7 @@ export type StudioTheme = "dark" | "light" | "warband";
 export type ThemePreference = StudioTheme | "system";
 
 /** Semantic kind of the currently opened workspace folder:
- *  - "uw": editable UW mod project (`uw.toml` or `main.uw` + `features/`)
+ *  - "uw": editable UW mod project (`uw.toml` or `main.uw`)
  *  - "decompile": read-only decompiled mod inspection folder (`rawops.json` / `.decompile` / loaded mod)
  *  - "compiled": compiled Warband module (`module.ini` + `.txt`, not yet decompiled)
  *  - "plain": general folder */
@@ -924,16 +924,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const listed = await api.listFiles(path);
         if (folderSeqRef.current !== seq) return;
         const rootNames = new Set<string>();
-        let hasFeaturesUw = false;
         for (const e of listed.entries) {
           const clean = e.rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
           const parts = clean.split("/");
           if (parts.length === 1 && parts[0]) rootNames.add(parts[0].toLowerCase());
-          if (parts.length >= 2 && parts[0]?.toLowerCase() === "features" && clean.toLowerCase().endsWith(".uw")) {
-            hasFeaturesUw = true;
-          }
         }
-        if (rootNames.has("uw.toml") || (rootNames.has("main.uw") && (rootNames.has("features") || hasFeaturesUw))) {
+        if (rootNames.has("uw.toml") || rootNames.has("main.uw")) {
           detectedMode = "uw";
         } else if (rootNames.has("rawops.json") || rootNames.has(".decompile")) {
           detectedMode = "decompile";

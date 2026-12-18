@@ -1,5 +1,5 @@
-//! `uw check [folder] [--json]`: parse and check a UW mod (`main.uw` + `features/`) or a
-//! `uw new --from native` project (`uw.lock`) without running the kit. `--json` prints one object
+//! `uw check [folder] [--json]`: parse and check a UW mod (a folder with `main.uw`; `.uw` files may
+//! live in any folder) or a `uw new --from native` project (`uw.lock`) without running the kit. `--json` prints one object
 //! per error and a summary line last (T-100, T-101).
 
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use crate::build_project::LoadFailure;
 
 const USAGE: &str = "usage:
   uw check [folder] [--json] [--atlas <atlas.json>]
-      parse and check a UW mod (`main.uw` + `features/`) or a `uw new --from native` project (`uw.lock`) without building;
+      parse and check a UW mod (a folder with `main.uw`; `.uw` files in any folder) or a `uw new --from native` project (`uw.lock`) without building;
       --json: one JSON object per error, then {\"summary\":{\"errors\":N,\"warnings\":M}};
       core projects: the summary adds \"assumed_number\":K only when K>0 for suppressed assumed-number notes;
       \"warnings\" counts shown warnings only, so the suppressed count rides separately (additive field)";
@@ -75,7 +75,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
                     end_column: 1,
                     code: "uw".to_owned(),
                     message: message.clone(),
-                    help: "run `uw create <mod_name>` to start a core UW mod (`main.uw` + `features/`)".to_owned(),
+                    help: "run `uw create <mod_name>` to start a core UW mod (a folder with `main.uw`)".to_owned(),
                 });
                 summary(true, 1);
                 ExitCode::FAILURE
@@ -303,7 +303,7 @@ fn emit_core_problem(
             let (line, column, end_line, end_column) = problem.columns();
             (dir.join(path).display().to_string(), line, column, end_line, end_column, problem.message.clone())
         }
-        // `features/x.uw:12: message` (a file of the project), or a message with no place.
+        // `path/to/x.uw:12: message` (a file of the project), or a message with no place.
         None => {
             let text = &problem.message;
             let mut parts = text.splitn(3, ':');
@@ -337,7 +337,7 @@ fn emit_core_problem(
 /// [`emit_checker_problem`] above; the lowering's own problems go through
 /// [`emit_core_problem`]. Both read code/severity off the problem (SAL-A03).
 
-/// A core language project (`main.uw` + `features/`): parse and lower it the way `uw build` does, without the
+/// A core language project (a folder with `main.uw`; `.uw` files may live in any folder): parse and lower it the way `uw build` does, without the
 /// kit, so an editor can show the errors as they are typed: with `--json`, one object per error with its exact
 /// columns and its suggestions as `help`; without, the same drawing `uw build` prints. The core
 /// type/scale checker findings (the `uw build` gate) are merged in by severity — checker

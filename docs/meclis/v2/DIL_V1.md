@@ -256,15 +256,30 @@ Her alan bir `uwstore` sütunu + gizli `_alive`; örnek = indeks; kalıtım yok;
 Var olan türe alan `var troop.x`, yöntem ilk-parametre kuralıyla (`extend`, `class … of … where` yok). Örnekler kalıcıdır.
 
 ## 9. Modüller
-- Dosya = modül; `import lib.sight` → ad alanı `sight` (`sight.sees(…)`); `import lib.building as mill`.
+- **Klasör dayatılmaz (sahibi, 2026-12-18):** UW genel amaçlı bir dildir; `.uw` dosyaları proje kökünde ya da istenen
+  derinlikte olabilir. `features/` ve `lib/` yalnız gelenek adlarıdır. Tarama gizli klasörleri (`.git`, `.uw-studio`),
+  `target`, `node_modules`, kök `std/` klasörünü ve kendi `main.uw`'si olan alt klasörü (iç içe proje) atlar.
+- Dosya = modül; `import a.b` dosyayı proje kökünden `a/b.uw` diye arar (klasörler noktayla); tek kelimelik `import kok`
+  yalnız `kok.uw`'u arar, başka klasörlerde ad aramaz. Eski yer `features/a/b.uw` yedek olarak denenir; ikisi de yoksa
+  hata iki yeri de söyler. `import lib.sight` → ad alanı `sight` (`sight.sees(…)`); `import lib.building as mill` → `mill`.
+- **Bağlanan ad:** `import a.b` dosyanın son parçasını (`b`), `import a.b as x` ise `x`'i bağlar; kod dosyaya bu adla
+  erişir. Aynı dosyada aynı bağlanan ad iki kez geçemez (hata `as` önerir); `as` ile verilen kısa ad başka bir modülün
+  ya da dosyanın kendi üst düzey adının adı olamaz.
+- **Adı aynı dosyalar:** farklı klasörlerde aynı adlı dosyalar olabilir. Adı projede tek olan dosyanın feature adı dosya
+  adıdır (`features/sistemler/stamina.uw` → `stamina`; kayıtlar ve `slots.lock` değişmez). Aynı adı paylaşan dosyalar
+  yoldan ad alır (`ozellikler/stamina.uw` → `ozellikler_stamina`; `features/` öneki atılır, klasörler `_` ile birleşir;
+  benzersiz adlarla çakışan yol adı sıralı yol sırasıyla `_2`, `_3` alır).
 - **Etkinlik = import zinciri (U2):** yalnız `main.uw` ve ondan ulaşılan dosyalar derlenir; bir dosyanın dinleyicileri dosya
   import edilince etkinleşir. Kütüphane dosyası dinleyici içermeyebilir; içerirse "import edildiği her yerde çalışır".
 - `_` ile başlayan ad dosyaya özel; dışarıdan erişim hata. `pub` yok.
-- Üretilen motor adları `uw_<modül>_<ad>`; kayda giden her ad modül adından türer (dosya yolundan değil).
+- Üretilen motor adları `uw_<modül>_<ad>`; kayda giden her ad modül adından türer (dosya yolundan değil). Modül adı ilk
+  kurulumda dosyanın yerinden alınır (`features/sistemler/stamina.uw` → `sistemler_stamina`; kökte `kok.uw` → `kok`);
+  `slots.lock` `[modules]` onu taşınmaya karşı sabitler.
 - **Proje ayarı dilde değil, veride:** taban seçimi projenin `uw.toml` dosyasındadır (`base = "native"` ya da
   `base = "empty"`, `entry = "main.uw"`); yeni kelime yok. Yoksa `native` varsayılır ve derleme raporu bunu söyler.
-- Döngüsel import hata. `std` sıradan UW kaynağıdır (`crates/uw_core/std/*.uw`, `import std.ui`); modcunun dosyası
-  std'yi gölgeler; derleyici std'yi adıyla tanımaz (bugünkü `STD` sabiti kalkar).
+- Döngüsel import hata (dosya kendini import edemez; aynı dosyayı iki kez import etmek zararsızdır). `std` sıradan UW
+  kaynağıdır (`crates/uw_core/std/*.uw`, `import std.ui`); derleyici std'yi adıyla tanımaz (bugünkü `STD` sabiti kalkar).
+  Projenin kendi `std/` klasörüne koyduğu `.uw` ya da `import std.<ad>` ile aynı adlı proje dosyası hata verir.
 
 ## 10. Olaylar ve koşullu sistem
 ```uw

@@ -480,6 +480,21 @@ function symbolKindTurkish(kind: string): string {
   }
 }
 
+function workspaceSymbolHover(
+  sym: WorkspaceSymbol,
+  range: monaco.IRange,
+): { range: monaco.IRange; contents: monaco.IMarkdownString[] } {
+  const blocks: monaco.IMarkdownString[] = [{ value: `\`\`\`uw\n${sym.detail}\n\`\`\`` }];
+  if (sym.doc) {
+    blocks.push({ value: sym.doc });
+  }
+  const metaLines: string[] = [`**Tür:** ${symbolKindTurkish(sym.kind)}`];
+  if (sym.meta) metaLines.push(`**Özet:** ${sym.meta}`);
+  metaLines.push(`**Tanım:** \`${sym.file}:${sym.line}\`  ·  *F12 / Ctrl+Tık ile git*`);
+  blocks.push({ value: metaLines.join("  \n") });
+  return { range, contents: blocks };
+}
+
 function parseFnSignature(detail: string): { name: string; params: string[]; ret: string } | null {
   const m = detail.match(/^(?:inline\s+)?(?:fn|event)\s+([A-Za-z_][A-Za-z0-9_]*)\(([^)]*)\)(?:\s*->\s*(.+))?$/);
   if (!m || !m[1]) return null;
@@ -612,6 +627,79 @@ function dottedWordAt(
   };
 }
 
+interface ModelImport {
+  /** Dotted import path, e.g. `lib.map_zones` or `std.math`. */
+  path: string;
+  /** Name bound in this file: the `as` alias, else the last path part. */
+  bound: string;
+}
+
+/** Reads the current document's `import a.b [as x]` lines (its module bindings). */
+function parseModelImports(model: monaco.editor.ITextModel): ModelImport[] {
+  const imports: ModelImport[] = [];
+  const count = model.getLineCount();
+  const re =
+    /^\s*import\s+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?\b/;
+  for (let ln = 1; ln <= count; ln++) {
+    const line = model.getLineContent(ln).replace(/\/\/.*$/, "");
+    const m = line.match(re);
+    if (!m || !m[1]) continue;
+    const path = m[1];
+    const bound = m[2] ?? path.slice(path.lastIndexOf(".") + 1);
+    imports.push({ path, bound });
+  }
+  return imports;
+}
+
+/** Resolves an `import a.b` path like the compiler: `a/b.uw` from the project
+ *  root, then the older `features/a/b.uw` — nothing else (no file-name search). */
+function resolveImportFile(dottedPath: string, syms: WorkspaceSymbol[]): string | null {
+  if (!dottedPath || dottedPath === "std" || dottedPath.startsWith("std.")) return null;
+  const rel = `${dottedPath.replace(/\./g, "/")}.uw`;
+  const files = new Set(syms.map((s) => s.file));
+  for (const candidate of [rel, `features/${rel}`]) {
+    if (files.has(candidate)) return candidate;
+  }
+  return null;
+}
+
+function importBindingForPrefix(imports: ModelImport[], prefix: string): ModelImport | undefined {
+  return imports.find((imp) => imp.bound === prefix);
+}
+
+/** Finds the declaration for a member referenced through an import binding:
+ *  `x.FOO` only looks in the file `x` imports (never the whole project). */
+function importedMemberSymbol(
+  imports: ModelImport[],
+  word: string,
+  syms: WorkspaceSymbol[],
+): { symbol: WorkspaceSymbol | null; matchedBinding: boolean } {
+  const dot = word.indexOf(".");
+  if (dot <= 0 || dot === word.length - 1) return { symbol: null, matchedBinding: false };
+  const binding = importBindingForPrefix(imports, word.slice(0, dot));
+  if (!binding) return { symbol: null, matchedBinding: false };
+  const file = resolveImportFile(binding.path, syms);
+  if (!file) return { symbol: null, matchedBinding: true };
+  const member = word.slice(dot + 1);
+  const symbol =
+    syms.find((s) => s.file === file && (s.name === member || s.qualified === member)) ?? null;
+  return { symbol, matchedBinding: true };
+}
+
+function completionKindForSymbol(s: WorkspaceSymbol): monaco.languages.CompletionItemKind {
+  return s.kind === "fn"
+    ? monaco.languages.CompletionItemKind.Function
+    : s.kind === "const"
+      ? monaco.languages.CompletionItemKind.Constant
+      : s.kind === "class"
+        ? monaco.languages.CompletionItemKind.Class
+        : s.kind === "event"
+          ? monaco.languages.CompletionItemKind.Event
+          : s.kind === "record"
+            ? monaco.languages.CompletionItemKind.Struct
+            : monaco.languages.CompletionItemKind.Variable;
+}
+
 /** Resolves `F12` / `Ctrl+Click` Go-to-Definition for a `.uw` cursor position. */
 export async function resolveUwDefinition(
   model: monaco.editor.ITextModel,
@@ -621,30 +709,46 @@ export async function resolveUwDefinition(
   const hit = dottedWordAt(model, position);
   if (!hit || !workspace) return null;
   const ws = workspace.replace(/\\/g, "/").replace(/\/+$/, "");
-  const lineText = model.getLineContent(position.lineNumber).trimStart();
+  const rawLine = model.getLineContent(position.lineNumber);
 
-  // 1. `import features.trading` / `import lib.map_zones`
-  if (lineText.startsWith("import ") && !hit.word.startsWith("std.")) {
-    const rel = `${hit.word.replace(/\./g, "/")}.uw`;
-    const syms = await loadWorkspaceSymbols(ws);
-    const matchingFile = syms.find(
-      (s) =>
-        s.file === rel ||
-        s.file === `features/${rel}` ||
-        s.file === `lib/${rel}`,
-    )?.file;
-    if (matchingFile) {
-      return { file: `${ws}/${matchingFile}`, line: 1, column: 1 };
+  // 1. `import a.b` / `import a.b as x` → target file start (`a/b.uw`, else `features/a/b.uw`).
+  const importLine = rawLine.match(
+    /^\s*import\s+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?/,
+  );
+  if (importLine && importLine[1]) {
+    const importPath = importLine[1];
+    const alias = importLine[2];
+    if (hit.word === importPath || (alias && hit.word === alias)) {
+      if (importPath === "std" || importPath.startsWith("std.")) return null;
+      const syms = await loadWorkspaceSymbols(ws);
+      const targetFile = resolveImportFile(importPath, syms);
+      if (targetFile) {
+        return { file: `${ws}/${targetFile}`, line: 1, column: 1 };
+      }
     }
+    return null;
   }
 
-  // 2. Declared symbols across workspace (`module.sym`, `kind.id`, or bare `sym`)
   const syms = await loadWorkspaceSymbols(ws);
-  const tail = hit.word.includes(".") ? hit.word.slice(hit.word.lastIndexOf(".") + 1) : hit.word;
-  const exact =
-    syms.find((s) => s.qualified === hit.word) ??
-    syms.find((s) => s.name === hit.word) ??
-    syms.find((s) => s.name === tail);
+
+  // 2. `x.FOO` where `x` is an import binding of the current file (`as` included).
+  const imports = parseModelImports(model);
+  const imported = importedMemberSymbol(imports, hit.word, syms);
+  if (imported.matchedBinding) {
+    const sym = imported.symbol;
+    if (!sym) return null;
+    return {
+      file: `${ws}/${sym.file}`,
+      line: sym.line,
+      column: sym.column,
+    };
+  }
+
+  // 3. Declared symbols (`kind.id` records/overrides via exact qualified name,
+  //    or a bare declaration name); no whole-project tail search.
+  const exact = hit.word.includes(".")
+    ? syms.find((s) => s.qualified === hit.word)
+    : syms.find((s) => s.name === hit.word);
   if (exact) {
     return {
       file: `${ws}/${exact.file}`,
@@ -833,26 +937,59 @@ function registerUwLanguage(): void {
       }
 
       // 1. Live workspace symbols (highest priority for user's own code).
+      //    After `x.` where `x` is an import binding, only that module's file is
+      //    offered, labeled with the binding (`as` alias included).
+      const modelImports = parseModelImports(model);
+      const dotIndex = fragment.indexOf(".");
+      const activeImport =
+        dotIndex > 0 ? importBindingForPrefix(modelImports, fragment.slice(0, dotIndex)) : undefined;
+      if (activeImport) {
+        if (activeImport.path.startsWith("std.")) {
+          const stdPrefix = activeImport.path.slice("std.".length);
+          for (const [key, doc] of Object.entries(STD_FN_DOCS)) {
+            if (!key.startsWith(`${stdPrefix}.`)) continue;
+            const member = key.slice(stdPrefix.length + 1);
+            push(
+              `${activeImport.bound}.${member}`,
+              monaco.languages.CompletionItemKind.Function,
+              doc.sig,
+              "0",
+              `${activeImport.bound}.${member}`,
+              doc.summary,
+            );
+          }
+        } else if (activeWorkspaceRoot) {
+          const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
+          const file = resolveImportFile(activeImport.path, syms);
+          if (file) {
+            for (const s of syms) {
+              if (s.file !== file) continue;
+              const k = completionKindForSymbol(s);
+              push(
+                `${activeImport.bound}.${s.name}`,
+                k,
+                `${s.detail} (${s.file}:${s.line})`,
+                "0",
+                `${activeImport.bound}.${s.name}`,
+              );
+            }
+          }
+        }
+        return { suggestions };
+      }
+
       if (activeWorkspaceRoot) {
         const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
         for (const s of syms) {
-          const k =
-            s.kind === "fn"
-              ? monaco.languages.CompletionItemKind.Function
-              : s.kind === "const"
-                ? monaco.languages.CompletionItemKind.Constant
-                : s.kind === "class"
-                  ? monaco.languages.CompletionItemKind.Class
-                  : s.kind === "event"
-                    ? monaco.languages.CompletionItemKind.Event
-                    : s.kind === "record"
-                      ? monaco.languages.CompletionItemKind.Struct
-                      : monaco.languages.CompletionItemKind.Variable;
+          const k = completionKindForSymbol(s);
           push(s.name, k, `${s.detail} (${s.file}:${s.line})`, "0");
           if (s.qualified !== s.name) {
             push(s.qualified, k, `${s.detail} (${s.file}:${s.line})`, "0");
           }
         }
+      }
+      for (const imp of modelImports) {
+        push(imp.bound, monaco.languages.CompletionItemKind.Module, `import ${imp.path}`, "0");
       }
 
       // 2. Built-in `std.*` modules.
@@ -918,8 +1055,17 @@ function registerUwLanguage(): void {
         }
       }
 
-      // 2. Built-in `std.*` function & module docs (e.g. `math.clamp`, `std.geo.in_circle`, `ui.bar`).
-      const normalizedStdKey = hit.word.startsWith("std.") ? hit.word.slice(4) : hit.word;
+      // 2. Built-in `std.*` function & module docs (e.g. `math.clamp`, `std.geo.in_circle`, `ui.bar`),
+      //    including `import std.math as m` aliases.
+      const modelImports = hit.word.includes(".") ? parseModelImports(model) : [];
+      let normalizedStdKey = hit.word.startsWith("std.") ? hit.word.slice(4) : hit.word;
+      if (!STD_FN_DOCS[normalizedStdKey] && hit.word.includes(".")) {
+        const dot = hit.word.indexOf(".");
+        const binding = importBindingForPrefix(modelImports, hit.word.slice(0, dot));
+        if (binding && binding.path.startsWith("std.")) {
+          normalizedStdKey = `${binding.path.slice(4)}.${hit.word.slice(dot + 1)}`;
+        }
+      }
       const stdFn = STD_FN_DOCS[normalizedStdKey];
       if (stdFn) {
         const blocks: monaco.IMarkdownString[] = [
@@ -940,25 +1086,23 @@ function registerUwLanguage(): void {
       }
 
       // 3. Declared workspace symbols (`fn`, `class`, `const`, `var`, `event`, `new`, `override`, `menu`, `screen`).
+      //    `x.FOO` resolves `x` through this file's imports (`as` included) and
+      //    looks only in that file; no whole-project tail search.
       if (activeWorkspaceRoot) {
         const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
-        const tail = hit.word.includes(".") ? hit.word.slice(hit.word.lastIndexOf(".") + 1) : hit.word;
-        const sym =
-          syms.find((s) => s.qualified === hit.word) ??
-          syms.find((s) => s.name === hit.word) ??
-          syms.find((s) => s.name === tail);
-        if (sym) {
-          const blocks: monaco.IMarkdownString[] = [
-            { value: `\`\`\`uw\n${sym.detail}\n\`\`\`` },
-          ];
-          if (sym.doc) {
-            blocks.push({ value: sym.doc });
+        let sym: WorkspaceSymbol | null = null;
+        if (hit.word.includes(".")) {
+          const imported = importedMemberSymbol(modelImports, hit.word, syms);
+          if (imported.matchedBinding) {
+            if (imported.symbol) return workspaceSymbolHover(imported.symbol, range);
+            return null;
           }
-          const metaLines: string[] = [`**Tür:** ${symbolKindTurkish(sym.kind)}`];
-          if (sym.meta) metaLines.push(`**Özet:** ${sym.meta}`);
-          metaLines.push(`**Tanım:** \`${sym.file}:${sym.line}\`  ·  *F12 / Ctrl+Tık ile git*`);
-          blocks.push({ value: metaLines.join("  \n") });
-          return { range, contents: blocks };
+          sym = syms.find((s) => s.qualified === hit.word) ?? null;
+        } else {
+          sym = syms.find((s) => s.name === hit.word) ?? null;
+        }
+        if (sym) {
+          return workspaceSymbolHover(sym, range);
         }
       }
 
@@ -1116,7 +1260,15 @@ function registerUwLanguage(): void {
       const identMatch = beforeOpen.match(/([A-Za-z_][A-Za-z0-9_.]*)$/);
       if (!identMatch || !identMatch[1]) return null;
       const callName = identMatch[1];
-      const stdKey = callName.startsWith("std.") ? callName.slice(4) : callName;
+      const modelImports = parseModelImports(model);
+      let stdKey = callName.startsWith("std.") ? callName.slice(4) : callName;
+      if (!STD_FN_DOCS[stdKey] && callName.includes(".")) {
+        const dot = callName.indexOf(".");
+        const binding = importBindingForPrefix(modelImports, callName.slice(0, dot));
+        if (binding && binding.path.startsWith("std.")) {
+          stdKey = `${binding.path.slice(4)}.${callName.slice(dot + 1)}`;
+        }
+      }
       const stdHit = STD_FN_DOCS[stdKey];
       if (stdHit) {
         const parsed = parseFnSignature(stdHit.sig.replace(/^fn\s+[A-Za-z0-9_]+\./, "fn "));
@@ -1142,12 +1294,32 @@ function registerUwLanguage(): void {
       }
 
       if (!activeWorkspaceRoot) return null;
-      const tail = callName.includes(".") ? callName.slice(callName.lastIndexOf(".") + 1) : callName;
-
       const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
-      const sym =
-        syms.find((s) => (s.kind === "fn" || s.kind === "event") && s.qualified === callName) ??
-        syms.find((s) => (s.kind === "fn" || s.kind === "event") && s.name === tail);
+      let sym: WorkspaceSymbol | null = null;
+      if (callName.includes(".")) {
+        const dot = callName.indexOf(".");
+        const binding = importBindingForPrefix(modelImports, callName.slice(0, dot));
+        if (binding) {
+          const file = resolveImportFile(binding.path, syms);
+          if (file) {
+            const member = callName.slice(dot + 1);
+            sym =
+              syms.find(
+                (s) =>
+                  (s.kind === "fn" || s.kind === "event") &&
+                  s.file === file &&
+                  (s.name === member || s.qualified === member),
+              ) ?? null;
+          }
+        } else {
+          sym =
+            syms.find((s) => (s.kind === "fn" || s.kind === "event") && s.qualified === callName) ??
+            null;
+        }
+      } else {
+        sym =
+          syms.find((s) => (s.kind === "fn" || s.kind === "event") && s.name === callName) ?? null;
+      }
       if (!sym) return null;
       const parsed = parseFnSignature(sym.detail);
       if (!parsed) return null;

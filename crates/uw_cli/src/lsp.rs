@@ -825,6 +825,105 @@ fn resolve_import_target(folder: &Path, module_path: &str) -> Option<PathBuf> {
     None
 }
 
+/// One `import` of a file as the editor sees it: the dotted module path and the project file it
+/// reaches under the project folder (`None` for `std.` imports, which have no project file).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ImportBinding {
+    module_path: String,
+    target: Option<PathBuf>,
+}
+
+/// Reads the import lines of `text` and maps each bound name (`x` in `import a.b as x`, else the
+/// last part of the path) to its resolved target. Uses the parser's `ast::File::imports` when the
+/// buffer parses; otherwise scans the `import` lines directly so an in-progress edit elsewhere in
+/// the file still gives hover/completion/definition the imports.
+fn import_bindings(folder: &Path, text: &str) -> BTreeMap<String, ImportBinding> {
+    let mut out = BTreeMap::new();
+    if let Ok(file) = uw_core::parse("doc", "doc.uw", text) {
+        for import in &file.imports {
+            let module_path = import
+                .path
+                .parts
+                .iter()
+                .map(|part| part.text.as_str())
+                .collect::<Vec<_>>()
+                .join(".");
+            if let Some(bound) = import.bound_name() {
+                let target = resolve_import_target(folder, &module_path);
+                out.insert(bound.to_owned(), ImportBinding { module_path, target });
+            }
+        }
+        return out;
+    }
+    for line in text.lines() {
+        let code = line.split("//").next().unwrap_or(line).trim();
+        let Some(rest) = code.strip_prefix("import") else { continue };
+        if !rest.chars().next().is_some_and(char::is_whitespace) {
+            continue;
+        }
+        let mut words = rest.split_whitespace();
+        let Some(module_path) = words.next() else { continue };
+        let alias = if words.next() == Some("as") { words.next() } else { None };
+        let Some(bound) = alias.or_else(|| module_path.rsplit('.').next()) else { continue };
+        if bound.is_empty() {
+            continue;
+        }
+        let target = resolve_import_target(folder, module_path);
+        out.entry(bound.to_owned()).or_insert(ImportBinding {
+            module_path: module_path.to_owned(),
+            target,
+        });
+    }
+    out
+}
+
+/// `alias.rest` for an import of `module_path`: the canonical module word the explain provider
+/// knows (`import std.math as m` → `m.clamp` reads as `math.clamp`).
+fn canonical_import_word(module_path: &str, rest: &str) -> String {
+    let module = module_path.rsplit('.').next().unwrap_or(module_path);
+    format!("{module}.{rest}")
+}
+
+/// Whether two local paths name the same file: canonical equality when both exist, else a
+/// normalized string compare (same idea as [`same_file`]).
+fn same_fs_path(a: &Path, b: &Path) -> bool {
+    if let (Ok(ca), Ok(cb)) = (a.canonicalize(), b.canonicalize()) {
+        return ca == cb;
+    }
+    let norm = |p: &Path| {
+        p.display().to_string().replace('\\', "/").trim_start_matches('/').to_lowercase()
+    };
+    norm(a) == norm(b)
+}
+
+/// Hover text for a symbol of an imported project file: its source line and where it lives.
+fn symbol_hover_markdown(sym: &DocSym, content: &str, target: &Path, folder: &Path) -> String {
+    let line = sym.sel_start_line;
+    let source = content.lines().nth(line).map(str::trim).unwrap_or(sym.name.as_str());
+    let shown = target.strip_prefix(folder).unwrap_or(target).display().to_string().replace('\\', "/");
+    let detail = if sym.detail.is_empty() {
+        String::new()
+    } else {
+        format!(" · {}", sym.detail)
+    };
+    format!("```uw\n{source}\n```\n`{shown}:{}`{detail}", line + 1)
+}
+
+/// Completion item kind for a [`DocSym`] symbol kind (LSP SymbolKind → CompletionItemKind).
+fn completion_kind_for_symbol(kind: u32) -> u32 {
+    match kind {
+        12 => 3,  // Function
+        14 => 21, // Constant
+        13 => 6,  // Variable
+        8 => 5,   // Field
+        5 => 7,   // Class
+        6 => 2,   // Method
+        23 => 22, // Struct
+        24 => 23, // Event
+        _ => 6,
+    }
+}
+
 /// Finds all word-boundary occurrences of `needle` in `text`, returning 0-based `(line, start, end)`.
 fn find_word_occurrences(text: &str, needle: &str, limit: usize) -> Vec<(usize, usize, usize)> {
     if needle.is_empty() {
@@ -1069,9 +1168,21 @@ impl<R: BufRead, W: Write> Server<R, W> {
         }));
     }
 
+    /// The open buffer (URI, text) for `target` when that file is open, else its text on disk.
+    fn load_path_content(&self, target: &Path) -> Option<(String, String)> {
+        for (doc_uri, body) in &self.docs {
+            if same_fs_path(&uri_to_path(doc_uri), target) {
+                return Some((doc_uri.clone(), body.clone()));
+            }
+        }
+        std::fs::read_to_string(target).ok().map(|body| (path_to_uri(target), body))
+    }
+
     /// The hover answer for one request: the explain text for the word under the cursor
     /// (from the open buffer, else the file on disk), or `null` when there is no word
-    /// there or the provider has no text for it.
+    /// there or the provider has no text for it. A dotted `alias.name` resolves `alias`
+    /// through the file's imports: a project target shows that file's declaration, a
+    /// `std.` import is explained under its module's canonical name.
     fn hover_result(&self, params: &Value) -> Value {
         let Some(doc) = params.get("textDocument") else { return Value::Null };
         let Some(uri) = doc.get("uri").and_then(Value::as_str) else { return Value::Null };
@@ -1089,7 +1200,31 @@ impl<R: BufRead, W: Write> Server<R, W> {
         let Some((word, start, end)) = word_at(&text, line, character) else { return Value::Null };
         let folder = project_folder_for(&path)
             .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
-        match (self.hover)(&folder, &word) {
+        let bindings = import_bindings(&folder, &text);
+        let mut custom: Option<String> = None;
+        let mut lookup_word = word.clone();
+        if let Some((prefix, rest)) = word.split_once('.') {
+            if let Some(binding) = bindings.get(prefix) {
+                if let Some(target) = &binding.target {
+                    if let Some((_, content)) = self.load_path_content(target) {
+                        if let Some(sym) = extract_document_symbols(&content)
+                            .into_iter()
+                            .find(|sym| sym.keys.iter().any(|k| k == rest) || sym.name.as_str() == rest)
+                        {
+                            custom = Some(symbol_hover_markdown(&sym, &content, target, &folder));
+                        }
+                    }
+                }
+                if custom.is_none() {
+                    lookup_word = canonical_import_word(&binding.module_path, rest);
+                }
+            }
+        }
+        let hover_text = match custom {
+            Some(text) => Some(text),
+            None => (self.hover)(&folder, &lookup_word),
+        };
+        match hover_text {
             Some(text) => json!({
                 "contents": { "kind": "markdown", "value": text },
                 "range": {
@@ -1103,6 +1238,8 @@ impl<R: BufRead, W: Write> Server<R, W> {
 
     /// The completion list for one request: candidates for the fragment at the cursor,
     /// each replacing exactly that fragment (`textEdit` range from its start to the cursor).
+    /// A dotted `alias.` fragment lists the imported project file's declarations (or rewrites
+    /// a `std.` alias to its canonical module name for the provider).
     fn completion_result(&self, params: &Value) -> Value {
         let empty = json!({ "isIncomplete": false, "items": [] });
         let Some(doc) = params.get("textDocument") else { return empty };
@@ -1121,24 +1258,78 @@ impl<R: BufRead, W: Write> Server<R, W> {
         let (fragment, start) = fragment_at(&text, line, character);
         let folder = project_folder_for(&path)
             .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
-        let items: Vec<Value> = (self.completion)(&folder, &fragment)
-            .iter()
-            .map(|c| {
-                let mut item = json!({
-                    "label": c.label,
-                    "kind": c.kind,
-                    "textEdit": {
-                        "range": {
-                            "start": { "line": line, "character": start },
-                            "end": { "line": line, "character": character },
-                        },
-                        "newText": c.label,
+        let to_item = |label: String, kind: u32, detail: &str| -> Value {
+            let mut item = json!({
+                "label": label,
+                "kind": kind,
+                "textEdit": {
+                    "range": {
+                        "start": { "line": line, "character": start },
+                        "end": { "line": line, "character": character },
                     },
-                });
-                if !c.detail.is_empty() {
-                    item["detail"] = Value::String(c.detail.clone());
+                    "newText": label,
+                },
+            });
+            if !detail.is_empty() {
+                item["detail"] = Value::String(detail.to_owned());
+            }
+            item
+        };
+
+        let bindings = import_bindings(&folder, &text);
+        if let Some((prefix, rest)) = fragment.split_once('.') {
+            if let Some(binding) = bindings.get(prefix) {
+                let mut candidates: BTreeMap<String, CompletionCandidate> = BTreeMap::new();
+                if let Some(target) = &binding.target {
+                    if let Some((_, content)) = self.load_path_content(target) {
+                        for sym in extract_document_symbols(&content) {
+                            if sym.name.chars().any(char::is_whitespace) {
+                                continue;
+                            }
+                            let label = format!("{prefix}.{}", sym.name);
+                            if !completion_matches(&label, &fragment) {
+                                continue;
+                            }
+                            candidates.entry(label.clone()).or_insert(CompletionCandidate {
+                                label,
+                                kind: completion_kind_for_symbol(sym.kind),
+                                detail: sym.detail,
+                            });
+                        }
+                    }
+                } else {
+                    let module = binding.module_path.rsplit('.').next().unwrap_or(&binding.module_path);
+                    let canonical_prefix = format!("{module}.");
+                    let query = format!("{canonical_prefix}{rest}");
+                    for c in (self.completion)(&folder, &query) {
+                        let Some(suffix) = c.label.strip_prefix(&canonical_prefix) else { continue };
+                        let label = format!("{prefix}.{suffix}");
+                        if !completion_matches(&label, &fragment) {
+                            continue;
+                        }
+                        candidates.entry(label.clone()).or_insert(CompletionCandidate {
+                            label,
+                            kind: c.kind,
+                            detail: c.detail,
+                        });
+                    }
                 }
-                item
+                let items: Vec<Value> = candidates
+                    .into_values()
+                    .map(|c| {
+                        let (label, kind, detail) = (c.label, c.kind, c.detail);
+                        to_item(label, kind, &detail)
+                    })
+                    .collect();
+                return json!({ "isIncomplete": false, "items": items });
+            }
+        }
+
+        let items: Vec<Value> = (self.completion)(&folder, &fragment)
+            .into_iter()
+            .map(|c| {
+                let (label, kind, detail) = (c.label, c.kind, c.detail);
+                to_item(label, kind, &detail)
             })
             .collect();
         json!({ "isIncomplete": false, "items": items })
@@ -1219,8 +1410,7 @@ impl<R: BufRead, W: Write> Server<R, W> {
         };
 
         // 2. Search current document first.
-        let tail_only = word.rsplit_once('.').map(|(_, t)| t);
-        let prefix_mod = word.split_once('.').map(|(m, _)| m);
+        let bindings = import_bindings(&folder, &text);
         for sym in extract_document_symbols(&text) {
             if sym.keys.iter().any(|k| k == &word) {
                 push_sym(&mut locations, uri, &sym);
@@ -1234,13 +1424,40 @@ impl<R: BufRead, W: Write> Server<R, W> {
             };
         }
 
-        // 3. Search across project `.uw` files (preferring an open buffer if present).
+        // 3. `alias.symbol`: resolve `alias` from the file's own import lines (including
+        // `as x`), and look only in that imported file. There is no search by file name.
+        if let Some((prefix, rest)) = word.split_once('.') {
+            if let Some(binding) = bindings.get(prefix) {
+                let Some(target) = &binding.target else {
+                    return Value::Null;
+                };
+                if let Some((file_uri, content)) = self.load_path_content(target) {
+                    for sym in extract_document_symbols(&content) {
+                        if sym.keys.iter().any(|k| k == rest || k == &word) {
+                            push_sym(&mut locations, &file_uri, &sym);
+                        }
+                    }
+                }
+                return match locations.len() {
+                    0 => Value::Null,
+                    1 => locations.remove(0),
+                    _ => Value::Array(locations),
+                };
+            }
+        }
+
+        // 4. Search across project `.uw` files for an exact declaration key (preferring an
+        // open buffer if present). No file-name/module-stem matching: imports above are the
+        // only way a module-qualified name reaches another file.
         let open_by_path: BTreeMap<PathBuf, (String, String)> = self
             .docs
             .iter()
             .map(|(u, body)| (uri_to_path(u), (u.clone(), body.clone())))
             .collect();
         for file_path in collect_project_uw_files(&folder) {
+            if same_fs_path(&file_path, &path) {
+                continue;
+            }
             let (file_uri, content) = match open_by_path.get(&file_path) {
                 Some((u, b)) => (u.clone(), b.clone()),
                 None => match std::fs::read_to_string(&file_path) {
@@ -1251,36 +1468,9 @@ impl<R: BufRead, W: Write> Server<R, W> {
             if file_uri == uri {
                 continue;
             }
-            let stem = file_path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or_default();
             for sym in extract_document_symbols(&content) {
-                let direct_hit = sym.keys.iter().any(|k| k == &word);
-                let module_hit = prefix_mod == Some(stem)
-                    && tail_only.is_some_and(|t| sym.keys.iter().any(|k| k == t));
-                if direct_hit || module_hit {
+                if sym.keys.iter().any(|k| k == &word) {
                     push_sym(&mut locations, &file_uri, &sym);
-                }
-            }
-        }
-
-        // 4. Fallback: if dotted `mod.sym` didn't match a module stem (e.g. aliased import), match tail.
-        if locations.is_empty() {
-            if let Some(tail) = tail_only {
-                for file_path in collect_project_uw_files(&folder) {
-                    let (file_uri, content) = match open_by_path.get(&file_path) {
-                        Some((u, b)) => (u.clone(), b.clone()),
-                        None => match std::fs::read_to_string(&file_path) {
-                            Ok(b) => (path_to_uri(&file_path), b),
-                            Err(_) => continue,
-                        },
-                    };
-                    for sym in extract_document_symbols(&content) {
-                        if sym.keys.iter().any(|k| k == tail) {
-                            push_sym(&mut locations, &file_uri, &sym);
-                        }
-                    }
                 }
             }
         }
@@ -1862,5 +2052,47 @@ mod tests {
 
         let refs = by_id[&6]["result"].as_array().expect("references array");
         assert_eq!(refs.len(), 2, "expected call in main.uw + decl in trading.uw: {refs:?}");
+    }
+
+    #[test]
+    fn definition_resolves_aliased_import_to_its_own_file_not_another_same_named_file() {
+        let dir = std::env::temp_dir().join(format!("uw_lsp_import_alias_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("deneme")).unwrap();
+        std::fs::create_dir_all(dir.join("ozellikler")).unwrap();
+        let main_path = dir.join("main.uw");
+        let imported_path = dir.join("deneme").join("stamina.uw");
+        let other_path = dir.join("ozellikler").join("stamina.uw");
+        let main_text = "import deneme.stamina as d\nfn start() {\n  let x = d.MAX\n}\n";
+        let imported_text = "const MAX = 100\n";
+        let other_text = "const MAX = 999\n";
+        std::fs::write(&main_path, main_text).unwrap();
+        std::fs::write(&imported_path, imported_text).unwrap();
+        std::fs::write(&other_path, other_text).unwrap();
+
+        let main_uri = path_to_uri(&main_path);
+        let imported_uri = path_to_uri(&imported_path);
+        let other_uri = path_to_uri(&other_path);
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":main_uri,"text":main_text}}}),
+            // Cursor inside `MAX` of `d.MAX` on line 2.
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{
+                "textDocument":{"uri":main_uri},"position":{"line":2,"character":13}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        let result = &by_id[&2]["result"];
+        assert_eq!(result["uri"], imported_uri, "d resolves to deneme/stamina.uw: {result}");
+        assert_ne!(result["uri"], other_uri, "ozellikler/stamina.uw must not be picked by file name");
+        assert_eq!(result["range"]["start"]["line"], 0);
+        assert_eq!(result["range"]["start"]["character"], 6);
     }
 }

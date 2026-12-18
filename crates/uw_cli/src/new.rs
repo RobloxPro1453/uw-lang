@@ -150,7 +150,8 @@ fn check_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
 }
 
 /// `uw new <dir> --preset native`: writes a fresh Native-base core project skeleton —
-/// `uw.toml` with `base = "native"`, a minimal `main.uw` and an empty `features/` folder.
+/// `uw.toml` with `base = "native"`, a minimal `main.uw` and a starter empty `features/` folder
+/// (a convention; `.uw` files may live in any folder).
 fn native_preset_project(dir: &Path) -> ExitCode {
     if dir.is_dir() {
         match std::fs::read_dir(dir) {
@@ -180,13 +181,13 @@ fn native_preset_project(dir: &Path) -> ExitCode {
         write(
             &dir.join("main.uw"),
             "// main.uw \u{2014} entry of a Native-base UW project (`uw new --preset native`).\n\
-             // Add mod features in features/*.uw; `uw build` compiles and installs them.\n\n\
+             // Put feature files in any folder you like and import them here (import a.b reads a/b.uw); `uw build` compiles and installs them.\n\n\
              on game.start {\n    display.message(\"UW mod loaded\")\n}\n",
         )
     })();
     match result {
         Ok(()) => {
-            println!("native-base project (uw.toml, main.uw, features/) -> {}", dir.display());
+            println!("native-base project (uw.toml, main.uw) -> {}", dir.display());
             ExitCode::SUCCESS
         }
         Err(message) => crate::fail(&message),
@@ -194,7 +195,8 @@ fn native_preset_project(dir: &Path) -> ExitCode {
 }
 
 /// `uw new <dir> --empty`: writes a fresh empty-base core project skeleton — `uw.toml` with
-/// `base = "empty"`, a minimal `main.uw` and an empty `features/` folder. Refuses a folder
+/// `base = "empty"`, a minimal `main.uw` and a starter empty `features/` folder (a convention;
+/// `.uw` files may live in any folder). Refuses a folder
 /// that already has files in it, so it can never mix with an existing project.
 fn empty_project(dir: &Path) -> ExitCode {
     if dir.is_dir() {
@@ -227,13 +229,13 @@ fn empty_project(dir: &Path) -> ExitCode {
             &dir.join("main.uw"),
             "// main.uw \u{2014} entry of an empty-base project (`uw new --empty`).\n\
              // base = \"empty\" means there are no Native records to patch: the world starts\n\
-             // from the empty seeds. Put feature code in features/*.uw and import it here.\n\n\
+             // from the empty seeds. Put feature files in any folder you like and import them here (import a.b reads a/b.uw).\n\n\
              on game.start {\n    display.message(\"empty-base mod loaded\")\n}\n",
         )
     })();
     match result {
         Ok(()) => {
-            println!("empty-base project (uw.toml, main.uw, features/) -> {}", dir.display());
+            println!("empty-base project (uw.toml, main.uw) -> {}", dir.display());
             ExitCode::SUCCESS
         }
         Err(message) => crate::fail(&message),
@@ -282,7 +284,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
     let Some(dir) = dir else {
         return crate::fail(
-            "which folder should I write?\n  uw create <name>  (a fresh Native-base mod: main.uw + features/)\n  uw new <dir> --preset native|empty\n  uw new <dir> --from native [--atlas <atlas.json>]\n  uw new <dir> --empty",
+            "which folder should I write?\n  uw create <name>  (a fresh Native-base mod in its own folder)\n  uw new <dir> --preset native|empty\n  uw new <dir> --from native [--atlas <atlas.json>]\n  uw new <dir> --empty",
         );
     };
     if let Some(preset_kind) = preset {

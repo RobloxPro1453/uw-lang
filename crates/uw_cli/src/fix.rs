@@ -145,6 +145,26 @@ fn add_to_main(dir: &Path, lines: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core_build::lower_project;
+    use uw_atlas::Atlas;
+    use uw_core::slots::SlotLock;
+
+    fn kit_atlas() -> &'static Atlas {
+        static KIT: std::sync::OnceLock<Atlas> = std::sync::OnceLock::new();
+        KIT.get_or_init(|| {
+            Atlas::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../uw_core/tests/fixtures/atlas_kit.json")).unwrap()
+        })
+    }
+
+    /// Applies the suggested lines with the same writer `--write` uses, checks that nothing is left
+    /// unreached and that the project lowers without errors.
+    fn apply_and_lower(dir: &Path, lines: &[String]) {
+        add_to_main(dir, lines).unwrap();
+        assert!(missing_imports(dir).unwrap().is_empty(), "the applied lines reach every project file");
+        lower_project(dir, kit_atlas(), &SlotLock::new(), false).unwrap_or_else(|problems| {
+            panic!("project lowered with problems after applying {lines:?}: {problems:?}")
+        });
+    }
 
     fn project(files: &[(&str, &str)]) -> PathBuf {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -202,16 +222,35 @@ mod tests {
     }
 
     #[test]
+    fn free_folders_and_root_keep_their_import_paths() {
+        let dir = project(&[
+            ("main.uw", "import mevcut\nvar x = 0\n"),
+            ("features/mevcut.uw", "var mevcut = 0\n"),
+            ("ozellikler/ic/x.uw", "var ic_x = 0\n"),
+            ("y.uw", "var y = 0\n"),
+            ("features/a/z.uw", "var z = 0\n"),
+            ("lib/l.uw", "var l = 0\n"),
+        ]);
+        let lines = missing_imports(&dir).unwrap();
+        assert_eq!(lines, ["import a.z", "import ozellikler.ic.x", "import y"]);
+        assert!(!lines.iter().any(|line| line.contains("lib")), "a lib/ file is never suggested: {lines:?}");
+        apply_and_lower(&dir, &lines);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn duplicate_bound_names_get_an_as_alias() {
         let dir = project(&[
             ("main.uw", ""),
-            ("ozellikler/stamina.uw", ""),
-            ("deneme/stamina.uw", ""),
+            ("ozellikler/stamina.uw", "const MAX = 5\n"),
+            ("deneme/stamina.uw", "const MAX = 9\n"),
         ]);
+        let lines = missing_imports(&dir).unwrap();
         assert_eq!(
-            missing_imports(&dir).unwrap(),
+            lines,
             ["import deneme.stamina", "import ozellikler.stamina as ozellikler_stamina"]
         );
+        apply_and_lower(&dir, &lines);
         let _ = fs::remove_dir_all(&dir);
     }
 

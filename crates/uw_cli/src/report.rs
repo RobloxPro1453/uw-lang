@@ -125,6 +125,27 @@ pub enum CheckSummary {
     },
 }
 
+/// Measured cost facts of one lowered flow (ROADMAP D4k): what the report can count
+/// without inventing anything — the copies count recorded in `flows.lock`, the flow's
+/// own generated globals (`$uw_<module>_<name>__…`: state/due/gen/kept locals, one set
+/// per copy), and the operations of its generated start and step scripts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlowCost {
+    pub fid: i64,
+    /// Concurrent copies allowed (`max N`, or 1); each copy has its own globals.
+    pub copies: i64,
+    /// Locked generation from `flows.lock` (`INITIAL_GEN` = 1 for a new flow).
+    pub r#gen: i64,
+    /// The flow's step script only runs inside a mission (D3k-c).
+    pub mission_bound: bool,
+    /// Distinct generated globals the flow's start/step scripts reference.
+    pub globals: usize,
+    /// Operations in the generated start script (one-time start cost).
+    pub start_ops: usize,
+    /// Operations in the generated step script (the per-step branch set).
+    pub step_ops: usize,
+}
+
 /// Everything both documents are rendered from. All paths inside are relative names only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportData {
@@ -140,6 +161,8 @@ pub struct ReportData {
     pub check: CheckSummary,
     /// Flows the check's lowering produced (Core only; empty otherwise).
     pub flows: Vec<uw_core::FlowMeta>,
+    /// Measured cost facts per flow, keyed by `fid` (Core check only; empty otherwise).
+    pub flow_costs: Vec<FlowCost>,
 }
 
 struct Args {
@@ -278,11 +301,12 @@ fn collect_inner(
             });
         }
     }
-    let (check, flows) = if !run_check {
+    let (check, flows, flow_costs) = if !run_check {
         (
             CheckSummary::NotRun {
                 reason: "skipped by --no-check".to_owned(),
             },
+            Vec::new(),
             Vec::new(),
         )
     } else if kind == Kind::Invalid {
@@ -290,6 +314,7 @@ fn collect_inner(
             CheckSummary::NotRun {
                 reason: "the folder mixes a whole-table export with core code".to_owned(),
             },
+            Vec::new(),
             Vec::new(),
         )
     } else {
@@ -305,6 +330,7 @@ fn collect_inner(
         lock_tables,
         check,
         flows,
+        flow_costs,
     })
 }
 
@@ -526,12 +552,16 @@ fn quoted_strings(value: &str) -> Vec<String> {
 
 /// The read-only check `uw check` performs, by project kind. A setup failure (no atlas, ...)
 /// is `NotRun` with the reason; source problems are counted with their first messages.
-fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> (CheckSummary, Vec<uw_core::FlowMeta>) {
+fn do_check(
+    dir: &Path,
+    kind: Kind,
+    atlas: Option<PathBuf>,
+) -> (CheckSummary, Vec<uw_core::FlowMeta>, Vec<FlowCost>) {
     match kind {
         Kind::Core => {
             let atlas_path = match crate::atlas_path(atlas) {
                 Ok(path) => path,
-                Err(message) => return (not_run(&message, dir), Vec::new()),
+                Err(message) => return (not_run(&message, dir), Vec::new(), Vec::new()),
             };
             let atlas = match uw_atlas::Atlas::from_path(&atlas_path) {
                 Ok(atlas) => atlas,
@@ -540,19 +570,24 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> (CheckSummary, Ve
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    return (not_run(&format!("atlas {name}: {err}"), dir), Vec::new());
+                    return (
+                        not_run(&format!("atlas {name}: {err}"), dir),
+                        Vec::new(),
+                        Vec::new(),
+                    );
                 }
             };
             let lock = match std::fs::read_to_string(dir.join("slots.lock")) {
                 Ok(text) => match uw_core::slots::SlotLock::parse(&text) {
                     Ok(lock) => lock,
-                    Err(message) => return (not_run(&message, dir), Vec::new()),
+                    Err(message) => return (not_run(&message, dir), Vec::new(), Vec::new()),
                 },
                 Err(_) => uw_core::slots::SlotLock::new(),
             };
             match crate::core_build::lower_project(dir, &atlas, &lock, false) {
                 Ok(lowered) => {
                     let flows = lowered.flows.clone();
+                    let flow_costs = measure_flow_costs(&lowered);
                     (
                         CheckSummary::Ran {
                             errors: 0,
@@ -565,6 +600,7 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> (CheckSummary, Ve
                                 .collect(),
                         },
                         flows,
+                        flow_costs,
                     )
                 }
                 Err(problems) => (
@@ -578,13 +614,14 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> (CheckSummary, Ve
                             .collect(),
                     },
                     Vec::new(),
+                    Vec::new(),
                 ),
             }
         }
         Kind::LegacyFolder => {
             let (_dir, paths) = match crate::build::folder(dir) {
                 Ok(found) => found,
-                Err(message) => return (not_run(&message, dir), Vec::new()),
+                Err(message) => return (not_run(&message, dir), Vec::new(), Vec::new()),
             };
             match crate::build::check_sources(dir, &paths, atlas) {
                 Ok(_) => (
@@ -594,9 +631,10 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> (CheckSummary, Ve
                         notes: Vec::new(),
                     },
                     Vec::new(),
+                    Vec::new(),
                 ),
                 Err(crate::build::CheckFailure::Message(message)) => {
-                    (not_run(&message, dir), Vec::new())
+                    (not_run(&message, dir), Vec::new(), Vec::new())
                 }
                 Err(crate::build::CheckFailure::Parse(problems))
                 | Err(crate::build::CheckFailure::Errors(problems)) => (
@@ -610,13 +648,14 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> (CheckSummary, Ve
                             .collect(),
                     },
                     Vec::new(),
+                    Vec::new(),
                 ),
             }
         }
         Kind::WholeTable => {
             let (atlas, schemas) = match crate::build_project::project_atlas(dir, atlas) {
                 Ok(found) => found,
-                Err(message) => return (not_run(&message, dir), Vec::new()),
+                Err(message) => return (not_run(&message, dir), Vec::new(), Vec::new()),
             };
             match crate::build_project::load_records(dir, &atlas, &schemas) {
                 Ok(_) => (
@@ -626,6 +665,7 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> (CheckSummary, Ve
                         notes: Vec::new(),
                     },
                     Vec::new(),
+                    Vec::new(),
                 ),
                 Err(crate::build_project::LoadFailure::Words(message)) => (
                     CheckSummary::Ran {
@@ -633,6 +673,7 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> (CheckSummary, Ve
                         warnings: 0,
                         notes: vec![scrub(&message, dir)],
                     },
+                    Vec::new(),
                     Vec::new(),
                 ),
                 Err(crate::build_project::LoadFailure::Records(errors)) => (
@@ -646,6 +687,7 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> (CheckSummary, Ve
                             .collect(),
                     },
                     Vec::new(),
+                    Vec::new(),
                 ),
             }
         }
@@ -653,6 +695,7 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> (CheckSummary, Ve
             CheckSummary::NotRun {
                 reason: "the folder mixes a whole-table export with core code".to_owned(),
             },
+            Vec::new(),
             Vec::new(),
         ),
     }
@@ -662,6 +705,93 @@ fn not_run(message: &str, dir: &Path) -> CheckSummary {
     CheckSummary::NotRun {
         reason: scrub(message, dir),
     }
+}
+
+/// Measures each flow's cost from the lowering that produced it (ROADMAP D4k):
+/// copies/gen from the flows lock, and from the generated scripts the flow's own
+/// globals and operation counts. Nothing here is an estimate: every number is read
+/// off the lowered build.
+fn measure_flow_costs(lowered: &uw_core::Lowered) -> Vec<FlowCost> {
+    let modules = feature_modules(lowered);
+    lowered
+        .flows
+        .iter()
+        .map(|flow| {
+            let module = modules
+                .get(&flow.feature)
+                .cloned()
+                .unwrap_or_else(|| flow.feature.clone());
+            let start = format!("uw_{module}_{}", flow.name);
+            // A named flow's start script is `uw_<module>_<name>`; an anonymous `after`
+            // flow's start script is pushed as `script_uw_<module>_<name>` (flow.rs).
+            let start_ops = script_ops(lowered, &start)
+                .or_else(|| script_ops(lowered, &format!("script_{start}")))
+                .unwrap_or(&[]);
+            let step_name = format!("uw_{module}_{}__step", flow.name);
+            let step_ops = script_ops(lowered, &step_name).unwrap_or(&[]);
+            let global_prefix = format!("$uw_{module}_{}__", flow.name);
+            let mut globals = std::collections::BTreeSet::new();
+            for op in start_ops.iter().chain(step_ops.iter()) {
+                for arg in &op.args {
+                    if let uw_core::Arg::Global(name) = arg {
+                        if name.starts_with(&global_prefix) {
+                            globals.insert(name.clone());
+                        }
+                    }
+                }
+            }
+            let entry = lowered.flows_lock.get(&flow.feature, &flow.name);
+            FlowCost {
+                fid: flow.fid,
+                copies: lowered.flows_lock.copies_of(&flow.feature, &flow.name),
+                r#gen: entry.map_or(uw_core::flows_lock::INITIAL_GEN, |e| e.r#gen),
+                mission_bound: entry.is_some_and(|e| e.mission_bound),
+                globals: globals.len(),
+                start_ops: start_ops.len(),
+                step_ops: step_ops.len(),
+            }
+        })
+        .collect()
+}
+
+fn script_ops<'a>(lowered: &'a uw_core::Lowered, name: &str) -> Option<&'a [uw_core::Op]> {
+    lowered
+        .scripts
+        .iter()
+        .find(|(script, _)| script == name)
+        .map(|(_, ops)| ops.as_slice())
+}
+
+/// Maps each flow's feature name to the engine-name part its generated scripts use
+/// (slots.lock `[modules]`): a unique file stem keeps its stem as the feature, a
+/// colliding stem is named by its module part (read_project/assign_modules).
+fn feature_modules(lowered: &uw_core::Lowered) -> BTreeMap<String, String> {
+    let mut by_stem: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (path, part) in lowered.slot_lock.modules() {
+        let stem = path
+            .strip_suffix(".uw")
+            .unwrap_or(path)
+            .rsplit('/')
+            .next()
+            .unwrap_or(path);
+        by_stem
+            .entry(stem.to_owned())
+            .or_default()
+            .push(part.to_owned());
+    }
+    let mut out = BTreeMap::new();
+    for (stem, mut parts) in by_stem {
+        parts.sort();
+        parts.dedup();
+        if parts.len() == 1 {
+            out.insert(stem, parts.remove(0));
+        } else {
+            for part in parts {
+                out.insert(part.clone(), part);
+            }
+        }
+    }
+    out
 }
 
 /// One line of `message` with every personal path removed: the project folder and the home
@@ -923,10 +1053,22 @@ pub fn render_report(data: &ReportData) -> String {
                     .collect::<Vec<_>>()
                     .join("+")
             };
-            out.push_str(&format!(
-                "  {}.{} fid={} states={} clocks={}\n",
+            let base = format!(
+                "  {}.{} fid={} states={} clocks={}",
                 f.feature, f.name, f.fid, f.states, clocks
-            ));
+            );
+            match data.flow_costs.iter().find(|cost| cost.fid == f.fid) {
+                Some(cost) => out.push_str(&format!(
+                    "{base} copies={} gen={} mission_bound={} globals={} start_ops={} step_ops={}\n",
+                    cost.copies,
+                    cost.r#gen,
+                    if cost.mission_bound { "yes" } else { "no" },
+                    cost.globals,
+                    cost.start_ops,
+                    cost.step_ops
+                )),
+                None => out.push_str(&format!("{base}\n")),
+            }
         }
     }
     for line in check_lines(&data.check) {
@@ -1327,6 +1469,88 @@ mod tests {
         assert!(text.contains("set_relation"), "{text}");
         assert!(text.contains("UW should:"), "{text}");
         assert!(!has_iso_date(&text), "no dates:\n{text}");
+        assert_no_personal_paths(&text, &root);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn report_flow_lines_carry_states_clocks_and_measured_cost() {
+        let root = temp_project("flows");
+        write(&root.join("main.uw"), "import escort\n");
+        write(
+            &root.join("features/escort.uw"),
+            "var ticks = 0\nvar mark: flow\n\nfn follow() {\n    wait 1 second\n    ticks += 1\n}\n\nfn patrol() max 2 {\n    wait 1 hour\n    ticks += 1\n}\n\nfn go() {\n    start follow()\n    start patrol()\n    mark = after 2 hours {\n        ticks += 1\n    }\n}\n",
+        );
+        let atlas = Some(PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../uw_core/tests/fixtures/atlas_kit.json"
+        )));
+        let data = collect_inner(&root, true, atlas).unwrap();
+        assert_eq!(data.kind, Kind::Core);
+        assert!(
+            matches!(data.check, CheckSummary::Ran { errors: 0, .. }),
+            "{:?}",
+            data.check
+        );
+        let follow = data
+            .flows
+            .iter()
+            .find(|f| f.name == "follow")
+            .expect("follow flow");
+        let patrol = data
+            .flows
+            .iter()
+            .find(|f| f.name == "patrol")
+            .expect("patrol flow");
+        let cost = |fid: i64| {
+            data.flow_costs
+                .iter()
+                .find(|c| c.fid == fid)
+                .expect("flow cost")
+        };
+        let follow_cost = cost(follow.fid);
+        let patrol_cost = cost(patrol.fid);
+        assert_eq!(follow_cost.copies, 1);
+        assert_eq!(patrol_cost.copies, 2);
+        assert_eq!(follow_cost.r#gen, 1);
+        assert!(follow_cost.mission_bound);
+        assert!(!patrol_cost.mission_bound);
+        assert!(follow_cost.globals > 0 && follow_cost.start_ops > 0 && follow_cost.step_ops > 0);
+        assert!(
+            patrol_cost.globals > follow_cost.globals,
+            "two copies keep two sets of globals: {patrol_cost:?} vs {follow_cost:?}"
+        );
+        assert!(patrol_cost.start_ops > 0 && patrol_cost.step_ops > 0);
+        assert!(data.flows.len() >= 3, "{:?}", data.flows);
+        for flow in &data.flows {
+            let c = cost(flow.fid);
+            assert!(
+                c.start_ops > 0 && c.step_ops > 0 && c.globals > 0,
+                "{flow:?} {c:?}"
+            );
+        }
+        let text = render_report(&data);
+        assert!(text.contains("flows:\n"), "{text}");
+        assert!(
+            text.contains(&format!(
+                "  escort.follow fid={} states={} clocks=mission copies=1 gen=1 mission_bound=yes globals={} start_ops={} step_ops={}",
+                follow.fid, follow.states, follow_cost.globals, follow_cost.start_ops, follow_cost.step_ops
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!(
+                "  escort.patrol fid={} states={} clocks=game copies=2 gen=1 mission_bound=no globals={} start_ops={} step_ops={}",
+                patrol.fid, patrol.states, patrol_cost.globals, patrol_cost.start_ops, patrol_cost.step_ops
+            )),
+            "{text}"
+        );
+        assert_eq!(
+            text.lines().filter(|l| l.starts_with("  escort.")).count(),
+            data.flows.len(),
+            "one line per flow:\n{text}"
+        );
+        assert_eq!(text, render_report(&data));
         assert_no_personal_paths(&text, &root);
         let _ = std::fs::remove_dir_all(&root);
     }

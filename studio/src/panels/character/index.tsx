@@ -462,7 +462,7 @@ export default function CharacterPanel(_props: IDockviewPanelProps) {
               <div style={{ maxWidth: 880, display: "flex", flexDirection: "column", gap: 20 }}>
                 {!data.coreProject && troops.length === 0 && (
                   <div className="uw-banner uw-banner-warn">
-                    Bu klasör bir UW projesi değil. Asker kayıtları main.uw ve features/ altında listelenir.
+                    Bu klasör bir UW projesi değil. Asker kayıtları projedeki .uw dosyalarında listelenir.
                   </div>
                 )}
                 {selected.error && (

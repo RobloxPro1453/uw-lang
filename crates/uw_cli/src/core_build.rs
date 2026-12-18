@@ -1,4 +1,4 @@
-//! `uw build` for a core language project (D4; docs/dil/CORE-v0.md §1): `main.uw` + `features/*.uw`.
+//! `uw build` for a core language project (D4; docs/dil/CORE-v0.md §1): `main.uw` + the project's other `.uw` files.
 //!
 //! The core lowering (`uw_core`) gives operations and generated entries; here they become the same
 //! `uw_check` patches the old front end makes, so emitting, the kit run in staging and the install are
@@ -195,7 +195,7 @@ pub fn resolve_import(parts: &[&str], exists: &dyn Fn(&str) -> bool) -> Result<S
 /// each import in the order it is written, recursively (a file reached again keeps its first place), so
 /// listeners run in import order rather than path order. When `main.uw` imports anything, only `main.uw` and
 /// what it imports (and what those import, and so on) are built; every other file is reported as not imported.
-/// With no `import` in `main.uw`, every `features/` file is built (projects written before imports) together
+/// With no `import` in `main.uw`, every project `.uw` file is built (projects written before imports) together
 /// with the `lib/` files they import, starting from those files in the input (path-sorted) order — with no
 /// written order to follow, that order is the deterministic tie-break for this legacy case. An import of a
 /// missing file is an error either way. Returns the kept files and one warning per file left out (and, for a
@@ -273,7 +273,7 @@ pub fn imported_files(
     let roots: Vec<usize> = match main.filter(|&m| !parsed[m].imports.is_empty()) {
         Some(main) => vec![main],
         None => {
-            // a project written before imports: every features/ file, and the lib/ files they import;
+            // a project written before imports: every project .uw file, and the lib/ files they import;
             // the roots keep the input order (read_project's path sort), the legacy deterministic tie-break
             let roots: Vec<usize> = (0..parsed.len()).filter(|&i| !is_lib(&parsed[i])).collect();
             let unimported: Vec<String> = parsed
@@ -286,7 +286,7 @@ pub fn imported_files(
                     file: "main.uw".to_owned(),
                     line: 0,
                     message: format!(
-                        "main.uw imports nothing, so all {} files under features/ are built; `uw fix imports` writes their `import` lines into main.uw (a file then runs only where it is imported)",
+                        "main.uw imports nothing, so all {} project files are built; `uw fix imports` writes their `import` lines into main.uw (a file then runs only where it is imported)",
                         unimported.len()
                     ),
                     ..Default::default()
@@ -1021,7 +1021,7 @@ fn legacy_renames(lock: &SlotLock, every_path: &[String], built_before: &[String
         ),
         ([], Some(name)) => (
             format!("{LOCK_FILE} keeps `{name}` of a file no project file is named for now"),
-            "features/<its old file name>.uw".to_owned(),
+            "<its old file name>.uw".to_owned(),
         ),
         ([], None) => return Vec::new(),
     };
@@ -3239,6 +3239,92 @@ fn read_b() -> number {
         assert_eq!(again.iter().map(|(f, _, _)| f.as_str()).collect::<Vec<_>>(), features);
         let lowered_again = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
         assert_eq!(scripts_of(&lowered_again), scripts_of(&lowered));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn adding_a_same_named_file_keeps_the_first_files_game_names() {
+        // A project built with ozellikler/stamina.uw (its stem is unique, so its feature is `stamina` but its
+        // engine-name part is `ozellikler_stamina`, the place-derived module path) and slots.lock written.
+        // Adding deneme/stamina.uw later must not change any name ozellikler/stamina.uw puts in the game:
+        // scripts, menus/options, slot/module names and variables (globals) all stay as the lock recorded them.
+        let dir = project(&[
+            ("main.uw", ""),
+            (
+                "ozellikler/stamina.uw",
+                "var left = 5\n\
+                 var title: text = \"Stamina\"\n\
+                 var nums: list[3]\n\
+                 fn drain() {\n  left -= 1\n  title += \"!\"\n  nums[0] = 7\n}\n\
+                 menu camp {\n  text = \"Stamina\"\n  option rest \"Rest\" {\n    drain()\n  }\n}\n",
+            ),
+        ]);
+        let first = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
+        let lock_text = first.slot_lock.to_text();
+        assert!(lock_text.contains("\"ozellikler/stamina.uw\" = \"ozellikler_stamina\""), "{lock_text}");
+        assert!(lock_text.contains("uwtext_ozellikler_stamina_title"), "{lock_text}");
+        assert!(lock_text.contains("uwlist_ozellikler_stamina_nums"), "{lock_text}");
+        fs::write(dir.join(LOCK_FILE), &lock_text).unwrap();
+        let first_scripts = scripts_of(&first);
+        assert!(first_scripts.contains(&"uw_ozellikler_stamina_drain".to_owned()), "{first_scripts:?}");
+        let first_globals: Vec<String> = first
+            .scripts
+            .iter()
+            .flat_map(|(_, ops)| ops)
+            .flat_map(|op| op.args.iter())
+            .filter_map(|arg| match arg {
+                Arg::Global(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(first_globals.iter().any(|name| name == "$uw_ozellikler_stamina_left"), "{first_globals:?}");
+        assert_eq!(
+            first.menus.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(),
+            ["uw_ozellikler_stamina_camp"],
+            "the menu's kit id uses the module name"
+        );
+        assert_eq!(first.menus[0].options[0].id, "uw_ozellikler_stamina_rest", "the option id too");
+
+        // Add the same-named file in another folder and rebuild from the written lock.
+        fs::create_dir_all(dir.join("deneme")).unwrap();
+        fs::write(
+            dir.join("deneme/stamina.uw"),
+            "var other = 2\nfn rest() {\n  other += 1\n}\n",
+        )
+        .unwrap();
+        let saved = SlotLock::parse(&fs::read_to_string(dir.join(LOCK_FILE)).unwrap()).unwrap();
+        let second = lower_project(&dir, kit_atlas(), &saved, false).unwrap_or_else(|e| panic!("{e:?}"));
+        let second_scripts = scripts_of(&second);
+        for name in &first_scripts {
+            assert!(second_scripts.contains(name), "the first file's script {name} changed: {second_scripts:?}");
+        }
+        assert!(second_scripts.contains(&"uw_deneme_stamina_rest".to_owned()), "{second_scripts:?}");
+        let second_globals: Vec<String> = second
+            .scripts
+            .iter()
+            .flat_map(|(_, ops)| ops)
+            .flat_map(|op| op.args.iter())
+            .filter_map(|arg| match arg {
+                Arg::Global(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            second_globals.iter().any(|name| name == "$uw_ozellikler_stamina_left"),
+            "the first file's variable name changed: {second_globals:?}"
+        );
+        let second_menus: Vec<&str> = second.menus.iter().map(|m| m.name.as_str()).collect();
+        assert!(second_menus.contains(&"uw_ozellikler_stamina_camp"), "{second_menus:?}");
+        let camp = second.menus.iter().find(|m| m.name == "uw_ozellikler_stamina_camp").unwrap();
+        assert_eq!(camp.options[0].id, "uw_ozellikler_stamina_rest");
+        let second_lock = second.slot_lock.to_text();
+        assert!(
+            second_lock.contains("\"ozellikler/stamina.uw\" = \"ozellikler_stamina\""),
+            "the first file's slot/module name changed:\n{second_lock}"
+        );
+        assert!(second_lock.contains("uwtext_ozellikler_stamina_title"), "{second_lock}");
+        assert!(second_lock.contains("uwlist_ozellikler_stamina_nums"), "{second_lock}");
+        assert!(second_lock.contains("\"deneme/stamina.uw\" = \"deneme_stamina\""), "{second_lock}");
         let _ = fs::remove_dir_all(&dir);
     }
 

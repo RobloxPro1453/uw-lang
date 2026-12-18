@@ -4,14 +4,14 @@
 
 UW is a general-purpose, high-level language targeting the Warband 1.174 virtual machine. It is neither a small patching tool nor a library of ready-made mechanics.
 
-- **No built-in mechanics.** The compiler knows only general language constructs (`const`, `var`, `let`, `fn`, `if` / `else`, `for`, `while ... max N` with `break` / `continue`, tuples, aggregates (`count`, `sum`, ...), `every`, `after`, `on`, `ui.*`; current front end, v1 list: DIL_V1 §2). Gameplay mechanics are user code in `features/*.uw`.
+- **No built-in mechanics.** The compiler knows only general language constructs (`const`, `var`, `let`, `fn`, `if` / `else`, `for`, `while ... max N` with `break` / `continue`, tuples, aggregates (`count`, `sum`, ...), `every`, `after`, `on`, `ui.*`; current front end, v1 list: DIL_V1 §2). Gameplay mechanics are user code in `.uw` files of the mod (any folder; `features/` is only a convention).
 - **Words come from the game.** Engine objects (`agent`, `troop`, `party`, `faction`, `scene`, `menu`, `item`, `quest`, ...), their properties and methods, and the engine constants are generated from the Module System 1.171 kit (`kit-meta/easy/ops.json`, `kit-meta/easy/constants.json`, `kit-meta/records/*.toml`), never invented.
 - **No ceiling.** The goal is access to all 1,060 operations, the trigger and `game_*` hooks, and the 27 tables without leaving the language. Assembly-level burdens are the compiler's job: register conflicts, fixed-point scaling, `slots.lock`, `try_begin` / `neg|` / `this_or_next|` flags, a single frame/clock dispatcher and a single HUD presentation.
 
 ## 2. Build pipeline
 
 ```
- main.uw + features/*.uw (+ slots.lock)
+ main.uw + project *.uw in any folders (+ slots.lock)
       |
       v  uw_core   parse -> lower -> schedulers / HUD / fixed-point math / slot lock
  Lowered (scripts, triggers, presentations, menu and script additions, records)

@@ -27,7 +27,7 @@ cargo test --workspace
 
 ## Adding a general facility to the core language (`uw_core`)
 
-Rule of thumb: if what you add is specific to one gameplay mechanic (sprint, stealth, ...), it does not belong in the compiler; write it as a `features/*.uw` file. If it is a general mechanism that every modder can use for many different things, it does.
+Rule of thumb: if what you add is specific to one gameplay mechanic (sprint, stealth, ...), it does not belong in the compiler; write it as a `.uw` file of the mod (any folder; `features/` is only a convention). If it is a general mechanism that every modder can use for many different things, it does.
 
 1. **Specification.** The syntax or concept must already be in `docs/meclis/v2/DIL_V1.md` (frozen; new constructs only through a council). DIL_V1 changes only via council; update `docs/dil/CORE-v0.md` while it exists (until E14/G9).
 2. **Vocabulary (engine words).** Engine operations are not written into the compiler by hand (`crates/uw_core/tests/kit_vocab.rs` checks this). The naming rules live in `crates/uw_easy/src/ops.rs`; shape matching happens in `crates/uw_core/src/lower/kit.rs`.
