@@ -160,6 +160,31 @@
           }
         },
         {
+          "match": "\\b(on)\\s+([A-Za-z_][A-Za-z0-9_]*)\\.([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.uw"
+            },
+            "2": {
+              "name": "support.type.uw"
+            },
+            "3": {
+              "name": "entity.name.function.event.uw"
+            }
+          }
+        },
+        {
+          "match": "\\b(on)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b(?!\\s*\\.)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.uw"
+            },
+            "2": {
+              "name": "entity.name.function.event.uw"
+            }
+          }
+        },
+        {
           "match": "\\b(?:(inline)\\s+)?(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
@@ -198,6 +223,17 @@
             },
             "4": {
               "name": "entity.name.namespace.uw"
+            }
+          }
+        },
+        {
+          "match": "\\b(wait)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "keyword.control.uw"
+            },
+            "2": {
+              "name": "entity.name.function.event.uw"
             }
           }
         },

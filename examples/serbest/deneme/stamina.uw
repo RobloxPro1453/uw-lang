@@ -1,0 +1,16 @@
+// deneme/stamina.uw — ozellikler/stamina.uw ile aynı dosya adına sahip ikinci dosya.
+// main.uw bunu `import deneme.stamina as deneme` diye bağlar; böylece iki `stamina.uw`
+// farklı adlarla yan yana yaşar. Sahnede Numpad 3 stamina raporunu gösterir.
+
+fn etiket(deger: number) -> text {
+    if deger < 25 {
+        return "tükendi"
+    } else if deger < 60 {
+        return "yoruldu"
+    }
+    return "zinde"
+}
+
+fn rapor() {
+    display.message("Stamina denemesi: {player.stamina}/100 ({etiket(player.stamina)}).")
+}

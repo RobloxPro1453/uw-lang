@@ -1,0 +1,19 @@
+OK
+
+== script_append game_start
+  assign $uw_let_live_n, 0
+
+== script uw_let_live_bump
+  assign $uw_let_live_n, 1000
+  store_add :_uw0, $uw_let_live_n, 1000
+  assign $uw_let_live_n, :_uw0
+  store_add :_uw1, $uw_let_live_n, 1000
+  assign $uw_let_live_n, :_uw1
+  assign $uw_let_live_n, 3000
+  try_begin
+    eq $current_town, p_main_party
+    assign $uw_let_live_n, 2000
+  try_end
+
+== script_origins
+  uw_let_live_bump features/let_live.uw:6 [assign:7 store_add:2 assign:8 store_add:2 assign:9 assign:10 try_begin:11 eq:11 assign:12 try_end:11]

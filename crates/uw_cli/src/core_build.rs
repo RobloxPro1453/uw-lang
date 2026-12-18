@@ -46,17 +46,18 @@ const MAP_ICON_SHORT_TRIGGERS_FIELD: usize = 5;
 /// Target mission template prefixes excluded from single-player dispatch come from
 /// `kit-meta/core/targets.toml` via `uw_core::lower::excluded_template_prefixes()`.
 
-/// True when `dir` is a core project: it has a `main.uw` that is not an old-syntax mod file (those
-/// start with a `mod <name>` line).
+/// True when `dir` is a core project: it has its entry file (`uw.toml`'s `entry`, else `main.uw`)
+/// and it is not an old-syntax mod file (those start with a `mod <name>` line).
 pub fn is_core_project(dir: &Path) -> bool {
-    match fs::read_to_string(dir.join("main.uw")) {
+    let entry = uw_core::project::entry_file(dir);
+    match fs::read_to_string(dir.join(entry)) {
         Ok(text) => !text.lines().any(|line| line.trim_start().starts_with("mod ")),
         Err(_) => false,
     }
 }
 
-/// The project's files as (feature, shown path, text): `main.uw` first, then every other `.uw` file of
-/// the project (at the root or under any folders) sorted by path.
+/// The project's files as (feature, shown path, text): the entry file (`main` feature) first, then every
+/// other `.uw` file of the project (at the root or under any folders) sorted by path.
 ///
 /// Feature naming keeps saved games and existing locks compatible: a file whose file name (stem) is
 /// unique in the project keeps EXACTLY its stem as its feature (`features/sistemler/stamina.uw` →
@@ -72,12 +73,24 @@ pub fn read_project(dir: &Path) -> Result<Vec<(String, String, String)>, String>
 }
 
 /// [`read_project`] plus the information warnings found while scanning: one for every folder skipped
-/// because it has its own `main.uw` (a separate project nested inside this one).
+/// because it has its own entry file (a separate project nested inside this one).
 fn read_project_with_warnings(
     dir: &Path,
 ) -> Result<(Vec<(String, String, String)>, Vec<uw_core::Error>), String> {
     let read = |path: &Path| fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()));
-    let mut files = vec![("main".to_owned(), "main.uw".to_owned(), read(&dir.join("main.uw"))?)];
+    let entry = uw_core::project::entry_file_checked(dir)?;
+    let entry_path = dir.join(&entry);
+    let entry_text = read(&entry_path).map_err(|e| {
+        if fs::metadata(&entry_path).is_err() {
+            format!(
+                "{}: entry = \"{entry}\" names a file that does not exist ({e})",
+                dir.join(uw_core::project::UW_TOML_FILE).display()
+            )
+        } else {
+            e
+        }
+    })?;
+    let mut files = vec![("main".to_owned(), entry.clone(), entry_text)];
     // `std/` is the standard library shipped inside uw (C1.5): `import std.x` always means that one
     let own_std = dir.join("std");
     if own_std.is_dir() {
@@ -96,21 +109,17 @@ fn read_project_with_warnings(
     // UW is a general-purpose language: no folder name is imposed (sahibi, 2026-12-18). Every `.uw`
     // file of the project counts, at the root or under any folders the modder likes; `features/` and
     // `lib/` are only conventions. Skipped: hidden folders (`.uw-studio`, `.git`), build output
-    // (`target`, `node_modules`), `std/` (checked above) and any folder with its own `main.uw`
-    // (another project nested inside this one).
-    let mut found = Vec::new();
-    let mut nested_projects = Vec::new();
-    collect_project_uw(dir, "", &mut found, &mut nested_projects)?;
-    found.sort();
-    nested_projects.sort();
-    nested_projects.dedup();
+    // (`target`, `node_modules`), `std/` (checked above) and any folder with its own entry file
+    // (another project nested inside this one). The single scan lives in `uw_core::project`.
+    let found = uw_core::project::project_uw_files(dir);
+    let nested_projects = uw_core::project::project_uw_nested(dir);
     let warnings = nested_projects
         .into_iter()
-        .map(|rel| uw_core::Error {
-            file: "main.uw".to_owned(),
+        .map(|(rel, nested_entry)| uw_core::Error {
+            file: entry.clone(),
             line: 0,
             message: format!(
-                "{rel}/ has its own main.uw, so it is a separate project and is not built with this one"
+                "{rel}/ has its own {nested_entry}, so it is a separate project and is not built with this one"
             ),
             ..Default::default()
         })
@@ -121,7 +130,7 @@ fn read_project_with_warnings(
     for (shown, _) in &found {
         let stem = stem_of(shown);
         if stem == "main" {
-            return Err(format!("{shown}: `main` is the name of main.uw; give this file another name"));
+            return Err(format!("{shown}: `main` is reserved for the entry file; give this file another name"));
         }
         if !is_valid_uw_stem(stem) {
             let prefix = shown.strip_suffix(&format!("{stem}.uw")).unwrap_or("");
@@ -192,37 +201,6 @@ fn collect_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) -> Resu
             collect_uw(&path, &format!("{shown}/{name}"), out)?;
         } else if path.extension().is_some_and(|ext| ext == "uw") {
             out.push((format!("{shown}/{name}"), path));
-        }
-    }
-    Ok(())
-}
-
-/// Every `.uw` file of a project below `dir` except the root `main.uw` (see [`read_project`]).
-/// `nested` receives every ordinary folder skipped because it has its own `main.uw`.
-fn collect_project_uw(
-    dir: &Path,
-    shown: &str,
-    out: &mut Vec<(String, PathBuf)>,
-    nested: &mut Vec<String>,
-) -> Result<(), String> {
-    for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let rel = if shown.is_empty() { name.clone() } else { format!("{shown}/{name}") };
-        if path.is_dir() {
-            let ignored = name.starts_with('.')
-                || matches!(name.as_str(), "target" | "node_modules")
-                || (shown.is_empty() && name == "std");
-            if ignored {
-                continue;
-            }
-            if path.join("main.uw").is_file() {
-                nested.push(rel);
-                continue;
-            }
-            collect_project_uw(&path, &rel, out, nested)?;
-        } else if path.extension().is_some_and(|ext| ext == "uw") && rel != "main.uw" {
-            out.push((rel, path));
         }
     }
     Ok(())
@@ -359,6 +337,11 @@ pub fn imported_files(
         }
         return Err(vec![format!("imports go round in a circle: {}", chain.join(" → "))]);
     }
+    let entry = parsed
+        .iter()
+        .find(|file| file.feature == "main")
+        .map(|file| shown(&file.feature))
+        .unwrap_or_else(|| "main.uw".to_owned());
     let main = parsed.iter().position(|file| file.feature == "main");
     let is_lib = |file: &uw_core::ast::File| shown(&file.feature).starts_with("lib/");
     let roots: Vec<usize> = match main.filter(|&m| !parsed[m].imports.is_empty()) {
@@ -374,10 +357,10 @@ pub fn imported_files(
                 .collect();
             if !unimported.is_empty() {
                 warnings.push(uw_core::Error {
-                    file: "main.uw".to_owned(),
+                    file: entry.clone(),
                     line: 0,
                     message: format!(
-                        "main.uw imports nothing, so all {} project files are built; `uw fix imports` writes their `import` lines into main.uw (a file then runs only where it is imported)",
+                        "{entry} imports nothing, so all {} project files are built; `uw fix imports` writes their `import` lines into {entry} (a file then runs only where it is imported)",
                         unimported.len()
                     ),
                     ..Default::default()
@@ -386,7 +369,7 @@ pub fn imported_files(
             roots
         }
     };
-    // D5k-c: depth-first preorder from the roots — main.uw first, then each import in written order,
+    // D5k-c: depth-first preorder from the roots — the entry file first, then each import in written order,
     // recursively, keeping only the first visit to a file reached more than once.
     let order = dfs_preorder(&roots, &edges);
     let mut keep = vec![false; parsed.len()];
@@ -406,11 +389,11 @@ pub fn imported_files(
                 })
                 .collect();
             let message = if listeners.is_empty() {
-                "not built: main.uw does not import it (nor does any file it imports)".to_owned()
+                format!("not built: {entry} does not import it (nor does any file it imports)")
             } else {
                 let lines: Vec<String> = listeners.iter().map(u32::to_string).collect();
                 format!(
-                    "not built: main.uw does not import it (nor does any file it imports), so its {} listener(s) (`on`/`every`, line {}) never run; add `import` for it where it should run",
+                    "not built: {entry} does not import it (nor does any file it imports), so its {} listener(s) (`on`/`every`, line {}) never run; add `import` for it where it should run",
                     listeners.len(),
                     lines.join(", ")
                 )
@@ -418,8 +401,8 @@ pub fn imported_files(
             warnings.push(uw_core::Error { file: shown(&file.feature), line: 0, message, ..Default::default() });
         }
     }
-    // An import in any file other than main.uw is there for the names it binds (`b.x`, `x.y`); if the file
-    // never uses that name, say so. main.uw is skipped: its imports enable the imported files' listeners.
+    // An import in any file other than the entry file is there for the names it binds (`b.x`, `x.y`); if the file
+    // never uses that name, say so. The entry file is skipped: its imports enable the imported files' listeners.
     for &i in &order {
         let file = &parsed[i];
         if file.feature == "main" {
@@ -1153,7 +1136,7 @@ fn legacy_renames(lock: &SlotLock, every_path: &[String], built_before: &[String
     let block = legacy_modules_block(every_path);
     every_path
         .iter()
-        .filter(|path| path.as_str() != "main.uw" && !known(path))
+        .filter(|path| every_path.first().map(String::as_str) != Some(path.as_str()) && !known(path))
         .map(|path| {
             (
                 path.clone(),
@@ -2552,7 +2535,7 @@ fn json_problems(dir: &Path, problems: &[Problem]) {
                         let line = line.trim().parse::<usize>().unwrap_or(1).max(1);
                         (dir.join(file).display().to_string(), line, 1, line, 1000, message.trim().to_owned())
                     }
-                    _ => (dir.join("main.uw").display().to_string(), 1, 1, 1, 1000, text.clone()),
+                    _ => (dir.join(uw_core::project::entry_file(dir)).display().to_string(), 1, 1, 1, 1000, text.clone()),
                 }
             }
         };

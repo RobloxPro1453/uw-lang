@@ -832,6 +832,9 @@ write it inside the `new … { … }` body whose field takes it",
                 // language's scale (a number, a bool as 1000, a duration).
                 let value = match &constant {
                     Expr::Color { rgb, .. } => Ok(Scaled::Engine(Arg::Int(i64::from(*rgb)))),
+                    // A path alias keeps the expression's own scale/kind (a kit global or record
+                    // stays engine-sized, a number getter stays language thousandths).
+                    Expr::Path(path) => self.value_path_lang(path, raw),
                     other => self.expr(other).map(Scaled::Lang),
                 };
                 self.resolving.pop();

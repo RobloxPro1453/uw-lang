@@ -1,9 +1,10 @@
 //! `uw fix imports [folder] [--write] [--remove-unused] [--json]` (ROADMAP C1.1): by default, the `import`
-//! lines `main.uw` lacks for every project file that no import chain reaches. Without `--write` it only prints
-//! them; with `--write` it adds them to `main.uw` after its own imports (nothing else in the file changes).
-//! With `--remove-unused`, it lists (or, with `--write`, removes) the `import` lines outside `main.uw` whose
-//! bound name is never used, by the compiler's own `never used` rule. `--json` prints the suggestions or
-//! removals as a JSON array of `{file, line, text, action}`.
+//! lines the entry file (`uw.toml`'s `entry`, else `main.uw`) lacks for every project file that no import
+//! chain reaches. Without `--write` it only prints them; with `--write` it adds them to the entry file
+//! after its own imports (nothing else in the file changes). With `--remove-unused`, it lists (or, with
+//! `--write`, removes) the `import` lines outside the entry file whose bound name is never used, by the
+//! compiler's own `never used` rule. `--json` prints the suggestions or removals as a JSON array of
+//! `{file, line, text, action}`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -12,7 +13,7 @@ use std::process::ExitCode;
 
 use crate::core_build::{imported_files, read_project, resolve_import};
 
-/// One `import` line outside `main.uw` whose bound name the compiler reports as never used.
+/// One `import` line outside the entry file whose bound name the compiler reports as never used.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnusedImport {
     pub file: String,
@@ -58,27 +59,30 @@ fn run(args: &[String]) -> Result<String, String> {
     if remove_unused {
         return remove_unused_mode(&dir, write, json);
     }
+    let entry = uw_core::project::entry_file_checked(&dir)?;
     let lines = missing_imports(&dir)?;
     if json {
-        let insert_line = main_insert_line(&dir)?;
+        let insert_line = main_insert_line(&dir, &entry)?;
         let items: Vec<serde_json::Value> = lines
             .iter()
-            .map(|line| json_item("main.uw", insert_line, line, "add"))
+            .map(|line| json_item(&entry, insert_line, line, "add"))
             .collect();
         if write && !lines.is_empty() {
-            add_to_main(&dir, &lines)?;
+            add_to_main(&dir, &entry, &lines)?;
         }
         return json_array(&items);
     }
     if lines.is_empty() {
-        return Ok("main.uw already reaches every file under features/\n".to_owned());
+        return Ok(format!("{entry} already reaches every project file\n"));
     }
     let mut out = String::new();
     if write {
-        add_to_main(&dir, &lines)?;
-        out.push_str(&format!("added {} import line(s) to main.uw:\n", lines.len()));
+        add_to_main(&dir, &entry, &lines)?;
+        out.push_str(&format!("added {} import line(s) to {entry}:\n", lines.len()));
     } else {
-        out.push_str("main.uw does not reach these files; add the lines (or run with --write):\n");
+        out.push_str(&format!(
+            "{entry} does not reach these files; add the lines (or run with --write):\n"
+        ));
     }
     for line in &lines {
         out.push_str(line);
@@ -88,6 +92,7 @@ fn run(args: &[String]) -> Result<String, String> {
 }
 
 fn remove_unused_mode(dir: &Path, write: bool, json: bool) -> Result<String, String> {
+    let entry = uw_core::project::entry_file_checked(dir)?;
     let unused = unused_imports(dir)?;
     if json {
         let items: Vec<serde_json::Value> = unused
@@ -100,7 +105,7 @@ fn remove_unused_mode(dir: &Path, write: bool, json: bool) -> Result<String, Str
         return json_array(&items);
     }
     if unused.is_empty() {
-        return Ok("no unused imports outside main.uw\n".to_owned());
+        return Ok(format!("no unused imports outside {entry}\n"));
     }
     let mut out = String::new();
     if write {
@@ -123,10 +128,10 @@ fn json_array(items: &[serde_json::Value]) -> Result<String, String> {
     serde_json::to_string_pretty(&items).map(|text| format!("{text}\n")).map_err(|e| e.to_string())
 }
 
-/// The 1-based line where [`add_to_main`] would insert new imports (right after `main.uw`'s last import,
-/// or line 1 when it has none).
-fn main_insert_line(dir: &Path) -> Result<u32, String> {
-    let path = dir.join("main.uw");
+/// The 1-based line where [`add_to_main`] would insert new imports (right after the entry file's last
+/// import, or line 1 when it has none).
+fn main_insert_line(dir: &Path, entry: &str) -> Result<u32, String> {
+    let path = dir.join(entry);
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let after = text
         .split_inclusive('\n')
@@ -137,11 +142,15 @@ fn main_insert_line(dir: &Path) -> Result<u32, String> {
     Ok(after as u32 + 1)
 }
 
-/// Every `import` outside `main.uw` whose bound name is never used, using the compiler's own
+/// Every `import` outside the entry file whose bound name is never used, using the compiler's own
 /// [`imported_files`] `never used` warnings (the same rule `uw build`/`uw check` report), sorted by file
-/// and line. `main.uw` is never included: its imports enable the imported files' listeners.
+/// and line. The entry file is never included: its imports enable the imported files' listeners.
 pub fn unused_imports(dir: &Path) -> Result<Vec<UnusedImport>, String> {
     let files = read_project(dir)?;
+    let entry = files
+        .first()
+        .map(|(_, shown, _)| shown.clone())
+        .unwrap_or_else(|| uw_core::project::entry_file(dir));
     let shown = |feature: &str| -> String {
         files
             .iter()
@@ -161,7 +170,7 @@ pub fn unused_imports(dir: &Path) -> Result<Vec<UnusedImport>, String> {
     let (_, warnings) = imported_files(parsed, &shown).map_err(|errors| errors.join("\n"))?;
     let mut unused = Vec::new();
     for warning in warnings {
-        if warning.file == "main.uw" || !warning.message.contains("is never used in this file") {
+        if warning.file == entry || !warning.message.contains("is never used in this file") {
             continue;
         }
         let Some((_, _, text)) = files.iter().find(|(_, path, _)| path == &warning.file) else {
@@ -178,12 +187,13 @@ pub fn unused_imports(dir: &Path) -> Result<Vec<UnusedImport>, String> {
     Ok(unused)
 }
 
-/// Removes the given lines from their files (never `main.uw`), each file written beside itself first and
-/// moved over the original, so a failed write never leaves a file half written. Returns the line count removed.
+/// Removes the given lines from their files (never the entry file), each file written beside itself first
+/// and moved over the original, so a failed write never leaves a file half written. Returns the line count removed.
 fn remove_unused_lines(dir: &Path, unused: &[UnusedImport]) -> Result<usize, String> {
+    let entry = uw_core::project::entry_file(dir);
     let mut by_file: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
     for item in unused {
-        if item.file == "main.uw" {
+        if item.file == entry {
             continue;
         }
         by_file.entry(item.file.as_str()).or_default().insert(item.line);
@@ -216,11 +226,15 @@ fn remove_unused_lines(dir: &Path, unused: &[UnusedImport]) -> Result<usize, Str
     Ok(removed)
 }
 
-/// `import a.b` for every project file (`a/b.uw` from the root) that `main.uw`'s import chain does not
-/// reach, sorted by path. A duplicate bound name gets `as <feature>`.
+/// `import a.b` for every project file (`a/b.uw` from the root) that the entry file's import chain does
+/// not reach, sorted by path. A duplicate bound name gets `as <feature>`.
 /// `lib/` files are libraries: they are built when imported and never added here.
 pub fn missing_imports(dir: &Path) -> Result<Vec<String>, String> {
     let files = read_project(dir)?;
+    let entry = files
+        .first()
+        .map(|(_, shown, _)| shown.clone())
+        .unwrap_or_else(|| uw_core::project::entry_file(dir));
     let exists = |path: &str| files.iter().any(|(_, shown, _)| shown == path);
     let mut imports: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut taken_bounds: BTreeSet<String> = BTreeSet::new();
@@ -229,8 +243,8 @@ pub fn missing_imports(dir: &Path) -> Result<Vec<String>, String> {
             let first = errors.first().map(|e| format!("{shown}:{}: {}", e.line, e.message)).unwrap_or_default();
             format!("fix the parse errors first: {first}")
         })?;
-        if shown == "main.uw" {
-            // names main.uw already binds: a new `import a.b` must not bind one of them again
+        if shown == &entry {
+            // names the entry file already binds: a new `import a.b` must not bind one of them again
             taken_bounds.extend(parsed.imports.iter().filter_map(|import| import.bound_name().map(str::to_owned)));
         }
         let targets = parsed
@@ -244,7 +258,7 @@ pub fn missing_imports(dir: &Path) -> Result<Vec<String>, String> {
         imports.insert(shown.clone(), targets);
     }
     let mut reached = BTreeSet::new();
-    let mut queue = vec!["main.uw".to_owned()];
+    let mut queue = vec![entry];
     while let Some(file) = queue.pop() {
         if reached.insert(file.clone()) {
             queue.extend(imports.get(&file).cloned().unwrap_or_default());
@@ -275,10 +289,10 @@ pub fn missing_imports(dir: &Path) -> Result<Vec<String>, String> {
     Ok(lines)
 }
 
-/// Puts `lines` into `main.uw` right after its last `import` line (at the top when it has none), keeping the
-/// file's own line ending.
-fn add_to_main(dir: &Path, lines: &[String]) -> Result<(), String> {
-    let path = dir.join("main.uw");
+/// Puts `lines` into the entry file right after its last `import` line (at the top when it has none),
+/// keeping the file's own line ending.
+fn add_to_main(dir: &Path, entry: &str, lines: &[String]) -> Result<(), String> {
+    let path = dir.join(entry);
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut out: Vec<String> = text.split_inclusive('\n').map(str::to_owned).collect();
@@ -288,15 +302,15 @@ fn add_to_main(dir: &Path, lines: &[String]) -> Result<(), String> {
     }
     let added: Vec<String> = lines.iter().map(|line| format!("{line}{newline}")).collect();
     out.splice(after..after, added);
-    // written beside it first and moved over it, so a failed write never leaves main.uw half written
-    let temp = dir.join("main.uw.uw-fix-tmp");
+    // written beside it first and moved over it, so a failed write never leaves the entry file half written
+    let temp = dir.join(format!("{entry}.uw-fix-tmp"));
     fs::write(&temp, out.concat()).map_err(|e| {
         let _ = fs::remove_file(&temp);
         format!("{}: {e}", temp.display())
     })?;
     fs::rename(&temp, &path).map_err(|e| {
         let _ = fs::remove_file(&temp);
-        format!("{}: {e} (main.uw is unchanged)", path.display())
+        format!("{}: {e} ({entry} is unchanged)", path.display())
     })
 }
 
@@ -317,7 +331,7 @@ mod tests {
     /// Applies the suggested lines with the same writer `--write` uses, checks that nothing is left
     /// unreached and that the project lowers without errors.
     fn apply_and_lower(dir: &Path, lines: &[String]) {
-        add_to_main(dir, lines).unwrap();
+        add_to_main(dir, &uw_core::project::entry_file(dir), lines).unwrap();
         assert!(missing_imports(dir).unwrap().is_empty(), "the applied lines reach every project file");
         lower_project(dir, kit_atlas(), &SlotLock::new(), false).unwrap_or_else(|problems| {
             panic!("project lowered with problems after applying {lines:?}: {problems:?}")

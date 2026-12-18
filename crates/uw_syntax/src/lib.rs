@@ -1993,10 +1993,10 @@ impl Parser {
             let save = self.pos;
             self.skip_newlines();
             let t = self.peek().clone();
-            if let Tok::Ident(word) = &t.tok {
-                if word == "elif" {
-                    return Err(self.keyword_error(Ident { text: word.clone(), span: t.span }));
-                }
+            if let Tok::Ident(word) = &t.tok
+                && word == "elif"
+            {
+                return Err(self.keyword_error(Ident { text: word.clone(), span: t.span }));
             }
             if !matches!(&t.tok, Tok::Ident(word) if word == "else") {
                 self.pos = save;
@@ -2277,10 +2277,10 @@ impl Parser {
             let span = Span { start, end: cond_span(&inner).end };
             return Ok(Cond::Not(Box::new(inner), span));
         }
-        if self.peek().tok == Tok::LParen {
-            if let Some(grouped) = self.grouped_cond() {
-                return Ok(grouped);
-            }
+        if self.peek().tok == Tok::LParen
+            && let Some(grouped) = self.grouped_cond()
+        {
+            return Ok(grouped);
         }
         self.cmp_cond()
     }
@@ -2293,12 +2293,12 @@ impl Parser {
         self.skip_newlines();
         let inner = self.cond().ok();
         self.skip_newlines();
-        if let Some(inner) = inner {
-            if self.peek().tok == Tok::RParen {
-                self.bump();
-                if !matches!(self.peek().tok, Tok::Bin(_) | Tok::Cmp(_)) {
-                    return Some(inner);
-                }
+        if let Some(inner) = inner
+            && self.peek().tok == Tok::RParen
+        {
+            self.bump();
+            if !matches!(self.peek().tok, Tok::Bin(_) | Tok::Cmp(_)) {
+                return Some(inner);
             }
         }
         self.pos = saved;
@@ -3244,7 +3244,8 @@ $2ary = 1").expect("parses");
     #[test]
     fn for_dotdot_accepts_every_variable_and_bound_spelling_the_core_writes() {
         // Sigil variables keep their sigils over a range; names/dotted/$/: bounds are values.
-        let cases: Vec<(&str, fn(&Arg) -> bool)> = vec![
+        type Case = (&'static str, fn(&Arg) -> bool);
+        let cases: Vec<Case> = vec![
             ("for :i in lo..hi {}", |v: &Arg| matches!(v, Arg::Local(n) if n.text == ":i")),
             ("for $i in heroes_begin..heroes_end {}", |v: &Arg| matches!(v, Arg::Global(n) if n.text == "$i")),
             ("for i in 0..$g_hi {}", |v: &Arg| matches!(v, Arg::Name(n) if n.text == "i")),
@@ -3361,7 +3362,7 @@ $2ary = 1").expect("parses");
 
         let mut parens = String::from(":x = ");
         parens.push_str(&"(".repeat(100_000));
-        parens.push_str("1");
+        parens.push('1');
         parens.push_str(&")".repeat(100_000));
         assert!(parse_block(&parens).is_err(), "deep parentheses");
 

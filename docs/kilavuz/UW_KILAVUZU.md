@@ -325,9 +325,13 @@ every 6 hours {
     troop.player.add_gold(50)
 }
 
-// İsimli gecikmeli iş ve iptali
-after 3 days as ateskes_bitisi {
-    // 3 oyun günü sonra bir kez çalışır
+// Gecikmeli tek iş; tutamaçla iptal edilebilir (eski `after … as` artık hata)
+var ateskes_bitisi: flow
+
+fn ateskesi_baslat() {
+    ateskes_bitisi = after 3 days {
+        display.message("Ateşkes bitti")   // 3 oyun günü sonra bir kez çalışır
+    }
 }
 ```
 
@@ -412,7 +416,129 @@ on gorevler.gorev_bitti(no, veren) when no == 3 {
 - `emit`, dinleyenlerin hepsini o anda, sonraki satırdan önce çalıştırır. Bir dinleyicideki `return` ötekileri durdurmaz; hiç dinleyen olmaması hata değildir.
 - Sayı, bool, nesne, liste ve konum taşınır; metni `var`'da tutun.
 - Bir olay kendi dinleyicisinden yeniden yayılamaz (derleme hatası): `after` ya da önce bekleyen bir akış kullanın.
-- Dinleyiciler dosya yolu sırasıyla çalışır; bu sıraya güvenmeyin.
+- Dinleyiciler `main.uw`'den başlayan import sırasıyla, aynı dosyada yazıldıkları satır sırasıyla çalışır.
+
+### 3.3b. Olaylar ve akışlar
+
+Kısa özet: **olay** bir şeyin olduğunu duyurur (`event`/`emit`/`on`); içinde `wait` geçen fonksiyon **akış** olur ve
+`start` ile başlar; `after` tek seferlik gecikmedir. Aşağıdaki dört örnek de olduğu gibi derlenir.
+
+#### `on` ve `max N` — dinleyici kaç kopya koşabilir?
+
+`on` bir olaya dinleyici bağlar. Dinleyicinin gövdesinde `wait` varsa her gelen olay adsız bir akış başlatır; `max N`
+(N: 1..255, varsayılan 1) aynı anda en çok kaç kopya koşacağını söyler. `max`, `when`'den önce ya da sonra yazılabilir
+(ikisi birden hata). `when` önce sınanır: koşulu tutmayan olay kopya yerini yakmaz. Bütün kopyalar meşgulken gelen olay
+bu dinleyici için düşer. `wait` içermeyen dinleyicide `max` hata; motor olaylarının (`on mission.*`, `on game.*`, ...)
+dinleyicisi `wait`/`max` almaz.
+
+```uw
+var haber = 0
+
+event dalga_bitti(no: number)
+
+// Bu dinleyici bir `wait` içerdiği için adsız bir akıştır: en çok 2 kopya koşar.
+on dalga_bitti(no) max 2 when no > 0 {
+    haber = haber * 10 + no
+    wait 1 second
+    display.message("Dalga {no} bitti")
+}
+
+on mission.after_mission_start {
+    emit dalga_bitti(1)
+    emit dalga_bitti(2)
+    emit dalga_bitti(3)   // iki kopya meşgul: bu emit bu dinleyici için düşer
+}
+```
+
+#### `wait`, `start` ve `cancel` — akışı başlat, bekle, durdur
+
+- Saniye ve dakika sahne (görev) saatiyle, saat, gün ve hafta harita (oyun) saatiyle işler.
+- `fn` içinde `wait` varsa o fonksiyon akıştır. `start f(..)` onu başlatır ve bir `flow` tutamacı döner; `h.running`
+  koşup koşmadığını, `h.cancel()` o koşuyu durdurmayı söyler. `f.cancel_all()` bütün kopyaları durdurur, `f.count`
+  koşan kopya sayısını verir.
+- `wait 2 seconds` süre bekler; `wait until koşul` koşul sağlanana kadar her adımda yeniden bakar.
+- Akış içinde `wait f(..)` başka bir akışın bitmesini bekler; `let x = wait f()` onun cevabını alır.
+- Metin ve konum `wait`'i geçemez: onları `var`da tutun ya da beklemeden sonra yeniden kurun.
+
+```uw
+var dalga: flow
+var sayac = 0
+
+fn saldiri() {
+    sayac += 1
+    display.message("Dalga {sayac} basladi")
+    wait 2 seconds                 // görev (sahne) saati
+    wait until sayac >= 3          // koşul her adımda okunur
+    display.message("Her dalga bitti")
+}
+
+on mission.after_mission_start {
+    dalga = start saldiri()        // akışı başlat, tutamacı sakla
+}
+
+on key.pressed(q) {
+    if dalga.running {
+        display.message("hala suruyor")
+    }
+    dalga.cancel()                 // süren koşuyu durdur (bitmişse zararsız)
+}
+```
+
+#### `wait olay(..) when` — belirli bir olayı koşulla bekle
+
+`wait gorev_bitti(no) when no == 3` akışı, `gorev_bitti` olayı gelip koşul tutana kadar bekletir. `when` olay geldiği anda
+olayın değerleriyle sınanır; koşulu tutan olayın değerleri saklanır ve akış sonraki adımda `no` ile devam eder. `when`
+yazılmazsa her gelen olay kabul edilir. Olay değer döndürmez: `let x = wait gorev_bitti(no)` hata, değerleri parantezdeki
+adlarla okuyun. Akış o `wait`te değilken ya da zaten bir olay bekliyorken gelen ikinci olay düşer. `wait` öncesindeki bir
+`let` `when` içinde görünmez (hata); kalıcı değeri `var`da tutun. Aynı yazım kullanıcı olayları için olduğu gibi motor
+olayları (`mission.<tetik>`, `game.<kanca>`, `scene_prop.<prop>.<tetik>`, `key.pressed`/`key.released`) için de geçerlidir.
+
+```uw
+var odul = 0
+
+event gorev_bitti(no: number)
+
+fn odul_bekle() {
+    // Olay ancak bu akış bu `wait`teyken ve koşul sağlanınca saklanır.
+    wait gorev_bitti(no) when no == 3
+    odul = 100
+    display.message("3. gorev tamam, odul: {odul}")
+}
+
+on mission.after_mission_start {
+    start odul_bekle()
+}
+
+on key.pressed(q) {
+    emit gorev_bitti(2)   // koşul tutmaz: akış beklemede kalır
+    emit gorev_bitti(3)   // koşul tutar: akış sonraki adımda uyanır
+}
+```
+
+#### `after` — tek seferlik gecikme
+
+`after 3 days { … }` blok bir kez, 3 oyun günü sonra çalışır. Deyim olarak yazılabilir ya da değeri bir `flow`
+tutamacına verilir: `h = after 3 days { … }`. Ardından `h.cancel()` bekleyen gecikmeyi iptal eder. Eski `after … as ad`
+ve `cancel ad` yazımları artık hata verir; tutamaç biçimini kullanın.
+
+```uw
+var baris = 0
+var baris_sonu: flow
+
+on game.start {
+    baris = 1
+    // `after` bir akış değeri verir; tutamaçla iptal edilebilir.
+    baris_sonu = after 3 days {
+        baris = 0
+        display.message("Baris sona erdi")
+    }
+}
+
+fn barisi_bitir() {
+    baris_sonu.cancel()
+    baris = 0
+}
+```
 
 ### 3.4. Ekran Göstergeleri (`ui.bar`, `ui.text`)
 

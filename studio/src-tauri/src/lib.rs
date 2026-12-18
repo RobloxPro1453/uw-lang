@@ -12,6 +12,7 @@ mod map_terrain;
 mod map_zones;
 mod sim;
 mod platform;
+mod project_scan;
 mod state;
 mod table_records;
 mod table_schemas;

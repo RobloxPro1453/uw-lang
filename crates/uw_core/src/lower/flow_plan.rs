@@ -611,7 +611,11 @@ impl<'c, 'a> Planner<'c, 'a> {
         if when.is_some() && self.ctx.flows.contains_key(&key) {
             return Err(self.ctx.error(
                 call.span,
-                &format!("`wait {shown}(..) when …`: `{shown}` is a flow, not an event: a `when` belongs to an event wait"),
+                &format!(
+                    "`wait {shown}(..) when …`: `{shown}` is a flow, not an event: a `when` belongs to an event wait\n\
+                     help: write `wait {shown}(..)` without `when`, and test the condition with `wait until …` \
+                     after it or inside `{shown}`"
+                ),
             ));
         }
         if when.is_none() && self.ctx.fns.contains_key(&key) {

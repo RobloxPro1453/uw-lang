@@ -27,9 +27,9 @@ use uw_check::{Action, Checked, Op, Patch};
 pub const BASE_LOCK_FILE: &str = "base.lock";
 /// The project settings file (DIL_V1 §9).
 pub const UW_TOML_FILE: &str = "uw.toml";
-/// The only entry file today (`core_build` reads `main.uw`); a different `entry` is an error,
-/// never silently ignored.
-pub const DEFAULT_ENTRY: &str = "main.uw";
+/// The entry file when `uw.toml` names none (`core_build` reads `entry_file`; a valid
+/// `entry = "…"` selects another relative `.uw` file inside the project).
+pub const DEFAULT_ENTRY: &str = uw_core::project::DEFAULT_ENTRY;
 
 /// The project's base: Native's tables patched, or a world started from placeholder seeds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,7 +149,7 @@ fn quoted(value: &str) -> Option<String> {
 /// Parses the top-level `base`/`entry` keys of one `uw.toml` text. Keys inside a `[section]` are
 /// not the project's settings and are ignored (full TOML validation stays with the languages
 /// reader in `uw_decomp::project`); a malformed top-level line, a duplicate `base`/`entry`, an
-/// unquoted value or a non-`main.uw` entry is an error, never a silent default.
+/// unquoted value or an invalid entry (absolute, `..`, not `.uw`) is an error, never a silent default.
 pub fn parse_uw_toml(text: &str, shown: &str) -> Result<ProjectSettings, String> {
     let mut settings = ProjectSettings::default();
     let mut seen_base = false;
@@ -197,13 +197,9 @@ pub fn parse_uw_toml(text: &str, shown: &str) -> Result<ProjectSettings, String>
                 ));
             }
             seen_entry = true;
-            if value != DEFAULT_ENTRY {
-                return Err(format!(
-                    "{shown}:{line_no}: entry = \"{value}\" is not built yet: `uw build` reads {DEFAULT_ENTRY}; \
-                     rename the file to {DEFAULT_ENTRY} (or drop the entry line)"
-                ));
-            }
-            settings.entry = value;
+            uw_core::project::validate_entry(&value)
+                .map_err(|message| format!("{shown}:{line_no}: {message}"))?;
+            settings.entry = value.replace('\\', "/");
         }
     }
     Ok(settings)
@@ -577,6 +573,11 @@ mod tests {
             Base::Empty
         );
         assert_eq!(
+            parse_uw_toml("entry = \"giris.uw\"\n", "uw.toml").unwrap().entry,
+            "giris.uw",
+            "a valid entry names the project's entry file"
+        );
+        assert_eq!(
             parse_uw_toml("base = \"native\" # patch\n", "uw.toml")
                 .unwrap()
                 .base,
@@ -603,7 +604,9 @@ mod tests {
             ("base = \"bare\"\n", "unknown base \"bare\""),
             ("base = \"native-export\"\n", "build-project"),
             ("base = empty\n", "must be a quoted string"),
-            ("base = \"empty\"\nentry = \"start.uw\"\n", "not built yet"),
+            ("base = \"empty\"\nentry = \"../start.uw\"\n", ".."),
+            ("base = \"empty\"\nentry = \"/abs/start.uw\"\n", "relative path"),
+            ("base = \"empty\"\nentry = \"start.txt\"\n", ".uw"),
             ("base \"empty\"\n", "expected `key = \"value\"`"),
             (
                 "entry = \"main.uw\"\nentry = \"main.uw\"\n",

@@ -11,13 +11,17 @@ impl Ctx<'_> {
         for file in files {
             for item in &file.items {
                 match item {
-                    Item::Const { name, value, span } => {
+                    Item::Const { name, value, span, live } => {
                         let key = (file.feature.clone(), name.text.clone());
                         if self.consts.insert(key, value.clone()).is_some() {
                             errors.push(Error {
                                 file: file.feature.clone(),
                                 line: span.line,
-                                message: format!("constant '{}' is declared twice", name.text),
+                                message: if *live {
+                                    format!("`let` '{}' is declared twice", name.text)
+                                } else {
+                                    format!("constant '{}' is declared twice", name.text)
+                                },
                                 ..Default::default()
                             });
                         }
@@ -41,12 +45,7 @@ impl Ctx<'_> {
                         }
                         if *inline {
                             for kind in param_kinds.iter().flatten() {
-                                let problem = if kind.text == "text" {
-                                    Some("an `inline fn` cannot take a text yet: make it a plain `fn`".to_owned())
-                                } else {
-                                    self.param_type_problem(&kind.text)
-                                };
-                                if let Some(message) = problem {
+                                if let Some(message) = self.param_type_problem(&kind.text) {
                                     errors.push(Error { code: "",
                                         file: file.feature.clone(),
                                         line: kind.span.line,
@@ -347,6 +346,7 @@ impl Ctx<'_> {
             }
         }
         self.declare_events(files, errors);
+        self.check_live_lets(files, errors);
         // Pre-collect scalar object field identities so list-bound checks recognize scalars declared
         // after a list without altering slot allocation order.
         for file in files {
@@ -1066,6 +1066,114 @@ fn record_op(op: BinOp) -> &'static str {
         BinOp::BitXor => "^",
         BinOp::Shl => "<<",
         BinOp::Shr => ">>",
+    }
+}
+
+impl Ctx<'_> {
+    /// C4.3 / K10: a top-level `let` is a live, read-only name. Check after every file's functions
+    /// and events are declared that its expression has no side effects (the C2.2 rule for `when`
+    /// conditions). Assignment and the let/var name mix are checked earlier, in `modules` (before
+    /// any lowering runs), so those errors come back on their own.
+    pub(super) fn check_live_lets(&mut self, files: &[File], errors: &mut Vec<Error>) {
+        for file in files {
+            self.enter(file);
+            for item in &file.items {
+                if let Item::Const { name, value, span, live: true } = item {
+                    let mut seen = Vec::new();
+                    if let Some(reason) = self.live_side_effect(value, &mut seen) {
+                        errors.push(Error {
+                            code: "",
+                            file: file.feature.clone(),
+                            line: span.line,
+                            message: format!(
+                                "the top-level `let` `{}` is a live name and must be side-effect free \
+                                 (it is worked out again at every read), but it {reason}\n  \
+                                 keep the expression pure; do the change in an event, function or `when` body",
+                                name.text
+                            ),
+                            span: Some((span.start, span.end)),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    /// The first side effect in a live `let`'s expression, in the C2.2 sense: a kit action
+    /// (`run` property), a non-pure user function, a kit script, a flow start/wait/after, or a
+    /// top-level name whose own expression has one (followed through `consts`).
+    fn live_side_effect(&self, e: &Expr, seen: &mut Vec<(String, String)>) -> Option<String> {
+        let mut found: Option<String> = None;
+        let mut names: Vec<(String, String)> = Vec::new();
+        visit_exprs(e, &mut |inner| {
+            if found.is_some() {
+                return;
+            }
+            match inner {
+                Expr::Start { .. } => found = Some("starts a flow (`start`)".to_owned()),
+                Expr::Wait { .. } => found = Some("waits (`wait`)".to_owned()),
+                Expr::After { .. } => found = Some("starts a delayed block (`after`)".to_owned()),
+                Expr::Call(call) => {
+                    let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
+                    if let Some((script, _, _)) = self.user_fn(&parts) {
+                        let key = match parts.as_slice() {
+                            [name] => (self.feature.clone(), name.clone()),
+                            [feature, name] => self.qualify(feature, name),
+                            _ => return,
+                        };
+                        if !self.pure_fns.contains(&key) {
+                            found = Some(format!(
+                                "calls `{}`, which changes the game",
+                                script.trim_start_matches("script_")
+                            ));
+                        }
+                    } else if let Some(script) = self.kit_script(&parts) {
+                        found = Some(format!(
+                            "calls `{}`, which changes the game",
+                            script.trim_start_matches("script_")
+                        ));
+                    } else if let Some(hit) =
+                        self.find_property_for(&parts, Some(call.args.len()), props::PropRole::Any)
+                    {
+                        let prop = &self.data.properties[hit.prop];
+                        let pure_value_ns = prop.path.starts_with("math.")
+                            || prop.path.starts_with("value.");
+                        if !prop.run.is_empty() && !pure_value_ns {
+                            found = Some(format!("calls `{}`, which changes the game", prop.path));
+                        }
+                    } else if parts.len() == 1 && self.classes.contains_key(&parts[0]) {
+                        found = Some(format!("calls the class constructor `{}`, which allocates a row", parts[0]));
+                    }
+                }
+                Expr::Path(path) => {
+                    let parts: Vec<&str> = path.parts.iter().map(|p| p.text.as_str()).collect();
+                    let key = match parts.as_slice() {
+                        [name] => (self.feature.clone(), (*name).to_owned()),
+                        [feature, name] => self.qualify(feature, name),
+                        _ => return,
+                    };
+                    if self.consts.contains_key(&key) {
+                        names.push(key);
+                    }
+                }
+                _ => {}
+            }
+        });
+        if found.is_some() {
+            return found;
+        }
+        for key in names {
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key.clone());
+            if let Some(value) = self.consts.get(&key) {
+                if let Some(reason) = self.live_side_effect(value, seen) {
+                    return Some(reason);
+                }
+            }
+        }
+        None
     }
 }
 

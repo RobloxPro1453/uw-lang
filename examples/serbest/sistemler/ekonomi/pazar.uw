@@ -1,0 +1,73 @@
+// sistemler/ekonomi/pazar.uw — kökün altındaki serbest klasörlerden biri.
+// Gerçek oyun içeriği: şehir menüsüne açılan bir pazar tezgâhı, al-sat kârı (lib/hesap.uw),
+// sahnede başlatılabilen bir akış (`wait`) ve kendi olayının `max 2` dinleyicisi.
+
+import lib.hesap
+
+var pazar_son_kar = 0
+var pazar_toplam_kar = 0
+var pazar_tur: flow
+var pazar_nabiz_no = 1
+
+// Tezgâh: 20 dinara tuz al, kervana 30 dinara sat; kârı lib/hesap.uw hesaplar.
+fn tuz_al_sat() {
+    let alis = 20
+    let satis = 30
+    let kar = hesap.kar_marji(alis, satis)
+    player.remove_gold(alis)
+    player.add_gold(satis)
+    pazar_son_kar = kar
+    pazar_toplam_kar += kar
+    display.message("Pazarda tuz alındı, kervana satıldı: kâr {kar} dinar (kesede {player.gold}).")
+}
+
+menu pazar_tezgahi {
+    text = "SERBEST PAZAR^Kese: {player.gold} dinar   Son kâr: {pazar_son_kar}   Toplam kâr: {pazar_toplam_kar}^Tuzu 20 dinara alıp kervana 30 dinara satabilirsin."
+    option pazar_tuz_al_sat "Tuz al, kervana sat (20 dinar)" when player.gold >= 20 {
+        tuz_al_sat()
+        pazar_tezgahi.jump()
+    }
+    option pazar_kapat "Tezgâhı kapat" {
+        menu.town.jump()
+    }
+}
+
+extend menu.town {
+    option pazar_tezgahi_ac "Serbest pazar tezgâhı" {
+        pazar_tezgahi.jump()
+    }
+}
+
+// Adlandırılmış akış: sahnede Numpad 1 ile başlar (ya da çalışırken durdurur); 2 saniye bekleyip kâr getirir.
+fn pazar_turu_baslat() {
+    if pazar_tur.running {
+        pazar_tur.cancel()
+        display.message("Pazar turu durduruldu.")
+        return
+    }
+    pazar_tur = start pazar_turu()
+    display.message("Pazar turlayıcısı yola çıktı; 2 saniye sonra dönecek.")
+}
+
+fn pazar_turu() {
+    wait 2 seconds
+    let kar = hesap.kar_marji(20, 35)
+    pazar_son_kar = kar
+    pazar_toplam_kar += kar
+    player.add_gold(kar)
+    display.message("Pazar turlayıcısı döndü: +{kar} dinar (toplam kâr {pazar_toplam_kar}).")
+}
+
+// Kendi olayımız ve `max 2` dinleyicisi: aynı anda en çok iki nabız akar; üçüncüsü yutulur.
+event pazar_nabzi(sira: number)
+
+on pazar_nabzi(sira) max 2 {
+    display.message("Pazar nabzı {sira}: başladı.")
+    wait 1 second
+    display.message("Pazar nabzı {sira}: tamamlandı.")
+}
+
+fn nabiz_gonder() {
+    emit pazar_nabzi(pazar_nabiz_no)
+    pazar_nabiz_no += 1
+}

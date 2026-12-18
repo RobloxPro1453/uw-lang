@@ -1,0 +1,3 @@
+ERRORS
+error_flow_start:6: `plain` has no `wait`, so it is not a flow: call it as `plain(..)`
+help: a flow is a `fn` with `wait` in it; use `start plain(..)` only for one, and call a plain function as `plain(..)`

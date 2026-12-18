@@ -1,0 +1,244 @@
+OK
+
+== script_append game_start
+  assign $uw_flow_value_handle_hold, -1
+  assign $uw_flow_value_handle_done, 0
+
+== script uw_flow_value_handle_job__step
+  assign :_uw_flow_state, $uw_flow_value_handle_job__state
+  try_begin
+    eq :_uw_flow_state, 1
+    assign :add, $uw_flow_value_handle_job__l_add
+    store_current_hours :_uw2
+    store_time_of_day :_uw3
+    val_max :_uw2, :_uw3
+    ge :_uw2, $uw_flow_value_handle_job__due
+    assign $uw_flow_value_handle_job__state, -1
+    val_add $uw_flow_value_handle_done, :add
+  try_end
+  try_begin
+    lt $uw_flow_value_handle_job__state, 0
+    assign $uw_flow_value_handle_job__state, 0
+  try_end
+
+== script uw_flow_value_handle_job
+  store_script_param :add, 1
+  try_begin
+    eq $uw_flow_value_handle_job__state, 0
+    assign $uw_flow_value_handle_job__state, -2
+    val_add $uw_flow_value_handle_job__gen, 1
+    val_mod $uw_flow_value_handle_job__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_value_handle_job__gen, 65536
+    val_add :_uw_flow_handle, 1
+    try_begin
+      assign $uw_flow_value_handle_done, :add
+      try_begin
+        eq $uw_flow_value_handle_job__state, -2
+        assign $uw_flow_value_handle_job__state, 1
+        store_current_hours :_uw0
+        store_time_of_day :_uw1
+        val_max :_uw0, :_uw1
+        store_add $uw_flow_value_handle_job__due, :_uw0, 48
+        assign $uw_flow_value_handle_job__l_add, :add
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_value_handle_job__state, 0
+      assign $uw_flow_value_handle_job__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_value_handle_arm
+  assign :id, 7000
+  assign $uw_flow_value_handle___after_12_138__state, 0
+  call_script script_uw_flow_value_handle___after_12_138, :id
+  assign :_uw4, reg0
+  assign $uw_flow_value_handle_hold, :_uw4
+  try_begin
+    assign :_uw5, 0
+    store_mod :_uw6, $uw_flow_value_handle_hold, 65536
+    store_div :_uw7, $uw_flow_value_handle_hold, 65536
+    try_begin
+      eq :_uw6, 2
+      eq :_uw7, $uw_flow_value_handle___after_12_138__gen
+      neq $uw_flow_value_handle___after_12_138__state, 0
+      assign :_uw5, 1000
+    try_end
+    try_begin
+      eq :_uw6, 1
+      eq :_uw7, $uw_flow_value_handle_job__gen
+      neq $uw_flow_value_handle_job__state, 0
+      assign :_uw5, 1000
+    try_end
+    neq :_uw5, 0
+    val_add $uw_flow_value_handle_done, 1000
+  try_end
+  store_mod :_uw8, $uw_flow_value_handle_hold, 65536
+  store_div :_uw9, $uw_flow_value_handle_hold, 65536
+  try_begin
+    eq :_uw8, 2
+    eq :_uw9, $uw_flow_value_handle___after_12_138__gen
+    assign $uw_flow_value_handle___after_12_138__state, 0
+  try_end
+  try_begin
+    eq :_uw8, 1
+    eq :_uw9, $uw_flow_value_handle_job__gen
+    assign $uw_flow_value_handle_job__state, 0
+  try_end
+
+== script uw_flow_value_handle_go
+  call_script script_uw_flow_value_handle_job, 5000
+  assign :_uw10, reg0
+  assign $uw_flow_value_handle_hold, :_uw10
+  try_begin
+    assign :_uw11, 0
+    store_mod :_uw12, $uw_flow_value_handle_hold, 65536
+    store_div :_uw13, $uw_flow_value_handle_hold, 65536
+    try_begin
+      eq :_uw12, 2
+      eq :_uw13, $uw_flow_value_handle___after_12_138__gen
+      neq $uw_flow_value_handle___after_12_138__state, 0
+      assign :_uw11, 1000
+    try_end
+    try_begin
+      eq :_uw12, 1
+      eq :_uw13, $uw_flow_value_handle_job__gen
+      neq $uw_flow_value_handle_job__state, 0
+      assign :_uw11, 1000
+    try_end
+    neq :_uw11, 0
+    val_add $uw_flow_value_handle_done, 100000
+  try_end
+  store_mod :_uw14, $uw_flow_value_handle_hold, 65536
+  store_div :_uw15, $uw_flow_value_handle_hold, 65536
+  try_begin
+    eq :_uw14, 2
+    eq :_uw15, $uw_flow_value_handle___after_12_138__gen
+    assign $uw_flow_value_handle___after_12_138__state, 0
+  try_end
+  try_begin
+    eq :_uw14, 1
+    eq :_uw15, $uw_flow_value_handle_job__gen
+    assign $uw_flow_value_handle_job__state, 0
+  try_end
+  assign $uw_flow_value_handle_job__state, 0
+  assign :_uw16, 0
+  try_begin
+    neq $uw_flow_value_handle_job__state, 0
+    assign :_uw16, 1000
+  try_end
+  val_add $uw_flow_value_handle_done, :_uw16
+
+== script uw_flow_value_handle_status
+  assign :_uw_bool_ret, 0
+  assign :_uw17, 0
+  try_begin
+    assign :_uw18, 0
+    store_mod :_uw19, $uw_flow_value_handle_hold, 65536
+    store_div :_uw20, $uw_flow_value_handle_hold, 65536
+    try_begin
+      eq :_uw19, 2
+      eq :_uw20, $uw_flow_value_handle___after_12_138__gen
+      neq $uw_flow_value_handle___after_12_138__state, 0
+      assign :_uw18, 1000
+    try_end
+    try_begin
+      eq :_uw19, 1
+      eq :_uw20, $uw_flow_value_handle_job__gen
+      neq $uw_flow_value_handle_job__state, 0
+      assign :_uw18, 1000
+    try_end
+    neq :_uw18, 0
+    assign :_uw17, 1000
+  try_end
+  assign :_uw_bool_ret, :_uw17
+  assign reg0, :_uw_bool_ret
+
+== script uw_flow_value_handle___after_12_138__step
+  assign :_uw_flow_state, $uw_flow_value_handle___after_12_138__state
+  try_begin
+    eq :_uw_flow_state, 1
+    assign :id, $uw_flow_value_handle___after_12_138__l_id
+    store_current_hours :_uw398
+    store_time_of_day :_uw399
+    val_max :_uw398, :_uw399
+    ge :_uw398, $uw_flow_value_handle___after_12_138__due
+    assign $uw_flow_value_handle___after_12_138__state, -1
+    assign $uw_flow_value_handle_done, :id
+  try_end
+  try_begin
+    lt $uw_flow_value_handle___after_12_138__state, 0
+    assign $uw_flow_value_handle___after_12_138__state, 0
+  try_end
+
+== script script_uw_flow_value_handle___after_12_138
+  store_script_param :id, 1
+  try_begin
+    eq $uw_flow_value_handle___after_12_138__state, 0
+    assign $uw_flow_value_handle___after_12_138__state, -2
+    val_add $uw_flow_value_handle___after_12_138__gen, 1
+    val_mod $uw_flow_value_handle___after_12_138__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_value_handle___after_12_138__gen, 65536
+    val_add :_uw_flow_handle, 2
+    try_begin
+      try_begin
+        eq $uw_flow_value_handle___after_12_138__state, -2
+        assign $uw_flow_value_handle___after_12_138__state, 1
+        store_current_hours :_uw396
+        store_time_of_day :_uw397
+        val_max :_uw396, :_uw397
+        store_add $uw_flow_value_handle___after_12_138__due, :_uw396, 72
+        assign $uw_flow_value_handle___after_12_138__l_id, :id
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_value_handle___after_12_138__state, 0
+      assign $uw_flow_value_handle___after_12_138__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_step
+  call_script script_uw_flow_value_handle_job__step
+  call_script script_uw_flow_value_handle___after_12_138__step
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_step
+
+== scheduled (flows):0 Mission flow steps (2 flow(s); also every map frame)
+  kind Continuous phase 0 ops 3
+
+== script_origins
+  uw_flow_value_handle_job features/flow_value_handle.uw:4 [store_script_param:4 try_begin:4 eq:4 assign:4 val_add:4 val_mod:4 store_mul:4 val_add:4 try_begin:4 assign:5 try_begin:6 eq:6 assign:6 store_current_hours:6 store_time_of_day:6 val_max:6 store_add:6 assign:6 try_end:6 try_end:4 try_begin:4 lt:4 assign:4 try_end:4 assign:4 else_try:4 assign:4 try_end:4]
+  uw_flow_value_handle_arm features/flow_value_handle.uw:10 [assign:11 assign:12 call_script:12 assign:12 assign:12 try_begin:15 assign:15 store_mod:15 store_div:15 try_begin:15 eq:15 eq:15 neq:15 assign:15 try_end:15 try_begin:15 eq:15 eq:15 neq:15 assign:15 try_end:15 neq:15 val_add:16 try_end:15 store_mod:18 store_div:18 try_begin:18 eq:18 eq:18 assign:18 try_end:18 try_begin:18 eq:18 eq:18 assign:18 try_end:18]
+  uw_flow_value_handle_go features/flow_value_handle.uw:21 [call_script:22 assign:22 assign:22 try_begin:23 assign:23 store_mod:23 store_div:23 try_begin:23 eq:23 eq:23 neq:23 assign:23 try_end:23 try_begin:23 eq:23 eq:23 neq:23 assign:23 try_end:23 neq:23 val_add:24 try_end:23 store_mod:26 store_div:26 try_begin:26 eq:26 eq:26 assign:26 try_end:26 try_begin:26 eq:26 eq:26 assign:26 try_end:26 assign:27 assign:28 try_begin:28 neq:28 assign:28 try_end:28 val_add:28]
+  uw_flow_value_handle_status features/flow_value_handle.uw:31 [assign:31 assign:32 try_begin:32 assign:32 store_mod:32 store_div:32 try_begin:32 eq:32 eq:32 neq:32 assign:32 try_end:32 try_begin:32 eq:32 eq:32 neq:32 assign:32 try_end:32 neq:32 assign:32 try_end:32 assign:32 assign:31]
+  script_uw_flow_value_handle___after_12_138 features/flow_value_handle.uw:12 [store_script_param:12 try_begin:12 eq:12 assign:12 val_add:12 val_mod:12 store_mul:12 val_add:12 try_begin:12 try_begin:12 eq:12 assign:12 store_current_hours:12 store_time_of_day:12 val_max:12 store_add:12 assign:12 try_end:12 try_end:12 try_begin:12 lt:12 assign:12 try_end:12 assign:12 else_try:12 assign:12 try_end:12]

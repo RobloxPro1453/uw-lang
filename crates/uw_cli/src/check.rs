@@ -68,14 +68,14 @@ pub fn cmd(args: &[String]) -> ExitCode {
         Err(message) => {
             if json {
                 emit(Found {
-                    file: dir.join("main.uw").display().to_string(),
+                    file: dir.join(uw_core::project::entry_file(&dir)).display().to_string(),
                     line: 1,
                     column: 1,
                     end_line: 1,
                     end_column: 1,
                     code: "uw".to_owned(),
                     message: message.clone(),
-                    help: "run `uw create <mod_name>` to start a core UW mod (a folder with `main.uw`)".to_owned(),
+                    help: "run `uw create <mod_name>` to start a core UW mod (a folder with `main.uw` or a uw.toml entry)".to_owned(),
                 });
                 summary(true, 1);
                 ExitCode::FAILURE
@@ -221,7 +221,7 @@ fn emit_checker_problem(
         println!(
             "{}",
             serde_json::json!({
-                "file": problem.path.as_ref().map_or_else(|| dir.join("main.uw").display().to_string(), |path| dir.join(path).display().to_string()),
+                "file": problem.path.as_ref().map_or_else(|| dir.join(uw_core::project::entry_file(dir)).display().to_string(), |path| dir.join(path).display().to_string()),
                 "line": line, "column": column,
                 "end_line": end_line, "end_column": end_column,
                 "severity": problem.severity.word(), "code": problem.code, "message": problem.message, "help": help,
@@ -294,7 +294,7 @@ fn legacy_skipped_line(skipped: usize) -> Option<String> {
 /// A plain lowering problem's place as `check` shows it: `Some(path)` problems carry their own
 /// span/text; a path-less `path/to/x.uw:12: message` is split into file, line and trimmed
 /// message (columns stay 1..1 until [`locate_import_problem`] gives an import error its span),
-/// and anything without a place points at the top of `main.uw`.
+/// and anything without a place points at the top of the project's entry file.
 fn core_problem_place(
     dir: &Path,
     problem: &crate::core_build::Problem,
@@ -312,7 +312,7 @@ fn core_problem_place(
                     let line = line.trim().parse::<usize>().unwrap_or(1).max(1);
                     (dir.join(file).display().to_string(), line, 1, line, 1, message.trim().to_owned())
                 }
-                _ => (dir.join("main.uw").display().to_string(), 1, 1, 1, 1, text.clone()),
+                _ => (dir.join(uw_core::project::entry_file(dir)).display().to_string(), 1, 1, 1, 1, text.clone()),
             }
         }
     }
@@ -479,6 +479,9 @@ fn check_core(dir: &Path, atlas: Option<PathBuf>, json: bool) -> ExitCode {
         Ok(settings) => settings,
         Err(message) => return failed(dir, &message, json),
     };
+    if !json && settings.entry != uw_core::project::DEFAULT_ENTRY {
+        println!("entry: {}", settings.entry);
+    }
     if let Err(message) = crate::core_build_empty::check_base_unchanged(dir, settings.base) {
         return failed(dir, &message, json);
     }
@@ -588,9 +591,9 @@ fn failed(dir: &Path, message: &str, json: bool) -> ExitCode {
     if json {
         // One JSON object per error, like every other `check --json` failure: an editor must
         // never get a bare summary (or plain stderr text) for a setup failure such as a
-        // missing atlas. The error has no place of its own, so it points at the top of main.uw.
+        // missing atlas. The error has no place of its own, so it points at the top of the entry file.
         emit(Found {
-            file: dir.join("main.uw").display().to_string(),
+            file: dir.join(uw_core::project::entry_file(dir)).display().to_string(),
             line: 1,
             column: 1,
             end_line: 1,

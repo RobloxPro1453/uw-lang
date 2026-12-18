@@ -67,10 +67,10 @@ fn default_bases() -> Vec<PathBuf> {
 /// Resolve the directories to sweep. `UW_BRF_DIR` (when set and non-empty)
 /// wins and is used alone; otherwise the default locations that exist.
 fn resolve_bases() -> Vec<PathBuf> {
-    if let Ok(dir) = std::env::var("UW_BRF_DIR") {
-        if !dir.trim().is_empty() {
-            return vec![PathBuf::from(dir)];
-        }
+    if let Ok(dir) = std::env::var("UW_BRF_DIR")
+        && !dir.trim().is_empty()
+    {
+        return vec![PathBuf::from(dir)];
     }
     default_bases()
         .into_iter()

@@ -1,0 +1,15 @@
+# Derleme çıktıları (staging, kaynak haritası, grafik/akis dökümleri)
+target/
+build/
+sourcemap.json
+flow*.json
+akis.html
+*.uw-fix-tmp
+*.uw-rename-new
+*.new
+
+# Lock dosyaları DERLEME ÇIKTISI DEĞİLDİR: kayıt kimliğini (slot, akış, Native parmak izi, modül adı)
+# taşırlar ve depoda kalırlar. Bu yüzden burada dışlanmazlar; üst .gitignore'un .uw-rename.lock
+# kuralı da bu örnek için geri alınır.
+!*.lock
+!.uw-rename.lock

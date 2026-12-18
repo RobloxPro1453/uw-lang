@@ -6,6 +6,11 @@
 //! [`Vm::resolve_name`] had to invent an id for is listed in
 //! [`Vm::unbound_names`], so a typo'd troop/party name in an op list is visible
 //! after the run instead of quietly becoming a fresh valid id.
+//!
+//! Saved flow copies: [`Vm::save_flows`] snapshots the globals, campaign clock
+//! and flow lock specs; [`Vm::load_flows`] restores them and cancels saved
+//! copies whose `flows.lock` shape generation changed (a body-only edit keeps
+//! its generation and the copies continue).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt as stdfmt;
@@ -16,8 +21,12 @@ pub mod fmt_str {
 }
 #[path = "fmt.rs"]
 mod str_fmt;
+mod load;
 mod ops;
 
+pub use load::{
+    CancelReason, CancelledCopy, ContinuedCopy, FlowSave, FlowSpec, LoadReport,
+};
 pub use ops::{op_classes, sim_only_ops, supported_ops};
 
 /// One Module System operation (`(assign, ":x", 5)`, `(neg|eq, reg0, 0)`).

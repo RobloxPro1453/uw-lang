@@ -50,6 +50,7 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
         .collect();
     if p.errors.is_empty() {
         check_shadowed_imports(feature, &items, &bindings, &mut warnings);
+        warn_unused_private_names(feature, &items, &p.toks, &mut warnings);
         Ok(ast::File {
             feature: feature.to_string(),
             module: feature.to_string(),
@@ -84,6 +85,55 @@ fn check_shadowed_imports(
                 walker.check(param, true);
             }
             walker.block(body);
+        }
+    }
+}
+
+/// A top-level name starting with `_` is private to its file (DIL_V1 §9, K12). When the file
+/// itself never mentions it besides its declaration, the declaration can do nothing: say so.
+fn warn_unused_private_names(
+    feature: &str,
+    items: &[Item],
+    toks: &[Token],
+    warnings: &mut Vec<Error>,
+) {
+    let mut decls: BTreeMap<String, (Span, Vec<(usize, usize)>)> = BTreeMap::new();
+    let mut add = |ident: &Ident| {
+        // synthetic anonymous functions (`__anon0`, generated for `fn(…) { … }` literals) are
+        // called through their value, never by name: they are not user-written top-level names.
+        if !ident.text.starts_with('_') || ident.text.starts_with("__anon") {
+            return;
+        }
+        let entry = decls.entry(ident.text.clone()).or_insert((ident.span, Vec::new()));
+        entry.1.push((ident.span.start, ident.span.end));
+    };
+    for item in items {
+        match item {
+            Item::Const { name, .. }
+            | Item::Var(VarDecl { name, .. })
+            | Item::Fn { name, .. }
+            | Item::Event { name, .. }
+            | Item::Menu { name, .. }
+            | Item::Screen { name, .. }
+            | Item::Class { name, .. } => add(name),
+            _ => {}
+        }
+    }
+    for (name, (span, decl_spans)) in decls {
+        let used = toks.iter().any(|token| {
+            matches!(&token.tok, Tok::Word(word) if word == &name)
+                && !decl_spans
+                    .iter()
+                    .any(|(start, end)| token.span.start == *start && token.span.end == *end)
+        });
+        if !used {
+            warnings.push(Error {
+                code: "",
+                file: feature.to_string(),
+                line: span.line,
+                message: format!("`{name}` is never used"),
+                span: Some((span.start, span.end)),
+            });
         }
     }
 }
@@ -908,10 +958,11 @@ impl<'a> Parser<'a> {
         let t = self.peek().clone();
         if let Tok::Word(word) = &t.tok {
             match word.as_str() {
-                "const" => return self.const_item(),
+                "const" => return self.const_item(false),
                 // A top-level `let` is a live name (core council S4): its expression is worked out again at every
-                // read (`let gold = player.gold` is always the player's gold now), the same as a `const`.
-                "let" => return self.const_item(),
+                // read (`let gold = player.gold` is always the player's gold now). `live` keeps it apart from
+                // `const` for C4.3's read-only / side-effect checks.
+                "let" => return self.const_item(true),
                 "var" => return self.var_item().map(Item::Var),
                 "fn" => return self.fn_item(false),
                 "inline" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(w)) if w == "fn") =>
@@ -2220,14 +2271,18 @@ impl<'a> Parser<'a> {
         Ok(out)
     }
 
-    /// `const NAME = expr`
-    fn const_item(&mut self) -> Result<Item, ()> {
+    /// `const NAME = expr` (fixed value) or top-level `let NAME = expr` (live read-only name, C4.3).
+    fn const_item(&mut self, live: bool) -> Result<Item, ()> {
         let start = self.bump().span;
-        let name = self.ident("a constant name")?;
+        let name = self.ident(if live {
+            "a name for the top-level `let`"
+        } else {
+            "a constant name"
+        })?;
         self.expect(Tok::Assign, "'='")?;
         let value = self.expr()?;
         let span = join(start, value.span());
-        Ok(Item::Const { name, value, span })
+        Ok(Item::Const { name, value, span, live })
     }
 
     /// `var target ("=" expr)? ("in" expr ".." expr)?`, `target := NAME | KIND "." NAME`
@@ -2856,6 +2911,21 @@ impl<'a> Parser<'a> {
         let t = self.peek().clone();
         if let Tok::Word(word) = &t.tok {
             match word.as_str() {
+                "var"
+                    if !self.next_is_place_op()
+                        && matches!(
+                            self.toks.get(self.pos + 1).map(|n| &n.tok),
+                            Some(Tok::Word(_))
+                        ) =>
+                {
+                    let at = self.bump().span;
+                    self.error(
+                        at,
+                        "`var` declares a stored variable at the top of a file, not inside a function or block\n  \
+                         help: write `let name = …` for a local copy, or move `var name = …` to the top level if it should be saved",
+                    );
+                    return Err(());
+                }
                 "let" => {
                     let start = self.bump().span;
                     if self.at(&Tok::LParen) {

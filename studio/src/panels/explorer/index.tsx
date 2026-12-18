@@ -47,6 +47,16 @@ import { EXPLORER_REFRESH_EVENT, type ExplorerRefreshDetail } from "../../lib/wo
 import { invalidateUwSymbols } from "../../monacoSetup";
 import { normalizePath, useStudio } from "../../store";
 import { copyToClipboard, useContextMenu, type ContextMenuEntry } from "../../components/ContextMenu";
+import {
+  SEPARATE_PROJECT_BADGE,
+  folderContainsMainUw,
+  isMainUwEntry,
+  mainUwAt,
+  mainUwDeleteWarning,
+  mainUwProtectedMoveWarning,
+  moveBoundaryError,
+  projectRootOfEntry,
+} from "./projectRelations";
 
 const MODEL_EXTS = new Set(["brf", "obj", "gltf", "glb"]);
 const IMAGE_EXTS = new Set(["dds", "png", "jpg", "jpeg", "tga", "bmp", "webp", "gif"]);
@@ -156,6 +166,7 @@ function TreeRow({
   chevron,
   label,
   title,
+  badge,
   dirty,
   selected,
   faded,
@@ -181,6 +192,7 @@ function TreeRow({
   chevron?: ReactNode;
   label: string;
   title?: string;
+  badge?: string;
   dirty?: boolean;
   selected?: boolean;
   faded?: boolean;
@@ -338,6 +350,24 @@ function TreeRow({
           }}
         >
           {label}
+        </span>
+      )}
+      {badge && !isRenaming && (
+        <span
+          title="Kendi main.uw dosyası var; ayrı bir UW projesi"
+          style={{
+            flexShrink: 0,
+            fontSize: 10,
+            lineHeight: "14px",
+            padding: "0 4px",
+            borderRadius: 3,
+            border: "1px solid var(--border)",
+            background: "var(--surface-subtle)",
+            color: "var(--muted)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {badge}
         </span>
       )}
       {dirty && !isRenaming && (
@@ -640,7 +670,7 @@ export default function Explorer({
         if (isUw && !isMain && isInCoreProject(targetRel)) {
           try {
             const addImport = await ask(
-              `"${check.name}" oluşturuldu.\n\nmain.uw'ye import eklensin mi?`,
+              `“${check.name}” oluşturuldu.\n\nmain.uw'ye import eklensin mi?`,
               {
                 title: "UW Studio",
                 kind: "info",
@@ -716,9 +746,14 @@ export default function Explorer({
       if (!workspace || !inTauri) return;
       const isDir = entry.kind === "dir";
       const relClean = cleanRel(entry.rel);
-      const msg = isDir
-        ? `“${entry.name}” klasörü ve içindeki tüm dosyalar Geri Dönüşüm Kutusu'na taşınsın mı?\n\n(${relClean})`
-        : `“${entry.name}” dosyası Geri Dönüşüm Kutusu'na taşınsın mı?\n\n(${relClean})`;
+      const containsMainUw = isDir
+        ? folderContainsMainUw(entryByRel, relClean)
+        : isMainUwEntry(entry);
+      const msg = containsMainUw
+        ? mainUwDeleteWarning(entry.name, isDir, relClean)
+        : isDir
+          ? `“${entry.name}” klasörü ve içindeki tüm dosyalar Geri Dönüşüm Kutusu'na taşınsın mı?\n\n(${relClean})`
+          : `“${entry.name}” dosyası Geri Dönüşüm Kutusu'na taşınsın mı?\n\n(${relClean})`;
       const ok = await confirmDialog(msg);
       if (!ok) return;
       try {
@@ -733,16 +768,18 @@ export default function Explorer({
         pushConsole(`✖ Silinemedi (${relClean}): ${String(e)}`);
       }
     },
-    [workspace, closeTabsForPath, selectedRel, pushConsole, refresh],
+    [workspace, entryByRel, closeTabsForPath, selectedRel, pushConsole, refresh],
   );
 
   // Shared by inline/context-menu rename AND drag-drop move: both go through
   // `api.renameEntry` -> backend `rename_entry` -> `rename_entry_inner`, which
-  // prepares the `slots.lock` update before touching disk and rolls back on failure.
+  // rewrites project import lines and prepares the `slots.lock` update before
+  // touching disk and rolls the move back on failure.
   const performMove = useCallback(
     async (
       entry: FileEntry,
       nextRel: string,
+      renaming: boolean,
       doneLabel: string,
       failLabel: string,
     ): Promise<boolean> => {
@@ -750,12 +787,32 @@ export default function Explorer({
       const oldRel = cleanRel(entry.rel);
       const nextPath = joinWorkspacePath(workspace, nextRel);
       const isDir = entry.kind === "dir";
+      const boundaryError = moveBoundaryError(entryByRel, entry, nextRel);
+      if (boundaryError) {
+        pushConsole(`✖ ${boundaryError}`);
+        return false;
+      }
+      const touchesMainUw = isDir
+        ? folderContainsMainUw(entryByRel, oldRel)
+        : isMainUwEntry(entry);
+      if (touchesMainUw) {
+        const ok = await confirmDialog(
+          mainUwProtectedMoveWarning(entry.name, isDir, oldRel, nextRel, renaming),
+        );
+        if (!ok) {
+          pushConsole(`• main.uw korundu; ${isDir ? "klasör" : "dosya"} taşınmadı: ${oldRel}`);
+          return false;
+        }
+      }
       try {
         await api.renameEntry(entry.path, nextPath, workspace);
         closeTabsForPath(entry.path, isDir);
         setSelectedRel(nextRel);
         pushConsole(`✓ ${doneLabel}: ${oldRel} → ${nextRel}`);
-        if (isInCoreProject(oldRel)) {
+        if (
+          isInCoreProject(oldRel) &&
+          !projectRootOfEntry(entryByRel, entry).isProjectRoot
+        ) {
           const movedUw = isDir
             ? entries
                 .filter(
@@ -777,10 +834,7 @@ export default function Explorer({
             });
             const shown = mappings.slice(0, 3);
             const more = mappings.length > 3 ? ` (+${mappings.length - 3} dosya daha)` : "";
-            const warning = mappings.length === 1
-              ? "main.uw'deki import satırını güncelle"
-              : "main.uw'deki import satırlarını güncelle";
-            pushConsole(`⚠ ${warning}: ${shown.join(", ")}${more}`);
+            pushConsole(`✓ Import satırları güncellendi: ${shown.join(", ")}${more}`);
           }
         }
         refresh();
@@ -793,6 +847,7 @@ export default function Explorer({
     [
       workspace,
       entries,
+      entryByRel,
       isInCoreProject,
       closeTabsForPath,
       pushConsole,
@@ -832,7 +887,7 @@ export default function Explorer({
     const nextRel = parent ? `${parent}/${check.name}` : check.name;
     renameBusyRef.current = true;
     try {
-      await performMove(entry, nextRel, "Yeniden adlandırıldı", "Yeniden adlandırılamadı");
+      await performMove(entry, nextRel, true, "Yeniden adlandırıldı", "Yeniden adlandırılamadı");
     } finally {
       renameBusyRef.current = false;
       setRenamingRel(null);
@@ -872,7 +927,7 @@ export default function Explorer({
       if (nextRel === srcRel) return;
       renameBusyRef.current = true;
       try {
-        await performMove(source, nextRel, "Taşındı", "Taşınamadı");
+        await performMove(source, nextRel, false, "Taşındı", "Taşınamadı");
       } finally {
         renameBusyRef.current = false;
       }
@@ -1469,7 +1524,7 @@ export default function Explorer({
                 </span>
                 <span
                   className="mono"
-                  title={creating.parentRel || "(kök dizin)"}
+                  title={creating.parentRel || "(kök klasör)"}
                   style={{
                     color: "var(--text-strong)",
                     overflow: "hidden",
@@ -1599,6 +1654,11 @@ export default function Explorer({
                         unimported
                           ? `${entry.rel} — main.uw import etmiyor, derlenmez`
                           : entry.rel
+                      }
+                      badge={
+                        isDir && relClean !== "" && mainUwAt(entryByRel, relClean)
+                          ? SEPARATE_PROJECT_BADGE
+                          : undefined
                       }
                       dirty={dirty}
                       selected={isSelected}

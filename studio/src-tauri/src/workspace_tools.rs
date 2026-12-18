@@ -961,7 +961,7 @@ pub(crate) fn workspace_symbols_inner(
                             column: col as u32,
                         });
                     }
-                    uw_core::ast::Item::Const { name, value, span } => {
+                    uw_core::ast::Item::Const { name, value, span, .. } => {
                         let (line, col) = uw_core::error::line_col(&src, name.span.start.min(src.len()));
                         let val_preview = format_expr_preview(value);
                         out.push(WorkspaceSymbolOut {

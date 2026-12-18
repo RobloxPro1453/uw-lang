@@ -30,9 +30,10 @@
 //! that one copy's generation, which keeps two copies started equally often from naming the same run.
 //!
 //! A flow is *mission-bound* (D3k-c, M1-wait §1) when a plan state waits on the mission clock or a kept local
-//! is an `agent`/`scene_prop`: its step script then only steps while `$uw_in_mission` is 1 (written every
-//! frame by the mission dispatcher), and the map stepper (`script_uw_flow_map`) cancels its copies the first
-//! map turn after a mission — the flag still reads 1 from the last mission frame — and clears the flag.
+//! is an `agent`/scene prop instance (`prop_instance` / `prop`): its step script then only steps while
+//! `$uw_in_mission` is 1 (written every frame by the mission dispatcher), and the map stepper
+//! (`script_uw_flow_map`) cancels its copies the first map turn after a mission — the flag still reads 1 from
+//! the last mission frame — and clears the flag.
 //!
 //! `wait f(x)` inside a flow has the steps of `f` written into it (a frame of the plan): they run with the names of
 //! the file `f` is in, and their locals are `:_uw_call<n>_<name>`, kept in `$uw_F_f__c<n>_<name>`.
@@ -514,19 +515,28 @@ impl Ctx<'_> {
         let Some((script, arity, _)) = self.user_fn(&parts) else {
             return Err(self.error(
                 span,
-                &format!("`start` runs a function written with `fn`; '{shown}' is not one"),
+                &format!(
+                    "`start` runs a function written with `fn`; '{shown}' is not one\n\
+                     help: write `fn {shown}(..) {{ wait … }}` first, or call a kit action without `start`"
+                ),
             ));
         };
         if self.flow_of(&parts).is_none() {
             return Err(self.error(
                 span,
-                &format!("`{shown}` has no `wait`, so it is not a flow: call it as `{shown}(..)`"),
+                &format!(
+                    "`{shown}` has no `wait`, so it is not a flow: call it as `{shown}(..)`\n\
+                     help: a flow is a `fn` with `wait` in it; use `start {shown}(..)` only for one, and \
+                     call a plain function as `{shown}(..)`"
+                ),
             ));
         }
         if self.continuous {
             return Err(self.error(
                 span,
-                "`start` inside an every-frame block would try again on every frame; start it from a listener",
+                "`start` inside an every-frame block would try again on every frame; start it from a listener\n\
+                 help: start the flow in an `on … { … }` listener or before the continuous block, and let the \
+                 listener check whether it is needed",
             ));
         }
         self.allow_flow_call = true;
@@ -976,13 +986,17 @@ impl Ctx<'_> {
 
     /// D3k-c: is this plan mission-bound (M1-wait §1)? Conservatively: any state waits on the
     /// mission clock (a literal `seconds`/`minutes`/`frame` duration, or a constant resolving to
-    /// one in its frame's file), or any kept local's kind is `agent`/`scene_prop` (an engine
-    /// object that dies with the mission). `run.kinds` is complete by the time this runs (the
-    /// start and step scripts are generated); a wait that does not resolve here simply does not
-    /// bind (its own lowering reports it, as before).
+    /// one in its frame's file), or any kept local's kind is `agent` or a scene prop instance
+    /// (`prop_instance`, the durable loop/param kind, or `prop` as event/record params write it)
+    /// — an engine object that dies with the mission. `run.kinds` is complete by the time this
+    /// runs (the start and step scripts are generated); a wait that does not resolve here simply
+    /// does not bind (its own lowering reports it, as before).
     fn plan_mission_bound(&mut self, plan: &Plan, run: &FlowRun) -> bool {
         for ((_, _), (kind, _)) in &run.kinds {
-            if matches!(kind.as_deref(), Some("agent") | Some("scene_prop")) {
+            if matches!(
+                kind.as_deref(),
+                Some("agent") | Some("scene_prop") | Some("prop_instance") | Some("prop")
+            ) {
                 return true;
             }
         }

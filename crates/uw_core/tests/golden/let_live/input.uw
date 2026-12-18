@@ -1,0 +1,14 @@
+var n = 0
+let live = n + 1
+let THREE = 1 + 2
+let town = global.current_town
+
+fn bump() {
+  n = 1
+  n = live
+  n = live
+  n = THREE
+  if town == party.main_party {
+    n = 2
+  }
+}

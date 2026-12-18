@@ -100,9 +100,7 @@ pub(crate) fn read_project_files(
     truncated: &mut bool,
 ) -> Vec<(String, String, String)> {
     let mut files: Vec<(String, String, String)> = Vec::new();
-    let mut found: Vec<(String, PathBuf)> = Vec::new();
-    collect_uw(root, "", &mut found);
-    found.sort();
+    let found = crate::project_scan::project_uw_files(root);
     let main_path = root.join("main.uw");
     let mut candidates: Vec<(String, String, PathBuf)> = Vec::new();
     if main_path.is_file() {
@@ -141,36 +139,6 @@ pub(crate) fn read_project_files(
         }
     }
     files
-}
-
-/// Every project `.uw` file under `dir` (shown relative to the project root),
-/// mirroring `uw_cli`'s `collect_project_uw`: skipped are hidden folders,
-/// `target`, `node_modules`, the root `std/` folder and any folder with its
-/// own `main.uw` (a nested project). The root `main.uw` is added by the caller.
-fn collect_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let rel = if shown.is_empty() {
-            name.clone()
-        } else {
-            format!("{shown}/{name}")
-        };
-        if path.is_dir() {
-            let skipped = name.starts_with('.')
-                || matches!(name.as_str(), "target" | "node_modules")
-                || (shown.is_empty() && name == "std")
-                || path.join("main.uw").is_file();
-            if !skipped {
-                collect_uw(&path, &rel, out);
-            }
-        } else if path.extension().is_some_and(|ext| ext == "uw") && rel != "main.uw" {
-            out.push((rel, path));
-        }
-    }
 }
 
 /// One written field of a declaration: name, kit-layout text, and a literal

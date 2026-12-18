@@ -16,6 +16,7 @@ pub mod lower;
 pub mod modules;
 pub mod native_lock;
 pub mod parse;
+pub mod project;
 pub mod regalloc;
 pub mod slots;
 pub mod ty;

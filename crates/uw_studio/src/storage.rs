@@ -67,10 +67,10 @@ pub fn load_folder(folder: &Path) -> Result<LoadedMod, String> {
             let doc_recs = doc.records.get(table);
             let counts_agree = doc_recs.is_some_and(|recs| recs.len() == chunks.len());
             for (pos, (id, chunk)) in chunks.into_iter().enumerate() {
-                if counts_agree {
-                    if let Some(rec) = doc_recs.and_then(|recs| recs.get(pos)) {
-                        record_texts.insert(rec.id.clone(), chunk.clone());
-                    }
+                if counts_agree
+                    && let Some(rec) = doc_recs.and_then(|recs| recs.get(pos))
+                {
+                    record_texts.insert(rec.id.clone(), chunk.clone());
                 }
                 record_texts.insert(id, chunk);
             }
@@ -159,13 +159,13 @@ pub fn split_records_text(text: &str) -> Vec<(String, String)> {
     let mut depth: i32 = 0;
     let mut in_string = false;
     for line in text.lines() {
-        if depth == 0 && !in_string {
-            if let Some(id) = record_header_id(line) {
-                if let Some(prev) = cur_id.take() {
-                    out.push((prev, std::mem::take(&mut cur).trim_end().to_string()));
-                }
-                cur_id = Some(id);
+        if depth == 0 && !in_string
+            && let Some(id) = record_header_id(line)
+        {
+            if let Some(prev) = cur_id.take() {
+                out.push((prev, std::mem::take(&mut cur).trim_end().to_string()));
             }
+            cur_id = Some(id);
         }
         if cur_id.is_some() {
             cur.push_str(line);

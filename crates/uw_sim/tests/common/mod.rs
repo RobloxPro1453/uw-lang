@@ -1,9 +1,12 @@
 //! Small shared helpers for `uw_sim` integration tests.
 //!
 //! These only build [`Arg`]/[`Op`] values and the compiler's guard shape; they
-//! carry no simulator semantics of their own.
+//! carry no simulator semantics of their own. [`bridge`] is the real
+//! `.uw` -> `uw_core` lowering -> `Vm` loader for tests that start from source.
 
 #![allow(dead_code)]
+
+pub mod bridge;
 
 use uw_sim::{Arg, Op};
 

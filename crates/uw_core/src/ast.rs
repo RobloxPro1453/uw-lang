@@ -48,6 +48,9 @@ pub enum Item {
         name: Ident,
         value: Expr,
         span: Span,
+        /// True for a top-level `let`: a live, read-only name (C4.3 / K10). `false` for `const`,
+        /// whose value is fixed at compile time.
+        live: bool,
     },
     Var(VarDecl),
     /// `fn NAME(a, b: agent) { … }`: `param_kinds[i]` is the kind written after parameter `i` (`: agent`), if any.

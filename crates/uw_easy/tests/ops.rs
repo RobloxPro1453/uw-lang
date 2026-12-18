@@ -52,16 +52,16 @@ fn root() -> PathBuf {
 /// The real kit: the atlas when this lane has one, else the kit header it is dumped from.
 fn kit_atlas() -> Option<Atlas> {
     let atlas = root().join("target/uw-staging/atlas.json");
-    if atlas.is_file() {
-        if let Ok(atlas) = Atlas::from_path(&atlas) {
-            return Some(atlas);
-        }
+    if atlas.is_file()
+        && let Ok(atlas) = Atlas::from_path(&atlas)
+    {
+        return Some(atlas);
     }
     let header = root().join("target/ref/kit/header_operations.py");
-    if header.is_file() {
-        if let Ok(atlas) = uw_easy::ops::atlas_from_header(&header) {
-            return Some(atlas);
-        }
+    if header.is_file()
+        && let Ok(atlas) = uw_easy::ops::atlas_from_header(&header)
+    {
+        return Some(atlas);
     }
     None
 }

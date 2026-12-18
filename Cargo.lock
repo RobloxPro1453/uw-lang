@@ -1282,6 +1282,10 @@ dependencies = [
 [[package]]
 name = "uw_sim"
 version = "0.3.1"
+dependencies = [
+ "uw_atlas",
+ "uw_core",
+]
 
 [[package]]
 name = "uw_studio"

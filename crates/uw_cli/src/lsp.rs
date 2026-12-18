@@ -299,13 +299,14 @@ fn check_json_provider(path: &Path, buffer: Option<&str>) -> Vec<Diag> {
     diags
 }
 
-/// The project folder owning `path`: the nearest ancestor with a `main.uw` at its root
-/// (a core project's entry — a lone `features/` folder full of `.uw` files must not be
-/// mistaken for a legacy folder). Falls back to any ancestor `detect_project` accepts.
+/// The project folder owning `path`: the nearest ancestor with its entry file (`uw.toml`'s `entry`,
+/// else `main.uw`) at its root (a core project's entry — a lone `features/` folder full of `.uw`
+/// files must not be mistaken for a legacy folder). Falls back to any ancestor `detect_project`
+/// accepts.
 fn project_folder_for(path: &Path) -> Option<PathBuf> {
     path.ancestors()
         .skip(1)
-        .find(|dir| dir.join("main.uw").is_file())
+        .find(|dir| dir.join(uw_core::project::entry_file(dir)).is_file())
         .map(Path::to_path_buf)
         .or_else(|| {
             path.ancestors()
@@ -1022,8 +1023,9 @@ fn import_completion_candidates(
     let already_imported =
         |target: &Path| imported_targets.iter().any(|used| same_fs_path(used, target));
     let project = crate::core_build::read_project(folder).unwrap_or_default();
+    let entry = uw_core::project::entry_file(folder);
     for (_, shown, _) in &project {
-        if shown == "main.uw" {
+        if shown == &entry {
             continue;
         }
         let inner = shown.strip_prefix("features/").unwrap_or(shown);
@@ -1415,7 +1417,7 @@ fn word_at(text: &str, line: usize, character: usize) -> Option<(String, usize, 
     Some((chars[start..end].iter().collect(), start, end))
 }
 
-/// The phrase the checker's unused-import warning carries in every file but `main.uw`.
+/// The phrase the checker's unused-import warning carries in every file but the entry file.
 const UNUSED_IMPORT_MARKER: &str = "is never used in this file";
 
 /// One diagnostic in LSP wire form (`range` 0-based, `source`/`code` as published).

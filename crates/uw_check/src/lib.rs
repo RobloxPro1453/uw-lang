@@ -576,10 +576,9 @@ impl Ctx<'_> {
         let pos = Value::Const { name: "pos1".into(), module: "header_common".into() };
         let flag = Value::Ref(format!("$uw_area_{}_inside", area.name));
 
-        let mut ops = Vec::new();
+        let mut ops = vec![made_op("set_fixed_point_multiplier", vec![Value::Int(100)], &origin)];
         // Positions are read as meters × 100 (header_operations.py:328-329); coordinates are stored
         // the same way, so both are compared without dividing.
-        ops.push(made_op("set_fixed_point_multiplier", vec![Value::Int(100)], &origin));
         ops.push(made_op("party_get_position", vec![pos.clone(), Value::Ref("p_main_party".into())], &origin));
         ops.push(made_op("position_get_x", vec![x.clone(), pos.clone()], &origin));
         ops.push(made_op("position_get_y", vec![y.clone(), pos], &origin));
@@ -645,11 +644,11 @@ impl Ctx<'_> {
                 }
                 Stmt::Assign { target, op, value, span } => {
                     // `player.gold += 1000` is a call to the fn the word names (T-082).
-                    if let Arg::Name(name) = target {
-                        if is_dotted(name) {
-                            self.dotted_assign(name, *op, value, *span, &mut out);
-                            continue;
-                        }
+                    if let Arg::Name(name) = target
+                        && is_dotted(name)
+                    {
+                        self.dotted_assign(name, *op, value, *span, &mut out);
+                        continue;
                     }
                     // A dotted word in the value is read into a temporary before this statement.
                     let mut pre = Vec::new();
@@ -700,7 +699,7 @@ impl Ctx<'_> {
                     }
                 }
                 Stmt::Attempt { arms, span } => {
-                    let entered = arms.first().map_or(true, |body| self.stmts_enter(body.span));
+                    let entered = arms.first().is_none_or(|body| self.stmts_enter(body.span));
                     let arms = if entered {
                         arms.iter().map(|body| self.stmts(&body.stmts)).collect()
                     } else {
@@ -1542,6 +1541,10 @@ impl Ctx<'_> {
     }
 
     /// A new option; `native` is the menu's Native option id list when it already exists.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "option fields are checked together in one place; a parameter struct would only move the arguments"
+    )]
     fn build_option(
         &mut self,
         menu: &str,
@@ -1554,16 +1557,16 @@ impl Ctx<'_> {
     ) -> Option<NewOption> {
         let id_span = id.span;
         let id = self.option_id(id)?;
-        if let Some(native) = native {
-            if native.iter().any(|existing| existing == &id) {
-                self.error(diag(
-                    E0206_OPTION_EXISTS,
-                    format!("menu '{menu}' already has option '{id}'"),
-                    id_span,
-                    Some(format!("change it with `change option {id}`")),
-                ));
-                return None;
-            }
+        if let Some(native) = native
+            && native.iter().any(|existing| existing == &id)
+        {
+            self.error(diag(
+                E0206_OPTION_EXISTS,
+                format!("menu '{menu}' already has option '{id}'"),
+                id_span,
+                Some(format!("change it with `change option {id}`")),
+            ));
+            return None;
         }
         self.check_text(text, span);
         let condition = match when {
@@ -1583,6 +1586,10 @@ impl Ctx<'_> {
         }
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "patch fields mirror the parsed menu-option syntax node without an intermediate struct"
+    )]
     fn insert_option_patch(
         &mut self,
         menu: &str,
@@ -1608,6 +1615,10 @@ impl Ctx<'_> {
         })
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "patch fields mirror the parsed menu-option syntax node without an intermediate struct"
+    )]
     fn change_option_patch(
         &mut self,
         menu: &str,
@@ -1716,21 +1727,20 @@ impl Ctx<'_> {
             Some(op) if !self.native => op.name.clone(),
             _ => text.to_string(),
         };
-        if let Some(op) = op.filter(|_| !self.native) {
-            if let Some(min) = min_args(op) {
-                if stmt.args.len() < min {
-                    let mut d = diag(
-                        E0203_TOO_FEW,
-                        format!("'{name}' needs at least {min} values, got {}", stmt.args.len()),
-                        stmt.span,
-                        Some(format!("Native: {}", op.signature.trim())),
-                    );
-                    if let Some(line) = op.line {
-                        d.notes.push(format!("header_operations.py:{line}"));
-                    }
-                    self.error(d);
-                }
+        if let Some(op) = op.filter(|_| !self.native)
+            && let Some(min) = min_args(op)
+            && stmt.args.len() < min
+        {
+            let mut d = diag(
+                E0203_TOO_FEW,
+                format!("'{name}' needs at least {min} values, got {}", stmt.args.len()),
+                stmt.span,
+                Some(format!("Native: {}", op.signature.trim())),
+            );
+            if let Some(line) = op.line {
+                d.notes.push(format!("header_operations.py:{line}"));
             }
+            self.error(d);
         }
         let mut args = Vec::new();
         for arg in &stmt.args {
@@ -1814,19 +1824,19 @@ impl Ctx<'_> {
         };
         // The operation takes the loop variable first, so the values count is one more than `args`.
         let given = 1 + args.len();
-        if let Some(min) = min_args(op) {
-            if given < min {
-                let mut d = diag(
-                    E0203_TOO_FEW,
-                    format!("'{name}' needs at least {min} values, got {given}"),
-                    span,
-                    Some(format!("Native: {}", op.signature.trim())),
-                );
-                if let Some(line) = op.line {
-                    d.notes.push(format!("header_operations.py:{line}"));
-                }
-                self.error(d);
+        if let Some(min) = min_args(op)
+            && given < min
+        {
+            let mut d = diag(
+                E0203_TOO_FEW,
+                format!("'{name}' needs at least {min} values, got {given}"),
+                span,
+                Some(format!("Native: {}", op.signature.trim())),
+            );
+            if let Some(line) = op.line {
+                d.notes.push(format!("header_operations.py:{line}"));
             }
+            self.error(d);
         }
         Some(uw_lower::Stmt::For { op: name, var: var?, args: values, body, origin: self.origin(span) })
     }
@@ -2468,16 +2478,16 @@ pub fn check_with_schemas(
                         });
                         continue;
                     }
-                    if let Some(bare) = strip_menu_prefix(&target.text) {
-                        if let Some(once) = strip_menu_prefix(bare) {
-                            ctx.error(diag(
-                                E0208_BAD_ID,
-                                format!("'{}' has the menu prefix twice", target.text),
-                                target.span,
-                                Some(format!("write it once: 'menu_{once}'")),
-                            ));
-                            continue;
-                        }
+                    if let Some(bare) = strip_menu_prefix(&target.text)
+                        && let Some(once) = strip_menu_prefix(bare)
+                    {
+                        ctx.error(diag(
+                            E0208_BAD_ID,
+                            format!("'{}' has the menu prefix twice", target.text),
+                            target.span,
+                            Some(format!("write it once: 'menu_{once}'")),
+                        ));
+                        continue;
                     }
                     let Some(entry) = find_menu(atlas, &target.text) else {
                         let menus = atlas.tables.get("menus");
@@ -3469,11 +3479,10 @@ mod tests {
             matches!(&tree[0], uw_lower::Stmt::For { var, .. } if var == &Value::Ref(":i".into())),
             "{tree:?}"
         );
-        for bad in [Arg::Int(1, line_span(1))] {
-            let errs =
-                run_stmts(vec![for_stmt(bad, "range", vec![int(0), int(3)], vec![])]).unwrap_err();
-            assert!(errs[0].contains("loop variable"), "{errs:?}");
-        }
+        let bad = Arg::Int(1, line_span(1));
+        let errs =
+            run_stmts(vec![for_stmt(bad, "range", vec![int(0), int(3)], vec![])]).unwrap_err();
+        assert!(errs[0].contains("loop variable"), "{errs:?}");
         let tree = run_stmts(vec![for_stmt(
             Arg::Global(ident("$i", 1)),
             "range",

@@ -493,6 +493,33 @@ fn find_core_project_root(path: &Path, workspace_root: &Path) -> Option<PathBuf>
     None
 }
 
+/// The project folder a new destination path will belong to: the nearest
+/// folder (starting at `start_dir`, never above `workspace_root`) that has
+/// its own `main.uw`. `None` when the destination is outside every project.
+fn nearest_project_root(start_dir: &Path, workspace_root: &Path) -> Option<PathBuf> {
+    let mut cur = Some(start_dir.to_path_buf());
+    while let Some(dir) = cur {
+        if dir.join("main.uw").is_file() {
+            return Some(dir);
+        }
+        if dir == workspace_root || !dir.starts_with(workspace_root) {
+            break;
+        }
+        cur = dir.parent().map(Path::to_path_buf);
+    }
+    None
+}
+
+/// Human-readable project folder name for a move-boundary error (the folder's
+/// last component, or its full path when it has none).
+fn project_label(project_root: &Path) -> String {
+    project_root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| project_root.display().to_string())
+}
+
 fn uw_stem(path: &str) -> &str {
     let no_ext = path.strip_suffix(".uw").unwrap_or(path);
     no_ext.rsplit('/').next().unwrap_or(no_ext)
@@ -517,44 +544,6 @@ fn dir_contains_uw(dir: &Path) -> bool {
         }
     }
     false
-}
-
-/// Every project `.uw` path (slashes, relative to `root`), the same walk core's `read_project` does.
-fn collect_core_uw_paths(dir: &Path, shown: &str, out: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-    paths.sort();
-    for path in paths {
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let rel = if shown.is_empty() {
-            name.clone()
-        } else {
-            format!("{shown}/{name}")
-        };
-        if path.is_dir() {
-            let skipped = name.starts_with('.')
-                || matches!(name.as_str(), "target" | "node_modules")
-                || (shown.is_empty() && name == "std")
-                || path.join("main.uw").is_file();
-            if !skipped {
-                collect_core_uw_paths(&path, &rel, out);
-            }
-        } else if path.extension().and_then(|e| e.to_str()) == Some("uw") && rel != "main.uw" {
-            out.push(rel);
-        }
-    }
-}
-
-fn core_project_uw_paths(root: &Path) -> Vec<String> {
-    let mut out = vec!["main.uw".to_string()];
-    collect_core_uw_paths(root, "", &mut out);
-    out.sort();
-    out
 }
 
 fn write_lock_temp(lock_path: &Path, text: &str) -> Result<PathBuf, String> {
@@ -627,12 +616,10 @@ where
 fn plan_lock_update(
     old_abs: &Path,
     new_abs: &Path,
-    workspace_root: &Path,
+    core_root: &Path,
 ) -> Result<Option<LockUpdate>, String> {
+    let core_root = core_root.to_path_buf();
     let old_is_dir = old_abs.is_dir();
-    let Some(core_root) = find_core_project_root(old_abs, workspace_root) else {
-        return Ok(None);
-    };
     let Some(old_rel) = slash_rel(&core_root, old_abs).filter(|r| !r.is_empty()) else {
         return Ok(None);
     };
@@ -663,7 +650,7 @@ fn plan_lock_update(
 
     if !old_is_dir {
         if legacy {
-            let project_paths = core_project_uw_paths(&core_root);
+            let project_paths = crate::project_scan::project_uw_paths(&core_root);
             if !project_paths.iter().any(|p| p == &old_rel) {
                 return Ok(None);
             }
@@ -690,7 +677,7 @@ fn plan_lock_update(
             mappings.push((old_rel, new_rel, part));
         }
     } else if legacy {
-        let project_paths = core_project_uw_paths(&core_root);
+        let project_paths = crate::project_scan::project_uw_paths(&core_root);
         let prefix = format!("{old_rel}/");
         let affected: Vec<String> = project_paths
             .iter()
@@ -760,6 +747,410 @@ fn plan_lock_update(
     }))
 }
 
+/// One project file whose import lines change in a rename/move: the original
+/// text (read before the move) and the updated text, both already validated
+/// by the parser. Nothing is written yet; [`stage_import_rewrites`] writes
+/// them to temporary files beside the final targets.
+struct PreparedImport {
+    shown_before: String,
+    path_after: PathBuf,
+    original: String,
+    updated: String,
+}
+
+/// A staged import rewrite: `new_temp_*` holds the updated text, `backup_*`
+/// the original text, each created next to the target (or at the old place
+/// when a folder move will carry it). The caller renames `new_temp_final`
+/// over `path` only after the file move succeeded; a failure puts the backup
+/// back and removes every remaining temporary file.
+struct ImportRewrite {
+    path: PathBuf,
+    new_temp_created: PathBuf,
+    new_temp_final: PathBuf,
+    backup_created: PathBuf,
+    backup_final: PathBuf,
+    applied: bool,
+}
+
+/// Rewrites the import lines of one project file for moved modules, mirroring
+/// `uw rename module` (`crates/uw_cli/src/core_build.rs`): only the dotted
+/// path span changes, plus ` as <old bound>` when an unaliased import's bound
+/// name would otherwise change. Comments, line order, BOM and CRLF stay
+/// byte-for-byte; an explicit `as` alias is kept as written. Returns `None`
+/// when no import names a moved module. The updated text must parse.
+fn rewrite_import_lines(
+    shown: &str,
+    text: &str,
+    every_path: &BTreeSet<String>,
+    moved_new_dotted: &BTreeMap<String, String>,
+) -> Result<Option<String>, String> {
+    let feature = Path::new(shown)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("main");
+    let parsed = uw_core::parse(feature, shown, text).map_err(|errors| {
+        let first = errors
+            .first()
+            .map(|e| format!("{}:{}: {}", shown, e.line, e.message))
+            .unwrap_or_else(|| shown.to_owned());
+        format!("{first}; import satırları güncellenemedi, dosya taşınmadı")
+    })?;
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    for import in &parsed.imports {
+        let parts: Vec<&str> = import.path.parts.iter().map(|p| p.text.as_str()).collect();
+        if parts.is_empty() || parts.first() == Some(&"std") {
+            continue;
+        }
+        // Same resolution as `uw_cli::core_build::resolve_import`: direct from
+        // the project root first, then the older `features/...` path.
+        let direct = format!("{}.uw", parts.join("/"));
+        let resolved = if every_path.contains(&direct) {
+            Some(direct)
+        } else {
+            let legacy = format!("features/{direct}");
+            if every_path.contains(&legacy) {
+                Some(legacy)
+            } else {
+                None
+            }
+        };
+        let Some(old_file) = resolved else {
+            continue;
+        };
+        let Some(new_dotted) = moved_new_dotted.get(&old_file) else {
+            continue;
+        };
+        let new_bound = new_dotted.rsplit('.').next().unwrap_or(new_dotted.as_str());
+        let replacement = match &import.alias {
+            Some(_) => new_dotted.clone(),
+            None => {
+                let old_bound = import.bound_name().unwrap_or("");
+                if old_bound == new_bound {
+                    new_dotted.clone()
+                } else {
+                    format!("{new_dotted} as {old_bound}")
+                }
+            }
+        };
+        let (start, end) = (import.path.span.start, import.path.span.end);
+        if start > end || end > text.len() || !text.is_char_boundary(start) || !text.is_char_boundary(end) {
+            return Err(format!(
+                "{shown}: import satırının konumu dosya dışında; dosya taşınmadı"
+            ));
+        }
+        edits.push((start, end, replacement));
+    }
+    if edits.is_empty() {
+        return Ok(None);
+    }
+    edits.sort_by_key(|(start, _, _)| *start);
+    for pair in edits.windows(2) {
+        if pair[0].1 > pair[1].0 {
+            return Err(format!(
+                "{shown}: import satırları çakışıyor; dosya taşınmadı"
+            ));
+        }
+    }
+    let mut out = text.to_owned();
+    for (start, end, replacement) in edits.into_iter().rev() {
+        out.replace_range(start..end, &replacement);
+    }
+    if let Err(errors) = uw_core::parse(feature, shown, &out) {
+        let first = errors
+            .first()
+            .map(|e| format!("{}:{}: {}", shown, e.line, e.message))
+            .unwrap_or_else(|| shown.to_owned());
+        return Err(format!(
+            "{shown}: import satırı güncellenince ayrıştırılamıyor ({first}); dosya taşınmadı"
+        ));
+    }
+    Ok(Some(out))
+}
+
+/// Prepares every import rewrite for moving `old_abs` to `new_abs` inside the
+/// core project at `core_root`: rewrites project files that import a moved
+/// `.uw` file (a folder move also rewrites moved files' own imports), matching
+/// the exact dots-to-slashes path the new file will have. Reads and parses
+/// all files before anything is written; any error leaves everything as is.
+fn plan_import_rewrites(
+    core_root: &Path,
+    old_abs: &Path,
+    new_abs: &Path,
+) -> Result<Vec<PreparedImport>, String> {
+    let project_paths = crate::project_scan::project_uw_paths(core_root);
+    let Some(old_rel) = slash_rel(core_root, old_abs).filter(|r| !r.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let Some(new_rel) = slash_rel(core_root, new_abs).filter(|r| !r.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let old_is_dir = old_abs.is_dir();
+    // (old shown path, new shown path) for every moved project `.uw` file.
+    let mut moved: Vec<(String, String)> = Vec::new();
+    if old_is_dir {
+        let prefix = format!("{old_rel}/");
+        for path in &project_paths {
+            if let Some(rest) = path.strip_prefix(&prefix) {
+                moved.push((path.clone(), format!("{new_rel}/{rest}")));
+            }
+        }
+    } else if project_paths.iter().any(|path| path == &old_rel) {
+        moved.push((old_rel.clone(), new_rel.clone()));
+    }
+    if moved.is_empty() {
+        return Ok(Vec::new());
+    }
+    let every_path: BTreeSet<String> = project_paths.iter().cloned().collect();
+    let moved_new_dotted: BTreeMap<String, String> = moved
+        .iter()
+        .map(|(old, new)| {
+            (
+                old.clone(),
+                new.strip_suffix(".uw").unwrap_or(new).replace('/', "."),
+            )
+        })
+        .collect();
+    let mut rewrites = Vec::new();
+    for shown in &project_paths {
+        let source_path = core_root.join(shown);
+        let text = std::fs::read_to_string(&source_path)
+            .map_err(|e| format!("{shown}: okunamadı ({e}); dosya taşınmadı"))?;
+        let Some(updated) = rewrite_import_lines(shown, &text, &every_path, &moved_new_dotted)?
+        else {
+            continue;
+        };
+        if updated == text {
+            continue;
+        }
+        let shown_after = moved
+            .iter()
+            .find(|(old, _)| old == shown)
+            .map(|(_, new)| new.clone())
+            .unwrap_or_else(|| shown.clone());
+        rewrites.push(PreparedImport {
+            shown_before: shown.clone(),
+            path_after: core_root.join(shown_after),
+            original: text,
+            updated,
+        });
+    }
+    Ok(rewrites)
+}
+
+/// Creates a uniquely named, exclusively created temporary file holding
+/// `bytes` in `stage_dir`, returning `(created path, final path after a folder
+/// move)`. Existing files are never overwritten or followed.
+fn create_stage_temp(
+    stage_dir: &Path,
+    final_parent: &Path,
+    target_name: &str,
+    tag: &str,
+    bytes: &[u8],
+) -> Result<(PathBuf, PathBuf), String> {
+    use std::io::Write as _;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static STAGE_COUNTER: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..1000u32 {
+        let seq = STAGE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let name = format!(
+            ".{target_name}.uw-rename-{tag}-{}-{seq}.tmp",
+            std::process::id()
+        );
+        let candidate = stage_dir.join(&name);
+        let candidate_s = candidate.to_string_lossy().into_owned();
+        ensure_write_allowed(&candidate_s)?;
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(mut file) => {
+                let written = file.write_all(bytes).and_then(|()| file.sync_all());
+                drop(file);
+                if let Err(e) = written {
+                    let _ = std::fs::remove_file(&candidate);
+                    return Err(format!(
+                        "{candidate_s}: {e}; geçici dosya yazılamadı, dosya taşınmadı"
+                    ));
+                }
+                return Ok((candidate, final_parent.join(&name)));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                return Err(format!(
+                    "{candidate_s}: {e}; geçici dosya açılamadı, dosya taşınmadı"
+                ))
+            }
+        }
+    }
+    Err(format!(
+        "{}: geçici dosya adı bulunamadı; dosya taşınmadı",
+        stage_dir.display()
+    ))
+}
+
+/// Stages one prepared import rewrite as two temporary files (new text and a
+/// backup of the original). A target whose final folder already exists is
+/// staged beside it; a file inside a moved folder is staged at its old place
+/// so the folder rename carries the temporary files with it.
+fn stage_import_rewrite(
+    prepared: &PreparedImport,
+    core_root: &Path,
+) -> Result<ImportRewrite, String> {
+    let target = &prepared.path_after;
+    let target_parent = target
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| core_root.to_path_buf());
+    let target_name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "dosya.uw".to_owned());
+    let (stage_dir, final_parent) = if target_parent.is_dir() {
+        (target_parent.clone(), target_parent)
+    } else {
+        let old_path = core_root.join(&prepared.shown_before);
+        let old_parent = old_path
+            .parent()
+            .map(Path::to_path_buf)
+            .ok_or_else(|| format!("{}: klasör bulunamadı; dosya taşınmadı", prepared.shown_before))?;
+        (old_parent, target_parent)
+    };
+    ensure_write_allowed(&target.to_string_lossy())?;
+    let (new_temp_created, new_temp_final) = create_stage_temp(
+        &stage_dir,
+        &final_parent,
+        &target_name,
+        "new",
+        prepared.updated.as_bytes(),
+    )?;
+    let (backup_created, backup_final) = match create_stage_temp(
+        &stage_dir,
+        &final_parent,
+        &target_name,
+        "old",
+        prepared.original.as_bytes(),
+    ) {
+        Ok(pair) => pair,
+        Err(e) => {
+            let _ = std::fs::remove_file(&new_temp_created);
+            let _ = std::fs::remove_file(&new_temp_final);
+            return Err(e);
+        }
+    };
+    Ok(ImportRewrite {
+        path: target.clone(),
+        new_temp_created,
+        new_temp_final,
+        backup_created,
+        backup_final,
+        applied: false,
+    })
+}
+
+/// Stages every prepared import rewrite; if one cannot be staged, the temps
+/// already written are removed and nothing is left behind.
+fn stage_import_rewrites(
+    prepared: &[PreparedImport],
+    core_root: &Path,
+) -> Result<Vec<ImportRewrite>, String> {
+    let mut out = Vec::with_capacity(prepared.len());
+    for item in prepared {
+        match stage_import_rewrite(item, core_root) {
+            Ok(rewrite) => out.push(rewrite),
+            Err(e) => {
+                for staged in &out {
+                    cleanup_import_temps(staged);
+                }
+                return Err(e);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Removes every temporary file an edit may have created (both the place it
+/// was created and the place a folder move would have carried it to).
+fn cleanup_import_temps(edit: &ImportRewrite) {
+    let _ = std::fs::remove_file(&edit.new_temp_created);
+    let _ = std::fs::remove_file(&edit.new_temp_final);
+    let _ = std::fs::remove_file(&edit.backup_created);
+    let _ = std::fs::remove_file(&edit.backup_final);
+}
+
+/// Renames each staged updated text over its target. Stops at the first
+/// failure; the caller rolls back the edits already applied.
+fn apply_import_rewrites(rewrites: &mut [ImportRewrite]) -> Result<(), (String, String)> {
+    for edit in rewrites.iter_mut() {
+        match std::fs::rename(&edit.new_temp_final, &edit.path) {
+            Ok(()) => edit.applied = true,
+            Err(e) => return Err((edit.path.display().to_string(), e.to_string())),
+        }
+    }
+    Ok(())
+}
+
+/// Puts the original text back for every applied import edit (newest first,
+/// by renaming the staged backup over it) and removes every temporary file
+/// not needed anymore. A failed restore leaves its backup in place and is
+/// reported, so the original text is never lost.
+fn rollback_import_rewrites(rewrites: &mut [ImportRewrite]) -> Vec<String> {
+    let mut errors = Vec::new();
+    for edit in rewrites.iter_mut().rev() {
+        if !edit.applied {
+            continue;
+        }
+        match std::fs::rename(&edit.backup_final, &edit.path) {
+            Ok(()) => edit.applied = false,
+            Err(e) => errors.push(format!(
+                "{}: önceki içerik geri konamadı ({e}); özgün içerik {} dosyasında korunuyor",
+                edit.path.display(),
+                edit.backup_final.display()
+            )),
+        }
+    }
+    for edit in rewrites.iter() {
+        if edit.applied {
+            continue; // its backup still holds the original text
+        }
+        cleanup_import_temps(edit);
+    }
+    errors
+}
+
+/// Removes the backup temps after every edit and the lock update succeeded.
+fn cleanup_import_backups(rewrites: &[ImportRewrite]) {
+    for edit in rewrites {
+        let _ = std::fs::remove_file(&edit.backup_created);
+        let _ = std::fs::remove_file(&edit.backup_final);
+        let _ = std::fs::remove_file(&edit.new_temp_created);
+        let _ = std::fs::remove_file(&edit.new_temp_final);
+    }
+}
+
+/// Tries to put a moved file/folder back at its old path after a later step
+/// failed; never overwrites a distinct item that appeared at the old path.
+fn roll_back_file_move(new_p: &Path, old_p: &Path, new_name: &str) -> String {
+    let distinct_at_old = if old_p.exists() {
+        match (old_p.canonicalize(), new_p.canonicalize()) {
+            (Ok(old_canon), Ok(new_canon)) => old_canon != new_canon,
+            _ => true,
+        }
+    } else {
+        false
+    };
+    if distinct_at_old {
+        return "; eski konumda başka bir dosya veya klasör var, dosya geri alınamadı".to_string();
+    }
+    match std::fs::rename(new_p, old_p) {
+        Ok(()) => "; dosya taşınmadı, eski yerinde kaldı".to_string(),
+        Err(back) => format!(
+            "; dosya geri alınamadı ({back}), {new_name} dosyasını eski yerine elle taşıyın"
+        ),
+    }
+}
+
 pub(crate) fn rename_entry_inner(
     old_path: &str,
     new_path: &str,
@@ -803,31 +1194,96 @@ pub(crate) fn rename_entry_inner(
     if canon_old.is_dir() && new_abs.starts_with(&canon_old) {
         return Err("bir klasör kendi içine taşınamaz".to_string());
     }
-    // Prepare `slots.lock` first: if it cannot be written, the file/folder is never moved.
-    let pending_lock = plan_lock_update(&canon_old, &new_abs, &canon_root)?;
+    // Moving a whole project folder keeps its identity (lock keys stay relative
+    // to its own root). Any other move must stay inside the same core project:
+    // crossing into/out of another project would put the wrong lock entries in
+    // the wrong `slots.lock`, so it is refused before anything is touched.
+    let old_is_project_root = canon_old.is_dir() && canon_old.join("main.uw").is_file();
+    let core_root = if old_is_project_root {
+        None
+    } else {
+        find_core_project_root(&canon_old, &canon_root)
+    };
+    if let Some(project_root) = &core_root {
+        let dest_root = nearest_project_root(&canon_new_parent, &canon_root);
+        if dest_root.as_deref() != Some(project_root.as_path()) {
+            let old_rel = slash_rel(project_root, &canon_old).unwrap_or_default();
+            let old_label = project_label(project_root);
+            let message = match dest_root {
+                Some(other) => format!(
+                    "taşıma proje sınırını geçemez: “{old_rel}” “{old_label}” projesine ait, hedef “{}” ayrı projesinin içinde; dosya taşınmadı",
+                    project_label(&other)
+                ),
+                None => format!(
+                    "taşıma proje sınırını geçemez: “{old_rel}” “{old_label}” projesinin dışına çıkamaz; dosya taşınmadı"
+                ),
+            };
+            return Err(message);
+        }
+    }
+    // Prepare everything before touching the project: every rewritten import
+    // (parsed and validated) and the new `slots.lock` text, then stage them in
+    // temporary files. A failure at any step leaves the project as it was.
+    let prepared_imports = match &core_root {
+        Some(root) => plan_import_rewrites(root, &canon_old, &new_abs)?,
+        None => Vec::new(),
+    };
+    let pending_lock = match &core_root {
+        Some(root) => plan_lock_update(&canon_old, &new_abs, root)?,
+        None => None,
+    };
+    let mut rewrites = match &core_root {
+        Some(root) => match stage_import_rewrites(&prepared_imports, root) {
+            Ok(rewrites) => rewrites,
+            Err(e) => {
+                if let Some(update) = &pending_lock {
+                    let _ = std::fs::remove_file(&update.fresh_path);
+                }
+                return Err(e);
+            }
+        },
+        None => Vec::new(),
+    };
     if let Err(e) = std::fs::rename(old_p, new_p) {
-        if let Some(update) = pending_lock {
+        if let Some(update) = &pending_lock {
             let _ = std::fs::remove_file(&update.fresh_path);
         }
+        for edit in &rewrites {
+            cleanup_import_temps(edit);
+        }
         return Err(format!("yeniden adlandırılamadı: {e}"));
+    }
+    if let Err((shown, e)) = apply_import_rewrites(&mut rewrites) {
+        let mut message = format!("{shown}: import satırı güncellenemedi: {e}");
+        let restore_errors = rollback_import_rewrites(&mut rewrites);
+        if !restore_errors.is_empty() {
+            message.push_str(&format!(
+                "; import satırları geri alınamadı: {}",
+                restore_errors.join(" | ")
+            ));
+        }
+        if let Some(update) = &pending_lock {
+            let _ = std::fs::remove_file(&update.fresh_path);
+        }
+        message.push_str(&roll_back_file_move(new_p, old_p, new_name));
+        return Err(message);
     }
     if let Some(update) = pending_lock {
         if let Err(e) = std::fs::rename(&update.fresh_path, &update.lock_path) {
             let _ = std::fs::remove_file(&update.fresh_path);
             let mut message = format!("slots.lock güncellenemedi: {e}");
-            if old_p.exists() {
-                message.push_str("; eski adreste başka bir öğe var, dosya geri alınamadı");
-            } else {
-                match std::fs::rename(new_p, old_p) {
-                    Ok(()) => message.push_str("; dosya taşınmadı, eski yerinde kaldı"),
-                    Err(back) => message.push_str(&format!(
-                        "; dosya geri alınamadı ({back}), {new_name} dosyasını eski yerine elle taşıyın"
-                    )),
-                }
+            let restore_errors = rollback_import_rewrites(&mut rewrites);
+            if !restore_errors.is_empty() {
+                message.push_str(&format!(
+                    "; import satırları geri alınamadı: {}",
+                    restore_errors.join(" | ")
+                ));
             }
+            message.push_str(&roll_back_file_move(new_p, old_p, new_name));
             return Err(message);
         }
     }
+    cleanup_import_backups(&rewrites);
     Ok(())
 }
 
@@ -3954,6 +4410,439 @@ mod main_import_tests {
 
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&bare);
+    }
+}
+
+#[cfg(test)]
+mod rename_import_tests {
+    use super::rename_entry_inner;
+    use std::path::{Path, PathBuf};
+
+    fn fresh_project(tag: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "uw_studio_rename_imports_{}_{}_{}",
+            tag,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    fn write_file(root: &Path, rel: &str, text: &str) {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn read(root: &Path, rel: &str) -> String {
+        std::fs::read_to_string(root.join(rel)).unwrap()
+    }
+
+    fn parse_ok(rel: &str, text: &str) {
+        let stem = Path::new(rel)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("main");
+        uw_core::parse(stem, rel, text).unwrap_or_else(|errs| {
+            panic!("{rel} must parse: {:?}\n{text}", errs.iter().map(|e| &e.message).collect::<Vec<_>>())
+        });
+    }
+
+    fn temp_leftovers(root: &Path) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if name.contains(".uw-rename-") {
+                    out.push(path.display().to_string());
+                }
+            }
+        }
+        out
+    }
+
+    fn lock_text(root: &Path) -> String {
+        std::fs::read_to_string(root.join("slots.lock")).unwrap()
+    }
+
+    #[test]
+    fn rename_uw_file_rewrites_all_imports_and_keeps_bound_names() {
+        let root = fresh_project("file");
+        let root_s = root.to_string_lossy().into_owned();
+        std::fs::create_dir_all(root.join("lib")).unwrap();
+        let main_before = "\u{feff}// main comment\r\nimport old\r\nimport old as h\r\n\r\nvar marker = 1\r\n";
+        write_file(&root, "main.uw", main_before);
+        write_file(&root, "features/old.uw", "const N = 7\n");
+        write_file(
+            &root,
+            "features/user.uw",
+            "import old // keep this comment\r\nfn doubled() -> number {\r\n    return old.N + old.N\r\n}\r\n",
+        );
+        write_file(
+            &root,
+            "slots.lock",
+            "[modules]\n\"features/old.uw\" = \"old\"\n\"features/user.uw\" = \"user\"\n\"main.uw\" = \"main\"\n",
+        );
+
+        let old = root.join("features").join("old.uw");
+        let new = root.join("lib").join("renamed.uw");
+        rename_entry_inner(&old.to_string_lossy(), &new.to_string_lossy(), &root_s)
+            .expect("rename rewrites imports");
+        assert!(!old.exists());
+        assert!(new.is_file());
+        let main_after = read(&root, "main.uw");
+        assert_eq!(
+            main_after,
+            "\u{feff}// main comment\r\nimport lib.renamed as old\r\nimport lib.renamed as h\r\n\r\nvar marker = 1\r\n",
+            "BOM, CRLF, comments and order kept; changed bound name gets `as old`, explicit alias stays"
+        );
+        parse_ok("main.uw", &main_after);
+        let user_after = read(&root, "features/user.uw");
+        assert_eq!(
+            user_after,
+            "import lib.renamed as old // keep this comment\r\nfn doubled() -> number {\r\n    return old.N + old.N\r\n}\r\n"
+        );
+        parse_ok("features/user.uw", &user_after);
+        let lock = uw_core::slots::SlotLock::parse(&lock_text(&root)).unwrap();
+        assert_eq!(lock.module("lib/renamed.uw"), Some("old"));
+        assert_eq!(lock.module("features/old.uw"), None);
+        assert_eq!(lock.module("features/user.uw"), Some("user"));
+        assert_eq!(lock.module("main.uw"), Some("main"));
+        assert!(temp_leftovers(&root).is_empty(), "{:?}", temp_leftovers(&root));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rename_without_lock_still_rewrites_imports_and_keeps_same_bound_name_unaliased() {
+        let root = fresh_project("nolock");
+        let root_s = root.to_string_lossy().into_owned();
+        std::fs::create_dir_all(root.join("other")).unwrap();
+        write_file(&root, "main.uw", "import sub.x\n");
+        write_file(&root, "features/sub/x.uw", "const N = 1\n");
+        let old = root.join("features").join("sub").join("x.uw");
+        let new = root.join("other").join("x.uw");
+        rename_entry_inner(&old.to_string_lossy(), &new.to_string_lossy(), &root_s)
+            .expect("rename without slots.lock");
+        assert!(new.is_file() && !old.exists());
+        assert!(!root.join("slots.lock").exists());
+        let main_after = read(&root, "main.uw");
+        assert_eq!(
+            main_after, "import other.x\n",
+            "same last name keeps binding without `as`"
+        );
+        parse_ok("main.uw", &main_after);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rename_folder_rewrites_imports_inside_and_outside_and_moves_lock_keys() {
+        let root = fresh_project("folder");
+        let root_s = root.to_string_lossy().into_owned();
+        write_file(
+            &root,
+            "main.uw",
+            "import lib.old.a\nimport lib.old.a as b\nimport lib.old.user\n",
+        );
+        write_file(&root, "lib/old/a.uw", "const N = 1\n");
+        write_file(
+            &root,
+            "lib/old/user.uw",
+            "import lib.old.a as aa // içerideki import\r\nfn f() -> number {\r\n    return aa.N\r\n}\r\n",
+        );
+        write_file(
+            &root,
+            "slots.lock",
+            "[modules]\n\"lib/old/a.uw\" = \"old_a\"\n\"lib/old/user.uw\" = \"old_user\"\n\"main.uw\" = \"main\"\n",
+        );
+        let old = root.join("lib").join("old");
+        let new = root.join("lib").join("yeni");
+        rename_entry_inner(&old.to_string_lossy(), &new.to_string_lossy(), &root_s)
+            .expect("rename folder");
+        assert!(!old.exists());
+        assert!(new.join("a.uw").is_file());
+        assert!(new.join("user.uw").is_file());
+        let main_after = read(&root, "main.uw");
+        assert_eq!(
+            main_after,
+            "import lib.yeni.a\nimport lib.yeni.a as b\nimport lib.yeni.user\n"
+        );
+        parse_ok("main.uw", &main_after);
+        let user_after = read(&root, "lib/yeni/user.uw");
+        assert_eq!(
+            user_after,
+            "import lib.yeni.a as aa // içerideki import\r\nfn f() -> number {\r\n    return aa.N\r\n}\r\n",
+            "a moved file's own import is rewritten too"
+        );
+        parse_ok("lib/yeni/user.uw", &user_after);
+        let lock = uw_core::slots::SlotLock::parse(&lock_text(&root)).unwrap();
+        assert_eq!(lock.module("lib/yeni/a.uw"), Some("old_a"));
+        assert_eq!(lock.module("lib/yeni/user.uw"), Some("old_user"));
+        assert_eq!(lock.module("lib/old/a.uw"), None);
+        assert_eq!(lock.module("lib/old/user.uw"), None);
+        assert_eq!(lock.module("main.uw"), Some("main"));
+        assert!(temp_leftovers(&root).is_empty(), "{:?}", temp_leftovers(&root));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rename_with_legacy_lock_writes_names_for_other_files_and_rewrites_imports() {
+        let root = fresh_project("legacy");
+        let root_s = root.to_string_lossy().into_owned();
+        write_file(&root, "main.uw", "import x\n");
+        write_file(&root, "features/x.uw", "const N = 1\n");
+        write_file(&root, "features/y.uw", "const M = 2\n");
+        write_file(&root, "slots.lock", "[agent]\n");
+        let old = root.join("features").join("x.uw");
+        let new = root.join("features").join("z.uw");
+        rename_entry_inner(&old.to_string_lossy(), &new.to_string_lossy(), &root_s)
+            .expect("legacy lock rename");
+        let lock = uw_core::slots::SlotLock::parse(&lock_text(&root)).unwrap();
+        assert!(!lock.is_legacy());
+        assert_eq!(lock.module("features/z.uw"), Some("x"));
+        assert_eq!(lock.module("features/y.uw"), Some("y"));
+        assert_eq!(lock.module("main.uw"), Some("main"));
+        let main_after = read(&root, "main.uw");
+        assert_eq!(main_after, "import features.z as x\n");
+        parse_ok("main.uw", &main_after);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rename_in_nested_project_updates_only_that_projects_lock_and_imports() {
+        let root = fresh_project("nested");
+        let root_s = root.to_string_lossy().into_owned();
+        write_file(&root, "main.uw", "var outer = 1\n");
+        write_file(&root, "features/outer.uw", "var o = 1\n");
+        write_file(
+            &root,
+            "slots.lock",
+            "[modules]\n\"features/outer.uw\" = \"outer\"\n\"main.uw\" = \"main\"\n",
+        );
+        write_file(&root, "inner/main.uw", "import old\n");
+        write_file(&root, "inner/old.uw", "const N = 1\n");
+        write_file(&root, "inner/user.uw", "import old\nfn f() { }\n");
+        write_file(
+            &root,
+            "inner/slots.lock",
+            "[modules]\n\"old.uw\" = \"old\"\n\"user.uw\" = \"user\"\n\"main.uw\" = \"main\"\n",
+        );
+        let outer_lock_before = lock_text(&root);
+        let outer_main_before = read(&root, "main.uw");
+        let old = root.join("inner").join("old.uw");
+        let new = root.join("inner").join("yeni.uw");
+        rename_entry_inner(&old.to_string_lossy(), &new.to_string_lossy(), &root_s)
+            .expect("rename inside nested project");
+        assert!(new.is_file() && !old.exists());
+        let inner_lock = uw_core::slots::SlotLock::parse(&lock_text(&root.join("inner"))).unwrap();
+        assert_eq!(inner_lock.module("yeni.uw"), Some("old"));
+        assert_eq!(inner_lock.module("old.uw"), None);
+        assert_eq!(inner_lock.module("user.uw"), Some("user"));
+        let main_after = read(&root, "inner/main.uw");
+        assert_eq!(main_after, "import yeni as old\n");
+        assert_eq!(read(&root, "inner/user.uw"), "import yeni as old\nfn f() { }\n");
+        assert_eq!(lock_text(&root), outer_lock_before, "outer lock untouched");
+        assert_eq!(read(&root, "main.uw"), outer_main_before);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn move_across_nested_project_boundary_is_refused_with_turkish_warning() {
+        let root = fresh_project("boundary");
+        let root_s = root.to_string_lossy().into_owned();
+        write_file(&root, "main.uw", "import features.x\nvar outer = 1\n");
+        write_file(&root, "features/x.uw", "var x = 1\n");
+        let outer_lock_before = "[modules]\n\"features/x.uw\" = \"x\"\n\"main.uw\" = \"main\"\n".to_string();
+        write_file(&root, "slots.lock", &outer_lock_before);
+        write_file(&root, "inner/main.uw", "var inner = 1\n");
+        write_file(&root, "inner/a.uw", "var a = 1\n");
+        let inner_lock_before = "[modules]\n\"a.uw\" = \"a\"\n\"main.uw\" = \"main\"\n".to_string();
+        write_file(&root, "inner/slots.lock", &inner_lock_before);
+
+        // Outer project file into the nested separate project: refused.
+        let outer_file = root.join("features").join("x.uw");
+        let into_nested = root.join("inner").join("x.uw");
+        let err = rename_entry_inner(
+            &outer_file.to_string_lossy(),
+            &into_nested.to_string_lossy(),
+            &root_s,
+        )
+        .expect_err("crossing into a nested project must be refused");
+        assert!(err.contains("proje sınırını geçemez"), "{err}");
+        assert!(err.contains("dosya taşınmadı"), "{err}");
+        assert!(outer_file.is_file() && !into_nested.exists());
+        assert_eq!(lock_text(&root), outer_lock_before);
+        assert_eq!(read(&root, "main.uw"), "import features.x\nvar outer = 1\n");
+
+        // Nested project file out into the outer project: refused too.
+        let inner_file = root.join("inner").join("a.uw");
+        let out_to_outer = root.join("a.uw");
+        let err = rename_entry_inner(
+            &inner_file.to_string_lossy(),
+            &out_to_outer.to_string_lossy(),
+            &root_s,
+        )
+        .expect_err("crossing out of a nested project must be refused");
+        assert!(err.contains("proje sınırını geçemez"), "{err}");
+        assert!(err.contains("dosya taşınmadı"), "{err}");
+        assert!(inner_file.is_file() && !out_to_outer.exists());
+        assert_eq!(lock_text(&root.join("inner")), inner_lock_before);
+        assert_eq!(lock_text(&root), outer_lock_before);
+
+        // A folder of the outer project moved into the nested project is refused as well.
+        let outer_folder = root.join("features");
+        let folder_into_nested = root.join("inner").join("features");
+        let err = rename_entry_inner(
+            &outer_folder.to_string_lossy(),
+            &folder_into_nested.to_string_lossy(),
+            &root_s,
+        )
+        .expect_err("crossing folder into nested project must be refused");
+        assert!(err.contains("proje sınırını geçemez"), "{err}");
+        assert!(outer_folder.join("x.uw").is_file() && !folder_into_nested.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn moving_whole_nested_project_folder_keeps_its_relative_lock_and_imports() {
+        let root = fresh_project("whole_nested");
+        let root_s = root.to_string_lossy().into_owned();
+        write_file(&root, "main.uw", "var outer = 1\n");
+        write_file(&root, "inner/main.uw", "import old\n");
+        write_file(&root, "inner/old.uw", "const N = 1\n");
+        let inner_lock = "[modules]\n\"old.uw\" = \"old\"\n\"main.uw\" = \"main\"\n".to_string();
+        write_file(&root, "inner/slots.lock", &inner_lock);
+        let old = root.join("inner");
+        let new = root.join("tasindi");
+        rename_entry_inner(&old.to_string_lossy(), &new.to_string_lossy(), &root_s)
+            .expect("moving a whole separate project folder keeps its own lock relative");
+        assert!(!old.exists());
+        assert_eq!(lock_text(&new), inner_lock);
+        assert_eq!(read(&new, "main.uw"), "import old\n");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn prepare_error_before_move_changes_nothing() {
+        let root = fresh_project("prepare_error");
+        let root_s = root.to_string_lossy().into_owned();
+        // main.uw does not parse: the import rewrite cannot be validated, so
+        // the file must not move and slots.lock must stay byte-identical.
+        write_file(&root, "main.uw", "import old\nfn broken( {\n");
+        write_file(&root, "features/old.uw", "const N = 1\n");
+        let lock_before = "[modules]\n\"features/old.uw\" = \"old\"\n\"main.uw\" = \"main\"\n".to_string();
+        write_file(&root, "slots.lock", &lock_before);
+        let old = root.join("features").join("old.uw");
+        let new = root.join("features").join("yeni.uw");
+        let err = rename_entry_inner(
+            &old.to_string_lossy(),
+            &new.to_string_lossy(),
+            &root_s,
+        )
+        .expect_err("unparseable project file refuses the move");
+        assert!(err.contains("dosya taşınmadı"), "{err}");
+        assert!(old.is_file() && !new.exists());
+        assert_eq!(lock_text(&root), lock_before);
+        assert_eq!(read(&root, "main.uw"), "import old\nfn broken( {\n");
+        assert!(temp_leftovers(&root).is_empty(), "{:?}", temp_leftovers(&root));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn failed_import_write_rolls_back_imports_file_move_and_lock_temp() {
+        let root = fresh_project("rollback_import");
+        let root_s = root.to_string_lossy().into_owned();
+        std::fs::create_dir_all(root.join("hedef")).unwrap();
+        write_file(&root, "main.uw", "import old\nvar m = 1\n");
+        write_file(&root, "features/old.uw", "var v = 1\n");
+        write_file(&root, "features/user.uw", "import old\nvar u = 1\n");
+        let lock_before = "[modules]\n\"features/old.uw\" = \"old\"\n\"features/user.uw\" = \"user\"\n\"main.uw\" = \"main\"\n".to_string();
+        write_file(&root, "slots.lock", &lock_before);
+        let before_main = std::fs::read(root.join("main.uw")).unwrap();
+        let before_user = std::fs::read(root.join("features").join("user.uw")).unwrap();
+        let before_old = std::fs::read(root.join("features").join("old.uw")).unwrap();
+        // main.uw is rewritten after features/user.uw (sorted paths), so the
+        // first edit is applied and must be put back when the second fails.
+        let main_path = root.join("main.uw");
+        let mut perms = std::fs::metadata(&main_path).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&main_path, perms).unwrap();
+        let old = root.join("features").join("old.uw");
+        let new = root.join("hedef").join("yeni.uw");
+        let err = rename_entry_inner(
+            &old.to_string_lossy(),
+            &new.to_string_lossy(),
+            &root_s,
+        )
+        .expect_err("read-only importing file must fail the move");
+        let mut perms = std::fs::metadata(&main_path).unwrap().permissions();
+        perms.set_readonly(false);
+        std::fs::set_permissions(&main_path, perms).unwrap();
+        assert!(err.contains("import satırı güncellenemedi"), "{err}");
+        assert!(err.contains("dosya taşınmadı, eski yerinde kaldı"), "{err}");
+        assert!(old.is_file() && !new.exists());
+        assert_eq!(std::fs::read(root.join("main.uw")).unwrap(), before_main);
+        assert_eq!(std::fs::read(root.join("features").join("user.uw")).unwrap(), before_user);
+        assert_eq!(std::fs::read(root.join("features").join("old.uw")).unwrap(), before_old);
+        assert_eq!(lock_text(&root), lock_before);
+        assert!(temp_leftovers(&root).is_empty(), "{:?}", temp_leftovers(&root));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn failed_lock_swap_rolls_back_imports_and_file_move() {
+        let root = fresh_project("rollback_lock");
+        let root_s = root.to_string_lossy().into_owned();
+        std::fs::create_dir_all(root.join("hedef")).unwrap();
+        write_file(&root, "main.uw", "import old\nvar m = 1\n");
+        write_file(&root, "features/old.uw", "var v = 1\n");
+        write_file(&root, "features/user.uw", "import old\nvar u = 1\n");
+        let lock_before = "[modules]\n\"features/old.uw\" = \"old\"\n\"features/user.uw\" = \"user\"\n\"main.uw\" = \"main\"\n".to_string();
+        write_file(&root, "slots.lock", &lock_before);
+        let before_main = std::fs::read(root.join("main.uw")).unwrap();
+        let before_user = std::fs::read(root.join("features").join("user.uw")).unwrap();
+        let before_old = std::fs::read(root.join("features").join("old.uw")).unwrap();
+        // A read-only slots.lock refuses the swap-in after the move and the
+        // import rewrites were applied: everything must go back.
+        let lock_path = root.join("slots.lock");
+        let mut perms = std::fs::metadata(&lock_path).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&lock_path, perms).unwrap();
+        let old = root.join("features").join("old.uw");
+        let new = root.join("hedef").join("yeni.uw");
+        let err = rename_entry_inner(
+            &old.to_string_lossy(),
+            &new.to_string_lossy(),
+            &root_s,
+        )
+        .expect_err("read-only slots.lock must fail the move");
+        let mut perms = std::fs::metadata(&lock_path).unwrap().permissions();
+        perms.set_readonly(false);
+        std::fs::set_permissions(&lock_path, perms).unwrap();
+        assert!(err.contains("slots.lock güncellenemedi"), "{err}");
+        assert!(err.contains("dosya taşınmadı, eski yerinde kaldı"), "{err}");
+        assert!(old.is_file() && !new.exists());
+        assert_eq!(std::fs::read(root.join("main.uw")).unwrap(), before_main);
+        assert_eq!(std::fs::read(root.join("features").join("user.uw")).unwrap(), before_user);
+        assert_eq!(std::fs::read(root.join("features").join("old.uw")).unwrap(), before_old);
+        assert_eq!(lock_text(&root), lock_before);
+        assert!(temp_leftovers(&root).is_empty(), "{:?}", temp_leftovers(&root));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
 

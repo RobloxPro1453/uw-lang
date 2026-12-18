@@ -15,17 +15,23 @@
 
 ## Features / Özellikler
 
-- Highlighting: `override script./menu./dialog.` (with `-> number|text`, `when`), `on game.*`, `native()`, `class`, `import … as`, `every … when`, `while … max N`, `inline fn`, tuples, `{…}` interpolation inside text, numbers, colours, comments.
-- Snippets: `override script`, `override menu`, `on game`, `fn`, `inline fn`, `class`, `import`, `every`, `every when`, `while`, `screen`, `for`.
+- Highlighting: `override script./menu./dialog.` (with `-> number|text`, `when`), `on game.*` and `on <event>(…) max N`, `native()`, `class`, `import … as`, `every … when`, `while … max N`, `wait <event>(…) when`, `let`/`const`/`var`, `inline fn`, the `flow` type, tuples, `{…}` interpolation inside text, numbers, colours, comments.
+- Snippets: `override script`, `override menu`, `on game`, `on max`, `wait when`, `fn`, `inline fn`, `class`, `import`, `import as`, `let`, `every`, `every when`, `while`, `screen`, `for`, `flow start`, `flow after` — every body is checked with `uw check` (see Tests).
 - LSP client (`vscode-languageclient`) starts `uw lsp` over stdio using `uw.path`: diagnostics on open/change/save, completion, hover with the kit's notes and traps, go-to-definition, document outline, references.
 - Fallback: the client module is bundled in `vendor/languageclient.js`; if it cannot be loaded, `uw` is missing, or `uw.lsp.enabled` is false, highlighting and snippets work and the older one-shot CLI completion/hover/check helpers are used.
 - File icon, brackets, auto-closing pairs, indentation, `//` comments.
-- Commands in the Command Palette (all use the `uw.path` binary and write their output to the **UW** output channel; if `uw` is missing you get one short notice):
-  - **UW: Check project** — `uw check <project folder>`
-  - **UW: Fix imports** — `uw fix imports --write <project folder>` (adds missing `import` lines to `main.uw`)
-  - **UW: Build** — `uw build <project folder>`
 
-  The project folder is the active `.uw` file's project (`uw.toml`/`main.uw` folder); otherwise the first workspace folder. / Komutlar etkin `.uw` dosyasının proje klasöründe çalışır, çıktı **UW** kanalına yazılır.
+### Commands / Komutlar
+
+All commands use the `uw.path` binary and write their output to the **UW** output channel. The project folder is the active `.uw` file's project (`uw.toml`/`main.uw` folder); otherwise the first workspace folder. / Bütün komutlar `uw.path` ikilisini kullanır ve çıktıyı **UW** kanalına yazar. Proje klasörü etkin `.uw` dosyasının projesidir (`uw.toml`/`main.uw` klasörü); yoksa ilk çalışma klasörüdür.
+
+| Command Palette / Komut Paleti | Runs / Çalıştırır | What it does / Ne yapar |
+|---|---|---|
+| **UW: Check project** (`uw.checkProject`) | `uw check <project folder>` | Parses and checks the mod without building. / Modu derlemeden ayrıştırıp hata kontrolünden geçirir. |
+| **UW: Fix imports** (`uw.fixImports`) | `uw fix imports --write <project folder>` | Adds missing `import` lines to `main.uw` (suggests `as` for clashing names). / `main.uw` dosyasına eksik `import` satırlarını ekler (çakışan adlar için `as` önerir). |
+| **UW: Build** (`uw.build`) | `uw build <project folder>` | Builds the mod with the Module System kit and installs it. / Modu Module System kitiyle derler ve kurar. |
+
+If `uw` is missing you get one short notice and nothing crashes. / `uw` yoksa tek bir kısa bilgi mesajı görürsünüz; hiçbir şey çökmez.
 
 ## Install / Kurulum
 
@@ -58,12 +64,12 @@ node editors/vscode/build-vendor.mjs --out other.js  # optional other output pat
 
 ## Settings / Ayarlar
 
-| Setting | Default | Meaning |
+| Setting / Ayar | Default / Varsayılan | Description / Açıklama |
 |---|---|---|
-| `uw.path` | `uw` | The `uw` command, used for `uw lsp` and the CLI helpers. Leave as `uw` when it is on `PATH` (`cargo install --path crates/uw_cli`); otherwise give the full path, e.g. `%USERPROFILE%\.cargo\bin\uw.exe`. |
-| `uw.lsp.enabled` | `true` | Start `uw lsp` over stdio. Set `false` to use only the built-in one-shot CLI helpers. |
+| `uw.path` | `uw` | **TR:** `uw` komutunun yolu; `uw lsp` dil sunucusu ve komut paleti eylemleri bunu kullanır. PATH'teyse `uw` bırakın; değilse tam yolu yazın (ör. `%USERPROFILE%\.cargo\bin\uw.exe`). **EN:** Path to the `uw` command, used for `uw lsp` and the palette commands. Leave `uw` when it is on `PATH` (`cargo install --path crates/uw_cli`); otherwise give the full path, e.g. `%USERPROFILE%\.cargo\bin\uw.exe`. |
+| `uw.lsp.enabled` | `true` | **TR:** `uw lsp` dil sunucusunu stdio üzerinden başlatır (tanılar, tamamlama, hover, tanıma git, anahat, referanslar). `false` yaparsanız yalnız yedek tek seferlik CLI yardımcıları kullanılır. **EN:** Starts the `uw lsp` language server over stdio (diagnostics, completion, hover, go-to-definition, outline, references). Set `false` to use only the fallback one-shot CLI helpers. |
 
-If `uw` cannot be found the extension shows one short Turkish/English notice and stays silent; highlighting, snippets (and the fallback CLI helpers) keep working. You can also set `uw.path` to the full binary path.
+If `uw` cannot be found the extension shows one short Turkish/English notice and stays silent; highlighting, snippets (and the fallback CLI helpers) keep working. You can also set `uw.path` to the full binary path. / `uw` bulunamazsa eklenti tek bir kısa Türkçe/İngilizce bildirim gösterip susar; renklendirme, snippet'ler (ve yedek CLI yardımcıları) çalışmaya devam eder.
 
 ## Tests
 
@@ -74,10 +80,15 @@ node editors/vscode/test/parse.test.js
 node editors/vscode/test/words.test.js
 node editors/vscode/test/hover.test.js
 node editors/vscode/test/keywords.test.js
+node editors/vscode/test/grammar.test.js
+node editors/vscode/test/snippets.test.js
 node editors/vscode/test/lsp.test.js
+node editors/vscode/test/lsp_e2e.test.js
 node editors/vscode/test/vendor.test.js
 node editors/vscode/test/commands.test.js
 ```
+
+`core.test.js`, `snippets.test.js` and `lsp_e2e.test.js` use the `uw` on `PATH` unless `UW_BIN` is set (e.g. `UW_BIN=target/debug/uw.exe`). If `uw` cannot be found, `snippets.test.js` and `lsp_e2e.test.js` print `skipped` and exit 0. / `uw` bulunamazsa `snippets.test.js` ve `lsp_e2e.test.js` `skipped` yazıp 0 ile çıkar.
 
 ## Files
 

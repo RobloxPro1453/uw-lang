@@ -1017,6 +1017,7 @@ mod tests {
                 },
                 value,
                 span: span(),
+                live: false,
             }],
             imports: vec![],
             bindings: Default::default(),

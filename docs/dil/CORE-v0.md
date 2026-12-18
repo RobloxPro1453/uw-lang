@@ -82,6 +82,26 @@ The whole grammar is in [Appendix A](#appendix-a-grammar-ebnf), kept equal to th
     `if mission.time >= player.agent.rested_at`. `var x cooldown` is an error that shows this; a std one
     written in UW comes with D9.
   - A rate (`15 per second`) is allowed only in a continuous block, where it means rate × frame time.
+- **Own events and flows** (D5, DIL_V1 §10–11). `event NAME(params)` declares an event of the mod's own; `emit NAME(args)`
+  runs every listener now (before the next statement); `on NAME(bindings) [when c] [max N] { … }` hears it. Listeners
+  run in import order (the build's depth-first preorder from `main.uw`; same file line order), a `return` or a failed
+  condition ends only its own listener, and raising an event from its own listener is a compile error. A `fn` with
+  `wait` is a flow: `start f(..)` returns a `flow` handle (or `none` when every copy is busy), `wait f(..)` inside a
+  flow waits for it to finish, `wait D` waits a duration, `wait until c` reads `c` each step, and
+  `wait <event>(names) [when c]` waits for a user or kit event. `max N` (1..255, default 1) on an `fn` or on `on` of an
+  own event sets concurrent copies. A waiting listener is an unnamed flow: `max` is accepted before or after `when`
+  (once), `when` is checked before a copy slot is taken, and an `emit` while all copies run is dropped for that
+  listener; `max` without `wait` and `wait`/`max` on an engine listener are errors. An event wait gives no value
+  (`let x = wait <event>(..)` is an error: bind names in parentheses). Its hidden listener stores an event only while
+  the flow is at that wait state and nothing is pending; `when` is tested at the event's arrival with the event
+  values (a pre-wait `let` is not in scope: error), and the stored values resume the flow after the next step. Kit
+  wait families are `mission.<trigger>`, `game.<hook>`, `scene_prop.<prop>.<trigger>` and `key.pressed` /
+  `key.released`; `menu.*` waits are not built yet. In a key wait the first name selects the key and an optional
+  second name binds the key's number (`wait key.pressed(alt, k) when k > 0`). `after D { B }` is a flow-sugar
+  statement or value (`h = after 3 days { … }`); `every` stays its own item. The old spellings `cancel NAME` and
+  `after … as NAME` are refused at parse time with the handle form (`var h: flow`, `h = after D { … }`,
+  `h.cancel()`); handles have `.running`/`.cancel()`, flows have `.cancel_all()`/`.count`, and the same
+  `wait`/`max`/`when` rules hold as in DIL_V1 §11. A text or position does not live across a `wait`.
 - **Engine words come from the kit**. Every
   property, query, condition and action the language knows about the engine is read from the generated
   easy vocabulary (`kit-meta/easy/ops.json`, `crates/uw_core/src/lower/kit.rs`): `agent.speed` (the
@@ -463,7 +483,7 @@ event       = "event" NAME "(" [ bound { "," bound } ] ")" ;
 migrate     = "migrate" "to" NUMBER block ;                 (* read, then refused: ROADMAP B3.9 *)
 
 (* events and systems *)
-on          = "on" path [ "(" [ bound { "," bound } ] ")" ] [ "when" expr ] block ;
+on          = "on" path [ "(" [ bound { "," bound } ] ")" ] [ "when" expr ] [ "max" expr ] block ;  (* `max` may also precede `when`, once *)
 bound       = NAME [ ":" type ] ;
 every       = "every" expr [ "when" expr ] block ;
 when_block  = "when" expr "{" { on | every | when_block } "}" ;
@@ -497,8 +517,8 @@ return      = "return" [ expr ] ;
 wait        = "wait" ( "until" expr | call [ "when" expr ] | expr ) ;
 start       = "start" call ;
 emit        = "emit" call ;
-after       = "after" expr [ "as" NAME ] block ;
-cancel      = "cancel" NAME ;
+after       = "after" expr block ;              (* `after D { B }` is also a flow value; old `as NAME` refused *)
+cancel      = "cancel" NAME ;                   (* reserved old spelling, refused with pointer to h.cancel() *)
 ms          = "ms" "{" { ms_op } "}" ;
 ms_op       = "(" ms_head "," [ ms_arg { "," ms_arg } ] ")" | ms_head "(" [ ms_arg { "," ms_arg } ] ")" ;
 ms_head     = [ "this_or_next" "|" ] [ "neg" "|" ] NAME ;

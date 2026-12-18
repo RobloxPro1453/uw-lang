@@ -847,9 +847,9 @@ pub(crate) fn plain(path: PathBuf) -> PathBuf {
 }
 
 /// Resolves `dir` relative to `cwd`. When `dir` is `.` inside any subfolder of a core mod
-/// (`main.uw` in a parent folder, at any depth and under any folder name) or a subfolder of a
-/// `uw create` project (`uw.lock` in a parent folder), walks up to the mod root so bare
-/// `uw build` works without `cd ..`.
+/// (its `uw.toml` entry or `main.uw` in a parent folder, at any depth and under any folder name)
+/// or a subfolder of a `uw create` project (`uw.lock` in a parent folder), walks up to the mod
+/// root so bare `uw build` works without `cd ..`.
 fn resolve_mod_dir_in(cwd: &Path, dir: &Path) -> PathBuf {
     let mut absolute = if dir == Path::new(".") {
         cwd.to_path_buf()
@@ -892,15 +892,24 @@ pub(crate) enum ProjectKind {
 }
 
 /// Classifies `dir` identically for `uw check` and `uw build`. A folder that mixes `uw.lock` (whole-Native
-/// record export) with a core-language `main.uw` is rejected with an actionable message.
+/// record export) with a core-language entry file (`uw.toml`'s `entry`, else `main.uw`) is rejected with
+/// an actionable message, and an invalid or missing `uw.toml` entry is reported as an error.
 pub(crate) fn detect_project(dir: &Path) -> Result<ProjectKind, String> {
+    let entry = uw_core::project::entry_file_checked(dir)?;
+    let uw_toml = dir.join(uw_core::project::UW_TOML_FILE);
+    if uw_toml.is_file() && !dir.join(&entry).is_file() {
+        return Err(format!(
+            "{}: entry = \"{entry}\" names a file that does not exist",
+            uw_toml.display()
+        ));
+    }
     let is_core = core_build::is_core_project(dir);
     let has_lock = dir.join("uw.lock").is_file();
     match (is_core, has_lock) {
         (true, true) => Err(format!(
-            "{}: both `uw.lock` (a whole-Native record export from `uw new --from native`) and core-language `main.uw` are present; \
+            "{}: both `uw.lock` (a whole-Native record export from `uw new --from native`) and core-language `{entry}` are present; \
              core UW code (`var`, `import`, `fn`, `on`) does not belong inside a `uw.lock` export — \
-             start a core mod in its own folder with `uw create <mod_name>`, or remove `main.uw` to edit exported Native records",
+             start a core mod in its own folder with `uw create <mod_name>`, or remove `{entry}` to edit exported Native records",
             dir.display()
         )),
         (true, false) => Ok(ProjectKind::Core),
@@ -931,7 +940,8 @@ fn cmd_create(args: &[String]) -> ExitCode {
     if let Err(e) = std::fs::create_dir_all(&features) {
         return fail(&format!("{}: {e}", features.display()));
     }
-    let main_uw = dir.join("main.uw");
+    let entry = uw_core::project::entry_file(&dir);
+    let entry_uw = dir.join(&entry);
     let starter = format!(
         "// {name} — UW mod entry point (`uw check`, `uw build`)\n\
          // Put .uw files in any folder you like and link them here with `import folder.file`\n\
@@ -941,10 +951,10 @@ fn cmd_create(args: &[String]) -> ExitCode {
              display.message(\"{name} loaded\")\n\
          }}\n"
     );
-    if let Err(e) = std::fs::write(&main_uw, starter) {
-        return fail(&format!("{}: {e}", main_uw.display()));
+    if let Err(e) = std::fs::write(&entry_uw, starter) {
+        return fail(&format!("{}: {e}", entry_uw.display()));
     }
-    println!("created {} (main.uw, plus a starter features/ folder)", dir.display());
+    println!("created {} ({entry}, plus a starter features/ folder)", dir.display());
     println!("next:  cd {name}   then   uw check   or   uw build");
     ExitCode::SUCCESS
 }

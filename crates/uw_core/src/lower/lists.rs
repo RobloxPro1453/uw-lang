@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// Sentinel first key for the fixed element counts of function-local list descriptors kept in
+/// `Ctx::list_kinds`; a real feature name is never empty/NUL-prefixed.
+const FIXED_FN_LIST: &str = "\u{0}fn_list";
+
 impl Ctx<'_> {
     /// `var cells: list[64]` (a feature's list) or `var troop.notes: list[8]` (a list on every object of a kind).
     pub(super) fn declare_list(&mut self, decl: &VarDecl, ty: &crate::ast::TypeExpr) -> Result<(), Error> {
@@ -149,6 +153,11 @@ impl Ctx<'_> {
         self.class_columns.insert(lock_name);
         // the descriptor a list parameter arrives in (holder, first slot, size), filled with this list's own
         let native = self.list_local();
+        // A function-local list's element count is known at compile time (unlike a list parameter's),
+        // so remember it against the compiler's own descriptor local: `list_target` reads it back to
+        // refuse a written index outside the list. (No `Ctx` field of its own is owned by this lane;
+        // the sentinel feature key never matches a real feature.)
+        self.list_kinds.insert((FIXED_FN_LIST.into(), native.clone()), len.to_string());
         for (part, value) in [
             ("holder", holder.clone()),
             ("base", Arg::Int(base)),
@@ -484,8 +493,13 @@ impl Ctx<'_> {
         if let [name] = parts.as_slice() {
             if self.local_kind(name).is_some_and(|kind| is_list_kind(&kind)) {
                 let native = self.local(name).expect("a local with a kind");
+                // a list parameter's size arrives at run time; a function-local list's is fixed here
+                let size = self
+                    .list_kinds
+                    .get(&(FIXED_FN_LIST.to_owned(), native.clone()))
+                    .and_then(|len| len.parse::<i64>().ok());
                 return Ok(Some((
-                    ListRef { base: Arg::Local(format!("{native}_base")), len: Arg::Local(format!("{native}_len")), size: None },
+                    ListRef { base: Arg::Local(format!("{native}_base")), len: Arg::Local(format!("{native}_len")), size },
                     "troop".to_owned(),
                     Arg::Local(format!("{native}_holder")),
                 )));

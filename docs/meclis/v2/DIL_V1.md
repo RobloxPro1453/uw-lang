@@ -85,7 +85,7 @@ event_decl  = "event" IDENT "(" [ param { "," param } ] ")" ;
 migrate_item= "migrate" "to" INT block ;
 
 (* ---- olaylar ve koşullu sistem ---- *)
-listener    = "on" event_path [ "(" [ bparam { "," bparam } ] ")" ] [ "max" INT ] [ when_clause ] block ;
+listener    = "on" event_path [ "(" [ bparam { "," bparam } ] ")" ] [ "max" INT ] [ when_clause ] block ;  (* `max` ... `when` ... ya da `when` ... `max` ...; her biri en çok bir kez *)
 bparam      = IDENT [ ":" type ] ;
 event_path  = dotted ;                       (* kitten (atlas olay–tablo eşlemesi) ya da kullanıcı event'i *)
 every_item  = "every" duration [ when_clause ] block ;
@@ -300,7 +300,9 @@ event quest_done(q: number);   emit quest_done(3);   on quest_done(q) { … }
   çözülebilen şablon eşitliğiyse derleyici dinleyiciyi yalnız o şablona koyar (iyileştirme; anlam değişmez).
 - **`every D`**: yinelenen; harita süreleri oyun saatine, görev süreleri görev saatine. `every frame` = her kare.
 - **Kullanıcı olayı:** `event`/`emit`/`on`; dinleyiciler eşzamanlı, import sırasıyla; dönüşsüz; kendi dinleyicisinden
-  statik yeniden yayım hata.
+  statik yeniden yayım hata. Kendi olayının dinleyicisinde gövde `wait` içeriyorsa adsız bir akış olur (`max N`
+  ayrıntısı ve sınırları §11'de); motor olaylarının (`mission.*`, `game.*`, `key.*`, kayıt kancaları) dinleyicisi
+  `wait`/`max` almaz.
 - Yükleme olayı **yoktur** (`on load` uydurulmaz, kitte yok). Eski kayıt göçü `migrate` ile (§15).
 
 ## 11. Zaman: akışlar (`wait`) (M1)
@@ -321,13 +323,26 @@ fn chain() { wait quest_done(q) when q == 3; wait 2 days; emit quest_done(4) }
   akış içinde `wait f()` sonuna dek bekler ve dönüş değerini alır; düz `f()` hata.
 - `max N` (1..255, varsayılan 1): dolu ise `start` → `none` (`--debug` günlük). Yeniden başlatma: `f.cancel_all(); start f()`.
 - İptal ve okuma: `h.cancel()`, `h.running`, `f.cancel_all()`, `f.count`. Tutamaç dinleyiciler arası yalnız `var`/alanla geçer.
-- `wait D` (süre), `wait until c` (yan etkisiz, her adımda okunur), `wait olay(x) when c` (kit ya da kullanıcı olayı).
+- `wait D` (süre), `wait until c` (yan etkisiz, her adımda okunur), `wait olay(x) when c` (kit ya da kullanıcı olayı;
+  değerler parantezdeki adlara gelir, `let x = wait olay(..)` hata çünkü olay değer döndürmez). Olay beklemesi gizli
+  bir dinleyici kurar: yalnız akış o bekleme durumundayken ve bekleyen olay yokken gelen olayın değerlerini saklar;
+  akış başka yerdeyken ya da zaten bir olay beklerken gelen ikinci olay düşer. `when` olay geldiği anda olayın
+  değerleriyle sınanır ve değerle birlikte saklanır (sonraki adımda yeniden okunmaz); `wait` öncesi bir `let`'i
+  göremez (derleme hatası). Kit aileleri `mission.<tetik>`, `game.<kanca>`, `scene_prop.<prop>.<tetik>` ve
+  `key.pressed`/`key.released`'tir; `menu.*` beklemesi henüz yoktur. `key.pressed`/`key.released` beklemesinde ilk ad
+  anahtar seçicidir; ikinci bir ad yazılırsa olayın taşıdığı anahtar numarası ona bağlanır (`wait key.pressed(alt)` bir
+  değer bağlamaz; `wait key.pressed(alt, k) when k > 0` bağlar).
 - Saat birimden: `frame/seconds/minutes` = görev saati; `hours/days/weeks` = oyun saati. Yalnız haritada başlatılan akışta
   `wait N seconds` hata.
 - `wait`'i geçen yereller `uwstore` örnek çerçevesine; **metin ve konum `wait`'i geçemez** (v1 dürüst sınırı).
 - Görev-bağlı durumlar görev bitince iptal ("baştan oynar", VISION); haritadaki akış kayda girer; `flows.lock` kuşağı
   durum yapısı değişince artar, bekleyen eski örnekler yüklemede iptal + günlük.
-- Dinleyici gövdesinde `wait` = adsız akış (`max 1`). Motora değer döndüren kancada `wait` hata.
+- Dinleyici gövdesinde `wait` = adsız akış (`max 1`, yalnız kendi `event` dinleyicisi). `on x(..) max N { … }`: `N`
+  1..255'tir (varsayılan 1), `when`den önce ya da sonra yazılır (ikisi birden hata). `when` koşulu koşu yeri
+  alınmadan önce sınanır (tutmayan emit yer yakmaz); en çok `N` kopya eşzamanlı koşar, hepsi meşgulken gelen emit o
+  dinleyici için düşer. `wait` içermeyen dinleyicide `max` hata verir; motor/`screen` dinleyicisi ne
+  `wait` ne `max` alır. Adsız akış, event'in değil dinleyicinin yazıldığı dosyanın akışıdır; başka dosyanın event'ine
+  yazılan `max N` orada ayrı bir akış olur. Motora değer döndüren kancada `wait` hata.
 - `after D { B }` = akış şekeri (yeniden kurar; dış `let`'leri görür); ifade olarak `flow` değeri döner (`N = after 3 days { … }`): gramerde `after_stmt` hem deyim hem `primary`dir. `every` ayrı yapı kalır.
 
 ## 12. Kayıtlar: `new` ve `override` (U6, U7, M3)

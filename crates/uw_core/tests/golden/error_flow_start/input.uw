@@ -1,0 +1,7 @@
+fn plain() {
+    let n = 1
+}
+
+fn go() {
+    start plain()
+}

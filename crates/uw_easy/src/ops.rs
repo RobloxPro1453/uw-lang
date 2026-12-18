@@ -518,12 +518,11 @@ fn name_op(op: &Op) -> Option<Record> {
         return Some(rec(op, "R12", kind, "text", format!("text.{rest}"), params));
     }
     // R1c: `store_<subject>_<field>` — the kit's name for a getter when reg0 is not used.
-    if let Some(rest) = name.strip_prefix("store_") {
-        if op.lhs {
-            if let Some((subject, field)) = subject_prefix(rest) {
-                return Some(rec(op, "R1c", Kind::PropertyGet, subject, format!("{subject}.{field}"), params));
-            }
-        }
+    if let Some(rest) = name.strip_prefix("store_")
+        && op.lhs
+        && let Some((subject, field)) = subject_prefix(rest)
+    {
+        return Some(rec(op, "R1c", Kind::PropertyGet, subject, format!("{subject}.{field}"), params));
     }
     // R1–R5: the subject is in the operation's own name.
     if let Some((subject, rest)) = subject_prefix(name) {
@@ -549,10 +548,10 @@ fn name_op(op: &Op) -> Option<Record> {
             };
             return Some(rec(op, rule, Kind::PropertyGet, subject, format!("{subject}.{field}"), params));
         }
-        if let Some(field) = rest.strip_prefix("set_") {
-            if !op.lhs {
-                return Some(rec(op, "R2", Kind::PropertySet, subject, format!("{subject}.{field}"), params));
-            }
+        if let Some(field) = rest.strip_prefix("set_")
+            && !op.lhs
+        {
+            return Some(rec(op, "R2", Kind::PropertySet, subject, format!("{subject}.{field}"), params));
         }
         if op.can_fail && !op.lhs {
             return Some(rec(op, "R3", Kind::Condition, subject, format!("{subject}.{rest}"), params));
@@ -580,21 +579,21 @@ fn name_op(op: &Op) -> Option<Record> {
         return Some(rec(op, "N1", kind, namespace, format!("{namespace}.{rest}"), params));
     }
     // R6: a global getter/store (the value goes to `destination` or reg0).
-    if let Some(rest) = name.strip_prefix("get_") {
-        if op.lhs {
-            return Some(rec(op, "R6", Kind::PropertyGet, "game", format!("game.{rest}"), params));
-        }
+    if let Some(rest) = name.strip_prefix("get_")
+        && op.lhs
+    {
+        return Some(rec(op, "R6", Kind::PropertyGet, "game", format!("game.{rest}"), params));
     }
-    if let Some(rest) = name.strip_prefix("store_") {
-        if op.lhs {
-            return Some(rec(op, "R6", Kind::PropertyGet, "game", format!("game.{rest}"), params));
-        }
+    if let Some(rest) = name.strip_prefix("store_")
+        && op.lhs
+    {
+        return Some(rec(op, "R6", Kind::PropertyGet, "game", format!("game.{rest}"), params));
     }
     // R7: a global setter.
-    if let Some(rest) = name.strip_prefix("set_") {
-        if !op.lhs {
-            return Some(rec(op, "R7", Kind::PropertySet, "game", format!("game.{rest}"), params));
-        }
+    if let Some(rest) = name.strip_prefix("set_")
+        && !op.lhs
+    {
+        return Some(rec(op, "R7", Kind::PropertySet, "game", format!("game.{rest}"), params));
     }
     // R8: a global condition.
     if op.can_fail && !op.lhs {
@@ -635,7 +634,7 @@ fn name_reg0(op: &Op) -> Option<Record> {
         Some(at) => &op.signature[..at],
         None => op.signature.as_str(),
     };
-    let from_reg0 = PARAM_TYPES.iter().filter(|(param, _)| before.contains(param)).last().map(|(_, ty)| *ty);
+    let from_reg0 = PARAM_TYPES.iter().rev().find(|(param, _)| before.contains(param)).map(|(_, ty)| *ty);
     let from_name =
         PARAM_TYPES.iter().find(|(_, ty)| words_of(ty).iter().any(|word| op.name.contains(word))).map(|(_, ty)| *ty);
     let subject = from_name.or(from_reg0)?;
@@ -704,10 +703,10 @@ fn subject_prefix(text: &str) -> Option<(&str, &str)> {
 }
 
 fn namespace(name: &str) -> Option<(&str, &str)> {
-    if let Some(middle) = name.strip_prefix("create_").and_then(|rest| rest.strip_suffix("_overlay")) {
-        if !middle.is_empty() {
-            return Some(("ui", middle));
-        }
+    if let Some(middle) = name.strip_prefix("create_").and_then(|rest| rest.strip_suffix("_overlay"))
+        && !middle.is_empty()
+    {
+        return Some(("ui", middle));
     }
     NAMESPACES
         .iter()
@@ -723,7 +722,7 @@ fn returns_position(params: &[String]) -> bool {
 }
 
 fn returns_destination(params: &[String]) -> bool {
-    params.first().map_or(true, |param| param == "destination")
+    params.first().is_none_or(|param| param == "destination")
 }
 
 /// Parameter lists proven by kit call sites where the header comment itself is wrong.

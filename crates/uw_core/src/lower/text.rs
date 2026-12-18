@@ -210,4 +210,33 @@ impl Ctx<'_> {
         }
         result
     }
+
+    /// A text argument of an `inline fn` (B2.1k): its value in a string register of the parameter's own,
+    /// so the body's writes to its parameter never touch the caller's text. Like `let_text`, a fresh
+    /// getter/call answer can be adopted; a register a live `let`/parameter or pin holds is copied to a
+    /// free one. The caller pins the returned register until the body's own parameter local is bound.
+    pub(super) fn inline_text_arg(&mut self, value: Arg, span: Span) -> Result<String, Error> {
+        if !is_text_arg(&value) {
+            return Err(self.error(span, "a text value is expected here"));
+        }
+        let held = self.held_text_regs();
+        let reg = match &value {
+            Arg::Name(src) if is_str_reg(src) && !held.contains(src) && !self.str_pins.contains(src) => {
+                src.clone()
+            }
+            _ => {
+                if let Arg::Name(src) = &value {
+                    self.str_pins.push(src.clone());
+                }
+                let reg = self.str_reg(span);
+                if matches!(&value, Arg::Name(_)) {
+                    self.str_pins.pop();
+                }
+                let Arg::Name(reg) = reg? else { return Err(self.error(span, "str_reg gives a register")) };
+                self.store_text(&reg, value, span)?;
+                reg
+            }
+        };
+        Ok(reg)
+    }
 }

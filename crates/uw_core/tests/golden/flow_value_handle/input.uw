@@ -1,0 +1,33 @@
+var done = 0
+var hold: flow
+
+fn job(add: number) {
+    done = add
+    wait 2 days
+    done += add
+}
+
+fn arm() {
+    let id = 7
+    hold = after 3 days {
+        done = id
+    }
+    if hold.running {
+        done += 1
+    }
+    hold.cancel()
+}
+
+fn go() {
+    hold = start job(5)
+    if hold.running {
+        done += 100
+    }
+    hold.cancel()
+    job.cancel_all()
+    done += job.count
+}
+
+fn status() -> bool {
+    return hold.running
+}

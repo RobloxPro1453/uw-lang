@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::ast::{File, Item};
+use crate::ast::{Block, Expr, File, Item, Path, Stmt, Wait};
 use crate::lex::{lex, Tok};
 use crate::Error;
 
@@ -124,7 +124,291 @@ pub fn check(files: &[File]) -> Vec<Error> {
             }
         }
     }
+    check_let_names(files, &mut errors);
     errors
+}
+
+
+/// C4.3 / K10 and the let/var mix (KUCUK 1), checked once for all files before lowering: a
+/// top-level `let` is a live read-only name, so no statement may assign it (through its own file
+/// or an import's bound name), and a `var` of the same name in its file is a name clash worth a
+/// clear message instead of silent shadowing. Doing this here means lowering stops before the
+/// generic `unknown place` from `place_set` can pile a second error onto the same line.
+fn check_let_names(files: &[File], errors: &mut Vec<Error>) {
+    let mut live: std::collections::BTreeSet<(String, String)> = std::collections::BTreeSet::new();
+    for file in files {
+        for item in &file.items {
+            if let Item::Const { name, live: true, .. } = item {
+                live.insert((file.feature.clone(), name.text.clone()));
+            }
+        }
+    }
+    if live.is_empty() {
+        return;
+    }
+    for file in files {
+        for item in &file.items {
+            if let Item::Var(decl) = item {
+                if decl.kind.is_none() && live.contains(&(file.feature.clone(), decl.name.text.clone())) {
+                    errors.push(Error {
+                        code: "",
+                        file: file.feature.clone(),
+                        line: decl.span.line,
+                        message: format!(
+                            "`{0}` is declared twice: a top-level `let` is a live read-only name, while `var {0}` would be a stored variable of the same name\n  help: keep one - use `var {0} = ...` at the top level if it should be saved and changed, or a local `let` inside a function",
+                            decl.name.text
+                        ),
+                        span: Some((decl.span.start, decl.span.end)),
+                    });
+                }
+            }
+            let mut scopes: Vec<std::collections::BTreeSet<String>> = vec![std::collections::BTreeSet::new()];
+            walk_item_assignments(file, item, &live, &mut scopes, errors);
+        }
+    }
+}
+
+fn shadowed(scopes: &[std::collections::BTreeSet<String>], name: &str) -> bool {
+    scopes.iter().any(|scope| scope.contains(name))
+}
+
+fn report_let_place(
+    file: &File,
+    place: &Path,
+    live: &std::collections::BTreeSet<(String, String)>,
+    scopes: &[std::collections::BTreeSet<String>],
+    errors: &mut Vec<Error>,
+) {
+    let parts: Vec<&str> = place.parts.iter().map(|p| p.text.as_str()).collect();
+    let target = match parts.as_slice() {
+        [name] if !shadowed(scopes, name) => Some((file.feature.clone(), (*name).to_owned())),
+        [head, name] => {
+            let feature = file.bindings.get(*head).cloned().unwrap_or_else(|| (*head).to_owned());
+            Some((feature, (*name).to_owned()))
+        }
+        _ => None,
+    };
+    if let Some(key) = target {
+        if live.contains(&key) {
+            let shown = if key.0 == file.feature {
+                parts.last().copied().unwrap_or("").to_owned()
+            } else {
+                parts.join(".")
+            };
+            errors.push(Error {
+                code: "",
+                file: file.feature.clone(),
+                line: place.span.line,
+                message: format!(
+                    "`{shown}` is a top-level `let` (a live, read-only name): it cannot be assigned\n  help: declare it with `var {shown} = ...` at the top level if it should be stored and changed, or use a local `let` inside a function for a local copy"
+                ),
+                span: Some((place.span.start, place.span.end)),
+            });
+        }
+    }
+}
+
+fn walk_expr_assignments(
+    file: &File,
+    expr: &Expr,
+    live: &std::collections::BTreeSet<(String, String)>,
+    scopes: &mut Vec<std::collections::BTreeSet<String>>,
+    errors: &mut Vec<Error>,
+) {
+    fn visit(file: &File, e: &Expr, live: &std::collections::BTreeSet<(String, String)>, scopes: &mut Vec<std::collections::BTreeSet<String>>, errors: &mut Vec<Error>) {
+        match e {
+            Expr::Number { .. } | Expr::Percent { .. } | Expr::Rate { .. } | Expr::Duration { .. }
+            | Expr::Color { .. } | Expr::Bool { .. } | Expr::Path(_) => {}
+            Expr::Text { parts, .. } => {
+                for part in parts {
+                    if let crate::ast::TextPart::Expr(inner) = part {
+                        visit(file, inner, live, scopes, errors);
+                    }
+                }
+            }
+            Expr::Tuple { items, .. } => items.iter().for_each(|i| visit(file, i, live, scopes, errors)),
+            Expr::Record { fields, .. } => fields.iter().for_each(|(_, v)| visit(file, v, live, scopes, errors)),
+            Expr::Call(call) | Expr::Start { call, .. } | Expr::Wait { call, .. } => {
+                call.args.iter().for_each(|a| visit(file, a, live, scopes, errors))
+            }
+            Expr::Index { index, .. } => visit(file, index, live, scopes, errors),
+            Expr::Unary { expr, .. } => visit(file, expr, live, scopes, errors),
+            Expr::Binary { left, right, .. } => {
+                visit(file, left, live, scopes, errors);
+                visit(file, right, live, scopes, errors);
+            }
+            Expr::Aggregate { value, iter, filter, .. } => {
+                if let Some(v) = value { visit(file, v, live, scopes, errors); }
+                visit(file, iter, live, scopes, errors);
+                if let Some(f) = filter { visit(file, f, live, scopes, errors); }
+            }
+            Expr::After { delay, body, .. } => {
+                visit(file, delay, live, scopes, errors);
+                walk_block_assignments(file, body, live, scopes, errors);
+            }
+        }
+    }
+    visit(file, expr, live, scopes, errors);
+}
+
+fn walk_block_assignments(
+    file: &File,
+    block: &Block,
+    live: &std::collections::BTreeSet<(String, String)>,
+    scopes: &mut Vec<std::collections::BTreeSet<String>>,
+    errors: &mut Vec<Error>,
+) {
+    scopes.push(std::collections::BTreeSet::new());
+    walk_stmts_assignments(file, block, live, scopes, errors);
+    scopes.pop();
+}
+
+fn walk_stmts_assignments(
+    file: &File,
+    block: &Block,
+    live: &std::collections::BTreeSet<(String, String)>,
+    scopes: &mut Vec<std::collections::BTreeSet<String>>,
+    errors: &mut Vec<Error>,
+) {
+    for stmt in block {
+        match stmt {
+            Stmt::Let { name, value, .. } => {
+                walk_expr_assignments(file, value, live, scopes, errors);
+                scopes.last_mut().unwrap().insert(name.text.clone());
+            }
+            Stmt::LetTuple { names, value, .. } => {
+                walk_expr_assignments(file, value, live, scopes, errors);
+                for name in names { scopes.last_mut().unwrap().insert(name.text.clone()); }
+            }
+            Stmt::LetList { name, ty, init, .. } => {
+                if let Some(size) = &ty.size { walk_expr_assignments(file, size, live, scopes, errors); }
+                if let Some(max) = &ty.max { walk_expr_assignments(file, max, live, scopes, errors); }
+                if let Some(init) = init { walk_expr_assignments(file, init, live, scopes, errors); }
+                scopes.last_mut().unwrap().insert(name.text.clone());
+            }
+            Stmt::Assign { place, value, .. } => {
+                report_let_place(file, place, live, scopes, errors);
+                walk_expr_assignments(file, value, live, scopes, errors);
+            }
+            Stmt::SetIndex { list, index, value, .. } => {
+                report_let_place(file, list, live, scopes, errors);
+                walk_expr_assignments(file, index, live, scopes, errors);
+                walk_expr_assignments(file, value, live, scopes, errors);
+            }
+            Stmt::Call(call) | Stmt::Start { call, .. } | Stmt::Emit { call, .. } => {
+                for arg in &call.args { walk_expr_assignments(file, arg, live, scopes, errors); }
+            }
+            Stmt::If { cond, then, otherwise, .. } => {
+                walk_expr_assignments(file, cond, live, scopes, errors);
+                walk_block_assignments(file, then, live, scopes, errors);
+                if let Some(otherwise) = otherwise {
+                    walk_block_assignments(file, otherwise, live, scopes, errors);
+                }
+            }
+            Stmt::For { var, iter, filter, body, .. } => {
+                walk_expr_assignments(file, iter, live, scopes, errors);
+                if let Some(filter) = filter { walk_expr_assignments(file, filter, live, scopes, errors); }
+                scopes.push(std::collections::BTreeSet::from([var.text.clone()]));
+                walk_stmts_assignments(file, body, live, scopes, errors);
+                scopes.pop();
+            }
+            Stmt::While { cond, max, body, .. } => {
+                walk_expr_assignments(file, cond, live, scopes, errors);
+                if let Some(max) = max { walk_expr_assignments(file, max, live, scopes, errors); }
+                walk_block_assignments(file, body, live, scopes, errors);
+            }
+            Stmt::Attempt { arms, .. } => {
+                for arm in arms { walk_block_assignments(file, arm, live, scopes, errors); }
+            }
+            Stmt::After { delay, body, .. } => {
+                walk_expr_assignments(file, delay, live, scopes, errors);
+                walk_block_assignments(file, body, live, scopes, errors);
+            }
+            Stmt::Return { value: Some(value), .. } | Stmt::Require { cond: value, .. } => {
+                walk_expr_assignments(file, value, live, scopes, errors);
+            }
+            Stmt::Wait { what, .. } => match what {
+                Wait::Time(e) | Wait::Until(e) => walk_expr_assignments(file, e, live, scopes, errors),
+                Wait::On { call, when } => {
+                    for arg in &call.args { walk_expr_assignments(file, arg, live, scopes, errors); }
+                    if let Some(when) = when { walk_expr_assignments(file, when, live, scopes, errors); }
+                }
+            },
+            Stmt::Ms { ops, .. } => {
+                for op in ops {
+                    for arg in &op.args {
+                        if let crate::ast::MsArg::Expr(e) = arg {
+                            walk_expr_assignments(file, e, live, scopes, errors);
+                        }
+                    }
+                }
+            }
+            Stmt::Break { .. } | Stmt::Continue { .. } | Stmt::Cancel { .. } | Stmt::Return { value: None, .. } => {}
+        }
+    }
+}
+
+fn walk_item_assignments(
+    file: &File,
+    item: &Item,
+    live: &std::collections::BTreeSet<(String, String)>,
+    scopes: &mut Vec<std::collections::BTreeSet<String>>,
+    errors: &mut Vec<Error>,
+) {
+    match item {
+        Item::Fn { params, body, .. } => {
+            scopes.push(params.iter().map(|p| p.text.clone()).collect());
+            walk_block_assignments(file, body, live, scopes, errors);
+            scopes.pop();
+        }
+        Item::On { bound, more, body, .. } => {
+            let mut scope: std::collections::BTreeSet<String> = bound.iter().map(|b| b.text.clone()).collect();
+            scope.extend(more.iter().map(|(b, _)| b.text.clone()));
+            scopes.push(scope);
+            walk_block_assignments(file, body, live, scopes, errors);
+            scopes.pop();
+        }
+        Item::Every { body, .. } => walk_block_assignments(file, body, live, scopes, errors),
+        Item::Screen { handlers, .. } | Item::Menu { handlers, .. } => {
+            for handler in handlers {
+                let mut scope = std::collections::BTreeSet::new();
+                if let Some(bound) = &handler.bound { scope.insert(bound.text.clone()); }
+                scopes.push(scope);
+                walk_block_assignments(file, &handler.body, live, scopes, errors);
+                scopes.pop();
+            }
+        }
+        Item::Extend { options, .. } => {
+            for option in options {
+                walk_block_assignments(file, &option.body, live, scopes, errors);
+            }
+        }
+        Item::Talk { body, .. } => walk_block_assignments(file, body, live, scopes, errors),
+        Item::NewRecord { handlers, .. } => {
+            for handler in handlers {
+                match handler {
+                    crate::ast::RecordHandler::On { bound, body, .. } => {
+                        let mut scope = std::collections::BTreeSet::new();
+                        if let Some(bound) = bound { scope.insert(bound.text.clone()); }
+                        scopes.push(scope);
+                        walk_block_assignments(file, body, live, scopes, errors);
+                        scopes.pop();
+                    }
+                    crate::ast::RecordHandler::Every { body, .. } => {
+                        walk_block_assignments(file, body, live, scopes, errors);
+                    }
+                }
+            }
+        }
+        Item::Override { params, body, .. } => {
+            if let Some(body) = body {
+                scopes.push(params.iter().map(|p| p.text.clone()).collect());
+                walk_block_assignments(file, body, live, scopes, errors);
+                scopes.pop();
+            }
+        }
+        Item::Const { .. } | Item::Var(_) | Item::Event { .. } | Item::Class { .. } => {}
+    }
 }
 
 #[cfg(test)]

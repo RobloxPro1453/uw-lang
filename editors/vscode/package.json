@@ -41,12 +41,12 @@
         "uw.path": {
           "type": "string",
           "default": "uw",
-          "description": "Path to the `uw` command, also used to start `uw lsp`. Default `uw` (must be on PATH). Example: %USERPROFILE%\\.cargo\\bin\\uw.exe"
+          "description": "TR: `uw` komutunun yolu; `uw lsp` dil sunucusu ve komut paleti eylemleri bunu kullanır. PATH'teyse `uw` bırakın; değilse tam yolu yazın (ör. %USERPROFILE%\\.cargo\\bin\\uw.exe). EN: Path to the `uw` command, used for `uw lsp` and the palette commands. Leave `uw` when it is on PATH; otherwise give the full path, e.g. %USERPROFILE%\\.cargo\\bin\\uw.exe."
         },
         "uw.lsp.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Start `uw lsp` over stdio (diagnostics, completion, hover, definition, outline, references) with vscode-languageclient. When off or when `uw` cannot be found, highlighting and the built-in CLI helpers keep working."
+          "description": "TR: `uw lsp` dil sunucusunu stdio üzerinden başlat (tanılar, tamamlama, hover, tanıma git, anahat, referanslar). Kapalıysa ya da `uw` bulunamazsa renklendirme, snippet'ler ve yedek tek seferlik CLI yardımcıları çalışmaya devam eder. EN: Start the `uw lsp` language server over stdio (diagnostics, completion, hover, go-to-definition, outline, references). When off or when `uw` cannot be found, highlighting, snippets and the fallback one-shot CLI helpers keep working."
         }
       }
     },

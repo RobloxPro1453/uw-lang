@@ -268,39 +268,84 @@ impl Ctx<'_> {
         // closes (see the hook at the pin truncate below).
         let mut arg_pos_copies: Vec<String> = Vec::new();
         let arg_pins = self.pos_pins.len();
-        for ((param, kind), arg) in inline.params.iter().zip(&inline.kinds).zip(&args) {
-            if let Some(list_kind) = kind.clone().filter(|k| is_list_kind(k)) {
-                let local = self.list_local();
-                let [holder, base, len] = self.list_arg(arg, param, &list_kind)?;
-                for (part, value) in [("holder", holder), ("base", base), ("len", len)] {
-                    self.emit("assign", vec![Arg::Local(format!("{local}_{part}")), value], arg.span())?;
+        let arg_str_pins = self.str_pins.len();
+        let mut calls_after_text: Option<usize> = None;
+        let bound_result = (|| -> Result<(), Error> {
+            for ((param, kind), arg) in inline.params.iter().zip(&inline.kinds).zip(&args) {
+                if let Some(list_kind) = kind.clone().filter(|k| is_list_kind(k)) {
+                    let local = self.list_local();
+                    let [holder, base, len] = self.list_arg(arg, param, &list_kind)?;
+                    for (part, value) in [("holder", holder), ("base", base), ("len", len)] {
+                        self.emit("assign", vec![Arg::Local(format!("{local}_{part}")), value], arg.span())?;
+                    }
+                    bound.push((param.clone(), local, Some(list_kind)));
+                    continue;
                 }
-                bound.push((param.clone(), local, Some(list_kind)));
-                continue;
+                if kind.as_deref() == Some("pos") {
+                    let reg = self.inline_pos_param(arg, param)?;
+                    // pinned until the body runs, so a later argument never takes its register
+                    self.pos_pins.push(reg.clone());
+                    arg_pos_copies.push(reg.clone());
+                    bound.push((param.clone(), reg, Some(POSITION_KIND.to_owned())));
+                    continue;
+                }
+                if kind.as_deref() == Some("text") {
+                    let value = self.expr(arg)?;
+                    if !is_text_arg(&value) {
+                        return Err(self.error(
+                            arg.span(),
+                            &format!(
+                                "'{}' takes a text here: write it in quotes (`\"{{n}}\"` shows a number)",
+                                parts.join(".")
+                            ),
+                        ));
+                    }
+                    let reg = self.inline_text_arg(value, arg.span())?;
+                    self.str_pins.push(reg.clone());
+                    calls_after_text.get_or_insert(self.text_clobbers);
+                    bound.push((param.clone(), reg, Some(TEXT_KIND.to_owned())));
+                    continue;
+                }
+                let kind = kind.clone().or_else(|| self.expr_kind(arg));
+                let value = self.expr(arg)?;
+                if is_text_arg(&value) {
+                    if kind.is_none() {
+                        // an untyped inline parameter takes a text too: it becomes a text local of the body
+                        let reg = self.inline_text_arg(value, arg.span())?;
+                        self.str_pins.push(reg.clone());
+                        calls_after_text.get_or_insert(self.text_clobbers);
+                        bound.push((param.clone(), reg, Some(TEXT_KIND.to_owned())));
+                        continue;
+                    }
+                    return Err(self.error(arg.span(), "a text cannot be passed to a function yet (DIL_V1 B2.1)"));
+                }
+                let local = format!(":{prefix}{param}");
+                self.emit("assign", vec![Arg::Local(local.clone()), value], arg.span())?;
+                bound.push((param.clone(), local, kind));
             }
-            if kind.as_deref() == Some("pos") {
-                let reg = self.inline_pos_param(arg, param)?;
-                // pinned until the body runs, so a later argument never takes its register
-                self.pos_pins.push(reg.clone());
-                arg_pos_copies.push(reg.clone());
-                bound.push((param.clone(), reg, Some(POSITION_KIND.to_owned())));
-                continue;
+            if calls_after_text.is_some_and(|calls| calls != self.text_clobbers) {
+                return Err(self.error(
+                    call.span,
+                    &format!(
+                        "an argument of '{}' calls a function after a text argument, and the call reuses the \
+                         string registers; work that argument out into a `let` before the call",
+                        parts.join(".")
+                    ),
+                ));
             }
-            let kind = kind.clone().or_else(|| self.expr_kind(arg));
-            let value = self.expr(arg)?;
-            if matches!(&value, Arg::Text(_)) || matches!(&value, Arg::Name(name) if is_str_reg(name)) {
-                return Err(self.error(arg.span(), "a text cannot be passed to a function yet (DIL_V1 B2.1)"));
-            }
-            let local = format!(":{prefix}{param}");
-            self.emit("assign", vec![Arg::Local(local.clone()), value], arg.span())?;
-            bound.push((param.clone(), local, kind));
+            Ok(())
+        })();
+        if bound_result.is_err() {
+            self.str_pins.truncate(arg_str_pins);
+            self.pos_pins.truncate(arg_pins);
         }
+        bound_result?;
         let ret_bool = self.bool_fns.contains(&key);
         let saved_feature = std::mem::replace(&mut self.feature, key.0.clone());
         let saved_prefix = std::mem::replace(&mut self.local_prefix, prefix);
         let saved_loops = std::mem::take(&mut self.loops);
         let saved_locals = std::mem::take(&mut self.locals);
-        // the caller's names are hidden from the body, but its live positions keep their registers
+        // the caller's names are hidden from the body, but its live positions and texts keep their registers
         let prev_pins = self.pos_pins.len();
         let live: Vec<String> = saved_locals
             .iter()
@@ -308,11 +353,22 @@ impl Ctx<'_> {
             .filter(|local| local.kind.as_deref() == Some(POSITION_KIND))
             .map(|local| local.name.clone())
             .collect();
+        let live_text: Vec<String> = saved_locals
+            .iter()
+            .flat_map(|scope| scope.values())
+            .filter(|local| local.kind.as_deref() == Some(TEXT_KIND))
+            .map(|local| local.name.clone())
+            .collect();
         self.pos_pins.extend(live);
+        self.str_pins.extend(live_text);
         self.inline_stack.push(key);
         self.locals.push(BTreeMap::new());
         for (param, local, kind) in &bound {
-            self.declare_local(param, local, kind.clone());
+            if kind.as_deref() == Some(TEXT_KIND) {
+                self.bind_text(param, local);
+            } else {
+                self.declare_local(param, local, kind.clone());
+            }
         }
         let result = (|| -> Result<Option<Arg>, Error> {
             match inline.body.split_last() {
@@ -326,17 +382,33 @@ impl Ctx<'_> {
                         InlineUse::Value => {
                             // copied now, as a script's `reg0` would be: `read() + bump()` must not see bump's change
                             let result = self.lang_value(value)?;
+                            if is_text_arg(&result) {
+                                return Err(self.error(
+                                    value.span(),
+                                    "an inline fn cannot give back a text: make it a plain `fn`",
+                                ));
+                            }
                             let dest = self.temp();
                             self.emit("assign", vec![dest.clone(), result], value.span())?;
                             Ok(Some(dest))
                         }
-                        InlineUse::Stmt => self.expr(value).map(|_| None),
+                        InlineUse::Stmt => {
+                            let result = self.expr(value)?;
+                            if is_text_arg(&result) {
+                                return Err(self.error(
+                                    value.span(),
+                                    "an inline fn cannot give back a text: make it a plain `fn`",
+                                ));
+                            }
+                            Ok(None)
+                        }
                     }
                 }
                 _ => self.stmts(&inline.body).map(|_| None),
             }
         })();
         self.locals = saved_locals;
+        self.str_pins.truncate(arg_str_pins);
         self.pos_pins.truncate(prev_pins.min(arg_pins));
         // Mint liveness (W8-2 pin hook): the pinned `pos` argument copies were
         // consumed by the body just run (a returned copy by the `assign` into

@@ -1,0 +1,8 @@
+on scene_prop.tree_a01.hit(p: prop, damage: number) {
+  display.message("Tree hit for {damage}.")
+}
+
+on scene_prop.tree_a01.use(a, p: prop) {
+  p.hit_points = 3
+  display.message("Used by {a}.")
+}
