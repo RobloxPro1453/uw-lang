@@ -16,25 +16,25 @@ pub fn format_string(template: &str, regs: &[i64], strings: &[String]) -> String
     let bytes = raw.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'{' {
-            if let Some(rel_end) = raw[i + 1..].find('}') {
-                let token = &raw[i + 1..i + 1 + rel_end];
-                if let Some(num) = token.strip_prefix("reg").and_then(|s| s.parse::<usize>().ok()) {
-                    match regs.get(num) {
-                        Some(val) => out.push_str(&val.to_string()),
-                        None => out.push_str(&raw[i..i + rel_end + 2]),
-                    }
-                    i += rel_end + 2;
-                    continue;
+        if bytes[i] == b'{'
+            && let Some(rel_end) = raw[i + 1..].find('}')
+        {
+            let token = &raw[i + 1..i + 1 + rel_end];
+            if let Some(num) = token.strip_prefix("reg").and_then(|s| s.parse::<usize>().ok()) {
+                match regs.get(num) {
+                    Some(val) => out.push_str(&val.to_string()),
+                    None => out.push_str(&raw[i..i + rel_end + 2]),
                 }
-                if let Some(num) = token.strip_prefix('s').and_then(|s| s.parse::<usize>().ok()) {
-                    match strings.get(num) {
-                        Some(s) => out.push_str(s),
-                        None => out.push_str(&raw[i..i + rel_end + 2]),
-                    }
-                    i += rel_end + 2;
-                    continue;
+                i += rel_end + 2;
+                continue;
+            }
+            if let Some(num) = token.strip_prefix('s').and_then(|s| s.parse::<usize>().ok()) {
+                match strings.get(num) {
+                    Some(s) => out.push_str(s),
+                    None => out.push_str(&raw[i..i + rel_end + 2]),
                 }
+                i += rel_end + 2;
+                continue;
             }
         }
         let ch = raw[i..].chars().next().unwrap();

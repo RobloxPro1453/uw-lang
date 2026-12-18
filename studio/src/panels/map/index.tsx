@@ -103,6 +103,33 @@ function displayName(record: TableRecord): string {
   return record.id;
 }
 
+/** Mirrors the backend generated-file rule: reuse a same-named file anywhere
+ *  in the project; else `features/` if that folder exists; else project root. */
+function resolveGeneratedUwRel(
+  entries: Array<{ rel: string; kind: "file" | "dir" }>,
+  fileName: string,
+): string {
+  const clean = (rel: string) => rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const existing = entries
+    .filter((e) => e.kind === "file" && clean(e.rel).split("/").pop() === fileName)
+    .map((e) => clean(e.rel))
+    .sort((a, b) => a.split("/").length - b.split("/").length || (a < b ? -1 : a > b ? 1 : 0));
+  if (existing.length > 0) return existing[0]!;
+  const hasFeatures = entries.some((e) => e.kind === "dir" && clean(e.rel) === "features");
+  return hasFeatures ? `features/${fileName}` : fileName;
+}
+
+function parentRelDir(rel: string): string {
+  const clean = rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const idx = clean.lastIndexOf("/");
+  return idx > 0 ? clean.slice(0, idx) : "";
+}
+
+function notifyPathRefresh(rel: string): void {
+  const dir = parentRelDir(rel);
+  notifyExplorerRefresh(dir ? { expandDir: dir } : {});
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -266,6 +293,8 @@ export default function MapPanel(props: IDockviewPanelProps) {
   const [newPartyName, setNewPartyName] = useState("");
   const [newPartyTpl, setNewPartyTpl] = useState<string>("town_1");
   const [authoringBusy, setAuthoringBusy] = useState(false);
+  const [partyFilePath, setPartyFilePath] = useState("features/map_parties.uw");
+  const [zoneFilePath, setZoneFilePath] = useState("map_zones.uw");
   const placeNameInputRef = useRef<HTMLInputElement | null>(null);
 
   const isBrowserPreview =
@@ -484,6 +513,22 @@ export default function MapPanel(props: IDockviewPanelProps) {
     setTool("select");
     setSaveError(null);
     fittedRef.current = false;
+  }, [workspace]);
+
+  useEffect(() => {
+    if (!inTauri || !workspace) return;
+    let alive = true;
+    api
+      .listFiles(workspace)
+      .then((res) => {
+        if (!alive) return;
+        setPartyFilePath(resolveGeneratedUwRel(res.entries, "map_parties.uw"));
+        setZoneFilePath(resolveGeneratedUwRel(res.entries, "map_zones.uw"));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, [workspace]);
 
   const parties = useMemo(() => data?.tables.parties ?? [], [data]);
@@ -1465,6 +1510,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
     const failures: string[] = [];
     const submitted = new Map<string, [number, number]>();
     let savedParties = 0;
+    let firstSavedPath = "";
 
     for (const party of dirtyParties) {
       if (party.mode === "decompile") {
@@ -1482,6 +1528,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
         ]);
         submitted.set(partyKey(party), draft);
         savedParties += 1;
+        if (!firstSavedPath) firstSavedPath = party.file;
       } catch (e: unknown) {
         failures.push(`${party.id}: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -1503,7 +1550,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
     setSaving(false);
     if (savedParties > 0) {
       pushConsole(`✔ Harita: ${savedParties} parti konumu kaydedildi`);
-      notifyExplorerRefresh({ expandDir: "features" });
+      notifyPathRefresh(firstSavedPath);
     }
     if (savedZonesOk) pushConsole(`✔ Harita: ${zonesSnapshot.length} bölge/rota kaydedildi (.uw-studio/map_zones.json)`);
     if (failures.length > 0 && workspaceRef.current === wsAtStart) setSaveError(failures.join("\n"));
@@ -1533,14 +1580,18 @@ export default function MapPanel(props: IDockviewPanelProps) {
     setExporting(true);
     setSaveError(null);
     try {
-      const res = await api.mapZonesExportUw(wsAtStart, "lib/map_zones.uw", {
+      const res = await api.mapZonesExportUw(wsAtStart, null, {
         version: 1,
         zones: zonesSnapshot,
       });
       if (workspaceRef.current !== wsAtStart) return;
       setSavedZonesJson(JSON.stringify(zonesSnapshot));
-      notifyExplorerRefresh({ expandDir: "lib" });
-      pushConsole(`✔ Harita UW kodu üretildi: lib/map_zones.uw (${res.zoneCount} katman, ${res.lines} satır)`);
+      const absNorm = res.path.replace(/\\/g, "/");
+      const wsNorm = `${wsAtStart.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
+      const relPath = absNorm.startsWith(wsNorm) ? absNorm.slice(wsNorm.length) : res.path;
+      setZoneFilePath(relPath);
+      notifyPathRefresh(relPath);
+      pushConsole(`✔ Harita UW kodu üretildi: ${relPath} (${res.zoneCount} katman, ${res.lines} satır)`);
       if (openAfter) {
         openEditor(res.path, 1);
       }
@@ -1594,7 +1645,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
         round2(np.y),
       );
       pushConsole(`✔ Harita: ${res.path}:${res.line} -> override party.${res.id} eklendi`);
-      notifyExplorerRefresh({ expandDir: "features" });
+      notifyPathRefresh(res.path);
       await load({ includeZones: false });
       setBaseSelectedId(null);
       setRightTab("inspector");
@@ -1628,7 +1679,8 @@ export default function MapPanel(props: IDockviewPanelProps) {
       pushConsole(
         `✔ Harita: ${res.path}:${res.line} -> new party.${res.id}${newPartyTpl && newPartyTpl !== "none" ? ` like ${newPartyTpl}` : ""} oluşturuldu (main.uw bağlı)`,
       );
-      notifyExplorerRefresh({ expandDir: "features" });
+      setPartyFilePath(res.path);
+      notifyPathRefresh(res.path);
       setPendingPlace(null);
       const refreshed = await api.tableProjectRecords(workspace, "parties");
       if (workspaceRef.current === workspace) {
@@ -1660,7 +1712,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
     try {
       await api.mapDeletePartyUw(workspace, party.file, party.mode, party.id);
       pushConsole(`✔ Harita: party.${party.id} silindi (${party.file})`);
-      notifyExplorerRefresh({ expandDir: "features" });
+      notifyPathRefresh(party.file);
       if (selectedKey === partyKey(party)) setSelectedKey(null);
       setDrafts((prev) => {
         const next = { ...prev };
@@ -1896,7 +1948,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
               className="uw-btn uw-btn-sm"
               disabled={exporting || saving || zones.length === 0}
               onClick={() => void exportUwZones(true)}
-              title="Çizili bölge ve rotaları saf UW kodu olarak lib/map_zones.uw dosyasına yaz"
+              title={`Çizili bölge ve rotaları saf UW kodu olarak ${zoneFilePath} dosyasına yaz`}
             >
               <FileCode2 size={12} />
               UW Üret
@@ -2216,7 +2268,7 @@ export default function MapPanel(props: IDockviewPanelProps) {
 
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: 2 }}>
                     <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
-                      features/map_parties.uw · main.uw otomatik bağlanır
+                      {partyFilePath} · main.uw otomatik bağlanır
                     </span>
                     <button
                       type="button"

@@ -71,7 +71,7 @@ durakların kendisidir. Önceki ölçüm 2026-12-05 idi.*
 ### Durak durak
 
 *Güncel kutu sayımı (2026-12-18, bu belgedeki `[x]`/`[ ]`/`[~]` kutuları, durak başlığı altında; arşivdeki kutular
-dahil değil): S 2/4 · A 2/23 (+1 kısmi) · B0 2/6 · B 6/14 · C 6/16 · E 18/27 · D 8/15 · F 1/1 · I 6/6 · K 4/4 · L 8/10 ·
+dahil değil): S 2/4 · A 2/23 (+1 kısmi) · B0 2/6 · B 6/14 · C 7/16 · E 18/27 · D 8/15 · F 1/1 · I 6/6 · K 4/4 · L 8/10 ·
 O 0/5 (+1 kısmi). G, H, J, M, N'nin adımları henüz kutusuz. Aşağıdaki tablo 2026-12-10 grup sayımıdır (arşiv dahil).*
 
 | Durak | Biten / toplam adım | Tarih (2026) | Modcuya ne kazandırdı |
@@ -84,7 +84,7 @@ O 0/5 (+1 kısmi). G, H, J, M, N'nin adımları henüz kutusuz. Aşağıdaki tab
 | **C** Modüller, sistemler, kendi türün | 12 / 24 | 11-29 → 12-10 (`import` temeli 11-29) | `when` koşulu sağlandıkça çalışan sistemler, `class` ile kendi türün, kayıt literal'leri; kalan grup parçaları durak satırında açık |
 | **E** Native'i ezmek | 18 / 27 | 12-06 → 12-10 | 27 tablonun tamamı `override` ile ezilebilir; betikler ve motor kancaları oyunda kanıtlı, gerisi oyun denemesi bekliyor |
 | **D** Zamanla akan kod | 11 / 19 | 12-06 → 12-10 | `wait`/`start`, olaylar, `flows.lock`; kalan: takma ad sonrası karışım ve tuş beklemeleri |
-| **L** Araçlar | 8 / 10 (2026-12-18) | 12-10 → 12-16 | `uw report`/`llm`/`graph --project`/`why`/`tries`, `uw lsp` (tanı, tamamlama, hover, tanıma git, anahat, referanslar), `std/debug.uw`; kalan L4 (VS Code LSP istemcisi), L9 |
+| **L** Araçlar | 8 / 10 (2026-12-18) | 12-10 → 12-16 | `uw report`/`llm`/`graph --project`/`why`/`tries`, `uw lsp` (tanı, tamamlama, hover, tanıma git, anahat, referanslar), `std/debug.uw`; kalan L4 (elle vsix sınavı), L9 |
 | **F** Native'i okumak | 1 / 1 kutu (2026-12-16) | 12-14 → 12-16 | `uw view` Native kodunun %95,4'ünü UW olarak okuyor (v1 kapısı ≥ %95 geçti) |
 | **I** Sıfırdan dünya | 6 / 6 kutu (2026-12-16) | 12-13 → 12-16 | `base: empty` ile 27 tablonun hepsi sıfırdan `new`; `uw new --preset empty`; oyunda açılış denemesi bekliyor |
 | **K** std | 4 / 4 kutu (2026-12-16) | 12-16 | Saf UW `std.list/time/settings/rand/curve/geo/debug/ui`; yeni `std/x.uw` otomatik keşif |
@@ -508,8 +508,7 @@ E, D'den önce, ikisi C'den sonra (başkan sırası).
 M4 K6 (`class … max N`, `fn(self)`, kalıtım yok), K7 (alan `var troop.x`, yöntem = ilk-parametre kuralı; `extend`/`class … of` yok), K9 (`player` yönleri `aspects.toml`), K10 (üst düzey `let` = canlı ad), K12 (`_` görünürlük; `pub` yok), K4 K8 `const` aralık (E'de), U12, U15.
 
 **C1 — Modül, ad alanı, görünürlük, `std/`**
-- [ ] **C1.1k Kalan (C1.1):** importsuz `features/` projesi uyarı değil hata olsun (sahibinin `examples/alex` ve `examples/company` dosyaları importsuz; sahibi import ekleyince).
-      Zincirde olmayan dosya "not built" raporu kalır. Test: `core_build.rs` birimleri (`imports_chain_*` genişler), golden `error_no_import`; örnekler `examples/*` bir kez `uw fix imports` ile yeniden üretilir (sahibinin `examples/alex/main.uw` dosyasına dokunulmaz; C-2 kopyası `examples/c2_alex/`).
+- [x] **C1.1k Kalan (C1.1):** *(2026-12-18, sahibinin kararı: UW klasör dayatmaz; importsuz proje hata olmayacak, uyarı kalır.)* Importsuz `features/` projesi hata değil uyarıdır; `main.uw` hiç import etmiyorsa bütün proje dosyaları derlenir (`lib/` yalnız import edilince) ve `uw fix imports` ile import satırı yazılabileceğini söyleyen uyarı kalır. Zincirde olmayan dosya için "not built" raporu da kalır.
 
 **C2 — `when` (koşullu sistem)**
 - [x] **C2.3 `MissionTarget::Named`.** `when mission.template == mission_template.x` derleme zamanında çözülürse tetik yalnız o şablona (`lib.rs:63-67`; bugün üreticisi yok) — anlam değişmez, maliyet düşer; çözülmezse koşul bloğunda. Test: golden `when_template_named`, kit derlemesi (tetik yalnız hedef şablonda). **Bitti (2026-12-11):** conjunct ayırma + atlas çözümlemesi + yanlış biçim hataları; golden `when_template_named`/`when_template_conflict`. Kalan: `every`/frame dağıtımı hâlâ reddediyor (C3 mesajı).
@@ -699,7 +698,7 @@ dinleyici/override yüzeyi) bitti; A0 K2 (`pos63`) kapısı bitti (konum yazmaç
 - [x] **D3k.3** `let x = wait f()`: akış değer verir (2026-12-07). Test: `flow_run.rs`.
 - [x] **D3k.4** Tutamaçta kuşak (`kuşak*65536+fid`): bayat tutamaç yeni koşuyu görmez; `wait` boyunca gölgelenen adlar kendi yerinde (2026-12-07). Test: `flow_run.rs`. Üçü de oyunda denenmedi.
 - [ ] **D3k Kalan:** motor nesnelerinde (`for a in agent`) `wait`, `max N > 1` (`uwstore` örnek satırı), görev-bağlı bayrağı + `$uw_in_mission` ile görev bitince iptal, durum parmak izi.
-- [ ] **D4k Kalan:** *(Denetim 2026-12-18: `after D {}` şekeri bitti — golden `company_after`; kalan: ifade olarak `flow` değeri, kuşak sınaması, `$uw_in_mission`, rapor satırı.)* `after D {}` akış şekeri + ifade olarak `flow` değeri, kuşak sınaması (D6 ile), `$uw_in_mission`, raporda akış başına satır (saat, durum sayısı, maliyet).
+- [ ] **D4k Kalan:** *(Denetim 2026-12-18: `after D {}` şekeri bitti — golden `company_after`; rapor satırı bitti — `2b0f16bf`, `uw report` akış başına `copies`/`gen`/`mission_bound`/`globals`/`ops` basıyor; kalan: ifade olarak `flow` değeri, kuşak sınaması (D6 ile), `$uw_in_mission`.)* `after D {}` akış şekeri + ifade olarak `flow` değeri, kuşak sınaması (D6 ile), `$uw_in_mission`.
 - [x] **D5.1** `event`/`emit`/`on` (2026-12-07): `lower/events.rs`, E-M1-08 çağrı grafiğinden. Oyunda denenmedi. Test: `events.rs`, golden `event_emit`.
 - [ ] **D5k Kalan:** `wait olay(..) when`, `on x(..) max N`, dinleyici sırası: DIL_V1 import sırası der, `core_build.rs` dosyaları yola göre sıralıyor.
 - **D5 (özgün madde)** Olaylar: `event`/`emit` (sıralı `call_script`, statik yeniden yayın E-M1-08), `wait olay … when` gizli dinleyicisi (U11 olay–tablo eşlemesi), `on x(..) max N` dinleyicide `wait` = adsız akış. Test: iki dinleyicinin import sırası, `when` süzgeci, meşgulken gelen olay `none` kuralı.
@@ -1031,7 +1030,7 @@ L onları **kullanır**, yeniden yapmaz. L'nin kendi işi: LSP, VS Code, `uw rep
 - [x] **L2** Tamamlama + hover: `town_6` → "Praven", diyalog satırı adı, `player.` yönleri, `kit-meta/aciklama` metni. Test: `tests/complete.rs` altın JSON. **Bitti (2026-12-14):** hover + tamamlama `uw lsp` ile indi (hover: `uw explain` metni; tamamlama: proje kelimeleri `words::collect` + çekirdek sözlük `uw words --core`, parça filtresi + tam aralık değiştirme; oyun adları çıplak, `kind.ad` ve yazılı kit biçimiyle — `party.town_6` detayı "oyun adı: Praven"). Kanıt: çerçeveli testler + gerçek binary dumanı (display./pla/party.town_ parçaları). 45x oldu.
 - [x] **L3k** (2026-12-06) kit tuzak notu bütün hata yollarında (`build`, `check`, `log` opcode→işlem adı, VS Code hover "Kit tuzağı"); 51 tuzaktan 17'si bir ada bağlı.
 - [x] **L3** Tanıma git (`textDocument/definition`), anahat (`textDocument/documentSymbol`) ve referanslar (`textDocument/references`) + "kit işleminin UW adı ne?" (`uw explain <ad>`). **Bitti (2026-12-16, v0.5.0):** `crates/uw_cli/src/lsp.rs` `definition`/`documentSymbol`/`references` eklendi (`lsp::tests` 11/11), UW Studio Monaco editörüne canlı tamamlama + `uw explain` hover + `Ctrl+Shift+O` anahat + `F12`/`Ctrl+Tık` tanıma gitme bağlandı.
-- [ ] **L4** *(Denetim 2026-12-18: sürüm uyuşmazlığı kapandı — eklenti `0.3.1`, README sürüm yazmıyor; `uw install-editor` testi var (`tests/install_editor.rs`). Kalan: VS Code'da LSP istemcisi + elle vsix sınavı.)* `editors/vscode`: renklendirme (mevcut) + LSP istemcisi; **belge/kod uyuşmazlığı kapanır** (README `0.1.0` diyor, vsix `0.2.0`: E1/12 A3); `pack.py` → CI'ya bağlı olmayan tek komut `uw install-editor`. Test: vsix kurulumu elle (L7 sınavı).
+- [ ] **L4** *(Denetim 2026-12-18: sürüm uyuşmazlığı kapandı — eklenti `0.3.1`, README sürüm yazmıyor; `uw install-editor` testi var (`tests/install_editor.rs`); VS Code LSP istemcisi eklendi — `c64201ea`. Kalan: elle vsix sınavı.)* `editors/vscode`: renklendirme (mevcut) + LSP istemcisi; **belge/kod uyuşmazlığı kapanır** (README `0.1.0` diyor, vsix `0.2.0`: E1/12 A3); `pack.py` → CI'ya bağlı olmayan tek komut `uw install-editor`. Test: vsix kurulumu elle (L7 sınavı).
 - [x] **L5** *(Denetim 2026-12-18: `uw why`/`uw tries`/`uw tried` komutları `main.rs`'te; testler `tests/why_cmd.rs`, `tests/tried_write.rs`.)* `uw why` (L-K2) + `uw tried/tries` (L-K3). Test: `crates/uw_cli/tests/why.rs`, `tests/tries.rs` (CHECKUP kopyasında; asıl dosyaya yazma testi `tempdir`).
 - [x] **L6** `uw report` + `docs/LLM.md` üretici (`uw llm`). Test: `report_no_personal_paths.rs` (çıktıda kişisel ev yolu — örn. kullanıcı profili altında mutlak yol — yok). **Bitti (2026-12-11):** `uw report` + `uw llm` komutları (no-personal-paths testiyle), `docs/LLM.md` üretildi.
 - [x] **L7** `uw graph` yeni dile bağlanır (eski L6): modun + Native'in menü/diyalog/betik grafiği; `ulaşılamayan aşama` bulucu (hikâye grafiği) buraya. Test: `uw graph --json` altın (`flow_json.rs`). **Bitti (2026-12-11):** `uw graph --project` çekirdek projeyi indirip akışı çizer, ulaşılamayanlar işaretli; Native yolu aynen duruyor.

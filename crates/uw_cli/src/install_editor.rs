@@ -13,11 +13,21 @@
 //! fixed timestamp, so packing twice yields byte-identical `.vsix` files
 //! (idempotent; re-running replaces the file and re-runs the `--force` install).
 //!
+//! The extension's LSP client is the committed esbuild bundle
+//! `vendor/languageclient.js` (vscode-languageclient in one file), which is
+//! packed into the `.vsix` like any other source file. `node_modules/` is
+//! skipped on purpose: nothing has to be installed with npm (or fetched from
+//! the network) before, during or after `uw install-editor`, and the `.vsix`
+//! always carries a working `uw lsp` client. Packing fails loudly if the
+//! bundle is missing.
+//!
 //! Installing shells out to the VS Code CLI (`code --install-extension <vsix>
 //! --force`). `--no-install` stops after packing, for machines without VS Code
 //! and for tests. The extension sources are read from a checkout
 //! (`editors/vscode`); a standalone `uw.exe` without a checkout needs
-//! `--source <folder>` (or `UW_EDITOR_DIR`).
+//! `--source <folder>` (or `UW_EDITOR_DIR`). No file is embedded in the `uw`
+//! binary (`include_str!`/`include_bytes!`): the bundle ships inside the
+//! `.vsix` from the checkout's `editors/vscode/vendor/languageclient.js`.
 
 use std::collections::BTreeSet;
 use std::io::Write as _;
@@ -27,9 +37,10 @@ use std::process::{Command, ExitCode};
 const USAGE: &str = "usage:
   uw install-editor [--source <editors/vscode folder>] [--out <file.vsix>] [--code <code.cmd>] [--no-install]
       pack the VS Code extension into a .vsix (the grammar's `kinds` list is regenerated
-      from kit-meta in memory; editors/ is never rewritten) and install it into VS Code
-      with `code --install-extension <file> --force`;
-      --no-install: only pack (what editors/vscode/pack.py did);
+      from kit-meta in memory; editors/ is never rewritten; the bundled LSP client
+      vendor/languageclient.js is included, no npm/node_modules needed) and install it
+      into VS Code with `code --install-extension <file> --force`;
+      --no-install: only pack the .vsix without installing it;
       --source: the extension folder (default: this repo's editors/vscode, or $UW_EDITOR_DIR);
       --out: where the .vsix goes (default: <source>/<name>-<version>.vsix);
       --code: the VS Code CLI to use (default: `code` on PATH)";
@@ -72,7 +83,10 @@ const LANGUAGE_KINDS: &[&str] = &["list"];
 /// (the W7-47 caution list in `pack.py`).
 const EXCLUDED_KIND_SUBJECTS: &[&str] = &["play", "stop", "call", "value"];
 
-/// Folders (and dot-folders) and files that never enter the `.vsix`, as in `pack.py`.
+/// Folders (and dot-folders) and files that never enter the `.vsix`. Unlike
+/// `pack.py`, `node_modules/` is always skipped: the LSP client ships as the
+/// single-file bundle at [`LANGUAGE_CLIENT_REL`], so packing never depends on
+/// npm (or on a local `npm install`).
 const SKIP_DIRS: &[&str] = &["test", "node_modules", ".vscode"];
 const SKIP_FILES: &[&str] = &["pack.py"];
 
@@ -86,6 +100,12 @@ const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 "#;
 
 const GRAMMAR_REL: &str = "syntaxes/uw.tmLanguage.json";
+
+/// Self-contained esbuild bundle of `vscode-languageclient` (the `/node`
+/// entry) that `extension.js` falls back to when `node_modules` is absent.
+/// Packed into every `.vsix` so `uw install-editor` installs a working LSP
+/// client without npm or the network.
+const LANGUAGE_CLIENT_REL: &str = "vendor/languageclient.js";
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Options {
@@ -366,9 +386,11 @@ fn manifest_xml(pkg: &serde_json::Value) -> Result<String, String> {
 }
 
 /// Every file that enters the `.vsix` under `extension/`, as
-/// `(forward-slash rel path, absolute path)`, sorted by rel path: the walk of
-/// `pack.py` (skipping `test`/`node_modules`/dot-folders, `pack.py` and old
-/// `.vsix` files), in one deterministic order instead of walk order.
+/// `(forward-slash rel path, absolute path)`, sorted by rel path: like
+/// `pack.py` except `node_modules` is always skipped (the LSP client is the
+/// vendored `vendor/languageclient.js` bundle), skipping `test`/dot-folders,
+/// `pack.py` and old `.vsix` files, in one deterministic order instead of walk
+/// order.
 fn collect_files(source: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     fn walk(dir: &Path, base: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
         let mut entries: Vec<PathBuf> = Vec::new();
@@ -446,6 +468,25 @@ pub(crate) fn pack_editor(
             "{}: no package.json under {}",
             pkg_path.display(),
             source.display()
+        ));
+    }
+    // An install without the bundled client would silently lose LSP (the
+    // extension falls back to the one-shot CLI helpers), so refuse to pack.
+    let Some((_, client_path)) = files.iter().find(|(rel, _)| rel == LANGUAGE_CLIENT_REL) else {
+        return Err(format!(
+            "{}: missing the bundled LSP client ({}); uw install-editor packs it so the \
+             installed extension works without node_modules/npm (see editors/vscode/README.md)",
+            source.display(),
+            LANGUAGE_CLIENT_REL
+        ));
+    };
+    let client_len = std::fs::metadata(client_path)
+        .map_err(|e| format!("{}: {e}", client_path.display()))?
+        .len();
+    if client_len == 0 {
+        return Err(format!(
+            "{}: the bundled LSP client file is empty",
+            client_path.display()
         ));
     }
 
@@ -709,11 +750,19 @@ mod tests {
         write("editors/vscode/snippets/uw.json", "{}\n");
         write("editors/vscode/icons/uw.svg", "<svg/>\n");
         write("editors/vscode/README.md", "# UW\n");
+        write(
+            "editors/vscode/vendor/languageclient.js",
+            "// bundled vscode-languageclient (LanguageClient)\n",
+        );
         // Must be skipped by the packer, like pack.py skips them.
         write("editors/vscode/pack.py", "# packer\n");
         write("editors/vscode/uw-lang-0.2.0.vsix", "old package");
         write("editors/vscode/test/core.test.js", "// test\n");
         write("editors/vscode/.hidden/secret.txt", "hidden\n");
+        write(
+            "editors/vscode/node_modules/vscode-languageclient/node.js",
+            "// ignored\n",
+        );
         repo
     }
 
@@ -757,8 +806,9 @@ mod tests {
                 "extension/package.json",
                 "extension/snippets/uw.json",
                 "extension/syntaxes/uw.tmLanguage.json",
+                "extension/vendor/languageclient.js",
             ],
-            "pack.py's file set, sorted"
+            "pack.py's file set plus the bundled LSP client, sorted (node_modules skipped)"
         );
         // The source grammar is never rewritten (in-memory regeneration).
         assert_eq!(
@@ -948,6 +998,19 @@ mod tests {
         let err = find_code(Some(&base.join("nope.cmd"))).unwrap_err();
         assert!(err.contains("does not exist"), "{err}");
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn pack_without_languageclient_bundle_fails_instead_of_shipping_a_clientless_vsix() {
+        let repo = fake_repo("noclient");
+        let source = repo.join("editors").join("vscode");
+        std::fs::remove_file(source.join(LANGUAGE_CLIENT_REL)).unwrap();
+        let out = repo.join("x.vsix");
+        let err = pack_editor(&source, &repo, Some(&out)).unwrap_err();
+        assert!(err.contains("missing the bundled LSP client"), "{err}");
+        assert!(err.contains(LANGUAGE_CLIENT_REL), "{err}");
+        assert!(!out.exists(), "no clientless .vsix may be written");
+        let _ = std::fs::remove_dir_all(&repo);
     }
 
     #[test]

@@ -2328,15 +2328,14 @@ impl Vm {
                 let pty = self.read_val(locals, &op.args[0]);
                 let troop = self.read_val(locals, &op.args[1]);
                 let n = self.read_val(locals, &op.args[2]);
-                if n > 0 {
-                    if let Some(list) = self.party_member_stacks.get_mut(&pty) {
-                        if let Some(s) = list.iter_mut().find(|s| s.troop == troop) {
-                            // Saturating: a plain `+` panicked in debug builds and
-                            // wrapped in release near i64::MAX (the `.min(count)`
-                            // still caps the result at the stack size).
-                            s.wounded = s.wounded.saturating_add(n).min(s.count);
-                        }
-                    }
+                if n > 0
+                    && let Some(list) = self.party_member_stacks.get_mut(&pty)
+                    && let Some(s) = list.iter_mut().find(|s| s.troop == troop)
+                {
+                    // Saturating: a plain `+` panicked in debug builds and
+                    // wrapped in release near i64::MAX (the `.min(count)`
+                    // still caps the result at the stack size).
+                    s.wounded = s.wounded.saturating_add(n).min(s.count);
                 }
                 Ok(None)
             }

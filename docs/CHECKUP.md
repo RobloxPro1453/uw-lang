@@ -25,9 +25,7 @@ Arka planı asıl çizen `on enter { game.background_mesh = mesh.pic_camp }`; es
 `features/map_locations.uw` bu biçime çevrildi. **Oyunda yeniden dene:** `uw build examples/alex` → BabaproKöy'e gir →
 kamp resmi görünmeli, kırmızı yazı çıkmamalı; "deneme yap" (`menu.town.jump()`) şehir menüsünü açmalı.
 
-**Düzeldi (2026-12-18, Geri Dönüşüm Kutusu; oyunda/Studio'da bir kez dene: bir dosya sil, kutudan geri al):** UW Studio'da dosya/klasör silme eskiden (`studio/src-tauri/src/commands.rs`
-`delete_entry_inner`) kalıcı siliyor (`remove_file`/`remove_dir_all`), Geri Dönüşüm Kutusu'na göndermiyor. Yanlış tıkla
-modcunun kodu geri gelmez. Öneri: çöp kutusuna gönder (ör. `trash` crate) ya da `.uw-studio/trash/` altına taşı.
+**Düzeldi (2026-12-18, Geri Dönüşüm Kutusu; oyunda/Studio'da bir kez dene: bir dosya sil, kutudan geri al):** UW Studio'da dosya/klasör silme artık Geri Dönüşüm Kutusu'na taşıyor; kutu reddederse hiçbir şey silinmiyor.
 
 ## Başlamadan Önce — 4 Basit Kural
 

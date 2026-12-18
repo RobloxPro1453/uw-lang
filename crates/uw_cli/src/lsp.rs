@@ -274,6 +274,12 @@ fn check_json_provider(path: &Path, buffer: Option<&str>) -> Vec<Diag> {
         };
         let line_no = get("line", 1).max(1);
         let column = get("column", 1).max(1);
+        let end_line = get("end_line", line_no).max(line_no);
+        let mut end_column = get("end_column", column).max(column);
+        // A line-only warning (the checker reports it at 1..1) still needs a visible range.
+        if end_line == line_no && end_column <= column {
+            end_column = column + 1;
+        }
         let mut message = value.get("message").and_then(Value::as_str).unwrap_or_default().to_owned();
         let help = value.get("help").and_then(Value::as_str).unwrap_or("");
         if !help.is_empty() {
@@ -283,8 +289,8 @@ fn check_json_provider(path: &Path, buffer: Option<&str>) -> Vec<Diag> {
         diags.push(Diag {
             line: line_no,
             column,
-            end_line: get("end_line", line_no).max(line_no),
-            end_column: get("end_column", column).max(column),
+            end_line,
+            end_column,
             severity: if value.get("severity").and_then(Value::as_str) == Some("warning") { 2 } else { 1 },
             code: value.get("code").and_then(Value::as_str).unwrap_or_default().to_owned(),
             message,
@@ -825,6 +831,74 @@ fn resolve_import_target(folder: &Path, module_path: &str) -> Option<PathBuf> {
     None
 }
 
+/// The module path on an `import` line, with its 0-based char columns (`start..end`).
+struct ImportLineInfo {
+    module_path: String,
+    start: usize,
+    end: usize,
+}
+
+/// Parses an `import a.b` line (leading whitespace, trailing `as x` and comment allowed),
+/// returning the dotted path and its char span on the line; `None` for any other line.
+fn import_line_info(line_text: &str) -> Option<ImportLineInfo> {
+    let chars: Vec<char> = line_text.chars().collect();
+    let mut i = 0usize;
+    while i < chars.len() && chars[i].is_whitespace() {
+        i += 1;
+    }
+    let keyword = ['i', 'm', 'p', 'o', 'r', 't'];
+    if i + keyword.len() > chars.len() || chars[i..i + keyword.len()] != keyword[..] {
+        return None;
+    }
+    i += keyword.len();
+    if !chars.get(i).is_some_and(|c| c.is_whitespace()) {
+        return None;
+    }
+    while i < chars.len() && chars[i].is_whitespace() {
+        i += 1;
+    }
+    if i >= chars.len() {
+        return None;
+    }
+    let start = i;
+    let mut module_path = String::new();
+    let mut end = i;
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_alphanumeric() || matches!(c, '_' | '.') {
+            module_path.push(c);
+            i += 1;
+            end = i;
+        } else {
+            break;
+        }
+    }
+    if module_path.is_empty() || module_path.starts_with('.') || module_path.ends_with('.') {
+        return None;
+    }
+    Some(ImportLineInfo { module_path, start, end })
+}
+
+/// Hover text for an `import a.b` path: the resolved project file as `a/b.uw` (or the
+/// older `features/a/b.uw`), or `standard library: std/<name>` for built-in modules.
+fn import_hover_text(folder: &Path, module_path: &str) -> Option<String> {
+    let parts: Vec<&str> = module_path.split('.').filter(|s| !s.is_empty()).collect();
+    if parts.is_empty() {
+        return None;
+    }
+    if parts[0] == "std" {
+        let rest = parts[1..].join("/");
+        return Some(if rest.is_empty() {
+            "standard library: std".to_owned()
+        } else {
+            format!("standard library: std/{rest}")
+        });
+    }
+    resolve_import_target(folder, module_path).map(|target| {
+        target.strip_prefix(folder).unwrap_or(&target).display().to_string().replace('\\', "/")
+    })
+}
+
 /// One `import` of a file as the editor sees it: the dotted module path and the project file it
 /// reaches under the project folder (`None` for `std.` imports, which have no project file).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1179,10 +1253,33 @@ fn word_at(text: &str, line: usize, character: usize) -> Option<(String, usize, 
     Some((chars[start..end].iter().collect(), start, end))
 }
 
+/// The phrase the checker's unused-import warning carries in every file but `main.uw`.
+const UNUSED_IMPORT_MARKER: &str = "is never used in this file";
+
+/// One diagnostic in LSP wire form (`range` 0-based, `source`/`code` as published).
+fn diag_to_json(d: &Diag) -> Value {
+    let mut diag = json!({
+        "range": {
+            "start": { "line": d.line.saturating_sub(1), "character": d.column.saturating_sub(1) },
+            "end": { "line": d.end_line.saturating_sub(1), "character": d.end_column.saturating_sub(1) },
+        },
+        "severity": d.severity,
+        "source": "uw",
+        "message": d.message,
+    });
+    if !d.code.is_empty() {
+        diag["code"] = Value::String(d.code.clone());
+    }
+    diag
+}
+
 struct Server<R: BufRead, W: Write> {
     reader: R,
     writer: W,
     docs: BTreeMap<String, String>,
+    /// Last diagnostics published per document URI, so code actions still know the
+    /// compiler's unused-import lines even when a client sends an empty context.
+    published: BTreeMap<String, Vec<Diag>>,
     shutdown: bool,
     exit: bool,
     provider: Provider,
@@ -1202,6 +1299,7 @@ impl<R: BufRead, W: Write> Server<R, W> {
             reader,
             writer,
             docs: BTreeMap::new(),
+            published: BTreeMap::new(),
             shutdown: false,
             exit: false,
             provider,
@@ -1263,24 +1361,8 @@ impl<R: BufRead, W: Write> Server<R, W> {
     }
 
     fn publish(&mut self, uri: &str, diags: Vec<Diag>) {
-        let diagnostics: Vec<Value> = diags
-            .iter()
-            .map(|d| {
-                let mut diag = json!({
-                    "range": {
-                        "start": { "line": d.line.saturating_sub(1), "character": d.column.saturating_sub(1) },
-                        "end": { "line": d.end_line.saturating_sub(1), "character": d.end_column.saturating_sub(1) },
-                    },
-                    "severity": d.severity,
-                    "source": "uw",
-                    "message": d.message,
-                });
-                if !d.code.is_empty() {
-                    diag["code"] = Value::String(d.code.clone());
-                }
-                diag
-            })
-            .collect();
+        self.published.insert(uri.to_owned(), diags.clone());
+        let diagnostics: Vec<Value> = diags.iter().map(diag_to_json).collect();
         self.write_message(&json!({
             "jsonrpc": "2.0",
             "method": "textDocument/publishDiagnostics",
@@ -1317,9 +1399,29 @@ impl<R: BufRead, W: Write> Server<R, W> {
                 Err(_) => return Value::Null,
             },
         };
-        let Some((word, start, end)) = word_at(&text, line, character) else { return Value::Null };
         let folder = project_folder_for(&path)
             .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        // On an `import a.b` line the hover answers the resolved target file (or std module).
+        if let Some(line_text) = text.lines().nth(line) {
+            if let Some(info) = import_line_info(line_text) {
+                let on_code = line_text
+                    .find("//")
+                    .map(|byte| character < line_text[..byte].chars().count())
+                    .unwrap_or(true);
+                if on_code {
+                    if let Some(hover_text) = import_hover_text(&folder, &info.module_path) {
+                        return json!({
+                            "contents": { "kind": "markdown", "value": hover_text },
+                            "range": {
+                                "start": { "line": line, "character": info.start },
+                                "end": { "line": line, "character": info.end },
+                            },
+                        });
+                    }
+                }
+            }
+        }
+        let Some((word, start, end)) = word_at(&text, line, character) else { return Value::Null };
         let bindings = import_bindings(&folder, &text);
         let mut custom: Option<String> = None;
         let mut lookup_word = word.clone();
@@ -1517,16 +1619,27 @@ impl<R: BufRead, W: Write> Server<R, W> {
             .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
 
         // 1. `import features.trading` / `import lib.map_zones` -> jump to target file start.
+        // The whole module path is resolved from the line, so the alias/comment never
+        // stands in for it and any cursor column on the path works.
         if let Some(line_text) = text.lines().nth(line) {
-            if line_text.trim_start().starts_with("import ") {
-                if let Some(target) = resolve_import_target(&folder, &word) {
-                    return json!({
-                        "uri": path_to_uri(&target),
-                        "range": {
-                            "start": { "line": 0, "character": 0 },
-                            "end": { "line": 0, "character": 0 },
-                        }
-                    });
+            if let Some(info) = import_line_info(line_text) {
+                let code_end = line_text
+                    .find("//")
+                    .map(|byte| line_text[..byte].chars().count())
+                    .unwrap_or(usize::MAX);
+                if character >= info.start
+                    && character <= info.end
+                    && character < code_end
+                {
+                    if let Some(target) = resolve_import_target(&folder, &info.module_path) {
+                        return json!({
+                            "uri": path_to_uri(&target),
+                            "range": {
+                                "start": { "line": 0, "character": 0 },
+                                "end": { "line": 0, "character": 0 },
+                            }
+                        });
+                    }
                 }
             }
         }
@@ -1697,6 +1810,99 @@ impl<R: BufRead, W: Write> Server<R, W> {
         self.publish(uri, diags);
     }
 
+    /// `textDocument/codeAction`: offers "Remove unused import" for each unused-import
+    /// warning overlapping the requested range. Applying the edit deletes only that import
+    /// line (with its line ending).
+    fn code_action_result(&self, params: &Value) -> Value {
+        let Some(uri) = params
+            .get("textDocument")
+            .and_then(|d| d.get("uri"))
+            .and_then(Value::as_str)
+        else {
+            return Value::Array(Vec::new());
+        };
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(t) => t.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(t) => t,
+                Err(_) => return Value::Array(Vec::new()),
+            },
+        };
+        let range = params.get("range").cloned().unwrap_or(Value::Null);
+        let start_line = range.pointer("/start/line").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let end_line = range
+            .pointer("/end/line")
+            .and_then(Value::as_u64)
+            .unwrap_or(start_line as u64) as usize;
+        let (req_start, req_end) = if start_line <= end_line {
+            (start_line, end_line)
+        } else {
+            (end_line, start_line)
+        };
+        let mut candidates: Vec<(usize, Value)> = Vec::new();
+        if let Some(context_diags) = params.pointer("/context/diagnostics").and_then(Value::as_array) {
+            for diag in context_diags {
+                let is_unused = diag
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .is_some_and(|m| m.contains(UNUSED_IMPORT_MARKER));
+                if !is_unused {
+                    continue;
+                }
+                let Some(line0) = diag.pointer("/range/start/line").and_then(Value::as_u64) else {
+                    continue;
+                };
+                candidates.push((line0 as usize, diag.clone()));
+            }
+        }
+        // The published diagnostics cover clients that ask with an empty context.
+        if let Some(published) = self.published.get(uri) {
+            for diag in published.iter().filter(|d| d.message.contains(UNUSED_IMPORT_MARKER)) {
+                candidates.push((diag.line.saturating_sub(1), diag_to_json(diag)));
+            }
+        }
+
+        let text_lines: Vec<&str> = text.split('\n').collect();
+        let mut seen_lines: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
+        let mut actions: Vec<Value> = Vec::new();
+        for (line0, diag_json) in candidates {
+            if line0 < req_start || line0 > req_end || !seen_lines.insert(line0) {
+                continue;
+            }
+            let Some(line_text) = text_lines.get(line0) else { continue };
+            let trimmed = line_text.trim_start();
+            let is_import = trimmed
+                .strip_prefix("import")
+                .and_then(|rest| rest.chars().next())
+                .is_some_and(char::is_whitespace);
+            if !is_import {
+                continue;
+            }
+            let del_end = if line0 + 1 < text_lines.len() {
+                json!({ "line": line0 + 1, "character": 0 })
+            } else {
+                json!({ "line": line0, "character": line_text.chars().count() })
+            };
+            let edit = json!({
+                "range": {
+                    "start": { "line": line0, "character": 0 },
+                    "end": del_end,
+                },
+                "newText": "",
+            });
+            let mut changes = serde_json::Map::new();
+            changes.insert(uri.to_owned(), Value::Array(vec![edit]));
+            actions.push(json!({
+                "title": "Remove unused import",
+                "kind": "quickfix",
+                "diagnostics": [diag_json],
+                "edit": { "changes": Value::Object(changes) },
+            }));
+        }
+        Value::Array(actions)
+    }
+
     fn handle(&mut self, message: &Value) {
         let Some(method) = message.get("method").and_then(Value::as_str) else { return };
         let params = message.get("params").cloned().unwrap_or(Value::Null);
@@ -1714,6 +1920,7 @@ impl<R: BufRead, W: Write> Server<R, W> {
                                 "definitionProvider": true,
                                 "documentSymbolProvider": true,
                                 "referencesProvider": true,
+                                "codeActionProvider": true,
                             },
                             "serverInfo": { "name": "uw-lsp", "version": env!("CARGO_PKG_VERSION") },
                         }),
@@ -1785,6 +1992,12 @@ impl<R: BufRead, W: Write> Server<R, W> {
             "textDocument/references" => {
                 if let Some(id) = &id {
                     let result = self.references_result(&params);
+                    self.respond(id, result);
+                }
+            }
+            "textDocument/codeAction" => {
+                if let Some(id) = &id {
+                    let result = self.code_action_result(&params);
                     self.respond(id, result);
                 }
             }
@@ -2340,5 +2553,165 @@ mod tests {
         assert_eq!(items[0]["textEdit"]["range"]["start"], json!({"line":0,"character":7}));
         assert_eq!(items[0]["textEdit"]["range"]["end"], json!({"line":0,"character":11}));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hover_on_import_path_shows_resolved_file_or_std_module() {
+        let dir = temp_project(
+            "import_hover",
+            &[
+                ("main.uw", ""),
+                ("a/b.uw", "var x = 0\n"),
+                ("features/ozellikler/sprint.uw", "var y = 0\n"),
+            ],
+        );
+        let text = "import a.b\nimport ozellikler.sprint\nimport std.math\n";
+        let uri = path_to_uri(&dir.join("main.uw"));
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            // Cursor inside `b` of `import a.b`.
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":9}}}),
+            // Cursor inside `ozellikler` of a features/-resolved import.
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":1,"character":14}}}),
+            // Cursor inside `std.math`.
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":2,"character":11}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert_eq!(by_id[&2]["result"]["contents"]["value"], "a/b.uw", "{}", by_id[&2]);
+        assert_eq!(by_id[&2]["result"]["range"]["start"], json!({"line":0,"character":7}));
+        assert_eq!(by_id[&2]["result"]["range"]["end"], json!({"line":0,"character":10}));
+        assert_eq!(
+            by_id[&3]["result"]["contents"]["value"],
+            "features/ozellikler/sprint.uw",
+            "{}",
+            by_id[&3]
+        );
+        assert_eq!(
+            by_id[&4]["result"]["contents"]["value"],
+            "standard library: std/math",
+            "{}",
+            by_id[&4]
+        );
+    }
+
+    #[test]
+    fn definition_on_import_path_opens_the_root_target_file_start() {
+        let dir = temp_project(
+            "import_def_root",
+            &[("main.uw", ""), ("lib/sight.uw", "fn see() {}\n")],
+        );
+        let main_path = dir.join("main.uw");
+        let target_path = dir.join("lib").join("sight.uw");
+        let text = "import lib.sight as s\nlet x = s.see()\n";
+        let uri = path_to_uri(&main_path);
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            // Cursor inside `sight` of `import lib.sight as s`.
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{
+                "textDocument":{"uri":uri},"position":{"line":0,"character":13}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let reply = out
+            .iter()
+            .find(|m| m.get("id") == Some(&json!(2)))
+            .expect("definition reply");
+        assert_eq!(reply["result"]["uri"], path_to_uri(&target_path), "{reply}");
+        assert_eq!(reply["result"]["range"]["start"], json!({"line":0,"character":0}));
+        assert_eq!(reply["result"]["range"]["end"], json!({"line":0,"character":0}));
+    }
+
+    #[test]
+    fn unused_import_warning_is_published_and_code_action_removes_only_that_line() {
+        let provider: Provider = Box::new(|_path: &Path, _buffer: Option<&str>| {
+            vec![Diag {
+                line: 2,
+                column: 1,
+                end_line: 2,
+                end_column: 1,
+                severity: 2,
+                code: "uw".to_owned(),
+                message: "import a.b: `b` is never used in this file; remove the line, or keep it only if you want its listeners to run".to_owned(),
+            }]
+        });
+        let uri = "file:///proj/features/x.uw";
+        let text = "fn f() {}\nimport a.b\nlet x = 1\n";
+        let warning_diag = json!({
+            "range": {
+                "start": {"line": 1, "character": 0},
+                "end": {"line": 1, "character": 0},
+            },
+            "severity": 2,
+            "source": "uw",
+            "code": "uw",
+            "message": "import a.b: `b` is never used in this file; remove the line",
+        });
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            // Code action for the warning line, as an editor sends it with the diagnostic context.
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":1,"character":0},"end":{"line":1,"character":10}},
+                "context":{"diagnostics":[warning_diag]}}}),
+            // Same range with an empty context still uses the published warning.
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":1,"character":0},"end":{"line":1,"character":0}},
+                "context":{"diagnostics":[]}}}),
+            // A range away from the warning yields no action.
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":2,"character":0},"end":{"line":2,"character":0}},
+                "context":{"diagnostics":[]}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, provider);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert_eq!(by_id[&1]["result"]["capabilities"]["codeActionProvider"], true);
+        let publish = out
+            .iter()
+            .find(|m| m["method"] == "textDocument/publishDiagnostics")
+            .expect("diagnostics published");
+        let diags = publish["params"]["diagnostics"].as_array().expect("diagnostics array");
+        assert_eq!(diags.len(), 1, "{publish}");
+        assert_eq!(diags[0]["severity"], 2);
+        assert_eq!(diags[0]["range"]["start"]["line"], 1);
+        assert!(diags[0]["message"].as_str().unwrap().contains("is never used in this file"));
+
+        for id in [2, 3] {
+            let actions = by_id[&id]["result"].as_array().expect("code actions array");
+            assert_eq!(actions.len(), 1, "id {id}: {}", by_id[&id]);
+            let action = &actions[0];
+            assert_eq!(action["title"], "Remove unused import");
+            assert_eq!(action["kind"], "quickfix");
+            let edit = &action["edit"]["changes"][uri][0];
+            assert_eq!(edit["newText"], "");
+            assert_eq!(edit["range"]["start"], json!({"line":1,"character":0}));
+            let applied = splice_range(text, &edit["range"], "");
+            assert_eq!(applied, "fn f() {}\nlet x = 1\n", "only the import line is removed");
+        }
+        assert!(by_id[&4]["result"].as_array().expect("actions array").is_empty());
     }
 }

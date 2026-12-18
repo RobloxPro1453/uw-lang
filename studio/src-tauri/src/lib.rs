@@ -62,6 +62,7 @@ pub fn run() {
             create_dir,
             delete_entry,
             rename_entry,
+            ensure_file_import,
             reveal_in_explorer,
             ecosystem_status,
             install_ecosystem_to_path,

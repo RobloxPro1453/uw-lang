@@ -558,18 +558,62 @@ fn core_project_uw_paths(root: &Path) -> Vec<String> {
 }
 
 fn write_lock_temp(lock_path: &Path, text: &str) -> Result<PathBuf, String> {
-    use std::io::Write as _;
-    let fresh = lock_path.with_file_name("slots.lock.new");
-    let fresh_s = fresh.to_string_lossy().into_owned();
+    write_lock_temp_with(lock_path, text, |file, text| {
+        use std::io::Write as _;
+        file.write_all(text.as_bytes()).and_then(|()| file.sync_all())
+    })
+}
+
+/// Writes `text` into a uniquely named, exclusively created temporary file beside the lock
+/// (`slots.lock.<pid>.<counter>.new`). A stale `slots.lock.new` left by an earlier crash can
+/// never block a later move. On any failure the temporary file is removed again.
+fn write_lock_temp_with<F>(lock_path: &Path, text: &str, write: F) -> Result<PathBuf, String>
+where
+    F: FnOnce(&mut std::fs::File, &str) -> std::io::Result<()>,
+{
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
     let lock_s = lock_path.to_string_lossy().into_owned();
-    ensure_write_allowed(&fresh_s)?;
     ensure_write_allowed(&lock_s)?;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&fresh)
-        .map_err(|e| format!("{fresh_s}: {e}; slots.lock yazılamadı, dosya taşınmadı"))?;
-    if let Err(e) = file.write_all(text.as_bytes()).and_then(|()| file.sync_all()) {
+    let dir = lock_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let file_name = lock_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "slots.lock".to_owned());
+    let mut created: Option<(PathBuf, std::fs::File)> = None;
+    for _ in 0..1000u32 {
+        let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let candidate = dir.join(format!("{file_name}.{}.{seq}.new", std::process::id()));
+        let candidate_s = candidate.to_string_lossy().into_owned();
+        ensure_write_allowed(&candidate_s)?;
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => {
+                created = Some((candidate, file));
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                return Err(format!(
+                    "{candidate_s}: {e}; slots.lock yazılamadı, dosya taşınmadı"
+                ))
+            }
+        }
+    }
+    let Some((fresh, mut file)) = created else {
+        return Err(format!(
+            "{lock_s}: geçici dosya adı bulunamadı; slots.lock yazılamadı, dosya taşınmadı"
+        ));
+    };
+    let fresh_s = fresh.to_string_lossy().into_owned();
+    if let Err(e) = write(&mut file, text) {
         drop(file);
         let _ = std::fs::remove_file(&fresh);
         return Err(format!("{fresh_s}: {e}; slots.lock yazılamadı, dosya taşınmadı"));
@@ -641,15 +685,6 @@ fn plan_lock_update(
             if lock.module(&new_rel).is_some() {
                 return Err(format!(
                     "{new_rel} zaten slots.lock'ta kayıtlı; başka bir ad veya yer seçin (dosya taşınmadı)"
-                ));
-            }
-            let stem = uw_stem(&new_rel);
-            let project_paths = core_project_uw_paths(&core_root);
-            if let Some(other) = project_paths.iter().find(|p| {
-                p.as_str() != old_rel.as_str() && p.as_str() != new_rel.as_str() && uw_stem(p) == stem
-            }) {
-                return Err(format!(
-                    "{other} zaten '{stem}' dosya adını kullanıyor; başka bir ad seçin (dosya taşınmadı)"
                 ));
             }
             mappings.push((old_rel, new_rel, part));
@@ -803,6 +838,190 @@ pub(crate) fn rename_entry(
     workspace_root: String,
 ) -> Result<(), String> {
     rename_entry_inner(&old_path, &new_path, &workspace_root)
+}
+
+/// Converts a project-relative `.uw` path into the module path `main.uw` imports:
+/// `features/x.uw` -> `x`, `a/b/x.uw` -> `a.b.x`, `lib/sight.uw` -> `lib.sight`.
+fn file_rel_to_import_module(file_rel: &str) -> Option<String> {
+    let norm = file_rel.replace('\\', "/");
+    let norm = norm.trim_start_matches("./");
+    let file_name = norm.rsplit('/').next().unwrap_or(norm);
+    if !file_name.to_ascii_lowercase().ends_with(".uw") {
+        return None;
+    }
+    let no_ext = &norm[..norm.len() - 3];
+    let stripped = no_ext.strip_prefix("features/").unwrap_or(no_ext);
+    let module_ref = stripped.replace('/', ".");
+    if module_ref.is_empty() || module_ref.split('.').any(|part| part.is_empty()) {
+        return None;
+    }
+    Some(module_ref)
+}
+
+/// Adds `import <module_ref>` to `main.uw` inside `project_root` (never touching comments,
+/// other lines, line order, CRLF or BOM). No-op for a legacy `mod` main, an already imported
+/// module path (plain or aliased), or a missing main.uw. A bound-name clash gets
+/// `as <folder>_<name>` (e.g. `deneme.stamina` -> `as deneme_stamina`). The updated text is
+/// validated with `uw_core::parse` before the atomic write.
+fn ensure_main_import_for_module_inner(project_root: &Path, module_ref: &str) -> Result<bool, String> {
+    let main_path = project_root.join("main.uw");
+    if !main_path.is_file() {
+        return Ok(false);
+    }
+    ensure_write_allowed(&main_path.to_string_lossy())?;
+    let source = std::fs::read_to_string(&main_path)
+        .map_err(|e| format!("main.uw okunamadı: {e}"))?;
+    let (bom, body) = match source.strip_prefix('\u{feff}') {
+        Some(rest) => ("\u{feff}", rest),
+        None => ("", source.as_str()),
+    };
+    let is_legacy = body.lines().any(|l| l.trim_start().starts_with("mod "));
+    if is_legacy {
+        return Ok(false);
+    }
+    let parsed = match uw_core::parse("main", "main.uw", body) {
+        Ok(parsed) => parsed,
+        Err(errs) => {
+            let first = errs
+                .first()
+                .map(|e| e.message.clone())
+                .unwrap_or_else(|| "sözdizimi hatası".to_owned());
+            return Err(format!("main.uw import güncellemesi ayrıştırılamadı: {first}"));
+        }
+    };
+    // Same module path already imported, whether plain or aliased.
+    let already_imported = parsed.imports.iter().any(|import| {
+        import
+            .path
+            .parts
+            .iter()
+            .map(|part| part.text.as_str())
+            .collect::<Vec<_>>()
+            .join(".")
+            == module_ref
+    });
+    if already_imported {
+        return Ok(false);
+    }
+    // Last part clashes with another import's bound name -> alias as `<folder>_<name>`.
+    let parts: Vec<&str> = module_ref.split('.').collect();
+    let last_part = parts.last().copied().unwrap_or(module_ref);
+    let taken: BTreeSet<&str> = parsed
+        .imports
+        .iter()
+        .filter_map(|import| import.bound_name())
+        .collect();
+    let import_stmt = if taken.contains(last_part) {
+        let base = if parts.len() > 1 {
+            parts.join("_")
+        } else {
+            last_part.to_owned()
+        };
+        let mut alias = base.clone();
+        let mut n = 2;
+        while alias == last_part || taken.contains(alias.as_str()) {
+            alias = format!("{base}_{n}");
+            n += 1;
+        }
+        format!("import {module_ref} as {alias}")
+    } else {
+        format!("import {module_ref}")
+    };
+    // Insert right after the last existing top-level import line (or at the top).
+    let newline = if body.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out_lines: Vec<String> = body.split_inclusive('\n').map(str::to_owned).collect();
+    let after = parsed
+        .imports
+        .last()
+        .map(|import| import.path.span.line as usize)
+        .unwrap_or(0)
+        .min(out_lines.len());
+    if after > 0 && !out_lines[after - 1].ends_with('\n') {
+        out_lines[after - 1].push_str(newline);
+    }
+    out_lines.insert(after, format!("{import_stmt}{newline}"));
+    let next = format!("{bom}{}", out_lines.concat());
+    if let Err(errs) = uw_core::parse("main", "main.uw", &next) {
+        let first = errs
+            .first()
+            .map(|e| e.message.clone())
+            .unwrap_or_else(|| "sözdizimi hatası".to_owned());
+        return Err(format!("main.uw import güncellemesi ayrıştırılamadı: {first}"));
+    }
+    write_text_atomically(&main_path, &next)?;
+    Ok(true)
+}
+
+/// Ensures the project `main.uw` imports `file_rel` (relative to `project_root`). Only
+/// project `.uw` files (not `main.uw`, hidden/target folders or non-uw files) are considered.
+pub(crate) fn ensure_project_file_import_inner(
+    project_root: &Path,
+    file_rel: &str,
+) -> Result<bool, String> {
+    let norm = file_rel.replace('\\', "/");
+    let trimmed = norm.trim_start_matches("./");
+    if trimmed.is_empty() {
+        return Ok(false);
+    }
+    if trimmed
+        .split('/')
+        .any(|part| part.is_empty() || part.starts_with('.') || matches!(part, "target" | "node_modules"))
+    {
+        return Ok(false);
+    }
+    let file_name = trimmed.rsplit('/').next().unwrap_or(trimmed);
+    if file_name.eq_ignore_ascii_case("main.uw") {
+        return Ok(false);
+    }
+    let Some(module_ref) = file_rel_to_import_module(trimmed) else {
+        return Ok(false);
+    };
+    if !project_root.join(trimmed).is_file() {
+        return Ok(false);
+    }
+    ensure_main_import_for_module_inner(project_root, &module_ref)
+}
+
+/// Explorer "new .uw file" helper: finds the nearest core project root containing the
+/// created file inside `workspace_root` and ensures that project's `main.uw` imports it.
+pub(crate) fn ensure_file_import_inner(workspace_root: &str, file_path: &str) -> Result<bool, String> {
+    let root_str = workspace_root.trim();
+    if root_str.is_empty() {
+        return Err("çalışma alanı kökü boş olamaz".to_string());
+    }
+    let canon_root = Path::new(root_str)
+        .canonicalize()
+        .map_err(|e| format!("çalışma alanı açılamadı: {e}"))?;
+    if !canon_root.is_dir() {
+        return Err("çalışma alanı bir klasör değil".to_string());
+    }
+    let path_str = file_path.trim();
+    if path_str.is_empty() {
+        return Err("dosya yolu boş olamaz".to_string());
+    }
+    let canon_file = Path::new(path_str)
+        .canonicalize()
+        .map_err(|e| format!("{path_str}: {e}"))?;
+    if !canon_file.starts_with(&canon_root) {
+        return Err("işlem yalnızca açık çalışma alanı içindeki dosyalar için izinlidir".to_string());
+    }
+    if !canon_file.is_file() {
+        return Ok(false);
+    }
+    let Some(core_root) = find_core_project_root(&canon_file, &canon_root) else {
+        return Ok(false);
+    };
+    let Some(rel) = slash_rel(&core_root, &canon_file).filter(|r| !r.is_empty()) else {
+        return Ok(false);
+    };
+    ensure_project_file_import_inner(&core_root, &rel)
+}
+
+#[tauri::command]
+pub(crate) async fn ensure_file_import(root: String, path: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || ensure_file_import_inner(&root, &path))
+        .await
+        .map_err(|e| format!("import task panicked: {e}"))?
 }
 
 #[tauri::command]
@@ -2846,7 +3065,7 @@ mod talk_line_tests {
 
 #[cfg(test)]
 mod create_dir_tests {
-    use super::{create_dir_inner, delete_entry_inner, rename_entry_inner};
+    use super::{create_dir_inner, delete_entry_inner, rename_entry_inner, write_lock_temp_with};
 
     fn fresh_root(tag: &str) -> std::path::PathBuf {
         let root = std::env::temp_dir().join(format!(
@@ -2930,23 +3149,118 @@ mod create_dir_tests {
         let old = root.join("features").join("a.uw");
         let new = root.join("features").join("b.uw");
         std::fs::write(&old, "fn a() {}\n").unwrap();
-        let lock_text = "[modules]\n\"features/a.uw\" = \"a\"\n";
-        std::fs::write(root.join("slots.lock"), lock_text).unwrap();
-        // A pre-existing `slots.lock.new` makes the fresh lock write fail deterministically.
-        std::fs::create_dir_all(root.join("slots.lock.new")).unwrap();
+        // A directory at `slots.lock` cannot be read as the lock file: the move must fail.
+        std::fs::create_dir_all(root.join("slots.lock")).unwrap();
 
         let refused = rename_entry_inner(
             &old.to_string_lossy(),
             &new.to_string_lossy(),
             &root_s,
         );
-        assert!(refused.is_err(), "lock could not be written: move must fail");
+        assert!(refused.is_err(), "lock could not be read: move must fail");
         assert!(old.is_file(), "the file must stay at its old path");
         assert!(!new.exists());
-        assert_eq!(
-            std::fs::read_to_string(root.join("slots.lock")).unwrap(),
-            lock_text
-        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rename_in_core_project_allows_same_stem_in_another_folder() {
+        let root = fresh_root("same_stem");
+        let root_s = root.to_string_lossy().to_string();
+        std::fs::create_dir_all(root.join("features").join("a")).unwrap();
+        std::fs::create_dir_all(root.join("features").join("b")).unwrap();
+        std::fs::create_dir_all(root.join("features").join("c")).unwrap();
+        let old = root.join("features").join("a").join("x.uw");
+        let other = root.join("features").join("b").join("x.uw");
+        let new = root.join("features").join("c").join("x.uw");
+        std::fs::write(&old, "fn a() {}\n").unwrap();
+        std::fs::write(&other, "fn b() {}\n").unwrap();
+        std::fs::write(
+            root.join("slots.lock"),
+            "[modules]\n\"features/a/x.uw\" = \"a_x\"\n\"features/b/x.uw\" = \"b_x\"\n\"main.uw\" = \"main\"\n",
+        )
+        .unwrap();
+
+        rename_entry_inner(
+            &old.to_string_lossy(),
+            &new.to_string_lossy(),
+            &root_s,
+        )
+        .expect("same-named files in different folders are allowed");
+        assert!(!old.exists());
+        assert!(new.is_file());
+        assert!(other.is_file());
+        let lock = uw_core::slots::SlotLock::parse(
+            &std::fs::read_to_string(root.join("slots.lock")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(lock.module("features/c/x.uw"), Some("a_x"));
+        assert_eq!(lock.module("features/b/x.uw"), Some("b_x"));
+        assert_eq!(lock.module("features/a/x.uw"), None);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rename_in_core_project_ignores_stale_slots_lock_new() {
+        let root = fresh_root("stale_new");
+        let root_s = root.to_string_lossy().to_string();
+        let old = root.join("features").join("a.uw");
+        let new = root.join("features").join("b.uw");
+        std::fs::write(&old, "fn a() {}\n").unwrap();
+        std::fs::write(
+            root.join("slots.lock"),
+            "[modules]\n\"features/a.uw\" = \"a\"\n",
+        )
+        .unwrap();
+        // A crash leftover at the old fixed temp name (even a directory) must not block the move.
+        std::fs::create_dir_all(root.join("slots.lock.new")).unwrap();
+        std::fs::write(root.join("slots.lock.new").join("junk"), "").unwrap();
+
+        rename_entry_inner(
+            &old.to_string_lossy(),
+            &new.to_string_lossy(),
+            &root_s,
+        )
+        .expect("stale slots.lock.new must not block the move");
+        assert!(!old.exists());
+        assert!(new.is_file());
+        let lock = uw_core::slots::SlotLock::parse(
+            &std::fs::read_to_string(root.join("slots.lock")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(lock.module("features/b.uw"), Some("a"));
+        assert_eq!(lock.module("features/a.uw"), None);
+        let leftovers: Vec<String> = std::fs::read_dir(&root)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("slots.lock.") && n.ends_with(".new") && n != "slots.lock.new")
+            .collect();
+        assert!(leftovers.is_empty(), "temporary lock file left behind: {leftovers:?}");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn lock_temp_write_failure_removes_partial_file() {
+        let root = fresh_root("temp_fail");
+        let lock_path = root.join("slots.lock");
+        std::fs::write(&lock_path, "[modules]\n").unwrap();
+        let err = write_lock_temp_with(&lock_path, "new text", |_, _| {
+            Err(std::io::Error::new(std::io::ErrorKind::Other, "disk full"))
+        })
+        .expect_err("write failure must surface");
+        assert!(err.contains("disk full"), "{err}");
+        let leftovers: Vec<String> = std::fs::read_dir(&root)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("slots.lock.") && n.ends_with(".new"))
+            .collect();
+        assert!(leftovers.is_empty(), "failed write left a temp file: {leftovers:?}");
+        assert_eq!(std::fs::read_to_string(&lock_path).unwrap(), "[modules]\n");
 
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -3284,6 +3598,114 @@ mod check_output_and_guards_tests {
             .collect();
         assert!(leftovers.is_empty(), "temp residue: {leftovers:?}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod main_import_tests {
+    use super::{ensure_file_import_inner, ensure_project_file_import_inner};
+    use std::path::{Path, PathBuf};
+
+    fn fresh_project(tag: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "uw_studio_main_import_{}_{}_{}",
+            tag,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    fn touch(root: &Path, rel: &str) {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, "fn demo() {}\n").unwrap();
+    }
+
+    #[test]
+    fn file_import_maps_free_paths_and_preserves_bom_crlf_comments() {
+        // features/x.uw -> `import x`, a/b/x.uw -> `import a.b.x`; comments, line order,
+        // CRLF and the BOM of main.uw stay byte-for-byte intact.
+        let root = fresh_project("paths");
+        touch(&root, "a/b/x.uw");
+        touch(&root, "features/y.uw");
+        let before = "\u{feff}// Başlık yorumu\r\nimport alpha.first // satır sonu yorumu\r\n\r\n// import beta.sahte (yorum satırı)\r\n// orta yorum\r\nimport beta.second\r\n\r\n// kod öncesi yorum\r\nvar x = 0\r\n";
+        std::fs::write(root.join("main.uw"), before).unwrap();
+
+        let root_s = root.to_string_lossy().into_owned();
+        let nested = root.join("a").join("b").join("x.uw");
+        assert!(ensure_file_import_inner(&root_s, &nested.to_string_lossy()).expect("nested import"));
+        let after = std::fs::read_to_string(root.join("main.uw")).unwrap();
+        let expected = "\u{feff}// Başlık yorumu\r\nimport alpha.first // satır sonu yorumu\r\n\r\n// import beta.sahte (yorum satırı)\r\n// orta yorum\r\nimport beta.second\r\nimport a.b.x\r\n\r\n// kod öncesi yorum\r\nvar x = 0\r\n";
+        assert_eq!(after, expected);
+        uw_core::parse("main", "main.uw", &after).expect("updated main parses cleanly");
+
+        assert!(ensure_project_file_import_inner(&root, "features/y.uw").expect("features import"));
+        let after2 = std::fs::read_to_string(root.join("main.uw")).unwrap();
+        let expected2 = expected.replace("import a.b.x\r\n", "import a.b.x\r\nimport y\r\n");
+        assert_eq!(after2, expected2);
+        uw_core::parse("main", "main.uw", &after2).expect("updated main parses cleanly");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn file_import_aliases_conflicting_bound_name_with_folder_and_name() {
+        let root = fresh_project("alias");
+        touch(&root, "deneme/stamina.uw");
+        touch(&root, "yeni/harita.uw");
+        let initial = "import ozellikler.stamina\nimport baska.mod as harita\n\nvar x = 0\n";
+        std::fs::write(root.join("main.uw"), initial).unwrap();
+
+        assert!(ensure_project_file_import_inner(&root, "deneme/stamina.uw").expect("alias add"));
+        let text = std::fs::read_to_string(root.join("main.uw")).unwrap();
+        assert!(text.contains("import deneme.stamina as deneme_stamina\n"), "{text}");
+        // Another import's `as` alias is a bound name too and must be avoided as well.
+        assert!(ensure_project_file_import_inner(&root, "yeni/harita.uw").expect("alias add 2"));
+        let text = std::fs::read_to_string(root.join("main.uw")).unwrap();
+        assert!(text.contains("import yeni.harita as yeni_harita\n"), "{text}");
+        assert!(text.contains("import ozellikler.stamina\n"), "{text}");
+        assert!(text.contains("import baska.mod as harita\n"), "{text}");
+        uw_core::parse("main", "main.uw", &text).expect("aliased imports parse cleanly");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn file_import_skips_duplicates_and_non_project_files() {
+        let root = fresh_project("skip");
+        touch(&root, "deneme/stamina.uw");
+        touch(&root, "baska/stamina.uw");
+        touch(&root, "notes.txt");
+        touch(&root, "features/solo.uw");
+        let original = "// kullanıcı yorumu\nimport deneme.stamina\nimport baska.stamina as bs\n\nvar x = 0\n";
+        std::fs::write(root.join("main.uw"), original).unwrap();
+
+        // Already imported plain or aliased: no new line, file byte-identical.
+        assert!(!ensure_project_file_import_inner(&root, "deneme/stamina.uw").expect("plain duplicate"));
+        assert!(!ensure_project_file_import_inner(&root, "baska/stamina.uw").expect("aliased duplicate"));
+        assert_eq!(std::fs::read_to_string(root.join("main.uw")).unwrap(), original);
+
+        // Non-uw files and main.uw itself are never imported.
+        assert!(!ensure_project_file_import_inner(&root, "notes.txt").expect("non-uw no-op"));
+        assert!(!ensure_project_file_import_inner(&root, "main.uw").expect("main no-op"));
+        assert_eq!(std::fs::read_to_string(root.join("main.uw")).unwrap(), original);
+
+        // A project without main.uw is left untouched.
+        let bare = fresh_project("no_main");
+        touch(&bare, "features/solo.uw");
+        assert!(!ensure_project_file_import_inner(&bare, "features/solo.uw").expect("no main.uw no-op"));
+        assert!(!bare.join("main.uw").exists());
+
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&bare);
     }
 }
 

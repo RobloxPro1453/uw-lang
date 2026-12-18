@@ -381,7 +381,7 @@ impl Seed {
 /// registers at call time, like the mission-camera recording. Overlay ids
 /// are sim-assigned (1, 2, … in creation order); the engine's own handle
 /// values are opaque to scripts, which only pass them back.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Overlay {
     /// Creation kind (`text`, `mesh`, `slider`, … — the op name between
     /// `create_` and `_overlay`).
@@ -430,37 +430,6 @@ pub struct Overlay {
     /// animates over time here — the recording is the observable state,
     /// like `mission_cam_animate_*`.
     pub animate: Option<(String, i64, i64, i64)>,
-}
-
-impl Default for Overlay {
-    fn default() -> Self {
-        Self {
-            kind: String::new(),
-            text: String::new(),
-            mesh: 0,
-            mesh2: 0,
-            value: 0,
-            value2: 0,
-            flags: 0,
-            color: 0,
-            alpha: 0,
-            hilight_color: 0,
-            hilight_alpha: 0,
-            position: Pos::default(),
-            size: Pos::default(),
-            area_size: Pos::default(),
-            mesh_rotation: Pos::default(),
-            boundaries: (0, 0),
-            display: false,
-            tooltip: String::new(),
-            container: 0,
-            additional_render_height: 0,
-            material: String::new(),
-            items: Vec::new(),
-            focus: false,
-            animate: None,
-        }
-    }
 }
 
 /// One recorded `cur_tableau_*` dispatch (see [`Vm::tableau_calls`]):

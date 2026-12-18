@@ -9,31 +9,26 @@
 - Highlighting: `override script./menu./dialog.` (with `-> number|text`, `when`), `on game.*`, `native()`, `class`, `import … as`, `every … when`, `while … max N`, `inline fn`, tuples, `{…}` interpolation inside text, numbers, colours, comments.
 - Snippets: `override script`, `override menu`, `on game`, `fn`, `inline fn`, `class`, `import`, `every`, `every when`, `while`, `screen`, `for`.
 - LSP client (`vscode-languageclient`) starts `uw lsp` over stdio using `uw.path`: diagnostics on open/change/save, completion, hover with the kit's notes and traps, go-to-definition, document outline, references.
-- Fallback: if `uw` is missing (or `uw.lsp.enabled` is false / the client module is not packed), highlighting and snippets work and the older one-shot CLI completion/hover/check helpers are used.
+- Fallback: the client module is bundled in `vendor/languageclient.js`; if it cannot be loaded, `uw` is missing, or `uw.lsp.enabled` is false, highlighting and snippets work and the older one-shot CLI completion/hover/check helpers are used.
 - File icon, brackets, auto-closing pairs, indentation, `//` comments.
 
 ## Install / Kurulum
 
-Download `uw-lang-vscode.vsix` from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest) and choose *Install from VSIX…* in VS Code. Or build it from the repository root:
+From the repository root, one command packs the extension (with the LSP client included) and installs it into VS Code. It needs neither `npm` nor internet:
 
 ```
-python editors/vscode/pack.py
-code --install-extension editors/vscode/uw-lang-<version>.vsix --force
+uw install-editor          # or: cargo run -p uw_cli -- install-editor
 ```
 
-Or copy the folder to `%USERPROFILE%\.vscode\extensions\uw-lang.uw-lang-<version>` (remove older `uw-lang.uw-lang-*` folders first) and restart VS Code.
+`uw install-editor` reads `editors/vscode`, regenerates the grammar's `kinds` list from `kit-meta` in memory (the checkout is not rewritten), writes a deterministic `.vsix`, and runs `code --install-extension <file> --force`. Useful flags: `--no-install` only writes the `.vsix`, `--out <file.vsix>` chooses its path, `--source <folder>` (or `UW_EDITOR_DIR`) points at another copy of this folder, `--code <code.cmd>` picks the VS Code CLI. Reload VS Code after installing.
 
-### LSP dependency and packing (`node_modules`)
+Release users can alternatively download `uw-lang-vscode.vsix` from [Releases](https://github.com/RobloxPro1453/uw-lang/releases/latest) and choose *Install from VSIX…* in VS Code.
 
-The LSP client uses the `vscode-languageclient` runtime dependency declared in `package.json`. Install it before packing so the VSIX ships it:
+### LSP client (bundled; no npm needed)
 
-```
-cd editors/vscode
-npm install --omit=dev
-python pack.py
-```
+`extension.js` starts `uw lsp` with `vscode-languageclient`. If `require('vscode-languageclient/node')` is not available (the installed VSIX has no `node_modules/`), it loads the committed self-contained bundle `vendor/languageclient.js` (esbuild bundle of `vscode-languageclient` 9.0.1, the `/node` entry, ~351 KiB). `uw install-editor` always packs that bundle and skips `node_modules/` entirely, so packing and installing need no `npm install`, no build step and no network; the installed extension only needs the `uw` binary (`uw.path` or PATH). If the client really cannot be loaded (or `uw` is missing), highlighting, snippets and the built-in one-shot CLI helpers keep working.
 
-`pack.py` does **not** require `npm` itself: it walks this folder and includes `node_modules/` when present (skipping dot-folders such as `.bin`/`.vscode`, `test/`, `pack.py`, `.gitignore` and old `.vsix` files). The installed extension therefore needs no network at run time. Running `pack.py` without `node_modules` still works and produces a valid VSIX, but that copy has no LSP client and falls back to the built-in CLI helpers. `node_modules/` is ignored by git (`.gitignore` here).
+`editors/vscode/pack.py` is the older Python packer still used by the GitHub release workflow (`release.yml`). Unlike `uw install-editor` it does not install anything and does not use the kit sources in memory: it rewrites `syntaxes/uw.tmLanguage.json` in place, then zips this folder as-is, including `node_modules/` if you happen to have run `npm install --omit=dev` (dot-folders, `test/`, `pack.py`, `.gitignore` and old `.vsix` files are skipped). It also packs `vendor/languageclient.js`, so its VSIX contains the LSP client without npm too. For local use, prefer `uw install-editor`.
 
 ## Settings / Ayarlar
 
@@ -58,4 +53,4 @@ node editors/vscode/test/lsp.test.js
 
 ## Files
 
-`package.json` (manifest, `vscode-languageclient` dependency), `extension.js` (LSP client plus CLI fallback diagnostics/completion/hover), `syntaxes/uw.tmLanguage.json` (grammar), `snippets/uw.json`, `language-configuration.json`, `icons/` (file and extension icons), `pack.py`, `test/`.
+`package.json` (manifest, `vscode-languageclient` dependency), `extension.js` (LSP client plus CLI fallback diagnostics/completion/hover), `vendor/languageclient.js` (committed esbuild bundle of `vscode-languageclient`, shipped in the VSIX), `syntaxes/uw.tmLanguage.json` (grammar), `snippets/uw.json`, `language-configuration.json`, `icons/` (file and extension icons), `pack.py` (legacy release packer), `test/`.

@@ -1766,15 +1766,12 @@ pub(crate) fn scaffold_native_override_inner(
     }
     let normalized = format!("{kind}.{id}");
 
-    let rel = "features/overrides.uw";
-    let dest = root.join("features").join("overrides.uw");
+    let rel = crate::map_zones::resolve_generated_uw_path(root, "overrides.uw");
+    let dest = root.join(&rel);
     ensure_write_allowed(&dest.to_string_lossy())?;
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("features klasörü açılamadı: {e}"))?;
-    }
     let existing = std::fs::read_to_string(&dest).unwrap_or_default();
 
-    // Check if this exact override header already exists in features/overrides.uw.
+    // Check if this exact override header already exists in the resolved overrides.uw.
     let needle = format!("override {normalized}");
     for (idx, line) in existing.lines().enumerate() {
         let trimmed = line.trim_start();
@@ -1826,7 +1823,7 @@ pub(crate) fn scaffold_native_override_inner(
     candidate.push_str(&snippet);
 
     // Validate full candidate file with core parser before touching disk.
-    uw_core::parse("overrides", rel, &candidate).map_err(|errs| {
+    uw_core::parse("overrides", &rel, &candidate).map_err(|errs| {
         let first = errs
             .first()
             .map(|e| e.message.clone())
@@ -1836,7 +1833,7 @@ pub(crate) fn scaffold_native_override_inner(
 
     write_file_atomically(&dest, candidate.as_bytes())?;
     Ok(crate::dto::ScaffoldOverrideOut {
-        path: rel.to_owned(),
+        path: rel,
         line: start_line,
         target: normalized,
         already_existed: false,
@@ -1924,7 +1921,8 @@ mod workspace_symbols_tests {
 
         let first = scaffold_native_override_inner(&base, "script.game_start", "wrap").expect("wrap");
         assert!(!first.already_existed);
-        assert_eq!(first.path, "features/overrides.uw");
+        assert_eq!(first.path, "overrides.uw");
+        assert!(!base.join("features").exists(), "must not create a features/ folder");
 
         // Second call is idempotent and points to the existing line.
         let again = scaffold_native_override_inner(&base, "script.game_start", "wrap").expect("idempotent");
@@ -1937,8 +1935,46 @@ mod workspace_symbols_tests {
         assert!(scaffold_native_override_inner(&base, "troop.player", "disable").is_err());
 
         // Resulting file parses cleanly.
-        let text = std::fs::read_to_string(base.join("features/overrides.uw")).unwrap();
-        uw_core::parse("overrides", "features/overrides.uw", &text).expect("valid UW");
+        let text = std::fs::read_to_string(base.join("overrides.uw")).unwrap();
+        uw_core::parse("overrides", "overrides.uw", &text).expect("valid UW");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn scaffold_override_reuses_existing_file_and_features_folder() {
+        // Existing file anywhere in the project wins over features/.
+        let base = std::env::temp_dir().join(format!(
+            "uw_studio_scaffold_ov_existing_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("features")).unwrap();
+        std::fs::create_dir_all(base.join("sistemler")).unwrap();
+        std::fs::write(
+            base.join("sistemler").join("overrides.uw"),
+            "// mevcut ezmeler\n",
+        )
+        .unwrap();
+
+        let reused = scaffold_native_override_inner(&base, "script.game_start", "wrap")
+            .expect("existing override file");
+        assert_eq!(reused.path, "sistemler/overrides.uw");
+        let text = std::fs::read_to_string(base.join("sistemler").join("overrides.uw")).unwrap();
+        assert!(text.contains("override script.game_start"), "{text}");
+        assert!(!base.join("features").join("overrides.uw").exists());
+        let _ = std::fs::remove_dir_all(&base);
+
+        // With no existing file, a present features/ folder is used.
+        let base = std::env::temp_dir().join(format!(
+            "uw_studio_scaffold_ov_features_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("features")).unwrap();
+        let feat = scaffold_native_override_inner(&base, "script.game_start", "wrap")
+            .expect("features folder");
+        assert_eq!(feat.path, "features/overrides.uw");
+        assert!(base.join("features").join("overrides.uw").is_file());
         let _ = std::fs::remove_dir_all(&base);
     }
 }

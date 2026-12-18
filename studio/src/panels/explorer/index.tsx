@@ -16,6 +16,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import {
   Box,
@@ -550,6 +551,34 @@ export default function Explorer({
       refresh();
       if (creating.kind === "file") {
         openEditor(full);
+        const isUw = check.name.toLowerCase().endsWith(".uw");
+        const isMain = check.name.toLowerCase() === "main.uw";
+        if (isUw && !isMain && isInCoreProject(targetRel)) {
+          try {
+            const addImport = await ask(
+              `"${check.name}" oluşturuldu.\n\nmain.uw'ye import eklensin mi?`,
+              {
+                title: "UW Studio",
+                kind: "info",
+                okLabel: "Evet",
+                cancelLabel: "Hayır",
+              },
+            );
+            if (addImport) {
+              const added = await invoke<boolean>("ensure_file_import", {
+                root: workspace,
+                path: full,
+              });
+              if (added) {
+                pushConsole(`✓ main.uw'ye import eklendi: ${targetRel}`);
+              } else {
+                pushConsole(`• main.uw'de import zaten var ya da gerek yok: ${targetRel}`);
+              }
+            }
+          } catch (e) {
+            pushConsole(`✖ main.uw'ye import eklenemedi: ${String(e)}`);
+          }
+        }
       }
     } catch (e) {
       setCreateError(String(e));
@@ -557,7 +586,7 @@ export default function Explorer({
     } finally {
       setCreateBusy(false);
     }
-  }, [workspace, creating, createBusy, createName, expandAncestors, openEditor, pushConsole, refresh]);
+  }, [workspace, creating, createBusy, createName, expandAncestors, openEditor, isInCoreProject, pushConsole, refresh]);
 
   const onCreateKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {

@@ -137,9 +137,11 @@ const USAGE: &str = "usage:
   uw log [folder] [--modules <Warband/Modules>] [--file <rgl_log.txt>] [--map <sourcemap.json>]
       read Warband's rgl_log.txt (next to the Modules folder) after playing a core project and point
       every script error of the last game session at its .uw file and line (needs one `uw build` first)
-  uw fix imports [folder] [--write]
+  uw fix imports [folder] [--write] [--remove-unused] [--json]
       print the `import` lines main.uw lacks for project `.uw` files it does not reach;
-      --write: add them to main.uw after its own imports
+      --write: add them to main.uw after its own imports;
+      --remove-unused: list unused imports outside main.uw (--write removes them);
+      --json: print suggestions/removals as a JSON array of {file, line, text, action}
   uw graph <thing> [--depth N] [--mermaid] [--html <file.html>] [--tr <languages/tr dir>]
       what <thing> leads to, as a tree (or a Mermaid chart / an HTML page with the drawing)
   uw graph --project <core mod folder> [--json <flow.json>] [<menu>]

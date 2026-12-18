@@ -1251,7 +1251,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "uw_diag",
 ]
 
 [[package]]

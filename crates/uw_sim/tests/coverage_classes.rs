@@ -684,7 +684,7 @@ fn class12_party_roster_scenario_add_remove_count_and_stacks() {
     assert!(vm.party_member_stacks.get(&42).is_none_or(|l| l.is_empty()));
     assert!(vm.party_prisoner_stacks.get(&42).is_none_or(|l| l.is_empty()));
     assert_eq!(&vm.regs[20..22], &[2, 5], "leader merged into the hero stack; force-add bypassed capacity");
-    assert!(vm.party_leaders.get(&42).is_none(), "party_clear forgets the leader too");
+    assert!(!vm.party_leaders.contains_key(&42), "party_clear forgets the leader too");
 }
 
 // ---- class 13: character level & gold ---------------------------------------

@@ -41,7 +41,7 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
             bindings.insert(bound.to_string(), last.text.clone());
         }
     }
-    let warnings = std::mem::take(&mut p.warnings)
+    let mut warnings: Vec<Error> = std::mem::take(&mut p.warnings)
         .into_iter()
         .map(|w| Error {
             file: feature.to_string(),
@@ -49,6 +49,7 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
         })
         .collect();
     if p.errors.is_empty() {
+        check_shadowed_imports(feature, &items, &bindings, &mut warnings);
         Ok(ast::File {
             feature: feature.to_string(),
             module: feature.to_string(),
@@ -61,6 +62,211 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
         })
     } else {
         Err(p.errors)
+    }
+}
+
+/// One function parameter or local that hides an import's bound name (the `as` name, or the
+/// path's last part) makes `name.x` ambiguous: it could be a field of the local or a name in
+/// the imported file. Warn at the declaration, naming it as the parameter or local variable.
+fn check_shadowed_imports(
+    feature: &str,
+    items: &[Item],
+    bindings: &BTreeMap<String, String>,
+    warnings: &mut Vec<Error>,
+) {
+    if bindings.is_empty() {
+        return;
+    }
+    let mut walker = ShadowWalker { feature, bindings, warnings };
+    for item in items {
+        if let Item::Fn { params, body, .. } = item {
+            for param in params {
+                walker.check(param, true);
+            }
+            walker.block(body);
+        }
+    }
+}
+
+struct ShadowWalker<'a> {
+    feature: &'a str,
+    bindings: &'a BTreeMap<String, String>,
+    warnings: &'a mut Vec<Error>,
+}
+
+impl ShadowWalker<'_> {
+    fn check(&mut self, ident: &Ident, parameter: bool) {
+        if !self.bindings.contains_key(ident.text.as_str()) {
+            return;
+        }
+        let role = if parameter { "the parameter" } else { "the local variable" };
+        self.warnings.push(Error {
+            code: "",
+            file: self.feature.to_string(),
+            line: ident.span.line,
+            message: format!(
+                "`{}` here is {role}, not the imported file; rename one, or import with `as`",
+                ident.text
+            ),
+            span: Some((ident.span.start, ident.span.end)),
+        });
+    }
+
+    fn block(&mut self, block: &Block) {
+        for stmt in block {
+            self.stmt(stmt);
+        }
+    }
+
+    fn stmt(&mut self, stmt: &Stmt) {
+        match stmt {
+            Stmt::Let { name, value, .. } => {
+                self.check(name, false);
+                self.expr(value);
+            }
+            Stmt::LetTuple { names, value, .. } => {
+                for name in names {
+                    self.check(name, false);
+                }
+                self.expr(value);
+            }
+            Stmt::LetList { name, ty, init, .. } => {
+                self.check(name, false);
+                self.type_expr(ty);
+                if let Some(init) = init {
+                    self.expr(init);
+                }
+            }
+            Stmt::Assign { value, .. } => self.expr(value),
+            Stmt::SetIndex { index, value, .. } => {
+                self.expr(index);
+                self.expr(value);
+            }
+            Stmt::Call(call) => self.call(call),
+            Stmt::If { cond, then, otherwise, .. } => {
+                self.expr(cond);
+                self.block(then);
+                if let Some(otherwise) = otherwise {
+                    self.block(otherwise);
+                }
+            }
+            Stmt::For { var, iter, filter, body, .. } => {
+                self.check(var, false);
+                self.expr(iter);
+                if let Some(filter) = filter {
+                    self.expr(filter);
+                }
+                self.block(body);
+            }
+            Stmt::While { cond, max, body, .. } => {
+                self.expr(cond);
+                if let Some(max) = max {
+                    self.expr(max);
+                }
+                self.block(body);
+            }
+            Stmt::Break { .. } | Stmt::Continue { .. } | Stmt::Cancel { .. } => {}
+            Stmt::Return { value, .. } => {
+                if let Some(value) = value {
+                    self.expr(value);
+                }
+            }
+            Stmt::After { delay, body, .. } => {
+                self.expr(delay);
+                self.block(body);
+            }
+            Stmt::Wait { what, .. } => match what {
+                Wait::Time(expr) | Wait::Until(expr) => self.expr(expr),
+                Wait::On { call, when } => {
+                    self.call(call);
+                    if let Some(when) = when {
+                        self.expr(when);
+                    }
+                }
+            },
+            Stmt::Start { call, .. } | Stmt::Emit { call, .. } => self.call(call),
+            Stmt::Ms { ops, .. } => {
+                for op in ops {
+                    for arg in &op.args {
+                        if let MsArg::Expr(expr) = arg {
+                            self.expr(expr);
+                        }
+                    }
+                }
+            }
+            Stmt::Require { cond, .. } => self.expr(cond),
+            Stmt::Attempt { arms, .. } => {
+                for arm in arms {
+                    self.block(arm);
+                }
+            }
+        }
+    }
+
+    fn expr(&mut self, expr: &Expr) {
+        match expr {
+            Expr::Number { .. }
+            | Expr::Percent { .. }
+            | Expr::Rate { .. }
+            | Expr::Duration { .. }
+            | Expr::Color { .. }
+            | Expr::Bool { .. }
+            | Expr::Path(_) => {}
+            Expr::Text { parts, .. } => {
+                for part in parts {
+                    if let TextPart::Expr(expr) = part {
+                        self.expr(expr);
+                    }
+                }
+            }
+            Expr::Tuple { items, .. } => {
+                for item in items {
+                    self.expr(item);
+                }
+            }
+            Expr::Record { fields, .. } => {
+                for (_, value) in fields {
+                    self.expr(value);
+                }
+            }
+            Expr::Call(call) => self.call(call),
+            Expr::Index { index, .. } => self.expr(index),
+            Expr::Unary { expr, .. } => self.expr(expr),
+            Expr::Binary { left, right, .. } => {
+                self.expr(left);
+                self.expr(right);
+            }
+            Expr::Aggregate { value, var, iter, filter, .. } => {
+                self.check(var, false);
+                if let Some(value) = value {
+                    self.expr(value);
+                }
+                self.expr(iter);
+                if let Some(filter) = filter {
+                    self.expr(filter);
+                }
+            }
+            Expr::Start { call, .. } | Expr::Wait { call, .. } => self.call(call),
+            Expr::After { delay, body, .. } => {
+                self.expr(delay);
+                self.block(body);
+            }
+        }
+    }
+
+    fn call(&mut self, call: &Call) {
+        for arg in &call.args {
+            self.expr(arg);
+        }
+    }
+
+    fn type_expr(&mut self, ty: &ast::TypeExpr) {
+        if let Some(size) = &ty.size {
+            self.expr(size);
+        }
+        if let Some(max) = &ty.max {
+            self.expr(max);
+        }
     }
 }
 
@@ -504,49 +710,7 @@ impl<'a> Parser<'a> {
                 return items;
             }
             if matches!(&self.peek().tok, Tok::Word(word) if word == "import") {
-                self.bump();
-                match self.path() {
-                    Ok(path) => {
-                        // `import lib.building as mill`
-                        let mut alias = None;
-                        let mut alias_ok = true;
-                        if self.at_word("as") {
-                            self.bump();
-                            match self.ident("a short name after `as`") {
-                                Ok(name) => alias = Some(name),
-                                Err(()) => {
-                                    alias_ok = false;
-                                    self.recover();
-                                }
-                            }
-                        }
-                        let import = ast::Import { path, alias };
-                        if alias_ok {
-                            if let Some(bound) = import.bound_ident() {
-                                let earlier_line = self
-                                    .imports
-                                    .iter()
-                                    .find(|old| old.bound_name() == import.bound_name())
-                                    .map(|old| {
-                                        old.bound_ident()
-                                            .map(|ident| ident.span.line)
-                                            .unwrap_or(old.path.span.line)
-                                    });
-                                if let Some(earlier_line) = earlier_line {
-                                    self.error(
-                                        bound.span,
-                                        &format!(
-                                            "`{}` already names another import (line {earlier_line}); add `as <another name>` to one of them",
-                                            bound.text
-                                        ),
-                                    );
-                                }
-                            }
-                        }
-                        self.imports.push(import);
-                    }
-                    Err(()) => self.recover(),
-                }
+                self.import_line();
                 continue;
             }
             // `class Camp max 16 { … }`: the class and its methods as plain functions (DIL_V1 §8, C3.1)
@@ -595,6 +759,133 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+    }
+
+    /// One `import` line: `import a.b` or `import a.b as x`. A malformed line gives one
+    /// English error and one help line, then skips the rest of the line.
+    fn import_line(&mut self) {
+        let keyword = self.bump();
+        if !matches!(self.peek().tok, Tok::Word(_)) {
+            self.error(
+                keyword.span,
+                "`import` needs a file path after it\n  write a dotted path like `import a.b` (the file `a/b.uw`), or `import a.b as x`",
+            );
+            self.recover();
+            return;
+        }
+        let path = match self.path() {
+            Ok(path) => path,
+            Err(()) => {
+                self.recover();
+                return;
+            }
+        };
+        let path_text = path
+            .parts
+            .iter()
+            .map(|part| part.text.as_str())
+            .collect::<Vec<_>>()
+            .join(".");
+        if self.at(&Tok::DotDot) {
+            let dot = self.peek().span;
+            let suggestion = match self.toks.get(self.pos + 1).map(|token| &token.tok) {
+                Some(Tok::Word(next)) => format!("import {path_text}.{next}"),
+                _ => format!("import {path_text}.b"),
+            };
+            self.error(
+                join(path.span, dot),
+                &format!(
+                    "`import {path_text}..` is not a path: use one dot between names\n  write `{suggestion}` (or `{suggestion} as x`)"
+                ),
+            );
+            self.recover();
+            return;
+        }
+        // `import lib.building as mill`
+        let mut alias = None;
+        if self.at_word("as") {
+            let as_tok = self.bump();
+            let name = match self.peek().tok.clone() {
+                Tok::Word(text) => {
+                    let token = self.bump();
+                    Ident { text, span: token.span }
+                }
+                _ => {
+                    self.error(
+                        join(path.span, as_tok.span),
+                        &format!(
+                            "`import {path_text} as` needs a name after `as`\n  write one short name, like `import {path_text} as x`"
+                        ),
+                    );
+                    self.recover();
+                    return;
+                }
+            };
+            if matches!(self.peek().tok, Tok::Dot | Tok::DotDot) {
+                let mut end = name.span.end;
+                let mut index = self.pos;
+                while let Some(token) = self.toks.get(index) {
+                    if matches!(token.tok, Tok::Newline | Tok::Eof) {
+                        break;
+                    }
+                    end = end.max(token.span.end);
+                    index += 1;
+                }
+                let written = self
+                    .src
+                    .get(name.span.start..end)
+                    .unwrap_or(name.text.as_str())
+                    .trim();
+                self.error(
+                    Span { start: name.span.start, end, line: name.span.line },
+                    &format!(
+                        "the name after `as` must be one name, not a dotted path (`{written}`)\n  write one short name, like `import {path_text} as {}`",
+                        name.text
+                    ),
+                );
+                self.recover();
+                return;
+            }
+            alias = Some(name);
+        }
+        if !matches!(self.peek().tok, Tok::Newline | Tok::Eof) {
+            let found = self.peek().clone();
+            let alias_text = alias
+                .as_ref()
+                .map(|name| format!(" as {}", name.text))
+                .unwrap_or_default();
+            self.error(
+                found.span,
+                &format!(
+                    "unexpected {} after import on the same line\n  write one import per line, like `import {path_text}{alias_text}`",
+                    describe(&found.tok)
+                ),
+            );
+            self.recover();
+            return;
+        }
+        let import = ast::Import { path, alias };
+        if let Some(bound) = import.bound_ident() {
+            let earlier_line = self
+                .imports
+                .iter()
+                .find(|old| old.bound_name() == import.bound_name())
+                .map(|old| {
+                    old.bound_ident()
+                        .map(|ident| ident.span.line)
+                        .unwrap_or(old.path.span.line)
+                });
+            if let Some(earlier_line) = earlier_line {
+                self.error(
+                    bound.span,
+                    &format!(
+                        "`{}` already names another import (line {earlier_line}); add `as <another name>` to one of them",
+                        bound.text
+                    ),
+                );
+            }
+        }
+        self.imports.push(import);
     }
 
     fn item(&mut self) -> Result<Item, ()> {
@@ -4717,5 +5008,101 @@ mod tests {
             new_record("new menu.my_menu like camp_menu { level = 2 }\n"),
             new_record("new menu my_menu like camp_menu { level = 2 }\n")
         );
+    }
+
+    #[test]
+    fn malformed_import_lines_give_one_error_line_and_one_help_line() {
+        let cases = [
+            (
+                "import\n",
+                "`import` needs a file path after it",
+                "write a dotted path like `import a.b`",
+            ),
+            (
+                "import a.b as\n",
+                "`import a.b as` needs a name after `as`",
+                "write one short name, like `import a.b as x`",
+            ),
+            (
+                "import a.b as x.y\n",
+                "not a dotted path (`x.y`)",
+                "write one short name, like `import a.b as x`",
+            ),
+            (
+                "import a..b\n",
+                "`import a..` is not a path: use one dot between names",
+                "write `import a.b`",
+            ),
+        ];
+        for (source, error_needle, help_needle) in cases {
+            let errors = parse("m", "m.uw", source).expect_err("malformed import must be refused");
+            assert_eq!(errors.len(), 1, "{source:?}: {errors:?}");
+            let error = &errors[0];
+            assert_eq!(error.line, 1, "{source:?}: {errors:?}");
+            let lines: Vec<&str> = error.message.lines().collect();
+            assert_eq!(
+                lines.len(),
+                2,
+                "{source:?}: one error line and one help line, got {lines:?}"
+            );
+            assert!(lines[0].contains(error_needle), "{source:?}: {lines:?}");
+            assert!(lines[1].contains(help_needle), "{source:?}: {lines:?}");
+        }
+    }
+
+    #[test]
+    fn a_parameter_shadowing_an_import_gets_a_warning() {
+        let source = "import a.stamina\nfn f(stamina: number) {\n  return stamina.MAX\n}\n";
+        let file = parse("main", "main.uw", source).expect("parses");
+        assert_eq!(file.warnings.len(), 1, "{:?}", file.warnings);
+        let warning = &file.warnings[0];
+        assert_eq!(warning.file, "main");
+        assert_eq!(warning.line, 2);
+        assert_eq!(
+            warning.message,
+            "`stamina` here is the parameter, not the imported file; rename one, or import with `as`"
+        );
+        let start = source.find("stamina: number").expect("parameter in source");
+        assert_eq!(warning.span, Some((start, start + "stamina".len())));
+    }
+
+    #[test]
+    fn an_alias_bound_name_is_shadowed_too() {
+        let source = "import a.stamina as k\nfn f(k: number) {\n  return k.MAX\n}\n";
+        let file = parse("main", "main.uw", source).expect("parses");
+        assert_eq!(file.warnings.len(), 1, "{:?}", file.warnings);
+        assert_eq!(
+            file.warnings[0].message,
+            "`k` here is the parameter, not the imported file; rename one, or import with `as`"
+        );
+    }
+
+    #[test]
+    fn local_variables_shadowing_an_import_get_warnings() {
+        let file = parse(
+            "main",
+            "main.uw",
+            "import a.stamina\nfn f() {\n  let stamina = 1\n  for stamina in 0..2 {\n    if true {\n      let stamina = 3\n    }\n  }\n}\n",
+        )
+        .expect("parses");
+        let lines: Vec<u32> = file.warnings.iter().map(|warning| warning.line).collect();
+        assert_eq!(lines, [3, 4, 6], "{:?}", file.warnings);
+        for warning in &file.warnings {
+            assert_eq!(
+                warning.message,
+                "`stamina` here is the local variable, not the imported file; rename one, or import with `as`"
+            );
+        }
+    }
+
+    #[test]
+    fn using_an_import_without_shadowing_it_is_quiet() {
+        let file = parse(
+            "main",
+            "main.uw",
+            "import a.stamina\nfn f(x: number) {\n  return stamina.MAX + x\n}\n",
+        )
+        .expect("parses");
+        assert!(file.warnings.is_empty(), "{:?}", file.warnings);
     }
 }

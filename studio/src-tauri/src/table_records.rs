@@ -1,7 +1,8 @@
 //! Typed project-record reading for the Table Editor (backend side).
 //!
-//! Walks a core UW project (`main.uw` + `features/**/*.uw` + `lib/**/*.uw`,
-//! the same file set the compiler builds), parses each file with
+//! Walks a core UW project (`main.uw` + every project `.uw` file at the root
+//! or under any folders, the same file set and skip rules the compiler uses),
+//! parses each file with
 //! `uw_core::parse`, and reports every `new … like …` / record `override …`
 //! declaration with schema-typed fields. Effective values are decoded the
 //! compiler's own way: print the atlas base record
@@ -89,9 +90,10 @@ pub(crate) fn find_atlas(root: &Path) -> Option<PathBuf> {
 }
 
 /// The project's files as (feature stem, shown path, text): `main.uw` first,
-/// then every `.uw` under `features/` and `lib/` sorted by shown path —
-/// the walk `uw_cli`'s `read_project` performs (without its stem-clash
-/// errors: an editor lists what is on disk, clashes and all).
+/// then every other `.uw` file of the project (at the root or under any
+/// folders) sorted by shown path — the walk and skip rules `uw_cli`'s
+/// `read_project` performs (without its stem-clash errors: an editor lists
+/// what is on disk, clashes and all).
 pub(crate) fn read_project_files(
     root: &Path,
     warnings: &mut Vec<String>,
@@ -99,12 +101,7 @@ pub(crate) fn read_project_files(
 ) -> Vec<(String, String, String)> {
     let mut files: Vec<(String, String, String)> = Vec::new();
     let mut found: Vec<(String, PathBuf)> = Vec::new();
-    for folder in ["features", "lib"] {
-        let path = root.join(folder);
-        if path.is_dir() {
-            collect_uw(&path, folder, &mut found);
-        }
-    }
+    collect_uw(root, "", &mut found);
     found.sort();
     let main_path = root.join("main.uw");
     let mut candidates: Vec<(String, String, PathBuf)> = Vec::new();
@@ -146,6 +143,10 @@ pub(crate) fn read_project_files(
     files
 }
 
+/// Every project `.uw` file under `dir` (shown relative to the project root),
+/// mirroring `uw_cli`'s `collect_project_uw`: skipped are hidden folders,
+/// `target`, `node_modules`, the root `std/` folder and any folder with its
+/// own `main.uw` (a nested project). The root `main.uw` is added by the caller.
 fn collect_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -153,10 +154,21 @@ fn collect_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) {
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
+        let rel = if shown.is_empty() {
+            name.clone()
+        } else {
+            format!("{shown}/{name}")
+        };
         if path.is_dir() {
-            collect_uw(&path, &format!("{shown}/{name}"), out);
-        } else if path.extension().is_some_and(|ext| ext == "uw") {
-            out.push((format!("{shown}/{name}"), path));
+            let skipped = name.starts_with('.')
+                || matches!(name.as_str(), "target" | "node_modules")
+                || (shown.is_empty() && name == "std")
+                || path.join("main.uw").is_file();
+            if !skipped {
+                collect_uw(&path, &rel, out);
+            }
+        } else if path.extension().is_some_and(|ext| ext == "uw") && rel != "main.uw" {
+            out.push((rel, path));
         }
     }
 }
@@ -684,7 +696,7 @@ pub(crate) fn table_project_records_inner(
     let core_project = is_core_project_folder(root);
     if !core_project {
         // Old-syntax ("shape-B") projects: `mod <name>` main.uw, records in
-        // features/*.uw. The core parser still reads most record forms
+        // the project's `.uw` files. The core parser still reads most record forms
         // there, so they list below through the normal path; say so plainly
         // instead of letting the folder read as empty/broken. (Full old-
         // grammar support is compiler-lane work; this is the editor's
@@ -710,7 +722,7 @@ pub(crate) fn table_project_records_inner(
                 out.warnings = warnings;
                 out.warnings.push(
                     "Decompile çıktısı okunuyor (salt görüntüleme) — düzenleme için \
-                     UW projesi (main.uw + features/) açın."
+                     main.uw olan bir UW projesi açın."
                         .to_owned(),
                 );
                 return Ok(out);
@@ -1017,8 +1029,8 @@ pub(crate) fn table_save_record_fields_inner(
     crate::platform::ensure_write_allowed(&path.display().to_string())?;
     if file.replace('\\', "/").starts_with("records/") {
         return Err(
-            "derleme çıktısı (records/) düzenlenemez — kaydı UW projesinde \
-             (main.uw + features/) düzenleyin"
+            "derleme çıktısı (records/) düzenlenemez — kaydı main.uw olan bir \
+             UW projesinde düzenleyin"
                 .to_owned(),
         );
     }
@@ -1940,6 +1952,114 @@ mod tests {
             listed.iter().any(|s| s == "override:swadian_crossbowman"),
             "{listed:?}"
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Folder layout is free: records at the root and under `a/b/` list and
+    /// save; hidden folders (and the compiler's other skipped folders) stay
+    /// invisible.
+    #[test]
+    fn reads_and_saves_records_in_any_project_folder() {
+        let root = std::env::temp_dir().join(format!(
+            "uw-table-records-test-{}-anywhere",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        for dir in ["a/b", ".hidden", "target", "std", "nested"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        std::fs::write(root.join("main.uw"), "fn main() {}\n").unwrap();
+        std::fs::write(
+            root.join("root_records.uw"),
+            "new troop root_guard like swadian_recruit {\n  name \"Root Guard\"\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("a").join("b").join("deep.uw"),
+            "new troop deep_guard like swadian_recruit {\n  name \"Deep Guard\"\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join(".hidden").join("secret.uw"),
+            "new troop hidden_guard like swadian_recruit {\n  name \"Hidden Guard\"\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("target").join("gen.uw"),
+            "new troop target_guard like swadian_recruit {\n  name \"Target Guard\"\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("std").join("own.uw"),
+            "new troop std_guard like swadian_recruit {\n  name \"Std Guard\"\n}\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("nested").join("main.uw"), "fn main() {}\n").unwrap();
+        std::fs::write(
+            root.join("nested").join("inner.uw"),
+            "new troop nested_guard like swadian_recruit {\n  name \"Nested Guard\"\n}\n",
+        )
+        .unwrap();
+
+        let out = table_project_records_inner(&root, Some("troops")).expect("project records read");
+        let troops = out.tables.get("troops").expect("troops table");
+        let ids: Vec<&str> = troops.iter().map(|r| r.id.as_str()).collect();
+        assert!(ids.contains(&"root_guard"), "{ids:?}");
+        assert!(ids.contains(&"deep_guard"), "{ids:?}");
+        assert!(!ids.contains(&"hidden_guard"), "{ids:?}");
+        assert!(!ids.contains(&"target_guard"), "{ids:?}");
+        assert!(!ids.contains(&"std_guard"), "{ids:?}");
+        assert!(!ids.contains(&"nested_guard"), "{ids:?}");
+        let root_rec = troops.iter().find(|r| r.id == "root_guard").unwrap();
+        assert_eq!(root_rec.file, "root_records.uw");
+        let deep_rec = troops.iter().find(|r| r.id == "deep_guard").unwrap();
+        assert_eq!(deep_rec.file, "a/b/deep.uw");
+
+        if atlas_or_skip(&root) {
+            let root_edit = vec![TableSaveFieldIn {
+                name: "name".to_owned(),
+                text: "\"Root Guard 2\"".to_owned(),
+            }];
+            table_save_record_fields_inner(
+                &root,
+                "root_records.uw",
+                "new",
+                "troop",
+                "root_guard",
+                &root_edit,
+            )
+            .expect("root record save");
+            let root_text = std::fs::read_to_string(root.join("root_records.uw")).unwrap();
+            assert!(root_text.contains("\"Root Guard 2\""), "{root_text}");
+
+            let deep_edit = vec![TableSaveFieldIn {
+                name: "name".to_owned(),
+                text: "\"Deep Guard 2\"".to_owned(),
+            }];
+            table_save_record_fields_inner(
+                &root,
+                "a/b/deep.uw",
+                "new",
+                "troop",
+                "deep_guard",
+                &deep_edit,
+            )
+            .expect("nested record save");
+            let deep_text = std::fs::read_to_string(root.join("a").join("b").join("deep.uw"))
+                .unwrap();
+            assert!(deep_text.contains("\"Deep Guard 2\""), "{deep_text}");
+
+            let reread =
+                table_project_records_inner(&root, Some("troops")).expect("read back");
+            for (id, expected) in [("root_guard", "Root Guard 2"), ("deep_guard", "Deep Guard 2")] {
+                let rec = reread.tables["troops"]
+                    .iter()
+                    .find(|r| r.id == id)
+                    .expect(id);
+                let name = rec.fields.iter().find(|f| f.name == "name").expect("name field");
+                assert_eq!(name.value, Json::String(expected.to_owned()));
+            }
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

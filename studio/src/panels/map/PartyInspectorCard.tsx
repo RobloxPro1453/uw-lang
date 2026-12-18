@@ -140,6 +140,29 @@ function sanitizeIdent(raw: string): string {
     .replace(/^[0-9]+/, "");
 }
 
+/** Mirrors the backend generated-file rule: reuse a same-named file anywhere
+ *  in the project; else `features/` if that folder exists; else project root. */
+function resolveGeneratedUwRel(
+  entries: Array<{ rel: string; kind: "file" | "dir" }>,
+  fileName: string,
+): string {
+  const clean = (rel: string) => rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const existing = entries
+    .filter((e) => e.kind === "file" && clean(e.rel).split("/").pop() === fileName)
+    .map((e) => clean(e.rel))
+    .sort((a, b) => a.split("/").length - b.split("/").length || (a < b ? -1 : a > b ? 1 : 0));
+  if (existing.length > 0) return existing[0]!;
+  const hasFeatures = entries.some((e) => e.kind === "dir" && clean(e.rel) === "features");
+  return hasFeatures ? `features/${fileName}` : fileName;
+}
+
+function notifyPathRefresh(rel: string): void {
+  const clean = rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const idx = clean.lastIndexOf("/");
+  const dir = idx > 0 ? clean.slice(0, idx) : "";
+  notifyExplorerRefresh(dir ? { expandDir: dir } : {});
+}
+
 function buildOptionsFromAtlas(
   entries: AtlasTableEntry[],
   refPrefix: string,
@@ -214,6 +237,7 @@ export default function PartyInspectorCard({
   const [atlasMissions, setAtlasMissions] = useState<AtlasTableEntry[]>([]);
   const [brfMeshes, setBrfMeshes] = useState<AtlasTableEntry[]>([]);
   const [catalogTick, setCatalogTick] = useState(0);
+  const [sceneFilePath, setSceneFilePath] = useState("features/map_scenes.uw");
 
   // Custom Map Icon builder state
   const [showIconBuilder, setShowIconBuilder] = useState(false);
@@ -279,6 +303,20 @@ export default function PartyInspectorCard({
       setYStr(coords[1].toFixed(2));
     }
   }, [coords?.[0], coords?.[1]]);
+
+  useEffect(() => {
+    if (!inTauri || !workspace) return;
+    let alive = true;
+    api
+      .listFiles(workspace)
+      .then((res) => {
+        if (alive) setSceneFilePath(resolveGeneratedUwRel(res.entries, "map_scenes.uw"));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [workspace, catalogTick]);
 
   // Load live Atlas + Project catalogs once per workspace (or after scaffolding a new asset).
   useEffect(() => {
@@ -424,7 +462,7 @@ export default function PartyInspectorCard({
         const ny = Number.parseFloat(yStr);
         if (Number.isFinite(nx) && Number.isFinite(ny)) onUpdateCoordsDraft(nx, ny);
       }
-      notifyExplorerRefresh({ expandDir: "features" });
+      notifyPathRefresh(record.file);
       onLog(`✔ Mekân güncellendi: party.${record.id} (${fields.map((f) => f.name).join(", ")})`);
       showSuccess("Kaydedildi");
       await onSaved();
@@ -465,7 +503,7 @@ export default function PartyInspectorCard({
       const iconRef = `map_icon.${res.id}`;
       setIconVal(iconRef);
       setCatalogTick((t) => t + 1);
-      notifyExplorerRefresh({ expandDir: "features" });
+      notifyPathRefresh(res.path);
       setShowIconBuilder(false);
       onLog(`✔ Özel harita ikonu oluşturuldu ve bağlandı (on game.start): ${iconRef} → ${res.path}:${res.line}`);
       showSuccess(`${iconRef} oluşturuldu ve bağlandı`);
@@ -497,8 +535,9 @@ export default function PartyInspectorCard({
         terrain_code: newSceneTerrain.trim() || null,
       });
       setLastCreatedScene(res.id);
+      setSceneFilePath(res.path);
       setCatalogTick((t) => t + 1);
-      notifyExplorerRefresh({ expandDir: "features" });
+      notifyPathRefresh(res.path);
       onLog(`✔ Özel sahne oluşturuldu: scene.${res.id} → ${res.path}:${res.line}`);
       showSuccess(`scene.${res.id} oluşturuldu`);
       // Auto-wire first scene option in Menu Builder so modder can link it in 1 click!
@@ -543,7 +582,7 @@ export default function PartyInspectorCard({
         options: newMenuOptions,
       });
       setCatalogTick((t) => t + 1);
-      notifyExplorerRefresh({ expandDir: "features" });
+      notifyPathRefresh(res.path);
       setShowMenuBuilder(false);
       onLog(`✔ Özel giriş menüsü oluşturuldu: menu ${res.id} → ${res.path}:${res.line}`);
       showSuccess(`menu ${res.id} oluşturuldu`);
@@ -1284,7 +1323,7 @@ export default function PartyInspectorCard({
               onClick={() => void handleCreateCustomScene()}
             >
               <Sparkles size={12} />
-              {builderBusy ? "Oluşturuluyor…" : "Sahneyi Oluştur (features/map_scenes.uw)"}
+              {builderBusy ? "Oluşturuluyor…" : `Sahneyi Oluştur (${sceneFilePath})`}
             </button>
 
             {lastCreatedScene && (

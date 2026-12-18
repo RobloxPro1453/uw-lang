@@ -448,8 +448,13 @@ async function startLanguageClient(vscode, context, command, notices) {
   try {
     languageclient = require('vscode-languageclient/node');
   } catch (error) {
-    notices.missingClient();
-    return undefined;
+    // The installed VSIX ships no node_modules: use the self-contained bundle packed in vendor/.
+    try {
+      languageclient = require(path.join(__dirname, 'vendor', 'languageclient.js'));
+    } catch (bundleError) {
+      notices.missingClient();
+      return undefined;
+    }
   }
   const { LanguageClient } = languageclient || {};
   if (typeof LanguageClient !== 'function') {

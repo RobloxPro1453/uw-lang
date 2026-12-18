@@ -127,6 +127,39 @@ pub fn check(files: &[File]) -> Vec<Error> {
     errors
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parse;
+
+    #[test]
+    fn a_private_name_stays_private_through_an_as_alias() {
+        let owner = parse("b", "b.uw", "var _gizli = 1\n").expect("owner parses");
+        let user = parse(
+            "main",
+            "main.uw",
+            "import a.b as k\nvar x = k._gizli\n",
+        )
+        .expect("user parses");
+        assert_eq!(user.bindings.get("k").map(String::as_str), Some("b"));
+        let errors = check(&[user, owner]);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let error = &errors[0];
+        assert_eq!(error.file, "main");
+        assert_eq!(error.line, 2);
+        assert!(
+            error.message.contains("`_gizli` is private to b.uw"),
+            "{}",
+            error.message
+        );
+        assert!(
+            error.message.contains("remove the `_` there to use it from other files"),
+            "{}",
+            error.message
+        );
+    }
+}
+
 /// A file's top-level names that become engine names, with the table they go to and their line.
 fn top_names(file: &File) -> Vec<(&'static str, &str, u32)> {
     let mut names = Vec::new();

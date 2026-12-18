@@ -16,6 +16,29 @@ const MONO = "'Cascadia Code', Consolas, monospace";
 const ROW_CAP = 400;
 const RAW_LINE_CAP = 800;
 
+/** Mirrors the backend generated-file rule: reuse a same-named file anywhere
+ *  in the project; else `features/` if that folder exists; else project root. */
+function resolveGeneratedUwRel(
+  entries: Array<{ rel: string; kind: "file" | "dir" }>,
+  fileName: string,
+): string {
+  const clean = (rel: string) => rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const existing = entries
+    .filter((e) => e.kind === "file" && clean(e.rel).split("/").pop() === fileName)
+    .map((e) => clean(e.rel))
+    .sort((a, b) => a.split("/").length - b.split("/").length || (a < b ? -1 : a > b ? 1 : 0));
+  if (existing.length > 0) return existing[0]!;
+  const hasFeatures = entries.some((e) => e.kind === "dir" && clean(e.rel) === "features");
+  return hasFeatures ? `features/${fileName}` : fileName;
+}
+
+function notifyPathRefresh(rel: string): void {
+  const clean = rel.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const idx = clean.lastIndexOf("/");
+  const dir = idx > 0 ? clean.slice(0, idx) : "";
+  notifyExplorerRefresh(dir ? { expandDir: dir } : {});
+}
+
 interface AtlasPanelEntry {
   name: string;
   detail: string;
@@ -291,7 +314,22 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
   const [nativeViewLoading, setNativeViewLoading] = useState(false);
   const [nativeViewErr, setNativeViewErr] = useState<string | null>(null);
   const [overrideBusy, setOverrideBusy] = useState(false);
+  const [overrideFilePath, setOverrideFilePath] = useState("features/overrides.uw");
   const nativeViewReqRef = useRef(0);
+
+  useEffect(() => {
+    if (!inTauri || !workspace) return;
+    let alive = true;
+    api
+      .listFiles(workspace)
+      .then((res) => {
+        if (alive) setOverrideFilePath(resolveGeneratedUwRel(res.entries, "overrides.uw"));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [workspace]);
 
   useEffect(() => {
     nativeViewReqRef.current += 1;
@@ -961,7 +999,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                         type="button"
                         className="uw-btn uw-btn-sm uw-btn-primary"
                         disabled={overrideBusy}
-                        title="features/overrides.uw içinde override taslağı oluştur ve aç"
+                        title={`${overrideFilePath} içinde override taslağı oluştur ve aç`}
                         onClick={async () => {
                           const singular = TABLE_TO_SINGULAR[selected.table!] ?? selected.table!;
                           const target = `${singular}.${selected.name}`;
@@ -973,8 +1011,9 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                                 ? `ℹ ${res.target} zaten ${res.path}:${res.line} konumunda eziliyor.`
                                 : `✓ ${res.target} ezme taslağı oluşturuldu: ${res.path}:${res.line}`,
                             );
+                            setOverrideFilePath(res.path);
                             const fullPath = `${workspace.replace(/[\\/]+$/, "")}/${res.path}`;
-                            notifyExplorerRefresh({ expandDir: "features" });
+                            notifyPathRefresh(res.path);
                             openEditor(fullPath, res.line);
                           } catch (e) {
                             pushConsole(`✖ Override oluşturulamadı: ${String(e)}`);
@@ -1003,7 +1042,9 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                                   ? `ℹ ${res.target} zaten ${res.path}:${res.line} konumunda.`
                                   : `✓ ${res.target} kapatma kuralı eklendi: ${res.path}:${res.line}`,
                               );
+                              setOverrideFilePath(res.path);
                               const fullPath = `${workspace.replace(/[\\/]+$/, "")}/${res.path}`;
+                              notifyPathRefresh(res.path);
                               openEditor(fullPath, res.line);
                             } catch (e) {
                               pushConsole(`✖ Kapatma kuralı eklenemedi: ${String(e)}`);

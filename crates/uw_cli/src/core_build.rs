@@ -68,6 +68,14 @@ pub fn is_core_project(dir: &Path) -> bool {
 ///
 /// A `lib/` file is a library (DIL_V1 §9): it is built only when some built file imports it (`import lib.sight`).
 pub fn read_project(dir: &Path) -> Result<Vec<(String, String, String)>, String> {
+    read_project_with_warnings(dir).map(|(files, _)| files)
+}
+
+/// [`read_project`] plus the information warnings found while scanning: one for every folder skipped
+/// because it has its own `main.uw` (a separate project nested inside this one).
+fn read_project_with_warnings(
+    dir: &Path,
+) -> Result<(Vec<(String, String, String)>, Vec<uw_core::Error>), String> {
     let read = |path: &Path| fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()));
     let mut files = vec![("main".to_owned(), "main.uw".to_owned(), read(&dir.join("main.uw"))?)];
     // `std/` is the standard library shipped inside uw (C1.5): `import std.x` always means that one
@@ -91,8 +99,22 @@ pub fn read_project(dir: &Path) -> Result<Vec<(String, String, String)>, String>
     // (`target`, `node_modules`), `std/` (checked above) and any folder with its own `main.uw`
     // (another project nested inside this one).
     let mut found = Vec::new();
-    collect_project_uw(dir, "", &mut found)?;
+    let mut nested_projects = Vec::new();
+    collect_project_uw(dir, "", &mut found, &mut nested_projects)?;
     found.sort();
+    nested_projects.sort();
+    nested_projects.dedup();
+    let warnings = nested_projects
+        .into_iter()
+        .map(|rel| uw_core::Error {
+            file: "main.uw".to_owned(),
+            line: 0,
+            message: format!(
+                "{rel}/ has its own main.uw, so it is a separate project and is not built with this one"
+            ),
+            ..Default::default()
+        })
+        .collect();
     // Count stems first: only same-stem clashes get path-derived feature names; every unique stem keeps
     // its file name byte-for-byte (saved games and existing lock keys depend on it).
     let mut stem_count: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
@@ -128,7 +150,7 @@ pub fn read_project(dir: &Path) -> Result<Vec<(String, String, String)>, String>
         };
         files.push((feature, shown.clone(), read(path)?));
     }
-    Ok(files)
+    Ok((files, warnings))
 }
 
 /// Every `.uw` file under `dir` (shown as `shown/...`), depth first.
@@ -146,19 +168,29 @@ fn collect_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) -> Resu
 }
 
 /// Every `.uw` file of a project below `dir` except the root `main.uw` (see [`read_project`]).
-fn collect_project_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
+/// `nested` receives every ordinary folder skipped because it has its own `main.uw`.
+fn collect_project_uw(
+    dir: &Path,
+    shown: &str,
+    out: &mut Vec<(String, PathBuf)>,
+    nested: &mut Vec<String>,
+) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         let rel = if shown.is_empty() { name.clone() } else { format!("{shown}/{name}") };
         if path.is_dir() {
-            let skipped = name.starts_with('.')
+            let ignored = name.starts_with('.')
                 || matches!(name.as_str(), "target" | "node_modules")
-                || (shown.is_empty() && name == "std")
-                || path.join("main.uw").is_file();
-            if !skipped {
-                collect_project_uw(&path, &rel, out)?;
+                || (shown.is_empty() && name == "std");
+            if ignored {
+                continue;
             }
+            if path.join("main.uw").is_file() {
+                nested.push(rel);
+                continue;
+            }
+            collect_project_uw(&path, &rel, out, nested)?;
         } else if path.extension().is_some_and(|ext| ext == "uw") && rel != "main.uw" {
             out.push((rel, path));
         }
@@ -782,7 +814,8 @@ fn lower_project_inner(
     debug: bool,
     gated: bool,
 ) -> Result<GatedLowering, LowerProjectError> {
-    let files = read_project(dir).map_err(|e| LowerProjectError::Problems(vec![Problem::plain(e)]))?;
+    let (files, read_warnings) =
+        read_project_with_warnings(dir).map_err(|e| LowerProjectError::Problems(vec![Problem::plain(e)]))?;
     let shared: Vec<Arc<str>> = files.iter().map(|(_, _, text)| Arc::from(text.as_str())).collect();
     let shown = |feature: &str| -> String {
         files
@@ -808,9 +841,10 @@ fn lower_project_inner(
         return Err(LowerProjectError::Problems(errors));
     }
     let every_path: Vec<String> = files.iter().map(|(_, path, _)| path.clone()).collect();
-    let (mut parsed, left_out) = imported_files(parsed, &shown).map_err(|errs| {
+    let (mut parsed, mut left_out) = imported_files(parsed, &shown).map_err(|errs| {
         LowerProjectError::Problems(errs.into_iter().map(Problem::plain).collect::<Vec<_>>())
     })?;
+    left_out.extend(read_warnings);
     // The empty base (SAL-C11/C13): a bare `native()` wrap/copy has no Native body to keep,
     // and unwritten channeled `game_*` hooks emit W2 warnings in both `uw check` and `uw build`.
     let empty_base = crate::core_build_empty::base_of(dir)
@@ -1086,12 +1120,28 @@ fn sourcemap_files(map: &Path) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter_map(|script| script["file"].as_str())
-        .filter(|file| file.starts_with("features/") || file.starts_with("lib/"))
+        .filter(|file| is_project_source_path(file))
         .map(str::to_owned)
         .collect();
     files.sort();
     files.dedup();
     files
+}
+
+/// True for a source-map file path that names a project `.uw` file (at the root or in any folder):
+/// `std/` belongs to the standard library, and absolute or `..` paths are not project files.
+fn is_project_source_path(file: &str) -> bool {
+    if !file.ends_with(".uw") {
+        return false;
+    }
+    let normalized = file.replace('\\', "/");
+    if normalized.starts_with('/') || (normalized.len() >= 2 && normalized.as_bytes()[1] == b':') {
+        return false;
+    }
+    if normalized.starts_with("std/") || normalized.split('/').any(|part| part == "..") {
+        return false;
+    }
+    true
 }
 
 /// For a lock written before `[modules]`: records every project file under its file name (what it was built
@@ -1216,9 +1266,165 @@ mod os {
     }
 }
 
-/// `uw rename module <old.uw> <new.uw>` (C1.4): moves a project file to another place keeping its engine names.
-/// The file is moved when it is still at `old` (never over another file); when it was moved already, only
-/// `slots.lock` changes. Returns what was done, for printing.
+/// One project file whose import lines change in `uw rename module`: the original text and the staged
+/// new text, written to `temp` before anything is replaced.
+struct ImportEdit {
+    shown: String,
+    path: PathBuf,
+    original: String,
+    updated: String,
+    temp: PathBuf,
+    applied: bool,
+}
+
+/// The temporary file an import rewrite is staged in (beside the original, so the final rename is atomic).
+fn rename_temp(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".uw-rename-new");
+    PathBuf::from(name)
+}
+
+/// Rewrites every import in `text` that resolves to `old` so it names `new_dotted`; `None` when no
+/// import names `old`. Only the dotted path span changes, plus ` as <old bound>` when an import without
+/// `as` would otherwise bind a different name. Everything else (comments, line order, BOM, CRLF) stays
+/// byte-for-byte.
+fn rewrite_import_lines(
+    feature: &str,
+    shown: &str,
+    text: &str,
+    old: &str,
+    new_dotted: &str,
+    every_path: &[String],
+) -> Result<Option<String>, String> {
+    let parsed = uw_core::parse(feature, shown, text).map_err(|errors| {
+        let first = errors
+            .first()
+            .map(|e| format!("{}:{}: {}", shown, e.line, e.message))
+            .unwrap_or_else(|| shown.to_owned());
+        format!("{first}; nothing was changed")
+    })?;
+    let exists = |path: &str| every_path.iter().any(|p| p == path);
+    let new_bound = new_dotted.rsplit('.').next().unwrap_or(new_dotted);
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    for import in &parsed.imports {
+        let parts: Vec<&str> = import.path.parts.iter().map(|part| part.text.as_str()).collect();
+        if resolve_import(&parts, &exists).ok().as_deref() != Some(old) {
+            continue;
+        }
+        let replacement = match &import.alias {
+            Some(_) => new_dotted.to_owned(),
+            None => {
+                let old_bound = import.bound_name().unwrap_or("");
+                if old_bound == new_bound {
+                    new_dotted.to_owned()
+                } else {
+                    format!("{new_dotted} as {old_bound}")
+                }
+            }
+        };
+        let (start, end) = (import.path.span.start, import.path.span.end);
+        if start > end || end > text.len() || !text.is_char_boundary(start) || !text.is_char_boundary(end) {
+            return Err(format!("{shown}: an import line has a span outside the file; nothing was changed"));
+        }
+        edits.push((start, end, replacement));
+    }
+    if edits.is_empty() {
+        return Ok(None);
+    }
+    edits.sort_by_key(|(start, _, _)| *start);
+    for pair in edits.windows(2) {
+        if pair[0].1 > pair[1].0 {
+            return Err(format!("{shown}: two import lines overlap; nothing was changed"));
+        }
+    }
+    let mut out = text.to_owned();
+    for (start, end, replacement) in edits.into_iter().rev() {
+        out.replace_range(start..end, &replacement);
+    }
+    if let Err(errors) = uw_core::parse(feature, shown, &out) {
+        let first = errors
+            .first()
+            .map(|e| format!("{}:{}: {}", shown, e.line, e.message))
+            .unwrap_or_else(|| shown.to_owned());
+        return Err(format!("{shown}: rewriting its import line would not parse: {first}; nothing was changed"));
+    }
+    Ok(Some(out))
+}
+
+/// Puts the original text of one applied import edit back (new temp beside it, then rename over it).
+fn restore_import_edit(edit: &ImportEdit) -> Result<(), String> {
+    write_new_file(&edit.temp, edit.original.as_bytes())
+        .map_err(|e| format!("{}: could not write the original text back ({e})", edit.path.display()))?;
+    fs::rename(&edit.temp, &edit.path).map_err(|e| {
+        format!(
+            "{}: could not move the original text back ({e}); it is kept at {}",
+            edit.path.display(),
+            edit.temp.display()
+        )
+    })
+}
+
+/// Puts back every import file already replaced, newest first, and removes staged files never applied.
+/// A failed restore leaves its backup at the edit's temp path (reported in the returned errors).
+fn rollback_import_edits(edits: &mut [ImportEdit]) -> Vec<String> {
+    let mut errors = Vec::new();
+    for edit in edits.iter_mut().rev() {
+        if !edit.applied {
+            continue;
+        }
+        match restore_import_edit(edit) {
+            Ok(()) => edit.applied = false,
+            Err(message) => errors.push(message),
+        }
+    }
+    for edit in edits.iter() {
+        if !edit.applied {
+            let _ = fs::remove_file(&edit.temp);
+        }
+    }
+    errors
+}
+
+/// Creates the missing parent folders of `to` one at a time and returns the folders it made (parent
+/// first), so a rolled-back rename can remove them again.
+fn create_parent_dirs(to: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut missing = Vec::new();
+    let mut current = to.parent();
+    while let Some(dir) = current {
+        if dir.as_os_str().is_empty() || dir.exists() {
+            break;
+        }
+        missing.push(dir.to_path_buf());
+        current = dir.parent();
+    }
+    let mut created = Vec::new();
+    for dir in missing.into_iter().rev() {
+        match fs::create_dir(&dir) {
+            Ok(()) => created.push(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => {
+                for made in created.iter().rev() {
+                    let _ = fs::remove_dir(made);
+                }
+                return Err(e);
+            }
+        }
+    }
+    Ok(created)
+}
+
+fn remove_created_dirs(created: &[PathBuf]) {
+    for dir in created.iter().rev() {
+        let _ = fs::remove_dir(dir);
+    }
+}
+
+/// `uw rename module <old.uw> <new.uw>` (C1.4): moves a project file to another place keeping its engine
+/// names, and updates every project file's import of it (`import old.path` → `import new.path`, adding
+/// `as <old bound>` when an unaliased import's bound name would change). The file is moved when it is still
+/// at `old` (never over another file); when it was moved already, only `slots.lock` and the import lines
+/// change. All new contents are staged first; a failure leaves the project as it was. Returns what was
+/// done, for printing.
 pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String> {
     let (old, new) = (old.replace('\\', "/"), new.replace('\\', "/"));
     for path in [&old, &new] {
@@ -1237,7 +1443,8 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
     let text = fs::read_to_string(&lock_path)
         .map_err(|_| format!("{LOCK_FILE} is missing: the project was never built, so just move the file"))?;
     let mut lock = SlotLock::parse(&text)?;
-    let every_path: Vec<String> = read_project(dir)?.into_iter().map(|(_, path, _)| path).collect();
+    let project_files = read_project(dir)?;
+    let every_path: Vec<String> = project_files.iter().map(|(_, path, _)| path.clone()).collect();
     if lock.is_legacy() {
         // writing the table settles every file's name: when another file still looks renamed by hand, it would
         // be written under its new name, so the table is written by hand once instead (all renames at a time)
@@ -1283,28 +1490,116 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
         (true, true) => return Err(format!("both {old} and {new} exist; nothing was changed")),
         (false, false) => return Err(format!("neither {old} nor {new} exists; nothing was changed")),
     };
+    let new_dotted = new.strip_suffix(".uw").unwrap_or(&new).replace('/', ".");
+    let mut import_edits: Vec<ImportEdit> = Vec::new();
+    for (feature, shown, text) in &project_files {
+        if shown.as_str() == old || shown.as_str() == new {
+            continue;
+        }
+        let Some(updated) =
+            rewrite_import_lines(feature, shown, text, &old, &new_dotted, &every_path)?
+        else {
+            continue;
+        };
+        let path = dir.join(shown);
+        let temp = rename_temp(&path);
+        import_edits.push(ImportEdit {
+            shown: shown.clone(),
+            path,
+            original: text.clone(),
+            updated,
+            temp,
+            applied: false,
+        });
+    }
     lock.remove_module(&old);
     lock.set_module(&new, &part);
-    // the new lock is written whole beside the old one (a file only this run made: never one found there), the
-    // file is moved, then the lock is put in place; a failure on the way leaves the old lock and the file
+    // Prepare everything before touching the project: the new lock beside the old one and each rewritten
+    // import file beside its original (files only this run made: never ones found there).
     let fresh = dir.join(format!("{LOCK_FILE}.new"));
+    let remove_staged = |fresh: &Path, edits: &[ImportEdit]| {
+        let _ = fs::remove_file(fresh);
+        for edit in edits {
+            let _ = fs::remove_file(&edit.temp);
+        }
+    };
     write_new_file(&fresh, lock.to_text().as_bytes()).map_err(|e| {
         format!("{}: {e} (remove it if an earlier run left it); nothing was changed", fresh.display())
     })?;
-    if moved {
-        let made = to.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| move_no_replace(&from, &to));
-        if let Err(e) = made {
-            let _ = fs::remove_file(&fresh);
-            return Err(format!("{old} -> {new}: {e}; {LOCK_FILE} was not changed"));
+    for edit in &import_edits {
+        if let Err(e) = write_new_file(&edit.temp, edit.updated.as_bytes()) {
+            remove_staged(&fresh, &import_edits);
+            return Err(format!(
+                "{}: {e} (remove it if an earlier run left it); nothing was changed",
+                edit.temp.display()
+            ));
         }
     }
-    if let Err(e) = fs::rename(&fresh, &lock_path) {
+    let mut created_dirs = Vec::new();
+    if moved {
+        let made = create_parent_dirs(&to).and_then(|dirs| {
+            created_dirs = dirs;
+            move_no_replace(&from, &to)
+        });
+        if let Err(e) = made {
+            remove_staged(&fresh, &import_edits);
+            remove_created_dirs(&created_dirs);
+            return Err(format!("{old} -> {new}: {e}; {LOCK_FILE} and the import lines were not changed"));
+        }
+    }
+    let mut apply_failure: Option<(String, String)> = None;
+    for edit in &mut import_edits {
+        match fs::rename(&edit.temp, &edit.path) {
+            Ok(()) => edit.applied = true,
+            Err(e) => {
+                apply_failure = Some((edit.shown.clone(), e.to_string()));
+                break;
+            }
+        }
+    }
+    if let Some((shown, error)) = apply_failure {
+        let restore_errors = rollback_import_edits(&mut import_edits);
         let _ = fs::remove_file(&fresh);
-        let mut message = format!("{}: {e}; {LOCK_FILE} was not changed", lock_path.display());
+        let mut message = format!("{shown}: {error}; {LOCK_FILE} was not changed");
+        if restore_errors.is_empty() {
+            message.push_str("; nothing was changed");
+        } else {
+            message.push_str(&format!(
+                "\n  some import line(s) could not be put back:\n  {}",
+                restore_errors.join("\n  ")
+            ));
+        }
         if moved {
             // put the file back: the lock and the files must agree; never over a file made at `old` meanwhile
             match move_no_replace(&to, &from) {
-                Ok(()) => message.push_str(&format!(", and {new} was put back at {old}")),
+                Ok(()) => {
+                    remove_created_dirs(&created_dirs);
+                    message.push_str(&format!(", and {new} was put back at {old}"));
+                }
+                Err(back) => message.push_str(&format!(
+                    "\n  {new} could not be put back at {old} ({back}); both files are kept as they are: move {new} back to {old} by hand"
+                )),
+            }
+        }
+        return Err(message);
+    }
+    if let Err(e) = fs::rename(&fresh, &lock_path) {
+        let _ = fs::remove_file(&fresh);
+        let restore_errors = rollback_import_edits(&mut import_edits);
+        let mut message = format!("{}: {e}; {LOCK_FILE} was not changed", lock_path.display());
+        if !restore_errors.is_empty() {
+            message.push_str(&format!(
+                "\n  some import line(s) could not be put back:\n  {}",
+                restore_errors.join("\n  ")
+            ));
+        }
+        if moved {
+            // put the file back: the lock and the files must agree; never over a file made at `old` meanwhile
+            match move_no_replace(&to, &from) {
+                Ok(()) => {
+                    remove_created_dirs(&created_dirs);
+                    message.push_str(&format!(", and {new} was put back at {old}"));
+                }
                 Err(back) => message.push_str(&format!(
                     "\n  {new} could not be put back at {old} ({back}); both files are kept as they are: move {new} back to {old} by hand"
                 )),
@@ -1316,10 +1611,12 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
     if !moved {
         out = format!("{new} (moved already): its engine names stay `uw_{part}_…` ({LOCK_FILE} updated)");
     }
-    if stem_of(&old) != stem_of(&new) {
-        out.push_str(&format!("\n  code names it `{}.x` now, not `{}.x`", stem_of(&new), stem_of(&old)));
+    if !import_edits.is_empty() {
+        out.push_str(&format!(
+            "\n  updated {} import line(s) to `{new_dotted}`",
+            import_edits.len()
+        ));
     }
-    out.push_str("\n  change the `import` lines that name it (`uw build` lists them)");
     Ok(out)
 }
 
@@ -2688,7 +2985,7 @@ mod tests {
     }
 
     fn kept(dir: &Path) -> Result<(Vec<String>, Vec<String>), Vec<String>> {
-        let files = read_project(dir).map_err(|e| vec![e])?;
+        let (files, read_warnings) = read_project_with_warnings(dir).map_err(|e| vec![e])?;
         let parsed: Vec<_> = files.iter().map(|(f, p, t)| uw_core::parse(f, p, t).unwrap()).collect();
         let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
         let (kept, warnings) = imported_files(parsed, &shown)?;
@@ -2697,6 +2994,7 @@ mod tests {
             .into_iter()
             .filter(|w| !w.message.contains("is never used in this file"))
             .map(|w| w.file)
+            .chain(read_warnings.into_iter().map(|w| w.file))
             .collect();
         Ok((kept.into_iter().map(|f| f.feature).collect(), files_warned))
     }
@@ -2866,7 +3164,65 @@ var fast = 0
         ]);
         let (kept, left_out) = kept(&dir).unwrap();
         assert_eq!(kept, ["main", "sprint", "stamina", "kok"], "dotted paths from the root, at any depth");
-        assert_eq!(left_out, ["baska/extra.uw"], "hidden folders and nested projects are not part of this one");
+        assert_eq!(
+            left_out,
+            ["baska/extra.uw", "main.uw"],
+            "hidden folders and nested projects are not part of this one"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_nested_project_folder_is_reported_once_as_a_separate_project() {
+        let dir = project(&[
+            ("main.uw", "var a = 1\n"),
+            ("features/x.uw", "var x = 1\n"),
+            ("alt/main.uw", "var separate = 1\n"),
+            ("alt/yardimci.uw", "var help = 1\n"),
+            ("ic/alt2/main.uw", "var other = 1\n"),
+        ]);
+        let (files, warnings) = read_project_with_warnings(&dir).unwrap();
+        let shown: Vec<String> = files.iter().map(|(_, p, _)| p.clone()).collect();
+        assert!(!shown.iter().any(|p| p.starts_with("alt/") || p.starts_with("ic/")), "{shown:?}");
+        let messages: Vec<&str> = warnings.iter().map(|w| w.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            [
+                "alt/ has its own main.uw, so it is a separate project and is not built with this one",
+                "ic/alt2/ has its own main.uw, so it is a separate project and is not built with this one",
+            ]
+        );
+        let lowered = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        let once = lowered
+            .warnings
+            .iter()
+            .filter(|w| w.message == messages[0])
+            .count();
+        assert_eq!(once, 1, "the nested project info warning is given once: {:?}", lowered.warnings);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sourcemap_files_keeps_every_project_file_and_drops_std_and_outside_paths() {
+        let dir = project(&[("main.uw", "")]);
+        let map = dir.join("sourcemap.json");
+        fs::write(
+            &map,
+            r#"{"scripts": [
+                {"file": "main.uw"},
+                {"file": "kok.uw"},
+                {"file": "baska/derin/sey.uw"},
+                {"file": "features/x.uw"},
+                {"file": "std/math.uw"},
+                {"file": "/abs/x.uw"},
+                {"file": "C:/abs/x.uw"},
+                {"file": "../x.uw"},
+                {"file": "a/../b.uw"}
+            ]}"#,
+        )
+        .unwrap();
+        let files = sourcemap_files(&map);
+        assert_eq!(files, ["baska/derin/sey.uw", "features/x.uw", "kok.uw", "main.uw"]);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -3053,6 +3409,86 @@ fn f() {
         let refused = rename_module(&dir, "features/y.uw", "features/z.uw").unwrap_err();
         assert!(refused.contains("both"), "{refused}");
         assert!(dir.join("features/y.uw").is_file(), "nothing is overwritten");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_module_updates_every_import_and_keeps_layout_and_bound_names() {
+        let dir = project(&[
+            (
+                "main.uw",
+                "\u{feff}// main comment\r\nimport a.x\r\nimport a.user\r\nimport b.user2\r\n\r\nvar marker = 1\r\n",
+            ),
+            ("a/x.uw", "const N = 7\n"),
+            (
+                "a/user.uw",
+                "import a.x // keep this comment\r\nfn doubled() -> number {\r\n    return x.N + x.N\r\n}\r\n",
+            ),
+            (
+                "b/user2.uw",
+                "import a.x as h\r\nfn tripled() -> number {\r\n    return h.N + h.N + h.N\r\n}\r\n",
+            ),
+        ]);
+        let first = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        fs::write(dir.join(LOCK_FILE), first.slot_lock.to_text()).unwrap();
+        let done = rename_module(&dir, "a/x.uw", "yeni/y.uw").unwrap();
+        assert!(done.contains("updated 3 import line(s)"), "{done}");
+        assert!(dir.join("yeni/y.uw").is_file() && !dir.join("a/x.uw").exists());
+        assert_eq!(
+            fs::read_to_string(dir.join("main.uw")).unwrap(),
+            "\u{feff}// main comment\r\nimport yeni.y as x\r\nimport a.user\r\nimport b.user2\r\n\r\nvar marker = 1\r\n",
+            "BOM, CRLF, comments, line order kept; the changed bound name gets `as x`"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("a/user.uw")).unwrap(),
+            "import yeni.y as x // keep this comment\r\nfn doubled() -> number {\r\n    return x.N + x.N\r\n}\r\n"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("b/user2.uw")).unwrap(),
+            "import yeni.y as h\r\nfn tripled() -> number {\r\n    return h.N + h.N + h.N\r\n}\r\n",
+            "an explicit `as` alias stays as it is"
+        );
+        let lock = SlotLock::parse(&fs::read_to_string(dir.join(LOCK_FILE)).unwrap()).unwrap();
+        let after = lower_project(&dir, kit_atlas(), &lock, false).unwrap_or_else(|errs| {
+            panic!("after rename the project must build: {}", errs.iter().map(Problem::render).collect::<Vec<_>>().join("\n"))
+        });
+        let scripts = scripts_of(&after);
+        assert!(scripts.contains(&"uw_a_user_doubled".to_owned()), "{scripts:?}");
+        assert!(scripts.contains(&"uw_b_user2_tripled".to_owned()), "{scripts:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rename_module_rolls_back_every_file_when_an_importing_file_cannot_be_written() {
+        let dir = project(&[
+            ("main.uw", "import a.x\nvar m = 1\n"),
+            ("a/x.uw", "var v = 1\n"),
+            ("b/user.uw", "import a.x\nvar u = 1\n"),
+        ]);
+        let first = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        fs::write(dir.join(LOCK_FILE), first.slot_lock.to_text()).unwrap();
+        let user = dir.join("b/user.uw");
+        let mut permissions = fs::metadata(&user).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&user, permissions).unwrap();
+        let before_main = fs::read(dir.join("main.uw")).unwrap();
+        let before_user = fs::read(&user).unwrap();
+        let before_lock = fs::read(dir.join(LOCK_FILE)).unwrap();
+        let before_x = fs::read(dir.join("a/x.uw")).unwrap();
+        let refused = rename_module(&dir, "a/x.uw", "yeni/alt/y.uw").unwrap_err();
+        let mut permissions = fs::metadata(&user).unwrap().permissions();
+        permissions.set_readonly(false);
+        fs::set_permissions(&user, permissions).unwrap();
+        assert!(refused.contains("nothing was changed"), "{refused}");
+        assert!(dir.join("a/x.uw").is_file() && !dir.join("yeni").exists(), "{refused}");
+        assert_eq!(fs::read(dir.join("main.uw")).unwrap(), before_main);
+        assert_eq!(fs::read(&user).unwrap(), before_user);
+        assert_eq!(fs::read(dir.join(LOCK_FILE)).unwrap(), before_lock);
+        assert_eq!(fs::read(dir.join("a/x.uw")).unwrap(), before_x);
+        assert!(!dir.join("main.uw.uw-rename-new").exists(), "no staged file is left behind");
+        assert!(!dir.join("b/user.uw.uw-rename-new").exists(), "no staged file is left behind");
+        assert!(!dir.join("slots.lock.new").exists(), "no staged lock is left behind");
         let _ = fs::remove_dir_all(&dir);
     }
 

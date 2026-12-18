@@ -40,7 +40,7 @@ fn pack(vsix: &Path) -> Vec<u8> {
     std::fs::read(vsix).unwrap()
 }
 
-fn zip_names(vsix: &Path) -> Vec<String> {
+fn zip_entries(vsix: &Path) -> Vec<(String, Vec<u8>)> {
     let file = std::fs::File::open(vsix).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
     (0..archive.len())
@@ -48,8 +48,15 @@ fn zip_names(vsix: &Path) -> Vec<String> {
             let mut entry = archive.by_index(i).unwrap();
             let mut bytes = Vec::new();
             entry.read_to_end(&mut bytes).unwrap();
-            entry.name().to_owned()
+            (entry.name().to_owned(), bytes)
         })
+        .collect()
+}
+
+fn zip_names(vsix: &Path) -> Vec<String> {
+    zip_entries(vsix)
+        .into_iter()
+        .map(|(name, _)| name)
         .collect()
 }
 
@@ -81,13 +88,38 @@ fn install_editor_no_install_packs_the_real_extension_idempotently() {
         "extension/icons/uw.svg",
         "extension/icons/uw.png",
         "extension/README.md",
+        "extension/vendor/languageclient.js",
     ] {
         assert!(
             names.iter().any(|n| n == expected),
             "{expected} missing from {names:?}"
         );
     }
-    for banned in ["pack.py", "test/"] {
+
+    // The packed extension folder must carry the bundled LSP client, and
+    // extension.js must be wired to load it when node_modules is absent.
+    let entries = zip_entries(&vsix);
+    let entry = |name: &str| {
+        entries
+            .iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("{name} missing from {names:?}"))
+            .1
+            .clone()
+    };
+    let client = String::from_utf8_lossy(&entry("extension/vendor/languageclient.js")).into_owned();
+    assert!(
+        client.contains("LanguageClient") && client.len() > 10_000,
+        "packed languageclient bundle looks empty/stub ({} bytes)",
+        client.len()
+    );
+    let extension = String::from_utf8(entry("extension/extension.js")).unwrap();
+    assert!(
+        extension.contains("vendor") && extension.contains("languageclient.js"),
+        "extension.js must fall back to the vendored languageclient"
+    );
+
+    for banned in ["pack.py", "test/", "node_modules/"] {
         assert!(
             !names.iter().any(|n| n.contains(banned)),
             "{banned:?} must not be packed: {names:?}"
