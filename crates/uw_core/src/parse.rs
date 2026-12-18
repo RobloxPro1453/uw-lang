@@ -4,6 +4,8 @@
 //! ends (`return` takes a value only on its own line). Errors are collected per file: a broken item is
 //! reported and skipped, so one file can show several messages.
 
+use std::collections::BTreeMap;
+
 use crate::Error;
 use crate::ast::{
     self, AggKind, AssignOp, BinOp, Block, Call, ClassField, Expr, Ident, Item, MsArg, MsOp, Path,
@@ -24,7 +26,6 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
         errors,
         warnings,
         imports: Vec::new(),
-        aliases: Vec::new(),
         depth: 0,
         anon_fns: Vec::new(),
         anon_next: 0,
@@ -34,6 +35,12 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
     // end of the file's items (parse order among themselves preserved).
     items.extend(std::mem::take(&mut p.anon_fns));
     let imports = std::mem::take(&mut p.imports);
+    let mut bindings = BTreeMap::new();
+    for import in &imports {
+        if let (Some(bound), Some(last)) = (import.bound_name(), import.path.parts.last()) {
+            bindings.insert(bound.to_string(), last.text.clone());
+        }
+    }
     let warnings = std::mem::take(&mut p.warnings)
         .into_iter()
         .map(|w| Error {
@@ -47,6 +54,7 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
             module: feature.to_string(),
             items,
             imports,
+            bindings,
             path: file.to_string(),
             source: text.to_string(),
             warnings,
@@ -200,10 +208,7 @@ struct Parser<'a> {
     /// `ast::File::warnings` (C2.5).
     warnings: Vec<Error>,
     /// `import` lines seen so far (`ast::File::imports`).
-    imports: Vec<Path>,
-    /// `import lib.building as mill`: (`mill`, `building`). A name written `mill.x` is read as `building.x`
-    /// (C1.2; the file's own name is its namespace, so the alias is only another name for it).
-    aliases: Vec<(String, String)>,
+    imports: Vec<ast::Import>,
     /// How deep the parser currently is inside nested expressions *and* nested statement blocks
     /// together (see [`MAX_DEPTH`]): one shared budget, because the two nest inside each other
     /// (`if` blocks around a parenthesised condition, `after … { … }` around a call chain), and
@@ -430,10 +435,6 @@ impl<'a> Parser<'a> {
     fn path(&mut self) -> Result<Path, ()> {
         let first = self.ident("a name")?;
         let start = first.span;
-        let mut first = first;
-        if let Some((_, feature)) = self.aliases.iter().find(|(alias, _)| *alias == first.text) {
-            first.text = feature.clone();
-        }
         let mut parts = vec![first];
         while self.at(&Tok::Dot) {
             self.bump();
@@ -507,31 +508,42 @@ impl<'a> Parser<'a> {
                 match self.path() {
                     Ok(path) => {
                         // `import lib.building as mill`
+                        let mut alias = None;
+                        let mut alias_ok = true;
                         if self.at_word("as") {
                             self.bump();
                             match self.ident("a short name after `as`") {
-                                Ok(alias) => {
-                                    let feature = path
-                                        .parts
-                                        .last()
-                                        .map(|p| p.text.clone())
-                                        .unwrap_or_default();
-                                    if self.aliases.iter().any(|(a, _)| *a == alias.text) {
-                                        self.error(
-                                            alias.span,
-                                            &format!(
-                                                "`{}` already names another import",
-                                                alias.text
-                                            ),
-                                        );
-                                    } else {
-                                        self.aliases.push((alias.text, feature));
-                                    }
+                                Ok(name) => alias = Some(name),
+                                Err(()) => {
+                                    alias_ok = false;
+                                    self.recover();
                                 }
-                                Err(()) => self.recover(),
                             }
                         }
-                        self.imports.push(path);
+                        let import = ast::Import { path, alias };
+                        if alias_ok {
+                            if let Some(bound) = import.bound_ident() {
+                                let earlier_line = self
+                                    .imports
+                                    .iter()
+                                    .find(|old| old.bound_name() == import.bound_name())
+                                    .map(|old| {
+                                        old.bound_ident()
+                                            .map(|ident| ident.span.line)
+                                            .unwrap_or(old.path.span.line)
+                                    });
+                                if let Some(earlier_line) = earlier_line {
+                                    self.error(
+                                        bound.span,
+                                        &format!(
+                                            "`{}` already names another import (line {earlier_line}); add `as <another name>` to one of them",
+                                            bound.text
+                                        ),
+                                    );
+                                }
+                            }
+                        }
+                        self.imports.push(import);
                     }
                     Err(()) => self.recover(),
                 }
@@ -3943,7 +3955,6 @@ write `a < b and b < c`",
                         errors,
                         warnings,
                         imports: Vec::new(),
-                        aliases: self.aliases.clone(),
                         // A text inside a text's `{…}` continues the same nesting, so the depth limit holds there too.
                         depth: self.depth,
                         // Anonymous fns inside the interpolation register on the sub-parser and

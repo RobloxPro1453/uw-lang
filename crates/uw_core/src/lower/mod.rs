@@ -552,7 +552,7 @@ fn std_module_needed(included: &[File], feature: &str, text: &str) -> bool {
         if file
             .imports
             .iter()
-            .any(|imp| imp.parts.last().is_some_and(|p| p.text == feature))
+            .any(|imp| imp.path.parts.last().is_some_and(|p| p.text == feature))
         {
             return true;
         }
@@ -670,6 +670,10 @@ fn lower_once(
     ctx.prefixes = files
         .iter()
         .map(|file| (file.feature.clone(), file.module.clone()))
+        .collect();
+    ctx.bindings = files
+        .iter()
+        .map(|file| (file.feature.clone(), file.bindings.clone()))
         .collect();
     ctx.lock = lock.clone();
     ctx.debug = options.debug;
@@ -1068,6 +1072,9 @@ pub struct Ctx<'a> {
     feature: String,
     /// Each feature's engine-name part (`ast::File::module`, C1.2k): `sistemler_stamina` for `stamina`.
     prefixes: BTreeMap<String, String>,
+    /// Each file's bound import names (`ast::File::bindings`), keyed by the file's feature: a written
+    /// module head maps to the feature of the file it imports.
+    bindings: BTreeMap<String, BTreeMap<String, String>>,
     /// Constants per (feature, name).
     consts: BTreeMap<(String, String), Expr>,
     /// User-defined `fn` items per (feature, name) → (arity, returns_value).
@@ -1363,6 +1370,7 @@ impl<'a> Ctx<'a> {
             debug_notes: Vec::new(),
             feature: String::new(),
             prefixes: BTreeMap::new(),
+            bindings: BTreeMap::new(),
             consts: BTreeMap::new(),
             fns: BTreeMap::new(),
             fn_params: BTreeMap::new(),
@@ -1498,6 +1506,25 @@ impl<'a> Ctx<'a> {
     /// The engine-name part of the feature being lowered.
     pub(crate) fn here(&self) -> String {
         self.pre(&self.feature)
+    }
+
+    /// The target feature a written module head names in the file being lowered: an import's bound name
+    /// (`as x`, or the path's last part) maps to the feature of the file it imports; any other word stays
+    /// as written (the file's own names, std modules and legacy direct feature access keep working).
+    pub(super) fn qualify(&self, head: &str, name: &str) -> (String, String) {
+        self.qualify_in(&self.feature, head, name)
+    }
+
+    /// [`Ctx::qualify`] resolved in the bindings of a named file feature (for bodies such as flows that
+    /// carry their defining feature separately from the feature being lowered).
+    pub(super) fn qualify_in(&self, file_feature: &str, head: &str, name: &str) -> (String, String) {
+        let target = self
+            .bindings
+            .get(file_feature)
+            .and_then(|m| m.get(head))
+            .cloned()
+            .unwrap_or_else(|| head.to_owned());
+        (target, name.to_owned())
     }
 
     /// The fallible slot allocation: a placement below the kind's `[base]`

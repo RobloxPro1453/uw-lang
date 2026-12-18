@@ -75,6 +75,7 @@ pub fn file_for_check(tree: &ls::File, source_text: &str, shown: &str) -> Conver
             module: feature,
             items: orphans,
             imports: Vec::new(),
+            bindings: Default::default(),
             path: shown.to_owned(),
             source: source_text.to_owned(),
             warnings: Vec::new(),

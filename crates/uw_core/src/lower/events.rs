@@ -118,8 +118,13 @@ impl Ctx<'_> {
     /// `scene_prop.<prop>.<trigger>` as (`scene_prop`, `<prop>_<trigger>`), and `key.<edge>` as
     /// (`key`, `<edge>`). Only a key a wait declared is found, so no other lookup changes meaning.
     pub(super) fn event_key(&self, parts: &[String]) -> Option<(String, String)> {
+        self.event_key_in(&self.feature, parts)
+    }
+
+    /// [`Ctx::event_key`] resolved in the bindings of a named file feature.
+    pub(super) fn event_key_in(&self, file_feature: &str, parts: &[String]) -> Option<(String, String)> {
         let key = match parts {
-            [name] => (self.feature.clone(), name.clone()),
+            [name] => (file_feature.to_owned(), name.clone()),
             [feature, name] if feature == "game" => match super::kit::engine_hook(&format!("game_{name}")) {
                 Some(hook) => (
                     "game".to_owned(),
@@ -130,7 +135,7 @@ impl Ctx<'_> {
             [feature, edge] if feature == "key" && matches!(edge.as_str(), "pressed" | "released") => {
                 ("key".to_owned(), edge.clone())
             }
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify_in(file_feature, feature, name),
             [feature, prop, trigger] if feature == "scene_prop" => {
                 ("scene_prop".to_owned(), format!("{prop}_{trigger}"))
             }
@@ -654,7 +659,7 @@ impl Ctx<'_> {
             // two name another one. `cancel_all` on it is the cancel of its run.
             let named = |parts: &[Ident], file: &str| match parts {
                 [one] => Some((file.to_owned(), one.text.clone())),
-                [other, one] => Some((other.text.clone(), one.text.clone())),
+                [other, one] => Some(self.qualify_in(file, &other.text, &one.text)),
                 _ => None,
             };
             let target_of = |call: &Call, file: &str| named(&call.callee.parts, file);
@@ -722,7 +727,7 @@ impl Ctx<'_> {
                     }
                     Stmt::Emit { call, .. } => {
                         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
-                        let Some(key) = self.event_key(&parts) else { continue };
+                        let Some(key) = self.event_key_in(feature, &parts) else { continue };
                         let listeners = self.events[&key].listeners.clone();
                         let restarts = listeners
                             .iter()

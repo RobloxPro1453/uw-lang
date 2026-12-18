@@ -24,8 +24,9 @@ impl Ctx<'_> {
                 Some((format!("script_uw_{}_{}", self.here(), name), arity, has_ret))
             }
             [feature, name] => {
+                let (feature, name) = self.qualify(feature, name);
                 let &(arity, has_ret) = self.fns.get(&(feature.clone(), name.clone()))?;
-                Some((format!("script_uw_{}_{name}", self.pre(feature)), arity, has_ret))
+                Some((format!("script_uw_{}_{name}", self.pre(&feature)), arity, has_ret))
             }
             _ => None,
         }
@@ -38,7 +39,7 @@ impl Ctx<'_> {
         for _ in 0..8 {
             let key = match cur.as_slice() {
                 [name] => (self.feature.clone(), name.clone()),
-                [feature, name] => (feature.clone(), name.clone()),
+                [feature, name] => self.qualify(feature, name),
                 _ => return cur,
             };
             let Some(Expr::Path(path)) = self.consts.get(&key) else { return cur };
@@ -76,7 +77,7 @@ impl Ctx<'_> {
         let resolved = self.resolve_alias(parts);
         let key = match resolved.as_slice() {
             [name] => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return Ok(call.args.clone()),
         };
         let Some(params) = self.fn_params.get(&key) else { return Ok(call.args.clone()) };
@@ -208,7 +209,7 @@ impl Ctx<'_> {
     pub(super) fn fn_param_name(&self, parts: &[String], index: usize) -> String {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return String::new(),
         };
         self.fn_params.get(&key).and_then(|p| p.names.get(index).cloned()).unwrap_or_default()
@@ -235,7 +236,7 @@ impl Ctx<'_> {
     pub(super) fn inline_key(&self, parts: &[String]) -> Option<(String, String)> {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return None,
         };
         self.inline_fns.contains_key(&key).then_some(key)
@@ -467,7 +468,7 @@ impl Ctx<'_> {
     pub(super) fn fn_type_text_of(&self, parts: &[String]) -> Option<String> {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return None,
         };
         let params = self.fn_params.get(&key)?;

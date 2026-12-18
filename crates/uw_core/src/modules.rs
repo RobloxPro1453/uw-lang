@@ -5,9 +5,11 @@
 //!   path: `features/sistemler/stamina.uw` → `uw_sistemler_stamina_drain`; code names the file by its file name,
 //!   `stamina.drain()`). Two different modules can
 //!   still give one engine name (`a_b` + `c` and `a` + `b_c` are both `uw_a_b_c`); that is an error naming both
-//!   places, as is an `import … as y` whose `y` is already another module's name or a name of the same file.
+//!   places, as is an import's bound name (`import … as y`, or the path's last part) that is already another
+//!   module's name or a name of the same file.
 //! - **Privacy (K12).** A top-level name that starts with `_` belongs to its file: `other._x` from another file
-//!   is an error with a hint.
+//!   is an error with a hint. `other` may be an import's bound name (`as x`, or the path's last part),
+//!   resolved through `File::bindings`.
 
 use std::collections::BTreeMap;
 
@@ -51,58 +53,47 @@ pub fn check(files: &[File]) -> Vec<Error> {
     for file in files {
         let (toks, ..) = lex(&file.path, &file.source);
         let own: BTreeMap<&str, u32> = top_names(file).into_iter().map(|(_, name, line)| (name, line)).collect();
-        // `import a.b as y`: y → the module it names
-        let mut aliases: BTreeMap<String, String> = BTreeMap::new();
-        let mut i = 0;
-        while i < toks.len() {
-            if matches!(&toks[i].tok, Tok::Word(w) if w == "import") && (i == 0 || matches!(toks[i - 1].tok, Tok::Newline)) {
-                let mut j = i + 1;
-                let mut last = None;
-                while let Some(Tok::Word(part)) = toks.get(j).map(|t| &t.tok) {
-                    if part == "as" && last.is_some() {
-                        break;
-                    }
-                    last = Some(part.clone());
-                    j += 1;
-                    if !matches!(toks.get(j).map(|t| &t.tok), Some(Tok::Dot)) {
-                        break;
-                    }
-                    j += 1;
-                }
-                let line = toks[i].span.line;
-                if let (Some(target), Some(Tok::Word(as_word)), Some(alias_tok)) =
-                    (last, toks.get(j).map(|t| &t.tok), toks.get(j + 1))
-                {
-                    if let (true, Tok::Word(alias)) = (as_word == "as", &alias_tok.tok) {
-                        let span = Some((alias_tok.span.start, alias_tok.span.end));
-                        if let Some(other) = modules.get(alias.as_str()).filter(|other| other.feature != target) {
-                            errors.push(Error { code: "",
-                                file: file.feature.clone(),
-                                line,
-                                message: format!(
-                                    "`{alias}` is already the name of {}: `{alias}.x` would not say which one; pick another short name after `as`",
-                                    other.path
-                                ),
-                                span,
-                            });
-                        } else if let Some(own_line) = own.get(alias.as_str()) {
-                            errors.push(Error { code: "",
-                                file: file.feature.clone(),
-                                line,
-                                message: format!(
-                                    "`{alias}` is already a name of this file ({}:{own_line}); pick another short name after `as`",
-                                    file.path
-                                ),
-                                span,
-                            });
-                        }
-                        aliases.insert(alias.clone(), target);
-                    }
-                }
-                i = j;
-                continue;
+        // `import a.b as y`: y is another name for the imported file.
+        for import in &file.imports {
+            let Some(alias) = &import.alias else { continue };
+            let target = file
+                .bindings
+                .get(alias.text.as_str())
+                .cloned()
+                .unwrap_or_else(|| {
+                    import
+                        .path
+                        .parts
+                        .last()
+                        .map(|part| part.text.clone())
+                        .unwrap_or_default()
+                });
+            let line = import.path.span.line;
+            let span = Some((alias.span.start, alias.span.end));
+            if let Some(other) = modules
+                .get(alias.text.as_str())
+                .filter(|other| other.feature != target)
+            {
+                errors.push(Error { code: "",
+                    file: file.feature.clone(),
+                    line,
+                    message: format!(
+                        "`{}` is already the name of {}: `{}.x` would not say which one; pick another short name after `as`",
+                        alias.text, other.path, alias.text
+                    ),
+                    span,
+                });
+            } else if let Some(own_line) = own.get(alias.text.as_str()) {
+                errors.push(Error { code: "",
+                    file: file.feature.clone(),
+                    line,
+                    message: format!(
+                        "`{}` is already a name of this file ({}:{own_line}); pick another short name after `as`",
+                        alias.text, file.path
+                    ),
+                    span,
+                });
             }
-            i += 1;
         }
         // `other._x`: a file's own name used from another file
         for (index, w) in toks.windows(3).enumerate() {
@@ -111,7 +102,11 @@ pub fn check(files: &[File]) -> Vec<Error> {
             if !name.starts_with('_') || (index > 0 && matches!(toks[index - 1].tok, Tok::Dot)) {
                 continue;
             }
-            let target = aliases.get(head).map_or(head.as_str(), String::as_str);
+            let target = file
+                .bindings
+                .get(head.as_str())
+                .map(String::as_str)
+                .unwrap_or(head.as_str());
             if target == file.feature {
                 continue;
             }

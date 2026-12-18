@@ -667,7 +667,7 @@ impl Ctx<'_> {
             Var::Global { name, .. } => {
                 let key = match parts {
                     [name] => (self.feature.clone(), name.clone()),
-                    [feature, name] => (feature.clone(), name.clone()),
+                    [feature, name] => self.qualify(feature, name),
                     _ => (String::new(), String::new()),
                 };
                 (name.clone(), self.global_kinds.contains_key(&key))

@@ -592,7 +592,7 @@ impl<'c, 'a> Planner<'c, 'a> {
         let shown = parts.join(".");
         let key = match parts.as_slice() {
             [name] => (self.ctx.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.ctx.qualify(feature, name),
             _ => Default::default(),
         };
         if when.is_none() && self.ctx.flows.contains_key(&key) {

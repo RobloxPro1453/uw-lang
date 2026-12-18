@@ -1135,6 +1135,7 @@ mod tests {
             module: String::new(),
             items: Vec::new(),
             imports: Vec::new(),
+            bindings: Default::default(),
             path: String::new(),
             source: String::new(),
             warnings: Vec::new(),

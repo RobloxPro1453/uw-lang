@@ -80,7 +80,7 @@ impl Names<'_, '_> {
         if let [module, name, rest @ ..] = path.parts.as_slice() {
             // `mill.count` is the other file's, also next to a local called `mill`; a function only where it is
             // called (`mill.grind()`) or is a flow (`mill.grind.running`): `mill.grind` alone reads the local's field
-            let key = (module.text.clone(), name.text.clone());
+            let key = self.ctx.qualify(&module.text, &name.text);
             let function = (called || !rest.is_empty()) && self.ctx.fns.contains_key(&key);
             if self.ctx.globals.contains_key(&key) || function {
                 return;

@@ -116,7 +116,7 @@ impl Ctx<'_> {
     pub(super) fn text_target(&self, parts: &[String]) -> Option<String> {
         let key = match parts {
             [name] if self.local(name).is_none() => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return None,
         };
         self.texts.get(&key).cloned()
@@ -785,14 +785,18 @@ write it inside the `new … { … }` body whose field takes it",
                 // An object (`a` of `for a in agent`): the engine's id, as it is.
                 return Ok(Scaled::Engine(Arg::Local(local)));
             }
-            if self.local(name).is_none() {
-                let key = (self.feature.clone(), name.clone());
-                if self.global_kinds.contains_key(&key) {
-                    return Ok(Scaled::Engine(Arg::Global(self.global_for(&self.feature, name))));
-                }
-                if let Some(id) = self.screens.get(&key).or_else(|| self.menus.get(&key)) {
-                    return Ok(Scaled::Engine(Arg::Name(id.clone())));
-                }
+        }
+        let own_key = match parts.as_slice() {
+            [name] if self.local(name).is_none() => Some((self.feature.clone(), name.clone())),
+            [feature, name] => Some(self.qualify(feature, name)),
+            _ => None,
+        };
+        if let Some(key) = own_key {
+            if self.global_kinds.contains_key(&key) {
+                return Ok(Scaled::Engine(Arg::Global(self.global_for(&key.0, &key.1))));
+            }
+            if let Some(id) = self.screens.get(&key).or_else(|| self.menus.get(&key)) {
+                return Ok(Scaled::Engine(Arg::Name(id.clone())));
             }
         }
         if let Some(troop) = self.text_target(&parts) {
@@ -812,11 +816,15 @@ write it inside the `new … { … }` body whose field takes it",
                 Var::Global { name, .. } => Arg::Global(name),
             }));
         }
-        if let [name] = parts.as_slice() {
-            let key = (self.feature.clone(), name.clone());
+        let const_key = match parts.as_slice() {
+            [name] if self.local(name).is_none() => Some((self.feature.clone(), name.clone())),
+            [feature, name] => Some(self.qualify(feature, name)),
+            _ => None,
+        };
+        if let Some(key) = const_key {
             if let Some(constant) = self.consts.get(&key).cloned() {
                 if self.resolving.contains(&key) {
-                    return Err(self.error(span, &format!("constant '{name}' uses itself")));
+                    return Err(self.error(span, &format!("constant '{}' uses itself", key.1)));
                 }
                 self.resolving.push(key);
                 // A colour is the engine's own number (`#FF0000` is its raw rgb): it must not be read as

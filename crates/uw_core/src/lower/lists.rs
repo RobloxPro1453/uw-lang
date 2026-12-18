@@ -493,7 +493,7 @@ impl Ctx<'_> {
         }
         let feature_key = match parts.as_slice() {
             [name] if self.local(name).is_none() => Some((self.feature.clone(), name.clone())),
-            [feature, name] => Some((feature.clone(), name.clone())),
+            [feature, name] => Some(self.qualify(feature, name)),
             _ => None,
         };
         if let Some(key) = feature_key {
@@ -704,7 +704,7 @@ impl Ctx<'_> {
     pub(super) fn fn_lists(&self, parts: &[String]) -> Vec<Option<String>> {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return Vec::new(),
         };
         self.fn_params.get(&key).map(|p| p.lists.clone()).unwrap_or_default()

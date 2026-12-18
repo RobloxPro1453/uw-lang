@@ -1714,7 +1714,10 @@ impl Ctx<'_> {
         match parts.as_slice() {
             ["mission_template", name] => Some((*name).to_owned()),
             [name] => self.template_const(&self.feature.clone(), name, 0),
-            [feature, name] => self.template_const(&(*feature).to_owned(), name, 0),
+            [feature, name] => {
+                let (feature, _) = self.qualify(feature, name);
+                self.template_const(&feature, name, 0)
+            }
             _ => None,
         }
     }
@@ -1732,7 +1735,8 @@ impl Ctx<'_> {
                     ["mission_template", written] => Some((*written).to_owned()),
                     [next] => self.template_const(feature, next, depth + 1),
                     [next_feature, next] => {
-                        self.template_const(next_feature, next, depth + 1)
+                        let (next_feature, next) = self.qualify_in(feature, next_feature, next);
+                        self.template_const(&next_feature, &next, depth + 1)
                     }
                     _ => None,
                 }
@@ -4724,6 +4728,7 @@ mod legacy_after_clear_tests {
             module: "a".to_owned(),
             items,
             imports: Vec::new(),
+            bindings: Default::default(),
             path: "features/a.uw".to_owned(),
             source: String::new(),
             warnings: Vec::new(),

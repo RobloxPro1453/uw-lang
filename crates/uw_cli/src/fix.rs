@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use crate::core_build::{import_target, read_project};
+use crate::core_build::{read_project, resolve_import};
 
 pub fn cmd(args: &[String]) -> ExitCode {
     match run(args) {
@@ -58,22 +58,29 @@ fn run(args: &[String]) -> Result<String, String> {
     Ok(out)
 }
 
-/// `import a.b` for every `features/a/b.uw` that `main.uw`'s import chain does not reach, sorted by path.
+/// `import a.b` for every project file (`a/b.uw` from the root) that `main.uw`'s import chain does not
+/// reach, sorted by path. A duplicate bound name gets `as <feature>`.
 /// `lib/` files are libraries: they are built when imported and never added here.
 pub fn missing_imports(dir: &Path) -> Result<Vec<String>, String> {
     let files = read_project(dir)?;
+    let exists = |path: &str| files.iter().any(|(_, shown, _)| shown == path);
     let mut imports: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut taken_bounds: BTreeSet<String> = BTreeSet::new();
     for (feature, shown, text) in &files {
         let parsed = uw_core::parse(feature, shown, text).map_err(|errors| {
             let first = errors.first().map(|e| format!("{shown}:{}: {}", e.line, e.message)).unwrap_or_default();
             format!("fix the parse errors first: {first}")
         })?;
+        if shown == "main.uw" {
+            // names main.uw already binds: a new `import a.b` must not bind one of them again
+            taken_bounds.extend(parsed.imports.iter().filter_map(|import| import.bound_name().map(str::to_owned)));
+        }
         let targets = parsed
             .imports
             .iter()
             .filter_map(|import| {
-                let parts: Vec<&str> = import.parts.iter().map(|p| p.text.as_str()).collect();
-                import_target(&parts).ok()
+                let parts: Vec<&str> = import.path.parts.iter().map(|p| p.text.as_str()).collect();
+                resolve_import(&parts, &exists).ok()
             })
             .collect();
         imports.insert(shown.clone(), targets);
@@ -85,16 +92,29 @@ pub fn missing_imports(dir: &Path) -> Result<Vec<String>, String> {
             queue.extend(imports.get(&file).cloned().unwrap_or_default());
         }
     }
-    Ok(files
-        .iter()
-        .map(|(_, shown, _)| shown)
-        .filter(|shown| shown.starts_with("features/") && !reached.contains(*shown))
-        .map(|shown| {
-            let inner = shown.strip_prefix("features/").unwrap_or(shown);
-            let dotted = inner.strip_suffix(".uw").unwrap_or(inner).replace('/', ".");
-            format!("import {dotted}")
-        })
-        .collect())
+    let mut lines = Vec::new();
+    for (feature, shown, _) in &files {
+        // any folder is fine (folders are free); `lib/` stays a library, imported where it is used
+        if shown.starts_with("lib/") || reached.contains(shown) {
+            continue;
+        }
+        let inner = shown.strip_prefix("features/").unwrap_or(shown);
+        let dotted = inner.strip_suffix(".uw").unwrap_or(inner).replace('/', ".");
+        let bound = inner.rsplit('/').next().unwrap_or(inner).strip_suffix(".uw").unwrap_or(inner).to_owned();
+        if taken_bounds.insert(bound) {
+            lines.push(format!("import {dotted}"));
+        } else {
+            // two same-stem files would bind the same name; `as <feature>` keeps them apart
+            let mut alias = feature.clone();
+            let mut n = 2;
+            while !taken_bounds.insert(alias.clone()) {
+                alias = format!("{feature}_{n}");
+                n += 1;
+            }
+            lines.push(format!("import {dotted} as {alias}"));
+        }
+    }
+    Ok(lines)
 }
 
 /// Puts `lines` into `main.uw` right after its last `import` line (at the top when it has none), keeping the
@@ -178,6 +198,20 @@ mod tests {
     fn a_features_folder_inside_features_keeps_its_name() {
         let dir = project(&[("main.uw", ""), ("features/features/c.uw", "")]);
         assert_eq!(missing_imports(&dir).unwrap(), ["import features.c"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn duplicate_bound_names_get_an_as_alias() {
+        let dir = project(&[
+            ("main.uw", ""),
+            ("ozellikler/stamina.uw", ""),
+            ("deneme/stamina.uw", ""),
+        ]);
+        assert_eq!(
+            missing_imports(&dir).unwrap(),
+            ["import deneme.stamina", "import ozellikler.stamina as ozellikler_stamina"]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

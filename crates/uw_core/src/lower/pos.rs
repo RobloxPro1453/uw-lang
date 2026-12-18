@@ -174,7 +174,7 @@ impl Ctx<'_> {
     pub(super) fn pos_fn(&self, parts: &[String]) -> bool {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return false,
         };
         self.pos_fns.contains(&key)
@@ -217,7 +217,7 @@ impl Ctx<'_> {
     pub(super) fn pos_global(&self, parts: &[String]) -> Option<(String, String)> {
         let key = match parts {
             [name] if self.local(name).is_none() => (self.feature.clone(), name.clone()),
-            [feature, name] if self.local(feature).is_none() => (feature.clone(), name.clone()),
+            [feature, name] if self.local(feature).is_none() => self.qualify(feature, name),
             _ => return None,
         };
         self.pos_globals.contains(&key).then_some(key)
@@ -406,7 +406,7 @@ impl Ctx<'_> {
     pub(super) fn fn_positions(&self, parts: &[String]) -> Vec<bool> {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return Vec::new(),
         };
         self.fn_params.get(&key).map(|p| p.positions.clone()).unwrap_or_default()

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fixed menus written with `mesh_name = mesh.<x>`: the menu record now carries the BRF resource name (`pic_camp`) instead of the `mesh_pic_camp` reference, which the game rejected with `get_object failed for mesh`.
+- Project folders are free: `.uw` files may live at the project root or under any folders, at any depth. `import a.b` reads `a/b.uw` from the project root (the older `features/a/b.uw` still works), `import a.b as x` binds another name, and two files of one name in different folders are allowed (import one of them with `as`).
 - UW Studio: deleting a file or folder in the Explorer now moves it to the Windows Recycle Bin instead of deleting it permanently; if the bin refuses, nothing is deleted.
 
 ## [0.3.1] - 2026-12-17

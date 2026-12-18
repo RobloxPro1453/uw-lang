@@ -808,18 +808,16 @@ fn collect_project_uw_files(folder: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// Resolves an `import a.b` target to an existing `.uw` file under `folder`, if present.
+/// Resolves an `import a.b` target to an existing `.uw` file under `folder`, if present: the same lookup as
+/// [`crate::core_build::resolve_import`] — `a/b.uw` from the project root, then the older `features/a/b.uw`.
+/// `std.` imports are built into uw and have no project file (`None`).
 fn resolve_import_target(folder: &Path, module_path: &str) -> Option<PathBuf> {
     let parts: Vec<&str> = module_path.split('.').filter(|s| !s.is_empty()).collect();
     if parts.is_empty() || parts[0] == "std" {
         return None;
     }
     let rel = parts.join("/") + ".uw";
-    for candidate in [
-        folder.join(&rel),
-        folder.join("features").join(&rel),
-        folder.join("lib").join(&rel),
-    ] {
+    for candidate in [folder.join(&rel), folder.join("features").join(&rel)] {
         if candidate.is_file() {
             return Some(candidate);
         }

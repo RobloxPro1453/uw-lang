@@ -412,7 +412,7 @@ impl Ctx<'_> {
             };
             let key = match call.callee.parts.as_slice() {
                 [name] => (feature.to_owned(), name.text.clone()),
-                [module, name] => (module.text.clone(), name.text.clone()),
+                [module, name] => self.qualify_in(feature, &module.text, &name.text),
                 _ => continue,
             };
             let Some(info) = self.flows.get(&key).filter(|_| seen.insert(key.clone())) else {
@@ -429,7 +429,7 @@ impl Ctx<'_> {
     pub(super) fn flow_of(&self, parts: &[String]) -> Option<(String, String, FlowInfo)> {
         let key = match parts {
             [name] if self.local(name).is_none() => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return None,
         };
         let info = self.flows.get(&key)?.clone();

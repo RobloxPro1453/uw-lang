@@ -33,7 +33,7 @@ impl Ctx<'_> {
     pub(super) fn text_fn_reg(&self, parts: &[String]) -> Option<String> {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return None,
         };
         self.text_fns.contains(&key).then(|| self.text_param_reg(0))
@@ -43,7 +43,7 @@ impl Ctx<'_> {
     pub(super) fn fn_texts(&self, parts: &[String]) -> Vec<bool> {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return Vec::new(),
         };
         self.fn_params.get(&key).map(|p| p.texts.clone()).unwrap_or_default()

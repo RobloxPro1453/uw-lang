@@ -55,9 +55,17 @@ pub fn is_core_project(dir: &Path) -> bool {
     }
 }
 
-/// The project's files as (feature, shown path, text): `main.uw` first, then every `.uw` under `features/` and
-/// `lib/` (subfolders too, `features/sistemler/stamina.uw`) sorted by path. A file's feature name is its file name
-/// (`stamina`), so two files of one name in different folders are an error: `stamina.MAX` must name one.
+/// The project's files as (feature, shown path, text): `main.uw` first, then every other `.uw` file of
+/// the project (at the root or under any folders) sorted by path.
+///
+/// Feature naming keeps saved games and existing locks compatible: a file whose file name (stem) is
+/// unique in the project keeps EXACTLY its stem as its feature (`features/sistemler/stamina.uw` →
+/// `stamina`). Only when several files share a stem do those clashing files get path-derived feature
+/// names from [`module_part`] (`ozellikler/stamina.uw` → `ozellikler_stamina`, `deneme/stamina.uw` →
+/// `deneme_stamina`). All unique-stem names are reserved first; a path-derived name that collides with
+/// a reserved or already assigned feature gets `_2`, `_3`, … in sorted shown-path order, so the result
+/// never depends on directory scan order.
+///
 /// A `lib/` file is a library (DIL_V1 §9): it is built only when some built file imports it (`import lib.sight`).
 pub fn read_project(dir: &Path) -> Result<Vec<(String, String, String)>, String> {
     let read = |path: &Path| fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()));
@@ -77,26 +85,48 @@ pub fn read_project(dir: &Path) -> Result<Vec<(String, String, String)>, String>
             return Err(format!("{shown}: {clash}; put your own library files under lib/ (`import lib.{name}`)"));
         }
     }
+    // UW is a general-purpose language: no folder name is imposed (sahibi, 2026-12-18). Every `.uw`
+    // file of the project counts, at the root or under any folders the modder likes; `features/` and
+    // `lib/` are only conventions. Skipped: hidden folders (`.uw-studio`, `.git`), build output
+    // (`target`, `node_modules`), `std/` (checked above) and any folder with its own `main.uw`
+    // (another project nested inside this one).
     let mut found = Vec::new();
-    for folder in ["features", "lib"] {
-        let path = dir.join(folder);
-        if path.is_dir() {
-            collect_uw(&path, folder, &mut found)?;
-        }
-    }
+    collect_project_uw(dir, "", &mut found)?;
     found.sort();
-    let mut seen: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
-    for (shown, path) in found {
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_owned();
+    // Count stems first: only same-stem clashes get path-derived feature names; every unique stem keeps
+    // its file name byte-for-byte (saved games and existing lock keys depend on it).
+    let mut stem_count: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for (shown, _) in &found {
+        let stem = stem_of(shown);
         if stem == "main" {
             return Err(format!("{shown}: `main` is the name of main.uw; give this file another name"));
         }
-        if let Some(other) = seen.insert(stem.clone(), shown.clone()) {
-            return Err(format!(
-                "{other} and {shown} have the same name '{stem}': `{stem}.x` would not say which one; rename one of them"
-            ));
+        *stem_count.entry(stem.to_owned()).or_insert(0) += 1;
+    }
+    // Reserve every unique-stem feature name first (and "main"), before assigning derived names.
+    let mut used: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    used.insert("main".to_owned());
+    for (shown, _) in &found {
+        let stem = stem_of(shown);
+        if stem_count.get(stem).copied().unwrap_or(0) == 1 {
+            used.insert(stem.to_owned());
         }
-        files.push((stem, shown, read(&path)?));
+    }
+    for (shown, path) in &found {
+        let stem = stem_of(shown);
+        let feature = if stem_count.get(stem).copied().unwrap_or(0) == 1 {
+            stem.to_owned()
+        } else {
+            let base = module_part(shown);
+            let mut name = base.clone();
+            let mut n = 2u32;
+            while !used.insert(name.clone()) {
+                name = format!("{base}_{n}");
+                n += 1;
+            }
+            name
+        };
+        files.push((feature, shown.clone(), read(path)?));
     }
     Ok(files)
 }
@@ -115,15 +145,50 @@ fn collect_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) -> Resu
     Ok(())
 }
 
-/// The file an import names (DIL_V1 §9): `import lib.sight` → `lib/sight.uw`; any other `import a.b` →
-/// `features/a/b.uw` (projects written before `lib/`). `std.` is the standard library, which has no project
-/// file ([`imported_files`] checks it against `uw_core::lower::std_sources`).
+/// Every `.uw` file of a project below `dir` except the root `main.uw` (see [`read_project`]).
+fn collect_project_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let rel = if shown.is_empty() { name.clone() } else { format!("{shown}/{name}") };
+        if path.is_dir() {
+            let skipped = name.starts_with('.')
+                || matches!(name.as_str(), "target" | "node_modules")
+                || (shown.is_empty() && name == "std")
+                || path.join("main.uw").is_file();
+            if !skipped {
+                collect_project_uw(&path, &rel, out)?;
+            }
+        } else if path.extension().is_some_and(|ext| ext == "uw") && rel != "main.uw" {
+            out.push((rel, path));
+        }
+    }
+    Ok(())
+}
+
+/// The file an import names first (DIL_V1 §9, folders free since 2026-12-18): `import a.b` → `a/b.uw` from
+/// the project root, so `import lib.sight` → `lib/sight.uw`. [`resolve_import`] also tries the older
+/// `features/a/b.uw`. `std.` is the standard library, which has no project file ([`imported_files`] checks
+/// it against `uw_core::lower::std_sources`).
 pub fn import_target(parts: &[&str]) -> Result<String, String> {
     match parts {
         ["std", ..] => Err("the standard library is built into uw; it has no file in the project".to_owned()),
-        ["lib", rest @ ..] if !rest.is_empty() => Ok(format!("lib/{}.uw", rest.join("/"))),
-        _ => Ok(format!("features/{}.uw", parts.join("/"))),
+        _ => Ok(format!("{}.uw", parts.join("/"))),
     }
+}
+
+/// The project file (shown path) an import reaches, Python-like from the project root: `a/b.uw`; the older
+/// `features/a/b.uw`; nothing else (there is no bare-name search across folders). `Err` names both places
+/// it looked.
+pub fn resolve_import(parts: &[&str], exists: &dyn Fn(&str) -> bool) -> Result<String, String> {
+    let direct = import_target(parts)?;
+    let legacy = format!("features/{direct}");
+    for candidate in [&direct, &legacy] {
+        if exists(candidate) {
+            return Ok(candidate.clone());
+        }
+    }
+    Err(format!("there is no {direct} (nor {legacy})"))
 }
 
 /// The files the build uses, in depth-first preorder from `main.uw` (ROADMAP D5k-c): `main.uw` first, then
@@ -136,19 +201,21 @@ pub fn import_target(parts: &[&str]) -> Result<String, String> {
 /// missing file is an error either way. Returns the kept files and one warning per file left out (and, for a
 /// project with no import at all, one warning that says how to add them).
 pub fn imported_files(
-    parsed: Vec<uw_core::ast::File>,
+    mut parsed: Vec<uw_core::ast::File>,
     shown: &dyn Fn(&str) -> String,
 ) -> Result<(Vec<uw_core::ast::File>, Vec<uw_core::Error>), Vec<String>> {
     let by_path: std::collections::BTreeMap<String, usize> =
         parsed.iter().enumerate().map(|(i, file)| (shown(&file.feature), i)).collect();
     let mut errors = Vec::new();
     let mut edges: Vec<Vec<usize>> = vec![Vec::new(); parsed.len()];
+    let mut bindings: Vec<std::collections::BTreeMap<String, String>> =
+        vec![std::collections::BTreeMap::new(); parsed.len()];
     for (i, file) in parsed.iter().enumerate() {
         for import in &file.imports {
-            let dotted: Vec<&str> = import.parts.iter().map(|part| part.text.as_str()).collect();
+            let dotted: Vec<&str> = import.path.parts.iter().map(|part| part.text.as_str()).collect();
             if dotted.first() == Some(&"std") {
                 // C1.5: the standard library is lowered with every project; the import names one of its files
-                let place = format!("{}:{}: import {}", shown(&file.feature), import.span.line, dotted.join("."));
+                let place = format!("{}:{}: import {}", shown(&file.feature), import.path.span.line, dotted.join("."));
                 let std = uw_core::lower::std_sources();
                 match dotted[1..] {
                     [name] if std.iter().any(|(std, _)| *std == name) => {
@@ -157,6 +224,8 @@ pub fn imported_files(
                                 "{place}: {} has the same name, so `{name}.x` would not say which one; rename that file",
                                 shown(&own.feature)
                             ));
+                        } else if let Some(bound) = import.bound_name() {
+                            bindings[i].insert(bound.to_owned(), name.to_owned());
                         }
                     }
                     _ => {
@@ -166,30 +235,32 @@ pub fn imported_files(
                 }
                 continue;
             }
-            let wanted = match import_target(&dotted) {
+            let exists = |path: &str| by_path.contains_key(path);
+            let wanted = match resolve_import(&dotted, &exists) {
                 Ok(wanted) => wanted,
                 Err(why) => {
-                    errors.push(format!("{}:{}: import {}: {why}", shown(&file.feature), import.span.line, dotted.join(".")));
+                    errors.push(format!("{}:{}: import {}: {why}", shown(&file.feature), import.path.span.line, dotted.join(".")));
                     continue;
                 }
             };
             if wanted == shown(&file.feature) {
-                errors.push(format!("{}:{}: a file cannot import itself", shown(&file.feature), import.span.line));
+                errors.push(format!("{}:{}: a file cannot import itself", shown(&file.feature), import.path.span.line));
                 continue;
             }
-            match by_path.get(&wanted) {
-                Some(&j) => edges[i].push(j),
-                None => errors.push(format!(
-                    "{}:{}: import {}: there is no {wanted}",
-                    shown(&file.feature),
-                    import.span.line,
-                    dotted.join(".")
-                )),
+            let target = by_path[&wanted];
+            edges[i].push(target);
+            if let Some(bound) = import.bound_name() {
+                bindings[i].insert(bound.to_owned(), parsed[target].feature.clone());
             }
         }
     }
     if !errors.is_empty() {
         return Err(errors);
+    }
+    // Each file names its imports through the target's real feature (a path-derived one for colliding
+    // same-stem files), so `stamina.MAX` reaches the right file even when two folders share a file name.
+    for (file, map) in parsed.iter_mut().zip(bindings) {
+        file.bindings = map;
     }
     // a file that imports itself through others (DIL_V1 §9: a cycle is an error)
     if let Some(cycle) = import_cycle(&edges) {
@@ -855,7 +926,7 @@ pub fn assign_modules(
         }
         // the gone file of the same name first, else any gone file: a new file while a built one is gone may
         // be that file moved under another name, and only the modder knows
-        let candidate = gone.iter().find(|(old, _)| stem_of(old) == file.feature).or(gone.first());
+        let candidate = gone.iter().find(|(old, _)| stem_of(old) == stem_of(&path)).or(gone.first());
         if let Some((old, part)) = candidate {
             errors.push((
                 path.clone(),
@@ -865,7 +936,9 @@ pub fn assign_modules(
             ));
             continue;
         }
-        let part = module_part(&path);
+        // A colliding same-stem file already carries its unique path-derived feature (with any `_2` suffix
+        // from `read_project`), so its engine-name part follows that feature and never duplicates a module.
+        let part = if file.feature != stem_of(&path) { file.feature.clone() } else { module_part(&path) };
         lock.set_module(&path, &part);
         file.module = part;
     }
@@ -2706,6 +2779,33 @@ var fast = 0
     }
 
     #[test]
+    fn folders_are_free_any_name_any_depth_or_the_root() {
+        // sahibi, 2026-12-18: a general-purpose language imposes no folder name
+        let dir = project(&[
+            ("main.uw", "import oyun.sistemler.sprint\nimport a.b.c.d.stamina\nimport kok\n"),
+            ("oyun/sistemler/sprint.uw", "var fast = 0\n"),
+            ("a/b/c/d/stamina.uw", "var left = 0\n"),
+            ("kok.uw", "var root = 0\n"),
+            ("baska/extra.uw", "var x = 0\n"),
+            (".uw-studio/gizli.uw", "this is not uw at all\n"),
+            ("alt_proje/main.uw", "var other_project = 0\n"),
+            ("alt_proje/y.uw", "var y = 0\n"),
+        ]);
+        let (kept, left_out) = kept(&dir).unwrap();
+        assert_eq!(kept, ["main", "sprint", "stamina", "kok"], "dotted paths from the root, at any depth");
+        assert_eq!(left_out, ["baska/extra.uw"], "hidden folders and nested projects are not part of this one");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_import_that_reaches_nothing_says_where_it_looked() {
+        let dir = project(&[("main.uw", "import yok.burada\n"), ("ozellikler/var.uw", "var a = 0\n")]);
+        let errors = kept(&dir).unwrap_err();
+        assert!(errors[0].contains("there is no yok/burada.uw (nor features/yok/burada.uw)"), "{errors:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn without_imports_in_main_every_file_is_built() {
         let dir = project(&[("main.uw", "var a = 0
 "), ("features/sub/b.uw", "var b = 0
@@ -2797,7 +2897,6 @@ fn cap(x: number) -> number {
         let _ = fs::remove_dir_all(&dir);
         // `import std.math` while the project has its own `math` file: which one would `math.x` be?
         let dir = project(&[("main.uw", "import std.math
-import math
 "), ("features/math.uw", "var a = 0
 ")]);
         let errors = kept(&dir).unwrap_err();
@@ -3081,16 +3180,128 @@ fn f() {
     }
 
     #[test]
-    fn a_missing_import_and_a_shared_file_name_are_errors() {
+    fn a_missing_import_is_an_error_and_shared_file_names_are_allowed() {
         let dir = project(&[("main.uw", "import sistemler.stamna
 "), ("features/sistemler/stamina.uw", "var a = 0
 ")]);
         let errors = kept(&dir).unwrap_err();
-        assert!(errors[0].contains("main.uw:1: import sistemler.stamna: there is no features/sistemler/stamna.uw"), "{errors:?}");
+        assert!(errors[0].contains("main.uw:1: import sistemler.stamna: there is no sistemler/stamna.uw (nor features/sistemler/stamna.uw)"), "{errors:?}");
         let _ = fs::remove_dir_all(&dir);
+        // Same-named files in different folders are allowed: derived feature names keep them apart.
         let dir = project(&[("main.uw", ""), ("features/a/x.uw", ""), ("features/b/x.uw", "")]);
+        let (kept, _) = kept(&dir).unwrap();
+        assert_eq!(kept, ["main", "a_x", "b_x"], "clashing stems get path-derived feature names");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn same_named_files_in_different_folders_bind_to_their_own_feature() {
+        let dir = project(&[
+            ("main.uw", "import ozellikler.stamina
+import deneme.stamina as dstamina
+fn read_a() -> number {
+    return stamina.MAX
+}
+fn read_b() -> number {
+    return dstamina.MAX
+}
+"),
+            ("ozellikler/stamina.uw", "const MAX = 5
+"),
+            ("deneme/stamina.uw", "const MAX = 9
+"),
+        ]);
+        let files = read_project(&dir).unwrap();
+        let features: Vec<&str> = files.iter().map(|(feature, _, _)| feature.as_str()).collect();
+        assert_eq!(features, ["main", "deneme_stamina", "ozellikler_stamina"], "{features:?}");
+        let parsed: Vec<_> = files.iter().map(|(f, p, t)| uw_core::parse(f, p, t).unwrap()).collect();
+        let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
+        let (kept_files, _) = imported_files(parsed, &shown).unwrap();
+        let main = kept_files.iter().find(|file| file.feature == "main").unwrap();
+        assert_eq!(main.bindings.get("stamina").map(String::as_str), Some("ozellikler_stamina"));
+        assert_eq!(main.bindings.get("dstamina").map(String::as_str), Some("deneme_stamina"));
+        let lowered = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        let script = |suffix: &str| {
+            lowered
+                .scripts
+                .iter()
+                .find(|(name, _)| name.ends_with(suffix))
+                .map(|(_, ops)| ops)
+                .unwrap_or_else(|| panic!("script ending in {suffix}: {:?}", scripts_of(&lowered)))
+        };
+        let has_int = |ops: &[uw_core::Op], value: i64| ops.iter().any(|op| op.args.contains(&Arg::Int(value)));
+        let read_a = script("_read_a");
+        let read_b = script("_read_b");
+        assert!(has_int(read_a, 5000) && !has_int(read_a, 9000), "stamina.MAX is 5 (5000): {read_a:?}");
+        assert!(has_int(read_b, 9000) && !has_int(read_b, 5000), "dstamina.MAX is 9 (9000): {read_b:?}");
+        // The naming is deterministic: reading again gives the same features and same lowered values.
+        let again = read_project(&dir).unwrap();
+        assert_eq!(again.iter().map(|(f, _, _)| f.as_str()).collect::<Vec<_>>(), features);
+        let lowered_again = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        assert_eq!(scripts_of(&lowered_again), scripts_of(&lowered));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clashing_derived_feature_names_get_a_suffix_in_path_order() {
+        let dir = project(&[
+            ("main.uw", ""),
+            ("ozellikler/stamina.uw", "const MAX = 5\n"),
+            ("deneme/stamina.uw", "const MAX = 9\n"),
+            ("ozellikler_stamina.uw", "const MAX = 1\n"),
+        ]);
+        let files = read_project(&dir).unwrap();
+        let features: Vec<&str> = files.iter().map(|(feature, _, _)| feature.as_str()).collect();
+        assert_eq!(
+            features,
+            ["main", "deneme_stamina", "ozellikler_stamina_2", "ozellikler_stamina"],
+            "the unique stem keeps its name; the colliding path-derived name takes _2"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn duplicate_bound_name_suggests_as() {
+        let dir = project(&[
+            ("main.uw", "import ozellikler.stamina
+import deneme.stamina
+"),
+            ("ozellikler/stamina.uw", "const MAX = 5
+"),
+            ("deneme/stamina.uw", "const MAX = 9
+"),
+        ]);
+        let errors = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap_err();
+        let rendered: Vec<String> = errors.iter().map(Problem::render).collect();
+        let joined = rendered.join("\n");
+        assert!(joined.contains("already names another import") && joined.contains("as <another name>"), "{joined}");
+        let _ = fs::remove_dir_all(&dir);
+        let parsed = uw_core::parse("main", "main.uw", "import a.x\nimport b.x\n").unwrap_err();
+        let joined = parsed.iter().map(|e| e.message.clone()).collect::<Vec<_>>().join("\n");
+        assert!(joined.contains("already names another import") && joined.contains("as"), "{joined}");
+    }
+
+    #[test]
+    fn a_bare_import_does_not_search_other_folders() {
+        let dir = project(&[("main.uw", "import stamina
+"), ("ozellikler/stamina.uw", "const MAX = 5
+")]);
         let errors = kept(&dir).unwrap_err();
-        assert!(errors[0].contains("have the same name 'x'"), "{errors:?}");
+        assert!(errors[0].contains("there is no stamina.uw (nor features/stamina.uw)"), "{errors:?}");
+        let _ = fs::remove_dir_all(&dir);
+        // A file at the project root is found directly.
+        let dir = project(&[("main.uw", "import stamina
+"), ("stamina.uw", "const MAX = 5
+")]);
+        let (built, _) = kept(&dir).unwrap();
+        assert_eq!(built, ["main", "stamina"]);
+        let _ = fs::remove_dir_all(&dir);
+        // The older features/ place is still a fallback.
+        let dir = project(&[("main.uw", "import stamina
+"), ("features/stamina.uw", "const MAX = 5
+")]);
+        let (built, _) = kept(&dir).unwrap();
+        assert_eq!(built, ["main", "stamina"]);
         let _ = fs::remove_dir_all(&dir);
     }
 
