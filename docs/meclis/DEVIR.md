@@ -1,6 +1,25 @@
-# Devir (2026-12-16: `v0.3.0` Olgunlaştırma Paketi — Harita Editörü 5 Kök-Neden Onarımı + Çekirdek `uw_core`/`uw_patch` Düzeltmeleri + Acımasız Studio UX Cilası + Tam Bulut Katman-3 CI — resmî v1 %57,1 · `uw view` %95,4)
+# Devir (2026-12-18: dal düzeni `main` + genel denetim — resmî v1 %57,1 · çekirdek %69,4 · `uw view` %95,3)
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
+
+## Şu an durum (2026-12-18 denetimi)
+
+- **Dal ve yayın:** Yerelde tek ana dal **`main`** (tam iç geçmiş; eski `gemini/buyuk-tur` buna yeniden adlandırıldı, eski `master`
+  onun atasıydı, silindi; `main`'e birleşmiş 54 eski ajan/şerit dalı silindi). GitHub `origin/main` **ayrı, filtreli yayın
+  geçmişidir** (iç belgeler/ajan klasörleri yok) — yerel `main` ona doğrudan push edilmez (geçmişler ilişkisiz, iç dosyalar
+  sızar). Yayın yordamı aynı: taze klon → index-filter → `docs/bilgi/anlam`+`maden`+`ilerleme-yuzdesi.md` geri ekle → tek
+  commit → force-push `HEAD:main`. Eski tek-commitlik yerel yayın artığı `backup/eski-yayin-main` etiketinde. `main`'e
+  birleşmemiş eski dallar (ucuz model `cv/T-*` ~150 adet, `wip/c1-lib-imports`, `port/opencode-*`, `backup/pre-public-*`,
+  bir `worktree-agent-*`) silinmedi: sahibi isterse topluca silinir.
+- **Kod denetimi:** Son yayın (`489eae8b`) bulut CI'da yeşil. `examples/alex` debug `uw` ile `ok: no errors`. Yereldeki
+  `target/release/uw.exe` bayat (`std.geo`'yu tanımıyor) — release yalnız bulutta derlenir, yerel kopyaya güvenme. Studio dosya
+  silme/yeniden adlandırma çalışma alanı dışına çıkamıyor (`commands.rs` `ensure_strictly_inside_workspace`), ama silme
+  **kalıcı** (Geri Dönüşüm Kutusu'na değil) — veri kaybı riski, CHECKUP'ta. Derleyici kaydı `atomic_write` ile; üretim
+  kodunda `panic!` yok (hepsi testlerde). Rust: 15 crate, ~171 bin satır.
+- **Yol haritası:** `docs/ROADMAP.md` başına 2026-12-18 denetim bloğu; C6.2, C6.3, D1k, L5 kodla doğrulanıp kapatıldı; B0.4,
+  B0.6, D4k, L4 kısmi notlu. Açık madde sayısı ve sıradaki işler orada.
+- **Sıradaki:** (1) Sahibinin oyun turu (A6 deneyleri, A8 saha hataları; altın hücre hâlâ 3) — v1'in asıl darboğazı;
+  (2) G eski ön yüz emekliliği; (3) J `assets/`; (4) M kayıt uyumu; (5) amiral gemisi `examples/merchant`.
 
 ## Şu an durum (2026-12-16 — `v0.3.0` yayın adayı yerel dalda hazır; sahip onayıyla `origin`'e push edilecek)
 

@@ -33,7 +33,7 @@ Bu proje **claudevolution** düzeniyle çalışır (`Claude`, `Codex`, `Antigrav
 - `cv` = `.evrim\cv.cmd` (Windows) ya da `.evrim/cv`. Ayarlar `.evrim/config.json` (`licensePolicy`, `finalForm`, `delegate`, `autonomy`), otonom hafıza `.evrim/otonom/` (`KARARNAMELER.md` dahil).
 - Beceriler (`.claude/skills/`, `.codex/skills/`, `.agent/skills/`): `durum` ("neredeyiz"), `calis` ("çalış": bir tur iş), `otonom` (gözetimsiz tek çevrim; `TEMPO`, `OFIS_MUHAKEMESI`, `KARAR: BITTI`), `damit` ("damıt"), `cv-init` (kurulum, VISION). Zor kararlar ve maliyet tartımı için `cv council` (Meclis) kullanılabilir.
 - **Ders ve kararname kuralı, her oturumda (döngü dışında da):** tekrar eden ya da pahalıya patlayan bir şey öğrendiğin an tek satır yaz. Yalnız bu projeye özgüyse `cv lesson "<ders>"` (`.evrim/otonom/DERSLER.md`); projeye özgü kalıcı yöntem/mimari kuralı için `.evrim/otonom/KARARNAMELER.md`. Proje adı çıkınca da doğruysa `cv lesson "<genelleştirilmiş ders>" --evrensel`: ders hemen bütün projelere gider (geliştirici makinesinde pakete: ölçülür, GitHub'a push edilir; diğer makinelerde bu makinenin evrensel katmanına, `~/.claudevrim/evrensel/`); damıtmayı bekleme. Bu projenin gördüğü evrensel dersler (paket + bu makine, birleşik): `.evrim/evrensel.md`. Ciddi hata kalıbı: `--hata`.
-- **Push (sahibi, 2026-11-15):** proje deposu GitHub'da: `origin` = github.com/RobloxPro1453/uw-lang, yerel `master` → uzak `main`. Derleme ve testler yeşilken, anlamlı bir iş bitince `git push origin master:main` yapılır (anahtar, kişisel bilgi ve TaleWorlds dosyası asla gitmez; `.gitignore`). Paketin push'unu yalnız `cv lesson --evrensel` ve `cv evolve` yapar. Paket yeni sürüm aldıysa: `claudevrim guncelle` (ya da `cv update --apply`).
+- **Push (sahibi, 2026-11-15):** proje deposu GitHub'da: `origin` = github.com/RobloxPro1453/uw-lang, yerel ana dal `main` (tam iç geçmiş, 2026-12-18); uzak `main` **filtreli yayın geçmişidir**, yerel `main` ona doğrudan push edilmez. Derleme ve testler yeşilken, anlamlı bir iş bitince filtreli yayın yordamıyla yayınlanır (`docs/meclis/DEVIR.md` > "Dal ve yayın") (anahtar, kişisel bilgi ve TaleWorlds dosyası asla gitmez; `.gitignore`). Paketin push'unu yalnız `cv lesson --evrensel` ve `cv evolve` yapar. Paket yeni sürüm aldıysa: `claudevrim guncelle` (ya da `cv update --apply`).
 
 ## Nereye bakmalı
 
@@ -101,7 +101,7 @@ Kaliteden ödün vermeden yerel PC'yi korumak için her adımda etki alanına g�
      coderabbit review --agent --committed --base-commit $startCommit --gate major
      ```
      *(Büyük diff'lerde 150 dosya sınırını aşmamak için mutlaka `--dir crates/uw_core`, `--dir crates/uw_cli`, `--dir studio/src-tauri/src` diye kritik alt klasörü hedefle. Kayıtlı son bulguları kota harcamadan okumak için `coderabbit review findings`, kota kontrolü için `coderabbit usage`. Oran sınırına girilirse kör döngü yapma, `--use-credits` izinsiz kullanma; 3 saatlik pencere açılınca devam et.)*
-  4. **Diff yokken tam kod taraması gerekirse (yalnız nadiren, ör. durak sonu):** `master` tarihçesine sahte boş commit **atma**. Geçici bir orphan dalda boş commit → anlık kopya commit oluşturup `--committed --base-commit <bos-commit> --dir <klasor>` ile tara, bitince `master`'a dönüp geçici dalı sil (`docs/DEVELOPMENT.md`).
+  4. **Diff yokken tam kod taraması gerekirse (yalnız nadiren, ör. durak sonu):** `main` tarihçesine sahte boş commit **atma**. Geçici bir orphan dalda boş commit → anlık kopya commit oluşturup `--committed --base-commit <bos-commit> --dir <klasor>` ile tara, bitince `main`'e dönüp geçici dalı sil (`docs/DEVELOPMENT.md`).
 - **Doğrulama şartı:** `Unverified finding`, yanlış pozitif veya Perspektif Anayasası / Python 2.7 uyumuyla çelişen öneri körü körüne uygulanmaz; geçerli bulgulara göre karar tablosu işler:
 
 | CodeRabbit sonucu (geçerli bulgu) | Karar ("yerimizde saymadan ilerle") |
@@ -120,7 +120,7 @@ Kaliteden ödün vermeden yerel PC'yi korumak için her adımda etki alanına g�
 Sahibi her adımı tarif etmek istemiyor; hedef `docs/VISION.md` içindedir, kararı siz verin.
 
 - Belirli bir görev verildiyse önce onu yapın. "Çalış", "devam et" gibi genel sözde `docs/WORKER.md` uygulanır.
-- İşler `master` dalına commit edilir ve testler yeşilken `origin`'e (`master:main`) push edilir. Başka uzak depo eklenmez.
+- İşler yerel `main` dalına commit edilir; testler yeşilken filtreli yayın yordamıyla `origin`'e çıkar. Başka uzak depo eklenmez.
 - Yanından geçtiğiniz küçük hatayı düzeltin; büyükse `docs/CHECKUP.md`'ye yazıp göreve devam edin.
 - Yol haritasının sırası kanıta göre değişebilir; nedenini kayda yazın.
 

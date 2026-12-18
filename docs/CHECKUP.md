@@ -16,6 +16,10 @@
 
 ---
 
+**Bilinen risk (denetim 2026-12-18, düzeltilmedi):** UW Studio'da dosya/klasör silme (`studio/src-tauri/src/commands.rs`
+`delete_entry_inner`) kalıcı siliyor (`remove_file`/`remove_dir_all`), Geri Dönüşüm Kutusu'na göndermiyor. Yanlış tıkla
+modcunun kodu geri gelmez. Öneri: çöp kutusuna gönder (ör. `trash` crate) ya da `.uw-studio/trash/` altına taşı.
+
 ## Başlamadan Önce — 4 Basit Kural
 
 1. Her testte Warband launcher'ından ilgili modu seçip **Yeni Oyun** aç (aksi açıkça yazmadıkça eski kayıt kullanma).

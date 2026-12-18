@@ -9,6 +9,18 @@
 > **Perspektif Anayasası:** Module System = Assembly, UW = Python. Hiçbir adım derleyiciye mekanik kelime eklemez; motor
 > kelimeleri kitten gelir; sıfır tavan; hem Native üstü hem sıfırdan.
 
+> **Denetim 2026-12-18 (güncel durum; aşağıdaki tablo ve "Durak durak" özeti 12-10/12-12 ölçümüdür, tarihçe olarak durur).**
+> Güncel resmî ölçü (`docs/bilgi/ilerleme-yuzdesi.md`, son satır 2026-12-16 tur 2, `6b8e997e`): **v1 %57,1** (aralık
+> %52,1–%62,6), **çekirdek %69,4**. `uw view` Native okunurluğu **81.260/85.308 op (%95,3)** — F kapısı (≥ %95) geçildi.
+> Kapsam ekseni (2026-12-13 ölçümü): işlem 1055/1060 erişilebilir (5'i nedenli boş), `ti_*` 45/45, `game_*` 49/49,
+> tablo hücresi 76/135, oyunda kanıtlı altın hücre hâlâ **3**. Son 12-10'dan beri kapananlar: F2, I2–I6, I10, K1, K3, K5,
+> K6, L3, L8, O0.2 (`[~]`, oyun turu bekliyor). Bu denetimde kodla doğrulanıp işaretlenenler: **C6.2, C6.3, D1k, L5**;
+> kısmi olduğu not edilenler: **B0.4, B0.6, D4k, L4**. Dal düzeni: yerel tek ana dal `main` (tam iç geçmiş); GitHub
+> `main` filtreli yayın ağacıdır (bkz. `docs/meclis/DEVIR.md` > "Dal ve yayın").
+> **En büyük açık:** oyunda kanıt. Altın hücre 3'te; A6 deney turu, A8 saha hataları ve CHECKUP oyun turu yapılmadan
+> v1 ilan edilemez (O0.1–O0.5). Kod tarafında sıradaki kaldıraç: G (eski ön yüz `uw_syntax`/`uw_lower` emekliliği),
+> J (`assets/` hattı), M (kayıt uyumu), amiral gemisi `examples/merchant`.
+
 **v1 nedir?** Sahibinin aklına gelen her şeyi derleyiciye dokunmadan yalnız UW yazarak yapabildiği an. Ölçülebilir hâli
 (O durağının kapısı; her rakam komuttan):
 
@@ -399,11 +411,11 @@ bölme sonra imkânsızlaşır (başkan sırası: A0 → A → **B0** → …). 
 metin/konum değer üretimini kapsar (sayı yerelleri bugünkü `:_tN` kalır); deyim akışı B3.1'de UIR'e geçer. Büyük patlama yok: her adım altın ağdan geçer.
 
 **Adımlar**
-- [ ] **B0.4 `ty.rs` + `check.rs`.** `crates/uw_core/src/ty.rs`: `Ty { Num(Scale), Bool, Text, Obj(Kind), Class(Id), Pos, List(Box<Ty>, cap), Tuple(Vec<Ty>), Unit }`; `ast.rs`'e `ExprId`, `check.rs` yan tablo `Types: ExprId → Ty`.
+- [ ] **B0.4 `ty.rs` + `check.rs`.** *(Denetim 2026-12-18: kısmi — `ty.rs` 1270 + `check.rs` 1875 satır var, B1.2 ölçek çıkarımı içinde; ama indirme (`lower`) henüz bu türleri kullanmıyor, `check` yalnız tanı veriyor; `Scaled` duruyor.)* `crates/uw_core/src/ty.rs`: `Ty { Num(Scale), Bool, Text, Obj(Kind), Class(Id), Pos, List(Box<Ty>, cap), Tuple(Vec<Ty>), Unit }`; `ast.rs`'e `ExprId`, `check.rs` yan tablo `Types: ExprId → Ty`.
       `expr_kind`/`getter_kind`/`call_kind` (M:2716-2860) tek `type_of`; `Scaled` (M:281) kalkar; `to_engine` (M:2992) tür tablosundan dönüşümü koyar (Milli→Raw sıfıra doğru kesme). **Bilinmeyen tür sayıya düşmez:**
       `kit-meta/easy/types.toml` (B1.1) gelene dek bugünkü sezgi korunur ama her kullanımı derleme raporuna "assumed number" satırı yazar (U15). Test: golden `x1000_*` seti (E1/02 c: `assign_field` ≡ `assign_var` aynı ölçek), `error_*` vakaları.
 - [ ] **B0.5 Hata modeli.** `uw_core::Error` (`lib.rs:205`) → `uw_diag` tipi (dosya:satır:sütun + aralık + yardım); tür hataları yalnız `check.rs`'ten. Test: golden `error_*` çıktıları M4 §3 metinlerinin biçimini taşır (`E1…E8`, `W1`, `W2`'nin iskeleti; metinler B1-B3'te dolar).
-- [ ] **B0.6 `uir.rs` + `regalloc.rs`.** UIR: sanal metin/konum yazmacı (`VReg`), yapılı `Block/If/Loop`; `regalloc.rs`: çağrı grafiği (bugünkü M:254 yürüyüşü) üzerinden fn başına statik pencere; havuz sınırları `kit-meta/registers.toml`'dan (A0.6),
+- [ ] **B0.6 `uir.rs` + `regalloc.rs`.** *(Denetim 2026-12-18: kısmi — UIR kaydedici + canlılık tabanlı metin/konum yazmaç planı ve iki geçişli basım çalışıyor (CHANGELOG "Register minting"); kalan: sayı yazmaçları (`reg52..59`) ve sabitlerin tamamen silinmesi.)* UIR: sanal metin/konum yazmacı (`VReg`), yapılı `Block/If/Loop`; `regalloc.rs`: çağrı grafiği (bugünkü M:254 yürüyüşü) üzerinden fn başına statik pencere; havuz sınırları `kit-meta/registers.toml`'dan (A0.6),
       `s60..s67` / `pos56..63` / `reg52..59` sabitleri (M:455, 3005, 3075, 3849) silinir; havuz taşarsa **hata** (bugün sessiz tur atma); özyinelemeli fn'de metin/konum yereli = E5 hatası; `{expr}` 8 sınırı ara `s` yazmacıyla kalkar.
       Test: golden `regalloc_window`, `error_recursive_text`, `error_pool_full`; kit derlemesi alex (bayt-aynı ya da yalnız yazmaç numarası farkı, fark rapora).
 - [x] **B0.7 `uw_sim` ilk sürüm.** (2026-12-07: `crates/uw_sim`, 75+ işlem, `crates/uw_sim/tests/ops.rs`, `crates/uw_core/tests/sim_core.rs` + LCG özellik testi.) Yeni crate `crates/uw_sim` (bağımlılık yok): `ops.json` adlarıyla ~40 işlem — `assign`, `store_add/sub/mul/div/mod`, `val_*`, `try_begin/else_try/end_try`, `try_for_range`, `try_for_agents` (sahte ajan listesi),
@@ -515,8 +527,8 @@ M4 K6 (`class … max N`, `fn(self)`, kalıtım yok), K7 (alan `var troop.x`, y�
 
 **C6 — `ui.bar`/`ui.text` → `std/ui.uw`**
 - [ ] **C6.1 Deney C-ui (oyunda):** iki salt-okunur sunumu aynı anda ekranda tut (`presentation_start` iki kez). *Birlikte duruyorlarsa* her çubuk kendi sunumu (`std.ui.bar(...)` madde düzeyi `const fn` = `new presentation.uw_bar_<ad>` + `when mission.is_active { every frame {…} }` yeniden başlatma); *çakışıyorsa* tek `std.ui.hud { bars = [...] }` bildirimi, modcu çubukları tek yerde listeler.
-- [ ] **C6.2 `std/ui.uw`** yazılır: `lower/ui.rs` (352 satır) mantığı (overlay yerleşimi, `mesh_white_plane` 1/50, `MARGIN`) UW sabit/`fn`'ine; "sunum yoksa yeniden başlat" (`script_uw_mission_frame` dağıtıcısı) UW `when … every frame` olur. Test: `crates/uw_core/tests/hud.rs` std üstünden aynı çıktıyı verir; kit derlemesi.
-- [ ] **C6.3 Parser'dan kalkış.** `Item::Ui`, `parse.rs:640`, `lower/mod.rs:1472`, `lower/ui.rs` silinir; `ui.*` eski yazım hata + öneri (`import std.ui`); alex `stamina`/`stealth` çubukları kopyada yeni yazıma. Test: golden `error_ui_old`, A-1 çubuk sınavı oyunda yeniden.
+- [x] **C6.2 `std/ui.uw`** *(Denetim 2026-12-18: `crates/uw_core/std/ui.uw` var, `lower/ui.rs` 71 satıra indi, test `crates/uw_core/tests/hud.rs`; oyunda yeniden deneme C6.3 sınavıyla.)* yazılır: `lower/ui.rs` (352 satır) mantığı (overlay yerleşimi, `mesh_white_plane` 1/50, `MARGIN`) UW sabit/`fn`'ine; "sunum yoksa yeniden başlat" (`script_uw_mission_frame` dağıtıcısı) UW `when … every frame` olur. Test: `crates/uw_core/tests/hud.rs` std üstünden aynı çıktıyı verir; kit derlemesi.
+- [x] **C6.3 Parser'dan kalkış.** *(Denetim 2026-12-18: `Item::Ui` kalktı; `parse.rs` eski `ui.<parça>` yazımını `screen` + `std/ui.uw` önerisiyle reddediyor; alex HUD `screen` + keep-alive'da (PROGRESS 2026-12-10). A-1 çubuk sınavının oyun tekrarı açık.)* `Item::Ui`, `parse.rs:640`, `lower/mod.rs:1472`, `lower/ui.rs` silinir; `ui.*` eski yazım hata + öneri (`import std.ui`); alex `stamina`/`stealth` çubukları kopyada yeni yazıma. Test: golden `error_ui_old`, A-1 çubuk sınavı oyunda yeniden.
 
 **C7 — Sınavlar (oyunda)**
 | Sınav | Dosya | Tuş / nerede | Görülecek | Kaydet-yükle |
@@ -673,14 +685,14 @@ dinleyici/override yüzeyi) bitti; A0 K2 (`pos63`) kapısı bitti (konum yazmaç
 - Kayıt: tek dosya `flows.lock`; kuşak parmak izi; görev-bağlı örnek görev bitince iptal ("baştan oynar", VISION:42); harita örneği kayda girer. Görev bitişi: `$uw_in_mission` (kitte tek oyunculu bitiş tetiği yok).
 
 **Adımlar** (M1 §7, `D1`…):
-- [ ] **D1k Kalan:** E-M1-07 (`cancel NAME` / `after … as` eski biçim hatası) — `after` akış şekeri (D4k) gelip `examples/company` göç edince.
+- [x] **D1k Kalan:** *(Denetim 2026-12-18: PROGRESS 2026-12-10 — E-M1-07 sert hataları + `after` şekeri + `examples/company` göçü tamam; golden `company_after`.)* E-M1-07 (`cancel NAME` / `after … as` eski biçim hatası) — `after` akış şekeri (D4k) gelip `examples/company` göç edince.
 - [x] **D2k Kalan:** E-M1-02 (motora değer döndüren kancada `wait`), E-M1-04 + W-M1-01 (başlatma yeri bağlam analizi), E-M1-05 (`wait f()` döngüsü), E-M1-08; hata konumlarında sütun (`dosya:satır:sütun`). **Bitti (2026-12-07):** E-M1-02 hata; E-M1-04 **uyarı** (hata değil: menü akışı başlatıp sahne açabilir); E-M1-05/08 vardı; konum aralığı hatayla gider. W-M1-01, W1 oyun deneyine bağlı, D8'de. Test: `flows.rs`, golden `flow_map_seconds`.
 - [x] **D3k.1** `if`/`for`/`while` içinde `wait`; akışta `break`/`continue`/`return` (2026-12-07): `lower/flow_plan.rs` gövdeyi durum grafiğine böler, saklanan yereller canlılıkla bulunur; `tests/flow_run.rs` üretilen işlemleri çalıştırır. Oyunda çalıştı: sahnede döngü içinde `wait 2 seconds` (sahibi, 2026-12-07); durdurma ve kaydet-yükle de çalıştı; `wait 1 day` yeni oyunda 6 saat erken bitiyordu, düzeltildi, oyunda doğrulanacak (CHECKUP D).
 - [x] **D3k.2** `wait f(x)`: beklenen akışın adımları çağıranın içine açılır (2026-12-07). Test: `flow_run.rs`, golden `flow_wait_call`.
 - [x] **D3k.3** `let x = wait f()`: akış değer verir (2026-12-07). Test: `flow_run.rs`.
 - [x] **D3k.4** Tutamaçta kuşak (`kuşak*65536+fid`): bayat tutamaç yeni koşuyu görmez; `wait` boyunca gölgelenen adlar kendi yerinde (2026-12-07). Test: `flow_run.rs`. Üçü de oyunda denenmedi.
 - [ ] **D3k Kalan:** motor nesnelerinde (`for a in agent`) `wait`, `max N > 1` (`uwstore` örnek satırı), görev-bağlı bayrağı + `$uw_in_mission` ile görev bitince iptal, durum parmak izi.
-- [ ] **D4k Kalan:** `after D {}` akış şekeri + ifade olarak `flow` değeri, kuşak sınaması (D6 ile), `$uw_in_mission`, raporda akış başına satır (saat, durum sayısı, maliyet).
+- [ ] **D4k Kalan:** *(Denetim 2026-12-18: `after D {}` şekeri bitti — golden `company_after`; kalan: ifade olarak `flow` değeri, kuşak sınaması, `$uw_in_mission`, rapor satırı.)* `after D {}` akış şekeri + ifade olarak `flow` değeri, kuşak sınaması (D6 ile), `$uw_in_mission`, raporda akış başına satır (saat, durum sayısı, maliyet).
 - [x] **D5.1** `event`/`emit`/`on` (2026-12-07): `lower/events.rs`, E-M1-08 çağrı grafiğinden. Oyunda denenmedi. Test: `events.rs`, golden `event_emit`.
 - [ ] **D5k Kalan:** `wait olay(..) when`, `on x(..) max N`, dinleyici sırası: DIL_V1 import sırası der, `core_build.rs` dosyaları yola göre sıralıyor.
 - **D5 (özgün madde)** Olaylar: `event`/`emit` (sıralı `call_script`, statik yeniden yayın E-M1-08), `wait olay … when` gizli dinleyicisi (U11 olay–tablo eşlemesi), `on x(..) max N` dinleyicide `wait` = adsız akış. Test: iki dinleyicinin import sırası, `when` süzgeci, meşgulken gelen olay `none` kuralı.
@@ -1012,8 +1024,8 @@ L onları **kullanır**, yeniden yapmaz. L'nin kendi işi: LSP, VS Code, `uw rep
 - [x] **L2** Tamamlama + hover: `town_6` → "Praven", diyalog satırı adı, `player.` yönleri, `kit-meta/aciklama` metni. Test: `tests/complete.rs` altın JSON. **Bitti (2026-12-14):** hover + tamamlama `uw lsp` ile indi (hover: `uw explain` metni; tamamlama: proje kelimeleri `words::collect` + çekirdek sözlük `uw words --core`, parça filtresi + tam aralık değiştirme; oyun adları çıplak, `kind.ad` ve yazılı kit biçimiyle — `party.town_6` detayı "oyun adı: Praven"). Kanıt: çerçeveli testler + gerçek binary dumanı (display./pla/party.town_ parçaları). 45x oldu.
 - [x] **L3k** (2026-12-06) kit tuzak notu bütün hata yollarında (`build`, `check`, `log` opcode→işlem adı, VS Code hover "Kit tuzağı"); 51 tuzaktan 17'si bir ada bağlı.
 - [x] **L3** Tanıma git (`textDocument/definition`), anahat (`textDocument/documentSymbol`) ve referanslar (`textDocument/references`) + "kit işleminin UW adı ne?" (`uw explain <ad>`). **Bitti (2026-12-16, v0.5.0):** `crates/uw_cli/src/lsp.rs` `definition`/`documentSymbol`/`references` eklendi (`lsp::tests` 11/11), UW Studio Monaco editörüne canlı tamamlama + `uw explain` hover + `Ctrl+Shift+O` anahat + `F12`/`Ctrl+Tık` tanıma gitme bağlandı.
-- [ ] **L4** `editors/vscode`: renklendirme (mevcut) + LSP istemcisi; **belge/kod uyuşmazlığı kapanır** (README `0.1.0` diyor, vsix `0.2.0`: E1/12 A3); `pack.py` → CI'ya bağlı olmayan tek komut `uw install-editor`. Test: vsix kurulumu elle (L7 sınavı).
-- [ ] **L5** `uw why` (L-K2) + `uw tried/tries` (L-K3). Test: `crates/uw_cli/tests/why.rs`, `tests/tries.rs` (CHECKUP kopyasında; asıl dosyaya yazma testi `tempdir`).
+- [ ] **L4** *(Denetim 2026-12-18: sürüm uyuşmazlığı kapandı — eklenti `0.3.1`, README sürüm yazmıyor; `uw install-editor` testi var (`tests/install_editor.rs`). Kalan: VS Code'da LSP istemcisi + elle vsix sınavı.)* `editors/vscode`: renklendirme (mevcut) + LSP istemcisi; **belge/kod uyuşmazlığı kapanır** (README `0.1.0` diyor, vsix `0.2.0`: E1/12 A3); `pack.py` → CI'ya bağlı olmayan tek komut `uw install-editor`. Test: vsix kurulumu elle (L7 sınavı).
+- [x] **L5** *(Denetim 2026-12-18: `uw why`/`uw tries`/`uw tried` komutları `main.rs`'te; testler `tests/why_cmd.rs`, `tests/tried_write.rs`.)* `uw why` (L-K2) + `uw tried/tries` (L-K3). Test: `crates/uw_cli/tests/why.rs`, `tests/tries.rs` (CHECKUP kopyasında; asıl dosyaya yazma testi `tempdir`).
 - [x] **L6** `uw report` + `docs/LLM.md` üretici (`uw llm`). Test: `report_no_personal_paths.rs` (çıktıda kişisel ev yolu — örn. kullanıcı profili altında mutlak yol — yok). **Bitti (2026-12-11):** `uw report` + `uw llm` komutları (no-personal-paths testiyle), `docs/LLM.md` üretildi.
 - [x] **L7** `uw graph` yeni dile bağlanır (eski L6): modun + Native'in menü/diyalog/betik grafiği; `ulaşılamayan aşama` bulucu (hikâye grafiği) buraya. Test: `uw graph --json` altın (`flow_json.rs`). **Bitti (2026-12-11):** `uw graph --project` çekirdek projeyi indirip akışı çizer, ulaşılamayanlar işaretli; Native yolu aynen duruyor.
 - [x] **L8** Oyun içi hata ayıklama yardımcıları (`std/debug.uw`, saf UW, sıfır derleyici kelimesi): 16 kalıcı sayaç (`counter_inc/get/reset`), `assert_eq`, `assert_true`, `summary`. **Bitti (2026-12-16):** `crates/uw_core/tests/std_stdlib.rs` `uw_sim` VM kanıtı yeşil.
