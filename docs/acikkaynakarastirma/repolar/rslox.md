@@ -1,0 +1,48 @@
+# schtauffen/rslox
+
+> **Özet:** Crafting Interpreters'ın `clox` yığın tabanlı bytecode VM'ini Rust ile izleyen küçük (13 kaynak dosya, ~2.450 satır) ve 2020'den beri güncellenmemiş eğitim projesi; Unlicense ile kamu malıdır. `uw_sim` Modül System işlemlerini yorumlayan bir yorumlayıcı olduğundan (bytecode VM değil) doğrudan kazanç sınırlıdır: yalnız talimat/derleme/disassembler yapısı için tarihsel örnek — **P2, şimdilik geç / yalnız referans**.
+
+| Alan | Değer |
+|---|---|
+| Bağlantı | <https://github.com/schtauffen/rslox> |
+| Son commit | 2020-02-06, `e6dac8c` (`git log -1`: `2020-02-06 20:24:11 -0600`, "functions 2"; GitHub API `gh api repos/schtauffen/rslox` erişim 2026-12-18: `default_branch=master`, `archived=false`, `disabled=false`, `pushed_at=2020-02-07T02:24:26Z`, `stargazers_count=3`, `forks_count=1`, `open_issues_count=0`, `language=Rust`, repo boyutu 86 KB, `license.spdx_id=Unlicense`) |
+| Lisans | **Unlicense** — kök `LICENSE` tam Unlicense metni ("This is free and unencumbered software released into the public domain… https://unlicense.org"); GitHub API `license.spdx_id=Unlicense`. Erişim: 2026-12-18. |
+| Klon | `_yerel/acikkaynakarastirma/repolar/rslox/` — SHA `e6dac8cb0fef77344e88a0f2c398e66c652ce00b` (`git log -1`; `git clone --depth 1`) |
+| Dil / boyut | Rust (edition 2018, sürüm 0.1.0, `Cargo.toml`; tek bağımlılık isteğe bağlı `cargo-watch 7.3.0`); 25 izlenen dosya, 13 `src/*.rs`, `src`+`examples` 2.470 satır; yalnız 2 `#[test]` (ikisi de `src/chunk.rs`), 2 örnek `.lox`, `scripts/` altında tdd/repl betikleri |
+| Öncelik | **P2** — RAPOR §8 / `notlar/12-vm.md:32`; aktif proje değil, eğitim/tasarım referansı. `uw_sim` bytecode VM olmadığından yakın işi hızlandırmaz. |
+
+## Ne yapar (kanıtlı)
+
+- **Amaç ve kapsam (`README.md`):** "Bytecode virtual machine for the Lox programming language written in Rust." Geliştirme için `cargo-watch` + `scripts/tdd` (otomatik check/test) ve `scripts/repl` (otomatik yeniden başlayan REPL) anlatılır; teşekkürde Bob Nystrom'un *Crafting Interpreters* kitabı, `SpaceLox` ve `tox` projeleri anılır. `Cargo.toml` sürüm 0.1.0, edition 2018; `src/lib.rs` 11 modül açıklar: `debug`, `chunk`, `compiler`, `interner`, `memory`, `obj`, `parser`, `scanner`, `utils`, `value`, `vm`.
+- **Ön yüz / derleyici:** `src/scanner.rs` (373 satır) Lox token'larını üretir; `src/parser.rs` (84 satır) ince bir sarmalayıcıdır; `src/compiler.rs` (827 satır) Pratt ayrıştırmalı tek geçişli derleyicidir: `Precedence` (`:17`), `ParseRule::new/get_rule` (`:49-61`), `RULES_TABLE: [ParseRule; 40]` (`:786`), `emit_jump/patch_jump/emit_loop` (`:158-211`), yerel değişkenler (`resolve_local` `:345`, `begin_scope/end_scope` `:229-247`), `and`/`or` kısa devre (`:316,491`), `for`/`if`/`while`/`return`/`print`/`var`/`fun` (`:505-755`). Yorumlayıcı `Compiler::compile` (`:131`) `Rc<Fun>` döndürür; `end_compiler` hata ayıklamada `debug::disassemble_chunk` çağırır (`:224`).
+- **Bytecode ve değer modeli:** `src/chunk.rs` (109 satır): `OP_MAX = 25`, `#[repr(u8)] enum Op` (`:8-43`) 25 talimat: `Illegal`, `Constant`, `Nil`, `True`, `False`, `Add`, `Divide`, `Equal`, `Greater`, `Less`, `Multiply`, `Subtract`, `Negate`, `Not`, `Call`, `DefineGlobal`, `Jump`, `JumpIfFalse`, `GetGlobal`, `GetLocal`, `Loop`, `Pop`, `Print`, `SetGlobal`, `SetLocal`, `Return`. `Chunk { code: Vec<u8>, constants: Vec<Value>, lines: Vec<i32> }` (`:69`); `From<u8> for Op` `OP_MAX` sınırını kontrol edip `unsafe { mem::transmute::<u8, Self>(u) }` kullanır (`:57-66`). `src/value.rs` (92 satır) `Value`: `Bool`, `Nil`, `Number(f64)`, `Obj(Obj)`; `src/obj.rs` (144 satır) `Obj { next: Cell<Option<&'a Obj>>, value: ObjValue }`, `ObjValue::{String(Symbol), Fun(Rc<Fun>), Native(Native)}`, `Native` `Rc<dyn Fn(&[Value]) -> Result<Value, String>>` (`:29-63`). `src/interner.rs` (173 satır) kendi `StringInterner`'ı ve `Symbol(NonZeroU32)`; `InternalStrRef(*const str)` ham işaretçisi (`:58`) `unsafe { &*self.0 }` ile çözülür (`:65-67`).
+- **VM (`src/vm.rs`, 418 satır):** `FRAMES_MAX = 64`, `STACK_MAX = FRAMES_MAX * u8::MAX` (`:23-24`); `CallFrame { fun: Rc<Fun>, ip, slots }` (`:27-31`); `Vm { frames: Vec<CallFrame>, frame_count, stack: Vec<Value>, stack_top, objects: Cell<Option<&Obj>>, globals: HashMap<Symbol, Value>, interner: Rc<RefCell<StringInterner>> }` (`:40-48`). `Vm::new` `clock` native'ini tanımlar (`:77-95`), `SetGlobal`/`GetGlobal`/yerel/ofset talimatları, `binary_op!` makrosu (`:130`), `call`/`call_native`/`call_value` (`:116-161`), `runtime_error` (`:197`), `interpret` (`:227`) ve `run` (`:246`) çalışma döngüsü, hata ayıklamada her talimatta `disassemble_instruction` (`:269`). `src/debug.rs` (140 satır) `disassemble_chunk`, `disassemble_instruction`, `constant_instruction`, `byte_instruction`, `jump_instruction` içerir. `src/main.rs` (52 satır) dosya argümanıyla çalıştırır ya da REPL açar (`vm.interpret(buffer)`).
+- **Sınırlar / yarım kalanlar:** `src/memory.rs` yalnız 16 satır; `free_objects` bağlı listeyi dolaşır ama `free_object(_obj)` boştur (`:14-16`) — gerçek bir çöp toplayıcı yoktur, `Obj` `Rc`/referanslarla yaşar. `Op` listesinde closure, sınıf, kalıtım, süper çağrı, özellik erişimi yoktur; Lox'un nesne yönelimli yarısı ve closure'lar uygulanmamıştır. `compiler.rs` içinde `TODO` yorumları vardır (`:92,97-98,166,171,316,420,785`). `src/chunk.rs:64` `unsafe transmute` ve `src/interner.rs:66` `unsafe` ham işaretçi geri çevirimi tek `unsafe` kullanımlarıdır. Yalnız 2 birim testi vardır (`chunk.rs:97-108`: `OP_MAX` → `Op::Return`, taşma → `Op::Illegal`); `examples/fib.lox` özyinelemeli fibonacci + `clock()` ve `examples/runtime-error.lox` çağrı yığını hatası gösterir. Bu incelemede `cargo` koşturulmadı.
+
+## Lisans ve kod alınabilir mi
+
+- **Alınabilir — Unlicense (kamu malı).** `LICENSE` tam Unlicense feragat metnidir; GitHub API de `Unlicense` döndürür. Telif feragat edildiği için kod kopyalama, değiştirme ve dağıtma serbesttir; UW kuralında Unlicense/CC0 "kod alınabilir" sınıfındadır. Yine de kaynakta yazarın (Zach Dahl) ve *Crafting Interpreters* (Bob Nystrom) fikirlerinin anılması iyi uygulamadır; dosya başında kısa atıf eklenmesi önerilir.
+- Kod küçük olduğu için tek tek dosyalar alınabilir; ancak kalite ve eksiklik nedeniyle bu rapor kopyalamayı değil, yalnız yapısal fikirleri (talimat enum'u, `Chunk`, disassembler, REPL) referans almayı önerir. Alınırsa `unsafe transmute` ve ham işaretçi yerine güvenli dönüşüm (`match`/`TryFrom`) yazılmalıdır.
+
+## UW'ye somut kazanç
+
+- **`uw_sim` ile ilişki (sınırlı):** `crates/uw_sim/src/` (5.993 satır: `lib.rs` 1.025, `ops.rs` 4.652, `load.rs` 271, `fmt.rs` 45) Native Modül System işlem listelerini (`Op { name, args, neg, this_or_next }`) doğrudan yorumlar; Lox/rslox gibi bir bytecode derleyicisi ve yığın VM'i yoktur. Bu nedenle rslox'tan alınacak "bytecode üret → chunk → yığın VM" hattı bugünkü `uw_sim` mimarisine eklenmez. Yalnız UW ileride kendi bytecode VM'ini kurarsa (ör. hızlı tekrarlı `uw sim` senaryoları) küçük bir başlangıç örneği olur.
+- **Alınabilir fikirler:** (1) `Chunk { code: Vec<u8>, constants, lines }` ve talimat başına satır numarası `lines` paralel dizisi — UW'nin mevcut `origin`/span yapısına alternatif değil, öğretici bir minimal örnek; (2) `debug.rs` disassembler düzeni (sabit/byte/jump talimatlarını ayrı yazıcılarla çözümleme) — `uw_decomp`/`uw log` kaynak eşlemesi için görsel fikir; (3) REPL ve `scripts/tdd.sh`/`repl.sh` geliştirme döngüsü — UW CLI'ye "interaktif `uw sim` kabuğu" fikri için küçük örnek; (4) `RULES_TABLE: [ParseRule; 40]` Pratt tablosu — yeni bir ifade ayrıştırıcı yazılırsa tablo tabanlı öncelik örneği.
+- **Alınmayacaklar:** `unsafe transmute`, ham işaretçili `StringInterner`, boş `free_object`, tek geçişli eksik derleyici, `Rc<RefCell<...>>` paylaşımı; UW'nin mevcut `uw_core`/`uw_sim` altyapısına kalite katmaz.
+
+## Maliyet (gün)
+
+- **Okuma/referans: 0,25-0,5 gün** — `chunk.rs`, `vm.rs`, `debug.rs` ve `compiler.rs` (`RULES_TABLE`/`emit_jump`) okunup not çıkarılır; kod yazılmaz.
+- **Kod alma/uyarlama: 0 gün (önerilmez)** — lisans uygun olsa da 2020 tarihli, 2 testsiz ve eksik bir eğitim projesidir; UW'ye taşınacak bir modül yoktur. İleride sıfırdan temiz bir bytecode oyuncak VM yazmak istenirse 1-2 gün sürer ve rslox'a bağımlı olmaz.
+
+## Riskler ve tuzaklar
+
+- **Bakım ve tarih:** Son commit 2020-02-06; 3 yıldız, 0 açık konu, güncelleme yok. Rust edition 2018 ve çok eski `cargo-watch 7.3.0` bağımlılığı güncel araçlarla uyumsuz olabilir; bu incelemede derlenmedi.
+- **Eksik dil/VM:** Closure, sınıf, kalıtım, çöp toplama yok; `memory.rs` yalnız iskelet. "Lox VM" diye anılmasına rağmen Lox'un önemli kısmı uygulanmamıştır; `uw_sim` eşdeğeri sanılmamalıdır.
+- **Bellek güvenliği:** `unsafe transmute` (`OP_MAX` kontrolü olsa da `Op`'a yeni varyant eklenince `OP_MAX` güncellenmezse yanlış varyant/UB riski) ve `InternalStrRef(*const str)` ham işaretçi; `free_objects` döngüsü boş `free_object` ile anlamsız. Kopya alınırsa bu kısımlar yeniden yazılmalıdır.
+- **Test yokluğu:** Yalnız 2 birim testi (talimat dönüşümü) vardır; dil davranışı için otomatik test yoktur. `examples/` iki dosyadır; "çalışıyor" iddiası bu incelemede doğrulanmadı.
+- **Lisans riski yok:** Unlicense nettir; yalnız üçüncü taraf fikri olan *Crafting Interpreters* `clox` tasarımından esinlenme vardır, kitabın kodu bu repoda yoktur.
+
+## Öneri
+
+**P2 — şimdilik geç; yalnız isteğe bağlı okuma referansı.** İlk somut adım (isteğe bağlı, düşük öncelik): UW'de `uw_sim` için bytecode VM ihtiyacı hiç gündeme gelirse `src/chunk.rs` + `src/debug.rs` + `src/vm.rs`'deki yığın/çerçeve yapısını 1 saatlik okumayla not etmek; aksi hâlde ROADMAP'e iş açılmaz. Lisans uygun olsa da kod kopyalanması önerilmez.

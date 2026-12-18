@@ -1,0 +1,52 @@
+# dgrunwald/rust-cpython
+
+> **Özet:** Rust'tan CPython C API'sine güvenli bağlama sağlayan `cpython` crate'i (0.7.2); Python 3.7–3.12 yanında `python27-sys` feature'ı ile **Python 2.7**'yi de destekleyen hâlâ bilinen tek Rust köprüsü. Bakımı durdurulmuş (README PyO3'e yönlendiriyor) ve CI'da Python 2.7 test edilmiyor; UW `uw_kitrun` için geçici/izole bir gömme alternatifi veya differential test aracı olabilir, ürünün ana bağımlılığı olmamalıdır (P1).
+
+| Alan | Değer |
+|---|---|
+| Bağlantı | <https://github.com/dgrunwald/rust-cpython> (crate: <https://crates.io/crates/cpython>) |
+| Son commit | 2024-08-14, `a60f149` (GitHub API `pushed_at=2024-08-14T18:24:30Z`, `archived=false`, `stars=1836`, `forks=134`, `default_branch=master`; klon `git log -1`: `2024-08-14 19:24:30 +0100`, Mark Juggurnauth-Thomas, "Merge pull request #297 from dtolnay-contrib/body"; erişim 2026-12-18) |
+| Lisans | MIT (`cpython` crate) — `LICENSE`: "Copyright (c) 2015 Daniel Grunwald", MIT metni; `Cargo.toml:17` `license = "MIT"`; API `license.spdx_id=MIT`. Alt crate'ler `python27-sys` ve `python3-sys`: **Python-2.0** (`python27-sys/Cargo.toml:14`, `python3-sys/Cargo.toml:14`); çalışma zamanı CPython 2.7 ayrıca PSF/Python License (`README.md:16`) |
+| Klon | `_yerel/acikkaynakarastirma/repolar/rust-cpython/` — SHA `a60f149f2f64be2d533cf72364fdaeaa8b08893f` (`git log -1`; `git clone --depth 1`) |
+| Dil / boyut | Rust (edition 2018; `src/` 10 ana dosya + `objects/`, `py_class/`, `serde/`; crates.io 0.7.2 sayımı 14.343 kod satırı Rust), `python27-sys/`, `python3-sys/`, `examples/`, `extensions/`, `tests/`; 188 dosya, 1,26 MB (API `size=6718` KB); 152 `#[test]` (bunun 69'u `tests/*.rs` entegrasyon testi) |
+| Öncelik | **P1** — v0.5/geçiş dönemi için Python 2.7'yi Rust'tan çağırma yolu; bakımsız ve Py2.7 CI kapsamı dışında olduğundan yalnız izole adapter/araştırma |
+
+## Ne yapar (kanıtlı)
+
+- **Güvenli CPython bağlaması:** `Python<'p>` GIL token'ı, `GILGuard`, referans sayımlı `PyObject`/`Py<T>`, `PyDict`, `PyList`, `PyString`, `PyBool`, `PyTuple` vb. sarmalayıcılar ve dönüşümler (`src/lib.rs`, `src/python.rs`, `src/objects/*`, `src/py_class/*`). Kullanım örneği README'de: `Python::acquire_gil()`, `py.import("sys")`, `py.eval(...)`, `py_fn!`, `py_module_initializer!` (`README.md:38-57`, `:85-107`; `examples/hello.rs`).
+- **Python 2.7/3 seçimi feature ile:** `Cargo.toml:48-59` `python27-sys` ve `python3-sys` optional; varsayılan `default = ["python3-sys"]`. Python 2.7 için belgelenen kullanım (`src/lib.rs:52-60`): `default-features = false`, `features = ["python27-sys"]`. Python 2 moduna özel `extension-module-2-7` (`Cargo.toml:78`) ve `py2-no-auto-unicode-promotion` (`:116`) feature'ları var; Python 2 uyumlu string/unicode dalları `src/objects/string.rs` içinde `#[cfg(feature = "python27-sys")]` bloklarındadır (`:33`, `:46-57`, `:94`, `:246`, `:338-393`).
+- **Windows bağlama zinciri (`python27-sys/build.rs`, `python3-sys/build.rs`'ten üretilir):** Windows'ta `cargo:rustc-link-lib=pythonXY:python27` (`python27-sys/build.rs:252-263`) ve `exec_prefix\libs` arama yolu (`:373-375`); `sysconfig` bayrakları Windows'ta sorgulanmaz, `Py_UNICODE_SIZE=2`, `Py_UNICODE_WIDE=0`, `WITH_THREAD=1`, `Py_USING_UNICODE=1` sabit yazılır (`:129-156`). Uygun yorumlayıcı `PYTHON_SYS_EXECUTABLE` ortam değişkeniyle verilir; yoksa PATH'te `python`, `python2`, `python2.7` sırayla denenir (`:270-315`).
+- **Yorumlayıcı yaşam döngüsü:** `prepare_freethreaded_python()` ilk çağrıda `Py_InitializeEx(0)` (sinyal işlemesiz), `PyEval_InitThreads()`, `PyEval_SaveThread()` yapar (`src/pythonrun.rs:47-84`); Python 2.7 için `PyEval_ThreadsInitialized` ön kontrolü ayrıdır (`:58-63`). `no-auto-initialize` feature'ı otomatik `Py_Initialize`'ı kapatır (`Cargo.toml:99-111`). Hatalar `PyErr` → Python exception köprüsüyle taşınır (`src/err.rs`).
+- **Sürüm ve bakım durumu:** crate 0.7.2, 2024-07-02'de yayımlanmış (crates.io API; toplam 1.407.796 indirme, son dönem 94.121, 18 sürüm). README başında ve sonunda "no longer actively maintained. Please switch to PyO3 instead." uyarısı var (`README.md:4-5`, `:22-23`). Desteklenen Python: 2.7 ve 3.7–3.12 (`README.md:18-20`); MSRV Rust 1.41.1 (`:25`). CHANGELOG 0.7.2'de Python 3.12, 0.7.1'de 3.11 eklenmiş; son yıllarda yeni iş Python 3 tarafında.
+- **Test ve CI:** `src/` + `tests/` içinde toplam 152 `#[test]` (örn. `tests/test_class.rs` 47, `tests/test_sharedref.rs` 13, `tests/test_function.rs` 8, `tests/test_thread_exit.rs` 1); `extensions/hello.rs` ve `extensions/tests/` örnek/eklenti testleri; `tests/check_symbols.py` nightly sembol denetimi. Ancak `.github/workflows/test.yml` matrisleri yalnız **Python 3.7–3.12**'dir (Linux `:16`, macOS `:53`, Windows `:90`); Python 2.7 CI işi yoktur. `Makefile:16-20` Python 2 algılanırsa `python27-sys` feature'ını seçer, `:34-35` `py_class_impl2.rs`'i `PY=2` ile üretir.
+
+## Lisans ve kod alınabilir mi
+
+- **Kod alınabilir (MIT + Python-2.0).** `cpython` crate'i MIT lisanslıdır (`LICENSE`, `Cargo.toml:17`); MIT metni telif ve izin bildiriminin korunmasını ister. `python27-sys`/`python3-sys` alt crate'leri Python-2.0 (PSF) lisanslıdır; bu da izin vericidir, lisans metni/atıf korunmalıdır. UW PolyForm-Noncommercial-1.0.0 ile çatışma yoktur; bağımlılık olarak eklenirse veya kaynak alınırsa MIT/Python-2.0 bildirimleri korunur.
+- **CPython çalışma zamanı ayrıdır:** `python27.dll`, `python27.lib`, header'lar ve standart kütüphane bu crate'e dâhil değildir; kullanıcının makinesindeki Python 2.7 kurulumundan gelir ve PSF lisansına tabidir. UW'nin kit Python 2.7'sini yeniden dağıtmama kuralı (AGENTS madde 4) korunur; crate'e yalnız bağlama kodu girer.
+- Yeniden kullanımda en düşük risk: `cpython = { version = "0.7", default-features = false, features = ["python27-sys"] }` bağımlılığı + atıf; kaynak kopyalamak yerine bağımlılık kullanmak güncelleme/lisans takibini kolaylaştırır.
+
+## UW'ye somut kazanç
+
+- **`uw_kitrun` için gömülü çalıştırma seçeneği:** UW bugün kitin `process_*.py` adımlarını `Command::new(python)` ile **her adım için ayrı süreç** başlatarak koşar (`crates/uw_kitrun/src/lib.rs:489-493`); varsayılan yorumlayıcı `C:\Python27\python.exe` (`:27-28`), `$UW_PYTHON27` ile değiştirilebilir (`:30-38`, `:58-66`), adım listesi `build_module.bat`'tan çıkarılır (`:292-293`). `cpython` + `python27-sys` ile aynı yorumlayıcı tek sürece gömülüp `process_*.py` modülleri `PyImport`/`eval` ile çağrılabilir; süreç açma/yeniden Python başlatma maliyeti kalkar, `sys.path` staging dizinine doğrudan ayarlanır, Python hataları `PyErr` olarak Rust'a döner (alt süreç stdout/stderr ayrıştırmaktan sağlam).
+- **Differential/golden test köprüsü:** UW'nin eski (Python 2.7) kit derleyicisiyle karşılaştırmalı çıktı testleri, Rust testinin içinden gömülü Python 2.7 çağrılarak tek süreçte koşturulabilir; `tests/` için ayrı bir "Py2.7 adapter" crate'i veya feature-gate'li yardımcı, kit staging kopyasına dokunmadan çalışır.
+- **Neden PyO3 değil:** README PyO3'e yönlendiriyor (`README.md:4-5`) ama PyO3 Python 2.7'yi desteklemez; Python 2.7'yi süreç dışına çıkarmadan çağırmak isteyen bir Rust aracı için `cpython` 0.7.2 pratikte tek adaydır. UW'nin hedefi Python 2.7'yi tamamen sökmek olduğundan bu yalnız **geçiş dönemi** aracıdır.
+- **Mimari uyarı:** `uw_kitrun` şu anki süreç-izolasyonu sayesinde kit script'inin `exit()` çağırması, global durumu kirletmesi veya çökmesi UW sürecini düşürmez. Gömülü Python bunu değiştirir; bu yüzden kazanç ancak ölçülen süreç-başına maliyet anlamlıysa ve adım izolasyonu korunacak şekilde (ör. yalnız ayrı test/araç süreci) değerlendirilmelidir.
+
+## Maliyet (gün)
+
+- **Prototip adapter (ayrı feature-gate'li crate veya `tools/py27-bridge`): 1-2 gün** — Windows x64 Python 2.7 kurulumu, `PYTHON_SYS_EXECUTABLE`, `python27.lib`/`python27.dll`, `sys.path` staging ayarı, tek bir `process_init.py`/`process_strings.py` adımını gömülü çağırıp `uw_kitrun` alt süreç çıktısıyla karşılaştırma ve süre ölçümü.
+- **Üretimleştirme (hata yönetimi, cp1254/cp1252 kodlamalar, zaman aşımı, `Py_Finalize`/yeniden init, Windows mimari kontrolü, fallback): 2-4 gün** — çoğu senaryoda alt süreç yolu yeterli olduğundan bu yatırım gerekçelendirilmelidir.
+- **Yalnız referans/not: 0,5 gün** — `uw_kitrun` README'sine "gömülü Python 2.7 alternatifi için `cpython 0.7.2`" notu; kod değişmez.
+
+## Riskler ve tuzaklar
+
+- **Bakımsız:** README açıkça bakımın durduğunu ve PyO3'e geçilmesini söylüyor (`README.md:4-5`, `:22-23`); son commit 2024-08-14, son sürüm 0.7.2 (2024-07-02). Güvenlik/hata yaması beklenmemeli; yeni Rust sürümleriyle (edition 2018, `paste = "1"` vb. bağımlılıklar) uyum zamanla bozulabilir.
+- **Python 2.7 CI'da test edilmiyor:** `.github/workflows/test.yml` yalnız 3.7–3.12 matrisi. Python 2.7 yolu README'de destekli görünse de 2026 itibarıyla bayatlamış olabilir; ilk prototipte `python27-sys` derlemesi ve çalışma zamanı ayrıca kanıtlanmalıdır.
+- **Windows kurulum/ABI:** `python27-sys/build.rs:129-156` bayrakları sabit kodlar (UCS-2 varsayımı), `{exec_prefix}\libs` ve `python27` kütüphane adını bekler (`:252-263`, `:373-375`); Python 2.7'nin mimarisi (32/64-bit) Rust hedefiyle eşleşmeli, `python27.dll` çalışma zamanında bulunmalı, `sys.path`/`PYTHONHOME` doğru ayarlanmalıdır. `PYTHON_SYS_EXECUTABLE` yanlış sürüme işaret ederse build.rs hata verir (`:276-294`).
+- **Gömülü yorumlayıcı riski:** `Py_InitializeEx`/`Py_Finalize` döngüleri ve thread durumu kırılgandır (`src/pythonrun.rs:47-84`); kit `process_*.py` scriptleri global değişken, `sys.argv`, `exit()` ve cp1254/cp1252 kodlamalı kaynaklar kullanır. Yanlış kullanım tüm UW sürecini çökertir; `no-auto-initialize` ve GIL kuralları çağıran tarafta dikkat ister.
+- **Kapsam yanılgısı:** `cpython` yalnız Python 2.7 C API'sini sarar; Python 2.7'nin kendisini, `python27.dll`'i veya `colorama`/kit bağımlılıklarını getirmez. "Rust'tan Python 2.7 çalışır" iddiası hedef makinede Python 2.7 kurulu ve uyumlu olmadan geçerli değildir.
+
+## Öneri
+
+**Yalnız referans / izole adapter (P1); ürünün ana bağımlılığı olmasın.** İlk somut adım: `uw_kitrun` adım koşumunun süreç-başına spawn maliyetini ölç (kaç adım, toplam süre); anlamlı bir fark varsa varsayılan kapalı feature-gate'li ayrı bir deney crate'inde `cpython 0.7.2` (`default-features = false`, `features = ["python27-sys"]`) ile tek bir adımı gömülü çalıştırıp çıktıyı ve süreyi mevcut alt süreç yöntemiyle karşılaştır; doğrulama yalnız GitHub Actions/Windows + Python 2.7 ortamında yapılır, aksi hâlde mevcut süreç yöntemi korunur.

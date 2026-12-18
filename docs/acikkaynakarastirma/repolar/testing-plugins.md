@@ -1,0 +1,55 @@
+# Ortham/testing-plugins
+
+> **Özet:** MIT lisanslı, 60 izlenen dosyalık küçük bir **binary test fixture** deposu: Morrowind, Oblivion, Skyrim, Skyrim SE, Fallout 4 ve Starfield için elle/xEdit/Creation Kit ile üretilmiş boş `.esp`/`.esm`/`.esl`, BSA/BA2 arşivleri ve bir DDS içerir; **hiç kod içermez**. Bunlar Bethesda plugin formatlarıdır (TES3/TES4), UW'nin Warband Module System hedefiyle doğrudan bağlantısı yoktur. RAPOR'daki "P0, UW Pack parser test korpusu" değerlendirmesi ancak UW Bethesda `.esp`/`.esm` okuyucusu hedeflerse geçerlidir; bugünkü kapsamda değer yalnız master/override/light-flag senaryoları için test tasarımı referansıdır (koşullu P2).
+
+| Alan | Değer |
+|---|---|
+| Bağlantı | <https://github.com/Ortham/testing-plugins> (GitHub API `full_name=ortham/testing-plugins`, public, arşivli değil; erişim 2026-12-18) |
+| Son commit | 2024-06-25, `d9b28a2` ("Remove master flag from Morrowind .esp plugins") — `git log -1`: `d9b28a2062a12f3a40bc9b13be9d6f5731c81249`, `2024-06-25 17:36:49 +0100`; GitHub REST API (`gh api repos/Ortham/testing-plugins`, 2026-12-18): `pushed_at=2024-06-25T16:37:38Z`, `default_branch=master`, `archived=false`, `created_at=2014-10-04`, 7★, 3 fork, 31 commit (contributors: Ortham 28 + matortheeternal 3) |
+| Lisans | **MIT** — GitHub API `license.spdx_id=MIT`; klon `LICENSE:1-3`: "The MIT License (MIT) / Copyright (c) 2014 Oliver Hamlet"; README lisans metni değil, yalnız kapsamı anlatır |
+| Klon | `_yerel/acikkaynakarastirma/repolar/testing-plugins/` — SHA `d9b28a2062a12f3a40bc9b13be9d6f5731c81249` (`git log -1`; `git clone --depth 1 --single-branch`, shallow, 60 izlenen dosya, `.git` dahil 90 dosya / 545.917 bayt) |
+| Dil / boyut | **Kod yok** (0 `.cpp/.py/.rs/.md` dışı kaynak); 2 metin dosyası (`README.md`, `LICENSE`) + 58 binary: 27 `.esp`, 22 `.esm`, 1 `.esl`, 3 `.bsa`, 2 `.bsl`, 1 `.dds`, 2 `.ba2`; dosya boyutları 52 B–67.240 B; 6 oyun klasörü (Fallout 4 4, Morrowind 10, Oblivion 11, Skyrim 12, SkyrimSE 13, Starfield 8 dosya); GitHub API `size=31` KB |
+| Öncelik | **P2 (koşullu)** — doğrudan UW işi değil, kod yok. RAPOR'daki P0 yalnız "UW Bethesda plugin parser'ı yazacak" varsayımıyla geçerli; böyle bir hedef yoksa yalnız test senaryosu tasarımına fikir verir. Bethesda formatı hedeflenirse MIT sayesinde hazır fixture korpusu olur ve P0'a yükselir. |
+
+## Ne yapar (kanıtlı)
+
+- **Amaç (`README.md:4`):** `libbsa`, `libespm`, `libloadorder` ve `LOOT`'u geniş yükleme sırası kombinasyonlarıyla test etmek için plugin ve master dosyaları. Yani bir kütüphane/araç değil, başka projelerin testlerinin okuduğu sabit ikili örneklerdir.
+- **Morrowind (`README.md:6-14`, `Morrowind/Data Files/` 10 dosya):** Hex editörle elle yapılmış TES3 pluginleri; tüm kayıtlar `GMST`. `Blank.esm` 10 kayıt (açıklama alanı `v5.0`), `Blank - Master Dependent.esm` 8 kayıt (4'ü `Blank.esm` kayıtlarıyla aynı), `Blank.esp` 6 kayıt. Klonda ayrıca `Different`, `Master Dependent`, `Plugin Dependent` adlı 7 varyant vardır. İlk baytlar `TES3` (`54 45 53 33`).
+- **Oblivion (`README.md:16-27`, `Oblivion/Data/` 11 dosya):** xEdit ile üretilmiş, header-only, minimal `BOOK` kayıtları; `Blank.esm` 10 kayıt (biri interior `CELL`), `Blank - Master Dependent.esm` 8 kayıt (4'ü override), `Blank.esp`; ek olarak BSA Commander ile yapılmış `Blank.bsa` (736 B, sihirli bayt `BSA\0`; içinde yalnız bu deponun `LICENSE` dosyası sıkıştırılmış). İlk baytlar `TES4`.
+- **Skyrim (`README.md:29-46`, `Skyrim/Data/` 12 dosya) ve Skyrim SE (`README.md:48-52`, `SkyrimSE/Data/` 13 dosya):** xEdit ile üretilmiş 10'ar plugin (minimal `BPTD` kayıtları; Fallout 3/New Vegas kayıt formatıyla da uyumlu), `Blank.bsa` + `Blank.bsl`. `Blank.esm` 67.240 bayttır; `TES4` başlığı 16.384 adet `0x00000000` FormID referansı taşıyan bir `XXXX`+`ONAM` alt kaydı içerir (README + başlık boyutu doğrulaması). SkyrimSE dosyaları Skyrim'dekilerle aynı blob SHA'larına sahiptir; **ek olarak `Blank.esl`** (1.036 B, aynı içerik + header'da light master bayrağı) vardır. Klonda `Blank.esl` başlığının 8–11. baytları `00 02 00 00` (0x00000200, light/ESL bayrağı) olarak okundu.
+- **Fallout 4 (`README.md:54-63`, `Fallout 4/Data/` 4 dosya):** `Blank.esp` tek kayıt bile içermez (99 B); `Blank.dds` 320.552 B (Paint.NET'da kaydedilmiş 800×600 beyaz DDS, sihirli bayt `DDS `); `Blank - Main.ba2` ve `Blank - Textures.ba2` Creation Kit BA2 arşivleri (sihirli bayt `BTDX`; içlerinde yalnız `LICENSE` ve `Blank.dds`).
+- **Starfield (`README.md:65-78`, `Starfield/Data/` 8 dosya):** Creation Kit ile üretilmiş `Blank.esp` (10 kayıt, biri interior `CELL`) ve bunun `full` / `medium` / `small` (light) master export'ları; `Blank - Override.esp` (1 override kayıt, override bayrağı hex'te elle set edilmiş) ve onun `full` / `medium` / `small` export'ları. Başlık bayrakları klonda doğrulandı: `Blank.full.esm` 0x00000001, `Blank.medium.esm` 0x00000401, `Blank.small.esm` 0x00000501, `Blank - Override.esp` 0x00000200, `Override.full.esm` 0x00000201, `Override.medium.esm` 0x00000601, `Override.small.esm` 0x00000301.
+- **Çalışma zamanı/test yok:** Depoda derleme dosyası, betik, test runner veya uygulama kodu bulunmaz; bütün "iş" başka depoların bu dosyaları okuyup beklenen yükleme sırası/override sonuçlarını sınamasıdır. Commit geçmişi API'de 31 commit (2014 ilk commit → 2024 Morrowind flag düzeltmesi); bu incelemede hiçbir dosya çalıştırılmadı/üretilmedi, yalnız başlık baytları ve dosya boyutları okundu.
+
+## Lisans ve kod alınabilir mi
+
+- **MIT — dosyalar atıfla alınabilir; ancak alınacak kod yoktur.** GitHub API `license.spdx_id=MIT`; `LICENSE:1-3` standart MIT metnidir ("Copyright (c) 2014 Oliver Hamlet"). Binary fixture'lar da aynı lisans kapsamında dağıtılır. UW test klasörüne kopyalanırsa `LICENSE` dosyası ve telif satırı korunmalı, commit/dosya başında kaynak + atıf yazılmalıdır.
+- **Ancak önce tüketici gerekir:** UW'de bugün TES3/TES4 okuyan bir crate yoktur (`uw_patch`/`uw_record_patch`/`uw_atlas` Warband kayıtlarına bakar). Tüketici olmadan bu 58 binary'yi depoya test fixture diye eklemek ölü ağırlık olur. Bu yüzden lisans izin verse de **şimdilik kopyalamamak** doğru karardır.
+- **Veri kökeni notu:** README'ye göre dosyalar boş/minimal kayıtlardır; kullanıcı oyun verisi veya Telifli mod içeriği içermez. Bir Bethesda okuyucusu geliştirilirse bu korpus test girdisi olarak kullanılabilir; kaynak atfı yine korunur.
+
+## UW'ye somut kazanç
+
+- **RAPOR'daki çerçeveyle farkı açıkça yaz:** `RAPOR.md` bu repoyu "UW Pack parser, master zinciri, override ve ESL testleri için gerçek binary test korpusu (P0)" diye listeler. Oysa RAPOR §1'deki **UW Pack / Mod Merger** işi Warband `module_*.py` mod parçalarını birleştirmeye aitken bu depodaki dosyalar Bethesda `.esp/.esm/.esl` ikilileridir. UW'nin mevcut `uw_patch`, `uw_record_patch`, `uw_atlas/schema` kayıt modeli Warband tabloları içindir; bu repodan doğrudan beslenecek bir crate/komut yoktur.
+- **Fikir düzeyinde (test tasarımı) değer:** Depo, "aynı adlı master'a bağlı plugin", "plugin'e bağımlı plugin", "iki farklı kök (`Blank` / `Blank - Different`) ve çapraz bağımlılıklar", "0 kayıtlı plugin", "override bayraklı plugin", "light/ESL bayrağı" ve "full/medium/small master bayrak ailesi" gibi uç durumları **tek tek küçük dosyalarla** izole eder. UW Pack için master/override/namespace/light-flag semantiğini tasarlarken bu senaryo matrisi kopyalamadan kontrol listesi olarak kullanılabilir; karşılıklarını UW kendi veri modeliyle (küçük YAML/TOML test modları) sıfırdan yazar.
+- **Büyük alt kayıt uç durumu:** `Skyrim/Blank.esm` başlığındaki ~64 KB'lık `XXXX`+`ONAM` bloğu, "başlıkta çok büyük bir referans dizisi" uç durumunun örneğidir; bir parser/yazıcıda boyut sınırı testi fikri verir (dosya yine kopyalanmaz).
+- **Koşullu P0 senaryosu:** Yalnız UW ileride Bethesda pluginlerini okuyan/yazan bir araç (ör. `uw_studio` assets/mod yükleyicisi veya çok oyunlu mod yöneticisi) eklerse 60 dosyalık MIT korpusu doğrudan `tests/fixtures/` altına atıfla konur; o zaman master zinciri, override, light flag ve arşiv (BSA/BA2) testleri hazır girdiyle koşulur. Bugünkü yol haritasında (v0.4/v0.5, Warband) böyle bir hedef yoktur.
+
+## Maliyet (gün)
+
+- **Senaryo matrisi çıkarımı / referans notu: 0,25–0,5 gün** — README'yi ve dosya adlarını bir "master/override/light/empty" tablosuna çevirmek; kod yazımı yok.
+- **Koşullu Bethesda fixture entegrasyonu: 0,5 gün** — yalnız tüketici varsa: depoyu `tests/fixtures/` altına MINIMAL kopyalama + `LICENSE`/atıf + beklenen başlık/override tablosunun testlere bağlanması.
+- **Hipotetik Bethesda plugin okuyucusu: 3–8+ gün (ayrı ürün kararı)** — TES3, TES4 (Oblivion/Skyrim/Fallout 4/Starfield), BA2 ve BSA gibi birden çok format ailesi ayrı ayrı ele alınmalıdır; bu depo yalnız küçük örneklerdir, tam format kapsamı için başka kaynak gerekir. UW'nin mevcut işi için önerilmez.
+
+## Riskler ve tuzaklar
+
+- **Yanlış öncelik riski (en önemli):** RAPOR'un P0 notunu gerekçesiz devralıp bu binary'leri UW'ye test korpusu olarak eklemek, hiçbir testin okumadığı 58 dosya ve bakım yükü getirir. Öncelik ancak Bethesda hedefi kararına bağlıdır.
+- **Format karışıklığı:** Aynı depo içinde birden çok format sürümü vardır: Morrowind `TES3`, Oblivion/Skyrim `TES4`, Fallout 4 `BTDX` BA2, Starfield yeni başlık bayrakları; hepsi "Bethesda plugin" diye tek format sanılmamalıdır. Bir test başlık bayrağını yalnız Skyrim kurallarıyla yorumlarsa yanlış sonuç alır.
+- **Dosya adları ve boşluklar:** Yollar boşluk içerir (`Morrowind/Data Files/...`, `Fallout 4/Data/Blank - Main.ba2`); Windows/Linux kabuk ve test komutlarında tırnaklama gerekir. Bazı dosya adları `Blank - Different ...` gibi uzun ve birbirine çok benzer; yanlış dosyayı okuyan test sessizce yanlış senaryoyu geçebilir.
+- **Bakım/düşük aktivite:** 31 commit, 7★, son commit 2024-06-25; Starfield gibi yeni oyunların format değişikliklerinde güncellenmeyebilir. Bir kez fixture olarak alınırsa sabit kalır — bu test için artı, "güncel format kapsamı" sanmak içinse eksi.
+- **Lisans/copyright:** MIT metni ve telifi korunmadan kopyalama yapılmamalı; README'deki `libbsa/libespm/libloadorder/LOOT` bağlantıları bu deponun değil başka MIT/GPL projelerin lisanslarına gider (karıştırılmamalı).
+- **Doğrulanmayanlar:** Kayıt içeriklerinin tamamı ayrıştırılmadı; README'deki kayıt sayıları (10/8/6 vb.) ve üretici araçları bu incelemede bağımsız olarak yeniden üretilmedi. Klon `--depth 1` olduğundan tüm commit geçmişi yok; 31 commit sayısı GitHub API contributors toplamından alındı.
+
+## Öneri
+
+- **Şimdilik geç / yalnız senaryo referansı (koşullu P2); depoya kopyalama yok.** İlk somut adım: UW Pack (v0.5) master/override/namespace tasarımı sırasında bu depodaki 6 klasörün senaryo adlarını (master-dependent, plugin-dependent, different, empty, override, light/ESL, full/medium/small) bir "beklenen davranış" tablosuna çevirmek ve UW'nin kendi sentetik testlerini bu tablodan sıfırdan yazmak.
+- **Karar değişirse (UW Bethesda `.esp/.esm/.esl` okuyacaksa):** repo MIT olduğundan `LICENSE` + atıfla fixture olarak eklenir; o zaman öncelik P0'a yükselir ve ilk adım başlık bayrağı/override/master tablosunun testlere bağlanmasıdır.

@@ -60,6 +60,8 @@
 | `docs/ogretici/` | SAL-E11/E12 öğretici dersleri (grup 1: menü/diyalog/when/wait; grup 2: class/override/std/assets); kod blokları derlenen örnek projelerden birebir |
 | `docs/bilgi/README.md` | Bilgi tabanı kuralları (kanıt etiketleri) |
 | `docs/bilgi/UI_ENVANTER.md` | Arayüz (presentation/overlay) envanteri: 52 motor işlemi + 5 sunum tetiği, bileşen türleri, animasyon/fare/klavye/koordinat/yazı sınırları, öncelik sıralı kanıtsız deney listesi (Faz 0/1) |
+| `docs/bilgi/studio_denetim/` | Studio denetimi: Morgh, Thorgrim, oyun içi Edit Mode, OpenBRF ve topluluk araçlarıyla karşılaştırmalı özellik matrisleri, iş akışı farkları, tam kapsam tasarımları (birlik+eşya, harita, sahne, varlık, genel yapı) |
+| `docs/acikkaynakarastirma/` | Açık kaynak araştırması: RAPOR.md (18 tema, 363 kaynak), notlar/ (18 ham not), repolar/ (274 depo için ayrı rapor + ENVANTER.md + _SABLON.md), 5 tema özeti (ozet_*.md), README.md sistem kuralları |
 | `docs/bilgi/otomatik-oyun-testi.md` | Oyunu yapay zekânın kendisi denemesi: dış araçlar, hat önerisi, ilk deney |
 | `docs/bilgi/baslangic-akisi.md` | Yeni oyunun başlangıç sırası ve nereden kesilir |
 | `docs/bilgi/krallik-araligi.md` | Krallık/merkez/lord aralıkları (`kingdoms_begin..end` vb.): kitin tanımı, `game_start` kullanımı, 17 modun yöntemi, E12 aday karşılaştırması |
