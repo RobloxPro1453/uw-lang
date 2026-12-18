@@ -1,19 +1,31 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-16 · kayıt: 174 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-18 · kayıt: 178 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
 | Yöntem | Tur | Ort. verim (puan / 5s puanı) | Toplam kota5s | Toplam puan |
 |---|---|---|---|---|
+| 27-table-gate | 1 | 12.75 | 2 | 25.5 |
+| monaco-editor-all | 1 | 12.75 | 2 | 25.5 |
+| photoshop-layers | 1 | 12.75 | 2 | 25.5 |
+| targeted-cargo-test | 1 | 12.75 | 2 | 25.5 |
 | hedefli-test | 134 | 6.06 | 366 | 2219.3 |
 | tek-yurutucu | 118 | 5.72 | 370 | 2116.8 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
 | coderabbit-milestone | 1 | 2.00 | 6 | 12.0 |
 | katman12-yerel | 1 | 2.00 | 6 | 12.0 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
+| denetim | 1 | 1.74 | 7 | 12.2 |
+| tek-claude | 1 | 1.74 | 7 | 12.2 |
 | tek-akis | 10 | 1.56 | 81 | 126.6 |
+| browser-gorsel-denetim | 1 | 0.95 | 15 | 14.3 |
+| hedefli-yerel-test | 1 | 0.95 | 15 | 14.3 |
+| hibrit-bulut-ci | 1 | 0.95 | 15 | 14.3 |
 | probe-dongusu | 2 | 0.94 | 37 | 34.7 |
+| bulut-ci-katman3 | 1 | 0.88 | 32 | 28.1 |
+| lsp-hover-v2 | 1 | 0.88 | 32 | 28.1 |
+| studio-olgunlastirma | 1 | 0.88 | 32 | 28.1 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
 | paralel-ajan | 2 | 0.68 | 15 | 10.2 |
 | tam-kapi | 28 | 0.46 | 246 | 113.3 |
@@ -209,8 +221,12 @@ Tarih: 2026-12-16 · kayıt: 174 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 170 | 2026-12-14T22:18 | tek-yurutucu, hedefli-test | 5 | 3.1 | 0.62 (tahmini) | Backend CR round 2: 20 findings triaged (17 fixed, 1 refuted git-branch, 1 parked inherited-pack seeding, talk/sim new-code hardened); backend 80 + frontend green |
 | 171 | 2026-12-16T18:03 | katman12-yerel, coderabbit-milestone, tek-akis | 6 | 12.0 | 2.00 (tahmini) | v0.5.0: uw view 95.3% v1 gate, pure-UW stdlib K1/K3/rand/curve, uw lsp v2 + Studio IntelliSense, Map Editor 3D Calradia terrain + authoring; CodeRabbit 26 files 0 findings |
 | 172 | 2026-12-16T18:41 | tek-akis | 15 | 23.3 | 1.55 (tahmini) | v0.4.0 v1-olgunlastirma: uw view 95.4% + tum Native hedefler, 10 saf std modulu (list HOF, K3 Timer, K5 settings, L8 debug), O0.2 3/3 mod paritesi (Diplomacy+Freelancer+Floris), Studio Native Gezgini + tek tik override + 3B harita igne secimi, resmi v1 45.8% -> 55.0% |
+| 173 | 2026-12-16T19:12 | monaco-editor-all, photoshop-layers, 27-table-gate, targeted-cargo-test | 2 | 25.5 | 12.75 | Studio Monaco LSP+Explorer sync+Photoshop Map Editor+PartyInspectorCard + ROADMAP I2/I3/I4/I5/I6/I10 (v1 55.0->57.1%) |
+| 174 | 2026-12-16T19:52 | bulut-ci-katman3, studio-olgunlastirma, lsp-hover-v2 | 32 | 28.1 | 0.88 | Ozel bulut CI kuruldu (5 gercek regresyon yakalanip duzeltildi), LSP hover v2, SearchSelect, Photoshop harita katmanlari ve canli Atlas tabanli mekan/ikon/menu/sahne studyosu |
+| 175 | 2026-12-17T00:15 | hibrit-bulut-ci, browser-gorsel-denetim, hedefli-yerel-test | 15 | 14.3 | 0.95 (tahmini) | v0.3.0 olgunlastirma: Harita Editoru 5 kok-neden onarimi, uw_core hook turu, uw_patch set_part, Studio UX gorsel denetim+cila, tam bulut CI |
+| 176 | 2026-12-18T10:00 | tek-claude, denetim | 7 | 12.2 | 1.74 | dal duzeni main + roadmap denetimi |
 
 ## Sonuç ve sıradaki deneme
 
-- En verimli: **hedefli-test** (6.06). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
+- En verimli: **27-table-gate** (12.75). Varsayılan yöntem bu olsun; kanıt zayıfsa (<3 tur) bir tur daha dene.
 - Ağırlıkları değiştirdiysen ya da yeni yöntem bulduysan gerekçesini tek satır DERSLER'e (`cv lesson`) yaz.
