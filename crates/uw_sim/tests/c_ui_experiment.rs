@@ -36,20 +36,15 @@
 
 use uw_sim::{Arg, Op, SimError, Vm};
 
+mod common;
+use common::{name, op};
+
 /// İki ekranın `on_load` kuyruğundaki dayanma süresi
 /// (`presentation_set_duration 999999`, `lower/ui.rs:426`).
 const KEEP_UP_DURATION: i64 = 999_999;
 
 const STAMINA_HUD: &str = "prsnt_uw_stamina_stamina_hud";
 const HEADCOUNT_HUD: &str = "prsnt_uw_headcount_headcount_hud";
-
-fn op(name: &str, args: Vec<Arg>) -> Op {
-    Op::new(name, args)
-}
-
-fn name(s: &str) -> Arg {
-    Arg::Name(s.into())
-}
 
 /// Bir sunumu açıp süresini veren `on_load` iskeleti (overlay'ler simde yok).
 fn open(name_: &str) -> Vec<Op> {

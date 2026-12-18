@@ -432,13 +432,10 @@ mod tests {
                     continue;
                 }
                 records += 1;
-                match owners.insert(path.clone(), (table.clone(), entry.index)) {
-                    Some((other_table, other_index)) => collisions.push(format!(
-                        "{path}: {other_table}[{other_index}] and {table}[{}]",
-                        entry.index
-                    )),
-                    None => {}
-                }
+                if let Some((other_table, other_index)) = owners.insert(path.clone(), (table.clone(), entry.index)) { collisions.push(format!(
+                    "{path}: {other_table}[{other_index}] and {table}[{}]",
+                    entry.index
+                )) }
             }
         }
         for (folder, files) in &folders {

@@ -207,9 +207,11 @@ fn synthetic_mini_mod_loads_ids_and_script_blocks() {
 
 #[test]
 fn decode_operand_resolves_tags_and_keeps_plain_integers() {
-    let mut m = TxtMod::default();
-    m.variables = vec!["g_unused".into(), "g_x".into()];
-    m.quick_strings = vec!["Hello_there".into()];
+    let mut m = TxtMod {
+        variables: vec!["g_unused".into(), "g_x".into()],
+        quick_strings: vec!["Hello_there".into()],
+        ..Default::default()
+    };
     m.set_ids(
         "troops",
         vec!["trp_zero".into(), "trp_one".into(), "trp_two".into()],
@@ -245,8 +247,10 @@ fn decode_operand_resolves_tags_and_keeps_plain_integers() {
 
 #[test]
 fn read_block_decodes_a_count_prefixed_block() {
-    let mut m = TxtMod::default();
-    m.variables = vec!["g_unused".into(), "g_x".into()];
+    let mut m = TxtMod {
+        variables: vec!["g_unused".into(), "g_x".into()],
+        ..Default::default()
+    };
     m.set_ids("scripts", vec!["script_first_script".into()]);
 
     let toks: Vec<i64> = vec![

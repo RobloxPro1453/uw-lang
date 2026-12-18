@@ -60,7 +60,7 @@ fn scratch(name: &str) -> PathBuf {
 /// Exports `atlas` with `schema` into `<root>/hikayem` and returns that folder.
 fn exported(atlas: &Atlas, schema: &Schema, root: &Path) -> PathBuf {
     let out = root.join("hikayem");
-    export(atlas, &[schema.clone()], &out, &mut |schema, entry| print(schema, entry)).expect("export");
+    export(atlas, std::slice::from_ref(schema), &out, &mut |schema, entry| print(schema, entry)).expect("export");
     out
 }
 

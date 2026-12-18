@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -40,7 +41,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { api, inTauri, validateCreateName, type FileEntry } from "../../api";
+import { api, inTauri, severityOf, validateCreateName, type FileEntry } from "../../api";
 import { baseName } from "../../lib/paths";
 import { EXPLORER_REFRESH_EVENT, type ExplorerRefreshDetail } from "../../lib/workspaceEvents";
 import { invalidateUwSymbols } from "../../monacoSetup";
@@ -56,6 +57,8 @@ const CODE_EXTS = new Set([
 const DATA_EXTS = new Set(["json", "toml"]);
 
 const SKIP_DIR_NAMES = new Set([".git", ".svn", ".hg", "node_modules", "target", ".evrim", "__pycache__"]);
+// Crash-leftover atomic `slots.lock` temp files (`slots.lock.<pid>.<counter>.new`).
+const LOCK_TEMP_FILE = /^slots\.lock\..*\.new$/i;
 
 const ROW_HEIGHT = 24;
 const OVERSCAN = 18;
@@ -113,10 +116,11 @@ function extOf(entry: FileEntry): string {
   return (entry.ext || "").toLowerCase().replace(/^\./, "").trim();
 }
 
-function isInSkippedDir(entry: FileEntry): boolean {
+function isHiddenInExplorer(entry: FileEntry): boolean {
   const parts = cleanRel(entry.rel).split("/").filter((p) => p !== "");
   const dirParts = entry.kind === "dir" ? parts : parts.slice(0, -1);
-  return dirParts.some((p) => SKIP_DIR_NAMES.has(p.toLowerCase()));
+  if (dirParts.some((p) => SKIP_DIR_NAMES.has(p.toLowerCase()))) return true;
+  return entry.kind === "file" && LOCK_TEMP_FILE.test(entry.name || "");
 }
 
 function foldVariants(s: string): string[] {
@@ -154,6 +158,7 @@ function TreeRow({
   title,
   dirty,
   selected,
+  faded,
   top,
   isRenaming,
   renameValue,
@@ -163,6 +168,13 @@ function TreeRow({
   onClick,
   onDoubleClick,
   onContextMenu,
+  dragEnabled,
+  dropTarget,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDragLeave,
+  onDrop,
 }: {
   depth: number;
   icon: ReactNode;
@@ -171,6 +183,7 @@ function TreeRow({
   title?: string;
   dirty?: boolean;
   selected?: boolean;
+  faded?: boolean;
   top: number;
   isRenaming?: boolean;
   renameValue?: string;
@@ -180,6 +193,13 @@ function TreeRow({
   onClick: () => void;
   onDoubleClick?: () => void;
   onContextMenu: (e: MouseEvent<HTMLDivElement>) => void;
+  dragEnabled?: boolean;
+  dropTarget?: boolean;
+  onDragStart?: (e: DragEvent<HTMLDivElement>) => void;
+  onDragEnd?: () => void;
+  onDragOver?: (e: DragEvent<HTMLDivElement>) => void;
+  onDragLeave?: (e: DragEvent<HTMLDivElement>) => void;
+  onDrop?: (e: DragEvent<HTMLDivElement>) => void;
 }) {
   const [hover, setHover] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -207,9 +227,16 @@ function TreeRow({
         onDoubleClick?.();
       }}
       onContextMenu={onContextMenu}
+      draggable={dragEnabled === true}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       title={title ?? label}
+      data-faded={faded ? "true" : undefined}
       style={{
         position: "absolute",
         top,
@@ -222,12 +249,16 @@ function TreeRow({
         paddingLeft: 8 + depth * 14,
         paddingRight: 8,
         cursor: "pointer",
-        background: selected
+        background: dropTarget
           ? "var(--list-selected)"
-          : hover
-            ? "var(--surface-hover)"
-            : "transparent",
+          : selected
+            ? "var(--list-selected)"
+            : hover
+              ? "var(--surface-hover)"
+              : "transparent",
+        boxShadow: dropTarget ? "inset 0 0 0 1px var(--accent)" : undefined,
         color: selected ? "var(--text-strong)" : "var(--text)",
+        opacity: faded ? 0.55 : 1,
         fontSize: 12.5,
         userSelect: "none",
         boxSizing: "border-box",
@@ -361,7 +392,18 @@ export default function Explorer({
   const renameBusyRef = useRef(false);
 
   const [refreshTick, setRefreshTick] = useState(0);
-  const refresh = useCallback(() => setRefreshTick((t) => t + 1), []);
+  // Separate tick for the compiler check behind the "unimported .uw" hint, so a
+  // plain window-focus refresh does not spawn `uw check` every few seconds.
+  const [checkTick, setCheckTick] = useState(0);
+  const refresh = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+    setCheckTick((t) => t + 1);
+  }, []);
+  const [unimportedPaths, setUnimportedPaths] = useState<Set<string>>(() => new Set());
+
+  const dragRelRef = useRef<string | null>(null);
+  const [draggingRel, setDraggingRel] = useState<string | null>(null);
+  const [dropTargetRel, setDropTargetRel] = useState<string | null>(null);
 
   // Virtual scroll state
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -399,6 +441,7 @@ export default function Explorer({
         invalidateUwSymbols();
       }
       setRefreshTick((t) => t + 1);
+      setCheckTick((t) => t + 1);
     };
     window.addEventListener(EXPLORER_REFRESH_EVENT, onRefresh);
 
@@ -433,6 +476,9 @@ export default function Explorer({
     setRenamingRel(null);
     setQuery("");
     setScrollTop(0);
+    dragRelRef.current = null;
+    setDraggingRel(null);
+    setDropTargetRel(null);
   }, [workspace]);
 
   useEffect(() => {
@@ -449,7 +495,7 @@ export default function Explorer({
       .listFiles(workspace)
       .then((res) => {
         if (cancelled) return;
-        setEntries(res.entries.filter((e) => !isInSkippedDir(e)));
+        setEntries(res.entries.filter((e) => !isHiddenInExplorer(e)));
         setLoading(false);
       })
       .catch((e) => {
@@ -462,6 +508,44 @@ export default function Explorer({
       cancelled = true;
     };
   }, [workspace, refreshTick, pushConsole]);
+
+  // Compiler truth for "this .uw file is not built": `uw check --json` warns
+  // `not built: main.uw does not import it ...` for every file outside main.uw's
+  // import chain. No guessing from source here.
+  useEffect(() => {
+    if (!workspace || !inTauri) {
+      setUnimportedPaths(new Set());
+      return;
+    }
+    let cancelled = false;
+    setUnimportedPaths(new Set());
+    const root = workspace;
+    api
+      .runCheck(root)
+      .then((diags) => {
+        if (cancelled) return;
+        const normRoot = normalizePath(root);
+        const next = new Set<string>();
+        for (const d of diags) {
+          if (severityOf(d) !== "warning") continue;
+          if (!d.message.trimStart().toLowerCase().startsWith("not built:")) continue;
+          const normFile = normalizePath(d.file);
+          if (!normFile) continue;
+          let rel = normFile;
+          if (normFile === normRoot) rel = "";
+          else if (normFile.startsWith(`${normRoot}/`)) rel = normFile.slice(normRoot.length + 1);
+          rel = rel.replace(/^\.?\//, "");
+          if (rel) next.add(rel);
+        }
+        setUnimportedPaths(next);
+      })
+      .catch(() => {
+        if (!cancelled) setUnimportedPaths(new Set());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace, checkTick]);
 
   const entryByRel = useMemo(() => {
     const map = new Map<string, FileEntry>();
@@ -652,6 +736,70 @@ export default function Explorer({
     [workspace, closeTabsForPath, selectedRel, pushConsole, refresh],
   );
 
+  // Shared by inline/context-menu rename AND drag-drop move: both go through
+  // `api.renameEntry` -> backend `rename_entry` -> `rename_entry_inner`, which
+  // prepares the `slots.lock` update before touching disk and rolls back on failure.
+  const performMove = useCallback(
+    async (
+      entry: FileEntry,
+      nextRel: string,
+      doneLabel: string,
+      failLabel: string,
+    ): Promise<boolean> => {
+      if (!workspace || !inTauri) return false;
+      const oldRel = cleanRel(entry.rel);
+      const nextPath = joinWorkspacePath(workspace, nextRel);
+      const isDir = entry.kind === "dir";
+      try {
+        await api.renameEntry(entry.path, nextPath, workspace);
+        closeTabsForPath(entry.path, isDir);
+        setSelectedRel(nextRel);
+        pushConsole(`✓ ${doneLabel}: ${oldRel} → ${nextRel}`);
+        if (isInCoreProject(oldRel)) {
+          const movedUw = isDir
+            ? entries
+                .filter(
+                  (e) =>
+                    e.kind === "file" &&
+                    extOf(e) === "uw" &&
+                    cleanRel(e.rel).startsWith(`${oldRel}/`),
+                )
+                .map((e) => cleanRel(e.rel))
+                .sort()
+            : extOf(entry) === "uw"
+              ? [oldRel]
+              : [];
+          if (movedUw.length > 0) {
+            const mappings = movedUw.map((oldFile) => {
+              const suffix = isDir ? oldFile.slice(oldRel.length) : "";
+              const newFile = isDir ? `${nextRel}${suffix}` : nextRel;
+              return `import ${relToImportPath(oldFile)} → import ${relToImportPath(newFile)}`;
+            });
+            const shown = mappings.slice(0, 3);
+            const more = mappings.length > 3 ? ` (+${mappings.length - 3} dosya daha)` : "";
+            const warning = mappings.length === 1
+              ? "main.uw'deki import satırını güncelle"
+              : "main.uw'deki import satırlarını güncelle";
+            pushConsole(`⚠ ${warning}: ${shown.join(", ")}${more}`);
+          }
+        }
+        refresh();
+        return true;
+      } catch (e) {
+        pushConsole(`✖ ${failLabel}: ${String(e)}`);
+        return false;
+      }
+    },
+    [
+      workspace,
+      entries,
+      isInCoreProject,
+      closeTabsForPath,
+      pushConsole,
+      refresh,
+    ],
+  );
+
   const beginRename = useCallback((entry: FileEntry) => {
     if (!inTauri) return;
     setCreating(null);
@@ -682,61 +830,104 @@ export default function Explorer({
     }
     const parent = parentRelOf(renamingRel);
     const nextRel = parent ? `${parent}/${check.name}` : check.name;
-    const nextPath = joinWorkspacePath(workspace, nextRel);
     renameBusyRef.current = true;
-    const oldRel = renamingRel;
-    const isDir = entry.kind === "dir";
     try {
-      await api.renameEntry(entry.path, nextPath, workspace);
-      closeTabsForPath(entry.path, isDir);
-      setSelectedRel(nextRel);
-      pushConsole(`✓ Yeniden adlandırıldı: ${oldRel} → ${nextRel}`);
-      if (isInCoreProject(oldRel)) {
-        const movedUw = isDir
-          ? entries
-              .filter(
-                (e) =>
-                  e.kind === "file" &&
-                  extOf(e) === "uw" &&
-                  cleanRel(e.rel).startsWith(`${oldRel}/`),
-              )
-              .map((e) => cleanRel(e.rel))
-              .sort()
-          : extOf(entry) === "uw"
-            ? [oldRel]
-            : [];
-        if (movedUw.length > 0) {
-          const mappings = movedUw.map((oldFile) => {
-            const suffix = isDir ? oldFile.slice(oldRel.length) : "";
-            const newFile = isDir ? `${nextRel}${suffix}` : nextRel;
-            return `import ${relToImportPath(oldFile)} → import ${relToImportPath(newFile)}`;
-          });
-          const shown = mappings.slice(0, 3);
-          const more = mappings.length > 3 ? ` (+${mappings.length - 3} dosya daha)` : "";
-          const warning = mappings.length === 1
-            ? "main.uw'deki import satırını güncelle"
-            : "main.uw'deki import satırlarını güncelle";
-          pushConsole(`⚠ ${warning}: ${shown.join(", ")}${more}`);
-        }
-      }
-      refresh();
-    } catch (e) {
-      pushConsole(`✖ Yeniden adlandırılamadı: ${String(e)}`);
+      await performMove(entry, nextRel, "Yeniden adlandırıldı", "Yeniden adlandırılamadı");
     } finally {
       renameBusyRef.current = false;
       setRenamingRel(null);
     }
-  }, [
-    workspace,
-    renamingRel,
-    renameValue,
-    entryByRel,
-    entries,
-    isInCoreProject,
-    closeTabsForPath,
-    pushConsole,
-    refresh,
-  ]);
+  }, [workspace, renamingRel, renameValue, entryByRel, performMove, pushConsole]);
+
+  const canDropIntoDir = useCallback(
+    (sourceRel: string, targetDirRel: string): boolean => {
+      const source = entryByRel.get(sourceRel);
+      if (!source) return false;
+      const srcRel = cleanRel(source.rel);
+      if (parentRelOf(srcRel) === targetDirRel) return false;
+      if (
+        source.kind === "dir" &&
+        (targetDirRel === srcRel || targetDirRel.startsWith(`${srcRel}/`))
+      ) {
+        return false;
+      }
+      return true;
+    },
+    [entryByRel],
+  );
+
+  const dropEntryIntoDir = useCallback(
+    async (sourceRel: string, targetDirRel: string) => {
+      if (!workspace || !inTauri || renameBusyRef.current) return;
+      const source = entryByRel.get(sourceRel);
+      if (!source) return;
+      const srcRel = cleanRel(source.rel);
+      const targetDir = cleanRel(targetDirRel);
+      if (source.kind === "dir" && (targetDir === srcRel || targetDir.startsWith(`${srcRel}/`))) {
+        pushConsole("✖ Bir klasör kendi içine taşınamaz.");
+        return;
+      }
+      if (parentRelOf(srcRel) === targetDir) return;
+      const nextRel = targetDir ? `${targetDir}/${source.name}` : source.name;
+      if (nextRel === srcRel) return;
+      renameBusyRef.current = true;
+      try {
+        await performMove(source, nextRel, "Taşındı", "Taşınamadı");
+      } finally {
+        renameBusyRef.current = false;
+      }
+    },
+    [workspace, entryByRel, performMove, pushConsole],
+  );
+
+  const beginEntryDrag = useCallback((e: DragEvent<HTMLDivElement>, entry: FileEntry) => {
+    if (!inTauri) {
+      e.preventDefault();
+      return;
+    }
+    e.stopPropagation();
+    const relClean = cleanRel(entry.rel);
+    dragRelRef.current = relClean;
+    setDraggingRel(relClean);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", relClean);
+  }, []);
+
+  const endEntryDrag = useCallback(() => {
+    dragRelRef.current = null;
+    setDraggingRel(null);
+    setDropTargetRel(null);
+  }, []);
+
+  const dragOverFolder = useCallback(
+    (e: DragEvent<HTMLDivElement>, targetDirRel: string) => {
+      const sourceRel = dragRelRef.current;
+      if (!sourceRel || !canDropIntoDir(sourceRel, targetDirRel)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "move";
+      setDropTargetRel((prev) => (prev === targetDirRel ? prev : targetDirRel));
+    },
+    [canDropIntoDir],
+  );
+
+  const dragLeaveFolder = useCallback((e: DragEvent<HTMLDivElement>, targetDirRel: string) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDropTargetRel((prev) => (prev === targetDirRel ? null : prev));
+  }, []);
+
+  const dropOnFolder = useCallback(
+    (e: DragEvent<HTMLDivElement>, targetDirRel: string) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const sourceRel = dragRelRef.current;
+      dragRelRef.current = null;
+      setDraggingRel(null);
+      setDropTargetRel(null);
+      if (sourceRel) void dropEntryIntoDir(sourceRel, targetDirRel);
+    },
+    [dropEntryIntoDir],
+  );
 
   const searching = query.trim().length > 0;
 
@@ -825,6 +1016,9 @@ export default function Explorer({
       const isDir = entry.kind === "dir";
       setSelectedRel(relClean);
       const targetDir = isDir ? relClean : parentRelOf(relClean);
+      const showImportActions =
+        !isDir && extOf(entry) === "uw" && entry.name.toLowerCase() !== "main.uw";
+      const canEditMainImport = showImportActions && isInCoreProject(relClean);
 
       const items: ContextMenuEntry[] = isDir
         ? [
@@ -898,6 +1092,56 @@ export default function Explorer({
               icon: <FileCode2 size={13} />,
               onSelect: () => openFile(entry),
             },
+            ...(showImportActions
+              ? [
+                  { separator: true } satisfies ContextMenuEntry,
+                  {
+                    label: "main.uw'ye import ekle",
+                    icon: <FileCode2 size={13} />,
+                    disabled: !inTauri || !canEditMainImport,
+                    onSelect: async () => {
+                      if (!workspace) return;
+                      try {
+                        const added = await invoke<boolean>("ensure_file_import", {
+                          root: workspace,
+                          path: entry.path,
+                        });
+                        if (added) {
+                          pushConsole(`✓ main.uw'ye import eklendi: ${relClean}`);
+                        } else {
+                          pushConsole(`• main.uw'de import zaten var ya da gerek yok: ${relClean}`);
+                        }
+                        refresh();
+                      } catch (err) {
+                        pushConsole(`✖ main.uw'ye import eklenemedi: ${String(err)}`);
+                      }
+                    },
+                  } satisfies ContextMenuEntry,
+                  {
+                    label: "main.uw'deki importu kaldır",
+                    icon: <X size={13} />,
+                    disabled: !inTauri || !canEditMainImport,
+                    onSelect: async () => {
+                      if (!workspace) return;
+                      try {
+                        const removed = await invoke<boolean>("remove_file_import", {
+                          root: workspace,
+                          path: entry.path,
+                        });
+                        if (removed) {
+                          pushConsole(`✓ main.uw'deki import kaldırıldı: ${relClean}`);
+                        } else {
+                          pushConsole(`• main.uw'de bu dosyanın importu yok: ${relClean}`);
+                        }
+                        refresh();
+                      } catch (err) {
+                        pushConsole(`✖ main.uw'deki import kaldırılamadı: ${String(err)}`);
+                      }
+                    },
+                  } satisfies ContextMenuEntry,
+                  { separator: true } satisfies ContextMenuEntry,
+                ]
+              : []),
             {
               label: "Bu Klasörde Yeni Dosya…",
               icon: <FilePlus2 size={13} />,
@@ -966,6 +1210,9 @@ export default function Explorer({
       beginRename,
       deleteItem,
       openFile,
+      workspace,
+      isInCoreProject,
+      refresh,
       pushConsole,
       openContextMenu,
     ],
@@ -1319,6 +1566,9 @@ export default function Explorer({
                   const dirty = !isDir && dirtySet.has(normalizePath(entry.path));
                   const isSelected = selectedRel === relClean;
                   const isRenaming = renamingRel === relClean;
+                  const unimported =
+                    !isDir && extOf(entry) === "uw" && unimportedPaths.has(relClean.toLowerCase());
+                  const isDropTarget = isDir && dropTargetRel === relClean && draggingRel !== null;
                   return (
                     <TreeRow
                       key={entry.path}
@@ -1345,9 +1595,21 @@ export default function Explorer({
                         )
                       }
                       label={searching ? entry.rel : entry.name}
-                      title={entry.rel}
+                      title={
+                        unimported
+                          ? `${entry.rel} — main.uw import etmiyor, derlenmez`
+                          : entry.rel
+                      }
                       dirty={dirty}
                       selected={isSelected}
+                      faded={unimported}
+                      dragEnabled={inTauri && !isRenaming}
+                      dropTarget={isDropTarget}
+                      onDragStart={(e) => beginEntryDrag(e, entry)}
+                      onDragEnd={endEntryDrag}
+                      onDragOver={isDir ? (e) => dragOverFolder(e, relClean) : undefined}
+                      onDragLeave={isDir ? (e) => dragLeaveFolder(e, relClean) : undefined}
+                      onDrop={isDir ? (e) => dropOnFolder(e, relClean) : undefined}
                       isRenaming={isRenaming}
                       renameValue={renameValue}
                       onRenameChange={setRenameValue}

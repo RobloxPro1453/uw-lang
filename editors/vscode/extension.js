@@ -754,6 +754,84 @@ function activateCliFeatures(vscode, context, commandFor, notices) {
   );
 }
 
+/// The folder a command-palette command works on: the active `.uw` file's project, else the
+/// first workspace folder, else the active file's folder (undefined: let `uw` use the cwd).
+function commandFolder(vscode) {
+  const active = vscode.window.activeTextEditor;
+  const document = active && active.document;
+  const file =
+    document && document.uri && document.uri.scheme === 'file' && document.uri.fsPath ? document.uri.fsPath : '';
+  if (file && document.languageId === 'uw') return projectFolder(file);
+  const folders = vscode.workspace.workspaceFolders;
+  if (folders && folders.length > 0 && folders[0].uri && folders[0].uri.fsPath) return folders[0].uri.fsPath;
+  if (file) return projectFolder(file);
+  return undefined;
+}
+
+/// Palette commands (`uw.checkProject`, `uw.fixImports`, `uw.build`): run the configured `uw`
+/// binary and stream its stdout/stderr into the "UW" output channel. A missing binary gives the
+/// same single short notice as the rest of the extension.
+function registerUwCommands(vscode, context, commandFor, notices) {
+  const channel = vscode.window.createOutputChannel('UW');
+  context.subscriptions.push(channel);
+
+  const run = (label, argsFor) => async () => {
+    const command = commandFor();
+    if (!(await commandExists(command))) {
+      notices.missingTool();
+      return;
+    }
+    const folder = commandFolder(vscode);
+    const args = argsFor(folder);
+    if (typeof channel.show === 'function') channel.show(true);
+    channel.appendLine(`> ${label}: ${command} ${args.join(' ')}`);
+    await new Promise((resolve) => {
+      let child;
+      try {
+        child = spawn(command, args, {
+          cwd: folder || process.cwd(),
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          env: Object.assign({}, process.env, { UW_NO_SELF_UPDATE: '1' }),
+        });
+      } catch (error) {
+        channel.appendLine(`uw çalıştırılamadı: ${(error && error.message) || error}`);
+        resolve();
+        return;
+      }
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => channel.append(chunk));
+      child.stderr.setEncoding('utf8');
+      child.stderr.on('data', (chunk) => channel.append(chunk));
+      child.on('error', (error) => {
+        if (error && error.code === 'ENOENT') notices.missingTool();
+        else channel.appendLine(`uw çalıştırılamadı: ${(error && error.message) || error}`);
+        finish();
+      });
+      child.on('close', (code) => {
+        channel.appendLine(`[${label} çıkış kodu ${code === null ? '?' : code}]`);
+        finish();
+      });
+    });
+  };
+
+  const withFolder = (prefix) => (folder) => (folder ? [...prefix, folder] : prefix);
+  context.subscriptions.push(
+    vscode.commands.registerCommand('uw.checkProject', run('check', withFolder(['check']))),
+    vscode.commands.registerCommand(
+      'uw.fixImports',
+      run('fix imports', withFolder(['fix', 'imports', '--write'])),
+    ),
+    vscode.commands.registerCommand('uw.build', run('build', withFolder(['build']))),
+  );
+}
+
 async function activate(context) {
   const vscode = require('vscode');
   const commandFor = () => {
@@ -784,6 +862,7 @@ async function activate(context) {
       );
     },
   };
+  registerUwCommands(vscode, context, commandFor, notices);
   const lspEnabled = vscode.workspace.getConfiguration('uw').get('lsp.enabled', true) !== false;
   let client;
   if (lspEnabled) {
@@ -816,4 +895,6 @@ module.exports = {
   coreMarkdown,
   isCoreProject,
   projectFolder,
+  commandFolder,
+  registerUwCommands,
 };

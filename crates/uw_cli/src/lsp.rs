@@ -1118,34 +1118,196 @@ fn completion_kind_for_symbol(kind: u32) -> u32 {
     }
 }
 
-/// Finds all word-boundary occurrences of `needle` in `text`, returning 0-based `(line, start, end)`.
-fn find_word_occurrences(text: &str, needle: &str, limit: usize) -> Vec<(usize, usize, usize)> {
-    if needle.is_empty() {
-        return Vec::new();
+/// The lexical identifier a top-level symbol is declared with: the last dotted
+/// segment for qualified items (`menu.campsite` → `campsite`, `troop.river_guard` →
+/// `river_guard`), the whole name otherwise.
+fn symbol_ident(sym: &DocSym) -> &str {
+    sym.name.rsplit('.').next().unwrap_or(sym.name.as_str())
+}
+
+/// Whether a symbol is a plain top-level declaration a rename may touch (not an
+/// `override ...`, `on ...`, `talk ...` listener whose display name has spaces).
+fn symbol_is_renamable(sym: &DocSym) -> bool {
+    !sym.name.chars().any(char::is_whitespace) && !sym.keys.is_empty()
+}
+
+fn same_symbol_decl(a: &DocSym, b: &DocSym) -> bool {
+    a.name == b.name
+        && a.kind == b.kind
+        && a.sel_start_line == b.sel_start_line
+        && a.sel_start_col == b.sel_start_col
+        && a.sel_end_col == b.sel_end_col
+}
+
+/// A valid UW identifier for a new name: starts with a letter or `_`, continues with
+/// letters/digits/`_`, and is not a core keyword.
+fn is_valid_uw_ident(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else { return false };
+    if !(first.is_alphabetic() || first == '_') {
+        return false;
     }
-    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    if !chars.all(|c| c.is_alphanumeric() || c == '_') {
+        return false;
+    }
+    !matches!(
+        name,
+        "fn" | "inline"
+            | "var"
+            | "const"
+            | "let"
+            | "if"
+            | "else"
+            | "for"
+            | "while"
+            | "in"
+            | "return"
+            | "import"
+            | "as"
+            | "class"
+            | "menu"
+            | "screen"
+            | "event"
+            | "on"
+            | "every"
+            | "override"
+            | "extend"
+            | "new"
+            | "talk"
+            | "reply"
+            | "true"
+            | "false"
+            | "and"
+            | "or"
+            | "not"
+            | "when"
+            | "where"
+    )
+}
+
+fn lex_tokens(text: &str) -> Vec<uw_core::lex::Token> {
+    let (tokens, _, _) = uw_core::lex::lex("doc", text);
+    tokens
+}
+
+fn is_newline(tok: &uw_core::lex::Tok) -> bool {
+    matches!(tok, uw_core::lex::Tok::Newline)
+}
+
+fn is_dot(tok: &uw_core::lex::Tok) -> bool {
+    matches!(tok, uw_core::lex::Tok::Dot)
+}
+
+/// Token indices belonging to top-level `import ...` lines: the module path and alias
+/// there bind names and are not uses of a top-level declaration.
+fn import_line_token_indices(tokens: &[uw_core::lex::Token]) -> std::collections::BTreeSet<usize> {
+    let mut out = std::collections::BTreeSet::new();
+    let mut i = 0usize;
+    while i < tokens.len() {
+        let at_line_start = i == 0 || is_newline(&tokens[i - 1].tok);
+        let is_import = matches!(&tokens[i].tok, uw_core::lex::Tok::Word(w) if w == "import");
+        if at_line_start && is_import {
+            let mut j = i;
+            while j < tokens.len() && !is_newline(&tokens[j].tok) {
+                out.insert(j);
+                j += 1;
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// 0-based `(line, start_col, end_col)` of a single-line token span.
+fn token_lsp_range(text: &str, span: uw_core::ast::Span) -> (usize, usize, usize) {
+    let (line, start, end_line, end) = span_to_lsp(text, span);
+    let end_col = if end_line == line { end } else { start + 1 };
+    (line, start, end_col)
+}
+
+/// Occurrences of a top-level symbol's identifier in its own declaring file: bare
+/// tokens (declaration and uses), plus qualified forms (`menu.camp`, `troop.x`) when
+/// that dotted form is one of the symbol's keys. `obj.name` field accesses do not match,
+/// and import lines, comments and string literals are skipped (the lexer drops comments
+/// and emits strings as whole `Tok::Str` tokens).
+fn symbol_occurrences_in_own_file(
+    text: &str,
+    sym: &DocSym,
+    ident: &str,
+) -> Vec<(usize, usize, usize)> {
+    let tokens = lex_tokens(text);
+    let skip = import_line_token_indices(&tokens);
     let mut out = Vec::new();
-    for (line_idx, line) in text.lines().enumerate() {
-        // Skip comments after `//`
-        let code = match line.find("//") {
-            Some(pos) => &line[..pos],
-            None => line,
-        };
-        let mut search_from = 0usize;
-        while let Some(rel) = code[search_from..].find(needle) {
-            let start_byte = search_from + rel;
-            let end_byte = start_byte + needle.len();
-            let before_ok = code[..start_byte].chars().next_back().is_none_or(|c| !is_word(c));
-            let after_ok = code[end_byte..].chars().next().is_none_or(|c| !is_word(c));
-            if before_ok && after_ok {
-                let start_col = code[..start_byte].chars().count();
-                let end_col = start_col + needle.chars().count();
-                out.push((line_idx, start_col, end_col));
-                if out.len() >= limit {
-                    return out;
+    for i in 0..tokens.len() {
+        if skip.contains(&i) {
+            continue;
+        }
+        let uw_core::lex::Tok::Word(word) = &tokens[i].tok else { continue };
+        if word != ident {
+            continue;
+        }
+        if i >= 2 && is_dot(&tokens[i - 1].tok) {
+            if let uw_core::lex::Tok::Word(prefix) = &tokens[i - 2].tok {
+                let qualified = format!("{prefix}.{ident}");
+                if sym.keys.iter().any(|k| k == &qualified) || sym.name == qualified {
+                    out.push(token_lsp_range(text, tokens[i].span));
                 }
             }
-            search_from = end_byte;
+            continue;
+        }
+        out.push(token_lsp_range(text, tokens[i].span));
+    }
+    out
+}
+
+/// Occurrences of an imported top-level symbol in another file: only `alias.name` (or
+/// `alias.kind.name` for a qualified declaration) where `alias` is an import binding of
+/// that file resolving to the declaring file. Comments, strings and import lines are
+/// skipped through the lexer tokens.
+fn symbol_occurrences_in_importing_file(
+    folder: &Path,
+    text: &str,
+    sym: &DocSym,
+    ident: &str,
+    target_path: &Path,
+) -> Vec<(usize, usize, usize)> {
+    let bindings = import_bindings(folder, text);
+    let aliases: Vec<&str> = bindings
+        .iter()
+        .filter(|(_, b)| b.target.as_deref().is_some_and(|t| same_fs_path(t, target_path)))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    if aliases.is_empty() {
+        return Vec::new();
+    }
+    let tokens = lex_tokens(text);
+    let skip = import_line_token_indices(&tokens);
+    let mut out = Vec::new();
+    for i in 0..tokens.len() {
+        if skip.contains(&i) {
+            continue;
+        }
+        let uw_core::lex::Tok::Word(word) = &tokens[i].tok else { continue };
+        if !aliases.iter().any(|a| *a == word.as_str()) {
+            continue;
+        }
+        if i + 2 >= tokens.len() || !is_dot(&tokens[i + 1].tok) {
+            continue;
+        }
+        let uw_core::lex::Tok::Word(member) = &tokens[i + 2].tok else { continue };
+        if member == ident {
+            out.push(token_lsp_range(text, tokens[i + 2].span));
+        } else if i + 4 < tokens.len() && is_dot(&tokens[i + 3].tok) {
+            if let uw_core::lex::Tok::Word(tail) = &tokens[i + 4].tok {
+                let qualified = format!("{member}.{ident}");
+                if tail == ident
+                    && (sym.keys.iter().any(|k| k == &qualified) || sym.name == qualified)
+                {
+                    out.push(token_lsp_range(text, tokens[i + 4].span));
+                }
+            }
         }
     }
     out
@@ -1273,6 +1435,11 @@ fn diag_to_json(d: &Diag) -> Value {
     diag
 }
 
+enum RenameOutcome {
+    Edit(Value, String),
+    Rejected(String),
+}
+
 struct Server<R: BufRead, W: Write> {
     reader: R,
     writer: W,
@@ -1285,6 +1452,8 @@ struct Server<R: BufRead, W: Write> {
     provider: Provider,
     hover: HoverProvider,
     completion: CompletionProvider,
+    /// Workspace roots announced by `initialize` (`rootUri`/`rootPath`/`workspaceFolders`).
+    roots: Vec<PathBuf>,
 }
 
 impl<R: BufRead, W: Write> Server<R, W> {
@@ -1305,6 +1474,7 @@ impl<R: BufRead, W: Write> Server<R, W> {
             provider,
             hover,
             completion,
+            roots: Vec::new(),
         }
     }
 
@@ -1570,6 +1740,288 @@ impl<R: BufRead, W: Write> Server<R, W> {
         json!({ "isIncomplete": false, "items": items })
     }
 
+    /// All project `.uw` documents under `folder`, with open buffers preferred over the
+    /// on-disk text. Sorted by URI for deterministic reference/rename/symbol answers.
+    fn project_documents(&self, folder: &Path) -> Vec<(PathBuf, String, String)> {
+        let mut out: Vec<(PathBuf, String, String)> = Vec::new();
+        let mut seen: Vec<PathBuf> = Vec::new();
+        for (doc_uri, body) in &self.docs {
+            let path = uri_to_path(doc_uri);
+            let in_folder = project_folder_for(&path).is_some_and(|f| same_fs_path(&f, folder))
+                || path.parent().is_some_and(|parent| same_fs_path(parent, folder));
+            if !in_folder {
+                continue;
+            }
+            seen.push(path.clone());
+            out.push((path, doc_uri.clone(), body.clone()));
+        }
+        for file_path in collect_project_uw_files(folder) {
+            if seen.iter().any(|s| same_fs_path(s, &file_path)) {
+                continue;
+            }
+            let Ok(body) = std::fs::read_to_string(&file_path) else { continue };
+            seen.push(file_path.clone());
+            out.push((file_path.clone(), path_to_uri(&file_path), body));
+        }
+        out.sort_by(|a, b| a.1.cmp(&b.1));
+        out
+    }
+
+    /// Resolves the top-level symbol at a position: the declaration in the same file,
+    /// the member of an `alias.name` import binding (`import a.b as x` / plain import),
+    /// or — for a bare name without a local declaration — the exact key in a project file.
+    /// Returns `(declaring path, declaring URI, symbol, declaration identifier)`.
+    fn locate_top_level_symbol(
+        &self,
+        path: &Path,
+        text: &str,
+        line: usize,
+        character: usize,
+        folder: &Path,
+    ) -> Option<(PathBuf, String, DocSym, String)> {
+        let (word, _, _) = word_at(text, line, character)?;
+        let bindings = import_bindings(folder, text);
+        if let Some((prefix, rest)) = word.split_once('.') {
+            if let Some(binding) = bindings.get(prefix) {
+                let target = binding.target.clone()?;
+                let (file_uri, content) = self.load_path_content(&target)?;
+                let sym = extract_document_symbols(&content).into_iter().find(|sym| {
+                    sym.keys.iter().any(|k| k == rest || k == &word) || sym.name == rest
+                })?;
+                let ident = symbol_ident(&sym).to_owned();
+                return Some((target, file_uri, sym, ident));
+            }
+        }
+        if let Some(sym) = extract_document_symbols(text)
+            .into_iter()
+            .find(|sym| sym.keys.iter().any(|k| k == &word) || sym.name == word)
+        {
+            let ident = symbol_ident(&sym).to_owned();
+            return Some((path.to_path_buf(), path_to_uri(path), sym, ident));
+        }
+        if !word.contains('.') {
+            for (file_path, file_uri, content) in self.project_documents(folder) {
+                if same_fs_path(&file_path, path) {
+                    continue;
+                }
+                if let Some(sym) = extract_document_symbols(&content)
+                    .into_iter()
+                    .find(|sym| sym.keys.iter().any(|k| k == &word) || sym.name == word)
+                {
+                    let ident = symbol_ident(&sym).to_owned();
+                    return Some((file_path, file_uri, sym, ident));
+                }
+            }
+        }
+        None
+    }
+
+    /// All occurrences of a top-level symbol across the project: declaration and
+    /// same-file uses in its own file; imported `alias.name` uses in other files unless
+    /// the identifier is private (`_` prefix), which stays inside its own file.
+    fn collect_symbol_occurrences(
+        &self,
+        target_path: &Path,
+        sym: &DocSym,
+        ident: &str,
+        folder: &Path,
+    ) -> Vec<(String, (usize, usize, usize))> {
+        let private = ident.starts_with('_');
+        let mut out = Vec::new();
+        for (file_path, file_uri, content) in self.project_documents(folder) {
+            if same_fs_path(&file_path, target_path) {
+                for range in symbol_occurrences_in_own_file(&content, sym, ident) {
+                    out.push((file_uri.clone(), range));
+                }
+            } else if !private {
+                for range in
+                    symbol_occurrences_in_importing_file(folder, &content, sym, ident, target_path)
+                {
+                    out.push((file_uri.clone(), range));
+                }
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+        out.dedup();
+        out
+    }
+
+    /// `workspace/symbol`: searches top-level declaration names in every project file
+    /// under the initialized roots (and the folders of open documents), case-insensitively.
+    fn workspace_symbol_result(&self, params: &Value) -> Value {
+        let query = params.get("query").and_then(Value::as_str).unwrap_or("");
+        let query_lower = query.to_lowercase();
+        let mut folders: Vec<PathBuf> = Vec::new();
+        let add_folder = |folder: PathBuf, folders: &mut Vec<PathBuf>| {
+            if folder.as_os_str().is_empty() {
+                return;
+            }
+            if !folders.iter().any(|f| same_fs_path(f, &folder)) {
+                folders.push(folder);
+            }
+        };
+        let root_folder = |root: &Path| -> PathBuf {
+            if root.is_dir() {
+                root.to_path_buf()
+            } else {
+                project_folder_for(root)
+                    .unwrap_or_else(|| root.parent().map(Path::to_path_buf).unwrap_or_default())
+            }
+        };
+        for root in &self.roots {
+            add_folder(root_folder(root), &mut folders);
+        }
+        for doc_uri in self.docs.keys() {
+            let path = uri_to_path(doc_uri);
+            if let Some(folder) = project_folder_for(&path) {
+                add_folder(folder, &mut folders);
+            } else if let Some(parent) = path.parent() {
+                add_folder(parent.to_path_buf(), &mut folders);
+            }
+        }
+        const MAX_WORKSPACE_SYMBOLS: usize = 500;
+        let mut out: Vec<Value> = Vec::new();
+        let mut seen_paths: Vec<PathBuf> = Vec::new();
+        for folder in &folders {
+            for (file_path, file_uri, content) in self.project_documents(folder) {
+                if seen_paths.iter().any(|p| same_fs_path(p, &file_path)) {
+                    continue;
+                }
+                seen_paths.push(file_path.clone());
+                let container = file_path
+                    .strip_prefix(folder)
+                    .unwrap_or(&file_path)
+                    .display()
+                    .to_string()
+                    .replace('\\', "/");
+                for sym in extract_document_symbols(&content) {
+                    let matches = query_lower.is_empty()
+                        || sym.name.to_lowercase().contains(&query_lower)
+                        || sym.keys.iter().any(|k| k.to_lowercase().contains(&query_lower));
+                    if !matches {
+                        continue;
+                    }
+                    out.push(json!({
+                        "name": sym.name,
+                        "kind": sym.kind,
+                        "location": {
+                            "uri": file_uri,
+                            "range": {
+                                "start": { "line": sym.sel_start_line, "character": sym.sel_start_col },
+                                "end": { "line": sym.sel_end_line, "character": sym.sel_end_col },
+                            },
+                        },
+                        "containerName": container,
+                    }));
+                    if out.len() >= MAX_WORKSPACE_SYMBOLS {
+                        return Value::Array(out);
+                    }
+                }
+            }
+        }
+        Value::Array(out)
+    }
+
+    /// `textDocument/rename`: computes a `WorkspaceEdit` replacing a top-level symbol in
+    /// its declaration and every project use (imported `alias.name` uses included; `_`
+    /// private names only in their own file). Rejects invalid identifiers, conflicts in
+    /// the declaring file, and non-declaration positions.
+    fn rename_result(&self, params: &Value) -> RenameOutcome {
+        let Some(uri) = params
+            .get("textDocument")
+            .and_then(|d| d.get("uri"))
+            .and_then(Value::as_str)
+        else {
+            return RenameOutcome::Rejected("Yeniden adlandırma: belge bulunamadı.".to_owned());
+        };
+        let position = params.get("position").cloned().unwrap_or(Value::Null);
+        let line = position.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let character = position.get("character").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(t) => t.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(t) => t,
+                Err(_) => {
+                    return RenameOutcome::Rejected(
+                        "Yeniden adlandırma: belge okunamadı.".to_owned(),
+                    );
+                }
+            },
+        };
+        let folder = project_folder_for(&path)
+            .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        let new_name = params.get("newName").and_then(Value::as_str).unwrap_or("");
+        if !is_valid_uw_ident(new_name) {
+            return RenameOutcome::Rejected(format!(
+                "Yeniden adlandırma reddedildi: '{new_name}' geçerli bir UW adı değil."
+            ));
+        }
+        let Some((target_path, _target_uri, sym, ident)) =
+            self.locate_top_level_symbol(&path, &text, line, character, &folder)
+        else {
+            return RenameOutcome::Rejected(
+                "Yeniden adlandırma reddedildi: imlecin altında üst düzey bir ad yok.".to_owned(),
+            );
+        };
+        if !symbol_is_renamable(&sym) {
+            return RenameOutcome::Rejected(
+                "Yeniden adlandırma reddedildi: bu öğe yeniden adlandırılabilir bir üst düzey ad değil."
+                    .to_owned(),
+            );
+        }
+        if !ident.starts_with('_') && new_name.starts_with('_') {
+            return RenameOutcome::Rejected(format!(
+                "Yeniden adlandırma reddedildi: genel ad '{ident}' özel ('_' önekli) bir adla değiştirilemez."
+            ));
+        }
+        if new_name != ident {
+            let target_content = self
+                .load_path_content(&target_path)
+                .map(|(_, content)| content)
+                .unwrap_or_default();
+            let conflict = extract_document_symbols(&target_content).into_iter().any(|other| {
+                !same_symbol_decl(&other, &sym)
+                    && (symbol_ident(&other) == new_name || other.name == new_name)
+            });
+            if conflict {
+                return RenameOutcome::Rejected(format!(
+                    "Yeniden adlandırma reddedildi: '{new_name}' bu dosyada zaten tanımlı."
+                ));
+            }
+            let target_bindings = import_bindings(&folder, &target_content);
+            if target_bindings.contains_key(new_name) {
+                return RenameOutcome::Rejected(format!(
+                    "Yeniden adlandırma reddedildi: '{new_name}' bu dosyada bir içe aktarma adıyla çakışıyor."
+                ));
+            }
+        }
+        let occurrences = self.collect_symbol_occurrences(&target_path, &sym, &ident, &folder);
+        if occurrences.is_empty() {
+            return RenameOutcome::Rejected(
+                "Yeniden adlandırma reddedildi: değiştirilecek kullanım bulunamadı.".to_owned(),
+            );
+        }
+        let mut changes: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        for (occ_uri, (occ_line, start, end)) in occurrences {
+            changes.entry(occ_uri).or_default().push(json!({
+                "range": {
+                    "start": { "line": occ_line, "character": start },
+                    "end": { "line": occ_line, "character": end },
+                },
+                "newText": new_name,
+            }));
+        }
+        let mut changes_obj = serde_json::Map::new();
+        for (occ_uri, edits) in changes {
+            changes_obj.insert(occ_uri, Value::Array(edits));
+        }
+        let warning = format!(
+            "'{ident}' → '{new_name}' yeniden adlandırıldı. Oyuna giden adlar değişir; kayıtlı oyunlarda bu adın değeri sıfırlanabilir."
+        );
+        RenameOutcome::Edit(json!({ "changes": Value::Object(changes_obj) }), warning)
+    }
+
     /// `textDocument/documentSymbol`: returns the structured outline for the open or on-disk `.uw` file.
     fn document_symbol_result(&self, params: &Value) -> Value {
         let Some(uri) = params
@@ -1728,7 +2180,9 @@ impl<R: BufRead, W: Write> Server<R, W> {
         }
     }
 
-    /// `textDocument/references`: finds all word-boundary references across open buffers and project `.uw` files.
+    /// `textDocument/references`: all project uses of the top-level symbol at the
+    /// position (its declaration and same-file uses, plus imported `alias.name` uses in
+    /// other files; comments and strings are ignored, `_` private names stay in their file).
     fn references_result(&self, params: &Value) -> Value {
         let Some(uri) = params
             .get("textDocument")
@@ -1748,56 +2202,36 @@ impl<R: BufRead, W: Write> Server<R, W> {
                 Err(_) => return Value::Array(Vec::new()),
             },
         };
-        let Some((word, _, _)) = word_at(&text, line, character) else {
-            return Value::Array(Vec::new());
-        };
-        let needle = word.rsplit_once('.').map(|(_, t)| t).unwrap_or(word.as_str());
         let folder = project_folder_for(&path)
             .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
-
-        let mut locations: Vec<Value> = Vec::new();
+        let Some((target_path, target_uri, sym, ident)) =
+            self.locate_top_level_symbol(&path, &text, line, character, &folder)
+        else {
+            return Value::Array(Vec::new());
+        };
         const MAX_REFS: usize = 500;
-        let mut seen_uris = std::collections::BTreeSet::new();
-
-        // Scan open buffers first (always reflects unsaved edits).
-        for (doc_uri, doc_text) in &self.docs {
-            seen_uris.insert(doc_uri.clone());
-            let rem = MAX_REFS.saturating_sub(locations.len());
-            if rem == 0 {
-                break;
-            }
-            for (l, sc, ec) in find_word_occurrences(doc_text, needle, rem) {
-                locations.push(json!({
-                    "uri": doc_uri,
+        let include_decl = params
+            .pointer("/context/includeDeclaration")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let decl_range = (sym.sel_start_line, sym.sel_start_col, sym.sel_end_col);
+        let locations: Vec<Value> = self
+            .collect_symbol_occurrences(&target_path, &sym, &ident, &folder)
+            .into_iter()
+            .filter(|(occ_uri, range)| {
+                include_decl || !(occ_uri == &target_uri && range == &decl_range)
+            })
+            .take(MAX_REFS)
+            .map(|(occ_uri, (occ_line, start, end))| {
+                json!({
+                    "uri": occ_uri,
                     "range": {
-                        "start": { "line": l, "character": sc },
-                        "end": { "line": l, "character": ec },
+                        "start": { "line": occ_line, "character": start },
+                        "end": { "line": occ_line, "character": end },
                     }
-                }));
-            }
-        }
-
-        // Scan remaining project `.uw` files on disk.
-        for file_path in collect_project_uw_files(&folder) {
-            if locations.len() >= MAX_REFS {
-                break;
-            }
-            let file_uri = path_to_uri(&file_path);
-            if seen_uris.contains(&file_uri) {
-                continue;
-            }
-            let Ok(content) = std::fs::read_to_string(&file_path) else { continue };
-            let rem = MAX_REFS.saturating_sub(locations.len());
-            for (l, sc, ec) in find_word_occurrences(&content, needle, rem) {
-                locations.push(json!({
-                    "uri": file_uri,
-                    "range": {
-                        "start": { "line": l, "character": sc },
-                        "end": { "line": l, "character": ec },
-                    }
-                }));
-            }
-        }
+                })
+            })
+            .collect();
         Value::Array(locations)
     }
 
@@ -1909,6 +2343,30 @@ impl<R: BufRead, W: Write> Server<R, W> {
         let id = message.get("id").cloned();
         match method {
             "initialize" => {
+                for key in ["rootUri"] {
+                    if let Some(uri) = params.get(key).and_then(Value::as_str) {
+                        let path = uri_to_path(uri);
+                        if !path.as_os_str().is_empty() && !self.roots.iter().any(|r| same_fs_path(r, &path)) {
+                            self.roots.push(path);
+                        }
+                    }
+                }
+                if let Some(root) = params.get("rootPath").and_then(Value::as_str) {
+                    let path = PathBuf::from(root);
+                    if !path.as_os_str().is_empty() && !self.roots.iter().any(|r| same_fs_path(r, &path)) {
+                        self.roots.push(path);
+                    }
+                }
+                if let Some(folders) = params.get("workspaceFolders").and_then(Value::as_array) {
+                    for folder in folders {
+                        if let Some(uri) = folder.get("uri").and_then(Value::as_str) {
+                            let path = uri_to_path(uri);
+                            if !path.as_os_str().is_empty() && !self.roots.iter().any(|r| same_fs_path(r, &path)) {
+                                self.roots.push(path);
+                            }
+                        }
+                    }
+                }
                 if let Some(id) = &id {
                     self.respond(
                         id,
@@ -1921,6 +2379,8 @@ impl<R: BufRead, W: Write> Server<R, W> {
                                 "documentSymbolProvider": true,
                                 "referencesProvider": true,
                                 "codeActionProvider": true,
+                                "workspaceSymbolProvider": true,
+                                "renameProvider": true,
                             },
                             "serverInfo": { "name": "uw-lsp", "version": env!("CARGO_PKG_VERSION") },
                         }),
@@ -1992,6 +2452,34 @@ impl<R: BufRead, W: Write> Server<R, W> {
             "textDocument/references" => {
                 if let Some(id) = &id {
                     let result = self.references_result(&params);
+                    self.respond(id, result);
+                }
+            }
+            "textDocument/rename" => {
+                if let Some(id) = &id {
+                    match self.rename_result(&params) {
+                        RenameOutcome::Edit(edit, warning) => {
+                            self.respond(id, edit);
+                            self.write_message(&json!({
+                                "jsonrpc": "2.0",
+                                "method": "window/showMessage",
+                                "params": { "type": 2, "message": warning },
+                            }));
+                        }
+                        RenameOutcome::Rejected(reason) => {
+                            self.respond(id, Value::Null);
+                            self.write_message(&json!({
+                                "jsonrpc": "2.0",
+                                "method": "window/showMessage",
+                                "params": { "type": 2, "message": reason },
+                            }));
+                        }
+                    }
+                }
+            }
+            "workspace/symbol" => {
+                if let Some(id) = &id {
+                    let result = self.workspace_symbol_result(&params);
                     self.respond(id, result);
                 }
             }
@@ -2187,7 +2675,7 @@ mod tests {
     #[test]
     fn unknown_request_with_id_gets_method_not_found() {
         let script = vec![
-            json!({"jsonrpc":"2.0","id":"abc","method":"workspace/symbol","params":{}}),
+            json!({"jsonrpc":"2.0","id":"abc","method":"unknown/method","params":{}}),
             json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
             json!({"jsonrpc":"2.0","method":"exit"}),
         ];
@@ -2713,5 +3201,277 @@ mod tests {
             assert_eq!(applied, "fn f() {}\nlet x = 1\n", "only the import line is removed");
         }
         assert!(by_id[&4]["result"].as_array().expect("actions array").is_empty());
+    }
+
+    #[test]
+    fn document_symbol_outline_lists_top_level_fn_var_const_menu_and_class() {
+        let uri = "file:///proj/main.uw";
+        let text = "var count = 0\nconst LIMIT = 5\nfn add(a: number) -> number {\n  return a\n}\nclass Camp max 4 {\n  nights = 0\n}\nmenu camp_fire {\n  text = \"Camp\"\n  option rest \"Rest\" {\n    count += 1\n  }\n}\n";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/documentSymbol","params":{"textDocument":{"uri":uri}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let reply = out
+            .iter()
+            .find(|m| m.get("id") == Some(&json!(2)))
+            .expect("documentSymbol reply");
+        let syms = reply["result"].as_array().expect("documentSymbol array");
+        assert_eq!(syms[0]["name"], "count");
+        assert_eq!(syms[0]["kind"], 13);
+        assert_eq!(syms[1]["name"], "LIMIT");
+        assert_eq!(syms[1]["kind"], 14);
+        assert_eq!(syms[2]["name"], "add");
+        assert_eq!(syms[2]["kind"], 12);
+        assert_eq!(syms[3]["name"], "Camp");
+        assert_eq!(syms[3]["kind"], 5);
+        assert_eq!(syms[3]["children"][0]["name"], "nights");
+        let menu = &syms[4];
+        assert_eq!(menu["name"], "menu.camp_fire");
+        assert_eq!(menu["kind"], 23);
+        assert_eq!(menu["children"][0]["name"], "rest");
+    }
+
+    #[test]
+    fn workspace_symbol_searches_top_level_names_in_all_project_files() {
+        let dir = temp_project(
+            "workspace_symbol",
+            &[
+                ("main.uw", "import features.trading\nfn start() { trading.buy_goods(1) }\n"),
+                ("features/trading.uw", "var profit = 0\nfn buy_goods(q: number) -> number { return q }\n"),
+                ("lib/helper.uw", "const LIMIT = 3\n"),
+            ],
+        );
+        let trading_uri = path_to_uri(&dir.join("features").join("trading.uw"));
+        let helper_uri = path_to_uri(&dir.join("lib").join("helper.uw"));
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri": path_to_uri(&dir)}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"workspace/symbol","params":{"query":"buy"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"workspace/symbol","params":{"query":"limit"}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"workspace/symbol","params":{"query":"zzz_none"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert_eq!(by_id[&1]["result"]["capabilities"]["workspaceSymbolProvider"], true);
+        let hits = by_id[&2]["result"].as_array().expect("workspace symbols");
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0]["name"], "buy_goods");
+        assert_eq!(hits[0]["kind"], 12);
+        assert_eq!(hits[0]["location"]["uri"], trading_uri);
+        assert_eq!(hits[0]["location"]["range"]["start"], json!({"line":1,"character":3}));
+        assert_eq!(hits[0]["containerName"], "features/trading.uw");
+        let hits = by_id[&3]["result"].as_array().expect("workspace symbols");
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0]["name"], "LIMIT");
+        assert_eq!(hits[0]["location"]["uri"], helper_uri);
+        assert!(by_id[&4]["result"].as_array().expect("workspace symbols").is_empty());
+    }
+
+    #[test]
+    fn references_find_aliased_cross_file_uses_and_skip_comments_strings_and_private_names() {
+        let dir = temp_project(
+            "references_alias",
+            &[
+                (
+                    "main.uw",
+                    "import features.trading as tr\nimport features.trading\nfn start() {\n  let a = tr.buy_goods(1) // tr.buy_goods in comment\n  let b = \"tr.buy_goods in text\"\n  trading.buy_goods(2)\n  let c = tr._secret()\n}\n",
+                ),
+                (
+                    "features/trading.uw",
+                    "fn buy_goods(n: number) -> number {\n  return n\n}\nfn helper() -> number {\n  // buy_goods comment\n  let s = \"buy_goods in text\"\n  return buy_goods(1)\n}\nfn _secret() -> number {\n  return 7\n}\nfn use_secret() -> number {\n  return _secret()\n}\n",
+                ),
+            ],
+        );
+        let main_uri = path_to_uri(&dir.join("main.uw"));
+        let trading_uri = path_to_uri(&dir.join("features").join("trading.uw"));
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/references","params":{
+                "textDocument":{"uri":main_uri},"position":{"line":3,"character":15},"context":{"includeDeclaration":true}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/references","params":{
+                "textDocument":{"uri":trading_uri},"position":{"line":8,"character":4},"context":{"includeDeclaration":true}}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/references","params":{
+                "textDocument":{"uri":trading_uri},"position":{"line":0,"character":5},"context":{"includeDeclaration":false}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert_eq!(by_id[&1]["result"]["capabilities"]["referencesProvider"], true);
+        let refs = by_id[&2]["result"].as_array().expect("references");
+        let mut main_lines: Vec<u64> = refs
+            .iter()
+            .filter(|r| r["uri"] == main_uri)
+            .filter_map(|r| r["range"]["start"]["line"].as_u64())
+            .collect();
+        main_lines.sort();
+        assert_eq!(main_lines, vec![3, 5], "comment line 3 no, call line 3 (tr) and 5 (trading): {refs:?}");
+        let mut trading_lines: Vec<u64> = refs
+            .iter()
+            .filter(|r| r["uri"] == trading_uri)
+            .filter_map(|r| r["range"]["start"]["line"].as_u64())
+            .collect();
+        trading_lines.sort();
+        assert_eq!(trading_lines, vec![0, 6], "declaration line 0 and bare call line 6: {refs:?}");
+        let main_call = refs
+            .iter()
+            .find(|r| r["uri"] == main_uri && r["range"]["start"]["line"] == 3)
+            .unwrap();
+        assert_eq!(main_call["range"]["start"]["character"], 13, "only the member after `tr.`");
+        assert_eq!(main_call["range"]["end"]["character"], 22);
+
+        let private_refs = by_id[&3]["result"].as_array().expect("private references");
+        assert_eq!(private_refs.len(), 2, "private `_secret` stays in its own file: {private_refs:?}");
+        assert!(private_refs.iter().all(|r| r["uri"] == trading_uri), "{private_refs:?}");
+
+        let no_decl = by_id[&4]["result"].as_array().expect("references without decl");
+        assert_eq!(no_decl.len(), 3, "declaration excluded on request: {no_decl:?}");
+        assert!(no_decl.iter().all(|r| !(r["uri"] == trading_uri && r["range"]["start"]["line"] == 0)), "{no_decl:?}");
+    }
+
+    #[test]
+    fn rename_edits_declaration_and_cross_file_alias_uses_and_warns_about_saved_games() {
+        let dir = temp_project(
+            "rename_cross",
+            &[
+                (
+                    "main.uw",
+                    "import features.trading as tr\nfn start() {\n  tr.buy_goods(1)\n  // tr.buy_goods(2)\n  let s = \"tr.buy_goods(3)\"\n}\n",
+                ),
+                (
+                    "features/trading.uw",
+                    "fn buy_goods(n: number) -> number {\n  return n\n}\nfn caller() -> number {\n  return buy_goods(2)\n}\n",
+                ),
+            ],
+        );
+        let main_uri = path_to_uri(&dir.join("main.uw"));
+        let trading_uri = path_to_uri(&dir.join("features").join("trading.uw"));
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/rename","params":{
+                "textDocument":{"uri":main_uri},"position":{"line":2,"character":7},"newName":"sell_goods"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert_eq!(by_id[&1]["result"]["capabilities"]["renameProvider"], true);
+        let changes = &by_id[&2]["result"]["changes"];
+        let main_edits = changes
+            .get(main_uri.as_str())
+            .expect("main edits")
+            .as_array()
+            .expect("main edits array");
+        assert_eq!(main_edits.len(), 1, "comment and string untouched: {main_edits:?}");
+        assert_eq!(main_edits[0]["newText"], "sell_goods");
+        assert_eq!(main_edits[0]["range"]["start"], json!({"line":2,"character":5}));
+        assert_eq!(main_edits[0]["range"]["end"], json!({"line":2,"character":14}));
+        let trading_edits = changes
+            .get(trading_uri.as_str())
+            .expect("trading edits")
+            .as_array()
+            .expect("trading edits array");
+        assert_eq!(trading_edits.len(), 2, "declaration + same-file call: {trading_edits:?}");
+        let mut trading_starts: Vec<(u64, u64)> = trading_edits
+            .iter()
+            .map(|e| (e["range"]["start"]["line"].as_u64().unwrap(), e["range"]["start"]["character"].as_u64().unwrap()))
+            .collect();
+        trading_starts.sort();
+        assert_eq!(trading_starts, vec![(0, 3), (4, 9)]);
+        assert!(trading_edits.iter().all(|e| e["newText"] == "sell_goods"), "{trading_edits:?}");
+
+        let warning = out
+            .iter()
+            .find(|m| m["method"] == "window/showMessage")
+            .expect("rename warning notification");
+        assert_eq!(warning["params"]["type"], 2);
+        let message = warning["params"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("kayıtlı oyunlarda bu adın değeri sıfırlanabilir"),
+            "the saved-game warning is shown: {message}"
+        );
+    }
+
+    #[test]
+    fn rename_rejects_invalid_or_conflicting_names_and_keeps_private_names_local() {
+        let dir = temp_project(
+            "rename_reject_private",
+            &[
+                (
+                    "main.uw",
+                    "import features.trading as tr\nfn start() {\n  tr.buy_goods(1)\n  let s = tr._secret()\n}\n",
+                ),
+                (
+                    "features/trading.uw",
+                    "fn buy_goods(n: number) -> number { return n }\nfn other() -> number { return 0 }\nfn _secret() -> number { return 1 }\nfn _caller() -> number { return _secret() }\n",
+                ),
+            ],
+        );
+        let main_uri = path_to_uri(&dir.join("main.uw"));
+        let trading_uri = path_to_uri(&dir.join("features").join("trading.uw"));
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            // Invalid identifier.
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/rename","params":{
+                "textDocument":{"uri":main_uri},"position":{"line":2,"character":7},"newName":"123bad"}}),
+            // Conflicts with `fn other` in the declaring file.
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/rename","params":{
+                "textDocument":{"uri":main_uri},"position":{"line":2,"character":7},"newName":"other"}}),
+            // Private name: only its own file is edited, even when invoked from an import use.
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/rename","params":{
+                "textDocument":{"uri":main_uri},"position":{"line":3,"character":15},"newName":"_hidden"}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert!(by_id[&2]["result"].is_null(), "invalid name rejected: {}", by_id[&2]);
+        assert!(by_id[&3]["result"].is_null(), "conflicting name rejected: {}", by_id[&3]);
+        let changes = &by_id[&4]["result"]["changes"];
+        assert!(changes.get(main_uri.as_str()).is_none(), "private rename must not touch the importing file: {changes}");
+        let trading_edits = changes
+            .get(trading_uri.as_str())
+            .expect("trading edits")
+            .as_array()
+            .expect("trading edits array");
+        assert_eq!(trading_edits.len(), 2, "declaration + same-file use: {trading_edits:?}");
+        let mut lines: Vec<u64> = trading_edits
+            .iter()
+            .map(|e| e["range"]["start"]["line"].as_u64().unwrap())
+            .collect();
+        lines.sort();
+        assert_eq!(lines, vec![2, 3]);
+        assert!(trading_edits.iter().all(|e| e["newText"] == "_hidden"), "{trading_edits:?}");
+        let warnings: Vec<&Value> = out
+            .iter()
+            .filter(|m| m["method"] == "window/showMessage")
+            .collect();
+        assert!(warnings.len() >= 3, "rejections and success each report to the user: {warnings:?}");
     }
 }

@@ -1241,7 +1241,6 @@ name = "uw_emit"
 version = "0.3.1"
 dependencies = [
  "uw_check",
- "uw_diag",
 ]
 
 [[package]]

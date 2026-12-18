@@ -952,6 +952,122 @@ fn ensure_main_import_for_module_inner(project_root: &Path, module_ref: &str) ->
     Ok(true)
 }
 
+/// Removes the `import <module_ref>` line for `module_ref` from `project_root/main.uw`.
+/// Leaves comments, every other line, line order, CRLF/LF and BOM untouched; a trailing
+/// comment on the removed import line stays on its line. Returns true only when a line
+/// changed. The updated text is validated with `uw_core::parse` before the atomic write.
+fn remove_main_import_for_module_inner(
+    project_root: &Path,
+    module_ref: &str,
+) -> Result<bool, String> {
+    let main_path = project_root.join("main.uw");
+    if !main_path.is_file() {
+        return Ok(false);
+    }
+    ensure_write_allowed(&main_path.to_string_lossy())?;
+    let source = std::fs::read_to_string(&main_path)
+        .map_err(|e| format!("main.uw okunamadı: {e}"))?;
+    let (bom, body) = match source.strip_prefix('\u{feff}') {
+        Some(rest) => ("\u{feff}", rest),
+        None => ("", source.as_str()),
+    };
+    let parsed = match uw_core::parse("main", "main.uw", body) {
+        Ok(parsed) => parsed,
+        Err(errs) => {
+            let first = errs
+                .first()
+                .map(|e| e.message.clone())
+                .unwrap_or_else(|| "sözdizimi hatası".to_owned());
+            return Err(format!("main.uw import güncellemesi ayrıştırılamadı: {first}"));
+        }
+    };
+    let matching: Vec<&uw_core::ast::Import> = parsed
+        .imports
+        .iter()
+        .filter(|import| {
+            import
+                .path
+                .parts
+                .iter()
+                .map(|part| part.text.as_str())
+                .collect::<Vec<_>>()
+                .join(".")
+                == module_ref
+        })
+        .collect();
+    if matching.is_empty() {
+        return Ok(false);
+    }
+    let mut line_starts: Vec<usize> = Vec::new();
+    let mut next_line = 0usize;
+    for line in body.split_inclusive('\n') {
+        line_starts.push(next_line);
+        next_line += line.len();
+    }
+    if next_line != body.len() {
+        return Err("main.uw satırları çözümlenemedi; dosya değiştirilmedi".to_string());
+    }
+    // Line index -> byte range of the import statement to drop.
+    let mut removals: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+    for import in &matching {
+        let line_idx = import.path.span.line.saturating_sub(1) as usize;
+        let start = *line_starts.get(line_idx).ok_or_else(|| {
+            "main.uw import satırı bulunamadı; dosya değiştirilmedi".to_string()
+        })?;
+        let end = line_starts.get(line_idx + 1).copied().unwrap_or(body.len());
+        let raw_line = &body[start..end];
+        let content_len = if raw_line.ends_with("\r\n") {
+            raw_line.len() - 2
+        } else if raw_line.ends_with('\n') {
+            raw_line.len() - 1
+        } else {
+            raw_line.len()
+        };
+        let stmt_end = import
+            .alias
+            .as_ref()
+            .map(|alias| alias.span.end)
+            .unwrap_or(import.path.span.end);
+        let content_end = start + content_len;
+        if stmt_end < start || stmt_end > content_end {
+            return Err("main.uw import konumu geçersiz; dosya değiştirilmedi".to_string());
+        }
+        let rest = &body[stmt_end..content_end];
+        if rest.trim().is_empty() {
+            // No trailing comment: drop the whole line including its line ending, so
+            // add -> remove returns byte-for-byte to the original file.
+            removals.insert(line_idx, (start, end));
+        } else {
+            // Keep a trailing comment on its line; drop only `import …` itself.
+            let leading = body[start..content_end]
+                .bytes()
+                .take_while(|b| *b == b' ' || *b == b'\t')
+                .count();
+            removals.insert(line_idx, (start + leading, stmt_end));
+        }
+    }
+    let mut out = String::with_capacity(body.len());
+    let mut cursor = 0usize;
+    for (del_start, del_end) in removals.values() {
+        if *del_start < cursor || *del_start > *del_end || *del_end > body.len() {
+            return Err("main.uw import aralıkları çakıştı; dosya değiştirilmedi".to_string());
+        }
+        out.push_str(&body[cursor..*del_start]);
+        cursor = *del_end;
+    }
+    out.push_str(&body[cursor..]);
+    let next = format!("{bom}{out}");
+    if let Err(errs) = uw_core::parse("main", "main.uw", &next) {
+        let first = errs
+            .first()
+            .map(|e| e.message.clone())
+            .unwrap_or_else(|| "sözdizimi hatası".to_owned());
+        return Err(format!("main.uw import güncellemesi ayrıştırılamadı: {first}"));
+    }
+    write_text_atomically(&main_path, &next)?;
+    Ok(true)
+}
+
 /// Ensures the project `main.uw` imports `file_rel` (relative to `project_root`). Only
 /// project `.uw` files (not `main.uw`, hidden/target folders or non-uw files) are considered.
 pub(crate) fn ensure_project_file_import_inner(
@@ -980,6 +1096,37 @@ pub(crate) fn ensure_project_file_import_inner(
         return Ok(false);
     }
     ensure_main_import_for_module_inner(project_root, &module_ref)
+}
+
+/// Removes the `import` line for `file_rel` (relative to `project_root`) from that project's
+/// `main.uw`, mirroring [`ensure_project_file_import_inner`]. Non-project files and `main.uw`
+/// itself are a no-op; comments, line order, CRLF/LF and BOM are preserved.
+pub(crate) fn remove_project_file_import_inner(
+    project_root: &Path,
+    file_rel: &str,
+) -> Result<bool, String> {
+    let norm = file_rel.replace('\\', "/");
+    let trimmed = norm.trim_start_matches("./");
+    if trimmed.is_empty() {
+        return Ok(false);
+    }
+    if trimmed
+        .split('/')
+        .any(|part| part.is_empty() || part.starts_with('.') || matches!(part, "target" | "node_modules"))
+    {
+        return Ok(false);
+    }
+    let file_name = trimmed.rsplit('/').next().unwrap_or(trimmed);
+    if file_name.eq_ignore_ascii_case("main.uw") {
+        return Ok(false);
+    }
+    let Some(module_ref) = file_rel_to_import_module(trimmed) else {
+        return Ok(false);
+    };
+    if !project_root.join(trimmed).is_file() {
+        return Ok(false);
+    }
+    remove_main_import_for_module_inner(project_root, &module_ref)
 }
 
 /// Explorer "new .uw file" helper: finds the nearest core project root containing the
@@ -1020,6 +1167,48 @@ pub(crate) fn ensure_file_import_inner(workspace_root: &str, file_path: &str) ->
 #[tauri::command]
 pub(crate) async fn ensure_file_import(root: String, path: String) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || ensure_file_import_inner(&root, &path))
+        .await
+        .map_err(|e| format!("import task panicked: {e}"))?
+}
+
+/// Explorer context-menu helper: the counterpart of [`ensure_file_import_inner`]. Finds the
+/// nearest core project root for the file and removes its `import` line from that main.uw.
+pub(crate) fn remove_file_import_inner(workspace_root: &str, file_path: &str) -> Result<bool, String> {
+    let root_str = workspace_root.trim();
+    if root_str.is_empty() {
+        return Err("çalışma alanı kökü boş olamaz".to_string());
+    }
+    let canon_root = Path::new(root_str)
+        .canonicalize()
+        .map_err(|e| format!("çalışma alanı açılamadı: {e}"))?;
+    if !canon_root.is_dir() {
+        return Err("çalışma alanı bir klasör değil".to_string());
+    }
+    let path_str = file_path.trim();
+    if path_str.is_empty() {
+        return Err("dosya yolu boş olamaz".to_string());
+    }
+    let canon_file = Path::new(path_str)
+        .canonicalize()
+        .map_err(|e| format!("{path_str}: {e}"))?;
+    if !canon_file.starts_with(&canon_root) {
+        return Err("işlem yalnızca açık çalışma alanı içindeki dosyalar için izinlidir".to_string());
+    }
+    if !canon_file.is_file() {
+        return Ok(false);
+    }
+    let Some(core_root) = find_core_project_root(&canon_file, &canon_root) else {
+        return Ok(false);
+    };
+    let Some(rel) = slash_rel(&core_root, &canon_file).filter(|r| !r.is_empty()) else {
+        return Ok(false);
+    };
+    remove_project_file_import_inner(&core_root, &rel)
+}
+
+#[tauri::command]
+pub(crate) async fn remove_file_import(root: String, path: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || remove_file_import_inner(&root, &path))
         .await
         .map_err(|e| format!("import task panicked: {e}"))?
 }
@@ -3603,7 +3792,10 @@ mod check_output_and_guards_tests {
 
 #[cfg(test)]
 mod main_import_tests {
-    use super::{ensure_file_import_inner, ensure_project_file_import_inner};
+    use super::{
+        ensure_file_import_inner, ensure_project_file_import_inner, remove_file_import_inner,
+        remove_project_file_import_inner,
+    };
     use std::path::{Path, PathBuf};
 
     fn fresh_project(tag: &str) -> PathBuf {
@@ -3702,6 +3894,62 @@ mod main_import_tests {
         let bare = fresh_project("no_main");
         touch(&bare, "features/solo.uw");
         assert!(!ensure_project_file_import_inner(&bare, "features/solo.uw").expect("no main.uw no-op"));
+        assert!(!bare.join("main.uw").exists());
+
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&bare);
+    }
+
+    #[test]
+    fn add_then_remove_import_restores_file_byte_for_byte() {
+        let root = fresh_project("roundtrip");
+        touch(&root, "a/b/x.uw");
+        let before = "\u{feff}// Başlık yorumu\r\nimport alpha.first // satır sonu yorumu\r\n\r\n// import beta.sahte (yorum satırı)\r\n// orta yorum\r\nimport beta.second\r\n\r\n// kod öncesi yorum\r\nvar x = 0\r\n";
+        std::fs::write(root.join("main.uw"), before).unwrap();
+        let root_s = root.to_string_lossy().into_owned();
+        let nested = root.join("a").join("b").join("x.uw");
+        let nested_s = nested.to_string_lossy().into_owned();
+
+        assert!(ensure_file_import_inner(&root_s, &nested_s).expect("add import"));
+        let after_add = std::fs::read_to_string(root.join("main.uw")).unwrap();
+        assert_ne!(after_add, before);
+        assert!(after_add.contains("import a.b.x\r\n"), "{after_add}");
+        assert!(after_add.starts_with('\u{feff}'), "BOM kept");
+
+        assert!(remove_file_import_inner(&root_s, &nested_s).expect("remove import"));
+        let after_remove = std::fs::read_to_string(root.join("main.uw")).unwrap();
+        assert_eq!(after_remove, before, "add then remove must restore the original bytes");
+
+        // Removing again (no matching import left) changes nothing.
+        assert!(!remove_file_import_inner(&root_s, &nested_s).expect("second remove"));
+        assert_eq!(std::fs::read_to_string(root.join("main.uw")).unwrap(), before);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn remove_import_keeps_trailing_comment_other_lines_and_aliased_match() {
+        let root = fresh_project("comment");
+        touch(&root, "features/demo.uw");
+        touch(&root, "features/keep.uw");
+        let before = "// üst yorum\r\nimport keep\r\n  import demo as d // bu yorum kalsın\r\nimport alpha.beta\r\n\r\nvar x = 0 // kod yorumu\r\n";
+        std::fs::write(root.join("main.uw"), before).unwrap();
+
+        assert!(remove_project_file_import_inner(&root, "features/demo.uw").expect("remove alias"));
+        let after = std::fs::read_to_string(root.join("main.uw")).unwrap();
+        let expected = "// üst yorum\r\nimport keep\r\n   // bu yorum kalsın\r\nimport alpha.beta\r\n\r\nvar x = 0 // kod yorumu\r\n";
+        assert_eq!(after, expected);
+        uw_core::parse("main", "main.uw", &after).expect("updated main parses cleanly");
+
+        // Non-project paths, main.uw itself, files not imported and a missing main are no-ops.
+        assert!(!remove_project_file_import_inner(&root, "notes.txt").expect("non-uw no-op"));
+        assert!(!remove_project_file_import_inner(&root, "main.uw").expect("main no-op"));
+        touch(&root, "features/never.uw");
+        assert!(!remove_project_file_import_inner(&root, "features/never.uw").expect("not imported"));
+        assert_eq!(std::fs::read_to_string(root.join("main.uw")).unwrap(), after);
+        let bare = fresh_project("remove_no_main");
+        touch(&bare, "features/solo.uw");
+        assert!(!remove_project_file_import_inner(&bare, "features/solo.uw").expect("no main no-op"));
         assert!(!bare.join("main.uw").exists());
 
         let _ = std::fs::remove_dir_all(&root);

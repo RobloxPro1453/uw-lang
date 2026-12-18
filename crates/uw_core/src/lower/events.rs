@@ -373,12 +373,31 @@ impl Ctx<'_> {
             Some(max) => {
                 let count = match max {
                     Expr::Number { milli, .. } if *milli % 1000 == 0 => *milli / 1000,
-                    _ => return Err(self.error(max.span(), "`max` takes a whole number: `max 1`")),
+                    _ => {
+                        return Err(self.error(
+                            max.span(),
+                            "`max` takes a whole number from 1 to 255, e.g. `max 2`\n  \
+                             help: write how many copies of this listener may run at once; \
+                             leave out `max` for 1",
+                        ));
+                    }
                 };
-                if !(1..=255).contains(&count) {
+                if count < 1 {
                     return Err(self.error(
                         max.span(),
-                        &format!("`max {count}`: a listener keeps at most 255 copies at once"),
+                        &format!(
+                            "`max {count}` is too small: a listener runs at least 1 copy, and at most 255 copies at once\n  \
+                             help: write a whole number from 1 to 255, e.g. `max 2`; leave out `max` for 1"
+                        ),
+                    ));
+                }
+                if count > 255 {
+                    return Err(self.error(
+                        max.span(),
+                        &format!(
+                            "`max {count}` is too large: a listener keeps at most 255 copies at once\n  \
+                             help: write a whole number from 1 to 255, e.g. `max 2`; leave out `max` for 1"
+                        ),
                     ));
                 }
                 Some(count)
@@ -444,14 +463,17 @@ impl Ctx<'_> {
     ) -> Result<(), Error> {
         let listener_feature = self.feature.clone();
         let mut synth = format!("on_{}_{}", key.1, info.listeners.len() + 1);
-        while self.flows.contains_key(&(key.0.clone(), synth.clone()))
-            || self.fns.contains_key(&(key.0.clone(), synth.clone()))
+        while self.flows.contains_key(&(listener_feature.clone(), synth.clone()))
+            || self.fns.contains_key(&(listener_feature.clone(), synth.clone()))
         {
             synth.push('_');
         }
-        let fid = fid_for_flow(&mut self.flows_lock, &key.0, &synth);
+        // The unnamed flow belongs to the file the listener is written in, not to the event's
+        // file: its body is lowered in this file's scope (`self.feature` is this file), and a
+        // listener of another file's event must get the same synthetic flow there.
+        let fid = fid_for_flow(&mut self.flows_lock, &listener_feature, &synth);
         // D3k-b: the listener's written `max` is its synthetic flow's copies count in the lock.
-        self.flows_lock.set_copies(&key.0, &synth, copies);
+        self.flows_lock.set_copies(&listener_feature, &synth, copies);
         if fid > flow::FLOWS_MAX {
             return Err(self.error(
                 span,
@@ -470,13 +492,13 @@ impl Ctx<'_> {
             body: body.clone(),
         };
         self.flows.insert(
-            (key.0.clone(), synth.clone()),
+            (listener_feature.clone(), synth.clone()),
             flow::FlowInfo { fid, def: Rc::new(def) },
         );
         let kinds: Vec<Option<Ident>> = (0..names.len()).map(|index| info.kinds.get(index).cloned().flatten()).collect();
         self.fn_params
-            .insert((key.0.clone(), synth.clone()), FnParams::new(names, &kinds, &vec![None; names.len()]));
-        let script = format!("uw_{}_{}", self.pre(&key.0), synth);
+            .insert((listener_feature.clone(), synth.clone()), FnParams::new(names, &kinds, &vec![None; names.len()]));
+        let script = format!("uw_{}_{}", self.pre(&listener_feature), synth);
         let what = format!("on {shown}");
         self.begin_block();
         self.locals.push(BTreeMap::new());

@@ -1,0 +1,154 @@
+OK
+
+== script_append game_start
+  assign $uw_on_max_two_wait_seen, 0
+
+== script uw_on_max_two_wait_on_done_1__step
+  assign :_uw_flow_state, $uw_on_max_two_wait_on_done_1__copy0__state
+  try_begin
+    eq :_uw_flow_state, 1
+    store_current_hours :_uw8
+    store_time_of_day :_uw9
+    val_max :_uw8, :_uw9
+    ge :_uw8, $uw_on_max_two_wait_on_done_1__copy0__due
+    assign $uw_on_max_two_wait_on_done_1__copy0__state, -1
+    store_mul :_uw10, $uw_on_max_two_wait_seen, 10000
+    val_div :_uw10, 1000
+    store_add :_uw11, :_uw10, 9000
+    assign $uw_on_max_two_wait_seen, :_uw11
+  try_end
+  try_begin
+    lt $uw_on_max_two_wait_on_done_1__copy0__state, 0
+    assign $uw_on_max_two_wait_on_done_1__copy0__state, 0
+  try_end
+  assign :_uw_flow_state, $uw_on_max_two_wait_on_done_1__copy1__state
+  try_begin
+    eq :_uw_flow_state, 1
+    store_current_hours :_uw12
+    store_time_of_day :_uw13
+    val_max :_uw12, :_uw13
+    ge :_uw12, $uw_on_max_two_wait_on_done_1__copy1__due
+    assign $uw_on_max_two_wait_on_done_1__copy1__state, -1
+    store_mul :_uw14, $uw_on_max_two_wait_seen, 10000
+    val_div :_uw14, 1000
+    store_add :_uw15, :_uw14, 9000
+    assign $uw_on_max_two_wait_seen, :_uw15
+  try_end
+  try_begin
+    lt $uw_on_max_two_wait_on_done_1__copy1__state, 0
+    assign $uw_on_max_two_wait_on_done_1__copy1__state, 0
+  try_end
+
+== script uw_on_max_two_wait_on_done_1
+  store_script_param :q, 1
+  try_begin
+    assign :_uw_flow_found, 0
+    try_begin
+      eq :_uw_flow_found, 0
+      eq $uw_on_max_two_wait_on_done_1__copy0__state, 0
+      assign :_uw_flow_found, 1000
+      assign $uw_on_max_two_wait_on_done_1__copy0__state, -2
+      val_add $uw_on_max_two_wait_on_done_1__copy0__gen, 1
+      val_mod $uw_on_max_two_wait_on_done_1__copy0__gen, 32768
+      store_mul :_uw_flow_handle, $uw_on_max_two_wait_on_done_1__copy0__gen, 65536
+      val_add :_uw_flow_handle, 1
+      try_begin
+        store_mul :_uw0, $uw_on_max_two_wait_seen, 10000
+        val_div :_uw0, 1000
+        store_add :_uw1, :_uw0, :q
+        assign $uw_on_max_two_wait_seen, :_uw1
+        try_begin
+          eq $uw_on_max_two_wait_on_done_1__copy0__state, -2
+          assign $uw_on_max_two_wait_on_done_1__copy0__state, 1
+          store_current_hours :_uw2
+          store_time_of_day :_uw3
+          val_max :_uw2, :_uw3
+          store_add $uw_on_max_two_wait_on_done_1__copy0__due, :_uw2, 1
+        try_end
+      try_end
+      try_begin
+        lt $uw_on_max_two_wait_on_done_1__copy0__state, 0
+        assign $uw_on_max_two_wait_on_done_1__copy0__state, 0
+      try_end
+      assign reg0, :_uw_flow_handle
+    else_try
+      try_begin
+        eq :_uw_flow_found, 0
+        eq $uw_on_max_two_wait_on_done_1__copy1__state, 0
+        assign :_uw_flow_found, 1000
+        assign $uw_on_max_two_wait_on_done_1__copy1__state, -2
+        val_add $uw_on_max_two_wait_on_done_1__copy1__gen, 1
+        val_mod $uw_on_max_two_wait_on_done_1__copy1__gen, 32768
+        store_mul :_uw_flow_handle, $uw_on_max_two_wait_on_done_1__copy1__gen, 65536
+        val_add :_uw_flow_handle, 256
+        val_add :_uw_flow_handle, 1
+        try_begin
+          store_mul :_uw4, $uw_on_max_two_wait_seen, 10000
+          val_div :_uw4, 1000
+          store_add :_uw5, :_uw4, :q
+          assign $uw_on_max_two_wait_seen, :_uw5
+          try_begin
+            eq $uw_on_max_two_wait_on_done_1__copy1__state, -2
+            assign $uw_on_max_two_wait_on_done_1__copy1__state, 1
+            store_current_hours :_uw6
+            store_time_of_day :_uw7
+            val_max :_uw6, :_uw7
+            store_add $uw_on_max_two_wait_on_done_1__copy1__due, :_uw6, 1
+          try_end
+        try_end
+        try_begin
+          lt $uw_on_max_two_wait_on_done_1__copy1__state, 0
+          assign $uw_on_max_two_wait_on_done_1__copy1__state, 0
+        try_end
+        assign reg0, :_uw_flow_handle
+      else_try
+        assign reg0, -1
+      try_end
+    try_end
+  try_end
+
+== script uw_on_max_two_wait_go
+  call_script script_uw_on_max_two_wait_done, 3000
+  call_script script_uw_on_max_two_wait_done, 4000
+  call_script script_uw_on_max_two_wait_done, 5000
+
+== script uw_on_max_two_wait_done
+  store_script_param :_uw_value1, 1
+  call_script script_uw_on_max_two_wait_on_done_1, :_uw_value1
+
+== script uw_flow_step
+  call_script script_uw_on_max_two_wait_on_done_1__step
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_step
+
+== scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
+  kind Continuous phase 0 ops 2
+
+== script_origins
+  uw_on_max_two_wait_on_done_1 features/on_max_two_wait.uw:3 [store_script_param:3 try_begin:3 assign:3 try_begin:3 eq:3 eq:3 assign:3 assign:3 val_add:3 val_mod:3 store_mul:3 val_add:3 try_begin:3 store_mul:4 val_div:4 store_add:4 assign:4 try_begin:5 eq:5 assign:5 store_current_hours:5 store_time_of_day:5 val_max:5 store_add:5 try_end:5 try_end:3 try_begin:3 lt:3 assign:3 try_end:3 assign:3 else_try:3 try_begin:3 eq:3 eq:3 assign:3 assign:3 val_add:3 val_mod:3 store_mul:3 val_add:3 val_add:3 try_begin:3 store_mul:4 val_div:4 store_add:4 assign:4 try_begin:5 eq:5 assign:5 store_current_hours:5 store_time_of_day:5 val_max:5 store_add:5 try_end:5 try_end:3 try_begin:3 lt:3 assign:3 try_end:3 assign:3 else_try:3 assign:3 try_end:3 try_end:3 try_end:3]
+  uw_on_max_two_wait_go features/on_max_two_wait.uw:8 [call_script:9 call_script:10 call_script:11]
+  uw_on_max_two_wait_done features/on_max_two_wait.uw:2 [store_script_param:2 call_script:2]

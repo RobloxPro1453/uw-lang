@@ -41,6 +41,7 @@ pub fn read_record_value(atlas: &Atlas, kind: &str, schema: &Schema, text: &str)
 /// atlas is an explicit argument, so `patch_record_entry` needs no dummy `Ctx`. It lives in
 /// this crate (not `uw_patch`) because it needs `uw_decomp::records::{print_with_blocks,
 /// parse_with_blocks}`, and `uw_patch -> uw_decomp` cycles through `uw_lower`.
+#[allow(clippy::too_many_arguments)] // explicit atlas/schema/error sink keeps this crate free of a Ctx
 pub fn apply_record_fields(
     atlas: &Atlas,
     kind: &str,
@@ -339,6 +340,7 @@ pub fn patch_record_entry(
 /// renames the copy to `new_id`, as an [`Action::NewRecord`] patch. This is the record-layer
 /// replacement for the legacy text tour (`<kind> <id> like <like> { … }` re-parsed and checked
 /// by `uw_check`'s old front end) that the core build used to take for appended records.
+#[allow(clippy::too_many_arguments)] // public copy entry point mirroring `patch_record_entry`
 pub fn patch_new_record(
     atlas: &Atlas,
     schemas: &[Schema],

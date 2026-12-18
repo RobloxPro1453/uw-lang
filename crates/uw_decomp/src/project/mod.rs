@@ -101,11 +101,10 @@ pub fn export(
                     extra.push_str(&format!("  {}\n", lord_line(atlas, &lords, entry)));
                 }
                 // Inside the record, before the fields: the modder changes the owner and the lord here.
-                if !extra.is_empty() {
-                    if let Some(index) = body.find('\n') {
+                if !extra.is_empty()
+                    && let Some(index) = body.find('\n') {
                         body.insert_str(index + 1, &extra);
                     }
-                }
             }
             text.push_str(&body);
             text.push('\n');
@@ -124,6 +123,7 @@ pub fn export(
 
 /// Reads every `layout::path_for` file of `root` back and compares its records with the atlas by id.
 /// `parse` turns one record text into `(id, atlas value)` (records::parse today).
+#[allow(clippy::type_complexity)] // public signature mirrors the records::parse callback
 pub fn verify(
     atlas: &Atlas,
     schemas: &[Schema],
@@ -135,6 +135,7 @@ pub fn verify(
 
 /// [`verify`] with the record comparison given: `same(schema, entry, parsed value)`. `uw new --check`
 /// compares operation blocks as operations (`records::record_difference`).
+#[allow(clippy::type_complexity)] // public signature mirrors the records::parse callback
 pub fn verify_with(
     atlas: &Atlas,
     schemas: &[Schema],
@@ -163,7 +164,7 @@ pub fn verify_with(
                 Err(e) => format!("{relative}: {e}"),
                 // The atlas may repeat an id (dialogs do), so every occurrence is matched once.
                 Ok((id, value)) => match ids.iter().enumerate().position(|(i, known)| *known == id && !found[i]) {
-                    None if ids.iter().any(|known| *known == id) => format!("{relative}: `{id}` appears twice"),
+                    None if ids.contains(&id) => format!("{relative}: `{id}` appears twice"),
                     None => format!("{relative}: `{id}` is not in the atlas"),
                     Some(index) => {
                         found[index] = true;
@@ -335,16 +336,14 @@ pub(crate) fn take_names(record: &mut String, schema: &Schema) -> Vec<(String, S
     let mut in_string = false;
     for line in record.split_inclusive('\n') {
         let trimmed = line.trim_start();
-        if depth == 1 {
-            if let Some((language, text)) = name_line(trimmed) {
-                if !schema.fields.iter().any(|field| field.name == format!("name_{language}")) {
+        if depth == 1
+            && let Some((language, text)) = name_line(trimmed)
+                && !schema.fields.iter().any(|field| field.name == format!("name_{language}")) {
                     taken.push((language, text));
                     kept.push('\n');
                     scan_braces(line, &mut depth, &mut in_string);
                     continue;
                 }
-            }
-        }
         kept.push_str(line);
         scan_braces(line, &mut depth, &mut in_string);
     }
@@ -417,7 +416,7 @@ fn record_id(schema: &Schema, entry: &Entry) -> String {
 
 /// `// <display name> — <short Turkish description>`; `None` when neither is known.
 fn comment(schema: &Schema, entry: &Entry, descriptions: &HashMap<String, String>) -> Option<String> {
-    let clean = |text: &str| text.replace('\n', " ").replace('\r', " ");
+    let clean = |text: &str| text.replace(['\n', '\r'], " ");
     let name = display_name(schema, entry).map(|name| clean(&name));
     let description = entry
         .id
@@ -598,13 +597,11 @@ pub fn apply_owners(
             for (statement, target, first, second) in script_calls(&scripts[index], code) {
                 if OWNER_SCRIPTS.contains(&target.as_str()) {
                     calls.push((index, statement, first, second));
-                } else if target.starts_with("script_") {
-                    if let Some(("scripts", entry)) = atlas.entry_by_id(&target) {
-                        if !called.contains(&entry.index) {
+                } else if target.starts_with("script_")
+                    && let Some(("scripts", entry)) = atlas.entry_by_id(&target)
+                        && !called.contains(&entry.index) {
                             called.push(entry.index);
                         }
-                    }
-                }
             }
         }
         for index in called {
@@ -643,11 +640,9 @@ pub fn apply_owners(
         let Some(to) = wanted[index].as_ref() else { continue };
         if let Some(Json::Array(parts)) =
             script_statements_mut(&mut scripts[call.0]).and_then(|statements| statements.get_mut(call.1))
-        {
-            if parts.len() > 3 {
+            && parts.len() > 3 {
                 parts[3] = Json::String(to.clone());
             }
-        }
     }
     Ok(changes)
 }
@@ -692,13 +687,11 @@ pub fn apply_lords(
             for (statement, target, first, second) in script_calls(&scripts[index], code) {
                 if target == LORD_SCRIPT {
                     calls.push((index, statement, first, second));
-                } else if target.starts_with("script_") {
-                    if let Some(("scripts", entry)) = atlas.entry_by_id(&target) {
-                        if !called.contains(&entry.index) {
+                } else if target.starts_with("script_")
+                    && let Some(("scripts", entry)) = atlas.entry_by_id(&target)
+                        && !called.contains(&entry.index) {
                             called.push(entry.index);
                         }
-                    }
-                }
             }
         }
         for index in called {
@@ -723,11 +716,11 @@ pub fn apply_lords(
         };
         let Some(owner) = center_owners.get(&line.party) else {
             // Without an owner line there is no faction to check the lord against.
-            write_lord(&mut calls, records, line, want, &mut add);
+            write_lord(&calls, records, line, want, &mut add);
             continue;
         };
         let Some(faction) = troop_faction(atlas, want) else {
-            write_lord(&mut calls, records, line, want, &mut add);
+            write_lord(&calls, records, line, want, &mut add);
             continue;
         };
         if &faction != owner {
@@ -744,7 +737,7 @@ pub fn apply_lords(
             }
             continue;
         }
-        write_lord(&mut calls, records, line, want, &mut add);
+        write_lord(&calls, records, line, want, &mut add);
     }
     if !errors.is_empty() {
         return Err(errors);
@@ -754,22 +747,19 @@ pub fn apply_lords(
     remove.dedup();
     let scripts = records.get_mut("scripts").expect("present when calls were found");
     for &(index, statement) in remove.iter().rev() {
-        if let Some(statements) = script_statements_mut(&mut scripts[index]) {
-            if statement < statements.len() {
+        if let Some(statements) = script_statements_mut(&mut scripts[index])
+            && statement < statements.len() {
                 statements.remove(statement);
             }
-        }
     }
-    if !add.is_empty() {
-        if let Some(index) = game_start {
-            if let Some(statements) = scripts.get_mut(index).and_then(script_statements_mut) {
+    if !add.is_empty()
+        && let Some(index) = game_start
+            && let Some(statements) = scripts.get_mut(index).and_then(script_statements_mut) {
                 let at = lord_insertion_point(statements, code);
                 for (offset, (party, troop)) in add.into_iter().enumerate() {
                     statements.insert(at + offset, json!([code, LORD_SCRIPT, party, troop, 0]));
                 }
             }
-        }
-    }
     Ok(notices)
 }
 
@@ -799,11 +789,9 @@ fn rewrite_troop(records: &mut BTreeMap<String, Vec<Json>>, script: usize, state
         .and_then(|scripts| scripts.get_mut(script))
         .and_then(script_statements_mut)
         .and_then(|statements| statements.get_mut(statement))
-    {
-        if parts.len() > 3 {
+        && parts.len() > 3 {
             parts[3] = Json::String(troop.to_owned());
         }
-    }
 }
 
 /// Where a new `script_give_center_to_lord` call goes: before `script_assign_lords_to_empty_centers`,
@@ -972,11 +960,10 @@ fn descriptions() -> HashMap<String, String> {
         let Ok(text) = std::fs::read_to_string(&path) else { continue };
         let Ok(Json::Object(records)) = serde_json::from_str::<Json>(&text) else { continue };
         for (id, value) in records {
-            if let Some(short) = value.get("kisa").and_then(Json::as_str) {
-                if !short.is_empty() {
+            if let Some(short) = value.get("kisa").and_then(Json::as_str)
+                && !short.is_empty() {
                     map.insert(id, short.to_owned());
                 }
-            }
         }
     }
     map

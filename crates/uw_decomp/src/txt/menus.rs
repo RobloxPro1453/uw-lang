@@ -777,8 +777,10 @@ mod tests {
         // A real voice-over token is field 7, verbatim.
         assert_eq!(got[2].1["list"][6], json!("VOICE1"));
         // State indices resolve through dialog_states.txt when the folder lists them.
-        let mut m = TxtMod::default();
-        m.dialog_states = vec!["start".to_owned(), "other".to_owned()];
+        let m = TxtMod {
+            dialog_states: vec!["start".to_owned(), "other".to_owned()],
+            ..Default::default()
+        };
         let got = parse_dialog_records(&mini_dialogs(), &m).expect("dialog records parse with states");
         assert_eq!(got[2].1["list"][1], json!("town"), "input index 9 (unlisted) falls back to the token");
         assert_eq!(got[0].1["list"][1], json!("start"), "input index 0 uses the state list");

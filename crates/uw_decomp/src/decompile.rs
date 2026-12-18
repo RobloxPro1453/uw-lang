@@ -197,15 +197,13 @@ impl<'a> Printer<'a> {
             let kind = self.kind(ops[index].code);
             // A condition standing in a block (not an `if` head) is a guard: the rest of the block
             // runs only when it holds. Its `this_or_next|` chain prints as one `or` group.
-            if kind == Kind::Other && self.is_condition(&ops[index]) {
-                if let Some((parts, body)) = self.cond_parts(&ops[index..]) {
-                    if !parts.is_empty() {
+            if kind == Kind::Other && self.is_condition(&ops[index])
+                && let Some((parts, body)) = self.cond_parts(&ops[index..])
+                    && !parts.is_empty() {
                         out.push(indented(depth, &format!("require {}", join_parts(parts))));
                         index = ops.len() - body.len();
                         continue;
                     }
-                }
-            }
             let line_depth = match kind {
                 Kind::End | Kind::Else => depth.saturating_sub(1),
                 Kind::Open | Kind::Other => depth,

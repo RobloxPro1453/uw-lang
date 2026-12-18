@@ -5,6 +5,14 @@
 - Fixed menus written with `mesh_name = mesh.<x>`: the menu record now carries the BRF resource name (`pic_camp`) instead of the `mesh_pic_camp` reference, which the game rejected with `get_object failed for mesh`.
 - Project folders are free: `.uw` files may live at the project root or under any folders, at any depth. `import a.b` reads `a/b.uw` from the project root (the older `features/a/b.uw` still works), `import a.b as x` binds another name, and two files of one name in different folders are allowed (import one of them with `as`).
 - UW Studio: deleting a file or folder in the Explorer now moves it to the Windows Recycle Bin instead of deleting it permanently; if the bin refuses, nothing is deleted.
+- `uw rename module <old> <new>` now accepts any project-relative `.uw` path: it moves the file, updates `slots.lock`, and rewrites every `import` line that names it (adding `as <old name>` when the bound name would change); all changes are prepared first and rolled back on failure.
+- UW Studio: moving or renaming a project `.uw` file (or a folder holding them) in the Explorer now keeps its engine names by updating `slots.lock` `[modules]`; if the lock cannot be written the move is refused or rolled back, and the Explorer reminds you to update the import line. Moving onto a shared file name is allowed, and a new `.uw` file can be imported into `main.uw` in one click.
+- UW Studio Table Editor now reads records from any project folder (same skip rules as the build); generated files (overrides, map parties, scenes) go to an existing file of that name, else `features/` if it exists, else the project root. The Map Editor no longer writes duplicate imports and adds `as` when bound names clash.
+- `uw report` now prints measured per-flow cost lines (copies, gen, mission binding, globals, start/step operation counts) and uses the real feature-to-module map instead of guessing from file names.
+- CLI, LSP and Studio now resolve `import a.b` and `as` bindings the same way and no longer present `features/` as required; bare `uw build` finds the nearest `main.uw` by walking up from any subfolder, and Studio treats any folder with `main.uw` or `uw.toml` as a UW project.
+- `uw check` warns about an unused import (a non-main file never uses its bound name) and when a parameter or local shadows an import's bound name; malformed imports get clearer parser errors, and `uw check --json` reports a missing import over the import path.
+- LSP: completion of project paths and `std.*` names after `import`, hover and go-to-definition on import paths, and a "Remove unused import" code action. `uw fix imports` suggests `as` for clashing bound names and adds `--remove-unused` and `--json`; `--write` is idempotent.
+- The VS Code extension now starts `uw lsp` through a bundled language client (works without npm) and falls back to syntax highlighting when `uw` is not on PATH; `uw install-editor` ships the bundle.
 
 ## [0.3.1] - 2026-12-17
 

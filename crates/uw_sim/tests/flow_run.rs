@@ -15,29 +15,8 @@
 
 use uw_sim::{Arg, Op, Vm};
 
-fn g(name: &str) -> Arg {
-    Arg::Global(format!("${name}"))
-}
-
-fn l(name: &str) -> Arg {
-    Arg::Local(format!(":{name}"))
-}
-
-fn op(name: &str, args: Vec<Arg>) -> Op {
-    Op::new(name, args)
-}
-
-fn try_begin() -> Op {
-    Op::new("try_begin", vec![])
-}
-
-fn try_end() -> Op {
-    Op::new("try_end", vec![])
-}
-
-fn call(script: &str) -> Op {
-    op("call_script", vec![Arg::Name(format!("script_{script}"))])
-}
+mod common;
+use common::{call, global as g, local as l, op, try_begin, try_end};
 
 /// The start script of a one-wait flow (`script_uw_<F>_f` in `flow_map_seconds`):
 /// guard `state == 0`, sentinel `-2`, the handle arithmetic, the pre-wait steps, the

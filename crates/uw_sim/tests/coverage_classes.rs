@@ -59,39 +59,8 @@
 
 use uw_sim::{supported_ops, Arg, Op, PartyStack, Pos, Seed, SimError, SlotSpace, Vm};
 
-fn op(name: &str, args: Vec<Arg>) -> Op {
-    Op::new(name, args)
-}
-
-fn global(name: &str) -> Arg {
-    Arg::Global(format!("${name}"))
-}
-
-fn local(name: &str) -> Arg {
-    Arg::Local(format!(":{name}"))
-}
-
-fn name(s: &str) -> Arg {
-    Arg::Name(s.into())
-}
-
-fn sreg(n: u8) -> Arg {
-    Arg::Name(format!("s{n}"))
-}
-
-fn posreg(n: u8) -> Arg {
-    Arg::Name(format!("pos{n}"))
-}
-
-/// The compiler's guard shape: the assign runs only when the condition holds.
-fn guarded(condition: Op, flag: &str) -> Vec<Op> {
-    vec![
-        Op::new("try_begin", vec![]),
-        condition,
-        op("assign", vec![global(flag), Arg::Int(1)]),
-        Op::new("try_end", vec![]),
-    ]
-}
+mod common;
+use common::{global, guarded, local, name, op, pos_reg, sreg};
 
 fn run_ok(vm: &mut Vm, ops: &[Op]) {
     assert!(vm.run_ops(ops).expect("the scenario runs cleanly"), "the whole block completes");
@@ -403,40 +372,40 @@ fn class06_positions_scenario_patrol_point_copy_move_rotate_and_distance() {
     let mut vm = Vm::with_seed(Seed::new().agent_position(7, seeded_agent));
     let ops = vec![
         op("set_fixed_point_multiplier", vec![Arg::Int(100)]), // position values in cm
-        op("init_position", vec![posreg(1)]),
-        op("position_set_x", vec![posreg(1), Arg::Int(300)]), // 3 m
-        op("position_set_y", vec![posreg(1), Arg::Int(400)]), // 4 m
-        op("position_set_z", vec![posreg(1), Arg::Int(0)]),
-        op("copy_position", vec![posreg(2), posreg(1)]),
-        op("position_move_x", vec![posreg(2), Arg::Int(300)]), // +3 m on the copy only
-        op("position_move_y", vec![posreg(2), Arg::Int(400)]), // +4 m on the copy only
-        op("position_get_x", vec![Arg::Reg(0), posreg(2)]),
-        op("position_get_y", vec![Arg::Reg(1), posreg(2)]),
-        op("position_get_x", vec![Arg::Reg(2), posreg(1)]),
-        op("get_distance_between_positions", vec![Arg::Reg(3), posreg(1), posreg(2)]),
-        op("position_move_z", vec![posreg(2), Arg::Int(100)]), // +1 m up
-        op("position_get_z", vec![Arg::Reg(4), posreg(2)]),
-        op("position_rotate_z", vec![posreg(2), Arg::Int(90)]),
-        op("position_get_rotation_around_z", vec![Arg::Reg(5), posreg(2)]),
+        op("init_position", vec![pos_reg(1)]),
+        op("position_set_x", vec![pos_reg(1), Arg::Int(300)]), // 3 m
+        op("position_set_y", vec![pos_reg(1), Arg::Int(400)]), // 4 m
+        op("position_set_z", vec![pos_reg(1), Arg::Int(0)]),
+        op("copy_position", vec![pos_reg(2), pos_reg(1)]),
+        op("position_move_x", vec![pos_reg(2), Arg::Int(300)]), // +3 m on the copy only
+        op("position_move_y", vec![pos_reg(2), Arg::Int(400)]), // +4 m on the copy only
+        op("position_get_x", vec![Arg::Reg(0), pos_reg(2)]),
+        op("position_get_y", vec![Arg::Reg(1), pos_reg(2)]),
+        op("position_get_x", vec![Arg::Reg(2), pos_reg(1)]),
+        op("get_distance_between_positions", vec![Arg::Reg(3), pos_reg(1), pos_reg(2)]),
+        op("position_move_z", vec![pos_reg(2), Arg::Int(100)]), // +1 m up
+        op("position_get_z", vec![Arg::Reg(4), pos_reg(2)]),
+        op("position_rotate_z", vec![pos_reg(2), Arg::Int(90)]),
+        op("position_get_rotation_around_z", vec![Arg::Reg(5), pos_reg(2)]),
         // x/y rotation (milli-degrees) + scale (fixed-point meters at x100).
         // The floating form takes degrees × the current multiplier (×100 here),
         // so 45_500 is 455° = 95° once wrapped — get returns 95_000 milli-degrees.
-        op("position_rotate_x", vec![posreg(2), Arg::Int(30)]),
-        op("position_rotate_y_floating", vec![posreg(2), Arg::Int(45_500)]),
-        op("position_get_rotation_around_x", vec![Arg::Reg(6), posreg(2)]),
-        op("position_get_rotation_around_y", vec![Arg::Reg(7), posreg(2)]),
-        op("position_set_scale_x", vec![posreg(2), Arg::Int(250)]),
-        op("position_get_scale_x", vec![Arg::Reg(8), posreg(2)]),
-        op("position_get_scale_y", vec![Arg::Reg(9), posreg(2)]),
-        op("position_copy_origin", vec![posreg(7), posreg(2)]),
-        op("position_get_x", vec![Arg::Reg(10), posreg(7)]),
+        op("position_rotate_x", vec![pos_reg(2), Arg::Int(30)]),
+        op("position_rotate_y_floating", vec![pos_reg(2), Arg::Int(45_500)]),
+        op("position_get_rotation_around_x", vec![Arg::Reg(6), pos_reg(2)]),
+        op("position_get_rotation_around_y", vec![Arg::Reg(7), pos_reg(2)]),
+        op("position_set_scale_x", vec![pos_reg(2), Arg::Int(250)]),
+        op("position_get_scale_x", vec![Arg::Reg(8), pos_reg(2)]),
+        op("position_get_scale_y", vec![Arg::Reg(9), pos_reg(2)]),
+        op("position_copy_origin", vec![pos_reg(7), pos_reg(2)]),
+        op("position_get_x", vec![Arg::Reg(10), pos_reg(7)]),
         // host-seeded agent position into a register; an unseen agent reads zero
-        op("agent_get_position", vec![posreg(4), Arg::Int(7)]),
-        op("agent_get_position", vec![posreg(5), Arg::Int(99)]),
+        op("agent_get_position", vec![pos_reg(4), Arg::Int(7)]),
+        op("agent_get_position", vec![pos_reg(5), Arg::Int(99)]),
         // party position round trip is a snapshot of the register at call time
-        op("party_set_position", vec![Arg::Int(42), posreg(1)]),
-        op("position_move_x", vec![posreg(1), Arg::Int(1000)]),
-        op("party_get_position", vec![posreg(6), Arg::Int(42)]),
+        op("party_set_position", vec![Arg::Int(42), pos_reg(1)]),
+        op("position_move_x", vec![pos_reg(1), Arg::Int(1000)]),
+        op("party_get_position", vec![pos_reg(6), Arg::Int(42)]),
     ];
     run_ok(&mut vm, &ops);
     assert_eq!(&vm.regs[0..6], &[600, 800, 300, 500, 100, 90], "copy ends 3-4-5 past the source; moving registers afterwards moves nothing stored");
@@ -458,13 +427,13 @@ fn class07_party_ai_scenario_dispatch_one_party_and_read_the_other_neutral() {
         // behavior 6 = ai_bhvr_travel_to_point (header_parties.py:52-64)
         op("party_set_ai_behavior", vec![Arg::Int(42), Arg::Int(6)]),
         op("party_set_ai_object", vec![Arg::Int(42), Arg::Int(7)]),
-        op("party_set_ai_target_position", vec![Arg::Int(42), posreg(3)]),
+        op("party_set_ai_target_position", vec![Arg::Int(42), pos_reg(3)]),
         op("party_set_ai_patrol_radius", vec![Arg::Int(42), Arg::Int(3)]),
         op("party_set_ai_initiative", vec![Arg::Int(42), Arg::Int(55)]),
         op("get_party_ai_behavior", vec![Arg::Reg(0), Arg::Int(42)]),
         op("get_party_ai_object", vec![Arg::Reg(1), Arg::Int(42)]),
         op("party_get_ai_initiative", vec![Arg::Reg(2), Arg::Int(42)]),
-        op("party_get_ai_target_position", vec![posreg(4), Arg::Int(42)]),
+        op("party_get_ai_target_position", vec![pos_reg(4), Arg::Int(42)]),
         // the current pair reads the recorded dispatch (module_simple_triggers.py:2192
         // shape: eq the current behavior against an ai_bhvr_* constant)
         op("get_party_ai_current_behavior", vec![Arg::Reg(6), Arg::Int(42)]),
@@ -473,7 +442,7 @@ fn class07_party_ai_scenario_dispatch_one_party_and_read_the_other_neutral() {
         op("get_party_ai_behavior", vec![Arg::Reg(3), Arg::Int(99)]),
         op("get_party_ai_object", vec![Arg::Reg(4), Arg::Int(99)]),
         op("party_get_ai_initiative", vec![Arg::Reg(5), Arg::Int(99)]),
-        op("party_get_ai_target_position", vec![posreg(5), Arg::Int(99)]),
+        op("party_get_ai_target_position", vec![pos_reg(5), Arg::Int(99)]),
         op("get_party_ai_current_behavior", vec![Arg::Reg(8), Arg::Int(99)]),
         op("get_party_ai_current_object", vec![Arg::Reg(9), Arg::Int(99)]),
     ];
@@ -574,7 +543,7 @@ fn class10_menus_screens_scenario_from_camp_menu_to_mission_camera() {
         op("jump_to_menu", vec![name("mnu_uw_camp")]),
         op("change_screen_return", vec![]),
         op("jump_to_menu", vec![Arg::Int(3)]),
-        op("set_game_menu_tableau_mesh", vec![name("tableau_center_note_mesh"), Arg::Int(7), posreg(3)]),
+        op("set_game_menu_tableau_mesh", vec![name("tableau_center_note_mesh"), Arg::Int(7), pos_reg(3)]),
         op("modify_visitors_at_site", vec![name("sc_village_1")]),
         op("set_visitor", vec![Arg::Int(11), name("trp_farmer"), Arg::Text("dna-x".into())]),
         op("set_visitor", vec![Arg::Int(12), name("trp_player")]), // dna defaults to ""
@@ -584,7 +553,7 @@ fn class10_menus_screens_scenario_from_camp_menu_to_mission_camera() {
         op("start_presentation", vec![name("prsnt_vn_box")]),
         op("presentation_set_duration", vec![Arg::Int(250)]),
         op("mission_cam_set_mode", vec![Arg::Int(1), Arg::Int(0), Arg::Int(0)]),
-        op("mission_cam_animate_to_position", vec![posreg(3), Arg::Int(3000), Arg::Int(0)]),
+        op("mission_cam_animate_to_position", vec![pos_reg(3), Arg::Int(3000), Arg::Int(0)]),
     ];
     run_ok(&mut vm, &ops);
     assert_eq!(menu, vm.resolve_name("mnu_uw_camp"));

@@ -14,13 +14,27 @@
     "workspaceContains:**/*.uw"
   ],
   "dependencies": {
-    "vscode-languageclient": "^9.0.1"
+    "vscode-languageclient": "9.0.1"
   },
   "categories": [
     "Programming Languages",
     "Snippets"
   ],
   "contributes": {
+    "commands": [
+      {
+        "command": "uw.checkProject",
+        "title": "UW: Check project"
+      },
+      {
+        "command": "uw.fixImports",
+        "title": "UW: Fix imports"
+      },
+      {
+        "command": "uw.build",
+        "title": "UW: Build"
+      }
+    ],
     "configuration": {
       "title": "UW",
       "properties": {

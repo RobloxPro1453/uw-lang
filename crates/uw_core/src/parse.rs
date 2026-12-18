@@ -493,6 +493,22 @@ impl<'a> Parser<'a> {
         matches!(&self.peek().tok, Tok::Word(w) if w == word)
     }
 
+    /// True when the token at the cursor cannot begin an expression: what follows `when` or
+    /// `max` when the modder left the condition or count out. Lets the clause report what is
+    /// missing and how to write it instead of the generic "expected a value".
+    fn at_clause_end(&self) -> bool {
+        matches!(
+            self.peek().tok,
+            Tok::Newline
+                | Tok::LBrace
+                | Tok::RBrace
+                | Tok::RParen
+                | Tok::RBracket
+                | Tok::Comma
+                | Tok::Eof
+        )
+    }
+
     /// True when the `after` at [`Parser::pos`] opens the value sugar `after <delay> { … }` (D4k,
     /// W7-9 spec): a duration-shaped delay follows — a literal duration (`after 3 days { … }`) or
     /// one bare name, a constant (`after DRILL_SPAN { … }`) — and a `{` block ends the delay.
@@ -1150,17 +1166,43 @@ impl<'a> Parser<'a> {
         // are the same listener. The count itself (whole, 1..=255) is checked while lowering, like an `fn`'s.
         let mut max = None;
         if self.at_word("max") {
-            self.bump();
+            let at = self.bump().span;
+            if self.at_clause_end() {
+                self.error(
+                    at,
+                    "`max` on a listener needs a count after it\n  \
+                     help: write how many copies may run at once, from 1 to 255, e.g. `max 2`; \
+                     leave out `max` for 1",
+                );
+                return Err(());
+            }
             max = Some(self.expr()?);
         }
         let mut when = None;
         if self.at_word("when") {
-            self.bump();
+            let at = self.bump().span;
+            if self.at_clause_end() {
+                self.error(
+                    at,
+                    "`when` on a listener needs a condition after it\n  \
+                     help: write what must hold, e.g. `when q == 3`; leave out `when` to hear every event",
+                );
+                return Err(());
+            }
             when = Some(self.expr()?);
         }
         if self.at_word("max") {
             let at = self.peek().span;
             self.bump();
+            if self.at_clause_end() {
+                self.error(
+                    at,
+                    "`max` on a listener needs a count after it\n  \
+                     help: write how many copies may run at once, from 1 to 255, e.g. `max 2`; \
+                     leave out `max` for 1",
+                );
+                return Err(());
+            }
             let second = self.expr()?;
             if max.is_some() {
                 self.error(at, "`max` is written twice on this listener");
@@ -3063,10 +3105,27 @@ impl<'a> Parser<'a> {
         }
         if self.path_then_paren(self.pos) {
             let callee = self.path()?;
+            let shown = callee
+                .parts
+                .iter()
+                .map(|part| part.text.as_str())
+                .collect::<Vec<_>>()
+                .join(".");
             let call = self.call(callee)?.0;
             let mut when = None;
             if self.at_word("when") {
-                self.bump();
+                let at = self.bump().span;
+                if self.at_clause_end() {
+                    self.error(
+                        at,
+                        format!(
+                            "`wait {shown}(..) when` needs a condition after `when`\n  \
+                             help: write what must hold when the event arrives, e.g. \
+                             `wait {shown}(q) when q == 3`; leave out `when` to wait for any event"
+                        ),
+                    );
+                    return Err(());
+                }
                 when = Some(self.expr()?);
             }
             let end = when.as_ref().map(Expr::span).unwrap_or(call.span);

@@ -123,6 +123,14 @@ fn read_project_with_warnings(
         if stem == "main" {
             return Err(format!("{shown}: `main` is the name of main.uw; give this file another name"));
         }
+        if !is_valid_uw_stem(stem) {
+            let prefix = shown.strip_suffix(&format!("{stem}.uw")).unwrap_or("");
+            let suggestion = format!("{prefix}{}.uw", suggested_uw_stem(stem));
+            return Err(format!(
+                "{shown}: `{stem}` is not a valid UW name (letters, digits and `_`, not starting with a digit), \
+                 so it cannot be imported; rename the file to `{suggestion}`"
+            ));
+        }
         *stem_count.entry(stem.to_owned()).or_insert(0) += 1;
     }
     // Reserve every unique-stem feature name first (and "main"), before assigning derived names.
@@ -151,6 +159,28 @@ fn read_project_with_warnings(
         files.push((feature, shown.clone(), read(path)?));
     }
     Ok((files, warnings))
+}
+
+/// True when `stem` is a valid UW identifier (`[A-Za-z_][A-Za-z0-9_]*`, DIL_V1 §1): only such a file
+/// name can be written in an `import` line, so any other `.uw` file could never be reached.
+fn is_valid_uw_stem(stem: &str) -> bool {
+    let mut chars = stem.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => chars.all(|c| c.is_ascii_alphanumeric() || c == '_'),
+        _ => false,
+    }
+}
+
+/// A valid file name suggested when an invalid one is refused (`benim dosyam` → `benim_dosyam`,
+/// `a-b` → `a_b`, `1x` → `f_1x`).
+fn suggested_uw_stem(stem: &str) -> String {
+    let mapped: String =
+        stem.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect();
+    if mapped.is_empty() || mapped.as_bytes()[0].is_ascii_digit() {
+        format!("f_{mapped}")
+    } else {
+        mapped
+    }
 }
 
 /// Every `.uw` file under `dir` (shown as `shown/...`), depth first.
@@ -239,7 +269,9 @@ pub fn imported_files(
     let by_path: std::collections::BTreeMap<String, usize> =
         parsed.iter().enumerate().map(|(i, file)| (shown(&file.feature), i)).collect();
     let mut errors = Vec::new();
+    let mut warnings = Vec::new();
     let mut edges: Vec<Vec<usize>> = vec![Vec::new(); parsed.len()];
+    let mut edge_lines: Vec<Vec<u32>> = vec![Vec::new(); parsed.len()];
     let mut bindings: Vec<std::collections::BTreeMap<String, String>> =
         vec![std::collections::BTreeMap::new(); parsed.len()];
     for (i, file) in parsed.iter().enumerate() {
@@ -275,12 +307,29 @@ pub fn imported_files(
                     continue;
                 }
             };
+            // The root path is read first and `features/` is only a fallback: when both files exist,
+            // say which one this import reaches so the other is never chosen by accident.
+            if let Ok(direct) = import_target(&dotted) {
+                let legacy = format!("features/{direct}");
+                if by_path.contains_key(&direct) && by_path.contains_key(&legacy) {
+                    warnings.push(uw_core::Error {
+                        file: shown(&file.feature),
+                        line: import.path.span.line,
+                        message: format!(
+                            "import {} reads {direct}; {legacy} has the same path and is not this import",
+                            dotted.join(".")
+                        ),
+                        ..Default::default()
+                    });
+                }
+            }
             if wanted == shown(&file.feature) {
                 errors.push(format!("{}:{}: a file cannot import itself", shown(&file.feature), import.path.span.line));
                 continue;
             }
             let target = by_path[&wanted];
             edges[i].push(target);
+            edge_lines[i].push(import.path.span.line);
             if let Some(bound) = import.bound_name() {
                 bindings[i].insert(bound.to_owned(), parsed[target].feature.clone());
             }
@@ -296,12 +345,22 @@ pub fn imported_files(
     }
     // a file that imports itself through others (DIL_V1 §9: a cycle is an error)
     if let Some(cycle) = import_cycle(&edges) {
-        let names: Vec<String> = cycle.iter().map(|&i| shown(&parsed[i].feature)).collect();
-        return Err(vec![format!("imports go round in a circle: {}", names.join(" -> "))]);
+        let mut chain = Vec::new();
+        for pair in cycle.windows(2) {
+            let (from, to) = (pair[0], pair[1]);
+            let line = edges[from]
+                .iter()
+                .position(|&target| target == to)
+                .map_or(0, |k| edge_lines[from][k]);
+            chain.push(format!("{}:{line}", shown(&parsed[from].feature)));
+        }
+        if let Some(&last) = cycle.last() {
+            chain.push(shown(&parsed[last].feature));
+        }
+        return Err(vec![format!("imports go round in a circle: {}", chain.join(" → "))]);
     }
     let main = parsed.iter().position(|file| file.feature == "main");
     let is_lib = |file: &uw_core::ast::File| shown(&file.feature).starts_with("lib/");
-    let mut warnings = Vec::new();
     let roots: Vec<usize> = match main.filter(|&m| !parsed[m].imports.is_empty()) {
         Some(main) => vec![main],
         None => {
@@ -3173,6 +3232,63 @@ var fast = 0
     }
 
     #[test]
+    fn a_file_name_that_is_not_a_uw_name_is_refused_with_a_rename() {
+        for (file, wanted) in [
+            ("benim dosyam.uw", "benim_dosyam.uw"),
+            ("1x.uw", "f_1x.uw"),
+            ("a-b.uw", "a_b.uw"),
+            ("features/kotu ad.uw", "features/kotu_ad.uw"),
+        ] {
+            let dir = project(&[("main.uw", ""), (file, "var x = 0\n")]);
+            let error = read_project(&dir).unwrap_err();
+            assert!(
+                error.contains(file) && error.contains("not a valid UW name") && error.contains(wanted),
+                "{error}"
+            );
+            let _ = fs::remove_dir_all(&dir);
+        }
+        // hidden, build-output and nested-project folders are skipped before the name check
+        let dir = project(&[
+            ("main.uw", ""),
+            (".uw-studio/benim dosyam.uw", ""),
+            (".hidden/1x.uw", ""),
+            ("target/a-b.uw", ""),
+            ("node_modules/a-b.uw", ""),
+            ("alt/main.uw", ""),
+            ("alt/kotu ad.uw", ""),
+        ]);
+        let files = read_project(&dir).unwrap();
+        assert_eq!(files.iter().map(|(_, p, _)| p.as_str()).collect::<Vec<_>>(), ["main.uw"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_import_with_both_root_and_features_files_warns_which_one_it_reads() {
+        let dir = project(&[
+            ("main.uw", "import a.b\n"),
+            ("a/b.uw", "var direct = 1\n"),
+            ("features/a/b.uw", "var legacy = 1\n"),
+        ]);
+        let files = read_project(&dir).unwrap();
+        let parsed: Vec<_> = files.iter().map(|(f, p, t)| uw_core::parse(f, p, t).unwrap()).collect();
+        let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
+        let (kept_files, warnings) = imported_files(parsed, &shown).unwrap();
+        let warning = warnings
+            .iter()
+            .find(|w| w.message.contains("has the same path"))
+            .unwrap_or_else(|| panic!("a warning naming both files: {:?}", warnings.iter().map(ToString::to_string).collect::<Vec<_>>()));
+        assert_eq!(warning.file, "main.uw");
+        assert_eq!(warning.line, 1);
+        assert_eq!(
+            warning.message,
+            "import a.b reads a/b.uw; features/a/b.uw has the same path and is not this import"
+        );
+        let features: Vec<&str> = kept_files.iter().map(|f| f.feature.as_str()).collect();
+        assert!(features.contains(&"a_b") && !features.contains(&"a_b_2"), "{features:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_nested_project_folder_is_reported_once_as_a_separate_project() {
         let dir = project(&[
             ("main.uw", "var a = 1\n"),
@@ -3642,6 +3758,21 @@ fn f() {
 ")]);
         let errors = kept(&dir).unwrap_err();
         assert!(errors[0].contains("circle") && errors[0].contains("lib/a.uw"), "{errors:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_import_cycle_names_every_file_and_its_import_line() {
+        let dir = project(&[
+            ("main.uw", "var m = 0\n"),
+            ("a/x.uw", "import b.y\n"),
+            ("b/y.uw", "var pad = 0\nimport a.x\n"),
+        ]);
+        let errors = kept(&dir).unwrap_err();
+        assert_eq!(
+            errors,
+            vec!["imports go round in a circle: a/x.uw:1 → b/y.uw:2 → a/x.uw".to_owned()]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

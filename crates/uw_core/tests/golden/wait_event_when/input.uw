@@ -1,0 +1,10 @@
+var seen = 0
+event done(q: number)
+fn f() {
+  wait done(q) when q == 3
+  seen = q
+}
+fn go() {
+  start f()
+  emit done(2)
+}

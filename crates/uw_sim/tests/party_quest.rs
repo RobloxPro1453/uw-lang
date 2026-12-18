@@ -14,28 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uw_sim::{supported_ops, Arg, Op, PartyAi, Pos, Seed, SimError, Vm};
 
-fn op(name: &str, args: Vec<Arg>) -> Op {
-    Op::new(name, args)
-}
-
-fn global(name: &str) -> Arg {
-    Arg::Global(format!("${name}"))
-}
-
-fn pos_reg(n: u8) -> Arg {
-    Arg::Name(format!("pos{n}"))
-}
-
-/// Wraps `condition` in the try_begin shape the compiler writes for a guard:
-/// the guarded assign runs only when the condition holds.
-fn guarded(condition: Op, flag: &str) -> Vec<Op> {
-    vec![
-        Op::new("try_begin", vec![]),
-        condition,
-        op("assign", vec![global(flag), Arg::Int(1)]),
-        Op::new("try_end", vec![]),
-    ]
-}
+mod common;
+use common::{global, guarded, op, pos_reg};
 
 const PARTY: i64 = 42;
 const TARGET_PARTY: i64 = 7;

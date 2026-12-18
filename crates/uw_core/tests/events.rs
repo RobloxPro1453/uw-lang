@@ -685,13 +685,24 @@ fn a_listeners_max_is_checked_like_an_fns() {
     let on = |head: &str, body: &str| lower_err(&[("m", &format!("event done(q: number)\non {head} {{\n{body}}}\n"))]);
     let waiting = "  wait 1 second\n";
     let message = on("done(q) max 0", waiting);
-    assert!(message.contains("`max 0`") && message.contains("at most 255 copies"), "{message}");
+    assert!(
+        message.contains("`max 0`")
+            && message.contains("at most 255 copies")
+            && message.contains("at least 1")
+            && message.contains("help:"),
+        "{message}"
+    );
     let message = on("done(q) max 256", waiting);
-    assert!(message.contains("`max 256`") && message.contains("at most 255 copies"), "{message}");
+    assert!(
+        message.contains("`max 256`")
+            && message.contains("at most 255 copies")
+            && message.contains("help:"),
+        "{message}"
+    );
     let message = on("done(q) max q", waiting);
-    assert!(message.contains("`max` takes a whole number"), "{message}");
+    assert!(message.contains("`max` takes a whole number") && message.contains("help:"), "{message}");
     let message = on("done(q) max 1.5", waiting);
-    assert!(message.contains("`max` takes a whole number"), "{message}");
+    assert!(message.contains("`max` takes a whole number") && message.contains("help:"), "{message}");
     // D3k-b: a listener with `max 2` and a `wait` lowers (one global set per copy).
     lower_ok(&[("m", "event done(q: number)\non done(q) max 2 {\n  wait 1 second\n}\n")]);
     // without a `wait` there is no second copy to limit: an error, as on an `fn`
@@ -710,4 +721,56 @@ fn a_listeners_max_is_checked_like_an_fns() {
     // a screen event takes no `max` either
     let errors = uw_core::parse("m", "features/m.uw", "screen s {\n  on load max 1 {\n  }\n}\n").expect_err("an error");
     assert!(errors.iter().any(|e| e.message.contains("takes no `max`")), "{errors:?}");
+}
+
+#[test]
+fn missing_condition_or_count_after_when_and_max_gives_plain_errors_with_help() {
+    let parse_errors = |source: &str| {
+        uw_core::parse("m", "features/m.uw", source)
+            .expect_err("a parse error")
+            .into_iter()
+            .map(|error| error.message)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    // `max` without its count, before and after `when`
+    for source in [
+        "event done(q: number)\non done(q) max {\n  wait 1 second\n}\n",
+        "event done(q: number)\non done(q) max 2 when q == 3 max {\n  wait 1 second\n}\n",
+    ] {
+        let message = parse_errors(source);
+        assert!(message.contains("`max` on a listener needs a count after it"), "{message}");
+        assert!(message.contains("1 to 255") && message.contains("help:"), "{message}");
+    }
+    // `when` without its condition on a listener, before and after `max`
+    for source in [
+        "event done(q: number)\non done(q) when {\n  wait 1 second\n}\n",
+        "event done(q: number)\non done(q) max 1 when\n{\n  wait 1 second\n}\n",
+    ] {
+        let message = parse_errors(source);
+        assert!(message.contains("`when` on a listener needs a condition after it"), "{message}");
+        assert!(message.contains("q == 3") && message.contains("help:"), "{message}");
+    }
+    // `wait <event> when` with no condition after `when`
+    for source in [
+        "event done(q: number)\nfn f() {\n  wait done(q) when\n}\n",
+        "event done(q: number)\nfn f() {\n  wait done(q) when }\n}\n",
+    ] {
+        let message = parse_errors(source);
+        assert!(message.contains("`wait done(..) when` needs a condition after `when`"), "{message}");
+        assert!(message.contains("wait done(q) when q == 3") && message.contains("help:"), "{message}");
+    }
+}
+
+#[test]
+fn a_waiting_listener_of_another_files_event_is_a_flow_of_the_listeners_file() {
+    // The unnamed flow's body is lowered in the listener's file, not in the event's file: a
+    // waiting listener (with `max N`) of another file's event must find its synthetic flow.
+    let event = format!("{NOTE}event done(q: number)\nfn go() {{\n  emit done(3)\n  emit done(4)\n  emit done(5)\n}}\n");
+    let listener = "import m\non m.done(q) max 2 {\n  m.note(q)\n  wait 1 second\n  m.note(9)\n}\n";
+    let mut machine = Machine::new(&[("b", listener), ("m", &event)]);
+    machine.call("uw_m_go", &[]);
+    assert_eq!(machine.seen(), 34, "two copies start across files; the third emit is dropped");
+    machine.frame(1000);
+    assert_eq!(machine.seen(), 3499, "both copies resume after their wait");
 }

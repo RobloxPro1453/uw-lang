@@ -145,6 +145,13 @@ uw version                        # Print active binary version and update chann
 uw update                         # Synchronize installed PATH binaries with GitHub Releases
 ```
 
+A project needs only `main.uw` at its root; other `.uw` files may live in any folder, and `import` names a file by its path from the root (dots separate folders; the older `features/` location still works):
+
+```uw
+// main.uw
+import systems.stamina    // reads systems/stamina.uw, else features/systems/stamina.uw
+```
+
 On initial invocation, `uw setup` downloads the official Module System 1.171 archive from TaleWorlds, verifies its SHA-256 digest, builds a staging baseline, and generates `atlas.json`. The Warband `Native` installation is never modified.
 
 ### Building from Source

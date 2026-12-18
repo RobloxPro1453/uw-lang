@@ -60,7 +60,7 @@ fn tiny() -> (Atlas, Schema) {
 fn exported(root: &Path) -> (PathBuf, Atlas, Schema) {
     let (atlas, schema) = tiny();
     let out = root.join("hikayem");
-    export(&atlas, &[schema.clone()], &out, &mut |schema, entry| print(schema, entry)).expect("export");
+    export(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, entry| print(schema, entry)).expect("export");
     (out, atlas, schema)
 }
 
@@ -74,7 +74,7 @@ fn export_writes_the_lock_and_load_reads_the_atlas_order() {
     assert!(lock.contains("kit_hash = \"t056\""), "{lock}");
     assert!(lock.contains("factions = [\"no_faction\", \"forest_bandits\"]"), "{lock}");
 
-    let values = load(&atlas, &[schema.clone()], &out, &mut |schema, text| parse(schema, text))
+    let values = load(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
         .expect("load reads the folder");
     let factions = &values["factions"];
     assert_eq!(factions.len(), 2);
@@ -94,7 +94,7 @@ fn a_moved_file_still_loads_in_lock_order() {
     let from = out.join("factions/no_faction.uw");
     std::fs::rename(&from, out.join("zzz/tasindi.uw")).expect("move the record");
 
-    let values = load(&atlas, &[schema.clone()], &out, &mut |schema, text| parse(schema, text))
+    let values = load(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
         .expect("load reads the moved folder");
     let entries = &atlas.tables["factions"].entries;
     assert_eq!(values["factions"], vec![entries[0].value.clone(), entries[1].value.clone()]);
@@ -108,7 +108,7 @@ fn a_deleted_record_is_an_error() {
     let (out, atlas, schema) = exported(&root);
     std::fs::remove_file(out.join("factions/forest_bandits.uw")).expect("delete the record");
 
-    let errors = load(&atlas, &[schema.clone()], &out, &mut |schema, text| parse(schema, text))
+    let errors = load(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
         .expect_err("a missing record is an error");
     assert_eq!(
         errors,
@@ -124,7 +124,7 @@ fn a_duplicated_record_is_an_error_naming_both_files() {
     let (out, atlas, schema) = exported(&root);
     std::fs::copy(out.join("factions/no_faction.uw"), out.join("factions/kopya.uw")).expect("copy the record");
 
-    let errors = load(&atlas, &[schema.clone()], &out, &mut |schema, text| parse(schema, text))
+    let errors = load(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
         .expect_err("a duplicated record is an error");
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(errors[0].contains("factions no_faction: iki kayıt aynı id:"), "{}", errors[0]);
@@ -149,7 +149,7 @@ fn a_new_record_is_appended_last() {
     };
     std::fs::write(out.join("factions/yeni_faction.uw"), print(&schema, &entry)).expect("new record");
 
-    let values = load(&atlas, &[schema.clone()], &out, &mut |schema, text| parse(schema, text))
+    let values = load(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
         .expect("load appends the new record");
     let entries = &atlas.tables["factions"].entries;
     assert_eq!(values["factions"].len(), 3);
@@ -168,14 +168,14 @@ fn a_wrong_kit_hash_or_a_missing_lock_is_an_error() {
     let lock = std::fs::read_to_string(&lock_path).expect("uw.lock");
     std::fs::write(&lock_path, lock.replace("kit_hash = \"t056\"", "kit_hash = \"t999\"")).expect("edit lock");
 
-    let errors = load(&atlas, &[schema.clone()], &out, &mut |schema, text| parse(schema, text))
+    let errors = load(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
         .expect_err("another kit hash is an error");
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(errors[0].contains("kit_hash t999"), "{}", errors[0]);
     assert!(errors[0].contains("sessiz yeniden sıralama yok"), "{}", errors[0]);
 
     std::fs::remove_file(&lock_path).expect("remove the lock");
-    let errors = load(&atlas, &[schema.clone()], &out, &mut |schema, text| parse(schema, text))
+    let errors = load(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
         .expect_err("an unreadable lock is an error");
     assert!(errors[0].contains("uw.lock"), "{}", errors[0]);
 

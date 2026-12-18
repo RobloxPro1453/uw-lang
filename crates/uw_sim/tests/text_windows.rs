@@ -13,27 +13,10 @@
 //! sim-only `str_store_result_string` op loads a `set_result_string` answer back
 //! into a string register for caller ops.
 
-use uw_sim::{Arg, Op, Pos, SimError, Vm};
+use uw_sim::{Arg, Pos, SimError, Vm};
 
-fn global(name: &str) -> Arg {
-    Arg::Global(format!("${name}"))
-}
-
-fn local(name: &str) -> Arg {
-    Arg::Local(format!(":{name}"))
-}
-
-fn op(name: &str, args: Vec<Arg>) -> Op {
-    Op::new(name, args)
-}
-
-fn sreg(n: u8) -> Arg {
-    Arg::Name(format!("s{n}"))
-}
-
-fn posreg(n: u8) -> Arg {
-    Arg::Name(format!("pos{n}"))
-}
+mod common;
+use common::{global, local, op, pos_reg, sreg};
 
 /// Caller window `s37` + numeric window `reg10` survive a call whose callee
 /// writes only its own windows (`s38`, `reg0`).
@@ -185,22 +168,22 @@ fn caller_position_window_survives_a_call_that_uses_another_window() {
     vm.add_script(
         "elsewhere",
         vec![
-            op("init_position", vec![posreg(38)]),
-            op("position_set_x", vec![posreg(38), Arg::Int(9000)]),
+            op("init_position", vec![pos_reg(38)]),
+            op("position_set_x", vec![pos_reg(38), Arg::Int(9000)]),
         ],
     );
     let ops = vec![
         op("set_fixed_point_multiplier", vec![Arg::Int(1000)]),
-        op("init_position", vec![posreg(37)]),
-        op("position_set_x", vec![posreg(37), Arg::Int(3000)]),
-        op("position_set_y", vec![posreg(37), Arg::Int(4000)]),
-        op("position_set_z", vec![posreg(37), Arg::Int(500)]),
-        op("position_rotate_z", vec![posreg(37), Arg::Int(30)]),
+        op("init_position", vec![pos_reg(37)]),
+        op("position_set_x", vec![pos_reg(37), Arg::Int(3000)]),
+        op("position_set_y", vec![pos_reg(37), Arg::Int(4000)]),
+        op("position_set_z", vec![pos_reg(37), Arg::Int(500)]),
+        op("position_rotate_z", vec![pos_reg(37), Arg::Int(30)]),
         op("call_script", vec![Arg::Name("script_elsewhere".into())]),
-        op("position_get_x", vec![Arg::Reg(0), posreg(37)]),
-        op("position_get_y", vec![Arg::Reg(1), posreg(37)]),
-        op("position_get_z", vec![Arg::Reg(2), posreg(37)]),
-        op("position_get_rotation_around_z", vec![Arg::Reg(3), posreg(37)]),
+        op("position_get_x", vec![Arg::Reg(0), pos_reg(37)]),
+        op("position_get_y", vec![Arg::Reg(1), pos_reg(37)]),
+        op("position_get_z", vec![Arg::Reg(2), pos_reg(37)]),
+        op("position_get_rotation_around_z", vec![Arg::Reg(3), pos_reg(37)]),
     ];
     assert!(vm.run_ops(&ops).unwrap());
     assert_eq!(&vm.regs[0..4], &[3000, 4000, 500, 30], "every part of pos37 is intact");
@@ -216,18 +199,18 @@ fn callee_reads_the_caller_position_window_and_answers_in_its_own() {
     vm.add_script(
         "shift_east",
         vec![
-            op("copy_position", vec![posreg(38), posreg(37)]),
-            op("position_move_x", vec![posreg(38), Arg::Int(100)]), // +100 cm = +1 m
+            op("copy_position", vec![pos_reg(38), pos_reg(37)]),
+            op("position_move_x", vec![pos_reg(38), Arg::Int(100)]), // +100 cm = +1 m
         ],
     );
     let ops = vec![
         op("set_fixed_point_multiplier", vec![Arg::Int(1000)]),
-        op("init_position", vec![posreg(37)]),
-        op("position_set_x", vec![posreg(37), Arg::Int(3000)]),
-        op("position_set_y", vec![posreg(37), Arg::Int(4000)]),
+        op("init_position", vec![pos_reg(37)]),
+        op("position_set_x", vec![pos_reg(37), Arg::Int(3000)]),
+        op("position_set_y", vec![pos_reg(37), Arg::Int(4000)]),
         op("call_script", vec![Arg::Name("script_shift_east".into())]),
-        op("position_get_x", vec![Arg::Reg(0), posreg(38)]),
-        op("position_get_x", vec![Arg::Reg(1), posreg(37)]),
+        op("position_get_x", vec![Arg::Reg(0), pos_reg(38)]),
+        op("position_get_x", vec![Arg::Reg(1), pos_reg(37)]),
     ];
     assert!(vm.run_ops(&ops).unwrap());
     assert_eq!(vm.regs[0], 4000, "the callee's answer window: 3 m + 1 m");
@@ -239,13 +222,13 @@ fn callee_reads_the_caller_position_window_and_answers_in_its_own() {
 #[test]
 fn a_callee_initialising_the_callers_position_window_clears_it() {
     let mut vm = Vm::new();
-    vm.add_script("clear_it", vec![op("init_position", vec![posreg(37)])]);
+    vm.add_script("clear_it", vec![op("init_position", vec![pos_reg(37)])]);
     let ops = vec![
         op("set_fixed_point_multiplier", vec![Arg::Int(1000)]),
-        op("init_position", vec![posreg(37)]),
-        op("position_set_x", vec![posreg(37), Arg::Int(3000)]),
+        op("init_position", vec![pos_reg(37)]),
+        op("position_set_x", vec![pos_reg(37), Arg::Int(3000)]),
         op("call_script", vec![Arg::Name("script_clear_it".into())]),
-        op("position_get_x", vec![Arg::Reg(0), posreg(37)]),
+        op("position_get_x", vec![Arg::Reg(0), pos_reg(37)]),
     ];
     assert!(vm.run_ops(&ops).unwrap());
     assert_eq!(vm.regs[0], 0);

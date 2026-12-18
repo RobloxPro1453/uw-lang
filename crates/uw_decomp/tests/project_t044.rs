@@ -90,7 +90,7 @@ fn export_writes_every_record_and_verify_reads_them_back() {
     let root = scratch("ok");
     let (atlas, schema) = tiny();
     let out = root.join("hikayem");
-    let summary = export(&atlas, &[schema.clone()], &out, &mut |schema, entry| print(schema, entry))
+    let summary = export(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, entry| print(schema, entry))
         .expect("export writes the folder");
     assert_eq!(summary.records, 2);
     // As many files as distinct layout paths (factions: one file per record since T-045).
@@ -123,7 +123,7 @@ fn export_writes_every_record_and_verify_reads_them_back() {
     assert!(readme.lines().count() <= 30, "the README stays short:\n{readme}");
 
     // Every record comes back identical to the atlas.
-    let report = verify(&atlas, &[schema.clone()], &out, &mut |schema, text| parse(schema, text))
+    let report = verify(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
         .expect("verify reads the folder");
     assert_eq!(report.records, 2);
     assert_eq!(report.exact, 2);
@@ -154,7 +154,7 @@ fn verify_reports_a_record_that_no_longer_matches_the_atlas() {
     let root = scratch("changed");
     let (atlas, schema) = tiny();
     let out = root.join("hikayem");
-    export(&atlas, &[schema.clone()], &out, &mut |schema, entry| print(schema, entry)).expect("export");
+    export(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, entry| print(schema, entry)).expect("export");
     let damaged = root.join("damaged");
     copy_tree(&out, &damaged);
 
@@ -168,7 +168,7 @@ fn verify_reports_a_record_that_no_longer_matches_the_atlas() {
     assert_ne!(edited, text, "{text}");
     std::fs::write(&file, edited).expect("write the edit");
 
-    let report = verify(&atlas, &[schema.clone()], &damaged, &mut |schema, text| parse(schema, text))
+    let report = verify(&atlas, std::slice::from_ref(&schema), &damaged, &mut |schema, text| parse(schema, text))
         .expect("verify reads the folder");
     assert_eq!(report.records, 2);
     assert_eq!(report.exact, 1);
@@ -183,7 +183,7 @@ fn verify_reports_a_missing_record() {
     let root = scratch("missing");
     let (atlas, schema) = tiny();
     let out = root.join("hikayem");
-    export(&atlas, &[schema.clone()], &out, &mut |schema, entry| print(schema, entry)).expect("export");
+    export(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, entry| print(schema, entry)).expect("export");
     let damaged = root.join("damaged");
     copy_tree(&out, &damaged);
 
@@ -197,7 +197,7 @@ fn verify_reports_a_missing_record() {
     assert_ne!(gone, text, "{text}");
     std::fs::write(&file, gone).expect("write the removal");
 
-    let report = verify(&atlas, &[schema.clone()], &damaged, &mut |schema, text| parse(schema, text))
+    let report = verify(&atlas, std::slice::from_ref(&schema), &damaged, &mut |schema, text| parse(schema, text))
         .expect("verify reads the folder");
     assert_eq!(report.records, 2);
     assert_eq!(report.exact, 1);
@@ -227,7 +227,7 @@ fn no_exported_path_leaves_the_output_folder() {
     let schema = Schema::from_toml(TINY_SCHEMA).expect("tiny schema");
     let root = scratch("escape");
     let out = root.join("hikayem");
-    export(&atlas, &[schema.clone()], &out, &mut |schema, entry| print(schema, entry)).expect("export");
+    export(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, entry| print(schema, entry)).expect("export");
 
     let out = out.canonicalize().expect("the export folder exists");
     let mut written = 0;
@@ -259,7 +259,7 @@ fn a_record_comment_carries_the_turkish_description() {
     .expect("tiny atlas");
     let root = scratch("description");
     let out = root.join("hikayem");
-    export(&atlas, &[schema.clone()], &out, &mut |schema, entry| print(schema, entry)).expect("export");
+    export(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, entry| print(schema, entry)).expect("export");
     let relative = layout::path_for(&atlas, &schema, &atlas.tables["menus"].entries[0]);
     let text = std::fs::read_to_string(out.join(&relative)).expect("record file");
     let prefix = "// arena_duel_conclusion — ";

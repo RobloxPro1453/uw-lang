@@ -166,6 +166,7 @@ pub(super) fn order_records(
 /// Every table's record values, in the order the kit will number them: the `uw.lock` order first,
 /// then records that are new in the project (appended, never inserted). `parse` reads one record's
 /// text (records::parse_with_blocks). Errors are one line each, with `file:` and the record id.
+#[allow(clippy::type_complexity)] // public loader signature keeps the explicit callback and map types
 pub fn load(
     atlas: &Atlas,
     schemas: &[Schema],
@@ -177,6 +178,7 @@ pub fn load(
 
 /// [`load`], plus the project's `owner` lines: full party reference -> full faction reference
 /// (`p_town_1` -> `fac_kingdom_4`), read from the parties records before schema parsing.
+#[allow(clippy::type_complexity)] // public loader signature keeps the explicit callback and map types
 pub fn load_with_owners(
     atlas: &Atlas,
     schemas: &[Schema],
@@ -188,6 +190,7 @@ pub fn load_with_owners(
 
 /// [`load_with_owners`], plus the project's `name_<code> "…"` lines (T-113): each record's own text
 /// per language, read before schema parsing so the schema never sees them.
+#[allow(clippy::type_complexity)] // public loader signature keeps the explicit callback and map types
 pub fn load_with_owners_and_names(
     atlas: &Atlas,
     schemas: &[Schema],
@@ -203,6 +206,7 @@ pub fn load_with_owners_and_names(
 
 /// [`load_with_owners_and_names`], plus the project's `lord` lines (T-116): the lord each center
 /// starts with (`lord <game name>` or `lord auto`), read before schema parsing.
+#[allow(clippy::type_complexity)] // public loader signature keeps the explicit callback and map types
 pub fn load_with_owners_names_and_lords(
     atlas: &Atlas,
     schemas: &[Schema],
@@ -250,7 +254,7 @@ pub fn load_with_owners_names_and_lords(
         for (start, mut record) in super::split_records(&text) {
             // The record word (`faction`, `troop`, …) names its table exactly; prefixes collide
             // (`party` / `party_template`), so this is a whole-word match.
-            let kind = record.trim_start().split_whitespace().next().unwrap_or("");
+            let kind = record.split_whitespace().next().unwrap_or("");
             let Some(schema) = by_kind.get(kind) else {
                 let is_core_kw = matches!(
                     kind,
@@ -430,11 +434,10 @@ pub(super) fn collect_uw_files(dir: &Path, files: &mut Vec<PathBuf>, errors: &mu
                 // `uw rename`, .git) never hold records.
                 let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
                 if !matches!(name, "fns" | "lib" | "events") && !name.starts_with('.') {
-                    if let Ok(canonical) = path.canonicalize() {
-                        if !visited.insert(canonical) {
+                    if let Ok(canonical) = path.canonicalize()
+                        && !visited.insert(canonical) {
                             continue;
                         }
-                    }
                     walk(&path, files, errors, visited);
                 }
             } else if path.extension().and_then(|ext| ext.to_str()) == Some("uw")

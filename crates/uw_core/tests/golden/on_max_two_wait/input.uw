@@ -1,0 +1,12 @@
+var seen = 0
+event done(q: number)
+on done(q) max 2 {
+  seen = seen * 10 + q
+  wait 1 hour
+  seen = seen * 10 + 9
+}
+fn go() {
+  emit done(3)
+  emit done(4)
+  emit done(5)
+}

@@ -12,21 +12,8 @@
 
 use uw_sim::{Arg, Op, Pos, SimError, SlotSpace, Vm};
 
-fn global(name: &str) -> Arg {
-    Arg::Global(format!("${name}"))
-}
-
-fn local(name: &str) -> Arg {
-    Arg::Local(format!(":{name}"))
-}
-
-fn op(name: &str, args: Vec<Arg>) -> Op {
-    Op::new(name, args)
-}
-
-fn name(s: &str) -> Arg {
-    Arg::Name(s.into())
-}
+mod common;
+use common::{global, local, name, op};
 
 /// The deny_terms queue, trimmed: game start queues one refusal (menu and
 /// faction in the troop-slot arrays at 464/481, count in UW thousandths), the

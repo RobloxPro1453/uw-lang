@@ -424,6 +424,7 @@ fn max_field_index(schema: &Schema) -> usize {
     schema.fields.len() + 64
 }
 
+#[allow(clippy::type_complexity)] // block-compile callback stays explicit in the parser API
 fn parse_record<'t, 'c>(
     atlas: Option<&Atlas>,
     schema: &Schema,
@@ -497,13 +498,11 @@ fn parse_record<'t, 'c>(
             },
         };
         let mut value = p.value()?;
-        if let (Some(atlas), Some(field)) = (atlas, schema.fields.get(index)) {
-            if field.ty != "raw" {
-                if let Some(encoded) = encode_field(atlas, field, &value) {
+        if let (Some(atlas), Some(field)) = (atlas, schema.fields.get(index))
+            && field.ty != "raw"
+                && let Some(encoded) = encode_field(atlas, field, &value) {
                     value = encoded;
                 }
-            }
-        }
         if index < values.len() && values[index].is_some() {
             return Err(format!("line {field_line}: field `{name}` appears twice"));
         }
@@ -571,9 +570,11 @@ impl TableReport {
 
 /// Prints and parses every record of the schema's table and counts the exact round-trips.
 pub fn roundtrip_table(atlas: &Atlas, schema: &Schema) -> TableReport {
-    let mut report = TableReport::default();
-    report.fields = schema.fields.len();
-    report.typed_fields = schema.fields.iter().filter(|field| field.ty != "raw").count();
+    let mut report = TableReport {
+        fields: schema.fields.len(),
+        typed_fields: schema.fields.iter().filter(|field| field.ty != "raw").count(),
+        ..Default::default()
+    };
     let Some(table) = atlas.tables.get(&schema.table) else {
         report.failed += 1;
         report.first_failures.push(format!("no table `{}` in the atlas", schema.table));
@@ -726,6 +727,7 @@ fn preview(value: &Json) -> String {
 }
 
 /// Character reader that keeps the line number, so errors can name it.
+#[allow(clippy::type_complexity)] // block-compile callback stays explicit in the parser API
 struct Parser<'t, 'c> {
     chars: std::str::Chars<'t>,
     peeked: Option<char>,
@@ -744,6 +746,7 @@ struct Parser<'t, 'c> {
 const MAX_VALUE_DEPTH: usize = 256;
 
 impl<'t, 'c> Parser<'t, 'c> {
+    #[allow(clippy::type_complexity)] // block-compile callback stays explicit in the parser API
     fn new(text: &'t str, compile: Option<&'c mut dyn FnMut(&str) -> Result<Json, String>>) -> Self {
         Parser { chars: text.chars(), peeked: None, line: 1, col: 1, depth: 0, compile }
     }
@@ -1176,11 +1179,10 @@ fn decode_ref(atlas: &Atlas, table: &str, field: &Field, value: &Value) -> Optio
 /// back as the field's `none` value.
 fn encode_ref(atlas: &Atlas, table: &str, field: &Field, value: &Value) -> Option<Value> {
     let Value::Ident(id) = value else { return None };
-    if id == "none" {
-        if let Some(none) = field_none(field) {
+    if id == "none"
+        && let Some(none) = field_none(field) {
             return Some(Value::Int(none.to_decimal()));
         }
-    }
     let id = atlas.reference_for(id).unwrap_or(id.as_str());
     let entries = &atlas.tables.get(table)?.entries;
     // The core lowering writes a record-ref value as the path the mod wrote
@@ -1221,11 +1223,10 @@ fn decode_flags(atlas: &Atlas, field: &Field, prefixes: &[String], value: &Value
     let Value::Int(text) = value else { return None };
     let number = Big::parse(text)?;
     if number.is_zero() {
-        if let Some(name) = &field.zero {
-            if constant_big(atlas, name).is_some_and(|value| value.is_zero()) {
+        if let Some(name) = &field.zero
+            && constant_big(atlas, name).is_some_and(|value| value.is_zero()) {
                 return Some(Value::List(vec![Value::Ident(name.clone())]));
             }
-        }
         return Some(Value::List(Vec::new()));
     }
     let mut remaining = number;
@@ -1507,8 +1508,8 @@ impl Big {
         }
         let mut out = Vec::with_capacity(self.0.len());
         let mut borrow = 0i64;
-        for i in 0..self.0.len() {
-            let mut value = self.0[i] as i64 - borrow - other.0.get(i).copied().unwrap_or(0) as i64;
+        for (i, &word) in self.0.iter().enumerate() {
+            let mut value = word as i64 - borrow - other.0.get(i).copied().unwrap_or(0) as i64;
             if value < 0 {
                 value += 1i64 << 32;
                 borrow = 1;
