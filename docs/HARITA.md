@@ -124,3 +124,5 @@
 | `docs/arsiv/meclis-maden/` | Maden dil çekirdeği kararı (D0–D9, katmanlar) ve koltukları | `docs/meclis/v2/DIL_V1.md`, `docs/ROADMAP.md` |
 | `docs/arsiv/dil/DIL_TAMAMLAMA_TEFTISI.md` | `uw_core` teftişi ve A/B/C tamamlama planı | `docs/ROADMAP.md` (B0, F, H) |
 | `docs/arsiv/GEMINI_ONERILERI.md` | Dış modelin öneri havuzu | `docs/ROADMAP.md` "Bekleyen havuz" |
+| `docs/arsiv/devir-2026-12-16.md` | DEVIR'in 2026-12-11 → 2026-12-16 eski bölümleri (Tur 2–25, öncelik sırası) | `docs/meclis/DEVIR.md` |
+| `docs/arsiv/gece-roadmap-2026-12-10.md` | 2026-12-10 gece maratonu emir defteri ve sabah raporu | `docs/ROADMAP.md` |

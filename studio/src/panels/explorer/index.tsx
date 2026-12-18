@@ -584,8 +584,8 @@ export default function Explorer({
       const isDir = entry.kind === "dir";
       const relClean = cleanRel(entry.rel);
       const msg = isDir
-        ? `“${entry.name}” klasörü ve içindeki tüm dosyalar kalıcı olarak silinsin mi?\n\n(${relClean})`
-        : `“${entry.name}” dosyası kalıcı olarak silinsin mi?\n\n(${relClean})`;
+        ? `“${entry.name}” klasörü ve içindeki tüm dosyalar Geri Dönüşüm Kutusu'na taşınsın mı?\n\n(${relClean})`
+        : `“${entry.name}” dosyası Geri Dönüşüm Kutusu'na taşınsın mı?\n\n(${relClean})`;
       const ok = await confirmDialog(msg);
       if (!ok) return;
       try {

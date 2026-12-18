@@ -373,7 +373,11 @@ impl Ctx<'_> {
                     let Some(reference) = reference else {
                         return Err(self.error(value.span(), "`mesh_name` takes one of the kit's meshes: `mesh.pic_camp`"));
                     };
-                    mesh = reference;
+                    // The menu tuple's mesh slot is a BRF resource name the engine looks up as-is
+                    // (`get_object failed for mesh: mesh_pic_camp` in game, 2026-12-18), not a
+                    // `mesh_` reference: every kit mesh's id equals its resource name
+                    // (`kit-meta/core/meshes_atlas_tokens.txt`, 555/555).
+                    mesh = reference.strip_prefix("mesh_").map(str::to_owned).unwrap_or(reference);
                 }
                 other => {
                     return Err(self.error(

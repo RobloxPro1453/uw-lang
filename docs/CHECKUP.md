@@ -16,7 +16,16 @@
 
 ---
 
-**Bilinen risk (denetim 2026-12-18, düzeltilmedi):** UW Studio'da dosya/klasör silme (`studio/src-tauri/src/commands.rs`
+**Harita Editörü yerleşim menüsü (sahibi oyunda, 2026-12-18, `examples/alex` BabaproKöy):** Menü açıldı ama arka plan
+resmi yok, altta kırmızı `get_object failed for mesh: mesh_pic_camp`. Yerleşim haritada tarafsız, 0 garnizonlu göründü
+(`like town_1` yalnız kaydı kopyalar; krallık/garnizon ayrıca verilmezse beklenen hâl, Studio "Genel" sekmesinde açıkça
+söylenmeli). **Kök neden ve düzeltme:** derleyici menünün `mesh_name` yuvasına kayıt kimliğini (`mesh_pic_camp`) yazıyordu;
+motor orada BRF kaynak adını (`pic_camp`) arar → `lower/items.rs` artık `mesh_` önekini atıyor (golden `menu_flags`).
+Arka planı asıl çizen `on enter { game.background_mesh = mesh.pic_camp }`; eski Studio sürümüyle üretilen
+`features/map_locations.uw` bu biçime çevrildi. **Oyunda yeniden dene:** `uw build examples/alex` → BabaproKöy'e gir →
+kamp resmi görünmeli, kırmızı yazı çıkmamalı; "deneme yap" (`menu.town.jump()`) şehir menüsünü açmalı.
+
+**Düzeldi (2026-12-18, Geri Dönüşüm Kutusu; oyunda/Studio'da bir kez dene: bir dosya sil, kutudan geri al):** UW Studio'da dosya/klasör silme eskiden (`studio/src-tauri/src/commands.rs`
 `delete_entry_inner`) kalıcı siliyor (`remove_file`/`remove_dir_all`), Geri Dönüşüm Kutusu'na göndermiyor. Yanlış tıkla
 modcunun kodu geri gelmez. Öneri: çöp kutusuna gönder (ör. `trash` crate) ya da `.uw-studio/trash/` altına taşı.
 

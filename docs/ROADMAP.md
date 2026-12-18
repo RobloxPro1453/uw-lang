@@ -11,10 +11,10 @@
 
 > **Denetim 2026-12-18 (güncel durum; aşağıdaki tablo ve "Durak durak" özeti 12-10/12-12 ölçümüdür, tarihçe olarak durur).**
 > Güncel resmî ölçü (`docs/bilgi/ilerleme-yuzdesi.md`, son satır 2026-12-16 tur 2, `6b8e997e`): **v1 %57,1** (aralık
-> %52,1–%62,6), **çekirdek %69,4**. `uw view` Native okunurluğu **81.260/85.308 op (%95,3)** — F kapısı (≥ %95) geçildi.
+> %52,1–%62,6), **çekirdek %69,4**. `uw view` Native okunurluğu **81.416/85.308 op (%95,4)**, tam blok 8.002/9.113 (%87,8) — F kapısı (≥ %95) geçildi.
 > Kapsam ekseni (2026-12-13 ölçümü): işlem 1055/1060 erişilebilir (5'i nedenli boş), `ti_*` 45/45, `game_*` 49/49,
 > tablo hücresi 76/135, oyunda kanıtlı altın hücre hâlâ **3**. Son 12-10'dan beri kapananlar: F2, I2–I6, I10, K1, K3, K5,
-> K6, L3, L8, O0.2 (`[~]`, oyun turu bekliyor). Bu denetimde kodla doğrulanıp işaretlenenler: **C6.2, C6.3, D1k, L5**;
+> K6, L3, L8, O0.2 (`[~]`, oyun turu bekliyor). Bu denetimde kodla doğrulanıp işaretlenenler: **A6.0, C6.2, C6.3, D1k, L5**;
 > kısmi olduğu not edilenler: **B0.4, B0.6, D4k, L4**. Dal düzeni: yerel tek ana dal `main` (tam iç geçmiş); GitHub
 > `main` filtreli yayın ağacıdır (bkz. `docs/meclis/DEVIR.md` > "Dal ve yayın").
 > **En büyük açık:** oyunda kanıt. Altın hücre 3'te; A6 deney turu, A8 saha hataları ve CHECKUP oyun turu yapılmadan
@@ -27,10 +27,10 @@
 | Ölçü (komuttan) | 2026-11-29 | v1 hedefi |
 |---|---|---|
 | Kapsam — **dört ayrı rakam** (adlandırılan / indirilen / altın kanıtlı / oyunda kanıtlı) | 1042 / 1068 / 3 / 3 (1060 işlemden; güncel ölçüm 2026-12-12, `uw coverage --json`, taban `e089152`: adlandırılan/erişilebilir 1042/1060 (%98,3), indirilen 1068 kelime (words 1075, skipped 33); gümüş hücreler: işlem 949/1060 (%89,5), tablolar 68/135 (%50,4), `ti_*` kancaları 34/45 (%75,6), `game_*` kancaları 49/49 (%100), genel %69,6; altın (oyunda kanıtlı) hücre 3 — `menus.new`, `hook.ti_on_agent_spawn`, `op.display_message` (`docs/coverage-gold.txt`). Önceki ölçüm 2026-12-10 (`c5f6ce3`): 1038 / 689 / 3 / 3; 2026-11-29 karşılığı: 1013 / 663 / 7 / 0) | 1060 / 1060 / ≥ 900 / sınavlarla kapsanan her aile; yazılamayan her işlemin nedeni belgeli |
-| `uw view` Native okunurluğu (op birimiyle) | 9035/85308 (%10,6) (2026-11-29 ölçümü; bu süpürmede yeniden ölçülmedi) | ≥ %95, gidiş-dönüş aynı |
+| `uw view` Native okunurluğu (op birimiyle) | 9035/85308 (%10,6) (2026-11-29); **güncel 81.416/85.308 (%95,4)** (2026-12-16) | ≥ %95, gidiş-dönüş aynı |
 | Sınav listesi (oyunda geçen) | 1/11 | bütün duraklardaki sınavlar, hepsi oyunda |
-| 27 tablo UW'den: yeni / ezme / kapatma | kısmi | 27/27 (`new`, `override`, `override … when false`) |
-| Taban | `native` | `native` + `empty` (oyunda) |
+| 27 tablo UW'den: yeni / ezme / kapatma | kısmi; **güncel: `new` 27/27 sıfırdan, `override` 27/27** (2026-12-16) | 27/27 (`new`, `override`, `override … when false`) |
+| Taban | `native`; **güncel: `native` + `empty` (kit derlemesi; oyunda denenmedi)** | `native` + `empty` (oyunda) |
 | Rust'ta Native kayıt adı / UW ataması Native aralığında | ölçülmedi / K1, K3 canlı hata | 0 / 0 (testle) |
 
 ## Durak sırası ve bağımlılık grafiği
@@ -70,6 +70,10 @@ durakların kendisidir. Önceki ölçüm 2026-12-05 idi.*
 
 ### Durak durak
 
+*Güncel kutu sayımı (2026-12-18, bu belgedeki `[x]`/`[ ]`/`[~]` kutuları, durak başlığı altında; arşivdeki kutular
+dahil değil): S 2/4 · A 2/23 (+1 kısmi) · B0 2/6 · B 6/14 · C 6/16 · E 18/27 · D 8/15 · F 1/1 · I 6/6 · K 4/4 · L 8/10 ·
+O 0/5 (+1 kısmi). G, H, J, M, N'nin adımları henüz kutusuz. Aşağıdaki tablo 2026-12-10 grup sayımıdır (arşiv dahil).*
+
 | Durak | Biten / toplam adım | Tarih (2026) | Modcuya ne kazandırdı |
 |---|---|---|---|
 | **S** Stres sınavı ve kolaylık | 2 / 4 | 11-29 → 12-02 | Büyük bir hikâye modunun 113 mekaniği tasarıma karşı sınandı (95 tam yazılır, dil boşluğu 0); 10 mekanik Native ile yan yana ölçüldü. Kalan: S3 sadeleştirme meclisi, S4 |
@@ -80,8 +84,11 @@ durakların kendisidir. Önceki ölçüm 2026-12-05 idi.*
 | **C** Modüller, sistemler, kendi türün | 12 / 24 | 11-29 → 12-10 (`import` temeli 11-29) | `when` koşulu sağlandıkça çalışan sistemler, `class` ile kendi türün, kayıt literal'leri; kalan grup parçaları durak satırında açık |
 | **E** Native'i ezmek | 18 / 27 | 12-06 → 12-10 | 27 tablonun tamamı `override` ile ezilebilir; betikler ve motor kancaları oyunda kanıtlı, gerisi oyun denemesi bekliyor |
 | **D** Zamanla akan kod | 11 / 19 | 12-06 → 12-10 | `wait`/`start`, olaylar, `flows.lock`; kalan: takma ad sonrası karışım ve tuş beklemeleri |
-| **L** Araçlar | 3 / 10 | 12-10 | `uw report`/`llm`/`graph --project`/`why`/`tries` içeride; LSP'ye dokunulmadı |
-| **F–O** (L hariç) | işaret kutusu henüz yok (adımlar durakların altında) | — | Planlı: Native'i okumak, motorun tamamı, boş dünya, varlıklar, std, sağlamlık, pilot, v1 kapısı |
+| **L** Araçlar | 8 / 10 (2026-12-18) | 12-10 → 12-16 | `uw report`/`llm`/`graph --project`/`why`/`tries`, `uw lsp` (tanı, tamamlama, hover, tanıma git, anahat, referanslar), `std/debug.uw`; kalan L4 (VS Code LSP istemcisi), L9 |
+| **F** Native'i okumak | 1 / 1 kutu (2026-12-16) | 12-14 → 12-16 | `uw view` Native kodunun %95,4'ünü UW olarak okuyor (v1 kapısı ≥ %95 geçti) |
+| **I** Sıfırdan dünya | 6 / 6 kutu (2026-12-16) | 12-13 → 12-16 | `base: empty` ile 27 tablonun hepsi sıfırdan `new`; `uw new --preset empty`; oyunda açılış denemesi bekliyor |
+| **K** std | 4 / 4 kutu (2026-12-16) | 12-16 | Saf UW `std.list/time/settings/rand/curve/geo/debug/ui`; yeni `std/x.uw` otomatik keşif |
+| **G, H, J, M, N, O** | kutusuz ya da açık | — | Planlı: eski ön yüz emekliliği, motorun kalanı, varlıklar, sağlamlık, pilot, v1 kapısı |
 
 **Toplam (S–C kutuları):** 53 / 100 grup (eski ölçüm 2026-12-05: 27 / 100). E/D/L ayrıca: 18/27, 11/19, 3/10. Kutu "bitti"yi gösterir; oyunda deneme bekleyenler
 `docs/CHECKUP.md`'dedir. Ağırlıklı yüzde (2026-12-10, `make-progress.ps1` ham modeli): v1'in %24,5'i testli (%26,5 iddia), kullanılabilir çekirdeğin %57,2'si testli (%60,8 iddia); kanıt merdivenli standart başlığı (**güncel resmî ölçüm 2026-12-11 akşamı**, taban `067b762` Tur10 sonu): v1 **%37,5**, çekirdek **%64,8**, aralık %35,8–%40,9 (önceki 2026-12-10 ölçümü %34,6 etiketliydi). Ayrı kapsam ekseni (2026-12-12 `uw coverage --json`, başlığa toplanmaz): genel %69,6.
@@ -192,7 +199,7 @@ sahnede çalışmalı (A5.2). [ ] A5.1 `stealth.uw` → `lib/sight.uw` `fn sees(
       [ ] A5.2 Kullanım örneği bugünkü dille: yalnız `mission_template` koşulunda `if` ile (koşullu sistem `when` C'de). [ ] A5.3 Sınav A-4.
 
 **A6 Deney turu (tek sıralı sayfa; her deney ≤5 dk, tek gözlem; `docs/CHECKUP.md`)**
-- [ ] **A6.0** Çekirdekte yazılamayan deneyler (5, W-wait, 8, 15, I1) için tek kullanımlık ham yama yükleyici: `uw build --experiment <dosya.py>` staging'de UW çıktısından sonra `uw_runtime.py` işlevlerini (`replace_body/prepend_ops/append_ops`) uygular;
+- [x] **A6.0** *(Denetim 2026-12-18: `uw build --experiment <dosya.py|->` `crates/uw_cli/src/build.rs` + `patchload.rs`'te var, birim testi `build.rs` (W5-11); golden `experiment_patch` adıyla değil.)* Çekirdekte yazılamayan deneyler (5, W-wait, 8, 15, I1) için tek kullanımlık ham yama yükleyici: `uw build --experiment <dosya.py>` staging'de UW çıktısından sonra `uw_runtime.py` işlevlerini (`replace_body/prepend_ops/append_ops`) uygular;
       rapora "DENEY YAMASI" basar; üretim derlemesinde bayrak yok. Test: golden `experiment_patch`.
 - [ ] **A6.1** Sayfa şu sırada (tüm kaynak: E2/3 §7 deney 1-12, E3/3 13-15, M1 W1-W4, M3 §6, S1, I1; kopyalar birleştirildi): her satır "ne gözlenir → sonuca göre ne"; sonuç `docs/bilgi/`'ye [DENEY], satır CHECKUP'tan silinir.
 

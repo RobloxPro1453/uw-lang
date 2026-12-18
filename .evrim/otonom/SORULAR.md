@@ -46,4 +46,4 @@ Sahibi: yükseklik haritası "muazzam olur"; deniz, göl, dağ, kayalık her şe
 Döngü SIRA_DEGIL diyor: ~/.claudevolution/projects.json içinde paketin testlerinden kalmış iki sahte "proj" kaydı (AppData/Local/Temp/cv-qm-test-*) sırayı tutuyor. Silme izni otomatik denetime takıldı. Sahibi silebilir ya da kayıtlar 2026-11-16 ~15:00 (TR) kendiliğinden düşer.
 
 ### 2026-11-15 · git push izin denetimi → **Kapandı (çözüldü)**
-Not (2026-11-29): AGENTS.md push kuralı artık `git push origin master:main` olarak tanımlı. git push otomatik izin denetiminde reddediliyor (Unsanctioned Communication). Sahibi ya Claude Code izinlerine git push origin master:main kuralı eklesin ya da arada kendisi push etsin. Yerel master GitHub main ile senkron değil.
+Not (2026-11-29): AGENTS.md push kuralı artık `git push origin master:main` olarak tanımlı. git push otomatik izin denetiminde reddediliyor (Unsanctioned Communication). Sahibi ya Claude Code izinlerine git push origin master:main kuralı eklesin ya da arada kendisi push etsin. Yerel master GitHub main ile senkron değil. *(2026-12-18: kural değişti — yerel ana dal `main`, GitHub filtreli yayın yordamıyla; AGENTS.md.)*

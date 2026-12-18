@@ -26,7 +26,7 @@ Hata, zaman aşımı, kilitli dosya normaldir: teşhis et, başka yol dene. Ayn�
 
 - Soru sorma, onay bekleme: kararı ver, gerekçesini PROGRESS kaydına yaz. Cevap beklemeyen soruyu `.evrim/otonom/SORULAR.md`'ye bırak ve güvenli varsayılanla ilerle.
 - Sahibinin açtığı pencereleri ve senin başlatmadığın süreçleri kapatma. Gerçek kullanıcı verisine dokunma.
-- Yeni uzak depo ekleme, program kurma, sistem ayarı değiştirme. Derleme ve testler yeşilken anlamlı işler `AGENTS.md` kuralıyla `git push origin master:main` yapılır. (Paketin push'unu yalnız `cv lesson --evrensel` / `cv evolve` yapar.)
+- Yeni uzak depo ekleme, program kurma, sistem ayarı değiştirme. Derleme ve testler yeşilken anlamlı işler `AGENTS.md` kuralıyla (filtreli yayın yordamı) yapılır. (Paketin push'unu yalnız `cv lesson --evrensel` / `cv evolve` yapar.)
 - `docs/VISION.md` sahibinindir.
 
 ## Durma

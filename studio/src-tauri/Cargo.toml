@@ -30,3 +30,6 @@ uw_sim = { path = "../../crates/uw_sim" }
 zip = "2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tga", "dds"] }
 base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+trash = "5"

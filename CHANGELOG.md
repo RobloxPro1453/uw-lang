@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed menus written with `mesh_name = mesh.<x>`: the menu record now carries the BRF resource name (`pic_camp`) instead of the `mesh_pic_camp` reference, which the game rejected with `get_object failed for mesh`.
+- UW Studio: deleting a file or folder in the Explorer now moves it to the Windows Recycle Bin instead of deleting it permanently; if the bin refuses, nothing is deleted.
+
 ## [0.3.1] - 2026-12-17
 
 - **Single-EXE Windows Setup Installer (`uw-v0.3.1-setup.exe`) & Self-Updater Fix:**

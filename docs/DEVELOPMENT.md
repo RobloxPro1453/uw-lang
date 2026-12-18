@@ -88,13 +88,13 @@ The repository includes `.coderabbit.yaml` (V2 schema), keeping living project d
   - Large multi-crate diffs: split with `--dir crates/uw_core`, `--dir crates/uw_cli`, or `--dir py` (optionally add `--context <path>` for read-only context).
   - Check cached findings without spending quota: `coderabbit review findings`; inspect quota/health: `coderabbit usage` (10 included reviews per rolling hour) and `coderabbit doctor`.
   - On Windows, if `coderabbit` is not in `PATH`, use `$env:LOCALAPPDATA\Programs\coderabbit\coderabbit.exe`.
-- **Full-directory audit when no diff exists (milestone/rare use):** never add fake empty/refill commits to `master`. Create a temporary branch from Git's empty tree without touching the working tree index (requires a clean working tree):
+- **Full-directory audit when no diff exists (milestone/rare use):** never add fake empty/refill commits to `main`. Create a temporary branch from Git's empty tree without touching the working tree index (requires a clean working tree):
   ```powershell
   $emptyBase = git commit-tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904 -m "tmp: empty base"
   $snap = git commit-tree 'HEAD^{tree}' -p $emptyBase -m "tmp: snapshot"
   git checkout -b cr-audit-tmp $snap
   coderabbit review --agent --committed --base-commit $emptyBase --dir crates/uw_core
-  git checkout master
+  git checkout main
   git branch -D cr-audit-tmp
   ```
 - **Decision workflow:** verify every finding against project invariants (`AGENTS.md`, Python 2.7 compatibility in staging scripts); fix and continue ROADMAP on clean/normal findings, pause new ROADMAP features and re-verify (`--fresh --gate major`) when findings are dense (`≥ 4` major, `≥ 2` critical, or data-loss/Native memory issues), capped at 2 review-fix cycles per diff.

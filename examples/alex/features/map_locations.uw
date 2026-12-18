@@ -3,7 +3,10 @@
 menu babaprokoy_menu {
     text = "denemepro"
     flags = (mnf.enable_hot_keys, mnf.scale_picture, text_color(#000000))
-    mesh_name = mesh.pic_camp
+
+    on enter {
+        game.background_mesh = mesh.pic_camp
+    }
 
     option enter_streets "deneme yap" {
         menu.town.jump()

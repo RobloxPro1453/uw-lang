@@ -432,12 +432,28 @@ pub(crate) fn delete_entry_inner(path: &str, workspace_root: &str) -> Result<(),
     let p = Path::new(trimmed);
     let (_canon_root, _canon_target) = ensure_strictly_inside_workspace(p, workspace_root)?;
     let meta = std::fs::symlink_metadata(p).map_err(|e| format!("{trimmed}: {e}"))?;
-    if meta.file_type().is_symlink() || meta.is_file() {
-        std::fs::remove_file(p).map_err(|e| format!("{trimmed}: {e}"))
-    } else if meta.is_dir() {
-        std::fs::remove_dir_all(p).map_err(|e| format!("{trimmed}: {e}"))
+    if !(meta.file_type().is_symlink() || meta.is_file() || meta.is_dir()) {
+        return Err(format!("desteklenmeyen dosya türü: {trimmed}"));
+    }
+    remove_to_recycle_bin(p, meta.is_dir() && !meta.file_type().is_symlink())
+        .map_err(|e| format!("{trimmed}: {e}"))
+}
+
+/// Studio is a Windows program: a deleted file or folder goes to the Recycle Bin, so a wrong
+/// click never loses the modder's code (AGENTS rule 1). If the bin refuses (network drive, bin
+/// turned off) nothing is deleted and the error says so: no silent fall back to a permanent delete.
+#[cfg(windows)]
+fn remove_to_recycle_bin(p: &Path, _is_dir: bool) -> Result<(), String> {
+    trash::delete(p).map_err(|e| format!("Geri Dönüşüm Kutusu'na taşınamadı, hiçbir şey silinmedi: {e}"))
+}
+
+/// Off Windows (CI, development) there is no Recycle Bin the program can rely on.
+#[cfg(not(windows))]
+fn remove_to_recycle_bin(p: &Path, is_dir: bool) -> Result<(), String> {
+    if is_dir {
+        std::fs::remove_dir_all(p).map_err(|e| e.to_string())
     } else {
-        Err(format!("desteklenmeyen dosya türü: {trimmed}"))
+        std::fs::remove_file(p).map_err(|e| e.to_string())
     }
 }
 

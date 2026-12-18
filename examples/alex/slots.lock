@@ -10,12 +10,18 @@ save_schema = 0
 rested_at = 31
 stamina = 29
 
+[list_end_troop]
+uwlist_lib_map_zones__bolge_1_xs = 469
+uwlist_lib_map_zones__bolge_1_ys = 475
+
 [party]
 mill = 535
 
 [troop]
 uwlist_calc_keys = 173
 uwlist_calc_keys_end = 189
+uwlist_lib_map_zones__bolge_1_xs = 464
+uwlist_lib_map_zones__bolge_1_ys = 470
 uwlist_race_best = 242
 uwlist_race_best_end = 247
 uwlist_race_gate_x = 234
@@ -39,6 +45,12 @@ uwlist_sort_nums_end = 172
 "agent.rested_at" = "raw"
 "agent.stamina" = "raw"
 
+[new_map_icons]
+babaprokoy_icon = 0
+
+[new_parties]
+babaprokoy = 0
+
 [new_scene_props]
 cuttable_tree = 0
 
@@ -56,6 +68,9 @@ uwtext_notes_title = 0
 "features/guards.uw" = "guards"
 "features/headcount.uw" = "headcount"
 "features/killfeed.uw" = "killfeed"
+"features/map_icons.uw" = "map_icons"
+"features/map_locations.uw" = "map_locations"
+"features/map_parties.uw" = "map_parties"
 "features/mill.uw" = "mill"
 "features/notes.uw" = "notes"
 "features/phone.uw" = "phone"
@@ -68,4 +83,5 @@ uwtext_notes_title = 0
 "features/stealth.uw" = "stealth"
 "features/story.uw" = "story"
 "features/tree.uw" = "tree"
+"lib/map_zones.uw" = "lib_map_zones"
 "main.uw" = "main"

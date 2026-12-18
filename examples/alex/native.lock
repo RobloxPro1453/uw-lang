@@ -3,4 +3,5 @@
 # `uw build --relock <table>.<id>`. An entry the mod no longer changes keeps its line (unused).
 
 [scripts]
+game_event_party_encounter = "028ec6af45f9cf8f814edba73dac2eb974287206"
 game_start = "2e01384c5556f60f00227ce1dbc6af4fb6fcc21c"
