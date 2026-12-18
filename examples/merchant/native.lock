@@ -2,5 +2,8 @@
 # When the kit's entry changes the build stops; look at the change, then accept it with
 # `uw build --relock <table>.<id>`. An entry the mod no longer changes keeps its line (unused).
 
+[dialogs]
+"merchant_talk[1]" = "4e5b06ecf9f522650bf6f787082128eda83aee70"
+
 [scripts]
 game_start = "2e01384c5556f60f00227ce1dbc6af4fb6fcc21c"

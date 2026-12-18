@@ -17,38 +17,170 @@ const USAGE: &str = "usage:
   uw words [folder] [--json] [--atlas <atlas.json>]
       list every name a .uw file may use, one per line;
       --json: {\"label\":\"praven\",\"kind\":\"name|word|field|keyword\",\"detail\":\"…\", \"table\":\"parties\"|null}
-      table: the raw atlas table of a game name (parties, ...); null for word/field/keyword";
+      table: the raw atlas table of a game name (parties, ...); null for word/field/keyword
+  uw words --core
+      every word of the core language as JSON lines, for editors (kit vocabulary + std + hooks)
+  uw words --editor-json
+      the compiler's own vocabulary as one JSON document for editor generators: the closed
+      keyword contract (kit-meta/core/words.toml, tied to parse.rs), context words (types,
+      units, literals, operators), object kinds, kit constants and the std library's functions";
 
-/// The language keywords (`uw_syntax` and the TextMate grammar) with a one-line Turkish hint.
-const KEYWORDS: &[(&str, &str)] = &[
-    ("mod", "modun adını yazar"),
-    ("override", "var olan bir kaydı değiştirir"),
-    ("new", "yeni bir kayıt (örneğin menü) tanımlar"),
-    ("troop", "asker kaydı; `like` ile Native askerini kopyalar"),
-    ("town", "şehir kaydı; `like` ile Native şehrini kopyalar"),
-    ("castle", "kale kaydı; `like` ile Native kalesini kopyalar"),
-    ("village", "köy kaydı; `like` ile Native köyünü kopyalar"),
-    ("party", "parti kaydı; `like` ile Native partisini kopyalar"),
-    ("like", "kopyalanacak Native kaydını gösterir"),
-    ("on", "bir olay işleyicisi açar (`on game.start`)"),
-    ("fn", "kendi komutunuzu tanımlar"),
-    ("save", "kayıtlı oyunda yaşayan bir `$global` tanımlar"),
-    ("every", "her N saatte çalışan basit tetikleyici yazar"),
-    ("if", "koşullu blok"),
-    ("else", "koşulun öbür kolu"),
-    ("for", "bir aralıkta/listede döngü kurar"),
-    ("in", "`for` döngüsünde aralığı/listeyi verir"),
-    ("require", "koşul sağlanmazsa bloğu durdurur"),
-    ("attempt", "kolları sırayla dener (try/else_try)"),
-    ("option", "menüye bir seçenek ekler"),
-    ("when", "seçeneğin ne zaman görüneceği"),
-    ("after", "seçeneği başka bir seçenekten sonra yerleştirir"),
-    ("before", "seçeneği başka bir seçenekten önce yerleştirir"),
-    ("text", "menü metni satırı"),
-    ("change", "var olan bir seçeneği değiştirir"),
-    ("remove", "var olan bir seçeneği kaldırır"),
-    ("do", "menü seçeneğinin yapılacak işi"),
-];
+/// The parser's closed keyword contract (`kit-meta/core/words.toml`), compiled in exactly like
+/// the compiler's own copy: `crates/uw_core/tests/word_contract.rs` keeps its `[[word]]` list
+/// equal to what `parse.rs` matches, so editors never carry a hand-written word list.
+const WORDS_TOML: &str = include_str!("../../../kit-meta/core/words.toml");
+
+/// The kit's easy constants as committed (`uw easy` writes it), the same file `uw_core` embeds.
+const CONSTANTS_JSON: &str = include_str!("../../../kit-meta/easy/constants.json");
+
+/// One entry of the keyword contract: `table` is `word` (a parser keyword) or `context_word`
+/// (a word with a meaning only in one place: a type, a unit, an aggregate).
+struct ContractWord {
+    table: String,
+    name: String,
+    role: String,
+    status: String,
+}
+
+/// Reads `[[word]]` and `[[context_word]]` entries of `words.toml`; `[[old_word]]` (retired
+/// spellings that are ordinary names today) is deliberately left out.
+fn contract_words() -> Vec<ContractWord> {
+    let mut out = Vec::new();
+    let mut current: Option<ContractWord> = None;
+    for raw in WORDS_TOML.lines() {
+        let line = raw.trim();
+        if line.starts_with("[[") && line.ends_with("]]") {
+            if let Some(done) = current.take() {
+                out.push(done);
+            }
+            let table = &line[2..line.len() - 2];
+            if table == "word" || table == "context_word" {
+                current = Some(ContractWord {
+                    table: table.to_owned(),
+                    name: String::new(),
+                    role: String::new(),
+                    status: String::new(),
+                });
+            }
+            continue;
+        }
+        let Some(entry) = current.as_mut() else { continue };
+        if let Some(value) = toml_unquoted(line, "name") {
+            entry.name = value;
+        } else if let Some(value) = toml_unquoted(line, "role") {
+            entry.role = value;
+        } else if let Some(value) = toml_unquoted(line, "status") {
+            entry.status = value;
+        }
+    }
+    if let Some(done) = current.take() {
+        out.push(done);
+    }
+    out
+}
+
+/// The value of a plain `key = "value"` line, when the line is exactly that key.
+fn toml_unquoted(line: &str, key: &str) -> Option<String> {
+    let rest = line.strip_prefix(key)?.trim_start().strip_prefix('=')?.trim_start();
+    let value = rest.strip_prefix('"')?;
+    let end = value.find('"')?;
+    Some(value[..end].to_owned())
+}
+
+/// Counts for one category of the keyword contract (`word` / `context_word`).
+fn contract_names(words: &[ContractWord], table: &str, role: Option<&str>) -> Vec<String> {
+    words
+        .iter()
+        .filter(|word| word.table == table && role.is_none_or(|wanted| word.role == wanted))
+        .map(|word| word.name.clone())
+        .collect()
+}
+
+/// The kit constants' metadata from the same `constants.json` `uw_core` embeds (`uw words --core`
+/// reads it too); sorted by easy name, one per easy name.
+#[derive(serde::Deserialize)]
+struct ConstantInfo {
+    easy: String,
+    native: String,
+    #[serde(default)]
+    kind: String,
+    #[serde(default)]
+    family: String,
+}
+
+fn constant_infos() -> Vec<ConstantInfo> {
+    let mut list: Vec<ConstantInfo> =
+        serde_json::from_str::<Vec<ConstantInfo>>(CONSTANTS_JSON).unwrap_or_default();
+    list.sort_by(|a, b| a.easy.cmp(&b.easy).then_with(|| a.native.cmp(&b.native)));
+    list.dedup_by(|next, kept| next.easy == kept.easy);
+    list
+}
+
+/// Subjects that are verbs/nouns in ordinary code, not object kinds (`play()`, `stop…`, `call(…)`,
+/// `value.x`): the compiler's kit vocabulary has them as subjects, the type highlight must not
+/// treat a user's identifier with those names as a type.
+const NON_KIND_SUBJECTS: &[&str] = &["play", "stop", "call", "value"];
+
+/// Every object kind the compiler knows: the kit vocabulary's subjects (`agent`, `troop`, …) and
+/// the 27 record schemas' `kind` words (`menu`, `script`, …), read from the compiler's own data.
+fn editor_kinds() -> Vec<String> {
+    let mut kinds = BTreeSet::new();
+    for op in uw_core::lower::kit::kit_ops() {
+        if !op.subject.is_empty() && !NON_KIND_SUBJECTS.contains(&op.subject.as_str()) {
+            kinds.insert(op.subject);
+        }
+    }
+    if let Ok(schemas) = crate::embedded_meta::load_builtin_schemas() {
+        for schema in schemas {
+            if !schema.kind.is_empty() && !NON_KIND_SUBJECTS.contains(&schema.kind.as_str()) {
+                kinds.insert(schema.kind);
+            }
+        }
+    }
+    kinds.into_iter().collect()
+}
+
+/// One standard-library function, read from the compiler's embedded std sources
+/// (`uw_core::lower::std_sources`), with the comment lines directly above it as its note.
+struct StdFunction {
+    module: String,
+    name: String,
+    params: Vec<String>,
+    path: String,
+    note: String,
+}
+
+/// Every `fn` line of every `std/*.uw` source, in source order (the same scan `uw words --core`
+/// uses, so the two outputs always list the same functions).
+fn std_functions() -> Vec<StdFunction> {
+    let mut out = Vec::new();
+    for (feature, text) in uw_core::lower::std_sources() {
+        let lines: Vec<&str> = text.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            let Some(rest) = line.trim_start().strip_prefix("fn ") else { continue };
+            let name = rest.split('(').next().unwrap_or_default().trim().to_owned();
+            let params: Vec<String> = rest
+                .split_once('(')
+                .and_then(|(_, r)| r.split_once(')'))
+                .map(|(inner, _)| inner.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect())
+                .unwrap_or_default();
+            let mut comment = Vec::new();
+            let mut at = index;
+            while at > 0 && lines[at - 1].trim_start().starts_with("//") {
+                at -= 1;
+                comment.insert(0, lines[at].trim_start().trim_start_matches('/').trim());
+            }
+            out.push(StdFunction {
+                module: (*feature).to_owned(),
+                path: format!("{feature}.{name}({})", params.join(", ")),
+                name,
+                params,
+                note: comment.join(" "),
+            });
+        }
+    }
+    out
+}
 
 /// The verbs an object word (`player.gold` -> `fn player.gold.<verb>`) may stand for, as
 /// `uw_check` reads them (T-082).
@@ -180,34 +312,18 @@ fn core_words() -> ExitCode {
             })
         );
     }
-    for (feature, text) in uw_core::lower::std_sources() {
-        let lines: Vec<&str> = text.lines().collect();
-        for (index, line) in lines.iter().enumerate() {
-            let Some(rest) = line.trim_start().strip_prefix("fn ") else { continue };
-            let name = rest.split('(').next().unwrap_or_default().trim();
-            let params: Vec<String> = rest
-                .split_once('(')
-                .and_then(|(_, r)| r.split_once(')'))
-                .map(|(inner, _)| inner.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect())
-                .unwrap_or_default();
-            let mut comment = Vec::new();
-            let mut at = index;
-            while at > 0 && lines[at - 1].trim_start().starts_with("//") {
-                at -= 1;
-                comment.insert(0, lines[at].trim_start().trim_start_matches('/').trim());
-            }
-            let param_units = std_param_units(&params);
-            println!(
-                "{}",
-                serde_json::json!({
-                    "path": format!("{feature}.{name}({})", params.join(", ")), "subject": feature, "name": name,
-                    "params": params, "uses": ["std"], "unit": null, "set_unit": null, "vector": false, "on_object": false,
-                    "native": "", "natives": [], "param_units": param_units,
-                    "aliases": serde_json::json!({}), "positions": ["call"],
-                    "kit": false, "note": comment.join(" "), "long": "", "traps": [],
-                })
-            );
-        }
+    for function in std_functions() {
+        let param_units = std_param_units(&function.params);
+        println!(
+            "{}",
+            serde_json::json!({
+                "path": function.path, "subject": function.module, "name": function.name,
+                "params": function.params, "uses": ["std"], "unit": null, "set_unit": null, "vector": false, "on_object": false,
+                "native": "", "natives": [], "param_units": param_units,
+                "aliases": serde_json::json!({}), "positions": ["call"],
+                "kit": false, "note": function.note, "long": "", "traps": [],
+            })
+        );
     }
     // Kit operations with several results (`scene.boundaries` gives a tuple): the compiler lowers
     // them by the kit's meaning data (`kit::multi_output_ops`), so they are words too — as values,
@@ -318,9 +434,91 @@ fn slot_list() -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
+/// `uw words --editor-json`: one JSON document with everything an editor generator needs, all
+/// read from the compiler's own data — never a list maintained in the editor or in a script:
+/// - `keywords` / `keyword_details`: the closed parser contract (`kit-meta/core/words.toml`);
+/// - `types`, `units`, `literals`, `operators`: the contract's `context_word` roles and `word` roles;
+/// - `kinds`: the kit vocabulary's subjects and the record schemas' kind words;
+/// - `constants` / `constant_details`: the kit's easy constants (`kit-meta/easy/constants.json`);
+/// - `std_modules` / `std` / `std_details`: the standard library (`uw_core::lower::std_sources`).
+fn editor_json() -> ExitCode {
+    let contract = contract_words();
+    let keywords = contract_names(&contract, "word", None);
+    let keyword_details: Vec<serde_json::Value> = contract
+        .iter()
+        .filter(|word| word.table == "word")
+        .map(|word| serde_json::json!({ "name": word.name, "role": word.role, "status": word.status }))
+        .collect();
+    let context_details: Vec<serde_json::Value> = contract
+        .iter()
+        .filter(|word| word.table == "context_word")
+        .map(|word| serde_json::json!({ "name": word.name, "role": word.role }))
+        .collect();
+    let types = contract_names(&contract, "context_word", Some("type"));
+    let units = contract_names(&contract, "context_word", Some("unit"));
+    let literals = contract_names(&contract, "word", Some("literal"));
+    let operators = contract_names(&contract, "word", Some("expr"));
+    let kinds = editor_kinds();
+    let constants_info = constant_infos();
+    let constants: Vec<&str> = constants_info.iter().map(|constant| constant.easy.as_str()).collect();
+    let constant_details: Vec<serde_json::Value> = constants_info
+        .iter()
+        .map(|constant| {
+            serde_json::json!({
+                "easy": constant.easy, "native": constant.native,
+                "kind": constant.kind, "family": constant.family,
+            })
+        })
+        .collect();
+    let mut functions = std_functions();
+    functions.sort_by(|a, b| a.module.cmp(&b.module).then_with(|| a.name.cmp(&b.name)).then_with(|| a.path.cmp(&b.path)));
+    let mut std_names: Vec<String> = functions.iter().map(|f| format!("{}.{}", f.module, f.name)).collect();
+    std_names.sort();
+    std_names.dedup();
+    let std_details: Vec<serde_json::Value> = functions
+        .iter()
+        .map(|f| {
+            serde_json::json!({
+                "module": f.module, "name": f.name, "path": f.path,
+                "params": f.params, "note": f.note,
+            })
+        })
+        .collect();
+    let mut std_modules: Vec<&str> = uw_core::lower::std_sources().iter().map(|(module, _)| *module).collect();
+    std_modules.sort();
+    std_modules.dedup();
+    let document = serde_json::json!({
+        "schema": 1,
+        "source": "uw words --editor-json",
+        "keywords": keywords,
+        "keyword_details": keyword_details,
+        "context_words": context_details,
+        "types": types,
+        "units": units,
+        "literals": literals,
+        "operators": operators,
+        "kinds": kinds,
+        "constants": constants,
+        "constant_details": constant_details,
+        "std_modules": std_modules,
+        "std": std_names,
+        "std_details": std_details,
+    });
+    match serde_json::to_string_pretty(&document) {
+        Ok(text) => {
+            println!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => crate::fail(&format!("could not write editor JSON: {err}")),
+    }
+}
+
 pub fn cmd(args: &[String]) -> ExitCode {
     if args.iter().any(|arg| arg == "--core") {
         return core_words();
+    }
+    if args.iter().any(|arg| arg == "--editor-json") {
+        return editor_json();
     }
     let mut json = false;
     let mut atlas = None;
@@ -429,14 +627,19 @@ pub(crate) fn collect(dir: &Path, atlas: Option<PathBuf>) -> Result<Vec<Word>, S
         }
     }
 
-    for (label, detail) in KEYWORDS {
+    for keyword in contract_words().into_iter().filter(|word| word.table == "word") {
+        let detail = if keyword.role.is_empty() {
+            "dil anahtar kelimesi".to_owned()
+        } else {
+            format!("dil anahtar kelimesi ({})", keyword.role)
+        };
         push(
             &mut words,
             &mut seen,
             Word {
-                label: (*label).into(),
+                label: keyword.name,
                 kind: "keyword",
-                detail: (*detail).into(),
+                detail,
                 table: None,
                 reference: None,
             },

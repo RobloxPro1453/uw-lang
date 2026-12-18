@@ -9,13 +9,15 @@ const MOVING = 0.5   // metres per second: slower than this counts as standing
 var agent.rested_at = 0   // mission.time when the player may run again
 
 every frame {
-    if key.held(alt) and cinema.playing == 0 and player.agent.horse < 0 and player.speed > MOVING and player.stamina > 0 and mission.time >= player.rested_at {
-        player.speed_modifier = SPEED
-        player.stamina -= COST
-        if player.stamina <= 0 {
-            player.rested_at = mission.time + 2 seconds
+    if cinema.playing == 0 {
+        if key.held(alt) and player.agent.horse < 0 and player.speed > MOVING and player.stamina > 0 and mission.time >= player.rested_at {
+            player.speed_modifier = SPEED
+            player.stamina -= COST
+            if player.stamina <= 0 {
+                player.rested_at = mission.time + 2 seconds
+            }
+        } else {
+            player.speed_modifier = 100%
         }
-    } else {
-        player.speed_modifier = 100%
     }
 }

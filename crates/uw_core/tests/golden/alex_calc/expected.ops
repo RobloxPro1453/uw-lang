@@ -169,23 +169,23 @@ OK
   store_script_param :y1, 2
   store_script_param :x2, 3
   store_script_param :y2, 4
-  create_mesh_overlay :_uw57, mesh_white_plane
-  assign :p, :_uw57
+  create_mesh_overlay :_uw56, mesh_white_plane
+  assign :p, :_uw56
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x1
   position_set_y pos53, :y1
   overlay_set_position :p, pos53
-  store_sub :_uw58, :x2, :x1
-  store_mul :_uw59, :_uw58, 50000
-  val_div :_uw59, 1000
-  store_sub :_uw60, :y2, :y1
-  store_mul :_uw61, :_uw60, 50000
-  val_div :_uw61, 1000
+  store_sub :_uw57, :x2, :x1
+  store_mul :_uw58, :_uw57, 50000
+  val_div :_uw58, 1000
+  store_sub :_uw59, :y2, :y1
+  store_mul :_uw60, :_uw59, 50000
+  val_div :_uw60, 1000
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :_uw59
-  position_set_y pos53, :_uw61
+  position_set_x pos53, :_uw58
+  position_set_y pos53, :_uw60
   overlay_set_size :p, pos53
   assign reg0, :p
 
@@ -283,8 +283,7 @@ OK
           is_between :_uw29, 0, 16
           troop_get_slot :_uw31, trp_uwstore, :_uw30
         try_end
-        store_div :_uw32, :_uw31, 1000
-        eq :o, :_uw32
+        eq :o, :_uw31
         call_script script_uw_calc_press, :k
       try_end
     try_end

@@ -1,6 +1,9 @@
 // `wait` probe (ROADMAP D, D3k): a flow that waits inside a loop, can be stopped, and goes on on the map.
 // In a scene press K: three lines, 2 seconds apart. Press K again meanwhile: the countdown stops at once.
-// The last part measures `wait 1 day`: it prints the game's own hour counter before and after.
+// The last part measures `wait 1 day`: it prints the game's hour clock (`time.now_hours`, the same clock
+// `wait` reads) and the hour inside the day before and after. "hour of day: 7" means 07:00, not day 7.
+
+import std.time
 
 var counting: flow
 
@@ -9,11 +12,13 @@ fn countdown() {
     display.message("UW wait: {i} of 3")
     wait 2 seconds
   }
-  let from = game.current_hours
-  display.message("UW wait: one day starts at hour {from}, time of day {game.time_of_day}")
+  let from = time.now_hours()
+  let from_of_day = time.hour_of_day()
+  display.message("UW wait: one day starts at hour {from}, hour of day: {from_of_day}")
   wait 1 day
-  let passed = game.current_hours - from
-  display.message("UW wait: {passed} hours passed, time of day {game.time_of_day}")
+  let passed = time.now_hours() - from
+  let to_of_day = time.hour_of_day()
+  display.message("UW wait: {passed} hours passed, hour of day: {to_of_day}")
 }
 
 on key.pressed(k) {

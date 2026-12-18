@@ -178,7 +178,7 @@ OK
   name "Courier Joren"
   party_template party_template.hero_party
   faction faction.kingdom_1
-  ai_behavior ai.bhvr_hold
+  ai_behavior ai_bhvr_hold
   ai_target party.town_6
   initial_coordinates (-95, 25)
 

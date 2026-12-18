@@ -1,0 +1,7 @@
+// bos_taban_deneme — a from-scratch `base: empty` mod (CHECKUP BÖLÜM 1 madde 2):
+// the whole world is the compiler's empty-base placeholders; the mod itself only greets the
+// player on game start with "bos taban: merhaba" and adds 300 denars.
+on game.start {
+    display.message("bos taban: merhaba")
+    player.add_gold(300)
+}

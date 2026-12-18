@@ -32,8 +32,11 @@
 //! A flow is *mission-bound* (D3k-c, M1-wait §1) when a plan state waits on the mission clock or a kept local
 //! is an `agent`/scene prop instance (`prop_instance` / `prop`): its step script then only steps while
 //! `$uw_in_mission` is 1 (written every frame by the mission dispatcher), and the map stepper
-//! (`script_uw_flow_map`) cancels its copies the first map turn after a mission — the flag still reads 1 from
-//! the last mission frame — and clears the flag.
+//! (`script_uw_flow_map`) cancels its copies the first map turn after a mission - the flag still reads 1 from
+//! the last mission frame - and clears the flag. Cancelling a copy sets its `state` global to 0 and clears its
+//! pending `due` timer (when it has a time wait). The same cancellation runs in the next mission's
+//! `ti_before_mission_start` trigger, so a copy never resumes when no map turn happened between two missions
+//! (e.g. the map was paused, or the scene was left through a menu).
 //!
 //! `wait f(x)` inside a flow has the steps of `f` written into it (a frame of the plan): they run with the names of
 //! the file `f` is in, and their locals are `:_uw_call<n>_<name>`, kept in `$uw_F_f__c<n>_<name>`.
@@ -976,6 +979,39 @@ impl Ctx<'_> {
             guarded.append(&mut ops);
             guarded.push(self.plain_op("try_end", Vec::new(), false, false));
             ops = guarded;
+            // D3k-c: cancel every copy the same way the map stepper does - state to 0, and the pending due
+            // timer to 0 when the flow has a time wait (`flow_dispatch` puts these in the map prelude and in
+            // the `ti_before_mission_start` trigger).
+            let has_time_wait = plan
+                .states
+                .iter()
+                .any(|place| matches!(place.wait, Some(Wait::Time(_))));
+            let mut cancel = Vec::new();
+            for i in 0..copies {
+                let copy = if multi { Some(i) } else { None };
+                cancel.push(self.plain_op(
+                    "assign",
+                    vec![
+                        self.flow_global_c(&feature, &name.text, "state", copy),
+                        Arg::Int(0),
+                    ],
+                    false,
+                    false,
+                ));
+                if has_time_wait {
+                    cancel.push(self.plain_op(
+                        "assign",
+                        vec![
+                            self.flow_global_c(&feature, &name.text, "due", copy),
+                            Arg::Int(0),
+                        ],
+                        false,
+                        false,
+                    ));
+                }
+            }
+            self.flow_mission_cancels
+                .insert((feature.clone(), name.text.clone()), cancel);
         }
         self.flow_steps.push(step.clone());
         self.scripts.push((step, ops));
@@ -1883,17 +1919,7 @@ impl Ctx<'_> {
             .collect();
         let count = ops.len();
         self.scripts.push((FLOW_STEP.to_owned(), ops));
-        let bound: Vec<(String, String, i64)> = self
-            .flows
-            .keys()
-            .filter(|(feature, name)| {
-                self.flows_lock
-                    .get(feature, name)
-                    .is_some_and(|entry| entry.mission_bound)
-            })
-            .map(|(feature, name)| (feature.clone(), name.clone(), self.flow_copies(feature, name)))
-            .collect();
-        let any_bound = !bound.is_empty();
+        let any_bound = !self.flow_mission_cancels.is_empty();
         if any_bound {
             self.frame.push(self.plain_op(
                 "assign",
@@ -1924,20 +1950,7 @@ impl Ctx<'_> {
                     false,
                 ),
             ];
-            for (feature, name, copies) in &bound {
-                for i in 0..*copies {
-                    let copy = if *copies <= 1 { None } else { Some(i) };
-                    map.push(self.plain_op(
-                        "assign",
-                        vec![
-                            self.flow_global_c(feature, name, "state", copy),
-                            Arg::Int(0),
-                        ],
-                        false,
-                        false,
-                    ));
-                }
-            }
+            map.extend(self.flow_mission_cancels.values().flatten().cloned());
             map.push(self.plain_op(
                 "assign",
                 vec![Arg::Global(time::IN_MISSION.to_owned()), Arg::Int(0)],

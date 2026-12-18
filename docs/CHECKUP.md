@@ -5,6 +5,14 @@
 
 **L4 VS Code eklentisi (2026-12-18, tek adım):** `uw install-editor` → VS Code'u yeniden yükle → hatalı bir `.uw` dosyası aç (örneğin `var x = `) → kırmızı çizgi görünüyor mu? Görünmüyorsa `uw` komutunun PATH'te olduğunu ve VS Code ayarı `uw.path`i denetle; göründüyse L4'ün elle VSIX sınavı geçti. **Sonuç:**
 
+**`wait_probe` görev-iptali + saat (2026-12-18, tek adım; önce yeniden kur):** Önce `uw build examples/probes/wait_probe` (eski kurulu kopyada görev iptali kodu yok). Launcher'dan `wait_probe` → Yeni Oyun → bir sahneye gir → **K** → **`1 of 3`** görünür görünmez **Tab** ile çık → haritada ~10 sn bekle → kaleye/sahneye geri gir. **`2 of 3`** kendiliğinden gelmemeli; yine **K**'ya basınca **`1 of 3`**'ten baştan saymalı. Sonra sahne içinde bekle: **`one day starts at hour …, hour of day: …`** yazınca haritaya dön, kampta 1 gün bekle; son satır **`24 hours passed, hour of day: …`** olmalı ve iki `hour of day` aynı olmalı (`hour of day: 7` = saat 07:00, "gün 7" değil). **Sonuç:**
+
+## Boş Taban `skills.txt` + Farewell Bayrak Listesi — Tek Adımlık Denemeler (2026-12-18)
+
+**1) `bos_taban_deneme` — Yeni Oyun `skills.txt` hatası (`~2 dk`, tek adım):** Önce `uw build examples/bos_taban_deneme` (kurulu sürümü günceller; `skills.txt`'te 42 satırın her biri 5 alanlı olmalı). Launcher'dan `bos_taban_deneme` seç → **Yeni Oyun** aç. `skills.txt` ile ilgili `rgl_error` çıkmadan haritaya geçilmeli; ekranda **"bos taban: merhaba"** mesajı görünmeli ve para **300 dinar** olmalı. **Sonuç:**
+
+**2) `farewell` — Derleme `E0218` (`troop_flags`) hatası (`~1 dk` derleme):** Önce `uw build examples/farewell` çalıştır. Derleme `error[E0218]: troop_flags [troop.flag.hero] is not a value troop_flags takes` vermeden bitmeli. Sonra Launcher'dan `farewell` seç → **Yeni Oyun** → başlangıç köyüne git → **"Visit your father"** seç: baba sahnede doğmalı, kamera dönmeli, iki seçenekli konuşma kutusu açılmalı. **Sonuç:**
+
 ## AÇIK KRİTİK DOĞRULAMA — UW Studio Harita Editörü (`v0.3.0` Kök-Neden Onarımı, 2026-12-16)
 
 - **Durum:** Harita Editörü'nde şehir/mekân koymanın çalışmamasının **5 gerçek kök nedeni** bulunup düzeltildi ve testlerle sabitlendi:
@@ -56,6 +64,7 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
   - (c) Artık kendi kervanına **saldırma / soygun** seçeneği yok mu?
   - (d) Varış ve geri dönüş mesajları düzgün düşüyor mu?
   - **Sonuç: a->evet, b->duzgun doğru yazıyo, c->senden birsey istiyorum seçeneğivar ama basında unut gitsin diyo saldırışeyi çıkmıyo sonuç olarak evet saldırma seçeneği yok, d-> evet dugun yazıyo(sadece kervan dondugunde "stand-down edildi" diyo anlamadım nedenini hata mı bilmiyorum), bonus->lonca kervanına gidip size bir önerim var diyince onlara refakat edebiliyoruz para karşılıgı kervan muhafzi gibi yani kendi kervanımıza paralı askerlik yapıyoruz amk saçma olmus ve refakat yptıktan sonra kervan katibi bize parayı verirken şunudiyo "Pardon -- sadece kendimle konuşuyordum [ERROR (no trigger noted]**
+- **Tekrar denemesi (~2 dk, 2026-12-18, kervan düzeltmeleri):** Yeni Oyun → Praven'de **Lonca kervanını yola çıkar** → haritadaki **Lonca Kervanı**'na konuş: (a) **"Sana bir önerim var / I have an offer for you"** seçeneği **hiç çıkmamalı**; (b) kervan hedefe varıp geri dönünce durum yazısı **"Kervan … şehrine döndü ve seferden çekildi. Lonca kasasına … dinar girdi (sefer #…)."** olmalı, "stand-down edildi" yazmamalı. **Sonuç:**
 
 ---
 
@@ -124,6 +133,8 @@ BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehi
   - (a) Oyunda SCRIPT ERROR satırları çıktı mı?
   - (b) `uw log` çıktısında dosya/satır numarası ve `kit trap` notu doğru göründü mü?
 - **Sonuç: a-> kırmızı script error yazısını göremedim haritada dolaştımbiraz zaman geçsin diye filan ama yok çıkmadı, b->"**error: no source map at C:\Users\yasink\Desktop\gerekli+dev\universal_warband\target\uw-build\log_probe\sourcemap.json: build the mod once with `uw build` first" dedi nedense sorna uw build yaptım tekrar girdi oyuna ama yok yine script error kırmızı yazısı gelmedi
+- **Yeni deneme (2026-12-18, düzeltme sonrası):** `uw build examples/log_probe` çalıştır (source map yokken de `uw log examples/log_probe` artık hata vermez; mod adını ve bu komutu yazıp ham `SCRIPT ERROR` satırlarını listeler). Sonra Warband'da `log_probe` ile **Yeni Oyun** açıp haritaya gir: ilk oyun saati içinde (birkaç saniye) sol altta **2 kırmızı `SCRIPT ERROR`** satırı çıkmalı (`Invalid Party ID: 24000`; oyun normal devam eder). Oyundan çık ve terminalde `uw log examples/log_probe` çalıştır.
+- **Kontrol et:** (a) Haritada kırmızı satırlar çıktı mı? (b) `uw log` iki hatayı `features/probe.uw:12` (`party_relocate_near_party`) ve `features/probe.uw:17` (`str_store_party_name`) satırlarına bağladı mı?
 
 ---
 
@@ -319,15 +330,17 @@ error: error[E0218]: `troop_flags [troop.flag.hero]` is not a value `troop_flags
 
 - **Komut:** `uw build examples/alex` → launcher'da `alex` → **Yeni Oyun**, bir sahneye gir
 - **Yap:** **Numpad 3**'e bas; 6 saniyelik çekim boyunca **W/A/S/D**'ye ve fareyi oynat, bir kez daha **Numpad 3**'e bas; bitince yürü.
-- **Ne görülmeli:** Kamera arkandan yükselip öne kayarken ekranın üst ortasında beyaz **"Chapter I - The Road to Praven"** yazısı görünür; stamina çubuğu, dost/düşman sayısı ve gizlilik yazısı gizlenir. Tekrar Numpad 3 çekimi baştan başlatmaz. W/A/S/D karakteri yerinden oynatmaz (fare karakteri döndürüyor ya da oynatıyorsa yaz). 6 sn sonra kamera döner, yazı kalkar, çubuklar geri gelir, karakter yürür.
+- **Ne görülmeli:** Kamera arkandan yükselip öne kayarken ekranın üst ortasında beyaz **"Chapter I - The Road to Praven"** yazısı tam ortalı görünür; stamina çubuğu, dost/düşman sayısı ve gizlilik yazısı gizlenir. Tekrar Numpad 3 çekimi baştan başlatmaz. Çekim boyunca **W/A/S/D**, yön tuşları, boşluk, Shift/Ctrl/Alt ve fare düğmeleri karakteri oynatmaz: yerinde yürüme/koşma, zıplama, yumruk ya da blok animasyonu olmaz. 6 sn sonra kamera döner, yazı kalkar, çubuklar geri gelir, karakter yürür ve vurabilir. Çekim ortasında görevden çıkıp yeni bir göreve/sahneye girince Numpad 3 sinematiği yine çalışır.
 - **Sonuç:evet sorunsuz ama karakter yerinden hareket etmeden animasyonları yonatabiliyoruz wasd ve mouse ile filan yumrutk attırabiliyoruz vb**
+- **Sonuç (2. deneme):**
 
 ### 4) `alex` — Konuşma kutusu portresi (`A8.4` · ~1 dk)
 
 - **Komut:** `uw build examples/alex` → launcher'da `alex` → **Yeni Oyun**, bir sahneye gir
 - **Yap:** **Numpad 6**'ya bas; ekranda Borcha'nın portresine, yazılara ve iki düğmeye bak; birini tıkla.
-- **Ne görülmeli:** Altta koyu gri yarı saydam kutu; solunda Borcha'nın yüz/omuz portresi (tüm gövde değil, yazıların üstüne binmiyor; boyut için "iyi", "küçük" ya da "büyük" yaz); adı, sözü ve iki düğme kutunun içinde; "Lead the way." yeni satıra, "I can manage alone." başka satıra götürür, "Wait, come back!" başa döndürür; **Esc** kapatır (oyunun kendi duraklatma menüsü de açılabilir, bilinen durum).
+- **Ne görülmeli:** Altta koyu gri yarı saydam kutu; solunda Borcha'nın yüz/omuz portresi (tüm gövde değil, yazıların üstüne binmiyor) **öncekinden yaklaşık iki kat büyük** (boyut için "iyi", "küçük" ya da "büyük" yaz); adı, sözü ve iki düğme kutunun içinde; "Lead the way." yeni satıra, "I can manage alone." başka satıra götürür, "Wait, come back!" başa döndürür; **Esc** kapatır (oyunun kendi duraklatma menüsü de açılabilir, bilinen durum). Portre boyutu/konumu artık `examples/alex/features/story.uw` başındaki `portrait_size_x`, `portrait_size_y`, `portrait_x`, `portrait_y` ayarlarından değişir (mod dosyasının ayarı; derleyiciye özel kelime eklenmedi).
 - **Sonuç: çeyrek kadar kucuk olmus suan portre (ve bu dil özelliği olmamalı abi adam ayarlamalı bence isterse diyalog sistemini kendisi yazar kocaman yapar kafayı isterse kucuck yapar bunu "modu duzeltmek" den ziyade "derleyiciyi duzeltmek olanak tanımak" gibi dusunelim bence)**
+- **Sonuç (2. deneme):**
 
 ### 5) `alex` — Kamp görseli (`A8.5` · ~2 dk)
 
@@ -340,8 +353,9 @@ error: error[E0218]: `troop_flags [troop.flag.hero]` is not a value `troop_flags
 
 - **Komut:** `uw build examples/alex` → launcher'da `alex` → **Yeni Oyun**, bir sahneye gir
 - **Yap:** **K**'ye bas; sırayla **1, 2, +, 3, =** düğmelerine tıkla; sonra **C**, ardından **7, /, 2, =**; en son **X** (ya da Esc) ile kapat.
-- **Ne görülmeli:** Koyu kahverengi kutu içinde 4×4 tuş ve üstte sonuç; `1 2 + 3 =` → **15**, `C` → **0**, `7 / 2 =` → **3**. Bir tuşa basınca hiç değişmiyorsa hangi tuş olduğunu ve kaç kez denediğini yaz. X kapatır; kapatınca üstteki dost/düşman yazısı geri gelir.
+- **Ne görülmeli:** Koyu kahverengi kutu içinde 4×4 tuş ve üstte sonuç; `1 2 + 3 =` → **15**, `C` → **0**, `7 / 2 =` → **3**; her tuşa bir kez tıklamak sonucu hemen değiştirir (tuş takılı kalmaz). Bir tuşa basınca hiç değişmiyorsa hangi tuş olduğunu ve kaç kez denediğini yaz. X kapatır; kapatınca üstteki dost/düşman yazısı geri gelir.
 - **Sonuç: tuşlar çalışmıyo hesap mkinesinin**
+- **Sonuç (2. deneme):**
 
 ### 7) `start_probe` — Başlangıç akışı (`A8.7` · ~1 dk)
 

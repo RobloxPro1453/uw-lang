@@ -1046,11 +1046,22 @@ fn record_operand(source: &str, expr: &Expr) -> String {
 }
 
 fn record_path(path: &Path) -> String {
-    path.parts
+    let dotted = path
+        .parts
         .iter()
         .map(|p| p.text.as_str())
         .collect::<Vec<_>>()
-        .join(".")
+        .join(".");
+    // Record text is the kit's layout: a flag/constant in a record value must be the kit constant
+    // (`tf_hero`), not the UW easy name (`troop.flag.hero`). The easy name comes from
+    // kit-meta/easy/constants.json; the record layer (`uw_decomp::records`) only knows kit names
+    // (plus the dotted-underscores spelling for families whose easy name happens to match). Map
+    // through the kit vocabulary so every family (troop.flag.*, overlay.flag.*, text.flag.*, …)
+    // reaches the record writer as its constant; references and plain paths stay as written.
+    if let Some(native) = kit::kit_constant(&dotted) {
+        return native.to_owned();
+    }
+    dotted
 }
 
 fn record_op(op: BinOp) -> &'static str {
@@ -1242,6 +1253,41 @@ mod tests {
             text,
             "\n  spawn_records [{entry 0, spawn_flags mtef_scene_source, equipment [itm_pilgrim_hood]}]\n"
         );
+    }
+
+    #[test]
+    fn record_value_text_writes_easy_constants_as_kit_constants() {
+        // DIL_V1 §12.1 + kit-meta/easy/constants.json: `troop.flag.hero` is the UW easy name of
+        // the kit constant `tf_hero`; record text is kit layout and must carry the kit name so
+        // the record layer encodes the flag list to the packed number (E0218 regression).
+        let word = |text: &str| Ident { text: text.to_owned(), span: Span::default() };
+        let path = |text: &str| {
+            Expr::Path(Path { parts: vec![word(text)], span: Span::default() })
+        };
+        let dotted = |text: &str| {
+            Expr::Path(Path {
+                parts: text.split('.').map(word).collect(),
+                span: Span::default(),
+            })
+        };
+        let list = |items: Vec<Expr>| Expr::Tuple {
+            items,
+            span: Span { start: 0, end: 1, line: 1 },
+        };
+        let body = vec![
+            (word("troop_flags"), list(vec![dotted("troop.flag.hero"), dotted("troop.flag.female")])),
+            (word("presentation_flags"), list(vec![dotted("overlay.flag.read_only")])),
+            (word("flags"), list(vec![dotted("mnf.enable_hot_keys"), dotted("mnf_scope_x")])),
+            // kit names stay as written; a record reference is not a constant.
+            (word("mesh_flags"), list(vec![path("render_order_plus_1")])),
+            (word("icon"), path("map_icon.town")),
+        ];
+        let text = super::record_body_text("[", &body);
+        assert!(text.contains("troop_flags [tf_hero, tf_female]"), "{text}");
+        assert!(text.contains("presentation_flags [prsntf_read_only]"), "{text}");
+        assert!(text.contains("flags [mnf_enable_hot_keys, mnf_scope_x]"), "{text}");
+        assert!(text.contains("mesh_flags [render_order_plus_1]"), "{text}");
+        assert!(text.contains("icon map_icon.town"), "{text}");
     }
 
     fn probe_file() -> File {

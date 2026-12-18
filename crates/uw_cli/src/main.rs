@@ -162,6 +162,7 @@ const USAGE: &str = "usage:
   uw words [folder] [--json] [--atlas <atlas.json>]
       every name a .uw file may use (game names, lib/fns words, object fields, keywords),
       one per line: --json gives {\"label\",\"kind\",\"detail\"} (kind: name|word|field|keyword)
+      --core: core-language words as JSON lines; --editor-json: one JSON document for editor generators
   uw easy [--atlas <atlas.json>] [--header <header_operations.py>] [--out <dir>]
       generate the easy vocabulary for every kit operation (writes kit-meta/easy)
   uw decompile [folder] [--out <dir>] [--atlas <atlas.json>] [--core]

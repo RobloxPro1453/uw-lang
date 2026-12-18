@@ -4,20 +4,60 @@ fn shot() { let p = player.agent.position
     pos.move_y(p, -800) pos.move_z(p, 400)                    // 8 m behind, 4 m up (the kit counts centimetres)
     mission.cam_set_mode(1, 0, 0) mission.cam_set_position(p) // camera mode 1: the script moves the camera
     pos.move_y(p, 1600) mission.cam_animate_to_position(p, 6000, 0)   // glide 16 m forward in 6000 ms
-    player.agent.no_dynamics = 1 playing = 1 chapter_title.start()   // freeze the player; the title screen comes up with the shot
+    player.agent.no_dynamics = 1 player.agent.speed_modifier = 0%   // freeze the player's body and speed
+    player.agent.attack_action(-2, 0) player.agent.defend_action(-2, 0)   // drop any swing/block already under way
+    playing = 1 chapter_title.start()   // the title screen comes up with the shot and holds the keys for it
     wait 6 seconds
-    mission.cam_set_mode(0, 500, 0) player.agent.no_dynamics = 0 playing = 0 presentation.duration = 0   // back to the normal camera, title away
+    mission.cam_set_mode(0, 500, 0)
+    player.agent.no_dynamics = 0
+    player.agent.speed_modifier = 100%
+    playing = 0
+    key.clear_omitted()
+    presentation.duration = 0   // back to the normal camera, controls and title away
 }
 on key.pressed(numpad_3) when playing == 0 { start shot() }
+
+// Leaving the scene mid-shot never reaches the lines after `wait`; the next mission starts clean.
+on mission.before_mission_start {
+    playing = 0
+}
+
+// One key's bound action is dropped for this frame (`omit_key_once`); `k` is a kit key id, not a number.
+inline fn omit(k: key) {
+    k.omit_once()
+}
+
 // The chapter title is a one-shot screen, not an always-on HUD line: `shot()` starts it and
-// closes it when the camera hands back, so the std text helper at the HUD's old top-center
-// anchor is the whole of it (the `ui.text` item's position, colour and 150% size).
+// closes it when the camera hands back. The text is centred on the screen's middle line
+// (`text.flag.center_justify`, the kit's `tf_center_justify`; see module_presentations.py:61,282),
+// white and 150% size. While it is up, `on run` omits the player's movement/attack keys each frame
+// (`key.omit_once` → `omit_key_once`) so WASD, arrows, jump and mouse cannot animate the hero.
 screen chapter_title {
     on load {
-        let (x, y) = ui.top_center(0.2, 0.02)
-        let t = ui.text_at("Chapter I - The Road to Praven", x, y)
+        let t = ui.text("Chapter I - The Road to Praven", text.flag.center_justify)
+        let (x, y) = ui.top_center(0, 0.02)
+        t.position = (x, y)
         t.color = #FFFFFF
         t.size = (1.5, 1.5)
+    }
+    on run {
+        omit(key.w)
+        omit(key.a)
+        omit(key.s)
+        omit(key.d)
+        omit(key.up)
+        omit(key.down)
+        omit(key.left)
+        omit(key.right)
+        omit(key.space)
+        omit(key.left_mouse_button)
+        omit(key.right_mouse_button)
+        omit(key.middle_mouse_button)
+        omit(key.mouse_scroll_up)
+        omit(key.mouse_scroll_down)
+        omit(key.left_shift)
+        omit(key.left_control)
+        omit(key.left_alt)
     }
 }
 

@@ -1,6 +1,8 @@
 //! UI experiment example (`examples/deney_ui`): the owner's single-session menu of UI experiments
 //! (two read-only presentations, listbox, scrollable 40 rows, text/number entries, combo, slider,
-//! overlay animation, hover/click, mesh/image button, text extremes, fullscreen return, Esc, extras).
+//! overlay animation, hover/click, mesh/image button, text extremes, fullscreen return, Esc, extras),
+//! the OLCUM measurement pages (one per overlay kind, position read back with overlay_get_position)
+//! and the 11A/11B and 14A/14B return / background alternatives.
 //! Everything is ordinary UW code; `uw check` must be clean so the example stays buildable.
 
 use std::path::{Path, PathBuf};

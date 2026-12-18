@@ -1,0 +1,19 @@
+id = "uw-lang"
+name = "UW"
+version = "0.1.0"
+schema_version = 1
+authors = ["UW"]
+description = "UW (universal_warband) dil desteği: sözdizimi, anahat, parantez ve `uw lsp` dil sunucusu"
+repository = "https://github.com/RobloxPro1453/uw-lang"
+
+[grammars.uw]
+# Zed grameri git ile çeker: repository + rev (commit SHA) ve isteğe bağlı path.
+# Yerel geliştirmede repository bir file:// URL'si de olabilir; ayrıntı ve rev'i güncelleme
+# adımı editors/zed/README.md dosyasında.
+repository = "https://github.com/RobloxPro1453/uw-lang"
+rev = "6a4bb1be9a8149a1f0ccaa6d1bed1d844e25661d"
+path = "editors/tree-sitter-uw"
+
+[language_servers.uw-lsp]
+name = "UW LSP"
+languages = ["UW"]

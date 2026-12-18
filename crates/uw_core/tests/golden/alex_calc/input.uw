@@ -6,7 +6,7 @@
 // Screen positions: x 0..1 across, y 0..0.75 up.
 var display: ui
 var close: ui
-var keys: list[16]   // the button overlay of each key: 0-9, then + - * / = C
+var keys: list[16] of ui   // the button overlay of each key: 0-9, then + - * / = C
 var entry = 0        // the number being typed
 var acc = 0          // the number before the operator
 var pending = 0      // 0 none, 1 +, 2 -, 3 *, 4 /

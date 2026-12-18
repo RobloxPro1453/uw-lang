@@ -144,6 +144,7 @@ OK
     eq $uw_in_mission, 1
     assign $uw_flow_mission_bound_holding__state, 0
     assign $uw_flow_mission_bound_timed__state, 0
+    assign $uw_flow_mission_bound_timed__due, 0
     assign $uw_in_mission, 0
   try_end
   call_script script_uw_flow_step
@@ -171,6 +172,9 @@ OK
   conditions:
     (none)
   body:
+    assign $uw_flow_mission_bound_holding__state, 0
+    assign $uw_flow_mission_bound_timed__state, 0
+    assign $uw_flow_mission_bound_timed__due, 0
     assign $uw_frame_last, -1
 
 == simple_trigger 0 (every 0)

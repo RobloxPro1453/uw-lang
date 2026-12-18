@@ -3,10 +3,14 @@
 //! Hand-rolled JSON-RPC with `Content-Length` framing — no async runtime and no new
 //! dependency (the tower-lsp design in ROADMAP L-K1 stays a possible later swap; the
 //! surface here is what every editor needs first). Implemented: `initialize`,
-//! `initialized`, `shutdown`, `exit`, `textDocument/hover` (the `uw explain` text for
-//! the word under the cursor, model cached per project folder),
-//! `textDocument/completion` (project words plus the `uw words --core` vocabulary,
-//! both filtered by the fragment at the cursor), and
+//! `initialized`, `shutdown`, `exit`, `textDocument/hover` (explain docs, kit traps,
+//! std/keyword/record-field/workspace-symbol/local docs, model cached per project folder),
+//! `textDocument/completion` (project words, the `uw words --core` vocabulary, workspace
+//! symbols, record fields, std modules/functions, keywords, import bindings),
+//! `textDocument/signatureHelp`, `textDocument/semanticTokens/full`,
+//! `textDocument/definition`, `textDocument/documentSymbol`, `textDocument/references`,
+//! `textDocument/rename`, `workspace/symbol`, `textDocument/codeAction` (unused-import
+//! quickfix plus `uw fix imports` missing-import source action), and
 //! `textDocument/didOpen` / `didChange` / `didSave` / `didClose` publishing diagnostics.
 //!
 //! Diagnostics reuse the one checker path: open/save run `uw check --json` on the
@@ -14,6 +18,12 @@
 //! child never tries to rebuild itself) and filter to the document's file; change runs
 //! the parser over the buffer in memory (fast, parse errors only — semantic errors
 //! return on the next save). Documents are never written to disk by the server.
+
+mod actions;
+mod catalog;
+mod docs;
+mod intel;
+mod semantic;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
@@ -74,6 +84,48 @@ fn completion_matches(label: &str, fragment: &str) -> bool {
     fragment.is_empty()
         || label.starts_with(fragment)
         || label.to_lowercase().starts_with(&fragment.to_lowercase())
+}
+
+/// One LSP `CompletionItem` replacing the fragment `start..character` on `line`. When the
+/// insertion text differs from the label (`name = ""`), `filterText` keeps prefix matching on
+/// the label so editors do not hide the item while typing.
+#[allow(clippy::too_many_arguments)]
+fn completion_item_json(
+    line: usize,
+    character: usize,
+    start: usize,
+    label: &str,
+    kind: u32,
+    detail: &str,
+    insert_text: Option<String>,
+    documentation: Option<String>,
+    sort_text: Option<String>,
+) -> Value {
+    let new_text = insert_text.unwrap_or_else(|| label.to_owned());
+    let mut item = json!({
+        "label": label,
+        "kind": kind,
+        "textEdit": {
+            "range": {
+                "start": { "line": line, "character": start },
+                "end": { "line": line, "character": character },
+            },
+            "newText": new_text,
+        },
+    });
+    if new_text != label {
+        item["filterText"] = Value::String(label.to_owned());
+    }
+    if !detail.is_empty() {
+        item["detail"] = Value::String(detail.to_owned());
+    }
+    if let Some(doc) = documentation {
+        item["documentation"] = json!({ "kind": "markdown", "value": doc });
+    }
+    if let Some(sort) = sort_text {
+        item["sortText"] = Value::String(sort);
+    }
+    item
 }
 
 /// The default completion provider (see [`CompletionProvider`]).
@@ -144,50 +196,14 @@ fn words_completion_provider() -> CompletionProvider {
 /// The core vocabulary (`uw words --core` through this binary, once per process):
 /// each line's `path` minus its parameter list is the label, `note`/`long` the detail.
 fn load_core_candidates() -> Vec<CompletionCandidate> {
-    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("uw"));
-    let Ok(output) = std::process::Command::new(exe)
-        .args(["words", "--core"])
-        .env("UW_NO_SELF_UPDATE", "1")
-        .output()
-    else {
-        return Vec::new();
-    };
-    let text = String::from_utf8_lossy(&output.stdout);
-    let mut out = Vec::new();
-    for line in text.lines() {
-        let Ok(value) = serde_json::from_str::<Value>(line) else { continue };
-        let Some(path) = value.get("path").and_then(Value::as_str) else { continue };
-        let label = path.split('(').next().unwrap_or(path).trim().to_owned();
-        if label.is_empty() {
-            continue;
-        }
-        let has = |key: &str, needle: &str| {
-            value.get(key).and_then(Value::as_array).is_some_and(|items| {
-                items.iter().any(|item| item.as_str() == Some(needle))
-            })
-        };
-        let kind = if has("positions", "event") {
-            14
-        } else if value.get("on_object").and_then(Value::as_bool) == Some(true)
-            || has("uses", "value")
-            || has("uses", "set")
-        {
-            5
-        } else {
-            3
-        };
-        let note = value.get("note").and_then(Value::as_str).unwrap_or("");
-        let long = value.get("long").and_then(Value::as_str).unwrap_or("");
-        let detail = if !note.is_empty() {
-            note.to_owned()
-        } else if !long.is_empty() {
-            long.to_owned()
-        } else {
-            value.get("native").and_then(Value::as_str).unwrap_or_default().to_owned()
-        };
-        out.push(CompletionCandidate { label, kind, detail });
-    }
-    out
+    catalog::core_words()
+        .iter()
+        .map(|word| CompletionCandidate {
+            label: word.label.clone(),
+            kind: word.completion_kind,
+            detail: word.detail.clone(),
+        })
+        .collect()
 }
 
 /// The word fragment at an LSP position's left: `(fragment, start_char)` — the word
@@ -208,21 +224,89 @@ fn fragment_at(text: &str, line: usize, character: usize) -> (String, usize) {
     (chars[start..at].iter().collect(), start)
 }
 
+/// The kit reference tag (`p_`, `fac_`, `mnu_`, ...) for a written kind (`party`, `faction`,
+/// `menu`, ...), derived from the atlas tables — the same conversion Studio's
+/// `KIT_PREFIX_BY_KIND` spelled out by hand.
+fn kind_ref_tag(model: &crate::model::Model, kind: &str) -> Option<String> {
+    for (table, info) in &model.atlas.tables {
+        let kind_name = crate::model::kind_of(table).replace(' ', "_");
+        let prefix_tag = info
+            .id_prefix
+            .as_deref()
+            .map(|prefix| prefix.trim_end_matches('_').to_owned());
+        let matches = kind == kind_name || kind == table || prefix_tag.as_deref() == Some(kind);
+        if matches {
+            if let Some(tag) = &info.ref_tag {
+                return Some(tag.clone());
+            }
+            if let Some(tag) = prefix_tag {
+                return Some(tag);
+            }
+        }
+    }
+    None
+}
+
+/// The `uw explain` queries for a word as written: itself, its game-name reference, the kit form
+/// of a `kind.rest` spelling (`party.town_6` → `p_town_6`) and the bare tail (Studio's
+/// `queryCandidates` list, derived from the atlas instead of a copied prefix table).
+fn explain_candidates(model: &crate::model::Model, word: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut push = |candidate: String| {
+        if !candidate.is_empty() && !out.contains(&candidate) {
+            out.push(candidate);
+        }
+    };
+    push(word.to_owned());
+    if let Some(reference) = model.atlas.reference_for(word) {
+        push(reference.to_owned());
+    }
+    if let Some((first, rest)) = word.split_once('.')
+        && !rest.is_empty()
+    {
+        if first != "std" && catalog::std_module(first).is_some() {
+            push(format!("std.{word}"));
+        }
+        if let Some(tag) = kind_ref_tag(model, first) {
+            push(format!("{tag}_{rest}"));
+        }
+        push(rest.to_owned());
+    }
+    out
+}
+
 /// The default hover provider: one explain model per project folder, loaded lazily on
 /// first hover in that folder (atlas + the folder's names); a folder whose model does
-/// not load answers no hover instead of failing the request.
+/// not load answers no hover instead of failing the request. The explain text is turned
+/// into the structured Markdown card with kit-trap callouts; words outside `uw explain`'s
+/// reach fall back to the compiler's `uw words --core` vocabulary entry.
 fn explain_hover_provider() -> HoverProvider {
     use std::cell::RefCell;
     let cache: RefCell<BTreeMap<PathBuf, Option<crate::model::Model>>> = RefCell::new(BTreeMap::new());
     Box::new(move |folder: &Path, word: &str| {
-        let mut cache = cache.borrow_mut();
-        let model = cache.entry(folder.to_path_buf()).or_insert_with(|| {
-            let atlas = crate::atlas_path(None).ok()?;
-            let model = crate::load_named_in(Some(atlas), folder).ok()?;
-            crate::add_tr(model, None).ok()
-        });
-        let model = model.as_ref()?;
-        crate::explain::explain(model, word, false).ok()
+        let explained = {
+            let mut cache = cache.borrow_mut();
+            let model = cache.entry(folder.to_path_buf()).or_insert_with(|| {
+                let atlas = crate::atlas_path(None).ok()?;
+                let model = crate::load_named_in(Some(atlas), folder).ok()?;
+                crate::add_tr(model, None).ok()
+            });
+            let model = model.as_ref()?;
+            let mut found = None;
+            for candidate in explain_candidates(model, word) {
+                if let Ok(text) = crate::explain::explain(model, &candidate, false)
+                    && !text.trim().is_empty()
+                {
+                    found = Some(docs::format_explain_markdown(&text));
+                    break;
+                }
+            }
+            found
+        };
+        if explained.is_some() {
+            return explained;
+        }
+        catalog::core_word(word).map(docs::core_word_markdown)
     })
 }
 
@@ -483,14 +567,29 @@ fn extract_document_symbols(text: &str) -> Vec<DocSym> {
         let mut out = Vec::new();
         for item in &file.items {
             match item {
-                uw_core::ast::Item::Fn { inline, name, params, ret_kind, span, .. } => {
+                uw_core::ast::Item::Fn { inline, name, params, param_kinds, ret_kind, ret_tuple, span, .. } => {
                     let (sl, sc, el, ec) = span_to_lsp(text, *span);
                     let (ssl, ssc, sel, sec) = span_to_lsp(text, name.span);
-                    let pnames: Vec<&str> = params.iter().map(|p| p.text.as_str()).collect();
-                    let ret = ret_kind
-                        .as_ref()
-                        .map(|r| format!(" -> {}", r.text))
-                        .unwrap_or_default();
+                    let pnames: Vec<String> = params
+                        .iter()
+                        .enumerate()
+                        .map(|(index, param)| {
+                            let mut text = param.text.clone();
+                            if let Some(Some(kind)) = param_kinds.get(index) {
+                                text.push_str(": ");
+                                text.push_str(&kind.text);
+                            }
+                            text
+                        })
+                        .collect();
+                    let ret = if let Some(kind) = ret_kind {
+                        format!(" -> {}", kind.text)
+                    } else if !ret_tuple.is_empty() {
+                        let names: Vec<&str> = ret_tuple.iter().map(|r| r.text.as_str()).collect();
+                        format!(" -> ({})", names.join(", "))
+                    } else {
+                        String::new()
+                    };
                     let prefix = if *inline { "inline fn" } else { "fn" };
                     out.push(DocSym {
                         name: name.text.clone(),
@@ -570,10 +669,21 @@ fn extract_document_symbols(text: &str) -> Vec<DocSym> {
                         children,
                     });
                 }
-                uw_core::ast::Item::Event { name, params, span, .. } => {
+                uw_core::ast::Item::Event { name, params, param_kinds, span, .. } => {
                     let (sl, sc, el, ec) = span_to_lsp(text, *span);
                     let (ssl, ssc, sel, sec) = span_to_lsp(text, name.span);
-                    let pnames: Vec<&str> = params.iter().map(|p| p.text.as_str()).collect();
+                    let pnames: Vec<String> = params
+                        .iter()
+                        .enumerate()
+                        .map(|(index, param)| {
+                            let mut text = param.text.clone();
+                            if let Some(Some(kind)) = param_kinds.get(index) {
+                                text.push_str(": ");
+                                text.push_str(&kind.text);
+                            }
+                            text
+                        })
+                        .collect();
                     out.push(DocSym {
                         name: name.text.clone(),
                         keys: vec![name.text.clone()],
@@ -824,12 +934,9 @@ fn resolve_import_target(folder: &Path, module_path: &str) -> Option<PathBuf> {
         return None;
     }
     let rel = parts.join("/") + ".uw";
-    for candidate in [folder.join(&rel), folder.join("features").join(&rel)] {
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
+    [folder.join(&rel), folder.join("features").join(&rel)]
+        .into_iter()
+        .find(|candidate| candidate.is_file())
 }
 
 /// The module path on an `import` line, with its 0-based char columns (`start..end`).
@@ -1092,17 +1199,10 @@ fn same_fs_path(a: &Path, b: &Path) -> bool {
     norm(a) == norm(b)
 }
 
-/// Hover text for a symbol of an imported project file: its source line and where it lives.
+/// Hover text for a symbol of an imported/project file: its source line, leading doc comment,
+/// type and where it lives.
 fn symbol_hover_markdown(sym: &DocSym, content: &str, target: &Path, folder: &Path) -> String {
-    let line = sym.sel_start_line;
-    let source = content.lines().nth(line).map(str::trim).unwrap_or(sym.name.as_str());
-    let shown = target.strip_prefix(folder).unwrap_or(target).display().to_string().replace('\\', "/");
-    let detail = if sym.detail.is_empty() {
-        String::new()
-    } else {
-        format!(" · {}", sym.detail)
-    };
-    format!("```uw\n{source}\n```\n`{shown}:{}`{detail}", line + 1)
+    docs::symbol_markdown(sym, content, target, folder)
 }
 
 /// Completion item kind for a [`DocSym`] symbol kind (LSP SymbolKind → CompletionItemKind).
@@ -1292,7 +1392,7 @@ fn symbol_occurrences_in_importing_file(
             continue;
         }
         let uw_core::lex::Tok::Word(word) = &tokens[i].tok else { continue };
-        if !aliases.iter().any(|a| *a == word.as_str()) {
+        if !aliases.contains(&word.as_str()) {
             continue;
         }
         if i + 2 >= tokens.len() || !is_dot(&tokens[i + 1].tok) {
@@ -1301,14 +1401,15 @@ fn symbol_occurrences_in_importing_file(
         let uw_core::lex::Tok::Word(member) = &tokens[i + 2].tok else { continue };
         if member == ident {
             out.push(token_lsp_range(text, tokens[i + 2].span));
-        } else if i + 4 < tokens.len() && is_dot(&tokens[i + 3].tok) {
-            if let uw_core::lex::Tok::Word(tail) = &tokens[i + 4].tok {
-                let qualified = format!("{member}.{ident}");
-                if tail == ident
-                    && (sym.keys.iter().any(|k| k == &qualified) || sym.name == qualified)
-                {
-                    out.push(token_lsp_range(text, tokens[i + 4].span));
-                }
+        } else if i + 4 < tokens.len()
+            && is_dot(&tokens[i + 3].tok)
+            && let uw_core::lex::Tok::Word(tail) = &tokens[i + 4].tok
+        {
+            let qualified = format!("{member}.{ident}");
+            if tail == ident
+                && (sym.keys.iter().any(|k| k == &qualified) || sym.name == qualified)
+            {
+                out.push(token_lsp_range(text, tokens[i + 4].span));
             }
         }
     }
@@ -1353,9 +1454,8 @@ fn splice_range(text: &str, range: &Value, replacement: &str) -> String {
         for (index, ch) in text.char_indices() {
             if current_line == line {
                 // character counts chars from line_start.
-                let mut seen = 0usize;
                 let mut at = index;
-                for (j, c) in text[index..].char_indices() {
+                for (seen, (j, c)) in text[index..].char_indices().enumerate() {
                     if seen == character {
                         at = index + j;
                         break;
@@ -1364,7 +1464,6 @@ fn splice_range(text: &str, range: &Value, replacement: &str) -> String {
                         at = index + j;
                         break;
                     }
-                    seen += 1;
                     at = index + j + c.len_utf8();
                 }
                 let _ = line_start;
@@ -1552,11 +1651,35 @@ impl<R: BufRead, W: Write> Server<R, W> {
         std::fs::read_to_string(target).ok().map(|body| (path_to_uri(target), body))
     }
 
-    /// The hover answer for one request: the explain text for the word under the cursor
-    /// (from the open buffer, else the file on disk), or `null` when there is no word
-    /// there or the provider has no text for it. A dotted `alias.name` resolves `alias`
-    /// through the file's imports: a project target shows that file's declaration, a
-    /// `std.` import is explained under its module's canonical name.
+    /// A declared symbol hover for `word` in the current buffer or anywhere in the project, in
+    /// the same order Studio's workspace-symbol hover used (current file first, then project
+    /// `.uw` files, exact name/key matches only). Only plain declaration names are considered.
+    fn symbol_hover_for(&self, path: &Path, text: &str, folder: &Path, word: &str) -> Option<String> {
+        let match_symbol = |symbols: Vec<DocSym>| -> Option<DocSym> {
+            symbols.into_iter().find(|sym| {
+                (!sym.name.chars().any(char::is_whitespace) && sym.name == word)
+                    || sym.keys.iter().any(|key| key == word)
+            })
+        };
+        if let Some(sym) = match_symbol(extract_document_symbols(text)) {
+            return Some(symbol_hover_markdown(&sym, text, path, folder));
+        }
+        for (file_path, _file_uri, content) in self.project_documents(folder) {
+            if same_fs_path(&file_path, path) {
+                continue;
+            }
+            let Some(sym) = match_symbol(extract_document_symbols(&content)) else { continue };
+            return Some(symbol_hover_markdown(&sym, &content, &file_path, folder));
+        }
+        None
+    }
+
+    /// The hover answer for one request: record fields, std functions/modules, workspace
+    /// symbols, local bindings, keywords, and finally the explain/`uw words --core` provider for
+    /// the word under the cursor (from the open buffer, else the file on disk); `null` when
+    /// there is no word there or nothing knows it. A dotted `alias.name` resolves `alias`
+    /// through the file's imports: a project target shows that file's declaration, a `std.`
+    /// import is explained under its module's canonical name.
     fn hover_result(&self, params: &Value) -> Value {
         let Some(doc) = params.get("textDocument") else { return Value::Null };
         let Some(uri) = doc.get("uri").and_then(Value::as_str) else { return Value::Null };
@@ -1573,67 +1696,149 @@ impl<R: BufRead, W: Write> Server<R, W> {
         };
         let folder = project_folder_for(&path)
             .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        let line_text = text.lines().nth(line).unwrap_or("").to_owned();
         // On an `import a.b` line the hover answers the resolved target file (or std module).
-        if let Some(line_text) = text.lines().nth(line) {
-            if let Some(info) = import_line_info(line_text) {
-                let on_code = line_text
-                    .find("//")
-                    .map(|byte| character < line_text[..byte].chars().count())
-                    .unwrap_or(true);
-                if on_code {
-                    if let Some(hover_text) = import_hover_text(&folder, &info.module_path) {
-                        return json!({
-                            "contents": { "kind": "markdown", "value": hover_text },
-                            "range": {
-                                "start": { "line": line, "character": info.start },
-                                "end": { "line": line, "character": info.end },
-                            },
-                        });
-                    }
-                }
+        if let Some(info) = import_line_info(&line_text) {
+            let on_code = line_text
+                .find("//")
+                .map(|byte| character < line_text[..byte].chars().count())
+                .unwrap_or(true);
+            if on_code
+                && let Some(module) = catalog::std_module(&info.module_path)
+            {
+                return json!({
+                    "contents": { "kind": "markdown", "value": docs::std_module_markdown(module) },
+                    "range": {
+                        "start": { "line": line, "character": info.start },
+                        "end": { "line": line, "character": info.end },
+                    },
+                });
+            }
+            if on_code
+                && let Some(hover_text) = import_hover_text(&folder, &info.module_path)
+            {
+                return json!({
+                    "contents": { "kind": "markdown", "value": hover_text },
+                    "range": {
+                        "start": { "line": line, "character": info.start },
+                        "end": { "line": line, "character": info.end },
+                    },
+                });
             }
         }
         let Some((word, start, end)) = word_at(&text, line, character) else { return Value::Null };
-        let bindings = import_bindings(&folder, &text);
-        let mut custom: Option<String> = None;
-        let mut lookup_word = word.clone();
-        if let Some((prefix, rest)) = word.split_once('.') {
-            if let Some(binding) = bindings.get(prefix) {
-                if let Some(target) = &binding.target {
-                    if let Some((_, content)) = self.load_path_content(target) {
-                        if let Some(sym) = extract_document_symbols(&content)
-                            .into_iter()
-                            .find(|sym| sym.keys.iter().any(|k| k == rest) || sym.name.as_str() == rest)
-                        {
-                            custom = Some(symbol_hover_markdown(&sym, &content, target, &folder));
-                        }
-                    }
-                }
-                if custom.is_none() {
-                    lookup_word = canonical_import_word(&binding.module_path, rest);
-                }
-            }
-        }
-        let hover_text = match custom {
-            Some(text) => Some(text),
-            None => (self.hover)(&folder, &lookup_word),
-        };
-        match hover_text {
-            Some(text) => json!({
-                "contents": { "kind": "markdown", "value": text },
+        let card = |value: String| {
+            json!({
+                "contents": { "kind": "markdown", "value": value },
                 "range": {
                     "start": { "line": line, "character": start },
                     "end": { "line": line, "character": end },
                 },
-            }),
+            })
+        };
+        let bindings = import_bindings(&folder, &text);
+        let mut canonical = word.clone();
+        if let Some((prefix, rest)) = word.split_once('.')
+            && let Some(binding) = bindings.get(prefix)
+        {
+            if let Some(target) = &binding.target
+                && let Some((_, content)) = self.load_path_content(target)
+                && let Some(sym) = extract_document_symbols(&content).into_iter().find(|sym| {
+                    sym.keys.iter().any(|k| k == rest || k == &word) || sym.name == rest
+                })
+            {
+                return card(symbol_hover_markdown(&sym, &content, target, &folder));
+            }
+            canonical = canonical_import_word(&binding.module_path, rest);
+        }
+        // 1. Context-aware record field inside a record/menu body.
+        if !word.contains('.')
+            && let Some(value) = intel::record_field_hover(&text, line, character, &word)
+        {
+            return card(value);
+        }
+        // 2. Standard-library function (aliases resolved above; `std.` prefix accepted).
+        if let Some((module, function)) = catalog::std_function(&canonical) {
+            return card(docs::std_fn_markdown(&module.name, function));
+        }
+        // 3. Declared project symbols (current file and workspace).
+        if let Some(value) = self.symbol_hover_for(&path, &text, &folder, &word) {
+            return card(value);
+        }
+        // 4. Local variable / loop variable / function or listener parameter.
+        if !word.contains('.')
+            && catalog::keyword(&word).is_none()
+            && let Some(value) = docs::local_binding_hover(&text, line, &word)
+        {
+            return card(value);
+        }
+        // 5. Standard-library module card (`std.math` or a bare short name in module context).
+        let is_import_line = line_text.trim_start().starts_with("import ");
+        let char_after = line_text.chars().nth(end);
+        let module_word = (word.starts_with("std.")
+            || (!word.contains('.') && (is_import_line || char_after == Some('.'))))
+        .then(|| word.clone());
+        if let Some(module_word) = module_word
+            && let Some(module) = catalog::std_module(&module_word)
+        {
+            return card(docs::std_module_markdown(module));
+        }
+        // 6. UW keyword / builtin type from the closed keyword contract.
+        if !word.contains('.')
+            && let Some(keyword) = catalog::keyword(&word)
+        {
+            return card(docs::keyword_markdown(keyword));
+        }
+        // 7. `uw explain` docs + kit trap notes, then the core vocabulary provider.
+        match (self.hover)(&folder, &canonical) {
+            Some(text) => card(text),
             None => Value::Null,
         }
+    }
+
+    /// Current-file and project top-level declarations for completion: (symbol, shown path,
+    /// 1-based line of the declaration identifier).
+    fn workspace_completion_symbols(
+        &self,
+        path: &Path,
+        text: &str,
+        folder: &Path,
+    ) -> Vec<(DocSym, String, usize)> {
+        let mut out = Vec::new();
+        let rel_of = |path: &Path| {
+            path.strip_prefix(folder)
+                .unwrap_or(path)
+                .display()
+                .to_string()
+                .replace('\\', "/")
+        };
+        let current_rel = rel_of(path);
+        for sym in extract_document_symbols(text) {
+            out.push((sym, current_rel.clone(), 0));
+        }
+        for (file_path, _file_uri, content) in self.project_documents(folder) {
+            if same_fs_path(&file_path, path) {
+                continue;
+            }
+            let rel = rel_of(&file_path);
+            for sym in extract_document_symbols(&content) {
+                out.push((sym, rel.clone(), 0));
+            }
+        }
+        out.into_iter()
+            .map(|(sym, rel, _)| {
+                let line = sym.sel_start_line + 1;
+                (sym, rel, line)
+            })
+            .collect()
     }
 
     /// The completion list for one request: candidates for the fragment at the cursor,
     /// each replacing exactly that fragment (`textEdit` range from its start to the cursor).
     /// A dotted `alias.` fragment lists the imported project file's declarations (or rewrites
-    /// a `std.` alias to its canonical module name for the provider).
+    /// a `std.` alias to its canonical module name for the provider). General completion merges
+    /// Studio's sources: record-schema fields, import bindings, workspace symbols, std modules and
+    /// functions, the closed keyword contract, and the project/core `uw words` vocabulary.
     fn completion_result(&self, params: &Value) -> Value {
         let empty = json!({ "isIncomplete": false, "items": [] });
         let Some(doc) = params.get("textDocument") else { return empty };
@@ -1652,94 +1857,333 @@ impl<R: BufRead, W: Write> Server<R, W> {
         let (fragment, start) = fragment_at(&text, line, character);
         let folder = project_folder_for(&path)
             .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
-        let to_item = |label: String, kind: u32, detail: &str| -> Value {
-            let mut item = json!({
-                "label": label,
-                "kind": kind,
-                "textEdit": {
-                    "range": {
-                        "start": { "line": line, "character": start },
-                        "end": { "line": line, "character": character },
-                    },
-                    "newText": label,
-                },
-            });
-            if !detail.is_empty() {
-                item["detail"] = Value::String(detail.to_owned());
-            }
-            item
+        let to_item = |label: &str, kind: u32, detail: &str| -> Value {
+            completion_item_json(line, character, start, label, kind, detail, None, None, None)
         };
 
-        if let Some(line_text) = text.lines().nth(line) {
-            if let Some(import_prefix) = import_path_at(line_text, character) {
-                let items: Vec<Value> = import_completion_candidates(&folder, &path, &text, &import_prefix)
-                    .into_iter()
-                    .map(|c| {
-                        let (label, kind, detail) = (c.label, c.kind, c.detail);
-                        to_item(label, kind, &detail)
-                    })
-                    .collect();
-                return json!({ "isIncomplete": false, "items": items });
-            }
+        if let Some(line_text) = text.lines().nth(line)
+            && let Some(import_prefix) = import_path_at(line_text, character)
+        {
+            let items: Vec<Value> = import_completion_candidates(&folder, &path, &text, &import_prefix)
+                .into_iter()
+                .map(|c| {
+                    let (label, kind, detail) = (c.label, c.kind, c.detail);
+                    to_item(&label, kind, &detail)
+                })
+                .collect();
+            return json!({ "isIncomplete": false, "items": items });
         }
 
         let bindings = import_bindings(&folder, &text);
-        if let Some((prefix, rest)) = fragment.split_once('.') {
-            if let Some(binding) = bindings.get(prefix) {
-                let mut candidates: BTreeMap<String, CompletionCandidate> = BTreeMap::new();
-                if let Some(target) = &binding.target {
-                    if let Some((_, content)) = self.load_path_content(target) {
-                        for sym in extract_document_symbols(&content) {
-                            if sym.name.chars().any(char::is_whitespace) {
-                                continue;
-                            }
-                            let label = format!("{prefix}.{}", sym.name);
-                            if !completion_matches(&label, &fragment) {
-                                continue;
-                            }
-                            candidates.entry(label.clone()).or_insert(CompletionCandidate {
-                                label,
-                                kind: completion_kind_for_symbol(sym.kind),
-                                detail: sym.detail,
-                            });
+        if let Some((prefix, rest)) = fragment.split_once('.')
+            && let Some(binding) = bindings.get(prefix)
+        {
+            let mut candidates: BTreeMap<String, CompletionCandidate> = BTreeMap::new();
+            if let Some(target) = &binding.target {
+                if let Some((_, content)) = self.load_path_content(target) {
+                    for sym in extract_document_symbols(&content) {
+                        if sym.name.chars().any(char::is_whitespace) {
+                            continue;
                         }
-                    }
-                } else {
-                    let module = binding.module_path.rsplit('.').next().unwrap_or(&binding.module_path);
-                    let canonical_prefix = format!("{module}.");
-                    let query = format!("{canonical_prefix}{rest}");
-                    for c in (self.completion)(&folder, &query) {
-                        let Some(suffix) = c.label.strip_prefix(&canonical_prefix) else { continue };
-                        let label = format!("{prefix}.{suffix}");
+                        let label = format!("{prefix}.{}", sym.name);
                         if !completion_matches(&label, &fragment) {
                             continue;
                         }
                         candidates.entry(label.clone()).or_insert(CompletionCandidate {
                             label,
-                            kind: c.kind,
-                            detail: c.detail,
+                            kind: completion_kind_for_symbol(sym.kind),
+                            detail: sym.detail,
                         });
                     }
                 }
-                let items: Vec<Value> = candidates
-                    .into_values()
-                    .map(|c| {
-                        let (label, kind, detail) = (c.label, c.kind, c.detail);
-                        to_item(label, kind, &detail)
-                    })
-                    .collect();
-                return json!({ "isIncomplete": false, "items": items });
+            } else {
+                let module = binding.module_path.rsplit('.').next().unwrap_or(&binding.module_path);
+                let canonical_prefix = format!("{module}.");
+                let query = format!("{canonical_prefix}{rest}");
+                for c in (self.completion)(&folder, &query) {
+                    let Some(suffix) = c.label.strip_prefix(&canonical_prefix) else { continue };
+                    let label = format!("{prefix}.{suffix}");
+                    if !completion_matches(&label, &fragment) {
+                        continue;
+                    }
+                    candidates.entry(label.clone()).or_insert(CompletionCandidate {
+                        label,
+                        kind: c.kind,
+                        detail: c.detail,
+                    });
+                }
             }
+            let items: Vec<Value> = candidates
+                .into_values()
+                .map(|c| {
+                    let (label, kind, detail) = (c.label, c.kind, c.detail);
+                    to_item(&label, kind, &detail)
+                })
+                .collect();
+            return json!({ "isIncomplete": false, "items": items });
         }
 
-        let items: Vec<Value> = (self.completion)(&folder, &fragment)
-            .into_iter()
-            .map(|c| {
-                let (label, kind, detail) = (c.label, c.kind, c.detail);
-                to_item(label, kind, &detail)
-            })
-            .collect();
+        let mut items: Vec<Value> = Vec::new();
+        let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut push = |label: String,
+                        kind: u32,
+                        detail: &str,
+                        insert_text: Option<String>,
+                        documentation: Option<String>,
+                        sort_text: Option<String>| {
+            if label.is_empty() || !seen.insert(label.clone()) {
+                return;
+            }
+            items.push(completion_item_json(
+                line,
+                character,
+                start,
+                &label,
+                kind,
+                detail,
+                insert_text,
+                documentation,
+                sort_text,
+            ));
+        };
+
+        // 0. Context-aware record fields (compiler record schemas).
+        if !fragment.contains('.') {
+            for candidate in intel::record_field_candidates(&text, line, character, &fragment) {
+                push(
+                    candidate.label,
+                    candidate.kind,
+                    &candidate.detail,
+                    candidate.insert_text,
+                    candidate.documentation,
+                    candidate.sort_text,
+                );
+            }
+        }
+        // 1. Import bindings of this file, then live workspace symbols (user code first).
+        for (bound, binding) in &bindings {
+            if completion_matches(bound, &fragment) {
+                push(
+                    bound.clone(),
+                    9, // Module
+                    &format!("import {}", binding.module_path),
+                    None,
+                    None,
+                    Some(format!("0_{bound}")),
+                );
+            }
+        }
+        const MAX_COMPLETION_SYMBOLS: usize = 800;
+        let mut symbol_count = 0usize;
+        for (sym, rel, line_no) in self.workspace_completion_symbols(&path, &text, &folder) {
+            if symbol_count >= MAX_COMPLETION_SYMBOLS {
+                break;
+            }
+            let detail = if sym.detail.is_empty() {
+                format!("{rel}:{line_no}")
+            } else {
+                format!("{} ({rel}:{line_no})", sym.detail)
+            };
+            let kind = completion_kind_for_symbol(sym.kind);
+            let mut labels: Vec<String> = Vec::new();
+            if !sym.name.chars().any(char::is_whitespace) {
+                labels.push(sym.name.clone());
+            }
+            for key in &sym.keys {
+                if key != &sym.name && !key.chars().any(char::is_whitespace) {
+                    labels.push(key.clone());
+                }
+            }
+            for label in labels {
+                if completion_matches(&label, &fragment) {
+                    symbol_count += 1;
+                    push(
+                        label.clone(),
+                        kind,
+                        &detail,
+                        None,
+                        None,
+                        Some(format!("0_{label}")),
+                    );
+                }
+            }
+        }
+        // 2. Built-in `std.*` modules and `std.<module>.<fn>` functions.
+        for candidate in intel::std_candidates(&fragment) {
+            push(
+                candidate.label,
+                candidate.kind,
+                &candidate.detail,
+                candidate.insert_text,
+                candidate.documentation,
+                candidate.sort_text,
+            );
+        }
+        // 3. UW v1 keywords and primitive types from the closed keyword contract.
+        for candidate in intel::keyword_candidates(&fragment) {
+            push(
+                candidate.label,
+                candidate.kind,
+                &candidate.detail,
+                candidate.insert_text,
+                candidate.documentation,
+                candidate.sort_text,
+            );
+        }
+        // 4. Project words and the compiler's `uw words --core` vocabulary.
+        for candidate in (self.completion)(&folder, &fragment) {
+            push(candidate.label, candidate.kind, &candidate.detail, None, None, None);
+        }
         json!({ "isIncomplete": false, "items": items })
+    }
+
+    /// `textDocument/signatureHelp`: parameter hints for std functions and project `fn`/`event`
+    /// declarations, using the compiler's std sources and the parsed symbol signatures.
+    fn signature_help_result(&self, params: &Value) -> Value {
+        let Some(uri) = params
+            .get("textDocument")
+            .and_then(|d| d.get("uri"))
+            .and_then(Value::as_str)
+        else {
+            return Value::Null;
+        };
+        let position = params.get("position").cloned().unwrap_or(Value::Null);
+        let line = position.get("line").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let character = position.get("character").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(text) => text.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(_) => return Value::Null,
+            },
+        };
+        let line_text = text.lines().nth(line).unwrap_or("");
+        let Some((call_name, commas)) = intel::call_context(line_text, character) else {
+            return Value::Null;
+        };
+        let folder = project_folder_for(&path)
+            .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        let bindings = import_bindings(&folder, &text);
+        let mut canonical = call_name.clone();
+        if let Some((prefix, rest)) = call_name.split_once('.')
+            && let Some(binding) = bindings.get(prefix)
+            && binding.target.is_none()
+        {
+            canonical = canonical_import_word(&binding.module_path, rest);
+        }
+        if let Some((module, function)) = catalog::std_function(&canonical) {
+            let doc = if function.doc.is_empty() {
+                format!("*Standart Kütüphane · `std.{}`*", module.name)
+            } else {
+                format!("{}\n\n*Standart Kütüphane · `std.{}`*", function.doc, module.name)
+            };
+            return intel::signature_help_json(
+                &function.signature,
+                Some(doc),
+                &function.params,
+                commas,
+            );
+        }
+        let callable = |sym: &DocSym| -> bool {
+            sym.keys.iter().any(|key| key == &call_name)
+                || sym.name == call_name
+                || (sym.detail.starts_with("fn(") && sym.name == call_name)
+                || (sym.detail.starts_with("event(") && sym.name == call_name)
+        };
+        let is_fn_or_event = |sym: &DocSym| -> bool {
+            (sym.kind == 12 && sym.detail.starts_with("fn("))
+                || (sym.kind == 24 && sym.detail.starts_with("event("))
+        };
+        let find = |symbols: Vec<DocSym>| -> Option<DocSym> {
+            symbols
+                .into_iter()
+                .find(|sym| is_fn_or_event(sym) && callable(sym))
+        };
+        let mut found: Option<(DocSym, String, PathBuf)> = None;
+        if let Some((prefix, rest)) = call_name.split_once('.')
+            && let Some(binding) = bindings.get(prefix)
+            && let Some(target) = &binding.target
+            && let Some((_, content)) = self.load_path_content(target)
+            && let Some(sym) = extract_document_symbols(&content).into_iter().find(|sym| {
+                is_fn_or_event(sym)
+                    && (sym.keys.iter().any(|key| key == rest || key == &call_name)
+                        || sym.name == rest
+                        || sym.name == call_name)
+            })
+        {
+            found = Some((sym, content, target.clone()));
+        }
+        if found.is_none()
+            && let Some(sym) = find(extract_document_symbols(&text))
+        {
+            found = Some((sym, text.clone(), path.clone()));
+        }
+        if found.is_none() {
+            for (file_path, _file_uri, content) in self.project_documents(&folder) {
+                if same_fs_path(&file_path, &path) {
+                    continue;
+                }
+                if let Some(sym) = find(extract_document_symbols(&content)) {
+                    found = Some((sym, content, file_path));
+                    break;
+                }
+            }
+        }
+        let Some((sym, content, target)) = found else { return Value::Null };
+        let Some(signature) = intel::symbol_signature(&sym.name, &sym.detail) else {
+            return Value::Null;
+        };
+        let lines: Vec<&str> = content.lines().collect();
+        let doc_line = sym.start_line.min(sym.sel_start_line);
+        let mut doc = docs::leading_doc_comment(&lines, doc_line).unwrap_or_default();
+        let shown = target
+            .strip_prefix(&folder)
+            .unwrap_or(&target)
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        let location = format!("Tanım: {shown}:{}", sym.sel_start_line + 1);
+        if doc.is_empty() {
+            doc = location;
+        } else {
+            doc.push_str("\n\n");
+            doc.push_str(&location);
+        }
+        intel::signature_help_json(&signature.label, Some(doc), &signature.params, commas)
+    }
+
+    /// `textDocument/semanticTokens/full`: the full-file semantic token stream (delta-encoded).
+    fn semantic_tokens_result(&self, params: &Value) -> Value {
+        let Some(uri) = params
+            .get("textDocument")
+            .and_then(|d| d.get("uri"))
+            .and_then(Value::as_str)
+        else {
+            return json!({ "data": [] });
+        };
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(text) => text.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(_) => return json!({ "data": [] }),
+            },
+        };
+        let folder = project_folder_for(&path)
+            .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        let symbols = extract_document_symbols(&text);
+        let bindings = import_bindings(&folder, &text);
+        let mut imported_symbols: BTreeMap<String, Vec<DocSym>> = BTreeMap::new();
+        for (bound, binding) in &bindings {
+            if let Some(target) = &binding.target
+                && let Some((_, content)) = self.load_path_content(target)
+            {
+                imported_symbols.insert(bound.clone(), extract_document_symbols(&content));
+            }
+        }
+        let data = semantic::compute(&text, &symbols, &bindings, &imported_symbols);
+        json!({ "data": data })
     }
 
     /// All project `.uw` documents under `folder`, with open buffers preferred over the
@@ -1783,16 +2227,16 @@ impl<R: BufRead, W: Write> Server<R, W> {
     ) -> Option<(PathBuf, String, DocSym, String)> {
         let (word, _, _) = word_at(text, line, character)?;
         let bindings = import_bindings(folder, text);
-        if let Some((prefix, rest)) = word.split_once('.') {
-            if let Some(binding) = bindings.get(prefix) {
-                let target = binding.target.clone()?;
-                let (file_uri, content) = self.load_path_content(&target)?;
-                let sym = extract_document_symbols(&content).into_iter().find(|sym| {
-                    sym.keys.iter().any(|k| k == rest || k == &word) || sym.name == rest
-                })?;
-                let ident = symbol_ident(&sym).to_owned();
-                return Some((target, file_uri, sym, ident));
-            }
+        if let Some((prefix, rest)) = word.split_once('.')
+            && let Some(binding) = bindings.get(prefix)
+        {
+            let target = binding.target.clone()?;
+            let (file_uri, content) = self.load_path_content(&target)?;
+            let sym = extract_document_symbols(&content).into_iter().find(|sym| {
+                sym.keys.iter().any(|k| k == rest || k == &word) || sym.name == rest
+            })?;
+            let ident = symbol_ident(&sym).to_owned();
+            return Some((target, file_uri, sym, ident));
         }
         if let Some(sym) = extract_document_symbols(text)
             .into_iter()
@@ -2075,26 +2519,25 @@ impl<R: BufRead, W: Write> Server<R, W> {
         // 1. `import features.trading` / `import lib.map_zones` -> jump to target file start.
         // The whole module path is resolved from the line, so the alias/comment never
         // stands in for it and any cursor column on the path works.
-        if let Some(line_text) = text.lines().nth(line) {
-            if let Some(info) = import_line_info(line_text) {
-                let code_end = line_text
-                    .find("//")
-                    .map(|byte| line_text[..byte].chars().count())
-                    .unwrap_or(usize::MAX);
-                if character >= info.start
-                    && character <= info.end
-                    && character < code_end
-                {
-                    if let Some(target) = resolve_import_target(&folder, &info.module_path) {
-                        return json!({
-                            "uri": path_to_uri(&target),
-                            "range": {
-                                "start": { "line": 0, "character": 0 },
-                                "end": { "line": 0, "character": 0 },
-                            }
-                        });
+        if let Some(line_text) = text.lines().nth(line)
+            && let Some(info) = import_line_info(line_text)
+        {
+            let code_end = line_text
+                .find("//")
+                .map(|byte| line_text[..byte].chars().count())
+                .unwrap_or(usize::MAX);
+            if character >= info.start
+                && character <= info.end
+                && character < code_end
+                && let Some(target) = resolve_import_target(&folder, &info.module_path)
+            {
+                return json!({
+                    "uri": path_to_uri(&target),
+                    "range": {
+                        "start": { "line": 0, "character": 0 },
+                        "end": { "line": 0, "character": 0 },
                     }
-                }
+                });
             }
         }
 
@@ -2126,24 +2569,24 @@ impl<R: BufRead, W: Write> Server<R, W> {
 
         // 3. `alias.symbol`: resolve `alias` from the file's own import lines (including
         // `as x`), and look only in that imported file. There is no search by file name.
-        if let Some((prefix, rest)) = word.split_once('.') {
-            if let Some(binding) = bindings.get(prefix) {
-                let Some(target) = &binding.target else {
-                    return Value::Null;
-                };
-                if let Some((file_uri, content)) = self.load_path_content(target) {
-                    for sym in extract_document_symbols(&content) {
-                        if sym.keys.iter().any(|k| k == rest || k == &word) {
-                            push_sym(&mut locations, &file_uri, &sym);
-                        }
+        if let Some((prefix, rest)) = word.split_once('.')
+            && let Some(binding) = bindings.get(prefix)
+        {
+            let Some(target) = &binding.target else {
+                return Value::Null;
+            };
+            if let Some((file_uri, content)) = self.load_path_content(target) {
+                for sym in extract_document_symbols(&content) {
+                    if sym.keys.iter().any(|k| k == rest || k == &word) {
+                        push_sym(&mut locations, &file_uri, &sym);
                     }
                 }
-                return match locations.len() {
-                    0 => Value::Null,
-                    1 => locations.remove(0),
-                    _ => Value::Array(locations),
-                };
             }
+            return match locations.len() {
+                0 => Value::Null,
+                1 => locations.remove(0),
+                _ => Value::Array(locations),
+            };
         }
 
         // 4. Search across project `.uw` files for an exact declaration key (preferring an
@@ -2336,6 +2779,11 @@ impl<R: BufRead, W: Write> Server<R, W> {
                 "edit": { "changes": Value::Object(changes) },
             }));
         }
+        let folder = project_folder_for(&path)
+            .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default());
+        if let Some(action) = actions::missing_import_action(&folder, &path, &text, uri) {
+            actions.push(action);
+        }
         Value::Array(actions)
     }
 
@@ -2345,12 +2793,10 @@ impl<R: BufRead, W: Write> Server<R, W> {
         let id = message.get("id").cloned();
         match method {
             "initialize" => {
-                for key in ["rootUri"] {
-                    if let Some(uri) = params.get(key).and_then(Value::as_str) {
-                        let path = uri_to_path(uri);
-                        if !path.as_os_str().is_empty() && !self.roots.iter().any(|r| same_fs_path(r, &path)) {
-                            self.roots.push(path);
-                        }
+                if let Some(uri) = params.get("rootUri").and_then(Value::as_str) {
+                    let path = uri_to_path(uri);
+                    if !path.as_os_str().is_empty() && !self.roots.iter().any(|r| same_fs_path(r, &path)) {
+                        self.roots.push(path);
                     }
                 }
                 if let Some(root) = params.get("rootPath").and_then(Value::as_str) {
@@ -2377,6 +2823,17 @@ impl<R: BufRead, W: Write> Server<R, W> {
                                 "textDocumentSync": 1,
                                 "hoverProvider": true,
                                 "completionProvider": { "triggerCharacters": ["."] },
+                                "signatureHelpProvider": {
+                                    "triggerCharacters": ["(", ","],
+                                    "retriggerCharacters": [","],
+                                },
+                                "semanticTokensProvider": {
+                                    "legend": {
+                                        "tokenTypes": semantic::TOKEN_TYPES,
+                                        "tokenModifiers": semantic::TOKEN_MODIFIERS,
+                                    },
+                                    "full": true,
+                                },
                                 "definitionProvider": true,
                                 "documentSymbolProvider": true,
                                 "referencesProvider": true,
@@ -2439,6 +2896,18 @@ impl<R: BufRead, W: Write> Server<R, W> {
                     self.respond(id, result);
                 }
             }
+            "textDocument/signatureHelp" => {
+                if let Some(id) = &id {
+                    let result = self.signature_help_result(&params);
+                    self.respond(id, result);
+                }
+            }
+            "textDocument/semanticTokens/full" => {
+                if let Some(id) = &id {
+                    let result = self.semantic_tokens_result(&params);
+                    self.respond(id, result);
+                }
+            }
             "textDocument/documentSymbol" => {
                 if let Some(id) = &id {
                     let result = self.document_symbol_result(&params);
@@ -2492,20 +2961,20 @@ impl<R: BufRead, W: Write> Server<R, W> {
                 }
             }
             "textDocument/didSave" => {
-                if let Some(doc) = params.get("textDocument") {
-                    if let Some(uri) = doc.get("uri").and_then(Value::as_str) {
-                        let uri = uri.to_owned();
-                        self.publish_full(&uri);
-                    }
+                if let Some(doc) = params.get("textDocument")
+                    && let Some(uri) = doc.get("uri").and_then(Value::as_str)
+                {
+                    let uri = uri.to_owned();
+                    self.publish_full(&uri);
                 }
             }
             "textDocument/didClose" => {
-                if let Some(doc) = params.get("textDocument") {
-                    if let Some(uri) = doc.get("uri").and_then(Value::as_str) {
-                        let uri = uri.to_owned();
-                        self.docs.remove(&uri);
-                        self.publish(&uri, Vec::new());
-                    }
+                if let Some(doc) = params.get("textDocument")
+                    && let Some(uri) = doc.get("uri").and_then(Value::as_str)
+                {
+                    let uri = uri.to_owned();
+                    self.docs.remove(&uri);
+                    self.publish(&uri, Vec::new());
                 }
             }
             other => {
@@ -2745,7 +3214,7 @@ mod tests {
     #[test]
     fn completion_filters_by_fragment_and_replaces_exactly_it() {
         let uri = "file:///proj/main.uw";
-        let text = "let a = pla\nlet b = player.g\nlet c = \n";
+        let text = "let a = pla\nlet b = player.g\nlet c = \nlet d = zzzz\n";
         let script = vec![
             json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
             json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
@@ -2756,7 +3225,7 @@ mod tests {
             json!({"jsonrpc":"2.0","id":4,"method":"textDocument/completion","params":{
                 "textDocument":{"uri":uri},"position":{"line":2,"character":8}}}),
             json!({"jsonrpc":"2.0","id":5,"method":"textDocument/completion","params":{
-                "textDocument":{"uri":uri},"position":{"line":0,"character":3}}}),
+                "textDocument":{"uri":uri},"position":{"line":3,"character":12}}}),
             json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
             json!({"jsonrpc":"2.0","method":"exit"}),
         ];
@@ -2782,12 +3251,16 @@ mod tests {
         assert_eq!(items[0]["label"], "player.gold");
         assert_eq!(items[0]["textEdit"]["range"]["start"], json!({"line":1,"character":8}));
         assert_eq!(items[0]["textEdit"]["range"]["end"], json!({"line":1,"character":16}));
-        // Empty fragment (after a space): the provider's whole list, insert at the cursor.
+        // Empty fragment (after a space): the merged list (std modules, keywords, provider), all
+        // inserted at the cursor. The provider's `fn` stays present and nothing duplicates it.
         let items = by_id[&4]["result"]["items"].as_array().expect("items");
-        assert_eq!(items.len(), 1, "{}", by_id[&4]);
-        assert_eq!(items[0]["label"], "fn");
-        assert_eq!(items[0]["textEdit"]["range"]["start"], json!({"line":2,"character":8}));
-        assert_eq!(items[0]["textEdit"]["range"]["end"], json!({"line":2,"character":8}));
+        assert!(items.len() > 1, "{}", by_id[&4]);
+        let fn_items: Vec<&Value> = items.iter().filter(|i| i["label"] == "fn").collect();
+        assert_eq!(fn_items.len(), 1, "fn appears once: {}", by_id[&4]);
+        assert_eq!(fn_items[0]["textEdit"]["range"]["start"], json!({"line":2,"character":8}));
+        assert_eq!(fn_items[0]["textEdit"]["range"]["end"], json!({"line":2,"character":8}));
+        assert!(items.iter().any(|i| i["label"] == "std.math" && i["kind"] == 9), "{}", by_id[&4]);
+        assert!(items.iter().any(|i| i["label"] == "import" && i["kind"] == 14), "{}", by_id[&4]);
         // A fragment nothing matches: an empty, complete list (not null, not an error).
         let items = by_id[&5]["result"]["items"].as_array().expect("items");
         assert!(items.is_empty(), "{}", by_id[&5]);
@@ -3088,12 +3561,9 @@ mod tests {
             "{}",
             by_id[&3]
         );
-        assert_eq!(
-            by_id[&4]["result"]["contents"]["value"],
-            "standard library: std/math",
-            "{}",
-            by_id[&4]
-        );
+        let std_hover = by_id[&4]["result"]["contents"]["value"].as_str().unwrap_or("");
+        assert!(std_hover.contains("Standart Kütüphane Modülü"), "{}", by_id[&4]);
+        assert!(std_hover.contains("import std.math"), "{}", by_id[&4]);
     }
 
     #[test]
@@ -3475,5 +3945,289 @@ mod tests {
             .filter(|m| m["method"] == "window/showMessage")
             .collect();
         assert!(warnings.len() >= 3, "rejections and success each report to the user: {warnings:?}");
+    }
+
+    fn hover_markdown(
+        dir: &Path,
+        rel: &str,
+        text: &str,
+        line: usize,
+        character: usize,
+    ) -> Option<String> {
+        let uri = path_to_uri(&dir.join(rel));
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":line,"character":character}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        out.iter()
+            .find(|m| m.get("id") == Some(&json!(2)))
+            .and_then(|m| m.pointer("/result/contents/value"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    }
+
+    #[test]
+    fn hover_covers_record_fields_locals_keywords_std_symbols_and_modules() {
+        let dir = temp_project(
+            "hover_studio",
+            &[
+                (
+                    "main.uw",
+                    "import features.trading as tr\nfn start(a: number) -> number {\n  let local_thing = a\n  return tr.buy_goods(local_thing)\n}\n",
+                ),
+                (
+                    "features/trading.uw",
+                    "// Buys goods from a trader.\nfn buy_goods(q: number) -> number {\n  return q\n}\n",
+                ),
+            ],
+        );
+        // Record field card from the compiler schema, inside a `new party.…` body.
+        let record = "new party.harbor like town_1 {\n  name = \"Harbor\"\n}\n";
+        let md = hover_markdown(&dir, "main.uw", record, 1, 4).expect("record field hover");
+        assert!(md.contains("party.name: text"), "{md}");
+        assert!(md.contains("**Kayıt:** `party` · `parties`"), "{md}");
+        assert!(md.contains("module_parties.py"), "{md}");
+
+        let local = "fn f(a: number) {\n  let local_thing = a\n  return local_thing\n}\n";
+        let md = hover_markdown(&dir, "main.uw", local, 2, 12).expect("local hover");
+        assert!(md.contains("let local_thing = a"), "{md}");
+        assert!(md.contains("Yerel değişken (`let`)"), "{md}");
+        let md = hover_markdown(&dir, "main.uw", local, 1, 20).expect("parameter hover");
+        assert!(md.contains("(parametre) a: number"), "{md}");
+
+        let keyword_text = "let x = 1\nvar y: number = 2\n";
+        let md = hover_markdown(&dir, "main.uw", keyword_text, 0, 1).expect("keyword hover");
+        assert!(md.contains("Dil Anahtar Kelimesi · UW v1"), "{md}");
+        assert!(md.contains("**Rol:** `decl`"), "{md}");
+        let md = hover_markdown(&dir, "main.uw", keyword_text, 1, 9).expect("type hover");
+        assert!(md.contains("Yerleşik Tür · UW v1"), "{md}");
+
+        // std function through an `as` alias, and a std module card.
+        let std_text = "import std.math as m\nlet x = m.clamp(1, 2, 3)\n";
+        let md = hover_markdown(&dir, "main.uw", std_text, 1, 12).expect("std fn hover");
+        assert!(md.contains("fn math.clamp(x: number, lo: number, hi: number) -> number"), "{md}");
+        assert!(md.contains("Standart Kütüphane · `std.math`"), "{md}");
+        let module_text = "let m = std.math\n";
+        let md = hover_markdown(&dir, "main.uw", module_text, 0, 12).expect("std module hover");
+        assert!(md.contains("Standart Kütüphane Modülü"), "{md}");
+        assert!(md.contains("import std.math"), "{md}");
+
+        // Imported workspace symbol with its leading `//` doc comment and location.
+        let main_text = "import features.trading as tr\nfn start(a: number) -> number {\n  let local_thing = a\n  return tr.buy_goods(local_thing)\n}\n";
+        let md = hover_markdown(&dir, "main.uw", main_text, 3, 15).expect("imported symbol hover");
+        assert!(md.contains("fn buy_goods(q: number) -> number"), "{md}");
+        assert!(md.contains("Buys goods from a trader."), "{md}");
+        assert!(md.contains("**Tür:** Fonksiyon"), "{md}");
+        assert!(md.contains("features/trading.uw:2"), "{md}");
+        // Same-file declaration hover too.
+        let md = hover_markdown(&dir, "main.uw", main_text, 1, 4).expect("declaration hover");
+        assert!(md.contains("fn start(a: number) -> number"), "{md}");
+        assert!(md.contains("main.uw:2"), "{md}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn signature_help_covers_std_and_project_functions() {
+        let dir = temp_project(
+            "sig_studio",
+            &[(
+                "main.uw",
+                "import std.math as m\nfn greet(name: text, count: number) -> text {\n  return name\n}\nlet a = m.clamp(1, 2, 3)\nlet b = greet(\"x\", 2)\n",
+            )],
+        );
+        let uri = path_to_uri(&dir.join("main.uw"));
+        let text = "import std.math as m\nfn greet(name: text, count: number) -> text {\n  return name\n}\nlet a = m.clamp(1, 2, 3)\nlet b = greet(\"x\", 2)\n";
+        let clamp_prefix = "let a = m.clamp(1, ";
+        let clamp_col = clamp_prefix.chars().count();
+        let greet_prefix = "let b = greet(\"x\", ";
+        let greet_col = greet_prefix.chars().count();
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/signatureHelp","params":{
+                "textDocument":{"uri":uri},"position":{"line":4,"character":clamp_col}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/signatureHelp","params":{
+                "textDocument":{"uri":uri},"position":{"line":5,"character":greet_col}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert_eq!(
+            by_id[&1]["result"]["capabilities"]["signatureHelpProvider"]["triggerCharacters"],
+            json!(["(", ","])
+        );
+        let std_sig = &by_id[&2]["result"];
+        assert_eq!(std_sig["activeParameter"], 1, "{std_sig}");
+        let std_sig0 = &std_sig["signatures"][0];
+        assert_eq!(
+            std_sig0["label"],
+            "fn math.clamp(x: number, lo: number, hi: number) -> number"
+        );
+        assert_eq!(std_sig0["parameters"][1]["label"], "lo: number");
+        assert_eq!(std_sig0["parameters"].as_array().unwrap().len(), 3);
+
+        let fn_sig = &by_id[&3]["result"];
+        assert_eq!(fn_sig["activeParameter"], 1, "{fn_sig}");
+        let fn_sig0 = &fn_sig["signatures"][0];
+        assert_eq!(fn_sig0["label"], "fn greet(name: text, count: number) -> text");
+        assert_eq!(fn_sig0["parameters"][0]["label"], "name: text");
+        let doc = fn_sig0["documentation"]["value"].as_str().unwrap_or("");
+        assert!(doc.contains("main.uw:2"), "signature carries the declaration location: {doc}");
+    }
+
+    #[test]
+    fn semantic_tokens_full_returns_classifications_for_the_buffer() {
+        let uri = "file:///proj/main.uw";
+        let text = "fn greet(name: text) -> text {\n  let total = math.clamp(1, 2, 3)\n  return greet(name, total)\n}\n";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/semanticTokens/full","params":{
+                "textDocument":{"uri":uri}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        let legend = &by_id[&1]["result"]["capabilities"]["semanticTokensProvider"];
+        assert_eq!(legend["full"], true);
+        let types: Vec<&str> = legend["legend"]["tokenTypes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        for expected in ["keyword", "function", "variable", "parameter", "property", "struct"] {
+            assert!(types.contains(&expected), "legend has {expected}: {types:?}");
+        }
+        let data = by_id[&2]["result"]["data"].as_array().expect("data array");
+        assert!(!data.is_empty(), "semantic token data");
+        assert_eq!(data.len() % 5, 0);
+        let mut line = 0u32;
+        let mut start = 0u32;
+        let mut found = std::collections::BTreeSet::new();
+        let mut std_function_default_library = false;
+        for chunk in data.chunks(5) {
+            let delta_line = chunk[0].as_u64().unwrap() as u32;
+            let delta_start = chunk[1].as_u64().unwrap() as u32;
+            line += delta_line;
+            start = if delta_line == 0 { start + delta_start } else { delta_start };
+            let token_type = types[chunk[3].as_u64().unwrap() as usize];
+            let modifiers = chunk[4].as_u64().unwrap();
+            found.insert((line, start, token_type, modifiers));
+            if token_type == "function" && modifiers & 4 != 0 && line == 1 {
+                std_function_default_library = true;
+            }
+        }
+        assert!(found.iter().any(|t| t.2 == "keyword"), "{found:?}");
+        assert!(found.iter().any(|t| t.2 == "parameter"), "{found:?}");
+        assert!(found.iter().any(|t| t.2 == "variable"), "{found:?}");
+        assert!(std_function_default_library, "math.clamp is a stdlib function: {found:?}");
+    }
+
+    #[test]
+    fn code_action_offers_uw_fix_imports_on_the_entry_file() {
+        let dir = temp_project(
+            "fix_action",
+            &[
+                ("main.uw", "import a\nvar x = 0\n"),
+                ("features/a.uw", "var a = 0\n"),
+                ("features/c.uw", "var c = 0\n"),
+            ],
+        );
+        let main_uri = path_to_uri(&dir.join("main.uw"));
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":main_uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},
+                "context":{"diagnostics":[]}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let reply = out.iter().find(|m| m.get("id") == Some(&json!(2))).expect("codeAction reply");
+        let actions = reply["result"].as_array().expect("actions");
+        let fix = actions
+            .iter()
+            .find(|a| a["title"] == "Add missing imports (uw fix imports)")
+            .unwrap_or_else(|| panic!("missing-import action not offered: {actions:?}"));
+        assert_eq!(fix["kind"], "source.fixAll");
+        let edit = &fix["edit"]["changes"][main_uri.as_str()][0];
+        assert_eq!(edit["range"]["start"], json!({"line":1,"character":0}));
+        assert_eq!(edit["newText"], "import c\n");
+    }
+
+    #[test]
+    fn completion_offers_record_fields_workspace_symbols_std_and_keywords() {
+        let dir = temp_project(
+            "completion_studio",
+            &[
+                ("main.uw", "import features.trading\n"),
+                (
+                    "features/trading.uw",
+                    "fn buy_goods(q: number) -> number {\n  return q\n}\n",
+                ),
+            ],
+        );
+        let record_text = "new party.harbor like town_1 {\n  na\n}\n";
+        let items = completion_items_at(&dir, "main.uw", record_text, 1, 4);
+        let name = items.iter().find(|i| i["label"] == "name").expect("record field name");
+        assert_eq!(name["kind"], 10);
+        assert_eq!(name["detail"], "party.name: text");
+        assert_eq!(name["textEdit"]["newText"], "name = \"\"");
+        assert_eq!(name["filterText"], "name");
+        assert!(name["documentation"]["value"].as_str().unwrap().contains("parties"));
+
+        let items = completion_items_at(&dir, "main.uw", "let x = buy_\n", 0, 12);
+        let sym = items.iter().find(|i| i["label"] == "buy_goods").expect("workspace symbol");
+        assert_eq!(sym["kind"], 3);
+        assert!(
+            sym["detail"].as_str().unwrap().contains("features/trading.uw:1"),
+            "{sym}"
+        );
+
+        let items = completion_items_at(&dir, "main.uw", "let x = std.math.cl\n", 0, 20);
+        assert!(items.iter().any(|i| i["label"] == "std.math.clamp" && i["kind"] == 3), "{items:?}");
+        let items = completion_items_at(&dir, "main.uw", "let x = std.ma\n", 0, 15);
+        assert!(items.iter().any(|i| i["label"] == "std.math" && i["kind"] == 9), "{items:?}");
+        let items = completion_items_at(&dir, "main.uw", "let x = ret\n", 0, 12);
+        assert!(items.iter().any(|i| i["label"] == "return" && i["kind"] == 14), "{items:?}");
+        // Import bindings complete as modules.
+        let items = completion_items_at(&dir, "main.uw", "import features.trading\nlet x = tra\n", 1, 12);
+        assert!(items.iter().any(|i| i["label"] == "trading" && i["kind"] == 9), "{items:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn explain_candidates_derive_kit_prefixes_and_std_queries_from_the_atlas() {
+        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_refs.json");
+        let atlas = uw_atlas::Atlas::from_path(fixture).expect("fixture atlas");
+        let model = crate::model::Model::new(atlas);
+        assert_eq!(kind_ref_tag(&model, "party").as_deref(), Some("p"));
+        let candidates = explain_candidates(&model, "party.town_6");
+        assert_eq!(candidates[0], "party.town_6");
+        assert!(candidates.contains(&"p_town_6".to_owned()), "{candidates:?}");
+        assert!(candidates.contains(&"town_6".to_owned()), "{candidates:?}");
+        let std_candidates = explain_candidates(&model, "geo.in_circle");
+        assert!(std_candidates.contains(&"std.geo.in_circle".to_owned()), "{std_candidates:?}");
     }
 }

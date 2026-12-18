@@ -5,18 +5,29 @@
 // return: no threshold is invented (there is deliberately no `is_night` — sunset is the modder's own
 // `is_between_hours(20, 6)`), and no clock is kept here, so a value means the same wherever it is read.
 
-// The game's clock right now, in total hours since the game began (`store_current_hours`). Keep one as a
-// mark (`let start = time.now_hours()`) and ask `hours_since` / `hours_left` / `has_passed` about it later.
+// The game's hour clock right now, in total hours: the raw `store_current_hours` counter, raised to
+// `store_time_of_day` while the raw counter is still behind at the start of a new game (which begins at 6 in
+// the morning with the counter reading 0). This is the same clock `wait`/`after` in the language measure.
+// Keep one as a mark (`let start = time.now_hours()`) and ask `hours_since` / `hours_left` / `has_passed`
+// about it later.
 fn now_hours() -> number {
-    return game.current_hours
+    let hours = game.current_hours
+    let of_day = game.time_of_day
+    if of_day > hours {
+        return of_day
+    }
+    return hours
 }
 
-// The hour of the day right now, 0..24 (`store_time_of_day`): 18.5 is half past six in the evening.
+// The hour inside the current day, 0..24 (`store_time_of_day`): 18.5 is half past six in the evening.
+// This is an hour of the day, NOT a day number: "7" here is 07:00 in the morning, never "day 7".
 fn hour_of_day() -> number {
     return game.time_of_day
 }
 
-// The current day number (`store_current_day`, a plain count, not hours: 24 of those are not one of these).
+// The game's own day counter (`store_current_day`): a count of whole days, not hours - the number Warband
+// shows as "You are at day ..." and Native adds 30 to for a 30-day contract. `hour_of_day()` is the hour
+// within one day (0..24), never a day number.
 fn current_day() -> number {
     return game.current_day
 }

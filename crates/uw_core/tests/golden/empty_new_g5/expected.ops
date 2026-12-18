@@ -106,7 +106,7 @@ OK
 == new party parties en_courier2 like none (empty_new_g5:99)
   
   name "Empty Courier"
-  ai_behavior ai.bhvr_hold
+  ai_behavior ai_bhvr_hold
   ai_target party.town_6
   initial_coordinates (0, 0)
 

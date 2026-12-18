@@ -52,6 +52,7 @@ use crate::ast::{
 use crate::slots::SlotLock;
 use crate::ty::record_milli;
 use crate::{Arg, Error, Lowered, Op};
+use ui::CodeContext;
 use util::*;
 
 /// The spawned agent inside the agent-spawn trigger.
@@ -1093,6 +1094,9 @@ pub struct Ctx<'a> {
     classes: BTreeMap<String, class::ClassInfo>,
     /// Warnings found while lowering items (the old item-level `while`, B3.2); copied into [`Lowered::warnings`].
     item_warnings: Vec<Error>,
+    /// What written code is being lowered right now (a screen trigger, a game menu block, or other),
+    /// so engine rules that depend on the screen context can warn at the written operation.
+    code_context: CodeContext,
     /// `inline fn` bodies per (feature, name) (B3.5): written into each call instead of a script.
     inline_fns: BTreeMap<(String, String), InlineFn>,
     /// The `inline fn`s being written out now, innermost last: one that calls itself is refused.
@@ -1292,6 +1296,10 @@ pub struct Ctx<'a> {
     allow_flow_call: bool,
     /// The map's call of `script_uw_flow_step` (an interval-0 simple trigger), when the mod has flows.
     flow_map_trigger: Option<Op>,
+    /// Cancellation ops of each mission-bound flow (D3k-c), by (feature, name): its copies' state globals
+    /// set to 0 and a pending `due` timer (when the flow has a time wait) cleared. Used by the map stepper
+    /// and by the next mission's `ti_before_mission_start` trigger.
+    flow_mission_cancels: BTreeMap<(String, String), Vec<Op>>,
     /// The modder's own events (`event quest_done(…)`) and their listeners, by (feature, name).
     events: BTreeMap<(String, String), events::EventInfo>,
 }
@@ -1380,6 +1388,7 @@ impl<'a> Ctx<'a> {
             ret_bool: false,
             inline_fns: BTreeMap::new(),
             item_warnings: Vec::new(),
+            code_context: CodeContext::Other,
             field_list_kinds: BTreeMap::new(),
             classes: BTreeMap::new(),
             inline_stack: Vec::new(),
@@ -1472,6 +1481,7 @@ impl<'a> Ctx<'a> {
             flow_steps: Vec::new(),
             allow_flow_call: false,
             flow_map_trigger: None,
+            flow_mission_cancels: BTreeMap::new(),
             events: BTreeMap::new(),
         }
     }
@@ -1885,12 +1895,19 @@ impl<'a> Ctx<'a> {
         lowered
             .simple_triggers
             .extend(std::mem::take(&mut self.simple_event_triggers));
+        let mission_cancel: Vec<Op> = self
+            .flow_mission_cancels
+            .values()
+            .flatten()
+            .cloned()
+            .collect();
         time::build(
             &mut lowered,
             &self.timed,
             frame,
             &self.frame_items,
             self.mission_clock,
+            &mission_cancel,
         );
         let declared_lists: Vec<(String, String)> = self
             .field_lists
@@ -2165,6 +2182,7 @@ impl<'a> Ctx<'a> {
         if span.line > 0 {
             self.cur_line = span.line;
         }
+        self.note_engine_context(name, span);
         // An empty quick string (`"@"`) breaks the kit's `quick_strings.txt`: it is saved as a line with no
         // text, the next build step's loader drops that line, and every quick string after it moves down
         // by one, so later texts show their neighbour's words (the phone exam, 2026-11-28). An empty text

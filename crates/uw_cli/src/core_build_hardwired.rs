@@ -275,12 +275,16 @@ pub fn effective_placeholders(user_defined: &[(&str, &str)]) -> Vec<&'static Har
 ///   taken from the engine id without its `str_` prefix (identity, like the schema `id`
 ///   fill); `field_2` is empty except `str_no_string`, whose kit placeholder text
 ///   (`module_strings.py:7`) is the one deliberate carry-over.
-/// - **skills** (37 positions): the kit reads skills by list index, so every position
-///   0..=36 is seeded to keep the named skills at their kit places. The name token of
-///   each position is its atlas/tool identity (`value[0]` in `ID_skills` order — the 22
-///   hardwired names plus the reserved/persuasion/looting fillers the kit list leaves
-///   unnamed); pilot values are `skill_flags = 0` (the schema default), `maximum_level
-///   = 10` (the kit's common cap; I1 experiment judges), description empty.
+/// - **skills** (42 positions 0..=41): the kit reads skills by list index (`module_skills.py:14-36`,
+///   hardcoded list `:14-36`, definitions `:41-84`, `header_skills.py:9-50`,
+///   `process_skills.py:19-20`), and `process_skills.py` writes each row
+///   as five space-separated fields: `skl_<id> <Name> <flags> <max> <description>`. An empty
+///   description omits the fifth token, so the engine's whitespace reader shifts into the next
+///   row (the same failure as the empty strings text, strings.txt comment below) — the 2026-12-18
+///   owner's "skills.txt ile ilgili rgl_error" at New Game. Every position therefore carries the
+///   kit's own `module_skills.py` row: display name, flags, maximum level and non-empty
+///   description (the values `process_skills.py` writes for Native's skills.txt). The hardwired
+///   named skills keep their kit indexes; reserved/persuasion/looting fillers are at their places.
 /// - **factions** (34 positions, Tur5-T19 designed, Tur7-T25 wired): the kit reads factions
 ///   by list index and other tables reference them by name (`fac_kingdom_2`, … in items'
 ///   `sold_in`), so seeding only the 3 hardwired records broke the build (T19's measured
@@ -389,14 +393,21 @@ pub fn seed_records() -> Vec<crate::core_build_empty::SeedRecord> {
             }
         })
         .collect();
-    for (position, token) in SKILL_TOKENS_BY_POSITION.iter().enumerate() {
+    for (position, &(token, name, flags, max_level, description)) in SKILL_KIT_ROWS.iter().enumerate() {
         out.push(crate::core_build_empty::SeedRecord {
             table: "skills".to_owned(),
             id: format!("skl_{token}"),
             position,
             module: "module_skills".to_owned(),
             var: "skills".to_owned(),
-            value: format!("[{}, {}, 0, 10, {}]", py_text(token), py_text(token), py_text("")),
+            value: format!(
+                "[{}, {}, {}, {}, {}]",
+                py_text(token),
+                py_text(name),
+                flags,
+                max_level,
+                py_text(description)
+            ),
         });
     }
     for (position, token) in FACTION_TOKENS_BY_POSITION.iter().enumerate() {
@@ -844,19 +855,58 @@ fn dialogs_atlas_lines() -> Vec<(i64, &'static str, &'static str)> {
         .collect()
 }
 
-/// Every skill position 0..=41 by its atlas name token (`ID_skills` order): the 22
-/// hardwired skills at their kit places, the reserved/persuasion/looting fillers between.
-/// (The 2026-12-13 boot audit found only 37 seeded — positions 37..=41,
-/// `reserved_14..18`, were missing and the owner hit a skills error at New Game.)
-/// Pinned against [`HARDWIRED_PLACEHOLDERS`] by the tests below.
-const SKILL_TOKENS_BY_POSITION: &[&str] = &[
-    "trade", "leadership", "prisoner_management", "reserved_1", "reserved_2", "reserved_3",
-    "reserved_4", "persuasion", "engineer", "first_aid", "surgery", "wound_treatment",
-    "inventory_management", "spotting", "pathfinding", "tactics", "tracking", "trainer",
-    "reserved_5", "reserved_6", "reserved_7", "reserved_8", "looting", "horse_archery",
-    "riding", "athletics", "shield", "weapon_master", "reserved_9", "reserved_10",
-    "reserved_11", "reserved_12", "reserved_13", "power_draw", "power_throw", "power_strike",
-    "ironflesh", "reserved_14", "reserved_15", "reserved_16", "reserved_17", "reserved_18",
+/// The kit's 42 skill rows in `ID_skills` order (position 0..=41): `(token, display name,
+/// skill_flags, maximum_level, description)` copied from `Module_system 1.171/module_skills.py:41-84`
+/// (the 22 hardwired skills at their kit places, the reserved/persuasion/looting fillers between).
+/// `process_skills.py:19-20` writes `skl_<token> <name> <flags> <maximum_level> <description>`
+/// (spaces -> `_`); the description must be non-empty or the fifth field disappears from
+/// skills.txt and the engine's whitespace parse shifts into the next record. The 2026-12-13 boot
+/// audit fixed the count to 42 (positions 37..=41 were missing); the 2026-12-18 owner hit the
+/// remaining empty-description error at New Game. Pinned against [`HARDWIRED_PLACEHOLDERS`] by
+/// the tests below.
+const SKILL_KIT_ROWS: [(&str, &str, u32, u32, &str); 42] = [
+    ("trade", "Trade", 19, 10, "Every level of this skill reduces your trade penalty by 5%%. (Party skill)"),
+    ("leadership", "Leadership", 3, 10, "Every point increases maximum number of troops you can command by 5, increases your party morale and reduces troop wages by 5%%. (Leader skill)"),
+    ("prisoner_management", "Prisoner Management", 3, 10, "Every level of this skill increases maximum number of prisoners by %d. (Leader skill)"),
+    ("reserved_1", "Reserved Skill 1", 259, 10, "This is a reserved skill."),
+    ("reserved_2", "Reserved Skill 2", 259, 10, "This is a reserved skill."),
+    ("reserved_3", "Reserved Skill 3", 259, 10, "This is a reserved skill."),
+    ("reserved_4", "Reserved Skill 4", 259, 10, "This is a reserved skill."),
+    ("persuasion", "Persuasion", 2, 10, "This skill helps you make other people accept your point of view. It also lowers the minimum level of relationship needed to get NPCs to do what you want. (Personal skill)"),
+    ("engineer", "Engineer", 18, 10, "This skill allows you to construct siege equipment and fief improvements more efficiently. (Party skill)"),
+    ("first_aid", "First Aid", 18, 10, "Heroes regain 5%% per skill level of hit-points lost during mission. (Party skill)"),
+    ("surgery", "Surgery", 18, 10, "Each point to this skill gives a 4%% chance that a mortally struck party member will be wounded rather than killed. (Party skill)"),
+    ("wound_treatment", "Wound Treatment", 18, 10, "Party healing speed is increased by 20%% per level of this skill. (Party skill)"),
+    ("inventory_management", "Inventory Management", 2, 10, "Increases inventory capacity by +6 per skill level. (Leader skill)"),
+    ("spotting", "Spotting", 18, 10, "Party seeing range is increased by 10%% per skill level. (Party skill)"),
+    ("pathfinding", "Path-finding", 18, 10, "Party map speed is increased by 3%% per skill level. (Party skill)"),
+    ("tactics", "Tactics", 18, 10, "Every two levels of this skill increases starting battle advantage by 1. (Party skill)"),
+    ("tracking", "Tracking", 18, 10, "Tracks become more informative. (Party skill)"),
+    ("trainer", "Trainer", 2, 10, "Every day, each hero with this skill adds some experience to every other member of the party whose level is lower than his/hers. Experience gained goes as: {0,4,10,16,23,30,38,46,55,65,80}. (Personal skill)"),
+    ("reserved_5", "Reserved Skill 5", 258, 10, "This is a reserved skill."),
+    ("reserved_6", "Reserved Skill 6", 258, 10, "This is a reserved skill."),
+    ("reserved_7", "Reserved Skill 7", 258, 10, "This is a reserved skill."),
+    ("reserved_8", "Reserved Skill 8", 258, 10, "This is a reserved skill."),
+    ("looting", "Looting", 17, 10, "This skill increases the amount of loot obtained by 10%% per skill level. (Party skill)"),
+    ("horse_archery", "Horse Archery", 1, 10, "Reduces damage and accuracy penalties for archery and throwing from horseback. (Personal skill)"),
+    ("riding", "Riding", 1, 10, "Enables you to ride horses of higher difficulty levels and increases your riding speed and manuever. (Personal skill)"),
+    ("athletics", "Athletics", 1, 10, "Improves your running speed. (Personal skill)"),
+    ("shield", "Shield", 1, 10, "Reduces damage to shields (by 8%% per skill level) and improves shield speed and coverage. (Personal skill)"),
+    ("weapon_master", "Weapon Master", 1, 10, "Makes it easier to learn weapon proficiencies and increases the proficiency limits. Limits go as: 60, 100, 140, 180, 220, 260, 300, 340, 380, 420. (Personal skill)"),
+    ("reserved_9", "Reserved Skill 9", 257, 10, "This is a reserved skill."),
+    ("reserved_10", "Reserved Skill 10", 257, 10, "This is a reserved skill."),
+    ("reserved_11", "Reserved Skill 11", 257, 10, "This is a reserved skill."),
+    ("reserved_12", "Reserved Skill 12", 257, 10, "This is a reserved skill."),
+    ("reserved_13", "Reserved Skill 13", 257, 10, "This is a reserved skill."),
+    ("power_draw", "Power Draw", 0, 10, "Lets character use more powerful bows. Each point to this skill (up to four plus power-draw requirement of the bow) increases bow damage by 14%%. (Personal skill)"),
+    ("power_throw", "Power Throw", 0, 10, "Each point to this skill increases throwing damage by 10%%. (Personal skill)"),
+    ("power_strike", "Power Strike", 0, 10, "Each point to this skill increases melee damage by 8%%. (Personal skill)"),
+    ("ironflesh", "Ironflesh", 0, 10, "Each point to this skill increases hit points by +2. (Personal skill)"),
+    ("reserved_14", "Reserved Skill 14", 256, 10, "This is a reserved skill."),
+    ("reserved_15", "Reserved Skill 15", 256, 10, "This is a reserved skill."),
+    ("reserved_16", "Reserved Skill 16", 256, 10, "This is a reserved skill."),
+    ("reserved_17", "Reserved Skill 17", 256, 10, "This is a reserved skill."),
+    ("reserved_18", "Reserved Skill 18", 256, 10, "This is a reserved skill."),
 ];
 
 /// The record schema of a placeholder table, embedded from `kit-meta/records/<table>.toml`
@@ -1194,11 +1244,31 @@ mod tests {
             assert_eq!(seed.module, "module_skills");
             assert_eq!(seed.var, "skills");
         }
-        // Named skills sit at their kit places with their placeholder names as tokens.
+        // Every position carries the kit's own row: name, flags, max level and a non-empty
+        // description (process_skills.py writes five whitespace fields; an empty description
+        // drops the fifth and shifts the engine's reader into the next skill).
+        for (position, (token, name, flags, max_level, description)) in SKILL_KIT_ROWS.iter().enumerate() {
+            let seed = &skills[position];
+            assert_eq!(seed.id, format!("skl_{token}"));
+            assert_eq!(seed.value, format!("[\"{token}\", \"{name}\", {flags}, {max_level}, \"{description}\"]"));
+            assert!(!description.is_empty(), "position {position}: empty description");
+            assert!(!name.is_empty(), "position {position}: empty name");
+            assert!(!token.is_empty(), "position {position}: empty token");
+            // The exact line process_skills.py:19-20 writes for skills.txt: five fields.
+            let line = format!(
+                "skl_{token} {} {flags} {max_level} {}",
+                name.replace(' ', "_"),
+                description.replace(' ', "_")
+            );
+            assert_eq!(line.split_whitespace().count(), 5, "position {position}: `{line}`");
+        }
+        // The kit's well-known rows (Native skills.txt) keep their values.
+        assert_eq!(SKILL_KIT_ROWS[0], ("trade", "Trade", 19, 10, "Every level of this skill reduces your trade penalty by 5%%. (Party skill)"));
+        assert_eq!(SKILL_KIT_ROWS[8], ("engineer", "Engineer", 18, 10, "This skill allows you to construct siege equipment and fief improvements more efficiently. (Party skill)"));
+        // Named skills sit at their kit places.
         for p in placeholders_for_table("skills") {
             let seed = &skills[p.position];
             assert_eq!(seed.id, p.engine_id, "position {}", p.position);
-            assert_eq!(seed.value, format!("[\"{}\", \"{}\", 0, 10, \"\"]", p.uw_name, p.uw_name));
         }
         // The fillers the kit list leaves unnamed are at their atlas places.
         assert_eq!(skills[3].id, "skl_reserved_1");

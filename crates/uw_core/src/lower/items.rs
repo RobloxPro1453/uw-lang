@@ -253,7 +253,7 @@ impl Ctx<'_> {
                 self.declare_local(&bound.text, &local, Some("ui".to_owned()));
             }
             if result.is_ok() {
-                result = self.stmts(&handler.body);
+                result = self.in_code_context(CodeContext::Screen, |ctx| ctx.stmts(&handler.body));
             }
             self.locals.pop();
             let ops = self.end_block();
@@ -408,17 +408,17 @@ impl Ctx<'_> {
         self.begin_block();
         self.locals.push(BTreeMap::new());
         let result = match enter_body {
-            Some(handler) => self.stmts(&handler.body),
+            Some(handler) => self.in_code_context(CodeContext::Menu, |ctx| ctx.stmts(&handler.body)),
             None => Ok(()),
         };
         let text = match result {
-            Ok(()) => self.record_text(text_expr),
+            Ok(()) => self.in_code_context(CodeContext::Menu, |ctx| ctx.record_text(text_expr)),
             Err(error) => Err(error),
         };
         self.locals.pop();
         let enter = self.end_block();
         let text = text?;
-        let options = self.menu_options_of(options)?;
+        let options = self.in_code_context(CodeContext::Menu, |ctx| ctx.menu_options_of(options))?;
         self.own_menus.push(crate::Menu {
             name: format!("uw_{}_{}", self.here(), name.text),
             text,
@@ -504,7 +504,7 @@ impl Ctx<'_> {
         if options.is_empty() {
             return Err(self.error(span, "`extend` needs at least one `option`"));
         }
-        for option in self.menu_options_of(options)? {
+        for option in self.in_code_context(CodeContext::Menu, |ctx| ctx.menu_options_of(options))? {
             self.menu_options.push((menu.clone(), option));
         }
         Ok(())
@@ -2179,7 +2179,7 @@ impl Ctx<'_> {
                 .and_then(|()| self.when_cond(condition, &what));
         }
         if result.is_ok() {
-            result = self.block(body);
+            result = self.in_code_context(CodeContext::Menu, |ctx| ctx.block(body));
         }
         let ops = listener_ops(self.end_block(), false, menu);
         result?;
@@ -4002,6 +4002,11 @@ impl Ctx<'_> {
         }
         // one owner for each entry it replaces (M3 K6); a `native()` wrap that changes nothing else only adds
         let owns = !wraps || what.text.is_some() || what.when.is_some() || what.disable;
+        let code_context = match parts.first().map(String::as_str) {
+            Some("menu") => CodeContext::Menu,
+            Some("presentation") => CodeContext::Screen,
+            _ => CodeContext::Other,
+        };
         if owns {
             if let Some((file, line)) = self.override_owners.get(&key) {
                 return Err(self.error(
@@ -4081,7 +4086,7 @@ impl Ctx<'_> {
             let head = self.end_block();
             self.locals.pop();
             cond_res?;
-            let ops = self.override_part(&[], &[], new_body)?;
+            let ops = self.in_code_context(code_context, |ctx| ctx.override_part(&[], &[], new_body))?;
             let keep_reg0 = uses_reg0(&head);
             edits.push(edit(crate::EditChange::Conditional {
                 path: fields.body.clone(),
@@ -4091,7 +4096,7 @@ impl Ctx<'_> {
             }));
         } else if let Some(body) = what.body {
             if !wraps {
-                let ops = self.override_part(&[], &[], body)?;
+                let ops = self.in_code_context(code_context, |ctx| ctx.override_part(&[], &[], body))?;
                 edits.push(edit(crate::EditChange::Ops {
                     path: fields.body.clone(),
                     how: crate::BlockEdit::Replace,
@@ -4106,11 +4111,15 @@ impl Ctx<'_> {
                 }
                 let at = body.iter().position(is_native_call).unwrap_or(0);
                 self.locals.push(BTreeMap::new());
-                let before = self.override_block(&[], &[], &body[..at]);
+                let before = self.in_code_context(code_context, |ctx| {
+                    ctx.override_block(&[], &[], &body[..at])
+                });
                 let after = before
                     .as_ref()
                     .ok()
-                    .map(|_| self.override_block(&[], &[], &body[at + 1..]));
+                    .map(|_| self.in_code_context(code_context, |ctx| {
+                        ctx.override_block(&[], &[], &body[at + 1..])
+                    }));
                 self.locals.pop();
                 let before = listener_ops(before?, false, &shown);
                 let after = listener_ops(after.unwrap_or_else(|| Ok(Vec::new()))?, false, &shown);
@@ -4193,7 +4202,14 @@ impl Ctx<'_> {
         let head = self.end_block();
         self.locals.pop();
         result?;
-        let ops = self.override_part(&[], &[], body)?;
+        let code_context = if shown.starts_with("menu.") {
+            CodeContext::Menu
+        } else if shown.starts_with("presentation.") {
+            CodeContext::Screen
+        } else {
+            CodeContext::Other
+        };
+        let ops = self.in_code_context(code_context, |ctx| ctx.override_part(&[], &[], body))?;
         let keep_reg0 = uses_reg0(&head);
         self.native_edits.push(crate::NativeEdit {
             at: at.clone(),

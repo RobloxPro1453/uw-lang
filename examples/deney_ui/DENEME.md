@@ -12,7 +12,7 @@ uw build examples/deney_ui
 Sonra Warband launcher'ından `deney_ui` modunu seçip **Yeni Oyun**'a bas.
 
 - Motorun karakter ekranı / yüz editörü bir kez çıkabilir; normaldir, hızlıca geç.
-- Ardından **ARAYUZ DENEYLERI** menüsü açılır: her deney bir seçenektir (1–14).
+- Ardından **ARAYUZ DENEYLERI** menüsü açılır: her deney bir seçenektir (1–14, 11A/11B, 14A/14B) ve **OLCUM** bölümü ölçüm sayfalarını açar.
 - Menü açılmazsa veya bir ekrandan haritaya düşersen: haritada **Kamp → Arayuz deneyleri (deney listesi)** aynı menüyü açar.
 - Her deney ekranının başında deney numarası, **BAK** (neye bakılacak) ve **SONUC** (1 = EVET, 2 = HAYIR) yazar.
 - Ekranı kapatmak için sağ alttaki **Kapat / Esc** düğmesi veya **Esc** kullanılır.
@@ -81,18 +81,87 @@ Sonuçları sohbette **`1: evet, 2: hayır, 3: evet…`** diye bildir; olumsuzsa
 ## Cevap şablonu (kopyala-yapıştır)
 
 ```
-1: evet / hayir
+1: hayir (sunum b deki yazılar taşıyor btw)
 2: evet / hayir
-3: evet / hayir
-4: evet / hayir
-5: evet / hayir
-6: evet / hayir
-7: evet / hayir
-8: evet / hayir
-9: evet / hayir
-10: evet / hayir
-11: evet / hayir
-12: evet / hayir
-13: evet / hayir
-14: evet / hayir
+3: evet
+4: evet 
+5: evet 
+6: evet (cubuk yesil değil btw)
+7: evet
+8: evet / hayir (kısmi, mouse tıklama şeyi iyi çalışıyro ama yeşil kutu yoktu o yzuden bilemiyorum gerçekten içinde dışında dermiydi)
+9: evet / hayir (kısmi, eğik kılıç gozukuyor ama kutu filan yok rotada renkli kutular tıklamayla alakalı bişey olmadı) 
+10: evet 
+11: hayir (haritaya dön diyince yine menuye donduk yani haritaya donmedşk)
+12: evet
+13: evet 
+14: hayir
+```
+
+## Deney 11 alternatifleri — haritaya dönüş (evet / hayır)
+
+11A. **Haritaya dönüş A — önce `duration = 0`, sonra `screen.return()`**
+   Native'in emeklilik sunumunun iptal yolu budur (`prsnt_retirement`: önce `presentation_set_duration 0`, sonra `change_screen_return`).
+   Menüden **11A**'yı aç, önce **Menuye don**'e bas; sonra 11A'yı yeniden açıp **Haritaya don (screen.return)**'e bas.
+   **Ne gör → evet/hayır:** Haritaya dönüyor (menüye değil) → **evet** / menüye dönüyor veya boş ekran → **hayır**.
+
+11B. **Haritaya dönüş B — geçiş menüsü (`auto_return_to_map`)**
+   Native `auto_return_to_map` menüsü girildiğinde `change_screen_map` çağırır (`module_game_menus.py:13913-13919`); sunum `jump_to_menu` ile oraya geçer.
+   Menüden **11B**'yi aç, **Haritaya don (gecis menusu)**'ne bas.
+   **Ne gör → evet/hayır:** Haritaya dönüyor (menüye değil) → **evet** / menüde kalıyor veya boş ekran → **hayır**.
+
+## Deney 14 alternatifleri — menüden sunum / arka plan (evet / hayır)
+
+14A. **Normal sunum (`.start()`) ile mor panel**
+   Menüden **14A**'yı aç. Native menüden sunum açarken hep `start_presentation` kullanır (`module_game_menus.py:566,3283,3503,13045`).
+   **Ne gör → evet/hayır:** Mor **DENEY 14A** paneli ekranda görünüyor → **evet** / görünmüyor → **hayır**.
+
+14B. **Arka plan sunumu (`start_background`, menüye girerken) + üste normal sunum**
+   Menüden **14B**'yi aç: mor arka panel menünün `on enter` bloğunda `start_background` ile açılır; sonra **Normal sunumu uste ac**'a bas.
+   **Ne gör → evet/hayır:** Menüdeyken veya üstteki normal sunum açıkken solda mor **14B ARKA** paneli görünüyor → **evet** / hiç görünmüyor → **hayır** (not: hangi anda göründü).
+
+## OLCUM — overlay ölçüm sayfaları
+
+Amaç: her overlay türünün konulduğu (x,y) noktasını ve motorun geri okuduğu konumu görmek.
+Menüde **OLCUM - overlay olcum sayfalari** seçeneğini aç; O1–O17 sayfalarını sırayla gez.
+**Her sayfanın ekran görüntüsünü al, sohbete yapıştır.** Sayfa 60 saniye sonra kendiliğinden kapanır; **Kapat / Esc** veya **Esc** de menüye döndürür.
+
+Her sayfada:
+- Mor ince **artı** = parçanın konulduğu (x,y) noktası.
+- Yeşil yazı = motorun geri okuduğu konum (`overlay_get_position`; x,y 0..1000 ekran birimi).
+- Kitte `overlay_get_size` olmadığı için boyut geri okunamaz; yeşil yazıdaki `s...` yalnız yazılan boyut değeridir.
+- A/B/C sütunları: A varsayılan; B `color = #FF3030` (renk); C `alpha = 96` (saydamlık) dener.
+
+Sayfa listesi (menüdeki sırayla):
+- **O1 text** (`create_text_overlay`) — boyut 0.5 / 1 / 2
+- **O2 button** (`create_button_overlay`) — boyut 0.5 / 1 / 2
+- **O3 game_button** (`create_game_button_overlay`) — boyut 0.5 / 1 / 2
+- **O4 mesh / white_plane** (`create_mesh_overlay`) — boyut 1 / 5 / 50; ayrıca dönme 15 ve 15000
+- **O5 mesh_with_item** (`create_mesh_overlay_with_item_id`) — boyut 0.5 / 1 / 2
+- **O6 image_button** (`create_image_button_overlay`) — boyut (1,1) / (5,3) / (12,6)
+- **O7 image_button_with_tableau** (`troop_note_mesh`, `troop.npc1`) — boyut 0.35 / 1 / 2
+- **O8 checkbox** (`create_check_box_overlay`) — boyut 1 / 2 / 5
+- **O9 slider** (`create_slider_overlay`) — boyut 0.5 / (0.9,1.0 Native) / 2
+- **O10 number_box** (`create_number_box_overlay`) — boyut 0.5 / 1 / 2
+- **O11 text_box** (`create_text_box_overlay`) — boyut 0.5 / 1 / 2
+- **O12 simple_text_box** (`create_simple_text_box_overlay`) — boyut 0.5 / 1 / 2
+- **O13 combo_button** (`create_combo_button_overlay`) — boyut 0.4 / 0.8 Native / 2
+- **O14 combo_label** (`create_combo_label_overlay`) — boyut 0.4 / 0.7 Native / 1.4
+- **O15 listbox** (`create_listbox_overlay`) — A: önce `size` sonra `add_item` (0.3); B/C: önce `add_item` sonra `size` (0.6 / 1.0)
+- **O16 scrollable alan** (`text.flag.scrollable` / `scrollable_style_2`) — A `scrollable_at` 0.18×0.10; B boyut 0.85 + alan 0.36×0.13; C stil-2 boyut 1.0 + alan 0.22×0.18
+- **O17 progress / bar** (`create_progress_overlay` + yeşil `ui.panel` çubuğu) — boyut 0.5 / 1 / 2
+
+Ölçüm notları (ekran görüntüsüne bakıp sohbete kısa yaz):
+- Ölçülen parça tam artının üstüne mi oturuyor, yoksa kayıyor mu (hangi yöne, yaklaşık kaç birim)?
+- O4'te 15 ve 15000 dönüşü: dönme mı, bozulma mı, hiç dönmüyor mu?
+- O15'te listbox iki sırada da aynı mı; satırlar görünüyor mu, kutu boyutu değişiyor mu?
+- Renk (B) ve saydamlık (C) parçayı etkiliyor mu?
+
+## OLCUM / alternatifler cevap şablonu (kopyala-yapıştır)
+
+```
+11A: evet / hayir
+11B: evet / hayir
+14A: evet / hayir
+14B: evet / hayir
+OLCUM: (O1..O17 ekran goruntulerini sohbete yapistir; her biri icin kisa not)
 ```

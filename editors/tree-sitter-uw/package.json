@@ -1,0 +1,14 @@
+{
+  "name": "tree-sitter-uw",
+  "version": "0.1.0",
+  "description": "Tree-sitter grammar for UW (universal_warband) — word level",
+  "main": "bindings/node",
+  "tree-sitter": [
+    {
+      "scope": "source.uw",
+      "file-types": ["uw"]
+    }
+  ],
+  "keywords": ["tree-sitter", "uw", "warband"],
+  "license": "PolyForm-Noncommercial-1.0.0"
+}

@@ -131,7 +131,16 @@ pub(crate) fn timed_ops(block: &Timed, phase: i64, now: &Arg) -> Vec<Op> {
 }
 
 /// Writes the dispatchers into `lowered`: scripts, the hidden triggers and the schedule for the report.
-pub(crate) fn build(lowered: &mut Lowered, timed: &[Timed], frame: Vec<Op>, frame_items: &[FrameItem], mission_clock: bool) {
+/// `mission_start_cancel` holds the D3k-c cancellation ops of every mission-bound flow copy (state and
+/// pending `due` cleared); they run at `ti_before_mission_start`, before the new mission's first frame.
+pub(crate) fn build(
+    lowered: &mut Lowered,
+    timed: &[Timed],
+    frame: Vec<Op>,
+    frame_items: &[FrameItem],
+    mission_clock: bool,
+    mission_start_cancel: &[Op],
+) {
     let phases = phases(timed);
     let game_now = Arg::Local(NOW_HOURS.to_owned());
     let mission_now = Arg::Global(CLOCK_MS.to_owned());
@@ -197,10 +206,12 @@ pub(crate) fn build(lowered: &mut Lowered, timed: &[Timed], frame: Vec<Op>, fram
             body: vec![op("call_script", vec![Arg::Name(format!("script_{MISSION_FRAME}"))])],
             target: MissionTarget::WithPlayer,
         });
+        let mut before_start = mission_start_cancel.to_vec();
+        before_start.push(op("assign", vec![last, Arg::Int(-1)]));
         lowered.mission_triggers.push(MissionTrigger {
             when: TriggerWhen::Event("ti_before_mission_start".to_owned()),
             conditions: Vec::new(),
-            body: vec![op("assign", vec![last, Arg::Int(-1)])],
+            body: before_start,
             target: MissionTarget::WithPlayer,
         });
     }
