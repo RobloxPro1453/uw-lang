@@ -1,7 +1,9 @@
 # Oyunda Denenecekler (CHECKUP)
 
-> Son düzenleme: **2026-12-15**. Bu sayfa baştan temizlendi: üstte **yalnız şu an gerçekten oynayabileceğin açık testler** adım adım ve tek tek yer alır.
+> Son düzenleme: **2026-12-18**. Bu sayfa baştan temizlendi: üstte **yalnız şu an gerçekten oynayabileceğin açık testler** adım adım ve tek tek yer alır.
 > Önceki tüm sonuçların, eski turların ve teknik derleyici notlarının tamamı **silinmeden en alttaki Bölüm 5 (Arşiv)** kısmına alındı.
+
+**L4 VS Code eklentisi (2026-12-18, tek adım):** `uw install-editor` → VS Code'u yeniden yükle → hatalı bir `.uw` dosyası aç (örneğin `var x = `) → kırmızı çizgi görünüyor mu? Görünmüyorsa `uw` komutunun PATH'te olduğunu ve VS Code ayarı `uw.path`i denetle; göründüyse L4'ün elle VSIX sınavı geçti. **Sonuç:**
 
 ## AÇIK KRİTİK DOĞRULAMA — UW Studio Harita Editörü (`v0.3.0` Kök-Neden Onarımı, 2026-12-16)
 
@@ -22,8 +24,8 @@ resmi yok, altta kırmızı `get_object failed for mesh: mesh_pic_camp`. Yerleş
 söylenmeli). **Kök neden ve düzeltme:** derleyici menünün `mesh_name` yuvasına kayıt kimliğini (`mesh_pic_camp`) yazıyordu;
 motor orada BRF kaynak adını (`pic_camp`) arar → `lower/items.rs` artık `mesh_` önekini atıyor (golden `menu_flags`).
 Arka planı asıl çizen `on enter { game.background_mesh = mesh.pic_camp }`; eski Studio sürümüyle üretilen
-`features/map_locations.uw` bu biçime çevrildi. **Oyunda yeniden dene:** `uw build examples/alex` → BabaproKöy'e gir →
-kamp resmi görünmeli, kırmızı yazı çıkmamalı; "deneme yap" (`menu.town.jump()`) şehir menüsünü açmalı.
+`features/map_locations.uw` bu biçime çevrildi. **Oyunda doğrulandı (sahibi, 2026-12-18):** `uw build examples/alex` →
+BabaproKöy'e girildi, kamp resmi göründü, kırmızı yazı çıkmadı, şehir menüsü açıldı. Kalan: tarafsız/0 garnizon metni Studio'da.
 
 **Düzeldi (2026-12-18, Geri Dönüşüm Kutusu; oyunda/Studio'da bir kez dene: bir dosya sil, kutudan geri al):** UW Studio'da dosya/klasör silme artık Geri Dönüşüm Kutusu'na taşıyor; kutu reddederse hiçbir şey silinmiyor.
 
