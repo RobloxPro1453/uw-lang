@@ -1,0 +1,6 @@
+// UW Studio Harita Editörü tarafından oluşturulan özel harita ikonları.
+
+new map_icon.babaprokoy_icon like town {
+    mesh_name = "map_town_a"
+    scale = 0.35
+}

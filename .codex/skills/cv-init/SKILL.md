@@ -61,7 +61,11 @@ Sahibinin sözünü düşük seviyeli bir görev listesi değil, **ulaşılacak 
   - `api-yoksa-subagent`: Ucuz API yoksa daha küçük alt model (`delegate.subagentModel`) veya uygun yerel CLI yazar.
 - **Gözetimsiz çalışma:** Sahibi yokken (gece/arka planda) çalışacaksa limitin otomatik gözetildiğini kısaca söyle ve `cv doctor` çalıştır; her `✗` için bilgisayar ayarını/anahtar ekleme yolunu adım adım sade anlat (ayarı kendin değiştirme; anahtarı asla sohbete yapıştırmasın).
 
-## 2b. Masaüstü program istendiyse: alt-metin, ilk dilim, bitti sözleşmesi
+## 2b. Teslimi projeye göre belirle
+
+`cv intent "<istek>"` önerisini açık istek, depo belgeleri, yapılandırma ve çalışan örnekle karşılaştır. Tür ve yığın önerilerini değiştirebilirsin. Özel bir hedef için yeni şablon gerekmez. İlk dilimde gerçek bir girdi ve beklenen sonuç seç. Projenin `build` ve `test` komutlarını kullan. Kütüphane, derleyici ve diğer özel işlerde `check.kind` için `project` seç. Gerekirse `finalForm.deliverable` ve `finalForm.verifyCmd` ekle. Uzak cihazda çalışacak paket için `target` seç, paket doğrulayıcısını ve `check.targetCmd` ile hedef testini ayrı tanımla. `cv check` sonucunda denenmeyeni açık bırak. Yalnız kullanıcı isterse tek dosya şartı koy.
+
+### Masaüstü program istendiyse
 
 Sahibi fikrini kısa söyler; söylemediği amaç, his ve beklenti revizyonun kaynağıdır. Onları sen çıkar, sormadan önce:
 
@@ -69,7 +73,7 @@ Sahibi fikrini kısa söyler; söylemediği amaç, his ve beklenti revizyonun ka
 2. **Az ama akıllı soru:** yalnız sahibin seçimi olan ve yanlış tahmini pahalı olanlar; seçenekli, 1-3'lük partiler, toplam en çok 7. Bütçe: basit istekte 1-2 soru, karmaşıkta en çok 7 soru sor; sahibi "bilmiyorum" derse zorlama, soruya uygun güvenli varsayılanla geç (veri sadece bu bilgisayarda, giriş yok, tek başına gibi). İstekte zaten söylenmişse sorma (kartta "istekte söylendi" yazar). Sahibin kelimesi her varsayılandan üstündür.
 3. **İlk dilim:** `cv stack new <yığın> --name "<ad>"` iskeleti üstüne asıl işi hemen kur (somut işte); `cv check --self` ile görüntüsünü al ve `desktop-design` kontrol listesiyle madde madde puanla. **Maket** (içi uydurma veriyle dolu boş ekran) yalnız istek belirsizse ve sahibi görünüş seçecekse; maket asla "teslim" diye sunulmaz.
 4. **"Anladığım şu":** kartın 5-8 satırlık özetini, ekran görüntüsünü ve `cv intent coverage --delivered` karşılama tablosunu (✓ denendi / ✗ kaldı / ~ denenmedi) **birlikte** göster; sahibi tek seferde düzeltsin. Eksik maddeyi saklama.
-5. **Bitti sözleşmesi:** `finalForm` = tek `.exe` (`deliverable`), `cv check` geçer (pencere çizer, `--self-test` adımlarının hepsi geçer), kartın kabul ölçütleri. Sonsuz ekleme yok: yeni istek bir sonraki sürüme yazılır. İncelemeler yalnız gerçek kullanım hatasında teslimi durdurur; zevk ve küçük cila notları durdurmaz (metaswarm teslim kapsamı ilkesi).
+5. **Teslim** için `finalForm` içine gerçek çıktı yolunu ve kabul ölçütlerini yaz. `cv check` ile tanımlı denetimleri çalıştır ve ana akışı dene.
 6. **Kapsam:** yol haritasını yaz, her maddeye karşıladığı `[E:...]` kimliğini ekle; `cv intent coverage` "KAPSAM TAMAM" demeden planı onaya sunma.
 
 ## 3. Varsayılan ve ne zaman sapılır — çerçeveyi sen kur
@@ -91,4 +95,4 @@ Görüşme biterken döngünün ne zaman gerçekten bittiğini bilmesi ve sonsuz
      > Her şey hazır. Kalan işler için **`/loop başla`** yaz (keşif sohbeti çok uzun sürdüyse önce yeni bir oturum açman daha temiz olur). Planladığımız sırayla çalışıp iş bitince seni bilgilendireceğim. Ne yaptığımı `.evrim/otonom/OZET.md` dosyasından izleyebilir, durdurmak için "dur" yazabilirsin.
    - **Codex içindeysen:** Sahibine yeni oturumda doğrudan **"başla"** veya **"çalış"** yazmasını söyle.
 
-<!-- claudevolution 3.0.7 -->
+<!-- claudevolution 3.0.9 -->

@@ -1,0 +1,19 @@
+// UW Studio Harita Editörü tarafından oluşturulan özel yerleşim ve yapı menüleri.
+
+menu babaprokoy_menu {
+    text = "denemepro"
+    flags = (mnf.enable_hot_keys, mnf.scale_picture, text_color(#000000))
+    mesh_name = mesh.pic_camp
+
+    option enter_streets "deneme yap" {
+        menu.town.jump()
+    }
+
+    option leave "Ayrıl" {
+        screen.return()
+    }
+}
+
+on game.event_party_encounter(enc) when enc == party.babaprokoy {
+    babaprokoy_menu.jump()
+}
