@@ -34,6 +34,25 @@
   font-display: swap;
 }
 
+
+/* Type and spacing scale (docs/bilgi/studio_gorunus/TASARIM_SISTEMI.md): the same in every theme.
+   Components never write a raw font size; they use these five steps. */
+:root {
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 18px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --row-h: 26px;
+  --ctl-h: 26px;
+}
+
 :root,
 :root[data-theme="dark"] {
   /* Pure neutral architectural charcoal — zero blue cast, zero pure-black glare */
@@ -271,7 +290,7 @@
   --radius-control: 2px;
   --radius-card: 2px;
   --radius-panel: 2px;
-  --font-display: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  --font-display: Constantia, "Palatino Linotype", "Book Antiqua", Georgia, serif;
   color-scheme: light;
 }
 
@@ -627,7 +646,7 @@ body,
 }
 body {
   font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   line-height: 1.45;
   letter-spacing: 0;
   background: var(--chrome);
@@ -705,7 +724,7 @@ button:disabled {
   --dv-activegroup-visiblepanel-tab-top-indicator-color: transparent;
   --dv-tabs-and-actions-container-height: 28px;
   font-family: "Segoe UI", "Inter", system-ui, sans-serif;
-  font-size: 12px;
+  font-size: var(--fs-md);
 }
 .dockview-theme-dark .dv-tabs-and-actions-container {
   border-bottom: none !important;
@@ -721,7 +740,7 @@ button:disabled {
   height: 28px !important;
   border: none !important;
   border-right: 1px solid var(--border) !important;
-  font-size: 12px;
+  font-size: var(--fs-md);
   font-weight: 400;
   box-shadow: none !important;
 }
@@ -836,7 +855,7 @@ select:focus-visible,
   padding: 5px 12px;
   background: var(--toolbar-bg);
   border-bottom: 1px solid var(--border);
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
 }
@@ -847,7 +866,7 @@ select:focus-visible,
   outline: none;
   padding: 9px 12px;
   width: 100%;
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text-strong);
 }
 .uw-cmdk [cmdk-list] {
@@ -858,7 +877,7 @@ select:focus-visible,
 .uw-cmdk [cmdk-item] {
   padding: 6px 12px;
   border-radius: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   color: var(--text);
   display: flex;
   justify-content: space-between;
@@ -873,17 +892,17 @@ select:focus-visible,
 }
 .uw-cmdk [cmdk-item] .hint {
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
 }
 .uw-cmdk [cmdk-empty] {
   padding: 18px 12px;
   color: var(--muted);
   text-align: center;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 .uw-cmdk [cmdk-group-heading] {
   padding: 8px 12px 3px;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -923,14 +942,14 @@ select:focus-visible,
 
 .uw-toolbar-title {
   color: var(--text-strong);
-  font-size: 12px;
+  font-size: var(--fs-md);
   font-weight: 600;
   white-space: nowrap;
 }
 
 .uw-toolbar-meta {
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1044,7 +1063,7 @@ select:focus-visible,
 }
 
 .uw-section-title {
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1077,13 +1096,13 @@ select:focus-visible,
   border-right: none;
 }
 .uw-stat-cell-val {
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-strong);
   font-variant-numeric: tabular-nums;
 }
 .uw-stat-cell-lbl {
-  font-size: 11px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
@@ -1091,12 +1110,12 @@ select:focus-visible,
 .uw-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-md);
 }
 .uw-table th {
   text-align: left;
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--muted);
   background: var(--surface-subtle);
@@ -1138,12 +1157,12 @@ select:focus-visible,
   color: var(--muted);
 }
 .uw-empty-title {
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-strong);
 }
 .uw-empty-desc {
-  font-size: 12px;
+  font-size: var(--fs-md);
   color: var(--muted);
   max-width: 380px;
   line-height: 1.5;
@@ -1166,7 +1185,7 @@ select:focus-visible,
   border-radius: var(--radius-control);
   background: var(--btn-secondary);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-md);
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1221,7 +1240,7 @@ select:focus-visible,
 .uw-btn-sm {
   height: 22px;
   padding: 0 7px;
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
 }
 
 /* Domain navigation tabs (TopBar & Contextual Sub-bar) */
@@ -1233,7 +1252,7 @@ select:focus-visible,
   border-radius: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-md);
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1263,7 +1282,7 @@ select:focus-visible,
   border-radius: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-md);
   font-weight: 400;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1287,7 +1306,7 @@ select:focus-visible,
   border: 1px solid var(--input-border);
   background: var(--input-bg);
   color: var(--text-strong);
-  font-size: 12px;
+  font-size: var(--fs-md);
   outline: none;
 }
 .uw-input:focus {
@@ -1317,7 +1336,7 @@ select:focus-visible,
   background: transparent;
   outline: none;
   color: var(--text-strong);
-  font-size: 12px;
+  font-size: var(--fs-md);
 }
 .uw-search input::placeholder {
   color: var(--faint);
@@ -1332,7 +1351,7 @@ select:focus-visible,
   padding: 0 5px;
   border-radius: 2px;
   border: 1px solid var(--border);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   background: var(--badge-bg);
@@ -1370,7 +1389,7 @@ select:focus-visible,
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1419,14 +1438,14 @@ select:focus-visible,
   gap: 2px;
 }
 .uw-stat-value {
-  font-size: 16px;
+  font-size: var(--fs-xl);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-strong);
   line-height: 1.2;
 }
 .uw-stat-label {
-  font-size: 11px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
@@ -1437,7 +1456,7 @@ select:focus-visible,
   border-radius: var(--radius-card);
   padding: 10px 12px;
   font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--fs-md);
   line-height: 1.55;
   color: var(--text);
   overflow: auto;
@@ -1454,7 +1473,7 @@ select:focus-visible,
   border: 1px solid var(--border);
   border-left: 2px solid var(--muted);
   background: var(--surface-subtle);
-  font-size: 12px;
+  font-size: var(--fs-md);
   color: var(--text);
 }
 .uw-banner-info {
@@ -1471,7 +1490,7 @@ select:focus-visible,
 .uw-kbd,
 kbd {
   font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--muted);
   background: transparent;
   border: 1px solid var(--border-strong);
@@ -1507,7 +1526,7 @@ kbd {
   padding: 0 8px 0 12px;
   background: var(--toolbar-bg);
   border-bottom: 1px solid var(--border);
-  font-size: 12px;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-strong);
 }
@@ -1555,7 +1574,7 @@ kbd {
   border-radius: 0;
   background: transparent;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-md);
   text-align: left;
   white-space: nowrap;
 }
@@ -1569,7 +1588,7 @@ kbd {
 }
 .uw-menu-item .uw-menu-shortcut {
   font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   margin-left: auto;
   padding-left: 16px;
@@ -1604,7 +1623,7 @@ kbd {
   border-radius: 3px;
   background: transparent;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-md);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1648,7 +1667,7 @@ kbd {
 }
 .uw-context-shortcut {
   font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   margin-left: 12px;
   flex-shrink: 0;
@@ -1668,7 +1687,7 @@ kbd {
   border: 1px solid var(--input-border);
   background: var(--input-bg);
   color: var(--text-strong);
-  font-size: 12px;
+  font-size: var(--fs-md);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1737,7 +1756,7 @@ kbd {
   border: none;
   background: transparent;
   outline: none;
-  font-size: 12px;
+  font-size: var(--fs-md);
   color: var(--text-strong);
 }
 .uw-select-search input::placeholder {
@@ -1751,7 +1770,7 @@ kbd {
 }
 .uw-select-group {
   padding: 5px 9px 2px;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1764,7 +1783,7 @@ kbd {
   border: none;
   background: transparent;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-md);
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1789,7 +1808,7 @@ kbd {
   white-space: nowrap;
 }
 .uw-select-opt-sub {
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   max-width: 112px;
   overflow: hidden;
@@ -1800,7 +1819,7 @@ kbd {
 .uw-select-empty {
   padding: 12px 10px;
   text-align: center;
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 .uw-select-footer {
@@ -1817,7 +1836,7 @@ kbd {
   border-radius: 3px;
   background: transparent;
   color: var(--link);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -1895,7 +1914,7 @@ kbd {
   color: var(--text) !important;
   max-width: min(600px, calc(100vw - 32px)) !important;
   font-family: "Segoe UI", "Inter", system-ui, sans-serif !important;
-  font-size: 12.5px !important;
+  font-size: var(--fs-md) !important;
   line-height: 1.55 !important;
 }
 .monaco-editor .monaco-hover:has(.markdown-hover) {
@@ -1932,7 +1951,7 @@ kbd {
 }
 .monaco-editor .monaco-hover .rendered-markdown code {
   font-family: "Cascadia Code", Consolas, monospace !important;
-  font-size: 11.5px !important;
+  font-size: var(--fs-sm) !important;
   padding: 1px 5px;
   border-radius: 3px;
   background: var(--surface-subtle);
@@ -1942,7 +1961,7 @@ kbd {
 .monaco-editor .monaco-hover .rendered-markdown .monaco-tokenized-source,
 .monaco-editor .monaco-hover .rendered-markdown pre {
   font-family: "Cascadia Code", Consolas, monospace !important;
-  font-size: 12px !important;
+  font-size: var(--fs-md) !important;
   line-height: 1.5 !important;
   background: var(--input-bg) !important;
   border: 1px solid var(--border) !important;
@@ -1964,7 +1983,7 @@ kbd {
 }
 .monaco-editor .monaco-hover .rendered-markdown em {
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
 }
 .monaco-editor .suggest-widget {
   border-radius: 6px !important;
@@ -2014,4 +2033,40 @@ button {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Segmented toggle (TASARIM_SISTEMI §4): two or three mutually exclusive views in one control. */
+.uw-segmented {
+  display: inline-flex;
+  height: var(--ctl-h);
+  border: 1px solid var(--widget-border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.uw-segmented > button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  padding: 0 var(--sp-3);
+  cursor: pointer;
+}
+.uw-segmented > button + button {
+  border-left: 1px solid var(--widget-border);
+}
+.uw-segmented > button:hover:not(.active) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.uw-segmented > button.active {
+  background: var(--accent-soft);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+/* Developer details (src/devDetails.ts): hidden for modders unless switched on in Settings. */
+:root:not([data-dev="1"]) .uw-dev {
+  display: none !important;
 }

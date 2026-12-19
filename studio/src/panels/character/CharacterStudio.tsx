@@ -21,7 +21,7 @@ const headerBtn: CSSProperties = {
   gap: 5,
   height: 26,
   padding: "0 10px",
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   borderRadius: 3,
   border: "1px solid var(--border)",
   background: "var(--surface)",
@@ -161,13 +161,13 @@ export default function CharacterStudio() {
         }}
       >
         <User size={15} style={{ color: "var(--muted)" }} />
-        <span style={{ fontWeight: 700, fontSize: 13, color: "var(--text-strong)" }}>Karakter Stüdyosu</span>
-        <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+        <span style={{ fontWeight: 700, fontSize: "var(--fs-md)", color: "var(--text-strong)" }}>Karakter Stüdyosu</span>
+        <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
           Salt-okur giydirme önizlemesi: birlik envanteri + cilt parçaları + iskelet ve animasyon. Düzenleme Kayıt
           Atölyesi'ndedir; burada hiçbir dosyaya yazılmaz.
         </span>
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 11, color: "var(--muted)" }}>
+        <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
           {loading
             ? "Kayıtlar yükleniyor…"
             : `${troops.length} birlik · ${tables?.items.length ?? 0} eşya · ${tables?.skins.length ?? 0} cilt`}
@@ -178,7 +178,7 @@ export default function CharacterStudio() {
       </div>
 
       {error ? (
-        <div role="alert" style={{ margin: 10, padding: "6px 10px", border: "1px solid var(--error)", color: "var(--error)", fontSize: 12, borderRadius: 4 }}>
+        <div role="alert" style={{ margin: 10, padding: "6px 10px", border: "1px solid var(--error)", color: "var(--error)", fontSize: "var(--fs-md)", borderRadius: 4 }}>
           Kayıtlar yüklenemedi: {error}
         </div>
       ) : null}
@@ -206,7 +206,7 @@ export default function CharacterStudio() {
                 aria-label="Birlik ara"
               />
             </div>
-            <div style={{ fontSize: 10.5, color: "var(--muted)", display: "flex", justifyContent: "space-between" }}>
+            <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", display: "flex", justifyContent: "space-between" }}>
               <span>Birlikler ({filteredTroops.length})</span>
               <span>
                 {selectedTroop ? `seçili: ${selectedTroop.id}` : "seçim yok"}
@@ -215,9 +215,9 @@ export default function CharacterStudio() {
           </div>
           <div style={{ flex: 1, minHeight: 0, overflow: "auto" }} role="listbox" aria-label="Birlik listesi">
             {!tables && loading ? (
-              <div style={{ padding: 10, fontSize: 11.5, color: "var(--muted)" }}>Kayıtlar yükleniyor…</div>
+              <div style={{ padding: 10, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Kayıtlar yükleniyor…</div>
             ) : visible.length === 0 ? (
-              <div style={{ padding: 10, fontSize: 11.5, color: "var(--muted)" }}>Eşleşen birlik yok.</div>
+              <div style={{ padding: 10, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Eşleşen birlik yok.</div>
             ) : (
               visible.map((t) => {
                 const selected = t.id === selectedId;
@@ -245,12 +245,12 @@ export default function CharacterStudio() {
                       cursor: "pointer",
                     }}
                   >
-                    <span style={{ fontSize: 12, color: "var(--text-strong)", display: "flex", alignItems: "center", gap: 5, maxWidth: "100%" }}>
+                    <span style={{ fontSize: "var(--fs-md)", color: "var(--text-strong)", display: "flex", alignItems: "center", gap: 5, maxWidth: "100%" }}>
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {itemNameOf(t)}
                       </span>
                     </span>
-                    <span className="mono" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                    <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                       {t.id}
                     </span>
                   </button>
@@ -273,16 +273,16 @@ export default function CharacterStudio() {
         {/* Right: preview */}
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto" }}>
           {tables?.warnings.length ? (
-            <div style={{ margin: "8px 12px 0", fontSize: 11, color: "var(--warning, #d9a441)", lineHeight: 1.45 }}>
+            <div style={{ margin: "8px 12px 0", fontSize: "var(--fs-sm)", color: "var(--warning, #d9a441)", lineHeight: 1.45 }}>
               {tables.warnings.map((w) => (
                 <div key={w}>• {w}</div>
               ))}
             </div>
           ) : null}
           {!tables && loading ? (
-            <div style={{ padding: 16, fontSize: 12, color: "var(--muted)" }}>Birlik ve eşya kayıtları yükleniyor…</div>
+            <div style={{ padding: 16, fontSize: "var(--fs-md)", color: "var(--muted)" }}>Birlik ve eşya kayıtları yükleniyor…</div>
           ) : !selectedTroop ? (
-            <div style={{ padding: 16, fontSize: 12, color: "var(--muted)" }}>
+            <div style={{ padding: 16, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
               {troops.length === 0
                 ? "Bu çalışma alanında birlik kaydı bulunamadı. Önce Kayıt Atölyesi'nde bir birlik oluşturun veya Native atlasının bağlı olduğu bir proje açın."
                 : "Önizleme için soldan bir birlik seçin."}

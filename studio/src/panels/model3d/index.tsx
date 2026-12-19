@@ -75,7 +75,7 @@ const btnSecondary: React.CSSProperties = {
   gap: 5,
   height: 25,
   padding: "0 10px",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontWeight: 500,
   color: "var(--text)",
   background: "var(--btn-secondary)",
@@ -93,7 +93,7 @@ function toolBtn(active: boolean, disabled = false): React.CSSProperties {
     justifyContent: "center",
     height: 24,
     padding: "0 8px",
-    fontSize: 11.5,
+    fontSize: "var(--fs-sm)",
     fontWeight: active ? 600 : 500,
     color: "var(--text)",
     background: active ? "var(--list-selected)" : "var(--btn-secondary)",
@@ -109,7 +109,7 @@ function toolBtn(active: boolean, disabled = false): React.CSSProperties {
 
 const selectStyle: React.CSSProperties = {
   height: 24,
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   padding: "0 4px",
   width: "auto",
   minWidth: 0,
@@ -119,7 +119,7 @@ const toolLabelStyle: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   gap: 4,
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   color: "var(--muted)",
   whiteSpace: "nowrap",
 };
@@ -235,7 +235,7 @@ function Row(props: { label: string; value: string }) {
       style={{
         display: "flex",
         gap: 8,
-        fontSize: 11.5,
+        fontSize: "var(--fs-sm)",
         lineHeight: 1.55,
         padding: "1px 0",
       }}
@@ -265,7 +265,7 @@ function SectionTitle(props: { children: React.ReactNode }) {
   return (
     <div
       style={{
-        fontSize: 11,
+        fontSize: "var(--fs-sm)",
         fontWeight: 600,
         textTransform: "uppercase",
         letterSpacing: 0.6,
@@ -287,7 +287,7 @@ function TextureIssueBadge(props: { text: string }) {
         gap: 8,
         alignItems: "flex-start",
         color: "var(--text)",
-        fontSize: 12,
+        fontSize: "var(--fs-md)",
         lineHeight: 1.55,
       }}
     >
@@ -1151,7 +1151,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
         ) : (
           <span
             style={{
-              fontSize: 12.5,
+              fontSize: "var(--fs-md)",
               fontWeight: 600,
               color: "var(--text-strong)",
             }}
@@ -1168,7 +1168,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               onClick={() => setHideLod((v) => !v)}
               aria-pressed={hideLod}
               title="LOD kopyalarını (.lod1, .lod2...) listede gizle veya göster (L)"
-              style={{ height: 24, fontSize: 11.5 }}
+              style={{ height: 24, fontSize: "var(--fs-sm)" }}
             >
               LOD gizle
             </button>
@@ -1178,7 +1178,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               onClick={() => setShowInspector((v) => !v)}
               aria-pressed={showInspector}
               title="Sağ bilgi panelini aç / kapat"
-              style={{ height: 24, fontSize: 11.5 }}
+              style={{ height: 24, fontSize: "var(--fs-sm)" }}
             >
               Bilgi
             </button>
@@ -1261,12 +1261,12 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             strokeWidth={1.3}
             style={{ color: "var(--muted)" }}
           />
-          <div className="uw-heading" style={{ fontSize: 15 }}>
+          <div className="uw-heading" style={{ fontSize: "var(--fs-lg)" }}>
             BRF Model İnceleyici
           </div>
           <div
             style={{
-              fontSize: 12.5,
+              fontSize: "var(--fs-md)",
               color: "var(--muted)",
               textAlign: "center",
               lineHeight: 1.55,
@@ -1319,7 +1319,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   <span
                     className="mono"
                     style={{
-                      fontSize: 11.5,
+                      fontSize: "var(--fs-sm)",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                     }}
@@ -1338,7 +1338,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
       <>
         <p
           style={{
-            fontSize: 13,
+            fontSize: "var(--fs-md)",
             lineHeight: 1.65,
             color: "var(--muted)",
             margin: "12px 0 0",
@@ -1369,7 +1369,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
         )}
         <p
           style={{
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             lineHeight: 1.65,
             color: "var(--faint)",
             margin: "14px 0 0",
@@ -1384,7 +1384,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
     body = placeholder(
       <p
         style={{
-          fontSize: 13,
+          fontSize: "var(--fs-md)",
           lineHeight: 1.65,
           color: "var(--muted)",
           margin: "12px 0 0",
@@ -1447,12 +1447,12 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               onChange={(e) => setMeshSearch(e.target.value)}
               placeholder={`Mesh ara${summary ? ` (${summary.meshes.length})` : ""}…`}
               aria-label="Mesh ara"
-              style={{ width: "100%", height: 24, fontSize: 11.5 }}
+              style={{ width: "100%", height: 24, fontSize: "var(--fs-sm)" }}
             />
             <div
               style={{
                 marginTop: 4,
-                fontSize: 10.5,
+                fontSize: "var(--fs-xs)",
                 color: "var(--muted)",
                 display: "flex",
                 justifyContent: "space-between",
@@ -1466,7 +1466,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             {summaryLoading && (
               <div
                 style={{
-                  fontSize: 12,
+                  fontSize: "var(--fs-md)",
                   color: "var(--muted)",
                   padding: "8px 10px",
                 }}
@@ -1478,7 +1478,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               <div
                 role="alert"
                 style={{
-                  fontSize: 12,
+                  fontSize: "var(--fs-md)",
                   lineHeight: 1.5,
                   color: "var(--error)",
                   padding: "8px 10px",
@@ -1491,7 +1491,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             {summary && summary.meshes.length === 0 && !summaryError && (
               <div
                 style={{
-                  fontSize: 12,
+                  fontSize: "var(--fs-md)",
                   color: "var(--muted)",
                   padding: "8px 10px",
                 }}
@@ -1505,7 +1505,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               !summaryError && (
                 <div
                   style={{
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                     color: "var(--muted)",
                     padding: "8px 10px",
                     lineHeight: 1.5,
@@ -1571,7 +1571,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                         border: "none",
                         background: "transparent",
                         color: active ? "var(--text-strong)" : "var(--text)",
-                        fontSize: 12,
+                        fontSize: "var(--fs-md)",
                         fontWeight: active ? 600 : 400,
                         cursor: "pointer",
                       }}
@@ -1591,7 +1591,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                         <span
                           title={`LOD seviyesi ${lodInfo.level}`}
                           style={{
-                            fontSize: 9.5,
+                            fontSize: "var(--fs-xs)",
                             color: "var(--muted)",
                             border: "1px solid var(--border)",
                             borderRadius: 2,
@@ -1804,7 +1804,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             {lodResult.missing.length > 0 && (
               <span
                 role="status"
-                style={{ fontSize: 11, color: "var(--warning)" }}
+                style={{ fontSize: "var(--fs-sm)", color: "var(--warning)" }}
               >
                 LOD kopyası yok: {lodResult.missing.join(", ")}
               </span>
@@ -1820,7 +1820,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             >
               <span
                 style={{
-                  fontSize: 11,
+                  fontSize: "var(--fs-sm)",
                   fontWeight: 600,
                   color: "var(--muted)",
                 }}
@@ -1893,7 +1893,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               <span
                 className="mono"
                 style={{
-                  fontSize: 11,
+                  fontSize: "var(--fs-sm)",
                   color: "var(--muted)",
                   minWidth: 82,
                   textAlign: "right",
@@ -1926,13 +1926,13 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 döngü
               </label>
               {animLoading && (
-                <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   Animasyon yükleniyor…
                 </span>
               )}
               {animName && (
                 <span
-                  style={{ fontSize: 10.5, color: "var(--faint)" }}
+                  style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}
                   title="Dosyadaki quaternion bileşen sırası (xyzw) olduğu gibi yorumlanır; kemik eksen sırası ve ağırlık normalleştirmesi oyun deneyiyle doğrulanmalıdır."
                 >
                   önizleme deneysel
@@ -1941,24 +1941,24 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               {animError && (
                 <span
                   role="alert"
-                  style={{ fontSize: 11, color: "var(--error)" }}
+                  style={{ fontSize: "var(--fs-sm)", color: "var(--error)" }}
                 >
                   {animError}
                 </span>
               )}
               {!skeleton && (
-                <span style={{ fontSize: 11, color: "var(--warning)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
                   Bu dosyada iskelet yok; oynatma için iskelet gerekli (başka
                   .brf dosyasında olabilir).
                 </span>
               )}
               {animName && canPlayAnim && primaryView && primaryView.skinGroups.length === 0 && (
-                <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   Seçili mesh derili değil: iskelet oynar, mesh sabit kalır.
                 </span>
               )}
               {!canPlayAnim && animName && !animLoading && !animError && skeleton && animRange && !animRange.hasKeys && (
-                <span style={{ fontSize: 11, color: "var(--warning)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
                   Bu animasyonda anahtar kare yok.
                 </span>
               )}
@@ -1974,7 +1974,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
             >
               <span
                 style={{
-                  fontSize: 11,
+                  fontSize: "var(--fs-sm)",
                   fontWeight: 600,
                   color: "var(--muted)",
                 }}
@@ -2025,7 +2025,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               <span
                 className="mono"
                 style={{
-                  fontSize: 11,
+                  fontSize: "var(--fs-sm)",
                   color: "var(--muted)",
                   minWidth: 140,
                   textAlign: "right",
@@ -2043,7 +2043,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               role="status"
               style={{
                 padding: "3px 10px",
-                fontSize: 11,
+                fontSize: "var(--fs-sm)",
                 color: "var(--warning)",
                 borderBottom: "1px solid var(--border)",
                 background: "var(--surface)",
@@ -2091,7 +2091,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                           alignItems: "center",
                           gap: 6,
                           padding: "3px 8px",
-                          fontSize: 11.5,
+                          fontSize: "var(--fs-sm)",
                           background: "var(--surface)",
                           borderBottom: "1px solid var(--border)",
                           flexShrink: 0,
@@ -2162,7 +2162,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                     position: "absolute",
                     top: 10,
                     left: 10,
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                     color: "var(--text)",
                     background: "var(--surface)",
                     border: "1px solid var(--border-strong)",
@@ -2184,7 +2184,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   transform: "translate(-50%, -50%)",
                   maxWidth: "80%",
                   textAlign: "center",
-                  fontSize: 12.5,
+                  fontSize: "var(--fs-md)",
                   lineHeight: 1.6,
                   color: "var(--muted)",
                   background: "var(--surface)",
@@ -2212,7 +2212,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   top: "42%",
                   transform: "translate(-50%, -50%)",
                   maxWidth: "82%",
-                  fontSize: 12.5,
+                  fontSize: "var(--fs-md)",
                   lineHeight: 1.65,
                   color: "var(--error)",
                   background: "var(--surface)",
@@ -2233,7 +2233,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   top: 8,
                   left: "50%",
                   transform: "translateX(-50%)",
-                  fontSize: 11.5,
+                  fontSize: "var(--fs-sm)",
                   color: "var(--text)",
                   background: "var(--surface)",
                   border: "1px solid var(--border-strong)",
@@ -2256,7 +2256,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   top: 14,
                   transform: "translateX(-50%)",
                   maxWidth: "82%",
-                  fontSize: 12,
+                  fontSize: "var(--fs-md)",
                   lineHeight: 1.6,
                   color: "var(--error)",
                   background: "var(--surface)",
@@ -2283,7 +2283,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   position: "absolute",
                   bottom: 10,
                   right: 10,
-                  fontSize: 11,
+                  fontSize: "var(--fs-sm)",
                   color: "var(--text)",
                   background: "var(--surface)",
                   border: "1px solid var(--border)",
@@ -2303,7 +2303,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   bottom: 36,
                   left: 10,
                   maxWidth: "60%",
-                  fontSize: 11.5,
+                  fontSize: "var(--fs-sm)",
                   color: "var(--error)",
                   background: "var(--surface)",
                   border: "1px solid var(--error)",
@@ -2324,7 +2324,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                     position: "absolute",
                     bottom: 10,
                     right: 10,
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--warning)",
                     background: "var(--surface)",
                     border: "1px solid var(--border)",
@@ -2372,7 +2372,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   background: "var(--surface)",
                   border: "1px solid var(--border)",
                   borderRadius: 2,
-                  fontSize: 11.5,
+                  fontSize: "var(--fs-sm)",
                   color: "var(--muted)",
                   maxWidth: "calc(100% - 20px)",
                   flexWrap: "wrap",
@@ -2550,7 +2550,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   <summary
                     style={{
                       cursor: "pointer",
-                      fontSize: 11.5,
+                      fontSize: "var(--fs-sm)",
                       color: "var(--muted)",
                       userSelect: "none",
                     }}
@@ -2604,7 +2604,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               )}
             </>
           ) : (
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>
+            <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>
               {summaryLoading ? "Yükleniyor…" : "Mesh seçilmedi."}
             </div>
           )}
@@ -2614,7 +2614,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
               <summary
                 style={{
                   cursor: "pointer",
-                  fontSize: 11.5,
+                  fontSize: "var(--fs-sm)",
                   color: "var(--muted)",
                 }}
               >
@@ -2632,7 +2632,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   <div
                     key={w}
                     style={{
-                      fontSize: 11,
+                      fontSize: "var(--fs-sm)",
                       lineHeight: 1.45,
                       color: "var(--muted)",
                       overflowWrap: "anywhere",
@@ -2642,14 +2642,14 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   </div>
                 ))}
                 {fileWarnings.length > 20 && (
-                  <div style={{ fontSize: 11, color: "var(--faint)" }}>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                     +{fileWarnings.length - 20} uyarı daha
                   </div>
                 )}
                 {flagWarnings.length > 0 && (
                   <div
                     style={{
-                      fontSize: 11,
+                      fontSize: "var(--fs-sm)",
                       color: "var(--warning)",
                       lineHeight: 1.45,
                     }}
@@ -2682,7 +2682,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   className="mono"
                   title={bodiesForScene.map((b) => b.name).join(", ")}
                   style={{
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--faint)",
                     marginTop: 4,
                     whiteSpace: "nowrap",
@@ -2710,7 +2710,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   className="mono"
                   title={summary.textures.map(entryName).join(", ")}
                   style={{
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--faint)",
                     marginTop: 4,
                     whiteSpace: "nowrap",
@@ -2726,7 +2726,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   className="mono"
                   title={summary.skeletons.map(entryName).join(", ")}
                   style={{
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--faint)",
                     marginTop: 2,
                     whiteSpace: "nowrap",
@@ -2741,7 +2741,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 <div
                   style={{
                     marginTop: 8,
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--warning)",
                     lineHeight: 1.45,
                   }}
@@ -2754,7 +2754,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                 <div
                   style={{
                     marginTop: 6,
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--muted)",
                     lineHeight: 1.45,
                   }}
@@ -2769,7 +2769,7 @@ export default function Model3dPanel(props: IDockviewPanelProps) {
                   <div
                     style={{
                       marginTop: 6,
-                      fontSize: 11,
+                      fontSize: "var(--fs-sm)",
                       color: "var(--warning)",
                       lineHeight: 1.45,
                     }}

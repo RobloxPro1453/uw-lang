@@ -602,7 +602,7 @@ export default function CommandPalette({
             >
               <div className="uw-cmdk-header">
                 <ModeTabs mode={mode} onModeChange={onModeChange} />
-                <span style={{ fontSize: 10.5, fontWeight: 400 }}>
+                <span style={{ fontSize: "var(--fs-xs)", fontWeight: 400 }}>
                   <kbd>Esc</kbd>
                 </span>
               </div>
@@ -662,7 +662,7 @@ export default function CommandPalette({
                               <span style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0, overflow: "hidden" }}>
                                 <span style={{ color: "var(--text-strong)", flexShrink: 0 }}>{name}</span>
                                 {dir && (
-                                  <span style={{ ...ellipsis, color: "var(--muted)", fontSize: 11 }}>{dir}</span>
+                                  <span style={{ ...ellipsis, color: "var(--muted)", fontSize: "var(--fs-sm)" }}>{dir}</span>
                                 )}
                               </span>
                               {badges.length > 0 && <span className="hint" style={{ flexShrink: 0 }}>{badges.join(" · ")}</span>}
@@ -748,7 +748,7 @@ const footerStyle: CSSProperties = {
   padding: "5px 12px",
   borderTop: "1px solid var(--border)",
   background: "var(--toolbar-bg)",
-  fontSize: 10.5,
+  fontSize: "var(--fs-xs)",
   color: "var(--muted)",
 };
 
@@ -771,7 +771,7 @@ function ModeTabs({ mode, onModeChange }: { mode: PaletteMode; onModeChange: (mo
               borderBottom: active ? "2px solid var(--accent)" : "2px solid transparent",
               background: active ? "var(--surface-hover)" : "transparent",
               color: active ? "var(--text-strong)" : "var(--muted)",
-              fontSize: 11.5,
+              fontSize: "var(--fs-sm)",
               fontWeight: active ? 600 : 400,
               padding: "3px 8px 2px",
               cursor: active ? "default" : "pointer",
@@ -802,7 +802,7 @@ function CommandRow({ command, onSelect }: { command: PaletteCommand; onSelect: 
         <Icon size={13} strokeWidth={1.7} style={iconStyle} />
         <span style={ellipsis}>{command.title}</span>
         {command.active && (
-          <span aria-label="etkin" title="etkin" style={{ color: "var(--accent)", fontSize: 10, flexShrink: 0 }}>
+          <span aria-label="etkin" title="etkin" style={{ color: "var(--accent)", fontSize: "var(--fs-xs)", flexShrink: 0 }}>
             ●
           </span>
         )}

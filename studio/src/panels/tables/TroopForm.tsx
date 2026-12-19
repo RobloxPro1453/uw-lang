@@ -35,7 +35,7 @@ const inputStyle: CSSProperties = {
   boxShadow: "var(--input-inset)",
   padding: "0 8px",
   color: "var(--text-strong)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontFamily: "inherit",
   outline: "none",
 };
@@ -55,15 +55,15 @@ const groupHeader: CSSProperties = {
   padding: "6px 10px",
   borderBottom: "1px solid var(--border)",
   background: "var(--surface-subtle)",
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   fontWeight: 700,
   letterSpacing: "0.03em",
   textTransform: "uppercase",
   color: "var(--muted)",
 };
 
-const hintStyle: CSSProperties = { fontSize: 10.5, color: "var(--faint)" };
-const errorHintStyle: CSSProperties = { fontSize: 10.5, color: "var(--error)" };
+const hintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--faint)" };
+const errorHintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--error)" };
 
 function rowStyle(): CSSProperties {
   return {
@@ -169,16 +169,16 @@ export default function TroopForm(props: TroopFormProps) {
   const badgeFor = (sf: WorkshopSchemaField) => {
     const state = isWrittenBadge(sf);
     if (state === "clearing") {
-      return <span style={{ fontSize: 10.5, color: "var(--warning)" }}>Kalıtıma dönecek</span>;
+      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>Kalıtıma dönecek</span>;
     }
     if (state === "written") {
-      return <span style={{ fontSize: 10.5, color: "var(--link)" }}>Yazılan</span>;
+      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--link)" }}>Yazılan</span>;
     }
     if (draft && draft.mode === "new") {
-      return <span style={{ fontSize: 10.5, color: "var(--faint)" }}>Kalıtım{draft.like ? `: ${draft.like}` : ""}</span>;
+      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Kalıtım{draft.like ? `: ${draft.like}` : ""}</span>;
     }
-    if (isNative) return <span style={{ fontSize: 10.5, color: "var(--faint)" }}>Native</span>;
-    return <span style={{ fontSize: 10.5, color: "var(--faint)" }}>Kalıtım</span>;
+    if (isNative) return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Native</span>;
+    return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Kalıtım</span>;
   };
 
   const clearButton = (sf: WorkshopSchemaField) => {
@@ -190,7 +190,7 @@ export default function TroopForm(props: TroopFormProps) {
         <button
           type="button"
           className="uw-btn uw-btn-sm"
-          style={{ height: 20, fontSize: 10.5, padding: "0 5px" }}
+          style={{ height: 20, fontSize: "var(--fs-xs)", padding: "0 5px" }}
           title="Kalıtıma döndürmeyi iptal et"
           onClick={() => onClearToggle(sf.name, false)}
         >
@@ -203,7 +203,7 @@ export default function TroopForm(props: TroopFormProps) {
       <button
         type="button"
         className="uw-btn uw-btn-sm"
-        style={{ height: 20, fontSize: 10.5, padding: "0 5px" }}
+        style={{ height: 20, fontSize: "var(--fs-xs)", padding: "0 5px" }}
         title="Bu alanı bildirimden kaldır; Kaydet anında kalıtım değerine döner"
         onClick={() => onClearToggle(sf.name, true)}
       >
@@ -235,7 +235,7 @@ export default function TroopForm(props: TroopFormProps) {
     };
     return (
       <div key={`${sf.name}.${partName}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 10px" }}>
-        <span title={`${sf.name}.${partName}`} style={{ width: 142, fontSize: 12, color: "var(--text)", flexShrink: 0 }}>
+        <span title={`${sf.name}.${partName}`} style={{ width: 142, fontSize: "var(--fs-md)", color: "var(--text)", flexShrink: 0 }}>
           {label}
         </span>
         <button
@@ -259,7 +259,7 @@ export default function TroopForm(props: TroopFormProps) {
           style={{
             width: 64,
             height: 24,
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             padding: "0 6px",
             textAlign: "right",
             borderColor: invalid ? "var(--error)" : undefined,
@@ -298,7 +298,8 @@ export default function TroopForm(props: TroopFormProps) {
   };
 
   const renderScalar = (sf: WorkshopSchemaField, label: string, opts?: { help?: string; mono?: boolean }) => {
-    const raw = display(sf);
+    // The id is the record's own; never the inherited base value (`like x`).
+    const raw = sf.name === "id" ? record.id : display(sf);
     const invalid =
       sf.ty === "number_raw" && raw.trim() !== "" && !/^-?\d+$/.test(raw.trim());
     return (
@@ -306,11 +307,11 @@ export default function TroopForm(props: TroopFormProps) {
         <label
           htmlFor={`field-${record.id}-${sf.name}`}
           title={`${sf.name}${sf.source ? ` · ${sf.source}` : ""}`}
-          style={{ fontSize: 12, color: "var(--text)", display: "flex", flexDirection: "column" }}
+          style={{ fontSize: "var(--fs-md)", color: "var(--text)", display: "flex", flexDirection: "column" }}
         >
           <span>{label}</span>
           {opts?.help ? <span style={hintStyle}>{opts.help}</span> : null}
-          {sf.source ? <span className="mono" style={hintStyle}>{sf.source}</span> : null}
+          {sf.source ? <span className="mono uw-dev" style={hintStyle}>{sf.source}</span> : null}
         </label>
         <input
           id={`field-${record.id}-${sf.name}`}
@@ -365,20 +366,26 @@ export default function TroopForm(props: TroopFormProps) {
     allowNone: boolean,
   ) => {
     const raw = display(sf);
-    const norm = refValue(raw);
     const allOptions = allowNone
       ? [{ value: "none", label: "0 · yok", sublabel: "none" }, ...options]
       : options;
+    // Options carry bare record ids (swadian_militia) while fields hold the kit
+    // name (trp_swadian_militia): match either form.
+    let norm = refValue(raw);
+    if (!allOptions.some((o) => o.value === norm)) {
+      const bare = norm.replace(/^(trp|itm|fac|pt|p)_/, "");
+      if (allOptions.some((o) => o.value === bare)) norm = bare;
+    }
     const exists = allOptions.some((o) => o.value === norm);
     const value = exists ? norm : "";
     return (
       <div key={sf.name} style={{ ...rowStyle(), gridTemplateColumns: "170px minmax(0, 1fr) 110px" }}>
         <label
           title={`${sf.name}${sf.source ? ` · ${sf.source}` : ""}`}
-          style={{ fontSize: 12, color: "var(--text)", display: "flex", flexDirection: "column" }}
+          style={{ fontSize: "var(--fs-md)", color: "var(--text)", display: "flex", flexDirection: "column" }}
         >
           <span>{label}</span>
-          {sf.source ? <span className="mono" style={hintStyle}>{sf.source}</span> : null}
+          {sf.source ? <span className="mono uw-dev" style={hintStyle}>{sf.source}</span> : null}
         </label>
         <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
           <SearchSelect
@@ -483,7 +490,7 @@ export default function TroopForm(props: TroopFormProps) {
           background: "var(--surface-subtle)",
         }}
       >
-        <span className="mono uw-heading" style={{ fontSize: 13.5 }}>
+        <span className="mono uw-heading" style={{ fontSize: "var(--fs-lg)" }}>
           {record.kind}.{record.id}
         </span>
         <span className="uw-badge">{modeBadge}</span>
@@ -493,11 +500,11 @@ export default function TroopForm(props: TroopFormProps) {
           </span>
         ) : null}
         {nameSf ? (
-          <span style={{ fontSize: 12, color: "var(--muted)", fontStyle: "italic" }}>
+          <span style={{ fontSize: "var(--fs-md)", color: "var(--muted)", fontStyle: "italic" }}>
             “{display(nameSf) || "—"}”
           </span>
         ) : null}
-        <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
+        <span className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>
           {sourceLabel}
         </span>
         <div style={{ flex: 1 }} />
@@ -616,7 +623,7 @@ export default function TroopForm(props: TroopFormProps) {
                 { step: 1, min: 0 },
               );
             })}
-            <div style={{ padding: "4px 10px", fontSize: 10.5, color: "var(--faint)" }}>
+            <div style={{ padding: "4px 10px", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
               Aralık: 0–255.
             </div>
           </section>
@@ -642,7 +649,7 @@ export default function TroopForm(props: TroopFormProps) {
                 { bar: true, maxHint: 1000, step: 1 },
               );
             })}
-            <div style={{ padding: "4px 10px", fontSize: 10.5, color: "var(--faint)" }}>
+            <div style={{ padding: "4px 10px", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
               Tipik oyun aralığı 0–1000; üst sınır şemadan 1023 (10 bit).
             </div>
           </section>
@@ -675,7 +682,7 @@ export default function TroopForm(props: TroopFormProps) {
                         border: "1px solid var(--border)",
                         borderRadius: 3,
                         padding: "2px 4px 2px 6px",
-                        fontSize: 11.5,
+                        fontSize: "var(--fs-sm)",
                         background: "var(--surface-subtle)",
                       }}
                     >
@@ -692,7 +699,7 @@ export default function TroopForm(props: TroopFormProps) {
                         style={{
                           width: 34,
                           height: 22,
-                          fontSize: 11.5,
+                          fontSize: "var(--fs-sm)",
                           padding: "0 3px",
                           textAlign: "right",
                           borderColor: parsed.ok ? undefined : "var(--error)",
@@ -704,7 +711,7 @@ export default function TroopForm(props: TroopFormProps) {
                 })}
             </div>
             <details style={{ borderTop: "1px solid var(--border)", padding: "4px 10px" }}>
-              <summary style={{ cursor: "pointer", fontSize: 11.5, color: "var(--muted)" }}>
+              <summary style={{ cursor: "pointer", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 Ayrılmış yuvalar ({skillsSf.parts.filter((p) => TROOP_SKILL_LABELS[p.name] === undefined).length})
               </summary>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(132px, 1fr))", gap: 4, paddingTop: 6 }}>
@@ -717,7 +724,7 @@ export default function TroopForm(props: TroopFormProps) {
                       <label
                         key={part.name}
                         title={`${skillsSf.name}.${part.name} · 0–15`}
-                        style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}
+                        style={{ display: "flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)" }}
                       >
                         <span className="mono" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
                           {part.name}
@@ -732,7 +739,7 @@ export default function TroopForm(props: TroopFormProps) {
                           style={{
                             width: 34,
                             height: 22,
-                            fontSize: 11,
+                            fontSize: "var(--fs-sm)",
                             padding: "0 3px",
                             textAlign: "right",
                             borderColor: parsed.ok ? undefined : "var(--error)",
@@ -757,7 +764,7 @@ export default function TroopForm(props: TroopFormProps) {
             </div>
             {hasFlagConstants ? (
               <div style={{ padding: "8px 10px", display: "flex", flexDirection: "column", gap: 8 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 12 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: "var(--fs-md)" }}>
                   <span style={{ width: 70, color: "var(--muted)" }}>Cinsiyet:</span>
                   <label style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                     <input
@@ -781,13 +788,13 @@ export default function TroopForm(props: TroopFormProps) {
                   </label>
                 </div>
                 <div>
-                  <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>Bayraklar</div>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 4 }}>Bayraklar</div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(185px, 1fr))", gap: 4 }}>
                     {nonGuaranteeFlags.map((c) => (
                       <label
                         key={c.name}
                         title={`${c.name} = ${c.value ?? 0}`}
-                        style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12 }}
+                        style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-md)" }}
                       >
                         <input
                           type="checkbox"
@@ -801,7 +808,7 @@ export default function TroopForm(props: TroopFormProps) {
                   </div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 4 }}>
                     Garantiler ({TROOP_GUARANTEE_LABELS.length} kit bayrağı)
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(145px, 1fr))", gap: 4 }}>
@@ -809,7 +816,7 @@ export default function TroopForm(props: TroopFormProps) {
                       <label
                         key={flag}
                         title={flag}
-                        style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12 }}
+                        style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-md)" }}
                       >
                         <input
                           type="checkbox"
@@ -824,7 +831,7 @@ export default function TroopForm(props: TroopFormProps) {
                 </div>
               </div>
             ) : (
-              <div style={{ padding: "8px 10px", fontSize: 11.5, color: "var(--warning)" }}>
+              <div style={{ padding: "8px 10px", fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
                 Atlas bağlı değil: bayrak sabitleri gösterilemiyor. Ham değer:{" "}
                 <input
                   value={display(flagsSf)}
@@ -848,7 +855,7 @@ export default function TroopForm(props: TroopFormProps) {
           {face1Sf ? renderScalar(face1Sf, "Yüz 1", { help: "oyun içi Ctrl+E ile üretilir", mono: true }) : null}
           {face2Sf ? renderScalar(face2Sf, "Yüz 2 (isteğe bağlı)", { help: "oyun içi Ctrl+E ile üretilir", mono: true }) : null}
           <details style={{ padding: "4px 10px" }}>
-            <summary style={{ cursor: "pointer", fontSize: 11.5, color: "var(--muted)" }}>
+            <summary style={{ cursor: "pointer", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               Gelişmiş: sahne (site/entry), ayrılmış, birlik görseli
             </summary>
             <div style={{ paddingTop: 6 }}>
@@ -859,7 +866,7 @@ export default function TroopForm(props: TroopFormProps) {
                     const label = part.name === "site" ? "Sahne (site)" : part.name === "entry" ? "Giriş noktası (entry)" : part.name;
                     return (
                       <div key={part.name} style={rowStyle()}>
-                        <label title={`${sceneSf.name}.${part.name}`} style={{ fontSize: 12 }}>
+                        <label title={`${sceneSf.name}.${part.name}`} style={{ fontSize: "var(--fs-md)" }}>
                           {label}
                           <div className="mono" style={hintStyle}>
                             {sceneSf.name}.{part.name} · {part.ty ?? "sayı"} · 0–{2 ** part.width - 1}
@@ -887,7 +894,7 @@ export default function TroopForm(props: TroopFormProps) {
 
         {/* Warnings by field */}
         {warningsByField.size > 0 ? (
-          <section style={{ ...groupStyle, padding: "6px 10px", fontSize: 11.5, color: "var(--warning)" }}>
+          <section style={{ ...groupStyle, padding: "6px 10px", fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
             {Array.from(warningsByField.entries()).map(([field, list]) => (
               <div key={field} style={{ marginBottom: 3 }}>
                 <span className="mono" style={{ color: "var(--muted)" }}>

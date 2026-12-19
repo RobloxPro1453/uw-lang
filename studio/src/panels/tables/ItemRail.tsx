@@ -11,7 +11,7 @@ import type { ItemBrfIndex } from "./itemBrfIndex";
 import { itemTypeLabel, type TupleRow } from "./workshopModel";
 
 const sectionTitle: CSSProperties = {
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   fontWeight: 700,
   letterSpacing: "0.04em",
   textTransform: "uppercase",
@@ -21,7 +21,7 @@ const sectionTitle: CSSProperties = {
 
 const linkBtn: CSSProperties = {
   height: 22,
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   padding: "0 6px",
   color: "var(--link)",
 };
@@ -126,9 +126,9 @@ export default function ItemRail(props: ItemRailProps) {
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <BrfMeshScene meshes={sceneMeshes} height={196} onError={setSceneError} />
           {sceneError ? (
-            <span style={{ fontSize: 10.5, color: "var(--warning)" }}>{sceneError}</span>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>{sceneError}</span>
           ) : null}
-          <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
             {baseName(brfPath)} · {meshName}
           </span>
         </div>
@@ -154,12 +154,12 @@ export default function ItemRail(props: ItemRailProps) {
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "auto", padding: "0 12px 14px" }}>
       <div style={sectionTitle}>Bu eşyayı kim kullanıyor</div>
-      <div style={{ fontSize: 12, color: "var(--text)" }}>
-        <div className="mono" style={{ color: "var(--muted)", fontSize: 11 }}>
+      <div style={{ fontSize: "var(--fs-md)", color: "var(--text)" }}>
+        <div className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>
           Birlikler ({troopUsage.length} birlik · {totalSlots} yuva)
         </div>
         {troopUsage.length === 0 ? (
-          <div style={{ color: "var(--faint)", fontSize: 11.5 }}>Hiçbir birliğin envanterinde yok.</div>
+          <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>Hiçbir birliğin envanterinde yok.</div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 3, marginTop: 3 }}>
             {troopUsage.slice(0, 12).map((use) => (
@@ -173,43 +173,43 @@ export default function ItemRail(props: ItemRailProps) {
                 >
                   <span className="mono">{use.troopId}</span>
                 </button>
-                <span style={{ fontSize: 10.5, color: "var(--faint)", whiteSpace: "nowrap" }}>
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", whiteSpace: "nowrap" }}>
                   yuva {use.slots.join(", ")}
                 </span>
               </div>
             ))}
             {troopUsage.length > 12 ? (
-              <span style={{ fontSize: 11, color: "var(--faint)" }}>
+              <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                 +{troopUsage.length - 12} birlik daha
               </span>
             ) : null}
           </div>
         )}
 
-        <div className="mono" style={{ color: "var(--muted)", fontSize: 11, marginTop: 8 }}>
+        <div className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 8 }}>
           Şablonlar ({templateUsers.length})
         </div>
         {templateUsers.length === 0 ? (
-          <div style={{ color: "var(--faint)", fontSize: 11.5 }}>
+          <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>
             <span className="mono">mission_templates.spawn_records</span> içinde yok.
           </div>
         ) : (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
             {templateUsers.map((id) => (
-              <span key={id} className="uw-badge mono" style={{ fontSize: 10.5 }} title="mission_templates.spawn_records">
+              <span key={id} className="uw-badge mono" style={{ fontSize: "var(--fs-xs)" }} title="mission_templates.spawn_records">
                 {id}
               </span>
             ))}
           </div>
         )}
 
-        <div className="mono" style={{ color: "var(--muted)", fontSize: 11, marginTop: 8 }}>
+        <div className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 8 }}>
           Kodda geçen yerler ({codeHits.length}{codeHitsTruncated ? "+" : ""}) · metin araması, tipli değil
         </div>
         {codeHitsLoading ? (
-          <div style={{ color: "var(--faint)", fontSize: 11.5 }}>Kaynaklarda aranıyor…</div>
+          <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>Kaynaklarda aranıyor…</div>
         ) : codeHits.length === 0 ? (
-          <div style={{ color: "var(--faint)", fontSize: 11.5 }}>Proje kaynaklarında geçmiyor.</div>
+          <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>Proje kaynaklarında geçmiyor.</div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 3 }}>
             {codeHits.slice(0, 10).map((hit) => (
@@ -221,13 +221,13 @@ export default function ItemRail(props: ItemRailProps) {
                 title={hit.text}
                 onClick={() => onOpenCodeHit(hit.file, hit.line)}
               >
-                <span className="mono" style={{ fontSize: 10.5 }}>
+                <span className="mono" style={{ fontSize: "var(--fs-xs)" }}>
                   {hit.file}:{hit.line}
                 </span>
               </button>
             ))}
             {codeHits.length > 10 ? (
-              <span style={{ fontSize: 11, color: "var(--faint)" }}>+{codeHits.length - 10} eşleşme daha</span>
+              <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>+{codeHits.length - 10} eşleşme daha</span>
             ) : null}
           </div>
         )}
@@ -255,7 +255,7 @@ export default function ItemRail(props: ItemRailProps) {
         >
           Tüm envanterlerden çıkar{totalSlots > 0 ? ` (${totalSlots})` : ""}
         </button>
-        <span style={{ fontSize: 10.5, color: "var(--faint)", lineHeight: 1.35 }}>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.35 }}>
           Toplu düzenleme, kullanan proje birliklerini (taslaklar dahil) ön-seçili açar; Native
           birlikler salt okunurdur. Kayıtlı kayıt burada silinmez; işlem tek geri al adımıdır.
         </span>
@@ -271,7 +271,7 @@ export default function ItemRail(props: ItemRailProps) {
             onChange={(e) => onPreviewMeshIndex(Number.parseInt(e.target.value, 10))}
             style={{
               height: 22,
-              fontSize: 10.5,
+              fontSize: "var(--fs-xs)",
               maxWidth: 150,
               background: "var(--input-bg)",
               color: "var(--text)",
@@ -292,7 +292,7 @@ export default function ItemRail(props: ItemRailProps) {
           border: "1px dashed var(--border)",
           borderRadius: 4,
           padding: 10,
-          fontSize: 11.5,
+          fontSize: "var(--fs-sm)",
           color: "var(--muted)",
           background: "var(--surface-subtle)",
           display: "flex",
@@ -301,10 +301,10 @@ export default function ItemRail(props: ItemRailProps) {
         }}
       >
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <span className="mono" style={{ color: "var(--text-strong)", fontSize: 11.5, overflowWrap: "anywhere" }}>
+          <span className="mono" style={{ color: "var(--text-strong)", fontSize: "var(--fs-sm)", overflowWrap: "anywhere" }}>
             {itemName || "(adsız eşya)"}
           </span>
-          <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+          <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
             {itemTypeLabel(typeName)} · {meshes.length} mesh
           </span>
         </div>
@@ -316,7 +316,7 @@ export default function ItemRail(props: ItemRailProps) {
                 key={`pick-${row.name}:${i}`}
                 type="button"
                 className={`uw-pill ${i === activeMeshIndex ? "active" : ""}`}
-                style={{ height: 21, fontSize: 10.5, maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                style={{ height: 21, fontSize: "var(--fs-xs)", maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                 title={`${row.name || "(adsız)"} · değer ${row.value}`}
                 onClick={() => onPreviewMeshIndex(i)}
               >
@@ -354,14 +354,14 @@ export default function ItemRail(props: ItemRailProps) {
           ) : null}
         </div>
         {brfIndex.warnings.length > 0 ? (
-          <div style={{ fontSize: 10.5, color: "var(--warning)", lineHeight: 1.35 }}>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--warning)", lineHeight: 1.35 }}>
             {brfIndex.warnings.slice(0, 3).map((w, i) => (
               <div key={i}>⚠ {w}</div>
             ))}
             {brfIndex.warnings.length > 3 ? <div>+{brfIndex.warnings.length - 3} tarama notu daha</div> : null}
           </div>
         ) : null}
-        <span style={{ fontSize: 10.5, color: "var(--faint)", lineHeight: 1.35 }}>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.35 }}>
           Statik ilk kare mesh önizlemesi; iskelet/poz/yüz morfu ve tam giydirme S27 kapsamındadır.
         </span>
       </div>

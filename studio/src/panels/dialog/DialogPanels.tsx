@@ -253,12 +253,12 @@ export function LineInspector(props: {
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} onKeyDown={(e) => onCtrlEnter(e, () => void submit())} style={{ display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
         <span className="uw-pill">{line.player ? "OYUNCU · reply" : "NPC · talk"}</span>
-        <span className="mono" style={{ fontSize: 11, color: "var(--text-strong)" }}>{line.state} → {line.to}</span>
+        <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)" }}>{line.state} → {line.to}</span>
         <button
           type="button"
           className="mono"
           title="Kaynak dosyada aç"
-          style={{ marginLeft: "auto", border: "none", background: "transparent", color: "var(--link)", fontSize: 10.5, cursor: "pointer", textDecoration: "underline" }}
+          style={{ marginLeft: "auto", border: "none", background: "transparent", color: "var(--link)", fontSize: "var(--fs-xs)", cursor: "pointer", textDecoration: "underline" }}
           onClick={() => onOpenSource(line.file, line.line)}
         >
           {line.file}:{line.line}
@@ -349,7 +349,7 @@ export function NativeLineInspector(props: {
       <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
         <span className="uw-pill">NATIVE</span>
         {override ? <span className="uw-pill" style={{ color: "var(--warning)", borderColor: "var(--warning)" }}>{disabled ? "GİZLİ" : "EZİLDİ"}</span> : null}
-        <span className="mono" style={{ fontSize: 11, color: "var(--text-strong)" }}>{target}</span>
+        <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)" }}>{target}</span>
       </div>
       <div style={{ ...noteStyle, marginTop: 4 }}>
         Konuşan: {nativeSpeakerLabel(line.speaker)} · hedef: <span className="mono">{line.to}</span> · kaynak: <span className="mono">{line.source}</span>
@@ -360,13 +360,13 @@ export function NativeLineInspector(props: {
         </div>
       ) : null}
       <div style={{ background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 2, padding: "6px 8px", marginTop: 6 }}>
-        <div style={{ fontSize: 10.5, color: "var(--muted)", marginBottom: 2 }}>Native özgün satır (salt okur)</div>
-        <div style={{ fontSize: 12, color: "var(--text)", whiteSpace: "pre-wrap" }}>{line.text}</div>
+        <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 2 }}>Native özgün satır (salt okur)</div>
+        <div style={{ fontSize: "var(--fs-md)", color: "var(--text)", whiteSpace: "pre-wrap" }}>{line.text}</div>
         {line.condition.length > 0 ? (
-          <div className="mono" style={{ fontSize: 10, color: "var(--muted)", marginTop: 4, whiteSpace: "pre-wrap" }}>when: {opsSummary(line.condition)}</div>
+          <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 4, whiteSpace: "pre-wrap" }}>when: {opsSummary(line.condition)}</div>
         ) : null}
         {line.does.length > 0 ? (
-          <div className="mono" style={{ fontSize: 10, color: "var(--muted)", marginTop: 2, whiteSpace: "pre-wrap" }}>gövde: {opsSummary(line.does)}</div>
+          <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 2, whiteSpace: "pre-wrap" }}>gövde: {opsSummary(line.does)}</div>
         ) : null}
       </div>
       {override && override.text && override.text !== line.text && !disabled ? (
@@ -396,7 +396,7 @@ export function NativeLineInspector(props: {
         placeholder={override ? "boş = override gövdesi kaldırılır" : "boş = Native gövdesi korunur"}
         aria-label="Native satır gövdesi"
       />
-      <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, marginTop: 6, color: "var(--text)" }}>
+      <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", marginTop: 6, color: "var(--text)" }}>
         <input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} />
         Sarmala: gövde başına <span className="mono">native()</span> eklenir (Native gövdesi korunur)
       </label>
@@ -455,14 +455,14 @@ export function NewDialogCard(props: { decl: StoryNewDialog; onOpenTables: () =>
     <div style={{ padding: 10, display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <span className="uw-pill">UW diyalog kaydı (ham)</span>
-        <span className="mono" style={{ fontSize: 12.5, color: "var(--text-strong)" }}>new dialog.{decl.id}</span>
-        <span className="mono" style={{ marginLeft: "auto", fontSize: 10.5, color: "var(--faint)" }}>{decl.file}:{decl.line}</span>
+        <span className="mono" style={{ fontSize: "var(--fs-md)", color: "var(--text-strong)" }}>new dialog.{decl.id}</span>
+        <span className="mono" style={{ marginLeft: "auto", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>{decl.file}:{decl.line}</span>
       </div>
       <div style={noteStyle}>
         P0'da <span className="mono">new dialog.&lt;id&gt;</span> kaydı salt okur karttır: koşul/sonuç blokları kayıt katmanında ham metindir ve
         akış grafına düğüm olarak girmez. Tipli graf düzenlemesi P1'dedir.
       </div>
-      <pre className="mono uw-scroll" style={{ margin: 0, padding: 8, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 2, fontSize: 11, color: "var(--text)", whiteSpace: "pre-wrap", maxHeight: 360 }}>{decl.raw}</pre>
+      <pre className="mono uw-scroll" style={{ margin: 0, padding: 8, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 2, fontSize: "var(--fs-sm)", color: "var(--text)", whiteSpace: "pre-wrap", maxHeight: 360 }}>{decl.raw}</pre>
       <div>
         <button type="button" className="uw-btn" onClick={onOpenTables}>Tablo Editörü'nde aç</button>
       </div>

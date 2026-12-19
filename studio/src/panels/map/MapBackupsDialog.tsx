@@ -123,10 +123,10 @@ export default function MapBackupsDialog({ workspace, onClose, onRestored, onLog
         }}
       >
         <RotateCcw size={14} color="var(--accent)" />
-        <span className="uw-heading" style={{ fontSize: 13 }}>
+        <span className="uw-heading" style={{ fontSize: "var(--fs-md)" }}>
           Harita Yedekleri
         </span>
-        <span style={{ fontSize: 10.5, color: "var(--muted)" }}>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
           .uw-studio/backups/map · dosya başına son 20 yedek
         </span>
         <span style={{ flex: 1 }} />
@@ -154,14 +154,14 @@ export default function MapBackupsDialog({ workspace, onClose, onRestored, onLog
 
       <div className="uw-scroll" style={{ padding: 12, overflow: "auto", display: "flex", flexDirection: "column", gap: 8 }}>
         {error && (
-          <div className="uw-banner uw-banner-error" style={{ fontSize: 11.5 }}>
+          <div className="uw-banner uw-banner-error" style={{ fontSize: "var(--fs-sm)" }}>
             {error}
           </div>
         )}
         {loading ? (
-          <div style={{ fontSize: 12, color: "var(--muted)" }}>Yedekler okunuyor…</div>
+          <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>Yedekler okunuyor…</div>
         ) : entries.length === 0 && !error ? (
-          <div style={{ fontSize: 12, color: "var(--muted)" }}>
+          <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>
             Henüz yedek yok. Harita dosyalarını ilk kez kaydettiğinizde mevcut hâl otomatik yedeklenir.
           </div>
         ) : (
@@ -179,10 +179,10 @@ export default function MapBackupsDialog({ workspace, onClose, onRestored, onLog
               }}
             >
               <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
-                <span className="mono" style={{ fontSize: 11.5, color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {e.originalRel}
                 </span>
-                <span style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                   {fmtCreated(e.createdAt)} UTC · {reasonLabel(e.reason)} · {fmtBytes(e.bytes)}
                   {typeof e.vertices === "number" && typeof e.faces === "number"
                     ? ` · ${e.vertices.toLocaleString("tr-TR")} köşe / ${e.faces.toLocaleString("tr-TR")} yüz`

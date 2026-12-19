@@ -113,10 +113,10 @@ function FlagsEditor(props: {
       <label style={fieldLabelStyle}>Bayraklar (<span className="mono">mnf.*</span>)</label>
       <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
         {MNF_OPTIONS.map((f) => (
-          <label key={f} title={MNFlAG_HELP[f] ?? ""} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--text)" }}>
+          <label key={f} title={MNFlAG_HELP[f] ?? ""} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", color: "var(--text)" }}>
             <input type="checkbox" checked={flags.has(f)} onChange={() => onToggle(f)} />
             <span className="mono">{f}</span>
-            <span style={{ fontSize: 10, color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{MNFlAG_HELP[f] ?? ""}</span>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{MNFlAG_HELP[f] ?? ""}</span>
           </label>
         ))}
       </div>
@@ -134,13 +134,13 @@ function FlagsReadonly(props: { flags: string[]; textColor: string | null }) {
     <div>
       <div style={fieldLabelStyle}>Bayraklar (Native · salt okur)</div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-        {props.flags.length === 0 ? <span style={{ fontSize: 11, color: "var(--muted)" }}>Bayrak yok</span> : null}
+        {props.flags.length === 0 ? <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Bayrak yok</span> : null}
         {props.flags.map((f) => (
           <span key={f} className="uw-pill" title={MNFlAG_HELP[f] ?? ""}>{f}</span>
         ))}
       </div>
       {props.textColor ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 4, fontSize: 11 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 4, fontSize: "var(--fs-sm)" }}>
           <span style={{ width: 12, height: 12, background: props.textColor, border: "1px solid var(--border-strong)" }} />
           <span className="mono">{props.textColor}</span>
         </div>
@@ -210,7 +210,7 @@ export function MenuHeaderForm(props: {
       <div>
         <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
           <span className="uw-pill">UW menü</span>
-          <span className="mono" style={{ fontSize: 12, color: "var(--text-strong)" }}>menu.{decl.name}</span>
+          <span className="mono" style={{ fontSize: "var(--fs-md)", color: "var(--text-strong)" }}>menu.{decl.name}</span>
           <button type="button" className="mono" style={linkBtn} onClick={() => onOpenSource(decl.file, decl.line)}>{decl.file}:{decl.line}</button>
         </div>
         <label style={fieldLabelStyle}>Menü metni</label>
@@ -252,7 +252,7 @@ export function MenuHeaderForm(props: {
           </div>
         </div>
         <details style={{ marginTop: 8 }}>
-          <summary style={{ fontSize: 11, color: "var(--muted)", cursor: "pointer" }}>Gelişmiş: kayıt <span className="mono">mesh_name</span> alanı</summary>
+          <summary style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", cursor: "pointer" }}>Gelişmiş: kayıt <span className="mono">mesh_name</span> alanı</summary>
           <div style={noteStyle}>
             <span className="mono">mesh_name = {decl.mesh_name ?? "none"}</span> — Kit bu alanı kullanmıyor; <span className="mono">none</span> olmalı.
             Arka plan için Arka Plan seçicisini kullanın.
@@ -271,8 +271,8 @@ export function MenuHeaderForm(props: {
     <div>
       <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
         <span className="uw-pill">Native menü</span>
-        <span className="mono" style={{ fontSize: 12, color: "var(--text-strong)" }}>menu.{entry.name}</span>
-        {entry.source ? <span className="mono" style={{ marginLeft: "auto", fontSize: 10.5, color: "var(--faint)" }}>{entry.source}</span> : null}
+        <span className="mono" style={{ fontSize: "var(--fs-md)", color: "var(--text-strong)" }}>menu.{entry.name}</span>
+        {entry.source ? <span className="mono" style={{ marginLeft: "auto", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>{entry.source}</span> : null}
       </div>
       {entry.overrideMenu ? (
         <div style={noteStyle}>
@@ -281,7 +281,7 @@ export function MenuHeaderForm(props: {
       ) : (
         <div style={noteStyle}>Native başlığı salt okur. Yeni metin yazarsanız <span className="mono">override menu.{entry.name} "…"</span> eklenir.</div>
       )}
-      <div style={{ background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 2, padding: "5px 7px", marginTop: 5, fontSize: 11.5, color: "var(--muted)" }}>
+      <div style={{ background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 2, padding: "5px 7px", marginTop: 5, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
         Özgün: {entry.text || "(boş)"}
       </div>
       <label style={fieldLabelStyle}>Yeni başlık / menü metni</label>
@@ -309,7 +309,7 @@ export function MenuHeaderForm(props: {
       </div>
       <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 4 }}>
         <div style={fieldLabelStyle}>Şu anki arka plan (Native açılış kodu + proje kancası)</div>
-        <div style={{ fontSize: 11.5, color: entry.backgroundMesh ? "var(--text)" : "var(--muted)", marginBottom: 4 }}>
+        <div style={{ fontSize: "var(--fs-sm)", color: entry.backgroundMesh ? "var(--text)" : "var(--muted)", marginBottom: 4 }}>
           {entry.backgroundMesh ? <span className="mono">mesh.{meshDisplayName(entry.backgroundMesh)}</span> : "Native / tanımsız"}
           {entry.backgroundConditional ? " · koşullu/çoklu olabilir" : ""}
         </div>
@@ -344,7 +344,7 @@ export function MenuHeaderForm(props: {
       <div style={{ marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 4 }}>
         <FlagsReadonly flags={entry.flags} textColor={entry.textColor} />
         <details style={{ marginTop: 6 }}>
-          <summary style={{ fontSize: 11, color: "var(--muted)", cursor: "pointer" }}>Gelişmiş: kayıt <span className="mono">mesh_name</span> alanı</summary>
+          <summary style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", cursor: "pointer" }}>Gelişmiş: kayıt <span className="mono">mesh_name</span> alanı</summary>
           <div style={noteStyle}>
             <span className="mono">mesh_name = {entry.meshName ?? "none"}</span> — Kit bu alanı kullanmıyor; <span className="mono">none</span> olmalı.
           </div>
@@ -449,13 +449,13 @@ export function MenuOptionForm(props: {
         <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
           <span className="uw-pill">NATIVE SEÇENEK</span>
           {ov ? <span className="uw-pill" style={{ color: "var(--warning)", borderColor: "var(--warning)" }}>{ov.disable ? "GİZLİ" : "EZİLDİ"}</span> : null}
-          <span className="mono" style={{ fontSize: 11, color: "var(--text-strong)" }}>menu.{menuName}.{optionId}</span>
+          <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)" }}>menu.{menuName}.{optionId}</span>
         </div>
         {ov ? <div style={noteStyle}>Kaynak: <span className="mono">{ov.file}:{ov.line}</span> {ov.disable ? "· when false ile gizlenmiş" : ""}</div> : null}
         <div style={{ background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 2, padding: "6px 8px", marginTop: 5 }}>
-          <div style={{ fontSize: 10.5, color: "var(--muted)", marginBottom: 2 }}>Native özgün seçenek (salt okur)</div>
-          <div style={{ fontSize: 12, color: "var(--text)" }}>{originalText ?? option.text}</div>
-          {option.conditionSummary ? <div className="mono" style={{ fontSize: 10, color: "var(--muted)", marginTop: 3 }}>koşul: {option.conditionSummary}</div> : null}
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginBottom: 2 }}>Native özgün seçenek (salt okur)</div>
+          <div style={{ fontSize: "var(--fs-md)", color: "var(--text)" }}>{originalText ?? option.text}</div>
+          {option.conditionSummary ? <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 3 }}>koşul: {option.conditionSummary}</div> : null}
         </div>
         <label style={fieldLabelStyle}>UW metni</label>
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} style={{ ...fieldInputStyle, resize: "vertical" }} aria-label="Native seçenek metni" />
@@ -463,7 +463,7 @@ export function MenuOptionForm(props: {
         <textarea value={when} onChange={(e) => setWhen(e.target.value)} rows={2} className="mono" style={{ ...monoInputStyle, resize: "vertical" }} placeholder={ov ? "boş = override koşulu kaldırılır" : "boş = Native koşulu korunur"} aria-label="Native seçenek koşulu" />
         <label style={fieldLabelStyle}>Gövde (UW kodu; <span className="mono">native()</span> Native gövdesini korur)</label>
         <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} className="mono" style={{ ...monoInputStyle, resize: "vertical" }} placeholder={ov ? "boş = override gövdesi kaldırılır" : "boş = Native gövdesi korunur"} aria-label="Native seçenek gövdesi" />
-        <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, marginTop: 6, color: "var(--text)" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", marginTop: 6, color: "var(--text)" }}>
           <input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} />
           Sarmala (<span className="mono">native()</span> ekle)
         </label>
@@ -535,7 +535,7 @@ export function MenuOptionForm(props: {
     <form onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={(e) => onCtrlEnter(e, save)} style={{ display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
         <span className="uw-pill">{isExtend ? (ext?.syntax === "new" ? "YENİ (new menu…)" : "EXTEND") : "UW SEÇENEK"}</span>
-        <span className="mono" style={{ fontSize: 11, color: "var(--text-strong)" }}>{entry.name}.{option.id}</span>
+        <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)" }}>{entry.name}.{option.id}</span>
         {option.originFile && option.originLine ? (
           <button type="button" className="mono" style={{ ...linkBtn, marginLeft: "auto" }} onClick={() => onOpenSource(option.originFile as string, option.originLine as number)}>
             {option.originFile}:{option.originLine}
@@ -842,7 +842,7 @@ export function BackupSection(props: {
 
   return (
     <div style={{ borderTop: "1px solid var(--border)", marginTop: 10, paddingTop: 6 }}>
-      <button type="button" className="uw-btn" style={{ height: 23, fontSize: 11 }} aria-pressed={open} onClick={() => setOpen((v) => !v)}>
+      <button type="button" className="uw-btn" style={{ height: 23, fontSize: "var(--fs-sm)" }} aria-pressed={open} onClick={() => setOpen((v) => !v)}>
         <History size={12} /> Yedekler ({file.split("/").pop()})
       </button>
       {open ? (
@@ -850,14 +850,14 @@ export function BackupSection(props: {
           {error ? <div style={errorBoxStyle}>{error}</div> : null}
           {entries.length === 0 && !error ? <div style={noteStyle}>Bu dosya için henüz yedek yok. Her kayıt son 20 yedeği tutar.</div> : null}
           {entries.slice(0, 8).map((e) => (
-            <div key={e.backup} style={{ display: "flex", alignItems: "center", gap: 5, padding: "3px 0", borderBottom: "1px solid var(--border)", fontSize: 10.5 }}>
+            <div key={e.backup} style={{ display: "flex", alignItems: "center", gap: 5, padding: "3px 0", borderBottom: "1px solid var(--border)", fontSize: "var(--fs-xs)" }}>
               <span style={{ color: "var(--text)", whiteSpace: "nowrap" }}>{fmtTimestamp(e.timestamp)}</span>
               <span className="mono" style={{ color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }} title={e.editKind}>{e.editKind}</span>
               <span style={{ color: "var(--faint)" }}>{e.bytes}B</span>
               <button
                 type="button"
                 className="uw-btn"
-                style={{ height: 20, fontSize: 10, padding: "0 5px" }}
+                style={{ height: 20, fontSize: "var(--fs-xs)", padding: "0 5px" }}
                 disabled={busy}
                 onClick={async () => {
                   const ok = await confirmPlain(
@@ -890,7 +890,7 @@ const linkBtn: CSSProperties = {
   border: "none",
   background: "transparent",
   color: "var(--link)",
-  fontSize: 10.5,
+  fontSize: "var(--fs-xs)",
   cursor: "pointer",
   textDecoration: "underline",
   padding: 0,

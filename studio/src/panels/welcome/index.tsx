@@ -63,14 +63,14 @@ function QuickLink({
       <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
         <span
           style={{
-            fontSize: 13,
+            fontSize: "var(--fs-md)",
             fontWeight: 500,
             color: hover ? "var(--text-strong)" : "var(--text)",
           }}
         >
           {title}
         </span>
-        <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{desc}</span>
+        <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{desc}</span>
       </span>
       <ArrowRight
         size={13}
@@ -202,11 +202,11 @@ export default function WelcomePanel() {
               >
                 UW Studio
               </h1>
-              <span className="mono" style={{ fontSize: 11.5, color: "var(--faint)" }}>
+              <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                 {pkg.version}
               </span>
             </div>
-            <p style={{ margin: "5px 0 0", fontSize: 13, color: "var(--muted)" }}>
+            <p style={{ margin: "5px 0 0", fontSize: "var(--fs-md)", color: "var(--muted)" }}>
               Mount &amp; Blade: Warband mod geliştirme ortamı.
             </p>
           </div>
@@ -238,7 +238,7 @@ export default function WelcomePanel() {
             Yeni Proje
           </button>
           {!inTauri && (
-            <span style={{ fontSize: 11.5, color: "var(--faint)", marginLeft: 4 }}>
+            <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", marginLeft: 4 }}>
               Dosya ve derleme komutları masaüstü uygulamasında etkindir.
             </span>
           )}
@@ -288,12 +288,12 @@ export default function WelcomePanel() {
                 Vazgeç
               </button>
             </div>
-            <div style={{ fontSize: 11.5, color: "var(--faint)" }}>
+            <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
               Boş taban iskeleti (<code className="mono">uw.toml</code>, <code className="mono">main.uw</code>) ve
               başlangıç için boş bir <code className="mono">features/</code> klasörü oluşturulur.
             </div>
             {createError && (
-              <div role="alert" style={{ fontSize: 12, color: "var(--error)" }}>
+              <div role="alert" style={{ fontSize: "var(--fs-md)", color: "var(--error)" }}>
                 {createError}
               </div>
             )}
@@ -301,7 +301,7 @@ export default function WelcomePanel() {
         )}
 
         {createdPath && !createError && (
-          <div style={{ marginTop: 10, fontSize: 12, color: "var(--muted)" }}>
+          <div style={{ marginTop: 10, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
             Proje oluşturuldu: <span className="mono">{createdPath}</span>
           </div>
         )}
@@ -316,7 +316,7 @@ export default function WelcomePanel() {
               gap: 10,
               margin: "28px 0 24px",
               color: "#8a6d3f",
-              fontSize: 10,
+              fontSize: "var(--fs-xs)",
             }}
           >
             <span style={{ flex: 1, height: 1, background: "linear-gradient(90deg, transparent, #9c7f4d 20%, #9c7f4d)" }} />
@@ -344,16 +344,16 @@ export default function WelcomePanel() {
                   Açık Proje
                 </div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text-strong)" }}>
+                  <span style={{ fontSize: "var(--fs-lg)", fontWeight: 600, color: "var(--text-strong)" }}>
                     {baseName(workspace)}
                   </span>
-                  <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{modeLabel}</span>
+                  <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{modeLabel}</span>
                 </div>
                 <div
                   className="mono"
                   title={workspace}
                   style={{
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--faint)",
                     marginTop: 3,
                     overflow: "hidden",
@@ -364,7 +364,7 @@ export default function WelcomePanel() {
                   {workspace}
                 </div>
                 {mod && (
-                  <div className="uw-num" style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
+                  <div className="uw-num" style={{ fontSize: "var(--fs-md)", color: "var(--muted)", marginTop: 6 }}>
                     {mod.blockCount.toLocaleString("tr-TR")} blok · {mod.recordCount.toLocaleString("tr-TR")} kayıt ·{" "}
                     {Object.keys(mod.tables ?? {}).length} tablo
                   </div>
@@ -429,7 +429,7 @@ export default function WelcomePanel() {
                     >
                       <span
                         style={{
-                          fontSize: 12.5,
+                          fontSize: "var(--fs-md)",
                           fontWeight: 500,
                           color: "var(--text-strong)",
                           whiteSpace: "nowrap",
@@ -441,7 +441,7 @@ export default function WelcomePanel() {
                         className="mono"
                         style={{
                           marginLeft: "auto",
-                          fontSize: 11,
+                          fontSize: "var(--fs-sm)",
                           color: "var(--faint)",
                           whiteSpace: "nowrap",
                           overflow: "hidden",
@@ -468,7 +468,7 @@ export default function WelcomePanel() {
                   ))}
                 </div>
               ) : (
-                <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>
+                <p style={{ margin: "10px 0 0", fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55 }}>
                   Henüz açılmış bir proje yok. Bir Warband mod klasörü veya UW projesi açarak başlayabilirsiniz.
                 </p>
               )}
@@ -514,7 +514,7 @@ export default function WelcomePanel() {
         </div>
 
         {/* Minimal Footer Hint */}
-        <div style={{ marginTop: 40, fontSize: 11.5, color: "var(--faint)" }}>
+        <div style={{ marginTop: 40, fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
           Tüm komut ve araçlara hızlı erişim için <kbd>Ctrl+K</kbd>
         </div>
       </div>

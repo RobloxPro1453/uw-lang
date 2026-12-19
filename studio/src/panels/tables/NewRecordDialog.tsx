@@ -18,7 +18,7 @@ const inputStyle: CSSProperties = {
   borderRadius: 2,
   padding: "0 8px",
   color: "var(--text-strong)",
-  fontSize: 12.5,
+  fontSize: "var(--fs-md)",
   outline: "none",
 };
 
@@ -279,7 +279,7 @@ export default function NewRecordDialog(props: NewRecordDialogProps) {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <strong style={{ fontSize: 13.5 }}>
+          <strong style={{ fontSize: "var(--fs-lg)" }}>
             {isDuplicate ? `Kaydı Çoğalt — ${duplicateSource?.id}` : `Yeni Kayıt — ${recordLabel}`}
           </strong>
           <span style={{ flex: 1 }} />
@@ -287,13 +287,13 @@ export default function NewRecordDialog(props: NewRecordDialogProps) {
             <X size={12} />
           </button>
         </div>
-        <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
           Taslak bellekte oluşturulur; dosyaya ilk yazım <strong>Kaydet</strong> ile olur.
         </div>
 
         {!isDuplicate ? (
           <>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-md)" }}>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, opacity: positional ? 0.55 : 1 }}>
                 <input type="radio" name="new-mode" disabled={positional} checked={mode === "like"} onChange={() => setMode("like")} />
                 Native'den kopyala (<span className="mono">like</span>)
@@ -307,7 +307,7 @@ export default function NewRecordDialog(props: NewRecordDialogProps) {
                 Native kaydını ez (<span className="mono">override</span>) — <span className="mono">native.lock</span>
               </label>
               {positional ? (
-                <div style={{ fontSize: 11, color: "var(--warning)" }}>
+                <div style={{ fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
                   Bu tabloda Native kayıtların kit adı/ID'si yok (konum tablosu); şablon seçilemez, yalnız
                   şemadan boş taslak (<span className="mono">like none</span>) açılır.
                 </div>
@@ -316,7 +316,7 @@ export default function NewRecordDialog(props: NewRecordDialogProps) {
 
             {mode === "like" || mode === "override" ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   Taban kayıt (atlas; {atlasTroops.length} Native {recordWord})
                 </span>
                 <SearchSelect
@@ -328,24 +328,24 @@ export default function NewRecordDialog(props: NewRecordDialogProps) {
                   placeholder="Native taban seçin..."
                 />
                 {mode === "override" ? (
-                  <span style={{ fontSize: 11, color: "var(--warning)" }}>
+                  <span style={{ fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
                     Native kaydı ezeceksin; <span className="mono">native.lock</span> parmak izi izler. Kit güncellenirse
                     derleme <span className="mono">--relock</span> ister.
                   </span>
                 ) : (
-                  <span style={{ fontSize: 11, color: "var(--faint)" }}>
+                  <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                     like tabanı yalnız kit atlasından çözülür; yazılmayan alanlar tabandan kalıtılır.
                   </span>
                 )}
               </div>
             ) : (
-              <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+              <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 <span className="mono">like none</span>: şemada varsayılanı olmayan zorunlu alanlar yazılmadan kayıt
                 katmanı reddeder; form eksikleri kırmızı listeler.
               </div>
             )}
 
-            <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 12 }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-md)" }}>
               <span>Kimlik {mode === "override" ? "(Native kaydın id'si korunur)" : `(önek önerisi ${schema.idPrefix || "yok"})`}</span>
               <input
                 value={mode === "override" ? baseId : id}
@@ -359,7 +359,7 @@ export default function NewRecordDialog(props: NewRecordDialogProps) {
               {!isDuplicate && mode !== "override" && trimmedId !== "" ? (
                 <span
                   style={{
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     color: !idFormatOk || projectConflict || atlasConflict ? "var(--error)" : "var(--success)",
                   }}
                 >
@@ -373,14 +373,14 @@ export default function NewRecordDialog(props: NewRecordDialogProps) {
                 </span>
               ) : null}
               {mode === "override" && baseId && projectConflict ? (
-                <span style={{ fontSize: 11, color: "var(--error)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--error)" }}>
                   Bu Native kaydın projede zaten override'ı var: {projectConflict}. Var olan kaydı düzenleyin.
                 </span>
               ) : null}
             </label>
           </>
         ) : (
-          <div style={{ fontSize: 12, color: "var(--muted)" }}>
+          <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>
             <div>
               Kaynak: <span className="mono">{duplicateSource?.id}</span> ({duplicateSource?.mode}
               {duplicateSource?.like ? ` · like ${duplicateSource.like}` : ""})
@@ -392,7 +392,7 @@ export default function NewRecordDialog(props: NewRecordDialogProps) {
           </div>
         )}
 
-        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 12 }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-md)" }}>
           <span>Hedef dosya (proje köküne göreli)</span>
           <SearchSelect
             value={file}
@@ -402,7 +402,7 @@ export default function NewRecordDialog(props: NewRecordDialogProps) {
             allowCustom
             searchPlaceholder="Dosya ara ya da yeni yol yaz..."
           />
-          {!fileOk ? <span style={{ fontSize: 11, color: "var(--error)" }}>Geçerli bir .uw yolu girin (proje içinde, .. yok).</span> : null}
+          {!fileOk ? <span style={{ fontSize: "var(--fs-sm)", color: "var(--error)" }}>Geçerli bir .uw yolu girin (proje içinde, .. yok).</span> : null}
         </label>
 
         {error ? <div className="uw-banner uw-banner-error" style={{ whiteSpace: "pre-wrap", userSelect: "text" }}>{error}</div> : null}

@@ -18,14 +18,14 @@ import {
 import { decodeF32 } from "../../../lib/brfThree";
 
 const BTN = "uw-btn uw-btn-sm";
-const TINY: React.CSSProperties = { padding: "1px 6px", fontSize: 10.5 };
+const TINY: React.CSSProperties = { padding: "1px 6px", fontSize: "var(--fs-xs)" };
 const INPUT: React.CSSProperties = {
   background: "var(--surface)",
   color: "var(--text)",
   border: "1px solid var(--border)",
   borderRadius: 4,
   height: 22,
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   padding: "0 5px",
 };
 const PANEL: React.CSSProperties = {
@@ -35,7 +35,7 @@ const PANEL: React.CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: 6,
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
 };
 const VERTEX_PAGE = 16;
 const AXES = ["X", "Y", "Z"] as const;
@@ -370,7 +370,7 @@ export default function AiTools({
     });
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 11.5 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: "var(--fs-sm)" }}>
       {(!ai.present || detect === "v3" || detect === "v2" || detect === "v0") && (
         <div style={{ color: "var(--muted)" }}>
           {detect === "v3"
@@ -693,7 +693,7 @@ export default function AiTools({
               <input
                 type="file"
                 accept=".obj,text/plain"
-                style={{ fontSize: 10.5 }}
+                style={{ fontSize: "var(--fs-xs)" }}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (!f) return;
@@ -788,12 +788,12 @@ export default function AiTools({
               </div>
             )}
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
-              <label style={{ fontSize: 10.5 }}>
+              <label style={{ fontSize: "var(--fs-xs)" }}>
                 PNG:{" "}
                 <input
                   type="file"
                   accept="image/png,.png"
-                  style={{ fontSize: 10.5 }}
+                  style={{ fontSize: "var(--fs-xs)" }}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     if (!f) return;
@@ -808,12 +808,12 @@ export default function AiTools({
                   }}
                 />
               </label>
-              <label style={{ fontSize: 10.5 }}>
+              <label style={{ fontSize: "var(--fs-xs)" }}>
                 JSON:{" "}
                 <input
                   type="file"
                   accept="application/json,.json"
-                  style={{ fontSize: 10.5 }}
+                  style={{ fontSize: "var(--fs-xs)" }}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     if (!f) return;
@@ -919,7 +919,7 @@ export default function AiTools({
           <input
             type="file"
             accept="application/json,.json"
-            style={{ fontSize: 10.5 }}
+            style={{ fontSize: "var(--fs-xs)" }}
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (!f) return;

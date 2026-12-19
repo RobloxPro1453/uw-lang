@@ -66,7 +66,7 @@ const inputStyle: CSSProperties = {
   boxShadow: "var(--input-inset)",
   padding: "0 8px",
   color: "var(--text-strong)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontFamily: "inherit",
   outline: "none",
 };
@@ -86,15 +86,15 @@ const groupHeader: CSSProperties = {
   padding: "6px 10px",
   borderBottom: "1px solid var(--border)",
   background: "var(--surface-subtle)",
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   fontWeight: 700,
   letterSpacing: "0.03em",
   textTransform: "uppercase",
   color: "var(--muted)",
 };
 
-const hintStyle: CSSProperties = { fontSize: 10.5, color: "var(--faint)" };
-const errorHintStyle: CSSProperties = { fontSize: 10.5, color: "var(--error)" };
+const hintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--faint)" };
+const errorHintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--error)" };
 
 const rowStyle: CSSProperties = {
   display: "grid",
@@ -225,20 +225,20 @@ export default function ItemForm(props: ItemFormProps) {
   const badgeFor = (sf: WorkshopSchemaField) => {
     const state = writtenBadgeState(sf);
     if (state === "clearing") {
-      return <span style={{ fontSize: 10.5, color: "var(--warning)" }}>Kalıtıma dönecek</span>;
+      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>Kalıtıma dönecek</span>;
     }
     if (state === "written") {
-      return <span style={{ fontSize: 10.5, color: "var(--link)" }}>Yazılan</span>;
+      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--link)" }}>Yazılan</span>;
     }
     if (draft && draft.mode === "new") {
       return (
-        <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
           Kalıtım{draft.like ? `: ${draft.like}` : ""}
         </span>
       );
     }
-    if (isNative) return <span style={{ fontSize: 10.5, color: "var(--faint)" }}>Native</span>;
-    return <span style={{ fontSize: 10.5, color: "var(--faint)" }}>Kalıtım</span>;
+    if (isNative) return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Native</span>;
+    return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Kalıtım</span>;
   };
 
   const clearButton = (sf: WorkshopSchemaField) => {
@@ -250,7 +250,7 @@ export default function ItemForm(props: ItemFormProps) {
         <button
           type="button"
           className="uw-btn uw-btn-sm"
-          style={{ height: 20, fontSize: 10.5, padding: "0 5px" }}
+          style={{ height: 20, fontSize: "var(--fs-xs)", padding: "0 5px" }}
           title="Kalıtıma döndürmeyi iptal et"
           onClick={() => onClearToggle(sf.name, false)}
         >
@@ -263,7 +263,7 @@ export default function ItemForm(props: ItemFormProps) {
       <button
         type="button"
         className="uw-btn uw-btn-sm"
-        style={{ height: 20, fontSize: 10.5, padding: "0 5px" }}
+        style={{ height: 20, fontSize: "var(--fs-xs)", padding: "0 5px" }}
         title="Bu alanı bildirimden kaldır; Kaydet anında kalıtım değerine döner"
         onClick={() => onClearToggle(sf.name, true)}
       >
@@ -296,7 +296,7 @@ export default function ItemForm(props: ItemFormProps) {
         <label
           key={c.name}
           title={`${c.name}${c.value !== null ? ` = ${c.value}` : ""}`}
-          style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, minWidth: 0 }}
+          style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-md)", minWidth: 0 }}
         >
           <input
             type="checkbox"
@@ -516,7 +516,7 @@ export default function ItemForm(props: ItemFormProps) {
           key={partName}
           style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 10px", minWidth: 0 }}
         >
-          <span title={`${statsSf.name}.${partName} · ${statsSf.source}`} style={{ width: 150, fontSize: 12, color: "var(--text)", flexShrink: 0 }}>
+          <span title={`${statsSf.name}.${partName} · ${statsSf.source}`} style={{ width: 150, fontSize: "var(--fs-md)", color: "var(--text)", flexShrink: 0 }}>
             {label}
           </span>
           <select
@@ -534,7 +534,7 @@ export default function ItemForm(props: ItemFormProps) {
               color: "var(--text-strong)",
               border: "1px solid var(--input-border)",
               borderRadius: 2,
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
             }}
           >
             {options.map((value) => (
@@ -555,7 +555,7 @@ export default function ItemForm(props: ItemFormProps) {
         key={partName}
         style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 10px", minWidth: 0 }}
       >
-        <span title={`${statsSf.name}.${partName} · ${statsSf.source}`} style={{ width: 150, fontSize: 12, color: "var(--text)", flexShrink: 0 }}>
+        <span title={`${statsSf.name}.${partName} · ${statsSf.source}`} style={{ width: 150, fontSize: "var(--fs-md)", color: "var(--text)", flexShrink: 0 }}>
           {label}
         </span>
         <input
@@ -569,7 +569,7 @@ export default function ItemForm(props: ItemFormProps) {
           style={{
             width: 66,
             height: 24,
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             padding: "0 6px",
             textAlign: "right",
             borderColor: invalid ? "var(--error)" : undefined,
@@ -597,7 +597,7 @@ export default function ItemForm(props: ItemFormProps) {
           background: "var(--surface-subtle)",
         }}
       >
-        <span className="mono uw-heading" style={{ fontSize: 13.5 }}>
+        <span className="mono uw-heading" style={{ fontSize: "var(--fs-lg)" }}>
           {record.kind}.{record.id}
         </span>
         <span className="uw-badge">{modeBadge}</span>
@@ -607,11 +607,11 @@ export default function ItemForm(props: ItemFormProps) {
           </span>
         ) : null}
         {nameSf ? (
-          <span style={{ fontSize: 12, color: "var(--muted)", fontStyle: "italic" }}>
+          <span style={{ fontSize: "var(--fs-md)", color: "var(--muted)", fontStyle: "italic" }}>
             “{display(nameSf) || "—"}”
           </span>
         ) : null}
-        <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
+        <span className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>
           {sourceLabel}
         </span>
         <div style={{ flex: 1 }} />
@@ -715,7 +715,7 @@ export default function ItemForm(props: ItemFormProps) {
           </div>
           {idSf ? (
             <div style={rowStyle}>
-              <label htmlFor={`field-${record.id}-id`} title="id · record id değiştirilemez" style={{ fontSize: 12, color: "var(--text)", display: "flex", flexDirection: "column" }}>
+              <label htmlFor={`field-${record.id}-id`} title="id · record id değiştirilemez" style={{ fontSize: "var(--fs-md)", color: "var(--text)", display: "flex", flexDirection: "column" }}>
                 <span>Kimlik (id)</span>
                 {idSf.source ? <span className="mono" style={hintStyle}>{idSf.source}</span> : null}
               </label>
@@ -732,7 +732,7 @@ export default function ItemForm(props: ItemFormProps) {
           ) : null}
           {nameSf ? (
             <div style={{ ...rowStyle, borderBottom: "none" }}>
-              <label htmlFor={`field-${record.id}-name`} title={`name · ${nameSf.source}`} style={{ fontSize: 12, color: "var(--text)", display: "flex", flexDirection: "column" }}>
+              <label htmlFor={`field-${record.id}-name`} title={`name · ${nameSf.source}`} style={{ fontSize: "var(--fs-md)", color: "var(--text)", display: "flex", flexDirection: "column" }}>
                 <span>Ad</span>
                 <span style={hintStyle}>Çoğul ad kit şemasında yok</span>
                 {nameSf.source ? <span className="mono" style={hintStyle}>{nameSf.source}</span> : null}
@@ -763,7 +763,7 @@ export default function ItemForm(props: ItemFormProps) {
               {clearButton(flagsSf)}
             </div>
             {!hasFlagModel ? (
-              <div style={{ padding: "8px 10px", fontSize: 11.5, color: "var(--warning)" }}>
+              <div style={{ padding: "8px 10px", fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
                 Atlas bağlı değil: bayrak sabitleri gösterilemiyor. Ham <span className="mono">item_flags</span> değeri:
                 <input
                   value={flagsText}
@@ -776,7 +776,7 @@ export default function ItemForm(props: ItemFormProps) {
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "8px 10px" }}>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
-                  <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 12, minWidth: 240, flex: "1 1 240px" }}>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-md)", minWidth: 240, flex: "1 1 240px" }}>
                     <span title="item_flags düşük baytı (maske 255, itp_type_*)">Tür (itp_type_)</span>
                     <SearchSelect
                       value={selectedTypeName}
@@ -794,7 +794,7 @@ export default function ItemForm(props: ItemFormProps) {
                       onChange={(next) => setFlagsText(setEnumFlagText(flagsText, flagsSf, typeEnumIndex, next || null), "Tür")}
                     />
                     {!selectedTypeName ? (
-                      <span style={{ fontSize: 10.5, color: "var(--warning)" }}>
+                      <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>
                         Tür seçilmedi (0): oyun eşyayı tanımayabilir; kayıt katmanı yine doğrular.
                       </span>
                     ) : (
@@ -802,7 +802,7 @@ export default function ItemForm(props: ItemFormProps) {
                     )}
                   </label>
                   {attachEnumIndex >= 0 ? (
-                    <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 12, minWidth: 220, flex: "1 1 220px" }}>
+                    <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-md)", minWidth: 220, flex: "1 1 220px" }}>
                       <span title="itp_attachment_mask (0xF00): takma/bağlama noktası">Bağlantı eki (itp_attachment_mask)</span>
                       <SearchSelect
                         value={selectedAttachName ?? ""}
@@ -827,7 +827,7 @@ export default function ItemForm(props: ItemFormProps) {
                 </div>
 
                 <div>
-                  <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 2 }}>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 2 }}>
                     Bayraklar <span className="mono" style={hintStyle}>(itp_*)</span>
                   </div>
                   <div style={{ border: "1px solid var(--border)", borderRadius: 3 }}>
@@ -840,7 +840,7 @@ export default function ItemForm(props: ItemFormProps) {
                     )}
                   </div>
                   {!flagSet.has("itp_merchandise") ? (
-                    <div style={{ fontSize: 10.5, color: "var(--warning)", marginTop: 3 }}>
+                    <div style={{ fontSize: "var(--fs-xs)", color: "var(--warning)", marginTop: 3 }}>
                       itp_merchandise kapalı: eşya dükkânlarda satılmaz (engellemez).
                     </div>
                   ) : null}
@@ -859,7 +859,7 @@ export default function ItemForm(props: ItemFormProps) {
               {clearButton(capsSf)}
             </div>
             {capsSf.flagConstants.length === 0 && capsSf.enums.every((e) => (e.options?.length ?? 0) === 0) ? (
-              <div style={{ padding: "8px 10px", fontSize: 11.5, color: "var(--warning)" }}>
+              <div style={{ padding: "8px 10px", fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
                 Atlas bağlı değil: yetenek sabitleri gösterilemiyor. Ham <span className="mono">item_capabilities</span> değeri:
                 <input
                   value={display(capsSf)}
@@ -878,7 +878,7 @@ export default function ItemForm(props: ItemFormProps) {
                     const current = selectedEnumOption(flagNames, capsSf, idx) ?? "";
                     const groupLabel = ITEM_CAPABILITY_GROUP_LABELS[group.prefix] ?? `Grup ${idx + 1}`;
                     return (
-                      <label key={`${group.prefix}:${idx}`} style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 12, minWidth: 0 }}>
+                      <label key={`${group.prefix}:${idx}`} style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-md)", minWidth: 0 }}>
                         <span title={`${group.prefix} (maske ${group.maskText})`}>{groupLabel}</span>
                         <SearchSelect
                           value={current}
@@ -907,7 +907,7 @@ export default function ItemForm(props: ItemFormProps) {
                   })}
                 </div>
                 <div>
-                  <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 2 }}>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 2 }}>
                     Tek bit yetenekler <span className="mono" style={hintStyle}>(itcf_*)</span>
                   </div>
                   <div style={{ border: "1px solid var(--border)", borderRadius: 3 }}>
@@ -939,7 +939,7 @@ export default function ItemForm(props: ItemFormProps) {
               {clearButton(modSf)}
             </div>
             {modSf.flagConstants.length === 0 ? (
-              <div style={{ padding: "8px 10px", fontSize: 11.5, color: "var(--warning)" }}>
+              <div style={{ padding: "8px 10px", fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
                 Atlas bağlı değil: modifikatör sabitleri gösterilemiyor. Ham değer:
                 <input
                   value={display(modSf)}
@@ -959,7 +959,7 @@ export default function ItemForm(props: ItemFormProps) {
                   new Set(parseFlagNamesFromText(display(modSf))),
                   170,
                 )}
-                <div style={{ padding: "4px 10px 6px", fontSize: 10.5, color: "var(--faint)" }}>
+                <div style={{ padding: "4px 10px 6px", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                   Bu eşyaya uygulanabilecek eşya modifikatörleri; boş liste (<span className="mono">[]</span>) = yok.
                 </div>
               </>
@@ -977,7 +977,7 @@ export default function ItemForm(props: ItemFormProps) {
           </div>
           {valueSf ? (
             <div style={{ ...rowStyle, gridTemplateColumns: "170px minmax(0, 1fr) 110px", borderBottom: "1px solid var(--border)" }}>
-              <label htmlFor={`field-${record.id}-value`} title={`value · ${valueSf.source}`} style={{ fontSize: 12, color: "var(--text)", display: "flex", flexDirection: "column" }}>
+              <label htmlFor={`field-${record.id}-value`} title={`value · ${valueSf.source}`} style={{ fontSize: "var(--fs-md)", color: "var(--text)", display: "flex", flexDirection: "column" }}>
                 <span>Değer</span>
                 <span style={hintStyle}>Tam sayı (oyun para birimi)</span>
                 {valueSf.source ? <span className="mono" style={hintStyle}>{valueSf.source}</span> : null}
@@ -1002,14 +1002,14 @@ export default function ItemForm(props: ItemFormProps) {
           {statsSf ? (
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", borderBottom: "1px solid var(--border)", background: "var(--surface-subtle)" }}>
-                <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text)" }}>
                   {statsSf.name} ({statsSf.parts.length} parça)
                 </span>
                 <span style={{ flex: 1 }} />
                 {badgeFor(statsSf)}
                 {clearButton(statsSf)}
               </div>
-              <div style={{ fontSize: 10.5, color: "var(--faint)", padding: "4px 10px 0" }}>
+              <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", padding: "4px 10px 0" }}>
                 {typeName
                   ? `Öne çıkanlar (kit örneklerine dayalı öneri): ${itemTypeLabel(typeName)} türü; diğer parçalar katlanmış ama düzenlenebilir.`
                   : "Tür seçilmeden tüm 15 istatistik parçası açık gösterilir."}
@@ -1019,7 +1019,7 @@ export default function ItemForm(props: ItemFormProps) {
               </div>
               {statSplit.others.length > 0 ? (
                 <details style={{ borderTop: "1px solid var(--border)", padding: "4px 10px 8px" }}>
-                  <summary style={{ cursor: "pointer", fontSize: 11.5, color: "var(--muted)" }}>
+                  <summary style={{ cursor: "pointer", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                     Diğer alanlar ({statSplit.others.length}) — gizlenmez
                   </summary>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))", gap: 0, paddingTop: 4 }}>
@@ -1027,7 +1027,7 @@ export default function ItemForm(props: ItemFormProps) {
                   </div>
                 </details>
               ) : null}
-              <div style={{ padding: "4px 10px 8px", fontSize: 10.5, color: "var(--faint)", lineHeight: 1.4 }}>
+              <div style={{ padding: "4px 10px 8px", fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.4 }}>
                 Bit alanları şemadan (items.toml): ağırlık ham değeri × 0.25 = oyun kg değeri (header_items.py get_weight).
                 Hasar türleri: 0 kesme (cut), 1 delme (pierce), 2 ezme (blunt).
               </div>
@@ -1113,7 +1113,7 @@ export default function ItemForm(props: ItemFormProps) {
                       </div>
                       <div style={{ maxHeight: 180, overflow: "auto", border: "1px solid var(--border)", borderRadius: 3, background: "var(--surface)" }}>
                         {pickerMeshes.total === 0 ? (
-                          <div style={{ padding: 8, fontSize: 11.5, color: "var(--faint)" }}>
+                          <div style={{ padding: 8, fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                             {selectedBrfFile
                               ? selectedBrfFile.meshes.length === 0
                                 ? "Bu BRF'de mesh bulunamadı (okunamadı ya da boş)."
@@ -1123,13 +1123,13 @@ export default function ItemForm(props: ItemFormProps) {
                         ) : (
                           pickerMeshes.capped.map((meshName) => (
                             <div key={meshName} style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 6px", borderBottom: "1px solid var(--border)" }}>
-                              <span className="mono" style={{ flex: 1, minWidth: 0, fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              <span className="mono" style={{ flex: 1, minWidth: 0, fontSize: "var(--fs-sm)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                 {meshName}
                               </span>
                               <button
                                 type="button"
                                 className="uw-btn uw-btn-sm"
-                                style={{ height: 21, fontSize: 10.5, padding: "0 6px" }}
+                                style={{ height: 21, fontSize: "var(--fs-xs)", padding: "0 6px" }}
                                 title="Bu mesh'i eşyanın mesh listesine ekle"
                                 onClick={() => {
                                   addMeshRow(meshName, "0");
@@ -1149,14 +1149,14 @@ export default function ItemForm(props: ItemFormProps) {
                       ) : null}
                     </>
                   ) : (
-                    <div style={{ fontSize: 11.5, color: "var(--faint)" }}>
+                    <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                       {brfIndex.loading
                         ? "BRF dosyaları taranıyor…"
                         : "Çalışma alanında .brf dosyası bulunamadı. Aşağıdan mesh adını elle yazabilirsiniz."}
                     </div>
                   )}
                   {brfIndex.warnings.length > 0 ? (
-                    <div style={{ fontSize: 10.5, color: "var(--warning)", lineHeight: 1.35 }}>
+                    <div style={{ fontSize: "var(--fs-xs)", color: "var(--warning)", lineHeight: 1.35 }}>
                       {brfIndex.warnings.slice(0, 3).map((w, i) => (
                         <div key={i}>⚠ {w}</div>
                       ))}
@@ -1201,7 +1201,7 @@ export default function ItemForm(props: ItemFormProps) {
 
               <div style={{ border: "1px solid var(--border)", borderRadius: 3 }}>
                 {meshRows.length === 0 ? (
-                  <div style={{ padding: "8px 10px", fontSize: 11.5, color: "var(--faint)" }}>
+                  <div style={{ padding: "8px 10px", fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                     Mesh yok. İlk satır varsayılan (normal) görünümdür.
                   </div>
                 ) : (
@@ -1219,7 +1219,7 @@ export default function ItemForm(props: ItemFormProps) {
                           background: previewMeshIndex === idx ? "var(--row-selected, rgba(80,140,255,0.12))" : "transparent",
                         }}
                       >
-                        <span className="uw-num" style={{ width: 20, textAlign: "right", fontSize: 10.5, color: "var(--faint)" }}>
+                        <span className="uw-num" style={{ width: 20, textAlign: "right", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                           {idx + 1}
                         </span>
                         <input
@@ -1250,7 +1250,7 @@ export default function ItemForm(props: ItemFormProps) {
                             borderRadius: 2,
                             padding: "0 5px",
                             color: "var(--text-strong)",
-                            fontSize: 12,
+                            fontSize: "var(--fs-md)",
                             textAlign: "right",
                             borderColor: invalidValue ? "var(--error)" : undefined,
                           }}
@@ -1305,7 +1305,7 @@ export default function ItemForm(props: ItemFormProps) {
                   })
                 )}
               </div>
-              <div style={{ fontSize: 10.5, color: "var(--faint)", lineHeight: 1.4 }}>
+              <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.4 }}>
                 Satır = (mesh adı, sayısal değer). İlk satır varsayılan görünümdür; sayısal değer mesh'in hangi eşya
                 modifikatörleriyle eşleştiğini belirtir (module_items.py:12-16). Kayıtlı kayıt silinmez; satırı
                 kaldırmak yalnız kaydetmeyle dosyaya yazılır.
@@ -1341,7 +1341,7 @@ export default function ItemForm(props: ItemFormProps) {
                   padding: "5px 8px",
                   color: "var(--text-strong)",
                   fontFamily: "monospace",
-                  fontSize: 12,
+                  fontSize: "var(--fs-md)",
                   outline: "none",
                 }}
               />
@@ -1350,7 +1350,7 @@ export default function ItemForm(props: ItemFormProps) {
                   Ham alan (raw, isteğe bağlı): çoklu tetik kit sözdizimiyle yazılır; kayıt katmanı doğrular.
                 </span>
                 {!draft && !isNative ? (
-                  <button type="button" className="uw-btn uw-btn-sm" style={{ height: 22, fontSize: 11, padding: "0 6px" }} onClick={onOpenCode}>
+                  <button type="button" className="uw-btn uw-btn-sm" style={{ height: 22, fontSize: "var(--fs-sm)", padding: "0 6px" }} onClick={onOpenCode}>
                     <SquareArrowOutUpRight size={11} /> Kodu Aç
                   </button>
                 ) : null}
@@ -1371,7 +1371,7 @@ export default function ItemForm(props: ItemFormProps) {
             <div style={{ padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 5, alignItems: "center" }}>
                 {soldIds.length === 0 ? (
-                  <span style={{ fontSize: 11.5, color: "var(--faint)" }}>Fraksiyon seçilmedi.</span>
+                  <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>Fraksiyon seçilmedi.</span>
                 ) : (
                   soldIds.map((id) => {
                     const known = factionLabelById.has(id);
@@ -1383,7 +1383,7 @@ export default function ItemForm(props: ItemFormProps) {
                           display: "inline-flex",
                           alignItems: "center",
                           gap: 4,
-                          fontSize: 11,
+                          fontSize: "var(--fs-sm)",
                           height: 22,
                           color: known ? "var(--text)" : "var(--error)",
                           borderColor: known ? "var(--border)" : "var(--error)",
@@ -1436,7 +1436,7 @@ export default function ItemForm(props: ItemFormProps) {
                   <span style={{ ...hintStyle, color: "var(--warning)" }}>Atlas/projede fraksiyon bulunamadı.</span>
                 ) : null}
               </div>
-              <div style={{ fontSize: 10.5, color: "var(--faint)", lineHeight: 1.4 }}>
+              <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.4 }}>
                 Eşyanın dükkânlarda görüneceği fraksiyonlar (<span className="mono">list:ref:factions</span>; isteğe bağlı).
                 Kırık fraksiyon referansı kaydetme sırasında kayıt katmanınca reddedilebilir.
               </div>
@@ -1445,7 +1445,7 @@ export default function ItemForm(props: ItemFormProps) {
         ) : null}
 
         {warningsByField.size > 0 ? (
-          <section style={{ ...groupStyle, padding: "6px 10px", fontSize: 11.5, color: "var(--warning)" }}>
+          <section style={{ ...groupStyle, padding: "6px 10px", fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
             {Array.from(warningsByField.entries()).map(([field, list]) => (
               <div key={field} style={{ marginBottom: 3 }}>
                 <span className="mono" style={{ color: "var(--muted)" }}>

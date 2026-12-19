@@ -11,14 +11,13 @@ import {
   Copy,
   GitCompare,
   ListChecks,
+  MoreHorizontal,
   Plus,
-  Redo2,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
   Trash2,
-  Undo2,
 } from "lucide-react";
 import {
   api,
@@ -30,6 +29,8 @@ import {
 import { useStudio } from "../../store";
 import { createValueCommand, type HistoryEvent } from "../../history";
 import CenterNote from "../../components/CenterNote";
+import { useContextMenu } from "../../components/ContextMenu";
+import { useDevDetails } from "../../devDetails";
 import SearchSelect from "../../components/SearchSelect";
 import RawTablesPanel from "./RawTablesPanel";
 import TroopForm from "./TroopForm";
@@ -213,7 +214,7 @@ function baseName(path: string): string {
 
 const smallBtn: CSSProperties = {
   height: 26,
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   padding: "0 7px",
 };
 
@@ -226,8 +227,6 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
     history,
     historyState,
     historyExecute,
-    historyUndo,
-    historyRedo,
     historyMarkSaved,
     openPanel,
   } = useStudio();
@@ -247,7 +246,9 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
   const [filter, setFilter] = useState("");
   const [factionFilter, setFactionFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
-  const [onlyWritten, setOnlyWritten] = useState(false);
+  const [onlyWritten, setOnlyWritten] = useState(true);
+  const { openContextMenu } = useContextMenu();
+  const devDetails = useDevDetails();
   const [listLimit, setListLimit] = useState(300);
   const [itemPreviewIndex, setItemPreviewIndex] = useState<number | null>(null);
   const [codeHitsState, setCodeHitsState] = useState<{
@@ -345,7 +346,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
     setFilter("");
     setFactionFilter("");
     setTypeFilter("");
-    setOnlyWritten(false);
+    setOnlyWritten(true);
     setItemPreviewIndex(null);
     setCodeHitsState({ hits: [], loading: false, truncated: false });
     setActiveTab("troops");
@@ -2527,7 +2528,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
               className={`uw-btn uw-btn-sm ${active ? "uw-btn-primary" : ""}`}
               style={{
                 height: 27,
-                fontSize: 11.5,
+                fontSize: "var(--fs-sm)",
                 borderRadius: "4px 4px 0 0",
                 borderBottom: active ? "2px solid var(--accent)" : undefined,
               }}
@@ -2658,168 +2659,116 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                 />
               </div>
             ) : null}
-            <button
-              type="button"
-              className={`uw-pill ${!onlyWritten ? "active" : ""}`}
-              style={{ height: 24, fontSize: 11.5 }}
-              onClick={() => setOnlyWritten(false)}
-              title="Proje kayıtları + Native atlas kayıtları"
-            >
-              Tümü
-            </button>
-            <button
-              type="button"
-              className={`uw-pill ${onlyWritten ? "active" : ""}`}
-              style={{ height: 24, fontSize: 11.5 }}
-              onClick={() => setOnlyWritten(true)}
-              title="Yalnız projede yazılan (new/override) kayıtlar ve taslaklar"
-            >
-              Yazılanlar
-            </button>
+            <div className="uw-segmented" role="group" aria-label="Hangi kayıtlar">
+              <button
+                type="button"
+                className={onlyWritten ? "active" : ""}
+                onClick={() => setOnlyWritten(true)}
+                title="Yalnız bu projede yazılan kayıtlar"
+              >
+                Projem
+              </button>
+              <button
+                type="button"
+                className={!onlyWritten ? "active" : ""}
+                onClick={() => setOnlyWritten(false)}
+                title="Proje kayıtları ve oyunun kendi (Native) kayıtları"
+              >
+                Tümü
+              </button>
+            </div>
+            <span style={{ flex: 1 }} />
+            {!data?.atlasFound && data ? (
+              <span
+                style={{ fontSize: "var(--fs-sm)", color: "var(--warning)", whiteSpace: "nowrap" }}
+                title="Oyun verisi bağlı değil: kalıtım değerleri ve doğrulama kapalı. Çözüm: uw setup"
+              >
+                <AlertTriangle size={12} style={{ verticalAlign: -2 }} /> Oyun verisi yok
+              </span>
+            ) : null}
             <button
               type="button"
               className="uw-btn uw-btn-sm"
               style={smallBtn}
               disabled={!schema || !data?.atlasFound}
-              title={!data?.atlasFound ? "Atlas gerekli (uw setup)" : "Şablondan yeni kayıt taslağı (Ctrl+N)"}
+              title={!data?.atlasFound ? "Oyun verisi gerekli (uw setup)" : "Yeni kayıt (Ctrl+N)"}
               onClick={openNewDialog}
             >
               <Plus size={12} /> Yeni
             </button>
             <button
               type="button"
-              className="uw-btn uw-btn-sm"
+              className="uw-btn uw-btn-sm uw-btn-icon"
               style={smallBtn}
-              disabled={!duplicateSource}
-              title="Seçili kaydı çoğaltarak yeni taslak oluştur (Ctrl+D)"
-              onClick={openDuplicateDialog}
-            >
-              <Copy size={12} /> Çoğalt
-            </button>
-            <span style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />
-            <button
-              type="button"
-              className={`uw-btn uw-btn-sm ${bulkOpen ? "uw-btn-primary" : ""}`}
-              style={smallBtn}
-              disabled={!schema}
-              title="Çoklu seçimle toplu düzenleme: sayısal değiştir, bayrak aç/kapat, değer ayarla, listeye ekle/çıkar, referans değiştir, kaynaktan kopyala"
-              onClick={() => {
-                if (bulkOpen) exitBulkMode();
-                else enterBulkMode();
+              aria-label="Diğer işlemler"
+              title="Diğer işlemler"
+              onClick={(e) => {
+                const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                openContextMenu(
+                  { clientX: r.left, clientY: r.bottom + 2, preventDefault() {}, stopPropagation() {} } as unknown as MouseEvent,
+                  [
+                    { label: "Çoğalt", shortcut: "Ctrl+D", icon: <Copy size={13} />, disabled: !duplicateSource, onSelect: openDuplicateDialog },
+                    {
+                      label: bulkOpen ? "Toplu düzenlemeden çık" : "Toplu düzenle",
+                      icon: <ListChecks size={13} />,
+                      disabled: !schema,
+                      onSelect: () => (bulkOpen ? exitBulkMode() : enterBulkMode()),
+                    },
+                    {
+                      label: "Karşılaştır",
+                      icon: <GitCompare size={13} />,
+                      disabled: !schema || sideOptions.length === 0,
+                      onSelect: () => openCompare(),
+                    },
+                    { separator: true },
+                    {
+                      label: "Native hâline döndür",
+                      icon: <RotateCcw size={13} />,
+                      disabled: !selectedRevertEligibility.ok || saving,
+                      onSelect: () => {
+                        if (selectedEntry) void removeRecord(selectedEntry, "revert_override");
+                      },
+                    },
+                    {
+                      label: "Sil",
+                      icon: <Trash2 size={13} />,
+                      danger: true,
+                      disabled: !selectedDeleteEligibility.ok || saving,
+                      onSelect: () => {
+                        if (selectedEntry) void removeRecord(selectedEntry, "delete");
+                      },
+                    },
+                    { separator: true },
+                    { label: "Diskten yenile", shortcut: "F5", icon: <RefreshCw size={13} />, disabled: loading, onSelect: () => void load() },
+                    {
+                      label: "Yedekleri göster",
+                      onSelect: () => void refreshBackupsInfo().then(() => pushConsole("ℹ Yedek bilgisi okundu.")),
+                    },
+                  ],
+                );
               }}
             >
-              <ListChecks size={12} /> Toplu Düzenle{bulkSelection.size > 0 ? ` (${bulkSelection.size})` : ""}
+              <MoreHorizontal size={14} />
             </button>
             <button
               type="button"
-              className="uw-btn uw-btn-sm"
-              style={smallBtn}
-              disabled={!schema || sideOptions.length === 0}
-              title={
-                pinnedA && pinnedB
-                  ? "Sabitlenen A ile B kaydını yan yana karşılaştır"
-                  : "İki kaydı yan yana karşılaştır — A | B seçicileriyle aynı ya da farklı tablodan"
-              }
-              onClick={() => openCompare()}
-            >
-              <GitCompare size={12} /> Karşılaştır
-            </button>
-            <button
-              type="button"
-              className="uw-btn uw-btn-sm"
-              style={smallBtn}
-              disabled={!selectedDeleteEligibility.ok || saving}
-              title={selectedDeleteEligibility.reason}
-              onClick={() => {
-                if (selectedEntry) void removeRecord(selectedEntry, "delete");
-              }}
-            >
-              <Trash2 size={12} /> Sil
-            </button>
-            <button
-              type="button"
-              className="uw-btn uw-btn-sm"
-              style={smallBtn}
-              disabled={!selectedRevertEligibility.ok || saving}
-              title={selectedRevertEligibility.reason}
-              onClick={() => {
-                if (selectedEntry) void removeRecord(selectedEntry, "revert_override");
-              }}
-            >
-              <RotateCcw size={12} /> Override'ı Geri Al
-            </button>
-            <span style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />
-            <button
-              type="button"
-              className="uw-btn uw-btn-sm"
+              className="uw-btn uw-btn-sm uw-btn-primary"
               style={smallBtn}
               disabled={dirtyEntries.length === 0 || saving}
               title={
                 otherTabDirtyCount > 0
-                  ? `Bu sekmedeki tüm kirli kayıtları tek işlemde kaydet (Ctrl+Shift+S). Diğer sekmede ${otherTabDirtyCount} kirli kayıt var; onları kaydetmek için o sekmeye geçin.`
-                  : "Tüm kirli kayıtları tek işlemde kaydet (Ctrl+Shift+S)"
+                  ? `Bu sekmedeki değişiklikleri kaydet (Ctrl+Shift+S). Diğer sekmede ${otherTabDirtyCount} kayıt bekliyor.`
+                  : "Değişiklikleri kaydet (Ctrl+Shift+S)"
               }
               onClick={saveAll}
             >
-              <Save size={12} /> Tümünü Kaydet{dirtyEntries.length > 0 ? ` (${dirtyEntries.length})` : ""}
-              {otherTabDirtyCount > 0 ? ` · diğer sekme ${otherTabDirtyCount}` : ""}
-            </button>
-            <span style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />
-            <button
-              type="button"
-              className="uw-btn uw-btn-sm"
-              style={smallBtn}
-              disabled={!historyState.canUndo}
-              title={historyState.undoLabel ? `Geri Al: ${historyState.undoLabel} (Ctrl+Z)` : "Geri alınacak adım yok"}
-              onClick={() => void historyUndo()}
-            >
-              <Undo2 size={12} /> Geri Al
-            </button>
-            <button
-              type="button"
-              className="uw-btn uw-btn-sm"
-              style={smallBtn}
-              disabled={!historyState.canRedo}
-              title={historyState.redoLabel ? `Yinele: ${historyState.redoLabel} (Ctrl+Y)` : "Yinelenecek adım yok"}
-              onClick={() => void historyRedo()}
-            >
-              <Redo2 size={12} /> Yinele
-            </button>
-            <span style={{ flex: 1 }} />
-            <span
-              style={{
-                fontSize: 11.5,
-                color: data?.atlasFound ? "var(--success)" : "var(--warning)",
-                whiteSpace: "nowrap",
-              }}
-              title="Atlas bağlı: kalıtım değerleri, bayrak sabitleri ve yazma doğrulaması etkin"
-            >
-              {data?.atlasFound ? "Atlas bağlı" : "Atlas yok"}
-            </span>
-            <button
-              type="button"
-              className="uw-btn uw-btn-sm"
-              style={smallBtn}
-              disabled={loading}
-              title="Diskten yeniden oku (F5)"
-              onClick={() => void load()}
-            >
-              <RefreshCw size={12} /> Yenile
-            </button>
-            <button
-              type="button"
-              className="uw-btn uw-btn-sm"
-              style={smallBtn}
-              title="Yedek manifestini göster (.uw-studio/backups/kayit/manifest.json)"
-              onClick={() => void refreshBackupsInfo().then(() => pushConsole("ℹ Yedek bilgisi okundu."))}
-            >
-              Yedekler
+              <Save size={12} /> Kaydet{dirtyEntries.length > 0 ? ` (${dirtyEntries.length})` : ""}
             </button>
           </div>
 
 
           {backupsInfo ? (
-            <div style={{ padding: "3px 12px", fontSize: 11, color: "var(--muted)", borderBottom: "1px solid var(--border)" }}>
+            <div style={{ padding: "3px 12px", fontSize: "var(--fs-sm)", color: "var(--muted)", borderBottom: "1px solid var(--border)" }}>
               {backupsInfo}
             </div>
           ) : null}
@@ -2840,7 +2789,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                     borderBottom: "1px solid var(--border)",
                     background: "var(--surface-subtle)",
                     color: "var(--muted)",
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                   }}
                 >
                   Decompile çıktısı (salt okunur). Düzenlemek için <span className="mono">main.uw</span> olan bir UW
@@ -2855,7 +2804,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                     borderBottom: "1px solid var(--border)",
                     background: "var(--surface-subtle)",
                     color: "var(--warning)",
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                   }}
                 >
                   Atlas yok: kalıtım değerleri ve bayrak sabitleri gösterilemiyor; yazma doğrulaması için{" "}
@@ -2871,7 +2820,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                     borderBottom: "1px solid var(--border)",
                     background: "var(--surface-subtle)",
                     color: "var(--warning)",
-                    fontSize: 11.5,
+                    fontSize: "var(--fs-sm)",
                     whiteSpace: "pre-wrap",
                     lineHeight: 1.4,
                   }}
@@ -2910,7 +2859,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                           gap: 6,
                           padding: "5px 10px",
                           borderBottom: "1px solid var(--border)",
-                          fontSize: 11,
+                          fontSize: "var(--fs-sm)",
                           color: "var(--muted)",
                           flexShrink: 0,
                         }}
@@ -2927,7 +2876,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                       </div>
                       <div className="uw-scroll" style={{ flex: 1, overflow: "auto", padding: "4px 0" }}>
                         {filteredEntries.length === 0 ? (
-                          <div style={{ color: "var(--muted)", fontSize: 12, padding: "12px 14px" }}>
+                          <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)", padding: "12px 14px" }}>
                             {entries.length === 0 ? "Kayıt yok — + Yeni ile başla." : "Eşleşen kayıt yok."}
                           </div>
                         ) : (
@@ -3028,7 +2977,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                   <span
                                     className="mono"
                                     style={{
-                                      fontSize: 11.5,
+                                      fontSize: "var(--fs-sm)",
                                       color: entry.isNative ? "var(--muted)" : "var(--text-strong)",
                                       overflow: "hidden",
                                       textOverflow: "ellipsis",
@@ -3042,7 +2991,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                     <span
                                       title="A olarak sabitlendi"
                                       style={{
-                                        fontSize: 9.5,
+                                        fontSize: "var(--fs-xs)",
                                         fontWeight: 700,
                                         color: "var(--accent)",
                                         border: "1px solid var(--accent)",
@@ -3058,7 +3007,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                     <span
                                       title="B olarak sabitlendi"
                                       style={{
-                                        fontSize: 9.5,
+                                        fontSize: "var(--fs-xs)",
                                         fontWeight: 700,
                                         color: "var(--accent)",
                                         border: "1px solid var(--accent)",
@@ -3071,7 +3020,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                     </span>
                                   ) : null}
                                   {dirty ? (
-                                    <span title="Kaydedilmemiş düzenleme var" style={{ color: "var(--accent)", fontSize: 11 }}>
+                                    <span title="Kaydedilmemiş düzenleme var" style={{ color: "var(--accent)", fontSize: "var(--fs-sm)" }}>
                                       *
                                     </span>
                                   ) : null}
@@ -3088,12 +3037,12 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                           ? "uw-badge uw-badge-accent"
                                           : "uw-badge"
                                     }
-                                    style={{ fontSize: 9.5, height: 16, padding: "0 5px", opacity: entry.isNative ? 0.65 : 1 }}
+                                    style={{ fontSize: "var(--fs-xs)", height: 16, padding: "0 5px", opacity: entry.isNative ? 0.65 : 1 }}
                                   >
                                     {modeLabel}
                                   </span>
                                 </div>
-                                <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 10.5, color: "var(--muted)" }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                                   <span
                                     style={{
                                       overflow: "hidden",
@@ -3125,7 +3074,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                   )}
                                 </div>
                                 {!entry.isNative && !entry.draft ? (
-                                  <div className="mono" style={{ fontSize: 10, color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                     {r.file}:{r.line}
                                   </div>
                                 ) : null}
@@ -3138,7 +3087,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                             <button
                               type="button"
                               className="uw-btn uw-btn-sm"
-                              style={{ width: "100%", justifyContent: "center", fontSize: 11 }}
+                              style={{ width: "100%", justifyContent: "center", fontSize: "var(--fs-sm)" }}
                               title="Listenin devamını göster"
                               onClick={() => setListLimit((n) => n + 300)}
                             >
@@ -3152,7 +3101,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                           flexShrink: 0,
                           borderTop: "1px solid var(--border)",
                           padding: "4px 10px",
-                          fontSize: 11,
+                          fontSize: "var(--fs-sm)",
                           color: "var(--muted)",
                           display: "flex",
                           gap: 8,
@@ -3375,33 +3324,35 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                   </div>
 
                   {/* Bottom strip (hidden while the bulk edit panel is open) */}
-                  {!bulkOpen ? (
+                  {!bulkOpen && (devDetails || selectedWarnings.length > 0) ? (
                   <div
                     style={{
                       flexShrink: 0,
                       borderTop: "1px solid var(--border)",
                       background: "var(--surface-subtle)",
                       display: "grid",
-                      gridTemplateColumns: "minmax(260px, 1.2fr) minmax(200px, 1fr) minmax(240px, 1.2fr)",
+                      gridTemplateColumns: devDetails
+                        ? "minmax(260px, 1.2fr) minmax(200px, 1fr) minmax(240px, 1.2fr)"
+                        : "1fr",
                       gap: 0,
                       maxHeight: 146,
                       overflow: "hidden",
                     }}
                   >
-                    <div style={{ padding: "5px 10px", borderRight: "1px solid var(--border)", overflow: "auto", minHeight: 0 }}>
-                      <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--muted)", letterSpacing: "0.03em", textTransform: "uppercase" }}>
+                    <div className="uw-dev" style={{ padding: "5px 10px", borderRight: "1px solid var(--border)", overflow: "auto", minHeight: 0 }}>
+                      <div style={{ fontSize: "var(--fs-xs)", fontWeight: 700, color: "var(--muted)", letterSpacing: "0.03em", textTransform: "uppercase" }}>
                         Kaynak Önizleme / Fark
                       </div>
                       {sourcePreview ? (
                         <>
-                          <div className="mono" style={{ fontSize: 10.5, color: "var(--faint)", marginTop: 2 }}>
+                          <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 2 }}>
                             {sourcePreview.title}
                           </div>
                           <pre
                             className="mono"
                             style={{
                               margin: "3px 0 0",
-                              fontSize: 10.5,
+                              fontSize: "var(--fs-xs)",
                               lineHeight: 1.35,
                               whiteSpace: "pre",
                               overflow: "auto",
@@ -3427,7 +3378,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                               </div>
                             ))}
                           </pre>
-                          <div style={{ fontSize: 10.5, color: "var(--muted)", marginTop: 2 }}>
+                          <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 2 }}>
                             {selectedEntry?.isNative
                               ? "Salt okunur Native kayıt."
                               : selectedComputed.clears.length + selectedComputed.edits.length > 0
@@ -3439,17 +3390,17 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                           </div>
                         </>
                       ) : (
-                        <div style={{ fontSize: 11, color: "var(--faint)", marginTop: 4 }}>Kayıt seçilmedi.</div>
+                        <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", marginTop: 4 }}>Kayıt seçilmedi.</div>
                       )}
                     </div>
                     <div style={{ padding: "5px 10px", borderRight: "1px solid var(--border)", overflow: "auto", minHeight: 0 }}>
-                      <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--muted)", letterSpacing: "0.03em", textTransform: "uppercase" }}>
+                      <div style={{ fontSize: "var(--fs-xs)", fontWeight: 700, color: "var(--muted)", letterSpacing: "0.03em", textTransform: "uppercase" }}>
                         Uyarılar ({selectedWarnings.length})
                       </div>
                       {selectedWarnings.length === 0 ? (
-                        <div style={{ fontSize: 11, color: "var(--faint)", marginTop: 4 }}>Uyarı yok.</div>
+                        <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", marginTop: 4 }}>Uyarı yok.</div>
                       ) : (
-                        <ul style={{ margin: "3px 0 0", paddingLeft: 16, fontSize: 10.5, color: "var(--warning)", lineHeight: 1.4 }}>
+                        <ul style={{ margin: "3px 0 0", paddingLeft: 16, fontSize: "var(--fs-xs)", color: "var(--warning)", lineHeight: 1.4 }}>
                           {selectedWarnings.slice(0, 8).map((w, i) => (
                             <li key={i}>{w.text}</li>
                           ))}
@@ -3457,12 +3408,12 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                         </ul>
                       )}
                     </div>
-                    <div style={{ padding: "5px 10px", overflow: "auto", minHeight: 0 }}>
-                      <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--muted)", letterSpacing: "0.03em", textTransform: "uppercase" }}>
+                    <div className="uw-dev" style={{ padding: "5px 10px", overflow: "auto", minHeight: 0 }}>
+                      <div style={{ fontSize: "var(--fs-xs)", fontWeight: 700, color: "var(--muted)", letterSpacing: "0.03em", textTransform: "uppercase" }}>
                         Kilit & Kayıt Etkisi
                       </div>
-                      <div style={{ fontSize: 10.5, color: "var(--text)", marginTop: 3, lineHeight: 1.4 }}>{lockPrediction}</div>
-                      <div style={{ fontSize: 10, color: "var(--faint)", marginTop: 3, lineHeight: 1.35 }}>
+                      <div style={{ fontSize: "var(--fs-xs)", color: "var(--text)", marginTop: 3, lineHeight: 1.4 }}>{lockPrediction}</div>
+                      <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 3, lineHeight: 1.35 }}>
                         Kesin sonuç uw build kayıt etkisi raporunda çıkar; oyun içi davranış CHECKUP oyun deneyiyle
                         kanıtlanır. Atölye "kayıt güvenli" demez.
                       </div>
@@ -3470,8 +3421,9 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                   </div>
                   ) : null}
 
-                  {/* Status line */}
+                  {/* Status line (developer details only) */}
                   <div
+                    className="uw-dev"
                     style={{
                       flexShrink: 0,
                       display: "flex",
@@ -3480,7 +3432,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                       padding: "3px 10px",
                       borderTop: "1px solid var(--border)",
                       background: "var(--surface)",
-                      fontSize: 10.5,
+                      fontSize: "var(--fs-xs)",
                       color: "var(--muted)",
                       flexWrap: "wrap",
                     }}
@@ -3553,7 +3505,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
               borderRadius: 4,
               boxShadow: "0 6px 20px rgba(0,0,0,0.35)",
               padding: "4px 0",
-              fontSize: 11.5,
+              fontSize: "var(--fs-sm)",
             }}
           >
             {[
@@ -3677,7 +3629,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                     color: item.danger ? "var(--error)" : "var(--text)",
                     opacity: item.disabled ? 0.42 : 1,
                     cursor: item.disabled ? "default" : "pointer",
-                    fontSize: 11.5,
+                    fontSize: "var(--fs-sm)",
                   }}
                 >
                   {item.label}

@@ -178,7 +178,7 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
               padding: "6px 14px",
               borderBottom: "1px solid var(--border)",
               background: "var(--surface-subtle)",
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               color: "var(--muted)",
             }}
           >
@@ -204,7 +204,7 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
                 }}
               >
                 <FileCode2 size={13} color="var(--link)" style={{ flexShrink: 0 }} />
-                <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", flex: 1 }}>
+                <span className="mono" style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", flex: 1 }}>
                   {file}
                 </span>
                 <Badge>{fileHits.length}</Badge>
@@ -228,7 +228,7 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
                     <span
                       className="mono uw-num"
                       style={{
-                        fontSize: 11,
+                        fontSize: "var(--fs-sm)",
                         color: "var(--faint)",
                         minWidth: 36,
                         textAlign: "right",
@@ -240,7 +240,7 @@ export default function ReferencesPanel(_props: IDockviewPanelProps) {
                     <span
                       className="mono"
                       style={{
-                        fontSize: 12,
+                        fontSize: "var(--fs-md)",
                         color: "var(--text)",
                         whiteSpace: "nowrap",
                         overflow: "hidden",

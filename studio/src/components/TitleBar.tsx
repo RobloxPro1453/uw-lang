@@ -227,7 +227,7 @@ function MenuTopButton({
         borderRadius: 0,
         background: active ? "var(--surface-elevated)" : hover ? "var(--surface-hover)" : "transparent",
         color: active || hover ? "var(--text-strong)" : "var(--text)",
-        fontSize: 12,
+        fontSize: "var(--fs-md)",
         fontWeight: active ? 600 : 400,
         cursor: "pointer",
         flexShrink: 0,
@@ -609,7 +609,7 @@ export default function TitleBar({
             key={`hdr-${i}`}
             style={{
               padding: "5px 12px 2px",
-              fontSize: 10,
+              fontSize: "var(--fs-xs)",
               fontWeight: 600,
               letterSpacing: "0.05em",
               textTransform: "uppercase",
@@ -758,7 +758,7 @@ export default function TitleBar({
         <span
           className="uw-display-title"
           style={{
-            fontSize: 12.5,
+            fontSize: "var(--fs-md)",
             fontWeight: 600,
             color: "var(--text-strong)",
             whiteSpace: "nowrap",
@@ -831,7 +831,7 @@ export default function TitleBar({
             border: "1px solid var(--border-strong)",
             borderRadius: "var(--radius-control)",
             color: "var(--muted)",
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             cursor: "pointer",
           }}
         >
@@ -958,7 +958,7 @@ export default function TitleBar({
             </div>
             <div className="uw-dialog-body">
               {workspace && (
-                <div className="mono" style={{ fontSize: 11, color: "var(--muted)", wordBreak: "break-all" }}>
+                <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", wordBreak: "break-all" }}>
                   {workspace}
                 </div>
               )}
@@ -986,7 +986,7 @@ export default function TitleBar({
                 style={{ userSelect: "text" }}
               />
               {createError && (
-                <div role="alert" style={{ fontSize: 12, color: "var(--error)" }}>
+                <div role="alert" style={{ fontSize: "var(--fs-md)", color: "var(--error)" }}>
                   {createError}
                 </div>
               )}
@@ -1088,10 +1088,10 @@ export default function TitleBar({
                   <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                     <BrandLogo theme={theme} size={44} />
                     <div>
-                      <div className="uw-display-title" style={{ fontSize: 15, fontWeight: 600, color: "var(--text-strong)" }}>
+                      <div className="uw-display-title" style={{ fontSize: "var(--fs-lg)", fontWeight: 600, color: "var(--text-strong)" }}>
                         UW Studio
                       </div>
-                      <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                      <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                         Universal Warband Mod Geliştirme Ortamı
                       </div>
                     </div>

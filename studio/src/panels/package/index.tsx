@@ -243,8 +243,8 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
         {state === "ok" ? <Check size={14} /> : state === "bad" ? <X size={14} /> : <Info size={14} />}
       </span>
       <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={{ color: "var(--text-strong)", fontSize: 12.5, fontWeight: 500 }}>{label}</div>
-        <div className="mono" style={{ color: "var(--muted)", fontSize: 11.5, marginTop: 1 }}>
+        <div style={{ color: "var(--text-strong)", fontSize: "var(--fs-md)", fontWeight: 500 }}>{label}</div>
+        <div className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 1 }}>
           {detail}
         </div>
       </div>
@@ -289,7 +289,7 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
         <div className="uw-split">
           {/* Left: flat checklist sidebar */}
           <div className="uw-pane-list" style={{ width: 290 }}>
-            <div style={{ padding: "8px 14px", borderBottom: "1px solid var(--border)", fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>
+            <div style={{ padding: "8px 14px", borderBottom: "1px solid var(--border)", fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--muted)" }}>
               Yayın Kontrolü
             </div>
             <div className="uw-scroll">
@@ -317,11 +317,11 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
             <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border)", maxWidth: 640 }}>
               <label
                 htmlFor="pkg-version"
-                style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}
+                style={{ display: "block", fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}
               >
                 Mod Sürümü
               </label>
-              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>
+              <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", marginBottom: 10 }}>
                 <span className="mono">module.ini</span> dosyasındaki sürüm satırını günceller.
               </div>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -375,11 +375,11 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
             <div style={{ padding: "18px 22px", maxWidth: 640 }}>
               <label
                 htmlFor="pkg-dest"
-                style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}
+                style={{ display: "block", fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}
               >
                 Zip Çıktı Yolu
               </label>
-              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>
+              <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", marginBottom: 10 }}>
                 Klasör içeriğini <span className="mono">{checklist.folderName}/</span> altında paketler (<span className="mono">target/</span> ve <span className="mono">.git/</span> hariç).
               </div>
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

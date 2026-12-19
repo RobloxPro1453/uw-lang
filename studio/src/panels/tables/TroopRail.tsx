@@ -31,7 +31,7 @@ const smallBtn: CSSProperties = {
 };
 
 const sectionTitle: CSSProperties = {
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   fontWeight: 700,
   letterSpacing: "0.04em",
   textTransform: "uppercase",
@@ -184,7 +184,10 @@ export default function TroopRail(props: TroopRailProps) {
 
   const selectedPaletteItem = selectedItemIdx !== null ? paletteItems[selectedItemIdx] : undefined;
 
-  const renderTroopLink = (id: string) => {
+  const renderTroopLink = (rawId: string) => {
+    // Upgrade fields hold the kit name (trp_x); records are keyed by the bare id.
+    const bare = rawId.replace(/^trp_/, "");
+    const id = troopsById.has(rawId) || projectTroops.some((r) => r.id === rawId) ? rawId : bare;
     const exists = troopsById.has(id) || projectTroops.some((r) => r.id === id);
     return (
       <button
@@ -193,7 +196,7 @@ export default function TroopRail(props: TroopRailProps) {
         className="uw-btn uw-btn-sm"
         style={{
           height: 22,
-          fontSize: 11,
+          fontSize: "var(--fs-sm)",
           padding: "0 6px",
           color: exists ? "var(--link)" : "var(--error)",
         }}
@@ -209,38 +212,38 @@ export default function TroopRail(props: TroopRailProps) {
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "auto", padding: "0 12px 14px" }}>
       <div style={sectionTitle}>Bu birliği kim kullanıyor</div>
-      <div style={{ fontSize: 12, color: "var(--text)" }}>
-        <div className="mono" style={{ color: "var(--muted)", fontSize: 11 }}>Terfi ebeveyni</div>
+      <div style={{ fontSize: "var(--fs-md)", color: "var(--text)" }}>
+        <div style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>Terfi ebeveyni</div>
         {roots.length === 0 ? (
-          <div style={{ color: "var(--faint)", fontSize: 11.5 }}>Yok</div>
+          <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>Yok</div>
         ) : (
           roots.map((r) => <div key={r.id}>{renderTroopLink(r.id)}</div>)
         )}
-        <div className="mono" style={{ color: "var(--muted)", fontSize: 11, marginTop: 6 }}>
+        <div style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 6 }}>
           Partiler (stacks)
         </div>
         {partyUses.length === 0 ? (
-          <div style={{ color: "var(--faint)", fontSize: 11.5 }}>Yok</div>
+          <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>Yok</div>
         ) : (
           partyUses.map((u) => (
-            <div key={u.party} className="mono" style={{ fontSize: 11.5 }}>
+            <div key={u.party} className="mono" style={{ fontSize: "var(--fs-sm)" }}>
               {u.party} <span style={{ color: "var(--faint)" }}>(x{u.count})</span>
             </div>
           ))
         )}
-        <div className="mono" style={{ color: "var(--muted)", fontSize: 11, marginTop: 6 }}>
+        <div style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 6 }}>
           Parti şablonları: stacks ham metin
         </div>
-        <div style={{ color: "var(--faint)", fontSize: 11 }}>tipli ilişki üretilemez (!)</div>
+        <div className="uw-dev" style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>tipli ilişki üretilemez (!)</div>
       </div>
 
       <div style={sectionTitle}>Terfi ağacı</div>
       {cycle ? (
-        <div className="uw-banner uw-banner-warn" style={{ fontSize: 11.5, padding: "4px 8px" }}>
+        <div className="uw-banner uw-banner-warn" style={{ fontSize: "var(--fs-sm)", padding: "4px 8px" }}>
           Döngü: {cycle.join(" → ")}
         </div>
       ) : null}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center", fontSize: 11.5 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center", fontSize: "var(--fs-sm)" }}>
         {roots.length === 0 ? <span style={{ color: "var(--faint)" }}>Kök · </span> : null}
         <span className="uw-badge uw-badge-accent mono">{record.id}</span>
         {children.length > 0 ? <span style={{ color: "var(--muted)" }}>→</span> : null}
@@ -255,7 +258,7 @@ export default function TroopRail(props: TroopRailProps) {
         <button
           type="button"
           className={paletteOpen ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
-          style={{ height: 22, fontSize: 11, padding: "0 7px" }}
+          style={{ height: 22, fontSize: "var(--fs-sm)", padding: "0 7px" }}
           onClick={() => setPaletteOpen((v) => !v)}
         >
           <Plus size={12} /> Eşya Ekle
@@ -296,7 +299,7 @@ export default function TroopRail(props: TroopRailProps) {
             <button
               type="button"
               className={`uw-pill ${typeFilter === "" ? "active" : ""}`}
-              style={{ height: 21, fontSize: 10.5 }}
+              style={{ height: 21, fontSize: "var(--fs-xs)" }}
               onClick={() => {
                 setTypeFilter("");
                 setSelectedItemIdx(null);
@@ -309,7 +312,7 @@ export default function TroopRail(props: TroopRailProps) {
                 key={c.type}
                 type="button"
                 className={`uw-pill ${typeFilter === c.type ? "active" : ""}`}
-                style={{ height: 21, fontSize: 10.5 }}
+                style={{ height: 21, fontSize: "var(--fs-xs)" }}
                 onClick={() => {
                   setTypeFilter(typeFilter === c.type ? "" : c.type);
                   setSelectedItemIdx(null);
@@ -321,7 +324,7 @@ export default function TroopRail(props: TroopRailProps) {
           </div>
           <div style={{ maxHeight: 190, overflow: "auto", border: "1px solid var(--border)", borderRadius: 3 }}>
             {paletteItems.length === 0 ? (
-              <div style={{ padding: 8, color: "var(--faint)", fontSize: 11.5 }}>Eşleşen eşya yok.</div>
+              <div style={{ padding: 8, color: "var(--faint)", fontSize: "var(--fs-sm)" }}>Eşleşen eşya yok.</div>
             ) : (
               paletteItems.map((item, idx) => (
                 <div
@@ -341,15 +344,15 @@ export default function TroopRail(props: TroopRailProps) {
                   }}
                 >
                   <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
-                    <span className="mono" style={{ fontSize: 11.5, color: "var(--text-strong)" }}>{item.id}</span>
-                    <span style={{ fontSize: 10.5, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)" }}>{item.id}</span>
+                    <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {itemSummary(item) || "—"}
                     </span>
                   </div>
                   <button
                     type="button"
                     className="uw-btn uw-btn-sm"
-                    style={{ height: 21, fontSize: 10.5, padding: "0 6px" }}
+                    style={{ height: 21, fontSize: "var(--fs-xs)", padding: "0 6px" }}
                     onClick={(e) => {
                       e.stopPropagation();
                       addFromPalette(item.id);
@@ -361,7 +364,7 @@ export default function TroopRail(props: TroopRailProps) {
               ))
             )}
           </div>
-          <div style={{ fontSize: 10.5, color: "var(--faint)" }}>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
             Çift tık / Enter / Ctrl+Enter: seçili eşyayı envanterin sonuna ekler.
           </div>
         </div>
@@ -369,7 +372,7 @@ export default function TroopRail(props: TroopRailProps) {
 
       <div style={{ border: "1px solid var(--border)", borderRadius: 3, overflow: "hidden" }}>
         {inventoryIds.length === 0 ? (
-          <div style={{ padding: "8px 10px", fontSize: 11.5, color: "var(--faint)" }}>Envanter boş.</div>
+          <div style={{ padding: "8px 10px", fontSize: "var(--fs-sm)", color: "var(--faint)" }}>Envanter boş.</div>
         ) : (
           inventoryIds.map((id, idx) => {
             const item = itemsById.get(id);
@@ -386,14 +389,14 @@ export default function TroopRail(props: TroopRailProps) {
                 }}
                 onClick={() => setSelectedItemIdx(idx)}
               >
-                <span className="uw-num" style={{ width: 18, textAlign: "right", fontSize: 10.5, color: "var(--faint)" }}>
+                <span className="uw-num" style={{ width: 18, textAlign: "right", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                   {idx + 1}
                 </span>
                 <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }} title={id}>
                   <span
                     className="mono"
                     style={{
-                      fontSize: 11.5,
+                      fontSize: "var(--fs-sm)",
                       color: item ? "var(--text-strong)" : "var(--error)",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -402,7 +405,7 @@ export default function TroopRail(props: TroopRailProps) {
                   >
                     {id}
                   </span>
-                  <span style={{ fontSize: 10, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {item ? itemSummary(item) || "—" : "eşya bulunamadı"}
                   </span>
                 </div>

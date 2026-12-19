@@ -566,7 +566,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                   type="button"
                   aria-pressed={activeKindFilter === null}
                   className={`uw-pill ${activeKindFilter === null ? "active" : ""}`}
-                  style={{ height: 22, fontSize: 11.5 }}
+                  style={{ height: 22, fontSize: "var(--fs-sm)" }}
                   onClick={() => setKindFilter(null)}
                 >
                   Tümü <span className="mono uw-num">{entries.length}</span>
@@ -579,7 +579,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                       type="button"
                       aria-pressed={active}
                       className={`uw-pill ${active ? "active" : ""}`}
-                      style={{ height: 22, fontSize: 11.5 }}
+                      style={{ height: 22, fontSize: "var(--fs-sm)" }}
                       onClick={() => setKindFilter(active ? null : f.kind)}
                     >
                       {f.label} <span className="mono uw-num">{f.count}</span>
@@ -590,7 +590,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
             ) : null}
             {tableFacets.length > 0 ? (
               <>
-                <span style={{ color: "var(--faint)", fontSize: 11, marginLeft: 4 }}>Tablo:</span>
+                <span style={{ color: "var(--faint)", fontSize: "var(--fs-sm)", marginLeft: 4 }}>Tablo:</span>
                 {tableFacets.map((f) => {
                   const active = activeTableFilter === f.table;
                   return (
@@ -599,7 +599,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                       type="button"
                       aria-pressed={active}
                       className={`uw-pill ${active ? "active" : ""}`}
-                      style={{ height: 22, fontSize: 11.5 }}
+                      style={{ height: 22, fontSize: "var(--fs-sm)" }}
                       onClick={() => setTableFilter(active ? null : f.table)}
                     >
                       <span className="mono">{f.table}</span>{" "}
@@ -627,7 +627,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
             }}
           >
             <BookOpen size={20} color="var(--muted)" />
-            <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)", maxWidth: 360 }}>
               Atlas masaüstü uygulamasında çalışır.
             </span>
           </div>
@@ -641,16 +641,16 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                 borderRadius: 4,
               }}
             >
-              <div style={{ color: "var(--error)", fontSize: 12.5, fontWeight: 600 }}>
+              <div style={{ color: "var(--error)", fontSize: "var(--fs-md)", fontWeight: 600 }}>
                 Atlas yüklenemedi
               </div>
-              <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
+              <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)", marginTop: 4 }}>
                 <span style={{ fontFamily: MONO }}>uw words --json</span>{" "}
                 {error.code >= 0 ? `${error.code} çıkış koduyla bitti.` : "başarısız oldu."} Yeniden
                 denemek için yukarıdaki “Yenile” düğmesini kullanın.
               </div>
               {/atlas/i.test(error.text) ? (
-                <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 4 }}>
+                <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)", marginTop: 4 }}>
                   Atlas dosyası bulunamadı ya da okunamadı (
                   <span style={{ fontFamily: MONO }}>target/uw-staging/atlas.json</span>). UW
                   derleyicisinin atlası üreten adımını çalıştırıp “Yenile”ye basın.
@@ -661,7 +661,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                   style={{
                     margin: "8px 0 0",
                     fontFamily: MONO,
-                    fontSize: 11.5,
+                    fontSize: "var(--fs-sm)",
                     lineHeight: 1.55,
                     color: "var(--text)",
                     whiteSpace: "pre-wrap",
@@ -690,7 +690,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
               color="var(--accent)"
               style={{ animation: "uw-atlas-spin 1s linear infinite" }}
             />
-            <span style={{ color: "var(--muted)", fontSize: 12 }}>Atlas yükleniyor…</span>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)" }}>Atlas yükleniyor…</span>
           </div>
         ) : rawText !== null ? (
           <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
@@ -699,13 +699,13 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                 flexShrink: 0,
                 padding: "2px 12px 6px",
                 color: "var(--muted)",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
               }}
             >
               Çıktı JSON olarak ayrıştırılamadı; ham metin gösteriliyor (arama burada da çalışır).
             </div>
             {rawLines.length === 0 ? (
-              <div style={{ padding: 12, color: "var(--muted)", fontSize: 12 }}>
+              <div style={{ padding: 12, color: "var(--muted)", fontSize: "var(--fs-md)" }}>
                 Aramanıza uygun satır yok.
               </div>
             ) : (
@@ -717,7 +717,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                   margin: 0,
                   padding: "0 12px 12px",
                   fontFamily: MONO,
-                  fontSize: 11.5,
+                  fontSize: "var(--fs-sm)",
                   lineHeight: 1.55,
                   color: "var(--text)",
                   whiteSpace: "pre-wrap",
@@ -746,10 +746,10 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
             }}
           >
             <BookOpen size={20} color="var(--muted)" />
-            <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>
+            <span style={{ color: "var(--text)", fontSize: "var(--fs-md)", fontWeight: 500 }}>
               Kayıt bulunamadı
             </span>
-            <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)", maxWidth: 360 }}>
               <span style={{ fontFamily: MONO }}>uw words --json</span> boş çıktı verdi. “Yenile” ile
               tekrar deneyin.
             </span>
@@ -764,7 +764,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
               padding: 16,
             }}
           >
-            <span style={{ color: "var(--muted)", fontSize: 12 }}>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)" }}>
               {qTrim !== ""
                 ? `“${qTrim}” aramanıza${activeFilterText !== "" ? ` + ${activeFilterText}` : ""} uygun kayıt yok.`
                 : activeFilterText !== ""
@@ -837,7 +837,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                       <div
                         style={{
                           fontFamily: MONO,
-                          fontSize: 12.5,
+                          fontSize: "var(--fs-md)",
                           fontWeight: 600,
                           color: "var(--text-strong)",
                           whiteSpace: "nowrap",
@@ -853,7 +853,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                         <span
                           style={{
                             fontFamily: MONO,
-                            fontSize: 10,
+                            fontSize: "var(--fs-xs)",
                             color: "var(--muted)",
                             whiteSpace: "nowrap",
                             flexShrink: 0,
@@ -868,7 +868,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                         title={e.detail}
                         style={{
                           color: "var(--muted)",
-                          fontSize: 12,
+                          fontSize: "var(--fs-md)",
                           whiteSpace: "nowrap",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
@@ -886,7 +886,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                   style={{
                     padding: "8px 10px",
                     color: "var(--muted)",
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                     textAlign: "center",
                   }}
                 >
@@ -909,7 +909,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                 <div
                   style={{
                     fontFamily: MONO,
-                    fontSize: 15,
+                    fontSize: "var(--fs-lg)",
                     fontWeight: 600,
                     color: "var(--text-strong)",
                     wordBreak: "break-word",
@@ -924,7 +924,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                       <span
                         style={{
                           fontFamily: MONO,
-                          fontSize: 11,
+                          fontSize: "var(--fs-sm)",
                           color: "var(--muted)",
                           background: "var(--surface)",
                           border: "1px solid var(--border)",
@@ -940,7 +940,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                         title="Atlas tablosu"
                         style={{
                           fontFamily: MONO,
-                          fontSize: 11,
+                          fontSize: "var(--fs-sm)",
                           color: "var(--muted)",
                           background: "var(--surface)",
                           border: "1px solid var(--border)",
@@ -1099,7 +1099,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                         margin: 0,
                         maxHeight: 340,
                         overflow: "auto",
-                        fontSize: 11.5,
+                        fontSize: "var(--fs-sm)",
                         lineHeight: 1.5,
                         whiteSpace: "pre",
                         userSelect: "text",
@@ -1114,7 +1114,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                   <div className="uw-section-title">Açıklama</div>
                   <div
                     style={{
-                      fontSize: 12.5,
+                      fontSize: "var(--fs-md)",
                       lineHeight: 1.6,
                       color: "var(--text)",
                       whiteSpace: "pre-wrap",
@@ -1130,7 +1130,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                   <summary
                     style={{
                       cursor: "pointer",
-                      fontSize: 11,
+                      fontSize: "var(--fs-sm)",
                       fontWeight: 600,
                       textTransform: "uppercase",
                       letterSpacing: "0.06em",
@@ -1143,7 +1143,7 @@ export default function AtlasPanel(_props: IDockviewPanelProps) {
                     className="uw-code-block"
                     style={{
                       margin: "10px 0 0",
-                      fontSize: 11.5,
+                      fontSize: "var(--fs-sm)",
                       whiteSpace: "pre-wrap",
                       wordBreak: "break-word",
                     }}

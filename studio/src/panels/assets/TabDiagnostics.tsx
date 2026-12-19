@@ -182,13 +182,13 @@ export default function TabDiagnostics({
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, minWidth: 0 }}>
       {/* Summary + toolbar */}
       <div style={{ flexShrink: 0, padding: "5px 9px", borderBottom: "1px solid var(--border)", background: "var(--surface-subtle)", display: "flex", flexDirection: "column", gap: 5 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 11.5 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: "var(--fs-sm)" }}>
           <span style={{ fontWeight: 600, color: "var(--text-strong)" }}>Modül Tanılaması</span>
           <span style={{ color: "var(--error)" }}>{graph.stats.errors} hata</span>
           <span style={{ color: "var(--warning)" }}>{graph.stats.warnings} uyarı</span>
           <span style={{ color: "var(--link)" }}>{graph.stats.infos} bilgi</span>
           <span style={{ color: "var(--muted)" }}>· {graph.diagnostics.length} bulgu</span>
-          <span style={{ color: "var(--faint)", fontSize: 10.5 }}>
+          <span style={{ color: "var(--faint)", fontSize: "var(--fs-xs)" }}>
             {graph.stats.brfScanned}/{graph.stats.brfFiles} BRF · {graph.stats.ddsInspected}/{graph.stats.ddsFiles} DDS · {graph.stats.records} kayıt
           </span>
           <span style={{ flex: 1 }} />
@@ -197,16 +197,16 @@ export default function TabDiagnostics({
           </Btn>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
-          <button type="button" className={`uw-pill${severity === "all" ? " active" : ""}`} aria-pressed={severity === "all"} onClick={() => setSeverity("all")} style={{ height: 21, fontSize: 10.5, padding: "0 7px" }}>
+          <button type="button" className={`uw-pill${severity === "all" ? " active" : ""}`} aria-pressed={severity === "all"} onClick={() => setSeverity("all")} style={{ height: 21, fontSize: "var(--fs-xs)", padding: "0 7px" }}>
             Tümü <span className="mono" style={{ opacity: 0.7 }}>{graph.diagnostics.length}</span>
           </button>
-          <button type="button" className={`uw-pill${severity === "error" ? " active" : ""}`} aria-pressed={severity === "error"} onClick={() => setSeverity("error")} style={{ height: 21, fontSize: 10.5, padding: "0 7px" }}>
+          <button type="button" className={`uw-pill${severity === "error" ? " active" : ""}`} aria-pressed={severity === "error"} onClick={() => setSeverity("error")} style={{ height: 21, fontSize: "var(--fs-xs)", padding: "0 7px" }}>
             Hata <span className="mono" style={{ opacity: 0.7 }}>{graph.stats.errors}</span>
           </button>
-          <button type="button" className={`uw-pill${severity === "warning" ? " active" : ""}`} aria-pressed={severity === "warning"} onClick={() => setSeverity("warning")} style={{ height: 21, fontSize: 10.5, padding: "0 7px" }}>
+          <button type="button" className={`uw-pill${severity === "warning" ? " active" : ""}`} aria-pressed={severity === "warning"} onClick={() => setSeverity("warning")} style={{ height: 21, fontSize: "var(--fs-xs)", padding: "0 7px" }}>
             Uyarı <span className="mono" style={{ opacity: 0.7 }}>{graph.stats.warnings}</span>
           </button>
-          <button type="button" className={`uw-pill${severity === "info" ? " active" : ""}`} aria-pressed={severity === "info"} onClick={() => setSeverity("info")} style={{ height: 21, fontSize: 10.5, padding: "0 7px" }}>
+          <button type="button" className={`uw-pill${severity === "info" ? " active" : ""}`} aria-pressed={severity === "info"} onClick={() => setSeverity("info")} style={{ height: 21, fontSize: "var(--fs-xs)", padding: "0 7px" }}>
             Bilgi <span className="mono" style={{ opacity: 0.7 }}>{graph.stats.infos}</span>
           </button>
           <div className="uw-search" style={{ width: 200, height: 24, marginLeft: 4 }}>
@@ -215,7 +215,7 @@ export default function TabDiagnostics({
           </div>
           <label
             title={selectedNode ? `Yalnız ${targetFile || selectedNode.name} dosyasındaki bulgular` : "Önce katalogdan bir nesne seçin"}
-            style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, color: selectedNode ? "var(--text)" : "var(--faint)", cursor: selectedNode ? "pointer" : "not-allowed", marginLeft: 2 }}
+            style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-xs)", color: selectedNode ? "var(--text)" : "var(--faint)", cursor: selectedNode ? "pointer" : "not-allowed", marginLeft: 2 }}
           >
             <input
               type="checkbox"
@@ -233,12 +233,12 @@ export default function TabDiagnostics({
           <Btn onClick={() => void copyCsv()} disabled={csvRows.length === 0} title="Seçilen (yoksa filtrelenen tüm) bulguları CSV olarak panoya kopyala">
             CSV kopyala ({csvRows.length})
           </Btn>
-          {copied && <span style={{ fontSize: 10.5, color: copied.startsWith("Kopyalanamadı") ? "var(--error)" : "var(--success)" }}>{copied}</span>}
+          {copied && <span style={{ fontSize: "var(--fs-xs)", color: copied.startsWith("Kopyalanamadı") ? "var(--error)" : "var(--success)" }}>{copied}</span>}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 10.5, color: "var(--muted)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
           <span>Filtre: {sorted.length}/{graph.diagnostics.length} bulgu · seçili {selectedFiltered.length}</span>
           <span>·</span>
-          <button type="button" onClick={() => setShowNotes((v) => !v)} style={{ border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", padding: 0, fontSize: 10.5 }}>
+          <button type="button" onClick={() => setShowNotes((v) => !v)} style={{ border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", padding: 0, fontSize: "var(--fs-xs)" }}>
             Tarama notları ({graph.scanNotes.length}) {showNotes ? "▾" : "▸"}
           </button>
           {graph.scanNotes.length > 0 && !showNotes && (
@@ -248,7 +248,7 @@ export default function TabDiagnostics({
           )}
         </div>
         {showNotes && graph.scanNotes.length > 0 && (
-          <div style={{ maxHeight: 110, overflow: "auto", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", padding: "4px 7px", fontSize: 10.5, color: "var(--muted)", lineHeight: 1.55 }}>
+          <div style={{ maxHeight: 110, overflow: "auto", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", padding: "4px 7px", fontSize: "var(--fs-xs)", color: "var(--muted)", lineHeight: 1.55 }}>
             {graph.scanNotes.map((n, i) => (
               <div key={i}>• {n}</div>
             ))}
@@ -265,7 +265,7 @@ export default function TabDiagnostics({
             borderBottom: "1px solid var(--widget-border)",
             background: "var(--warning-soft)",
             color: "var(--warning)",
-            fontSize: 11,
+            fontSize: "var(--fs-sm)",
             lineHeight: 1.5,
           }}
         >
@@ -278,7 +278,7 @@ export default function TabDiagnostics({
       {/* Findings list */}
       <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "4px 8px 12px" }}>
         {sorted.length === 0 ? (
-          <div style={{ padding: "22px 10px", textAlign: "center", fontSize: 12, color: "var(--muted)", lineHeight: 1.7 }}>
+          <div style={{ padding: "22px 10px", textAlign: "center", fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.7 }}>
             <div style={{ color: "var(--text-strong)", fontWeight: 600, marginBottom: 4 }}>
               {graph.diagnostics.length === 0 ? "Bulgu yok" : "Filtreye uyan bulgu yok"}
             </div>
@@ -321,14 +321,14 @@ export default function TabDiagnostics({
                   <div style={{ flexShrink: 0, paddingTop: 1 }}>
                     <SeverityBadge severity={d.severity} />
                   </div>
-                  <span className="mono" title={d.code} style={{ width: 168, flexShrink: 0, fontSize: 10.5, color: "var(--muted)", paddingTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span className="mono" title={d.code} style={{ width: 168, flexShrink: 0, fontSize: "var(--fs-xs)", color: "var(--muted)", paddingTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {d.code}
                   </span>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 11.5, color: d.severity === "error" ? "var(--error)" : d.severity === "warning" ? "var(--text-strong)" : "var(--text)", lineHeight: 1.5, wordBreak: "break-word" }}>
+                    <div style={{ fontSize: "var(--fs-sm)", color: d.severity === "error" ? "var(--error)" : d.severity === "warning" ? "var(--text-strong)" : "var(--text)", lineHeight: 1.5, wordBreak: "break-word" }}>
                       {d.message}
                     </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 1, fontSize: 10.5, color: "var(--muted)" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 1, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                       {(d.file || d.line !== undefined) && (
                         <span className="mono" title={d.file ?? ""}>
                           {d.file ?? ""}{d.line !== undefined ? `:${d.line}` : ""}
@@ -338,14 +338,14 @@ export default function TabDiagnostics({
                         <button
                           type="button"
                           onClick={() => toggleTried(d.id)}
-                          style={{ border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", padding: 0, fontSize: 10.5 }}
+                          style={{ border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", padding: 0, fontSize: "var(--fs-xs)" }}
                         >
                           Aranan yollar ({d.tried.length}) {triedOpen ? "▾" : "▸"}
                         </button>
                       )}
                     </div>
                     {triedOpen && d.tried && d.tried.length > 0 && (
-                      <div style={{ marginTop: 3, maxHeight: 130, overflow: "auto", padding: "4px 6px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--bg)", fontFamily: "var(--font-mono, monospace)", fontSize: 10.5, color: "var(--muted)", lineHeight: 1.55 }}>
+                      <div style={{ marginTop: 3, maxHeight: 130, overflow: "auto", padding: "4px 6px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--bg)", fontFamily: "var(--font-mono, monospace)", fontSize: "var(--fs-xs)", color: "var(--muted)", lineHeight: 1.55 }}>
                         {d.tried.map((t, i) => (
                           <div key={i} style={{ color: t.includes("(bulundu)") ? "var(--success)" : undefined }}>{i + 1}. {t}</div>
                         ))}

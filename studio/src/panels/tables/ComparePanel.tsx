@@ -38,7 +38,7 @@ const gridCols =
 
 const smallBtn: CSSProperties = {
   height: 26,
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   padding: "0 8px",
 };
 
@@ -97,7 +97,7 @@ function ValueCell(props: {
         className="mono"
         title={value}
         style={{
-          fontSize: 11,
+          fontSize: "var(--fs-sm)",
           color: row.equal ? "var(--muted)" : "var(--text-strong)",
           ...(long && !expanded ? clampStyle : cellText),
         }}
@@ -107,7 +107,7 @@ function ValueCell(props: {
       <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
         <span
           style={{
-            fontSize: 9.5,
+            fontSize: "var(--fs-xs)",
             color: badge === "Yazılan" ? "var(--link)" : badge === "Taslak" ? "var(--accent)" : "var(--faint)",
             border: "1px solid var(--border)",
             borderRadius: 8,
@@ -117,14 +117,14 @@ function ValueCell(props: {
         >
           {badge}
         </span>
-        <span style={{ fontSize: 10, color: "var(--faint)" }}>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
           {value.length} karakter{value.includes("\n") ? ` · ${value.split("\n").length} satır` : ""}
         </span>
         {long ? (
           <button
             type="button"
             className="uw-btn uw-btn-sm"
-            style={{ height: 18, fontSize: 10, padding: "0 5px" }}
+            style={{ height: 18, fontSize: "var(--fs-xs)", padding: "0 5px" }}
             onClick={onToggle}
           >
             {expanded ? "Daralt" : "Tümünü göster"}
@@ -282,7 +282,7 @@ export default function ComparePanel(props: ComparePanelProps) {
     const lineStyle = (line: CompareDiffLine): CSSProperties => ({
       padding: "2px 8px",
       fontFamily: "var(--font-mono, monospace)",
-      fontSize: 10.5,
+      fontSize: "var(--fs-xs)",
       whiteSpace: "pre-wrap",
       overflowWrap: "anywhere",
       wordBreak: "break-word",
@@ -312,7 +312,7 @@ export default function ComparePanel(props: ComparePanelProps) {
               background: "var(--surface-subtle)",
             }}
           >
-            <div style={{ padding: "2px 8px", fontSize: 10, color: "var(--faint)", lineHeight: 1.4 }}>
+            <div style={{ padding: "2px 8px", fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.4 }}>
               {line.op === "add" ? "+ eklendi" : line.op === "remove" ? "− çıktı" : "~ değişti"}
               {row.kind === "list" && line.aIndex ? ` · A #${line.aIndex}` : ""}
               {row.kind === "list" && line.bIndex ? ` · B #${line.bIndex}` : ""}
@@ -325,7 +325,7 @@ export default function ComparePanel(props: ComparePanelProps) {
             <div style={lineStyle(line)}>
               {line.op === "add" ? `+ ${line.b}` : line.op === "change" ? `~ ${line.b}` : ""}
             </div>
-            <div style={{ padding: "2px 8px", fontSize: 10, color: "var(--faint)" }}>
+            <div style={{ padding: "2px 8px", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
               {line.op === "add" ? "yalnız B" : line.op === "remove" ? "yalnız A" : "farklı"}
             </div>
           </div>
@@ -335,7 +335,7 @@ export default function ComparePanel(props: ComparePanelProps) {
             <button
               type="button"
               className="uw-btn uw-btn-sm"
-              style={{ height: 22, fontSize: 10.5, padding: "0 7px" }}
+              style={{ height: 22, fontSize: "var(--fs-xs)", padding: "0 7px" }}
               onClick={() => toggleLines(row.id)}
             >
               {open ? "Satırları daralt" : `DEVAMI (${shown.length} / ${changed.length} satır)`}
@@ -381,8 +381,8 @@ export default function ComparePanel(props: ComparePanelProps) {
           flexWrap: "wrap",
         }}
       >
-        <strong style={{ fontSize: 12.5 }}>Karşılaştır</strong>
-        <span style={{ fontSize: 11.5, color: "var(--muted)" }}>A</span>
+        <strong style={{ fontSize: "var(--fs-md)" }}>Karşılaştır</strong>
+        <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>A</span>
         <div style={{ width: 280, maxWidth: "100%" }}>
           <SearchSelect
             value={aValue}
@@ -412,7 +412,7 @@ export default function ComparePanel(props: ComparePanelProps) {
         >
           <ArrowLeftRight size={12} /> Yer değiştir
         </button>
-        <span style={{ fontSize: 11.5, color: "var(--muted)" }}>B</span>
+        <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>B</span>
         <div style={{ width: 280, maxWidth: "100%" }}>
           {useBase && baseSide ? (
             <div
@@ -422,7 +422,7 @@ export default function ComparePanel(props: ComparePanelProps) {
                 display: "flex",
                 alignItems: "center",
                 padding: "0 8px",
-                fontSize: 11,
+                fontSize: "var(--fs-sm)",
                 border: "1px dashed var(--accent)",
                 borderRadius: 3,
                 color: "var(--accent)",
@@ -484,7 +484,7 @@ export default function ComparePanel(props: ComparePanelProps) {
           gap: 12,
           padding: "4px 10px",
           borderBottom: "1px solid var(--border)",
-          fontSize: 11.5,
+          fontSize: "var(--fs-sm)",
           flexWrap: "wrap",
         }}
       >
@@ -505,7 +505,7 @@ export default function ComparePanel(props: ComparePanelProps) {
           <button
             type="button"
             className="uw-btn uw-btn-sm"
-            style={{ height: 22, fontSize: 11, padding: "0 6px" }}
+            style={{ height: 22, fontSize: "var(--fs-sm)", padding: "0 6px" }}
             title={`${sideA.sourceFile}:${sideA.sourceLine}`}
             onClick={() => onOpenCode(sideA.sourceFile!, sideA.sourceLine ?? 1)}
           >
@@ -516,7 +516,7 @@ export default function ComparePanel(props: ComparePanelProps) {
           <button
             type="button"
             className="uw-btn uw-btn-sm"
-            style={{ height: 22, fontSize: 11, padding: "0 6px" }}
+            style={{ height: 22, fontSize: "var(--fs-sm)", padding: "0 6px" }}
             title={`${sideB.sourceFile}:${sideB.sourceLine}`}
             onClick={() => onOpenCode(sideB.sourceFile!, sideB.sourceLine ?? 1)}
           >
@@ -524,13 +524,13 @@ export default function ComparePanel(props: ComparePanelProps) {
           </button>
         ) : null}
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
           Karşılaştırma salt okunurdur; A→B / B→A yalnız hedefin taslağına yazar.
         </span>
       </div>
 
       {error || baseError ? (
-        <div style={{ flexShrink: 0, padding: "5px 10px", color: "var(--error)", fontSize: 11.5, borderBottom: "1px solid var(--border)" }}>
+        <div style={{ flexShrink: 0, padding: "5px 10px", color: "var(--error)", fontSize: "var(--fs-sm)", borderBottom: "1px solid var(--border)" }}>
           {baseError ?? error}
         </div>
       ) : null}
@@ -541,7 +541,7 @@ export default function ComparePanel(props: ComparePanelProps) {
             padding: "5px 10px",
             color: result.comparedFieldCount === 0 ? "var(--error)" : "var(--warning)",
             background: "var(--surface-subtle)",
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             borderBottom: "1px solid var(--border)",
           }}
         >
@@ -550,12 +550,12 @@ export default function ComparePanel(props: ComparePanelProps) {
       ) : null}
 
       {!sideA || !sideB || !result ? (
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)", fontSize: 12.5 }}>
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)", fontSize: "var(--fs-md)" }}>
           Karşılaştırmak için A ve B kayıtlarını seçin.
         </div>
       ) : (
         <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          <div style={{ flexShrink: 0, padding: "4px 10px", fontSize: 11, color: "var(--muted)", display: "flex", gap: 12, flexWrap: "wrap", borderBottom: "1px solid var(--border)" }}>
+          <div style={{ flexShrink: 0, padding: "4px 10px", fontSize: "var(--fs-sm)", color: "var(--muted)", display: "flex", gap: 12, flexWrap: "wrap", borderBottom: "1px solid var(--border)" }}>
             <span>
               A: <strong className="mono">{sideA.recordId}</strong> ({sideA.isNative ? "Native" : sideA.isDraft ? "taslak" : sideA.mode})
             </span>
@@ -574,7 +574,7 @@ export default function ComparePanel(props: ComparePanelProps) {
               style={{
                 display: "grid",
                 gridTemplateColumns: gridCols,
-                fontSize: 10.5,
+                fontSize: "var(--fs-xs)",
                 fontWeight: 700,
                 color: "var(--muted)",
                 background: "var(--surface-subtle)",
@@ -590,7 +590,7 @@ export default function ComparePanel(props: ComparePanelProps) {
               <div style={{ padding: "5px 8px", borderLeft: "1px solid var(--border)" }}>İŞLEM</div>
             </div>
             {visibleRows.length === 0 ? (
-              <div style={{ padding: "18px 14px", fontSize: 12, color: "var(--muted)", textAlign: "center" }}>
+              <div style={{ padding: "18px 14px", fontSize: "var(--fs-md)", color: "var(--muted)", textAlign: "center" }}>
                 {result.rows.length === 0
                   ? "Karşılaştırılabilir ortak alan yok."
                   : "Gösterilecek fark yok — kayıtlar karşılaştırılan alanlarda aynı."}
@@ -607,7 +607,7 @@ export default function ComparePanel(props: ComparePanelProps) {
                       <div
                         style={{
                           padding: "5px 8px",
-                          fontSize: 11.5,
+                          fontSize: "var(--fs-sm)",
                           color: row.equal ? "var(--muted)" : "var(--text-strong)",
                           minWidth: 0,
                         }}
@@ -616,16 +616,16 @@ export default function ComparePanel(props: ComparePanelProps) {
                         <div style={{ ...cellText, fontWeight: row.equal ? 400 : 600 }}>{row.label}</div>
                         <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 2 }}>
                           {row.kind === "bits" ? (
-                            <span style={{ fontSize: 9.5, color: "var(--faint)" }}>parça</span>
+                            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>parça</span>
                           ) : row.kind === "list" ? (
-                            <span style={{ fontSize: 9.5, color: "var(--faint)" }}>liste</span>
+                            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>liste</span>
                           ) : row.kind === "raw" ? (
-                            <span style={{ fontSize: 9.5, color: "var(--faint)" }}>ham metin</span>
+                            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>ham metin</span>
                           ) : null}
                           {row.orderShift ? (
                             <span
                               style={{
-                                fontSize: 9.5,
+                                fontSize: "var(--fs-xs)",
                                 color: "var(--warning)",
                                 border: "1px solid var(--warning)",
                                 borderRadius: 8,
@@ -637,9 +637,9 @@ export default function ComparePanel(props: ComparePanelProps) {
                             </span>
                           ) : null}
                           {row.equal ? (
-                            <span style={{ fontSize: 9.5, color: "var(--faint)" }}>aynı</span>
+                            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>aynı</span>
                           ) : (
-                            <span style={{ fontSize: 9.5, color: "var(--accent)" }}>farklı</span>
+                            <span style={{ fontSize: "var(--fs-xs)", color: "var(--accent)" }}>farklı</span>
                           )}
                         </div>
                       </div>
@@ -666,13 +666,13 @@ export default function ComparePanel(props: ComparePanelProps) {
                         }}
                       >
                         {row.equal ? (
-                          <span style={{ fontSize: 10.5, color: "var(--faint)" }}>—</span>
+                          <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>—</span>
                         ) : (
                           <>
                             <button
                               type="button"
                               className="uw-btn uw-btn-sm"
-                              style={{ height: 22, fontSize: 10.5, padding: "0 6px", justifyContent: "center" }}
+                              style={{ height: 22, fontSize: "var(--fs-xs)", padding: "0 6px", justifyContent: "center" }}
                               disabled={abDisabled}
                               title={rowTargetTitle("a-to-b")}
                               onClick={() => applySingle(row, "a-to-b")}
@@ -682,7 +682,7 @@ export default function ComparePanel(props: ComparePanelProps) {
                             <button
                               type="button"
                               className="uw-btn uw-btn-sm"
-                              style={{ height: 22, fontSize: 10.5, padding: "0 6px", justifyContent: "center" }}
+                              style={{ height: 22, fontSize: "var(--fs-xs)", padding: "0 6px", justifyContent: "center" }}
                               disabled={baDisabled}
                               title={rowTargetTitle("b-to-a")}
                               onClick={() => applySingle(row, "b-to-a")}
@@ -691,7 +691,7 @@ export default function ComparePanel(props: ComparePanelProps) {
                             </button>
                             {((planAB && planAB.blockedReason && planAB.targetIsNative) ||
                               (planBA && planBA.blockedReason && planBA.targetIsNative)) ? (
-                              <span style={{ fontSize: 9.5, color: "var(--faint)", lineHeight: 1.3 }}>
+                              <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.3 }}>
                                 Native hedef salt okunur
                               </span>
                             ) : null}
@@ -721,7 +721,7 @@ export default function ComparePanel(props: ComparePanelProps) {
           flexWrap: "wrap",
         }}
       >
-        <span style={{ fontSize: 10.5, color: "var(--faint)", flex: 1, minWidth: 180 }}>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", flex: 1, minWidth: 180 }}>
           {planAB?.blockedReason && planAB.targetIsNative
             ? "B Native kayıt: A→B kapalı. "
             : ""}

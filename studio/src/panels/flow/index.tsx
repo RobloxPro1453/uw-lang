@@ -685,23 +685,23 @@ function MenuNodeCard({ data, selected }: NodeProps<MenuFlowNode>) {
       <Handle type="target" position={Position.Left} style={{ background: "var(--accent)", border: "none", width: 8, height: 8 }} />
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <span style={{ width: 8, height: 8, borderRadius: "50%", background: ki.color, flexShrink: 0 }} />
-        <span style={{ fontSize: 10, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--muted)" }}>
+        <span style={{ fontSize: "var(--fs-xs)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--muted)" }}>
           {data.kindLabel}
         </span>
         {data.isEntry && (
-          <span title="Oyunun buradan başladığı (giriş) düğümlerden biri" style={{ fontSize: 10, padding: "0 5px", lineHeight: "15px", borderRadius: 2, border: "1px solid var(--success)", color: "var(--success)" }}>
+          <span title="Oyunun buradan başladığı (giriş) düğümlerden biri" style={{ fontSize: "var(--fs-xs)", padding: "0 5px", lineHeight: "15px", borderRadius: 2, border: "1px solid var(--success)", color: "var(--success)" }}>
             başlangıç
           </span>
         )}
         {stub && (
-          <span title="Bu düğüm için decompile verisi eksik" style={{ marginLeft: "auto", fontSize: 10, lineHeight: "14px", padding: "0 5px", borderRadius: 2, border: "1px dashed var(--warning)", color: "var(--warning)", background: "var(--btn-secondary)", flexShrink: 0 }}>
+          <span title="Bu düğüm için decompile verisi eksik" style={{ marginLeft: "auto", fontSize: "var(--fs-xs)", lineHeight: "14px", padding: "0 5px", borderRadius: 2, border: "1px dashed var(--warning)", color: "var(--warning)", background: "var(--btn-secondary)", flexShrink: 0 }}>
             eksik
           </span>
         )}
       </div>
       <div
         title={data.title}
-        style={{ marginTop: 4, fontWeight: 600, fontSize: 13, color: "var(--text-strong)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+        style={{ marginTop: 4, fontWeight: 600, fontSize: "var(--fs-md)", color: "var(--text-strong)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
       >
         {data.title}
       </div>
@@ -710,25 +710,25 @@ function MenuNodeCard({ data, selected }: NodeProps<MenuFlowNode>) {
           const to = opt.goes_to?.[0]?.to;
           const label = opt.text?.trim() ? truncate(cleanText(opt.text), 38) : humanizeId(opt.id);
           return (
-            <div key={`${opt.id}-${i}`} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+            <div key={`${opt.id}-${i}`} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--fs-md)" }}>
               <span title={opt.text?.trim() || opt.id} style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "var(--text)" }}>
                 {label}
               </span>
               {to && (
-                <span title={to} style={{ flexShrink: 0, fontSize: 11, color: "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 90 }}>
+                <span title={to} style={{ flexShrink: 0, fontSize: "var(--fs-sm)", color: "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 90 }}>
                   → {truncate(humanizeId(to), 18)}
                 </span>
               )}
             </div>
           );
         })}
-        {extra > 0 && <div style={{ fontSize: 11, color: "var(--muted)" }}>+{extra} seçenek daha</div>}
+        {extra > 0 && <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>+{extra} seçenek daha</div>}
         {options.length === 0 && summary && (
-          <div title={summary} style={{ fontSize: 12, color: "var(--muted)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+          <div title={summary} style={{ fontSize: "var(--fs-md)", color: "var(--muted)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
             {summary}
           </div>
         )}
-        {options.length === 0 && !summary && <div style={{ fontSize: 11, color: "var(--faint)" }}>Seçenek yok</div>}
+        {options.length === 0 && !summary && <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>Seçenek yok</div>}
       </div>
       <Handle type="source" position={Position.Right} style={{ background: "var(--accent)", border: "none", width: 8, height: 8 }} />
     </div>
@@ -755,28 +755,28 @@ function ClusterCard({ data, selected }: NodeProps<ClusterFlowNode>) {
       <Handle type="target" position={Position.Left} style={{ background: "var(--syn-type)", border: "none", width: 8, height: 8 }} />
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <Layers size={13} style={{ color: "var(--syn-type)", flexShrink: 0 }} />
-        <span style={{ fontSize: 10, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--muted)" }}>
+        <span style={{ fontSize: "var(--fs-xs)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--muted)" }}>
           Küme (aile)
         </span>
       </div>
-      <div title={data.title} style={{ marginTop: 5, fontWeight: 600, fontSize: 15, color: "var(--text-strong)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+      <div title={data.title} style={{ marginTop: 5, fontWeight: 600, fontSize: "var(--fs-lg)", color: "var(--text-strong)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
         {data.title}
       </div>
-      <div style={{ marginTop: 4, fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>
+      <div style={{ marginTop: 4, fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.5 }}>
         {data.nodeCount} düğüm · içinde {data.internalEdges} bağlantı
         {data.externalEdges > 0 ? ` · dışarı ${data.externalEdges} bağlantı` : ""}
       </div>
       {data.kinds.length > 0 && (
-        <div style={{ marginTop: 3, fontSize: 11, color: "var(--faint)", lineHeight: 1.5 }}>
+        <div style={{ marginTop: 3, fontSize: "var(--fs-sm)", color: "var(--faint)", lineHeight: 1.5 }}>
           {[...new Set(data.kinds.map((k) => kindInfo(k).label))].join(" · ")}
         </div>
       )}
       {data.sampleNames.length > 0 && (
-        <div style={{ marginTop: 5, fontSize: 11, color: "var(--faint)", lineHeight: 1.5 }}>
+        <div style={{ marginTop: 5, fontSize: "var(--fs-sm)", color: "var(--faint)", lineHeight: 1.5 }}>
           {data.sampleNames.map((s) => truncate(s, 26)).join(" · ")}
         </div>
       )}
-      <div style={{ marginTop: 7, fontSize: 11, fontWeight: 600, color: "var(--link)" }}>
+      <div style={{ marginTop: 7, fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--link)" }}>
         {data.expanded ? "Daraltmak için tıklayın" : "Açmak için tıklayın"}
       </div>
       <Handle type="source" position={Position.Right} style={{ background: "var(--syn-type)", border: "none", width: 8, height: 8 }} />
@@ -787,7 +787,7 @@ function ClusterCard({ data, selected }: NodeProps<ClusterFlowNode>) {
 const nodeTypes: NodeTypes = { uwMenu: MenuNodeCard, uwCluster: ClusterCard };
 
 const chipStyle: React.CSSProperties = {
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   lineHeight: "18px",
   padding: "0 6px",
   borderRadius: 2,
@@ -808,14 +808,14 @@ function barBtn(active: boolean, disabled = false): React.CSSProperties {
     border: "1px solid var(--widget-border)",
     background: active ? "var(--accent)" : "var(--btn-secondary)",
     color: active ? "#fff" : disabled ? "var(--faint)" : "var(--text)",
-    fontSize: 12,
+    fontSize: "var(--fs-md)",
     cursor: disabled ? "default" : "pointer",
     whiteSpace: "nowrap",
   };
 }
 
 const sectionHeadStyle: React.CSSProperties = {
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   fontWeight: 600,
   textTransform: "uppercase",
   letterSpacing: "0.04em",
@@ -823,7 +823,7 @@ const sectionHeadStyle: React.CSSProperties = {
   marginBottom: 5,
 };
 
-const sentenceStyle: React.CSSProperties = { fontSize: 12, color: "var(--text)", lineHeight: 1.55 };
+const sentenceStyle: React.CSSProperties = { fontSize: "var(--fs-md)", color: "var(--text)", lineHeight: 1.55 };
 
 // ---------------------------------------------------------------------------
 // Sağ detay paneli (düz Türkçe cümleler; ham bilgi katlı "Teknik ayrıntılar"da)
@@ -931,7 +931,7 @@ function NodeDetail({
         border: "1px solid var(--border-strong)",
         background: "var(--btn-secondary)",
         color: "var(--text)",
-        fontSize: 11.5,
+        fontSize: "var(--fs-sm)",
         maxWidth: "100%",
         overflow: "hidden",
         textOverflow: "ellipsis",
@@ -944,10 +944,10 @@ function NodeDetail({
 
   return (
     <div>
-      <div style={{ fontSize: 16, fontWeight: 600, color: "var(--text-strong)", lineHeight: 1.35, wordBreak: "break-word" }}>
+      <div style={{ fontSize: "var(--fs-xl)", fontWeight: 600, color: "var(--text-strong)", lineHeight: 1.35, wordBreak: "break-word" }}>
         {title}
       </div>
-      <div className="mono" title={node.id} style={{ marginTop: 2, fontSize: 11, color: "var(--faint)", wordBreak: "break-all" }}>
+      <div className="mono" title={node.id} style={{ marginTop: 2, fontSize: "var(--fs-sm)", color: "var(--faint)", wordBreak: "break-all" }}>
         {node.id}
       </div>
       <div style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
@@ -986,7 +986,7 @@ function NodeDetail({
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
               {inbound.slice(0, 24).map((src) => chipBtn(src, humanizeId(src), src))}
-              {inbound.length > 24 && <span style={{ fontSize: 11, color: "var(--muted)" }}>+{inbound.length - 24} tane daha</span>}
+              {inbound.length > 24 && <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>+{inbound.length - 24} tane daha</span>}
             </div>
           </>
         )}
@@ -1017,16 +1017,16 @@ function NodeDetail({
                   {row.targetId ? (
                     chipBtn(row.targetId, `→ ${row.targetTitle}`, row.targetRaw)
                   ) : row.targetRaw ? (
-                    <span className="mono" title={row.targetRaw} style={{ fontSize: 11, color: "var(--faint)" }}>→ {row.targetRaw}</span>
+                    <span className="mono" title={row.targetRaw} style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>→ {row.targetRaw}</span>
                   ) : (
-                    <span style={{ fontSize: 11, color: "var(--faint)" }}>Hedef yok</span>
+                    <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>Hedef yok</span>
                   )}
                   {row.optionId && (
                     <button
                       type="button"
                       onClick={() => onOpenBlock(`menus/${bareOf(node.id)}/option ${row.optionId}/consequence`)}
                       title={`menus/${bareOf(node.id)}/option ${row.optionId}/consequence`}
-                      style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 7px", borderRadius: 2, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 11 }}
+                      style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 7px", borderRadius: 2, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: "var(--fs-sm)" }}
                     >
                       <FileCode2 size={11} /> Decompile'de aç
                     </button>
@@ -1036,7 +1036,7 @@ function NodeDetail({
             ))}
           </div>
         )}
-        <div style={{ marginTop: 6, fontSize: 11, color: "var(--faint)" }}>
+        <div style={{ marginTop: 6, fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
           {options.length} seçenek · {outboundIds.length} bağlantı
           {node.on_enter_goes_to && node.on_enter_goes_to.length > 0 ? ` · girişte ${node.on_enter_goes_to.length} otomatik geçiş` : ""}
         </div>
@@ -1053,7 +1053,7 @@ function NodeDetail({
           border: "none",
           background: "var(--accent)",
           color: "#fff",
-          fontSize: 12,
+          fontSize: "var(--fs-md)",
           fontWeight: 600,
           textAlign: "left",
           display: "flex",
@@ -1064,15 +1064,15 @@ function NodeDetail({
         <FileCode2 size={14} style={{ flexShrink: 0 }} />
         <span style={{ minWidth: 0 }}>
           <span style={{ display: "block" }}>Decompile'de aç</span>
-          <span className="mono" style={{ display: "block", fontSize: 10, fontWeight: 400, color: "rgba(255,255,255,0.8)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <span className="mono" style={{ display: "block", fontSize: "var(--fs-xs)", fontWeight: 400, color: "rgba(255,255,255,0.8)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {enterLabel}
           </span>
         </span>
       </button>
 
       <details className="uw-flow-details" style={{ marginTop: 14, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
-        <summary style={{ fontSize: 12, color: "var(--muted)", cursor: "pointer", userSelect: "none" }}>Teknik ayrıntılar</summary>
-        <div className="mono" style={{ marginTop: 6, fontSize: 11, color: "var(--faint)", lineHeight: 1.7, wordBreak: "break-all" }}>
+        <summary style={{ fontSize: "var(--fs-md)", color: "var(--muted)", cursor: "pointer", userSelect: "none" }}>Teknik ayrıntılar</summary>
+        <div className="mono" style={{ marginTop: 6, fontSize: "var(--fs-sm)", color: "var(--faint)", lineHeight: 1.7, wordBreak: "break-all" }}>
           <div>kind: {node.kind}</div>
           {typeof node.index === "number" && <div>index: #{node.index}</div>}
           <div>id: {node.id}</div>
@@ -1084,7 +1084,7 @@ function NodeDetail({
         </div>
       </details>
 
-      <div style={{ marginTop: 10, fontSize: 11, color: "var(--faint)", lineHeight: 1.5 }}>
+      <div style={{ marginTop: 10, fontSize: "var(--fs-sm)", color: "var(--faint)", lineHeight: 1.5 }}>
         İpucu: düğmeye çift tıklarsanız giriş bloğu Decompile'de açılır.
       </div>
     </div>
@@ -1117,7 +1117,7 @@ function ClusterDetail({
     const c = model.clusterByKey.get(key);
     if (!c) return null;
     return (
-      <span key={key} title={`${c.memberIds.length} düğüm`} style={{ ...chipStyle, padding: "2px 7px", borderRadius: 2, fontSize: 11.5 }}>
+      <span key={key} title={`${c.memberIds.length} düğüm`} style={{ ...chipStyle, padding: "2px 7px", borderRadius: 2, fontSize: "var(--fs-sm)" }}>
         {c.title}
       </span>
     );
@@ -1126,7 +1126,7 @@ function ClusterDetail({
     <div>
       <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
         <Layers size={16} style={{ color: "var(--syn-type)", flexShrink: 0 }} />
-        <div style={{ fontSize: 16, fontWeight: 600, color: "var(--text-strong)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={cluster.title}>
+        <div style={{ fontSize: "var(--fs-xl)", fontWeight: 600, color: "var(--text-strong)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={cluster.title}>
           {cluster.title}
         </div>
       </div>
@@ -1141,7 +1141,7 @@ function ClusterDetail({
       <button
         type="button"
         onClick={() => onToggleExpand(cluster.key)}
-        style={{ marginTop: 12, width: "100%", padding: "7px 10px", borderRadius: 2, border: "none", background: "var(--accent)", color: "#fff", fontSize: 12, fontWeight: 600 }}
+        style={{ marginTop: 12, width: "100%", padding: "7px 10px", borderRadius: 2, border: "none", background: "var(--accent)", color: "#fff", fontSize: "var(--fs-md)", fontWeight: 600 }}
       >
         {expanded ? "Bu kümeyi daralt" : "Bu kümeyi aç"}
       </button>
@@ -1167,18 +1167,18 @@ function ClusterDetail({
                 type="button"
                 title={id}
                 onClick={() => onFocusNode(id)}
-                style={{ padding: "2px 7px", borderRadius: 2, border: "1px solid var(--border-strong)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 11.5, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                style={{ padding: "2px 7px", borderRadius: 2, border: "1px solid var(--border-strong)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: "var(--fs-sm)", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
               >
                 {humanizeId(id)}
               </button>
             ) : null,
           )}
-          {cluster.memberIds.length > 60 && <span style={{ fontSize: 11, color: "var(--muted)" }}>+{cluster.memberIds.length - 60} tane daha</span>}
+          {cluster.memberIds.length > 60 && <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>+{cluster.memberIds.length - 60} tane daha</span>}
         </div>
       </div>
       <details className="uw-flow-details" style={{ marginTop: 14, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
-        <summary style={{ fontSize: 12, color: "var(--muted)", cursor: "pointer", userSelect: "none" }}>Teknik ayrıntılar</summary>
-        <div className="mono" style={{ marginTop: 6, fontSize: 11, color: "var(--faint)", lineHeight: 1.7, wordBreak: "break-all" }}>
+        <summary style={{ fontSize: "var(--fs-md)", color: "var(--muted)", cursor: "pointer", userSelect: "none" }}>Teknik ayrıntılar</summary>
+        <div className="mono" style={{ marginTop: 6, fontSize: "var(--fs-sm)", color: "var(--faint)", lineHeight: 1.7, wordBreak: "break-all" }}>
           <div>cluster: {cluster.key}</div>
           <div>level: {cluster.level}</div>
           {cluster.backendNodeCount !== undefined && <div>node_count (DTO): {cluster.backendNodeCount}</div>}
@@ -1468,7 +1468,7 @@ function FlowInner(props: IDockviewPanelProps) {
         target: e.to,
         animated: false,
         label: e.count > 1 ? String(e.count) : undefined,
-        labelStyle: { fontSize: 10, fill: "var(--muted)" },
+        labelStyle: { fontSize: "var(--fs-xs)", fill: "var(--muted)" },
         style: {
           stroke: inBright ? "var(--accent)" : "var(--muted)",
           strokeWidth: inBright ? 2 : 1.2,
@@ -1640,11 +1640,11 @@ function FlowInner(props: IDockviewPanelProps) {
             <Workflow size={32} style={{ color: "var(--faint)", marginBottom: 12 }} />
             {workspace ? (
               <>
-                <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginBottom: 6 }}>
+                <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55, marginBottom: 6 }}>
                   Henüz bu klasörde çözülmüş (decompile) bir mod yok. Menü akışını görmek için bir mod
                   klasörü açın ya da önce çözme işlemini çalıştırın — akış, çözülen menülerden çizilir.
                 </div>
-                <div className="mono" title={workspace} style={{ fontSize: 11, color: "var(--faint)", marginBottom: 14, wordBreak: "break-all" }}>{workspace}</div>
+                <div className="mono" title={workspace} style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", marginBottom: 14, wordBreak: "break-all" }}>{workspace}</div>
                 <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
                   <button type="button" className="uw-btn uw-btn-primary" disabled={jobRunning} onClick={() => void store.runDecompile()} title={jobRunning ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"}>
                     {jobRunning ? "Çalışıyor…" : "Decompile Çalıştır"}
@@ -1656,7 +1656,7 @@ function FlowInner(props: IDockviewPanelProps) {
               </>
             ) : (
               <>
-                <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginBottom: 16 }}>
+                <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55, marginBottom: 16 }}>
                   Önce bir mod klasörü açın — menü akışı, çözülmüş moddan çizilip burada gösterilir.
                   Büyük modlarda önce kümeler hâlinde genel bakış açılır; bir karta tıklayınca
                   düğümleri tek tek görünür.
@@ -1707,7 +1707,7 @@ function FlowInner(props: IDockviewPanelProps) {
           {!loading && !error && hasConditionEdges && (
             <div
               title="Kesikli çizgi: bağlantı bir koşul bloğundan geliyor — seçenek/diyalog satırı ancak o koşul tutarsa görünür/söylenir (ör. koşulun çağırdığı betik). Düz çizgi: sonuç / otomatik geçiş bağlantısı."
-              style={{ position: "absolute", left: 54, bottom: 12, zIndex: 6, display: "flex", flexDirection: "column", gap: 4, background: "var(--surface)", border: "1px solid var(--border-strong)", borderRadius: 2, padding: "6px 9px", boxShadow: "var(--shadow-menu)", fontSize: 11, color: "var(--muted)" }}
+              style={{ position: "absolute", left: 54, bottom: 12, zIndex: 6, display: "flex", flexDirection: "column", gap: 4, background: "var(--surface)", border: "1px solid var(--border-strong)", borderRadius: 2, padding: "6px 9px", boxShadow: "var(--shadow-menu)", fontSize: "var(--fs-sm)", color: "var(--muted)" }}
             >
               <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
                 <span style={{ width: 26, borderTop: "2px dashed var(--muted)", flexShrink: 0 }} />
@@ -1734,7 +1734,7 @@ function FlowInner(props: IDockviewPanelProps) {
                   }}
                   placeholder="Menü veya düğüm ara…"
                   spellCheck={false}
-                  style={{ width: 240, height: 28, padding: "0 24px 0 28px", borderRadius: 2, border: "1px solid var(--input-border)", background: "var(--input-bg)", color: "var(--text)", fontSize: 12, outline: "none", boxShadow: "0 2px 8px var(--shadow)" }}
+                  style={{ width: 240, height: 28, padding: "0 24px 0 28px", borderRadius: 2, border: "1px solid var(--input-border)", background: "var(--input-bg)", color: "var(--text)", fontSize: "var(--fs-md)", outline: "none", boxShadow: "0 2px 8px var(--shadow)" }}
                 />
                 {query.length > 0 && (
                   <button type="button" title="Aramayı temizle" onClick={() => setQuery("")} style={{ position: "absolute", right: 4, top: "50%", transform: "translateY(-50%)", display: "flex", alignItems: "center", justifyContent: "center", width: 20, height: 20, border: "none", background: "transparent", color: "var(--muted)" }}>
@@ -1744,10 +1744,10 @@ function FlowInner(props: IDockviewPanelProps) {
                 {query.trim().length > 0 && (
                   <div style={{ position: "absolute", top: "calc(100% + 2px)", left: 0, width: 288, maxHeight: 260, overflowY: "auto", background: "var(--surface-elevated)", border: "1px solid var(--border-strong)", borderRadius: 2, boxShadow: "var(--shadow-menu)", padding: 4 }}>
                     {searchMatches.length === 0 ? (
-                      <div style={{ padding: "8px 10px", fontSize: 12, color: "var(--muted)" }}>Eşleşen düğüm bulunamadı.</div>
+                      <div style={{ padding: "8px 10px", fontSize: "var(--fs-md)", color: "var(--muted)" }}>Eşleşen düğüm bulunamadı.</div>
                     ) : (
                       <>
-                        <div style={{ padding: "4px 8px 5px", fontSize: 11, color: "var(--faint)" }}>
+                        <div style={{ padding: "4px 8px 5px", fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                           {searchMatches.length} eşleşme — tıklayınca düğüme gidilir
                         </div>
                         {searchMatches.slice(0, 12).map((n) => (
@@ -1759,8 +1759,8 @@ function FlowInner(props: IDockviewPanelProps) {
                             onClick={() => focusNodeById(n.id)}
                             style={{ width: "100%", display: "flex", flexDirection: "column", gap: 1, padding: "5px 8px", borderRadius: 2, border: "none", background: "transparent", cursor: "pointer", textAlign: "left", color: "var(--text)" }}
                           >
-                            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{humanizeId(n.id)}</span>
-                            <span className="mono" style={{ fontSize: 10, color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{n.id}</span>
+                            <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{humanizeId(n.id)}</span>
+                            <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{n.id}</span>
                           </button>
                         ))}
                       </>
@@ -1795,7 +1795,7 @@ function FlowInner(props: IDockviewPanelProps) {
           )}
 
           {loading && (!model || model.stats.nodes === 0) && (
-            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--muted)", fontSize: 13, pointerEvents: "none" }}>
+            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--muted)", fontSize: "var(--fs-md)", pointerEvents: "none" }}>
               <Loader2 className="uw-flow-spinner" size={18} /> Flow yükleniyor…
             </div>
           )}
@@ -1803,13 +1803,13 @@ function FlowInner(props: IDockviewPanelProps) {
           {error && !loading && (
             <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
               <div style={{ maxWidth: 520, textAlign: "center" }}>
-                <div style={{ color: "var(--error)", fontSize: 13, lineHeight: 1.5, marginBottom: 14 }}>{error}</div>
+                <div style={{ color: "var(--error)", fontSize: "var(--fs-md)", lineHeight: 1.5, marginBottom: 14 }}>{error}</div>
                 <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-                  <button type="button" onClick={() => setReloadKey((k) => k + 1)} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12, cursor: "pointer" }}>
+                  <button type="button" onClick={() => setReloadKey((k) => k + 1)} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: "var(--fs-md)", cursor: "pointer" }}>
                     Tekrar dene
                   </button>
                   {!demo && (
-                    <button type="button" onClick={() => void store.openFolderDialog()} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 12, cursor: "pointer" }}>
+                    <button type="button" onClick={() => void store.openFolderDialog()} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: "var(--fs-md)", cursor: "pointer" }}>
                       Mod klasörü aç
                     </button>
                   )}
@@ -1821,15 +1821,15 @@ function FlowInner(props: IDockviewPanelProps) {
           {!loading && !error && flowData && model && model.stats.nodes === 0 && (
             <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
               <div style={{ maxWidth: 420, textAlign: "center" }}>
-                <div style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.55, marginBottom: demo ? 0 : 14 }}>
+                <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)", lineHeight: 1.55, marginBottom: demo ? 0 : 14 }}>
                   Bu akışta gösterilecek düğüm yok{demo ? "." : " — çözülen çıktıda menü bulunamadı. Önce çözme işlemini çalıştırıp sonra tekrar deneyin."}
                 </div>
                 {!demo && (
                   <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-                    <button type="button" disabled={jobRunning} onClick={() => void store.runDecompile()} title={jobRunning ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: 12, cursor: jobRunning ? "default" : "pointer", opacity: jobRunning ? 0.55 : 1 }}>
+                    <button type="button" disabled={jobRunning} onClick={() => void store.runDecompile()} title={jobRunning ? "Bir iş zaten çalışıyor" : "uw decompile — <klasör>/uw altına UW metni üretir"} style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "none", background: "var(--accent)", color: "#fff", fontWeight: 600, fontSize: "var(--fs-md)", cursor: jobRunning ? "default" : "pointer", opacity: jobRunning ? 0.55 : 1 }}>
                       {jobRunning ? "Çalışıyor…" : "Decompile çalıştır"}
                     </button>
-                    <button type="button" onClick={() => void store.openFolderDialog()} title="Derlenmiş bir mod / Native taban klasörü aç" style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: 12, cursor: "pointer" }}>
+                    <button type="button" onClick={() => void store.openFolderDialog()} title="Derlenmiş bir mod / Native taban klasörü aç" style={{ height: 32, padding: "0 16px", borderRadius: 4, border: "1px solid var(--widget-border)", background: "var(--btn-secondary)", color: "var(--text)", fontSize: "var(--fs-md)", cursor: "pointer" }}>
                       Mod / Native klasörü aç
                     </button>
                   </div>

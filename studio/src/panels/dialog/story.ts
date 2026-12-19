@@ -207,7 +207,7 @@ export type SaveFn = (
 
 export const fieldLabelStyle: CSSProperties = {
   display: "block",
-  fontSize: 10.5,
+  fontSize: "var(--fs-xs)",
   color: "var(--muted)",
   marginBottom: 2,
   marginTop: 7,
@@ -220,7 +220,7 @@ export const fieldInputStyle: CSSProperties = {
   borderRadius: 2,
   background: "var(--bg)",
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   padding: "4px 6px",
   fontFamily: "inherit",
 };
@@ -228,25 +228,25 @@ export const fieldInputStyle: CSSProperties = {
 export const monoInputStyle: CSSProperties = {
   ...fieldInputStyle,
   fontFamily: "var(--font-mono, monospace)",
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
 };
 
 export const sectionTitleStyle: CSSProperties = {
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   fontWeight: 600,
   color: "var(--text-strong)",
   marginBottom: 4,
 };
 
 export const noteStyle: CSSProperties = {
-  fontSize: 10.5,
+  fontSize: "var(--fs-xs)",
   color: "var(--muted)",
   lineHeight: 1.45,
   marginTop: 4,
 };
 
 export const errorBoxStyle: CSSProperties = {
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   color: "var(--error)",
   background: "var(--error-soft)",
   border: "1px solid var(--error)",
@@ -257,7 +257,7 @@ export const errorBoxStyle: CSSProperties = {
 };
 
 export const warningBoxStyle: CSSProperties = {
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   color: "var(--warning)",
   background: "var(--warning-soft)",
   border: "1px solid var(--warning)",

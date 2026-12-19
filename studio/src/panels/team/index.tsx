@@ -100,7 +100,7 @@ const btnBase: CSSProperties = {
   background: "var(--btn-secondary)",
   boxShadow: "var(--btn-bevel)",
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   whiteSpace: "nowrap",
   flexShrink: 0,
 };
@@ -163,7 +163,7 @@ function parseTeamNotesImport(text: string): TeamNotesImportPayload {
 }
 
 const sectionLabel: CSSProperties = {
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   fontWeight: 600,
   textTransform: "uppercase",
   letterSpacing: "0.06em",
@@ -776,7 +776,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
         }}
       >
         <Users size={20} color="var(--muted)" />
-        <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
+        <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)", maxWidth: 360 }}>
           Önce bir klasör açın — Ekip paneli çalışma alanının git durumunu ve notlarını gösterir.
         </span>
       </div>
@@ -803,7 +803,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
           <div className="uw-toolbar" style={{ minHeight: 32, padding: "4px 10px" }}>
             <span style={sectionLabel}>Değişiklikler</span>
             {changes.length > 0 ? (
-              <span className="mono uw-num" style={{ fontSize: 11, color: "var(--muted)" }}>
+              <span className="mono uw-num" style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 {changes.length}
               </span>
             ) : null}
@@ -828,19 +828,19 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                   margin: 0,
                   whiteSpace: "pre-wrap",
                   wordBreak: "break-word",
-                  fontSize: 12,
+                  fontSize: "var(--fs-md)",
                   color: "var(--error)",
                   userSelect: "text",
                 }}
               >
                 {statusError}
               </pre>
-              <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 6 }}>
+              <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)", marginTop: 6 }}>
                 git kurulu değilse bu bölüm çalışmaz.
               </div>
             </div>
           ) : statusLoading && changes.length === 0 ? (
-            <div style={{ padding: 10, color: "var(--muted)", fontSize: 12 }}>
+            <div style={{ padding: 10, color: "var(--muted)", fontSize: "var(--fs-md)" }}>
               Git durumu yükleniyor…
             </div>
           ) : changes.length === 0 ? (
@@ -857,7 +857,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
               }}
             >
               <FileText size={20} color="var(--muted)" />
-              <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 260 }}>
+              <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)", maxWidth: 260 }}>
                 Değişiklik yok — çalışma ağacı temiz.
               </span>
             </div>
@@ -911,7 +911,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                         borderRadius: 2,
                         border: `1px solid ${c.color}`,
                         color: c.color,
-                        fontSize: 11,
+                        fontSize: "var(--fs-sm)",
                         fontWeight: 600,
                         whiteSpace: "nowrap",
                         flexShrink: 0,
@@ -922,7 +922,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                     <span
                       className="mono"
                       style={{
-                        fontSize: 12,
+                        fontSize: "var(--fs-md)",
                         color: "var(--text)",
                         whiteSpace: "nowrap",
                         overflow: "hidden",
@@ -960,7 +960,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                 className="mono"
                 title={selected.path}
                 style={{
-                  fontSize: 12,
+                  fontSize: "var(--fs-md)",
                   color: "var(--text)",
                   whiteSpace: "nowrap",
                   overflow: "hidden",
@@ -985,12 +985,12 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                   padding: 16,
                 }}
               >
-                <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)" }}>
                   Farkı görmek için soldan bir değişikliğe tıklayın.
                 </span>
               </div>
             ) : diffLoading ? (
-              <div style={{ padding: 10, color: "var(--muted)", fontSize: 12 }}>Fark yükleniyor…</div>
+              <div style={{ padding: 10, color: "var(--muted)", fontSize: "var(--fs-md)" }}>Fark yükleniyor…</div>
             ) : diffError ? (
               <div style={{ padding: 10 }}>
                 <pre
@@ -999,14 +999,14 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                     margin: 0,
                     whiteSpace: "pre-wrap",
                     wordBreak: "break-word",
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                     color: "var(--error)",
                     userSelect: "text",
                   }}
                 >
                   {diffError}
                 </pre>
-                <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 6 }}>
+                <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)", marginTop: 6 }}>
                   git kurulu değilse bu bölüm çalışmaz.
                 </div>
               </div>
@@ -1020,7 +1020,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                   padding: 10,
                 }}
               >
-                <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)" }}>
                   {selected.kind === "untracked"
                     ? "Yeni dosya (diff yok). İçerik için editörde açın."
                     : "Bu dosyada fark yok (dosya silinmiş olabilir)."}
@@ -1046,7 +1046,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                     style={{
                       padding: "6px 8px",
                       color: "var(--link)",
-                      fontSize: 12,
+                      fontSize: "var(--fs-md)",
                       borderBottom: "1px solid var(--border)",
                     }}
                   >
@@ -1058,7 +1058,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                     style={{
                       padding: "6px 8px",
                       color: "var(--muted)",
-                      fontSize: 12,
+                      fontSize: "var(--fs-md)",
                       borderBottom: "1px solid var(--border)",
                     }}
                   >
@@ -1070,7 +1070,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
                   style={{
                     margin: 0,
                     padding: "6px 0",
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                     lineHeight: 1.5,
                     userSelect: "text",
                   }}
@@ -1133,7 +1133,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
             className="mono"
             title={notesPath ?? undefined}
             style={{
-              fontSize: 11,
+              fontSize: "var(--fs-sm)",
               color: "var(--faint)",
               whiteSpace: "nowrap",
               overflow: "hidden",
@@ -1233,7 +1233,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
               alignItems: "center",
               gap: 8,
               padding: "6px 8px",
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               color: "var(--error)",
               borderTop: "1px solid var(--border)",
             }}
@@ -1261,7 +1261,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
             style={{
               flexShrink: 0,
               padding: "6px 8px",
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               color: "var(--warning)",
               borderTop: "1px solid var(--border)",
             }}
@@ -1275,7 +1275,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
             style={{
               flexShrink: 0,
               padding: "6px 8px",
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               color: "var(--error)",
               borderTop: "1px solid var(--border)",
             }}
@@ -1289,7 +1289,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
             style={{
               flexShrink: 0,
               padding: "6px 8px",
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               color: "var(--warning)",
               borderTop: "1px solid var(--border)",
             }}
@@ -1312,7 +1312,7 @@ export default function TeamPanel(_props: IDockviewPanelProps) {
             borderRadius: 2,
             color: "var(--text)",
             fontFamily: "'Cascadia Code', Consolas, monospace",
-            fontSize: 12.5,
+            fontSize: "var(--fs-md)",
             lineHeight: 1.5,
             outline: "none",
             userSelect: "text",

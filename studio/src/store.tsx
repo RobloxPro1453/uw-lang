@@ -971,7 +971,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         if (summary.blockCount === 0 && summary.recordCount === 0) {
-          pushConsole(`Klasör açıldı (decompile çıktısı boş): ${path}`);
+          pushConsole(detectedMode === "uw" ? `Proje açıldı: ${path}` : `Klasör açıldı: ${path}`);
           return;
         }
         setMod(summary);
@@ -992,7 +992,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           (/no such file|cannot find|os error 2\b/i.test(message) ||
             /run `uw decompile/i.test(message));
         if (isMissingOutput) {
-          pushConsole(`Klasör açıldı (${detectedMode === "uw" ? "UW projesi" : "decompile çıktısı yok"}): ${path}`);
+          pushConsole(detectedMode === "uw" ? `Proje açıldı: ${path}` : `Klasör açıldı: ${path}`);
         } else {
           pushConsole(`✖ Decompile çıktısı yüklenemedi: ${message}`);
           openPanel("console", { title: "Konsol" });

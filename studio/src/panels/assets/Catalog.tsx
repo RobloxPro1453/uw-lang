@@ -167,11 +167,11 @@ export default function Catalog({
       >
         <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
           <Shapes size={13} style={{ color: "var(--muted)", flexShrink: 0 }} />
-          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--muted)" }}>
+          <span style={{ fontSize: "var(--fs-sm)", fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--muted)" }}>
             Katalog
           </span>
           <span style={{ flex: 1 }} />
-          <span className="mono" title="Katalogdaki düğüm sayısı" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+          <span className="mono" title="Katalogdaki düğüm sayısı" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
             {graph.stats.totalNodes} düğüm
           </span>
         </div>
@@ -184,7 +184,7 @@ export default function Catalog({
               aria-pressed={filter === f.id}
               title={`${f.label} filtresi`}
               onClick={() => onFilterChange(f.id)}
-              style={{ height: 20, fontSize: 10.5, padding: "0 6px", gap: 3 }}
+              style={{ height: 20, fontSize: "var(--fs-xs)", padding: "0 6px", gap: 3 }}
             >
               {f.label}
               <span className="mono" style={{ opacity: 0.7 }}>
@@ -203,7 +203,7 @@ export default function Catalog({
         style={{ flex: 1, minHeight: 0, overflow: "auto", position: "relative" }}
       >
         {total === 0 ? (
-          <div style={{ padding: "12px 10px", fontSize: 11.5, color: "var(--muted)", lineHeight: 1.6 }}>
+          <div style={{ padding: "12px 10px", fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.6 }}>
             {graph.nodes.length <= 1
               ? "Henüz taranmış varlık yok. Tarama sürüyorsa birkaç saniye bekleyin ya da Yenile'ye basın."
               : "Bu arama ve filtreye uyan varlık yok."}
@@ -287,7 +287,7 @@ function CatalogRowView({
         paddingRight: 6,
         cursor: "pointer",
         outline: "none",
-        fontSize: 11.5,
+        fontSize: "var(--fs-sm)",
         background: selected
           ? "var(--list-selected)"
           : hover
@@ -347,7 +347,7 @@ function CatalogRowView({
       {row.badge ? (
         <span
           style={{
-            fontSize: 9.5,
+            fontSize: "var(--fs-xs)",
             color: "var(--faint)",
             border: "1px solid var(--border)",
             borderRadius: 2,
@@ -364,7 +364,7 @@ function CatalogRowView({
       ) : null}
       {row.kind === "group" || row.expandable ? (
         row.count !== undefined ? (
-          <span className="mono" style={{ fontSize: 10, color: "var(--faint)", flexShrink: 0 }}>
+          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", flexShrink: 0 }}>
             {row.count}
           </span>
         ) : null

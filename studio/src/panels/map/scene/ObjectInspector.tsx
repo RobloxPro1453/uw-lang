@@ -35,7 +35,7 @@ interface Props {
 }
 
 const BTN = "uw-btn uw-btn-sm";
-const BTN_TINY: React.CSSProperties = { padding: "1px 6px", fontSize: 10.5 };
+const BTN_TINY: React.CSSProperties = { padding: "1px 6px", fontSize: "var(--fs-xs)" };
 
 function SmallInput({
   value,
@@ -63,7 +63,7 @@ function SmallInput({
         width,
         height: 22,
         padding: "0 4px",
-        fontSize: 11.5,
+        fontSize: "var(--fs-sm)",
         background: "var(--bg)",
         color: "var(--text)",
         border: "1px solid var(--border)",
@@ -117,7 +117,7 @@ export default function ObjectInspector({
 
   if (!primary) {
     return (
-      <div style={{ padding: "8px 10px", fontSize: 12, color: "var(--muted)" }}>
+      <div style={{ padding: "8px 10px", fontSize: "var(--fs-md)", color: "var(--muted)" }}>
         Nesne seçilmedi. Tuvalde bir işaretçiye tıklayın ya da soldaki
         <strong> Nesneler</strong> sekmesinden seçin. Sağ tık seçer, Ctrl+sağ tık çoklu seçime
         ekler.
@@ -201,7 +201,7 @@ export default function ObjectInspector({
   };
 
   return (
-    <div className="uw-scroll" style={{ flex: 1, minHeight: 0, padding: "8px 10px", fontSize: 12 }}>
+    <div className="uw-scroll" style={{ flex: 1, minHeight: 0, padding: "8px 10px", fontSize: "var(--fs-md)" }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <span style={{ fontWeight: 600 }}>
@@ -219,7 +219,7 @@ export default function ObjectInspector({
         </div>
 
         {!editable && (
-          <div className="uw-banner" style={{ fontSize: 11.5 }}>
+          <div className="uw-banner" style={{ fontSize: "var(--fs-sm)" }}>
             {demo
               ? "Salt okur demo: değişiklikler kaydedilmez."
               : version === 0
@@ -230,7 +230,7 @@ export default function ObjectInspector({
 
         {!multi && (
           <>
-            <table className="uw-table" style={{ fontSize: 11.5 }}>
+            <table className="uw-table" style={{ fontSize: "var(--fs-sm)" }}>
               <tbody>
                 <tr>
                   <td style={{ color: "var(--muted)", width: 112 }}>Tür</td>
@@ -245,7 +245,7 @@ export default function ObjectInspector({
                       }}
                       style={{
                         height: 22,
-                        fontSize: 11.5,
+                        fontSize: "var(--fs-sm)",
                         background: "var(--bg)",
                         color: "var(--text)",
                         border: "1px solid var(--border)",
@@ -273,7 +273,7 @@ export default function ObjectInspector({
                       onCommit={(n) => apply({ kind: "setFields", ids, fields: { id: Math.max(0, Math.round(n)) } })}
                     />
                     {propRecord && (
-                      <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)", marginLeft: 6 }}>
+                      <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginLeft: 6 }}>
                         {propRecord.id}
                       </span>
                     )}
@@ -355,7 +355,7 @@ export default function ObjectInspector({
                 </button>
               </Row>
               {derived.gimbal && (
-                <div style={{ fontSize: 10.5, color: "var(--warning, #d9a441)", marginLeft: 92 }}>
+                <div style={{ fontSize: "var(--fs-xs)", color: "var(--warning, #d9a441)", marginLeft: 92 }}>
                   Gimbal tekil: Euler görüntüsü belirsiz; matrise dokunulmaz.
                 </div>
               )}
@@ -389,7 +389,7 @@ export default function ObjectInspector({
                 </button>
               </div>
               {ortho > 0.01 && (
-                <div style={{ color: "var(--warning, #d9a441)", fontSize: 10.5, marginLeft: 92 }}>
+                <div style={{ color: "var(--warning, #d9a441)", fontSize: "var(--fs-xs)", marginLeft: 92 }}>
                   Matris satır normu 1'den sapıyor (mevcut veri korunur; bilgi).
                 </div>
               )}
@@ -398,7 +398,7 @@ export default function ObjectInspector({
             <div style={{ borderTop: "1px solid var(--border)", paddingTop: 6 }}>
               <Row label="Ölçek X / Y / Z">
                 {v2 ? (
-                  <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                  <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                     v2'de ölçek alanı yok — etkin (1.000, 1.000, 1.000) salt okur
                   </span>
                 ) : (
@@ -448,22 +448,22 @@ export default function ObjectInspector({
                 </div>
               )}
               {primary.negativeScale && (
-                <div style={{ color: "var(--warning, #d9a441)", fontSize: 11, marginLeft: 92 }}>
+                <div style={{ color: "var(--warning, #d9a441)", fontSize: "var(--fs-sm)", marginLeft: 92 }}>
                   Mevcut negatif ölçek korunur; yeni negatif değer yazılamaz.
                 </div>
               )}
               {primary.scaleZero && (
-                <div style={{ color: "var(--error, #e06c75)", fontSize: 11, marginLeft: 92 }}>
+                <div style={{ color: "var(--error, #e06c75)", fontSize: "var(--fs-sm)", marginLeft: 92 }}>
                   Ölçek bileşeni sıfır/çok küçük — düzeltilmeden kaydedilemez.
                 </div>
               )}
             </div>
 
             <div>
-              <div style={{ color: "var(--muted)", fontSize: 11.5, marginBottom: 3 }}>
+              <div style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginBottom: 3 }}>
                 Dönüş matrisi (3×3 satır-öncelikli, salt okur)
               </div>
-              <table className="uw-table mono" style={{ fontSize: 11 }}>
+              <table className="uw-table mono" style={{ fontSize: "var(--fs-sm)" }}>
                 <tbody>
                   {[0, 1, 2].map((r) => (
                     <tr key={r}>
@@ -480,7 +480,7 @@ export default function ObjectInspector({
 
         {multi && (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+            <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               Ortak işlemler seçili {selected.length} nesneye tek adım olarak uygulanır.
             </div>
             <Row label="Taşı (delta)">
@@ -514,7 +514,7 @@ export default function ObjectInspector({
               <select
                 value={rotAxis}
                 onChange={(e) => setRotAxis(e.target.value as "x" | "y" | "z")}
-                style={{ height: 22, fontSize: 11.5, background: "var(--bg)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 4 }}
+                style={{ height: 22, fontSize: "var(--fs-sm)", background: "var(--bg)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 4 }}
               >
                 <option value="x">X</option>
                 <option value="y">Y</option>
@@ -616,14 +616,14 @@ export default function ObjectInspector({
           </button>
           {randOpen && (
             <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)" }}>
                 <input type="checkbox" checked={randRot} onChange={(e) => setRandRot(e.target.checked)} />
                 Dönüş (Z, °)
                 <SmallInput value={randRotMin} onChange={setRandRotMin} width={44} title="min°" />
                 <span>–</span>
                 <SmallInput value={randRotMax} onChange={setRandRotMax} width={44} title="max°" />
               </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, opacity: v2 ? 0.5 : 1 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", opacity: v2 ? 0.5 : 1 }}>
                 <input
                   type="checkbox"
                   checked={randScale && !v2}
@@ -636,7 +636,7 @@ export default function ObjectInspector({
                 <SmallInput value={randScaleMax} onChange={setRandScaleMax} width={44} title="max" />
               </label>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>Tohum</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Tohum</span>
                 <SmallInput value={randSeed} onChange={setRandSeed} width={70} title="Tam sayı tohum" />
                 <button
                   type="button"

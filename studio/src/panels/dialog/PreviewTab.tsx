@@ -115,8 +115,8 @@ function AssumptionControl(props: {
   const { id, label, hint, value, onChange } = props;
   return (
     <div style={{ padding: "5px 0", borderBottom: "1px solid var(--border)" }}>
-      <div style={{ fontSize: 11.5, color: "var(--text-strong)" }} title={label}>{clip(label, 54)}</div>
-      <div style={{ fontSize: 10, color: "var(--faint)", marginTop: 1 }} title={hint}>koşul: {clip(hint, 64)}</div>
+      <div style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)" }} title={label}>{clip(label, 54)}</div>
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 1 }} title={hint}>koşul: {clip(hint, 64)}</div>
       <div style={{ display: "flex", gap: 3, marginTop: 4 }}>
         <button
           type="button"
@@ -155,7 +155,7 @@ function AssumptionControl(props: {
 function btnSmall(color?: string): CSSProperties {
   return {
     height: 21,
-    fontSize: 10,
+    fontSize: "var(--fs-xs)",
     padding: "0 5px",
     borderColor: color ?? undefined,
     color: color ?? undefined,
@@ -570,12 +570,12 @@ export default function PreviewTab(props: PreviewTabProps) {
   const header = (
     <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "6px 10px", borderBottom: "1px solid var(--border)", background: "var(--surface)" }}>
       <Eye size={13} color="var(--accent)" />
-      <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>Önizleme — taklit; koşullar değerlendirilmedi</span>
+      <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>Önizleme — taklit; koşullar değerlendirilmedi</span>
       <span className="uw-pill">statik</span>
       <span style={{ marginLeft: "auto", display: "inline-flex", gap: 4 }}>
-        <button type="button" className="uw-btn" aria-pressed={previewMode === "dialog"} style={{ height: 22, fontSize: 10.5 }} onClick={() => setPreviewMode("dialog")}>Diyalog</button>
-        <button type="button" className="uw-btn" aria-pressed={previewMode === "menu"} style={{ height: 22, fontSize: 10.5 }} onClick={() => setPreviewMode("menu")}>Menü</button>
-        <button type="button" className="uw-btn" style={{ height: 22, fontSize: 10.5 }} disabled title="Yakında: uw_sim diyalog desteği gerekli (V11)">
+        <button type="button" className="uw-btn" aria-pressed={previewMode === "dialog"} style={{ height: 22, fontSize: "var(--fs-xs)" }} onClick={() => setPreviewMode("dialog")}>Diyalog</button>
+        <button type="button" className="uw-btn" aria-pressed={previewMode === "menu"} style={{ height: 22, fontSize: "var(--fs-xs)" }} onClick={() => setPreviewMode("menu")}>Menü</button>
+        <button type="button" className="uw-btn" style={{ height: 22, fontSize: "var(--fs-xs)" }} disabled title="Yakında: uw_sim diyalog desteği gerekli (V11)">
           <Play size={11} /> Adım adım dene — yakında
         </button>
       </span>
@@ -584,7 +584,7 @@ export default function PreviewTab(props: PreviewTabProps) {
 
   const stage = (
     <div style={stageStyle}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", fontSize: 11, color: "#c9b795", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", fontSize: "var(--fs-sm)", color: "#c9b795", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
         <span style={{ fontWeight: 600 }}>
           {previewMode === "dialog" ? `Durum: dialog.${selectedState ?? "?"}` : `Menü: ${selectedMenu?.name ?? "?"}`}
         </span>
@@ -600,21 +600,21 @@ export default function PreviewTab(props: PreviewTabProps) {
       {previewMode === "dialog" ? (
         ended === "close_window" ? (
           <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 18, textAlign: "center" }}>
-            <div style={{ fontSize: 15, fontWeight: 600 }}>Konuşma biter — close_window</div>
-            <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 6 }}>Statik gezinme: sohbet burada kapanır; işlemler çalıştırılmaz.</div>
+            <div style={{ fontSize: "var(--fs-lg)", fontWeight: 600 }}>Konuşma biter — close_window</div>
+            <div style={{ fontSize: "var(--fs-sm)", opacity: 0.75, marginTop: 6 }}>Statik gezinme: sohbet burada kapanır; işlemler çalıştırılmaz.</div>
             <button type="button" className="uw-btn" style={{ marginTop: 10 }} onClick={() => { setEnded(null); historyRef.current.pop(); }}>
               <RotateCcw size={12} /> Önizlemeye dön
             </button>
           </div>
         ) : !selectedState ? (
-          <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", opacity: 0.7, fontSize: 12 }}>
+          <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", opacity: 0.7, fontSize: "var(--fs-md)" }}>
             Önizlenecek bir diyalog durumu seçin.
           </div>
         ) : (
           <div className="uw-scroll" style={{ flex: 1, padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
             {firstNpc ? (
               <div style={{ background: "rgba(0,0,0,0.28)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 3, padding: "10px 12px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5, color: "#c9b795", marginBottom: 4 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--fs-xs)", color: "#c9b795", marginBottom: 4 }}>
                   <span>{firstNpc.speakerLabel}</span>
                   <span style={{ marginLeft: "auto" }}>
                     aday #1 ({firstNpc.origin === "uw" ? "UW" : "Native"})
@@ -624,23 +624,23 @@ export default function PreviewTab(props: PreviewTabProps) {
                   ) : null}
                   {firstNpc.isDraft ? <span className="uw-pill">taslak</span> : null}
                 </div>
-                <div style={{ fontSize: 14.5, lineHeight: 1.55 }}>
+                <div style={{ fontSize: "var(--fs-lg)", lineHeight: 1.55 }}>
                   <RenderText text={firstNpc.text} />
                 </div>
                 {firstNpc.conditional && firstNpc.conditionSummary ? (
-                  <div className="mono" style={{ fontSize: 10, opacity: 0.65, marginTop: 5 }}>when {firstNpc.conditionSummary}</div>
+                  <div className="mono" style={{ fontSize: "var(--fs-xs)", opacity: 0.65, marginTop: 5 }}>when {firstNpc.conditionSummary}</div>
                 ) : null}
-                <div style={{ fontSize: 10.5, opacity: 0.65, marginTop: 5 }}>hedef: {firstNpc.to} · {firstNpc.source}</div>
+                <div style={{ fontSize: "var(--fs-xs)", opacity: 0.65, marginTop: 5 }}>hedef: {firstNpc.to} · {firstNpc.source}</div>
               </div>
             ) : (
-              <div style={{ background: "rgba(0,0,0,0.28)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 3, padding: "10px 12px", fontSize: 12.5, opacity: 0.85 }}>
+              <div style={{ background: "rgba(0,0,0,0.28)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 3, padding: "10px 12px", fontSize: "var(--fs-md)", opacity: 0.85 }}>
                 Bu durumda gösterilecek NPC (talk) satırı yok. Native satırları yükleniyor ya da durum yalnız oyuncu cevaplarından oluşuyor.
               </div>
             )}
             <div>
-              <div style={{ fontSize: 11, opacity: 0.8, marginBottom: 4 }}>— cevap seçenekleri (reply) —</div>
+              <div style={{ fontSize: "var(--fs-sm)", opacity: 0.8, marginBottom: 4 }}>— cevap seçenekleri (reply) —</div>
               {visibleReplies.length === 0 ? (
-                <div style={{ fontSize: 11.5, opacity: 0.6 }}>Eşleşen oyuncu cevabı yok.</div>
+                <div style={{ fontSize: "var(--fs-sm)", opacity: 0.6 }}>Eşleşen oyuncu cevabı yok.</div>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   {visibleReplies.map((r) => (
@@ -656,13 +656,13 @@ export default function PreviewTab(props: PreviewTabProps) {
                         padding: "5px 8px",
                         color: "#efe2c8",
                         cursor: "pointer",
-                        fontSize: 12.5,
+                        fontSize: "var(--fs-md)",
                       }}
                     >
                       <span style={{ color: "#d8b46a" }}>▸ </span>
                       <RenderText text={r.text} />
-                      <span style={{ float: "right", fontSize: 10, opacity: 0.65 }}>({r.to})</span>
-                      <span style={{ display: "block", fontSize: 9.5, opacity: 0.6, marginTop: 1 }}>
+                      <span style={{ float: "right", fontSize: "var(--fs-xs)", opacity: 0.65 }}>({r.to})</span>
+                      <span style={{ display: "block", fontSize: "var(--fs-xs)", opacity: 0.6, marginTop: 1 }}>
                         {r.origin === "uw" ? "UW" : "Native"} · {r.speakerLabel}
                         {r.conditional ? ` · koşullu: ${assumptionLabel(assumptions[r.key])}` : ""}
                         {r.isDraft ? " · taslak" : ""}
@@ -673,7 +673,7 @@ export default function PreviewTab(props: PreviewTabProps) {
               )}
             </div>
             {visibleNpc.length > 1 || hiddenByAssumptionNpc.length > 0 ? (
-              <div style={{ fontSize: 11, opacity: 0.8 }}>
+              <div style={{ fontSize: "var(--fs-sm)", opacity: 0.8 }}>
                 Sıradaki adaylar:
                 {visibleNpc.slice(1).map((l, i) => {
                   const shadowed = firstUnconditional && firstNpc?.origin === "uw" && l.origin === "native";
@@ -695,34 +695,34 @@ export default function PreviewTab(props: PreviewTabProps) {
           </div>
         )
       ) : !selectedMenu ? (
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", opacity: 0.7, fontSize: 12 }}>
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", opacity: 0.7, fontSize: "var(--fs-md)" }}>
           Önizlenecek bir menü seçin.
         </div>
       ) : (
         <div className="uw-scroll" style={{ flex: 1, padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ position: "relative", minHeight: 150, border: "1px solid rgba(255,255,255,0.1)", borderRadius: 3, background: "rgba(0,0,0,0.28)", padding: "10px 12px" }}>
             {effMenu.backgroundMesh ? (
-              <div style={{ position: "absolute", right: 8, top: 6, fontSize: 10, color: "#c9b795", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 2, padding: "1px 5px" }}>
+              <div style={{ position: "absolute", right: 8, top: 6, fontSize: "var(--fs-xs)", color: "#c9b795", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 2, padding: "1px 5px" }}>
                 arka plan: mesh.{meshDisplayName(effMenu.backgroundMesh)} · doku taklit
               </div>
             ) : (
-              <div style={{ position: "absolute", right: 8, top: 6, fontSize: 10, color: "#c9b795", opacity: 0.7 }}>arka plan: yok</div>
+              <div style={{ position: "absolute", right: 8, top: 6, fontSize: "var(--fs-xs)", color: "#c9b795", opacity: 0.7 }}>arka plan: yok</div>
             )}
-            <div style={{ fontSize: 13.5, lineHeight: 1.55, paddingRight: 120, marginTop: 4 }}>
+            <div style={{ fontSize: "var(--fs-lg)", lineHeight: 1.55, paddingRight: 120, marginTop: 4 }}>
               <RenderText text={effMenu.text || "(menü metni boş)"} />
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 10 }}>
               {(selectedMenu.flags ?? []).map((f) => (
-                <span key={f} style={{ fontSize: 9.5, color: "#d8b46a", border: "1px solid #8a6a35", borderRadius: 2, padding: "0 4px" }}>{f}</span>
+                <span key={f} style={{ fontSize: "var(--fs-xs)", color: "#d8b46a", border: "1px solid #8a6a35", borderRadius: 2, padding: "0 4px" }}>{f}</span>
               ))}
               {selectedMenu.textColor ? (
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 9.5, color: "#d8b46a" }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-xs)", color: "#d8b46a" }}>
                   <span style={{ width: 10, height: 10, background: selectedMenu.textColor, border: "1px solid #fff3", display: "inline-block" }} />
                   yazı rengi {selectedMenu.textColor}
                 </span>
               ) : null}
               {selectedMenu.backgroundConditional ? (
-                <span style={{ fontSize: 9.5, color: "#e0a35a", border: "1px solid #a46c2a", borderRadius: 2, padding: "0 4px" }}>
+                <span style={{ fontSize: "var(--fs-xs)", color: "#e0a35a", border: "1px solid #a46c2a", borderRadius: 2, padding: "0 4px" }}>
                   koşullu arka planlar olabilir; tek mesh hepsini ezebilir
                 </span>
               ) : null}
@@ -747,12 +747,12 @@ export default function PreviewTab(props: PreviewTabProps) {
                   padding: "5px 8px",
                   color: "#efe2c8",
                   cursor: "pointer",
-                  fontSize: 12.5,
+                  fontSize: "var(--fs-md)",
                 }}
               >
                 <span style={{ color: "#d8b46a" }}>▸ </span>
                 <RenderText text={o.text || o.id} />
-                <span style={{ fontSize: 9.5, opacity: 0.65, marginLeft: 6 }}>
+                <span style={{ fontSize: "var(--fs-xs)", opacity: 0.65, marginLeft: 6 }}>
                   {o.kind === "native" ? "Native" : o.kind === "override" ? "Native (ezik)" : "UW"}
                   {o.hidden ? " · gizli" : ""}
                   {o.conditional || o.when ? ` · koşullu: ${assumptionLabel(assumptions[`${selectedMenu.key}:opt:${o.id}`])}` : ""}
@@ -765,12 +765,12 @@ export default function PreviewTab(props: PreviewTabProps) {
                 DEVAMI ({remainingCount} seçenek) <ChevronRight size={12} />
               </button>
             ) : null}
-            {menuVisibleOptions.length === 0 ? <div style={{ fontSize: 11.5, opacity: 0.6 }}>Görünür seçenek yok.</div> : null}
+            {menuVisibleOptions.length === 0 ? <div style={{ fontSize: "var(--fs-sm)", opacity: 0.6 }}>Görünür seçenek yok.</div> : null}
           </div>
-          {navNote ? <div style={{ fontSize: 11, color: "#e0c58f", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: 6 }}>{navNote}</div> : null}
+          {navNote ? <div style={{ fontSize: "var(--fs-sm)", color: "#e0c58f", borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: 6 }}>{navNote}</div> : null}
         </div>
       )}
-      <div style={{ padding: "5px 10px", fontSize: 10, color: "#b8a584", borderTop: "1px solid rgba(255,255,255,0.08)", display: "flex", gap: 10, flexWrap: "wrap" }}>
+      <div style={{ padding: "5px 10px", fontSize: "var(--fs-xs)", color: "#b8a584", borderTop: "1px solid rgba(255,255,255,0.08)", display: "flex", gap: 10, flexWrap: "wrap" }}>
         <span>Statik: işlemler çalıştırılmaz; metin delikleri çözülmez.</span>
         <span>Yazı tipi/kutu oyun içi birebir değildir (taklit).</span>
         <span>uw_sim diyalog desteği yok (V11).</span>
@@ -780,12 +780,12 @@ export default function PreviewTab(props: PreviewTabProps) {
 
   const inspector = (
     <div style={{ width: compact ? "100%" : 300, flexShrink: 0, borderLeft: compact ? "none" : "1px solid var(--border)", borderTop: compact ? "1px solid var(--border)" : "none", background: "var(--surface)", display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <div style={{ padding: "7px 10px", borderBottom: "1px solid var(--border)", fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>
+      <div style={{ padding: "7px 10px", borderBottom: "1px solid var(--border)", fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)" }}>
         Koşul varsayımları <span style={{ fontWeight: 400, color: "var(--muted)" }}>(kullanıcı varsayımı; kaynağa yazılmaz)</span>
       </div>
       <div className="uw-scroll" style={{ padding: "4px 10px 10px", flex: 1, maxHeight: compact ? 180 : undefined }}>
         {assumptionsForCurrent.length === 0 ? (
-          <div style={{ fontSize: 11, color: "var(--muted)", paddingTop: 6 }}>Bu hedefte koşullu satır/seçenek yok.</div>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", paddingTop: 6 }}>Bu hedefte koşullu satır/seçenek yok.</div>
         ) : (
           assumptionsForCurrent.map((a) => (
             <AssumptionControl
@@ -798,21 +798,21 @@ export default function PreviewTab(props: PreviewTabProps) {
             />
           ))
         )}
-        <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)", marginTop: 10, marginBottom: 4 }}>
+        <div style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)", marginTop: 10, marginBottom: 4 }}>
           Metin delikleri ({dialogHoles.length})
         </div>
         {dialogHoles.length === 0 ? (
-          <div style={{ fontSize: 11, color: "var(--muted)" }}>Bu görünümde delik yok.</div>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Bu görünümde delik yok.</div>
         ) : (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
             {dialogHoles.map((h, i) => (
-              <span key={`${h.from}-${h.token}-${i}`} className="mono" title={h.from} style={{ fontSize: 10.5, color: "var(--warning)", border: "1px solid var(--warning)", borderRadius: 2, padding: "0 4px" }}>
+              <span key={`${h.from}-${h.token}-${i}`} className="mono" title={h.from} style={{ fontSize: "var(--fs-xs)", color: "var(--warning)", border: "1px solid var(--warning)", borderRadius: 2, padding: "0 4px" }}>
                 {h.token}
               </span>
             ))}
           </div>
         )}
-        <div style={{ fontSize: 10.5, color: "var(--faint)", marginTop: 10, lineHeight: 1.45 }}>
+        <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 10, lineHeight: 1.45 }}>
           Delikler <span className="mono">{"{sN}"}</span> / <span className="mono">{"{regN}"}</span> gibi jetonlardır; çözülmez.
           <span className="mono"> ^</span> satır sonu varsayımıyla çizilir (oyun deneyiyle doğrulanmadı).
           Koşullar gerçekten çalıştırılmaz; gerçek yürütme uw_sim diyalog makinesiyle ayrı iştir (V11).
@@ -835,7 +835,7 @@ export default function PreviewTab(props: PreviewTabProps) {
                 onKeyDown={(e) => e.stopPropagation()}
                 placeholder={previewMode === "dialog" ? "Durum ara…" : "Menü ara…"}
                 aria-label="Önizleme hedefi ara"
-                style={{ flex: 1, minWidth: 0, height: 22, border: "1px solid var(--border-strong)", borderRadius: 2, background: "var(--bg)", color: "var(--text)", fontSize: 11.5, padding: "0 6px" }}
+                style={{ flex: 1, minWidth: 0, height: 22, border: "1px solid var(--border-strong)", borderRadius: 2, background: "var(--bg)", color: "var(--text)", fontSize: "var(--fs-sm)", padding: "0 6px" }}
               />
             </div>
             <div className="uw-scroll uw-pane-list" style={{ flex: 1 }}>
@@ -864,13 +864,13 @@ export default function PreviewTab(props: PreviewTabProps) {
                       cursor: "pointer",
                     }}
                   >
-                    <div className="mono" style={{ fontSize: 11.5, color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.label}</div>
-                    <div style={{ fontSize: 10, color: "var(--muted)" }}>{t.sub}</div>
+                    <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.label}</div>
+                    <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>{t.sub}</div>
                   </button>
                 );
               })}
               {filteredTargets.length > 400 ? (
-                <div style={{ padding: 8, fontSize: 10.5, color: "var(--muted)" }}>İlk 400 hedef gösteriliyor; aramayla daraltın.</div>
+                <div style={{ padding: 8, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>İlk 400 hedef gösteriliyor; aramayla daraltın.</div>
               ) : null}
             </div>
           </div>
@@ -888,7 +888,7 @@ export default function PreviewTab(props: PreviewTabProps) {
                 else setTargetMenuKey(e.target.value || null);
               }}
               aria-label="Önizleme hedefi"
-              style={{ height: 24, maxWidth: 280, border: "1px solid var(--border-strong)", borderRadius: 2, background: "var(--surface)", color: "var(--text)", fontSize: 11.5 }}
+              style={{ height: 24, maxWidth: 280, border: "1px solid var(--border-strong)", borderRadius: 2, background: "var(--surface)", color: "var(--text)", fontSize: "var(--fs-sm)" }}
             >
               {(previewMode === "dialog" ? states : menus).slice(0, 300).map((t) => {
                 const key = previewMode === "dialog" ? (t as DialogStateMeta).state : (t as MenuEntry).key;
@@ -896,7 +896,7 @@ export default function PreviewTab(props: PreviewTabProps) {
                 return <option key={key} value={key}>{label}</option>;
               })}
             </select>
-            <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
               {historyRef.current.length > 0 ? `geçmiş: ${historyRef.current.length} adım` : "geçmiş boş"}
             </span>
             <button type="button" className="uw-btn" style={{ marginLeft: "auto" }} onClick={onRefresh} title="F5: önizlemeyi tazele">

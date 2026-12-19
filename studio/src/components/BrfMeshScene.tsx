@@ -304,7 +304,7 @@ export default function BrfMeshScene({ meshes, height, onError }: Props) {
             alignItems: "center",
             justifyContent: "center",
             color: "var(--muted)",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             pointerEvents: "none",
           }}
         >

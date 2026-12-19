@@ -29,7 +29,7 @@ export default function ScenePropRedirect(props: IDockviewPanelProps) {
   }, []);
 
   return (
-    <div style={{ padding: 20, fontSize: 12.5, color: "var(--muted)" }}>
+    <div style={{ padding: 20, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
       Sahneler &amp; Proplar, Harita Atölyesi içinde açılıyor…
     </div>
   );

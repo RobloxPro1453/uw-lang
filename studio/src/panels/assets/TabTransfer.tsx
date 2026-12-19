@@ -170,7 +170,7 @@ export default function TabTransfer() {
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, minWidth: 0 }}>
       <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "5px 10px", borderBottom: "1px solid var(--border)", background: "var(--surface-subtle)" }}>
         <ArrowLeftRight size={14} style={{ color: "var(--muted)" }} />
-        <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>Aktar — içe / dışa aktarma ve LOD matrisi</span>
+        <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)" }}>Aktar — içe / dışa aktarma ve LOD matrisi</span>
         <div className="uw-search" style={{ width: 190, height: 24 }}>
           <Search size={12} color="var(--muted)" style={{ flexShrink: 0 }} />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="İşlem / biçim ara…" />
@@ -182,12 +182,12 @@ export default function TabTransfer() {
           ))}
         </select>
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 10.5, color: "var(--faint)" }}>{filtered.length}/{ROWS.length} işlem · Doku sekmeleri açık, model aktarımı Dalga 3</span>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>{filtered.length}/{ROWS.length} işlem · Doku sekmeleri açık, model aktarımı Dalga 3</span>
       </div>
 
       <div style={{ flex: 1, minHeight: 32, overflow: "auto", padding: "8px 12px 16px" }}>
         <div style={{ border: "1px solid var(--border)", borderRadius: 2, overflow: "hidden", background: "var(--surface)" }}>
-          <table className="uw-table" style={{ fontSize: 11.5 }}>
+          <table className="uw-table" style={{ fontSize: "var(--fs-sm)" }}>
             <thead>
               <tr>
                 <th style={{ width: 110 }}>Kategori</th>
@@ -204,10 +204,10 @@ export default function TabTransfer() {
                   <td style={{ color: "var(--muted)" }}>{CATEGORY_LABELS[r.category]}</td>
                   <td style={{ color: "var(--text-strong)", fontWeight: 500 }}>{r.operation}</td>
                   <td>
-                    <div className="mono" style={{ fontSize: 11, color: "var(--text)" }}>{r.formats}</div>
-                    <div style={{ marginTop: 2, fontSize: 10.5, color: "var(--muted)", lineHeight: 1.5 }}>{r.reason}</div>
+                    <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text)" }}>{r.formats}</div>
+                    <div style={{ marginTop: 2, fontSize: "var(--fs-xs)", color: "var(--muted)", lineHeight: 1.5 }}>{r.reason}</div>
                   </td>
-                  <td style={{ color: "var(--muted)", fontSize: 11 }}>{r.stage}</td>
+                  <td style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>{r.stage}</td>
                   <td>
                     <span
                       className={`uw-badge ${

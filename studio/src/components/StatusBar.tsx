@@ -16,7 +16,7 @@ const segBtn: CSSProperties = {
   borderRadius: 0,
   background: "transparent",
   color: "var(--muted)",
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   fontVariantNumeric: "tabular-nums",
   whiteSpace: "nowrap",
   cursor: "pointer",
@@ -94,7 +94,7 @@ export default function StatusBar({ onOpenSettings }: { onOpenSettings: () => vo
         background: "var(--chrome)",
         borderTop: "1px solid var(--border)",
         color: "var(--muted)",
-        fontSize: 11.5,
+        fontSize: "var(--fs-sm)",
         overflow: "hidden",
       }}
     >

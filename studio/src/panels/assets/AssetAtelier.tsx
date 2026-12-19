@@ -183,7 +183,7 @@ function ContextStrip({
   onOpenSource: (ref: RecordRef) => void;
 }) {
   const e = node.extra;
-  const small = { height: 20, padding: "0 6px", fontSize: 10.5 };
+  const small = { height: 20, padding: "0 6px", fontSize: "var(--fs-xs)" };
   let label = "";
   let detail = "";
   let actions: ReactNode = null;
@@ -304,7 +304,7 @@ function ContextStrip({
         padding: "2px 9px",
         borderTop: "1px solid var(--border)",
         background: "var(--surface)",
-        fontSize: 10.5,
+        fontSize: "var(--fs-xs)",
         color: "var(--muted)",
       }}
     >
@@ -852,7 +852,7 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
         }}
       >
         <Shapes size={14} style={{ color: "var(--syn-type)", flexShrink: 0 }} />
-        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-strong)", whiteSpace: "nowrap" }}>Varlık Atölyesi</span>
+        <span style={{ fontSize: "var(--fs-md)", fontWeight: 700, color: "var(--text-strong)", whiteSpace: "nowrap" }}>Varlık Atölyesi</span>
         <span
           className="uw-badge"
           title="Düzenleme taslakları bellekte tutulur; Kaydet (Ctrl+S) doğrulama + zorunlu yedek (.uw-studio/backups/varlik/) + atomik yazım + geri okuma ile diske yazar. Kit klasörüne yazılmaz."
@@ -863,7 +863,7 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
         <span
           className="mono"
           title={iniOverride ? iniOverride.path : graph?.module?.path ?? `${workspace.replace(/[\\/]+$/, "")}/module.ini`}
-          style={{ fontSize: 10.5, color: graph?.module?.found ? "var(--muted)" : "var(--warning)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 260 }}
+          style={{ fontSize: "var(--fs-xs)", color: graph?.module?.found ? "var(--muted)" : "var(--warning)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 260 }}
         >
           {iniOverride
             ? `modül: ${iniOverride.rel}`
@@ -890,7 +890,7 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
         )}
         {scanning ? (
           <>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, color: "var(--muted)", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={progress?.label}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-xs)", color: "var(--muted)", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={progress?.label}>
               <RefreshCw size={11} style={{ flexShrink: 0 }} />
               {progress?.label ?? "Taranıyor…"}
             </span>
@@ -944,7 +944,7 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
           Tara F5
         </Btn>
         <span style={{ flex: 1, minWidth: 6 }} />
-        <span style={{ fontSize: 10.5, color: "var(--faint)", whiteSpace: "nowrap" }}>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", whiteSpace: "nowrap" }}>
           {graph
             ? `${graph.stats.brfScanned}/${graph.stats.brfFiles} BRF · ${graph.stats.ddsInspected}/${graph.stats.ddsFiles} DDS · ${graph.stats.records} kayıt`
             : "tarama hazırlanıyor…"}
@@ -976,10 +976,10 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
                 className={`uw-pill${active ? " active" : ""}`}
                 title={`${t.title} (${t.shortcut})`}
                 onClick={() => switchTab(t.id)}
-                style={{ height: 23, fontSize: 11.5, padding: "0 9px", gap: 4, fontWeight: active ? 600 : 500 }}
+                style={{ height: 23, fontSize: "var(--fs-sm)", padding: "0 9px", gap: 4, fontWeight: active ? 600 : 500 }}
               >
                 {t.label}
-                <span className="mono" style={{ fontSize: 9.5, opacity: 0.55 }}>{t.shortcut.replace("Ctrl+", "")}</span>
+                <span className="mono" style={{ fontSize: "var(--fs-xs)", opacity: 0.55 }}>{t.shortcut.replace("Ctrl+", "")}</span>
                 {t.id === "tanilama" && tabBadge > 0 && (
                   <span
                     title={`${graph?.stats.errors ?? 0} hata, ${graph?.stats.warnings ?? 0} uyarı`}
@@ -992,7 +992,7 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
                       borderRadius: 7,
                       background: (graph?.stats.errors ?? 0) > 0 ? "var(--error)" : "var(--warning)",
                       color: "#fff",
-                      fontSize: 9,
+                      fontSize: "var(--fs-xs)",
                       fontWeight: 700,
                       lineHeight: 1,
                     }}
@@ -1172,7 +1172,7 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
           padding: "2px 9px",
           borderTop: "1px solid var(--border)",
           background: "var(--surface-subtle)",
-          fontSize: 10.5,
+          fontSize: "var(--fs-xs)",
           color: "var(--muted)",
           overflow: "hidden",
           whiteSpace: "nowrap",
@@ -1212,7 +1212,7 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
               type="button"
               onClick={() => switchTab("tanilama")}
               title="Tanılama sekmesine git"
-              style={{ border: "none", background: "transparent", color: graph.stats.errors > 0 ? "var(--error)" : graph.stats.warnings > 0 ? "var(--warning)" : "var(--muted)", cursor: "pointer", padding: 0, fontSize: 10.5, display: "inline-flex", alignItems: "center", gap: 3 }}
+              style={{ border: "none", background: "transparent", color: graph.stats.errors > 0 ? "var(--error)" : graph.stats.warnings > 0 ? "var(--warning)" : "var(--muted)", cursor: "pointer", padding: 0, fontSize: "var(--fs-xs)", display: "inline-flex", alignItems: "center", gap: 3 }}
             >
               <AlertTriangle size={11} /> {graph.stats.errors} hata · {graph.stats.warnings} uyarı · {graph.stats.infos} bilgi
             </button>
@@ -1238,7 +1238,7 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
               ? `${basenameOf(selectedBrfPath ?? "")}: ${sessionDirtyCount} taslak işlemi kaydet (Ctrl+S)`
               : "Kaydedilecek taslak yok (Ctrl+S)"
           }
-          style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0, border: "none", background: "transparent", padding: 0, cursor: sessionDirtyCount > 0 ? "pointer" : "default", color: sessionDirtyCount > 0 ? "var(--accent)" : "var(--faint)", fontSize: 10.5 }}
+          style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0, border: "none", background: "transparent", padding: 0, cursor: sessionDirtyCount > 0 ? "pointer" : "default", color: sessionDirtyCount > 0 ? "var(--accent)" : "var(--faint)", fontSize: "var(--fs-xs)" }}
         >
           <Save size={11} />
           <span>Kaydet Ctrl+S{sessionDirtyCount > 0 ? ` (${sessionDirtyCount})` : ""}</span>

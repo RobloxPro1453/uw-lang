@@ -77,7 +77,7 @@ function ActivityButton({
             borderRadius: 2,
             background: badgeDanger ? "var(--error)" : "var(--accent)",
             color: "#ffffff",
-            fontSize: 9.5,
+            fontSize: "var(--fs-xs)",
             fontWeight: 700,
             fontVariantNumeric: "tabular-nums",
             display: "grid",
@@ -149,7 +149,7 @@ function LauncherItem({
       <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
         <span
           style={{
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             fontWeight: active ? 600 : 500,
             color: "var(--text-strong)",
             whiteSpace: "nowrap",
@@ -161,7 +161,7 @@ function LauncherItem({
         </span>
         <span
           style={{
-            fontSize: 11,
+            fontSize: "var(--fs-sm)",
             color: "var(--muted)",
             whiteSpace: "nowrap",
             overflow: "hidden",
@@ -429,7 +429,7 @@ export default function ActivityBar({
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "4px 0" }}>
             {overflowGroups.length === 0 ? (
-              <div style={{ padding: "16px 10px", fontSize: 12, color: "var(--muted)", textAlign: "center" }}>
+              <div style={{ padding: "16px 10px", fontSize: "var(--fs-md)", color: "var(--muted)", textAlign: "center" }}>
                 Eşleşen araç bulunamadı.
               </div>
             ) : (
@@ -446,7 +446,7 @@ export default function ActivityBar({
                 >
                   <div
                     style={{
-                      fontSize: 10,
+                      fontSize: "var(--fs-xs)",
                       fontWeight: 700,
                       textTransform: "uppercase",
                       letterSpacing: "0.06em",

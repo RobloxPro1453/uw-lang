@@ -44,7 +44,7 @@ function wrapped(label: string, Panel: ComponentType<any>) {
     }
     return (
       <PanelErrorBoundary panelLabel={label} resetKey={resetKey}>
-        <Suspense fallback={<div style={{ padding: 16, color: "var(--muted)", fontSize: 12.5 }}>Yükleniyor…</div>}>
+        <Suspense fallback={<div style={{ padding: 16, color: "var(--muted)", fontSize: "var(--fs-md)" }}>Yükleniyor…</div>}>
           <Panel {...props} />
         </Suspense>
       </PanelErrorBoundary>

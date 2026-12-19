@@ -35,7 +35,7 @@ export function BrushSlider({
         display: "inline-flex",
         alignItems: "center",
         gap: 4,
-        fontSize: 11,
+        fontSize: "var(--fs-sm)",
         opacity: disabled ? 0.55 : 1,
       }}
     >
@@ -50,7 +50,7 @@ export function BrushSlider({
         onChange={(e) => onChange(Number(e.target.value))}
         style={{ width: 74 }}
       />
-      <span className="mono" style={{ minWidth: 34, fontSize: 10.5, color: "var(--muted)" }}>
+      <span className="mono" style={{ minWidth: 34, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
         {format ? format(value) : value}
       </span>
     </label>
@@ -90,7 +90,7 @@ export function LayerPills({
           key={l.specNo}
           type="button"
           className={`uw-pill ${value === l.specNo ? "active" : ""}`}
-          style={{ fontSize: 10.5, padding: "2px 7px" }}
+          style={{ fontSize: "var(--fs-xs)", padding: "2px 7px" }}
           disabled={disabled}
           onClick={() => onChange(l.specNo)}
           title={`spec ${l.specNo} · ${l.name || "adsız"} · ${l.kind}${l.enabled ? "" : " (kapalı)"}`}
@@ -106,19 +106,19 @@ export function LayerPills({
           <button
             type="button"
             className="uw-btn uw-btn-sm"
-            style={{ fontSize: 10.5, padding: "1px 6px" }}
+            style={{ fontSize: "var(--fs-xs)", padding: "1px 6px" }}
             disabled={safePage <= 0}
             onClick={() => setPage(safePage - 1)}
           >
             Önceki 16
           </button>
-          <span style={{ fontSize: 10.5, color: "var(--muted)" }}>
+          <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
             {safePage + 1}/{pageCount}
           </span>
           <button
             type="button"
             className="uw-btn uw-btn-sm"
-            style={{ fontSize: 10.5, padding: "1px 6px" }}
+            style={{ fontSize: "var(--fs-xs)", padding: "1px 6px" }}
             disabled={safePage >= pageCount - 1}
             onClick={() => setPage(safePage + 1)}
           >
@@ -262,7 +262,7 @@ export function Terrain2DPreview({
       }}
     >
       <canvas ref={canvasRef} width={width} height={height} style={{ display: "block", borderRadius: 3 }} />
-      <div style={{ fontSize: 10, color: "var(--muted, #9aa4b2)", marginTop: 3, textAlign: "center" }}>
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted, #9aa4b2)", marginTop: 3, textAlign: "center" }}>
         {layerSpec === null
           ? "2B önizleme"
           : layerSpec === -7793

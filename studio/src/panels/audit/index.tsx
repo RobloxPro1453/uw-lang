@@ -265,7 +265,7 @@ export default function AuditPanel(_props: IDockviewPanelProps) {
                 key={k}
                 type="button"
                 className={`uw-pill ${kindFilter === k ? "active" : ""}`}
-                style={{ height: 24, fontSize: 11.5 }}
+                style={{ height: 24, fontSize: "var(--fs-sm)" }}
                 onClick={() => setKindFilter(k)}
               >
                 {lbl}
@@ -349,7 +349,7 @@ export default function AuditPanel(_props: IDockviewPanelProps) {
                 padding: "6px 14px",
                 borderBottom: "1px solid var(--border)",
                 color: "var(--muted)",
-                fontSize: 11.5,
+                fontSize: "var(--fs-sm)",
               }}
             >
               {result.notes.join(" · ")}
@@ -395,7 +395,7 @@ export default function AuditPanel(_props: IDockviewPanelProps) {
                               </button>
                             ))}
                             {m.users.length > USER_RENDER_CAP && (
-                              <span style={{ color: "var(--faint)", fontSize: 11, alignSelf: "center" }}>
+                              <span style={{ color: "var(--faint)", fontSize: "var(--fs-sm)", alignSelf: "center" }}>
                                 +{m.users.length - USER_RENDER_CAP}
                               </span>
                             )}
@@ -412,7 +412,7 @@ export default function AuditPanel(_props: IDockviewPanelProps) {
                         <td className="mono" style={{ color: "var(--text-strong)" }}>
                           {t.name}
                         </td>
-                        <td className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
+                        <td className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>
                           {t.brfs.slice(0, 5).join(", ")}
                           {t.brfs.length > 5 ? ` (+${t.brfs.length - 5})` : ""}
                         </td>
@@ -427,7 +427,7 @@ export default function AuditPanel(_props: IDockviewPanelProps) {
                         <td className="mono" style={{ color: "var(--error)" }}>
                           {s.name}
                         </td>
-                        <td className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
+                        <td className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>
                           sound.{s.recordId}
                         </td>
                       </tr>

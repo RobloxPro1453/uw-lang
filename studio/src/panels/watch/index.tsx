@@ -146,7 +146,7 @@ export default function WatchPanel(_props: IDockviewPanelProps) {
           type="button"
           aria-pressed={autoCheck}
           className={`uw-pill ${autoCheck ? "active" : ""}`}
-          style={{ height: 24, fontSize: 11.5 }}
+          style={{ height: 24, fontSize: "var(--fs-sm)" }}
           title="Değişiklikte uw check çalıştır"
           onClick={() => setAutoCheck((v) => !v)}
         >
@@ -156,7 +156,7 @@ export default function WatchPanel(_props: IDockviewPanelProps) {
           type="button"
           aria-pressed={autoBuild}
           className={`uw-pill ${autoBuild ? "active" : ""}`}
-          style={{ height: 24, fontSize: 11.5 }}
+          style={{ height: 24, fontSize: "var(--fs-sm)" }}
           title="Kontrol temizse uw build çalıştır"
           onClick={() => setAutoBuild((v) => !v)}
         >
@@ -182,7 +182,7 @@ export default function WatchPanel(_props: IDockviewPanelProps) {
             </div>
           )}
           {truncated && (
-            <div style={{ padding: "5px 12px", borderBottom: "1px solid var(--border)", color: "var(--warning)", fontSize: 11.5 }}>
+            <div style={{ padding: "5px 12px", borderBottom: "1px solid var(--border)", color: "var(--warning)", fontSize: "var(--fs-sm)" }}>
               Dosya sayısı üst sınırı aştı; izleme kısmi olabilir.
             </div>
           )}
@@ -229,7 +229,7 @@ export default function WatchPanel(_props: IDockviewPanelProps) {
                             </button>
                           ))}
                           {ev.total > 8 && (
-                            <span style={{ color: "var(--faint)", fontSize: 11, alignSelf: "center" }}>
+                            <span style={{ color: "var(--faint)", fontSize: "var(--fs-sm)", alignSelf: "center" }}>
                               +{ev.total - 8}
                             </span>
                           )}

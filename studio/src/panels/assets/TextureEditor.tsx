@@ -380,7 +380,7 @@ export default function TextureEditor({
   return (
     <div style={{ position: "absolute", inset: 0, zIndex: 30, display: "flex", flexDirection: "column", background: "var(--bg)", minHeight: 0, minWidth: 0 }}>
       {/* Context strip */}
-      <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "4px 9px", borderBottom: "1px solid var(--border)", background: "var(--surface-subtle)", fontSize: 11 }}>
+      <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: "4px 9px", borderBottom: "1px solid var(--border)", background: "var(--surface-subtle)", fontSize: "var(--fs-sm)" }}>
         <ImageIcon size={13} style={{ color: "var(--syn-string)" }} />
         <span style={{ fontWeight: 600, color: "var(--text-strong)" }}>Doku &gt; Düzenle</span>
         <span className="mono" title={texturePath} style={{ color: "var(--text)" }}>{textureName}</span>
@@ -389,7 +389,7 @@ export default function TextureEditor({
         {dims && <span className="mono" style={{ color: "var(--muted)" }}>{dims.w}×{dims.h}</span>}
         {dirty && <span className="uw-badge uw-badge-warning">kaydedilmemiş</span>}
         <span style={{ flex: 1 }} />
-        <span className="mono" style={{ fontSize: 10, color: "var(--faint)" }} title={expectedSha}>parmak izi {shortSha(expectedSha)}</span>
+        <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }} title={expectedSha}>parmak izi {shortSha(expectedSha)}</span>
         <Btn onClick={() => void closeWithGuard()} title="Düzenlemeyi kapat">Kapat</Btn>
         <Btn onClick={() => { void closeWithGuard().then(() => onReturn3D()); }} title="Doku düzenlemeden çıkıp 3B sekmesine dön">
           <ArrowLeft size={11} /> 3B'ye dön
@@ -399,15 +399,15 @@ export default function TextureEditor({
       <div style={{ flex: 1, minHeight: 0, display: "flex", minWidth: 0 }}>
         {/* Canvas area (with original comparison) */}
         <div style={{ flex: 1, minWidth: 0, overflow: "auto", padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-          {loading && <div style={{ fontSize: 12, color: "var(--muted)", padding: 18 }}>Doku yükleniyor…</div>}
+          {loading && <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", padding: 18 }}>Doku yükleniyor…</div>}
           {loadError && (
-            <div role="alert" style={{ fontSize: 12, color: "var(--error)", padding: 10, border: "1px solid var(--error)", borderRadius: 2, background: "var(--error-soft)" }}>
+            <div role="alert" style={{ fontSize: "var(--fs-md)", color: "var(--error)", padding: 10, border: "1px solid var(--error)", borderRadius: 2, background: "var(--error-soft)" }}>
               Doku açılamadı: {loadError}
             </div>
           )}
           <div style={{ display: "flex", gap: 10, alignItems: "flex-start", flexWrap: compare ? "nowrap" : "wrap", minWidth: 0 }}>
             <div style={{ flex: "1 1 320px", minWidth: 240, display: "flex", flexDirection: "column", gap: 4 }}>
-              <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", color: "var(--muted)" }}>Düzenleme tuvali</span>
+              <span style={{ fontSize: "var(--fs-xs)", fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", color: "var(--muted)" }}>Düzenleme tuvali</span>
               <div style={canvasCheck}>
                 <canvas
                   ref={canvasRef}
@@ -433,7 +433,7 @@ export default function TextureEditor({
                 <Pill active={tool === "eraser"} onClick={() => setTool("eraser")} title="Silgi: pikseli saydamlaştır"><Eraser size={11} /> Silgi</Pill>
                 <Pill active={tool === "fill"} onClick={() => setTool("fill")} title="Tüm tuvali renkle doldur"><PaintBucket size={11} /> Doldur</Pill>
                 <input type="color" aria-label="Fırça rengi" value={color} onChange={(e) => setColor(e.target.value)} style={{ width: 28, height: 24, padding: 0, border: "1px solid var(--border)", background: "transparent" }} />
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   Boyut
                   <input type="range" min={1} max={48} value={brushSize} onChange={(e) => setBrushSize(Number(e.target.value))} style={{ width: 72 }} />
                   <span className="mono">{brushSize}</span>
@@ -454,18 +454,18 @@ export default function TextureEditor({
             </div>
             {(compare || originalUrl) && (
               <div style={{ flex: compare ? "0 0 320px" : "1 1 240px", minWidth: compare ? 220 : 200, display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", color: "var(--muted)" }}>
+                <span style={{ fontSize: "var(--fs-xs)", fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", color: "var(--muted)" }}>
                   {compare ? "Orijinal (disk)" : "Orijinal önizleme"}
                 </span>
                 <div style={{ ...canvasCheck, opacity: compare ? 1 : 0.85 }}>
                   {originalUrl ? (
                     <img src={originalUrl} alt="Orijinal doku" style={{ display: "block", maxWidth: "100%", height: "auto", imageRendering: "pixelated" }} />
                   ) : (
-                    <span style={{ fontSize: 11, color: "var(--faint)", padding: 12 }}>Orijinal yükleniyor…</span>
+                    <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", padding: 12 }}>Orijinal yükleniyor…</span>
                   )}
                 </div>
                 {compare && (
-                  <div style={{ fontSize: 10.5, color: "var(--muted)", lineHeight: 1.45 }}>
+                  <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", lineHeight: 1.45 }}>
                     Soldaki orijinal, sağdaki düzenleme tuvali. Karşılaştırma yalnız görseldir; kaydetmeden dosya değişmez.
                   </div>
                 )}
@@ -476,8 +476,8 @@ export default function TextureEditor({
 
         {/* Save panel */}
         <div style={{ width: 292, flexShrink: 0, borderLeft: "1px solid var(--border)", overflow: "auto", padding: "9px 10px 14px", background: "var(--surface-subtle)", display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--muted)" }}>Kaydetme</div>
-          <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)" }}>
+          <div style={{ fontSize: "var(--fs-xs)", fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--muted)" }}>Kaydetme</div>
+          <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
             Biçim
             <select value={format} onChange={(e) => setFormat(e.target.value as typeof format)} style={{ ...inputStyle, width: "100%" }}>
               {TEXTURE_FORMATS.map((f) => (
@@ -485,13 +485,13 @@ export default function TextureEditor({
               ))}
             </select>
           </label>
-          <div style={{ fontSize: 10.5, color: "var(--muted)", lineHeight: 1.5 }}>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", lineHeight: 1.5 }}>
             {TEXTURE_FORMATS.find((f) => f.id === format)?.note}
           </div>
-          <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--muted)" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
             <input type="checkbox" checked={mips} onChange={(e) => setMips(e.target.checked)} /> Tam mip zinciri (1×1'e kadar)
           </label>
-          <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--muted)" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
             <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> Orijinalle karşılaştır (yan yana)
           </label>
           <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
@@ -505,13 +505,13 @@ export default function TextureEditor({
               <ExternalLink size={11} /> Photo'da aç (bağımsız)
             </Btn>
           </div>
-          <div style={{ fontSize: 10.5, color: "var(--faint)", lineHeight: 1.5 }}>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.5 }}>
             Kaydetmeden önce hedef dosyanın SHA-256 parmak izi denetlenir (dışarıda değiştiyse kayıt reddedilir), eski hâl{" "}
             <span className="mono">.uw-studio/backups/varlik/</span> altına yedeklenir, yazım atomik + geri okuma doğrulamalıdır; kayıt 3B görünümünü tazeler.
             Geri al/yinele (Ctrl+Z / Ctrl+Y) kaydı ve önceki hâli geri yükler.
           </div>
           {report && (
-            <div style={{ padding: "6px 7px", border: "1px solid var(--success)", borderRadius: 2, background: "var(--surface)", fontSize: 10.5, lineHeight: 1.5, color: "var(--text)" }}>
+            <div style={{ padding: "6px 7px", border: "1px solid var(--success)", borderRadius: 2, background: "var(--surface)", fontSize: "var(--fs-xs)", lineHeight: 1.5, color: "var(--text)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 4, color: "var(--success)", fontWeight: 600 }}><Check size={11} /> Kaydedildi ve doğrulandı</div>
               <div className="mono">{report.width}×{report.height} · {report.mipCount} mip · {report.bytesWritten} bayt</div>
               <div className="mono" style={{ wordBreak: "break-all" }}>biçim {report.format}</div>
@@ -522,14 +522,14 @@ export default function TextureEditor({
             </div>
           )}
           {report && report.warnings.length > 0 && (
-            <div style={{ padding: "5px 7px", border: "1px solid var(--widget-border)", borderRadius: 2, background: "var(--warning-soft)", fontSize: 10.5, lineHeight: 1.45 }}>
+            <div style={{ padding: "5px 7px", border: "1px solid var(--widget-border)", borderRadius: 2, background: "var(--warning-soft)", fontSize: "var(--fs-xs)", lineHeight: 1.45 }}>
               {report.warnings.slice(0, 6).map((w, i) => (
                 <div key={i}>{w}</div>
               ))}
             </div>
           )}
           {error && (
-            <div role="alert" style={{ padding: "5px 7px", border: "1px solid var(--error)", borderRadius: 2, background: "var(--error-soft)", color: "var(--error)", fontSize: 10.5, lineHeight: 1.45, wordBreak: "break-word" }}>
+            <div role="alert" style={{ padding: "5px 7px", border: "1px solid var(--error)", borderRadius: 2, background: "var(--error-soft)", color: "var(--error)", fontSize: "var(--fs-xs)", lineHeight: 1.45, wordBreak: "break-word" }}>
               {error}
             </div>
           )}

@@ -175,7 +175,7 @@ export default function DdsInspector({
         }}
       >
         <ImageIcon size={14} style={{ color: "var(--syn-string)", flexShrink: 0 }} />
-        <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", flexShrink: 0 }}>
+        <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", flexShrink: 0 }}>
           DDS İnceleme
         </span>
         <span
@@ -184,7 +184,7 @@ export default function DdsInspector({
           style={{
             flex: 1,
             minWidth: 0,
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             color: "var(--muted)",
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -221,16 +221,16 @@ export default function DdsInspector({
 
       <div style={{ overflowY: "auto", padding: "8px 12px 10px", display: "flex", flexDirection: "column", gap: 8 }}>
         {loading && (
-          <div style={{ fontSize: 12, color: "var(--muted)" }}>DDS başlığı okunuyor…</div>
+          <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>DDS başlığı okunuyor…</div>
         )}
         {error && (
-          <div style={{ fontSize: 12, color: "var(--error)", wordBreak: "break-word" }}>
+          <div style={{ fontSize: "var(--fs-md)", color: "var(--error)", wordBreak: "break-word" }}>
             DDS okunamadı: {error}
           </div>
         )}
         {info && (
           <>
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: 11.5, color: "var(--muted)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               <span className="uw-badge uw-badge-accent" title={info.fourcc ?? "masks"}>
                 {info.format}
               </span>
@@ -267,7 +267,7 @@ export default function DdsInspector({
                 {info.warnings.map((warning, idx) => (
                   <div
                     key={`${warning.code}-${idx}`}
-                    style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 11.5, color: "var(--text)", lineHeight: 1.45 }}
+                    style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: "var(--fs-sm)", color: "var(--text)", lineHeight: 1.45 }}
                   >
                     <AlertTriangle size={13} style={{ color: "var(--warning)", flexShrink: 0, marginTop: 1 }} />
                     <span>
@@ -296,15 +296,15 @@ export default function DdsInspector({
                 }}
               >
                 {!info.canPreview && (
-                  <span style={{ fontSize: 12, color: "var(--muted)", padding: 12, textAlign: "center" }}>
+                  <span style={{ fontSize: "var(--fs-md)", color: "var(--muted)", padding: 12, textAlign: "center" }}>
                     Bu DDS türü burada önizlenemiyor.
                   </span>
                 )}
                 {info.canPreview && previewLoading && (
-                  <span style={{ fontSize: 12, color: "var(--muted)" }}>Mip {mip} yükleniyor…</span>
+                  <span style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>Mip {mip} yükleniyor…</span>
                 )}
                 {info.canPreview && previewError && (
-                  <span style={{ fontSize: 12, color: "var(--error)", padding: 12, textAlign: "center", wordBreak: "break-word" }}>
+                  <span style={{ fontSize: "var(--fs-md)", color: "var(--error)", padding: 12, textAlign: "center", wordBreak: "break-word" }}>
                     Önizleme açılamadı: {previewError}
                   </span>
                 )}
@@ -324,7 +324,7 @@ export default function DdsInspector({
               </div>
 
               <div style={{ flex: "0 1 230px", minWidth: 190, display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--muted)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   <Layers size={13} style={{ flexShrink: 0 }} />
                   <span>Mip seviyesi</span>
                 </div>
@@ -337,7 +337,7 @@ export default function DdsInspector({
                         key={level.level}
                         type="button"
                         className={`uw-pill ${active ? "active" : ""}`}
-                        style={{ height: 24, fontSize: 11 }}
+                        style={{ height: 24, fontSize: "var(--fs-sm)" }}
                         aria-pressed={active}
                         disabled={disabled}
                         title={`Mip ${level.level}: ${level.width}×${level.height}${level.bytes > 0 ? ` — ${formatBytes(level.bytes)}` : ""}`}
@@ -353,7 +353,7 @@ export default function DdsInspector({
                     );
                   })}
                 </div>
-                <div style={{ fontSize: 11, color: "var(--faint)", lineHeight: 1.45 }}>
+                <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", lineHeight: 1.45 }}>
                   {info.dataBytes > 0 ? `Veri: ${formatBytes(info.dataBytes)} · ` : ""}
                   {info.fourcc ? `FOURCC: ${info.fourcc}` : "Sıkıştırılmamış (maske tabanlı)"}
                 </div>
@@ -370,12 +370,12 @@ export default function DdsInspector({
                   </button>
                 </div>
                 {actionMessage && (
-                  <div style={{ fontSize: 11.5, color: "var(--success)", wordBreak: "break-word" }}>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--success)", wordBreak: "break-word" }}>
                     {actionMessage}
                   </div>
                 )}
                 {actionError && (
-                  <div style={{ fontSize: 11.5, color: "var(--error)", wordBreak: "break-word" }}>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--error)", wordBreak: "break-word" }}>
                     {actionError}
                   </div>
                 )}

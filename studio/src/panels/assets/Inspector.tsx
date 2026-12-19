@@ -107,7 +107,7 @@ function MaterialQuickFields({
     if (display) setForm(materialFormFromDoc(display));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.id, path, edit.refreshTick]);
-  if (!node.extra.material || !display || !form) return <div style={{ fontSize: 11, color: "var(--faint)" }}>Materyal verisi yok.</div>;
+  if (!node.extra.material || !display || !form) return <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>Materyal verisi yok.</div>;
 
   const applyOrSave = async (save: boolean) => {
     if (!path) return;
@@ -133,26 +133,26 @@ function MaterialQuickFields({
     } else if (edit.error) setErr(edit.error);
   };
   const fdec = decodeMaterialFlags(parseFlagsText(form.flagsText) ?? display.flags);
-  const small = { height: 21, fontSize: 10.5 } as const;
+  const small = { height: 21, fontSize: "var(--fs-xs)" } as const;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10.5, color: "var(--muted)" }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
           Ad
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} style={{ ...inputStyle, ...small, width: "100%" }} />
         </label>
-        <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10.5, color: "var(--muted)" }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
           Shader
           <input value={form.shaderName} onChange={(e) => setForm({ ...form, shaderName: e.target.value })} style={{ ...inputStyle, ...small, width: "100%" }} />
         </label>
       </div>
-      <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10.5, color: "var(--muted)" }}>
+      <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
         Bayraklar (ham hex) — {fdec.hex}
         <input value={form.flagsText} onChange={(e) => setForm({ ...form, flagsText: e.target.value })} style={{ ...inputStyle, ...small, width: "100%" }} />
       </label>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1px 8px" }}>
         {fdec.bits.slice(0, 14).map((b) => (
-          <label key={b.bit} title={`bit ${b.bit}`} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, color: b.on ? "var(--text)" : "var(--faint)" }}>
+          <label key={b.bit} title={`bit ${b.bit}`} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: "var(--fs-xs)", color: b.on ? "var(--text)" : "var(--faint)" }}>
             <input
               type="checkbox"
               checked={b.on}
@@ -168,11 +168,11 @@ function MaterialQuickFields({
         ))}
       </div>
       {fdec.hiddenBitsOn.length > 0 && (
-        <div style={{ fontSize: 10, color: "var(--warning)" }}>Gizli bitler: {fdec.hiddenBitsOn.join(", ")} (ham korunur)</div>
+        <div style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>Gizli bitler: {fdec.hiddenBitsOn.join(", ")} (ham korunur)</div>
       )}
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         {(["diffuseA", "diffuseB", "bump", "environ", "specular"] as SlotName[]).map((slot) => (
-          <label key={slot} style={{ display: "grid", gridTemplateColumns: "62px 1fr", alignItems: "center", gap: 5, fontSize: 10.5, color: "var(--muted)" }}>
+          <label key={slot} style={{ display: "grid", gridTemplateColumns: "62px 1fr", alignItems: "center", gap: 5, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
             {slot}
             <input
               value={form.slots[slot] ?? "none"}
@@ -184,12 +184,12 @@ function MaterialQuickFields({
         ))}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 4 }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: 1, fontSize: 10, color: "var(--muted)" }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 1, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
           coeff
           <input value={form.coeffText} onChange={(e) => setForm({ ...form, coeffText: e.target.value })} style={{ ...inputStyle, ...small, width: "100%" }} />
         </label>
         {(["R", "G", "B"] as const).map((ch, i) => (
-          <label key={ch} style={{ display: "flex", flexDirection: "column", gap: 1, fontSize: 10, color: "var(--muted)" }}>
+          <label key={ch} style={{ display: "flex", flexDirection: "column", gap: 1, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
             {ch}
             <input
               value={form.rgbText[i] ?? ""}
@@ -203,7 +203,7 @@ function MaterialQuickFields({
           </label>
         ))}
       </div>
-      {err && <div role="alert" style={{ fontSize: 10.5, color: "var(--error)", lineHeight: 1.4 }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize: "var(--fs-xs)", color: "var(--error)", lineHeight: 1.4 }}>{err}</div>}
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
         <Btn onClick={() => void applyOrSave(false)} disabled={!path || edit.busy} title="Değişen alanları taslağa uygula (dosyaya yazmaz)">Taslağa al</Btn>
         <Btn primary onClick={() => void applyOrSave(true)} disabled={!path || edit.busy} title="Taslağı uygula ve yedekli + atomik kaydet (Ctrl+S)"><Save size={10} /> Kaydet</Btn>
@@ -302,9 +302,9 @@ function FlagsQuick({
   }, [node.id, path, edit.refreshTick]);
   return (
     <div style={{ marginTop: 7, padding: "5px 6px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", display: "flex", flexDirection: "column", gap: 4 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10.5, color: "var(--muted)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
         <span>Bayraklar (ham)</span>
-        <input value={text} onChange={(e) => setText(e.target.value)} style={{ ...inputStyle, height: 21, fontSize: 10.5, flex: 1, minWidth: 60 }} title="0x... ya da ondalık; bilinmeyen bitler korunur (mesh düzen bitleri dönüşüm gerektirir)" />
+        <input value={text} onChange={(e) => setText(e.target.value)} style={{ ...inputStyle, height: 21, fontSize: "var(--fs-xs)", flex: 1, minWidth: 60 }} title="0x... ya da ondalık; bilinmeyen bitler korunur (mesh düzen bitleri dönüşüm gerektirir)" />
         <Btn
           disabled={!path || edit.busy}
           onClick={async () => {
@@ -323,11 +323,11 @@ function FlagsQuick({
         </Btn>
       </div>
       {kind === "mesh" && (
-        <div style={{ fontSize: 10, color: "var(--faint)", lineHeight: 1.4 }}>
+        <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.4 }}>
           {meshFlagSummary(current).hex} · düzen bitleri (Warband 0x20000 / teğet 0x10000) köşe kaydıyla uyuşmazsa yazıcı reddeder; diğer bitler serbestçe değişir.
         </div>
       )}
-      {err && <div role="alert" style={{ fontSize: 10.5, color: "var(--error)" }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize: "var(--fs-xs)", color: "var(--error)" }}>{err}</div>}
     </div>
   );
 }
@@ -473,7 +473,7 @@ function EdgeList({
 }) {
   const pager = usePager(edges, 12, resetKey);
   if (edges.length === 0) {
-    return <div style={{ fontSize: 11.5, color: "var(--faint)", padding: "2px 0" }}>{emptyText}</div>;
+    return <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", padding: "2px 0" }}>{emptyText}</div>;
   }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -499,14 +499,14 @@ function EdgeList({
               background: "var(--surface)",
               color: "var(--text)",
               cursor: "pointer",
-              fontSize: 11,
+              fontSize: "var(--fs-sm)",
             }}
           >
             <ArrowUpRight size={11} style={{ color: "var(--link)", flexShrink: 0 }} />
             <span className="mono" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {other?.name ?? targetId}
             </span>
-            <span style={{ color: "var(--faint)", fontSize: 10, flexShrink: 0 }}>
+            <span style={{ color: "var(--faint)", fontSize: "var(--fs-xs)", flexShrink: 0 }}>
               {other ? KIND_LABELS[other.kind] : ""} · {field}
             </span>
           </button>
@@ -553,14 +553,14 @@ function UsesList({
               background: "var(--surface)",
               color: "var(--text)",
               cursor: "pointer",
-              fontSize: 11,
+              fontSize: "var(--fs-sm)",
             }}
           >
-            <span style={{ color: "var(--muted)", flexShrink: 0, fontSize: 10 }}>{edge.field}</span>
+            <span style={{ color: "var(--muted)", flexShrink: 0, fontSize: "var(--fs-xs)" }}>{edge.field}</span>
             <span className="mono" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {other.name}
             </span>
-            <span style={{ color: "var(--faint)", fontSize: 10, flexShrink: 0 }}>{KIND_LABELS[other.kind]}</span>
+            <span style={{ color: "var(--faint)", fontSize: "var(--fs-xs)", flexShrink: 0 }}>{KIND_LABELS[other.kind]}</span>
           </button>
         );
       })}
@@ -577,10 +577,10 @@ function ShaderContent({ path, name }: { path: string | null; name: string }) {
   const eff = path ? edit.effectiveDoc(path) : null;
   const sh = eff?.shaders.find((s) => s.name === name) ?? null;
   if (!sh) {
-    return <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.5 }}>Bu BRF'de "{name}" adlı gölgelendirici bölümü yok (kardeş/başka BRF'de tanımlı olabilir).</div>;
+    return <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.5 }}>Bu BRF'de "{name}" adlı gölgelendirici bölümü yok (kardeş/başka BRF'de tanımlı olabilir).</div>;
   }
   return (
-    <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.55 }}>
+    <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.55 }}>
       <KvRow label="Bayrak" value={`0x${(sh.flags >>> 0).toString(16).toUpperCase()}`} title={sh.unknownFlags !== 0 ? `Gizli bitler: 0x${sh.unknownFlags.toString(16)}` : undefined} />
       <KvRow label="Requirements" value={String(sh.requirements)} />
       <KvRow label="Technique" value={sh.technique} />
@@ -588,7 +588,7 @@ function ShaderContent({ path, name }: { path: string | null; name: string }) {
       <KvRow label="Seçenekler" value={`${sh.options.length} adet (16 bayt)`} />
       {sh.options.length > 0 && (
         <div style={{ maxHeight: 130, overflow: "auto", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", padding: "3px 5px", marginTop: 3 }}>
-          <table className="mono" style={{ borderCollapse: "collapse", fontSize: 10 }}>
+          <table className="mono" style={{ borderCollapse: "collapse", fontSize: "var(--fs-xs)" }}>
             <thead><tr><th style={{ textAlign: "left", paddingRight: 8 }}>#</th><th style={{ textAlign: "left", paddingRight: 8 }}>map</th><th style={{ textAlign: "left", paddingRight: 8 }}>color</th><th style={{ textAlign: "left", paddingRight: 8 }}>alpha</th><th style={{ textAlign: "left" }}>flags</th></tr></thead>
             <tbody>
               {sh.options.map((o, i) => (
@@ -598,7 +598,7 @@ function ShaderContent({ path, name }: { path: string | null; name: string }) {
           </table>
         </div>
       )}
-      <div style={{ fontSize: 10, color: "var(--faint)", marginTop: 4 }}>Gölgelendirici içeriği salt okur; düzenleme P2.</div>
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 4 }}>Gölgelendirici içeriği salt okur; düzenleme P2.</div>
     </div>
   );
 }
@@ -661,7 +661,7 @@ function DataPane({
           {(mod?.loadModResources.length ?? 0) > 0 && (
             <>
               <SectionTitle>load_mod_resource sırası</SectionTitle>
-              <div style={{ display: "flex", flexDirection: "column", gap: 1, fontSize: 11 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 1, fontSize: "var(--fs-sm)" }}>
                 {mod!.loadModResources.slice(0, 12).map((r) => (
                   <span key={`${r.line}-${r.value}`} className="mono">
                     <span style={{ color: "var(--faint)" }}>{r.line}:</span> {r.value}
@@ -673,7 +673,7 @@ function DataPane({
               </div>
             </>
           )}
-          <div style={{ marginTop: 8, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.5 }}>
+          <div style={{ marginTop: 8, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.5 }}>
             module.ini salt okunur yorumlanır; bilinmeyen anahtarlar korunur ve hata üretmez. Düzenleme bu atölyenin kapsamı dışında (P2).
           </div>
         </div>
@@ -732,12 +732,12 @@ function DataPane({
             />
           )}
           {e.duplicateCount && e.duplicateCount > 1 && (
-            <div style={{ marginTop: 6, fontSize: 11.5, color: "var(--warning)" }}>
+            <div style={{ marginTop: 6, fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
               Çift tanım: aynı ad {e.duplicateCount} kez; etkin olan ilk yüklenen tanım. İlk tanım: {graph.nodeById.get(e.effectiveId ?? "")?.scope ?? "—"}
             </div>
           )}
           {e.notes?.map((note, i) => (
-            <div key={i} style={{ marginTop: 4, fontSize: 11, color: "var(--muted)" }}>
+            <div key={i} style={{ marginTop: 4, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               {note}
             </div>
           ))}
@@ -763,7 +763,7 @@ function DataPane({
           {decoded.hiddenBitsOn.length > 0 && (
             <KvRow label="Gizli bitler" value={`${decoded.hiddenBitsOn.join(", ")} açık - ham korunur`} wrap mono={false} />
           )}
-          {e.unknownShader && <div style={{ fontSize: 11, color: "var(--warning)", marginTop: 3 }}>Tanımsız shader — kaydetmede uyarı verir</div>}
+          {e.unknownShader && <div style={{ fontSize: "var(--fs-sm)", color: "var(--warning)", marginTop: 3 }}>Tanımsız shader — kaydetmede uyarı verir</div>}
           <SectionTitle>Düzenle (hızlı form)</SectionTitle>
           <MaterialQuickFields graph={graph} node={node} onNotice={onNotice} onSaved={onSaved} onJumpTab={onJumpTab} />
         </div>
@@ -789,7 +789,7 @@ function DataPane({
           <KvRow label="Göreli yol" value={node.scope} title={node.scope} wrap />
           <KvRow label="Mutlak yol" value={node.path ?? "—"} title={node.path ?? ""} wrap />
           <KvRow label="Uzantı" value={(e.ext ?? "").toUpperCase()} />
-          {e.ddsError && <div style={{ fontSize: 11.5, color: "var(--error)", lineHeight: 1.5 }}>DDS okunamadı: {e.ddsError}</div>}
+          {e.ddsError && <div style={{ fontSize: "var(--fs-sm)", color: "var(--error)", lineHeight: 1.5 }}>DDS okunamadı: {e.ddsError}</div>}
           {info && (
             <>
               <KvRow label="Biçim" value={info.format} />
@@ -799,7 +799,7 @@ function DataPane({
               <KvRow label="DX10" value={info.dx10 ? "evet" : "hayır"} mono={false} />
               <KvRow label="Warband DX9" value={info.warbandCompatible ? "uyumlu" : "klasik değil"} mono={false} />
               {info.warnings.length > 0 && (
-                <div style={{ marginTop: 4, fontSize: 11, color: "var(--warning)" }}>
+                <div style={{ marginTop: 4, fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
                   {info.warnings.length} başlık uyarısı (Tanılama'da ayrıntılı)
                 </div>
               )}
@@ -808,13 +808,13 @@ function DataPane({
           {(e.referencedBy ?? []).length > 0 && (
             <>
               <SectionTitle>Yuvalarda kullanım ({e.referencedBy!.length})</SectionTitle>
-              <div style={{ display: "flex", flexDirection: "column", gap: 1, fontSize: 11 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 1, fontSize: "var(--fs-sm)" }}>
                 {e.referencedBy!.slice(0, 8).map((u, i) => (
                   <button
                     key={`${u.materialNodeId}-${u.slot}-${i}`}
                     type="button"
                     onClick={() => onSelectNode(u.materialNodeId)}
-                    style={{ textAlign: "left", border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", padding: 0, fontSize: 11 }}
+                    style={{ textAlign: "left", border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", padding: 0, fontSize: "var(--fs-sm)" }}
                   >
                     {u.slot === "textureRef" ? `${u.brfRel} · doku bölümü` : `${u.brfRel} · ${u.materialName} / ${u.slot}`}
                   </button>
@@ -838,7 +838,7 @@ function DataPane({
               </Btn>
             )}
           </div>
-          <div style={{ marginTop: 6, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.5 }}>
+          <div style={{ marginTop: 6, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.5 }}>
             Bağlamlı <b>Doku &gt; Düzenle</b> Doku sekmesinde açılır (fırça/filtre, biçim seçimi, yedekli kayıt, 3B tazeleme, orijinalle karşılaştırma). Bağımsız Photo kısayolu korunur.
           </div>
         </div>
@@ -881,7 +881,7 @@ function DataPane({
       );
     case "record": {
       const r = e.record;
-      if (!r) return <div style={{ color: "var(--muted)", fontSize: 11.5 }}>Kayıt bilgisi yok.</div>;
+      if (!r) return <div style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>Kayıt bilgisi yok.</div>;
       return (
         <div>
           <KvRow label="Tablo" value={r.table} />
@@ -893,15 +893,15 @@ function DataPane({
           {r.like && <KvRow label="Taban (like)" value={r.like} />}
           <KvRow label="Varlık alanları" value={(r.assetFields ?? []).join(", ") || "—"} wrap />
           {r.duplicateCount && r.duplicateCount > 1 && (
-            <div style={{ marginTop: 4, fontSize: 11.5, color: "var(--warning)" }}>Aynı kimlik {r.duplicateCount} kez tanımlanmış.</div>
+            <div style={{ marginTop: 4, fontSize: "var(--fs-sm)", color: "var(--warning)" }}>Aynı kimlik {r.duplicateCount} kez tanımlanmış.</div>
           )}
           {(r.missingCount ?? 0) > 0 && (
-            <div style={{ marginTop: 4, fontSize: 11.5, color: "var(--error)" }}>
+            <div style={{ marginTop: 4, fontSize: "var(--fs-sm)", color: "var(--error)" }}>
               {r.missingCount} varlık başvurusu çözülemedi (Tanılama'da ayrıntılı).
             </div>
           )}
           {e.record && (
-            <div style={{ marginTop: 6, fontSize: 11, color: "var(--muted)", lineHeight: 1.5 }}>
+            <div style={{ marginTop: 6, fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.5 }}>
               Yalnız projenin yazdığı (written) alanlar denetlenir; Native tabanından devralınan alanlar bu çalışma alanının dışındaki Native kaynaklarına aittir.
             </div>
           )}
@@ -914,7 +914,7 @@ function DataPane({
             </Btn>
             <Btn onClick={() => onJumpTab("tanilama", { record: r })}>Tanılama</Btn>
           </div>
-          <div style={{ marginTop: 6, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.5 }}>
+          <div style={{ marginTop: 6, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.5 }}>
             Kayıt Atölyesi'nde hedef kaydı seçme parametresi bu görevde başka panele dokunmadan eklenemedi; Kaynakta aç satırı doğrudan açar.
           </div>
         </div>
@@ -935,7 +935,7 @@ function DataPane({
               </Btn>
             )}
           </div>
-          <div style={{ marginTop: 6, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.5 }}>
+          <div style={{ marginTop: 6, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.5 }}>
             Ses oynatıcı ve dalga formu tasarımda kapalı (P1 / Dalga 3): yalnız MIT/Apache çözücüler; Symphonia (MPL-2.0) alınmaz.
           </div>
         </div>
@@ -965,11 +965,11 @@ function InspectorThumb({ path }: { path: string }) {
   return (
     <div style={{ height: 110, marginBottom: 6, display: "grid", placeItems: "center", border: "1px solid var(--border)", borderRadius: 2, background: "repeating-conic-gradient(var(--surface) 0% 25%, var(--bg) 0% 50%) 50% / 12px 12px", overflow: "hidden" }}>
       {error ? (
-        <span style={{ fontSize: 10.5, color: "var(--error)", padding: 6, textAlign: "center" }}>Önizleme yok</span>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--error)", padding: 6, textAlign: "center" }}>Önizleme yok</span>
       ) : url ? (
         <img src={url} alt="Doku önizlemesi" style={{ maxWidth: "100%", maxHeight: 108, objectFit: "contain", imageRendering: "pixelated" }} />
       ) : (
-        <span style={{ fontSize: 10.5, color: "var(--muted)" }}>Yükleniyor…</span>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>Yükleniyor…</span>
       )}
     </div>
   );
@@ -1018,12 +1018,12 @@ function ViewPane({
         <>
           <SectionTitle>Yuva özeti</SectionTitle>
           {(e.slots ?? []).map((s) => (
-            <div key={s.slot} style={{ display: "flex", gap: 6, fontSize: 11, padding: "1px 0" }}>
+            <div key={s.slot} style={{ display: "flex", gap: 6, fontSize: "var(--fs-sm)", padding: "1px 0" }}>
               <span style={{ width: 62, color: "var(--muted)" }}>{s.slot}</span>
               <span className="mono" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: s.filled && !s.resolvedRel ? "var(--error)" : "var(--text)" }}>
                 {s.filled ? s.rawValue : "none"}
               </span>
-              <span style={{ color: "var(--faint)", fontSize: 10 }}>{!s.filled ? "boş" : s.resolvedRel ? "bulundu" : "eksik"}</span>
+              <span style={{ color: "var(--faint)", fontSize: "var(--fs-xs)" }}>{!s.filled ? "boş" : s.resolvedRel ? "bulundu" : "eksik"}</span>
             </div>
           ))}
         </>
@@ -1032,7 +1032,7 @@ function ViewPane({
         <>
           <SectionTitle>Bu dosyadaki kullanılan nesneler ({brfObjectsUsed.length})</SectionTitle>
           {brfObjectsUsed.length === 0 ? (
-            <div style={{ fontSize: 11.5, color: "var(--faint)" }}>Kayıtlardan erişilen nesne yok.</div>
+            <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>Kayıtlardan erişilen nesne yok.</div>
           ) : (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 3, maxHeight: 110, overflow: "auto" }}>
               {brfObjectsUsed.slice(0, 40).map((o) => (
@@ -1042,12 +1042,12 @@ function ViewPane({
                   className="mono"
                   title={`${KIND_LABELS[o.kind]} · ${o.name}`}
                   onClick={() => onSelectNode(o.id)}
-                  style={{ fontSize: 10, padding: "1px 5px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", color: "var(--text)", cursor: "pointer" }}
+                  style={{ fontSize: "var(--fs-xs)", padding: "1px 5px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", color: "var(--text)", cursor: "pointer" }}
                 >
                   {o.name}
                 </button>
               ))}
-              {brfObjectsUsed.length > 40 && <span style={{ fontSize: 10, color: "var(--faint)" }}>… +{brfObjectsUsed.length - 40}</span>}
+              {brfObjectsUsed.length > 40 && <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>… +{brfObjectsUsed.length - 40}</span>}
             </div>
           )}
         </>
@@ -1069,23 +1069,23 @@ function ViewPane({
         </>
       )}
 
-      <SectionTitle right={<span style={{ fontSize: 10, color: warnings.length > 0 ? "var(--warning)" : "var(--faint)" }}>{warnings.length}</span>}>
+      <SectionTitle right={<span style={{ fontSize: "var(--fs-xs)", color: warnings.length > 0 ? "var(--warning)" : "var(--faint)" }}>{warnings.length}</span>}>
         Uyarılar ({warnings.length})
       </SectionTitle>
       {warnings.length === 0 ? (
-        <div style={{ fontSize: 11.5, color: "var(--faint)" }}>Bu düğüm için doğrudan tanılama satırı yok.</div>
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>Bu düğüm için doğrudan tanılama satırı yok.</div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 3, maxHeight: 200, overflow: "auto" }}>
           {warnings.map((d) => (
-            <div key={d.id} style={{ padding: "4px 6px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", fontSize: 11, lineHeight: 1.45 }}>
+            <div key={d.id} style={{ padding: "4px 6px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", fontSize: "var(--fs-sm)", lineHeight: 1.45 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 2 }}>
                 <SeverityBadge severity={d.severity} />
-                <span className="mono" style={{ color: "var(--muted)", fontSize: 10 }}>{d.code}</span>
+                <span className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-xs)" }}>{d.code}</span>
                 <span style={{ flex: 1 }} />
                 <button
                   type="button"
                   onClick={() => onOpenDiagnostics(d.code)}
-                  style={{ border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", fontSize: 10.5, padding: 0, display: "inline-flex", alignItems: "center", gap: 2 }}
+                  style={{ border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", fontSize: "var(--fs-xs)", padding: 0, display: "inline-flex", alignItems: "center", gap: 2 }}
                 >
                   <MousePointerClick size={10} /> Tanılamada aç
                 </button>
@@ -1120,7 +1120,7 @@ function ViewPane({
           Yinele Ctrl+Y
         </Btn>
       </div>
-      <div style={{ marginTop: 8, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.5 }}>
+      <div style={{ marginTop: 8, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.5 }}>
         <AlertTriangle size={11} style={{ verticalAlign: "-1px", marginRight: 3 }} />
         Taslak düzenlemeler bellekte tutulur; Kaydet doğrulama + zorunlu yedek (.uw-studio/backups/varlik/) + atomik yazım + geri okuma ile diske yazar. Kaydedilmiş adım Ctrl+Z ile yedekten geri yüklenir.
       </div>
@@ -1148,13 +1148,13 @@ export default function Inspector({
   if (!node) {
     return (
       <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--surface-subtle)" }}>
-        <div style={{ padding: "8px 10px", borderBottom: "1px solid var(--border)", fontSize: 11, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--muted)" }}>
+        <div style={{ padding: "8px 10px", borderBottom: "1px solid var(--border)", fontSize: "var(--fs-sm)", fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--muted)" }}>
           Inspector
         </div>
-        <div style={{ padding: "14px 12px", fontSize: 11.5, color: "var(--muted)", lineHeight: 1.65 }}>
-          <div style={{ color: "var(--text-strong)", fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>Bir nesne seçin</div>
+        <div style={{ padding: "14px 12px", fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.65 }}>
+          <div style={{ color: "var(--text-strong)", fontSize: "var(--fs-md)", fontWeight: 600, marginBottom: 4 }}>Bir nesne seçin</div>
           Soldaki katalogdan BRF, mesh, materyal, doku, kayıt ya da ses seçince alanları burada görünür. Çift tık ilgili sekmeye götürür.
-          <div style={{ marginTop: 12, display: "grid", gridTemplateColumns: "1fr auto", gap: "2px 10px", fontSize: 11 }}>
+          <div style={{ marginTop: 12, display: "grid", gridTemplateColumns: "1fr auto", gap: "2px 10px", fontSize: "var(--fs-sm)" }}>
             <span>Düğüm</span><span className="mono">{graph.stats.totalNodes}</span>
             <span>Kenar (çözülen)</span><span className="mono">{graph.stats.resolvedEdges}/{graph.stats.edges}</span>
             <span>BRF (taranan)</span><span className="mono">{graph.stats.brfScanned}/{graph.stats.brfFiles}</span>
@@ -1164,7 +1164,7 @@ export default function Inspector({
             <span>Kullanılmayan DDS</span><span className="mono">{graph.stats.unusedDds}</span>
           </div>
           {graph.scanNotes.length > 0 && (
-            <div style={{ marginTop: 12, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.5 }}>
+            <div style={{ marginTop: 12, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.5 }}>
               {graph.scanNotes.slice(0, 4).map((n, i) => (
                 <div key={i}>• {n}</div>
               ))}
@@ -1179,20 +1179,20 @@ export default function Inspector({
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--surface-subtle)" }}>
       <div style={{ flexShrink: 0, padding: "7px 10px", borderBottom: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 5 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--muted)", flexShrink: 0 }}>
+          <span style={{ fontSize: "var(--fs-xs)", fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--muted)", flexShrink: 0 }}>
             {KIND_LABELS[node.kind]}
           </span>
           <span style={{ flex: 1 }} />
           <StatusBadge status={node.status} />
         </div>
-        <div className="mono" title={node.name} style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div className="mono" title={node.name} style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {node.name}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
           <Pill active={mode === "data"} onClick={() => setMode("data")}>Data</Pill>
           <Pill active={mode === "view"} onClick={() => setMode("view")}>View</Pill>
           <span style={{ flex: 1 }} />
-          <span style={{ fontSize: 10.5, color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 170 }} title={node.scope}>
+          <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 170 }} title={node.scope}>
             {node.scope || "modül"}
           </span>
         </div>

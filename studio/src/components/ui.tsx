@@ -194,7 +194,7 @@ export function StatTile({
       </div>
       <div className="uw-stat-label">{label}</div>
       {sub && (
-        <div style={{ fontSize: 11, color: "var(--faint)", marginTop: 2 }}>{sub}</div>
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", marginTop: 2 }}>{sub}</div>
       )}
     </div>
   );

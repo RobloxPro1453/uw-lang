@@ -38,7 +38,7 @@ const inputStyle: CSSProperties = {
   boxShadow: "var(--input-inset)",
   padding: "0 8px",
   color: "var(--text-strong)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontFamily: "inherit",
   outline: "none",
 };
@@ -411,17 +411,17 @@ export default function TablesPanel(props: IDockviewPanelProps) {
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>
+            <span className="mono" style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>
               {field.name}
             </span>
-            <span style={{ fontSize: 11, color: field.written ? "var(--link)" : "var(--faint)" }}>
+            <span style={{ fontSize: "var(--fs-sm)", color: field.written ? "var(--link)" : "var(--faint)" }}>
               {field.written ? "yazılan" : "kalıtım"}
             </span>
-            <span style={{ fontSize: 11, color: "var(--faint)" }} className="uw-num">
+            <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }} className="uw-num">
               {schemaField.parts.length} alan
             </span>
             <span style={{ flex: 1 }} />
-            <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+            <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
               bits
             </span>
           </div>
@@ -449,7 +449,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                       title={part.name}
                       style={{
                         color: "var(--muted)",
-                        fontSize: 11,
+                        fontSize: "var(--fs-sm)",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
                         whiteSpace: "nowrap",
@@ -457,7 +457,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                     >
                       {part.name}
                     </span>
-                    <span className="mono" style={{ color: "var(--faint)", fontSize: 10, flexShrink: 0 }}>
+                    <span className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-xs)", flexShrink: 0 }}>
                       {part.ty ?? "sayı"}
                     </span>
                   </div>
@@ -466,7 +466,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                     disabled={record.mode === "decompile"}
                     onChange={(e) => setDraft(record, draftKey, e.target.value)}
                     className="uw-input mono"
-                    style={{ height: 26, fontSize: 12, padding: "0 7px", width: "100%" }}
+                    style={{ height: 26, fontSize: "var(--fs-md)", padding: "0 7px", width: "100%" }}
                     spellCheck={false}
                   />
                 </div>
@@ -494,7 +494,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
           title={field.name}
           style={{
             color: field.written ? "var(--text-strong)" : "var(--text)",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             overflow: "hidden",
             textOverflow: "ellipsis",
             whiteSpace: "nowrap",
@@ -504,7 +504,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
         </span>
         <span
           style={{
-            fontSize: 11,
+            fontSize: "var(--fs-sm)",
             color: field.written ? "var(--link)" : "var(--faint)",
           }}
         >
@@ -518,7 +518,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
           title={field.ty}
           style={{
             color: "var(--faint)",
-            fontSize: 10.5,
+            fontSize: "var(--fs-xs)",
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -577,7 +577,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
         {data && (
           <span
             style={{
-              fontSize: 11.5,
+              fontSize: "var(--fs-sm)",
               color: data.atlasFound ? "var(--success)" : "var(--warning)",
               whiteSpace: "nowrap",
             }}
@@ -636,7 +636,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                 borderBottom: "1px solid var(--border)",
                 background: "var(--surface-subtle)",
                 color: "var(--warning)",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
               }}
             >
               Bu klasör UW projesi değil (kökte <span className="mono">main.uw</span> yok).
@@ -650,7 +650,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                 borderBottom: "1px solid var(--border)",
                 background: "var(--surface-subtle)",
                 color: "var(--muted)",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
               }}
             >
               Decompile çıktısı (salt okunur). Düzenlemek için UW projesi açın.
@@ -665,7 +665,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                 borderBottom: "1px solid var(--border)",
                 background: "var(--surface-subtle)",
                 color: "var(--warning)",
-                fontSize: 11.5,
+                fontSize: "var(--fs-sm)",
                 userSelect: "text",
                 lineHeight: 1.45,
               }}
@@ -681,7 +681,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
             <div className="uw-pane-list" style={{ width: 256 }}>
               <div className="uw-scroll" style={{ padding: "6px 0" }}>
               {filtered.length === 0 ? (
-                <div style={{ color: "var(--muted)", fontSize: 12, padding: "12px 14px" }}>
+                <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)", padding: "12px 14px" }}>
                   {records.length === 0
                     ? "Bu tabloda proje kaydı yok."
                     : "Eşleşen kayıt yok."}
@@ -713,7 +713,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                       <span
                         className="mono"
                         style={{
-                          fontSize: 12,
+                          fontSize: "var(--fs-md)",
                           whiteSpace: "nowrap",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
@@ -724,7 +724,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                         {r.id}
                       </span>
                       {dirty ? (
-                        <span title="Kaydedilmemiş düzenleme var" style={{ color: "var(--accent)", fontSize: 10 }}>
+                        <span title="Kaydedilmemiş düzenleme var" style={{ color: "var(--accent)", fontSize: "var(--fs-xs)" }}>
                           ●
                         </span>
                       ) : null}
@@ -735,7 +735,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                       ) : null}
                       <span
                         className={r.mode === "new" ? "uw-badge uw-badge-accent" : "uw-badge"}
-                        style={{ fontSize: 10.5, height: 18, padding: "0 6px" }}
+                        style={{ fontSize: "var(--fs-xs)", height: 18, padding: "0 6px" }}
                       >
                         {r.mode === "new" ? "yeni" : r.mode === "decompile" ? "decompile" : "override"}
                       </span>
@@ -744,7 +744,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                 })
               )}
               {filtered.length > RECORD_RENDER_CAP ? (
-                <div style={{ color: "var(--faint)", fontSize: 11.5, padding: "6px 14px" }}>
+                <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)", padding: "6px 14px" }}>
                   +{filtered.length - RECORD_RENDER_CAP} kayıt daha (aramayı daraltın)
                 </div>
               ) : null}
@@ -769,7 +769,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                       background: "var(--surface-subtle)",
                     }}
                   >
-                    <span className="mono uw-heading" style={{ fontSize: 13.5 }}>
+                    <span className="mono uw-heading" style={{ fontSize: "var(--fs-lg)" }}>
                       {selected.kind}.{selected.id}
                     </span>
                     <span className="uw-badge">
@@ -786,7 +786,7 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                       <button
                         type="button"
                         className={`uw-pill ${!onlyWritten ? "active" : ""}`}
-                        style={{ height: 24, fontSize: 11.5 }}
+                        style={{ height: 24, fontSize: "var(--fs-sm)" }}
                         onClick={() => setOnlyWritten(false)}
                       >
                         Tümü ({selected.fields.length})
@@ -794,13 +794,13 @@ export default function TablesPanel(props: IDockviewPanelProps) {
                       <button
                         type="button"
                         className={`uw-pill ${onlyWritten ? "active" : ""}`}
-                        style={{ height: 24, fontSize: 11.5 }}
+                        style={{ height: 24, fontSize: "var(--fs-sm)" }}
                         onClick={() => setOnlyWritten(true)}
                       >
                         Yazılanlar ({selected.fields.filter((f) => f.written).length})
                       </button>
                     </div>
-                    <span className="mono" style={{ color: "var(--faint)", fontSize: 11 }}>
+                    <span className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>
                       {selected.file}:{selected.line}
                     </span>
                     <button

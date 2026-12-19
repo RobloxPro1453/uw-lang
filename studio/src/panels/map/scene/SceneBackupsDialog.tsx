@@ -185,7 +185,7 @@ export default function SceneBackupsDialog({ workspace, sceneId, currentSha, onC
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-          <span className="uw-heading" style={{ fontSize: 13, flex: 1 }}>
+          <span className="uw-heading" style={{ fontSize: "var(--fs-md)", flex: 1 }}>
             Yedekler — <span className="mono">{sceneId}</span>
           </span>
           <button type="button" className="uw-btn uw-btn-sm" onClick={() => void load()} disabled={loading}>
@@ -195,25 +195,25 @@ export default function SceneBackupsDialog({ workspace, sceneId, currentSha, onC
             Kapat
           </button>
         </div>
-        <div style={{ fontSize: 11.5, color: "var(--muted)", marginBottom: 8, lineHeight: 1.45 }}>
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 8, lineHeight: 1.45 }}>
           Yedekler <span className="mono">{relDir}/</span> klasöründe <span className="mono">manifest.json</span> ile
           tutulur; dosya başına en yeni 20 yedek saklanır. Her kayıt yazmadan önce mevcut dosya buraya kopyalanır.
         </div>
         {error && (
-          <div className="uw-banner uw-banner-error" style={{ fontSize: 11.5, marginBottom: 6, whiteSpace: "pre-wrap" }}>
+          <div className="uw-banner uw-banner-error" style={{ fontSize: "var(--fs-sm)", marginBottom: 6, whiteSpace: "pre-wrap" }}>
             <AlertTriangle size={12} /> {error}
           </div>
         )}
         {info && (
-          <div className="uw-banner" style={{ fontSize: 11.5, marginBottom: 6 }}>
+          <div className="uw-banner" style={{ fontSize: "var(--fs-sm)", marginBottom: 6 }}>
             {info}
           </div>
         )}
         <div className="uw-scroll" style={{ flex: 1, minHeight: 120, maxHeight: "48vh", overflowY: "auto", border: "1px solid var(--border)", borderRadius: 4, marginBottom: 8 }}>
           {loading && entries.length === 0 ? (
-            <div style={{ padding: 12, fontSize: 12, color: "var(--muted)" }}>Yedekler okunuyor…</div>
+            <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--muted)" }}>Yedekler okunuyor…</div>
           ) : entries.length === 0 ? (
-            <div style={{ padding: 12, fontSize: 12, color: "var(--muted)" }}>
+            <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
               Bu sahne için henüz yedek yok. İlk kayıt yazmadan önce otomatik yedek oluşturulur.
             </div>
           ) : (
@@ -226,15 +226,15 @@ export default function SceneBackupsDialog({ workspace, sceneId, currentSha, onC
                   gap: 8,
                   padding: "6px 8px",
                   borderBottom: "1px solid var(--border)",
-                  fontSize: 11.5,
+                  fontSize: "var(--fs-sm)",
                 }}
               >
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="mono" style={{ fontSize: 11.5 }}>
+                  <div className="mono" style={{ fontSize: "var(--fs-sm)" }}>
                     {fmtTime(entry.createdAt)} · v{entry.version ?? "?"} · {entry.objectCount ?? "?"} nesne ·{" "}
                     {fmtBytes(entry.bytes)}
                   </div>
-                  <div style={{ color: "var(--muted)", fontSize: 10.5 }}>
+                  <div style={{ color: "var(--muted)", fontSize: "var(--fs-xs)" }}>
                     {reasonLabel(entry.reason)} · <span className="mono">{entry.sha256.slice(0, 12)}…</span> ·{" "}
                     <span className="mono">{entry.id}</span>
                   </div>
@@ -262,7 +262,7 @@ export default function SceneBackupsDialog({ workspace, sceneId, currentSha, onC
           >
             <Upload size={11} /> {busyId === "__import__" ? "İçe alınıyor…" : "İçe Al (.sco seç)…"}
           </button>
-          <span style={{ fontSize: 10.5, color: "var(--muted)" }}>
+          <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
             İçe alma yalnız geçerli SCO'yu bayt-aynı kopyalar; mevcut dosya önce yedeklenir. Boş v4 şablon üretilmez.
           </span>
         </div>

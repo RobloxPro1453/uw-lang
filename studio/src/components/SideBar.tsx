@@ -137,7 +137,7 @@ export default function SideBar({
             border: "none",
             background: "transparent",
             color: "var(--faint)",
-            fontSize: 10,
+            fontSize: "var(--fs-xs)",
             fontWeight: 600,
             letterSpacing: "0.08em",
             writingMode: "vertical-rl",

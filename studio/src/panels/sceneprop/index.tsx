@@ -231,7 +231,7 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
                       <td className="mono" style={{ color: "var(--text-strong)" }}>
                         {name}
                       </td>
-                      <td className="mono" style={{ color: "var(--muted)", fontSize: 11.5 }}>
+                      <td className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>
                         {rel}
                       </td>
                     </tr>
@@ -247,7 +247,7 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
           <div className="uw-pane-list" style={{ width: 280 }}>
             <div className="uw-scroll" style={{ padding: "4px 0" }}>
               {filteredRecords.length === 0 ? (
-                <div style={{ padding: "12px 14px", fontSize: 12, color: "var(--muted)" }}>
+                <div style={{ padding: "12px 14px", fontSize: "var(--fs-md)", color: "var(--muted)" }}>
                   Eşleşen kayıt yok.
                 </div>
               ) : (
@@ -273,7 +273,7 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
                         <div
                           className="mono"
                           style={{
-                            fontSize: 12,
+                            fontSize: "var(--fs-md)",
                             whiteSpace: "nowrap",
                             overflow: "hidden",
                             textOverflow: "ellipsis",
@@ -285,7 +285,7 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
                           <div
                             className="mono"
                             style={{
-                              fontSize: 11,
+                              fontSize: "var(--fs-sm)",
                               color: "var(--faint)",
                               whiteSpace: "nowrap",
                               overflow: "hidden",
@@ -306,7 +306,7 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
                 })
               )}
               {filteredRecords.length > 500 && (
-                <div style={{ padding: "6px 12px", fontSize: 11.5, color: "var(--faint)" }}>
+                <div style={{ padding: "6px 12px", fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                   +{filteredRecords.length - 500} kayıt daha (aramayı daraltın)
                 </div>
               )}
@@ -331,13 +331,13 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
                 >
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <span className="mono uw-heading" style={{ fontSize: 14 }}>
+                      <span className="mono uw-heading" style={{ fontSize: "var(--fs-lg)" }}>
                         {selected.id}
                       </span>
                       <span className="uw-badge">{selected.mode}</span>
                       {selected.like && <span className="uw-badge">like {selected.like}</span>}
                     </div>
-                    <div className="mono" style={{ fontSize: 11.5, color: "var(--faint)", marginTop: 2 }}>
+                    <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", marginTop: 2 }}>
                       {selected.file}:{selected.line}
                     </div>
                   </div>
@@ -381,7 +381,7 @@ export default function ScenePropPanel(_props: IDockviewPanelProps) {
                           <td className="mono" style={{ color: f.written ? "var(--text-strong)" : "var(--muted)" }}>
                             {f.name}
                           </td>
-                          <td className="mono" style={{ color: "var(--faint)", fontSize: 11.5 }}>
+                          <td className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>
                             {f.ty}
                           </td>
                           <td

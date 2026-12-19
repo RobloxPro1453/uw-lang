@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- UW Studio has a design system: one five-step type scale across every panel, three themes (Dark and Light plain and professional, UWLANG with a medieval touch), and a Settings switch that hides developer details (kit file lines, lock predictions, raw source) by default.
+- UW Studio Table Editor: the toolbar is cut from 14 buttons to search, a Mine/All switch (project records first), New, a "more" menu and one Save. The id field shows the record's own id, and upgrade targets and the upgrade tree no longer report Native troops as missing.
 - Fixed menus written with `mesh_name = mesh.<x>`: the menu record now carries the BRF resource name (`pic_camp`) instead of the `mesh_pic_camp` reference, which the game rejected with `get_object failed for mesh`.
 - Project folders are free: `.uw` files may live at the project root or under any folders, at any depth. `import a.b` reads `a/b.uw` from the project root (the older `features/a/b.uw` still works), `import a.b as x` binds another name, and two files of one name in different folders are allowed (import one of them with `as`).
 - UW Studio: deleting a file or folder in the Explorer now moves it to the Windows Recycle Bin instead of deleting it permanently; if the bin refuses, nothing is deleted.

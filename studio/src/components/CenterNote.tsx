@@ -46,11 +46,11 @@ export default function CenterNote({
           gap: 6,
         }}
       >
-        <div style={{ fontSize: 13, fontWeight: 600, color: isError ? "var(--error)" : "var(--text-strong)" }}>
+        <div style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: isError ? "var(--error)" : "var(--text-strong)" }}>
           {title}
         </div>
         {body && (
-          <div style={{ fontSize: 12, lineHeight: 1.55, color: "var(--muted)", whiteSpace: "pre-wrap" }}>
+          <div style={{ fontSize: "var(--fs-md)", lineHeight: 1.55, color: "var(--muted)", whiteSpace: "pre-wrap" }}>
             {body}
           </div>
         )}

@@ -9,7 +9,7 @@ import { MENU_PAGE_SIZE, pageSlice } from "./equipment";
 const navBtn: CSSProperties = {
   height: 22,
   padding: "0 8px",
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   borderRadius: 3,
   border: "1px solid var(--border)",
   background: "var(--surface)",
@@ -30,7 +30,7 @@ const rowStyle: CSSProperties = {
   background: "transparent",
   color: "var(--text)",
   cursor: "pointer",
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   lineHeight: 1.35,
 };
 
@@ -61,7 +61,7 @@ export default function PagedList<T>({
   }, [items]);
   const slice = pageSlice(items, page, pageSize);
   if (slice.total === 0) {
-    return <div style={{ padding: "6px 8px", fontSize: 11.5, color: "var(--muted)" }}>{emptyText}</div>;
+    return <div style={{ padding: "6px 8px", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{emptyText}</div>;
   }
   return (
     <div role="listbox" aria-label={ariaLabel} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -71,7 +71,7 @@ export default function PagedList<T>({
           alignItems: "center",
           justifyContent: "space-between",
           gap: 6,
-          fontSize: 10.5,
+          fontSize: "var(--fs-xs)",
           color: "var(--muted)",
           padding: "0 2px",
         }}

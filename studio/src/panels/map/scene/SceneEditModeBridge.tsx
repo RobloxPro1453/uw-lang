@@ -228,7 +228,7 @@ export default function SceneEditModeBridge({
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Rocket size={16} />
-          <span className="uw-heading" style={{ fontSize: 14, flex: 1 }}>
+          <span className="uw-heading" style={{ fontSize: "var(--fs-lg)", flex: 1 }}>
             Oyunda Dene (Edit Mode) — <span className="mono">{sceneId}</span>
           </span>
           <button type="button" className="uw-btn uw-btn-sm" onClick={onClose} title="Kapat (Esc)">
@@ -237,7 +237,7 @@ export default function SceneEditModeBridge({
         </div>
 
         {demo && (
-          <div className="uw-banner" style={{ fontSize: 12 }}>
+          <div className="uw-banner" style={{ fontSize: "var(--fs-md)" }}>
             Salt okur demo — masaüstü uygulamasında oyun başlatma ve dosya denetimi etkindir.
           </div>
         )}
@@ -246,7 +246,7 @@ export default function SceneEditModeBridge({
           <div
             className="uw-banner"
             style={{
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               borderColor: "var(--warning, #d9a441)",
               display: "flex",
               gap: 8,
@@ -264,7 +264,7 @@ export default function SceneEditModeBridge({
           </div>
         )}
 
-        <div style={{ fontSize: 12, lineHeight: 1.55 }}>
+        <div style={{ fontSize: "var(--fs-md)", lineHeight: 1.55 }}>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>Kaynak ve kurulu dosya</div>
           <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: "3px 10px" }}>
             <span style={{ color: "var(--muted)" }}>Proje kaynağı</span>
@@ -289,11 +289,11 @@ export default function SceneEditModeBridge({
                   border: "1px solid var(--border, #3a404b)",
                   borderRadius: 4,
                   padding: "0 6px",
-                  fontSize: 12,
+                  fontSize: "var(--fs-md)",
                 }}
                 placeholder="Modül klasör adı"
               />
-              <span style={{ color: "var(--faint)", fontSize: 11 }}>
+              <span style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>
                 (Oyna paneliyle ortak ayar sonraki dilimde)
               </span>
             </span>
@@ -329,17 +329,17 @@ export default function SceneEditModeBridge({
             </button>
           </div>
           {probeError && (
-            <div className="uw-banner uw-banner-error" style={{ marginTop: 8, fontSize: 12 }}>
+            <div className="uw-banner uw-banner-error" style={{ marginTop: 8, fontSize: "var(--fs-md)" }}>
               {probeError}
             </div>
           )}
           {launchError && (
-            <div className="uw-banner uw-banner-error" style={{ marginTop: 8, fontSize: 12 }}>
+            <div className="uw-banner uw-banner-error" style={{ marginTop: 8, fontSize: "var(--fs-md)" }}>
               Oyun başlatılamadı: {launchError}
             </div>
           )}
           {launchMessage && (
-            <div className="uw-banner" style={{ marginTop: 8, fontSize: 12 }}>
+            <div className="uw-banner" style={{ marginTop: 8, fontSize: "var(--fs-md)" }}>
               {launchMessage}
             </div>
           )}
@@ -348,7 +348,7 @@ export default function SceneEditModeBridge({
         {probe && !demo && (
           <div
             style={{
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               border: "1px solid var(--border, #3a404b)",
               borderRadius: 6,
               padding: 10,
@@ -397,7 +397,7 @@ export default function SceneEditModeBridge({
                     >
                       {adopting ? "İçe alınıyor…" : "İçe Al (yedekli)"}
                     </button>
-                    <span style={{ color: "var(--muted)", fontSize: 11 }}>
+                    <span style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>
                       Yalnız <span className="mono">assets/scenes/{sceneId}.sco</span> hedefine yazılır; mevcut dosya
                       önce <span className="mono">.uw-studio/backups/scenes/</span> içine yedeklenir.
                     </span>
@@ -436,7 +436,7 @@ export default function SceneEditModeBridge({
           </div>
         )}
 
-        <div style={{ fontSize: 12, lineHeight: 1.6 }}>
+        <div style={{ fontSize: "var(--fs-md)", lineHeight: 1.6 }}>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>Adım adım (oyunda Edit Mode)</div>
           <ol style={{ margin: 0, paddingLeft: 20 }}>
             <li>
@@ -469,7 +469,7 @@ export default function SceneEditModeBridge({
               değişip değişmediğini gösterir (pencere açıkken 2 saniyede bir yoklanır).
             </li>
           </ol>
-          <div style={{ marginTop: 6, color: "var(--muted)", fontSize: 11.5 }}>
+          <div style={{ marginTop: 6, color: "var(--muted)", fontSize: "var(--fs-sm)" }}>
             Köprü oyunu değiştirmez, launcher ayarı yazmaz, oyun içinde tuşa basmaz veya ekranı
             okumaz; yalnız başlatır, yönlendirir ve dosya durumunu denetler. Görsel doğruluk ve AI
             yürüyüşü için nihai kanıt oyundaki Edit Mode'dur.

@@ -41,11 +41,11 @@ const headerStyle: CSSProperties = {
   borderBottom: "1px solid var(--border)",
   background: "var(--chrome)",
   fontWeight: 600,
-  fontSize: 13,
+  fontSize: "var(--fs-md)",
   color: "var(--text-strong)",
 };
 
-const bodyStyle: CSSProperties = { padding: 14, overflowY: "auto", fontSize: 12.5, lineHeight: 1.5 };
+const bodyStyle: CSSProperties = { padding: 14, overflowY: "auto", fontSize: "var(--fs-md)", lineHeight: 1.5 };
 const footerStyle: CSSProperties = {
   display: "flex",
   alignItems: "center",
@@ -62,7 +62,7 @@ const inputStyle: CSSProperties = {
   border: "1px solid var(--input-border)",
   background: "var(--input-bg)",
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
 };
 
 function Modal(props: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
@@ -82,12 +82,12 @@ function Modal(props: { title: string; onClose: () => void; children: ReactNode;
 
 function ErrorLine({ text }: { text: string | null }) {
   if (!text) return null;
-  return <div style={{ color: "var(--error)", fontSize: 12, marginTop: 8, whiteSpace: "pre-wrap" }}>{text}</div>;
+  return <div style={{ color: "var(--error)", fontSize: "var(--fs-md)", marginTop: 8, whiteSpace: "pre-wrap" }}>{text}</div>;
 }
 
 function OkLine({ text }: { text: string | null }) {
   if (!text) return null;
-  return <div style={{ color: "var(--success)", fontSize: 12, marginTop: 8, whiteSpace: "pre-wrap" }}>{text}</div>;
+  return <div style={{ color: "var(--success)", fontSize: "var(--fs-md)", marginTop: 8, whiteSpace: "pre-wrap" }}>{text}</div>;
 }
 
 // ---------------------------------------------------------------------------
@@ -157,7 +157,7 @@ export function AddLanguageDialog(props: {
             {props.langs.map((l) => <option key={l} value={l}>{l}</option>)}
           </select>
         </label>
-        <div style={{ color: "var(--muted)", fontSize: 12 }}>
+        <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)" }}>
           Anahtar sırası, yorumlar ve devre dışı satırlar kopyalanır; hedef metinler boş bırakılır. Native şablonundan kopyalama P1 adayıdır.
         </div>
         <ErrorLine text={error} />
@@ -242,7 +242,7 @@ export function GlossaryDialog(props: {
       onClose={props.onClose}
       footer={
         <>
-          <span style={{ flex: 1, fontSize: 12, color: "var(--muted)" }}>
+          <span style={{ flex: 1, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
             Tutarlılık: {consistency.warnings} uyarı, {consistency.units} birim (TR005)
           </span>
           <button type="button" className="uw-btn uw-btn-sm" onClick={props.onClose}>Kapat</button>
@@ -256,7 +256,7 @@ export function GlossaryDialog(props: {
         <div style={{ width: 320, flexShrink: 0, display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button type="button" className="uw-btn uw-btn-sm" onClick={add}>+ Terim</button>
-            <label style={{ fontSize: 11.5, display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <label style={{ fontSize: "var(--fs-sm)", display: "inline-flex", alignItems: "center", gap: 4 }}>
               <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Tüm diller
             </label>
           </div>
@@ -274,8 +274,8 @@ export function GlossaryDialog(props: {
                   color: "var(--text)", cursor: "pointer",
                 }}
               >
-                <div style={{ fontSize: 12, fontWeight: 600 }}>{t.source || "(kaynak)"} → {t.do_not_translate ? "(çevrilmez)" : (t.translation || "(çeviri)")}</div>
-                <div style={{ fontSize: 11, color: "var(--faint)" }}>{t.language || "?"} · {t.match === "substring" ? "parça" : "sözcük"}{t.case_sensitive ? " · duyarlı" : ""}</div>
+                <div style={{ fontSize: "var(--fs-md)", fontWeight: 600 }}>{t.source || "(kaynak)"} → {t.do_not_translate ? "(çevrilmez)" : (t.translation || "(çeviri)")}</div>
+                <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>{t.language || "?"} · {t.match === "substring" ? "parça" : "sözcük"}{t.case_sensitive ? " · duyarlı" : ""}</div>
               </button>
             ))}
           </div>
@@ -434,7 +434,7 @@ export function ImportDialog(props: {
       onClose={props.onClose}
       footer={
         <>
-          <span style={{ flex: 1, fontSize: 11.5, color: "var(--muted)" }}>
+          <span style={{ flex: 1, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
             Ön izleme hiçbir şey yazmaz; uygulamada yedek `.uw-studio/backups/ceviri/` altına alınır.
           </span>
           <button type="button" className="uw-btn uw-btn-sm" onClick={props.onClose}>Kapat</button>
@@ -451,7 +451,7 @@ export function ImportDialog(props: {
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button type="button" className="uw-btn uw-btn-sm" onClick={() => void pickFolder()}>Klasör seç…</button>
           <button type="button" className="uw-btn uw-btn-sm" onClick={() => void pickFile()}>Dosya seç…</button>
-          <span className="mono" style={{ flex: 1, minWidth: 180, fontSize: 11.5, color: "var(--muted)", overflowWrap: "anywhere" }}>
+          <span className="mono" style={{ flex: 1, minWidth: 180, fontSize: "var(--fs-sm)", color: "var(--muted)", overflowWrap: "anywhere" }}>
             {sourcePath || "Kaynak seçilmedi"}
           </span>
         </div>
@@ -478,7 +478,7 @@ export function ImportDialog(props: {
           </label>
         </div>
         <fieldset style={{ border: "1px solid var(--border)", borderRadius: 2, padding: 8 }}>
-          <legend style={{ fontSize: 12, color: "var(--muted)" }}>Mod</legend>
+          <legend style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>Mod</legend>
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
             <label><input type="radio" checked={mode === "merge"} onChange={() => { setMode("merge"); setPlan(null); }} /> Birleştir — yalnız boş/eksikleri doldur</label>
             <label><input type="radio" checked={mode === "update"} onChange={() => { setMode("update"); setPlan(null); }} /> Güncelle — dolu hedefi de değiştir</label>
@@ -501,12 +501,12 @@ export function ImportDialog(props: {
               <span>Yorum/devre dışı korunan: {c.commentsPreserved}</span>
             </div>
             {plan.warnings.length > 0 && (
-              <div style={{ color: "var(--warning)", fontSize: 11.5, marginTop: 6 }}>{plan.warnings.join(" • ")}</div>
+              <div style={{ color: "var(--warning)", fontSize: "var(--fs-sm)", marginTop: 6 }}>{plan.warnings.join(" • ")}</div>
             )}
             <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 8, borderTop: "1px solid var(--border)" }}>
               {plan.preview.length === 0 && <div style={{ padding: 8, color: "var(--muted)" }}>Değişiklik yok.</div>}
               {plan.preview.slice(0, 300).map((p, i) => (
-                <div key={`${p.file}:${p.key}:${i}`} style={{ padding: "4px 2px", borderBottom: "1px solid var(--border)", fontSize: 11.5 }}>
+                <div key={`${p.file}:${p.key}:${i}`} style={{ padding: "4px 2px", borderBottom: "1px solid var(--border)", fontSize: "var(--fs-sm)" }}>
                   <span style={{ color: "var(--warning)", marginRight: 6 }}>{actionLabel(p.action)}</span>
                   <span className="mono">{p.file}:{p.key}</span>
                   <div style={{ color: "var(--muted)" }}>
@@ -592,11 +592,11 @@ export function ExportDialog(props: {
           <span style={{ width: 90 }}>Hedef klasör</span>
           <input style={{ ...inputStyle, flex: 1 }} value={target} onChange={(e) => setTarget(e.target.value)} spellCheck={false} />
         </label>
-        <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
           Varsayılan hedef proje içindeki <span className="mono">.uw-studio/ceviri/disa_aktarim/</span> klasörüdür; projenin <span className="mono">languages/</span> klasörüne yazmak reddedilir.
         </div>
         <fieldset style={{ border: "1px solid var(--border)", borderRadius: 2, padding: 8 }}>
-          <legend style={{ fontSize: 12, color: "var(--muted)" }}>Biçim</legend>
+          <legend style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>Biçim</legend>
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
             <label><input type="radio" checked={format === "warband-csv"} onChange={() => setFormat("warband-csv")} /> Warband CSV klasörü</label>
             <label><input type="radio" checked={format === "bilingual-csv"} onChange={() => setFormat("bilingual-csv")} /> İki dilli CSV</label>

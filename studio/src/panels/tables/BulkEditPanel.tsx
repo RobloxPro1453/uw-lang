@@ -102,7 +102,7 @@ const panelBox: CSSProperties = {
 
 const inputStyle: CSSProperties = {
   height: 26,
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   padding: "0 7px",
   background: "var(--input-bg)",
   color: "var(--text)",
@@ -113,7 +113,7 @@ const inputStyle: CSSProperties = {
 
 const smallBtn: CSSProperties = {
   height: 26,
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   padding: "0 8px",
 };
 
@@ -387,15 +387,15 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
         }}
       >
         <Users size={14} color="var(--accent)" />
-        <strong style={{ fontSize: 12.5 }}>
+        <strong style={{ fontSize: "var(--fs-md)" }}>
           Toplu Düzenleme — {targets.length} kayıt seçili
         </strong>
-        <span style={{ fontSize: 11, color: "var(--muted)" }}>
+        <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
           Tüm düzenlenebilir: {allTargets.length}
           {readOnlyNativeCount > 0 ? ` · ${readOnlyNativeCount} Native salt okunur` : ""}
         </span>
         {selectionSummary ? (
-          <span style={{ fontSize: 10.5, color: "var(--faint)" }} title="Seçili kümenin ortak özeti">
+          <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }} title="Seçili kümenin ortak özeti">
             {selectionSummary}
           </span>
         ) : null}
@@ -413,12 +413,12 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
 
       <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "8px 10px", display: "flex", flexDirection: "column", gap: 8 }}>
         {writeBlockedReason ? (
-          <div style={{ ...panelBox, borderColor: "var(--warning)", color: "var(--warning)", fontSize: 11.5 }}>
+          <div style={{ ...panelBox, borderColor: "var(--warning)", color: "var(--warning)", fontSize: "var(--fs-sm)" }}>
             {writeBlockedReason}
           </div>
         ) : null}
         {readOnlyNativeCount > 0 ? (
-          <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.4 }}>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.4 }}>
             {readOnlyNativeCount} Native atlas kaydı salt okunurdur; toplu düzenleme yalnız proje kayıtlarına ve taslaklara uygulanır.
             Native kaydı değiştirmek için önce override taslağı oluşturun.
           </div>
@@ -431,7 +431,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
               key={id}
               type="button"
               className={`uw-pill ${op === id ? "active" : ""}`}
-              style={{ height: 24, fontSize: 11.5 }}
+              style={{ height: 24, fontSize: "var(--fs-sm)" }}
               onClick={() => setOp(id)}
             >
               {OP_LABELS[id]}
@@ -440,11 +440,11 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
         </div>
 
         <div style={{ ...panelBox, display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.4 }}>{OP_HINTS[op]}</div>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.4 }}>{OP_HINTS[op]}</div>
 
           {op === "numeric" ? (
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 11.5, color: "var(--muted)", width: 74 }}>Alan</span>
+              <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", width: 74 }}>Alan</span>
               <div style={{ width: 330, maxWidth: "100%" }}>
                 <SearchSelect
                   value={numericKey}
@@ -469,7 +469,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                     key={mode}
                     type="button"
                     className={`uw-pill ${numericMode === mode ? "active" : ""}`}
-                    style={{ height: 24, fontSize: 11.5 }}
+                    style={{ height: 24, fontSize: "var(--fs-sm)" }}
                     onClick={() => setNumericMode(mode)}
                   >
                     {text}
@@ -486,7 +486,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                 spellCheck={false}
               />
               {numericChoice ? (
-                <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                   <span className="mono">{numericChoice.source}</span>
                   {numericChoice.kind === "bits"
                     ? ` · 0–${numericChoice.max}`
@@ -495,7 +495,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                       : " · tam sayı"}
                 </span>
               ) : (
-                <span style={{ fontSize: 11, color: "var(--warning)" }}>Bu tabloda sayısal alan yok.</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--warning)" }}>Bu tabloda sayısal alan yok.</span>
               )}
             </div>
           ) : null}
@@ -503,7 +503,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
           {op === "flags" ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 11.5, color: "var(--muted)", width: 74 }}>Alan</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", width: 74 }}>Alan</span>
                 <div style={{ width: 330, maxWidth: "100%" }}>
                   <SearchSelect
                     value={flagsKey}
@@ -531,13 +531,13 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                   />
                 ) : null}
                 {flagChoice?.zero ? (
-                  <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                     Sıfır tabanı: <span className="mono">{flagChoice.zero}</span>
                   </span>
                 ) : null}
               </div>
               {!flagChoice || flagChoice.flags.length === 0 ? (
-                <div style={{ fontSize: 11.5, color: "var(--warning)" }}>
+                <div style={{ fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
                   Bu alan için seçilebilir bayrak sabiti yok (atlas bağlı değil ya da şema bayrağı tanımlamıyor).
                 </div>
               ) : (
@@ -557,7 +557,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                     <label
                       key={flag.name}
                       title={`${flag.name} = ${flag.value ?? 0}`}
-                      style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5 }}
+                      style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--fs-sm)" }}
                     >
                       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {flagLabel(meta, flag.name)}
@@ -566,7 +566,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                         aria-label={`${flagLabel(meta, flag.name)} işlemi`}
                         value={flagActions[flag.name] ?? ""}
                         onChange={(e) => setFlagAction(flag.name, e.target.value)}
-                        style={{ ...inputStyle, height: 22, fontSize: 10.5, padding: "0 3px", width: 84 }}
+                        style={{ ...inputStyle, height: 22, fontSize: "var(--fs-xs)", padding: "0 3px", width: 84 }}
                       >
                         <option value="">Dokunma</option>
                         <option value="on">Aç</option>
@@ -575,7 +575,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                     </label>
                   ))}
                   {filteredFlags.length === 0 ? (
-                    <span style={{ fontSize: 11, color: "var(--faint)" }}>Eşleşen bayrak yok.</span>
+                    <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>Eşleşen bayrak yok.</span>
                   ) : null}
                 </div>
               )}
@@ -584,7 +584,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
 
           {op === "set" ? (
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 11.5, color: "var(--muted)", width: 74 }}>Alan</span>
+              <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", width: 74 }}>Alan</span>
               <div style={{ width: 300, maxWidth: "100%" }}>
                 <SearchSelect
                   value={setField}
@@ -631,7 +631,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                 />
               )}
               {setChoice ? (
-                <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                   <span className="mono">{setChoice.sf.name}</span> ({setChoice.ty})
                 </span>
               ) : null}
@@ -640,7 +640,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
 
           {op === "list" ? (
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 11.5, color: "var(--muted)", width: 74 }}>Alan</span>
+              <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", width: 74 }}>Alan</span>
               <div style={{ width: 280, maxWidth: "100%" }}>
                 <SearchSelect
                   value={listField}
@@ -667,7 +667,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                     key={action}
                     type="button"
                     className={`uw-pill ${listAction === action ? "active" : ""}`}
-                    style={{ height: 24, fontSize: 11.5 }}
+                    style={{ height: 24, fontSize: "var(--fs-sm)" }}
                     onClick={() => setListAction(action)}
                   >
                     {text}
@@ -698,11 +698,11 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                 />
               )}
               {listChoice ? (
-                <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                   <span className="mono">{listChoice.field}</span>
                 </span>
               ) : (
-                <span style={{ fontSize: 11, color: "var(--warning)" }}>Bu tabloda liste alanı yok.</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--warning)" }}>Bu tabloda liste alanı yok.</span>
               )}
             </div>
           ) : null}
@@ -710,7 +710,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
           {op === "replace_ref" ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 11.5, color: "var(--muted)", width: 74 }}>Alan</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", width: 74 }}>Alan</span>
                 <div style={{ width: 300, maxWidth: "100%" }}>
                   <SearchSelect
                     value={refKey}
@@ -726,7 +726,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                     emptyText="Bu tabloda tipli referans alanı yok"
                   />
                 </div>
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>Eski hedef</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Eski hedef</span>
                 <div style={{ width: 240, maxWidth: "100%" }}>
                   <SearchSelect
                     value={replaceOld}
@@ -738,7 +738,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                     searchPlaceholder="Eski hedef ara ya da yaz..."
                   />
                 </div>
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>→ Yeni hedef</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>→ Yeni hedef</span>
                 <div style={{ width: 240, maxWidth: "100%" }}>
                   <SearchSelect
                     value={replaceNew}
@@ -753,17 +753,17 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
               </div>
               {refChoice && replaceNew.trim() !== "" ? (
                 newRefKnown === false ? (
-                  <div style={{ fontSize: 11, color: "var(--error)" }}>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--error)" }}>
                     Yeni hedef ({replaceNew.trim()}) bilinen kayıtlarda bulunamadı — kırık referans doğurabilir (uygulanabilir).
                   </div>
                 ) : newRefKnown === true ? (
-                  <div style={{ fontSize: 11, color: "var(--success)" }}>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--success)" }}>
                     Yeni hedef bilinen kayıtlarda bulundu.
                   </div>
                 ) : null
               ) : null}
               {refChoice ? (
-                <div style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                   Kapsam için aşağıdaki "tüm kayıtlara uygula" seçeneğini kullanabilirsiniz; "tüm birliklerde değiştir"
                   eşyası için Eşyalar sekmesindeki sağ raydan açın.
                 </div>
@@ -774,7 +774,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
           {op === "copy" ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 11.5, color: "var(--muted)", width: 74 }}>Kaynak</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", width: 74 }}>Kaynak</span>
                 <div style={{ width: 340, maxWidth: "100%" }}>
                   <SearchSelect
                     value={copySourceKey}
@@ -786,14 +786,14 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                     emptyText="Kaynak kayıt yok"
                   />
                 </div>
-                <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                   Kaynak seçili kümenin içinde ya da dışında olabilir; kendisine kopyalanmaz.
                 </span>
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 11.5, color: "var(--muted)", width: 74 }}>Gruplar</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", width: 74 }}>Gruplar</span>
                 {copyGroups.map((group) => (
-                  <label key={group.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }}>
+                  <label key={group.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
                     <input
                       type="checkbox"
                       checked={copyGroupsSel.has(group.id)}
@@ -805,7 +805,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                 <button
                   type="button"
                   className="uw-btn uw-btn-sm"
-                  style={{ height: 22, fontSize: 10.5, padding: "0 6px" }}
+                  style={{ height: 22, fontSize: "var(--fs-xs)", padding: "0 6px" }}
                   onClick={() => setCopyGroupsSel(new Set(copyGroups.map((g) => g.id)))}
                 >
                   Tümü
@@ -813,7 +813,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                 <button
                   type="button"
                   className="uw-btn uw-btn-sm"
-                  style={{ height: 22, fontSize: 10.5, padding: "0 6px" }}
+                  style={{ height: 22, fontSize: "var(--fs-xs)", padding: "0 6px" }}
                   onClick={() => setCopyGroupsSel(new Set())}
                 >
                   Hiçbiri
@@ -822,14 +822,14 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
             </div>
           ) : null}
 
-          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "var(--muted)" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
             <input type="checkbox" checked={scopeAll} onChange={(e) => setScopeAll(e.target.checked)} />
             Bu tablodaki tüm düzenlenebilir kayıtlara uygula ({allTargets.length} kayıt)
             <span style={{ color: "var(--faint)" }}>
               — kapalıyken yalnız seçili {targets.length} kayıt hedeflenir
             </span>
           </label>
-          <div style={{ fontSize: 10.5, color: "var(--faint)", lineHeight: 1.4 }}>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.4 }}>
             Kilit öngörüsü: Toplu alan değişiklikleri mevcut kayıtlarda sıra/numara üretmez; taslak new
             kayıtlar tablo sonuna eklenir ve <span className="mono">slots.lock [new_{table}]</span> ile
             kilitlenir. Kesin sonuç uw build kayıt etkisi raporunda; oyun içi davranış CHECKUP oyun deneyi ister.
@@ -837,20 +837,20 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
         </div>
 
         {plan.errors.length > 0 ? (
-          <div style={{ ...panelBox, borderColor: "var(--error)", color: "var(--error)", fontSize: 11.5, lineHeight: 1.45 }}>
+          <div style={{ ...panelBox, borderColor: "var(--error)", color: "var(--error)", fontSize: "var(--fs-sm)", lineHeight: 1.45 }}>
             {plan.errors.map((err, i) => (
               <div key={i}>{err}</div>
             ))}
           </div>
         ) : null}
         {saveError ? (
-          <div style={{ ...panelBox, borderColor: "var(--error)", color: "var(--error)", fontSize: 11.5 }}>
+          <div style={{ ...panelBox, borderColor: "var(--error)", color: "var(--error)", fontSize: "var(--fs-sm)" }}>
             Kaydedilemedi: {saveError}
           </div>
         ) : null}
 
         {/* Summary */}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: 11.5, color: "var(--text)" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, fontSize: "var(--fs-sm)", color: "var(--text)" }}>
           <span>
             Hedef: <strong>{plan.targetCount}</strong> kayıt
           </span>
@@ -878,7 +878,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
               display: "flex",
               flexDirection: "column",
               gap: 5,
-              fontSize: 11.5,
+              fontSize: "var(--fs-sm)",
             }}
           >
             {plan.clippedCount > 0 ? (
@@ -916,7 +916,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
           </div>
         ) : null}
         {resolved.blocked && resolved.reason && plan.errors.length === 0 ? (
-          <div style={{ fontSize: 11.5, color: "var(--warning)" }}>{resolved.reason}</div>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--warning)" }}>{resolved.reason}</div>
         ) : null}
 
         {/* Preview */}
@@ -924,7 +924,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
           <div
             style={{
               padding: "5px 9px",
-              fontSize: 11,
+              fontSize: "var(--fs-sm)",
               fontWeight: 700,
               color: "var(--muted)",
               borderBottom: "1px solid var(--border)",
@@ -940,7 +940,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
             </span>
           </div>
           {rowsToShow.length === 0 ? (
-            <div style={{ padding: "10px 10px", fontSize: 11.5, color: "var(--muted)" }}>
+            <div style={{ padding: "10px 10px", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               {plan.errors.length > 0
                 ? "Önizleme için geçerli bir işlem seçin."
                 : plan.issues.length > 0
@@ -954,7 +954,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                   display: "grid",
                   gridTemplateColumns: "minmax(110px, 0.8fr) minmax(120px, 0.95fr) minmax(140px, 1.4fr) minmax(140px, 1.4fr) minmax(100px, 0.75fr)",
                   gap: 0,
-                  fontSize: 10.5,
+                  fontSize: "var(--fs-xs)",
                   fontWeight: 700,
                   color: "var(--muted)",
                   background: "var(--surface-subtle)",
@@ -979,7 +979,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                       display: "grid",
                       gridTemplateColumns: "minmax(110px, 0.8fr) minmax(120px, 0.95fr) minmax(140px, 1.4fr) minmax(140px, 1.4fr) minmax(100px, 0.75fr)",
                       borderBottom: "1px solid var(--border)",
-                      fontSize: 11,
+                      fontSize: "var(--fs-sm)",
                       background: clipped ? "rgba(255,180,0,0.08)" : undefined,
                     }}
                   >
@@ -1019,10 +1019,10 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                     >
                       {formatCell(change.after)}
                     </div>
-                    <div style={{ padding: "4px 8px", fontSize: 10.5, lineHeight: 1.35 }}>
+                    <div style={{ padding: "4px 8px", fontSize: "var(--fs-xs)", lineHeight: 1.35 }}>
                       <span
                         className={clipped ? "uw-badge uw-badge-accent" : "uw-badge"}
-                        style={{ fontSize: 9.5, height: 16, padding: "0 5px", color: clipped ? "var(--warning)" : undefined }}
+                        style={{ fontSize: "var(--fs-xs)", height: 16, padding: "0 5px", color: clipped ? "var(--warning)" : undefined }}
                       >
                         {clipped ? "sınır! kırpılacak" : "uygulanacak"}
                       </span>
@@ -1038,7 +1038,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
                   <button
                     type="button"
                     className="uw-btn uw-btn-sm"
-                    style={{ width: "100%", justifyContent: "center", fontSize: 11 }}
+                    style={{ width: "100%", justifyContent: "center", fontSize: "var(--fs-sm)" }}
                     onClick={() => setPreviewLimit((n) => n + 200)}
                   >
                     DEVAMI ({visibleRows.length} / {rowsToShow.length})
@@ -1063,7 +1063,7 @@ export default function BulkEditPanel(props: BulkEditPanelProps) {
           flexWrap: "wrap",
         }}
       >
-        <span style={{ fontSize: 10.5, color: "var(--faint)", flex: 1, minWidth: 180 }}>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", flex: 1, minWidth: 180 }}>
           {canApply
             ? `${resolved.changes.length} alan değişikliği ${plan.changedRecordCount} kayda tek adımda uygulanacak.`
             : resolved.blocked && resolved.reason

@@ -357,7 +357,7 @@ function xrefKindTr(kind: string): string {
 }
 
 const headingStyle: React.CSSProperties = {
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   fontWeight: 600,
   textTransform: "uppercase",
   letterSpacing: "0.04em",
@@ -815,7 +815,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
     background: "var(--btn-secondary)",
     boxShadow: "var(--btn-bevel)",
     color: "var(--text)",
-    fontSize: 12,
+    fontSize: "var(--fs-md)",
     cursor: n ? "pointer" : "default",
     opacity: n ? 1 : 0.55,
     flexShrink: 0,
@@ -869,7 +869,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
         >
           <FileCode2 size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
           <span style={{ fontWeight: 600, color: "var(--text-strong)" }}>Decompile</span>
-          <span className="mono" style={{ fontSize: 11, color: "var(--faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {mod.blockCount} blok · {mod.recordCount} kayıt
           </span>
           <button
@@ -887,7 +887,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               border: "1px solid var(--widget-border)",
               background: "var(--btn-secondary)",
               color: "var(--text)",
-              fontSize: 11,
+              fontSize: "var(--fs-sm)",
               cursor: "pointer",
               flexShrink: 0,
             }}
@@ -898,7 +898,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
         </div>
 
         <div style={{ flexShrink: 0, padding: "8px 10px 6px" }}>
-          <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 5, lineHeight: 1.45 }}>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 5, lineHeight: 1.45 }}>
             Aradığınızı biliyor musunuz? Adını yazın — <span className="mono">town</span>, <span className="mono">trp_</span> gibi.
           </div>
           <div style={{ position: "relative" }}>
@@ -930,7 +930,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                 border: "1px solid var(--input-border)",
                 background: "var(--input-bg)",
                 color: "var(--text)",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 outline: "none",
               }}
             />
@@ -960,7 +960,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
             )}
           </div>
           {q && (
-            <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 5 }}>
+            <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginTop: 5 }}>
               {filtered.hasAny ? `${matchedTotal} eşleşme — açmak için Enter` : "Sonuç yok — başka bir parça deneyin."}
             </div>
           )}
@@ -1014,15 +1014,15 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   <span className="uw-dec-chev" style={{ color: "var(--faint)" }}>
                     <ChevronRight size={13} />
                   </span>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {inf.title}
                   </span>
                   {inf.title !== table && (
-                    <span className="mono" style={{ fontSize: 10, color: "var(--faint)", flexShrink: 0 }}>
+                    <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", flexShrink: 0 }}>
                       {table}
                     </span>
                   )}
-                  <span style={{ marginLeft: "auto", fontSize: 11, color: "var(--muted)", whiteSpace: "nowrap" }}>
+                  <span style={{ marginLeft: "auto", fontSize: "var(--fs-sm)", color: "var(--muted)", whiteSpace: "nowrap" }}>
                     {countText}
                   </span>
                 </summary>
@@ -1054,14 +1054,14 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                           }}
                         >
                           <FileCode2 size={12} style={{ flexShrink: 0, color: isSel ? "#fff" : "var(--faint)" }} />
-                          <span className="mono" style={{ fontSize: 12, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <span className="mono" style={{ fontSize: "var(--fs-md)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {b.label}
                           </span>
                         </button>
                       );
                     })}
                     {matchedBlocks.length > ROW_CAP && (
-                      <div style={{ padding: "3px 6px 4px 24px", fontSize: 11, color: "var(--muted)", fontStyle: "italic" }}>
+                      <div style={{ padding: "3px 6px 4px 24px", fontSize: "var(--fs-sm)", color: "var(--muted)", fontStyle: "italic" }}>
                         … ve {matchedBlocks.length - ROW_CAP} tane daha (filtreleyin)
                       </div>
                     )}
@@ -1099,14 +1099,14 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                           }}
                         >
                           <Database size={12} style={{ flexShrink: 0, color: isSel ? "var(--text)" : "var(--faint)" }} />
-                          <span className="mono" style={{ fontSize: 12, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <span className="mono" style={{ fontSize: "var(--fs-md)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {r.id}
                           </span>
                         </button>
                       );
                     })}
                     {matchedRecords.length > ROW_CAP && (
-                      <div style={{ padding: "3px 6px 4px 24px", fontSize: 11, color: "var(--muted)", fontStyle: "italic" }}>
+                      <div style={{ padding: "3px 6px 4px 24px", fontSize: "var(--fs-sm)", color: "var(--muted)", fontStyle: "italic" }}>
                         … ve {matchedRecords.length - ROW_CAP} tane daha (filtreleyin)
                       </div>
                     )}
@@ -1117,7 +1117,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
           })}
 
           {q && !filtered.hasAny && (
-            <div style={{ padding: "14px 12px", fontSize: 12, color: "var(--muted)", textAlign: "center", lineHeight: 1.55 }}>
+            <div style={{ padding: "14px 12px", fontSize: "var(--fs-md)", color: "var(--muted)", textAlign: "center", lineHeight: 1.55 }}>
               Bu adla blok ya da kayıt bulunamadı.
               <br />
               Adın bir parçasını deneyin (örn. <span className="mono">town</span>) ya da filtreyi temizleyin.
@@ -1142,7 +1142,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               border: "1px solid var(--widget-border)",
               background: showReport ? "var(--accent)" : "var(--btn-secondary)",
               color: showReport ? "#fff" : mod.report === null ? "var(--faint)" : "var(--text)",
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               cursor: mod.report === null ? "default" : "pointer",
             }}
           >
@@ -1173,7 +1173,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               style={{
                 flex: 1,
                 minWidth: 0,
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 color: "var(--text-strong)",
                 whiteSpace: "nowrap",
                 overflow: "hidden",
@@ -1183,7 +1183,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               {breadcrumb}
             </span>
           ) : (
-            <span style={{ flex: 1, fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>Moda genel bakış</span>
+            <span style={{ flex: 1, fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>Moda genel bakış</span>
           )}
           {(selection || showReport) && (
             <button
@@ -1200,7 +1200,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                 border: "1px solid var(--widget-border)",
                 background: "var(--btn-secondary)",
                 color: "var(--text)",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 cursor: "pointer",
                 flexShrink: 0,
               }}
@@ -1212,7 +1212,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
           {!showReport && selection && (
             <span
               style={{
-                fontSize: 11,
+                fontSize: "var(--fs-sm)",
                 lineHeight: "18px",
                 padding: "0 6px",
                 borderRadius: 4,
@@ -1240,7 +1240,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               border: "1px solid var(--widget-border)",
               background: "var(--btn-secondary)",
               color: content === null ? "var(--faint)" : "var(--text)",
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               cursor: content === null ? "default" : "pointer",
               flexShrink: 0,
             }}
@@ -1265,7 +1265,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
           >
             <div style={{ flex: "1 1 280px", minWidth: 0 }}>
               <div style={headingStyle}>Bu ne?</div>
-              <div style={{ fontSize: 12.5, color: "var(--text)", lineHeight: 1.55, marginTop: 3 }}>{selIntro}</div>
+              <div style={{ fontSize: "var(--fs-md)", color: "var(--text)", lineHeight: 1.55, marginTop: 3 }}>{selIntro}</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 8 }}>
                 <button
                   type="button"
@@ -1301,7 +1301,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
             </div>
             <div style={{ flex: "1 1 240px", minWidth: 0 }}>
               <div style={headingStyle}>Kim kullanıyor?</div>
-              <div style={{ fontSize: 12.5, color: "var(--text)", lineHeight: 1.55, marginTop: 3 }}>
+              <div style={{ fontSize: "var(--fs-md)", color: "var(--text)", lineHeight: 1.55, marginTop: 3 }}>
                 {hitsLoading
                   ? "Kullanan yerler aranıyor…"
                   : hitsError !== null
@@ -1324,7 +1324,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                         border: "1px solid var(--border-strong)",
                         background: "var(--btn-secondary)",
                         color: "var(--text)",
-                        fontSize: 11.5,
+                        fontSize: "var(--fs-sm)",
                         maxWidth: "100%",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
@@ -1367,7 +1367,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                     border: "1px solid var(--border)",
                     background: "var(--surface)",
                     color: "var(--muted)",
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                     pointerEvents: "none",
                   }}
                 >
@@ -1388,7 +1388,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                     border: "1px solid var(--border)",
                     background: "var(--surface)",
                     color: "var(--warning)",
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                     pointerEvents: "none",
                   }}
                 >
@@ -1397,13 +1397,13 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               )}
             </>
           ) : contentLoading ? (
-            <div style={{ padding: 16, display: "flex", alignItems: "center", gap: 8, color: "var(--muted)", fontSize: 13 }}>
+            <div style={{ padding: 16, display: "flex", alignItems: "center", gap: 8, color: "var(--muted)", fontSize: "var(--fs-md)" }}>
               <Loader2 className="uw-dec-spin" size={16} />
               Yükleniyor…
             </div>
           ) : contentError !== null ? (
             <div style={{ padding: 16 }}>
-              <div style={{ color: "var(--error)", fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>{contentError}</div>
+              <div style={{ color: "var(--error)", fontSize: "var(--fs-md)", lineHeight: 1.5, marginBottom: 12 }}>{contentError}</div>
               <button
                 type="button"
                 onClick={() => setContentRetry((n) => n + 1)}
@@ -1415,7 +1415,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   background: "var(--accent)",
                   color: "#fff",
                   fontWeight: 600,
-                  fontSize: 12,
+                  fontSize: "var(--fs-md)",
                   cursor: "pointer",
                 }}
               >
@@ -1423,13 +1423,13 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               </button>
             </div>
           ) : selection || showReport ? (
-            <div style={{ padding: 16, fontSize: 13, color: "var(--muted)" }}>İçerik henüz gelmedi.</div>
+            <div style={{ padding: 16, fontSize: "var(--fs-md)", color: "var(--muted)" }}>İçerik henüz gelmedi.</div>
           ) : (
             <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
               <div style={{ maxWidth: 980, padding: "22px 24px 30px", display: "flex", flexDirection: "column", gap: 16 }}>
                 <div>
-                  <div className="uw-heading" style={{ fontSize: 18 }}>{modName}</div>
-                  <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 4, lineHeight: 1.55 }}>
+                  <div className="uw-heading" style={{ fontSize: "var(--fs-xl)" }}>{modName}</div>
+                  <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", marginTop: 4, lineHeight: 1.55 }}>
                     Salt-okur decompile görünümü — bir tablo kartına tıklayınca soldaki listede o gruba atlanır.
                   </div>
                 </div>
@@ -1464,7 +1464,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                     padding: "12px 14px",
                   }}
                 >
-                  <div style={{ flex: "1 1 280px", minWidth: 0, fontSize: 12.5, color: "var(--text)", lineHeight: 1.55 }}>
+                  <div style={{ flex: "1 1 280px", minWidth: 0, fontSize: "var(--fs-md)", color: "var(--text)", lineHeight: 1.55 }}>
                     {mod.report !== null ? (
                       <span>Decompile raporu (<span className="mono">REPORT.txt</span>) hazır: çevrilemeyen öğe ayrıntıları orada yer alır.</span>
                     ) : (
@@ -1487,7 +1487,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                 <details className="uw-card" style={{ padding: "12px 14px" }}>
                   <summary style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8, listStyle: "none" }}>
                     <FileText size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
-                    <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>
+                    <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>
                       Üretilen Dosyalar (Manifest)
                     </span>
                     {(manifest.kind === "v2" || manifest.kind === "old") && manifestLines.length > 0 && (
@@ -1496,16 +1496,16 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                       </span>
                     )}
                     <span style={{ flex: 1 }} />
-                    <span style={{ fontSize: 11.5, color: "var(--faint)" }}>Listeyi aç / kapat</span>
+                    <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>Listeyi aç / kapat</span>
                   </summary>
                   {manifest.kind === "loading" ? (
-                    <div style={{ display: "flex", alignItems: "center", gap: 7, color: "var(--muted)", fontSize: 12.5, marginTop: 10 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, color: "var(--muted)", fontSize: "var(--fs-md)", marginTop: 10 }}>
                       <Loader2 className="uw-dec-spin" size={13} />
                       Manifest okunuyor…
                     </div>
                   ) : manifest.kind === "none" ? (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
-                      <div style={{ flex: "1 1 280px", fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 }}>
+                      <div style={{ flex: "1 1 280px", fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55 }}>
                         Manifest dosyası bulunamadı. Yeniden decompile çalıştırınca otomatik oluşur.
                       </div>
                       <button type="button" className="uw-btn uw-btn-sm" onClick={() => setManifestRetry((n) => n + 1)}>
@@ -1515,7 +1515,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   ) : (
                     <>
                       {manifestLines.length === 0 ? (
-                        <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 8 }}>
+                        <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", marginTop: 8 }}>
                           Manifest boş (0 dosya).
                         </div>
                       ) : (
@@ -1533,14 +1533,14 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                               <span
                                 className="mono"
                                 title={line}
-                                style={{ fontSize: 11.5, color: "var(--text)", wordBreak: "break-all" }}
+                                style={{ fontSize: "var(--fs-sm)", color: "var(--text)", wordBreak: "break-all" }}
                               >
                                 {line}
                               </span>
                             </div>
                           ))}
                           {manifestLines.length > ROW_CAP && (
-                            <div style={{ fontSize: 11, color: "var(--muted)", fontStyle: "italic", marginTop: 6 }}>
+                            <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", fontStyle: "italic", marginTop: 6 }}>
                               … ve {manifestLines.length - ROW_CAP} dosya daha (toplam {manifestLines.length})
                             </div>
                           )}
@@ -1551,7 +1551,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                 </details>
 
                 {mod.blockCount + mod.recordCount === 0 ? (
-                  <div className="uw-card" style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>
+                  <div className="uw-card" style={{ fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.6 }}>
                     Bu modda hiç blok ya da kayıt yok — decompile çıktısı boş görünüyor.
                     <div style={{ marginTop: 10 }}>
                       <button
@@ -1593,7 +1593,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                               <span className="uw-section-title" style={{ margin: 0 }}>
                                 Bütünleşik Tablo Haritası ({overviewTables.length} slot)
                               </span>
-                              <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 11, color: "var(--muted)" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                                   <span style={{ width: 8, height: 8, borderRadius: 1, background: "#2b6cb0" }} />
                                   Kod Blokları
@@ -1664,17 +1664,17 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                                 >
                                   <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
                                     <span style={{ width: 7, height: 7, borderRadius: 2, background: color, flexShrink: 0 }} />
-                                    <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                    <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                       {t.info.title}
                                     </span>
-                                    <span className="mono" style={{ fontSize: 11, color: "var(--muted)", flexShrink: 0 }}>
+                                    <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", flexShrink: 0 }}>
                                       {count.toLocaleString("tr-TR")}
                                     </span>
                                   </span>
                                   <div style={{ height: 4, borderRadius: 0, background: "var(--surface-hover)", overflow: "hidden" }}>
                                     <div style={{ width: `${barW}%`, height: "100%", background: color, borderRadius: 0 }} />
                                   </div>
-                                  <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                                  <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                                     {t.table}
                                     {t.blocks > 0 ? ` · ${t.blocks} blok` : ""}
                                     {t.records > 0 ? ` · ${t.records} kayıt` : ""}
@@ -1716,7 +1716,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
             borderBottom: "1px solid var(--border)",
             fontWeight: 600,
             color: "var(--text-strong)",
-            fontSize: 13,
+            fontSize: "var(--fs-md)",
             lineHeight: 1.4,
           }}
         >
@@ -1733,7 +1733,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
             style={{
               flexShrink: 0,
               padding: "5px 10px",
-              fontSize: 11,
+              fontSize: "var(--fs-sm)",
               color: "var(--muted)",
               borderBottom: "1px solid var(--border)",
               whiteSpace: "nowrap",
@@ -1746,18 +1746,18 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
         )}
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "6px 0" }}>
           {!xrefTarget ? (
-            <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>
+            <div style={{ padding: "10px 12px", fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55 }}>
               Bir blok veya kayıt seçin — onu kullanan yerler burada listelenir. Buradan bir satıra tıklamak o bloğu ortada açar.
             </div>
           ) : hitsLoading ? (
-            <div style={{ padding: "10px 12px", display: "flex", alignItems: "center", gap: 7, color: "var(--muted)", fontSize: 12 }}>
+            <div style={{ padding: "10px 12px", display: "flex", alignItems: "center", gap: 7, color: "var(--muted)", fontSize: "var(--fs-md)" }}>
               <Loader2 className="uw-dec-spin" size={14} />
               Aranıyor…
             </div>
           ) : hitsError !== null ? (
-            <div style={{ padding: "10px 12px", color: "var(--error)", fontSize: 12, lineHeight: 1.5 }}>{hitsError}</div>
+            <div style={{ padding: "10px 12px", color: "var(--error)", fontSize: "var(--fs-md)", lineHeight: 1.5 }}>{hitsError}</div>
           ) : hits.length === 0 ? (
-            <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>
+            <div style={{ padding: "10px 12px", fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55 }}>
               Başvurusu bulunamadı — bu öğe başka bloklarda anılmıyor görünüyor.
             </div>
           ) : (
@@ -1787,7 +1787,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   <span
                     title={`${infoFor(hit.table).title} — ${xrefKindTr(hit.kind)}`}
                     style={{
-                      fontSize: 10,
+                      fontSize: "var(--fs-xs)",
                       lineHeight: "16px",
                       padding: "0 5px",
                       borderRadius: 4,
@@ -1800,7 +1800,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   >
                     {infoFor(hit.table).short} · {xrefKindTr(hit.kind)}
                   </span>
-                  <span style={{ fontSize: 12, color: "var(--text)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ fontSize: "var(--fs-md)", color: "var(--text)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {readableBlockPath(hit.blockLabel, hit.table)}
                   </span>
                 </span>
@@ -1808,7 +1808,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
                   className="mono"
                   title={`${hit.opName} — ${hit.blockLabel}`}
                   style={{
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--muted)",
                     paddingLeft: 2,
                     minWidth: 0,
@@ -1822,7 +1822,7 @@ export default function DecompilePanel(props: IDockviewPanelProps) {
               </button>
               ))}
               {hits.length > 250 && (
-                <div style={{ padding: "6px 12px", fontSize: 11, color: "var(--muted)", fontStyle: "italic" }}>
+                <div style={{ padding: "6px 12px", fontSize: "var(--fs-sm)", color: "var(--muted)", fontStyle: "italic" }}>
                   … ve {hits.length - 250} başvuru daha (toplam {hits.length})
                 </div>
               )}

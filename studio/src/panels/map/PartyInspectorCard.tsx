@@ -682,13 +682,13 @@ export default function PartyInspectorCard({
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
           <span
             className="uw-heading"
-            style={{ fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+            style={{ fontSize: "var(--fs-lg)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
             title={initialName}
           >
             {initialName}
           </span>
           <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-            <span className="uw-badge" style={{ fontSize: 10 }}>
+            <span className="uw-badge" style={{ fontSize: "var(--fs-xs)" }}>
               {record.mode === "override" ? "Ezme" : record.mode === "decompile" ? "Decompile" : "Proje"}
             </span>
             <button
@@ -713,7 +713,7 @@ export default function PartyInspectorCard({
             )}
           </div>
         </div>
-        <div className="mono" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+        <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
           party.{record.id}
           {record.like ? ` · like ${record.like}` : ""}
         </div>
@@ -750,7 +750,7 @@ export default function PartyInspectorCard({
                   borderRadius: 2,
                   background: active ? "var(--surface-elevated)" : "transparent",
                   color: active ? "var(--text-strong)" : "var(--muted)",
-                  fontSize: 10.5,
+                  fontSize: "var(--fs-xs)",
                   fontWeight: active ? 600 : 500,
                   whiteSpace: "nowrap",
                   display: "inline-flex",
@@ -770,7 +770,7 @@ export default function PartyInspectorCard({
       )}
 
       {error && (
-        <div className="uw-banner uw-banner-error" style={{ fontSize: 11, padding: "6px 8px" }}>
+        <div className="uw-banner uw-banner-error" style={{ fontSize: "var(--fs-sm)", padding: "6px 8px" }}>
           {error}
         </div>
       )}
@@ -778,7 +778,7 @@ export default function PartyInspectorCard({
         <div
           className="uw-banner"
           style={{
-            fontSize: 11,
+            fontSize: "var(--fs-sm)",
             padding: "5px 8px",
             borderLeftColor: "var(--success)",
             color: "var(--success)",
@@ -790,7 +790,7 @@ export default function PartyInspectorCard({
 
       {isReadOnly ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ fontSize: 11.5, color: "var(--muted)", lineHeight: 1.5 }}>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.5 }}>
             Decompile kaydı (salt-okunur).
             {coords ? ` Konum: (${coords[0].toFixed(1)}, ${coords[1].toFixed(1)})` : ""}
           </div>
@@ -801,19 +801,19 @@ export default function PartyInspectorCard({
       ) : section === "general" ? (
         /* ── TAB 1: GENEL ── */
         <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
             Görünen Ad
             <input
               value={nameVal}
               onChange={(e) => setNameVal(e.target.value)}
               className="uw-input"
-              style={{ height: 27, fontSize: 12 }}
+              style={{ height: 27, fontSize: "var(--fs-md)" }}
               placeholder="Görünen ad"
             />
           </label>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <span style={{ fontSize: 11, color: "var(--muted)" }}>Krallık / Grup</span>
+            <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Krallık / Grup</span>
             <SearchSelect
               value={factionVal}
               options={factionOptions}
@@ -824,7 +824,7 @@ export default function PartyInspectorCard({
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)", minWidth: 0 }}>
               Konum X
               <input
                 value={xStr}
@@ -835,10 +835,10 @@ export default function PartyInspectorCard({
                   if (Number.isFinite(nx) && Number.isFinite(ny)) onUpdateCoordsDraft(nx, ny);
                 }}
                 className="uw-input mono"
-                style={{ width: "100%", height: 27, fontSize: 11.5 }}
+                style={{ width: "100%", height: 27, fontSize: "var(--fs-sm)" }}
               />
             </label>
-            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)", minWidth: 0 }}>
               Konum Y
               <input
                 value={yStr}
@@ -849,13 +849,13 @@ export default function PartyInspectorCard({
                   if (Number.isFinite(nx) && Number.isFinite(ny)) onUpdateCoordsDraft(nx, ny);
                 }}
                 className="uw-input mono"
-                style={{ width: "100%", height: 27, fontSize: 11.5 }}
+                style={{ width: "100%", height: 27, fontSize: "var(--fs-sm)" }}
               />
             </label>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <span style={{ fontSize: 11, color: "var(--muted)" }}>
+            <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               Yön (derece, 0–360° · 0° = kuzey, saat yönü)
             </span>
             <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
@@ -879,7 +879,7 @@ export default function PartyInspectorCard({
                   onUpdateDirectionDraft?.(norm);
                 }}
                 className="uw-input mono"
-                style={{ width: 74, height: 27, fontSize: 11.5 }}
+                style={{ width: 74, height: 27, fontSize: "var(--fs-sm)" }}
                 title="Parti yönü (derece). [ ve ] tuşları 15° (Shift ile 1°) döndürür."
               />
               <button
@@ -929,7 +929,7 @@ export default function PartyInspectorCard({
                 Sıfırla
               </button>
             </div>
-            <span style={{ fontSize: 10, color: "var(--faint)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
               {initialDirection === null
                 ? "Dosyada yön alanı yok (kit varsayılanı). Değiştirirseniz `direction` alanı eklenir."
                 : "Değer .uw dosyasına derece olarak yazılır; kit radyana çevirir."}
@@ -988,10 +988,10 @@ export default function PartyInspectorCard({
                   }}
                 />
                 <div style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>
+                  <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)" }}>
                     {preview.label}
                   </span>
-                  <span className="mono" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                  <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                     {preview.id ? `map_icon.${preview.id}` : "devralınan ikon"} · aile: {preview.familyLabel}
                   </span>
                 </div>
@@ -999,7 +999,7 @@ export default function PartyInspectorCard({
             );
           })()}
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <span style={{ fontSize: 11, color: "var(--muted)" }}>Haritada Görünen 3B İkon</span>
+            <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Haritada Görünen 3B İkon</span>
             <SearchSelect
               value={iconVal}
               options={iconOptions}
@@ -1040,7 +1040,7 @@ export default function PartyInspectorCard({
               style={{ display: "flex", flexDirection: "column", gap: 8, padding: 10 }}
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)" }}>
                   Yeni Harita İkonu (new map_icon)
                 </span>
                 <button
@@ -1052,19 +1052,19 @@ export default function PartyInspectorCard({
                 </button>
               </div>
 
-              <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 İkon Kimliği
                 <input
                   value={newIconId}
                   onChange={(e) => setNewIconId(e.target.value)}
                   className="uw-input mono"
-                  style={{ height: 26, fontSize: 11.5 }}
+                  style={{ height: 26, fontSize: "var(--fs-sm)" }}
                   placeholder="ozel_ikon"
                 />
               </label>
 
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                <span style={{ fontSize: 11, color: "var(--muted)" }}>3B Model (BRF Mesh Adı)</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>3B Model (BRF Mesh Adı)</span>
                 <SearchSelect
                   value={newIconMesh}
                   options={brfMeshOptions}
@@ -1076,7 +1076,7 @@ export default function PartyInspectorCard({
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   Ölçek (scale)
                   <input
                     type="number"
@@ -1086,11 +1086,11 @@ export default function PartyInspectorCard({
                     value={newIconScale}
                     onChange={(e) => setNewIconScale(e.target.value)}
                     className="uw-input mono"
-                    style={{ height: 26, fontSize: 11.5 }}
+                    style={{ height: 26, fontSize: "var(--fs-sm)" }}
                   />
                 </label>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                  <span style={{ fontSize: 11, color: "var(--muted)" }}>Miras (like)</span>
+                  <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Miras (like)</span>
                   <SearchSelect
                     value={newIconLike}
                     options={iconOptions
@@ -1120,7 +1120,7 @@ export default function PartyInspectorCard({
         /* ── TAB 3: GİRİŞ MENÜSÜ + ÖZEL MENÜ OLUŞTURUCU ── */
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <span style={{ fontSize: 11, color: "var(--muted)" }}>Yerleşim Giriş Menüsü</span>
+            <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Yerleşim Giriş Menüsü</span>
             <SearchSelect
               value={menuVal}
               options={menuOptions}
@@ -1161,7 +1161,7 @@ export default function PartyInspectorCard({
               style={{ display: "flex", flexDirection: "column", gap: 8, padding: 10 }}
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)" }}>
                   Yeni Menü (menu)
                 </span>
                 <button
@@ -1173,29 +1173,29 @@ export default function PartyInspectorCard({
                 </button>
               </div>
 
-              <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 Menü Kimliği
                 <input
                   value={newMenuId}
                   onChange={(e) => setNewMenuId(e.target.value)}
                   className="uw-input mono"
-                  style={{ height: 26, fontSize: 11.5 }}
+                  style={{ height: 26, fontSize: "var(--fs-sm)" }}
                 />
               </label>
 
-              <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 Karşılama Metni
                 <textarea
                   value={newMenuText}
                   onChange={(e) => setNewMenuText(e.target.value)}
                   rows={2}
                   className="uw-input"
-                  style={{ height: "auto", padding: "5px 7px", fontSize: 11.5, resize: "vertical" }}
+                  style={{ height: "auto", padding: "5px 7px", fontSize: "var(--fs-sm)", resize: "vertical" }}
                 />
               </label>
 
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                <span style={{ fontSize: 11, color: "var(--muted)" }}>Arka Plan Resmi (on enter · set_background_mesh)</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Arka Plan Resmi (on enter · set_background_mesh)</span>
                 <SearchSelect
                   value={newMenuMesh}
                   options={bgMeshOptions}
@@ -1206,7 +1206,7 @@ export default function PartyInspectorCard({
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, color: "var(--muted)" }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   Metin Rengi
                   <input
                     type="color"
@@ -1215,7 +1215,7 @@ export default function PartyInspectorCard({
                     style={{ width: 22, height: 22, padding: 0, border: "1px solid var(--border-strong)", background: "transparent", cursor: "pointer" }}
                   />
                 </label>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)", cursor: "pointer" }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)", cursor: "pointer" }}>
                   <input
                     type="checkbox"
                     checked={newMenuScalePic}
@@ -1223,7 +1223,7 @@ export default function PartyInspectorCard({
                   />
                   Resmi sığdır
                 </label>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)", cursor: "pointer" }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)", cursor: "pointer" }}>
                   <input
                     type="checkbox"
                     checked={newMenuHotkeys}
@@ -1236,7 +1236,7 @@ export default function PartyInspectorCard({
               {/* Options List */}
               <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)" }}>
+                  <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--muted)" }}>
                     Seçenekler ({newMenuOptions.length})
                   </span>
                   <button
@@ -1280,7 +1280,7 @@ export default function PartyInspectorCard({
                           );
                         }}
                         className="uw-input"
-                        style={{ height: 24, fontSize: 11.5, flex: 1, minWidth: 0 }}
+                        style={{ height: 24, fontSize: "var(--fs-sm)", flex: 1, minWidth: 0 }}
                         placeholder="Seçenek metni"
                       />
                       <button
@@ -1373,7 +1373,7 @@ export default function PartyInspectorCard({
                         }}
                         rows={2}
                         className="uw-input mono"
-                        style={{ height: "auto", padding: "4px 6px", fontSize: 11, resize: "vertical" }}
+                        style={{ height: "auto", padding: "4px 6px", fontSize: "var(--fs-sm)", resize: "vertical" }}
                         placeholder="// Özel UW ifadeleri…"
                       />
                     )}
@@ -1381,7 +1381,7 @@ export default function PartyInspectorCard({
                 ))}
               </div>
 
-              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "var(--text)", cursor: "pointer" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--fs-sm)", color: "var(--text)", cursor: "pointer" }}>
                 <input
                   type="checkbox"
                   checked={newMenuBindParty}
@@ -1408,7 +1408,7 @@ export default function PartyInspectorCard({
         <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
           {projectScenes.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span style={{ fontSize: 10.5, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase" }}>
+              <span style={{ fontSize: "var(--fs-xs)", fontWeight: 600, color: "var(--muted)", textTransform: "uppercase" }}>
                 Proje Sahneleri ({projectScenes.length})
               </span>
               <div
@@ -1430,7 +1430,7 @@ export default function PartyInspectorCard({
                     }}
                   >
                     <Layers size={11} color="var(--muted)" />
-                    <span className="mono" style={{ fontSize: 11, flex: 1 }}>
+                    <span className="mono" style={{ fontSize: "var(--fs-sm)", flex: 1 }}>
                       scene.{s.id}
                     </span>
                     <Code2 size={11} color="var(--faint)" />
@@ -1444,23 +1444,23 @@ export default function PartyInspectorCard({
             className="uw-card"
             style={{ display: "flex", flexDirection: "column", gap: 8, padding: 10 }}
           >
-            <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>
+            <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)" }}>
               Yeni Sahne (new scene)
             </span>
 
-            <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               Sahne Kimliği
               <input
                 value={newSceneId}
                 onChange={(e) => setNewSceneId(e.target.value)}
                 className="uw-input mono"
-                style={{ height: 26, fontSize: 11.5 }}
+                style={{ height: 26, fontSize: "var(--fs-sm)" }}
                 placeholder="ozel_sahne"
               />
             </label>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>Miras Alınacak Sahne (like)</span>
+              <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Miras Alınacak Sahne (like)</span>
               <SearchSelect
                 value={newSceneLike}
                 options={sceneOptions}
@@ -1470,7 +1470,7 @@ export default function PartyInspectorCard({
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>Sahne Bayrakları (scene_flags)</span>
+              <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Sahne Bayrakları (scene_flags)</span>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                 {SCENE_FLAG_OPTIONS.map((f) => {
                   const active = newSceneFlags.includes(f.id);
@@ -1479,7 +1479,7 @@ export default function PartyInspectorCard({
                       key={f.id}
                       type="button"
                       className={active ? "uw-pill active" : "uw-pill"}
-                      style={{ height: 22, fontSize: 10.5, border: "1px solid var(--border)" }}
+                      style={{ height: 22, fontSize: "var(--fs-xs)", border: "1px solid var(--border)" }}
                       onClick={() =>
                         setNewSceneFlags((prev) =>
                           prev.includes(f.id) ? prev.filter((x) => x !== f.id) : [...prev, f.id],
@@ -1493,19 +1493,19 @@ export default function PartyInspectorCard({
               </div>
             </div>
 
-            <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)" }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               Arazi Kodu — terrain_code (isteğe bağlı)
               <input
                 value={newSceneTerrain}
                 onChange={(e) => setNewSceneTerrain(e.target.value)}
                 className="uw-input mono"
-                style={{ height: 26, fontSize: 11 }}
+                style={{ height: 26, fontSize: "var(--fs-sm)" }}
                 placeholder="0x… (boş = şablondan miras)"
               />
             </label>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>Özel İç Mekân Mesh'i (isteğe bağlı)</span>
+              <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Özel İç Mekân Mesh'i (isteğe bağlı)</span>
               <SearchSelect
                 value={newSceneMesh}
                 options={[{ value: "", label: "Şablondan miras al" }, ...brfMeshOptions]}

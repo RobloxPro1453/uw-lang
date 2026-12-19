@@ -104,11 +104,11 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
                   type="button"
                   aria-pressed={active}
                   className={`uw-pill ${active ? "active" : ""}`}
-                  style={{ height: 24, fontSize: 11.5 }}
+                  style={{ height: 24, fontSize: "var(--fs-sm)" }}
                   onClick={() => setFilter(chip.key)}
                 >
                   {chip.label}
-                  <span className="mono uw-num" style={{ fontSize: 11, opacity: 0.8 }}>
+                  <span className="mono uw-num" style={{ fontSize: "var(--fs-sm)", opacity: 0.8 }}>
                     {chip.count}
                   </span>
                 </button>
@@ -140,10 +140,10 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
             }}
           >
             <Info size={20} color="var(--muted)" />
-            <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>
+            <span style={{ color: "var(--text)", fontSize: "var(--fs-md)", fontWeight: 500 }}>
               Kontrol ediliyor…
             </span>
-            <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)", maxWidth: 360 }}>
               Sonuçlar geldiğinde burada listelenir.
             </span>
           </div>
@@ -161,11 +161,11 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
             }}
           >
             <XCircle size={20} color="var(--error)" />
-            <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>
+            <span style={{ color: "var(--text)", fontSize: "var(--fs-md)", fontWeight: 500 }}>
               Kontrol yapılamadı
             </span>
             <span
-              style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360, wordBreak: "break-word" }}
+              style={{ color: "var(--muted)", fontSize: "var(--fs-md)", maxWidth: 360, wordBreak: "break-word" }}
             >
               {checkState.message}
             </span>
@@ -184,10 +184,10 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
             }}
           >
             <Info size={20} color="var(--muted)" />
-            <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>
+            <span style={{ color: "var(--text)", fontSize: "var(--fs-md)", fontWeight: 500 }}>
               Önce bir klasör açın
             </span>
-            <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)", maxWidth: 360 }}>
               Kontrol, açık proje kökünde çalışır. Klasörü açıp üst çubuktaki kontrol simgesini kullanın.
             </span>
           </div>
@@ -205,10 +205,10 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
             }}
           >
             <CheckCircle2 size={20} color="var(--success)" />
-            <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>
+            <span style={{ color: "var(--text)", fontSize: "var(--fs-md)", fontWeight: 500 }}>
               Kontrol temiz görünüyor
             </span>
-            <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)", maxWidth: 360 }}>
               Sorun bulunursa burada listelenir; satıra tıklayarak dosyada açabilirsiniz.
             </span>
           </div>
@@ -226,10 +226,10 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
             }}
           >
             <Info size={20} color="var(--muted)" />
-            <span style={{ color: "var(--text)", fontSize: 12.5, fontWeight: 500 }}>
+            <span style={{ color: "var(--text)", fontSize: "var(--fs-md)", fontWeight: 500 }}>
               Henüz kontrol edilmedi
             </span>
-            <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 360 }}>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)", maxWidth: 360 }}>
               Üst çubuktaki kontrol simgesiyle projeyi doğrulayabilirsiniz.
             </span>
           </div>
@@ -244,7 +244,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
             padding: 16,
           }}
         >
-          <span style={{ color: "var(--muted)", fontSize: 12 }}>Bu filtrede sorun yok.</span>
+          <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)" }}>Bu filtrede sorun yok.</span>
         </div>
       ) : (
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
@@ -321,7 +321,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
                       style={{
                         color: "var(--text-strong)",
                         fontWeight: 500,
-                        fontSize: 12.5,
+                        fontSize: "var(--fs-md)",
                         whiteSpace: "nowrap",
                         flexShrink: 0,
                       }}
@@ -332,7 +332,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
                       <span
                         style={{
                           color: "var(--muted)",
-                          fontSize: 12,
+                          fontSize: "var(--fs-md)",
                           whiteSpace: "nowrap",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
@@ -345,7 +345,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
                     <span
                       style={{
                         fontFamily: "'Cascadia Code', Consolas, monospace",
-                        fontSize: 11,
+                        fontSize: "var(--fs-sm)",
                         color: "var(--muted)",
                         background: "var(--surface)",
                         border: "1px solid var(--border)",
@@ -363,7 +363,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
                     title={fullMessage}
                     style={{
                       color: "var(--text)",
-                      fontSize: 12,
+                      fontSize: "var(--fs-md)",
                       whiteSpace: "nowrap",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -376,7 +376,7 @@ export default function ProblemsPanel(_props: IDockviewPanelProps) {
                     <div
                       style={{
                         color: "var(--muted)",
-                        fontSize: 12,
+                        fontSize: "var(--fs-md)",
                         marginTop: 3,
                       }}
                     >

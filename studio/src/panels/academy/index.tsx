@@ -205,7 +205,7 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
         {/* Left: compact curriculum index */}
         <div className="uw-pane-list" style={{ width: 256 }}>
           <div style={{ padding: "10px 12px 9px", borderBottom: "1px solid var(--border)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "var(--muted)", marginBottom: 6 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 6 }}>
               <span>İlerleme</span>
               <span className="mono uw-num">
                 {done.length}/{LESSONS.length}
@@ -245,13 +245,13 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
                     {isDone ? (
                       <Check size={12} style={{ color: "var(--success)", flexShrink: 0 }} />
                     ) : (
-                      <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: 11, width: 14, textAlign: "center" }}>
+                      <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: "var(--fs-sm)", width: 14, textAlign: "center" }}>
                         {i + 1}
                       </span>
                     )}
-                    <span style={{ fontSize: 12.5, fontWeight: isSel ? 600 : 400 }}>{l.title}</span>
+                    <span style={{ fontSize: "var(--fs-md)", fontWeight: isSel ? 600 : 400 }}>{l.title}</span>
                   </div>
-                  <div style={{ color: "var(--faint)", fontSize: 11, paddingLeft: 22 }}>
+                  <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)", paddingLeft: 22 }}>
                     {l.level}
                   </div>
                 </div>
@@ -264,7 +264,7 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
         <div className="uw-pane-detail uw-scroll" style={{ padding: "24px 32px 36px" }}>
           {lesson ? (
             <article style={{ maxWidth: 680, display: "flex", flexDirection: "column", gap: 14 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: "var(--muted)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 <span className="mono uw-num">
                   Ders {index + 1}/{LESSONS.length}
                 </span>
@@ -286,7 +286,7 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
                     key={i}
                     style={{
                       margin: 0,
-                      fontSize: 13.5,
+                      fontSize: "var(--fs-lg)",
                       lineHeight: 1.65,
                       color: "var(--text)",
                       userSelect: "text",
@@ -338,7 +338,7 @@ export default function AcademyPanel(_props: IDockviewPanelProps) {
               </div>
             </article>
           ) : (
-            <div style={{ color: "var(--muted)", fontSize: 12.5 }}>Ders bulunamadı.</div>
+            <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)" }}>Ders bulunamadı.</div>
           )}
         </div>
       </div>

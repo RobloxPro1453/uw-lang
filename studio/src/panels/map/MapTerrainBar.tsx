@@ -37,7 +37,7 @@ interface Props {
 }
 
 const labelStyle: CSSProperties = {
-  fontSize: 10,
+  fontSize: "var(--fs-xs)",
   color: "var(--muted)",
   display: "inline-flex",
   alignItems: "center",
@@ -47,7 +47,7 @@ const labelStyle: CSSProperties = {
 
 const selectStyle: CSSProperties = {
   height: 22,
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   background: "var(--bg)",
   color: "var(--text)",
   border: "1px solid var(--border-strong)",
@@ -97,7 +97,7 @@ export default function MapTerrainBar({
         flexWrap: "wrap",
         alignItems: "center",
         gap: "6px 10px",
-        fontSize: 11,
+        fontSize: "var(--fs-sm)",
         color: "var(--text)",
         boxShadow: "var(--shadow-menu)",
         zIndex: 6,
@@ -176,7 +176,7 @@ export default function MapTerrainBar({
                 value={levelCapValue}
                 onChange={(e) => setLevelCapValue(Number.parseFloat(e.target.value) || 0)}
                 className="uw-input mono"
-                style={{ width: 64, height: 22, fontSize: 11 }}
+                style={{ width: 64, height: 22, fontSize: "var(--fs-sm)" }}
                 aria-label="Seviye tavanı değeri"
               />
             )}
@@ -229,19 +229,19 @@ export default function MapTerrainBar({
                 title={`${q.key}: ${q.name}`}
                 aria-label={`Hızlı tür ${q.key}: ${q.name}`}
                 onClick={() => setPaintTerrain(q.code)}
-                style={{ height: 20, minWidth: 20, padding: "0 4px", fontSize: 10 }}
+                style={{ height: 20, minWidth: 20, padding: "0 4px", fontSize: "var(--fs-xs)" }}
               >
                 {q.key}
               </button>
             ))}
           </span>
           {tool === "paint" && (
-            <span style={{ fontSize: 10.5, color: "var(--muted)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
               Shift+tık: tek yüz rötuş · Seçili: {terrainName(paintTerrain)}
             </span>
           )}
           {tool === "fill" && (
-            <span style={{ fontSize: 10.5, color: "var(--muted)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
               {fillCount !== null ? `${fillCount.toLocaleString("tr-TR")} yüz doldurulacak` : "İmleci bir yüzün üzerine getirin"}
             </span>
           )}
@@ -277,14 +277,14 @@ export default function MapTerrainBar({
 
       <span
         className="mono"
-        style={{ fontSize: 10.5, color: forestFaces > 4990 ? "#f59e0b" : "var(--muted)" }}
+        style={{ fontSize: "var(--fs-xs)", color: forestFaces > 4990 ? "#f59e0b" : "var(--muted)" }}
         title="Orman ailesi yüzleri (9, 10, 11, 12, 13). 4990 eşiği TME'nin karo sayımıdır, bizim üçgen sayımıyla doğrulanmadı."
       >
         Orman {forestFaces.toLocaleString("tr-TR")} / {totalFaces.toLocaleString("tr-TR")} yüz
       </span>
 
       {notice && (
-        <span style={{ width: "100%", fontSize: 10.5, color: "#f59e0b" }} role="status">
+        <span style={{ width: "100%", fontSize: "var(--fs-xs)", color: "#f59e0b" }} role="status">
           {notice}
         </span>
       )}

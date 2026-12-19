@@ -217,7 +217,7 @@ function LayerFolder({
         </span>
         <span
           style={{
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             fontWeight: 600,
             color: visible ? "var(--text-strong)" : "var(--muted)",
             flex: 1,
@@ -230,7 +230,7 @@ function LayerFolder({
           {title}
         </span>
         {count !== undefined && (
-          <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
             {count}
           </span>
         )}
@@ -364,54 +364,54 @@ function NativePartyEditor({
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <span className="uw-heading" style={{ fontSize: 13.5 }}>{np.name}</span>
+          <span className="uw-heading" style={{ fontSize: "var(--fs-lg)" }}>{np.name}</span>
           <span className="uw-badge">{np.system ? "Sistem" : "Native"}</span>
         </div>
-        <div className="mono" style={{ fontSize: 11, color: "var(--muted)", marginTop: 3 }}>
+        <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginTop: 3 }}>
           party.{np.id} · ({np.x.toFixed(1)}, {np.y.toFixed(1)})
         </div>
       </div>
-      <div style={{ fontSize: 11.5, color: "var(--muted)", lineHeight: 1.5 }}>
+      <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.5 }}>
         Native Kalradya yerleşimi salt okunurdur. Değiştirmek istediğin alanları düzenle ve
         “Projede Ez ve Düzenle” ile onayla; yalnız değişen alanlar projendeki
         <span className="mono"> override party.{np.id}</span> bloğuna yazılır.
       </div>
 
-      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
         Görünen Ad (değiştirmek için)
         <input
           value={nameVal}
           onChange={(e) => setNameVal(e.target.value)}
           className="uw-input"
-          style={{ height: 27, fontSize: 12 }}
+          style={{ height: 27, fontSize: "var(--fs-md)" }}
           disabled={readOnly}
         />
       </label>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)", minWidth: 0 }}>
           Konum X
           <input
             value={xStr}
             onChange={(e) => setXStr(e.target.value)}
             className="uw-input mono"
-            style={{ width: "100%", height: 27, fontSize: 11.5 }}
+            style={{ width: "100%", height: 27, fontSize: "var(--fs-sm)" }}
             disabled={readOnly}
           />
         </label>
-        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)", minWidth: 0 }}>
           Konum Y
           <input
             value={yStr}
             onChange={(e) => setYStr(e.target.value)}
             className="uw-input mono"
-            style={{ width: "100%", height: 27, fontSize: 11.5 }}
+            style={{ width: "100%", height: 27, fontSize: "var(--fs-sm)" }}
             disabled={readOnly}
           />
         </label>
       </div>
 
-      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
         Yön (derece · 0° = kuzey, saat yönü)
         <input
           type="number"
@@ -421,13 +421,13 @@ function NativePartyEditor({
           value={dirStr}
           onChange={(e) => setDirStr(e.target.value)}
           className="uw-input mono"
-          style={{ height: 27, fontSize: 11.5, width: 96 }}
+          style={{ height: 27, fontSize: "var(--fs-sm)", width: 96 }}
           disabled={readOnly}
         />
       </label>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <span style={{ fontSize: 11, color: "var(--muted)" }}>Harita İkonu</span>
+        <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Harita İkonu</span>
         <SearchSelect
           value={iconVal}
           options={[
@@ -445,32 +445,32 @@ function NativePartyEditor({
           searchPlaceholder="İkon ara…"
         />
         {iconVal.trim() && (
-          <span className="mono" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
             Önizleme: {iconPreview.label}
           </span>
         )}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)", minWidth: 0 }}>
           Krallık (isteğe bağlı)
           <input
             value={factionVal}
             onChange={(e) => setFactionVal(e.target.value)}
             placeholder="faction.kingdom_1"
             className="uw-input mono"
-            style={{ width: "100%", height: 27, fontSize: 11 }}
+            style={{ width: "100%", height: 27, fontSize: "var(--fs-sm)" }}
             disabled={readOnly}
           />
         </label>
-        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)", minWidth: 0 }}>
           Menü (isteğe bağlı)
           <input
             value={menuVal}
             onChange={(e) => setMenuVal(e.target.value)}
             placeholder="menu.town"
             className="uw-input mono"
-            style={{ width: "100%", height: 27, fontSize: 11 }}
+            style={{ width: "100%", height: 27, fontSize: "var(--fs-sm)" }}
             disabled={readOnly}
           />
         </label>
@@ -622,7 +622,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                 borderBottom: active ? "2px solid var(--accent)" : "2px solid transparent",
                 background: active ? "var(--bg)" : "transparent",
                 color: active ? "var(--text-strong)" : "var(--muted)",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 fontWeight: active ? 600 : 500,
                 display: "inline-flex",
                 alignItems: "center",
@@ -634,7 +634,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
               <Icon size={13} />
               <span>{tab.label}</span>
               {"badge" in tab && tab.badge > 0 && (
-                <span className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>
+                <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                   {tab.badge}
                 </span>
               )}
@@ -693,7 +693,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                     <MapPin size={12} color={kindColor(p.kind)} style={{ flexShrink: 0 }} />
                     <span
                       style={{
-                        fontSize: 12,
+                        fontSize: "var(--fs-md)",
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
@@ -704,8 +704,8 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                     >
                       {effectiveName ? effectiveName(p) : displayName(p)}
                     </span>
-                    {dirty && <span style={{ color: "var(--warning)", fontSize: 9 }}>●</span>}
-                    <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: 10, flexShrink: 0 }}>
+                    {dirty && <span style={{ color: "var(--warning)", fontSize: "var(--fs-xs)" }}>●</span>}
+                    <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: "var(--fs-xs)", flexShrink: 0 }}>
                       {c ? `${c[0].toFixed(0)}, ${c[1].toFixed(0)}` : "—"}
                     </span>
                     {!isDecompileProject && onDeleteParty && p.mode !== "decompile" && (
@@ -738,12 +738,12 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                 );
               })}
               {listedParties.length === 0 && (
-                <div style={{ color: "var(--faint)", fontSize: 11, padding: "6px 28px" }}>
+                <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)", padding: "6px 28px" }}>
                   {totalPartiesCount === 0 ? "Henüz proje mekânı yok" : "Eşleşen mekân yok"}
                 </div>
               )}
               {unplacedCount > 0 && (
-                <div style={{ color: "var(--faint)", fontSize: 10.5, padding: "3px 28px" }}>
+                <div style={{ color: "var(--faint)", fontSize: "var(--fs-xs)", padding: "3px 28px" }}>
                   {unplacedCount} kayıt konumsuz
                 </div>
               )}
@@ -798,7 +798,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                     />
                     <span
                       style={{
-                        fontSize: 12,
+                        fontSize: "var(--fs-md)",
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
@@ -809,7 +809,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                     >
                       {z.label || z.id}
                     </span>
-                    <span className="mono" style={{ fontSize: 10, color: "var(--faint)", flexShrink: 0 }}>
+                    <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", flexShrink: 0 }}>
                       {z.kind === "polygon"
                         ? `${z.points.length}k`
                         : z.kind === "circle"
@@ -844,7 +844,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                 );
               })}
               {listedZones.length === 0 && (
-                <div style={{ color: "var(--faint)", fontSize: 11, padding: "6px 28px" }}>
+                <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)", padding: "6px 28px" }}>
                   Katman yok
                 </div>
               )}
@@ -879,10 +879,10 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                     onToggle={sub.toggle}
                   />
                   <span style={{ width: 8, height: 8, borderRadius: "50%", background: sub.color, flexShrink: 0 }} />
-                  <span style={{ fontSize: 12, flex: 1, color: showBase && sub.vis ? "var(--text)" : "var(--muted)" }}>
+                  <span style={{ fontSize: "var(--fs-md)", flex: 1, color: showBase && sub.vis ? "var(--text)" : "var(--muted)" }}>
                     {sub.label}
                   </span>
-                  <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                  <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                     {sub.count}
                   </span>
                 </div>
@@ -908,9 +908,9 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                   onToggle={() => setShowTerrain((v) => !v)}
                 />
                 <MapIcon size={12} color="var(--muted)" />
-                <span style={{ fontSize: 12, flex: 1 }}>Arazi (map.txt)</span>
+                <span style={{ fontSize: "var(--fs-md)", flex: 1 }}>Arazi (map.txt)</span>
                 {terrain && (
-                  <span className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>
+                  <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                     {(terrain.faces / 1000).toFixed(0)}k
                   </span>
                 )}
@@ -926,7 +926,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                   onToggle={() => setShowGrid((v) => !v)}
                 />
                 <Grid3X3 size={12} color="var(--muted)" />
-                <span style={{ fontSize: 12, flex: 1 }}>Koordinat Izgarası</span>
+                <span style={{ fontSize: "var(--fs-md)", flex: 1 }}>Koordinat Izgarası</span>
               </div>
             </LayerFolder>
           </div>
@@ -950,7 +950,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                 className="uw-btn uw-btn-ghost uw-btn-sm"
                 title="Haritaya Yeni Mekân Ekle (N)"
                 onClick={() => onStartDrawTool("place")}
-                style={{ gap: 4, fontSize: 11 }}
+                style={{ gap: 4, fontSize: "var(--fs-sm)" }}
               >
                 <MapPinPlus size={13} /> Mekân
               </button>
@@ -1057,7 +1057,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
           ) : selectedZone ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                <span className="uw-heading" style={{ fontSize: 13 }}>
+                <span className="uw-heading" style={{ fontSize: "var(--fs-md)" }}>
                   {selectedZone.kind === "polygon"
                     ? "Poligon Bölge"
                     : selectedZone.kind === "circle"
@@ -1076,7 +1076,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
-                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)", minWidth: 0 }}>
                   UW Kimliği
                   <input
                     value={selectedZone.id}
@@ -1090,18 +1090,18 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                     style={{
                       width: "100%",
                       height: 26,
-                      fontSize: 11.5,
+                      fontSize: "var(--fs-sm)",
                       borderColor: isValidUwIdent(selectedZone.id) ? undefined : "var(--error)",
                     }}
                   />
                 </label>
-                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)", minWidth: 0 }}>
                   Etiket
                   <input
                     value={selectedZone.label}
                     onChange={(e) => onUpdateSelectedZone({ label: e.target.value })}
                     className="uw-input"
-                    style={{ width: "100%", height: 26, fontSize: 11.5 }}
+                    style={{ width: "100%", height: 26, fontSize: "var(--fs-sm)" }}
                   />
                 </label>
               </div>
@@ -1127,7 +1127,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                   ))}
                 </div>
                 {selectedZone.kind === "circle" && (
-                  <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                     r=
                     <input
                       type="number"
@@ -1139,12 +1139,12 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                         if (Number.isFinite(r) && r > 0) onUpdateSelectedZone({ radius: round2(r) });
                       }}
                       className="uw-input mono"
-                      style={{ width: 62, height: 24, fontSize: 11.5 }}
+                      style={{ width: 62, height: 24, fontSize: "var(--fs-sm)" }}
                     />
                   </label>
                 )}
                 {selectedZone.kind === "route" && (
-                  <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--text)" }}>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", color: "var(--text)" }}>
                     <input
                       type="checkbox"
                       checked={selectedZone.looping}
@@ -1162,7 +1162,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                     background: "var(--bg)",
                     border: "1px solid var(--border)",
                     borderRadius: "var(--radius-control)",
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     display: "flex",
                     flexDirection: "column",
                     gap: 5,
@@ -1190,7 +1190,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                               key={`${item.source}:${item.id}`}
                               type="button"
                               className="uw-badge"
-                              style={{ cursor: "pointer", fontSize: 10, border: "1px solid var(--border-strong)" }}
+                              style={{ cursor: "pointer", fontSize: "var(--fs-xs)", border: "1px solid var(--border-strong)" }}
                               title={`${item.name} (${item.x.toFixed(1)}, ${item.y.toFixed(1)})`}
                               onClick={() => onFocusWorld(item.x, item.y)}
                             >
@@ -1209,7 +1209,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                 style={{
                   margin: 0,
                   padding: "7px 8px",
-                  fontSize: 10.5,
+                  fontSize: "var(--fs-xs)",
                   lineHeight: 1.45,
                   background: "var(--bg)",
                   border: "1px solid var(--border)",
@@ -1248,8 +1248,8 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
               </div>
             </div>
           ) : (
-            <div style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.6, padding: "8px 2px" }}>
-              <div className="uw-heading" style={{ fontSize: 12.5, marginBottom: 6 }}>
+            <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)", lineHeight: 1.6, padding: "8px 2px" }}>
+              <div className="uw-heading" style={{ fontSize: "var(--fs-md)", marginBottom: 6 }}>
                 Seçili öğe yok
               </div>
               Haritadan veya <strong>Katmanlar</strong> sekmesinden bir mekân veya bölge seçin.

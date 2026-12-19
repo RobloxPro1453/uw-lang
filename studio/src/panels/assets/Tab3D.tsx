@@ -338,10 +338,10 @@ export default function Tab3D({
 
   if (graph.brfOrder.length === 0) {
     return (
-      <div style={{ height: "100%", display: "grid", placeItems: "center", padding: 24, textAlign: "center", color: "var(--muted)", fontSize: 12, lineHeight: 1.7 }}>
+      <div style={{ height: "100%", display: "grid", placeItems: "center", padding: 24, textAlign: "center", color: "var(--muted)", fontSize: "var(--fs-md)", lineHeight: 1.7 }}>
         <div>
           <Box size={26} style={{ opacity: 0.5, marginBottom: 6 }} />
-          <div style={{ color: "var(--text-strong)", fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Henüz BRF taranmadı</div>
+          <div style={{ color: "var(--text-strong)", fontSize: "var(--fs-md)", fontWeight: 600, marginBottom: 4 }}>Henüz BRF taranmadı</div>
           Tarama sürüyorsa bekleyin ya da Yeni'ye basın. Çalışma alanında Resource/ veya CommonRes/ altında .brf dosyası yoksa 3B önizleme boş kalır.
         </div>
       </div>
@@ -372,7 +372,7 @@ export default function Tab3D({
             placeholder="Mesh ara…"
             style={{ ...inputStyle, width: "100%" }}
           />
-          <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10.5, color: "var(--muted)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
             <label style={{ display: "inline-flex", alignItems: "center", gap: 3, cursor: "pointer" }} title=".lodN adlı mesh'leri listeden gizle">
               <input type="checkbox" checked={hideLod} onChange={(ev) => setHideLod(ev.target.checked)} style={{ margin: 0 }} />
               LOD gizle
@@ -383,7 +383,7 @@ export default function Tab3D({
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "3px 0" }}>
           {visibleMeshes.length === 0 ? (
-            <div style={{ padding: "10px 8px", fontSize: 11, color: "var(--faint)", lineHeight: 1.5 }}>
+            <div style={{ padding: "10px 8px", fontSize: "var(--fs-sm)", color: "var(--faint)", lineHeight: 1.5 }}>
               {meshes.length === 0 ? "Bu BRF'de mesh yok." : "Aramaya uyan mesh yok."}
             </div>
           ) : (
@@ -413,7 +413,7 @@ export default function Tab3D({
                     background: active ? "var(--list-selected)" : "transparent",
                     color: active ? "var(--text-strong)" : "var(--text)",
                     cursor: "pointer",
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                   }}
                 >
                   <span className="mono" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: active ? 600 : 400 }}>
@@ -425,7 +425,7 @@ export default function Tab3D({
                   {texMissing && (
                     <span title="Malzeme dokusu eksik" style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--error)", flexShrink: 0 }} />
                   )}
-                  <span className="mono" style={{ fontSize: 9.5, color: "var(--faint)", flexShrink: 0 }}>
+                  <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", flexShrink: 0 }}>
                     {m.extra.triangleCount ?? 0}△
                   </span>
                 </button>
@@ -460,12 +460,12 @@ export default function Tab3D({
           <Btn onClick={() => setFocusSignal((n) => n + 1)} title="Kamerayı seçili mesh'e odakla (F)">Odakla</Btn>
           <span style={{ flex: 1 }} />
           {loadingView && (
-            <span style={{ fontSize: 10.5, color: "var(--muted)", display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", display: "inline-flex", alignItems: "center", gap: 4 }}>
               <RefreshCw size={11} /> Mesh yükleniyor…
             </span>
           )}
           {viewLegacy && (
-            <span title="Yeni parse_brf_mesh_view komutu yok; eski parse_brf_mesh yedeği kullanıldı" style={{ fontSize: 10.5, color: "var(--warning)" }}>
+            <span title="Yeni parse_brf_mesh_view komutu yok; eski parse_brf_mesh yedeği kullanıldı" style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>
               eski backend yedeği
             </span>
           )}
@@ -473,23 +473,23 @@ export default function Tab3D({
 
         <div style={{ flex: 1, minHeight: 0, position: "relative", background: "var(--bg)" }}>
           {!activeMesh ? (
-            <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "var(--muted)", fontSize: 12 }}>
+            <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "var(--muted)", fontSize: "var(--fs-md)" }}>
               Bu BRF'de gösterilecek mesh yok.
             </div>
           ) : viewError ? (
             <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", padding: 20 }}>
-              <div role="alert" style={{ color: "var(--error)", fontSize: 12, lineHeight: 1.6, maxWidth: 480, textAlign: "center" }}>
+              <div role="alert" style={{ color: "var(--error)", fontSize: "var(--fs-md)", lineHeight: 1.6, maxWidth: 480, textAlign: "center" }}>
                 {activeMesh.name}: {viewError}
               </div>
             </div>
           ) : derivedError ? (
             <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", padding: 20 }}>
-              <div role="alert" style={{ color: "var(--error)", fontSize: 12, lineHeight: 1.6, maxWidth: 480, textAlign: "center" }}>
+              <div role="alert" style={{ color: "var(--error)", fontSize: "var(--fs-md)", lineHeight: 1.6, maxWidth: 480, textAlign: "center" }}>
                 {activeMesh.name}: {derivedError}
               </div>
             </div>
           ) : entries.length === 0 ? (
-            <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "var(--muted)", fontSize: 12 }}>
+            <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "var(--muted)", fontSize: "var(--fs-md)" }}>
               3B görünüm hazırlanıyor…
             </div>
           ) : (
@@ -504,18 +504,18 @@ export default function Tab3D({
             />
           )}
           {viewportError && (
-            <div role="alert" style={{ position: "absolute", left: 10, right: 10, bottom: 8, padding: "4px 8px", background: "var(--error-soft)", border: "1px solid var(--error)", color: "var(--error)", borderRadius: 2, fontSize: 11 }}>
+            <div role="alert" style={{ position: "absolute", left: 10, right: 10, bottom: 8, padding: "4px 8px", background: "var(--error-soft)", border: "1px solid var(--error)", color: "var(--error)", borderRadius: 2, fontSize: "var(--fs-sm)" }}>
               {viewportError}
             </div>
           )}
           {options.showBodies && bodiesError && (
-            <div style={{ position: "absolute", left: 10, top: 8, padding: "3px 8px", background: "var(--warning-soft)", border: "1px solid var(--warning)", color: "var(--warning)", borderRadius: 2, fontSize: 11 }}>
+            <div style={{ position: "absolute", left: 10, top: 8, padding: "3px 8px", background: "var(--warning-soft)", border: "1px solid var(--warning)", color: "var(--warning)", borderRadius: 2, fontSize: "var(--fs-sm)" }}>
               Çarpışma gövdeleri okunamadı: {bodiesError}
             </div>
           )}
         </div>
 
-        <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 8, padding: "3px 8px", borderTop: "1px solid var(--border)", background: "var(--surface-subtle)", fontSize: 10.5, color: "var(--muted)", overflow: "hidden", whiteSpace: "nowrap" }}>
+        <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 8, padding: "3px 8px", borderTop: "1px solid var(--border)", background: "var(--surface-subtle)", fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", whiteSpace: "nowrap" }}>
           <span className="mono" style={{ color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis" }}>
             {activeMesh?.name ?? "—"}
           </span>

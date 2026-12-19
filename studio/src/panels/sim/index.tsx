@@ -188,7 +188,7 @@ export default function SimPanel(_props: IDockviewPanelProps) {
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        fontSize: 12,
+                        fontSize: "var(--fs-md)",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
                         whiteSpace: "nowrap",
@@ -196,14 +196,14 @@ export default function SimPanel(_props: IDockviewPanelProps) {
                     >
                       {s.name}
                     </span>
-                    <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: 11 }}>
+                    <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>
                       {s.ops}
                     </span>
                   </div>
                 );
               })}
               {scripts.length === 0 && (
-                <div style={{ color: "var(--muted)", fontSize: 12, padding: "12px 14px" }}>
+                <div style={{ color: "var(--muted)", fontSize: "var(--fs-md)", padding: "12px 14px" }}>
                   {loaded && (project?.scripts.length ?? 0) === 0
                     ? "Çalıştırılabilir betik yok."
                     : "Eşleşen betik yok."}
@@ -225,7 +225,7 @@ export default function SimPanel(_props: IDockviewPanelProps) {
                   padding: "5px 14px",
                   borderBottom: "1px solid var(--border)",
                   color: "var(--warning)",
-                  fontSize: 11.5,
+                  fontSize: "var(--fs-sm)",
                 }}
               >
                 {(project?.warnings ?? []).slice(0, 2).join(" · ")}
@@ -249,7 +249,7 @@ export default function SimPanel(_props: IDockviewPanelProps) {
                     flexWrap: "wrap",
                   }}
                 >
-                  <span className="mono uw-heading" style={{ fontSize: 13 }}>
+                  <span className="mono uw-heading" style={{ fontSize: "var(--fs-md)" }}>
                     {selected.name}
                   </span>
                   <span className="uw-badge">{selected.ops} op</span>
@@ -266,7 +266,7 @@ export default function SimPanel(_props: IDockviewPanelProps) {
                       if (e.key === "Enter") void runSelected();
                     }}
                     placeholder="Parametre: 5, -2, 0"
-                    style={{ width: 200, height: 26, fontSize: 12 }}
+                    style={{ width: 200, height: 26, fontSize: "var(--fs-md)" }}
                   />
                   <button
                     type="button"
@@ -336,10 +336,10 @@ export default function SimPanel(_props: IDockviewPanelProps) {
                     {/* Split output: left messages/logs, right globals table */}
                     <div className="uw-split">
                       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", borderRight: "1px solid var(--border)" }}>
-                        <div style={{ padding: "6px 14px", borderBottom: "1px solid var(--border)", fontSize: 11.5, fontWeight: 600, color: "var(--muted)" }}>
+                        <div style={{ padding: "6px 14px", borderBottom: "1px solid var(--border)", fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--muted)" }}>
                           Çıktı ({activeResult.messages.length + activeResult.logMessages.length})
                         </div>
-                        <div className="uw-scroll mono" style={{ padding: "10px 14px", fontSize: 12, lineHeight: 1.55, userSelect: "text" }}>
+                        <div className="uw-scroll mono" style={{ padding: "10px 14px", fontSize: "var(--fs-md)", lineHeight: 1.55, userSelect: "text" }}>
                           {activeResult.messages.length === 0 && activeResult.logMessages.length === 0 ? (
                             <span style={{ color: "var(--faint)" }}>Mesaj yok.</span>
                           ) : (
@@ -360,12 +360,12 @@ export default function SimPanel(_props: IDockviewPanelProps) {
                       </div>
 
                       <div style={{ width: 290, flexShrink: 0, display: "flex", flexDirection: "column" }}>
-                        <div style={{ padding: "6px 12px", borderBottom: "1px solid var(--border)", fontSize: 11.5, fontWeight: 600, color: "var(--muted)" }}>
+                        <div style={{ padding: "6px 12px", borderBottom: "1px solid var(--border)", fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--muted)" }}>
                           Değişen Globaller ({activeResult.globals.length})
                         </div>
                         <div className="uw-scroll">
                           {activeResult.globals.length === 0 ? (
-                            <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--faint)" }}>
+                            <div style={{ padding: "10px 12px", fontSize: "var(--fs-md)", color: "var(--faint)" }}>
                               Global değişiklik yok.
                             </div>
                           ) : (

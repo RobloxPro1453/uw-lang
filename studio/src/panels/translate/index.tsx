@@ -72,13 +72,13 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
         }}
       >
         <Languages size={14} style={{ color: "var(--muted)", marginRight: 4 }} />
-        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", marginRight: 8 }}>ÇEVİRİ</span>
+        <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", marginRight: 8 }}>ÇEVİRİ</span>
         <button
           type="button"
           role="tab"
           aria-selected={tab === "languages"}
           className={`uw-pill ${tab === "languages" ? "active" : ""}`}
-          style={{ height: 22, fontSize: 11.5 }}
+          style={{ height: 22, fontSize: "var(--fs-sm)" }}
           onClick={() => setTab("languages")}
         >
           Diller
@@ -88,14 +88,14 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           role="tab"
           aria-selected={tab === "records"}
           className={`uw-pill ${tab === "records" ? "active" : ""}`}
-          style={{ height: 22, fontSize: 11.5 }}
+          style={{ height: 22, fontSize: "var(--fs-sm)" }}
           onClick={() => setTab("records")}
         >
           Kayıt Metinleri
         </button>
-        {!checked && <span style={{ fontSize: 11, color: "var(--faint)", marginLeft: 6 }}>taranıyor…</span>}
+        {!checked && <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", marginLeft: 6 }}>taranıyor…</span>}
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 11, color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 280 }} title={root}>
+        <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 280 }} title={root}>
           {root}
         </span>
       </div>

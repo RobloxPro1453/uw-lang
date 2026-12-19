@@ -98,7 +98,7 @@ export default function MapSaveDialog({
           display: "flex",
           flexDirection: "column",
           gap: 10,
-          fontSize: 12,
+          fontSize: "var(--fs-md)",
           color: "var(--text)",
           boxShadow: "var(--shadow-menu)",
         }}
@@ -115,7 +115,7 @@ export default function MapSaveDialog({
         {loading && <span style={{ color: "var(--muted)" }}>Ön kontrol yapılıyor…</span>}
 
         {error && (
-          <div className="uw-banner uw-banner-error" style={{ fontSize: 11.5, whiteSpace: "pre-wrap" }}>
+          <div className="uw-banner uw-banner-error" style={{ fontSize: "var(--fs-sm)", whiteSpace: "pre-wrap" }}>
             {error}
             <div style={{ marginTop: 6, display: "flex", gap: 6 }}>
               <button type="button" className="uw-btn uw-btn-sm" onClick={() => void load()} disabled={saving}>
@@ -135,7 +135,7 @@ export default function MapSaveDialog({
 
         {pre && (
           <>
-            <div style={{ display: "grid", gridTemplateColumns: "110px minmax(0, 1fr)", gap: "4px 8px", fontSize: 11.5 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "110px minmax(0, 1fr)", gap: "4px 8px", fontSize: "var(--fs-sm)" }}>
               <span style={{ color: "var(--muted)" }}>Hedef</span>
               <span className="mono" style={{ wordBreak: "break-all" }}>{pre.targetPath}</span>
               <span style={{ color: "var(--muted)" }}>Kaynak</span>
@@ -160,7 +160,7 @@ export default function MapSaveDialog({
                 {pre.summary.changedVertices.toLocaleString("tr-TR")} köşe yüksekliği ·{" "}
                 {pre.summary.changedFaces.toLocaleString("tr-TR")} yüz dokusu değişti
               </span>
-              <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>
+              <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 z aralığı {fmtZ(pre.summary.minZBefore)}…{fmtZ(pre.summary.maxZBefore)} → {fmtZ(pre.summary.minZAfter)}…{fmtZ(pre.summary.maxZAfter)}
               </span>
               <span>
@@ -169,19 +169,19 @@ export default function MapSaveDialog({
               {pre.summary.terrainTransitions.length > 0 && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                   {pre.summary.terrainTransitions.map((tr) => (
-                    <span key={`${tr.from}-${tr.to}`} className="uw-pill" style={{ height: 20, fontSize: 10.5 }}>
+                    <span key={`${tr.from}-${tr.to}`} className="uw-pill" style={{ height: 20, fontSize: "var(--fs-xs)" }}>
                       {tr.count} × {terrainName(tr.from)} → {terrainName(tr.to)}
                     </span>
                   ))}
                 </div>
               )}
               {pre.summary.nonKitFaces > 0 && (
-                <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   {pre.summary.nonKitFaces} yüzde kit dışı ham değer (varyant / 15) dokunulmadan korunuyor.
                 </span>
               )}
               {pre.summary.nonTriangleFaces > 0 && (
-                <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   {pre.summary.nonTriangleFaces} çokgen yüz korunuyor.
                 </span>
               )}
@@ -191,13 +191,13 @@ export default function MapSaveDialog({
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                 <span style={{ fontWeight: 600, color: "#f59e0b" }}>Uyarılar (onayla geçilir)</span>
                 {pre.warnings.map((w, i) => (
-                  <span key={i} style={{ fontSize: 11.5 }}>• {w}</span>
+                  <span key={i} style={{ fontSize: "var(--fs-sm)" }}>• {w}</span>
                 ))}
               </div>
             )}
 
             {pre.errors.length > 0 && (
-              <div className="uw-banner uw-banner-error" style={{ fontSize: 11.5, whiteSpace: "pre-wrap" }}>
+              <div className="uw-banner uw-banner-error" style={{ fontSize: "var(--fs-sm)", whiteSpace: "pre-wrap" }}>
                 <strong>Kaydetme engellendi:</strong>
                 {pre.errors.map((e, i) => (
                   <div key={i}>• {e}</div>
@@ -210,7 +210,7 @@ export default function MapSaveDialog({
                 İptal
               </button>
               {pre.sourceKind === "borrowed" ? (
-                <span style={{ fontSize: 11, color: "var(--muted)", alignSelf: "center" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", alignSelf: "center" }}>
                   Ödünç harita düzenlenemez; üstteki "Projeme Kopyala" düğmesini kullanın.
                 </span>
               ) : (

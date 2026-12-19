@@ -56,7 +56,7 @@ const inputStyle: CSSProperties = {
   boxShadow: "var(--input-inset)",
   padding: "0 8px",
   color: "var(--text-strong)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontFamily: "inherit",
   outline: "none",
 };
@@ -76,7 +76,7 @@ const groupHeader: CSSProperties = {
   padding: "6px 10px",
   borderBottom: "1px solid var(--border)",
   background: "var(--surface-subtle)",
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   fontWeight: 700,
   letterSpacing: "0.03em",
   textTransform: "uppercase",
@@ -92,9 +92,9 @@ const rowStyle: CSSProperties = {
   borderBottom: "1px solid var(--border)",
 };
 
-const hintStyle: CSSProperties = { fontSize: 10.5, color: "var(--faint)", lineHeight: 1.35 };
-const errorStyle: CSSProperties = { fontSize: 10.5, color: "var(--error)", lineHeight: 1.35 };
-const noteStyle: CSSProperties = { fontSize: 10.5, color: "var(--warning)", lineHeight: 1.35 };
+const hintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.35 };
+const errorStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--error)", lineHeight: 1.35 };
+const noteStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--warning)", lineHeight: 1.35 };
 
 function emptyTypeDesc(): FieldTypeDesc {
   return { kind: "unknown", ty: "" };
@@ -222,19 +222,19 @@ export default function SchemaForm(props: SchemaFormProps) {
 
   const badgeFor = (sf: WorkshopSchemaField) => {
     if (cleared[sf.name]) {
-      return <span style={{ fontSize: 10.5, color: "var(--warning)" }}>Kalıtıma dönecek</span>;
+      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>Kalıtıma dönecek</span>;
     }
     if (fieldOf(sf.name)?.written) {
-      return <span style={{ fontSize: 10.5, color: "var(--link)" }}>Yazılan</span>;
+      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--link)" }}>Yazılan</span>;
     }
     if (!isNative && fieldDirty(sf)) {
-      return <span style={{ fontSize: 10.5, color: "var(--link)" }}>Yazılan</span>;
+      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--link)" }}>Yazılan</span>;
     }
     if (draft && draft.mode === "new") {
-      return <span style={{ fontSize: 10.5, color: "var(--faint)" }}>Kalıtım{draft.like ? `: ${draft.like}` : ""}</span>;
+      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Kalıtım{draft.like ? `: ${draft.like}` : ""}</span>;
     }
-    if (isNative) return <span style={{ fontSize: 10.5, color: "var(--faint)" }}>Native</span>;
-    return <span style={{ fontSize: 10.5, color: "var(--faint)" }}>{record.mode === "override" ? "Native (değişmemiş)" : "Kalıtım"}</span>;
+    if (isNative) return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Native</span>;
+    return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>{record.mode === "override" ? "Native (değişmemiş)" : "Kalıtım"}</span>;
   };
 
   const clearButton = (sf: WorkshopSchemaField) => {
@@ -245,7 +245,7 @@ export default function SchemaForm(props: SchemaFormProps) {
         <button
           type="button"
           className="uw-btn uw-btn-sm"
-          style={{ height: 20, fontSize: 10.5, padding: "0 5px" }}
+          style={{ height: 20, fontSize: "var(--fs-xs)", padding: "0 5px" }}
           title="Kalıtıma döndürmeyi iptal et"
           onClick={() => onClearToggle(sf.name, false)}
         >
@@ -258,7 +258,7 @@ export default function SchemaForm(props: SchemaFormProps) {
       <button
         type="button"
         className="uw-btn uw-btn-sm"
-        style={{ height: 20, fontSize: 10.5, padding: "0 5px" }}
+        style={{ height: 20, fontSize: "var(--fs-xs)", padding: "0 5px" }}
         title="Bu alanı bildirimden kaldır; Kaydet anında kalıtım değerine döner"
         onClick={() => onClearToggle(sf.name, true)}
       >
@@ -360,7 +360,7 @@ export default function SchemaForm(props: SchemaFormProps) {
           const selected = selectedEnumOption(names, sf, idx) ?? "";
           return (
             <div key={`${group.prefix}-${idx}`} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: 11.5, color: "var(--muted)", width: 130 }}>
+              <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", width: 130 }}>
                 {group.prefix.replace(/_$/, "")}
               </span>
               <div style={{ width: 250, maxWidth: "100%" }}>
@@ -383,7 +383,7 @@ export default function SchemaForm(props: SchemaFormProps) {
         })}
         {checkableFlagConstants(sf).length > 0 ? (
           <div>
-            <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 3 }}>Bayraklar</div>
+            <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 3 }}>Bayraklar</div>
             {renderFlagChecks(sf, current, checkableFlagConstants(sf), sf.zero, onChange)}
           </div>
         ) : null}
@@ -497,7 +497,7 @@ export default function SchemaForm(props: SchemaFormProps) {
             {constants
               .filter((c) => c.bit !== null)
               .map((c) => (
-                <label key={c.name} title={`${c.name} = ${c.value ?? 0}`} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11 }}>
+                <label key={c.name} title={`${c.name} = ${c.value ?? 0}`} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
                   <input
                     type="checkbox"
                     checked={names.has(c.name)}
@@ -524,7 +524,7 @@ export default function SchemaForm(props: SchemaFormProps) {
               <div style={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
                 {ids.length === 0 ? <span style={hintStyle}>Boş liste</span> : null}
                 {ids.map((id, i) => (
-                  <span key={`${id}-${i}`} className="uw-badge mono" style={{ fontSize: 10.5, gap: 4 }}>
+                  <span key={`${id}-${i}`} className="uw-badge mono" style={{ fontSize: "var(--fs-xs)", gap: 4 }}>
                     {id}
                     <button
                       type="button"
@@ -567,7 +567,7 @@ export default function SchemaForm(props: SchemaFormProps) {
                   }} style={inputStyle} />
                 </div>
               ))}
-              <div style={{ fontSize: 10.5, color: "var(--faint)" }} className="mono">
+              <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }} className="mono">
                 {rawToken || "[]"}
               </div>
             </div>
@@ -605,7 +605,7 @@ export default function SchemaForm(props: SchemaFormProps) {
           <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
             {desc.elems.map((elem, i) => (
               <div key={i} style={{ minWidth: elem.kind === "number_milli" || elem.kind === "number_raw" ? 78 : 128, flex: "1 1 90px", maxWidth: 220 }}>
-                <div style={{ fontSize: 9.5, color: "var(--faint)", marginBottom: 1 }}>{i + 1}</div>
+                <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginBottom: 1 }}>{i + 1}</div>
                 {renderDescWidget(
                   elem,
                   sf,
@@ -690,7 +690,7 @@ export default function SchemaForm(props: SchemaFormProps) {
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                  <span className="mono" style={{ width: 22, fontSize: 10.5, color: "var(--faint)" }}>
+                  <span className="mono" style={{ width: 22, fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                     #{rIdx + 1}
                   </span>
                   <span style={{ flex: 1 }} />
@@ -703,7 +703,7 @@ export default function SchemaForm(props: SchemaFormProps) {
                       key={glyph}
                       type="button"
                       className="uw-btn uw-btn-sm"
-                      style={{ height: 19, width: 20, padding: 0, justifyContent: "center", fontSize: 10 }}
+                      style={{ height: 19, width: 20, padding: 0, justifyContent: "center", fontSize: "var(--fs-xs)" }}
                       disabled={locked || (delta === 0 ? false : rIdx + Number(delta) < 0 || rIdx + Number(delta) >= rows.length)}
                       title={String(title)}
                       aria-label={`${String(title)} (satır ${rIdx + 1})`}
@@ -728,7 +728,7 @@ export default function SchemaForm(props: SchemaFormProps) {
                     const token = row[cIdx] ?? "";
                     return (
                       <div key={cIdx} style={{ display: "grid", gridTemplateColumns: "98px minmax(0, 1fr)", gap: 5, alignItems: "center" }}>
-                        <span style={{ fontSize: 10.5, color: "var(--muted)" }}>{columnLabels[cIdx] ?? `Sütun ${cIdx + 1}`}</span>
+                        <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>{columnLabels[cIdx] ?? `Sütun ${cIdx + 1}`}</span>
                         {renderDescWidget(
                           elem,
                           sf,
@@ -780,7 +780,7 @@ export default function SchemaForm(props: SchemaFormProps) {
             key={glyph}
             type="button"
             className="uw-btn uw-btn-sm"
-            style={{ height: 20, width: 20, padding: 0, justifyContent: "center", fontSize: 10 }}
+            style={{ height: 20, width: 20, padding: 0, justifyContent: "center", fontSize: "var(--fs-xs)" }}
             disabled={locked || index + Number(delta) < 0 || index + Number(delta) >= count}
             title={String(title)}
             aria-label={`${String(title)} (${index + 1})`}
@@ -809,7 +809,7 @@ export default function SchemaForm(props: SchemaFormProps) {
           {ids.length === 0 ? <span style={hintStyle}>Liste boş.</span> : null}
           {ids.map((id, i) => (
             <div key={`${id}-${i}`} style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
-              <span className="uw-badge mono" style={{ fontSize: 10.5 }}>{id}</span>
+              <span className="uw-badge mono" style={{ fontSize: "var(--fs-xs)" }}>{id}</span>
               {rowButtons(
                 i,
                 ids.length,
@@ -957,7 +957,7 @@ export default function SchemaForm(props: SchemaFormProps) {
           <button
             type="button"
             className={`uw-pill ${!rawStacks ? "active" : ""}`}
-            style={{ height: 22, fontSize: 10.5 }}
+            style={{ height: 22, fontSize: "var(--fs-xs)" }}
             onClick={() => setRawStacks(false)}
           >
             Tipli düzenleyici
@@ -965,7 +965,7 @@ export default function SchemaForm(props: SchemaFormProps) {
           <button
             type="button"
             className={`uw-pill ${rawStacks ? "active" : ""}`}
-            style={{ height: 22, fontSize: 10.5 }}
+            style={{ height: 22, fontSize: "var(--fs-xs)" }}
             onClick={() => setRawStacks(true)}
           >
             Ham metin
@@ -1003,7 +1003,7 @@ export default function SchemaForm(props: SchemaFormProps) {
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                    <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                    <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                       #{rIdx + 1} → {byIndex.get(row.troop)?.label ?? row.troop}
                     </span>
                     <span style={{ flex: 1 }} />
@@ -1016,7 +1016,7 @@ export default function SchemaForm(props: SchemaFormProps) {
                         key={glyph}
                         type="button"
                         className="uw-btn uw-btn-sm"
-                        style={{ height: 19, width: 20, padding: 0, justifyContent: "center", fontSize: 10 }}
+                        style={{ height: 19, width: 20, padding: 0, justifyContent: "center", fontSize: "var(--fs-xs)" }}
                         disabled={locked || (delta === 0 ? false : rIdx + Number(delta) < 0 || rIdx + Number(delta) >= rows.length)}
                         title={String(title)}
                         aria-label={`${String(title)} (yığın ${rIdx + 1})`}
@@ -1077,7 +1077,7 @@ export default function SchemaForm(props: SchemaFormProps) {
                       className="mono"
                       style={{ ...inputStyle, padding: "0 4px" }}
                     />
-                    <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11 }}>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
                       <input
                         type="checkbox"
                         checked={(mask & 1) !== 0}
@@ -1145,9 +1145,9 @@ export default function SchemaForm(props: SchemaFormProps) {
             const max = 2 ** part.width - 1;
             return (
               <div key={part.name} style={{ display: "grid", gridTemplateColumns: "150px minmax(0, 1fr)", gap: 6, alignItems: "center" }}>
-                <span title={`${sf.name}.${part.name} · ${part.width} bit`} style={{ fontSize: 11.5, color: "var(--text)" }}>
+                <span title={`${sf.name}.${part.name} · ${part.width} bit`} style={{ fontSize: "var(--fs-sm)", color: "var(--text)" }}>
                   {partLabel}
-                  <span className="mono" style={{ color: "var(--faint)", fontSize: 10 }}> {part.width}b</span>
+                  <span className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-xs)" }}> {part.width}b</span>
                 </span>
                 {part.ty?.startsWith("flags:") && partDesc.kind === "flags" ? (
                   renderFlagChecks(
@@ -1215,7 +1215,7 @@ export default function SchemaForm(props: SchemaFormProps) {
             placeholder="Mesh adı yazın ya da seçin..."
           />
           {current.trim() ? (
-            <span style={{ fontSize: 10.5, color: known ? "var(--success)" : brfIndex.loading ? "var(--faint)" : "var(--warning)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: known ? "var(--success)" : brfIndex.loading ? "var(--faint)" : "var(--warning)" }}>
               {known ? `BRF: ${known.split(/[\\/]/).pop()}` : brfIndex.loading ? "BRF dosyaları taranıyor..." : brfIndex.files.length === 0 ? "Çalışma alanında .brf bulunamadı" : "Taranan BRF'lerde bulunamadı"}
             </span>
           ) : null}
@@ -1279,7 +1279,7 @@ export default function SchemaForm(props: SchemaFormProps) {
             {parsed !== null ? (
               <span style={{ width: 16, height: 16, borderRadius: 3, border: "1px solid var(--border)", background: `#${parsed.toString(16).padStart(6, "0")}` }} />
             ) : null}
-            <span style={{ fontSize: 10.5, color: "var(--warning)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>
               Biçim doğrulanmadı (0xRRGGBB varsayımı)
             </span>
           </div>
@@ -1315,7 +1315,7 @@ export default function SchemaForm(props: SchemaFormProps) {
             spellCheck={false}
           />
           {isColor ? (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10.5, color: "var(--warning)" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-xs)", color: "var(--warning)" }}>
               {parsed !== null ? (
                 <span style={{ width: 16, height: 16, borderRadius: 3, border: "1px solid var(--border)", background: `#${parsed.toString(16).padStart(6, "0")}` }} />
               ) : null}
@@ -1378,11 +1378,11 @@ export default function SchemaForm(props: SchemaFormProps) {
           background: "var(--surface-subtle)",
         }}
       >
-        <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: "var(--text-strong)" }}>
+        <span className="mono" style={{ fontSize: "var(--fs-md)", fontWeight: 700, color: "var(--text-strong)" }}>
           {record.id}
         </span>
         {titleName ? (
-          <span style={{ fontSize: 12.5, color: "var(--text)" }}>“{titleName}”</span>
+          <span style={{ fontSize: "var(--fs-md)", color: "var(--text)" }}>“{titleName}”</span>
         ) : null}
         <span className="uw-badge" title={record.like ? `like ${record.like}` : record.mode}>
           {draft
@@ -1402,13 +1402,13 @@ export default function SchemaForm(props: SchemaFormProps) {
                   : "override"}
         </span>
         {!isNative && !draft ? (
-          <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
             {record.file}:{record.line}
           </span>
         ) : null}
         <span style={{ flex: 1 }} />
         {computed.dirtyParts > 0 ? (
-          <span style={{ fontSize: 11, color: "var(--accent)" }}>{computed.dirtyParts} kirli alan</span>
+          <span style={{ fontSize: "var(--fs-sm)", color: "var(--accent)" }}>{computed.dirtyParts} kirli alan</span>
         ) : null}
         {!isNative && !draft ? (
           <button type="button" className="uw-btn uw-btn-sm" title="Bildirim satırını editörde aç" onClick={onOpenCode}>
@@ -1481,7 +1481,7 @@ export default function SchemaForm(props: SchemaFormProps) {
             <div style={groupHeader}>
               {group.title}
               <span style={{ flex: 1 }} />
-              <span style={{ fontSize: 10, color: "var(--faint)", textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
+              <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
                 {group.fields.length} alan
               </span>
             </div>
@@ -1498,7 +1498,7 @@ export default function SchemaForm(props: SchemaFormProps) {
               return (
                 <div key={sf.name} style={{ borderBottom: "1px solid var(--border)" }}>
                   <div style={rowStyle}>
-                    <label title={`${sf.name}${sf.ty ? ` · ${sf.ty}` : ""}`} style={{ fontSize: 12, color: "var(--text)", paddingTop: 3 }}>
+                    <label title={`${sf.name}${sf.ty ? ` · ${sf.ty}` : ""}`} style={{ fontSize: "var(--fs-md)", color: "var(--text)", paddingTop: 3 }}>
                       {label}
                       <div className="mono" style={hintStyle}>
                         {sf.name}

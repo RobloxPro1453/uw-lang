@@ -83,7 +83,7 @@ export function Pill({
       aria-pressed={active}
       title={title}
       onClick={onClick}
-      style={{ height: 22, fontSize: 11, padding: "0 7px", ...style }}
+      style={{ height: 22, fontSize: "var(--fs-sm)", padding: "0 7px", ...style }}
     >
       {children}
     </button>
@@ -140,7 +140,7 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
         alignItems: "center",
         gap: 6,
         margin: "10px 0 4px",
-        fontSize: 10.5,
+        fontSize: "var(--fs-xs)",
         fontWeight: 700,
         letterSpacing: 0.6,
         textTransform: "uppercase",
@@ -167,7 +167,7 @@ export function KvRow({
   wrap?: boolean;
 }) {
   return (
-    <div style={{ display: "flex", gap: 8, fontSize: 11.5, lineHeight: 1.55, padding: "1px 0", alignItems: "baseline" }}>
+    <div style={{ display: "flex", gap: 8, fontSize: "var(--fs-sm)", lineHeight: 1.55, padding: "1px 0", alignItems: "baseline" }}>
       <span style={{ color: "var(--muted)", flexShrink: 0, minWidth: 92 }}>{label}</span>
       <span
         className={mono ? "mono" : undefined}
@@ -199,7 +199,7 @@ export function ReadOnlyNote({ children }: { children?: ReactNode }) {
         borderRadius: 2,
         background: "var(--surface-subtle)",
         color: "var(--muted)",
-        fontSize: 11,
+        fontSize: "var(--fs-sm)",
         lineHeight: 1.5,
       }}
     >
@@ -210,7 +210,7 @@ export function ReadOnlyNote({ children }: { children?: ReactNode }) {
 
 export const inputStyle: CSSProperties = {
   height: 24,
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   padding: "0 6px",
   background: "var(--input-bg)",
   color: "var(--text)",
@@ -262,7 +262,7 @@ export function LoadMore({
       type="button"
       className="uw-btn uw-btn-sm uw-btn-ghost"
       onClick={onMore}
-      style={{ width: "100%", height: 24, fontSize: 11, color: "var(--link)" }}
+      style={{ width: "100%", height: 24, fontSize: "var(--fs-sm)", color: "var(--link)" }}
     >
       {label} ({remaining} kayıt daha)
     </button>

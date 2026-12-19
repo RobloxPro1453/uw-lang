@@ -273,7 +273,7 @@ async function copyText(text: string): Promise<void> {
 
 const labelStyle: CSSProperties = {
   display: "block",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontWeight: 500,
   color: "var(--muted)",
   marginBottom: 4,
@@ -290,7 +290,7 @@ const inputStyle: CSSProperties = {
   borderRadius: 2,
   boxShadow: "var(--input-inset)",
   color: "var(--text-strong)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
 };
 
 const secondaryBtnStyle: CSSProperties = {
@@ -304,7 +304,7 @@ const secondaryBtnStyle: CSSProperties = {
   background: "var(--btn-secondary)",
   boxShadow: "var(--btn-bevel)",
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontWeight: 500,
   whiteSpace: "nowrap",
   flexShrink: 0,
@@ -314,7 +314,7 @@ function lineStyle(line: string): CSSProperties {
   const lower = line.toLowerCase();
   const base: CSSProperties = {
     fontFamily: monoFont,
-    fontSize: 12,
+    fontSize: "var(--fs-md)",
     lineHeight: 1.55,
     color: "var(--text)",
     whiteSpace: "pre-wrap",
@@ -854,7 +854,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
       {/* Sol sütun: Sade Oyun Başlatıcı (Launcher) */}
       <div className="uw-pane-list uw-scroll" style={{ width: 390, padding: "14px 16px 24px" }}>
         {!inTauri && (
-          <div className="uw-banner uw-banner-warn" style={{ marginBottom: 10, fontSize: 12 }}>
+          <div className="uw-banner uw-banner-warn" style={{ marginBottom: 10, fontSize: "var(--fs-md)" }}>
             <Terminal size={13} style={{ flexShrink: 0 }} />
             Başlatma ve log okuma masaüstü uygulamasında çalışır.
           </div>
@@ -869,7 +869,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
               <input
                 id="uw-play-exe"
                 className="mono uw-play-input"
-                style={{ ...inputStyle, fontFamily: monoFont, fontSize: 12 }}
+                style={{ ...inputStyle, fontFamily: monoFont, fontSize: "var(--fs-md)" }}
                 type="text"
                 value={exePath}
                 placeholder={DEFAULT_EXE_PLACEHOLDER}
@@ -898,7 +898,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
               </button>
             </div>
             {storageError && (
-              <div style={{ marginTop: 4, fontSize: 11.5, color: "var(--warning)" }}>
+              <div style={{ marginTop: 4, fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
                 Exe yolu bu oturumda saklanamıyor (localStorage) — uygulama kapanınca yol kaybolur.
               </div>
             )}
@@ -930,7 +930,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
               <input
                 id="uw-play-args"
                 className="mono uw-play-input"
-                style={{ ...inputStyle, fontFamily: monoFont, fontSize: 12 }}
+                style={{ ...inputStyle, fontFamily: monoFont, fontSize: "var(--fs-md)" }}
                 type="text"
                 value={extraArgs}
                 placeholder="-mod <modül>"
@@ -950,7 +950,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>
+              <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>
                 Başlatmadan önce kontrol
               </span>
               <button
@@ -994,7 +994,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
             >
               <span
                 aria-hidden="true"
-                style={{ color: checkerColor, fontWeight: 700, flexShrink: 0, fontSize: 12.5 }}
+                style={{ color: checkerColor, fontWeight: 700, flexShrink: 0, fontSize: "var(--fs-md)" }}
               >
                 {checkerGlyph}
               </span>
@@ -1002,21 +1002,21 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
                 <span
                   style={{
                     display: "block",
-                    fontSize: 12.5,
+                    fontSize: "var(--fs-md)",
                     fontWeight: 600,
                     color: checkerColor === "var(--faint)" ? "var(--text)" : checkerColor,
                   }}
                 >
                   {checkerLabel}
                 </span>
-                <span style={{ display: "block", fontSize: 11.5, color: "var(--muted)" }}>
+                <span style={{ display: "block", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   {checkerHint}
                 </span>
               </span>
             </button>
             {preflightRows.map((row) => (
               <div key={row.label} style={{ padding: "2px 0" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12.5 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: "var(--fs-md)" }}>
                   <span
                     aria-hidden="true"
                     style={{
@@ -1036,7 +1036,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
                     {row.label}
                   </span>
                 </div>
-                <div style={{ marginLeft: 21, fontSize: 11.5, color: "var(--muted)" }}>
+                <div style={{ marginLeft: 21, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   {row.hint}
                 </div>
               </div>
@@ -1052,7 +1052,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
                 borderRadius: 2,
                 background: "var(--surface)",
                 padding: "9px 11px",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
               }}
             >
               <div style={{ fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}>
@@ -1099,7 +1099,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
               background: "var(--accent)",
               boxShadow: "var(--btn-bevel)",
               color: "#fff",
-              fontSize: 12.5,
+              fontSize: "var(--fs-md)",
               fontWeight: 600,
             }}
           >
@@ -1112,7 +1112,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
               role="alert"
               style={{
                 color: "var(--error)",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 wordBreak: "break-word",
                 border: "1px solid var(--border-strong)",
                 borderLeft: "3px solid var(--error)",
@@ -1127,7 +1127,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
             <div
               style={{
                 color: "var(--success)",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 wordBreak: "break-word",
                 border: "1px solid var(--border-strong)",
                 borderLeft: "3px solid var(--success)",
@@ -1158,7 +1158,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         }}
       >
         <Terminal size={14} color="var(--muted)" style={{ flexShrink: 0 }} />
-        <span style={{ color: "var(--text-strong)", fontWeight: 500, fontSize: 12.5 }}>
+        <span style={{ color: "var(--text-strong)", fontWeight: 500, fontSize: "var(--fs-md)" }}>
           rgl_log
         </span>
         {live && (
@@ -1176,7 +1176,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         <span
           style={{
             marginLeft: "auto",
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             color: logError ? "var(--warning)" : "var(--faint)",
             minWidth: 0,
             overflow: "hidden",
@@ -1193,7 +1193,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           aria-pressed={onlyErrors}
           onClick={() => setOnlyErrors((v) => !v)}
           title="Yalnız gerçek hata satırlarını göster (rgl_post_warning spam'ini gizle)"
-          style={{ height: 24, fontSize: 11.5 }}
+          style={{ height: 24, fontSize: "var(--fs-sm)" }}
         >
           Sadece hatalar
         </button>
@@ -1237,7 +1237,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           aria-pressed={onlyErrors}
           onClick={() => setOnlyErrors((v) => !v)}
           title="Yalnız gerçek hata satırlarını göster (rgl_post_warning spam'ini gizle)"
-          style={{ height: 24, fontSize: 11.5 }}
+          style={{ height: 24, fontSize: "var(--fs-sm)" }}
         >
           Sadece hatalar
         </button>
@@ -1308,7 +1308,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         <input
           id="uw-play-logpath"
           className="mono uw-play-input"
-          style={{ ...inputStyle, fontFamily: monoFont, fontSize: 12 }}
+          style={{ ...inputStyle, fontFamily: monoFont, fontSize: "var(--fs-md)" }}
           type="text"
           value={logPath}
           placeholder="rgl_log.txt yolu (boşken exe'nin yanındaki varsayılır)"
@@ -1369,7 +1369,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
             borderRadius: 2,
             background: "var(--surface)",
             padding: "9px 11px",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             color: "var(--muted)",
             lineHeight: 1.5,
           }}
@@ -1391,7 +1391,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
             borderRadius: 2,
             background: "var(--surface)",
             padding: "9px 11px",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
           }}
         >
           <div
@@ -1414,7 +1414,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
             style={{
               marginTop: 5,
               fontFamily: monoFont,
-              fontSize: 11.5,
+              fontSize: "var(--fs-sm)",
               color: "var(--muted)",
               wordBreak: "break-word",
             }}
@@ -1433,7 +1433,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
             borderRadius: 2,
             background: "var(--surface)",
             padding: "9px 11px",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
           }}
         >
           <div
@@ -1462,7 +1462,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           style={{
             flexShrink: 0,
             padding: "7px 16px 0",
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             color: "var(--muted)",
             lineHeight: 1.5,
           }}
@@ -1491,14 +1491,14 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
         }}
       >
         {visibleLines.length === 0 ? (
-          <div style={{ color: logError ? "var(--warning)" : "var(--muted)", fontSize: 12, paddingTop: 8 }}>
+          <div style={{ color: logError ? "var(--warning)" : "var(--muted)", fontSize: "var(--fs-md)", paddingTop: 8 }}>
             {logError ??
               "Henüz log okunmadı — Yenile'ye basın veya canlı izlemeyi açın."}
           </div>
         ) : (
           <>
             {logError && (
-              <div style={{ color: "var(--warning)", fontSize: 12, padding: "2px 0 6px" }}>
+              <div style={{ color: "var(--warning)", fontSize: "var(--fs-md)", padding: "2px 0 6px" }}>
                 {logError}
               </div>
             )}
@@ -1517,7 +1517,7 @@ export default function PlayPanel(_props: IDockviewPanelProps) {
           padding: "7px 16px",
           borderTop: "1px solid var(--border)",
           color: "var(--faint)",
-          fontSize: 11.5,
+          fontSize: "var(--fs-sm)",
         }}
       >
         İpucu: oyun içi Edit Mode (Ctrl+E) sahne düzenlemek içindir.

@@ -204,7 +204,7 @@ function StatusChip({ empty }: { empty: boolean }) {
   return (
     <span
       style={{
-        fontSize: 11,
+        fontSize: "var(--fs-sm)",
         fontWeight: 500,
         color: empty ? "var(--warning)" : "var(--faint)",
         whiteSpace: "nowrap",
@@ -274,7 +274,7 @@ const copyBtnStyle: React.CSSProperties = {
   background: "var(--btn-secondary)",
   boxShadow: "var(--btn-bevel)",
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontWeight: 500,
   flexShrink: 0,
 };
@@ -325,7 +325,7 @@ function SectionTitle({ text }: { text: string }) {
   return (
     <div
       style={{
-        fontSize: 11,
+        fontSize: "var(--fs-sm)",
         fontWeight: 600,
         letterSpacing: "0.06em",
         textTransform: "uppercase",
@@ -363,7 +363,7 @@ function TranslateEmptyState(props: {
     boxShadow: "var(--btn-bevel)",
     color: "#fff",
     fontWeight: 600,
-    fontSize: 12.5,
+    fontSize: "var(--fs-md)",
   };
   return (
     <div
@@ -388,10 +388,10 @@ function TranslateEmptyState(props: {
         }}
       >
         <Languages size={32} style={{ color: "var(--faint)", marginBottom: 12 }} />
-        <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>
+        <div style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>
           {props.title}
         </div>
-        <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginBottom: 10, overflowWrap: "anywhere" }}>
+        <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.5, marginBottom: 10, overflowWrap: "anywhere" }}>
           {props.message}
         </div>
         {props.path && (
@@ -399,7 +399,7 @@ function TranslateEmptyState(props: {
             className="mono"
             title={props.path}
             style={{
-              fontSize: 11,
+              fontSize: "var(--fs-sm)",
               color: "var(--faint)",
               marginBottom: 12,
               overflow: "hidden",
@@ -431,7 +431,7 @@ function TranslateEmptyState(props: {
             </button>
           )}
         </div>
-        <div style={{ fontSize: 11.5, color: "var(--faint)", lineHeight: 1.55 }}>{NATIVE_HINT}</div>
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", lineHeight: 1.55 }}>{NATIVE_HINT}</div>
       </div>
     </div>
   );
@@ -917,7 +917,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           padding: 24,
           background: "var(--bg)",
           color: "var(--muted)",
-          fontSize: 13,
+          fontSize: "var(--fs-md)",
         }}
       >
         <style>{`@keyframes uw-tr-spin{to{transform:rotate(360deg)}}.uw-tr-spin{animation:uw-tr-spin 1s linear infinite}`}</style>
@@ -995,7 +995,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
             padding: "6px 12px",
             borderBottom: "1px solid var(--border)",
             color: "var(--warning)",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             lineHeight: 1.5,
           }}
         >
@@ -1023,7 +1023,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
             display: "flex",
             alignItems: "center",
             gap: 6,
-            fontSize: 13,
+            fontSize: "var(--fs-md)",
             minWidth: 0,
             flexWrap: "wrap",
           }}
@@ -1064,7 +1064,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           className={`uw-pill ${showTableCol ? "active" : ""}`}
           onClick={() => setShowTableCol((v) => !v)}
           title="Tablo sütununu göster / gizle"
-          style={{ height: 22, fontSize: 11.5 }}
+          style={{ height: 22, fontSize: "var(--fs-sm)" }}
         >
           Tablolar
         </button>
@@ -1073,11 +1073,11 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
           className={`uw-pill ${showRecordCol ? "active" : ""}`}
           onClick={() => setShowRecordCol((v) => !v)}
           title="Kayıt sütununu göster / gizle"
-          style={{ height: 22, fontSize: 11.5 }}
+          style={{ height: 22, fontSize: "var(--fs-sm)" }}
         >
           Kayıtlar
         </button>
-        <span style={{ fontSize: 11.5, color: "var(--muted)", whiteSpace: "nowrap" }}>{sourceSentence}</span>
+        <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", whiteSpace: "nowrap" }}>{sourceSentence}</span>
       </div>
 
       {/* 3 adımlı giriş kartı (kapatılabilir; hatırlanmaz) */}
@@ -1095,7 +1095,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
             borderRadius: 2,
           }}
         >
-          <div style={{ flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 1.55, color: "var(--text)" }}>
+          <div style={{ flex: 1, minWidth: 0, fontSize: "var(--fs-md)", lineHeight: 1.55, color: "var(--text)" }}>
             <strong style={{ color: "var(--text-strong)" }}>Çeviri nasıl yapılır?</strong>{" "}
             <strong style={{ color: "var(--accent)" }}>1.</strong> Soldan tablo seç.{" "}
             <strong style={{ color: "var(--accent)" }}>2.</strong> Ortada kaydı bul.{" "}
@@ -1171,7 +1171,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                     borderLeft: isSel ? "2px solid var(--accent)" : "2px solid transparent",
                     background: isSel ? "var(--list-selected)" : "transparent",
                     color: isSel ? "var(--text-strong)" : "var(--text)",
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                     textAlign: "left",
                     cursor: "pointer",
                   }}
@@ -1188,7 +1188,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                   >
                     {name}
                   </span>
-                  <span style={{ fontSize: 11, color: "var(--faint)", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>
+                  <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>
                     {count.toLocaleString("tr-TR")}
                   </span>
                 </button>
@@ -1200,7 +1200,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
               <button
                 type="button"
                 className="uw-btn uw-btn-ghost uw-btn-sm"
-                style={{ width: "100%", justifyContent: "flex-start", padding: "0 4px", fontSize: 11 }}
+                style={{ width: "100%", justifyContent: "flex-start", padding: "0 4px", fontSize: "var(--fs-sm)" }}
                 onClick={() => setShowAllTables((v) => !v)}
               >
                 {showAllTables ? "Yalnız metin tabloları" : `Diğer tabloları göster (${tableEntries.length})`}
@@ -1253,7 +1253,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                     border: "1px solid var(--input-border)",
                     background: "var(--input-bg)",
                     color: "var(--text)",
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                     outline: "none",
                   }}
                 />
@@ -1266,7 +1266,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                 gap: 8,
                 flexWrap: "wrap",
                 padding: "0 10px 8px",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 color: "var(--muted)",
               }}
             >
@@ -1285,13 +1285,13 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
 
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto", borderTop: "1px solid var(--border)" }}>
             {displayLoading && records.length === 0 ? (
-              <div style={{ padding: 16, display: "flex", alignItems: "center", gap: 8, color: "var(--muted)", fontSize: 13 }}>
+              <div style={{ padding: 16, display: "flex", alignItems: "center", gap: 8, color: "var(--muted)", fontSize: "var(--fs-md)" }}>
                 <Loader2 className="uw-tr-spin" size={16} />
                 Kayıtlar yükleniyor…
               </div>
             ) : loadError !== null ? (
               <div style={{ padding: 16 }}>
-                <div style={{ color: "var(--error)", fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>
+                <div style={{ color: "var(--error)", fontSize: "var(--fs-md)", lineHeight: 1.5, marginBottom: 10 }}>
                   Kayıtlar yüklenemedi: {loadError}
                 </div>
                 <button type="button" onClick={() => setReloadNonce((n) => n + 1)} style={copyBtnStyle}>
@@ -1299,11 +1299,11 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                 </button>
               </div>
             ) : records.length === 0 ? (
-              <div style={{ padding: 16, fontSize: 13, color: "var(--muted)", lineHeight: 1.55 }}>
+              <div style={{ padding: 16, fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55 }}>
                 Bu tabloda gösterilecek kayıt yok. Soldan başka bir tablo seçmeyi deneyin.
               </div>
             ) : filtered.length === 0 ? (
-              <div style={{ padding: 16, fontSize: 13, color: "var(--muted)", lineHeight: 1.55 }}>
+              <div style={{ padding: 16, fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55 }}>
                 Aramanızla eşleşen kayıt bulunamadı. Farklı bir kelime deneyin ya da aramayı temizleyin.{" "}
                 <button
                   type="button"
@@ -1312,7 +1312,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                     border: "none",
                     background: "transparent",
                     color: "var(--link)",
-                    fontSize: 13,
+                    fontSize: "var(--fs-md)",
                     padding: 0,
                     cursor: "pointer",
                   }}
@@ -1353,7 +1353,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                           className="mono"
                           title={row.id}
                           style={{
-                            fontSize: 11,
+                            fontSize: "var(--fs-sm)",
                             color: isSel ? "var(--text-strong)" : "var(--muted)",
                             minWidth: 0,
                             overflow: "hidden",
@@ -1370,7 +1370,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                         style={{
                           display: "block",
                           marginTop: 3,
-                          fontSize: 12.5,
+                          fontSize: "var(--fs-md)",
                           lineHeight: 1.4,
                           color: entry.empty ? "var(--faint)" : "var(--text)",
                           whiteSpace: "nowrap",
@@ -1384,7 +1384,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                   );
                 })}
                 {filtered.length > ROW_CAP && (
-                  <div style={{ padding: "7px 10px", fontSize: 12, color: "var(--muted)", fontStyle: "italic" }}>
+                  <div style={{ padding: "7px 10px", fontSize: "var(--fs-md)", color: "var(--muted)", fontStyle: "italic" }}>
                     İlk {ROW_CAP.toLocaleString("tr-TR")} kayıt gösteriliyor ({(filtered.length - ROW_CAP).toLocaleString("tr-TR")} kayıt daha var)
                   </div>
                 )}
@@ -1425,7 +1425,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                 display: "grid",
                 placeItems: "center",
                 padding: 24,
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 color: "var(--faint)",
                 textAlign: "center",
               }}
@@ -1449,7 +1449,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                   className="mono"
                   title={selectedRow.id}
                   style={{
-                    fontSize: 14,
+                    fontSize: "var(--fs-lg)",
                     fontWeight: 600,
                     color: "var(--text-strong)",
                     overflowWrap: "anywhere",
@@ -1517,7 +1517,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
 
               <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "14px 18px 20px" }}>
                 {selectedFields.length === 0 ? (
-                  <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55, marginBottom: 12 }}>
+                  <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55, marginBottom: 12 }}>
                     Bu kayıtta çevrilecek metin bulunamadı.
                   </div>
                 ) : (
@@ -1537,11 +1537,11 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                         }}
                       >
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.04em", flex: 1 }}>
+                          <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.04em", flex: 1 }}>
                             {field.label}
                           </span>
                           {canWrite && (
-                            <span className="mono" style={{ fontSize: 11, color: "var(--faint)" }}>{field.field}</span>
+                            <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>{field.field}</span>
                           )}
                           <button
                             type="button"
@@ -1557,7 +1557,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
 
                         <div
                           style={{
-                            fontSize: 13,
+                            fontSize: "var(--fs-md)",
                             lineHeight: 1.55,
                             color: "var(--text-strong)",
                             background: "var(--input-bg)",
@@ -1596,12 +1596,12 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                             />
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
                               {saveMsg[i] && (
-                                <span style={{ fontSize: 11.5, color: "var(--success)", flex: 1 }}>
+                                <span style={{ fontSize: "var(--fs-sm)", color: "var(--success)", flex: 1 }}>
                                   {saveMsg[i]}
                                 </span>
                               )}
                               {saveErr[i] && (
-                                <span style={{ fontSize: 11.5, color: "var(--error)", flex: 1 }}>
+                                <span style={{ fontSize: "var(--fs-sm)", color: "var(--error)", flex: 1 }}>
                                   {saveErr[i]}
                                 </span>
                               )}
@@ -1625,7 +1625,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                   <summary
                     style={{
                       cursor: "pointer",
-                      fontSize: 12.5,
+                      fontSize: "var(--fs-md)",
                       color: "var(--muted)",
                       padding: "2px 0",
                       userSelect: "none",
@@ -1643,7 +1643,7 @@ export default function TranslatePanel(props: IDockviewPanelProps) {
                       background: "var(--input-bg)",
                       border: "1px solid var(--border)",
                       borderRadius: 2,
-                      fontSize: 12,
+                      fontSize: "var(--fs-md)",
                       lineHeight: 1.5,
                       color: "var(--text)",
                       whiteSpace: "pre",

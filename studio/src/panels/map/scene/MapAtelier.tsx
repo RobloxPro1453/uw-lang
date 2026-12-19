@@ -53,7 +53,7 @@ export default function MapAtelier(props: IDockviewPanelProps) {
           background: "var(--surface)",
         }}
       >
-        <span style={{ fontSize: 12, fontWeight: 600, marginRight: 4 }}>Harita Atölyesi</span>
+        <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, marginRight: 4 }}>Harita Atölyesi</span>
         <button
           type="button"
           className={`uw-pill ${tab === "arazi" ? "active" : ""}`}
@@ -72,7 +72,7 @@ export default function MapAtelier(props: IDockviewPanelProps) {
         </button>
         <span style={{ flex: 1 }} />
         {tab === "sahneler" && (
-          <span style={{ fontSize: 11, color: "var(--muted)" }}>
+          <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
             Sahne Atölyesi · Nesneler düzenlenebilir (yedekli, atomik) · AI/zemin ham
           </span>
         )}

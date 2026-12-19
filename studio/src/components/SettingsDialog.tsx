@@ -5,6 +5,7 @@
 //    search commands, capture a new chord, append alternatives, remove, reset,
 //    conflict validation and JSON persistence status.
 
+import { setDevDetails, useDevDetails } from "../devDetails";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, Download, RefreshCw, Search, Terminal, X } from "lucide-react";
 import { api, inTauri, type EcosystemStatus, type EcosystemUpdateInfo } from "../api";
@@ -88,6 +89,7 @@ export default function SettingsDialog({
 
   const [internalOpen, setInternalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
+  const devDetails = useDevDetails();
   const [eco, setEco] = useState<EcosystemStatus | null>(null);
   const [ecoBusy, setEcoBusy] = useState(false);
   const [ecoMsg, setEcoMsg] = useState<string | null>(null);
@@ -388,7 +390,7 @@ export default function SettingsDialog({
                   borderBottom: selected ? "2px solid var(--accent)" : "2px solid transparent",
                   background: selected ? "var(--surface-hover)" : "transparent",
                   color: selected ? "var(--text-strong)" : "var(--muted)",
-                  fontSize: 12,
+                  fontSize: "var(--fs-md)",
                   fontWeight: selected ? 600 : 400,
                   padding: "6px 10px 4px",
                   cursor: selected ? "default" : "pointer",
@@ -404,15 +406,24 @@ export default function SettingsDialog({
         <div className="uw-dialog-body" style={{ gap: activeTab === "general" ? 16 : 10 }}>
           {activeTab === "general" ? (
             <>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-md)", color: "var(--text)", order: 99 }}>
+                <input
+                  type="checkbox"
+                  checked={devDetails}
+                  onChange={(e) => setDevDetails(e.target.checked)}
+                />
+                Geliştirici ayrıntılarını göster
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>(kit satırları, kilit tahmini, ham kaynak)</span>
+              </label>
               {/* Section 1: Theme */}
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <BrandLogo theme={theme} size={28} />
                   <div>
-                    <div className="uw-display-title" style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>
+                    <div className="uw-display-title" style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>
                       Tema
                     </div>
-                    <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                    <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                       Tüm panellere, kod editörüne ve haritaya anında uygulanır.
                     </div>
                   </div>
@@ -451,7 +462,7 @@ export default function SettingsDialog({
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                           <span
                             style={{
-                              fontSize: 12.5,
+                              fontSize: "var(--fs-md)",
                               fontWeight: 600,
                               color: "var(--text-strong)",
                               display: "inline-flex",
@@ -478,7 +489,7 @@ export default function SettingsDialog({
                             ))}
                           </div>
                         </div>
-                        <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.4 }}>
+                        <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.4 }}>
                           {opt.desc}
                         </div>
                       </button>
@@ -499,10 +510,10 @@ export default function SettingsDialog({
               >
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                   <div>
-                    <div className="uw-display-title" style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)" }}>
+                    <div className="uw-display-title" style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>
                       UW Ekosistemi & Güncelleme
                     </div>
-                    <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                    <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                       Tek çatı altında <span className="mono">uw</span> CLI, <span className="mono">uw studio</span> ve otomatik GitHub sürüm denetimi.
                     </div>
                   </div>
@@ -510,7 +521,7 @@ export default function SettingsDialog({
                     <span
                       className="mono"
                       style={{
-                        fontSize: 10.5,
+                        fontSize: "var(--fs-xs)",
                         padding: "2px 6px",
                         borderRadius: 2,
                         border: "1px solid var(--border)",
@@ -533,7 +544,7 @@ export default function SettingsDialog({
                         gridTemplateColumns: "92px 1fr",
                         rowGap: 5,
                         columnGap: 10,
-                        fontSize: 11.5,
+                        fontSize: "var(--fs-sm)",
                       }}
                     >
                       <span style={{ color: "var(--muted)" }}>UW CLI</span>
@@ -576,7 +587,7 @@ export default function SettingsDialog({
                     </div>
 
                     {ecoMsg && (
-                      <div style={{ fontSize: 11.5, color: "var(--text)", lineHeight: 1.45 }}>
+                      <div style={{ fontSize: "var(--fs-sm)", color: "var(--text)", lineHeight: 1.45 }}>
                         {ecoMsg}
                       </div>
                     )}
@@ -585,7 +596,7 @@ export default function SettingsDialog({
                       <div
                         className="uw-card"
                         style={{
-                          fontSize: 11.5,
+                          fontSize: "var(--fs-sm)",
                           lineHeight: 1.5,
                           color: updateInfo.error
                             ? "var(--muted)"
@@ -606,7 +617,7 @@ export default function SettingsDialog({
                               className="uw-btn uw-btn-primary"
                               disabled={applyingUpdate}
                               onClick={() => void handleApplyUpdate()}
-                              style={{ height: 24, padding: "0 10px", fontSize: 11.5 }}
+                              style={{ height: 24, padding: "0 10px", fontSize: "var(--fs-sm)" }}
                             >
                               {applyingUpdate ? (
                                 <RefreshCw size={12} className="uw-spin" />
@@ -626,7 +637,7 @@ export default function SettingsDialog({
                     )}
                   </>
                 ) : (
-                  <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                     PATH kurulumu ve GitHub sürüm denetimi masaüstü uygulamasında etkindir.
                   </div>
                 )}
@@ -634,7 +645,7 @@ export default function SettingsDialog({
             </>
           ) : (
             <>
-              <div style={{ fontSize: 11.5, color: "var(--muted)", lineHeight: 1.45 }}>
+              <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.45 }}>
                 Komutların klavye kısayollarını değiştirin. Değişiklikler{" "}
                 <span className="mono">keybindings.json</span> dosyasına kaydedilir; çakışan atamalar reddedilir.
               </div>
@@ -658,7 +669,7 @@ export default function SettingsDialog({
                     border: "1px solid var(--border)",
                     borderRadius: 3,
                     background: captureError ? "var(--error-soft)" : "var(--accent-soft)",
-                    fontSize: 11.5,
+                    fontSize: "var(--fs-sm)",
                     color: captureError ? "var(--error)" : "var(--text-strong)",
                     lineHeight: 1.45,
                   }}
@@ -679,7 +690,7 @@ export default function SettingsDialog({
                 }}
               >
                 {commandRows.length === 0 ? (
-                  <div style={{ padding: "18px 12px", color: "var(--muted)", textAlign: "center", fontSize: 12.5 }}>
+                  <div style={{ padding: "18px 12px", color: "var(--muted)", textAlign: "center", fontSize: "var(--fs-md)" }}>
                     Eşleşen komut yok.
                   </div>
                 ) : (
@@ -688,7 +699,7 @@ export default function SettingsDialog({
                       <div
                         style={{
                           padding: "7px 10px 3px",
-                          fontSize: 10,
+                          fontSize: "var(--fs-xs)",
                           fontWeight: 600,
                           textTransform: "uppercase",
                           letterSpacing: "0.05em",
@@ -712,19 +723,19 @@ export default function SettingsDialog({
                               justifyContent: "space-between",
                               gap: 10,
                               padding: "5px 10px",
-                              fontSize: 12.5,
+                              fontSize: "var(--fs-md)",
                               background: isCapturing ? "var(--surface-hover)" : "transparent",
                             }}
                           >
                             <div style={{ ...ellipsis, flex: 1, display: "flex", flexDirection: "column", gap: 1 }}>
                               <span style={{ ...ellipsis, color: "var(--text-strong)" }}>{command.title}</span>
-                              <span style={{ ...ellipsis, color: "var(--faint)", fontSize: 10.5 }}>{command.id}</span>
+                              <span style={{ ...ellipsis, color: "var(--faint)", fontSize: "var(--fs-xs)" }}>{command.id}</span>
                             </div>
                             <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
                               {isCapturing ? (
-                                <span style={{ fontSize: 11, color: "var(--accent)", fontWeight: 600 }}>Tuşa basın…</span>
+                                <span style={{ fontSize: "var(--fs-sm)", color: "var(--accent)", fontWeight: 600 }}>Tuşa basın…</span>
                               ) : keys.length === 0 ? (
-                                <span style={{ fontSize: 11, color: "var(--faint)", fontStyle: "italic" }}>atanmadı</span>
+                                <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", fontStyle: "italic" }}>atanmadı</span>
                               ) : (
                                 keys.map((chord) => (
                                   <span key={chord} style={{ display: "inline-flex", alignItems: "center", gap: 1 }}>
@@ -740,7 +751,7 @@ export default function SettingsDialog({
                                         color: "var(--muted)",
                                         cursor: "pointer",
                                         padding: "0 2px",
-                                        fontSize: 12,
+                                        fontSize: "var(--fs-md)",
                                         lineHeight: 1,
                                       }}
                                     >
@@ -755,7 +766,7 @@ export default function SettingsDialog({
                                 title="Bu komutun kısayolunu yeni basacağınız tuşla değiştir"
                                 aria-label={`${command.title}: kısayolu değiştir`}
                                 onClick={() => startCapture(command.id, "replace")}
-                                style={{ height: 20, padding: "0 6px", fontSize: 10.5 }}
+                                style={{ height: 20, padding: "0 6px", fontSize: "var(--fs-xs)" }}
                               >
                                 Değiştir
                               </button>
@@ -765,7 +776,7 @@ export default function SettingsDialog({
                                 title="Alternatif kısayol ekle"
                                 aria-label={`${command.title}: alternatif kısayol ekle`}
                                 onClick={() => startCapture(command.id, "append")}
-                                style={{ height: 20, padding: "0 5px", fontSize: 11 }}
+                                style={{ height: 20, padding: "0 5px", fontSize: "var(--fs-sm)" }}
                               >
                                 +
                               </button>
@@ -780,7 +791,7 @@ export default function SettingsDialog({
                                     setCaptureError(null);
                                     keybindings.resetCommand(command.id);
                                   }}
-                                  style={{ height: 20, padding: "0 5px", fontSize: 10.5 }}
+                                  style={{ height: 20, padding: "0 5px", fontSize: "var(--fs-xs)" }}
                                 >
                                   Sıfırla
                                 </button>
@@ -812,7 +823,7 @@ export default function SettingsDialog({
                   display: "flex",
                   flexDirection: "column",
                   gap: 4,
-                  fontSize: 10.5,
+                  fontSize: "var(--fs-xs)",
                   color: "var(--muted)",
                 }}
               >
@@ -839,7 +850,7 @@ export default function SettingsDialog({
                       setCaptureError(null);
                       keybindings.resetAll();
                     }}
-                    style={{ height: 20, padding: "0 6px", fontSize: 10.5, flexShrink: 0, color: resetConfirm ? "var(--error)" : undefined }}
+                    style={{ height: 20, padding: "0 6px", fontSize: "var(--fs-xs)", flexShrink: 0, color: resetConfirm ? "var(--error)" : undefined }}
                   >
                     {resetConfirm ? "Emin misiniz? Tümünü Sıfırla" : "Tümünü Sıfırla"}
                   </button>

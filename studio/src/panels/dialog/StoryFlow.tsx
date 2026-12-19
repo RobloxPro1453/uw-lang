@@ -219,14 +219,14 @@ function StoryNodeCard(props: NodeProps<StoryFlowNodeT>) {
     >
       <Handle type="target" position={Position.Left} style={{ opacity: 0 }} />
       <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-        <span style={{ fontSize: 9.5, color: kindColor(d.kind), fontWeight: 600, flexShrink: 0 }}>
+        <span style={{ fontSize: "var(--fs-xs)", color: kindColor(d.kind), fontWeight: 600, flexShrink: 0 }}>
           {kindLabel(d.kind).toUpperCase()}
         </span>
         <span
           className="mono"
           title={d.title}
           style={{
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             color: "var(--text-strong)",
             fontWeight: 500,
             whiteSpace: "nowrap",
@@ -242,7 +242,7 @@ function StoryNodeCard(props: NodeProps<StoryFlowNodeT>) {
         <div
           title={d.sub}
           style={{
-            fontSize: 11,
+            fontSize: "var(--fs-sm)",
             color: "var(--muted)",
             whiteSpace: "nowrap",
             overflow: "hidden",
@@ -270,7 +270,7 @@ function StoryNodeCard(props: NodeProps<StoryFlowNodeT>) {
 
 function badge(color: string): CSSProperties {
   return {
-    fontSize: 9.5,
+    fontSize: "var(--fs-xs)",
     color,
     border: `1px solid ${color}`,
     borderRadius: 2,
@@ -299,16 +299,16 @@ function ClusterCard(props: NodeProps<ClusterFlowNodeT>) {
       <Handle type="target" position={Position.Left} style={{ opacity: 0 }} />
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <Layers size={13} color="var(--accent)" />
-        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>{d.title}</span>
+        <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>{d.title}</span>
         <span className="uw-pill" style={{ marginLeft: "auto" }}>{d.count}</span>
       </div>
-      <div style={{ fontSize: 10.5, color: "var(--muted)", marginTop: 3 }}>
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 3 }}>
         {d.kinds.map(kindLabel).join(" · ")}
       </div>
-      <div style={{ fontSize: 10.5, color: "var(--faint)", marginTop: 5, lineHeight: 1.45 }}>
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 5, lineHeight: 1.45 }}>
         {d.samples.map((s) => clip(s, 34)).join(", ")}
       </div>
-      <div style={{ fontSize: 10, color: "var(--link)", marginTop: 6 }}>
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--link)", marginTop: 6 }}>
         {d.expandedHint ? "▸ Kümeyi daralt / karta dön" : "▸ Kümeyi aç"}
       </div>
       <Handle type="source" position={Position.Right} style={{ opacity: 0 }} />
@@ -633,7 +633,7 @@ function StoryFlowInner(props: StoryFlowProps) {
         source: e.from,
         target: e.to,
         label: touches && (dense || doc.edges.length <= 90) ? e.op : undefined,
-        labelStyle: { fill: "var(--muted)", fontSize: 9 },
+        labelStyle: { fill: "var(--muted)", fontSize: "var(--fs-xs)" },
         labelBgStyle: { fill: "var(--bg)", fillOpacity: 0.85 },
         style: {
           stroke: touches ? (selectedId ? "var(--accent)" : "var(--border-strong)") : "var(--border-strong)",
@@ -783,7 +783,7 @@ function StoryFlowInner(props: StoryFlowProps) {
   }
   if (error && !doc) {
     return (
-      <div style={{ padding: 16, color: "var(--error)", fontSize: 12.5 }}>
+      <div style={{ padding: 16, color: "var(--error)", fontSize: "var(--fs-md)" }}>
         Akış grafiği okunamadı: {error}
         <div style={{ marginTop: 8 }}>
           <button type="button" className="uw-btn" onClick={onRefresh}>Yenile</button>
@@ -793,7 +793,7 @@ function StoryFlowInner(props: StoryFlowProps) {
   }
   if (!doc) {
     return (
-      <div style={{ padding: 16, color: "var(--muted)", fontSize: 12.5 }}>
+      <div style={{ padding: 16, color: "var(--muted)", fontSize: "var(--fs-md)" }}>
         {mode === "decompile"
           ? "Decompile grafiği için önce bir mod derlemesi yükleyin (Decompile paneli) veya Proje moduna geçin."
           : "Akış grafiği yok. Bir UW projesi açıp Yenile'ye basın."}
@@ -871,7 +871,7 @@ function StoryFlowInner(props: StoryFlowProps) {
             <Layers size={13} /> Kümeye dön
           </button>
         ) : null}
-        <span style={{ marginLeft: "auto", fontSize: 10.5, color: "var(--faint)", display: "inline-flex", alignItems: "center", gap: 8 }}>
+        <span style={{ marginLeft: "auto", fontSize: "var(--fs-xs)", color: "var(--faint)", display: "inline-flex", alignItems: "center", gap: 8 }}>
           <span>── sonuç</span>
           <span>┄┄ koşul</span>
           <span>{allNodes.length} düğüm · {doc.edges.length} kenar</span>
@@ -903,16 +903,16 @@ function StoryFlowInner(props: StoryFlowProps) {
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                       <Layers size={13} color="var(--accent)" />
-                      <strong style={{ fontSize: 12.5, color: "var(--text-strong)" }}>{clusterLabel(key)}</strong>
+                      <strong style={{ fontSize: "var(--fs-md)", color: "var(--text-strong)" }}>{clusterLabel(key)}</strong>
                       <span className="uw-pill" style={{ marginLeft: "auto" }}>{members.length}</span>
                     </div>
-                    <div style={{ fontSize: 10.5, color: "var(--muted)", marginTop: 4 }}>
+                    <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 4 }}>
                       {[...new Set(members.map((m) => m.kind))].map(kindLabel).join(" · ")}
                     </div>
-                    <div style={{ fontSize: 10.5, color: "var(--faint)", marginTop: 5, lineHeight: 1.45 }}>
+                    <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 5, lineHeight: 1.45 }}>
                       {members.slice(0, 4).map((m) => clip(m.id.replace(/^dialog:/, ""), 34)).join(", ")}
                     </div>
-                    <div style={{ fontSize: 10, color: "var(--link)", marginTop: 6 }}>▸ Kümeyi aç</div>
+                    <div style={{ fontSize: "var(--fs-xs)", color: "var(--link)", marginTop: 6 }}>▸ Kümeyi aç</div>
                   </button>
                 ))}
               </div>
@@ -942,7 +942,7 @@ function StoryFlowInner(props: StoryFlowProps) {
             </ReactFlow>
           )}
           {loading ? (
-            <div style={{ position: "absolute", right: 10, top: 8, fontSize: 11, color: "var(--muted)", display: "flex", gap: 5, alignItems: "center" }}>
+            <div style={{ position: "absolute", right: 10, top: 8, fontSize: "var(--fs-sm)", color: "var(--muted)", display: "flex", gap: 5, alignItems: "center" }}>
               <Loader2 size={12} className="spin" /> Yenileniyor…
             </div>
           ) : null}
@@ -958,16 +958,16 @@ function StoryFlowInner(props: StoryFlowProps) {
             minHeight: 0,
           }}
         >
-          <div style={{ padding: "8px 10px", borderBottom: "1px solid var(--border)", fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)", display: "flex", alignItems: "center", gap: 6 }}>
+          <div style={{ padding: "8px 10px", borderBottom: "1px solid var(--border)", fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)", display: "flex", alignItems: "center", gap: 6 }}>
             <Workflow size={13} color="var(--accent)" /> Seçili düğüm
           </div>
-          <div className="uw-scroll" style={{ flex: 1, padding: 10, fontSize: 12, color: "var(--text)", lineHeight: 1.5 }}>
+          <div className="uw-scroll" style={{ flex: 1, padding: 10, fontSize: "var(--fs-md)", color: "var(--text)", lineHeight: 1.5 }}>
             {!selectedNode || !selectedInfo ? (
               <div style={{ color: "var(--muted)" }}>Bir düğüme tıklayın. Çift tık: Diyalog/Menü sekmesinde aç (Decompile modunda Decompile bloğu).</div>
             ) : (
               <>
-                <div className="mono" style={{ color: "var(--text-strong)", fontSize: 12.5, wordBreak: "break-all" }}>{selectedNode.id}</div>
-                <div style={{ color: "var(--muted)", fontSize: 11, marginTop: 2 }}>
+                <div className="mono" style={{ color: "var(--text-strong)", fontSize: "var(--fs-md)", wordBreak: "break-all" }}>{selectedNode.id}</div>
+                <div style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 2 }}>
                   {kindLabel(selectedNode.kind)}{selectedNode.stub ? " · taslak" : ""}
                   {selectedInfo.state ? ` · diyalog durumu` : ""}
                 </div>
@@ -980,10 +980,10 @@ function StoryFlowInner(props: StoryFlowProps) {
                   {unreachableSet.has(selectedNode.id) ? <span style={badge("var(--error)")}>Ulaşılamaz</span> : null}
                 </div>
                 {selectedNode.text?.trim() ? (
-                  <div style={{ marginTop: 8, fontSize: 12.5, whiteSpace: "pre-wrap", userSelect: "text" }}>{selectedNode.text}</div>
+                  <div style={{ marginTop: 8, fontSize: "var(--fs-md)", whiteSpace: "pre-wrap", userSelect: "text" }}>{selectedNode.text}</div>
                 ) : null}
                 {selectedSource ? (
-                  <div className="mono" style={{ marginTop: 8, fontSize: 10.5, color: "var(--faint)" }}>
+                  <div className="mono" style={{ marginTop: 8, fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                     Kaynak: {selectedSource}{selectedDiag ? ` · ${selectedDiag} tanı` : ""}
                   </div>
                 ) : null}
@@ -992,7 +992,7 @@ function StoryFlowInner(props: StoryFlowProps) {
                     <button type="button" className="uw-btn" disabled={!mod} onClick={() => openDecompileBlock(selectedNode.id)}>
                       <FileCode2 size={13} /> Decompile bloğunda aç
                     </button>
-                    {!mod ? <div style={{ fontSize: 10.5, color: "var(--muted)", marginTop: 4 }}>Decompile bloğu için mod yükleyin.</div> : null}
+                    {!mod ? <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 4 }}>Decompile bloğu için mod yükleyin.</div> : null}
                   </div>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
@@ -1028,11 +1028,11 @@ function StoryFlowInner(props: StoryFlowProps) {
                 )}
                 {(selectedNode.options?.length ?? 0) > 0 ? (
                   <div style={{ marginTop: 10 }}>
-                    <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>Seçenekler ({selectedNode.options?.length})</div>
+                    <div style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)" }}>Seçenekler ({selectedNode.options?.length})</div>
                     {(selectedNode.options ?? []).map((opt) => (
                       <div key={`${opt.index}-${opt.id}`} style={{ paddingTop: 5 }}>
-                        <div className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>#{opt.index} · {stripMno(opt.id)}{opt.conditional ? " · koşullu" : ""}</div>
-                        <div style={{ fontSize: 12 }}>{opt.text || opt.id}</div>
+                        <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>#{opt.index} · {stripMno(opt.id)}{opt.conditional ? " · koşullu" : ""}</div>
+                        <div style={{ fontSize: "var(--fs-md)" }}>{opt.text || opt.id}</div>
                         {opt.goes_to?.length ? (
                           <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 2 }}>
                             {opt.goes_to.map((g, i) => (
@@ -1040,7 +1040,7 @@ function StoryFlowInner(props: StoryFlowProps) {
                                 key={`${g.to}-${i}`}
                                 type="button"
                                 className="mono"
-                                style={{ fontSize: 10, padding: "1px 5px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--btn-secondary)", color: "var(--link)", cursor: "pointer" }}
+                                style={{ fontSize: "var(--fs-xs)", padding: "1px 5px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--btn-secondary)", color: "var(--link)", cursor: "pointer" }}
                                 onClick={() => focusNode(g.to)}
                               >
                                 {g.to}
@@ -1054,17 +1054,17 @@ function StoryFlowInner(props: StoryFlowProps) {
                 ) : null}
                 {(selectedNode.lines?.length ?? 0) > 0 ? (
                   <div style={{ marginTop: 10 }}>
-                    <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>UW satırları ({selectedNode.lines?.length})</div>
+                    <div style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)" }}>UW satırları ({selectedNode.lines?.length})</div>
                     {(selectedNode.lines ?? []).slice(0, 12).map((l) => (
-                      <div key={l.id + l.index} style={{ paddingTop: 4, fontSize: 11.5 }}>
-                        <span className="mono" style={{ color: "var(--faint)", fontSize: 10 }}>{l.player ? "OYUNCU" : "NPC"} {l.from} → {l.to}</span>
+                      <div key={l.id + l.index} style={{ paddingTop: 4, fontSize: "var(--fs-sm)" }}>
+                        <span className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-xs)" }}>{l.player ? "OYUNCU" : "NPC"} {l.from} → {l.to}</span>
                         <div>{clip(l.text, 80)}</div>
                       </div>
                     ))}
                   </div>
                 ) : null}
                 {selectedInfo.nativeMenu ? (
-                  <div style={{ fontSize: 10.5, color: "var(--muted)", marginTop: 8 }}>
+                  <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 8 }}>
                     Native menü adı: <span className="mono">{nativeStripMenuId(selectedNode.id)}</span>
                   </div>
                 ) : null}
@@ -1086,7 +1086,7 @@ const inputStyle: CSSProperties = {
   borderRadius: 2,
   background: "var(--input-bg, var(--bg))",
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   outline: "none",
 };
 
@@ -1097,14 +1097,14 @@ const selectStyle: CSSProperties = {
   borderRadius: 2,
   background: "var(--surface)",
   color: "var(--text)",
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
 };
 
 const checkStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   gap: 4,
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   color: "var(--text)",
   whiteSpace: "nowrap",
 };

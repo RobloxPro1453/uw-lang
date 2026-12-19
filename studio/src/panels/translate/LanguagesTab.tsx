@@ -40,7 +40,7 @@ const NAME_TABLE: Record<string, { table: string; prefix: string }> = {
   "item_modifiers.csv": { table: "item_modifiers", prefix: "imod_" },
 };
 
-const btnSm: React.CSSProperties = { height: 24, fontSize: 11.5, padding: "0 8px" };
+const btnSm: React.CSSProperties = { height: 24, fontSize: "var(--fs-sm)", padding: "0 8px" };
 
 function stateLabel(unit: Unit): string {
   if (unit.outdated) return "eskimiş";
@@ -409,7 +409,7 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
 
   if (loading && !scan && !error) {
     return (
-      <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--muted)", background: "var(--bg)", fontSize: 13 }}>
+      <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--muted)", background: "var(--bg)", fontSize: "var(--fs-md)" }}>
         <Loader2 size={16} className="uw-tr-spin" />
         Çeviri atölyesi taranıyor…
       </div>
@@ -421,7 +421,7 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
       <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "var(--bg)", color: "var(--text)" }}>
         <div style={{ maxWidth: 520, background: "var(--surface)", border: "1px solid var(--border-strong)", borderRadius: 2, padding: 18 }}>
           <div style={{ color: "var(--error)", fontWeight: 600, marginBottom: 8 }}>Çeviri atölyesi yüklenemedi</div>
-          <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.5, overflowWrap: "anywhere" }}>{error}</div>
+          <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.5, overflowWrap: "anywhere" }}>{error}</div>
           <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
             <button type="button" className="uw-btn uw-btn-sm" onClick={reload}>Yeniden dene</button>
             <button type="button" className="uw-btn uw-btn-ghost uw-btn-sm" onClick={props.onOpenRecords}>Kayıt Metinleri</button>
@@ -436,8 +436,8 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
       <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "var(--bg)", color: "var(--text)" }}>
         <div style={{ maxWidth: 520, background: "var(--surface)", border: "1px solid var(--border-strong)", borderRadius: 2, padding: 20, textAlign: "left" }}>
           <Languages size={30} style={{ color: "var(--faint)", marginBottom: 10 }} />
-          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>Bu projede henüz dil klasörü yok</div>
-          <div style={{ fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55, marginBottom: 12 }}>
+          <div style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", marginBottom: 8 }}>Bu projede henüz dil klasörü yok</div>
+          <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55, marginBottom: 12 }}>
             <span className="mono">languages/&lt;dil&gt;/*.csv</span> klasörü oluşturarak çeviriye başlayın. Dil eklemeden de
             Kayıt Metinleri sekmesindeki eski görünümü kullanabilirsiniz.
           </div>
@@ -469,8 +469,8 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
     return (
       <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "var(--bg)", color: "var(--text)" }}>
         <div style={{ maxWidth: 520, background: "var(--surface)", border: "1px solid var(--border-strong)", borderRadius: 2, padding: 18 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>languages/{targetLang} içinde CSV dosyası yok</div>
-          <div style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 12 }}>
+          <div style={{ fontSize: "var(--fs-md)", fontWeight: 600, marginBottom: 8 }}>languages/{targetLang} içinde CSV dosyası yok</div>
+          <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", marginBottom: 12 }}>
             Boş bir dil klasörü ekleyebilir ya da başka bir dili kopyalayıp metinlerini boşaltabilirsiniz.
           </div>
           <div style={{ display: "flex", gap: 8 }}>
@@ -503,7 +503,7 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
       key={value}
       type="button"
       className={`uw-pill ${filter === value ? "active" : ""}`}
-      style={{ height: 22, fontSize: 11.5 }}
+      style={{ height: 22, fontSize: "var(--fs-sm)" }}
       onClick={() => setFilter(value)}
     >
       {label}{count !== undefined ? ` ${count.toLocaleString("tr-TR")}` : ""}
@@ -523,23 +523,23 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
       <div style={{ flexShrink: 0, borderBottom: "1px solid var(--border)", background: "var(--chrome)", padding: "6px 10px", display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <Languages size={15} style={{ color: "var(--muted)" }} />
-          <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12 }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-md)" }}>
             Kaynak
             <select
               value={sourceLang}
               onChange={(e) => void changeSourceLang(e.target.value)}
-              style={{ height: 23, fontSize: 11.5, background: "var(--input-bg)", color: "var(--text)", border: "1px solid var(--input-border)", borderRadius: 2 }}
+              style={{ height: 23, fontSize: "var(--fs-sm)", background: "var(--input-bg)", color: "var(--text)", border: "1px solid var(--input-border)", borderRadius: 2 }}
             >
               {sourceChoices.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
           </label>
           <span style={{ color: "var(--faint)" }}>→</span>
-          <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12 }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-md)" }}>
             Hedef
             <select
               value={targetLang}
               onChange={(e) => setTargetLang(e.target.value)}
-              style={{ height: 23, fontSize: 11.5, background: "var(--input-bg)", color: "var(--text)", border: "1px solid var(--input-border)", borderRadius: 2 }}
+              style={{ height: 23, fontSize: "var(--fs-sm)", background: "var(--input-bg)", color: "var(--text)", border: "1px solid var(--input-border)", borderRadius: 2 }}
             >
               {langs.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
@@ -549,12 +549,12 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
           </button>
           <span style={{ width: 1, height: 18, background: "var(--border)" }} />
           {counts && (
-            <span style={{ fontSize: 12, color: "var(--muted)", display: "inline-flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-              <strong style={{ color: "var(--success)", fontSize: 13 }}>%{counts.percent.toLocaleString("tr-TR")} çevrildi</strong>
+            <span style={{ fontSize: "var(--fs-md)", color: "var(--muted)", display: "inline-flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <strong style={{ color: "var(--success)", fontSize: "var(--fs-md)" }}>%{counts.percent.toLocaleString("tr-TR")} çevrildi</strong>
               <span>{counts.total.toLocaleString("tr-TR")} anahtar</span>
               <span style={{ color: counts.missing > 0 ? "var(--error)" : "var(--muted)" }}>{counts.missing.toLocaleString("tr-TR")} eksik</span>
               <span style={{ color: counts.outdated > 0 ? "var(--warning)" : "var(--muted)" }}>{counts.outdated.toLocaleString("tr-TR")} eskimiş</span>
-              <button type="button" onClick={openFindings} style={{ border: "none", background: "transparent", color: warningsCount > 0 ? "var(--warning)" : "var(--muted)", fontSize: 12, cursor: "pointer", padding: 0 }}>
+              <button type="button" onClick={openFindings} style={{ border: "none", background: "transparent", color: warningsCount > 0 ? "var(--warning)" : "var(--muted)", fontSize: "var(--fs-md)", cursor: "pointer", padding: 0 }}>
                 {warningsCount.toLocaleString("tr-TR")} uyarılı birim · {totalFindings.toLocaleString("tr-TR")} denetim sonucu
               </button>
             </span>
@@ -583,7 +583,7 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
               spellCheck={false}
               style={{
                 width: 210, height: 24, padding: "0 8px 0 24px", borderRadius: 2, border: "1px solid var(--input-border)",
-                background: "var(--input-bg)", color: "var(--text)", fontSize: 12, outline: "none",
+                background: "var(--input-bg)", color: "var(--text)", fontSize: "var(--fs-md)", outline: "none",
               }}
             />
           </div>
@@ -612,12 +612,12 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
         </div>
 
         {scan.baselineAt && (
-          <div style={{ fontSize: 11, color: "var(--faint)" }}>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
             Son baseline: {scan.baselineAt}. Kaynakla doğrulanamayan birimler “eskimiş” değil, “kaynakla doğrulanamadı” sayılır.
           </div>
         )}
         {(actionError || actionMsg) && (
-          <div role="status" style={{ fontSize: 12, color: actionError ? "var(--error)" : "var(--success)", display: "flex", gap: 8, alignItems: "center" }}>
+          <div role="status" style={{ fontSize: "var(--fs-md)", color: actionError ? "var(--error)" : "var(--success)", display: "flex", gap: 8, alignItems: "center" }}>
             <span style={{ flex: 1, overflowWrap: "anywhere" }}>{actionError ?? actionMsg}</span>
             <button type="button" className="uw-btn uw-btn-ghost uw-btn-sm" style={btnSm} onClick={() => { setActionError(null); setActionMsg(null); }}>✕</button>
           </div>
@@ -628,7 +628,7 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
       <div style={{ flex: 1, minHeight: 0, display: "flex", overflow: "hidden" }}>
         {/* Left: files */}
         <div style={{ width: 210, flexShrink: 0, display: "flex", flexDirection: "column", minHeight: 0, borderRight: "1px solid var(--border)" }}>
-          <div style={{ padding: "8px 10px 6px", fontSize: 11, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--muted)" }}>
+          <div style={{ padding: "8px 10px 6px", fontSize: "var(--fs-sm)", fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--muted)" }}>
             Dosyalar
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
@@ -640,11 +640,11 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
                 display: "flex", alignItems: "center", gap: 6, width: "100%", height: 27, padding: "0 10px", border: "none",
                 borderLeft: selectedFile === "all" ? "2px solid var(--accent)" : "2px solid transparent",
                 background: selectedFile === "all" ? "var(--list-selected)" : "transparent",
-                color: selectedFile === "all" ? "var(--text-strong)" : "var(--text)", fontSize: 12, textAlign: "left", cursor: "pointer",
+                color: selectedFile === "all" ? "var(--text-strong)" : "var(--text)", fontSize: "var(--fs-md)", textAlign: "left", cursor: "pointer",
               }}
             >
               <span style={{ flex: 1, fontWeight: selectedFile === "all" ? 600 : 400 }}>Tümü</span>
-              <span style={{ fontSize: 11, color: "var(--faint)", fontVariantNumeric: "tabular-nums" }}>{counts?.total.toLocaleString("tr-TR")}</span>
+              <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", fontVariantNumeric: "tabular-nums" }}>{counts?.total.toLocaleString("tr-TR")}</span>
             </button>
             {fileNames.map((file) => {
               const fs = scan.files[file];
@@ -662,7 +662,7 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
                       borderLeft: isSel ? "2px solid var(--accent)" : "2px solid transparent",
                       background: isSel ? "var(--list-selected)" : "transparent",
                       color: isSel ? "var(--text-strong)" : (moduleFile ? "var(--text)" : "var(--muted)"),
-                      fontSize: 12, textAlign: "left", cursor: "pointer",
+                      fontSize: "var(--fs-md)", textAlign: "left", cursor: "pointer",
                     }}
                   >
                     <span style={{ display: "flex", alignItems: "center", gap: 5, width: "100%" }}>
@@ -670,21 +670,21 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
                       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: isSel ? 600 : 400 }}>
                         {file.replace(/\.csv$/i, "")}
                       </span>
-                      <span style={{ fontSize: 11, color: "var(--faint)", fontVariantNumeric: "tabular-nums" }}>{fs.counts.total.toLocaleString("tr-TR")}</span>
+                      <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", fontVariantNumeric: "tabular-nums" }}>{fs.counts.total.toLocaleString("tr-TR")}</span>
                     </span>
                     <span style={{ display: "flex", alignItems: "center", gap: 5, width: "100%" }}>
                       <span style={{ flex: 1, height: 3, background: "var(--border)", borderRadius: 2, overflow: "hidden" }}>
                         <span style={{ display: "block", height: "100%", width: `${Math.min(100, fs.counts.percent)}%`, background: fs.utf8Valid ? "var(--accent)" : "var(--warning)" }} />
                       </span>
-                      <span style={{ fontSize: 10, color: fs.counts.missing > 0 ? "var(--error)" : "var(--faint)" }}>{fs.counts.missing > 0 ? `${fs.counts.missing} eksik` : `%${Math.round(fs.counts.percent)}`}</span>
-                      {fs.counts.outdated > 0 && <span style={{ fontSize: 10, color: "var(--warning)" }}>{fs.counts.outdated} eski</span>}
+                      <span style={{ fontSize: "var(--fs-xs)", color: fs.counts.missing > 0 ? "var(--error)" : "var(--faint)" }}>{fs.counts.missing > 0 ? `${fs.counts.missing} eksik` : `%${Math.round(fs.counts.percent)}`}</span>
+                      {fs.counts.outdated > 0 && <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>{fs.counts.outdated} eski</span>}
                     </span>
                   </button>
                 </div>
               );
             })}
           </div>
-          <div style={{ flexShrink: 0, padding: "6px 10px", borderTop: "1px solid var(--border)", fontSize: 11, color: "var(--muted)" }}>
+          <div style={{ flexShrink: 0, padding: "6px 10px", borderTop: "1px solid var(--border)", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
             <span className="mono">languages/{targetLang}/</span>
           </div>
         </div>
@@ -692,18 +692,18 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
         {/* Middle: units */}
         <div style={{ flex: "0 0 340px", minWidth: 260, display: "flex", flexDirection: "column", minHeight: 0, borderRight: "1px solid var(--border)" }}>
           <div style={{ flexShrink: 0, padding: "8px 10px 6px", display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--muted)", flex: 1 }}>
+            <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--muted)", flex: 1 }}>
               {selectedFile === "all" ? "Tüm dosyalar" : selectedFile}
             </span>
-            <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+            <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               {filteredUnits.length.toLocaleString("tr-TR")} birim
             </span>
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto", borderTop: "1px solid var(--border)" }}>
             {filteredUnits.length === 0 ? (
-              <div style={{ padding: 16, fontSize: 12.5, color: "var(--muted)", lineHeight: 1.55 }}>
+              <div style={{ padding: 16, fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55 }}>
                 Bu süzgeçte birim yok.{" "}
-                <button type="button" onClick={() => { setFilter("all"); setQuery(""); }} style={{ border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", padding: 0, fontSize: 12.5 }}>
+                <button type="button" onClick={() => { setFilter("all"); setQuery(""); }} style={{ border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", padding: 0, fontSize: "var(--fs-md)" }}>
                   Tümünü göster
                 </button>
               </div>
@@ -727,24 +727,24 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         <span style={{ width: 7, height: 7, borderRadius: "50%", background: stateColor(u), flexShrink: 0 }} title={stateLabel(u)} />
-                        <span className="mono" title={u.key} style={{ flex: 1, minWidth: 0, fontSize: 11, color: isSel ? "var(--text-strong)" : "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <span className="mono" title={u.key} style={{ flex: 1, minWidth: 0, fontSize: "var(--fs-sm)", color: isSel ? "var(--text-strong)" : "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {u.key}
                         </span>
-                        {hasDraft && <span title="Kaydedilmemiş taslak" style={{ color: "var(--warning)", fontSize: 12 }}>•</span>}
+                        {hasDraft && <span title="Kaydedilmemiş taslak" style={{ color: "var(--warning)", fontSize: "var(--fs-md)" }}>•</span>}
                         {u.origin !== "csv" && u.origin !== "none" && (
-                          <span title=".uw name_<kod> satırı yönetiyor" style={{ fontSize: 9.5, color: "var(--accent)", border: "1px solid var(--accent-border)", borderRadius: 2, padding: "0 3px" }}>.uw</span>
+                          <span title=".uw name_<kod> satırı yönetiyor" style={{ fontSize: "var(--fs-xs)", color: "var(--accent)", border: "1px solid var(--accent-border)", borderRadius: 2, padding: "0 3px" }}>.uw</span>
                         )}
                       </div>
-                      <div style={{ marginTop: 2, fontSize: 11.5, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      <div style={{ marginTop: 2, fontSize: "var(--fs-sm)", color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {shortPreview(u.source, 90) || "—"}
                       </div>
-                      <div style={{ fontSize: 11.5, color: u.target ? "var(--muted)" : "var(--faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontStyle: u.target ? "normal" : "italic" }}>
+                      <div style={{ fontSize: "var(--fs-sm)", color: u.target ? "var(--muted)" : "var(--faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontStyle: u.target ? "normal" : "italic" }}>
                         {shortPreview(u.target, 90) || "(boş)"}
                       </div>
                       {hasActionableWarning(u) && (
                         <div style={{ marginTop: 2, display: "flex", gap: 4, flexWrap: "wrap" }}>
                           {u.warnings.filter((w) => w !== "TR003" && w !== "TR013" && w !== "TR014").map((w) => (
-                            <span key={w} className="mono" style={{ fontSize: 9.5, color: "var(--warning)" }}>{w}</span>
+                            <span key={w} className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>{w}</span>
                           ))}
                         </div>
                       )}
@@ -766,7 +766,7 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
         {/* Right: context + editor */}
         <div style={{ flex: "1 1 480px", minWidth: 360, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
           {!selectedUnit ? (
-            <div style={{ flex: 1, display: "grid", placeItems: "center", padding: 24, color: "var(--faint)", fontSize: 12.5, textAlign: "center" }}>
+            <div style={{ flex: 1, display: "grid", placeItems: "center", padding: 24, color: "var(--faint)", fontSize: "var(--fs-md)", textAlign: "center" }}>
               Ortadan bir satır seçin; kaynak, bağlam ve hedef düzenleyici burada açılır.
             </div>
           ) : (
@@ -774,17 +774,17 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
               {/* Unit header */}
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
                 <span style={{ width: 8, height: 8, borderRadius: "50%", background: stateColor(selectedUnit) }} />
-                <span style={{ fontSize: 12, fontWeight: 600, color: stateColor(selectedUnit) }}>{stateLabel(selectedUnit)}</span>
-                <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>{selectedUnit.file}</span>
+                <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: stateColor(selectedUnit) }}>{stateLabel(selectedUnit)}</span>
+                <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{selectedUnit.file}</span>
                 <span style={{ color: "var(--faint)" }}>·</span>
-                <span className="mono" title={selectedUnit.key} style={{ fontSize: 12, color: "var(--text-strong)", overflowWrap: "anywhere", flex: 1, minWidth: 120 }}>
+                <span className="mono" title={selectedUnit.key} style={{ fontSize: "var(--fs-md)", color: "var(--text-strong)", overflowWrap: "anywhere", flex: 1, minWidth: 120 }}>
                   {selectedUnit.key}
                 </span>
-                {selectedUnit.line !== null && <span style={{ fontSize: 11, color: "var(--faint)" }}>satır {selectedUnit.line}</span>}
+                {selectedUnit.line !== null && <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>satır {selectedUnit.line}</span>}
               </div>
 
               {readOnly && (
-                <div style={{ marginBottom: 8, padding: "6px 8px", border: "1px solid var(--warning)", borderRadius: 2, color: "var(--warning)", fontSize: 12 }}>
+                <div style={{ marginBottom: 8, padding: "6px 8px", border: "1px solid var(--warning)", borderRadius: 2, color: "var(--warning)", fontSize: "var(--fs-md)" }}>
                   <Lock size={12} style={{ verticalAlign: "-2px", marginRight: 4 }} />
                   UTF-8 değil — salt okunur; dosya dönüştürülmeden düzenlenemez.
                 </div>
@@ -792,7 +792,7 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
 
               {/* Context card */}
               {context && (
-                <div style={{ marginBottom: 10, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", fontSize: 11.5, color: "var(--muted)", lineHeight: 1.55 }}>
+                <div style={{ marginBottom: 10, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.55 }}>
                   {context.dialog ? (
                     <div>
                       <span style={{ color: "var(--muted)" }}>KONUŞAN / DURUM: </span>
@@ -815,7 +815,7 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
                     <div>
                       Kardeş anahtarlar:{" "}
                       {context.siblings.map((s) => (
-                        <button key={s} type="button" onClick={() => setSelectedKey(`${selectedUnit.file}:${s}`)} style={{ border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", padding: "0 4px", fontSize: 11.5 }} className="mono">
+                        <button key={s} type="button" onClick={() => setSelectedKey(`${selectedUnit.file}:${s}`)} style={{ border: "none", background: "transparent", color: "var(--link)", cursor: "pointer", padding: "0 4px", fontSize: "var(--fs-sm)" }} className="mono">
                           {s}
                         </button>
                       ))}
@@ -835,37 +835,37 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
               )}
 
               {/* Source */}
-              <div style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              <div style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>
                 Kaynak ({sourceLang.toLocaleUpperCase("tr")})
               </div>
-              <div style={{ fontSize: 13, lineHeight: 1.55, color: "var(--text-strong)", background: "var(--input-bg)", border: "1px solid var(--input-border)", borderRadius: 2, padding: "8px 10px", whiteSpace: "pre-wrap", overflowWrap: "anywhere", marginBottom: 10, userSelect: "text", minHeight: 34 }}>
+              <div style={{ fontSize: "var(--fs-md)", lineHeight: 1.55, color: "var(--text-strong)", background: "var(--input-bg)", border: "1px solid var(--input-border)", borderRadius: 2, padding: "8px 10px", whiteSpace: "pre-wrap", overflowWrap: "anywhere", marginBottom: 10, userSelect: "text", minHeight: 34 }}>
                 {selectedUnit.source ?? "(kaynak bulunamadı — yalnız anahtar modu)"}
               </div>
 
               {/* Target editor */}
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                <span style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.04em", flex: 1 }}>
+                <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.04em", flex: 1 }}>
                   Hedef ({targetLang.toLocaleUpperCase("tr")})
                 </span>
-                <label style={{ fontSize: 11, color: "var(--muted)", display: "inline-flex", gap: 4, alignItems: "center" }}>
+                <label style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", display: "inline-flex", gap: 4, alignItems: "center" }}>
                   <input type="checkbox" checked={showEscapes} onChange={(e) => setShowEscapes(e.target.checked)} />
                   Kaçışları görünür yap
                 </label>
               </div>
               {nameManaged ? (
-                <div style={{ marginBottom: 8, padding: "6px 8px", border: "1px solid var(--accent-border)", borderRadius: 2, background: "var(--surface)", fontSize: 11.5, color: "var(--muted)" }}>
+                <div style={{ marginBottom: 8, padding: "6px 8px", border: "1px solid var(--accent-border)", borderRadius: 2, background: "var(--surface)", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   Bu ad <span className="mono">.uw</span> kaydındaki <span className="mono">name_{targetLang}</span> satırından gelir; build’de CSV satırını ezer.{" "}
                   {selectedUnit.origin === "both" && <span style={{ color: "var(--warning)" }}>CSV’de farklı metin var (TR015).</span>}
                 </div>
               ) : (
                 selectedUnit.state === "disabled" && (
-                  <div style={{ marginBottom: 8, padding: "6px 8px", border: "1px solid var(--border)", borderRadius: 2, fontSize: 11.5, color: "var(--muted)" }}>
+                  <div style={{ marginBottom: 8, padding: "6px 8px", border: "1px solid var(--border)", borderRadius: 2, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                     Satır <span className="mono">;</span> ile devre dışı. Düzenlemek için önce <strong>Etkinleştir</strong>.
                   </div>
                 )
               )}
               {showEscapes && draft ? (
-                <pre className="mono" style={{ margin: "0 0 6px", padding: "6px 8px", background: "var(--input-bg)", border: "1px solid var(--border)", borderRadius: 2, fontSize: 11.5, whiteSpace: "pre-wrap", color: "var(--muted)" }}>
+                <pre className="mono" style={{ margin: "0 0 6px", padding: "6px 8px", background: "var(--input-bg)", border: "1px solid var(--border)", borderRadius: 2, fontSize: "var(--fs-sm)", whiteSpace: "pre-wrap", color: "var(--muted)" }}>
                   {draft.replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\t/g, "\\t").replace(/"/g, '\\"')}
                 </pre>
               ) : null}
@@ -887,16 +887,16 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
                 aria-label={`${selectedUnit.key} hedef metni`}
                 spellCheck={false}
                 className="uw-input"
-                style={{ width: "100%", height: "auto", padding: "8px 10px", lineHeight: 1.5, resize: "vertical", fontSize: 13, opacity: readOnly || selectedUnit.state === "disabled" ? 0.7 : 1 }}
+                style={{ width: "100%", height: "auto", padding: "8px 10px", lineHeight: 1.5, resize: "vertical", fontSize: "var(--fs-md)", opacity: readOnly || selectedUnit.state === "disabled" ? 0.7 : 1 }}
               />
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 4, fontSize: 11.5, color: "var(--muted)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 4, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 <span>{draft.length.toLocaleString("tr-TR")} karakter</span>
                 {selectedDirty && <span style={{ color: "var(--warning)" }}>• kaydedilmemiş taslak</span>}
                 {nameManaged && <span style={{ color: "var(--accent)" }}>.uw kayıt adı — kaydet .uw dosyasını yazar</span>}
               </div>
 
               {/* Live placeholder + glossary check */}
-              <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 4, fontSize: 11.5 }}>
+              <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)" }}>
                 {livePlaceholders && (
                   <div style={{ color: livePlaceholders.match ? "var(--success)" : "var(--error)" }}>
                     Yer tutucular: {livePlaceholders.match ? "eşleşiyor ✓" : "farklı ⚠"}
@@ -973,20 +973,20 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
               {/* TM suggestions */}
               {tmSuggestions.length > 0 && (
                 <div style={{ marginTop: 12 }}>
-                  <div style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
+                  <div style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
                     Çeviri belleği (TM)
                   </div>
                   {tmSuggestions.map((s, i) => (
-                    <div key={`${s.origin}-${i}`} style={{ padding: "6px 8px", border: "1px solid var(--border)", borderRadius: 2, marginBottom: 4, background: "var(--surface)", fontSize: 12 }}>
+                    <div key={`${s.origin}-${i}`} style={{ padding: "6px 8px", border: "1px solid var(--border)", borderRadius: 2, marginBottom: 4, background: "var(--surface)", fontSize: "var(--fs-md)" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <span style={{ color: "var(--accent)", fontWeight: 600 }}>%{Math.round(s.score * 100)}</span>
-                        <span style={{ color: "var(--muted)", fontSize: 11 }}>{s.context}</span>
+                        <span style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>{s.context}</span>
                         <span style={{ flex: 1 }} />
                         <button type="button" className="uw-btn uw-btn-ghost uw-btn-sm" style={btnSm} onClick={() => setDrafts((d) => ({ ...d, [selectedId as string]: s.target }))}>
                           Uygula
                         </button>
                       </div>
-                      <div style={{ color: "var(--muted)", fontSize: 11 }}>{shortPreview(s.source, 100)}</div>
+                      <div style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>{shortPreview(s.source, 100)}</div>
                       <div>{shortPreview(s.target, 140)}</div>
                     </div>
                   ))}
@@ -995,7 +995,7 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
 
               {/* Note + history */}
               <div style={{ marginTop: 12, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
-                <div style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
+                <div style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 4 }}>
                   <History size={11} style={{ verticalAlign: "-1px", marginRight: 4 }} /> Not ve geçmiş
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
@@ -1004,13 +1004,13 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
                     onChange={(e) => setNoteDraft(e.target.value)}
                     placeholder="Bu birim için not…"
                     spellCheck={false}
-                    style={{ flex: 1, height: 26, padding: "0 8px", borderRadius: 2, border: "1px solid var(--input-border)", background: "var(--input-bg)", color: "var(--text)", fontSize: 12 }}
+                    style={{ flex: 1, height: 26, padding: "0 8px", borderRadius: 2, border: "1px solid var(--input-border)", background: "var(--input-bg)", color: "var(--text)", fontSize: "var(--fs-md)" }}
                   />
                   <button type="button" className="uw-btn uw-btn-sm" style={btnSm} disabled={!!busyAction} onClick={() => void saveNote()}>
                     Notu kaydet
                   </button>
                 </div>
-                <div style={{ marginTop: 6, fontSize: 11.5, color: "var(--muted)" }}>
+                <div style={{ marginTop: 6, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   {history.length === 0 ? (
                     <span>Bu birim için henüz geçmiş kaydı yok.</span>
                   ) : (
@@ -1032,7 +1032,7 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
       {/* Findings panel */}
       {showFindings && (
         <div style={{ flexShrink: 0, height: 165, borderTop: "1px solid var(--border-strong)", background: "var(--surface)", display: "flex", flexDirection: "column", minHeight: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 10px", borderBottom: "1px solid var(--border)", background: "var(--chrome)", fontSize: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 10px", borderBottom: "1px solid var(--border)", background: "var(--chrome)", fontSize: "var(--fs-md)" }}>
             <AlertTriangle size={13} style={{ color: "var(--warning)" }} />
             <strong>Çeviri denetim sonuçları</strong>
             <span style={{ color: "var(--muted)" }}>{scan.findings.length.toLocaleString("tr-TR")} sonuç</span>
@@ -1052,10 +1052,10 @@ export default function LanguagesTab(props: { root: string; onOpenRecords: () =>
                 }}
                 style={{
                   display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "3px 10px", border: "none", borderBottom: "1px solid var(--border)",
-                  background: "transparent", color: "var(--text)", fontSize: 12, textAlign: "left", cursor: "pointer",
+                  background: "transparent", color: "var(--text)", fontSize: "var(--fs-md)", textAlign: "left", cursor: "pointer",
                 }}
               >
-                <span style={{ width: 70, color: f.severity === "error" ? "var(--error)" : f.severity === "warning" ? "var(--warning)" : "var(--muted)", fontSize: 10.5, textTransform: "uppercase" }}>{f.severity}</span>
+                <span style={{ width: 70, color: f.severity === "error" ? "var(--error)" : f.severity === "warning" ? "var(--warning)" : "var(--muted)", fontSize: "var(--fs-xs)", textTransform: "uppercase" }}>{f.severity}</span>
                 <span className="mono" style={{ width: 52, color: "var(--warning)" }}>{f.code}</span>
                 <span className="mono" style={{ width: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--muted)" }}>{f.file}:{f.line}</span>
                 <span className="mono" style={{ width: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--faint)" }}>{f.key ?? ""}</span>

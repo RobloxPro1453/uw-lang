@@ -447,7 +447,7 @@ export default function SceneWorkspace({ params }: Props) {
           minWidth: 0,
         }}
       >
-        <div className="uw-banner" style={{ margin: "6px 10px", fontSize: 12, flexShrink: 0 }}>
+        <div className="uw-banner" style={{ margin: "6px 10px", fontSize: "var(--fs-md)", flexShrink: 0 }}>
           <Info size={13} /> Salt okur demo — masaüstü uygulamasında proje dosyaları açılır.
           Aşağıdaki sahne sentetik örnek veridir; hiçbir dosyaya yazılmaz.
         </div>
@@ -526,7 +526,7 @@ export default function SceneWorkspace({ params }: Props) {
         </div>
         <span style={{ flex: 1 }} />
         {indexResult && (
-          <span style={{ fontSize: 11, color: "var(--faint)" }}>
+          <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
             {indexResult.scannedScoFiles} .sco tarandı
           </span>
         )}
@@ -545,7 +545,7 @@ export default function SceneWorkspace({ params }: Props) {
           className="uw-banner"
           style={{
             margin: "6px 8px 0",
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             flexShrink: 0,
             borderColor: "var(--warning, #d9a441)",
             display: "flex",
@@ -564,7 +564,7 @@ export default function SceneWorkspace({ params }: Props) {
       {indexResult && indexResult.scanErrors.length > 0 && (
         <div
           className="uw-banner"
-          style={{ margin: "6px 8px 0", fontSize: 11.5, flexShrink: 0 }}
+          style={{ margin: "6px 8px 0", fontSize: "var(--fs-sm)", flexShrink: 0 }}
         >
           <AlertTriangle size={13} />
           <span>
@@ -575,15 +575,15 @@ export default function SceneWorkspace({ params }: Props) {
       )}
 
       {!workspace ? (
-        <div style={{ padding: 24, fontSize: 12.5, color: "var(--muted)" }}>
+        <div style={{ padding: 24, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
           Önce bir klasör açın.
         </div>
       ) : loading && !loaded ? (
-        <div style={{ padding: 24, fontSize: 12.5, color: "var(--muted)" }}>
+        <div style={{ padding: 24, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
           Sahne kayıtları ve .sco dosyaları taranıyor…
         </div>
       ) : error && !loaded ? (
-        <div className="uw-banner uw-banner-error" style={{ margin: 12, fontSize: 12 }}>
+        <div className="uw-banner uw-banner-error" style={{ margin: 12, fontSize: "var(--fs-md)" }}>
           Sahne listesi okunamadı: {error}
         </div>
       ) : (
@@ -606,7 +606,7 @@ export default function SceneWorkspace({ params }: Props) {
                 rowHeight={56}
                 keyOf={(s) => s.sceneId}
                 empty={
-                  <div style={{ padding: 12, fontSize: 12, color: "var(--muted)" }}>
+                  <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
                     {sceneRecords.length === 0
                       ? "Projede sahne kaydı yok. Kayıt Atölyesi'nde `new scene` oluşturun."
                       : "Eşleşen sahne kaydı yok."}
@@ -650,7 +650,7 @@ export default function SceneWorkspace({ params }: Props) {
                         <span
                           className="mono"
                           style={{
-                            fontSize: 12,
+                            fontSize: "var(--fs-md)",
                             flex: 1,
                             overflow: "hidden",
                             textOverflow: "ellipsis",
@@ -659,11 +659,11 @@ export default function SceneWorkspace({ params }: Props) {
                         >
                           {s.sceneId}
                         </span>
-                        <span className="uw-badge" style={{ fontSize: 10, padding: "1px 4px" }}>
+                        <span className="uw-badge" style={{ fontSize: "var(--fs-xs)", padding: "1px 4px" }}>
                           {s.recordMode}
                         </span>
                       </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10.5 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-xs)" }}>
                         <span style={{ color: st.color }}>{st.text}</span>
                         {s.sco && (
                           <span className="mono" style={{ color: "var(--faint)" }}>
@@ -672,7 +672,7 @@ export default function SceneWorkspace({ params }: Props) {
                         )}
                       </div>
                       {s.sco && s.sco.terrainLayers > 0 && (
-                        <div className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>
+                        <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                           AI {s.sco.aiVertices}/{s.sco.aiEdges}/{s.sco.aiFaces} · {s.sco.terrainLayers} kat.
                         </div>
                       )}
@@ -687,7 +687,7 @@ export default function SceneWorkspace({ params }: Props) {
                 rowHeight={42}
                 keyOf={(r) => recordKey(r)}
                 empty={
-                  <div style={{ padding: 12, fontSize: 12, color: "var(--muted)" }}>
+                  <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
                     {propRecords.length === 0 ? "Projede scene_prop kaydı yok." : "Eşleşen prop yok."}
                   </div>
                 }
@@ -722,7 +722,7 @@ export default function SceneWorkspace({ params }: Props) {
                         <span
                           className="mono"
                           style={{
-                            fontSize: 12,
+                            fontSize: "var(--fs-md)",
                             flex: 1,
                             overflow: "hidden",
                             textOverflow: "ellipsis",
@@ -731,14 +731,14 @@ export default function SceneWorkspace({ params }: Props) {
                         >
                           {r.id}
                         </span>
-                        <span className="uw-badge" style={{ fontSize: 10, padding: "1px 4px" }}>
+                        <span className="uw-badge" style={{ fontSize: "var(--fs-xs)", padding: "1px 4px" }}>
                           {r.mode}
                         </span>
                       </div>
                       <div
                         className="mono"
                         style={{
-                          fontSize: 10.5,
+                          fontSize: "var(--fs-xs)",
                           color: "var(--faint)",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
@@ -758,7 +758,7 @@ export default function SceneWorkspace({ params }: Props) {
                 rowHeight={48}
                 keyOf={(s) => s.relPath}
                 empty={
-                  <div style={{ padding: 12, fontSize: 12, color: "var(--muted)" }}>
+                  <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
                     {allScos.length === 0 ? ".sco dosyası bulunamadı." : "Eşleşen .sco yok."}
                   </div>
                 }
@@ -792,7 +792,7 @@ export default function SceneWorkspace({ params }: Props) {
                         <span
                           className="mono"
                           style={{
-                            fontSize: 11.5,
+                            fontSize: "var(--fs-sm)",
                             flex: 1,
                             overflow: "hidden",
                             textOverflow: "ellipsis",
@@ -804,7 +804,7 @@ export default function SceneWorkspace({ params }: Props) {
                         <span
                           className="uw-badge"
                           style={{
-                            fontSize: 10,
+                            fontSize: "var(--fs-xs)",
                             padding: "1px 4px",
                             color: s.orphan ? "var(--warning, #d9a441)" : undefined,
                           }}
@@ -815,7 +815,7 @@ export default function SceneWorkspace({ params }: Props) {
                       <div
                         className="mono"
                         style={{
-                          fontSize: 10,
+                          fontSize: "var(--fs-xs)",
                           color: "var(--faint)",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
@@ -835,7 +835,7 @@ export default function SceneWorkspace({ params }: Props) {
           {/* Center / detail */}
           <div style={{ flex: 1, minWidth: 0, minHeight: 0, position: "relative" }}>
             {openLoading ? (
-              <div style={{ padding: 24, fontSize: 12.5, color: "var(--muted)" }}>
+              <div style={{ padding: 24, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
                 Sahne açılıyor ve önizleme hazırlanıyor…
                 <div style={{ marginTop: 8 }}>
                   <button type="button" className="uw-btn uw-btn-sm" onClick={closeOpened}>
@@ -857,7 +857,7 @@ export default function SceneWorkspace({ params }: Props) {
               />
             ) : openError ? (
               <div style={{ padding: 16 }}>
-                <div className="uw-banner uw-banner-error" style={{ fontSize: 12, whiteSpace: "pre-wrap" }}>
+                <div className="uw-banner uw-banner-error" style={{ fontSize: "var(--fs-md)", whiteSpace: "pre-wrap" }}>
                   Sahne açılamadı: {openError}
                 </div>
                 <div style={{ marginTop: 10 }}>
@@ -1010,7 +1010,7 @@ export default function SceneWorkspace({ params }: Props) {
 
 function FieldsTable({ record }: { record: TableRecord }) {
   return (
-    <table className="uw-table" style={{ fontSize: 12 }}>
+    <table className="uw-table" style={{ fontSize: "var(--fs-md)" }}>
       <thead>
         <tr>
           <th style={{ width: 210 }}>Alan</th>
@@ -1024,7 +1024,7 @@ function FieldsTable({ record }: { record: TableRecord }) {
             <td className="mono" style={{ color: f.written ? "var(--text-strong)" : "var(--muted)" }}>
               {f.name}
             </td>
-            <td className="mono" style={{ color: "var(--faint)", fontSize: 11.5 }}>
+            <td className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>
               {f.ty}
             </td>
             <td
@@ -1094,7 +1094,7 @@ function SceneSummary({
 }) {
   if (!entry && !record) {
     return (
-      <div style={{ padding: 24, fontSize: 12.5, color: "var(--muted)" }}>
+      <div style={{ padding: 24, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
         Soldan bir sahne kaydı seçin.
       </div>
     );
@@ -1106,7 +1106,7 @@ function SceneSummary({
     <SummaryShell
       actions={
         <>
-          <span className="uw-heading" style={{ fontSize: 13 }}>
+          <span className="uw-heading" style={{ fontSize: "var(--fs-md)" }}>
             <span className="mono">{id}</span>
           </span>
           {record && <span className="uw-badge">{record.mode}</span>}
@@ -1139,13 +1139,13 @@ function SceneSummary({
     >
       <div style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
         {record && (
-          <div className="mono" style={{ fontSize: 11.5, color: "var(--faint)" }}>
+          <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
             {record.file}:{record.line}
             {record.error ? " · kayıt doğrulama hatası var" : ""}
           </div>
         )}
         {record?.error && (
-          <div className="uw-banner uw-banner-error" style={{ fontSize: 12, whiteSpace: "pre-wrap" }}>
+          <div className="uw-banner uw-banner-error" style={{ fontSize: "var(--fs-md)", whiteSpace: "pre-wrap" }}>
             {record.error}
           </div>
         )}
@@ -1155,7 +1155,7 @@ function SceneSummary({
             border: "1px solid var(--border)",
             borderRadius: 6,
             padding: "8px 10px",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             display: "flex",
             flexDirection: "column",
             gap: 4,
@@ -1217,13 +1217,13 @@ function SceneSummary({
 
         {record ? (
           <div>
-            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+            <div style={{ fontSize: "var(--fs-md)", fontWeight: 600, marginBottom: 4 }}>
               Kayıt alanları (salt okur)
             </div>
             <FieldsTable record={record} />
           </div>
         ) : (
-          <div className="uw-banner" style={{ fontSize: 12 }}>
+          <div className="uw-banner" style={{ fontSize: "var(--fs-md)" }}>
             Bu `.sco` sahipsiz ya da eşleşen kayıt okunamadı. Sahipsiz dosyalar derlemede kopyalanmaz
             ve <span className="mono">unused</span> uyarısı alır.
           </div>
@@ -1248,7 +1248,7 @@ function RecordSummary({
 }) {
   if (!record) {
     return (
-      <div style={{ padding: 24, fontSize: 12.5, color: "var(--muted)" }}>
+      <div style={{ padding: 24, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
         Soldan bir kayıt seçin.
       </div>
     );
@@ -1258,7 +1258,7 @@ function RecordSummary({
     <SummaryShell
       actions={
         <>
-          <span className="uw-heading" style={{ fontSize: 13, fontFamily: "monospace" }}>
+          <span className="uw-heading" style={{ fontSize: "var(--fs-md)", fontFamily: "monospace" }}>
             {record.id}
           </span>
           <span className="uw-badge">{record.mode}</span>
@@ -1277,18 +1277,18 @@ function RecordSummary({
       }
     >
       <div style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="mono" style={{ fontSize: 11.5, color: "var(--faint)" }}>
+        <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
           {record.file}:{record.line}
           {mesh ? ` · mesh: ${mesh}` : ""}
         </div>
         {record.error && (
-          <div className="uw-banner uw-banner-error" style={{ fontSize: 12, whiteSpace: "pre-wrap" }}>
+          <div className="uw-banner uw-banner-error" style={{ fontSize: "var(--fs-md)", whiteSpace: "pre-wrap" }}>
             {record.error}
           </div>
         )}
         <div
           style={{
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             color: "var(--muted)",
             border: "1px solid var(--border)",
             borderRadius: 5,
@@ -1322,7 +1322,7 @@ function ScoSummary({
 }) {
   if (!sco) {
     return (
-      <div style={{ padding: 24, fontSize: 12.5, color: "var(--muted)" }}>
+      <div style={{ padding: 24, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
         Soldan bir `.sco` dosyası seçin.
       </div>
     );
@@ -1331,7 +1331,7 @@ function ScoSummary({
     <SummaryShell
       actions={
         <>
-          <span className="uw-heading mono" style={{ fontSize: 13 }}>
+          <span className="uw-heading mono" style={{ fontSize: "var(--fs-md)" }}>
             {sco.fileName}
           </span>
           <span className="uw-badge">{detectBadge(sco.detect, sco.version)}</span>
@@ -1360,7 +1360,7 @@ function ScoSummary({
       }
     >
       <div style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="mono" style={{ fontSize: 11.5, color: "var(--faint)" }}>
+        <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
           {sco.relPath} · {fmtBytes(sco.size)}
           {sco.ownerSceneId ? ` · kayıt: ${sco.ownerSceneId}` : " · sahipsiz (unused)"}
         </div>
@@ -1368,7 +1368,7 @@ function ScoSummary({
           <div
             className="uw-banner"
             style={{
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               borderColor: sco.detect === "not_sco" || sco.detect === "malformed" ? "var(--warning, #d9a441)" : undefined,
             }}
           >
@@ -1383,7 +1383,7 @@ function ScoSummary({
             display: "grid",
             gridTemplateColumns: "150px 1fr",
             gap: "4px 10px",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
           }}
         >
           <span style={{ color: "var(--muted)" }}>Biçim</span>
@@ -1403,26 +1403,26 @@ function ScoSummary({
           {sco.sha256 && (
             <>
               <span style={{ color: "var(--muted)" }}>SHA-256</span>
-              <span className="mono" style={{ wordBreak: "break-all", fontSize: 11.5 }}>
+              <span className="mono" style={{ wordBreak: "break-all", fontSize: "var(--fs-sm)" }}>
                 {sco.sha256}
               </span>
             </>
           )}
         </div>
-        <div style={{ fontSize: 11.5, color: "var(--muted)", lineHeight: 1.5 }}>
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.5 }}>
           Salt okur inceleme: 3B önizleme, nesne listesi, özellik ve teşhis sekmeleri bu dilimde
           açıktır. Düzenleme/yazma S19b güvenli yazıcı dilimiyle gelir; eski (v0/v2/v3) dosyalar
           için oyunda Edit Mode'da açıp yeniden kaydetme yönlendirmesi belge içinde verilir.
         </div>
         {ownerRecord ? (
           <div>
-            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+            <div style={{ fontSize: "var(--fs-md)", fontWeight: 600, marginBottom: 4 }}>
               Eşleşen sahne kaydı: <span className="mono">{ownerRecord.id}</span>
             </div>
             <FieldsTable record={ownerRecord} />
           </div>
         ) : (
-          <div className="uw-banner" style={{ fontSize: 12 }}>
+          <div className="uw-banner" style={{ fontSize: "var(--fs-md)" }}>
             Bu dosya için <span className="mono">new scene</span> kaydı yok. Derleyici yalnız
             kayıtlı sahnelerin dosyalarını kopyalar; sahipsiz dosyalar <span className="mono">unused</span>{" "}
             uyarısı verir. Kaydı Kayıt Atölyesi'nde oluşturup id'yi dosya adıyla eşleyin.

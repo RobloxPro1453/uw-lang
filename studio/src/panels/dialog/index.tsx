@@ -951,7 +951,7 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--bg)", color: "var(--text)" }}>
       {/* Top toolbar */}
       <div className="uw-toolbar" style={{ flexWrap: "wrap", gap: 5 }}>
-        <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", marginRight: 2 }}>Hikâye Atölyesi</span>
+        <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", marginRight: 2 }}>Hikâye Atölyesi</span>
         {tabBtn("dialog", "Diyalog", <MessageSquare size={12} />)}
         {tabBtn("menu", "Menü", <Table2 size={12} />)}
         {tabBtn("flow", "Akış", <Code2 size={12} />)}
@@ -969,7 +969,7 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
               onKeyDown={(e) => e.stopPropagation()}
               placeholder={tab === "dialog" ? "Durum / metin ara (Ctrl+F)…" : "Menü / seçenek ara (Ctrl+F)…"}
               aria-label="Hikâye atölyesi arama"
-              style={{ flex: 1, minWidth: 0, height: 24, border: "1px solid var(--border-strong)", borderRadius: 2, background: "var(--bg)", color: "var(--text)", fontSize: 11.5, padding: "0 6px" }}
+              style={{ flex: 1, minWidth: 0, height: 24, border: "1px solid var(--border-strong)", borderRadius: 2, background: "var(--bg)", color: "var(--text)", fontSize: "var(--fs-sm)", padding: "0 6px" }}
             />
           </div>
         ) : (
@@ -981,33 +981,33 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
         <button type="button" className="uw-btn" onClick={refreshAll} disabled={loading} title="Yenile (F5)">
           {loading ? <Loader2 size={12} className="spin" /> : <RefreshCw size={12} />} Yenile
         </button>
-        <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
           {draft ? "taslak: 1" : "taslak: 0"}{selectedStateMeta ? ` · ${selectedStateMeta.state}` : ""}
         </span>
       </div>
 
       {/* Notices */}
       {error ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", background: "var(--error-soft)", borderBottom: "1px solid var(--error)", color: "var(--error)", fontSize: 11.5 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", background: "var(--error-soft)", borderBottom: "1px solid var(--error)", color: "var(--error)", fontSize: "var(--fs-sm)" }}>
           <AlertTriangle size={12} /> {error}
-          <button type="button" className="uw-btn" style={{ marginLeft: "auto", height: 21, fontSize: 10.5 }} onClick={() => setError(null)}>Kapat</button>
+          <button type="button" className="uw-btn" style={{ marginLeft: "auto", height: 21, fontSize: "var(--fs-xs)" }} onClick={() => setError(null)}>Kapat</button>
         </div>
       ) : null}
       {notice ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "3px 8px", background: "var(--success-soft)", borderBottom: "1px solid var(--border)", color: "var(--success)", fontSize: 11.5 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "3px 8px", background: "var(--success-soft)", borderBottom: "1px solid var(--border)", color: "var(--success)", fontSize: "var(--fs-sm)" }}>
           {notice}
-          <button type="button" className="uw-btn" style={{ marginLeft: "auto", height: 21, fontSize: 10.5 }} onClick={() => setNotice(null)}>Kapat</button>
+          <button type="button" className="uw-btn" style={{ marginLeft: "auto", height: 21, fontSize: "var(--fs-xs)" }} onClick={() => setNotice(null)}>Kapat</button>
         </div>
       ) : null}
       {translateNotice ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", background: "var(--warning-soft)", borderBottom: "1px solid var(--warning)", color: "var(--warning)", fontSize: 11.5 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", background: "var(--warning-soft)", borderBottom: "1px solid var(--warning)", color: "var(--warning)", fontSize: "var(--fs-sm)" }}>
           <ShieldAlert size={12} /> Satır sırası değişti: çeviri <span className="mono">dlga_…&lt;N&gt;</span> anahtarlarının .N sırası kaymış olabilir. Çeviri panelinden kontrol edin.
-          <button type="button" className="uw-btn" style={{ height: 21, fontSize: 10.5 }} onClick={() => { openPanel("translate"); }}>Çeviri panelini aç</button>
-          <button type="button" className="uw-btn" style={{ height: 21, fontSize: 10.5, marginLeft: "auto" }} onClick={() => setTranslateNotice(false)}>Kapat</button>
+          <button type="button" className="uw-btn" style={{ height: 21, fontSize: "var(--fs-xs)" }} onClick={() => { openPanel("translate"); }}>Çeviri panelini aç</button>
+          <button type="button" className="uw-btn" style={{ height: 21, fontSize: "var(--fs-xs)", marginLeft: "auto" }} onClick={() => setTranslateNotice(false)}>Kapat</button>
         </div>
       ) : null}
       {index?.parseErrors?.length ? (
-        <div style={{ padding: "3px 8px", background: "var(--warning-soft)", borderBottom: "1px solid var(--border)", fontSize: 10.5, color: "var(--warning)" }}>
+        <div style={{ padding: "3px 8px", background: "var(--warning-soft)", borderBottom: "1px solid var(--border)", fontSize: "var(--fs-xs)", color: "var(--warning)" }}>
           {index.parseErrors.length} dosya ayrıştırılamadı (dizin dışında bırakıldı): {index.parseErrors.slice(0, 3).map((e) => e.file).join(", ")}{index.parseErrors.length > 3 ? "…" : ""}
         </div>
       ) : null}
@@ -1016,7 +1016,7 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
       {tab === "flow" ? (
         <div style={{ flex: 1, minHeight: 0 }}>
           {mode === "decompile" && !mod && !decompDoc && flowError ? (
-            <div style={{ padding: 12, color: "var(--error)", fontSize: 12 }}>Decompile grafiği yüklenemedi: {flowError}</div>
+            <div style={{ padding: 12, color: "var(--error)", fontSize: "var(--fs-md)" }}>Decompile grafiği yüklenemedi: {flowError}</div>
           ) : null}
           <StoryFlow
             doc={activeFlowDoc}
@@ -1092,7 +1092,7 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                   ))}
                 </div>
                 <div className="uw-scroll uw-pane-list" style={{ flex: 1 }}>
-                  {filteredStates.length === 0 ? <div style={{ padding: 10, fontSize: 11.5, color: "var(--muted)" }}>Eşleşen diyalog durumu yok.</div> : null}
+                  {filteredStates.length === 0 ? <div style={{ padding: 10, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Eşleşen diyalog durumu yok.</div> : null}
                   {filteredStates.map((s) => (
                     <button
                       key={s.state}
@@ -1102,19 +1102,19 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                       style={listRowStyle(selectedState === s.state && !selectedNewDialog)}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                        <span className="mono" style={{ fontSize: 11.5, color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>{s.state}</span>
+                        <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>{s.state}</span>
                         {s.isInitial ? <span style={miniBadge("var(--link)")} title="Başlangıç durumu (kit)">başlangıç</span> : null}
                         {s.reachable === false ? <span style={miniBadge("var(--error)")}>ulaşılamaz</span> : null}
                         {s.hasChanged ? <span style={miniBadge("var(--warning)")}>değişti</span> : null}
                       </div>
-                      <div style={{ fontSize: 10, color: "var(--muted)", marginTop: 1 }}>
+                      <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 1 }}>
                         {s.uwCount} UW · {s.nativeCount} Native{s.overrideCount ? ` · ${s.overrideCount} ezik` : ""}
                       </div>
                     </button>
                   ))}
                   {index?.newDialogs?.length ? (
                     <>
-                      <div style={{ padding: "6px 8px 3px", fontSize: 10, color: "var(--muted)", borderTop: "1px solid var(--border)", marginTop: 4 }}>UW diyalog kayıtları (ham)</div>
+                      <div style={{ padding: "6px 8px 3px", fontSize: "var(--fs-xs)", color: "var(--muted)", borderTop: "1px solid var(--border)", marginTop: 4 }}>UW diyalog kayıtları (ham)</div>
                       {index.newDialogs.map((nd) => (
                         <button
                           key={`${nd.file}:${nd.line}:${nd.id}`}
@@ -1129,21 +1129,21 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                           }}
                           style={listRowStyle(selectedNewDialog?.id === nd.id && selectedNewDialog?.line === nd.line)}
                         >
-                          <div className="mono" style={{ fontSize: 11.5, color: "var(--text-strong)" }}>new dialog.{nd.id}</div>
-                          <div style={{ fontSize: 10, color: "var(--muted)" }}>ham kayıt · {nd.file}:{nd.line}</div>
+                          <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)" }}>new dialog.{nd.id}</div>
+                          <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>ham kayıt · {nd.file}:{nd.line}</div>
                         </button>
                       ))}
                     </>
                   ) : null}
                 </div>
                 <div style={{ padding: 6, borderTop: "1px solid var(--border)", display: "flex", gap: 4, flexWrap: "wrap" }}>
-                  <button type="button" className="uw-btn" style={{ flex: 1, height: 24, fontSize: 11 }} disabled={!selectedState} onClick={() => { setAddLine({ player: false, to: "close_window", text: "", when: "", body: "" }); setSelectedLineKey(null); setSelectedNewDialog(null); setDraft(null); }}>
+                  <button type="button" className="uw-btn" style={{ flex: 1, height: 24, fontSize: "var(--fs-sm)" }} disabled={!selectedState} onClick={() => { setAddLine({ player: false, to: "close_window", text: "", when: "", body: "" }); setSelectedLineKey(null); setSelectedNewDialog(null); setDraft(null); }}>
                     <Plus size={11} /> Yeni satır
                   </button>
-                  <button type="button" className="uw-btn" style={{ flex: 1, height: 24, fontSize: 11 }} disabled={!selectedState} onClick={() => { setAddLine({ player: true, to: "close_window", text: "", when: "", body: "" }); setSelectedLineKey(null); setSelectedNewDialog(null); setDraft(null); }}>
+                  <button type="button" className="uw-btn" style={{ flex: 1, height: 24, fontSize: "var(--fs-sm)" }} disabled={!selectedState} onClick={() => { setAddLine({ player: true, to: "close_window", text: "", when: "", body: "" }); setSelectedLineKey(null); setSelectedNewDialog(null); setDraft(null); }}>
                     <Plus size={11} /> Yeni seçenek
                   </button>
-                  <button type="button" className="uw-btn" style={{ flex: "1 1 100%", height: 24, fontSize: 11 }} onClick={() => { setTab("menu"); setInspectorSection("newmenu"); setSelectedOptionKey(null); setAddOptionInit(null); setDraft(null); }}>
+                  <button type="button" className="uw-btn" style={{ flex: "1 1 100%", height: 24, fontSize: "var(--fs-sm)" }} onClick={() => { setTab("menu"); setInspectorSection("newmenu"); setSelectedOptionKey(null); setAddOptionInit(null); setDraft(null); }}>
                     <Plus size={11} /> Yeni menü
                   </button>
                 </div>
@@ -1158,28 +1158,28 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                   ))}
                 </div>
                 <div className="uw-scroll uw-pane-list" style={{ flex: 1 }}>
-                  {filteredMenus.length === 0 ? <div style={{ padding: 10, fontSize: 11.5, color: "var(--muted)" }}>Eşleşen menü yok.</div> : null}
+                  {filteredMenus.length === 0 ? <div style={{ padding: 10, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Eşleşen menü yok.</div> : null}
                   {filteredMenus.map((m) => {
                     const changed = !!(m.overrideMenu || m.enterHooks.length || m.options.some((o) => o.edited || o.hidden));
                     return (
                       <button key={m.key} type="button" onClick={() => selectMenu(m.key)} aria-pressed={selectedMenuKey === m.key} style={listRowStyle(selectedMenuKey === m.key)}>
                         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                          <span className="mono" style={{ fontSize: 11.5, color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>{m.name}</span>
+                          <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>{m.name}</span>
                           <span style={miniBadge(m.native ? "var(--muted)" : "var(--link)")}>{m.native ? "Native" : "UW"}</span>
                           {changed ? <span style={miniBadge("var(--warning)")}>değişti</span> : null}
                           {m.reachable === false ? <span style={miniBadge("var(--error)")}>ulaşılamaz</span> : null}
                         </div>
-                        <div style={{ fontSize: 10.5, color: "var(--muted)", marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{clip(m.text || "(metin yok)", 42)}</div>
-                        <div style={{ fontSize: 10, color: "var(--faint)", marginTop: 1 }}>{m.options.length} seçenek{m.backgroundMesh ? ` · mesh.${meshDisplayName(m.backgroundMesh)}` : ""}</div>
+                        <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{clip(m.text || "(metin yok)", 42)}</div>
+                        <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 1 }}>{m.options.length} seçenek{m.backgroundMesh ? ` · mesh.${meshDisplayName(m.backgroundMesh)}` : ""}</div>
                       </button>
                     );
                   })}
                 </div>
                 <div style={{ padding: 6, borderTop: "1px solid var(--border)", display: "flex", gap: 4, flexWrap: "wrap" }}>
-                  <button type="button" className="uw-btn" style={{ flex: 1, height: 24, fontSize: 11 }} disabled={!selectedMenu} onClick={() => { setAddOptionInit(null); setSelectedOptionKey(null); setInspectorSection("addoption"); setDraft(null); }}>
+                  <button type="button" className="uw-btn" style={{ flex: 1, height: 24, fontSize: "var(--fs-sm)" }} disabled={!selectedMenu} onClick={() => { setAddOptionInit(null); setSelectedOptionKey(null); setInspectorSection("addoption"); setDraft(null); }}>
                     <Plus size={11} /> Yeni seçenek
                   </button>
-                  <button type="button" className="uw-btn" style={{ flex: 1, height: 24, fontSize: 11 }} onClick={() => { setInspectorSection("newmenu"); setSelectedOptionKey(null); setAddOptionInit(null); setDraft(null); }}>
+                  <button type="button" className="uw-btn" style={{ flex: 1, height: 24, fontSize: "var(--fs-sm)" }} onClick={() => { setInspectorSection("newmenu"); setSelectedOptionKey(null); setAddOptionInit(null); setDraft(null); }}>
                     <Plus size={11} /> Yeni menü
                   </button>
                 </div>
@@ -1191,11 +1191,11 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
           <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
             {nativeCodeView ? (
               <div style={{ borderBottom: "1px solid var(--border)", background: "var(--surface)", padding: "5px 8px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "var(--text-strong)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--fs-sm)", color: "var(--text-strong)" }}>
                   <Code2 size={12} /> Native kaynak — <span className="mono">{nativeCodeView.target}</span>
-                  <button type="button" className="uw-btn" style={{ marginLeft: "auto", height: 20, fontSize: 10 }} onClick={() => setNativeCodeView(null)}><X size={10} /> Kapat</button>
+                  <button type="button" className="uw-btn" style={{ marginLeft: "auto", height: 20, fontSize: "var(--fs-xs)" }} onClick={() => setNativeCodeView(null)}><X size={10} /> Kapat</button>
                 </div>
-                <pre className="mono uw-scroll" style={{ margin: "4px 0 0", maxHeight: 140, overflow: "auto", fontSize: 10.5, color: "var(--text)", whiteSpace: "pre-wrap" }}>{nativeCodeView.code}</pre>
+                <pre className="mono uw-scroll" style={{ margin: "4px 0 0", maxHeight: 140, overflow: "auto", fontSize: "var(--fs-xs)", color: "var(--text)", whiteSpace: "pre-wrap" }}>{nativeCodeView.code}</pre>
               </div>
             ) : null}
 
@@ -1205,21 +1205,21 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                   <NewDialogCard decl={selectedNewDialog} onOpenTables={() => openPanel("tables")} />
                 </div>
               ) : !selectedState ? (
-                <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)", fontSize: 12.5 }}>Soldan bir diyalog durumu seçin.</div>
+                <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)", fontSize: "var(--fs-md)" }}>Soldan bir diyalog durumu seçin.</div>
               ) : (
                 <>
                   <div style={{ padding: "6px 10px", borderBottom: "1px solid var(--border)", background: "var(--surface)", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <span className="mono" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>dialog.{selectedState}</span>
-                    <span style={{ fontSize: 10.5, color: "var(--muted)" }}>{selectedStateMeta ? `${selectedStateMeta.uwCount} UW · ${selectedStateMeta.nativeCount} Native · ${selectedStateMeta.overrideCount} override` : ""}</span>
+                    <span className="mono" style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>dialog.{selectedState}</span>
+                    <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>{selectedStateMeta ? `${selectedStateMeta.uwCount} UW · ${selectedStateMeta.nativeCount} Native · ${selectedStateMeta.overrideCount} override` : ""}</span>
                     {selectedStateMeta?.isInitial ? <span className="uw-pill">başlangıç durumu</span> : null}
                     {selectedStateMeta?.reachable === false ? <span className="uw-pill" style={{ color: "var(--error)", borderColor: "var(--error)" }}>ulaşılamaz</span> : null}
-                    <span style={{ marginLeft: "auto", fontSize: 10.5, color: "var(--faint)" }}>
+                    <span style={{ marginLeft: "auto", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                       Okuma sırası: yukarıdan aşağı; NPC'de ilk eşleşen satır, oyuncu reply satırlarında eşleşenlerin hepsi seçenek olur.
                     </span>
                   </div>
                   <div className="uw-scroll" style={{ flex: 1, padding: 8, display: "flex", flexDirection: "column", gap: 5 }}>
                     {uwLines.length === 0 && cachedNative.length === 0 ? (
-                      <div style={{ fontSize: 12, color: "var(--muted)", padding: 8 }}>
+                      <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)", padding: 8 }}>
                         Bu durumda henüz satır yok. Sağdaki “Yeni satır” formuyla ilk UW satırını ekleyebilirsiniz (hedef durum ör. close_window ya da yeni bir durum adı).
                       </div>
                     ) : null}
@@ -1234,16 +1234,16 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                           style={lineCardStyle(active, wakeKind(line.player))}
                         >
                           <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
-                            <span style={{ fontSize: 10.5, color: "var(--faint)", width: 16 }}>{i + 1}</span>
+                            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", width: 16 }}>{i + 1}</span>
                             <span style={miniBadge("var(--link)")}>UW</span>
                             <span style={miniBadge(line.player ? "var(--accent)" : "var(--warning)")}>{line.player ? "OYUNCU · reply" : "NPC · talk"}</span>
-                            <span className="mono" style={{ fontSize: 11, color: "var(--text-strong)" }}>{line.state} → {line.to}</span>
+                            <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)" }}>{line.state} → {line.to}</span>
                             {line.when ? <span style={miniBadge("var(--warning)")}>koşullu</span> : null}
                             <button type="button" className="mono" style={{ ...linkInline, marginLeft: "auto" }} onClick={(e) => { e.stopPropagation(); openSource(line.file, line.line); }}>{line.file}:{line.line}</button>
                           </div>
-                          <div style={{ fontSize: 12.5, color: "var(--text)", marginTop: 3, lineHeight: 1.45, whiteSpace: "pre-wrap" }}>{line.text || "(boş metin)"}</div>
-                          {line.when ? <div className="mono" style={{ fontSize: 10.5, color: "var(--muted)", marginTop: 2 }}>when: {line.when}</div> : null}
-                          {line.body.trim() ? <div className="mono" style={{ fontSize: 10.5, color: "var(--faint)", marginTop: 2 }}>gövde: {clip(line.body.replace(/\s+/g, " "), 110)}</div> : null}
+                          <div style={{ fontSize: "var(--fs-md)", color: "var(--text)", marginTop: 3, lineHeight: 1.45, whiteSpace: "pre-wrap" }}>{line.text || "(boş metin)"}</div>
+                          {line.when ? <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 2 }}>when: {line.when}</div> : null}
+                          {line.body.trim() ? <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 2 }}>gövde: {clip(line.body.replace(/\s+/g, " "), 110)}</div> : null}
                           <div style={{ display: "flex", gap: 3, marginTop: 4, flexWrap: "wrap" }}>
                             <button type="button" className="uw-btn" style={tinyBtn} onClick={(e) => { e.stopPropagation(); setSelectedLineKey(key); setAddLine(null); }}>Düzenle</button>
                             <button type="button" className="uw-btn" style={tinyBtn} onClick={(e) => { e.stopPropagation(); void deleteLine(line); }}>Sil</button>
@@ -1257,21 +1257,21 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
 
                     {/* Native lines section */}
                     <div style={{ marginTop: 4, borderTop: "1px solid var(--border)", paddingTop: 5 }}>
-                      <button type="button" className="uw-btn" style={{ height: 23, fontSize: 11 }} aria-pressed={showNativeLines} onClick={() => setShowNativeLines((v) => !v)}>
+                      <button type="button" className="uw-btn" style={{ height: 23, fontSize: "var(--fs-sm)" }} aria-pressed={showNativeLines} onClick={() => setShowNativeLines((v) => !v)}>
                         {showNativeLines ? <ChevronDown size={12} /> : <ChevronRight size={12} />} Native satırları ({selectedStateMeta?.nativeCount ?? cachedNative.length})
                       </button>
                       {showNativeLines ? (
                         !(selectedState in nativeLines) ? (
-                          <div style={{ padding: "8px 4px", fontSize: 11.5, color: "var(--muted)" }}>
+                          <div style={{ padding: "8px 4px", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                             {selectedStateMeta?.hasNative
                               ? "Native satırları yükleniyor…"
                               : "Bu durum kitte (Native) yok; yalnız proje UW satırları var."}
                             {selectedStateMeta?.hasNative ? (
-                              <button type="button" className="uw-btn" style={{ marginLeft: 8, height: 21, fontSize: 10.5 }} onClick={() => void ensureNativeLines(selectedState)}>Yükle</button>
+                              <button type="button" className="uw-btn" style={{ marginLeft: 8, height: 21, fontSize: "var(--fs-xs)" }} onClick={() => void ensureNativeLines(selectedState)}>Yükle</button>
                             ) : null}
                           </div>
                         ) : cachedNative.length === 0 ? (
-                          <div style={{ padding: "8px 4px", fontSize: 11.5, color: "var(--muted)" }}>Bu durumda Native satırı yok.</div>
+                          <div style={{ padding: "8px 4px", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Bu durumda Native satırı yok.</div>
                         ) : (
                           cachedNative.map((line) => {
                             const key = `native:${selectedState}:${line.native_index}`;
@@ -1285,26 +1285,26 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                                 style={{ ...lineCardStyle(active, "var(--border-strong)"), marginTop: 4, opacity: hidden ? 0.65 : 1 }}
                               >
                                 <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
-                                  <span style={{ fontSize: 10.5, color: "var(--faint)", width: 22 }}>#{line.native_index}</span>
+                                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", width: 22 }}>#{line.native_index}</span>
                                   <span style={miniBadge("var(--muted)")}>NATIVE</span>
                                   {ov ? <span style={miniBadge(hidden ? "var(--error)" : "var(--warning)")}>{hidden ? "GİZLİ" : "EZİLDİ"}</span> : null}
-                                  <span style={{ fontSize: 10.5, color: "var(--muted)" }}>{nativeSpeakerLabel(line.speaker)}</span>
-                                  <span className="mono" style={{ fontSize: 11, color: "var(--text-strong)" }}>{selectedState} → {line.to}</span>
+                                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>{nativeSpeakerLabel(line.speaker)}</span>
+                                  <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)" }}>{selectedState} → {line.to}</span>
                                   {ov?.when ? <span style={miniBadge("var(--warning)")}>koşullu</span> : null}
-                                  <span style={{ marginLeft: "auto", fontSize: 10, color: "var(--faint)" }}>{line.source}</span>
+                                  <span style={{ marginLeft: "auto", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>{line.source}</span>
                                 </div>
                                 {ov?.text && ov.text !== line.text ? (
                                   <div style={{ marginTop: 3 }}>
-                                    <div style={{ fontSize: 12.5, color: "var(--text)", textDecoration: hidden ? "line-through" : undefined }}>{ov.text}</div>
-                                    <div style={{ fontSize: 11, color: "var(--faint)", marginTop: 1 }}>özgün: {clip(line.text, 110)}</div>
+                                    <div style={{ fontSize: "var(--fs-md)", color: "var(--text)", textDecoration: hidden ? "line-through" : undefined }}>{ov.text}</div>
+                                    <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", marginTop: 1 }}>özgün: {clip(line.text, 110)}</div>
                                   </div>
                                 ) : (
-                                  <div style={{ fontSize: 12.5, color: "var(--text)", marginTop: 3, textDecoration: hidden ? "line-through" : undefined, lineHeight: 1.45 }}>{line.text}</div>
+                                  <div style={{ fontSize: "var(--fs-md)", color: "var(--text)", marginTop: 3, textDecoration: hidden ? "line-through" : undefined, lineHeight: 1.45 }}>{line.text}</div>
                                 )}
                                 {line.condition.length > 0 || ov?.when ? (
-                                  <div className="mono" style={{ fontSize: 10, color: "var(--muted)", marginTop: 2 }}>when: {ov?.when ?? opsSummary(line.condition)}</div>
+                                  <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 2 }}>when: {ov?.when ?? opsSummary(line.condition)}</div>
                                 ) : null}
-                                {ov?.body ? <div className="mono" style={{ fontSize: 10, color: "var(--faint)", marginTop: 1 }}>gövde: {clip(ov.body.replace(/\s+/g, " "), 100)}</div> : null}
+                                {ov?.body ? <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 1 }}>gövde: {clip(ov.body.replace(/\s+/g, " "), 100)}</div> : null}
                                 <div style={{ display: "flex", gap: 3, marginTop: 4, flexWrap: "wrap" }}>
                                   <button type="button" className="uw-btn" style={tinyBtn} onClick={(e) => { e.stopPropagation(); setSelectedLineKey(key); setAddLine(null); }}>{hidden ? "İncele / geri aç" : ov ? "Düzenle" : "Ez / düzenle"}</button>
                                   {!hidden ? (
@@ -1337,44 +1337,44 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
             ) : (
               /* Menu tab center */
               inspectorSection === "newmenu" && !selectedMenu ? null : !selectedMenu ? (
-                <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)", fontSize: 12.5 }}>Soldan bir menü seçin ya da “Yeni menü” oluşturun.</div>
+                <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)", fontSize: "var(--fs-md)" }}>Soldan bir menü seçin ya da “Yeni menü” oluşturun.</div>
               ) : (
                 <>
                   <div style={{ padding: "6px 10px", borderBottom: "1px solid var(--border)", background: "var(--surface)", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <span className="mono" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>menu.{selectedMenu.name}</span>
+                    <span className="mono" style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>menu.{selectedMenu.name}</span>
                     <span style={miniBadge(selectedMenu.native ? "var(--muted)" : "var(--link)")}>{selectedMenu.native ? "Native" : "UW"}</span>
                     {selectedMenu.overrideMenu ? <span style={miniBadge("var(--warning)")}>başlık ezik</span> : null}
                     {selectedMenu.reachable === false ? <span style={miniBadge("var(--error)")}>ulaşılamaz</span> : null}
-                    <span style={{ marginLeft: "auto", fontSize: 10.5, color: "var(--faint)" }}>{selectedMenu.source ?? ""}</span>
+                    <span style={{ marginLeft: "auto", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>{selectedMenu.source ?? ""}</span>
                   </div>
                   <div className="uw-scroll" style={{ flex: 1, padding: 8, display: "flex", flexDirection: "column", gap: 8 }}>
                     {/* Background / flags strip */}
                     <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 2, padding: "7px 9px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>Arka Plan</span>
+                        <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)" }}>Arka Plan</span>
                         {selectedMenu.backgroundMesh ? (
-                          <span className="mono" style={{ fontSize: 11.5, color: "var(--text)" }}>mesh.{meshDisplayName(selectedMenu.backgroundMesh)}</span>
+                          <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text)" }}>mesh.{meshDisplayName(selectedMenu.backgroundMesh)}</span>
                         ) : (
-                          <span style={{ fontSize: 11.5, color: "var(--muted)" }}>{selectedMenu.native ? "Native / tanımsız" : "yok"}</span>
+                          <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{selectedMenu.native ? "Native / tanımsız" : "yok"}</span>
                         )}
                         {selectedMenu.backgroundConditional ? (
-                          <span title="Native menüde koşullu/birden çok arka plan olabilir; tek mesh yazmak hepsini ezebilir." style={{ color: "var(--warning)", fontSize: 10.5 }}>
+                          <span title="Native menüde koşullu/birden çok arka plan olabilir; tek mesh yazmak hepsini ezebilir." style={{ color: "var(--warning)", fontSize: "var(--fs-xs)" }}>
                             ⚠ koşullu/çoklu arka plan olabilir
                           </span>
                         ) : null}
-                        <span style={{ fontSize: 10.5, color: "var(--faint)" }}>· set_background_mesh (mesh_name kullanılmaz: {selectedMenu.meshName ?? "none"})</span>
+                        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>· set_background_mesh (mesh_name kullanılmaz: {selectedMenu.meshName ?? "none"})</span>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 6, flexWrap: "wrap" }}>
-                        {selectedMenu.flags.length === 0 ? <span style={{ fontSize: 10.5, color: "var(--muted)" }}>bayrak yok</span> : null}
+                        {selectedMenu.flags.length === 0 ? <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>bayrak yok</span> : null}
                         {selectedMenu.flags.map((f) => <span key={f} className="uw-pill" title={f}>{f}</span>)}
                         {selectedMenu.textColor ? (
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, color: "var(--muted)" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                             <span style={{ width: 11, height: 11, background: selectedMenu.textColor, border: "1px solid var(--border-strong)" }} />
                             <span className="mono">{selectedMenu.textColor}</span>
                           </span>
                         ) : null}
                       </div>
-                      <div style={{ fontSize: 12, color: "var(--text)", marginTop: 6, whiteSpace: "pre-wrap" }}>
+                      <div style={{ fontSize: "var(--fs-md)", color: "var(--text)", marginTop: 6, whiteSpace: "pre-wrap" }}>
                         {selectedMenu.text ? selectedMenu.text.replace(/\^/g, "\n") : <span style={{ color: "var(--muted)" }}>(menü metni yok)</span>}
                       </div>
                     </div>
@@ -1382,14 +1382,14 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                     {/* Options table */}
                     <div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>Seçenekler ({selectedMenu.options.length})</span>
-                        <span style={{ fontSize: 10.5, color: "var(--faint)" }}>sıra · tür · id · metin · koşul özeti · sonuç atlaması</span>
-                        <button type="button" className="uw-btn" style={{ marginLeft: "auto", height: 22, fontSize: 10.5 }} onClick={() => { setAddOptionInit(null); setSelectedOptionKey(null); setInspectorSection("addoption"); }}>
+                        <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-strong)" }}>Seçenekler ({selectedMenu.options.length})</span>
+                        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>sıra · tür · id · metin · koşul özeti · sonuç atlaması</span>
+                        <button type="button" className="uw-btn" style={{ marginLeft: "auto", height: 22, fontSize: "var(--fs-xs)" }} onClick={() => { setAddOptionInit(null); setSelectedOptionKey(null); setInspectorSection("addoption"); }}>
                           <Plus size={11} /> Seçenek ekle
                         </button>
                       </div>
                       {selectedMenu.options.length === 0 ? (
-                        <div style={{ fontSize: 11.5, color: "var(--muted)", padding: "6px 2px" }}>Bu menüde seçenek yok.</div>
+                        <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", padding: "6px 2px" }}>Bu menüde seçenek yok.</div>
                       ) : (
                         <div style={{ border: "1px solid var(--border)", borderRadius: 2 }}>
                           {selectedMenu.options.map((opt, idx) => {
@@ -1413,29 +1413,29 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                                   borderLeft: active ? "2px solid var(--accent)" : "2px solid transparent",
                                 }}
                               >
-                                <span style={{ fontSize: 10.5, color: "var(--faint)" }}>{idx + 1}</span>
+                                <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>{idx + 1}</span>
                                 <span style={miniBadge(kindColor)}>{kindLabel}{opt.hidden ? " · gizli" : ""}</span>
                                 <div style={{ minWidth: 0 }}>
-                                  <div className="mono" style={{ fontSize: 11, color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={opt.id}>{opt.id}</div>
-                                  <div style={{ fontSize: 11.5, color: "var(--text)", textDecoration: opt.hidden ? "line-through" : undefined, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={opt.text}>{opt.text || "(boş)"}</div>
+                                  <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={opt.id}>{opt.id}</div>
+                                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--text)", textDecoration: opt.hidden ? "line-through" : undefined, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={opt.text}>{opt.text || "(boş)"}</div>
                                   {opt.when || opt.conditional ? (
-                                    <div className="mono" style={{ fontSize: 10, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={opt.when ?? opt.conditionSummary}>
+                                    <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={opt.when ?? opt.conditionSummary}>
                                       when: {clip(opt.when ?? opt.conditionSummary, 70)}
                                     </div>
                                   ) : null}
-                                  {opt.body.trim() ? <div className="mono" style={{ fontSize: 10, color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>gövde: {clip(opt.body.replace(/\s+/g, " "), 70)}</div> : null}
+                                  {opt.body.trim() ? <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>gövde: {clip(opt.body.replace(/\s+/g, " "), 70)}</div> : null}
                                 </div>
                                 <div style={{ minWidth: 0 }}>
                                   {opt.goesTo.length ? (
                                     <div style={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
                                       {opt.goesTo.slice(0, 4).map((g, gi) => (
-                                        <span key={`${g.to}-${gi}`} className="mono" title={`${g.op} → ${g.to}`} style={{ fontSize: 10, color: "var(--link)", border: "1px solid var(--border)", borderRadius: 2, padding: "0 4px", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                        <span key={`${g.to}-${gi}`} className="mono" title={`${g.op} → ${g.to}`} style={{ fontSize: "var(--fs-xs)", color: "var(--link)", border: "1px solid var(--border)", borderRadius: 2, padding: "0 4px", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                           {g.op === "jump_to_menu" ? "→ " : ""}{g.to}
                                         </span>
                                       ))}
                                     </div>
                                   ) : (
-                                    <span style={{ fontSize: 10, color: "var(--faint)" }}>—</span>
+                                    <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>—</span>
                                   )}
                                   <div style={{ display: "flex", gap: 3, marginTop: 3, flexWrap: "wrap" }}>
                                     <button type="button" className="uw-btn" style={tinyBtn} onClick={(e) => { e.stopPropagation(); setSelectedOptionKey(opt.key); setInspectorSection("option"); setAddOptionInit(null); }}>Düzenle</button>
@@ -1551,16 +1551,16 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                       onViewNative={() => { void viewNative(selectedState, selectedNative.line); }}
                     />
                   ) : selectedNewDialog ? (
-                    <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                    <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                       Ham <span className="mono">new dialog.{selectedNewDialog.id}</span> kaydı salt okur karttır. Kaynak: <span className="mono">{selectedNewDialog.file}:{selectedNewDialog.line}</span>.
                       <div style={{ marginTop: 6 }}>
                         <button type="button" className="uw-btn" onClick={() => openPanel("tables")}>Tablo Editörü'nde aç</button>
                       </div>
                     </div>
                   ) : selectedState ? (
-                    <div style={{ fontSize: 11.5, color: "var(--muted)", lineHeight: 1.55 }}>
+                    <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.55 }}>
                       Bir satıra tıklayınca düzenleme formu burada açılır. Yeni satır için soldaki <strong>Yeni satır</strong> / <strong>Yeni seçenek</strong> düğmelerini kullanın.
-                      <div style={{ marginTop: 8, fontSize: 11, color: "var(--faint)" }}>
+                      <div style={{ marginTop: 8, fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                         Kısayollar: Ctrl+F ara · Ctrl+Enter kaydet · Alt+↑/↓ taşı · Delete sil · Ctrl+D çoğalt · Ctrl+Shift+V önizleme paneli · F5 yenile
                       </div>
                       {selectedState ? (
@@ -1581,7 +1581,7 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                     onCancel={() => setInspectorSection("menu")}
                   />
                 ) : !selectedMenu ? (
-                  <div style={{ fontSize: 11.5, color: "var(--muted)" }}>Bir menü seçin ya da yeni menü oluşturun.</div>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Bir menü seçin ya da yeni menü oluşturun.</div>
                 ) : inspectorSection === "addoption" ? (
                   <AddOptionForm
                     key={`addopt:${selectedMenu.key}:${addOptionInit?.optionId ?? "new"}`}
@@ -1625,7 +1625,7 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                 ) : (
                   <>
                     {selectedOption ? (
-                      <button type="button" className="uw-btn" style={{ width: "100%", marginBottom: 6, height: 23, fontSize: 11 }} onClick={() => setInspectorSection("option")}>
+                      <button type="button" className="uw-btn" style={{ width: "100%", marginBottom: 6, height: 23, fontSize: "var(--fs-sm)" }} onClick={() => setInspectorSection("option")}>
                         Seçili seçeneğe dön: <span className="mono">{selectedOption.id}</span>
                       </button>
                     ) : null}
@@ -1696,7 +1696,7 @@ function pillBtn(active: boolean): CSSProperties {
     borderColor: active ? "var(--accent)" : undefined,
     background: active ? "var(--accent-soft)" : undefined,
     color: active ? "var(--text-strong)" : "var(--muted)",
-    fontSize: 10.5,
+    fontSize: "var(--fs-xs)",
     height: 21,
     padding: "0 6px",
   };
@@ -1704,7 +1704,7 @@ function pillBtn(active: boolean): CSSProperties {
 
 function miniBadge(color: string): CSSProperties {
   return {
-    fontSize: 9.5,
+    fontSize: "var(--fs-xs)",
     color,
     border: `1px solid ${color}`,
     borderRadius: 2,
@@ -1717,7 +1717,7 @@ function miniBadge(color: string): CSSProperties {
 
 const tinyBtn: CSSProperties = {
   height: 20,
-  fontSize: 10,
+  fontSize: "var(--fs-xs)",
   padding: "0 5px",
   gap: 3,
 };
@@ -1726,7 +1726,7 @@ const linkInline: CSSProperties = {
   border: "none",
   background: "transparent",
   color: "var(--link)",
-  fontSize: 10.5,
+  fontSize: "var(--fs-xs)",
   cursor: "pointer",
   textDecoration: "underline",
   padding: 0,

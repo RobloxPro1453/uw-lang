@@ -105,7 +105,7 @@ interface PreparedResult {
 }
 
 const sectionTitle: CSSProperties = {
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   fontWeight: 700,
   letterSpacing: "0.04em",
   textTransform: "uppercase",
@@ -130,7 +130,7 @@ const smallBtn: CSSProperties = {
   gap: 4,
   height: 24,
   padding: "0 8px",
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   borderRadius: 3,
   border: "1px solid var(--border)",
   background: "var(--surface)",
@@ -208,14 +208,14 @@ function TrackPanel({
     <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
       <div style={sectionTitle}>{title}</div>
       {animations.length === 0 ? (
-        <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{emptyText}</div>
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{emptyText}</div>
       ) : (
         <>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
             <button
               type="button"
               className="uw-btn uw-btn-sm"
-              style={{ height: 24, fontSize: 11 }}
+              style={{ height: 24, fontSize: "var(--fs-sm)" }}
               aria-expanded={open}
               onClick={() => setOpenMenu(open ? null : menuId)}
             >
@@ -226,7 +226,7 @@ function TrackPanel({
                 <RotateCcw size={11} /> {restLabel}
               </button>
             ) : null}
-            {track.loading ? <span style={{ fontSize: 11, color: "var(--muted)" }}>yükleniyor…</span> : null}
+            {track.loading ? <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>yükleniyor…</span> : null}
           </div>
           {open ? (
             <div onClick={(e) => e.stopPropagation()}>
@@ -245,7 +245,7 @@ function TrackPanel({
                     <span className="mono" style={{ color: "var(--text-strong)" }}>
                       {a.name}
                     </span>
-                    <span style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                    <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                       {a.boneTracks} iz
                       {a.minFrame !== null && a.maxFrame !== null ? ` · kare ${a.minFrame}–${a.maxFrame}` : ""} · {a.source}
                     </span>
@@ -257,7 +257,7 @@ function TrackPanel({
         </>
       )}
       {track.error ? (
-        <div role="alert" style={{ fontSize: 11.5, color: "var(--error)" }}>
+        <div role="alert" style={{ fontSize: "var(--fs-sm)", color: "var(--error)" }}>
           Animasyon yüklenemedi: {track.error}
         </div>
       ) : null}
@@ -293,18 +293,18 @@ function TrackPanel({
         >
           <SkipForward size={12} />
         </button>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }}>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
           <input type="checkbox" checked={track.loop} onChange={(e) => track.setLoop(e.target.checked)} />
           Döngü
         </label>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }}>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
           Hız
           <select
             value={String(track.speed)}
             onChange={(e) => track.setSpeed(Number(e.target.value))}
             style={{
               height: 22,
-              fontSize: 11,
+              fontSize: "var(--fs-sm)",
               background: "var(--surface)",
               color: "var(--text)",
               border: "1px solid var(--border)",
@@ -334,7 +334,7 @@ function TrackPanel({
             style={{ flex: 1, minWidth: 80 }}
             aria-label={`${title} kare konumu (sabit poz)`}
           />
-          <span className="mono" style={{ fontSize: 10.5, color: "var(--muted)", whiteSpace: "nowrap" }}>
+          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", whiteSpace: "nowrap" }}>
             kare {track.frame.toFixed(1)} / {range.minFrame}–{range.maxFrame}
           </span>
         </div>
@@ -968,14 +968,14 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
 
   if (!inTauri) {
     return (
-      <div style={{ padding: 12, fontSize: 12, color: "var(--muted)" }}>
+      <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
         Karakter önizlemesi masaüstü uygulamasında çalışır.
       </div>
     );
   }
   if (!workspace) {
     return (
-      <div style={{ padding: 12, fontSize: 12, color: "var(--muted)" }}>
+      <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
         Karakter önizlemesi için önce bir çalışma alanı açın.
       </div>
     );
@@ -1000,15 +1000,15 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
         padding: compact ? 0 : "8px 12px 12px",
         minHeight: 0,
         minWidth: 0,
-        fontSize: 12,
+        fontSize: "var(--fs-md)",
       }}
     >
       {/* Header / scan status */}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-        <span style={{ fontWeight: 700, color: "var(--text-strong)", fontSize: 12.5 }}>
+        <span style={{ fontWeight: 700, color: "var(--text-strong)", fontSize: "var(--fs-md)" }}>
           {record ? `${itemNameOf(record)}` : "Birlik seçilmedi"}
         </span>
-        {record ? <span className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>{record.id}</span> : null}
+        {record ? <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{record.id}</span> : null}
         {plan.skinId ? (
           <span className="uw-badge" title="skins kaydı">
             cilt: {plan.skinId}
@@ -1029,7 +1029,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
           <RefreshCw size={12} /> Kaynakları Yenile
         </button>
       </div>
-      <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.45 }}>
+      <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.45 }}>
         {indexLoading
           ? "BRF kaynakları taranıyor…"
           : index
@@ -1050,7 +1050,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
             borderRadius: 4,
             padding: "6px 8px",
             color: "var(--error)",
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             lineHeight: 1.45,
             display: "flex",
             flexDirection: "column",
@@ -1092,7 +1092,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
               position: "absolute",
               left: 10,
               bottom: 10,
-              fontSize: 11.5,
+              fontSize: "var(--fs-sm)",
               padding: "3px 8px",
               borderRadius: 3,
               border: "1px solid var(--border-strong)",
@@ -1113,7 +1113,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
               transform: "translate(-50%, -50%)",
               maxWidth: "80%",
               textAlign: "center",
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               lineHeight: 1.5,
               padding: "6px 10px",
               borderRadius: 3,
@@ -1157,7 +1157,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
             border: "1px solid var(--border)",
             borderRadius: 4,
             padding: "6px 8px",
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             lineHeight: 1.45,
             display: "flex",
             flexDirection: "column",
@@ -1199,13 +1199,13 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
             const auto = slot.autoIndex !== null ? itemsById.get(inventoryIds[slot.autoIndex] ?? "") : undefined;
             return (
               <div key={slot.slot} style={cardStyle}>
-                <div style={{ fontSize: 10.5, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.03em" }}>
+                <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.03em" }}>
                   {slot.label}
                 </div>
                 <div
                   className="mono"
                   style={{
-                    fontSize: 11.5,
+                    fontSize: "var(--fs-sm)",
                     color: slot.selectedItemId ? "var(--text-strong)" : "var(--faint)",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
@@ -1215,7 +1215,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
                 >
                   {slot.selectedItemId ? slot.selectedName || slot.selectedItemId : "Boş"}
                 </div>
-                <div style={{ fontSize: 10.5, color: "var(--muted)", minHeight: 14 }}>
+                <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", minHeight: 14 }}>
                   {slot.selectedItemId
                     ? `${slot.selectedTypeLabel} · ${slot.selectedItemId}${slot.selectedIndex !== null ? ` (#${slot.selectedIndex + 1})` : ""}`
                     : "—"}
@@ -1223,7 +1223,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center", marginTop: 2 }}>
                   <button
                     type="button"
-                    style={{ ...smallBtn, height: 21, fontSize: 10.5, opacity: slot.candidates.length === 0 ? 0.45 : 1 }}
+                    style={{ ...smallBtn, height: 21, fontSize: "var(--fs-xs)", opacity: slot.candidates.length === 0 ? 0.45 : 1 }}
                     disabled={slot.candidates.length === 0}
                     aria-expanded={open}
                     onClick={() => setOpenMenu(open ? null : menuId)}
@@ -1233,7 +1233,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
                   {slot.overridden ? (
                     <button
                       type="button"
-                      style={{ ...linkBtn, height: 21, fontSize: 10.5 }}
+                      style={{ ...linkBtn, height: 21, fontSize: "var(--fs-xs)" }}
                       onClick={() => {
                         resetSlotOverride(slot.slot);
                         setOpenMenu(null);
@@ -1262,7 +1262,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
                             <span className="mono" style={{ color: "var(--text-strong)" }}>
                               #{idx + 1} {item ? itemNameOf(item) : id}
                             </span>
-                            <span style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                            <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                               {id} · {type}
                             </span>
                           </>
@@ -1313,7 +1313,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
             restLabel="Dinlenme pozu"
           />
           {containerAnims.length > 0 ? (
-            <div style={{ fontSize: 10.5, color: "var(--faint)", lineHeight: 1.45 }}>
+            <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.45 }}>
               {containerAnims.length} kapsayıcı animasyon (çok geniş kare aralığı:{" "}
               {containerAnims
                 .slice(0, 3)
@@ -1338,7 +1338,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
                 emptyText="At iskeleti için uygun animasyon bulunamadı; at dinlenme pozunda gösterilir."
                 restLabel="At dinlenme pozu"
               />
-              <div style={{ fontSize: 10.5, color: "var(--faint)", marginTop: 4 }}>
+              <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 4 }}>
                 At, binicinin yanında ayrı iskeletle gösterilir; eyer/oturuş yerleşimi uygulanmaz.
               </div>
             </div>
@@ -1347,20 +1347,20 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
 
         <div style={{ ...cardStyle, gap: 6 }}>
           <div style={sectionTitle}>Görünüm</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "center", fontSize: 10.5 }}>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "center", fontSize: "var(--fs-xs)" }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
               <input type="checkbox" checked={showBaseParts} onChange={(e) => setShowBaseParts(e.target.checked)} />
               Zırh altındaki ten parçalarını da göster
             </label>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
               <input type="checkbox" checked={wireframe} onChange={(e) => setWireframe(e.target.checked)} />
               Tel kafes
             </label>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
               <input type="checkbox" checked={showSkeleton} onChange={(e) => setShowSkeleton(e.target.checked)} />
               Kemikleri göster
             </label>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
               <input type="checkbox" checked={flipUvV} onChange={(e) => setFlipUvV(e.target.checked)} />
               UV çevir (deneysel)
             </label>
@@ -1368,10 +1368,10 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
           {activeSkinParts && activeSkinParts.hairMeshes.length > 1 ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <span style={{ fontSize: 11, color: "var(--muted)" }}>Saç:</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Saç:</span>
                 <button
                   type="button"
-                  style={{ ...smallBtn, height: 22, fontSize: 10.5 }}
+                  style={{ ...smallBtn, height: 22, fontSize: "var(--fs-xs)" }}
                   aria-expanded={openMenu === "hair"}
                   onClick={() => setOpenMenu(openMenu === "hair" ? null : "hair")}
                 >
@@ -1396,10 +1396,10 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
           {activeSkinParts && activeSkinParts.beardMeshes.length > 0 ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <span style={{ fontSize: 11, color: "var(--muted)" }}>Sakal:</span>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>Sakal:</span>
                 <button
                   type="button"
-                  style={{ ...smallBtn, height: 22, fontSize: 10.5 }}
+                  style={{ ...smallBtn, height: 22, fontSize: "var(--fs-xs)" }}
                   aria-expanded={openMenu === "beard"}
                   onClick={() => setOpenMenu(openMenu === "beard" ? null : "beard")}
                 >
@@ -1423,7 +1423,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
               ) : null}
             </div>
           ) : null}
-          <div style={{ fontSize: 10.5, color: "var(--faint)", lineHeight: 1.45 }}>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.45 }}>
             Görünüm kipleri ve doku dönüşümü S26 3B görüntüleyicisini kullanır; DDS dokular mevcut S24 dönüştürücüsüyle
             yüklenir. Eksik doku damalı desenle gösterilir.
           </div>
@@ -1459,11 +1459,11 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
             <ChevronRight size={12} />
           </button>
         </div>
-        <div style={{ fontSize: 10.5, color: "var(--faint)" }}>
+        <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
           İşaretleri kaldırınca eşya yalnız bu önizlemede yok sayılır; kayıt dosyasına hiçbir şey yazılmaz.
         </div>
         {inventoryIds.length === 0 ? (
-          <div style={{ fontSize: 11.5, color: "var(--muted)", padding: "4px 0" }}>Envanter boş.</div>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", padding: "4px 0" }}>Envanter boş.</div>
         ) : (
           <div
             style={{
@@ -1493,13 +1493,13 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
                   title={item ? `${id} — ${type ? itemTypeLabel(type) : "tür yok"}` : `${id} — eşya kaydı bulunamadı`}
                 >
                   <input type="checkbox" checked={on} onChange={() => toggleDisabled(idx)} />
-                  <span className="uw-num" style={{ width: 20, textAlign: "right", fontSize: 10.5, color: "var(--faint)", flexShrink: 0 }}>
+                  <span className="uw-num" style={{ width: 20, textAlign: "right", fontSize: "var(--fs-xs)", color: "var(--faint)", flexShrink: 0 }}>
                     {idx + 1}
                   </span>
                   <span
                     className="mono"
                     style={{
-                      fontSize: 11.5,
+                      fontSize: "var(--fs-sm)",
                       color: item ? "var(--text)" : "var(--error)",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -1509,7 +1509,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
                   >
                     {item ? itemNameOf(item) : id}
                   </span>
-                  <span style={{ fontSize: 10.5, color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {item ? (type ? itemTypeLabel(type) : "tür yok / giyilemez") : "eşya kaydı yok"}
                   </span>
                 </label>
@@ -1518,7 +1518,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
           </div>
         )}
         {plan.unresolved.length > 0 ? (
-          <div style={{ fontSize: 10.5, color: "var(--error)" }}>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--error)" }}>
             {plan.unresolved.map((u) => (
               <div key={`${u.index}:${u.itemId}`}>{u.message}</div>
             ))}
@@ -1527,7 +1527,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
       </div>
 
       {anyMenuOpen ? (
-        <div style={{ fontSize: 10.5, color: "var(--faint)" }}>
+        <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
           Açık menüler en fazla {MENU_PAGE_SIZE} seçenek gösterir; aynı ada tıklayarak kapatabilirsiniz.
         </div>
       ) : null}

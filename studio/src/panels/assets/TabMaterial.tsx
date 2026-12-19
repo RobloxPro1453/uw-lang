@@ -289,11 +289,11 @@ export default function TabMaterial({
         <div style={{ padding: "5px 7px", borderBottom: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 4 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
             <Palette size={13} style={{ color: "var(--muted)" }} />
-            <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", color: "var(--muted)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", color: "var(--muted)" }}>
               Materyaller
             </span>
             <span style={{ flex: 1 }} />
-            <span className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>{filtered.length}/{materialNodes.length}</span>
+            <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>{filtered.length}/{materialNodes.length}</span>
           </div>
           <div className="uw-search" style={{ height: 24 }}>
             <Search size={12} color="var(--muted)" style={{ flexShrink: 0 }} />
@@ -302,7 +302,7 @@ export default function TabMaterial({
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "2px 0" }}>
           {filtered.length === 0 ? (
-            <div style={{ padding: "10px 8px", fontSize: 11, color: "var(--faint)", lineHeight: 1.5 }}>
+            <div style={{ padding: "10px 8px", fontSize: "var(--fs-sm)", color: "var(--faint)", lineHeight: 1.5 }}>
               {materialNodes.length === 0 ? "Taranan BRF'lerde materyal yok." : "Aramaya uyan materyal yok."}
             </div>
           ) : (
@@ -334,12 +334,12 @@ export default function TabMaterial({
                       title={m.status}
                       style={{ width: 6, height: 6, borderRadius: "50%", background: m.status === "used" ? "var(--success)" : m.status === "duplicate" ? "var(--syn-control)" : "var(--faint)", flexShrink: 0 }}
                     />
-                    <span className="mono" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 11.5, fontWeight: isActive ? 600 : 400, color: isActive ? "var(--text-strong)" : "var(--text)" }}>
+                    <span className="mono" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "var(--fs-sm)", fontWeight: isActive ? 600 : 400, color: isActive ? "var(--text-strong)" : "var(--text)" }}>
                       {m.name}
                     </span>
                     {(m.extra.missingCount ?? 0) > 0 && <AlertTriangle size={11} style={{ color: "var(--warning)", flexShrink: 0 }} />}
                   </span>
-                  <span className="mono" style={{ fontSize: 9.5, color: "var(--faint)", paddingLeft: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", paddingLeft: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {mm?.shaderName || "-"} · {m.scope}
                   </span>
                 </button>
@@ -353,14 +353,14 @@ export default function TabMaterial({
       {/* Editable material form */}
       <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto", padding: "8px 12px 16px" }}>
         {!active || !displayMat || !form ? (
-          <div style={{ padding: "18px 4px", fontSize: 11.5, color: "var(--muted)", lineHeight: 1.65 }}>
+          <div style={{ padding: "18px 4px", fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.65 }}>
             Materyal seçmek için soldaki listeden bir materyal seçin ya da katalogdan bir BRF / mesh işaretleyin.
           </div>
         ) : (
           <>
             <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
               <Palette size={14} style={{ color: "var(--syn-fn)" }} />
-              <span className="mono" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>{displayMat.name}</span>
+              <span className="mono" style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>{displayMat.name}</span>
               <span className="uw-badge" title="BRF dosyası">{active.scope}</span>
               {!brfPath && <span className="uw-badge uw-badge-warning">BRF yolu bilinmiyor — kayıt kapalı</span>}
               {brfPath && ops.length > 0 && (
@@ -390,17 +390,17 @@ export default function TabMaterial({
             </div>
 
             {active.status === "duplicate" && (
-              <div style={{ marginBottom: 6, padding: "4px 8px", border: "1px solid var(--widget-border)", borderRadius: 2, background: "var(--warning-soft)", fontSize: 11, color: "var(--text)" }}>
+              <div style={{ marginBottom: 6, padding: "4px 8px", border: "1px solid var(--widget-border)", borderRadius: 2, background: "var(--warning-soft)", fontSize: "var(--fs-sm)", color: "var(--text)" }}>
                 Aynı adlı {active.extra.duplicateCount ?? 2} materyal var; hızlı tarayıcıda ilk yüklenen tanım etkin (etkin: {graph.nodeById.get(active.extra.effectiveId ?? "")?.scope ?? "-"}). Gizli bitler ve ham değerler korunur.
               </div>
             )}
 
             <div style={{ display: "grid", gridTemplateColumns: "minmax(180px, 1fr) minmax(180px, 1fr)", gap: "5px 12px", marginBottom: 4 }}>
-              <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 11, color: "var(--muted)" }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 Ad (yeniden adlandırma mesh başvurularını günceller)
                 <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} style={{ ...inputStyle, width: "100%" }} />
               </label>
-              <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 11, color: "var(--muted)" }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 Shader (mevcut adlardan seçin ya da yazın)
                 <input list="asset-material-shaders" value={form.shaderName} onChange={(e) => setForm({ ...form, shaderName: e.target.value })} style={{ ...inputStyle, width: "100%" }} />
                 <datalist id="asset-material-shaders">
@@ -410,7 +410,7 @@ export default function TabMaterial({
                 </datalist>
               </label>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 11, color: "var(--muted)", marginBottom: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 6 }}>
               <span>
                 Shader kaydı:{" "}
                 {shaderDetail.local ? (
@@ -425,7 +425,7 @@ export default function TabMaterial({
             </div>
 
             {shaderDetail.local && (
-              <details style={{ marginBottom: 6, fontSize: 10.5, color: "var(--muted)" }}>
+              <details style={{ marginBottom: 6, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                 <summary style={{ cursor: "pointer", color: "var(--link)" }}>
                   Shader içeriği: bayrak 0x{(shaderDetail.local.flags >>> 0).toString(16).toUpperCase()} · tekrar {shaderDetail.local.alternates.length} · seçenek {shaderDetail.local.options.length}
                   {shaderDetail.local.unknownFlags !== 0 ? ` · gizli bitler 0x${(shaderDetail.local.unknownFlags >>> 0).toString(16).toUpperCase()}` : ""}
@@ -434,7 +434,7 @@ export default function TabMaterial({
                   <div>Requirements: <span className="mono">{shaderDetail.local.requirements}</span> · Technique: <span className="mono">{shaderDetail.local.technique}</span></div>
                   <div>Alternatifler: <span className="mono">{shaderDetail.local.alternates.length ? shaderDetail.local.alternates.join(", ") : "yok"}</span></div>
                   {shaderDetail.local.options.length > 0 && (
-                    <table className="mono" style={{ borderCollapse: "collapse", marginTop: 3, fontSize: 10 }}>
+                    <table className="mono" style={{ borderCollapse: "collapse", marginTop: 3, fontSize: "var(--fs-xs)" }}>
                       <thead><tr><th style={{ textAlign: "left", paddingRight: 8 }}>#</th><th style={{ textAlign: "left", paddingRight: 8 }}>map</th><th style={{ textAlign: "left", paddingRight: 8 }}>color_op</th><th style={{ textAlign: "left", paddingRight: 8 }}>alpha_op</th><th style={{ textAlign: "left" }}>flags</th></tr></thead>
                       <tbody>
                         {shaderDetail.local.options.map((o, i) => (
@@ -453,7 +453,7 @@ export default function TabMaterial({
                   aria-label="Ham bayrak değeri (hex)"
                   value={form.flagsText}
                   onChange={(e) => setForm({ ...form, flagsText: e.target.value })}
-                  style={{ ...inputStyle, width: 110, height: 21, fontSize: 10.5 }}
+                  style={{ ...inputStyle, width: 110, height: 21, fontSize: "var(--fs-xs)" }}
                   title="Ham bayrak değeri (0x... ya da ondalık). Bilinmeyen/gizli bitler korunur."
                 />
               }
@@ -462,7 +462,7 @@ export default function TabMaterial({
             </SectionTitle>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: "2px 10px", padding: "5px 8px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)" }}>
               {formDecoded.bits.map((b) => (
-                <label key={b.bit} title={`bit ${b.bit} · maske 0x${(1 << b.bit).toString(16)}${b.on ? " (açık)" : ""}`} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: b.on ? "var(--text)" : "var(--faint)" }}>
+                <label key={b.bit} title={`bit ${b.bit} · maske 0x${(1 << b.bit).toString(16)}${b.on ? " (açık)" : ""}`} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", color: b.on ? "var(--text)" : "var(--faint)" }}>
                   <input
                     type="checkbox"
                     checked={b.on}
@@ -476,12 +476,12 @@ export default function TabMaterial({
                   <span className="mono">{b.label}</span>
                 </label>
               ))}
-              <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, color: "var(--faint)" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                 <input type="checkbox" checked={formDecoded.hasRenderOrder} disabled readOnly style={{ margin: 0 }} />
                 <span className="mono">render_order = {formDecoded.renderOrder}</span>
               </label>
             </div>
-            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", margin: "5px 0 2px", fontSize: 11, color: "var(--muted)" }}>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", margin: "5px 0 2px", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               <span>Karışım: <span style={{ color: "var(--text)" }}>{formDecoded.transparencyLabel}</span></span>
               <span>Alfa testi: <span style={{ color: "var(--text)" }}>{formDecoded.alphaTestLabel}</span></span>
               {formDecoded.hiddenBitsOn.length > 0 && (
@@ -529,17 +529,17 @@ export default function TabMaterial({
                       background: state === "missing" ? "var(--error-soft)" : "var(--surface)",
                     }}
                   >
-                    <span style={{ fontSize: 11, color: "var(--muted)" }}>{slotMeta.label}</span>
+                    <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{slotMeta.label}</span>
                     <input
                       aria-label={`${slotMeta.label} doku yuvası`}
                       list="asset-material-textures"
                       value={rawForm}
                       onChange={(e) => setSlot(slotName, e.target.value)}
                       disabled={!brfPath}
-                      style={{ ...inputStyle, width: "100%", height: 22, fontSize: 11 }}
+                      style={{ ...inputStyle, width: "100%", height: 22, fontSize: "var(--fs-sm)" }}
                       title="Doku adı (mevcut doku dosyalarından otomatik tamamlama); boş yuva none"
                     />
-                    <span style={{ fontSize: 10.5, minWidth: 92, maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: state === "ok" ? "var(--success)" : state === "missing" ? "var(--error)" : state === "pending" ? "var(--warning)" : "var(--faint)" }} title={state === "ok" ? s?.resolvedRel ?? "" : state === "missing" ? (s?.tried.join(" · ") ?? "") : ""}>
+                    <span style={{ fontSize: "var(--fs-xs)", minWidth: 92, maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: state === "ok" ? "var(--success)" : state === "missing" ? "var(--error)" : state === "pending" ? "var(--warning)" : "var(--faint)" }} title={state === "ok" ? s?.resolvedRel ?? "" : state === "missing" ? (s?.tried.join(" · ") ?? "") : ""}>
                       {state === "ok" ? `✓ ${s?.resolvedRel}` : state === "missing" ? "! dosya yok" : state === "pending" ? "kaydedince çözülür" : "boş (none)"}
                     </span>
                     <span style={{ display: "inline-flex", gap: 3 }}>
@@ -569,7 +569,7 @@ export default function TabMaterial({
                       )}
                     </span>
                     {state === "missing" && s && s.tried.length > 0 && (
-                      <div style={{ gridColumn: "1 / -1", fontSize: 10, color: "var(--muted)", fontFamily: "var(--font-mono, monospace)", lineHeight: 1.45, wordBreak: "break-word" }}>
+                      <div style={{ gridColumn: "1 / -1", fontSize: "var(--fs-xs)", color: "var(--muted)", fontFamily: "var(--font-mono, monospace)", lineHeight: 1.45, wordBreak: "break-word" }}>
                         Denenen yollar ({s.tried.length}): {s.tried.slice(0, 4).join(" · ")}{s.tried.length > 4 ? " …" : ""}
                       </div>
                     )}
@@ -579,12 +579,12 @@ export default function TabMaterial({
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(90px, 1fr))", gap: 8, marginTop: 8 }}>
-              <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 11, color: "var(--muted)" }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 coeff
                 <input value={form.coeffText} onChange={(e) => setForm({ ...form, coeffText: e.target.value })} style={{ ...inputStyle, width: "100%" }} />
               </label>
               {(["R", "G", "B"] as const).map((ch, i) => (
-                <label key={ch} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 11, color: "var(--muted)" }}>
+                <label key={ch} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   spec {ch}
                   <input
                     value={form.rgbText[i] ?? ""}
@@ -600,7 +600,7 @@ export default function TabMaterial({
             </div>
 
             {formError && (
-              <div role="alert" style={{ marginTop: 6, padding: "4px 8px", border: "1px solid var(--error)", borderRadius: 2, background: "var(--error-soft)", color: "var(--error)", fontSize: 11, lineHeight: 1.45 }}>
+              <div role="alert" style={{ marginTop: 6, padding: "4px 8px", border: "1px solid var(--error)", borderRadius: 2, background: "var(--error-soft)", color: "var(--error)", fontSize: "var(--fs-sm)", lineHeight: 1.45 }}>
                 {formError}
               </div>
             )}
@@ -647,7 +647,7 @@ export default function TabMaterial({
 
             <SectionTitle>Bu materyali kullanan mesh'ler ({users.length})</SectionTitle>
             {users.length === 0 ? (
-              <div style={{ fontSize: 11.5, color: "var(--faint)" }}>Hiçbir mesh bu materyale bağlı değil.</div>
+              <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>Hiçbir mesh bu materyale bağlı değil.</div>
             ) : (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                 {users.slice(0, 24).map((edge) => {
@@ -660,39 +660,39 @@ export default function TabMaterial({
                       className="mono"
                       title={`${edge.from}${edge.note ? ` - ${edge.note}` : ""}`}
                       onClick={() => onSelectNode(mesh.id)}
-                      style={{ fontSize: 10.5, padding: "1px 6px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", color: "var(--link)", cursor: "pointer" }}
+                      style={{ fontSize: "var(--fs-xs)", padding: "1px 6px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", color: "var(--link)", cursor: "pointer" }}
                     >
                       {mesh.name}
                     </button>
                   );
                 })}
-                {users.length > 24 && <span style={{ fontSize: 10.5, color: "var(--faint)", alignSelf: "center" }}>+{users.length - 24} mesh daha</span>}
+                {users.length > 24 && <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", alignSelf: "center" }}>+{users.length - 24} mesh daha</span>}
               </div>
             )}
 
             <SectionTitle>Bu materyalin tanılaması ({warnings.length})</SectionTitle>
             {warnings.length === 0 ? (
-              <div style={{ fontSize: 11.5, color: "var(--faint)" }}>Doğrudan tanılama satırı yok.</div>
+              <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>Doğrudan tanılama satırı yok.</div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                 {warnings.slice(0, 6).map((d) => (
-                  <div key={d.id} style={{ display: "flex", alignItems: "flex-start", gap: 5, fontSize: 11, lineHeight: 1.45, padding: "3px 5px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)" }}>
-                    <span style={{ color: d.severity === "error" ? "var(--error)" : d.severity === "warning" ? "var(--warning)" : "var(--link)", fontWeight: 700, fontSize: 9.5, minWidth: 42 }}>{d.severity === "error" ? "HATA" : d.severity === "warning" ? "UYARI" : "BİLGİ"}</span>
+                  <div key={d.id} style={{ display: "flex", alignItems: "flex-start", gap: 5, fontSize: "var(--fs-sm)", lineHeight: 1.45, padding: "3px 5px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)" }}>
+                    <span style={{ color: d.severity === "error" ? "var(--error)" : d.severity === "warning" ? "var(--warning)" : "var(--link)", fontWeight: 700, fontSize: "var(--fs-xs)", minWidth: 42 }}>{d.severity === "error" ? "HATA" : d.severity === "warning" ? "UYARI" : "BİLGİ"}</span>
                     <span style={{ flex: 1, minWidth: 0, color: d.severity === "error" ? "var(--error)" : "var(--text)", wordBreak: "break-word" }}>{d.message}</span>
-                    <button type="button" onClick={() => onOpenDiagnostics(d.code)} style={{ border: "none", background: "transparent", color: "var(--link)", fontSize: 10.5, cursor: "pointer", padding: 0, flexShrink: 0 }}>
+                    <button type="button" onClick={() => onOpenDiagnostics(d.code)} style={{ border: "none", background: "transparent", color: "var(--link)", fontSize: "var(--fs-xs)", cursor: "pointer", padding: 0, flexShrink: 0 }}>
                       Tanılamada
                     </button>
                   </div>
                 ))}
                 {warnings.length > 6 && (
-                  <button type="button" onClick={() => onOpenDiagnostics()} style={{ border: "none", background: "transparent", color: "var(--link)", fontSize: 10.5, cursor: "pointer", padding: 0, textAlign: "left" }}>
+                  <button type="button" onClick={() => onOpenDiagnostics()} style={{ border: "none", background: "transparent", color: "var(--link)", fontSize: "var(--fs-xs)", cursor: "pointer", padding: 0, textAlign: "left" }}>
                     +{warnings.length - 6} tanılama satırı daha
                   </button>
                 )}
               </div>
             )}
 
-            <div style={{ marginTop: 8, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.5 }}>
+            <div style={{ marginTop: 8, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.5 }}>
               Boş yuvalar daima <span className="mono">"none"</span> yazılır; <span className="mono">specular</span> asla sıfır uzunlukta olmaz. Gizli/tanınmayan bitler ham sayıda korunur. Ad değişikliği mesh başvurularını tek işlemde günceller.
             </div>
 

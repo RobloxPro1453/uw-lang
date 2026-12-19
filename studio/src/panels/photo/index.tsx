@@ -331,7 +331,7 @@ const btnPrimary: React.CSSProperties = {
   gap: 5,
   height: 26,
   padding: "0 12px",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontWeight: 600,
   color: "#fff",
   background: "var(--accent)",
@@ -348,7 +348,7 @@ const btnSecondary: React.CSSProperties = {
   gap: 5,
   height: 26,
   padding: "0 10px",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontWeight: 500,
   color: "var(--text)",
   background: "var(--btn-secondary)",
@@ -383,7 +383,7 @@ const iconBtn: React.CSSProperties = {
 };
 
 const sectionHead: React.CSSProperties = {
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   fontWeight: 600,
   textTransform: "uppercase",
   letterSpacing: "0.06em",
@@ -401,7 +401,7 @@ function SliderRow(props: {
 }) {
   return (
     <label style={{ display: "flex", alignItems: "center", gap: 8, padding: "3px 12px" }}>
-      <span style={{ fontSize: 12, color: "var(--muted)", width: 92, flexShrink: 0 }}>
+      <span style={{ fontSize: "var(--fs-md)", color: "var(--muted)", width: 92, flexShrink: 0 }}>
         {props.label}
       </span>
       <input
@@ -414,7 +414,7 @@ function SliderRow(props: {
       />
       <span
         className="mono"
-        style={{ fontSize: 11, color: "var(--text)", minWidth: 40, textAlign: "right" }}
+        style={{ fontSize: "var(--fs-sm)", color: "var(--text)", minWidth: 40, textAlign: "right" }}
       >
         {props.value}
         {props.suffix ?? ""}
@@ -436,7 +436,7 @@ function ToggleRow(props: {
         gap: 7,
         padding: "4px 12px",
         cursor: "pointer",
-        fontSize: 12,
+        fontSize: "var(--fs-md)",
         color: "var(--text)",
       }}
     >
@@ -2046,7 +2046,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
     alignItems: "center",
     gap: 6,
     padding: "6px 12px",
-    fontSize: 12.5,
+    fontSize: "var(--fs-md)",
     fontWeight: active ? 600 : 500,
     color: active ? "var(--text-strong)" : "var(--muted)",
     background: active ? "var(--selection)" : "transparent",
@@ -2081,7 +2081,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         <span
           className="mono"
           style={{
-            fontSize: 10,
+            fontSize: "var(--fs-xs)",
             color: photocraftExe ? "var(--muted)" : "var(--warning)",
             background: "var(--btn-secondary)",
             border: "1px solid var(--border-strong)",
@@ -2111,7 +2111,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
               className="mono"
               title={path}
               style={{
-                fontSize: 11,
+                fontSize: "var(--fs-sm)",
                 color: "var(--faint)",
                 minWidth: 0,
                 overflow: "hidden",
@@ -2165,7 +2165,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           display: "flex",
           alignItems: "center",
           gap: 6,
-          fontSize: 11,
+          fontSize: "var(--fs-sm)",
           fontWeight: 600,
           textTransform: "uppercase",
           letterSpacing: "0.06em",
@@ -2198,7 +2198,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
               cursor: "pointer",
               background: active ? "var(--list-selected)" : "transparent",
               color: active ? "var(--text)" : "var(--muted)",
-              fontSize: 12.5,
+              fontSize: "var(--fs-md)",
             }}
           >
             <ImageIcon size={14} style={{ flexShrink: 0 }} />
@@ -2210,7 +2210,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 whiteSpace: "nowrap",
-                fontSize: 11,
+                fontSize: "var(--fs-sm)",
                 color: "var(--faint)",
               }}
             >
@@ -2230,7 +2230,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
   ) : photocraftExe ? (
     <span>
       <strong style={{ color: "var(--text-strong)" }}>Photocraft bulundu.</strong>{" "}
-      <span className="mono" style={{ fontSize: 11.5, overflowWrap: "anywhere" }}>
+      <span className="mono" style={{ fontSize: "var(--fs-sm)", overflowWrap: "anywhere" }}>
         {photocraftExe}
       </span>
     </span>
@@ -2240,7 +2240,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       düğme, GitHub'daki en son sürümü (yaklaşık 202 MB) otomatik indirir, ayrı penceresinde
       açar; sonraki açılışlarda güncel sürüm denetlenir ve gerekirse yenilenir. İstersen kendi
       kurulumunun yolunu{" "}
-      <span className="mono" style={{ fontSize: 11 }}>PHOTOCRAFT_EXE</span> ortam değişkeniyle de
+      <span className="mono" style={{ fontSize: "var(--fs-sm)" }}>PHOTOCRAFT_EXE</span> ortam değişkeniyle de
       tanımlayabilirsin.
     </span>
   );
@@ -2276,7 +2276,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             <div className="uw-heading" style={{ fontSize: 22 }}>
               Photocraft — asıl fotoğraf editörün
             </div>
-            <div style={{ marginTop: 4, fontSize: 13, lineHeight: 1.6, color: "var(--muted)", maxWidth: 720 }}>
+            <div style={{ marginTop: 4, fontSize: "var(--fs-md)", lineHeight: 1.6, color: "var(--muted)", maxWidth: 720 }}>
               Tam sürümüyle kendi penceresinde açılır; açtığın görsel doğrudan Photocraft'a gider.
               Orada kaydedince bu ekrandaki önizleme kendiliğinden yenilenir.
             </div>
@@ -2310,12 +2310,12 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                   }}
                 />
               ) : thumbError ? (
-                <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--warning)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-md)", color: "var(--warning)" }}>
                   <AlertTriangle size={16} style={{ flexShrink: 0 }} />
                   <span style={{ overflowWrap: "anywhere" }}>Önizleme yüklenemedi: {thumbError}</span>
                 </div>
               ) : (
-                <div style={{ fontSize: 12.5, color: "var(--faint)" }}>Önizleme yükleniyor…</div>
+                <div style={{ fontSize: "var(--fs-md)", color: "var(--faint)" }}>Önizleme yükleniyor…</div>
               )}
             </div>
 
@@ -2323,7 +2323,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
               <div className="uw-card" style={{ padding: 16 }}>
                 <div
                   style={{
-                    fontSize: 15,
+                    fontSize: "var(--fs-lg)",
                     fontWeight: 600,
                     color: "var(--text-strong)",
                     overflow: "hidden",
@@ -2337,7 +2337,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 <div
                   className="mono"
                   title={path}
-                  style={{ fontSize: 11, color: "var(--faint)", marginTop: 3, overflowWrap: "anywhere" }}
+                  style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", marginTop: 3, overflowWrap: "anywhere" }}
                 >
                   {splitPath(path).dir}
                 </div>
@@ -2351,7 +2351,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                       justifyContent: "center",
                       height: 40,
                       padding: 0,
-                      fontSize: 14,
+                      fontSize: "var(--fs-lg)",
                       marginTop: 14,
                       opacity: launchBusy ? 0.6 : 1,
                     }}
@@ -2372,7 +2372,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                       justifyContent: "center",
                       height: 40,
                       padding: 0,
-                      fontSize: 14,
+                      fontSize: "var(--fs-lg)",
                       marginTop: 14,
                       opacity: launchBusy ? 0.6 : 1,
                     }}
@@ -2393,7 +2393,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                     display: "flex",
                     alignItems: "flex-start",
                     gap: 7,
-                    fontSize: 12.5,
+                    fontSize: "var(--fs-md)",
                     lineHeight: 1.5,
                     color: "var(--text)",
                     padding: "10px 14px",
@@ -2427,7 +2427,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 </button>
               </div>
 
-              <div className="uw-card" style={{ padding: "12px 14px", fontSize: 12.5, lineHeight: 1.65, color: "var(--muted)" }}>
+              <div className="uw-card" style={{ padding: "12px 14px", fontSize: "var(--fs-md)", lineHeight: 1.65, color: "var(--muted)" }}>
                 {photocraftStatusLine}
               </div>
             </div>
@@ -2449,13 +2449,13 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 borderRadius: "var(--radius-panel)",
               }}
             >
-              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: "var(--muted)", maxWidth: 480 }}>
+              <p style={{ margin: 0, fontSize: "var(--fs-md)", lineHeight: 1.6, color: "var(--muted)", maxWidth: 480 }}>
                 Açmak için bir görsel seçin; Photocraft'ta ya da yerleşik hızlı editörde düzenleyin.
               </p>
               <button
                 type="button"
                 className="uw-photo-btn-primary"
-                style={{ ...btnPrimary, height: 38, padding: "0 22px", fontSize: 14 }}
+                style={{ ...btnPrimary, height: 38, padding: "0 22px", fontSize: "var(--fs-lg)" }}
                 onClick={() => void pick()}
               >
                 <FolderOpen size={15} />
@@ -2474,7 +2474,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             </div>
             <div
               className="uw-card"
-              style={{ flex: "1 1 320px", maxWidth: 400, padding: 16, fontSize: 12.5, lineHeight: 1.65, color: "var(--muted)" }}
+              style={{ flex: "1 1 320px", maxWidth: 400, padding: 16, fontSize: "var(--fs-md)", lineHeight: 1.65, color: "var(--muted)" }}
             >
               {photocraftStatusLine}
             </div>
@@ -2483,7 +2483,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
 
         {recentList}
 
-        <p style={{ margin: 0, maxWidth: 720, fontSize: 12, lineHeight: 1.65, color: "var(--faint)" }}>
+        <p style={{ margin: 0, maxWidth: 720, fontSize: "var(--fs-md)", lineHeight: 1.65, color: "var(--faint)" }}>
           Photocraft kendi penceresinde çalışır; güncellemeleri GitHub'dan otomatik denetlenir.
           Yerleşik mini editör hızlı düzeltmeler içindir.
         </p>
@@ -2505,14 +2505,14 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       }}
     >
       <Zap size={40} strokeWidth={1.2} style={{ color: "var(--faint)" }} />
-      <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-strong)" }}>
+      <div style={{ fontSize: "var(--fs-lg)", fontWeight: 600, color: "var(--text-strong)" }}>
         Hızlı düzeltme (yerleşik)
       </div>
       <p
         style={{
           margin: 0,
           maxWidth: 460,
-          fontSize: 12.5,
+          fontSize: "var(--fs-md)",
           lineHeight: 1.65,
           color: "var(--muted)",
         }}
@@ -2524,7 +2524,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       <button
         type="button"
         className="uw-photo-btn-primary"
-        style={{ ...btnPrimary, padding: "7px 16px", fontSize: 13 }}
+        style={{ ...btnPrimary, padding: "7px 16px", fontSize: "var(--fs-md)" }}
         onClick={() => void pick()}
       >
         <FolderOpen size={14} />
@@ -2603,7 +2603,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
       }}
     >
       <AlertTriangle size={14} style={{ color: "var(--warning)", flexShrink: 0 }} />
-      <span role="status" style={{ fontSize: 12, color: "var(--muted)", minWidth: 0 }}>
+      <span role="status" style={{ fontSize: "var(--fs-md)", color: "var(--muted)", minWidth: 0 }}>
         {ddsNotice.kind === "load"
           ? "DDS alfa kanalı sınırlı okunur (DXT1)"
           : "DDS kaydı BC1: alfa 1-bit"}
@@ -2633,7 +2633,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           background: "color-mix(in srgb, var(--warning) 12%, var(--surface))",
           borderBottom: "1px solid var(--border)",
           borderLeft: "3px solid var(--warning)",
-          fontSize: 12,
+          fontSize: "var(--fs-md)",
           color: "var(--text)",
           flexShrink: 0,
         }}
@@ -2654,7 +2654,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         <button
           type="button"
           className="uw-photo-btn-secondary"
-          style={{ ...btnSecondary, padding: "3px 10px", fontSize: 12 }}
+          style={{ ...btnSecondary, padding: "3px 10px", fontSize: "var(--fs-md)" }}
           title="Diskteki yeni içeriği yükle (kaydedilmemiş değişiklikler silinir)"
           onClick={reloadExternalPhoto}
         >
@@ -2663,7 +2663,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         <button
           type="button"
           className="uw-photo-btn-secondary"
-          style={{ ...btnSecondary, padding: "3px 10px", fontSize: 12 }}
+          style={{ ...btnSecondary, padding: "3px 10px", fontSize: "var(--fs-md)" }}
           title="Değişiklik bildirimini kaldır — tuval olduğu gibi kalır"
           onClick={dismissExternalPhoto}
         >
@@ -2699,7 +2699,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
         <div style={{ minWidth: 0, maxWidth: 420 }} title={path}>
           <div
             style={{
-              fontSize: 13,
+              fontSize: "var(--fs-md)",
               fontWeight: 600,
               color: "var(--text-strong)",
               overflow: "hidden",
@@ -2714,7 +2714,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           <span
             className="mono"
             style={{
-              fontSize: 11,
+              fontSize: "var(--fs-sm)",
               fontWeight: 600,
               textTransform: "uppercase",
               color: "var(--muted)",
@@ -2804,11 +2804,11 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           }}
         >
           <Crop size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
-          <span style={{ fontSize: 12, color: "var(--muted)" }}>
+          <span style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>
             Tuvalde sürükleyerek kırpma alanı seçin.
           </span>
           {cropBox && cropBox.width >= 4 && cropBox.height >= 4 && (
-            <span className="mono" style={{ fontSize: 11, color: "var(--text)" }}>
+            <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text)" }}>
               {Math.round(cropBox.width)}×{Math.round(cropBox.height)}
             </span>
           )}
@@ -2855,7 +2855,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             flexShrink: 0,
           }}
         >
-          <span style={{ fontSize: 12, color: "var(--muted)" }}>
+          <span style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>
             {tool === "eraser" ? "Silgi boyutu" : "Fırça boyutu"}
           </span>
           <input
@@ -2866,7 +2866,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             onChange={(e) => setBrushSize(Number(e.target.value))}
             style={{ accentColor: "var(--accent)", width: 160 }}
           />
-          <span className="mono" style={{ fontSize: 11, color: "var(--text)", minWidth: 24 }}>
+          <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text)", minWidth: 24 }}>
             {brushSize}px
           </span>
           {tool === "brush" && (
@@ -2878,7 +2878,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
               onChange={(e) => setBrushColor(e.target.value)}
             />
           )}
-          <span style={{ fontSize: 11.5, color: "var(--faint)" }}>
+          <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
             {tool === "eraser"
               ? "Silgi, altındaki pikselleri şeffaf yapar (darbe olarak katman listesine eklenir)."
               : "Serbest çizim için tuvali sürükleyin."}
@@ -2994,7 +2994,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 alignItems: "center",
                 justifyContent: "center",
                 color: "var(--muted)",
-                fontSize: 12.5,
+                fontSize: "var(--fs-md)",
                 background: "color-mix(in srgb, var(--bg) 45%, transparent)",
                 pointerEvents: "none",
               }}
@@ -3030,7 +3030,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 <div
                   style={{
                     marginTop: 10,
-                    fontSize: 14,
+                    fontSize: "var(--fs-lg)",
                     fontWeight: 600,
                     color: "var(--text-strong)",
                   }}
@@ -3040,12 +3040,12 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 <div
                   style={{
                     marginTop: 8,
-                    fontSize: 12.5,
+                    fontSize: "var(--fs-md)",
                     lineHeight: 1.65,
                     color: "var(--muted)",
                   }}
                 >
-                  <span className="mono" style={{ fontSize: 11.5, overflowWrap: "anywhere" }}>
+                  <span className="mono" style={{ fontSize: "var(--fs-sm)", overflowWrap: "anywhere" }}>
                     {path}
                   </span>
                   <div style={{ marginTop: 8 }}>{loadError}</div>
@@ -3054,7 +3054,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                   <button
                     type="button"
                     className="uw-photo-btn-primary"
-                    style={{ ...btnPrimary, padding: "8px 18px", fontSize: 13 }}
+                    style={{ ...btnPrimary, padding: "8px 18px", fontSize: "var(--fs-md)" }}
                     onClick={() => void openExternal()}
                   >
                     <ExternalLink size={14} />
@@ -3090,7 +3090,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
           <div style={sectionHead}>Katmanlar</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 1, padding: "0 6px" }}>
             {layers.length === 0 ? (
-              <div style={{ fontSize: 12, color: "var(--faint)", padding: "6px 8px" }}>
+              <div style={{ fontSize: "var(--fs-md)", color: "var(--faint)", padding: "6px 8px" }}>
                 Katman yok
               </div>
             ) : (
@@ -3118,7 +3118,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        fontSize: 12.5,
+                        fontSize: "var(--fs-md)",
                         color: info.visible ? "var(--text)" : "var(--faint)",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
@@ -3188,7 +3188,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 onClick={b.fn}
               >
                 {b.icon}
-                <span style={{ fontSize: 11.5 }}>{b.label}</span>
+                <span style={{ fontSize: "var(--fs-sm)" }}>{b.label}</span>
               </button>
             ))}
           </div>
@@ -3229,14 +3229,14 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 onClick={b.fn}
               >
                 {b.icon}
-                <span style={{ fontSize: 11.5 }}>{b.label}</span>
+                <span style={{ fontSize: "var(--fs-sm)" }}>{b.label}</span>
               </button>
             ))}
           </div>
 
           <div style={sectionHead}>Özellikler</div>
           {!activeObj ? (
-            <div style={{ fontSize: 12, color: "var(--faint)", padding: "4px 12px" }}>
+            <div style={{ fontSize: "var(--fs-md)", color: "var(--faint)", padding: "4px 12px" }}>
               Seçili katman yok — çalışmak için katmana tıklayın.
             </div>
           ) : (
@@ -3317,7 +3317,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                       alignItems: "center",
                       gap: 8,
                       padding: "4px 12px",
-                      fontSize: 12,
+                      fontSize: "var(--fs-md)",
                       color: "var(--muted)",
                     }}
                   >
@@ -3328,12 +3328,12 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                       value={textColor}
                       onChange={(e) => applyTextColor(e.target.value)}
                     />
-                    <span className="mono" style={{ fontSize: 11, color: "var(--text)" }}>
+                    <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text)" }}>
                       {textColor}
                     </span>
                   </label>
                   <SliderRow label="Yazı boyutu" value={textSize} min={8} max={120} onChange={applyTextSize} />
-                  <div style={{ fontSize: 11.5, color: "var(--faint)", padding: "2px 12px" }}>
+                  <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", padding: "2px 12px" }}>
                     Yazıyı düzenlemek için çift tıklayın.
                   </div>
                 </>
@@ -3346,7 +3346,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                     alignItems: "center",
                     gap: 8,
                     padding: "4px 12px",
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                     color: "var(--muted)",
                   }}
                 >
@@ -3359,7 +3359,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                     value={shapeFill}
                     onChange={(e) => applyShapeFill(e.target.value)}
                   />
-                  <span className="mono" style={{ fontSize: 11, color: "var(--text)" }}>
+                  <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text)" }}>
                     {shapeFill}
                   </span>
                 </label>
@@ -3391,7 +3391,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 alignItems: "center",
                 gap: 8,
                 padding: "4px 12px",
-                fontSize: 12,
+                fontSize: "var(--fs-md)",
                 color: "var(--muted)",
               }}
             >
@@ -3404,7 +3404,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
                 style={{ opacity: bgTransparent ? 0.4 : 1 }}
                 onChange={(e) => applyBgColor(e.target.value)}
               />
-              <span className="mono" style={{ fontSize: 11, color: "var(--text)" }}>
+              <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text)" }}>
                 {bgTransparent ? "şeffaf" : bgColor}
               </span>
             </label>
@@ -3415,7 +3415,7 @@ export default function PhotoPanel(props: IDockviewPanelProps) {
             style={{
               marginTop: "auto",
               padding: "10px 12px 14px",
-              fontSize: 11.5,
+              fontSize: "var(--fs-sm)",
               lineHeight: 1.6,
               color: "var(--faint)",
               borderTop: "1px solid var(--border)",

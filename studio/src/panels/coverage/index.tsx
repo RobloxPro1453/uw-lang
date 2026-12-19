@@ -188,7 +188,7 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
         <button
           type="button"
           className={`uw-pill ${all ? "active" : ""}`}
-          style={{ height: 24, fontSize: 11.5 }}
+          style={{ height: 24, fontSize: "var(--fs-sm)" }}
           aria-pressed={all}
           disabled={!inTauri || loading}
           title="Boş hücre listesine kanca ve işlem hücrelerini de dahil et"
@@ -298,7 +298,7 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
                     <tr key={r.label}>
                       <td>
                         <div style={{ color: "var(--text-strong)", fontWeight: 500 }}>{r.label}</div>
-                        {r.note && <div style={{ fontSize: 11, color: "var(--faint)" }}>{r.note}</div>}
+                        {r.note && <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>{r.note}</div>}
                         <div style={{ marginTop: 5 }}>
                           <ProgressBar percent={r.percent} />
                         </div>
@@ -332,7 +332,7 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
               </div>
               <div className="uw-scroll" style={{ padding: "4px 0" }}>
                 {emptyCapped.length === 0 ? (
-                  <div style={{ padding: "12px 14px", color: "var(--muted)", fontSize: 12 }}>
+                  <div style={{ padding: "12px 14px", color: "var(--muted)", fontSize: "var(--fs-md)" }}>
                     {emptyAll.length === 0 ? "Boş hücre yok." : "Eşleşen hücre yok."}
                   </div>
                 ) : (
@@ -344,14 +344,14 @@ export default function CoveragePanel(_props: IDockviewPanelProps) {
                         onClick={() => copyCell(cell)}
                         title="Kopyalamak için tıklayın"
                       >
-                        <span className="mono" style={{ flex: 1, fontSize: 12 }}>
+                        <span className="mono" style={{ flex: 1, fontSize: "var(--fs-md)" }}>
                           {cell}
                         </span>
                         <Copy size={12} color="var(--faint)" />
                       </div>
                     ))}
                     {emptyShown.length > EMPTY_RENDER_CAP && (
-                      <div style={{ padding: "6px 12px", fontSize: 11.5, color: "var(--faint)" }}>
+                      <div style={{ padding: "6px 12px", fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                         İlk {EMPTY_RENDER_CAP} hücre gösteriliyor (toplam {emptyShown.length}).
                       </div>
                     )}

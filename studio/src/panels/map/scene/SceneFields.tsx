@@ -9,7 +9,7 @@ const INPUT_STYLE: React.CSSProperties = {
   width: 64,
   height: 22,
   padding: "0 4px",
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   background: "var(--bg)",
   color: "var(--text)",
   border: "1px solid var(--border)",
@@ -177,7 +177,7 @@ export function TextField({
 export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 24 }}>
-      <span style={{ width: 86, flexShrink: 0, fontSize: 11, color: "var(--muted)" }}>{label}</span>
+      <span style={{ width: 86, flexShrink: 0, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{label}</span>
       <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", flex: 1 }}>
         {children}
       </div>

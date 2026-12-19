@@ -35,7 +35,7 @@ function Modal({
     <div style={overlayStyle} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div style={{ width: "100%", maxWidth: width, maxHeight: "86vh", display: "flex", flexDirection: "column", background: "var(--surface-subtle)", border: "1px solid var(--widget-border)", borderRadius: 4, boxShadow: "0 10px 40px rgba(0,0,0,0.4)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
-          <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", flex: 1 }}>{title}</span>
+          <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", flex: 1 }}>{title}</span>
           <button type="button" aria-label="Kapat" title="Kapat" onClick={onClose} style={{ border: "none", background: "transparent", color: "var(--muted)", cursor: "pointer", display: "inline-flex", padding: 2 }}>
             <X size={14} />
           </button>
@@ -82,24 +82,24 @@ export function BackupsDialog({
   };
   return (
     <Modal title="Varlık yedekleri (.uw-studio/backups/varlik/)" onClose={onClose} width={640}>
-      <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.5, marginBottom: 8 }}>
+      <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.5, marginBottom: 8 }}>
         Her dosya için son 20 yedek saklanır (<span className="mono">varlik/manifest.json</span>). Geri yükleme mevcut içeriği önce{" "}
         <span className="mono">pre_restore</span> yedeğine alır. Çalışma alanı: <span className="mono">{workspace}</span>
       </div>
       <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
         <Btn onClick={() => void onRefresh()} disabled={busy}>Yenile</Btn>
         <span style={{ flex: 1 }} />
-        <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)", alignSelf: "center" }}>{backups.length} yedek</span>
+        <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", alignSelf: "center" }}>{backups.length} yedek</span>
       </div>
       {backups.length === 0 ? (
-        <div style={{ fontSize: 11.5, color: "var(--muted)", padding: "10px 2px" }}>Henüz yedek yok. İlk kayıt yedek oluşturur.</div>
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", padding: "10px 2px" }}>Henüz yedek yok. İlk kayıt yedek oluşturur.</div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           {pager.visible.map((b) => (
-            <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 7px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", fontSize: 11 }}>
+            <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 7px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", fontSize: "var(--fs-sm)" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="mono" style={{ color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={b.id}>{b.originalRel}</div>
-                <div className="mono" style={{ fontSize: 10, color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={b.id}>
+                <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={b.id}>
                   {b.createdAt} · {b.kind} · {b.reason} · {formatBytes(b.bytes)} · sha {b.sha256.slice(0, 10)}…
                 </div>
               </div>
@@ -109,7 +109,7 @@ export function BackupsDialog({
           <LoadMore remaining={pager.remaining} onMore={pager.loadMore} label="Devamı" />
         </div>
       )}
-      {error && <div role="alert" style={{ marginTop: 8, fontSize: 11.5, color: "var(--error)" }}>{error}</div>}
+      {error && <div role="alert" style={{ marginTop: 8, fontSize: "var(--fs-sm)", color: "var(--error)" }}>{error}</div>}
     </Modal>
   );
 }
@@ -166,12 +166,12 @@ export function TextPromptDialog({
           void submit();
         }}
       >
-        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11.5, color: "var(--muted)" }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
           {label}
           <input autoFocus value={value} onChange={(e) => setValue(e.target.value)} style={{ ...inputStyle, width: "100%" }} />
         </label>
-        {hint && <div style={{ marginTop: 6, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.45 }}>{hint}</div>}
-        {error && <div role="alert" style={{ marginTop: 8, fontSize: 11.5, color: "var(--error)" }}>{error}</div>}
+        {hint && <div style={{ marginTop: 6, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.45 }}>{hint}</div>}
+        {error && <div role="alert" style={{ marginTop: 8, fontSize: "var(--fs-sm)", color: "var(--error)" }}>{error}</div>}
         <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", marginTop: 12 }}>
           <Btn onClick={onClose}>Vazgeç</Btn>
           <Btn primary disabled={work}>{work ? "Uygulanıyor…" : confirmLabel}</Btn>
@@ -219,14 +219,14 @@ export function NewBrfDialog({
   };
   return (
     <Modal title="Yeni BRF dosyası" onClose={onClose} width={480}>
-      <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.5, marginBottom: 8 }}>
+      <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.5, marginBottom: 8 }}>
         Yeni dosya çalışma alanı içinde atomik oluşturulur (boş Warband belgesi ya da seçili BRF'nin birebir kopyası). Var olan dosyanın üzerine yazmaz.
       </div>
-      <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)" }}>
+      <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
         Çalışma alanına göreli yol
         <input value={rel} onChange={(e) => setRel(e.target.value)} style={{ ...inputStyle, width: "100%" }} placeholder="Resource/yeni.brf" />
       </label>
-      <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)", marginTop: 8 }}>
+      <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)", marginTop: 8 }}>
         Şablon (isteğe bağlı)
         <select value={template} onChange={(e) => setTemplate(e.target.value)} style={{ ...inputStyle, width: "100%" }}>
           <option value="">Boş Warband belgesi (rfver 1 + end)</option>
@@ -235,10 +235,10 @@ export function NewBrfDialog({
           ))}
         </select>
       </label>
-      <div style={{ marginTop: 8, fontSize: 10.5, color: "var(--faint)" }}>
+      <div style={{ marginTop: 8, fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
         Hedef: <span className="mono">{joinWorkspace(workspace, rel || "Resource/yeni.brf")}</span>
       </div>
-      {error && <div role="alert" style={{ marginTop: 8, fontSize: 11.5, color: "var(--error)" }}>{error}</div>}
+      {error && <div role="alert" style={{ marginTop: 8, fontSize: "var(--fs-sm)", color: "var(--error)" }}>{error}</div>}
       <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", marginTop: 12 }}>
         <Btn onClick={onClose}>Vazgeç</Btn>
         <Btn primary disabled={work} onClick={() => void submit()}>{work ? "Oluşturuluyor…" : "Oluştur"}</Btn>
@@ -371,7 +371,7 @@ export function NewObjectDialog({
   return (
     <Modal title={`Nesne ekle / kopyala — ${basenameOf(targetBrfPath)}`} onClose={onClose} width={540}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)" }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
           Tür
           <select value={kind} onChange={(e) => setKind(e.target.value as BrfObjectKind)} style={{ ...inputStyle, width: "100%" }}>
             {OBJECT_KINDS.map((k) => (
@@ -379,7 +379,7 @@ export function NewObjectDialog({
             ))}
           </select>
         </label>
-        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)" }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
           Kaynak
           <select value={mode} onChange={(e) => setMode(e.target.value as "blank" | "copy")} style={{ ...inputStyle, width: "100%" }} disabled={needsTemplate}>
             <option value="blank">Boş yeni nesne</option>
@@ -390,7 +390,7 @@ export function NewObjectDialog({
       {isCopy && (
         <div style={{ marginTop: 8, padding: "6px 8px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)" }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)" }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               Kaynak BRF
               <select
                 value={sourcePath}
@@ -408,7 +408,7 @@ export function NewObjectDialog({
                 ))}
               </select>
             </label>
-            <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)" }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               Kaynak nesne
               <select
                 value={sourceName}
@@ -423,32 +423,32 @@ export function NewObjectDialog({
                   <option key={n} value={n}>{n}</option>
                 ))}
               </select>
-              {sourceObjects.length > 400 && <span style={{ fontSize: 10, color: "var(--faint)" }}>İlk 400 nesne listelendi; adı yazıp aşağıdan da girebilirsiniz.</span>}
+              {sourceObjects.length > 400 && <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>İlk 400 nesne listelendi; adı yazıp aşağıdan da girebilirsiniz.</span>}
             </label>
           </div>
-          <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)", marginTop: 6 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)", marginTop: 6 }}>
             Kaynak nesne adı (elle)
             <input value={sourceName} onChange={(e) => setSourceName(e.target.value)} style={{ ...inputStyle, width: "100%" }} placeholder="ör. native_mat" />
           </label>
-          <div style={{ marginTop: 4, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.45 }}>
+          <div style={{ marginTop: 4, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.45 }}>
             Kaynak nesnenin tüm alanları hedef BRF'ye kopyalanır. Hedefte aynı ad yoksa aynı adla eklemek, kayıtlarda "override" gibi davranır.
           </div>
         </div>
       )}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)" }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
           Ad
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)} style={{ ...inputStyle, width: "100%" }} placeholder="benzersiz_ad" />
         </label>
         {!isCopy && (
-          <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
             Bayraklar (hex)
             <input value={flagsText} onChange={(e) => setFlagsText(e.target.value)} style={{ ...inputStyle, width: "100%" }} placeholder="0x0" />
           </label>
         )}
       </div>
       {!isCopy && (kind === "material" || kind === "mesh") && (
-        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)", marginTop: 8 }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)", marginTop: 8 }}>
           {kind === "material" ? "Shader (mevcut listeden)" : "Malzeme adı"}
           <input list="asset-new-shader-list" value={shader} onChange={(e) => setShader(e.target.value)} style={{ ...inputStyle, width: "100%" }} />
           <datalist id="asset-new-shader-list">
@@ -459,7 +459,7 @@ export function NewObjectDialog({
         </label>
       )}
       {!isCopy && kind === "material" && (
-        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)", marginTop: 8 }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)", marginTop: 8 }}>
           diffuseA (boş = none)
           <input list="asset-new-tex-list" value={diffuseA} onChange={(e) => setDiffuseA(e.target.value)} style={{ ...inputStyle, width: "100%" }} />
           <datalist id="asset-new-tex-list">
@@ -469,12 +469,12 @@ export function NewObjectDialog({
           </datalist>
         </label>
       )}
-      {error && <div role="alert" style={{ marginTop: 8, fontSize: 11.5, color: "var(--error)" }}>{error}</div>}
+      {error && <div role="alert" style={{ marginTop: 8, fontSize: "var(--fs-sm)", color: "var(--error)" }}>{error}</div>}
       <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", marginTop: 12 }}>
         <Btn onClick={onClose}>Vazgeç</Btn>
         <Btn primary disabled={work} onClick={() => void submit()}>{work ? "Ekleniyor…" : "Taslağa ekle"}</Btn>
       </div>
-      <div style={{ marginTop: 8, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.45 }}>
+      <div style={{ marginTop: 8, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.45 }}>
         Eklenen nesne kutucuğa (taslak) girer; dosyaya yazmak için Kaydet (Ctrl+S). Kayıt öncesi doğrulama, yedek ve atomik yazım zorunludur.
       </div>
     </Modal>
@@ -546,19 +546,19 @@ export function RasterToDdsDialog({
     <Modal title="Görsel → DDS" onClose={onClose} width={500}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
         <Btn onClick={() => void pickSource()} primary={!src}>{src ? "Kaynağı değiştir" : "Kaynak görsel seç…"}</Btn>
-        <span className="mono" style={{ fontSize: 11, color: "var(--muted)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={src}>{src || "PNG / JPG / BMP / TGA / DDS"}</span>
+        <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={src}>{src || "PNG / JPG / BMP / TGA / DDS"}</span>
       </div>
       {preview && (
         <div style={{ height: 110, display: "grid", placeItems: "center", background: "repeating-conic-gradient(var(--surface) 0% 25%, var(--bg) 0% 50%) 50% / 12px 12px", border: "1px solid var(--border)", borderRadius: 2, marginBottom: 8 }}>
           <img src={preview} alt="Kaynak önizleme" style={{ maxWidth: "100%", maxHeight: 106, objectFit: "contain", imageRendering: "pixelated" }} />
         </div>
       )}
-      <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)" }}>
+      <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
         Hedef (çalışma alanına göreli)
         <input value={targetRel} onChange={(e) => setTargetRel(e.target.value)} style={{ ...inputStyle, width: "100%" }} />
       </label>
       <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8, alignItems: "end", marginTop: 8 }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11.5, color: "var(--muted)" }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
           Biçim
           <select value={format} onChange={(e) => setFormat(e.target.value as typeof format)} style={{ ...inputStyle, width: "100%" }}>
             {TEXTURE_FORMATS.map((f) => (
@@ -566,18 +566,18 @@ export function RasterToDdsDialog({
             ))}
           </select>
         </label>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, color: "var(--muted)", paddingBottom: 4 }}>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)", color: "var(--muted)", paddingBottom: 4 }}>
           <input type="checkbox" checked={mips} onChange={(e) => setMips(e.target.checked)} /> Tam mip zinciri
         </label>
       </div>
-      <div style={{ marginTop: 6, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.5 }}>
+      <div style={{ marginTop: 6, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.5 }}>
         {info ? `${info.width}×${info.height} → ${format}${mips ? " + mip" : " (tek mip)"} · ` : ""}
         {TEXTURE_FORMATS.find((f) => f.id === format)?.note}
       </div>
-      <div style={{ marginTop: 6, fontSize: 10.5, color: "var(--muted)", lineHeight: 1.5 }}>
+      <div style={{ marginTop: 6, fontSize: "var(--fs-xs)", color: "var(--muted)", lineHeight: 1.5 }}>
         Hedef çalışma alanı içinde atomik yazılır; dosya varsa SHA-256 parmak izi denetlenir, yedeklenir ve hedef yalnız açıkça izin verilmişse ezilir. Var olan dosyayı hedeflemek için önce silin ya da farklı ad seçin.
       </div>
-      {error && <div role="alert" style={{ marginTop: 8, fontSize: 11.5, color: "var(--error)" }}>{error}</div>}
+      {error && <div role="alert" style={{ marginTop: 8, fontSize: "var(--fs-sm)", color: "var(--error)" }}>{error}</div>}
       <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", marginTop: 12 }}>
         <Btn onClick={onClose}>Vazgeç</Btn>
         <Btn primary disabled={work || !src} onClick={() => void submit()}>{work ? "Dönüştürülüyor…" : "DDS oluştur"}</Btn>

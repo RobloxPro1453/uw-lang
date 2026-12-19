@@ -254,26 +254,26 @@ export default function SceneSettingsModal({
           border: "1px solid var(--border, #3a404b)",
           borderRadius: 8,
           padding: 14,
-          fontSize: 12,
+          fontSize: "var(--fs-md)",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
           <Settings size={14} />
-          <span className="uw-heading" style={{ fontSize: 13, flex: 1 }}>
+          <span className="uw-heading" style={{ fontSize: "var(--fs-md)", flex: 1 }}>
             Sahne Ayarları — <span className="mono">{sceneId}</span>
           </span>
           <button type="button" className="uw-btn uw-btn-sm" onClick={onClose}>
             Kapat
           </button>
         </div>
-        <p style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 0 }}>
+        <p style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginTop: 0 }}>
           Bu alanlar <span className="mono">new/override scene</span> kaydına (`.uw`) aittir,
           `.sco` dosyasına değil. <span className="mono">terrain_code</span> düzenlemesi Kayıt
           Atölyesi'nin kanonik alan yazımıyla kaydedilir; diğer alanlar salt okur gösterilir.
         </p>
         {record ? (
           <>
-            <div className="uw-heading" style={{ fontSize: 12, margin: "8px 0 4px" }}>
+            <div className="uw-heading" style={{ fontSize: "var(--fs-md)", margin: "8px 0 4px" }}>
               terrain_code (15 alan · 6 × 32 bit LE · 48 hex)
             </div>
             <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -288,7 +288,7 @@ export default function SceneSettingsModal({
                   flex: 1,
                   minWidth: 280,
                   height: 26,
-                  fontSize: 12,
+                  fontSize: "var(--fs-md)",
                   background: "var(--bg, #1b1e24)",
                   color: "var(--text, #d7dce3)",
                   border: `1px solid ${valid ? "var(--border, #3a404b)" : "var(--warning, #d9a441)"}`,
@@ -305,13 +305,13 @@ export default function SceneSettingsModal({
               </span>
             </div>
             {rawUnreadable && (
-              <div style={{ color: "var(--warning, #d9a441)", fontSize: 11, marginTop: 4 }}>
+              <div style={{ color: "var(--warning, #d9a441)", fontSize: "var(--fs-sm)", marginTop: 4 }}>
                 Kayıttaki ham değer çözülemedi; ham metin korunuyor:{" "}
                 <span className="mono">{initialRaw}</span>
               </div>
             )}
             {generalErrors.length > 0 && (
-              <div style={{ color: "var(--error, #e06c75)", fontSize: 11, marginTop: 4 }}>
+              <div style={{ color: "var(--error, #e06c75)", fontSize: "var(--fs-sm)", marginTop: 4 }}>
                 {generalErrors.map((e, i) => (
                   <div key={i}>
                     • <span className="mono">{e.code}</span> {e.message}
@@ -320,7 +320,7 @@ export default function SceneSettingsModal({
               </div>
             )}
             {warnings.length > 0 && (
-              <div style={{ color: "var(--warning, #d9a441)", fontSize: 11, marginTop: 4 }}>
+              <div style={{ color: "var(--warning, #d9a441)", fontSize: "var(--fs-sm)", marginTop: 4 }}>
                 {warnings.map((w, i) => (
                   <div key={i}>• {w}</div>
                 ))}
@@ -343,7 +343,7 @@ export default function SceneSettingsModal({
                       title={`${fm.hint} · 0..=${fm.max}`}
                       style={{ display: "flex", flexDirection: "column", gap: 2 }}
                     >
-                      <span className="mono" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                      <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                         {fm.label}
                       </span>
                       <input
@@ -356,7 +356,7 @@ export default function SceneSettingsModal({
                         onChange={(e) => changeField(fm.key, e.target.value)}
                         style={{
                           height: 24,
-                          fontSize: 11.5,
+                          fontSize: "var(--fs-sm)",
                           background: "var(--bg, #1b1e24)",
                           color: "var(--text, #d7dce3)",
                           border: `1px solid ${err ? "var(--error, #e06c75)" : "var(--border, #3a404b)"}`,
@@ -364,11 +364,11 @@ export default function SceneSettingsModal({
                           padding: "0 5px",
                         }}
                       />
-                      <span style={{ fontSize: 9.5, color: "var(--faint)" }}>
+                      <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                         {fm.hint} · 0–{fm.max}
                       </span>
                       {err && (
-                        <span style={{ fontSize: 10, color: "var(--error, #e06c75)" }}>
+                        <span style={{ fontSize: "var(--fs-xs)", color: "var(--error, #e06c75)" }}>
                           {err.message}
                         </span>
                       )}
@@ -377,7 +377,7 @@ export default function SceneSettingsModal({
                 })}
               </div>
             ) : (
-              <div style={{ color: "var(--muted)", fontSize: 11.5, marginTop: 6 }}>
+              <div style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 6 }}>
                 {initialRaw.trim() === ""
                   ? "Kayıtta terrain_code alanı yok. Hex alanına geçerli bir kod yazıp kaydedebilirsiniz."
                   : "15 alan gösterilemiyor; ham metin korunuyor."}
@@ -416,29 +416,29 @@ export default function SceneSettingsModal({
                 {saving ? "Kaydediliyor…" : "terrain_code Kaydet"}
               </button>
               {changed && (
-                <span style={{ fontSize: 11, color: "var(--warning, #d9a441)" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--warning, #d9a441)" }}>
                   Kaydedilmemiş terrain_code değişikliği var.
                 </span>
               )}
               {saveMsg && (
-                <span style={{ fontSize: 11, color: "var(--ok, #7ec699)", wordBreak: "break-all" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--ok, #7ec699)", wordBreak: "break-all" }}>
                   {saveMsg}
                 </span>
               )}
               {saveErr && (
-                <span style={{ fontSize: 11, color: "var(--error, #e06c75)", wordBreak: "break-all" }}>
+                <span style={{ fontSize: "var(--fs-sm)", color: "var(--error, #e06c75)", wordBreak: "break-all" }}>
                   {saveErr}
                 </span>
               )}
             </div>
-            <div className="mono" style={{ fontSize: 11.5, color: "var(--faint)", margin: "10px 0 6px" }}>
+            <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", margin: "10px 0 6px" }}>
               {record.mode} · {record.file}:{record.line}
               {record.like ? ` · like ${record.like}` : ""}
             </div>
-            <div className="uw-heading" style={{ fontSize: 12, margin: "8px 0 4px" }}>
+            <div className="uw-heading" style={{ fontSize: "var(--fs-md)", margin: "8px 0 4px" }}>
               Kayıt alanları (salt okur — kaydetmek için Kayıt Atölyesi)
             </div>
-            <table className="uw-table" style={{ fontSize: 11.5 }}>
+            <table className="uw-table" style={{ fontSize: "var(--fs-sm)" }}>
               <thead>
                 <tr>
                   <th style={{ width: 170 }}>Alan</th>
@@ -450,13 +450,13 @@ export default function SceneSettingsModal({
                 {record.fields.map((f) => (
                   <tr key={f.name}>
                     <td className="mono">{f.name}</td>
-                    <td className="mono" style={{ color: "var(--faint)", fontSize: 10.5 }}>
+                    <td className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-xs)" }}>
                       {f.ty}
                       {f.written ? "" : " (varsayılan)"}
                     </td>
                     <td
                       className="mono"
-                      style={{ wordBreak: "break-word", userSelect: "text", fontSize: 11 }}
+                      style={{ wordBreak: "break-word", userSelect: "text", fontSize: "var(--fs-sm)" }}
                     >
                       {f.text || (typeof f.value === "string" ? f.value : JSON.stringify(f.value))}
                     </td>
@@ -474,7 +474,7 @@ export default function SceneSettingsModal({
             </div>
           </>
         ) : (
-          <div className="uw-banner" style={{ fontSize: 12 }}>
+          <div className="uw-banner" style={{ fontSize: "var(--fs-md)" }}>
             Bu `.sco` için eşleşen proje sahne kaydı yok (sahipsiz dosya ya da demo). Derleyici
             yalnız <span className="mono">new scene</span> kaydının adlandırdığı dosyayı kopyalar;
             sahipsiz dosyalar <span className="mono">unused</span> uyarısı alır.

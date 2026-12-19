@@ -977,7 +977,7 @@ export default function SceneDocument({
             <ArrowLeft size={12} /> Kaynaklar
           </button>
         )}
-        <span className="uw-heading" style={{ fontSize: 13 }}>
+        <span className="uw-heading" style={{ fontSize: "var(--fs-md)" }}>
           Sahne: <span className="mono">{sceneId}</span>
         </span>
         <span className="uw-badge">{detectLabel(open.detect, open.version)}</span>
@@ -997,10 +997,10 @@ export default function SceneDocument({
             Salt okur
           </span>
         )}
-        <span className="mono" style={{ fontSize: 11.5, color: "var(--muted)" }}>
+        <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
           {open.relPath}
         </span>
-        <span style={{ fontSize: 11.5, color: "var(--faint)" }}>
+        <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
           {fmtBytes(fileSize)}
           {baseSha ? ` · sha ${baseSha.slice(0, 10)}…` : ""}
           {undoLabel ? ` · son: ${undoLabel}` : ""}
@@ -1104,7 +1104,7 @@ export default function SceneDocument({
           className="uw-banner"
           style={{
             margin: "6px 10px 0",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             display: "flex",
             gap: 8,
             alignItems: "flex-start",
@@ -1142,7 +1142,7 @@ export default function SceneDocument({
         </div>
       )}
       {editable && open.version !== null && open.version < 4 && (
-        <div className="uw-banner" style={{ margin: "6px 10px 0", fontSize: 11.5, flexShrink: 0 }}>
+        <div className="uw-banner" style={{ margin: "6px 10px 0", fontSize: "var(--fs-sm)", flexShrink: 0 }}>
           <Info size={13} style={{ flexShrink: 0 }} />
           <span>
             Bu dosya v{open.version} biçiminde: düzenleme <strong>kendi sürümünde</strong> yazılır,
@@ -1154,7 +1154,7 @@ export default function SceneDocument({
       {opError && (
         <div
           className="uw-banner uw-banner-error"
-          style={{ margin: "6px 10px 0", fontSize: 11.5, flexShrink: 0, whiteSpace: "pre-wrap" }}
+          style={{ margin: "6px 10px 0", fontSize: "var(--fs-sm)", flexShrink: 0, whiteSpace: "pre-wrap" }}
         >
           <ShieldAlert size={13} style={{ flexShrink: 0 }} />
           <span style={{ flex: 1 }}>{opError}</span>
@@ -1168,7 +1168,7 @@ export default function SceneDocument({
           className="uw-banner"
           style={{
             margin: "6px 10px 0",
-            fontSize: 11.5,
+            fontSize: "var(--fs-sm)",
             flexShrink: 0,
             borderColor:
               statusMsg.kind === "ok"
@@ -1230,7 +1230,7 @@ export default function SceneDocument({
           borderRadius: 4,
           background: "var(--bg)",
           border: "1px solid var(--border)",
-          fontSize: 11.5,
+          fontSize: "var(--fs-sm)",
           color: "var(--muted)",
           display: "flex",
           alignItems: "center",
@@ -1257,7 +1257,7 @@ export default function SceneDocument({
                 key={t}
                 type="button"
                 className={`uw-pill ${tool === t ? "active" : ""}`}
-                style={{ fontSize: 10.5, padding: "2px 7px" }}
+                style={{ fontSize: "var(--fs-xs)", padding: "2px 7px" }}
                 onClick={() => {
                   setTool(t);
                   if (t === "add") setInspectorTab("add");
@@ -1268,7 +1268,7 @@ export default function SceneDocument({
               </button>
             ))}
             <span style={{ flex: 1 }} />
-            <span style={{ fontSize: 10.5, color: "var(--muted)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
               Sol/sağ tık: seç · Ctrl+sağ tık: çoklu · G/T sürükle: taşı · X/Y/Z sürükle: döndür · B
               sürükle: ölçekle · Space: ekle · Esc: aracı bırak
             </span>
@@ -1290,7 +1290,7 @@ export default function SceneDocument({
               disabled={!canTextureBrush}
               emptyText="Bu sahnede etkin doku katmanı yok."
             />
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11 }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
               <input
                 type="checkbox"
                 checked={textureErase}
@@ -1330,7 +1330,7 @@ export default function SceneDocument({
               format={(v) => `${Math.round(v * 100)}%`}
               disabled={!canTextureBrush}
             />
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11 }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
               <input
                 type="checkbox"
                 checked={onlyThisLayer}
@@ -1367,7 +1367,7 @@ export default function SceneDocument({
             >
               Temizle
             </button>
-            <span style={{ fontSize: 10.5, color: "var(--muted)", flexBasis: "100%" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", flexBasis: "100%" }}>
               {canTextureBrush
                 ? "Sağ tık sürükle: boya · Alt+sağ tık: sil · Esc / Alt+orta: darbeyi iptal et · Ctrl+Z: geri al · Katman ekleme/silme kapalıdır."
                 : editable
@@ -1406,7 +1406,7 @@ export default function SceneDocument({
           </span>
         ) : (
           <>
-            <span style={{ fontSize: 11, color: "var(--text)" }}>Alt mod:</span>
+            <span style={{ fontSize: "var(--fs-sm)", color: "var(--text)" }}>Alt mod:</span>
             {(
               [
                 ["raise", "Yükselt"],
@@ -1419,7 +1419,7 @@ export default function SceneDocument({
                 key={id}
                 type="button"
                 className={`uw-pill ${elevationMode === id ? "active" : ""}`}
-                style={{ fontSize: 10.5, padding: "2px 7px" }}
+                style={{ fontSize: "var(--fs-xs)", padding: "2px 7px" }}
                 disabled={!canElevationBrush}
                 onClick={() => setElevationMode(id)}
               >
@@ -1471,7 +1471,7 @@ export default function SceneDocument({
             )}
             {elevationMode === "level" && (
               <label
-                style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11 }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}
                 title="Boş bırakılırsa darbenin ilk noktasındaki yükseklik hedef olur"
               >
                 Hedef yükseklik (m)
@@ -1487,7 +1487,7 @@ export default function SceneDocument({
                   style={{
                     width: 96,
                     height: 22,
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     background: "var(--surface)",
                     color: "var(--text)",
                     border: `1px solid ${elevTargetParsed.error ? "var(--error, #e06c75)" : "var(--border)"}`,
@@ -1495,13 +1495,13 @@ export default function SceneDocument({
                   }}
                 />
                 {elevTargetParsed.error && (
-                  <span style={{ color: "var(--error, #e06c75)", fontSize: 10.5 }}>
+                  <span style={{ color: "var(--error, #e06c75)", fontSize: "var(--fs-xs)" }}>
                     {elevTargetParsed.error}
                   </span>
                 )}
               </label>
             )}
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11 }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
               <input
                 type="checkbox"
                 checked={onlyThisLayer}
@@ -1537,7 +1537,7 @@ export default function SceneDocument({
             >
               Nesneleri Zemine Oturt ({objects.length})
             </button>
-            <span style={{ fontSize: 10.5, color: "var(--muted)", flexBasis: "100%" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", flexBasis: "100%" }}>
               {canElevationBrush
                 ? `Yükseklik: ${terrainSummary.width} × ${terrainSummary.height} f32 ızgara · güvenli sınır −1000…+1000 m · Sağ tık sürükle: uygula · Esc / Alt+orta: iptal · Ctrl+Z: geri al`
                 : "Salt okur: yükseltme fırçası kapalı; ızgara inceleme amaçlı gösterilir."}
@@ -1561,7 +1561,7 @@ export default function SceneDocument({
         )}
         {mode === "weather" && (
           <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11 }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)" }}>
               Ön ayar
               <select
                 value={weather.preset}
@@ -1574,7 +1574,7 @@ export default function SceneDocument({
                   border: "1px solid var(--border)",
                   borderRadius: 4,
                   height: 22,
-                  fontSize: 11.5,
+                  fontSize: "var(--fs-sm)",
                 }}
               >
                 {WEATHER_PRESETS.map((p) => (
@@ -1765,7 +1765,7 @@ export default function SceneDocument({
                 alignItems: "center",
                 justifyContent: "center",
                 color: "var(--muted)",
-                fontSize: 12.5,
+                fontSize: "var(--fs-md)",
                 padding: 24,
                 textAlign: "center",
               }}
@@ -1802,7 +1802,7 @@ export default function SceneDocument({
               <button
                 type="button"
                 className="uw-btn uw-btn-sm"
-                style={{ padding: "2px 6px", fontSize: 11 }}
+                style={{ padding: "2px 6px", fontSize: "var(--fs-sm)" }}
                 onClick={() => {
                   setShowAi((v) => !v);
                 }}
@@ -1813,7 +1813,7 @@ export default function SceneDocument({
               <button
                 type="button"
                 className="uw-btn uw-btn-sm"
-                style={{ padding: "2px 6px", fontSize: 11 }}
+                style={{ padding: "2px 6px", fontSize: "var(--fs-sm)" }}
                 onClick={() => setShowGrid((v) => !v)}
                 title="Izgara / yardımcılar"
               >
@@ -1823,7 +1823,7 @@ export default function SceneDocument({
                 <button
                   type="button"
                   className="uw-btn uw-btn-sm"
-                  style={{ padding: "2px 6px", fontSize: 11 }}
+                  style={{ padding: "2px 6px", fontSize: "var(--fs-sm)" }}
                   onClick={() => setShowWater((v) => !v)}
                 >
                   Su {showWater ? "açık" : "kapalı"}
@@ -1931,7 +1931,7 @@ export default function SceneDocument({
 
             {inspectorTab === "objects" && (
               <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-                <div style={{ padding: "6px 8px 4px", fontSize: 11.5, color: "var(--muted)" }}>
+                <div style={{ padding: "6px 8px 4px", fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   Prop {fmtNum(summary.typeCounts.prop)} · Entry {fmtNum(summary.typeCounts.entry)} ·
                   Item {fmtNum(summary.typeCounts.item)} · Bitki {fmtNum(summary.typeCounts.plant)} ·
                   Passage {fmtNum(summary.typeCounts.passage)}
@@ -1966,7 +1966,7 @@ export default function SceneDocument({
                       key={String(t)}
                       type="button"
                       className={`uw-pill ${typeFilter === t ? "active" : ""}`}
-                      style={{ fontSize: 10.5, padding: "2px 6px" }}
+                      style={{ fontSize: "var(--fs-xs)", padding: "2px 6px" }}
                       onClick={() => setTypeFilter(t)}
                     >
                       {t === "all" ? "Tümü" : TYPE_LABEL[t]}
@@ -1978,7 +1978,7 @@ export default function SceneDocument({
                   rowHeight={38}
                   keyOf={(o) => String(o.index)}
                   empty={
-                    <div style={{ padding: 12, fontSize: 12, color: "var(--muted)" }}>
+                    <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
                       {objects.length === 0 ? "Bu sahnede nesne yok." : "Eşleşen nesne yok."}
                     </div>
                   }
@@ -2032,7 +2032,7 @@ export default function SceneDocument({
                           <div
                             className="mono"
                             style={{
-                              fontSize: 11.5,
+                              fontSize: "var(--fs-sm)",
                               whiteSpace: "nowrap",
                               overflow: "hidden",
                               textOverflow: "ellipsis",
@@ -2043,7 +2043,7 @@ export default function SceneDocument({
                           <div
                             className="mono"
                             style={{
-                              fontSize: 10.5,
+                              fontSize: "var(--fs-xs)",
                               color: "var(--faint)",
                               whiteSpace: "nowrap",
                               overflow: "hidden",
@@ -2055,16 +2055,16 @@ export default function SceneDocument({
                         </div>
                         <span
                           className="uw-badge"
-                          style={{ fontSize: 10, padding: "1px 4px" }}
+                          style={{ fontSize: "var(--fs-xs)", padding: "1px 4px" }}
                         >
                           {TYPE_LABEL[o.typeRaw] ?? `tür ${o.typeRaw}`}
                         </span>
                         {(o.variation1 !== 0 || (o.variation2 ?? 0) !== 0) && (
-                          <span className="mono" style={{ fontSize: 10, color: "var(--muted)" }}>
+                          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                             {o.variation1}/{o.variation2 ?? 0}
                           </span>
                         )}
-                        <span className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>
+                        <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                           #{o.order + 1}
                         </span>
                       </div>
@@ -2096,7 +2096,7 @@ export default function SceneDocument({
             )}
 
             {inspectorTab === "diagnostics" && (
-              <div className="uw-scroll" style={{ flex: 1, minHeight: 0, padding: "8px 10px", fontSize: 12 }}>
+              <div className="uw-scroll" style={{ flex: 1, minHeight: 0, padding: "8px 10px", fontSize: "var(--fs-md)" }}>
                 <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
                   <span className="uw-badge">{errorCount} hata</span>
                   <span className="uw-badge">{warnCount} uyarı</span>
@@ -2121,21 +2121,21 @@ export default function SceneDocument({
                             borderLeft: `3px solid ${color}`,
                             borderRadius: 4,
                             padding: "5px 7px",
-                            fontSize: 11.5,
+                            fontSize: "var(--fs-sm)",
                           }}
                         >
                           <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                            <span className="mono" style={{ color, fontSize: 10.5 }}>
+                            <span className="mono" style={{ color, fontSize: "var(--fs-xs)" }}>
                               {f.severity === "error" ? "HATA" : f.severity === "warning" ? "UYARI" : "BİLGİ"}
                             </span>
-                            <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                            <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                               {f.code}
                             </span>
                             {f.objectIndex !== undefined && (
                               <button
                                 type="button"
                                 className="uw-btn uw-btn-sm"
-                                style={{ padding: "1px 5px", fontSize: 10.5 }}
+                                style={{ padding: "1px 5px", fontSize: "var(--fs-xs)" }}
                                 onClick={() => {
                                   const target = objects.find((o) => o.order === f.objectIndex);
                                   if (target) {
@@ -2149,7 +2149,7 @@ export default function SceneDocument({
                               </button>
                             )}
                             {f.layerSpec !== undefined && (
-                              <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                              <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                                 katman spec {f.layerSpec}
                               </span>
                             )}
@@ -2166,7 +2166,7 @@ export default function SceneDocument({
                     marginTop: 10,
                     paddingTop: 8,
                     borderTop: "1px solid var(--border)",
-                    fontSize: 11.5,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--muted)",
                     lineHeight: 1.5,
                   }}
@@ -2258,7 +2258,7 @@ export default function SceneDocument({
           padding: "0 10px",
           borderTop: "1px solid var(--border)",
           background: "var(--surface)",
-          fontSize: 11,
+          fontSize: "var(--fs-sm)",
           color: "var(--muted)",
           whiteSpace: "nowrap",
           overflow: "hidden",
@@ -2322,13 +2322,13 @@ export default function SceneDocument({
               border: "1px solid var(--border, #3a404b)",
               borderRadius: 8,
               padding: 14,
-              fontSize: 12,
+              fontSize: "var(--fs-md)",
               lineHeight: 1.5,
             }}
           >
             {saveDialog.kind === "conflict" && (
               <>
-                <div className="uw-heading" style={{ fontSize: 13, marginBottom: 6 }}>
+                <div className="uw-heading" style={{ fontSize: "var(--fs-md)", marginBottom: 6 }}>
                   Kaydet: <span className="mono">{open.relPath}</span> — disk değişti
                 </div>
                 <p style={{ marginTop: 0 }}>
@@ -2373,14 +2373,14 @@ export default function SceneDocument({
             )}
             {saveDialog.kind === "warnings" && (
               <>
-                <div className="uw-heading" style={{ fontSize: 13, marginBottom: 6 }}>
+                <div className="uw-heading" style={{ fontSize: "var(--fs-md)", marginBottom: 6 }}>
                   Doğrulama: {errorCount} hata · {warnCount} uyarı
                 </div>
                 <p style={{ marginTop: 0 }}>
                   Kaydetmeden önce {saveDialog.count} uyarı bulundu. Uyarılar kaydı engellemez; mevcut
                   dosya yine yedeklenir.
                 </p>
-                <div className="uw-scroll" style={{ maxHeight: 160, overflowY: "auto", marginBottom: 8, fontSize: 11.5 }}>
+                <div className="uw-scroll" style={{ maxHeight: 160, overflowY: "auto", marginBottom: 8, fontSize: "var(--fs-sm)" }}>
                   {findings
                     .filter((f) => f.severity === "warning")
                     .slice(0, 8)
@@ -2422,7 +2422,7 @@ export default function SceneDocument({
             )}
             {saveDialog.kind === "missing" && (
               <>
-                <div className="uw-heading" style={{ fontSize: 13, marginBottom: 6 }}>
+                <div className="uw-heading" style={{ fontSize: "var(--fs-md)", marginBottom: 6 }}>
                   Dosya diskte yok
                 </div>
                 <p style={{ marginTop: 0 }}>

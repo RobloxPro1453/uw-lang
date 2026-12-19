@@ -951,7 +951,7 @@ export default function MapTerrain3D({
             left: "50%",
             transform: "translate(-50%, -50%)",
             padding: "8px 14px",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             color: "var(--text)",
           }}
         >
@@ -985,7 +985,7 @@ export default function MapTerrain3D({
           alignItems: "center",
           gap: 10,
           padding: "5px 10px",
-          fontSize: 11.5,
+          fontSize: "var(--fs-sm)",
           color: "var(--muted)",
         }}
       >
@@ -1014,7 +1014,7 @@ export default function MapTerrain3D({
             else setWireframeLocal(next);
           }}
           title="Tel kafes (W) — 2B ve 3B ortak"
-          style={{ height: 22, fontSize: 11 }}
+          style={{ height: 22, fontSize: "var(--fs-sm)" }}
         >
           Tel Kafes
         </button>
@@ -1027,17 +1027,17 @@ export default function MapTerrain3D({
           <RotateCcw size={11} /> Sıfırla
         </button>
         {hoverInfo ? (
-          <span className="mono" style={{ fontSize: 11, color: "var(--text-strong)" }}>
+          <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)" }}>
             {hoverInfo.label ? `${hoverInfo.label}${hoverInfo.iconLabel ? ` · ${hoverInfo.iconLabel}` : ""} · ` : ""}
             {dragging ? "taşınıyor " : ""}
             ({hoverInfo.x.toFixed(1)}, {hoverInfo.y.toFixed(1)}, z={hoverInfo.z.toFixed(1)})
           </span>
         ) : liveDataRef.current ? (
-          <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
             {liveDataRef.current.faceCount.toLocaleString("tr-TR")} üçgen · Düzenlenebilir oturum · Sol: Döndür / Araç · Sağ: Kaydır · Tekerlek: Yakınlaştır
           </span>
         ) : mesh ? (
-          <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
             {mesh.faceCount.toLocaleString("tr-TR")} üçgen · Sol: Döndür / Seç · Seçili iğneyi sürükle: Taşı · Sağ: Kaydır · Tekerlek: Yakınlaştır
           </span>
         ) : null}

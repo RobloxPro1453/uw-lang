@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-19 · Studio eleştirisi + tasarım sistemi + tarayıcı önizleme
+Studio tarayıcıda gerçek veriyle açılıyor (`npm run dev:mock`); her panel görüntülendi, eleştiri `docs/bilgi/studio_gorunus/ELESTIRI.md`. Tasarım sistemi `TASARIM_SISTEMI.md` (sahibi: Koyu/Açık sade kurumsal, UWLANG ortaçağ dokunuşlu): 5 adımlı yazı ölçeği bütün Studio'ya uygulandı (2.071 yer), geliştirici ayrıntıları anahtarı (Ayarlar). Tablo Editörü: 14 düğme → arama + Projem/Tümü + Yeni + ⋯ + tek Kaydet; kit satırları/kilit tahmini/durum satırı gizli; Kimlik, Terfi ve terfi ağacı önek hataları düzeldi. Güvenlik: geri yükleme özetsiz yapılamaz. Doğrulama: `tsc` temiz, tablo testleri 25/25, tarayıcıda üç tema. Sıradaki: G08 diğer panelleri aynı kalıba.
+
 ## 2026-12-18 · Serbest klasör düzeni + import/as + Studio/LSP/rapor turları (`7ddb2f24..2e8ce7bf`)
 UW klasör adı dayatmıyor: `main.uw` ve `import a.b`/`as` her klasörden çalışır, aynı adlı dosyalar yol-türevi özellik adı alır; kayıtlı motor adları ve `slots.lock` modül adları korunur. Studio/LSP/rapor turları: Explorer import ekle/kaldır + lock-güvenli taşıma, tablolar her klasörü okur, LSP anahat/referans/rename, `uw report` akış maliyetleri + import ağacı, VS Code LSP istemcisi (`vendor/languageclient.js`) + `uw install-editor`. Dil: `on x(..) max N`, `wait olay(..) when` (golden `on_max_two_wait`, `wait_event_when`), dinleyiciler import sırasıyla; `uw_sim` akış testleri. Doğrulama: `cargo test --test docs_map -p uw_cli -q` + hedefli testler. Sıradaki: sahip CHECKUP oyun turu ve L4 elle VSIX sınavı.
 

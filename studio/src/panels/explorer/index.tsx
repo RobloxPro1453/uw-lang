@@ -271,7 +271,7 @@ function TreeRow({
         boxShadow: dropTarget ? "inset 0 0 0 1px var(--accent)" : undefined,
         color: selected ? "var(--text-strong)" : "var(--text)",
         opacity: faded ? 0.55 : 1,
-        fontSize: 12.5,
+        fontSize: "var(--fs-md)",
         userSelect: "none",
         boxSizing: "border-box",
       }}
@@ -330,7 +330,7 @@ function TreeRow({
             minWidth: 0,
             height: 20,
             padding: "0 5px",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             borderRadius: 2,
             border: "1px solid var(--accent)",
             background: "var(--input-bg)",
@@ -357,7 +357,7 @@ function TreeRow({
           title="Kendi main.uw dosyası var; ayrı bir UW projesi"
           style={{
             flexShrink: 0,
-            fontSize: 10,
+            fontSize: "var(--fs-xs)",
             lineHeight: "14px",
             padding: "0 4px",
             borderRadius: 3,
@@ -1349,7 +1349,7 @@ export default function Explorer({
           style={{
             flex: 1,
             minWidth: 0,
-            fontSize: 11,
+            fontSize: "var(--fs-sm)",
             fontWeight: 600,
             letterSpacing: "0.05em",
             color: "var(--muted)",
@@ -1436,7 +1436,7 @@ export default function Explorer({
 
       {!workspace ? (
         <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-          <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: "var(--muted)" }}>
+          <p style={{ margin: 0, fontSize: "var(--fs-md)", lineHeight: 1.5, color: "var(--muted)" }}>
             Klasör açık değil.
           </p>
           <button
@@ -1471,7 +1471,7 @@ export default function Explorer({
                 }}
                 placeholder="Filtrele…"
                 aria-label="Dosya filtrele"
-                style={{ fontSize: 11.5, minWidth: 0, width: "100%", userSelect: "text" }}
+                style={{ fontSize: "var(--fs-sm)", minWidth: 0, width: "100%", userSelect: "text" }}
               />
               {query && (
                 <button
@@ -1511,7 +1511,7 @@ export default function Explorer({
             >
               <div
                 style={{
-                  fontSize: 10.5,
+                  fontSize: "var(--fs-xs)",
                   color: "var(--muted)",
                   display: "flex",
                   alignItems: "center",
@@ -1549,7 +1549,7 @@ export default function Explorer({
                   placeholder={creating.kind === "dir" ? "klasor_adi" : "dosya.uw"}
                   aria-label={creating.kind === "dir" ? "Yeni klasör adı" : "Yeni dosya adı"}
                   className="uw-input"
-                  style={{ flex: 1, minWidth: 0, height: 24, fontSize: 12, padding: "0 6px" }}
+                  style={{ flex: 1, minWidth: 0, height: 24, fontSize: "var(--fs-md)", padding: "0 6px" }}
                 />
                 <button
                   type="button"
@@ -1573,7 +1573,7 @@ export default function Explorer({
                 </button>
               </div>
               {createError && (
-                <div style={{ fontSize: 11, color: "var(--error)", lineHeight: 1.35 }}>
+                <div style={{ fontSize: "var(--fs-sm)", color: "var(--error)", lineHeight: 1.35 }}>
                   {createError}
                 </div>
               )}
@@ -1600,13 +1600,13 @@ export default function Explorer({
             }}
           >
             {loading && entries.length === 0 && (
-              <div style={{ padding: 12, fontSize: 12, color: "var(--faint)" }}>Yükleniyor…</div>
+              <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--faint)" }}>Yükleniyor…</div>
             )}
             {error && (
-              <div style={{ padding: 12, fontSize: 12, color: "var(--error)" }}>{error}</div>
+              <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--error)" }}>{error}</div>
             )}
             {!loading && !error && visible.length === 0 && (
-              <div style={{ padding: 12, fontSize: 12, color: "var(--faint)" }}>
+              <div style={{ padding: 12, fontSize: "var(--fs-md)", color: "var(--faint)" }}>
                 {searching ? "Eşleşen dosya yok." : "Klasörde dosya yok."}
               </div>
             )}

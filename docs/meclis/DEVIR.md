@@ -2,7 +2,16 @@
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
-## Şu an durum (2026-12-18 denetimi)
+## Şu an durum (2026-12-19: Studio görünüş)
+
+- **Studio görünüş:** Studio tarayıcıda açılıyor: `npm --prefix studio run dev:mock` → `http://localhost:1420/mock.html`
+  (`.claude/launch.json` `studio-mock`; gerçek veri için önce `cargo test --manifest-path studio/src-tauri/Cargo.toml --lib
+  dump_mock_fixtures -- --ignored`). Eleştiri `docs/bilgi/studio_gorunus/ELESTIRI.md`, kurallar `TASARIM_SISTEMI.md`
+  (sahibi: Koyu/Açık sade kurumsal, UWLANG ortaçağ). Yazı ölçeği her yerde; Tablo Editörü örnek panel olarak yeniden düzenlendi.
+  **Sıradaki:** diğer paneller aynı kalıba (bankada G08; en kötüler: Karakter Stüdyosu, Ekran Önizleme, Oyun Ayarları,
+  Hikâye), Varlıklar/Ekran Önizleme `null` çökmeleri, liste satırlarındaki dosya yolları, filtreli yayın + bulut CI.
+
+## 2026-12-18 denetimi
 
 - **Dal ve yayın:** Yerelde tek ana dal **`main`** (tam iç geçmiş; eski `gemini/buyuk-tur` buna yeniden adlandırıldı, eski `master`
   onun atasıydı, silindi; `main`'e birleşmiş 54 eski ajan/şerit dalı silindi). GitHub `origin/main` **ayrı, filtreli yayın

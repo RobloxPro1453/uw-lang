@@ -1727,7 +1727,7 @@ const SceneViewport = forwardRef<SceneViewportHandle, Props>(function SceneViewp
               top: 8,
               zIndex: 2,
               pointerEvents: "none",
-              fontSize: 11,
+              fontSize: "var(--fs-sm)",
               lineHeight: 1.45,
               color: "var(--text, #d7dce3)",
               background: "rgba(18,21,26,0.72)",
@@ -1785,7 +1785,7 @@ const SceneViewport = forwardRef<SceneViewportHandle, Props>(function SceneViewp
                 key={preset}
                 type="button"
                 className="uw-btn uw-btn-sm"
-                style={{ padding: "2px 6px", fontSize: 11 }}
+                style={{ padding: "2px 6px", fontSize: "var(--fs-sm)" }}
                 onClick={() => setView(preset)}
               >
                 {label}
@@ -1794,7 +1794,7 @@ const SceneViewport = forwardRef<SceneViewportHandle, Props>(function SceneViewp
             <button
               type="button"
               className="uw-btn uw-btn-sm"
-              style={{ padding: "2px 6px", fontSize: 11 }}
+              style={{ padding: "2px 6px", fontSize: "var(--fs-sm)" }}
               onClick={() => frameAll()}
             >
               Sığdır
@@ -1808,7 +1808,7 @@ const SceneViewport = forwardRef<SceneViewportHandle, Props>(function SceneViewp
               bottom: 8,
               zIndex: 2,
               pointerEvents: "none",
-              fontSize: 10.5,
+              fontSize: "var(--fs-xs)",
               color: "var(--muted, #9aa4b2)",
               background: "rgba(18,21,26,0.72)",
               border: "1px solid var(--border, #343a44)",
@@ -1833,7 +1833,7 @@ const SceneViewport = forwardRef<SceneViewportHandle, Props>(function SceneViewp
             background: "rgba(18,21,26,0.88)",
             color: "var(--text, #d7dce3)",
             textAlign: "center",
-            fontSize: 12.5,
+            fontSize: "var(--fs-md)",
           }}
         >
           {error}

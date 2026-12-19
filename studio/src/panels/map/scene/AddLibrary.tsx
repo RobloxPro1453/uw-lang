@@ -67,7 +67,7 @@ const smallInput: React.CSSProperties = {
   width: 72,
   height: 22,
   padding: "0 4px",
-  fontSize: 11.5,
+  fontSize: "var(--fs-sm)",
   background: "var(--bg)",
   color: "var(--text)",
   border: "1px solid var(--border)",
@@ -261,7 +261,7 @@ export default function AddLibrary({
             key={c.id}
             type="button"
             className={`uw-pill ${cat === c.id ? "active" : ""}`}
-            style={{ fontSize: 10.5, padding: "2px 6px" }}
+            style={{ fontSize: "var(--fs-xs)", padding: "2px 6px" }}
             onClick={() => setCat(c.id)}
           >
             {c.label}
@@ -269,12 +269,12 @@ export default function AddLibrary({
         ))}
       </div>
       {!editable && (
-        <div className="uw-banner" style={{ margin: "0 8px 4px", fontSize: 11.5 }}>
+        <div className="uw-banner" style={{ margin: "0 8px 4px", fontSize: "var(--fs-sm)" }}>
           {demo ? "Salt okur demo: ekleme kapalıdır." : "Bu belge salt okurdur; ekleme kapalıdır."}
         </div>
       )}
       {error && (
-        <div className="uw-banner uw-banner-error" style={{ margin: "0 8px 4px", fontSize: 11.5, whiteSpace: "pre-wrap" }}>
+        <div className="uw-banner uw-banner-error" style={{ margin: "0 8px 4px", fontSize: "var(--fs-sm)", whiteSpace: "pre-wrap" }}>
           {error}
         </div>
       )}
@@ -292,7 +292,7 @@ export default function AddLibrary({
             {loading && <RefreshCw size={12} style={{ alignSelf: "center" }} />}
           </div>
           {loadNote && (
-            <div style={{ margin: "0 8px 4px", fontSize: 10.5, color: "var(--muted)" }}>
+            <div style={{ margin: "0 8px 4px", fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
               <AlertTriangle size={10} /> {loadNote}
             </div>
           )}
@@ -302,7 +302,7 @@ export default function AddLibrary({
               rowHeight={40}
               keyOf={(c) => c.key}
               empty={
-                <div style={{ padding: 10, fontSize: 11.5, color: "var(--muted)" }}>
+                <div style={{ padding: 10, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   {loading ? "Katalog yükleniyor…" : catalog.length === 0 ? "Kayıt yok — aşağıdan elle girin." : "Eşleşen kayıt yok."}
                 </div>
               }
@@ -331,16 +331,16 @@ export default function AddLibrary({
                     }}
                   >
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="mono" style={{ fontSize: 11.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      <div className="mono" style={{ fontSize: "var(--fs-sm)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {c.label}
                       </div>
-                      <div style={{ fontSize: 10, color: "var(--faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {c.name}
                         {c.numericId !== null ? ` · id ${c.numericId}` : ""}
                         {c.detail ? ` · ${c.detail}` : ""}
                       </div>
                     </div>
-                    <span className="uw-badge" style={{ fontSize: 9.5, padding: "1px 4px" }}>
+                    <span className="uw-badge" style={{ fontSize: "var(--fs-xs)", padding: "1px 4px" }}>
                       {c.source}
                     </span>
                   </div>
@@ -351,7 +351,7 @@ export default function AddLibrary({
         </>
       )}
 
-      <div className="uw-scroll" style={{ flex: 1, minHeight: 0, padding: "0 10px 10px", fontSize: 11.5, display: "flex", flexDirection: "column", gap: 5 }}>
+      <div className="uw-scroll" style={{ flex: 1, minHeight: 0, padding: "0 10px 10px", fontSize: "var(--fs-sm)", display: "flex", flexDirection: "column", gap: 5 }}>
         {cat === "entry" && (
           <div style={{ color: "var(--muted)" }}>
             Entry Point: numara (varyasyon 1) = giriş no; id 0, etiket boş. Yeni öneri = mevcut en büyük + 1.
@@ -382,7 +382,7 @@ export default function AddLibrary({
             onKeyDown={(e) => e.stopPropagation()}
             style={smallInput}
           />
-          <span style={{ color: "var(--faint)", fontSize: 10.5 }}>
+          <span style={{ color: "var(--faint)", fontSize: "var(--fs-xs)" }}>
             {selected?.numericId !== null && selected?.numericId !== undefined
               ? "Atlas sırasından önerildi; derleme sonrası düzeltilebilir"
               : cat === "prop" || cat === "item" || cat === "plant"
@@ -406,7 +406,7 @@ export default function AddLibrary({
             style={{ ...smallInput, width: 54 }}
           />
         </div>
-        <div style={{ fontSize: 10.5, color: "var(--muted)" }}>
+        <div style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
           Yerleştirme noktası: ({placement.map((v) => v.toFixed(2)).join(", ")}) — seçili nesne yoksa sahne
           merkezi. Eklendikten sonra konumu Özellikler'den veya G/T araçlarıyla değiştirin.
           {version === 2 ? " v2'de ölçek alanı yok." : ""}

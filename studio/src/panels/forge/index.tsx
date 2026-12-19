@@ -343,7 +343,7 @@ const btnSecondary: React.CSSProperties = {
   gap: 5,
   height: 25,
   padding: "0 10px",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontWeight: 500,
   color: "var(--text)",
   background: "var(--btn-secondary)",
@@ -362,7 +362,7 @@ const inputStyle: React.CSSProperties = {
   color: "var(--text-strong)",
   outline: "none",
   padding: "4px 8px",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
 };
 
 const NATIVE_HINT =
@@ -391,7 +391,7 @@ function TypedFieldValue({ field }: { field: TableField }) {
   const v = field.value;
   if (field.ty === "bits" && field.text.trim()) {
     return (
-      <span className="mono" style={{ fontSize: 12.5, color: "var(--text)", overflowWrap: "anywhere" }}>
+      <span className="mono" style={{ fontSize: "var(--fs-md)", color: "var(--text)", overflowWrap: "anywhere" }}>
         {field.text}
       </span>
     );
@@ -402,7 +402,7 @@ function TypedFieldValue({ field }: { field: TableField }) {
       return (
         <div
           style={{
-            fontSize: 13,
+            fontSize: "var(--fs-md)",
             lineHeight: 1.65,
             color: "var(--text)",
             background: "var(--surface)",
@@ -418,26 +418,26 @@ function TypedFieldValue({ field }: { field: TableField }) {
       );
     }
     return (
-      <span style={{ fontSize: 12.5, color: "var(--text)", overflowWrap: "anywhere" }}>
+      <span style={{ fontSize: "var(--fs-md)", color: "var(--text)", overflowWrap: "anywhere" }}>
         {v === "" ? <span style={{ color: "var(--faint)" }}>(boş metin)</span> : v}
       </span>
     );
   }
   if (typeof v === "number") {
     return (
-      <span className="mono" style={{ fontSize: 12.5, color: "var(--text)" }}>
+      <span className="mono" style={{ fontSize: "var(--fs-md)", color: "var(--text)" }}>
         {String(v)}
       </span>
     );
   }
   if (typeof v === "boolean") {
-    return <span style={{ fontSize: 12.5, color: "var(--text)" }}>{v ? "Evet" : "Hayır"}</span>;
+    return <span style={{ fontSize: "var(--fs-md)", color: "var(--text)" }}>{v ? "Evet" : "Hayır"}</span>;
   }
   if (v !== null && v !== undefined && typeof v === "object") {
     return <ValueView value={v} depth={1} />;
   }
   return (
-    <span style={{ fontSize: 12.5, color: "var(--text)", overflowWrap: "anywhere" }}>
+    <span style={{ fontSize: "var(--fs-md)", color: "var(--text)", overflowWrap: "anywhere" }}>
       {field.text.trim() ? field.text : <span style={{ color: "var(--faint)" }}>— (boş)</span>}
     </span>
   );
@@ -445,13 +445,13 @@ function TypedFieldValue({ field }: { field: TableField }) {
 
 function ValueView({ value, depth }: { value: unknown; depth: number }) {
   if (value === null || value === undefined) {
-    return <span style={{ color: "var(--faint)", fontSize: 12.5 }}>— (boş)</span>;
+    return <span style={{ color: "var(--faint)", fontSize: "var(--fs-md)" }}>— (boş)</span>;
   }
   if (typeof value === "boolean") {
     return (
-      <span style={{ fontSize: 12.5, color: "var(--text)" }}>
+      <span style={{ fontSize: "var(--fs-md)", color: "var(--text)" }}>
         {value ? "Evet" : "Hayır"}{" "}
-        <span className="mono" style={{ fontSize: 11, color: "var(--faint)" }}>
+        <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
           ({value ? "true" : "false"})
         </span>
       </span>
@@ -459,7 +459,7 @@ function ValueView({ value, depth }: { value: unknown; depth: number }) {
   }
   if (typeof value === "number" || typeof value === "bigint") {
     return (
-      <span className="mono" style={{ fontSize: 12.5, color: "var(--text)" }}>
+      <span className="mono" style={{ fontSize: "var(--fs-md)", color: "var(--text)" }}>
         {String(value)}
       </span>
     );
@@ -471,7 +471,7 @@ function ValueView({ value, depth }: { value: unknown; depth: number }) {
       return (
         <div
           style={{
-            fontSize: 13,
+            fontSize: "var(--fs-md)",
             lineHeight: 1.65,
             color: "var(--text)",
             background: "var(--surface)",
@@ -487,14 +487,14 @@ function ValueView({ value, depth }: { value: unknown; depth: number }) {
       );
     }
     return (
-      <span style={{ fontSize: 12.5, color: "var(--text)", overflowWrap: "anywhere" }}>
+      <span style={{ fontSize: "var(--fs-md)", color: "var(--text)", overflowWrap: "anywhere" }}>
         {text === "" ? <span style={{ color: "var(--faint)" }}>(boş metin)</span> : text}
       </span>
     );
   }
   if (Array.isArray(value)) {
     if (value.length === 0) {
-      return <span style={{ color: "var(--faint)", fontSize: 12.5 }}>Boş liste</span>;
+      return <span style={{ color: "var(--faint)", fontSize: "var(--fs-md)" }}>Boş liste</span>;
     }
     const shown = value.slice(0, ARRAY_RENDER_CAP);
     return (
@@ -507,7 +507,7 @@ function ValueView({ value, depth }: { value: unknown; depth: number }) {
                 flexShrink: 0,
                 width: 34,
                 textAlign: "right",
-                fontSize: 11.5,
+                fontSize: "var(--fs-sm)",
                 color: "var(--faint)",
                 paddingTop: 2,
               }}
@@ -532,7 +532,7 @@ function ValueView({ value, depth }: { value: unknown; depth: number }) {
           </div>
         ))}
         {value.length > ARRAY_RENDER_CAP && (
-          <div style={{ fontSize: 11.5, color: "var(--faint)", paddingLeft: 44 }}>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", paddingLeft: 44 }}>
             … ve {value.length - ARRAY_RENDER_CAP} öğe daha (aşağıdaki ham veride tamamı var)
           </div>
         )}
@@ -542,7 +542,7 @@ function ValueView({ value, depth }: { value: unknown; depth: number }) {
   if (typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>);
     if (entries.length === 0) {
-      return <span style={{ color: "var(--faint)", fontSize: 12.5 }}>Alan yok</span>;
+      return <span style={{ color: "var(--faint)", fontSize: "var(--fs-md)" }}>Alan yok</span>;
     }
     return (
       <div>
@@ -558,14 +558,14 @@ function ValueView({ value, depth }: { value: unknown; depth: number }) {
             }}
           >
             <div style={{ flex: "0 0 190px", minWidth: 0 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>
+              <div style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>
                 {humanizeKey(key)}
               </div>
               <div
                 className="mono"
                 title={key}
                 style={{
-                  fontSize: 10.5,
+                  fontSize: "var(--fs-xs)",
                   color: "var(--faint)",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
@@ -583,7 +583,7 @@ function ValueView({ value, depth }: { value: unknown; depth: number }) {
       </div>
     );
   }
-  return <span style={{ fontSize: 12.5, color: "var(--text)" }}>{String(value)}</span>;
+  return <span style={{ fontSize: "var(--fs-md)", color: "var(--text)" }}>{String(value)}</span>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -615,14 +615,14 @@ function ForgeEmptyState(props: {
       }}
     >
       <Anvil size={44} strokeWidth={1.2} style={{ color: "var(--faint)" }} />
-      <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-strong)" }}>
+      <div style={{ fontSize: "var(--fs-lg)", fontWeight: 600, color: "var(--text-strong)" }}>
         {props.title}
       </div>
       <p
         style={{
           margin: 0,
           maxWidth: 460,
-          fontSize: 12.5,
+          fontSize: "var(--fs-md)",
           lineHeight: 1.6,
           color: "var(--muted)",
           overflowWrap: "anywhere",
@@ -636,7 +636,7 @@ function ForgeEmptyState(props: {
           title={props.path}
           style={{
             color: "var(--faint)",
-            fontSize: 11,
+            fontSize: "var(--fs-sm)",
             maxWidth: 560,
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -658,7 +658,7 @@ function ForgeEmptyState(props: {
               border: "1px solid var(--accent)",
               color: "#fff",
               padding: "7px 16px",
-              fontSize: 13,
+              fontSize: "var(--fs-md)",
             }}
           >
             Decompile et
@@ -675,7 +675,7 @@ function ForgeEmptyState(props: {
             border: "1px solid var(--accent)",
             color: "#fff",
             padding: "7px 16px",
-            fontSize: 13,
+            fontSize: "var(--fs-md)",
           }}
         >
           Mod klasörü aç
@@ -692,7 +692,7 @@ function ForgeEmptyState(props: {
           </button>
         )}
       </div>
-      <p style={{ margin: 0, maxWidth: 460, fontSize: 11.5, lineHeight: 1.55, color: "var(--faint)" }}>
+      <p style={{ margin: 0, maxWidth: 460, fontSize: "var(--fs-sm)", lineHeight: 1.55, color: "var(--faint)" }}>
         {NATIVE_HINT}
       </p>
     </div>
@@ -1184,7 +1184,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
             justifyContent: "center",
             gap: 10,
             color: "var(--muted)",
-            fontSize: 12.5,
+            fontSize: "var(--fs-md)",
           }}
         >
           <Loader2 size={16} className="uw-forge-spin" />
@@ -1235,7 +1235,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
             borderBottom: "1px solid var(--border)",
             background: "var(--warning-soft)",
             color: "var(--warning)",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             lineHeight: 1.5,
           }}
         >
@@ -1279,7 +1279,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
               title={`${info.title} (${name})`}
             >
               <span>{info.title}</span>
-              <span className="mono" style={{ fontSize: 11, opacity: 0.78 }}>{n}</span>
+              <span className="mono" style={{ fontSize: "var(--fs-sm)", opacity: 0.78 }}>{n}</span>
             </button>
           );
         })}
@@ -1304,19 +1304,19 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
           }}
         >
           <div style={{ padding: "10px 12px 8px", flexShrink: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-strong)" }}>
+            <div style={{ fontSize: "var(--fs-lg)", fontWeight: 600, color: "var(--text-strong)" }}>
               {currentInfo?.title ?? "Kayıtlar"}
               {effectiveTable && (
                 <span
                   className="mono"
-                  style={{ fontSize: 11, fontWeight: 400, color: "var(--faint)", marginLeft: 8 }}
+                  style={{ fontSize: "var(--fs-sm)", fontWeight: 400, color: "var(--faint)", marginLeft: 8 }}
                 >
                   {effectiveTable}
                 </span>
               )}
             </div>
             {currentInfo && (
-              <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2, lineHeight: 1.45 }}>
+              <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginTop: 2, lineHeight: 1.45 }}>
                 {currentInfo.desc}
               </div>
             )}
@@ -1367,7 +1367,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                 </button>
               )}
             </div>
-            <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 6 }}>
+            <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginTop: 6 }}>
               {displayLoading
                 ? "Kayıtlar yükleniyor…"
                 : `${filtered.length} kayıt gösteriliyor`}
@@ -1395,7 +1395,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                   gap: 10,
                   padding: "28px 16px",
                   color: "var(--muted)",
-                  fontSize: 12.5,
+                  fontSize: "var(--fs-md)",
                 }}
               >
                 <Loader2 size={16} className="uw-forge-spin" />
@@ -1416,7 +1416,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                   <div
                     style={{
                       color: "var(--muted)",
-                      fontSize: 12.5,
+                      fontSize: "var(--fs-md)",
                       lineHeight: 1.6,
                       overflowWrap: "anywhere",
                     }}
@@ -1452,7 +1452,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                   gap: 10,
                   padding: "28px 16px",
                   color: "var(--muted)",
-                  fontSize: 12.5,
+                  fontSize: "var(--fs-md)",
                   lineHeight: 1.6,
                 }}
               >
@@ -1512,7 +1512,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                     <span
                       style={{
                         display: "block",
-                        fontSize: 13,
+                        fontSize: "var(--fs-md)",
                         fontWeight: 600,
                         color: "var(--text-strong)",
                         overflow: "hidden",
@@ -1527,7 +1527,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                         className="mono"
                         style={{
                           display: "block",
-                          fontSize: 10.5,
+                          fontSize: "var(--fs-xs)",
                           color: "var(--faint)",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
@@ -1542,7 +1542,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                       <span
                         style={{
                           display: "block",
-                          fontSize: 11.5,
+                          fontSize: "var(--fs-sm)",
                           color: "var(--muted)",
                           marginTop: 2,
                           overflow: "hidden",
@@ -1587,7 +1587,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                       className="mono"
                       title={selected.id}
                       style={{
-                        fontSize: 17,
+                        fontSize: "var(--fs-xl)",
                         fontWeight: 600,
                         color: "var(--text-strong)",
                         overflow: "hidden",
@@ -1604,7 +1604,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                         className="mono"
                         title={selected.id}
                         style={{
-                          fontSize: 12,
+                          fontSize: "var(--fs-md)",
                           color: "var(--muted)",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
@@ -1615,7 +1615,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                         {selected.id}
                       </div>
                     )}
-                    <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 3 }}>
+                    <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginTop: 3 }}>
                       {currentInfo ? `${currentInfo.title} · ` : ""}
                       <span className="mono">{effectiveTable ?? ""}</span>
                       {" · "}
@@ -1640,7 +1640,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                     gap: 7,
                     flexWrap: "wrap",
                     marginTop: 9,
-                    fontSize: 11.5,
+                    fontSize: "var(--fs-sm)",
                     lineHeight: 1.5,
                     color: "var(--muted)",
                   }}
@@ -1671,7 +1671,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                   <div style={{ marginBottom: 18 }}>
                     <div
                       style={{
-                        fontSize: 11,
+                        fontSize: "var(--fs-sm)",
                         fontWeight: 600,
                         textTransform: "uppercase",
                         letterSpacing: "0.04em",
@@ -1682,7 +1682,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                       Metin alanları (düzenlenebilir)
                     </div>
                     {selectedEditable.length === 0 ? (
-                      <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                      <div style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>
                         Bu kayıtta düzenlenebilir metin alanı yok.
                       </div>
                     ) : (
@@ -1701,7 +1701,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                           >
                             <div
                               className="mono"
-                              style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)", marginBottom: 6 }}
+                              style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", marginBottom: 6 }}
                             >
                               {ef.field}
                             </div>
@@ -1718,12 +1718,12 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                                 ...inputStyle,
                                 width: "100%",
                                 resize: "vertical",
-                                fontSize: 13,
+                                fontSize: "var(--fs-md)",
                                 lineHeight: 1.5,
                               }}
                             />
                             {duplicated && (
-                              <div style={{ fontSize: 11.5, color: "var(--warning)", marginTop: 6 }}>
+                              <div style={{ fontSize: "var(--fs-sm)", color: "var(--warning)", marginTop: 6 }}>
                                 Bu alan bu kayıtta birden çok kez geçiyor — yanlışını değiştirme riskiyle yazma kapatıldı.
                               </div>
                             )}
@@ -1758,12 +1758,12 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                               </button>
                             </div>
                             {saveMsg[key] && (
-                              <div style={{ fontSize: 12, color: "var(--success)", marginTop: 6, overflowWrap: "anywhere" }}>
+                              <div style={{ fontSize: "var(--fs-md)", color: "var(--success)", marginTop: 6, overflowWrap: "anywhere" }}>
                                 {saveMsg[key]}
                               </div>
                             )}
                             {saveErr[key] && (
-                              <div style={{ fontSize: 12, color: "var(--error)", marginTop: 6, overflowWrap: "anywhere" }}>
+                              <div style={{ fontSize: "var(--fs-md)", color: "var(--error)", marginTop: 6, overflowWrap: "anywhere" }}>
                                 Kaydedilemedi: {saveErr[key]}
                               </div>
                             )}
@@ -1787,14 +1787,14 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                         }}
                       >
                         <div style={{ flex: "0 0 190px", minWidth: 0 }}>
-                          <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)" }}>
+                          <div style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>
                             {humanizeKey(f.name)}
                           </div>
                           <div
                             className="mono"
                             title={`${f.name} · ${f.ty}${f.written ? " · yazılan" : " · kalıtım"}`}
                             style={{
-                              fontSize: 10.5,
+                              fontSize: "var(--fs-xs)",
                               color: f.written ? "var(--accent)" : "var(--faint)",
                               overflow: "hidden",
                               textOverflow: "ellipsis",
@@ -1818,7 +1818,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                   <summary
                     style={{
                       cursor: "pointer",
-                      fontSize: 12,
+                      fontSize: "var(--fs-md)",
                       fontWeight: 600,
                       color: "var(--muted)",
                       padding: "6px 0",
@@ -1834,7 +1834,7 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
                     style={{
                       margin: "6px 0 0",
                       padding: "10px 12px",
-                      fontSize: 12,
+                      fontSize: "var(--fs-md)",
                       lineHeight: 1.55,
                       color: "var(--text)",
                       background: "var(--bg)",
@@ -1862,14 +1862,14 @@ export default function ForgePanel(_props: IDockviewPanelProps) {
               }}
             >
               <Anvil size={40} strokeWidth={1.2} style={{ color: "var(--faint)" }} />
-              <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-strong)" }}>
+              <div style={{ fontSize: "var(--fs-lg)", fontWeight: 600, color: "var(--text-strong)" }}>
                 {displayLoading ? "Kayıtlar yükleniyor…" : "Bir kayıt seçin"}
               </div>
               <p
                 style={{
                   margin: 0,
                   maxWidth: 420,
-                  fontSize: 12.5,
+                  fontSize: "var(--fs-md)",
                   lineHeight: 1.6,
                   color: "var(--muted)",
                 }}

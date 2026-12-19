@@ -99,11 +99,11 @@ function SliderRow({
   return (
     <label
       title={title ?? label}
-      style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10.5, color: "var(--muted)", minWidth: 0 }}
+      style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-xs)", color: "var(--muted)", minWidth: 0 }}
     >
       <span style={{ display: "flex", justifyContent: "space-between", gap: 4 }}>
         <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
-        <span className="mono" style={{ color: "var(--text)", fontSize: 10 }}>
+        <span className="mono" style={{ color: "var(--text)", fontSize: "var(--fs-xs)" }}>
           {format ? format(value) : String(value)}
         </span>
       </span>
@@ -134,7 +134,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
         background: "color-mix(in srgb, var(--surface) 92%, var(--bg) 8%)",
       }}
     >
-      <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.3, color: "var(--text-strong)", textTransform: "uppercase" }}>
+      <span style={{ fontSize: "var(--fs-xs)", fontWeight: 700, letterSpacing: 0.3, color: "var(--text-strong)", textTransform: "uppercase" }}>
         {title}
       </span>
       {children}
@@ -777,7 +777,7 @@ export default function MapGenerateDialog({
     borderRadius: "var(--radius-control)",
   };
 
-  const smallBtn: CSSProperties = { height: 24, fontSize: 11, padding: "0 7px" };
+  const smallBtn: CSSProperties = { height: 24, fontSize: "var(--fs-sm)", padding: "0 7px" };
 
   return (
     <div
@@ -810,7 +810,7 @@ export default function MapGenerateDialog({
           display: "flex",
           flexDirection: "column",
           gap: 8,
-          fontSize: 12,
+          fontSize: "var(--fs-md)",
           color: "var(--text)",
           boxShadow: "var(--shadow-menu)",
           overflow: "hidden",
@@ -820,16 +820,16 @@ export default function MapGenerateDialog({
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
           <Mountain size={15} />
           <span style={{ fontWeight: 600, color: "var(--text-strong)" }}>Yeni Harita / Prosedürel Üret</span>
-          <span className="uw-pill" style={{ height: 18, fontSize: 10 }}>
+          <span className="uw-pill" style={{ height: 18, fontSize: "var(--fs-xs)" }}>
             üretici sürümü {preview?.generatorVersion ?? 1}
           </span>
           {recipeNotice && (
-            <span className="uw-pill" style={{ height: 18, fontSize: 10 }} title=".uw-studio/map_recipe.json">
+            <span className="uw-pill" style={{ height: 18, fontSize: "var(--fs-xs)" }} title=".uw-studio/map_recipe.json">
               {recipeNotice}
             </span>
           )}
           <span style={{ flex: 1 }} />
-          {loadingRecipe && <span style={{ fontSize: 10.5, color: "var(--muted)" }}>Son tarif okunuyor…</span>}
+          {loadingRecipe && <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>Son tarif okunuyor…</span>}
           <button type="button" className="uw-btn uw-btn-ghost uw-btn-sm" onClick={onClose} disabled={applying} aria-label="Kapat" style={{ padding: "0 5px" }}>
             <X size={14} />
           </button>
@@ -851,12 +851,12 @@ export default function MapGenerateDialog({
           >
             <Section title="Tohum, Boyut ve Dünya Sınırları">
               <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 6, alignItems: "end" }}>
-                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10.5, color: "var(--muted)" }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                   Tohum {constraintLocked && <span style={{ color: "var(--faint)" }}>(kilitli)</span>}
                   <input
                     type="number"
                     className="uw-input mono"
-                    style={{ height: 26, fontSize: 11.5 }}
+                    style={{ height: 26, fontSize: "var(--fs-sm)" }}
                     value={params.seed}
                     disabled={constraintLocked}
                     title="Aynı tohum + aynı parametreler her zaman aynı haritayı verir"
@@ -876,11 +876,11 @@ export default function MapGenerateDialog({
                 >
                   <Dices size={13} />
                 </button>
-                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10.5, color: "var(--muted)" }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                   Boyut
                   <select
                     className="uw-input"
-                    style={{ height: 26, fontSize: 11.5, width: 104 }}
+                    style={{ height: 26, fontSize: "var(--fs-sm)", width: 104 }}
                     value={sizeMode}
                     disabled={constraintLocked}
                     onChange={(e) => onSizeSelect(e.target.value)}
@@ -895,14 +895,14 @@ export default function MapGenerateDialog({
                 </label>
               </div>
               {sizeMode === "custom" && (
-                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10.5, color: "var(--muted)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                   Özel boyut (17–257):
                   <input
                     type="number"
                     min={17}
                     max={257}
                     className="uw-input mono"
-                    style={{ height: 24, fontSize: 11, width: 76 }}
+                    style={{ height: 24, fontSize: "var(--fs-sm)", width: 76 }}
                     value={customSize}
                     disabled={constraintLocked}
                     onChange={(e) => {
@@ -915,9 +915,9 @@ export default function MapGenerateDialog({
                   </button>
                 </div>
               )}
-              {sizeError && <span style={{ fontSize: 10.5, color: "#f87171" }}>{sizeError}</span>}
+              {sizeError && <span style={{ fontSize: "var(--fs-xs)", color: "#f87171" }}>{sizeError}</span>}
               {constraintLocked && (
-                <span style={{ fontSize: 10, color: "var(--muted)" }}>
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                   Kısıt boyandı: tohum ve boyut kilitli. Değiştirmek için önce “Kısıtları Temizle”.
                 </span>
               )}
@@ -930,12 +930,12 @@ export default function MapGenerateDialog({
                     ["maxY", "Y max"],
                   ] as Array<[keyof MapGenParams, string]>
                 ).map(([key, label]) => (
-                  <label key={String(key)} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10, color: "var(--muted)" }}>
+                  <label key={String(key)} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                     {label}
                     <input
                       type="number"
                       className="uw-input mono"
-                      style={{ height: 24, fontSize: 10.5, padding: "0 4px" }}
+                      style={{ height: 24, fontSize: "var(--fs-xs)", padding: "0 4px" }}
                       value={params[key] as number}
                       onChange={(e) => {
                         const v = e.target.valueAsNumber;
@@ -986,11 +986,11 @@ export default function MapGenerateDialog({
 
             <Section title="Yükselti Gürültüsü">
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 10px" }}>
-                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10.5, color: "var(--muted)" }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                   Gürültü türü
                   <select
                     className="uw-input"
-                    style={{ height: 24, fontSize: 11 }}
+                    style={{ height: 24, fontSize: "var(--fs-sm)" }}
                     value={params.noiseType}
                     onChange={(e) => updateParam("noiseType", e.target.value)}
                   >
@@ -1012,11 +1012,11 @@ export default function MapGenerateDialog({
             <Section title="İklim, Akarsular ve Biyomlar">
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 10px" }}>
                 <SliderRow label="Nem / yağış" value={params.rainfall} min={0} max={1} step={0.01} onChange={(v) => updateParam("rainfall", v)} format={(v) => fmtNum(v)} />
-                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10.5, color: "var(--muted)" }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                   Rüzgâr yönü
                   <select
                     className="uw-input"
-                    style={{ height: 24, fontSize: 11 }}
+                    style={{ height: 24, fontSize: "var(--fs-sm)" }}
                     value={params.windDir}
                     onChange={(e) => updateParam("windDir", Number.parseFloat(e.target.value))}
                   >
@@ -1035,11 +1035,11 @@ export default function MapGenerateDialog({
 
             <Section title="Erozyon">
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 10px" }}>
-                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10.5, color: "var(--muted)" }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                   Erozyon kipi
                   <select
                     className="uw-input"
-                    style={{ height: 24, fontSize: 11 }}
+                    style={{ height: 24, fontSize: "var(--fs-sm)" }}
                     value={params.erosion}
                     onChange={(e) => updateParam("erosion", e.target.value)}
                   >
@@ -1065,7 +1065,7 @@ export default function MapGenerateDialog({
                 <button type="button" className="uw-btn uw-btn-sm" style={smallBtn} onClick={resetDefaults} title="Parametreleri varsayılanlara döndür">
                   <RotateCcw size={11} /> Varsayılanlar
                 </button>
-                <span style={{ fontSize: 10, color: "var(--faint)", alignSelf: "center" }}>
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", alignSelf: "center" }}>
                   Aynı tohum + parametreler + kısıt = bayt bayt aynı harita
                 </span>
               </div>
@@ -1100,7 +1100,7 @@ export default function MapGenerateDialog({
                   key={b.id}
                   type="button"
                   className={`uw-pill ${brushId === b.id ? "active" : ""}`}
-                  style={{ height: 22, fontSize: 10.5, padding: "0 7px", opacity: previewMode === "3d" ? 0.55 : 1 }}
+                  style={{ height: 22, fontSize: "var(--fs-xs)", padding: "0 7px", opacity: previewMode === "3d" ? 0.55 : 1 }}
                   title={b.tip}
                   onClick={() => {
                     setBrushId(b.id);
@@ -1110,7 +1110,7 @@ export default function MapGenerateDialog({
                   {b.label}
                 </button>
               ))}
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, color: "var(--muted)" }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                 Fırça
                 <input
                   type="range"
@@ -1121,9 +1121,9 @@ export default function MapGenerateDialog({
                   onChange={(e) => setBrushRadiusCells(Number.parseInt(e.target.value, 10))}
                   style={{ width: 60, accentColor: "var(--accent)" }}
                 />
-                <span className="mono" style={{ fontSize: 10, color: "var(--text)" }}>{brushRadiusCells}</span>
+                <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--text)" }}>{brushRadiusCells}</span>
               </label>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, color: "var(--muted)" }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                 Güç
                 <input
                   type="range"
@@ -1205,7 +1205,7 @@ export default function MapGenerateDialog({
                   onWireframeChange={setPreviewWireframe}
                 />
               ) : (
-                <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "var(--muted)" }}>
+                <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "var(--fs-md)", color: "var(--muted)" }}>
                   3B önizleme için önce bir taslak üretin.
                 </div>
               )}
@@ -1219,7 +1219,7 @@ export default function MapGenerateDialog({
                     left: "50%",
                     transform: "translate(-50%, -50%)",
                     padding: "10px 14px",
-                    fontSize: 12,
+                    fontSize: "var(--fs-md)",
                     color: "var(--text)",
                     textAlign: "center",
                     maxWidth: 360,
@@ -1238,7 +1238,7 @@ export default function MapGenerateDialog({
                     left: 8,
                     bottom: 8,
                     padding: "4px 8px",
-                    fontSize: 10.5,
+                    fontSize: "var(--fs-xs)",
                     color: "var(--muted)",
                     display: "flex",
                     gap: 8,
@@ -1263,7 +1263,7 @@ export default function MapGenerateDialog({
                     top: 8,
                     left: 8,
                     padding: "4px 8px",
-                    fontSize: 10.5,
+                    fontSize: "var(--fs-xs)",
                     color: "var(--muted)",
                     pointerEvents: "none",
                   }}
@@ -1293,13 +1293,13 @@ export default function MapGenerateDialog({
                       display: "flex",
                       flexDirection: "column",
                       gap: 8,
-                      fontSize: 12,
+                      fontSize: "var(--fs-md)",
                       color: "var(--text)",
                     }}
                     role="status"
                   >
                     <span style={{ fontWeight: 600 }}>Harita üretiliyor…</span>
-                    <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                    <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                       {genStageLabel(progress?.stage ?? "noise")}
                     </span>
                     <div style={{ height: 6, borderRadius: 3, background: "var(--border)", overflow: "hidden" }}>
@@ -1313,7 +1313,7 @@ export default function MapGenerateDialog({
                       />
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span className="mono" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                      <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                         %{Math.round((progress?.value ?? 0.04) * 100)}
                       </span>
                       <button type="button" className="uw-btn uw-btn-sm" style={smallBtn} onClick={cancelCurrent}>
@@ -1333,7 +1333,7 @@ export default function MapGenerateDialog({
                     left: "50%",
                     transform: "translateX(-50%)",
                     padding: "5px 10px",
-                    fontSize: 11.5,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--text)",
                     display: "flex",
                     alignItems: "center",
@@ -1352,7 +1352,7 @@ export default function MapGenerateDialog({
 
             {/* Error + stats */}
             {(error || applyError) && (
-              <div className="uw-banner uw-banner-error" style={{ fontSize: 11.5, whiteSpace: "pre-wrap", flexShrink: 0 }} role="alert">
+              <div className="uw-banner uw-banner-error" style={{ fontSize: "var(--fs-sm)", whiteSpace: "pre-wrap", flexShrink: 0 }} role="alert">
                 {error && (
                   <div>
                     <strong>Önizleme hatası:</strong> {error}
@@ -1372,7 +1372,7 @@ export default function MapGenerateDialog({
             )}
 
             {preview && (
-              <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", gap: 4, fontSize: 11 }}>
+              <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", gap: 4, fontSize: "var(--fs-sm)" }}>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", alignItems: "center", color: "var(--muted)" }}>
                   <span>
                     <strong style={{ color: "var(--text)" }}>{preview.size}×{preview.size}</strong> · {preview.vertexCount.toLocaleString("tr-TR")} köşe · {preview.faceCount.toLocaleString("tr-TR")} yüz
@@ -1384,16 +1384,16 @@ export default function MapGenerateDialog({
                   <span>Zirve {preview.stats.peakCount}</span>
                   <span className="mono">z {fmtNum(preview.minZ)}…{fmtNum(preview.maxZ)}</span>
                   <span className="mono">{preview.totalMs} ms</span>
-                  <span className="uw-pill" style={{ height: 18, fontSize: 9.5 }} title={`Gürültü anahtarı ${preview.noiseKey.slice(0, 12)}… · türetilmiş ${preview.previewKey.slice(0, 12)}…`}>
+                  <span className="uw-pill" style={{ height: 18, fontSize: "var(--fs-xs)" }} title={`Gürültü anahtarı ${preview.noiseKey.slice(0, 12)}… · türetilmiş ${preview.previewKey.slice(0, 12)}…`}>
                     {preview.noiseCacheHit ? "gürültü önbelleği: isabet" : "gürültü önbelleği: yeniden"}
                   </span>
-                  <span className="mono" style={{ fontSize: 10 }} title={`Aday map.txt SHA-256: ${preview.candidateSha256}\nYükseklik parmak izi: ${preview.heightsFingerprint}`}>
+                  <span className="mono" style={{ fontSize: "var(--fs-xs)" }} title={`Aday map.txt SHA-256: ${preview.candidateSha256}\nYükseklik parmak izi: ${preview.heightsFingerprint}`}>
                     {preview.candidateBytes.toLocaleString("tr-TR")} bayt · SHA {preview.candidateSha256.slice(0, 10)}…
                   </span>
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                   {terrainChips.map((t) => (
-                    <span key={t.code} className="uw-pill" style={{ height: 20, fontSize: 10 }} title={terrainName(t.code)}>
+                    <span key={t.code} className="uw-pill" style={{ height: 20, fontSize: "var(--fs-xs)" }} title={terrainName(t.code)}>
                       <span style={{ width: 7, height: 7, borderRadius: 2, background: `rgb(${t.light[0]},${t.light[1]},${t.light[2]})`, display: "inline-block", marginRight: 4 }} />
                       {t.name} {t.count.toLocaleString("tr-TR")}
                     </span>
@@ -1402,7 +1402,7 @@ export default function MapGenerateDialog({
                 {preview.warnings.length > 0 && (
                   <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                     {preview.warnings.map((w, i) => (
-                      <span key={i} style={{ fontSize: 10.5, color: "#f59e0b" }}>• {w}</span>
+                      <span key={i} style={{ fontSize: "var(--fs-xs)", color: "#f59e0b" }}>• {w}</span>
                     ))}
                   </div>
                 )}
@@ -1415,7 +1415,7 @@ export default function MapGenerateDialog({
         <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 8, flexWrap: "wrap" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 260, flex: 1 }}>
             {hasExistingProjectMap ? (
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "var(--text)" }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-sm)", color: "var(--text)" }}>
                 <input
                   type="checkbox"
                   checked={overwriteConfirmed}
@@ -1425,16 +1425,16 @@ export default function MapGenerateDialog({
                 Mevcut map.txt'nin üzerine üret (onay + kayıtta otomatik yedek; dosya şimdi değişmez)
               </label>
             ) : (
-              <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+              <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 Proje map.txt'si yok: uygulama taslağı açar, kayıt yeni <span className="mono">map.txt</span> oluşturur.
               </span>
             )}
-            <span style={{ fontSize: 10.5, color: "var(--muted)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
               {docId > 0
                 ? "Uygula: taslak mevcut arazi oturumuna tek geri alınabilir adım olarak girer; Kaydet/F5 özeti, yedeği ve atomik yazımı yürütür."
                 : "Uygula: yeni bir arazi oturumu açar (kirli taslak); diske yazmak için Kaydet/F5 diyaloğunu onaylayın."}
             </span>
-            <span style={{ fontSize: 10, color: "var(--faint)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
               Tarif, Uygula anında <span className="mono">.uw-studio/map_recipe.json</span> dosyasına atomik yazılır; kısıt katmanı ayrı dosyada tutulur. <span className="mono">Module_system 1.171/</span> klasörüne asla yazılmaz.
             </span>
           </div>

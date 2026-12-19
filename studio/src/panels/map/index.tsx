@@ -3720,7 +3720,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
 
             {/* Active drawing status OR subtle map summary */}
             {viewMode === "2d" && tool !== "select" && !TERRAIN_TOOL_SET.has(tool) ? (
-              <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 11.5, color: "var(--text)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: "var(--fs-sm)", color: "var(--text)" }}>
                 <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {tool === "place"
                     ? "Yeni yerleşim için haritada bir noktaya tıklayın"
@@ -3752,7 +3752,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
             ) : (
               <span
                 style={{
-                  fontSize: 11.5,
+                  fontSize: "var(--fs-sm)",
                   color: "var(--muted)",
                   whiteSpace: "nowrap",
                   overflow: "hidden",
@@ -3769,7 +3769,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
             {totalDirtyCount > 0 && (
               <span
                 className="uw-pill active"
-                style={{ height: 22, fontSize: 10.5, display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}
+                style={{ height: 22, fontSize: "var(--fs-xs)", display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}
                 title="Kaydedilmemiş değişiklikler var"
               >
                 ● Değişti ({totalDirtyCount})
@@ -3778,7 +3778,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
             {settlementsHidden && (
               <span
                 className="uw-pill active"
-                style={{ height: 22, fontSize: 10.5, display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}
+                style={{ height: 22, fontSize: "var(--fs-xs)", display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}
                 title="Yerleşim iğneleri ve etiketleri gizli (Y ile geri al)"
               >
                 <EyeOff size={11} /> Yerleşimler gizli (Y)
@@ -3830,7 +3830,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
               aria-pressed={snapEnabled}
               onClick={() => setSnapEnabled((v) => !v)}
               title="Izgaraya yakala (0,25 dünya birimi) aç/kapa"
-              style={{ height: 22, fontSize: 10.5, display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}
+              style={{ height: 22, fontSize: "var(--fs-xs)", display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}
             >
               <Magnet size={11} /> Yakala {SNAP_STEP.toString().replace(".", ",")}
             </button>
@@ -3841,7 +3841,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
               aria-pressed={showWireframe}
               onClick={() => setShowWireframe((v) => !v)}
               title="Tel kafes aç/kapa — 2B üçgen ağı ve 3B wireframe aynı anahtar (W)"
-              style={{ height: 22, fontSize: 10.5, flexShrink: 0 }}
+              style={{ height: 22, fontSize: "var(--fs-xs)", flexShrink: 0 }}
             >
               Tel kafes (W)
             </button>
@@ -3851,7 +3851,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
               aria-pressed={staticWater}
               onClick={() => setStaticWater((v) => !v)}
               title="Statik su (F3): açıkken su köşeleri ve su yüzleri fırça/doldurmadan korunur"
-              style={{ height: 22, fontSize: 10.5, flexShrink: 0 }}
+              style={{ height: 22, fontSize: "var(--fs-xs)", flexShrink: 0 }}
             >
               Statik su (F3)
             </button>
@@ -3861,7 +3861,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
               aria-pressed={settlementsHidden}
               onClick={() => setSettlementsHidden((v) => !v)}
               title="Tüm yerleşim iğnelerini ve etiketlerini gizle/göster (Y)"
-              style={{ height: 22, fontSize: 10.5, flexShrink: 0 }}
+              style={{ height: 22, fontSize: "var(--fs-xs)", flexShrink: 0 }}
             >
               Yerleşim (Y)
             </button>
@@ -3885,7 +3885,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                   border: "none",
                   background: viewMode === "2d" ? "var(--accent)" : "transparent",
                   color: viewMode === "2d" ? "#fff" : "var(--muted)",
-                  fontSize: 11,
+                  fontSize: "var(--fs-sm)",
                   fontWeight: 600,
                   cursor: "pointer",
                 }}
@@ -3905,7 +3905,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                   gap: 4,
                   background: viewMode === "3d" ? "var(--accent)" : "transparent",
                   color: viewMode === "3d" ? "#fff" : "var(--muted)",
-                  fontSize: 11,
+                  fontSize: "var(--fs-sm)",
                   fontWeight: 600,
                   cursor: "pointer",
                 }}
@@ -3993,7 +3993,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                 alignItems: "center",
                 gap: 8,
                 padding: "4px 10px",
-                fontSize: 11.5,
+                fontSize: "var(--fs-sm)",
                 background: "rgba(245, 158, 11, 0.16)",
                 borderBottom: "1px solid rgba(245, 158, 11, 0.55)",
                 color: "var(--text)",
@@ -4022,7 +4022,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                 borderRadius: 0,
                 borderLeft: "none",
                 borderRight: "none",
-                fontSize: 11,
+                fontSize: "var(--fs-sm)",
                 padding: "3px 10px",
                 color: "var(--muted)",
               }}
@@ -4035,7 +4035,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
           {docNotice && (
             <div
               className="uw-banner uw-banner-error"
-              style={{ flexShrink: 0, borderRadius: 0, borderLeft: "none", borderRight: "none", fontSize: 11, padding: "3px 10px" }}
+              style={{ flexShrink: 0, borderRadius: 0, borderLeft: "none", borderRight: "none", fontSize: "var(--fs-sm)", padding: "3px 10px" }}
               role="alert"
             >
               {docNotice}
@@ -4093,7 +4093,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                           position: "absolute",
                           right: 2,
                           bottom: 1,
-                          fontSize: 8,
+                          fontSize: "var(--fs-xs)",
                           fontWeight: 700,
                           opacity: 0.65,
                           lineHeight: 1,
@@ -4353,7 +4353,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                     style={{
                       width: 168,
                       height: 26,
-                      fontSize: 12.5,
+                      fontSize: "var(--fs-md)",
                       fontWeight: 600,
                       boxShadow: "var(--shadow-menu)",
                     }}
@@ -4377,7 +4377,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                     flexWrap: "wrap",
                   }}
                 >
-                  <span style={{ flex: 1, minWidth: 220, fontSize: 11.5 }}>
+                  <span style={{ flex: 1, minWidth: 220, fontSize: "var(--fs-sm)" }}>
                     Harita bölgeleri dosyası bozuk veya desteklenmeyen sürümde; bölge kaydı kilitlendi.{" "}
                     {zonesLoadError}
                   </span>
@@ -4436,17 +4436,17 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                     flexDirection: "column",
                     gap: 8,
                     padding: "10px 12px",
-                    fontSize: 11.5,
+                    fontSize: "var(--fs-sm)",
                     boxShadow: "var(--shadow-menu)",
                     zIndex: 6,
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-strong)" }}>
+                    <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)" }}>
                       Yeni Yerleşim
                     </span>
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                      <span className="mono" style={{ color: "var(--muted)", fontSize: 10.5 }}>
+                      <span className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-xs)" }}>
                         ({pendingPlace[0].toFixed(1)}, {pendingPlace[1].toFixed(1)})
                       </span>
                       <button
@@ -4462,7 +4462,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                   </div>
 
                   <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
-                    <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 10.5, color: "var(--muted)", minWidth: 0 }}>
+                    <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-xs)", color: "var(--muted)", minWidth: 0 }}>
                       Görünen Ad
                       <input
                         ref={placeNameInputRef}
@@ -4477,10 +4477,10 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                         }}
                         placeholder="ör. Kuzey Hisarı"
                         className="uw-input"
-                        style={{ width: "100%", height: 26, fontSize: 11.5 }}
+                        style={{ width: "100%", height: 26, fontSize: "var(--fs-sm)" }}
                       />
                     </label>
-                    <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 10.5, color: "var(--muted)", minWidth: 0 }}>
+                    <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-xs)", color: "var(--muted)", minWidth: 0 }}>
                       UW Kimliği
                       <input
                         value={newPartyId}
@@ -4490,13 +4490,13 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                         }}
                         placeholder="kuzey_hisari"
                         className="uw-input mono"
-                        style={{ width: "100%", height: 26, fontSize: 11.5 }}
+                        style={{ width: "100%", height: 26, fontSize: "var(--fs-sm)" }}
                       />
                     </label>
                   </div>
 
                   <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                    <span style={{ fontSize: 10.5, color: "var(--muted)" }}>Miras (like) veya Sıfırdan</span>
+                    <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>Miras (like) veya Sıfırdan</span>
                     <SearchSelect
                       value={newPartyTpl}
                       onChange={setNewPartyTpl}
@@ -4523,7 +4523,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                   </div>
 
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: 2 }}>
-                    <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                    <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                       {partyFilePath} · main.uw importu için “Importları Eşitle”
                     </span>
                     <button
@@ -4626,7 +4626,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                     alignItems: "center",
                     gap: 10,
                     padding: "4px 9px",
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--muted)",
                   }}
                 >
@@ -4663,7 +4663,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
                     bottom: 10,
                     right: 10,
                     padding: "4px 9px",
-                    fontSize: 11,
+                    fontSize: "var(--fs-sm)",
                     color: "var(--muted)",
                   }}
                 >
@@ -4780,7 +4780,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
               padding: "0 10px",
               background: "var(--surface)",
               borderTop: "1px solid var(--border)",
-              fontSize: 10.5,
+              fontSize: "var(--fs-xs)",
               color: "var(--muted)",
               whiteSpace: "nowrap",
               overflow: "hidden",

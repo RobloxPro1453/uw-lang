@@ -168,7 +168,7 @@ export default function MapMinimap({
         className="uw-btn uw-btn-sm"
         onClick={onCycleSize}
         title="Mini haritayı aç (Space)"
-        style={{ ...hudStyle, position: "absolute", top: 10, right: 10, zIndex: 6, height: 24, fontSize: 11 }}
+        style={{ ...hudStyle, position: "absolute", top: 10, right: 10, zIndex: 6, height: 24, fontSize: "var(--fs-sm)" }}
       >
         Mini harita (Space)
       </button>
@@ -202,7 +202,7 @@ export default function MapMinimap({
       }}
       aria-label="Mini harita"
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 10, color: "var(--muted)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
         <span style={{ fontWeight: 600 }}>Mini harita</span>
         <span style={{ flex: 1 }} />
         <button
@@ -210,7 +210,7 @@ export default function MapMinimap({
           className={`uw-pill ${textured ? "active" : ""}`}
           onClick={onToggleTextured}
           title="Dokulu / dokusuz mini harita"
-          style={{ height: 18, fontSize: 9.5, padding: "0 5px" }}
+          style={{ height: 18, fontSize: "var(--fs-xs)", padding: "0 5px" }}
         >
           {textured ? "Dokulu" : "Dokusuz"}
         </button>
@@ -219,7 +219,7 @@ export default function MapMinimap({
           className="uw-btn uw-btn-ghost uw-btn-sm"
           onClick={onCycleSize}
           title="Boyut: küçük → büyük → tam ekran → kapalı (Space)"
-          style={{ height: 18, fontSize: 9.5, padding: "0 5px" }}
+          style={{ height: 18, fontSize: "var(--fs-xs)", padding: "0 5px" }}
         >
           {size === "small" ? "Küçük" : size === "large" ? "Büyük" : "Tam"}
         </button>

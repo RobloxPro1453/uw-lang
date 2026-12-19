@@ -130,11 +130,11 @@ function Thumb({
         }}
       >
         {failed ? (
-          <span style={{ fontSize: 10, color: "var(--error)", padding: 4, textAlign: "center" }}>Önizleme yok</span>
+          <span style={{ fontSize: "var(--fs-xs)", color: "var(--error)", padding: 4, textAlign: "center" }}>Önizleme yok</span>
         ) : url ? (
           <img src={url} alt={`${node.name} küçük resmi`} loading="lazy" style={{ maxWidth: "100%", maxHeight: 74, objectFit: "contain", imageRendering: "pixelated" }} />
         ) : (
-          <span style={{ fontSize: 10, color: "var(--faint)" }}>…</span>
+          <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>…</span>
         )}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -142,11 +142,11 @@ function Thumb({
           style={{ width: 6, height: 6, borderRadius: "50%", background: dotColor, flexShrink: 0 }}
           title={node.status}
         />
-        <span className="mono" style={{ flex: 1, minWidth: 0, fontSize: 10.5, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <span className="mono" style={{ flex: 1, minWidth: 0, fontSize: "var(--fs-xs)", color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {node.name}
         </span>
       </div>
-      <span className="mono" style={{ fontSize: 9.5, color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         {sub}
       </span>
     </button>
@@ -246,7 +246,7 @@ function ProbeCanvas({
 
   if (error) {
     return (
-      <div style={{ padding: 18, fontSize: 11.5, color: "var(--error)", textAlign: "center" }} role="alert">
+      <div style={{ padding: 18, fontSize: "var(--fs-sm)", color: "var(--error)", textAlign: "center" }} role="alert">
         {error}
       </div>
     );
@@ -583,7 +583,7 @@ export default function TabTexture({
           padding: "4px 10px",
           borderBottom: "1px solid var(--border)",
           background: "var(--surface-subtle)",
-          fontSize: 11,
+          fontSize: "var(--fs-sm)",
           color: "var(--muted)",
         }}
       >
@@ -596,7 +596,7 @@ export default function TabTexture({
         <span style={{ color: audit.duplicateFiles > 0 ? "var(--warning)" : "var(--faint)" }}>Çift dosya: {audit.duplicateFiles}</span>
         <span style={{ color: audit.incompatible > 0 ? "var(--warning)" : "var(--faint)" }}>Başlık notu: {audit.incompatible}</span>
         <span style={{ flex: 1 }} />
-        <span style={{ color: "var(--faint)", fontSize: 10.5 }}>Ctrl+T kanal · bağımsız Photo kısayolu açık</span>
+        <span style={{ color: "var(--faint)", fontSize: "var(--fs-xs)" }}>Ctrl+T kanal · bağımsız Photo kısayolu açık</span>
       </div>
 
       <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
@@ -623,7 +623,7 @@ export default function TabTexture({
           </div>
           <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "6px 8px 8px" }}>
             {filtered.length === 0 ? (
-              <div style={{ padding: 16, fontSize: 11.5, color: "var(--muted)", lineHeight: 1.6 }}>
+              <div style={{ padding: 16, fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.6 }}>
                 {textureNodes.length === 0
                   ? "Çalışma alanında doku ya da görsel dosyası yok (Textures/, CommonRes/, Resource/ vb.)."
                   : "Filtreye uyan doku yok."}
@@ -636,7 +636,7 @@ export default function TabTexture({
               </div>
             )}
             <LoadMore remaining={pager.remaining} onMore={pager.loadMore} label="Devamı" />
-            <div style={{ marginTop: 6, fontSize: 10.5, color: "var(--faint)" }}>
+            <div style={{ marginTop: 6, fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
               {filtered.length} / {textureNodes.length} doku · sayfa {GALLERY_PAGE} öğe
             </div>
           </div>
@@ -653,7 +653,7 @@ export default function TabTexture({
                 border: "1px solid var(--border)",
                 borderRadius: 2,
                 background: "var(--surface)",
-                fontSize: 11,
+                fontSize: "var(--fs-sm)",
                 lineHeight: 1.55,
               }}
             >
@@ -672,7 +672,7 @@ export default function TabTexture({
                   <div style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--error)", fontWeight: 600 }}>
                     <AlertTriangle size={13} /> Eksik doku dosyası — aranan yollar ({slotContext.slot.tried.length})
                   </div>
-                  <div style={{ maxHeight: 120, overflow: "auto", marginTop: 3, fontFamily: "var(--font-mono, monospace)", fontSize: 10.5, color: "var(--muted)" }}>
+                  <div style={{ maxHeight: 120, overflow: "auto", marginTop: 3, fontFamily: "var(--font-mono, monospace)", fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                     {slotContext.slot.tried.map((t, i) => (
                       <div key={i}>{t}</div>
                     ))}
@@ -686,7 +686,7 @@ export default function TabTexture({
           )}
 
           {!selectedTexture || (!derivedSelectedNode && slotContext && !slotContext.textureNode) ? (
-            <div style={{ padding: "18px 6px", fontSize: 11.5, color: "var(--muted)", lineHeight: 1.65 }}>
+            <div style={{ padding: "18px 6px", fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.65 }}>
               {slotContext && !slotContext.textureNode
                 ? "Bu yuva için önizlenecek doku dosyası yok; soldaki galeriden başka bir doku seçebilirsiniz."
                 : "Galeriden bir doku seçin."}
@@ -695,12 +695,12 @@ export default function TabTexture({
             <>
               <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
                 <ImageIcon size={14} style={{ color: "var(--syn-string)", flexShrink: 0 }} />
-                <span className="mono" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-strong)", wordBreak: "break-word" }}>
+                <span className="mono" style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", wordBreak: "break-word" }}>
                   {selectedTexture.name}
                 </span>
                 <StatusBadge status={selectedTexture.status as UsageStatus} />
                 <span style={{ flex: 1 }} />
-                <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)", wordBreak: "break-all" }}>{selectedTexture.scope}</span>
+                <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", wordBreak: "break-all" }}>{selectedTexture.scope}</span>
               </div>
 
               {/* Channel / mip / zoom controls */}
@@ -709,7 +709,7 @@ export default function TabTexture({
                 <Pill active={channel === "alpha"} onClick={() => setChannel("alpha")} title="Alfa kanalı gri tonlama">Alfa</Pill>
                 <Pill active={channel === "both"} onClick={() => setChannel("both")} title="RGB + saydamlık (damalı zemin; Ctrl+T döngüsü)">İkisi</Pill>
                 <span style={{ width: 6 }} />
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                   <Layers size={12} />
                   Mip
                   <select
@@ -729,29 +729,29 @@ export default function TabTexture({
                 </label>
                 <Pill active={oneToOne} onClick={() => setOneToOne((v) => !v)} title="1:1 piksel ölçeği / sığdır">1:1</Pill>
                 <span style={{ flex: 1 }} />
-                <span style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                   {channel === "rgb" ? "RGB (ham)" : channel === "alpha" ? "Alfa (gri)" : "İkisi (damalı)"}
                 </span>
               </div>
 
               {/* Preview + probe */}
               {selectedTexture.extra.ddsError && (
-                <div role="alert" style={{ padding: "6px 8px", borderRadius: 2, border: "1px solid var(--error)", background: "var(--error-soft)", color: "var(--error)", fontSize: 11.5, marginBottom: 6 }}>
+                <div role="alert" style={{ padding: "6px 8px", borderRadius: 2, border: "1px solid var(--error)", background: "var(--error-soft)", color: "var(--error)", fontSize: "var(--fs-sm)", marginBottom: 6 }}>
                   DDS başlığı okunamadı: {selectedTexture.extra.ddsError}
                 </div>
               )}
               {info && !info.canPreview && (
-                <div style={{ padding: "14px 10px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", fontSize: 11.5, color: "var(--muted)", textAlign: "center", lineHeight: 1.6 }}>
+                <div style={{ padding: "14px 10px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", fontSize: "var(--fs-sm)", color: "var(--muted)", textAlign: "center", lineHeight: 1.6 }}>
                   Bu DDS türü burada önizlenemiyor ({info.format}). Başlık bilgileri aşağıda.
                 </div>
               )}
               {canPreview && !selectedTexture.extra.ddsError && (
                 <div style={{ border: "1px solid var(--border)", borderRadius: 2, overflow: "hidden", background: "var(--bg)", minHeight: 120 }}>
                   {previewLoading && (
-                    <div style={{ padding: 18, fontSize: 11.5, color: "var(--muted)", textAlign: "center" }}>Doku yükleniyor…</div>
+                    <div style={{ padding: 18, fontSize: "var(--fs-sm)", color: "var(--muted)", textAlign: "center" }}>Doku yükleniyor…</div>
                   )}
                   {previewError && (
-                    <div role="alert" style={{ padding: 14, fontSize: 11.5, color: "var(--error)", textAlign: "center", wordBreak: "break-word" }}>
+                    <div role="alert" style={{ padding: 14, fontSize: "var(--fs-sm)", color: "var(--error)", textAlign: "center", wordBreak: "break-word" }}>
                       Önizleme açılamadı: {previewError}
                     </div>
                   )}
@@ -772,7 +772,7 @@ export default function TabTexture({
                   border: "1px solid var(--border)",
                   borderRadius: 2,
                   background: "var(--surface)",
-                  fontSize: 11,
+                  fontSize: "var(--fs-sm)",
                   color: "var(--muted)",
                 }}
               >
@@ -806,7 +806,7 @@ export default function TabTexture({
 
               {/* DDS facts */}
               {info && (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 5, alignItems: "center", fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5, alignItems: "center", fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 4 }}>
                   <span className="uw-badge uw-badge-accent" title={info.fourcc ?? "maske tabanlı"}>{info.format}</span>
                   <span className="mono" style={{ color: "var(--text)" }}>{info.width}×{info.height}</span>
                   <span>Mip <span className="mono" style={{ color: "var(--text)" }}>{info.mipCount}</span>/{info.expectedMaxMips}</span>
@@ -822,7 +822,7 @@ export default function TabTexture({
               {info && info.warnings.length > 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 2, padding: "5px 7px", border: "1px solid var(--widget-border)", borderRadius: 2, background: "var(--warning-soft)", marginBottom: 6 }}>
                   {info.warnings.map((w, i) => (
-                    <div key={`${w.code}-${i}`} style={{ display: "flex", gap: 5, fontSize: 11, lineHeight: 1.45, color: "var(--text)" }}>
+                    <div key={`${w.code}-${i}`} style={{ display: "flex", gap: 5, fontSize: "var(--fs-sm)", lineHeight: 1.45, color: "var(--text)" }}>
                       <AlertTriangle size={12} style={{ color: "var(--warning)", flexShrink: 0, marginTop: 1 }} />
                       <span>
                         {DDS_WARNINGS[w.code] ?? "DDS uyarısı"}
@@ -834,7 +834,7 @@ export default function TabTexture({
               )}
 
               {/* Usage */}
-              <div style={{ fontSize: 11.5, color: "var(--muted)", margin: "6px 0" }}>
+              <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", margin: "6px 0" }}>
                 Kullanan:{" "}
                 {referencedBy.length === 0 ? (
                   <span style={{ color: "var(--faint)" }}>hiçbir malzeme yuvası / doku bölümü yok (UI/script kullanabilir)</span>
@@ -847,12 +847,12 @@ export default function TabTexture({
                         className="mono"
                         title={`${u.brfRel} · ${u.materialName || "doku bölümü"} / ${u.slot}`}
                         onClick={() => onSelectNode(u.materialNodeId)}
-                        style={{ fontSize: 10.5, padding: "1px 5px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", color: "var(--link)", cursor: "pointer" }}
+                        style={{ fontSize: "var(--fs-xs)", padding: "1px 5px", border: "1px solid var(--border)", borderRadius: 2, background: "var(--surface)", color: "var(--link)", cursor: "pointer" }}
                       >
                         {u.slot === "textureRef" ? `${KIND_LABELS.textureRef} (${u.brfRel})` : `${u.materialName} · ${u.slot}`}
                       </button>
                     ))}
-                    {referencedBy.length > 8 && <span style={{ fontSize: 10.5, color: "var(--faint)" }}>+{referencedBy.length - 8}</span>}
+                    {referencedBy.length > 8 && <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>+{referencedBy.length - 8}</span>}
                   </span>
                 )}
               </div>
@@ -892,9 +892,9 @@ export default function TabTexture({
                   Görsel → DDS
                 </Btn>
               </div>
-              {exportMessage && <div style={{ marginTop: 4, fontSize: 10.5, color: "var(--success)", wordBreak: "break-word" }}>{exportMessage}</div>}
-              {exportError && <div role="alert" style={{ marginTop: 4, fontSize: 10.5, color: "var(--error)", wordBreak: "break-word" }}>{exportError}</div>}
-              <div style={{ marginTop: 6, fontSize: 10.5, color: "var(--faint)", lineHeight: 1.5 }}>
+              {exportMessage && <div style={{ marginTop: 4, fontSize: "var(--fs-xs)", color: "var(--success)", wordBreak: "break-word" }}>{exportMessage}</div>}
+              {exportError && <div role="alert" style={{ marginTop: 4, fontSize: "var(--fs-xs)", color: "var(--error)", wordBreak: "break-word" }}>{exportError}</div>}
+              <div style={{ marginTop: 6, fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.5 }}>
                 Bağlamlı <b>Doku &gt; Düzenle</b> açık Photo tezgâhından bağımsız yerleşik tuvaldir (katman/Photocraft paritesi Photo panelinde kalır). Kaydetme S25b hattından geçer: SHA-256 parmak izi, zorunlu yedek (<span className="mono">.uw-studio/backups/varlik/</span>), atomik yazım + geri okuma; DXT1 1-bit alfa, BC5 iki kanal uyarıları gösterilir; kayıt sonrası 3B tazelenir ve önceki hâl yedekten geri yüklenebilir.
               </div>
             </>

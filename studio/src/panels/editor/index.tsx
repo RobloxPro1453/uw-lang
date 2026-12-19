@@ -154,7 +154,7 @@ const secondaryBtnBase: CSSProperties = {
   background: "var(--btn-secondary)",
   boxShadow: "var(--btn-bevel)",
   color: "var(--text)",
-  fontSize: 12,
+  fontSize: "var(--fs-md)",
   fontWeight: 500,
   whiteSpace: "nowrap",
   flexShrink: 0,
@@ -475,7 +475,7 @@ export function CodeView({
             background: "color-mix(in srgb, var(--warning) 12%, var(--surface))",
             borderBottom: "1px solid var(--border)",
             borderLeft: "3px solid var(--warning)",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             color: "var(--text)",
             minWidth: 0,
           }}
@@ -1280,7 +1280,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
           padding: "0 10px",
           background: "var(--bg)",
           borderBottom: "1px solid var(--border)",
-          fontSize: 12,
+          fontSize: "var(--fs-md)",
           minWidth: 0,
         }}
       >
@@ -1391,7 +1391,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
             background: "color-mix(in srgb, var(--warning) 12%, var(--surface))",
             borderBottom: "1px solid var(--border)",
             borderLeft: "3px solid var(--warning)",
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             color: "var(--text)",
             minWidth: 0,
           }}
@@ -1484,7 +1484,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
                 : "var(--surface)",
             borderBottom: "1px solid var(--border)",
             borderLeft: `3px solid ${lspBanner.tone === "warning" ? "var(--warning)" : "var(--muted)"}`,
-            fontSize: 12,
+            fontSize: "var(--fs-md)",
             color: "var(--text)",
             minWidth: 0,
           }}
@@ -1526,7 +1526,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
               pointerEvents: "none",
             }}
           >
-            <span style={{ color: "var(--muted)", fontSize: 12 }}>Yükleniyor…</span>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)" }}>Yükleniyor…</span>
           </div>
         ) : error ? (
           <div
@@ -1541,7 +1541,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
               textAlign: "center",
             }}
           >
-            <span style={{ color: "var(--muted)", fontSize: 12, maxWidth: 480 }}>{error}</span>
+            <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)", maxWidth: 480 }}>{error}</span>
           </div>
         ) : null}
       </div>

@@ -17,7 +17,7 @@ import {
 } from "./workshopModel";
 
 const sectionTitle: CSSProperties = {
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   fontWeight: 700,
   letterSpacing: "0.04em",
   textTransform: "uppercase",
@@ -27,7 +27,7 @@ const sectionTitle: CSSProperties = {
 
 const linkBtn: CSSProperties = {
   height: 22,
-  fontSize: 11,
+  fontSize: "var(--fs-sm)",
   padding: "0 6px",
   color: "var(--link)",
 };
@@ -139,14 +139,14 @@ export default function RecordRail(props: RecordRailProps) {
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "auto", padding: "0 12px 14px" }}>
       <div style={sectionTitle}>Bu kaydı kullananlar {totalUses > 0 ? `(${totalUses})` : ""}</div>
       {reverseUses.length === 0 ? (
-        <div style={{ fontSize: 11.5, color: "var(--faint)" }}>
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
           Proje kayıtlarında ve yüklenen atlas tablolarında bu kayda giden bağ bulunamadı.
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {reverseUses.map((group) => (
             <div key={group.sourceTable}>
-              <div className="mono" style={{ fontSize: 11, color: "var(--muted)" }}>
+              <div className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
                 {getTableMeta(group.sourceTable).listLabel} · {group.sourceTable} ({group.entries.length})
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 2 }}>
@@ -164,13 +164,13 @@ export default function RecordRail(props: RecordRailProps) {
                         <span className="mono">{entry.id}</span>
                       </button>
                       {entry.detail ? (
-                        <span style={{ fontSize: 10.5, color: "var(--faint)", whiteSpace: "nowrap" }}>{entry.detail}</span>
+                        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", whiteSpace: "nowrap" }}>{entry.detail}</span>
                       ) : null}
                     </div>
                   );
                 })}
                 {group.entries.length > 12 ? (
-                  <span style={{ fontSize: 10.5, color: "var(--faint)" }}>+{group.entries.length - 12} kayıt daha</span>
+                  <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>+{group.entries.length - 12} kayıt daha</span>
                 ) : null}
               </div>
             </div>
@@ -180,18 +180,18 @@ export default function RecordRail(props: RecordRailProps) {
 
       <div style={sectionTitle}>Bu kaydın referansları</div>
       {forwardRefs.length === 0 ? (
-        <div style={{ fontSize: 11.5, color: "var(--faint)" }}>
+        <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
           Şemada bu kayda giden tipli referans alanı yok{rawNotes.length > 0 ? "; ham alan notları aşağıda." : "."}
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           {forwardRefs.map((ref, i) => (
-            <div key={`${ref.field}-${i}`} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5 }}>
+            <div key={`${ref.field}-${i}`} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: "var(--fs-sm)" }}>
               <span style={{ color: "var(--muted)" }}>{ref.label}:</span>
               <span className="mono" style={{ color: "var(--text-strong)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {ref.value || "(boş)"}
               </span>
-              <span style={{ color: ref.ok ? "var(--success)" : "var(--error)", fontSize: 10.5 }}>
+              <span style={{ color: ref.ok ? "var(--success)" : "var(--error)", fontSize: "var(--fs-xs)" }}>
                 {ref.ok ? "[OK]" : "[!] bulunamadı"}
               </span>
             </div>
@@ -203,29 +203,29 @@ export default function RecordRail(props: RecordRailProps) {
         <>
           <div style={sectionTitle}>İlişkiler (giden)</div>
           {relationRows.length === 0 ? (
-            <div style={{ fontSize: 11.5, color: "var(--faint)" }}>İlişki satırı yok.</div>
+            <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>İlişki satırı yok.</div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               {relationRows.slice(0, 14).map((row, i) => (
-                <div key={i} style={{ display: "flex", gap: 6, fontSize: 11.5 }}>
+                <div key={i} style={{ display: "flex", gap: 6, fontSize: "var(--fs-sm)" }}>
                   <span className="mono" style={{ color: "var(--text-strong)" }}>{row[0]}</span>
                   <span className="mono" style={{ color: "var(--muted)" }}>{row[1]}</span>
                 </div>
               ))}
-              {relationRows.length > 14 ? <span style={{ fontSize: 10.5, color: "var(--faint)" }}>+{relationRows.length - 14} satır daha</span> : null}
+              {relationRows.length > 14 ? <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>+{relationRows.length - 14} satır daha</span> : null}
             </div>
           )}
           <div style={sectionTitle}>Renk örneği</div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--fs-sm)" }}>
             {colorNum !== null ? (
               <span style={{ width: 18, height: 18, borderRadius: 3, border: "1px solid var(--border)", background: `#${colorNum.toString(16).padStart(6, "0")}` }} />
             ) : null}
             <span className="mono">{colorRaw || "(boş)"}</span>
           </div>
-          <div style={{ fontSize: 10.5, color: "var(--warning)", marginTop: 2 }}>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--warning)", marginTop: 2 }}>
             Renk kodlaması (0xRRGGBB) doğrulanmadı; örnek yalnız gösterim amaçlıdır.
           </div>
-          <div style={{ fontSize: 10.5, color: "var(--faint)", marginTop: 4 }}>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 4 }}>
             Gelen ilişkiler tipli değil (relations ilk bileşeni metin); yalnız bu kaydın giden satırları gösterilir.
           </div>
         </>
@@ -234,7 +234,7 @@ export default function RecordRail(props: RecordRailProps) {
       {table === "parties" ? (
         <>
           <div style={sectionTitle}>Haritada göster</div>
-          <div style={{ fontSize: 11.5, color: "var(--text)", display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--text)", display: "flex", flexDirection: "column", gap: 4 }}>
             <span className="mono">X/Y: {coords || "(boş)"}</span>
             {meta.bridges?.map((bridge) => (
               <button
@@ -247,7 +247,7 @@ export default function RecordRail(props: RecordRailProps) {
                 <ExternalLink size={11} /> {bridge.label}
               </button>
             ))}
-            <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
               Harita çizimi bu atölyede yok; konum Harita Atölyesi'nde düzenlenir.
             </span>
           </div>
@@ -257,10 +257,10 @@ export default function RecordRail(props: RecordRailProps) {
       {table === "skills" ? (
         <>
           <div style={sectionTitle}>Yuva eşlemesi</div>
-          <div style={{ fontSize: 11.5, color: "var(--warning)", lineHeight: 1.4 }}>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--warning)", lineHeight: 1.4 }}>
             Beceri yuvası eşlemesi (42 parça sırası) kit/atlas sırasına dayanır; bu eşleme doğrulanmadı.
           </div>
-          <div style={{ fontSize: 10.5, color: "var(--faint)", marginTop: 3 }}>
+          <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 3 }}>
             Birlik dağılımı ve beceri etkileri oyun içi deneyle kanıtlanmalıdır.
           </div>
         </>
@@ -269,7 +269,7 @@ export default function RecordRail(props: RecordRailProps) {
       {table === "party_templates" ? (
         <>
           <div style={sectionTitle}>Üyeler (stacks)</div>
-          <div style={{ fontSize: 11.5, color: "var(--warning)", lineHeight: 1.4 }}>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--warning)", lineHeight: 1.4 }}>
             Şemada ham alan (raw); tipli düzenleyici sayısal birlik indeksli tuple yazar. Oyun içi sonuç doğrulanmadı.
           </div>
         </>
@@ -279,11 +279,11 @@ export default function RecordRail(props: RecordRailProps) {
         <>
           <div style={sectionTitle}>Görev akışı</div>
           {codeHits.length === 0 && !codeHitsLoading ? (
-            <div style={{ fontSize: 11.5, color: "var(--warning)", lineHeight: 1.4 }}>
+            <div style={{ fontSize: "var(--fs-sm)", color: "var(--warning)", lineHeight: 1.4 }}>
               Bu görevi başlatan kod yok — Hikâye Atölyesi'nden bağla (Morgh'ta ayrı Görev editörü doğrulanmadı).
             </div>
           ) : (
-            <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+            <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>
               Morgh'ta ayrı Görev editörü doğrulanmadı; metin ve akış bağlantıları Hikâye Atölyesi'nin işidir.
             </div>
           )}
@@ -293,7 +293,7 @@ export default function RecordRail(props: RecordRailProps) {
       {table === "scene_props" ? (
         <>
           <div style={{ ...sectionTitle }}>Sahnelerde kullanım</div>
-          <div style={{ fontSize: 11.5, color: "var(--muted)", lineHeight: 1.4 }}>
+          <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.4 }}>
             Şemada tipli ters referans yok; <span className="mono">.sco</span> ikili yerleşimi bu atölye çözmez.
           </div>
         </>
@@ -304,7 +304,7 @@ export default function RecordRail(props: RecordRailProps) {
           <div style={sectionTitle}>Ham alan notları</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
             {rawNotes.map((note) => (
-              <div key={note.name} style={{ fontSize: 11, color: "var(--warning)", lineHeight: 1.35 }}>
+              <div key={note.name} style={{ fontSize: "var(--fs-sm)", color: "var(--warning)", lineHeight: 1.35 }}>
                 <span className="mono">{note.name}</span>: {note.note}
               </div>
             ))}
@@ -320,7 +320,7 @@ export default function RecordRail(props: RecordRailProps) {
               border: "1px dashed var(--border)",
               borderRadius: 4,
               padding: 8,
-              fontSize: 11.5,
+              fontSize: "var(--fs-sm)",
               color: "var(--muted)",
               background: "var(--surface-subtle)",
               display: "flex",
@@ -335,8 +335,8 @@ export default function RecordRail(props: RecordRailProps) {
             ) : brfPath ? (
               <>
                 <BrfMeshScene meshes={sceneMeshes} height={190} onError={setSceneError} />
-                {sceneError ? <span style={{ fontSize: 10.5, color: "var(--warning)" }}>{sceneError}</span> : null}
-                <span className="mono" style={{ fontSize: 10.5, color: "var(--faint)" }}>
+                {sceneError ? <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>{sceneError}</span> : null}
+                <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
                   {baseName(brfPath)} · {meshName}
                 </span>
                 <button
@@ -354,7 +354,7 @@ export default function RecordRail(props: RecordRailProps) {
                 {brfIndex.files.length === 0 ? " (çalışma alanında .brf yok)" : ""}.
               </span>
             )}
-            <span style={{ fontSize: 10.5, color: "var(--faint)" }}>
+            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
               Statik ilk kare mesh önizlemesi; iskelet/animasyon S26/S27 kapsamındadır.
             </span>
           </div>
@@ -373,19 +373,19 @@ export default function RecordRail(props: RecordRailProps) {
               >
                 <ExternalLink size={11} /> {bridge.label}
               </button>
-              {bridge.note ? <span style={{ fontSize: 10.5, color: "var(--faint)" }}>{bridge.note}</span> : null}
+              {bridge.note ? <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>{bridge.note}</span> : null}
             </div>
           ))}
         </div>
       ) : null}
 
-      <div className="mono" style={{ color: "var(--muted)", fontSize: 11, marginTop: 8 }}>
+      <div className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 8 }}>
         Kodda geçen yerler ({codeHits.length}{codeHitsTruncated ? "+" : ""}) · metin araması, tipli değil
       </div>
       {codeHitsLoading ? (
-        <div style={{ color: "var(--faint)", fontSize: 11.5 }}>Kaynaklarda aranıyor…</div>
+        <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>Kaynaklarda aranıyor…</div>
       ) : codeHits.length === 0 ? (
-        <div style={{ color: "var(--faint)", fontSize: 11.5 }}>Proje kaynaklarında geçmiyor.</div>
+        <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>Proje kaynaklarında geçmiyor.</div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 3 }}>
           {codeHits.slice(0, 10).map((hit) => (
@@ -397,17 +397,17 @@ export default function RecordRail(props: RecordRailProps) {
               title={hit.text}
               onClick={() => onOpenCodeHit(hit.file, hit.line)}
             >
-              <span className="mono" style={{ fontSize: 10.5 }}>
+              <span className="mono" style={{ fontSize: "var(--fs-xs)" }}>
                 {hit.file}:{hit.line}
               </span>
             </button>
           ))}
           {codeHits.length > 10 ? (
-            <span style={{ fontSize: 11, color: "var(--faint)" }}>+{codeHits.length - 10} eşleşme daha</span>
+            <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>+{codeHits.length - 10} eşleşme daha</span>
           ) : null}
         </div>
       )}
-      <div style={{ fontSize: 10.5, color: "var(--faint)", marginTop: 8, lineHeight: 1.35 }}>
+      <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 8, lineHeight: 1.35 }}>
         Kayıtlı kayıt burada silinmez; kimlik salt okurdur (yeni kimlik için Çoğalt). Toplu düzenleme ve karşılaştırma S09 kapsamındadır.
       </div>
     </div>
