@@ -75,7 +75,11 @@ export default function CharacterStudio() {
 
   const itemsById = useMemo(() => {
     const map = new Map<string, TableRecord>();
-    for (const item of tables?.items ?? []) map.set(item.id, item);
+    // Record ids are bare (`scythe`); inventories name the kit id (`itm_scythe`).
+    for (const item of tables?.items ?? []) {
+      map.set(item.id, item);
+      if (!item.id.startsWith("itm_")) map.set(`itm_${item.id}`, item);
+    }
     return map;
   }, [tables]);
 

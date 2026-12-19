@@ -54,7 +54,6 @@ const AREAS: NavArea[] = [
     pages: [
       { key: "tables:troops", label: "Birlikler", icon: null, kind: "tables", params: t("troops") },
       { key: "tables:party_templates", label: "Ordu bileşimleri", icon: null, kind: "tables", params: t("party_templates") },
-      { key: "character", label: "Yüz ve görünüm", icon: null, kind: "character" },
     ],
   },
   {
@@ -110,6 +109,7 @@ const AREAS: NavArea[] = [
 
 /** Expert mode only (UX_PLANI §3): code and builder tools. */
 const EXPERT: NavItem[] = [
+  { key: "character", label: "Karakter stüdyosu", icon: null, kind: "character" },
   { key: "tables:scene_props", label: "Sahne nesneleri", icon: null, kind: "tables", params: t("scene_props") },
   { key: "tables:raw", label: "Tüm tablolar", icon: null, kind: "tables", params: t("raw") },
   { key: "assets", label: "Dosya kitaplığı", icon: null, kind: "assets" },

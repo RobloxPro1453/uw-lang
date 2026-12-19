@@ -2963,6 +2963,19 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                   <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden", position: "relative" }}>
                     {treeView && activeTable === "troops" ? (
                       <div style={{ position: "absolute", inset: 0, zIndex: 3, display: "flex", background: "var(--bg)" }}>
+                        {portraitQueue.length > 0 && selectedEntry ? (
+                          <div aria-hidden style={{ position: "fixed", left: -10000, top: 0, width: 320, height: 420 }}>
+                            <CharacterPreview
+                              key={selectedEntry.key}
+                              record={selectedEntry.record}
+                              inventoryIds={selectedInventoryIds}
+                              itemsById={itemsById}
+                              compact
+                              viewportOnly
+                              onPortrait={(url) => onPortrait(selectedEntry.key, url)}
+                            />
+                          </div>
+                        ) : null}
                         <UpgradeTreeView
                           troops={treeTroops}
                           faction={treeFactionValue}
@@ -2970,8 +2983,11 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                           selectedKey={selectedKey}
                           onFaction={setTreeFaction}
                           onSelect={(key) => {
+                            // One click opens the troop's sheet; no side panel (owner, 2026-12-19).
                             setPortraitQueue([]);
+                            setOnlyWritten(!treeTroops.find((t) => t.key === key)?.isNative);
                             setSelectedKey(key);
+                            setTreeView(false);
                           }}
                           portraits={portraits}
                           drawingLeft={portraitQueue.length}
@@ -2981,40 +2997,6 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                             setSelectedKey(key);
                             setTreeView(false);
                           }}
-                          preview={
-                            selectedEntry ? (
-                              <>
-                                <div className="uw-tree-preview-head">
-                                  <div style={{ minWidth: 0 }}>
-                                    <div className="uw-record-title" style={{ fontSize: "var(--fs-lg)" }}>
-                                      {treeTroops.find((t) => t.key === selectedEntry.key)?.name ?? selectedEntry.record.id}
-                                    </div>
-                                    <div className="uw-record-summary">
-                                      <span className="mono">{selectedEntry.record.id}</span>
-                                    </div>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    className="uw-btn uw-btn-primary"
-                                    onClick={() => {
-                                      setOnlyWritten(!selectedEntry.isNative);
-                                      setTreeView(false);
-                                    }}
-                                  >
-                                    Aç
-                                  </button>
-                                </div>
-                                <CharacterPreview
-                                  key={selectedEntry.key}
-                                  record={selectedEntry.record}
-                                  inventoryIds={selectedInventoryIds}
-                                  itemsById={itemsById}
-                                  compact
-                                  onPortrait={(url) => onPortrait(selectedEntry.key, url)}
-                                />
-                              </>
-                            ) : null
-                          }
                         />
                       </div>
                     ) : null}
