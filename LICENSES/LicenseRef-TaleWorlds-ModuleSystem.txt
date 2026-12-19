@@ -1,0 +1,9 @@
+Files under this identifier restate small parts of the logic of the
+Mount&Blade: Warband Module System 1.171, copyright TaleWorlds Entertainment.
+
+They are not covered by the licence of universal_warband. They are provided
+only so a modder can build a mod for Mount&Blade: Warband, the use the
+Module System is published for. Anyone who uses them is bound by the terms
+TaleWorlds sets for the Module System and for the game.
+
+The Module System itself is not included in this repository.

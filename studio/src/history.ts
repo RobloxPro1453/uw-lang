@@ -13,8 +13,8 @@
 //   within `coalesceMs` collapses into one step); `transaction(label, body)`
 //   groups several commands into one undo/redo step and rolls back already
 //   applied children when the body throws.
-// * Bounded history: at most `maxSteps` (default 200) and `maxBytes`
-//   (default 16 MB of stored payload text), oldest steps drop first; the UI
+// * Bounded history: at most `maxSteps` (default 128) and `maxBytes`
+//   (default 128 MB of stored payload text), oldest steps drop first; the UI
 //   can surface `trimmedCount`.
 // * Dirty state / save relationship: `savedCursor` marks the stack position
 //   of the last savepoint (`markSaved`). A persisted file step executed from a
@@ -211,8 +211,9 @@ export interface HistoryManagerOptions {
   workspaceKey?: string;
 }
 
-export const DEFAULT_HISTORY_MAX_STEPS = 200;
-export const DEFAULT_HISTORY_MAX_BYTES = 16 * 1024 * 1024;
+// Studio-wide limit agreed for every workshop (onay/S02): 128 steps / 128 MB.
+export const DEFAULT_HISTORY_MAX_STEPS = 128;
+export const DEFAULT_HISTORY_MAX_BYTES = 128 * 1024 * 1024;
 export const DEFAULT_HISTORY_COALESCE_MS = 600;
 
 const textEncoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;

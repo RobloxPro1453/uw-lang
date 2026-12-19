@@ -88,3 +88,13 @@ SPDX-FileCopyrightText = [
     "2026 UWLANG (universal_warband) contributors",
 ]
 SPDX-License-Identifier = "MIT AND PolyForm-Noncommercial-1.0.0"
+
+# Third-party derived: the three Oyun Ayarları script templates restate Native
+# script logic from Module System 1.171 (TaleWorlds) so a single constant can be
+# changed; each names its kit lines in its first comment. They are not covered
+# by UW's licence (see LICENSES/LicenseRef-TaleWorlds-ModuleSystem.txt).
+[[annotations]]
+path = "tweak-catalog/templates/*.uw"
+precedence = "override"
+SPDX-FileCopyrightText = "TaleWorlds Entertainment (Mount&Blade: Warband Module System 1.171)"
+SPDX-License-Identifier = "LicenseRef-TaleWorlds-ModuleSystem"

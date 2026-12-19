@@ -2986,6 +2986,13 @@ pub(crate) fn table_apply_changes_inner(
                 working.insert(file.clone(), Some(candidate));
             }
             "restore" => {
+                // Restore replaces or deletes a whole file: without the hash the
+                // undo step saw, a stale history could wipe edits made since.
+                if op.expected_hash.is_none() {
+                    return Err(format!(
+                        "{file}: geri yükleme dosya özeti olmadan yapılamaz - yazma iptal"
+                    ));
+                }
                 if let Some(content) = &op.content {
                     validate_restored_content(&atlas, &schemas, &file, content)?;
                     working.insert(file.clone(), Some(content.clone()));
