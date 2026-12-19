@@ -1,5 +1,26 @@
 # UW için Zed eklentisi
 
+## Hızlı kurulum (2 dakika, bu bilgisayar)
+
+1. Depo klasöründe (`universal_warband`) PowerShell'de bir kez çalıştır:
+   `uw install-editor zed --local-grammar`
+   (PATH'teki `uw` bu seçeneği bilmiyorsa: `.\target\debug\uw.exe install-editor zed --local-grammar`).
+   Eklentinin bir kopyası `%LOCALAPPDATA%\Zed\uw-dev-extension` klasörüne konur; renk kuralları
+   (dilbilgisi) GitHub'dan değil bu depodan alınır, internet ya da push gerekmez.
+2. Zed'i aç → `Ctrl+Shift+X` (Extensions) → **Install Dev Extension** → şu klasörü seç:
+   `%LOCALAPPDATA%\Zed\uw-dev-extension` (adres çubuğuna yazabilirsin).
+   İlk seferde Zed 1–2 dakika derler (Rust ve dilbilgisi; gereken araçları kendisi indirir).
+3. `examples/company/main.uw` dosyasını aç: kod renkli görünmeli, sağ altta dil **UW** yazmalı.
+   Bir satırı boz (ör. `player.fly_to_the_moon(3)`) ve **kaydet** → satırın altı kırmızı çizilir.
+   `F12` → tanıma git; yazarken öneriler gelir. Fareyle üstünde durunca açıklama ve yazarken
+   (kaydetmeden) çıkan tanılar `uw` 0.3.1'den yeni bir sürüm ister (kurulu `uw` 0.3.1 yalnız
+   kaydedince denetler).
+
+Sorun olursa: komut paletinde `zed: open log`. Dil sunucusu `uw` komutunu PATH'ten bulur; başka bir
+`uw.exe` kullanmak için Zed ayarına (`settings.json`) şunu ekle:
+`"lsp": { "uw-lsp": { "binary": { "path": "C:/tam/yol/uw.exe" } } }`.
+Dilbilgisini değiştirip commit ettikten sonra 1. adımı yeniden çalıştır, Extensions'ta UW → **Rebuild**.
+
 Bu klasör UW (`.uw`) dosyaları için Zed geliştirme eklentisidir:
 
 - `languages/uw/config.toml`: dil adı (`UW`), `.uw` uzantısı, yorum, sekme, parantez ve girinti ayarları.

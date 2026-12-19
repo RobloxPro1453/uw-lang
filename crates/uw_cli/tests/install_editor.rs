@@ -396,6 +396,73 @@ fn install_editor_zed_installs_into_temp_home_idempotently() {
 }
 
 #[test]
+fn install_editor_zed_local_grammar_stages_a_copy_pointing_at_the_checkout() {
+    let root = std::env::temp_dir().join(format!("uw-zed-it-localg-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    // A git checkout holding both editors/zed (pinned to an unreachable https rev) and
+    // the grammar; --local-grammar must ignore the https pin and use this history.
+    let checkout = fake_checkout(&root);
+    let rev = local_grammar_repo(&checkout, true);
+    let data = root.join("zed-data");
+
+    let dry = zed_cmd(&root)
+        .current_dir(&checkout)
+        .args(["install-editor", "zed", "--local-grammar", "--dry-run", "--data-dir"])
+        .arg(&data)
+        .output()
+        .expect("uw runs");
+    let stdout = String::from_utf8_lossy(&dry.stdout);
+    let stderr = String::from_utf8_lossy(&dry.stderr);
+    assert!(dry.status.success(), "dry run failed: {stdout} {stderr}");
+    assert!(stdout.contains("would install"), "{stdout}");
+    assert!(!data.exists(), "dry run must not write {}", data.display());
+
+    let out = zed_cmd(&root)
+        .current_dir(&checkout)
+        .args(["install-editor", "zed", "--local-grammar", "--data-dir"])
+        .arg(&data)
+        .output()
+        .expect("uw runs");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "local install failed: {stdout} {stderr}");
+    assert!(stdout.contains("local grammar verified"), "{stdout}");
+
+    let stage = data.join("uw-dev-extension");
+    let manifest = std::fs::read_to_string(stage.join("extension.toml")).unwrap();
+    assert!(manifest.contains(&format!("rev = \"{rev}\"")), "{manifest}");
+    assert!(manifest.contains("repository = \"file://"), "{manifest}");
+    assert!(!manifest.contains("example.invalid"), "{manifest}");
+    assert!(stage.join("src").join("lib.rs").is_file());
+    assert!(stage.join("languages").join("uw").join("highlights.scm").is_file());
+    // The checkout's own manifest is untouched.
+    let original =
+        std::fs::read_to_string(checkout.join("editors").join("zed").join("extension.toml")).unwrap();
+    assert!(original.contains("https://example.invalid/uw-lang"), "{original}");
+
+    let link = data.join("extensions").join("installed").join("uw-lang");
+    assert_eq!(clean_path(&std::fs::read_link(&link).unwrap()), clean_path(&stage));
+
+    // Rerun keeps the link and Zed's caches in the copy.
+    std::fs::create_dir_all(stage.join("grammars")).unwrap();
+    std::fs::write(stage.join("grammars").join("keep.txt"), "cache").unwrap();
+    let again = zed_cmd(&root)
+        .current_dir(&checkout)
+        .args(["install-editor", "zed", "--local-grammar", "--data-dir"])
+        .arg(&data)
+        .output()
+        .expect("uw runs");
+    let stdout = String::from_utf8_lossy(&again.stdout);
+    assert!(again.status.success(), "{stdout}");
+    assert!(stdout.contains("already installed"), "{stdout}");
+    assert!(stage.join("grammars").join("keep.txt").is_file(), "Zed's cache must survive a rerun");
+
+    remove_test_link(&link);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn install_editor_zed_file_grammar_replace_and_backup_rollback_surface() {
     let root = std::env::temp_dir().join(format!("uw-zed-it-file-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

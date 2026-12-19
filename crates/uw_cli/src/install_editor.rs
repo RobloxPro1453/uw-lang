@@ -739,6 +739,11 @@ const ZED_USAGE: &str = "usage:
       --print, --dry-run: validate everything, print the plan, write nothing;
       --replace: if a real uw-lang folder (not a link) is installed, move it to
                  installed/<id>.backup-<time> and link the dev extension instead;
+      --local-grammar: take the grammar from this checkout's own git history instead of the
+                 pinned https:// commit (works offline and before any push): copies the
+                 extension to <data-dir>/uw-dev-extension with [grammars.uw] set to
+                 file:///<this checkout> @ the last commit that touched the grammar, and
+                 links that copy (rerun after committing a grammar change);
       grammar: [grammars.uw] must pin a full commit SHA; repository may be https://... or a
       local file:// git repository (see editors/zed/README.md sections 2-3; update the SHA with
       python tools/update_zed_rev.py)";
@@ -764,6 +769,7 @@ pub(crate) struct ZedOptions {
     pub(crate) data_dir: Option<PathBuf>,
     pub(crate) dry_run: bool,
     pub(crate) replace: bool,
+    pub(crate) local_grammar: bool,
 }
 
 fn zed_option_value(
@@ -790,6 +796,7 @@ fn parse_zed_args(args: &[String]) -> Result<ZedOptions, String> {
         data_dir: None,
         dry_run: false,
         replace: false,
+        local_grammar: false,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -809,6 +816,12 @@ fn parse_zed_args(args: &[String]) -> Result<ZedOptions, String> {
                     return Err(format!("{flag} takes no value\n{ZED_USAGE}"));
                 }
                 opts.replace = true;
+            }
+            "--local-grammar" => {
+                if inline.is_some() {
+                    return Err(format!("{flag} takes no value\n{ZED_USAGE}"));
+                }
+                opts.local_grammar = true;
             }
             "--source" => {
                 let value =
@@ -1280,8 +1293,8 @@ fn verify_remote_zed_grammar(
                      Zed checks out exactly that commit and would fail to compile the grammar. \
                      Commit and push the tree-sitter grammar, then pin the new commit with \
                      `python tools/update_zed_rev.py` (verify: `python tools/update_zed_rev.py --check`). \
-                     For local testing without pushing, point [grammars.uw] at a file:// git \
-                     repository (editors/zed/README.md section 3)",
+                     To use this checkout's own grammar instead (no push needed), rerun with \
+                     --local-grammar",
                     grammar.rev,
                     absent.join(" and ")
                 ));
@@ -1759,6 +1772,175 @@ fn zed_already_installed_error(link: &Path) -> String {
     )
 }
 
+/// Folder (under the Zed data folder) that holds the `--local-grammar` copy of
+/// the extension; Zed's grammar checkout and build output stay in it between runs.
+const ZED_LOCAL_STAGE: &str = "uw-dev-extension";
+
+/// Top-level entries of the extension folder that are Zed build output, never copied.
+const ZED_BUILD_OUTPUT: &[&str] = &["grammars", "target", "extension.wasm"];
+
+/// `file:///C:/folder` (Windows) or `file:///home/me/folder` URL for a local
+/// folder, the form `file_url_to_path` reads back (space and `%` escaped).
+fn path_to_file_url(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    let text = text.strip_prefix("//?/").unwrap_or(&text).to_owned();
+    let escaped = text.replace('%', "%25").replace(' ', "%20");
+    if escaped.starts_with('/') {
+        format!("file://{escaped}")
+    } else {
+        format!("file:///{escaped}")
+    }
+}
+
+/// `extension.toml` text with `[grammars.uw]` `repository` and `rev` replaced;
+/// every other line is kept byte for byte.
+fn patch_zed_grammar(text: &str, repository: &str, rev: &str) -> Result<String, String> {
+    let mut out = String::with_capacity(text.len() + 64);
+    let mut section = String::new();
+    let (mut repo_done, mut rev_done) = (false, false);
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && !trimmed.starts_with("[[") {
+            section = trimmed.trim_matches(|c| c == '[' || c == ']').trim().to_owned();
+        }
+        let key = trimmed.split('=').next().unwrap_or("").trim();
+        let newline = if line.ends_with("\r\n") {
+            "\r\n"
+        } else if line.ends_with('\n') {
+            "\n"
+        } else {
+            ""
+        };
+        if section == "grammars.uw" && trimmed.contains('=') && key == "repository" {
+            out.push_str(&format!("repository = \"{repository}\"{newline}"));
+            repo_done = true;
+        } else if section == "grammars.uw" && trimmed.contains('=') && key == "rev" {
+            out.push_str(&format!("rev = \"{rev}\"{newline}"));
+            rev_done = true;
+        } else {
+            out.push_str(line);
+        }
+    }
+    if !repo_done || !rev_done {
+        return Err("extension.toml [grammars.uw] needs both `repository` and `rev` lines".to_owned());
+    }
+    Ok(out)
+}
+
+/// The last commit of `repo` that touched `rel_path` (the grammar folder), plus
+/// a note when that folder has uncommitted changes Zed will not see.
+fn last_grammar_commit(repo: &Path, rel_path: &str) -> Result<(String, Option<String>), String> {
+    let spec = if rel_path.is_empty() { "." } else { rel_path };
+    let out = git_dir_output(repo, &["log", "-1", "--format=%H", "--", spec])?;
+    let rev = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if !out.status.success() || !is_full_commit_sha(&rev) {
+        return Err(format!(
+            "no commit in {} touches {spec}; commit the tree-sitter grammar first",
+            repo.display()
+        ));
+    }
+    let status = git_dir_output(repo, &["status", "--porcelain", "--", spec])?;
+    let dirty = String::from_utf8_lossy(&status.stdout).trim().to_owned();
+    let note = (!dirty.is_empty()).then(|| {
+        format!(
+            "{spec} has uncommitted changes; Zed builds the committed grammar ({}), so commit them \
+             and rerun to see them",
+            short_sha(&rev)
+        )
+    });
+    Ok((rev, note))
+}
+
+/// Copies `source` (the extension folder) into `stage`, skipping Zed's build
+/// output, and writes `extension.toml` with the given text. Files already in
+/// `stage` that `source` no longer has are left alone (they are harmless and
+/// Zed's caches live there too).
+fn stage_zed_extension(source: &Path, stage: &Path, manifest: &str) -> Result<(), String> {
+    fn copy_dir(from: &Path, to: &Path, top: bool) -> Result<(), String> {
+        std::fs::create_dir_all(to).map_err(|e| format!("cannot create {}: {e}", to.display()))?;
+        let entries = std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("{}: {e}", from.display()))?;
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy();
+            if top && (ZED_BUILD_OUTPUT.contains(&name_str.as_ref()) || name_str == "extension.toml") {
+                continue;
+            }
+            let kind = entry.file_type().map_err(|e| format!("{}: {e}", entry.path().display()))?;
+            let target = to.join(&name);
+            if kind.is_dir() {
+                copy_dir(&entry.path(), &target, false)?;
+            } else if kind.is_file() {
+                std::fs::copy(entry.path(), &target).map_err(|e| {
+                    format!("cannot copy {} to {}: {e}", entry.path().display(), target.display())
+                })?;
+            }
+        }
+        Ok(())
+    }
+    copy_dir(source, stage, true)?;
+    let manifest_path = stage.join("extension.toml");
+    let tmp = stage.join("extension.toml.uw-tmp");
+    std::fs::write(&tmp, manifest).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &manifest_path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("cannot write {}: {e}", manifest_path.display())
+    })
+}
+
+/// `--local-grammar`: stages the extension under the Zed data folder with its
+/// grammar pointed at this checkout (`file://`, last grammar commit) and
+/// returns the staged folder plus notes. Dry run: validates, writes nothing.
+fn prepare_local_zed_grammar(
+    source: &Path,
+    data_dir: &Path,
+    dry_run: bool,
+) -> Result<(PathBuf, String, Vec<String>), String> {
+    let repo = zed_checkout_root(source).ok_or_else(|| {
+        format!(
+            "--local-grammar needs the extension folder inside a UW checkout (<checkout>/editors/zed); {} is not",
+            source.display()
+        )
+    })?;
+    if !repo.join(".git").exists() {
+        return Err(format!(
+            "--local-grammar: {} is not a git checkout; Zed fetches the grammar with git",
+            repo.display()
+        ));
+    }
+    let manifest_path = source.join("extension.toml");
+    let text = std::fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("{}: {e}", manifest_path.display()))?;
+    let manifest = parse_zed_manifest(&text).map_err(|e| format!("{}: {e}", manifest_path.display()))?;
+    let grammar = manifest
+        .grammar
+        .as_ref()
+        .ok_or_else(|| "extension.toml has no [grammars.uw] section".to_owned())?;
+    let rel_path = zed_grammar_rel_path(grammar);
+    let (rev, note) = last_grammar_commit(&repo, &rel_path)?;
+    verify_local_zed_grammar(&repo, &rev, &rel_path)?;
+    let mut notes: Vec<String> = note.into_iter().collect();
+    let patched = patch_zed_grammar(&text, &path_to_file_url(&repo), &rev)?;
+    let stage = data_dir.join(ZED_LOCAL_STAGE);
+    ensure_not_protected(&stage, "the --local-grammar extension copy")?;
+    if dry_run {
+        notes.push(format!(
+            "dry run: {} would be copied to {} (nothing was written)",
+            source.display(),
+            stage.display()
+        ));
+    } else {
+        stage_zed_extension(source, &stage, &patched)?;
+    }
+    notes.push(format!(
+        "--local-grammar: extension copied from {} to {} (grammar from this checkout, commit {})",
+        source.display(),
+        stage.display(),
+        short_sha(&rev)
+    ));
+    Ok((stage, patched, notes))
+}
+
 /// Validates and installs (or with `dry_run`, plans) the Zed dev-extension
 /// link `extensions/installed/<id> -> <source>` under the Zed data folder.
 /// All filesystem changes are a link created at a temporary sibling and
@@ -1783,8 +1965,19 @@ pub(crate) fn install_zed(opts: &ZedOptions) -> Result<ZedReport, String> {
     };
     check_zed_extension_files(&source)?;
     let manifest_path = source.join("extension.toml");
-    let manifest_text = std::fs::read_to_string(&manifest_path)
-        .map_err(|e| format!("{}: {e}", manifest_path.display()))?;
+    let mut warnings = Vec::new();
+    // --local-grammar: the link target becomes a staged copy whose manifest points the
+    // grammar at this checkout; every check below then runs on that manifest.
+    let (source, manifest_text) = if opts.local_grammar {
+        let data_dir = resolve_zed_data_dir(opts.data_dir.as_deref())?;
+        let (stage, patched, notes) = prepare_local_zed_grammar(&source, &data_dir, opts.dry_run)?;
+        warnings.extend(notes);
+        (stage, patched)
+    } else {
+        let text = std::fs::read_to_string(&manifest_path)
+            .map_err(|e| format!("{}: {e}", manifest_path.display()))?;
+        (source, text)
+    };
     let manifest = parse_zed_manifest(&manifest_text)
         .map_err(|e| format!("{}: {e}", manifest_path.display()))?;
     validate_zed_manifest(&manifest)?;
@@ -1794,7 +1987,6 @@ pub(crate) fn install_zed(opts: &ZedOptions) -> Result<ZedReport, String> {
         .ok_or_else(|| "extension.toml has no [grammars.uw] section".to_owned())?;
     let rel_path = zed_grammar_rel_path(grammar);
 
-    let mut warnings = Vec::new();
     let local_grammar: Option<PathBuf> = if grammar.repository.starts_with("file://") {
         let repo = clean_abs(&file_url_to_path(&grammar.repository)?);
         verify_local_zed_grammar(&repo, &grammar.rev, &rel_path)?;
@@ -2449,7 +2641,24 @@ path = "editors/tree-sitter-uw"
             data_dir: Some(data_dir.to_path_buf()),
             dry_run,
             replace,
+            local_grammar: false,
         }
+    }
+
+    #[test]
+    fn local_grammar_helpers_patch_only_the_grammar_pin() {
+        let text = "id = \"uw-lang\"\r\nrev = \"top\"\r\n\r\n[grammars.uw]\r\nrepository = \"https://x\"\r\nrev = \"old\"\r\npath = \"editors/tree-sitter-uw\"\r\n\r\n[language_servers.uw-lsp]\r\nname = \"UW LSP\"\r\n";
+        let out = patch_zed_grammar(text, "file:///C:/repo", "abc").unwrap();
+        assert!(out.contains("repository = \"file:///C:/repo\"\r\n"), "{out}");
+        assert!(out.contains("\r\nrev = \"abc\"\r\n"), "{out}");
+        assert!(out.starts_with("id = \"uw-lang\"\r\nrev = \"top\"\r\n"), "top-level rev untouched: {out}");
+        assert!(out.ends_with("name = \"UW LSP\"\r\n"));
+        assert!(patch_zed_grammar("[grammars.uw]\nrepository = \"x\"\n", "y", "z").is_err());
+
+        let url = path_to_file_url(Path::new(r"C:\Users\me\+dev\my repo"));
+        assert_eq!(url, "file:///C:/Users/me/+dev/my%20repo");
+        assert_eq!(file_url_to_path_with(&url, true).unwrap(), PathBuf::from(r"C:\Users\me\+dev\my repo"));
+        assert_eq!(path_to_file_url(Path::new("/home/me/uw")), "file:///home/me/uw");
     }
 
     fn remove_link_for_test(link: &Path) {
@@ -2638,6 +2847,7 @@ path = "editors/tree-sitter-uw"
                 data_dir: Some(PathBuf::from("/y/zed")),
                 dry_run: true,
                 replace: true,
+                local_grammar: false,
             }
         );
         assert!(parse_zed_args(&args(&["--dry-run"])).unwrap().dry_run);
