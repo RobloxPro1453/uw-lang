@@ -6,6 +6,9 @@
 
 use zed_extension_api::{self as zed, settings::LspSettings, Result};
 
+/// Absolute `uw` path recorded at install time (empty in the repository copy).
+const INSTALLED_UW: &str = include_str!("../uw-path.txt");
+
 struct UwExtension;
 
 impl zed::Extension for UwExtension {
@@ -25,13 +28,21 @@ impl zed::Extension for UwExtension {
             .as_ref()
             .and_then(|b| b.path.clone())
             .filter(|path| !path.trim().is_empty());
+        // `uw install-editor zed --local-grammar` writes the `uw` it found into
+        // uw-path.txt; it is the last resort when Zed's shell PATH has no `uw`
+        // (on Windows Zed reads PATH from a PowerShell run that profiles can break).
+        let installed = INSTALLED_UW.trim();
         let command = match configured {
             Some(path) => path,
-            None => worktree.which("uw").ok_or_else(|| {
-                "uw not found: add the `uw` executable to PATH and restart Zed, or set \
-                 lsp.uw-lsp.binary.path in Zed's settings"
-                    .to_string()
-            })?,
+            None => worktree
+                .which("uw")
+                .or_else(|| worktree.which("uw.exe"))
+                .or_else(|| (!installed.is_empty()).then(|| installed.to_string()))
+                .ok_or_else(|| {
+                    "uw not found: add the `uw` executable to PATH and restart Zed, or set \
+                     lsp.uw-lsp.binary.path in Zed's settings"
+                        .to_string()
+                })?,
         };
         let args = binary
             .as_ref()

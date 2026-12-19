@@ -435,6 +435,8 @@ fn install_editor_zed_local_grammar_stages_a_copy_pointing_at_the_checkout() {
     assert!(manifest.contains("repository = \"file://"), "{manifest}");
     assert!(!manifest.contains("example.invalid"), "{manifest}");
     assert!(stage.join("src").join("lib.rs").is_file());
+    let uw_path = std::fs::read_to_string(stage.join("uw-path.txt")).unwrap();
+    assert!(Path::new(uw_path.trim()).is_file(), "uw-path.txt must name a real uw: {uw_path}");
     assert!(stage.join("languages").join("uw").join("highlights.scm").is_file());
     // The checkout's own manifest is untouched.
     let original =

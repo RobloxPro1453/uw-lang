@@ -1888,6 +1888,20 @@ fn stage_zed_extension(source: &Path, stage: &Path, manifest: &str) -> Result<()
     })
 }
 
+/// The `uw` the Zed bridge should fall back to: the first `uw` on PATH, else
+/// this running executable.
+fn installed_uw_path() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "uw.exe" } else { "uw" };
+    std::env::var_os("PATH")
+        .and_then(|path| {
+            std::env::split_paths(&path)
+                .map(|dir| dir.join(name))
+                .find(|candidate| candidate.is_file())
+        })
+        .or_else(|| std::env::current_exe().ok())
+        .map(|p| clean_abs(&p))
+}
+
 /// `--local-grammar`: stages the extension under the Zed data folder with its
 /// grammar pointed at this checkout (`file://`, last grammar commit) and
 /// returns the staged folder plus notes. Dry run: validates, writes nothing.
@@ -1931,6 +1945,16 @@ fn prepare_local_zed_grammar(
         ));
     } else {
         stage_zed_extension(source, &stage, &patched)?;
+    }
+    // Zed's own PATH can miss `uw` (on Windows it is read from a PowerShell run that a
+    // profile can break), so the copy carries the `uw` found now as the bridge's fallback.
+    if let Some(uw) = installed_uw_path() {
+        if !dry_run {
+            let file = stage.join("uw-path.txt");
+            std::fs::write(&file, uw.to_string_lossy().as_bytes())
+                .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+        }
+        notes.push(format!("language server fallback: {}", uw.display()));
     }
     notes.push(format!(
         "--local-grammar: extension copied from {} to {} (grammar from this checkout, commit {})",
