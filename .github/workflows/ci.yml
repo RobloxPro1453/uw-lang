@@ -79,6 +79,9 @@ jobs:
       - name: Test VS Code extension JS helpers
         env:
           UW_BIN: ${{ github.workspace }}/target/debug/uw
+          # CI has no kit here; the repository's test atlas holds Native's names without its contents.
+          UW_ATLAS: ${{ github.workspace }}/crates/uw_core/tests/fixtures/atlas_kit.json
+          UW_TEST_ATLAS_WITHOUT_CONTENTS: "1"
         run: |
           for test in editors/vscode/test/*.test.js; do
             echo "Running $test"
