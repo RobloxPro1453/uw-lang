@@ -1454,8 +1454,8 @@ fn resolve_zed_data_dir(explicit: Option<&Path>) -> Result<PathBuf, String> {
 /// The game/kit folders are read-only for every UW command: refuse a data dir
 /// or link path that points into `kit-meta` or a `Module_system ...` folder.
 fn ensure_not_protected(path: &Path, what: &str) -> Result<(), String> {
-    for component in path.components() {
-        let name = component.as_os_str().to_string_lossy().to_lowercase();
+    // Both separators on every system: a Windows path is one single component on Linux.
+    for name in path.to_string_lossy().to_lowercase().split(['/', '\\']) {
         if name == "kit-meta" || name.starts_with("module_system") {
             return Err(format!(
                 "{what} {} is inside the UW kit / kit-meta folder; refusing to write there (use a \
@@ -1537,11 +1537,13 @@ enum ZedLinkState {
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
-    if cfg!(windows) {
+    let same_text = if cfg!(windows) {
         a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
     } else {
         a == b
-    }
+    };
+    // One folder can be spelled two ways: `C:\Users\RUNNER~1` is `C:\Users\runneradmin`.
+    same_text || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
 }
 
 fn inspect_zed_link(link: &Path, target: &Path) -> Result<ZedLinkState, String> {

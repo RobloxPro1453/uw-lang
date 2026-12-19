@@ -12,3 +12,8 @@ crates/uw_cli/tests/kit_identity/*.txt text eol=lf
 editors/vscode/syntaxes/*.json text eol=lf
 editors/zed/languages/uw/* text eol=lf
 editors/tree-sitter-uw/** text eol=lf
+# Setting templates are compiled in and their output is compared as text
+tweak-catalog/** text eol=lf
+crates/uw_tweak/tests/golden/** text eol=lf
+# The formatter and syntax-tree corpus tests need CRLF sources on every system
+examples/farewell/features/*.uw text eol=crlf
