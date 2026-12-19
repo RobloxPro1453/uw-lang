@@ -5,6 +5,14 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 ## Tuzaklar
 
 - **Bir menü en fazla 16 seçenek gösterir — [DENEY 2026-12-19] (sahibi, `examples/deney_ui`):** 20 seçenekli `deney_ui_menu`'de kaydırınca bile yalnız ilk 16 seçenek göründü, 17–20 hiç çıkmadı. Uyarı yok, sessizce kaybolur. Koşullu (`when`) seçenekler sayıya girer mi ve `extend menu` ile Native menüye eklenenler aynı sınıra mı takılır, henüz denenmedi. Çözüm: "DEVAMI" alt menüsü.
+- **Overlay türleri kayar, bazıları çöker — [DENEY 2026-12-19] (sahibi, `examples/deney_ui` OLCUM):**
+  - slider ve progress, text_box, combo_button, combo_label ve game_button konumu sabit bir miktar sola kaydırıyor ("kaymış düğmeler"nin nedeni).
+  - Varsayılan yazı rengi siyah.
+  - `game_button`'a `size` yazmak ters, dev bir çizim yapıyor.
+  - white_plane'li `image_button` görünmüyor.
+  - simple_text_box sayfası (O12) ve çok kapsayıcılı scrollable sayfası (O16) oyunu çökertti.
+  - `start_background` hiç görünmedi.
+  - Sayılar ve kurallar: `docs/bilgi/UI_KALIBRASYON.md`.
 - **Dosyayı elle taşımak kayıtları bozar (2026-12-18):** Core projede `.uw` dosyasını ya da klasörünü elle taşımak/yeniden adlandırmak `slots.lock` `[modules]` tablosundaki eski yolu yeni dosyayla eşleştiremez; `assign_modules` (`crates/uw_cli/src/core_build.rs`) "new file while old gone" hatasıyla derlemeyi durdurur, çünkü motora giden adlar (`uw_<modül>_…`) ve kayıtlı değerler eski modül adına bağlıdır. Taşıma `uw rename module <eski> <yeni>` ya da Studio Explorer ile yapılır (ikisi de `[modules]`u yeni yola taşır ve importları günceller).
 - **Projeyi tarayan üç ayrı kod var (2026-12-18):** `crates/uw_cli/src/core_build.rs` `collect_project_uw` (derleme/check), `studio/src-tauri/src/commands.rs` `collect_core_uw_paths` (Studio çekirdek proje yolları) ve `studio/src-tauri/src/table_records.rs` `collect_uw` (Tablo Editörü dosya okuma; derlemenin atlama kurallarını kopyalar). Atlanan klasör kuralını (gizli klasörler, `target`, `node_modules`, kök `std/`, kendi `main.uw`'su olan iç proje) değiştiren üçünü birlikte değiştirmeli; biri saparsa Studio'nun gördüğü dosyalar derlemenin gördüğüyle ayrışır.
 - **Tek kelimelik import projede ad aramaz (2026-12-18):** `import kok` yalnız kökteki `kok.uw` (sonra eski yer `features/kok.uw`) dosyasını arar; klasörler arasında ada göre arama yoktur (`resolve_import`, `core_build.rs`). Ad araması kaldırıldı çünkü artık aynı adlı dosyalar farklı klasörlerde durabilir: ada göre tarama hangi dosyanın yükleneceğini belirsiz bırakır ve dosyanın yerini import satırından gizlerdi; import açık bir yoldur (`import a.b` → `a/b.uw`).
