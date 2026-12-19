@@ -572,7 +572,18 @@ export default function ItemForm(props: ItemFormProps) {
       <header className="uw-record-header">
         <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <h1 className="uw-record-title">{(nameSf ? display(nameSf).trim() : "") || record.id}</h1>
+            {nameSf && !locked ? (
+              <input
+                className="uw-title-input"
+                value={display(nameSf)}
+                aria-label="Eşyanın adı"
+                placeholder="Eşyanın adı"
+                onChange={(e) => onEdit("name", e.target.value, editLabel("Ad"))}
+                spellCheck={false}
+              />
+            ) : (
+              <h1 className="uw-record-title">{(nameSf ? display(nameSf).trim() : "") || record.id}</h1>
+            )}
             <div className="uw-record-summary">
               {itemSummary.map((part, i) => (
                 <span key={i} className={i === 0 ? "mono" : undefined}>{part}</span>
@@ -671,7 +682,7 @@ export default function ItemForm(props: ItemFormProps) {
           </div>
         ) : null}
         {limitWarnings.length > 0 ? (
-          <div className="uw-banner uw-banner-warn" style={{ margin: "10px 12px 0", display: "flex", flexDirection: "column", gap: 2 }}>
+          <div className="uw-banner uw-banner-warn uw-dev" style={{ margin: "10px 12px 0", display: "flex", flexDirection: "column", gap: 2 }}>
             {limitWarnings.map((msg, i) => (
               <span key={i}>⚠ {msg}</span>
             ))}
@@ -683,6 +694,50 @@ export default function ItemForm(props: ItemFormProps) {
           </div>
         ) : null}
 
+        <div className="uw-sheet">
+          <section className="uw-sheet-section">
+            <h2>Değer ve güç</h2>
+            <div className="uw-stat-row" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(104px, 1fr))", maxWidth: 760 }}>
+              {valueSf ? (
+                <label className="uw-stat-tile">
+                  <input
+                    value={valueRaw}
+                    disabled={locked}
+                    inputMode="numeric"
+                    aria-label="Fiyat"
+                    className={valueRaw.trim() === "" || /^\d+$/.test(valueRaw.trim()) ? "uw-stat-input" : "uw-stat-input invalid"}
+                    onChange={(e) => onEdit("value", e.target.value, editLabel("Değer"))}
+                    spellCheck={false}
+                  />
+                  <span>Fiyat</span>
+                </label>
+              ) : null}
+              {statsSf
+                ? statSplit.prominent
+                    .filter((n) => !n.endsWith("_damage_type"))
+                    .map((n) => {
+                      const raw = display(statsSf, n);
+                      const label = itemStatLabel(n);
+                      return (
+                        <label key={n} className="uw-stat-tile">
+                          <input
+                            value={raw}
+                            disabled={locked}
+                            inputMode="numeric"
+                            aria-label={label}
+                            className="uw-stat-input"
+                            onChange={(e) => onEdit(`${statsSf.name}.${n}`, e.target.value, editLabel(label))}
+                            spellCheck={false}
+                          />
+                          <span>{label}</span>
+                        </label>
+                      );
+                    })
+                : null}
+            </div>
+          </section>
+          <details className="uw-more">
+            <summary>Daha fazla ayar</summary>
         {/* 1. Identity */}
         <section style={groupStyle}>
           <div style={groupHeader}>
@@ -816,11 +871,6 @@ export default function ItemForm(props: ItemFormProps) {
                       190,
                     )}
                   </div>
-                  {!flagSet.has("itp_merchandise") ? (
-                    <div style={{ fontSize: "var(--fs-xs)", color: "var(--warning)", marginTop: 3 }}>
-                      itp_merchandise kapalı: eşya dükkânlarda satılmaz (engellemez).
-                    </div>
-                  ) : null}
                 </div>
               </div>
             )}
@@ -1421,8 +1471,10 @@ export default function ItemForm(props: ItemFormProps) {
           </section>
         ) : null}
 
+          </details>
+        </div>
         {warningsByField.size > 0 ? (
-          <section style={{ ...groupStyle, padding: "6px 10px", fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
+          <section className="uw-dev" style={{ ...groupStyle, padding: "6px 10px", fontSize: "var(--fs-sm)", color: "var(--warning)" }}>
             {Array.from(warningsByField.entries()).map(([field, list]) => (
               <div key={field} style={{ marginBottom: 3 }}>
                 <span className="mono" style={{ color: "var(--muted)" }}>

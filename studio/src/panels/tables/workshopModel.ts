@@ -1534,12 +1534,8 @@ export function itemWarnings(params: {
   if (!typeName) {
     out.push({ field: "item_flags", text: "Tür seçilmedi (itp_type_* = 0); oyun eşyayı tanımayabilir (engellemez)." });
   }
-  if (!names.includes("itp_merchandise")) {
-    out.push({
-      field: "item_flags",
-      text: "itp_merchandise kapalı: eşya dükkânlarda satılmaz (engellemez).",
-    });
-  }
+  // Not being sold in shops is normal (most items are not merchandise):
+  // no warning for a missing itp_merchandise.
   for (const factionId of params.soldIn) {
     if (!params.knownFactions.has(factionId)) {
       out.push({

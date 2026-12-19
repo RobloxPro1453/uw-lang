@@ -750,7 +750,7 @@ test("item validation, hints, type labels, prominent stats and weight", () => {
     meshes: [],
     knownFactions: known,
   }).map((w) => w.text).join("\n");
-  assert.ok(warns.includes("itp_merchandise kapalı"));
+  assert.ok(!warns.includes("itp_merchandise"));
   assert.ok(warns.includes("bulunamadı: fac_missing"));
   assert.ok(warns.includes("Mesh listesi boş"));
   assert.ok(!warns.includes("Tür seçilmedi"));
