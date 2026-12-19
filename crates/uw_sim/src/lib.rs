@@ -21,9 +21,21 @@ pub mod fmt_str {
 }
 #[path = "fmt.rs"]
 mod str_fmt;
+pub mod bridge;
+pub mod dialog;
 mod load;
 mod ops;
+pub mod ui;
 
+pub use bridge::{
+    PresentationInfo, PresentationLoadError, PresentationRecord, PRESENTATION_OTHER_TRIGGERS,
+    PRESENTATION_PREFIX,
+};
+pub use dialog::{
+    DialogEdit, DialogEditChange, DialogEnd, DialogError, DialogLine, DialogLineKind,
+    DialogLineRecord, DialogMachine, DialogOption, DialogPhase, DialogTable, DialogUtterance,
+    CLOSE_WINDOW, DEFAULT_DIALOG_STEP_LIMIT, DEFAULT_INITIAL_STATE,
+};
 pub use load::{
     CancelReason, CancelledCopy, ContinuedCopy, FlowSave, FlowSpec, LoadReport,
 };
@@ -1401,7 +1413,13 @@ pub struct Overlay {
     /// `create_text_overlay` takes in Native presentations).
     pub flags: i64,
     pub color: i64,
+    /// True once `overlay_set_color` wrote [`Overlay::color`]: the recorded zero is then an
+    /// explicit black `#000000`, not "no colour set" (the layout model's white-plane default).
+    pub color_set: bool,
     pub alpha: i64,
+    /// True once `overlay_set_alpha` wrote [`Overlay::alpha`]: the recorded zero is then fully
+    /// transparent, not the engine's unset opaque default.
+    pub alpha_set: bool,
     pub hilight_color: i64,
     pub hilight_alpha: i64,
     /// Position/size snapshots (`overlay_set_position`/`_size` copy the
@@ -2239,6 +2257,10 @@ pub struct Vm {
     /// [`PresentationTriggers`]); unregistered ids still open the slot but run
     /// no trigger body.
     pub presentations: BTreeMap<i64, PresentationTriggers>,
+    /// Bridge metadata (name, flags, mesh) of presentations loaded through
+    /// [`Vm::load_presentations`], keyed by the same id as
+    /// [`Vm::presentations`] and [`Vm::current_presentation`].
+    pub presentation_infos: BTreeMap<i64, PresentationInfo>,
     /// The last `mission_cam_set_mode` call (mode, duration ms, value) and
     /// `mission_cam_animate_to_position` call (position snapshot, its register
     /// number, duration ms, value), recorded like the menu tableau above.
@@ -2485,6 +2507,7 @@ impl Vm {
             presentation_background: false,
             presentation_elapsed_ms: 0,
             presentations: BTreeMap::new(),
+            presentation_infos: BTreeMap::new(),
             mission_cam_mode: 0,
             mission_cam_mode_duration: 0,
             mission_cam_mode_value: 0,

@@ -2,41 +2,11 @@
 // DDS -> PNG export for the selected .dds file in the Assets panel.
 
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { AlertTriangle, Download, Image as ImageIcon, Layers, X } from "lucide-react";
-import { inTauri } from "../../api";
+import { api, inTauri, type DdsInfo, type DdsLevelInfo, type DdsWarning } from "../../api";
 
-export interface DdsLevelInfo {
-  level: number;
-  width: number;
-  height: number;
-  bytes: number;
-}
-
-export interface DdsWarning {
-  code: string;
-  detail: string;
-}
-
-export interface DdsInfo {
-  width: number;
-  height: number;
-  format: string;
-  fourcc: string | null;
-  dx10: boolean;
-  flags: number;
-  caps: number;
-  declaredMipCount: number;
-  mipCount: number;
-  levels: DdsLevelInfo[];
-  dataBytes: number;
-  fileBytes: number;
-  expectedMaxMips: number;
-  warbandCompatible: boolean;
-  canPreview: boolean;
-  warnings: DdsWarning[];
-}
+export type { DdsInfo, DdsLevelInfo, DdsWarning };
 
 function warningText(warning: DdsWarning): string {
   const map: Record<string, string> = {
@@ -98,9 +68,9 @@ export default function DdsInspector({
     setActionError(null);
     (async () => {
       try {
-        const raw = await invoke<string>("convert_image_to_png_data_url", { path, info: true });
+        const inspected = await api.ddsInfo(path);
         if (cancelled) return;
-        setInfo(JSON.parse(raw) as DdsInfo);
+        setInfo(inspected);
       } catch (e) {
         if (!cancelled) setError(String(e));
       } finally {
@@ -124,7 +94,7 @@ export default function DdsInspector({
     setPreviewError(null);
     (async () => {
       try {
-        const url = await invoke<string>("convert_image_to_png_data_url", { path, mip });
+        const url = await api.imageToPngDataUrl(path, mip);
         if (!cancelled) setPreviewUrl(url);
       } catch (e) {
         if (!cancelled) setPreviewError(String(e));
@@ -147,7 +117,7 @@ export default function DdsInspector({
     setActionMessage(null);
     try {
       // Convert first so a decode failure never opens a save dialog / writes.
-      const pngDataUrl = await invoke<string>("convert_image_to_png_data_url", { path, mip });
+      const pngDataUrl = await api.imageToPngDataUrl(path, mip);
       const base = name.replace(/\.dds$/i, "");
       const suffix = mip > 0 ? `_mip${mip}` : "";
       const chosen = await saveDialog({
@@ -157,7 +127,7 @@ export default function DdsInspector({
       });
       if (!chosen) return;
       const dest = withPngExt(Array.isArray(chosen) ? chosen[0] : chosen);
-      await invoke("write_image_file", { path: dest, pngDataUrl, format: "png" });
+      await api.writeImageFile(dest, pngDataUrl, "png");
       setActionMessage(`PNG kaydedildi (mip ${mip}): ${dest}`);
       pushConsole(`DDS → PNG kaydedildi (mip ${mip}): ${dest}`);
     } catch (e) {

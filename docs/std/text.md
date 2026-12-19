@@ -15,7 +15,7 @@ Kaynak dosya: `crates/uw_core/std/text.uw` · Fonksiyon: 2 · Sınıf: 0 · Değ
 fn join(a: text, b: text) -> text
 ```
 
-_Doc yorumu yok: kaynak dosyada bu öğe için açıklama yorumu yok._
+Joins `a` and `b` back to back with nothing in between.
 
 **Parametreler**
 
@@ -32,7 +32,7 @@ _Doc yorumu yok: kaynak dosyada bu öğe için açıklama yorumu yok._
 fn fallback(s: text, other: text) -> text
 ```
 
-_Doc yorumu yok: kaynak dosyada bu öğe için açıklama yorumu yok._
+Returns `s` when it is not empty, otherwise `other` (a standby text for empty strings).
 
 **Parametreler**
 

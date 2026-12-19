@@ -3612,6 +3612,17 @@ dependencies = [
 
 [[package]]
 name = "sha2"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "sha2"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
@@ -4012,7 +4023,7 @@ dependencies = [
  "quote",
  "semver",
  "serde_json",
- "sha2",
+ "sha2 0.11.3",
  "syn 2.0.119",
  "tauri-utils",
  "thiserror 2.0.21",
@@ -4687,8 +4698,10 @@ dependencies = [
  "uw_diag",
  "uw_patch",
  "uw_record_patch",
+ "uw_sco",
  "uw_sim",
  "uw_studio",
+ "uw_tweak",
  "zip",
 ]
 
@@ -4747,6 +4760,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "uw_sco"
+version = "0.3.1"
+
+[[package]]
 name = "uw_sim"
 version = "0.3.1"
 
@@ -4757,6 +4774,16 @@ dependencies = [
  "jsonschema",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "uw_tweak"
+version = "0.3.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "uw_core",
 ]
 
 [[package]]
@@ -5334,7 +5361,7 @@ dependencies = [
  "objc2-web-kit",
  "percent-encoding",
  "raw-window-handle",
- "sha2",
+ "sha2 0.11.3",
  "soup3",
  "tao-macros",
  "thiserror 2.0.21",

@@ -1,6 +1,6 @@
 // UW Studio command palette + quick open + keybinding editor.
 //
-// One overlay, four modes (VS Code layout):
+// One overlay, three visible modes (VS Code layout):
 //   • Komutlar  (Ctrl+Shift+P / Ctrl+K / F1) — every shell action and every
 //     panel from the single registry, grouped, with current chords.
 //   • Dosyalar  (Ctrl+P) — fuzzy quick open over workspace files, open editor
@@ -8,8 +8,8 @@
 //     commands and `#` jumps to record search.
 //   • Kayıtlar  — fuzzy search across project records (table · id + fields);
 //     selecting opens the record's source file at its line.
-//   • Kısayollar — edit every command's chords, validate conflicts and persist
-//     the JSON document (app config `keybindings.json` on desktop).
+// The "keybindings" mode is still accepted for App.tsx compatibility but
+// redirects to the Settings dialog's Kısayollar tab (editor moved in S01b).
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
@@ -32,14 +32,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api, inTauri, type FileEntry, type TableRecord } from "../api";
-import {
-  chordFromEvent,
-  defaultKeysFor,
-  isValidChord,
-  type CommandCategoryId,
-  type CommandDef,
-  type KeybindingsController,
-} from "../keybindings";
+import { chordFromEvent, type CommandCategoryId, type CommandDef, type KeybindingsController } from "../keybindings";
+import { requestOpenSettings } from "../lib/commands";
 import { panelByKind } from "../lib/panels";
 import { baseName } from "../lib/paths";
 import { useStudio } from "../store";
@@ -58,7 +52,6 @@ const MODE_TABS: readonly { id: PaletteMode; label: string }[] = [
   { id: "commands", label: "Komutlar" },
   { id: "files", label: "Dosyalar" },
   { id: "records", label: "Kayıtlar" },
-  { id: "keybindings", label: "Kısayollar" },
 ];
 
 const CATEGORY_ICONS: Record<CommandCategoryId, LucideIcon> = {
@@ -263,7 +256,6 @@ export default function CommandPalette({
   onModeChange,
   onRunCommand,
   commands,
-  keybindings,
   paletteChordKeys,
   quickOpenChordKeys,
 }: {
@@ -293,15 +285,8 @@ export default function CommandPalette({
   const [recordsLoading, setRecordsLoading] = useState(false);
   const [recordsError, setRecordsError] = useState<string | null>(null);
 
-  // Keybinding editor state.
-  const [capture, setCapture] = useState<{ id: string; op: "replace" | "append" } | null>(null);
-  const [captureError, setCaptureError] = useState<string | null>(null);
-  const [resetConfirm, setResetConfirm] = useState(false);
-
   const inputRef = useRef<HTMLInputElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
-  const keybindingsRef = useRef(keybindings);
-  keybindingsRef.current = keybindings;
 
   // Restore focus to the previously focused element when the palette closes.
   useEffect(() => {
@@ -325,11 +310,16 @@ export default function CommandPalette({
   useEffect(() => {
     if (!open) return;
     setQuery("");
-    setCapture(null);
-    setCaptureError(null);
-    setResetConfirm(false);
     setRecentFiles(loadRecentFiles());
   }, [open, mode]);
+
+  // The keybinding editor lives in the Settings dialog; kept as a redirect
+  // so legacy App.tsx command handlers still land on the right tab.
+  useEffect(() => {
+    if (!open || mode !== "keybindings") return;
+    requestOpenSettings("shortcuts");
+    onClose();
+  }, [open, mode, onClose]);
 
   // Load workspace files for the Files tab.
   useEffect(() => {
@@ -414,7 +404,6 @@ export default function CommandPalette({
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
-      if (capture) return; // the capture listener handles every key while recording
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -440,41 +429,7 @@ export default function CommandPalette({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, mode, capture, onClose, onModeChange, paletteChordKeys, quickOpenChordKeys]);
-
-  // Keybinding capture: the next valid chord is recorded, Esc cancels.
-  useEffect(() => {
-    if (!open || mode !== "keybindings" || !capture) return;
-    const onKey = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.repeat || e.isComposing) return;
-      if (e.key === "Escape") {
-        setCapture(null);
-        setCaptureError(null);
-        return;
-      }
-      const chord = chordFromEvent(e);
-      if (!chord) return; // modifier-only or unsupported key: keep waiting
-      if (!isValidChord(chord)) {
-        setCaptureError("En az bir değiştirici tuş (Ctrl, Alt veya Shift) gerekli. İptal için Esc.");
-        return;
-      }
-      const apiBindings = keybindingsRef.current;
-      const res =
-        capture.op === "replace"
-          ? apiBindings.setCommandChords(capture.id, [chord])
-          : apiBindings.addChord(capture.id, chord);
-      if (!res.ok) {
-        setCaptureError(res.error ?? "Kısayol atanamadı.");
-        return;
-      }
-      setCapture(null);
-      setCaptureError(null);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, mode, capture]);
+  }, [open, mode, onClose, onModeChange, paletteChordKeys, quickOpenChordKeys]);
 
   // Group commands for the xy lists.
   const commandGroups = useMemo(() => {
@@ -558,17 +513,7 @@ export default function CommandPalette({
     };
   }, [mode, recordsFor, workspace, query]);
 
-  const filteredKeyCommands = useMemo(() => {
-    if (mode !== "keybindings") return [];
-    const q = query.trim();
-    if (!q) return commands;
-    return commands.filter((c) => {
-      const haystack = `${c.title} ${c.group} ${c.id} ${c.keywords.join(" ")} ${c.keys.join(" ")}`;
-      return fuzzyScore(q, haystack) !== null;
-    });
-  }, [mode, commands, query]);
-
-  if (!open) return null;
+  if (!open || mode === "keybindings") return null;
 
   const run = (fn: () => void) => () => {
     try {
@@ -594,7 +539,8 @@ export default function CommandPalette({
       return;
     }
     if (command.id === "view.editKeybindings" || command.id === "help.shortcuts") {
-      onModeChange("keybindings");
+      requestOpenSettings("shortcuts");
+      onClose();
       return;
     }
     try {
@@ -629,47 +575,15 @@ export default function CommandPalette({
     openFileAt(path, row.rec.line > 0 ? row.rec.line : undefined);
   };
 
-  const startCapture = (id: string, op: "replace" | "append") => {
-    setCapture({ id, op });
-    setCaptureError(null);
-    setResetConfirm(false);
-  };
-
   const dialogLabel =
-    mode === "commands"
-      ? "Komut paleti"
-      : mode === "files"
-        ? "Dosya hızlı aç"
-        : mode === "records"
-          ? "Kayıt arama"
-          : "Klavye kısayolları";
+    mode === "commands" ? "Komut paleti" : mode === "files" ? "Dosya hızlı aç" : "Kayıt arama";
 
   const placeholder =
     mode === "commands"
       ? "Komut, panel veya tema yazın…"
       : mode === "files"
         ? "Dosya adı veya yolu yazın… ( › komutlar, # kayıtlar)"
-        : mode === "records"
-          ? "Kayıt ara: tablo, kimlik, alan veya dosya…"
-          : "Komut ara… (kısayol değiştirmek için Değiştir'e basın)";
-
-  const storageLabel = keybindings.storagePath
-    ? `JSON: ${keybindings.storagePath}`
-    : keybindings.storageKind === "resolving"
-      ? "JSON yolu hazırlanıyor…"
-      : "JSON: yerel depolama (masaüstünde keybindings.json)";
-
-  const status = keybindings.status;
-  const statusColor =
-    status.kind === "error" ? "var(--error)" : status.kind === "saved" ? "var(--success)" : "var(--muted)";
-  const statusText =
-    status.kind === "idle"
-      ? null
-      : status.kind === "saving"
-        ? "Kaydediliyor…"
-        : status.message;
-
-  const captureTitle = capture ? commands.find((c) => c.id === capture.id)?.title ?? capture.id : null;
+        : "Kayıt ara: tablo, kimlik, alan veya dosya…";
 
   return (
     <div
@@ -679,8 +593,7 @@ export default function CommandPalette({
       }}
     >
       <div className="uw-palette-box" role="dialog" aria-modal="true" aria-label={dialogLabel}>
-        {mode !== "keybindings" ? (
-          <>
+        <>
             <Command
               key={mode}
               className="uw-cmdk"
@@ -822,221 +735,6 @@ export default function CommandPalette({
               )}
             </Command>
           </>
-        ) : (
-          <div className="uw-cmdk" aria-label={dialogLabel} role="region">
-            <div className="uw-cmdk-header">
-              <ModeTabs mode={mode} onModeChange={onModeChange} />
-              <span style={{ fontSize: 10.5, fontWeight: 400 }}>
-                <kbd>Esc</kbd>
-              </span>
-            </div>
-            <input
-              ref={inputRef}
-              className="uw-input"
-              aria-label="Komut ara"
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={placeholder}
-              style={{
-                width: "100%",
-                height: "auto",
-                border: "none",
-                borderBottom: "1px solid var(--border)",
-                borderRadius: 0,
-                background: "var(--input-bg)",
-                padding: "9px 12px",
-                fontSize: 13,
-                color: "var(--text-strong)",
-                outline: "none",
-              }}
-            />
-            {(capture || captureError) && (
-              <div
-                role="status"
-                style={{
-                  padding: "6px 12px",
-                  borderBottom: "1px solid var(--border)",
-                  background: captureError ? "var(--error-soft)" : "var(--accent-soft)",
-                  fontSize: 11.5,
-                  color: captureError ? "var(--error)" : "var(--text-strong)",
-                  lineHeight: 1.45,
-                }}
-              >
-                {captureError ??
-                  `“${captureTitle ?? ""}” için ${capture?.op === "replace" ? "yeni kısayol" : "alternatif kısayol"} bekleniyor — tuşa basın, iptal için Esc.`}
-              </div>
-            )}
-            <div
-              role="list"
-              aria-label="Komutlar ve kısayollar"
-              style={{ maxHeight: "min(420px, 62vh)", overflowY: "auto", padding: "4px 0" }}
-            >
-              {filteredKeyCommands.length === 0 ? (
-                <div style={{ padding: "18px 12px", color: "var(--muted)", textAlign: "center", fontSize: 12.5 }}>
-                  Eşleşen komut yok.
-                </div>
-              ) : (
-                commandGroups.map((group) => {
-                  const items = group.items.filter((c) => filteredKeyCommands.includes(c));
-                  if (items.length === 0) return null;
-                  return (
-                    <div key={group.heading}>
-                      <div
-                        style={{
-                          padding: "8px 12px 3px",
-                          fontSize: 10.5,
-                          fontWeight: 600,
-                          textTransform: "uppercase",
-                          letterSpacing: "0.05em",
-                          color: "var(--faint)",
-                          borderTop: "1px solid var(--border)",
-                          marginTop: 3,
-                        }}
-                      >
-                        {group.heading}
-                      </div>
-                      {items.map((command) => {
-                        const isCapturing = capture?.id === command.id;
-                        const defaults = defaultKeysFor(command.id);
-                        const modified = command.keys.join(",") !== defaults.join(",");
-                        return (
-                          <div
-                            key={command.id}
-                            role="listitem"
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: 10,
-                              padding: "5px 12px",
-                              fontSize: 12.5,
-                              background: isCapturing ? "var(--surface-hover)" : "transparent",
-                            }}
-                          >
-                            <div style={{ ...ellipsis, flex: 1, display: "flex", flexDirection: "column", gap: 1 }}>
-                              <span style={{ ...ellipsis, color: "var(--text-strong)" }}>{command.title}</span>
-                              <span style={{ ...ellipsis, color: "var(--faint)", fontSize: 10.5 }}>
-                                {command.id}
-                              </span>
-                            </div>
-                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                              {isCapturing ? (
-                                <span style={{ fontSize: 11, color: "var(--accent)", fontWeight: 600 }}>Tuşa basın…</span>
-                              ) : command.keys.length === 0 ? (
-                                <span style={{ fontSize: 11, color: "var(--faint)", fontStyle: "italic" }}>atanmadı</span>
-                              ) : (
-                                command.keys.map((chord) => (
-                                  <span key={chord} style={{ display: "inline-flex", alignItems: "center", gap: 1 }}>
-                                    <kbd>{chord}</kbd>
-                                    <button
-                                      type="button"
-                                      title={`${chord} kısayolunu kaldır`}
-                                      aria-label={`${command.title}: ${chord} kısayolunu kaldır`}
-                                      onClick={() => keybindings.removeChord(command.id, chord)}
-                                      style={{
-                                        border: "none",
-                                        background: "transparent",
-                                        color: "var(--muted)",
-                                        cursor: "pointer",
-                                        padding: "0 2px",
-                                        fontSize: 12,
-                                        lineHeight: 1,
-                                      }}
-                                    >
-                                      ×
-                                    </button>
-                                  </span>
-                                ))
-                              )}
-                              <button
-                                type="button"
-                                className="uw-btn uw-btn-sm"
-                                title="Bu komutun kısayolunu yeni basacağınız tuşla değiştir"
-                                aria-label={`${command.title}: kısayolu değiştir`}
-                                onClick={() => startCapture(command.id, "replace")}
-                                style={{ height: 20, padding: "0 6px", fontSize: 10.5 }}
-                              >
-                                Değiştir
-                              </button>
-                              <button
-                                type="button"
-                                className="uw-btn uw-btn-ghost uw-btn-sm"
-                                title="Alternatif kısayol ekle"
-                                aria-label={`${command.title}: alternatif kısayol ekle`}
-                                onClick={() => startCapture(command.id, "append")}
-                                style={{ height: 20, padding: "0 5px", fontSize: 11 }}
-                              >
-                                +
-                              </button>
-                              {modified && (
-                                <button
-                                  type="button"
-                                  className="uw-btn uw-btn-ghost uw-btn-sm"
-                                  title="Bu komutu varsayılan kısayoluna döndür"
-                                  aria-label={`${command.title}: varsayılan kısayola sıfırla`}
-                                  onClick={() => {
-                                    setCapture(null);
-                                    setCaptureError(null);
-                                    keybindings.resetCommand(command.id);
-                                  }}
-                                  style={{ height: 20, padding: "0 5px", fontSize: 10.5 }}
-                                >
-                                  Sıfırla
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-            <div
-              style={{
-                borderTop: "1px solid var(--border)",
-                background: "var(--toolbar-bg)",
-                padding: "5px 12px",
-                display: "flex",
-                flexDirection: "column",
-                gap: 4,
-                fontSize: 10.5,
-                color: "var(--muted)",
-              }}
-            >
-              {statusText && (
-                <div role="status" style={{ color: statusColor, lineHeight: 1.4, wordBreak: "break-word" }}>
-                  {statusText}
-                </div>
-              )}
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <span style={{ ...ellipsis, flex: 1 }} title={keybindings.storagePath ?? undefined}>
-                  {storageLabel}
-                </span>
-                <button
-                  type="button"
-                  className="uw-btn uw-btn-ghost uw-btn-sm"
-                  title="Bütün kısayolları varsayılanlara döndür"
-                  onClick={() => {
-                    if (!resetConfirm) {
-                      setResetConfirm(true);
-                      return;
-                    }
-                    setResetConfirm(false);
-                    setCapture(null);
-                    setCaptureError(null);
-                    keybindings.resetAll();
-                  }}
-                  style={{ height: 20, padding: "0 6px", fontSize: 10.5, flexShrink: 0, color: resetConfirm ? "var(--error)" : undefined }}
-                >
-                  {resetConfirm ? "Emin misiniz? Tümünü Sıfırla" : "Tümünü Sıfırla"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

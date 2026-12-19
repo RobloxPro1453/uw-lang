@@ -3,4 +3,4 @@
 # so its fid is not given to another flow.
 
 [cinema]
-shot = { fid = 1, gen = 1, fingerprint = "15a5702373712213" }
+shot = { fid = 1, gen = 2, fingerprint = "e17b530e1745e222" }

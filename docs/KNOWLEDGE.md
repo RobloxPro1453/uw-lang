@@ -4,7 +4,7 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
 
 ## Tuzaklar
 
-- **Bir menü en fazla 16 seçenek gösterir — [DENEY 2026-12-19] (sahibi, `examples/deney_ui`):** 20 seçenekli `deney_ui_menu`'de kaydırınca bile yalnız ilk 16 seçenek göründü, 17–20 hiç çıkmadı. Uyarı yok, sessizce kaybolur. Koşullu (`when`) seçenekler sayıya girer mi ve `extend menu` ile Native menüye eklenenler aynı sınıra mı takılır, henüz denenmedi. Çözüm: "DEVAMI" alt menüsü.
+- **Bir menü en fazla 16 seçenek gösterir — [DENEY 2026-12-19] (sahibi, `examples/deney_ui`):** 20 seçenekli `deney_ui_menu`'de kaydırınca bile yalnız ilk 16 seçenek göründü, 17–20 hiç çıkmadı. Uyarı yok, sessizce kaybolur. Ama Native'de 16'dan fazla seçenek tanımlayan 3 menü var (`town` 26, 25'i koşullu; L17 sayımı, atlas ve kit aynı): sınır büyük olasılıkla **koşulu tutan, görünen** seçenek sayısındadır, tanımlı toplamda değil. Kanıtlanana dek (`examples/probes/sim_tahmin` L1–L4) derleyici uyarısı yok. Çözüm: "DEVAMI" alt menüsü.
 - **Overlay türleri kayar, bazıları çöker — [DENEY 2026-12-19] (sahibi, `examples/deney_ui` OLCUM):**
   - slider ve progress, text_box, combo_button, combo_label ve game_button konumu sabit bir miktar sola kaydırıyor ("kaymış düğmeler"nin nedeni).
   - Varsayılan yazı rengi siyah.

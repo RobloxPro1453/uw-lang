@@ -1,0 +1,1127 @@
+// main.uw — examples/probes/sim_tahmin: the V12 in-game probe for uw_sim guesses.
+//
+// The simulator's predictions for low-confidence (`d`) and guess-marked (`~`)
+// operations in docs/bilgi/SIM_EKSIK.md have never been checked in the engine.
+// Each menu option runs ONE operation through its emitted kit operation (the
+// ordinary UW word or property that lowers to it), prints what the sim predicts
+// next to what the engine returned / showed, and asks the owner to report 1
+// (matches) or 2 (differs) with a short note. No compiler word is added; every
+// Native name comes from the kit.
+//
+// 20 experiments (E01-E20) are split over two menus (12 + 8) because the engine
+// shows at most 16 options in one menu (deney_ui finding). The menu-limit pages
+// that L17 left open live in a separate submenu: 17 unconditional options, 17
+// conditional options (16 true + 1 false and 1 true + 16 false), and one option
+// added to Native `menu.town` with `extend menu.town` (26 Native + 1).
+//
+// Flow: New Game -> experiment menu opens directly (creation skipped, deney_ui
+// pattern). If a screen closes to the map, Camp -> "V12 sim tahmin deneyleri"
+// opens the same menu again.
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001dd52c0000000000000000"
+
+var first_entry = 0
+var sim_kosul = 0       // 0/1 switch so conditional menu options are runtime tests, not constants
+
+on game.start {
+    player.raise_attribute(ca.strength, 2)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 3)
+    player.raise_attribute(ca.charisma, 3)
+    player.raise_skill(skill.trade, 2)
+    player.raise_skill(skill.leadership, 1)
+    player.raise_skill(skill.riding, 1)
+    player.add_gold(200)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+    player.relocate_near_party(party.town_6, 1)
+}
+
+// Skip Native's start questions; the engine's own character window / face editor follows.
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+// The engine opens start_phase_2 after the face editor: set a name/face and open the menu.
+on menu.start_phase_2.enter {
+    if first_entry == 0 {
+        first_entry = 1
+        player.name = "V12 Deneyci"
+        player.face_keys = FACE
+        sim_menu.jump()
+    } else {
+        screen.map()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Shared page chrome: dark panel, title, operation line, sim prediction, what to look for,
+// how to report, and the close button. Result lines are placed by each screen between the
+// header (ends y 0.595) and the footer (starts y 0.155).
+// ---------------------------------------------------------------------------------------------------
+
+// Intrinsic ui.text / ui.mesh / ui.button forms (the std ui.uw helpers are UW functions and
+// would reuse the string registers of this function's text parameters).
+fn sim_gozle(gozle: text) {
+    let g = ui.text(gozle)
+    g.position = (0.05, 0.595)
+    g.color = #9FE0A0
+    g.size = (0.76, 0.76)
+}
+
+fn sim_cerceve(baslik: text, islem: text, tahmin: text): ui {
+    let bg = ui.mesh(mesh.white_plane)
+    bg.position = (0.03, 0.03)
+    bg.size = (47.0, 35.0)
+    bg.color = #141923
+    bg.alpha = 235
+    let b = ui.text(baslik)
+    b.position = (0.05, 0.695)
+    b.color = #E8D9A0
+    b.size = (1.05, 1.05)
+    let a = ui.text(islem)
+    a.position = (0.05, 0.655)
+    a.color = #D8E0EB
+    a.size = (0.76, 0.76)
+    let t = ui.text(tahmin)
+    t.position = (0.05, 0.625)
+    t.color = #FFE9A8
+    t.size = (0.76, 0.76)
+    let s = ui.text("SONUC: Beklenen ile gordugun ayniysa 1 (EVET), degilse 2 (HAYIR) + kisa not. Cevaplari sohbete 'E01: 1' gibi yaz.")
+    s.position = (0.05, 0.155)
+    s.color = #FFFFFF
+    s.size = (0.68, 0.68)
+    let c = ui.text("Cikis: sag alttaki Kapat / Esc (veya Esc). Ekran goruntusu: UW_GOREV/sim_tahmin_ss/ altina E01.png gibi.")
+    c.position = (0.05, 0.12)
+    c.color = #D8E0EB
+    c.size = (0.68, 0.68)
+    let k = ui.button("Kapat / Esc")
+    k.position = (0.78, 0.07)
+    k.color = #FFFFFF
+    return k
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Menus: main page (E01-E12) and continuation page (E13-E20); each has <= 16 options.
+// ---------------------------------------------------------------------------------------------------
+
+menu sim_menu {
+    text = "V12 SIM TAHMIN DENEYLERI — Her secenek bir islemi dener; ekranda SIM TAHMINI ve OYUNDA GORULEN yazar.^Sirayla E01-E12'yi ac, Kapat ile menuye don. Cevaplari sohbette 'E01: 1' gibi yaz (1 = sim tahmini tuttu, 2 = tutmadi).^Menü siniri deneyleri (L1-L4) ayri secenekte. Haritaya donunce E12'nin ek ikonuna bakabilirsin."
+    option e01 "E01 - str_encode_url [d,~]: metin URL kodlamasi" {
+        sim_e01.start()
+    }
+    option e02 "E02 - store_troop_kind_count [d]: partide asker turu sayimi" {
+        sim_e02.start()
+    }
+    option e03 "E03 - dialog_box [~]: ileti kutusu acilir mi?" {
+        sim_e03.start()
+    }
+    option e04 "E04 - faction_set_name [~]: fraksiyon adi degisir mi?" {
+        sim_e04.start()
+    }
+    option e05 "E05 - party_set_name [~]: parti adi degisir mi?" {
+        sim_e05.start()
+    }
+    option e06 "E06 - troop_join [~]: partiye 1 uye katilir mi?" {
+        sim_e06.start()
+    }
+    option e07 "E07 - troop_join_as_prisoner [~]: 1 esir eklenir mi?" {
+        sim_e07.start()
+    }
+    option e08 "E08 - party_remove_members_wounded_first [~]: 2 asker cikar" {
+        sim_e08.start()
+    }
+    option e09 "E09 - troop_raise_attribute [~]: nitelik +1 artar mi?" {
+        sim_e09.start()
+    }
+    option e10 "E10 - troop_raise_skill [~]: beceri +1 artar mi?" {
+        sim_e10.start()
+    }
+    option e11 "E11 - store_distance_to_party_from_party [~]: mesafe degeri" {
+        sim_e11.start()
+    }
+    option e12 "E12 - party_set_extra_icon [d]: haritada ek ikon" {
+        sim_e12.start()
+    }
+    option devam "DEVAMI: E13-E20 (arka plan, harita, menu, katilma...)" {
+        sim_menu2.jump()
+    }
+    option sinir "MENU SINIRI deneyleri (L1-L4, L17'nin acik sorulari)" {
+        sim_limit_menu.jump()
+    }
+    option harita "Haritaya don (deneyleri kapat)" {
+        screen.map()
+    }
+}
+
+menu sim_menu2 {
+    text = "V12 SIM TAHMIN DENEYLERI (devami) — E13-E20. Son iki deney (E18, E19) baglam disi olabilir; digerlerinden sonra dene.^Cevaplari sohbette 'E13: 1' gibi yaz. Bir ekran coker veya takilirsa hangi deneyde oldugunu not et, oyunu yeniden baslat."
+    option e13 "E13 - set_background_mesh [~]: menu arka plan resmi degisir mi?" {
+        sim_e13_bg.jump()
+    }
+    option e14 "E14 - change_screen_map [~]: sunumdan haritaya donus" {
+        sim_e14.start()
+    }
+    option e15 "E15 - disable_menu_option [~]: tiklanan secenek devre disi kalir mi?" {
+        sim_e15_menu.jump()
+    }
+    option e16 "E16 - set_encountered_party [d,~]: yaz-oku eslesir mi?" {
+        sim_e16.start()
+    }
+    option e17 "E17 - troop_set_plural_name [~]: cogul ad degisir mi?" {
+        sim_e17.start()
+    }
+    option e20 "E20 - troop_set_class [~]: sinif degeri degisir mi?" {
+        sim_e20.start()
+    }
+    option e18 "E18 - party_join [d,~]: BAGLAM DISI olabilir, sona dogru dene" {
+        sim_e18.start()
+    }
+    option e19 "E19 - party_join_as_prisoner [d,~]: BAGLAM DISI, en sonda dene" {
+        sim_e19.start()
+    }
+    option geri "Geri (E01-E12 ana deney menusu)" {
+        sim_menu.jump()
+    }
+    option harita "Haritaya don (deneyleri kapat)" {
+        screen.map()
+    }
+}
+
+// Fallback entry from the map after "Haritaya don" (or if closing a screen lands on the map).
+extend menu.camp {
+    option sim_tahmin_open "V12 sim tahmin deneyleri (E01-E20)" {
+        sim_menu.jump()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E01 — str_encode_url [d,~]: in-place URL percent-encoding of a text register.
+// Sim guess: RFC 3986 unreserved bytes pass, all other UTF-8 bytes become uppercase %XX.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e01: ui
+var e01_out: text = "hazir"
+
+fn sim_e01_encode() -> text {
+    let t = "a b/c?d=1&e=2"
+    text.encode_url(t)
+    return t
+}
+
+screen sim_e01 {
+    on load {
+        e01_out = sim_e01_encode()
+        sim_gozle("NEYI GOZLE: Girdi 'a b/c?d=1&e=2' icin cikti 'a%20b%2Fc%3Fd%3D1%26e%3D2' olmali.")
+        k_e01 = sim_cerceve("DENEY E01 - str_encode_url [d, ~]", "Islem: str_encode_url (text.encode_url): metin kaydini yerinde URL icin kodlar.", "SIM TAHMINI: RFC 3986; harf/rakam/-._~ kalir, digerleri UTF-8 bayt -> BUYUK %XX; bosluk %20.")
+        let g = ui.text_at("GIRDI: a b/c?d=1&e=2", 0.06, 0.50)
+        g.color = #FFFFFF
+        g.size = (0.88, 0.88)
+        let o = ui.text_at("OYUNDA GORULEN (kodlanmis metin): {e01_out}", 0.06, 0.44)
+        o.color = #FFE9A8
+        o.size = (0.92, 0.92)
+        let b = ui.text_at("BEKLENEN: a%20b%2Fc%3Fd%3D1%26e%3D2", 0.06, 0.38)
+        b.color = #9FE0A0
+        b.size = (0.88, 0.88)
+        let n = ui.text_at("Not: Cikti kodlanmis metin degil de bos/ayni kaldiysa 2 yaz ve gordugunu not et.", 0.06, 0.30)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e01 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E02 — store_troop_kind_count [d]: deprecated header-only op; easy word troop.kind_count with
+// (destination, troop_id), counting main-party members (sim guess). 3 recruits are added first.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e02: ui
+
+fn sim_e02_kind_count() -> (number, number, number) {
+    let before = troop.swadian_recruit.kind_count
+    party.main_party.add_members(troop.swadian_recruit, 3)
+    let after = troop.swadian_recruit.kind_count
+    return (before, after, after - before)
+}
+
+screen sim_e02 {
+    on load {
+        let (b, a, f) = sim_e02_kind_count()
+        sim_gozle("NEYI GOZLE: FARK 3 mu? Onceki ve sonraki sayimlar makul mu (0 veya tuhaf sabit degil mi)? Degilse 2 yaz.")
+        k_e02 = sim_cerceve("DENEY E02 - store_troop_kind_count [d]", "Islem: store_troop_kind_count (troop.kind_count): parametreler (hedef, asker); ana partideki sayim.", "SIM TAHMINI: sayim ana partideki bu asker turunun toplamidir; 3 Acemi eklenince sonra = once + 3, fark 3.")
+        let o = ui.text_at("ONCE (sayim): {b}   SONRA (sayim): {a}   FARK: {f}   (eklenen: 3)", 0.06, 0.47)
+        o.color = #FFE9A8
+        o.size = (0.94, 0.94)
+        let e = ui.text_at("BEKLENEN (sim): fark 3 (sonra = once + 3); sayim ana partideki Acemi toplamidir.", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Islem 'deprecated' isaretli; gercek imza (hedef, asker) kabul edilip ana partiyi sayiyor mu siniyoruz.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e02 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E03 — dialog_box [~]: two string arguments, text then title (Native module_dialogs.py:17938).
+// Sim records the dispatch only; the engine is expected to draw a modal message box.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e03: ui
+
+fn sim_e03_show() {
+    dialog.show("DENEY E03: dialog_box metni. Bu kutu gorunuyorsa islem calisti.", "V12 dialog_box basligi")
+}
+
+screen sim_e03 {
+    on load {
+        sim_gozle("NEYI GOZLE: Ekranda bir ileti kutusu acilmali. Metin 'DENEY E03: dialog_box metni...' mi, baslik 'V12 dialog_box basligi' mi?")
+        k_e03 = sim_cerceve("DENEY E03 - dialog_box [~]", "Islem: dialog_box (dialog.show): ilk arguman metin, ikinci arguman baslik string id'si.", "SIM TAHMINI: yalniz cagri kaydedilir (metin + baslik); cizim simde yok, motorun kutu acmasi beklenir.")
+        let o = ui.text_at("BEKLENEN: kutu metni = DENEY E03: dialog_box metni. Bu kutu gorunuyorsa islem calisti.", 0.06, 0.48)
+        o.color = #FFE9A8
+        o.size = (0.84, 0.84)
+        let b = ui.text_at("BEKLENEN baslik = V12 dialog_box basligi (iki arguman yer degistirmediyse).", 0.06, 0.42)
+        b.color = #9FE0A0
+        b.size = (0.84, 0.84)
+        let n = ui.text_at("Not: Kutu acildiysa ama metin/baslik yeri terstiyse 2 yaz ve hangisinin nerede ciktigini not et.", 0.06, 0.34)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+        sim_e03_show()
+    }
+    on event_state_change(o) {
+        if o == k_e03 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E04 — faction_set_name [~]: rename kingdom_1, read it back with str_store_faction_name.
+// Sim stores the text id in its faction_names map; the read-back must return the new name.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e04: ui
+var e04_out: text = "hazir"
+
+fn sim_e04_faction_name() -> text {
+    faction.kingdom_1.name = "V12 DENEY KRALLIGI"
+    return text.store_faction_name(faction.kingdom_1)
+}
+
+screen sim_e04 {
+    on load {
+        e04_out = sim_e04_faction_name()
+        sim_gozle("NEYI GOZLE: 'OYUNDA GORULEN' satiri V12 DENEY KRALLIGI mi? Swadia adi degisti mi, eski ad mi kaldi?")
+        k_e04 = sim_cerceve("DENEY E04 - faction_set_name [~]", "Islem: faction_set_name (faction.kingdom_1.name = ...): fraksiyon adini metin kimligiyle degistirir.", "SIM TAHMINI: yeni ad kayda yazilir; text.store_faction_name ayni yeni adi geri okur.")
+        let o = ui.text_at("YAZILAN: V12 DENEY KRALLIGI (faction.kingdom_1)", 0.06, 0.50)
+        o.color = #FFFFFF
+        o.size = (0.86, 0.86)
+        let g = ui.text_at("OYUNDA GORULEN (geri okunan ad): {e04_out}", 0.06, 0.43)
+        g.color = #FFE9A8
+        g.size = (0.92, 0.92)
+        let b = ui.text_at("BEKLENEN (sim): V12 DENEY KRALLIGI", 0.06, 0.37)
+        b.color = #9FE0A0
+        b.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Bu ad oyun oturumu boyunca Swadia icin degismis kalabilir; deney sonrasi normaldir.", 0.06, 0.29)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e04 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E05 — party_set_name [~]: rename the player's main party, read back with str_store_party_name.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e05: ui
+var e05_out: text = "hazir"
+
+fn sim_e05_party_name() -> text {
+    party.main_party.name = "V12 Deneyci Alayi"
+    return text.store_party_name(party.main_party)
+}
+
+screen sim_e05 {
+    on load {
+        e05_out = sim_e05_party_name()
+        sim_gozle("NEYI GOZLE: 'OYUNDA GORULEN' satiri V12 Deneyci Alayi mi? Parti adi haritada/menude degisti mi?")
+        k_e05 = sim_cerceve("DENEY E05 - party_set_name [~]", "Islem: party_set_name (party.main_party.name = ...): parti adini metin kimligiyle degistirir.", "SIM TAHMINI: yeni ad parti kaydina yazilir; text.store_party_name ayni adi geri okur.")
+        let o = ui.text_at("YAZILAN: V12 Deneyci Alayi (party.main_party)", 0.06, 0.50)
+        o.color = #FFFFFF
+        o.size = (0.86, 0.86)
+        let g = ui.text_at("OYUNDA GORULEN (geri okunan ad): {e04_out}", 0.06, 0.43)
+        g.color = #FFE9A8
+        g.size = (0.92, 0.92)
+        let b = ui.text_at("BEKLENEN (sim): V12 Deneyci Alayi", 0.06, 0.37)
+        b.color = #9FE0A0
+        b.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Ana parti adi bu oturumda degismis kalabilir; deney sonrasi normaldir.", 0.06, 0.29)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e05 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E06 — troop_join [~]: one head of the troop joins the receiving (main) party as a member.
+// Sim guess: p_main_party (id 0) roster +1; engine expected to add the same head to the player's party.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e06: ui
+
+fn sim_e06_join() -> (number, number) {
+    let before = party.main_party.num_companions
+    troop.swadian_recruit.join()
+    let after = party.main_party.num_companions
+    return (before, after)
+}
+
+screen sim_e06 {
+    on load {
+        let (b, a) = sim_e06_join()
+        let f = a - b
+        sim_gozle("NEYI GOZLE: Asagidaki fark 1 mi? Once ve sonra sayilari makul mu, yoksa degismedi mi?")
+        k_e06 = sim_cerceve("DENEY E06 - troop_join [~]", "Islem: troop_join (troop.swadian_recruit.join()): 1 Svadyali Acemi ana partiye katilir.", "SIM TAHMINI: tek alici taraf ana partidir; onceki sayim N ise sonraki N+1 olur, fark 1.")
+        let o = ui.text_at("ONCE: {b} uye   SONRA: {a} uye   FARK: {f}", 0.06, 0.47)
+        o.color = #FFE9A8
+        o.size = (0.94, 0.94)
+        let e = ui.text_at("BEKLENEN (sim): fark 1 (ana partide 1 uye artisi)", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Eklenen asker swadian_recruit; fark 0 ise islem baglam disi kalmis olabilir, 2 yaz.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e06 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E07 — troop_join_as_prisoner [~]: one head joins the main party's prisoner roster.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e07: ui
+
+fn sim_e07_join_prisoner() -> (number, number) {
+    let before = party.main_party.num_prisoners
+    troop.swadian_recruit.join_as_prisoner()
+    let after = party.main_party.num_prisoners
+    return (before, after)
+}
+
+screen sim_e07 {
+    on load {
+        let (b, a) = sim_e07_join_prisoner()
+        let f = a - b
+        sim_gozle("NEYI GOZLE: Asagidaki esir farki 1 mi? Esir sayisi degismediyse veya uye sayisi arttiysa 2 yaz.")
+        k_e07 = sim_cerceve("DENEY E07 - troop_join_as_prisoner [~]", "Islem: troop_join_as_prisoner (troop.swadian_recruit.join_as_prisoner()): 1 asker esir olarak katilir.", "SIM TAHMINI: ana partinin esir kadrosu +1 artar; uye sayimi degismez (fark 1 esir).")
+        let o = ui.text_at("ESIR ONCE: {b}   ESIR SONRA: {a}   FARK: {f}", 0.06, 0.47)
+        o.color = #FFE9A8
+        o.size = (0.94, 0.94)
+        let e = ui.text_at("BEKLENEN (sim): esir farki 1 (ana partinin esir kadrosu +1)", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Eklenen esir turu swadian_recruit; oyun esir kadrosunu ayri tutuyorsa fark 1 olmali.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e07 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E08 — party_remove_members_wounded_first [~]: add 4 recruits, ask to remove 2; reg0 holds the
+// removed number. Sim: removes up to 2 from the roster and stores 2 in reg0.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e08: ui
+
+fn sim_e08_remove() -> (number, number, number) {
+    party.main_party.add_members(troop.swadian_recruit, 4)
+    let before = party.main_party.num_companions
+    let removed = 0
+    party.main_party.remove_members_wounded_first(troop.swadian_recruit, 2)
+    ms {
+        (assign, :removed, reg0)
+    }
+    let after = party.main_party.num_companions
+    return (before, after, removed)
+}
+
+screen sim_e08 {
+    on load {
+        let (b, a, r) = sim_e08_remove()
+        let f = b - a
+        sim_gozle("NEYI GOZLE: Cikan sayi (reg0) 2 mi? Uye farki 2 mi? Yarali once kurali burada yarali olmadigi icin gorunmez.")
+        k_e08 = sim_cerceve("DENEY E08 - party_remove_members_wounded_first [~]", "Islem: once 4 Acemi eklenir, sonra 2 Acemi 'yarali once' cikarilir; cikan sayi reg0'a yazilir.", "SIM TAHMINI: 2 asker cikarilir, reg0 = 2 doner; uye sayimi 2 azalir (onceki N -> N-2).")
+        let o = ui.text_at("CIKAN (reg0): {r}   ONCE: {b}   SONRA: {a}   FARK: {f}", 0.06, 0.47)
+        o.color = #FFE9A8
+        o.size = (0.94, 0.94)
+        let e = ui.text_at("BEKLENEN (sim): cikan 2, uye farki 2", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Cikan sayi 2 degilse veya uye farki farkliysa 2 yaz ve iki degeri de sohbete ekle.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e08 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E09 — troop_raise_attribute [~]: raise the player's strength by 1, read back with
+// store_attribute_level (game.attribute_level).
+// ---------------------------------------------------------------------------------------------------
+
+var k_e09: ui
+
+fn sim_e09_attribute() -> (number, number) {
+    let before = game.attribute_level(troop.player, ca.strength)
+    troop.player.raise_attribute(ca.strength, 1)
+    let after = game.attribute_level(troop.player, ca.strength)
+    return (before, after)
+}
+
+screen sim_e09 {
+    on load {
+        let (b, a) = sim_e09_attribute()
+        let f = a - b
+        sim_gozle("NEYI GOZLE: Asagidaki fark 1 mi? Once ve sonra degerleri makul mu, yoksa degismedi mi?")
+        k_e09 = sim_cerceve("DENEY E09 - troop_raise_attribute [~]", "Islem: troop_raise_attribute (troop.player.raise_attribute): oyuncunun Kuvvet niteligi +1 artirilir.", "SIM TAHMINI: nitelik kaydi +1 artar; store_attribute_level onceki N, sonraki N+1 okur (fark 1).")
+        let o = ui.text_at("ONCE (Kuvvet): {b}   SONRA (Kuvvet): {a}   FARK: {f}", 0.06, 0.47)
+        o.color = #FFE9A8
+        o.size = (0.94, 0.94)
+        let e = ui.text_at("BEKLENEN (sim): fark 1 (store_attribute_level yeni degeri hemen okur)", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Deger 0 veya bos gorunuyorsa/degismediyse 2 yaz. Bu nitelik oyun oturumunda +1 artmis kalir.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e09 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E10 — troop_raise_skill [~]: raise the player's trade skill by 1, read back with
+// store_skill_level (skill.level).
+// ---------------------------------------------------------------------------------------------------
+
+var k_e10: ui
+
+fn sim_e10_skill() -> (number, number) {
+    let before = skill.trade.level(troop.player)
+    troop.player.raise_skill(skill.trade, 1)
+    let after = skill.trade.level(troop.player)
+    return (before, after)
+}
+
+screen sim_e10 {
+    on load {
+        let (b, a) = sim_e10_skill()
+        let f = a - b
+        sim_gozle("NEYI GOZLE: Asagidaki fark 1 mi? Once ve sonra degerleri makul mu, yoksa degismedi mi?")
+        k_e10 = sim_cerceve("DENEY E10 - troop_raise_skill [~]", "Islem: troop_raise_skill (troop.player.raise_skill): oyuncunun Ticaret becerisi +1 artirilir.", "SIM TAHMINI: beceri kaydi +1 artar; store_skill_level onceki N, sonraki N+1 okur (fark 1).")
+        let o = ui.text_at("ONCE (Ticaret): {b}   SONRA (Ticaret): {a}   FARK: {f}", 0.06, 0.47)
+        o.color = #FFE9A8
+        o.size = (0.94, 0.94)
+        let e = ui.text_at("BEKLENEN (sim): fark 1 (store_skill_level yeni degeri hemen okur)", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Deger 0 veya bos gorunuyorsa/degismediyse 2 yaz. Bu beceri oyun oturumunda +1 artmis kalir.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e10 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E11 — store_distance_to_party_from_party [~]: distance between the player party and Praven.
+// Sim guess: map distance unit is unstated; it uses position cm. Player starts next to Praven.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e11: ui
+
+fn sim_e11_distance() -> number {
+    let d = party.main_party.store_distance_to_party(party.town_6)
+    return d
+}
+
+screen sim_e11 {
+    on load {
+        let d = sim_e11_distance()
+        sim_gozle("NEYI GOZLE: Asagidaki sayi 0'dan buyuk ve makul bir mesafe mi? 0, -1 veya cok tuhaf bir sayiysa 2 yaz.")
+        k_e11 = sim_cerceve("DENEY E11 - store_distance_to_party_from_party [~]", "Islem: ana parti (p_main_party) ile Praven (party.town_6) arasindaki harita mesafesi hesaplanir.", "SIM TAHMINI: konum farkindan mesafe (birim tahmini: cm); oyuncu Praven yanindayken kucuk bir deger beklenir.")
+        let o = ui.text_at("OYUNDA GORULEN mesafe degeri (ana parti -> Praven): {d}", 0.06, 0.47)
+        o.color = #FFE9A8
+        o.size = (0.94, 0.94)
+        let e = ui.text_at("BEKLENEN (sim): Praven'e yakin baslangic icin kucuk pozitif deger; birim tahmini cm.", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Gordugun sayiyi ve birimi/tahminini (kuucuk mu, buyuk mu) sohbete yaz; sim birimi dogrulamak istiyor.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e11 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E12 — party_set_extra_icon [d]: attach an animated second map icon to the player party.
+// Sim records all six arguments verbatim and draws nothing; the engine is expected to show it.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e12: ui
+
+fn sim_e12_extra_icon() {
+    party.main_party.extra_icon(map_icon.mule, 0.5, 0.5, 0.0, 0.0)
+}
+
+screen sim_e12 {
+    on load {
+        sim_e12_extra_icon()
+        sim_gozle("NEYI GOZLE: Kapat -> ana menude 'Haritaya don' -> oyuncu partisinin yaninda/uzerinde ikinci bir katir simgesi gorunuyor mu?")
+        k_e12 = sim_cerceve("DENEY E12 - party_set_extra_icon [d]", "Islem: party_set_extra_icon (party.main_party.extra_icon): ana partiye katir (mule) ek ikonu ve animasyon ayarlari.", "SIM TAHMINI: 6 deger kaydedilir (parti, ikon, mesafe, 3 frekans); sim ikonu cizmez, animasyonu hesaplamaz.")
+        let o = ui.text_at("CAGRILDI: extra_icon(map_icon.mule, 0.5, 0.5, 0.0, 0.0)", 0.06, 0.47)
+        o.color = #FFFFFF
+        o.size = (0.88, 0.88)
+        let e = ui.text_at("BEKLENEN: haritada ana parti simgesine ek olarak animasyonlu katir (mule) ikonu.", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Haritaya gecince sol alttaki 'Kamp -> V12 sim tahmin deneyleri' ile menuye donebilirsin.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.72, 0.72)
+    }
+    on event_state_change(o) {
+        if o == k_e12 {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E13 — set_background_mesh [~]: a menu whose `on enter` sets the background mesh to pic_camp.
+// Sim records the mesh id only; the engine is expected to draw the camp painting behind the menu.
+// ---------------------------------------------------------------------------------------------------
+
+menu sim_e13_bg {
+    text = "DENEY E13 - set_background_mesh [~] — SIM TAHMINI: mesh kimligini kaydeder (sim cizim yapmaz).^NEYI GOZLE: Bu menunun arka planinda Praven kamp resmi (mesh.pic_camp) gorunuyor mu? Normal deney menusu duz koyu arka planlidir.^Gorduysen 1, gorunmuyorsa 2 yaz. Asagidaki Geri ile deney menusune don."
+    on enter {
+        game.background_mesh = mesh.pic_camp
+    }
+    option e13_back "Geri (deney menusu E13-E20)" {
+        sim_menu2.jump()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E14 — change_screen_map [~]: call the opcode from a presentation's button after closing it.
+// Sim records current_screen = map; the engine should show the world map.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e14: ui
+var m_e14: ui
+
+screen sim_e14 {
+    on load {
+        sim_gozle("NEYI GOZLE: Sari dugmeye bas. Dunya haritasi aciliyor mu? Derleyici uyarisi menuye donusu bekliyor; harita acilmazsa 2 yaz.")
+        k_e14 = sim_cerceve("DENEY E14 - change_screen_map [~]", "Islem: change_screen_map (screen.map): sunum icindeki dugmeden cagrilir; once sunum kapanir.", "SIM TAHMINI: gecerli ekran harita olur; motorun dunya haritasini acmasi beklenir.")
+        let o = ui.text_at("YAP: Asagidaki sari 'change_screen_map calistir' dugmesine bas.", 0.06, 0.47)
+        o.color = #FFE9A8
+        o.size = (0.94, 0.94)
+        let e = ui.text_at("SIM BEKLENTISI: harita acilir. Derleyici uyarisi: sunum icinden screen.map menuye donebilir.", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Harita acildiysa 1; acilmadiysa 2 yaz. Kapat / Esc her zaman deney menusune doner.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+        let mb = ui.button_at("change_screen_map calistir", 0.40, 0.07)
+        mb.color = #FFE9A8
+        m_e14 = mb
+    }
+    on event_state_change(o) {
+        if o == k_e14 {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+        if o == m_e14 {
+            presentation.duration = 0
+            screen.map()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E15 — disable_menu_option [~]: a menu option calls menu.disable_option() then jumps back to its
+// own menu. Sim only increments a counter; whether the engine disables the clicked option is open.
+// ---------------------------------------------------------------------------------------------------
+
+menu sim_e15_menu {
+    text = "DENEY E15 - disable_menu_option [~] (menu.disable_option) — SIM TAHMINI: argumansiz cagri sayilir; sim yalniz sayac artirir, hedef belirsiz.^NEYI GOZLE: 'E15 DENEY SECENEGI'ne bir kez tikla; islem calisir ve bu menuye doner. Donuste o secenek gri/devre disi mi kaldi, yoksa yine normal tiklanabilir mi?^Cevapla: secenek devre disi kaldiysa 1; degismeden duruyorsa 2; cokme/takilma olursa not et."
+    option e15_try "E15 DENEY SECENEGI - tikla (disable_menu_option calisir)" {
+        menu.disable_option()
+        sim_e15_menu.jump()
+    }
+    option e15_back "Geri (deney menusu E13-E20)" {
+        sim_menu2.jump()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E16 — set_encountered_party [d,~]: write party.town_6 (Praven) and read it back with
+// store_encountered_party. Sim stores the written party; the read-back must equal it.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e16: ui
+
+var e16_sonuc: text = "HAYIR"
+
+fn sim_e16_encountered() -> bool {
+    game.encountered_party = party.town_6
+    return game.encountered_party == party.town_6
+}
+
+screen sim_e16 {
+    on load {
+        let ok = sim_e16_encountered()
+        if ok {
+            e16_sonuc = "EVET"
+        } else {
+            e16_sonuc = "HAYIR"
+        }
+        sim_gozle("NEYI GOZLE: 'ESLESME' satiri evet mi? Hayirsa veya degerler tuhaf/bos ise 2 yaz ve gordugunu not et.")
+        k_e16 = sim_cerceve("DENEY E16 - set_encountered_party [d, ~]", "Islem: set_encountered_party ile Praven yazilir; hemen store_encountered_party ile geri okunup Praven'e esit mi diye bakilir.", "SIM TAHMINI: set verilen partiyi kaydeder, store ayni partiyi geri okur (sonra = Praven, eslesme evet).")
+        let m = ui.text_at("ESLESME (yazilan Praven = geri okunan): {e16_sonuc}", 0.06, 0.47)
+        m.color = #FFE9A8
+        m.size = (0.94, 0.94)
+        let e = ui.text_at("BEKLENEN (sim): EVET", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.88, 0.88)
+        let n = ui.text_at("Not: HAYIR cikarsa veya cokme/takilma olursa 2 yaz; oyunu yeniden baslat, menuler Camp'ten acilir.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.72, 0.72)
+    }
+    on event_state_change(o) {
+        if o == k_e16 {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E17 — troop_set_plural_name [~]: set a troop's plural name, read back with
+// str_store_troop_name_plural. Sim sets the string id map entry; read-back returns the new name.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e17: ui
+var e17_out: text = "hazir"
+
+fn sim_e17_plural() -> text {
+    troop.swadian_recruit.plural_name = "V12 Deney Askerleri"
+    return text.store_troop_name_plural(troop.swadian_recruit)
+}
+
+screen sim_e17 {
+    on load {
+        e17_out = sim_e17_plural()
+        sim_gozle("NEYI GOZLE: 'OYUNDA GORULEN' satiri V12 Deney Askerleri mi? Eski ad mi kaldi, bos mu?")
+        k_e17 = sim_cerceve("DENEY E17 - troop_set_plural_name [~]", "Islem: troop_set_plural_name (troop.swadian_recruit.plural_name = ...): Svadyali Acemi cogul adi.", "SIM TAHMINI: yeni cogul ad metin kimligiyle kayda yazilir; str_store_troop_name_plural ayni adi okur.")
+        let o = ui.text_at("YAZILAN: V12 Deney Askerleri (swadian_recruit cogul adi)", 0.06, 0.50)
+        o.color = #FFFFFF
+        o.size = (0.86, 0.86)
+        let g = ui.text_at("OYUNDA GORULEN (geri okunan cogul ad): {e17_out}", 0.06, 0.43)
+        g.color = #FFE9A8
+        g.size = (0.92, 0.92)
+        let b = ui.text_at("BEKLENEN (sim): V12 Deney Askerleri", 0.06, 0.37)
+        b.color = #9FE0A0
+        b.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Bu ad oyun oturumunda kalir; deney sonrasi normaldir.", 0.06, 0.29)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e17 {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E18 — party_join [d,~]: no arguments; Native calls it inside a dialog action (module_dialogs
+// 23218) where the encounter context supplies the joining party. Sim has no encounter context and
+// only records the dispatch; from a menu it may do nothing. Risky last-page candidate.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e18: ui
+
+fn sim_e18_party_join() -> (number, number, number, number) {
+    let cb = party.main_party.num_companions
+    let pb = party.main_party.num_prisoners
+    party.main_party.join()
+    let ca = party.main_party.num_companions
+    let pa = party.main_party.num_prisoners
+    return (cb, ca, pb, pa)
+}
+
+screen sim_e18 {
+    on load {
+        let (cb, ca, pb, pa) = sim_e18_party_join()
+        sim_gozle("NEYI GOZLE: Menuden cagrildiginda bir sey degismedi mi? Uye/esir sayilari ayni ve cokme yoksa 'sim tahmini tuttu = 1'.")
+        k_e18 = sim_cerceve("DENEY E18 - party_join [d, ~]", "Islem: party_join (party.join()): argumansiz; Native bunu karsilasma/diyalog baglaminda cagirir.", "SIM TAHMINI: karsilasma baglami yok; yalniz cagri kaydedilir, kadro degismez (uye ve esir ayni kalir).")
+        let o = ui.text_at("UYE once: {cb}  sonra: {ca}   |   ESIR once: {pb}  sonra: {pa}", 0.06, 0.47)
+        o.color = #FFE9A8
+        o.size = (0.94, 0.94)
+        let e = ui.text_at("BEKLENEN (sim): iki sayim da degismez; yalniz cagri kaydi. Baglam disi oldugu icin 0/sessiz kalabilir.", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.84, 0.84)
+        let n = ui.text_at("Not: Cokme veya takilma olursa 'E18: 2 - coktu/takildi' yaz; oyunu yeniden baslat, menuler Camp'ten acilir.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.72, 0.72)
+    }
+    on event_state_change(o) {
+        if o == k_e18 {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E19 — party_join_as_prisoner [d,~]: the prisoner twin of E18, also Native dialog-context only.
+// Sim only records the dispatch.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e19: ui
+
+fn sim_e19_party_join_prisoner() -> (number, number, number, number) {
+    let cb = party.main_party.num_companions
+    let pb = party.main_party.num_prisoners
+    party.main_party.join_as_prisoner()
+    let ca = party.main_party.num_companions
+    let pa = party.main_party.num_prisoners
+    return (cb, ca, pb, pa)
+}
+
+screen sim_e19 {
+    on load {
+        let (cb, ca, pb, pa) = sim_e19_party_join_prisoner()
+        sim_gozle("NEYI GOZLE: Menuden cagrildiginda bir sey degismedi mi? Uye/esir sayilari ayni ve cokme yoksa 'sim tahmini tuttu = 1'.")
+        k_e19 = sim_cerceve("DENEY E19 - party_join_as_prisoner [d, ~]", "Islem: party_join_as_prisoner (party.join_as_prisoner()): argumansiz; Native esir katilma diyalogunda cagirir.", "SIM TAHMINI: karsilasma baglami yok; yalniz cagri kaydedilir, kadro degismez (uye ve esir ayni kalir).")
+        let o = ui.text_at("UYE once: {cb}  sonra: {ca}   |   ESIR once: {pb}  sonra: {pa}", 0.06, 0.47)
+        o.color = #FFE9A8
+        o.size = (0.94, 0.94)
+        let e = ui.text_at("BEKLENEN (sim): iki sayim da degismez; yalniz cagri kaydi. Baglam disi oldugu icin 0/sessiz kalabilir.", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.84, 0.84)
+        let n = ui.text_at("Not: Cokme veya takilma olursa 'E19: 2 - coktu/takildi' yaz; oyunu yeniden baslat, menuler Camp'ten acilir.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.72, 0.72)
+    }
+    on event_state_change(o) {
+        if o == k_e19 {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// E20 — troop_set_class [~]: set swadian_recruit's class value to 3, read it back via
+// troop_get_class (troop.class). Sim stores the literal; getter returns it.
+// ---------------------------------------------------------------------------------------------------
+
+var k_e20: ui
+
+fn sim_e20_class() -> (number, number) {
+    let before = troop.swadian_recruit.class
+    troop.swadian_recruit.class = 3
+    let after = troop.swadian_recruit.class
+    return (before, after)
+}
+
+screen sim_e20 {
+    on load {
+        let (b, a) = sim_e20_class()
+        sim_gozle("NEYI GOZLE: Sonra degeri 3 mu? Onceki deger makul bir sinif kodu mu, yoksa degismedi mi?")
+        k_e20 = sim_cerceve("DENEY E20 - troop_set_class [~]", "Islem: troop_set_class (troop.swadian_recruit.class = 3): Svadyali Acemi sinif degeri 3 yapilir.", "SIM TAHMINI: sinif alanina 3 yazilir; troop_get_class hemen 3 okur (ilk acilista once varsayilan 0'dir).")
+        let o = ui.text_at("ONCE (sinif): {b}   SONRA (sinif): {a}", 0.06, 0.47)
+        o.color = #FFE9A8
+        o.size = (0.94, 0.94)
+        let e = ui.text_at("BEKLENEN (sim): sonra = 3; ilk acilista once 0 olabilir, tekrar acilista once de 3 kalir.", 0.06, 0.41)
+        e.color = #9FE0A0
+        e.size = (0.86, 0.86)
+        let n = ui.text_at("Not: Once degeri simde 0'dir; oyunda farkli bir baslangic kodu normalse not et, sonra 3 olmali.", 0.06, 0.33)
+        n.color = #D8E0EB
+        n.size = (0.74, 0.74)
+    }
+    on event_state_change(o) {
+        if o == k_e20 {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            sim_menu2.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Menu-limit pages (L17 open questions): does the engine cap unconditonal options at 16? Do
+// conditional options that evaluate false count toward the cap / does a true option after 16
+// declared options still show? Does one `extend menu.town` option appear on Native town (26+1)?
+// ---------------------------------------------------------------------------------------------------
+
+menu sim_limit_menu {
+    text = "MENU SINIRI DENEYLERI (L17 acik sorulari) — Her sayfada kac secenek gorundugunu ve en buyuk numarayi not et.^L1: 17 kosulsuz secenek. L2: 17 kosullu (16 dogru + 1 yanlis, yanlis 9. sirada). L3: 17 kosullu (1 dogru + 16 yanlis, dogru 17. sirada).^L4: extend menu.town (26 Native + 1 ek). L3'te ekran bos kalabilir: en son dene; kalirsa oyunu yeniden baslat."
+    option l1 "L1 - 17 kosulsuz secenek: kac tanesi gorunur?" {
+        sim_l1_menu.jump()
+    }
+    option l2 "L2 - 17 kosullu (16 dogru + 1 yanlis; yanlis 9. sirada)" {
+        sim_l2_menu.jump()
+    }
+    option l4 "L4 - extend menu.town: 26 Native + 1 ek secenek gorunur mu?" {
+        menu.town.jump()
+    }
+    option l3 "L3 - 17 kosullu (1 dogru + 16 yanlis; dogru EN SONDA) - bos kalabilir" {
+        sim_l3_menu.jump()
+    }
+    option geri "Geri (ana deney menusu E01-E12)" {
+        sim_menu.jump()
+    }
+    option harita "Haritaya don (deneyleri kapat)" {
+        screen.map()
+    }
+}
+
+// L1: 17 unconditional options. Any visible option returns to the limit menu.
+menu sim_l1_menu {
+    text = "L1 - 17 KOSULSUZ SECENEK: 01'den 17'ye kadar kosulsuz 17 secenek tanimli. BAK: Ekranda kac secenek gorunuyor, en buyuk numara kac? (16 limiti varsa 17 gorunmez.) Gorunen bir secenege tikla -> sinir menusune doner. Ekran goruntusu: L1.png"
+    option l1_01 "L1-01" { sim_limit_menu.jump() }
+    option l1_02 "L1-02" { sim_limit_menu.jump() }
+    option l1_03 "L1-03" { sim_limit_menu.jump() }
+    option l1_04 "L1-04" { sim_limit_menu.jump() }
+    option l1_05 "L1-05" { sim_limit_menu.jump() }
+    option l1_06 "L1-06" { sim_limit_menu.jump() }
+    option l1_07 "L1-07" { sim_limit_menu.jump() }
+    option l1_08 "L1-08" { sim_limit_menu.jump() }
+    option l1_09 "L1-09" { sim_limit_menu.jump() }
+    option l1_10 "L1-10" { sim_limit_menu.jump() }
+    option l1_11 "L1-11" { sim_limit_menu.jump() }
+    option l1_12 "L1-12" { sim_limit_menu.jump() }
+    option l1_13 "L1-13" { sim_limit_menu.jump() }
+    option l1_14 "L1-14" { sim_limit_menu.jump() }
+    option l1_15 "L1-15" { sim_limit_menu.jump() }
+    option l1_16 "L1-16" { sim_limit_menu.jump() }
+    option l1_17 "L1-17" { sim_limit_menu.jump() }
+}
+
+// L2: 17 conditional options: 8 true, the false one at position 9, 8 true = 16 true + 1 false.
+// If false options count toward the cap, at most 15 of the 16 true options can show.
+menu sim_l2_menu {
+    text = "L2 - 17 KOSULLU (16 DOGRU + 1 YANLIS): 01-08 dogru, 09 YANLIS (gorunmemeli), 10-17 dogru. BAK: Kac secenek gorunuyor? 16 dogru gorunuyorsa yanlis olan sayilmiyor; 15 veya daha azsa yanlis da sayiliyor olabilir. Gorunen bir secenege tikla -> geri doner. Ekran goruntusu: L2.png"
+    option l2_01 "L2-01 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_02 "L2-02 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_03 "L2-03 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_04 "L2-04 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_05 "L2-05 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_06 "L2-06 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_07 "L2-07 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_08 "L2-08 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_09 "L2-09 (YANLIS - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l2_10 "L2-10 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_11 "L2-11 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_12 "L2-12 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_13 "L2-13 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_14 "L2-14 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_15 "L2-15 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_16 "L2-16 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+    option l2_17 "L2-17 (dogru)" when sim_kosul == 0 { sim_limit_menu.jump() }
+}
+
+// L3: 17 conditional options: 16 false then the one true option at position 17.
+// If false options count, the 17th is never reached -> 0 options visible (restart if stuck).
+menu sim_l3_menu {
+    text = "L3 - 17 KOSULLU (1 DOGRU + 16 YANLIS): 01-16 YANLIS, 17 dogru ve EN SONDA. BAK: Kac secenek gorunuyor? 1 gorunuyorsa yanlislar sayilmiyor; 0 gorunuyorsa ilk 16 doldugu icin 17. hic islenmiyor. 0 kalirsa oyunu yeniden baslat (Yeni Oyun -> menu)."
+    option l3_01 "L3-01 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_02 "L3-02 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_03 "L3-03 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_04 "L3-04 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_05 "L3-05 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_06 "L3-06 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_07 "L3-07 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_08 "L3-08 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_09 "L3-09 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_10 "L3-10 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_11 "L3-11 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_12 "L3-12 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_13 "L3-13 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_14 "L3-14 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_15 "L3-15 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_16 "L3-16 (yanlis - gorunmemeli)" when sim_kosul == 1 { sim_limit_menu.jump() }
+    option l3_17 "L3-17 (DOGRU - en sonda, gorunmeli)" when sim_kosul == 0 { sim_limit_menu.jump() }
+}
+
+// L4: the one extra option appended to Native menu.town (which declares 26 options: 1
+// unconditional + 25 conditional, L17 count). Clicking it returns to the limit menu.
+extend menu.town {
+    option sim_l4_town_extra "V12 MENU SINIRI L4 - menu.town eklentisi (26 Native + 1): bu secenek gorunuyor" {
+        sim_limit_menu.jump()
+    }
+}

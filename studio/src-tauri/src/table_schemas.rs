@@ -6,7 +6,7 @@
 //! Only the schema *layout* is embedded; record *values* still need an atlas
 //! (see `table_records::find_atlas`).
 
-use uw_atlas::schema::Schema;
+use uw_atlas::schema::{RecordSchema, Schema};
 
 /// All 27 record schema TOML files (filename, source text) — mirrors
 /// `crates/uw_cli/src/embedded_meta.rs` RECORD_SCHEMAS.
@@ -46,6 +46,19 @@ pub(crate) fn load_embedded_schemas() -> Result<Vec<Schema>, String> {
     for (name, text) in RECORD_SCHEMAS {
         schemas.push(
             Schema::from_toml(text)
+                .map_err(|e| format!("embedded:kit-meta/records/{name}: {e}"))?,
+        );
+    }
+    Ok(schemas)
+}
+
+/// Parses the same embedded schemas through the defaults-aware reader
+/// (`RecordSchema`), which carries the `default` column and `is_required`.
+pub(crate) fn load_embedded_record_schemas() -> Result<Vec<RecordSchema>, String> {
+    let mut schemas = Vec::with_capacity(RECORD_SCHEMAS.len());
+    for (name, text) in RECORD_SCHEMAS {
+        schemas.push(
+            RecordSchema::from_toml_str(text)
                 .map_err(|e| format!("embedded:kit-meta/records/{name}: {e}"))?,
         );
     }

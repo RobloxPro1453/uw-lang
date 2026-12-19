@@ -1,0 +1,558 @@
+OK
+
+== script_append game_start
+  assign $uw_std_ui_layout_out_a, 0
+  assign $uw_std_ui_layout_out_b, 0
+  assign $uw_std_ui_layout_out_c, 0
+
+== script uw_math_floor
+  store_script_param :x, 1
+  assign :_uw_ret, 0
+  try_begin
+    ge :x, 0
+    store_mod :_uw21, :x, 1000
+    store_sub :_uw22, :x, :_uw21
+    assign reg0, :_uw22
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    store_sub :_uw23, 0, :x
+    assign :a, :_uw23
+    store_mod :_uw24, :a, 1000
+    store_sub :_uw25, :a, :_uw24
+    store_sub :_uw26, 0, :_uw25
+    assign :whole, :_uw26
+    try_begin
+      eq :whole, :x
+      assign reg0, :x
+      assign :_uw_ret, 1
+    try_end
+    try_begin
+      eq :_uw_ret, 0
+      store_sub :_uw27, :whole, 1000
+      assign reg0, :_uw27
+    try_end
+  try_end
+
+== script uw_ui_mesh_with_item_at
+  store_script_param :it, 1
+  store_script_param :x, 2
+  store_script_param :y, 3
+  create_mesh_overlay_with_item_id :_uw209, :it
+  assign :o, :_uw209
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :x
+  position_set_y pos53, :y
+  overlay_set_position :o, pos53
+  assign reg0, :o
+
+== script uw_ui_column
+  store_script_param :_uwlist1_holder, 1
+  store_script_param :_uwlist1_base, 2
+  store_script_param :_uwlist1_len, 3
+  store_script_param :x, 4
+  store_script_param :y_top, 5
+  store_script_param :w, 6
+  store_script_param :step, 7
+  store_add :_uw233, 0, :_uwlist1_base
+  try_begin
+    ge :_uwlist1_holder, 0
+    try_begin
+      is_between 0, 0, :_uwlist1_len
+      assign :_uw234, :x
+      troop_set_slot :_uwlist1_holder, :_uw233, :_uw234
+    try_end
+  try_end
+  store_add :_uw235, 1, :_uwlist1_base
+  try_begin
+    ge :_uwlist1_holder, 0
+    try_begin
+      is_between 1, 0, :_uwlist1_len
+      assign :_uw236, :y_top
+      troop_set_slot :_uwlist1_holder, :_uw235, :_uw236
+    try_end
+  try_end
+  store_add :_uw237, 2, :_uwlist1_base
+  try_begin
+    ge :_uwlist1_holder, 0
+    try_begin
+      is_between 2, 0, :_uwlist1_len
+      assign :_uw238, :w
+      troop_set_slot :_uwlist1_holder, :_uw237, :_uw238
+    try_end
+  try_end
+  store_add :_uw239, 3, :_uwlist1_base
+  try_begin
+    ge :_uwlist1_holder, 0
+    try_begin
+      is_between 3, 0, :_uwlist1_len
+      assign :_uw240, :step
+      troop_set_slot :_uwlist1_holder, :_uw239, :_uw240
+    try_end
+  try_end
+
+== script uw_ui_advance
+  store_script_param :_uwlist2_holder, 1
+  store_script_param :_uwlist2_base, 2
+  store_script_param :_uwlist2_len, 3
+  store_add :_uw241, 1, :_uwlist2_base
+  store_add :_uw242, 1, :_uwlist2_base
+  assign :_uw243, 0
+  try_begin
+    ge :_uwlist2_holder, 0
+    assign :_uw243, 0
+    try_begin
+      is_between 1, 0, :_uwlist2_len
+      troop_get_slot :_uw243, :_uwlist2_holder, :_uw242
+    try_end
+  try_end
+  store_add :_uw244, 3, :_uwlist2_base
+  assign :_uw245, 0
+  try_begin
+    ge :_uwlist2_holder, 0
+    assign :_uw245, 0
+    try_begin
+      is_between 3, 0, :_uwlist2_len
+      troop_get_slot :_uw245, :_uwlist2_holder, :_uw244
+    try_end
+  try_end
+  store_sub :_uw246, :_uw243, :_uw245
+  try_begin
+    ge :_uwlist2_holder, 0
+    try_begin
+      is_between 1, 0, :_uwlist2_len
+      assign :_uw247, :_uw246
+      troop_set_slot :_uwlist2_holder, :_uw241, :_uw247
+    try_end
+  try_end
+  try_begin
+    store_add :_uw248, 1, :_uwlist2_base
+    assign :_uw249, 0
+    try_begin
+      ge :_uwlist2_holder, 0
+      assign :_uw249, 0
+      try_begin
+        is_between 1, 0, :_uwlist2_len
+        troop_get_slot :_uw249, :_uwlist2_holder, :_uw248
+      try_end
+    try_end
+    neg|ge :_uw249, 20
+    str_store_string s27, "@ui: column overflows the screen (y < 0.02)"
+    display_message s27, 16755200
+  try_end
+
+== script uw_ui_row
+  store_script_param :_uwlist3_holder, 1
+  store_script_param :_uwlist3_base, 2
+  store_script_param :_uwlist3_len, 3
+  store_script_param :_uwlist4_holder, 4
+  store_script_param :_uwlist4_base, 5
+  store_script_param :_uwlist4_len, 6
+  store_script_param :n, 7
+  assign :_uw_ret, 0
+  try_begin
+    neg|gt :n, 0
+    assign reg0, 0
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    store_add :_uw250, 2, :_uwlist3_base
+    assign :_uw251, 0
+    try_begin
+      ge :_uwlist3_holder, 0
+      assign :_uw251, 0
+      try_begin
+        is_between 2, 0, :_uwlist3_len
+        troop_get_slot :_uw251, :_uwlist3_holder, :_uw250
+      try_end
+    try_end
+    store_mul :_uw252, :_uw251, 1000
+    val_div :_uw252, :n
+    assign :cw, :_uw252
+    store_div :_uw253, :n, 1000
+    try_for_range :_uwfor0, 0, :_uw253
+      store_mul :i, :_uwfor0, 1000
+      store_div :_uw254, :i, 1000
+      store_add :_uw255, :_uw254, :_uwlist4_base
+      store_add :_uw256, 0, :_uwlist3_base
+      assign :_uw257, 0
+      try_begin
+        ge :_uwlist3_holder, 0
+        assign :_uw257, 0
+        try_begin
+          is_between 0, 0, :_uwlist3_len
+          troop_get_slot :_uw257, :_uwlist3_holder, :_uw256
+        try_end
+      try_end
+      store_mul :_uw258, :i, :cw
+      val_div :_uw258, 1000
+      store_add :_uw259, :_uw257, :_uw258
+      try_begin
+        ge :_uwlist4_holder, 0
+        try_begin
+          is_between :_uw254, 0, :_uwlist4_len
+          assign :_uw260, :_uw259
+          troop_set_slot :_uwlist4_holder, :_uw255, :_uw260
+        try_end
+      try_end
+    try_end
+    assign reg0, :cw
+  try_end
+
+== script uw_ui_row_x
+  store_script_param :_uwlist5_holder, 1
+  store_script_param :_uwlist5_base, 2
+  store_script_param :_uwlist5_len, 3
+  store_script_param :index, 4
+  store_script_param :n, 5
+  assign :_uw_ret, 0
+  try_begin
+    neg|gt :n, 0
+    store_add :_uw261, 0, :_uwlist5_base
+    assign :_uw262, 0
+    try_begin
+      ge :_uwlist5_holder, 0
+      assign :_uw262, 0
+      try_begin
+        is_between 0, 0, :_uwlist5_len
+        troop_get_slot :_uw262, :_uwlist5_holder, :_uw261
+      try_end
+    try_end
+    assign reg0, :_uw262
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    store_add :_uw263, 0, :_uwlist5_base
+    assign :_uw264, 0
+    try_begin
+      ge :_uwlist5_holder, 0
+      assign :_uw264, 0
+      try_begin
+        is_between 0, 0, :_uwlist5_len
+        troop_get_slot :_uw264, :_uwlist5_holder, :_uw263
+      try_end
+    try_end
+    store_add :_uw265, 2, :_uwlist5_base
+    assign :_uw266, 0
+    try_begin
+      ge :_uwlist5_holder, 0
+      assign :_uw266, 0
+      try_begin
+        is_between 2, 0, :_uwlist5_len
+        troop_get_slot :_uw266, :_uwlist5_holder, :_uw265
+      try_end
+    try_end
+    store_mul :_uw267, :_uw266, 1000
+    val_div :_uw267, :n
+    store_mul :_uw268, :index, :_uw267
+    val_div :_uw268, 1000
+    store_add :_uw269, :_uw264, :_uw268
+    assign reg0, :_uw269
+  try_end
+
+== script uw_ui_grid
+  store_script_param :index, 1
+  store_script_param :x, 2
+  store_script_param :y_top, 3
+  store_script_param :cols, 4
+  store_script_param :cell_w, 5
+  store_script_param :cell_h, 6
+  store_script_param :spacing, 7
+  assign :_uw_ret, 0
+  try_begin
+    neg|gt :cols, 0
+    assign :_uw270, :x
+    assign :_uw271, :y_top
+    assign reg52, :_uw270
+    assign reg53, :_uw271
+    assign :_uw_ret, 1
+  try_end
+  try_begin
+    eq :_uw_ret, 0
+    store_mod :_uw272, :index, :cols
+    assign :col, :_uw272
+    store_mul :_uw273, :index, 1000
+    val_div :_uw273, :cols
+    call_script script_uw_math_floor, :_uw273
+    assign :_uw274, reg0
+    assign :r, :_uw274
+    store_add :_uw275, :cell_w, :spacing
+    store_mul :_uw276, :col, :_uw275
+    val_div :_uw276, 1000
+    store_add :_uw277, :x, :_uw276
+    assign :_uw278, :_uw277
+    store_add :_uw279, :r, 1000
+    store_mul :_uw280, :_uw279, :cell_h
+    val_div :_uw280, 1000
+    store_sub :_uw281, :y_top, :_uw280
+    store_mul :_uw282, :r, :spacing
+    val_div :_uw282, 1000
+    store_sub :_uw283, :_uw281, :_uw282
+    assign :_uw284, :_uw283
+    assign reg52, :_uw278
+    assign reg53, :_uw284
+  try_end
+
+== script uw_ui_label
+  store_script_param :_uwlist6_holder, 1
+  store_script_param :_uwlist6_base, 2
+  store_script_param :_uwlist6_len, 3
+  create_text_overlay :_uw285, s37
+  assign :t, :_uw285
+  store_add :_uw286, 0, :_uwlist6_base
+  assign :_uw287, 0
+  try_begin
+    ge :_uwlist6_holder, 0
+    assign :_uw287, 0
+    try_begin
+      is_between 0, 0, :_uwlist6_len
+      troop_get_slot :_uw287, :_uwlist6_holder, :_uw286
+    try_end
+  try_end
+  store_add :_uw288, 1, :_uwlist6_base
+  assign :_uw289, 0
+  try_begin
+    ge :_uwlist6_holder, 0
+    assign :_uw289, 0
+    try_begin
+      is_between 1, 0, :_uwlist6_len
+      troop_get_slot :_uw289, :_uwlist6_holder, :_uw288
+    try_end
+  try_end
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uw287
+  position_set_y pos53, :_uw289
+  overlay_set_position :t, pos53
+  overlay_set_color :t, 16777215
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, 1000
+  position_set_y pos53, 1000
+  overlay_set_size :t, pos53
+  assign :_uw290, :_uwlist6_holder
+  call_script script_uw_ui_advance, :_uw290, :_uwlist6_base, :_uwlist6_len
+  assign reg0, :t
+
+== script uw_ui_title
+  store_script_param :_uwlist7_holder, 1
+  store_script_param :_uwlist7_base, 2
+  store_script_param :_uwlist7_len, 3
+  create_text_overlay :_uw291, s37
+  assign :t, :_uw291
+  store_add :_uw292, 0, :_uwlist7_base
+  assign :_uw293, 0
+  try_begin
+    ge :_uwlist7_holder, 0
+    assign :_uw293, 0
+    try_begin
+      is_between 0, 0, :_uwlist7_len
+      troop_get_slot :_uw293, :_uwlist7_holder, :_uw292
+    try_end
+  try_end
+  store_add :_uw294, 1, :_uwlist7_base
+  assign :_uw295, 0
+  try_begin
+    ge :_uwlist7_holder, 0
+    assign :_uw295, 0
+    try_begin
+      is_between 1, 0, :_uwlist7_len
+      troop_get_slot :_uw295, :_uwlist7_holder, :_uw294
+    try_end
+  try_end
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uw293
+  position_set_y pos53, :_uw295
+  overlay_set_position :t, pos53
+  overlay_set_color :t, 15260064
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, 1250
+  position_set_y pos53, 1250
+  overlay_set_size :t, pos53
+  assign :_uw296, :_uwlist7_holder
+  call_script script_uw_ui_advance, :_uw296, :_uwlist7_base, :_uwlist7_len
+  assign reg0, :t
+
+== script uw_ui_note
+  store_script_param :_uwlist8_holder, 1
+  store_script_param :_uwlist8_base, 2
+  store_script_param :_uwlist8_len, 3
+  create_text_overlay :_uw297, s37
+  assign :t, :_uw297
+  store_add :_uw298, 0, :_uwlist8_base
+  assign :_uw299, 0
+  try_begin
+    ge :_uwlist8_holder, 0
+    assign :_uw299, 0
+    try_begin
+      is_between 0, 0, :_uwlist8_len
+      troop_get_slot :_uw299, :_uwlist8_holder, :_uw298
+    try_end
+  try_end
+  store_add :_uw300, 1, :_uwlist8_base
+  assign :_uw301, 0
+  try_begin
+    ge :_uwlist8_holder, 0
+    assign :_uw301, 0
+    try_begin
+      is_between 1, 0, :_uwlist8_len
+      troop_get_slot :_uw301, :_uwlist8_holder, :_uw300
+    try_end
+  try_end
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :_uw299
+  position_set_y pos53, :_uw301
+  overlay_set_position :t, pos53
+  overlay_set_color :t, 12103840
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, 850
+  position_set_y pos53, 850
+  overlay_set_size :t, pos53
+  assign :_uw302, :_uwlist8_holder
+  call_script script_uw_ui_advance, :_uw302, :_uwlist8_base, :_uwlist8_len
+  assign reg0, :t
+
+== script uw_ui_item_image
+  store_script_param :it, 1
+  store_script_param :x, 2
+  store_script_param :y, 3
+  store_script_param :scale, 4
+  call_script script_uw_ui_mesh_with_item_at, :it, :x, :y
+  assign :_uw383, reg0
+  assign :o, :_uw383
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :scale
+  position_set_y pos53, :scale
+  overlay_set_size :o, pos53
+  assign reg0, :o
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  try_begin
+    key_clicked key_k
+    start_presentation prsnt_uw_std_ui_layout_std_ui_layout
+  try_end
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== scheduled std_ui_layout:33 Mission on key.pressed(k)
+  kind Continuous phase 0 ops 4
+
+== presentation uw_std_ui_layout_std_ui_layout flags [] mesh None ti_on_presentation_load
+  on_load:
+    presentation_set_duration 999999
+    assign :_uwlist0_holder, trp_uwstore
+    assign :_uwlist0_base, 469
+    assign :_uwlist0_len, 8
+    assign :_uw0, :_uwlist0_holder
+    call_script script_uw_ui_column, :_uw0, :_uwlist0_base, :_uwlist0_len, 100, 640, 480, 40
+    assign :_uw1, :_uwlist0_holder
+    str_store_string s27, "@First row"
+    str_store_string_reg s37, s27
+    call_script script_uw_ui_label, :_uw1, :_uwlist0_base, :_uwlist0_len
+    assign :_uw2, reg0
+    assign :a, :_uw2
+    assign :_uw3, :_uwlist0_holder
+    str_store_string s28, "@Second row"
+    str_store_string_reg s37, s28
+    call_script script_uw_ui_title, :_uw3, :_uwlist0_base, :_uwlist0_len
+    assign :_uw4, reg0
+    assign :b, :_uw4
+    assign :_uw5, :_uwlist0_holder
+    str_store_string s29, "@Third row"
+    str_store_string_reg s37, s29
+    call_script script_uw_ui_note, :_uw5, :_uwlist0_base, :_uwlist0_len
+    assign :_uw6, reg0
+    assign :d, :_uw6
+    store_add :_uw7, 1, :_uwlist0_base
+    assign :_uw8, 0
+    try_begin
+      ge :_uwlist0_holder, 0
+      assign :_uw8, 0
+      try_begin
+        is_between 1, 0, :_uwlist0_len
+        troop_get_slot :_uw8, :_uwlist0_holder, :_uw7
+      try_end
+    try_end
+    assign $uw_std_ui_layout_out_a, :_uw8
+    assign :_uw9, :_uwlist0_holder
+    assign :_uw10, trp_uwstore
+    call_script script_uw_ui_row, :_uw9, :_uwlist0_base, :_uwlist0_len, :_uw10, 464, 4, 3000
+    assign :_uw11, reg0
+    assign :cw, :_uw11
+    assign :_uw12, :_uwlist0_holder
+    call_script script_uw_ui_row_x, :_uw12, :_uwlist0_base, :_uwlist0_len, 2000, 3000
+    assign :_uw13, reg0
+    store_add :_uw14, :cw, :_uw13
+    assign $uw_std_ui_layout_out_b, :_uw14
+    store_add :_uw15, 1, :_uwlist0_base
+    assign :_uw16, 0
+    try_begin
+      ge :_uwlist0_holder, 0
+      assign :_uw16, 0
+      try_begin
+        is_between 1, 0, :_uwlist0_len
+        troop_get_slot :_uw16, :_uwlist0_holder, :_uw15
+      try_end
+    try_end
+    assign $uw_std_ui_layout_out_c, :_uw16
+    call_script script_uw_ui_grid, 7000, 100, 400, 4000, 80, 80, 10
+    assign :_uw17, reg52
+    assign :_uw18, reg53
+    assign :gx, :_uw17
+    assign :gy, :_uw18
+    call_script script_uw_ui_item_image, itm_practice_sword, :gx, :gy, 1000
+    assign :_uw19, reg0
+    assign $uw_std_ui_layout_last, :_uw19
+    try_begin
+      eq :a, :b
+      assign $uw_std_ui_layout_out_a, 0
+    try_end
+    try_begin
+      eq :b, :d
+      assign $uw_std_ui_layout_out_b, 0
+    try_end
+  on_run:
+    (none)
+
+== appended
+  troops uwstore
+
+== script_origins
+  uw_math_floor std/math.uw:54 [store_script_param:54 assign:55 try_begin:55 ge:55 store_mod:56 store_sub:56 assign:56 assign:56 try_end:55 try_begin:55 eq:55 store_sub:58 assign:58 store_mod:59 store_sub:59 store_sub:59 assign:59 try_begin:60 eq:60 assign:61 assign:61 try_end:60 try_begin:60 eq:60 store_sub:63 assign:63 try_end:63 try_end:63]
+  uw_ui_mesh_with_item_at std/ui.uw:559 [store_script_param:559 store_script_param:559 store_script_param:559 create_mesh_overlay_with_item_id:560 assign:560 init_position:561 set_fixed_point_multiplier:561 position_set_x:561 position_set_y:561 overlay_set_position:561 assign:562]
+  uw_ui_column std/ui.uw:723 [store_script_param:723 store_script_param:723 store_script_param:723 store_script_param:723 store_script_param:723 store_script_param:723 store_script_param:723 store_add:724 try_begin:724 ge:724 try_begin:724 is_between:724 assign:724 troop_set_slot:724 try_end:724 try_end:724 store_add:725 try_begin:725 ge:725 try_begin:725 is_between:725 assign:725 troop_set_slot:725 try_end:725 try_end:725 store_add:726 try_begin:726 ge:726 try_begin:726 is_between:726 assign:726 troop_set_slot:726 try_end:726 try_end:726 store_add:727 try_begin:727 ge:727 try_begin:727 is_between:727 assign:727 troop_set_slot:727 try_end:727 try_end:727]
+  uw_ui_advance std/ui.uw:733 [store_script_param:733 store_script_param:733 store_script_param:733 store_add:734 store_add:734 assign:734 try_begin:734 ge:734 assign:734 try_begin:734 is_between:734 troop_get_slot:734 try_end:734 try_end:734 store_add:734 assign:734 try_begin:734 ge:734 assign:734 try_begin:734 is_between:734 troop_get_slot:734 try_end:734 try_end:734 store_sub:734 try_begin:734 ge:734 try_begin:734 is_between:734 assign:734 troop_set_slot:734 try_end:734 try_end:734 try_begin:735 store_add:735 assign:735 try_begin:735 ge:735 assign:735 try_begin:735 is_between:735 troop_get_slot:735 try_end:735 try_end:735 ge:735 str_store_string:736 display_message:736 try_end:735]
+  uw_ui_row std/ui.uw:744 [store_script_param:744 store_script_param:744 store_script_param:744 store_script_param:744 store_script_param:744 store_script_param:744 store_script_param:744 assign:745 try_begin:745 gt:745 assign:746 assign:746 try_end:745 try_begin:745 eq:745 store_add:748 assign:748 try_begin:748 ge:748 assign:748 try_begin:748 is_between:748 troop_get_slot:748 try_end:748 try_end:748 store_mul:748 val_div:748 assign:748 store_div:749 try_for_range:749 store_mul:749 store_div:750 store_add:750 store_add:750 assign:750 try_begin:750 ge:750 assign:750 try_begin:750 is_between:750 troop_get_slot:750 try_end:750 try_end:750 store_mul:750 val_div:750 store_add:750 try_begin:750 ge:750 try_begin:750 is_between:750 assign:750 troop_set_slot:750 try_end:750 try_end:750 try_end:749 assign:752 try_end:752]
+  uw_ui_row_x std/ui.uw:757 [store_script_param:757 store_script_param:757 store_script_param:757 store_script_param:757 store_script_param:757 assign:758 try_begin:758 gt:758 store_add:759 assign:759 try_begin:759 ge:759 assign:759 try_begin:759 is_between:759 troop_get_slot:759 try_end:759 try_end:759 assign:759 assign:759 try_end:758 try_begin:758 eq:758 store_add:761 assign:761 try_begin:761 ge:761 assign:761 try_begin:761 is_between:761 troop_get_slot:761 try_end:761 try_end:761 store_add:761 assign:761 try_begin:761 ge:761 assign:761 try_begin:761 is_between:761 troop_get_slot:761 try_end:761 try_end:761 store_mul:761 val_div:761 store_mul:761 val_div:761 store_add:761 assign:761 try_end:761]
+  uw_ui_grid std/ui.uw:769 [store_script_param:769 store_script_param:769 store_script_param:769 store_script_param:769 store_script_param:769 store_script_param:769 store_script_param:769 assign:770 try_begin:770 gt:770 assign:771 assign:771 assign:771 assign:771 assign:771 try_end:770 try_begin:770 eq:770 store_mod:773 assign:773 store_mul:774 val_div:774 call_script:774 assign:774 assign:774 store_add:775 store_mul:775 val_div:775 store_add:775 assign:775 store_add:775 store_mul:775 val_div:775 store_sub:775 store_mul:775 val_div:775 store_sub:775 assign:775 assign:775 assign:775 try_end:775]
+  uw_ui_label std/ui.uw:781 [store_script_param:781 store_script_param:781 store_script_param:781 create_text_overlay:782 assign:782 store_add:783 assign:783 try_begin:783 ge:783 assign:783 try_begin:783 is_between:783 troop_get_slot:783 try_end:783 try_end:783 store_add:783 assign:783 try_begin:783 ge:783 assign:783 try_begin:783 is_between:783 troop_get_slot:783 try_end:783 try_end:783 init_position:783 set_fixed_point_multiplier:783 position_set_x:783 position_set_y:783 overlay_set_position:783 overlay_set_color:784 init_position:785 set_fixed_point_multiplier:785 position_set_x:785 position_set_y:785 overlay_set_size:785 assign:786 call_script:786 assign:787]
+  uw_ui_title std/ui.uw:793 [store_script_param:793 store_script_param:793 store_script_param:793 create_text_overlay:794 assign:794 store_add:795 assign:795 try_begin:795 ge:795 assign:795 try_begin:795 is_between:795 troop_get_slot:795 try_end:795 try_end:795 store_add:795 assign:795 try_begin:795 ge:795 assign:795 try_begin:795 is_between:795 troop_get_slot:795 try_end:795 try_end:795 init_position:795 set_fixed_point_multiplier:795 position_set_x:795 position_set_y:795 overlay_set_position:795 overlay_set_color:796 init_position:797 set_fixed_point_multiplier:797 position_set_x:797 position_set_y:797 overlay_set_size:797 assign:798 call_script:798 assign:799]
+  uw_ui_note std/ui.uw:804 [store_script_param:804 store_script_param:804 store_script_param:804 create_text_overlay:805 assign:805 store_add:806 assign:806 try_begin:806 ge:806 assign:806 try_begin:806 is_between:806 troop_get_slot:806 try_end:806 try_end:806 store_add:806 assign:806 try_begin:806 ge:806 assign:806 try_begin:806 is_between:806 troop_get_slot:806 try_end:806 try_end:806 init_position:806 set_fixed_point_multiplier:806 position_set_x:806 position_set_y:806 overlay_set_position:806 overlay_set_color:807 init_position:808 set_fixed_point_multiplier:808 position_set_x:808 position_set_y:808 overlay_set_size:808 assign:809 call_script:809 assign:810]
+  uw_ui_item_image std/ui.uw:953 [store_script_param:953 store_script_param:953 store_script_param:953 store_script_param:953 call_script:954 assign:954 assign:954 init_position:955 set_fixed_point_multiplier:955 position_set_x:955 position_set_y:955 overlay_set_size:955 assign:956]

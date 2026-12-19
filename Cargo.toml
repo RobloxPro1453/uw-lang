@@ -13,9 +13,13 @@ members = [
     "crates/uw_kitrun",
     "crates/uw_decomp",
     "crates/uw_core",
+    "crates/uw_cst",
+    "crates/uw_fmt",
     "crates/uw_sim",
+    "crates/uw_tweak",
     "crates/uw_cli",
     "crates/uw_studio",
+    "crates/uw_sco",
 ]
 
 [workspace.package]

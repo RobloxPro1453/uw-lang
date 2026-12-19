@@ -159,8 +159,11 @@ fn cooldown_ready(last_mark: number, span_hours: number) -> bool {
 // Persistent multi-instance game-hour timer (ROADMAP K3, pure UW class over uwstore).
 // Survives save/load automatically; up to 32 concurrent timers can live at once.
 class Timer max 32 {
+    // `now_hours()` snapshot taken when the timer was last started.
     start_hour = 0
+    // Length of the timer's run in game hours (`start_days` stores days * 24).
     duration_hours = 0
+    // 1 while the timer is running, 0 after `stop` or before the first start.
     active = 0
 
     // Starts (or restarts) the timer for `hours` game hours from right now.

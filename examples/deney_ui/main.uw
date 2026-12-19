@@ -139,17 +139,15 @@ menu deney_ui_menu {
         deney13_ekler.start()
     }
     // The engine shows at most 16 options in one menu (owner's game, 2026-12-19: options 17-20
-    // never appeared), so 14, 14A, 14B and OLCUM live in a second menu.
-    option devam "DEVAMI: 14, 14A, 14B ve OLCUM sayfalari" {
+    // never appeared), so 14, 14A, 14B, OLCUM and the map return live in a second menu;
+    // this menu holds exactly 15 experiments + DEVAMI = 16 options.
+    option devam "DEVAMI: 14, 14A, 14B, OLCUM ve haritaya donus" {
         deney_ui_menu2.jump()
-    }
-    option harita "Haritaya don (deneyleri kapat)" {
-        screen.map()
     }
 }
 
 menu deney_ui_menu2 {
-    text = "ARAYUZ DENEYLERI (devami) — 14, 14A, 14B ve OLCUM sayfalari."
+    text = "ARAYUZ DENEYLERI (devami) — 14, 14A, 14B, OLCUM ve haritaya donus."
     option d14 "14 - Ek (en son): arka plan sunumu (start_background)" {
         deney14_arka.start_background()
     }
@@ -161,6 +159,9 @@ menu deney_ui_menu2 {
     }
     option olcum "OLCUM - overlay olcum sayfalari (her sayfanin ekran goruntusunu al)" {
         olcum_menu.jump()
+    }
+    option harita "Haritaya don (deneyleri kapat)" {
+        screen.map()
     }
     option geri "Geri (deney listesi)" {
         deney_ui_menu.jump()
@@ -275,8 +276,7 @@ screen deney01_a {
         satir3.color = #D8E0EB
         l01a_durum = ui.text_at("Motorun gozu: B aktif mi? ...", 0.07, 0.28)
         l01a_durum.color = #FFE9A8
-        k01a_kapat = ui.in_game_button("Kapat / Esc")
-        k01a_kapat.position = (0.14, 0.16)
+        k01a_kapat = ui.in_game_button_at("Kapat / Esc", 0.14, 0.16)
     }
     on event_state_change(o) {
         if o == k01a_kapat {
@@ -317,8 +317,7 @@ screen deney01_b {
         satir3.color = #D8E0EB
         l01b_durum = ui.text_at("Motorun gozu: A aktif mi? ...", 0.55, 0.28)
         l01b_durum.color = #FFE9A8
-        k01b_kapat = ui.in_game_button("Kapat / Esc")
-        k01b_kapat.position = (0.62, 0.16)
+        k01b_kapat = ui.in_game_button_at("Kapat / Esc", 0.62, 0.16)
     }
     on event_state_change(o) {
         if o == k01b_kapat {
@@ -345,6 +344,7 @@ screen deney01_b {
 
 var k02_kapat: ui
 var lb02: ui
+var lb02_satir: list[30] of ui
 var lb02_durum: ui
 var lb02_secili = 4
 
@@ -353,36 +353,35 @@ screen deney02_liste {
         let bg = ui.panel(0.03, 0.03, 0.97, 0.73)
         bg.color = #141923
         bg.alpha = 235
-        let baslik = ui.text_at("DENEY 2 - Liste kutusu (listbox): boyut, secim, 30 oge", 0.06, 0.69)
+        let baslik = ui.text_at("DENEY 2 - std.ui list_view (kaydirilir liste): 30 satir", 0.06, 0.69)
         baslik.color = #E8D9A0
         baslik.size = (1.15, 1.15)
-        let bak1 = ui.text_at("YAP: Listede tekerlekle asagi in; gordugun bir satira tikla.", 0.06, 0.645)
+        let bak1 = ui.text_at("YAP: Soldaki listede tekerlekle asagi in; gordugun bir satira tikla.", 0.06, 0.645)
         bak1.color = #D8E0EB
-        let bak2 = ui.text_at("BAK: Kutu makul boyutta mi (ekrani kaplamadan), acilista Satir 5 secili mi,", 0.06, 0.615)
+        let bak2 = ui.text_at("BAK: Liste makul boyutta mi (ekrani kaplamadan) ve satira tiklayinca", 0.06, 0.615)
         bak2.color = #D8E0EB
-        let bak3 = ui.text_at("30. satira inip secince alttaki yazi 'Secilen sira: 29 (Satir 30)' mu?", 0.06, 0.585)
+        let bak3 = ui.text_at("alttaki yazi 'Secilen sira: 29 (Satir 30)' mu? (list_view + list_row)", 0.06, 0.585)
         bak3.color = #D8E0EB
         let sonuc = ui.text_at("SONUC: Hepsi olduysa 1 (EVET), olmadiysa 2 (HAYIR) yaz.", 0.06, 0.55)
         sonuc.color = #9FE0A0
-        lb02 = ui.listbox_at(0.08, 0.16)
+        lb02 = ui.list_view(0.08, 0.16, 0.30, 0.36)
         for i in 0..30 {
-            lb02.add_item("Satir {i + 1}")
+            lb02_satir[i] = ui.list_row(lb02, i, "Satir {i + 1}")
         }
-        lb02.size = (0.30, 0.36)
-        lb02.val = 4
         lb02_durum = ui.text_at("Secilen sira: 4 (Satir 5) - bir satira tiklayinca burasi degisir", 0.46, 0.42)
         lb02_durum.color = #FFFFFF
         k02_kapat = ui.button_at("Kapat / Esc", 0.80, 0.07)
-        k02_kapat.color = #FFFFFF
     }
     on event_state_change(o) {
         if o == k02_kapat {
             presentation.duration = 0
             deney_ui_menu.jump()
         }
-        if o == lb02 {
-            lb02_secili = trigger.param_2
-            lb02_durum.text = "Secilen sira: {lb02_secili} (Satir {lb02_secili + 1})"
+        for i in 0..30 {
+            if o == lb02_satir[i] {
+                lb02_secili = i
+                lb02_durum.text = "Secilen sira: {lb02_secili} (Satir {lb02_secili + 1})"
+            }
         }
     }
     on run {
@@ -405,7 +404,7 @@ screen deney03_kaydirma {
         let bg = ui.panel(0.03, 0.03, 0.97, 0.73)
         bg.color = #141923
         bg.alpha = 235
-        let baslik = ui.text_at("DENEY 3 - Kaydirilir alan (scrollable): 40 satir", 0.06, 0.69)
+        let baslik = ui.text_at("DENEY 3 - std.ui list_view (kaydirilir alan): 40 satir", 0.06, 0.69)
         baslik.color = #E8D9A0
         baslik.size = (1.15, 1.15)
         let bak1 = ui.text_at("YAP: Soldaki yesil cerceveli alanin uzerine gelip fare tekerlegiyle kaydir.", 0.06, 0.645)
@@ -417,16 +416,11 @@ screen deney03_kaydirma {
         let cerceve = ui.panel(0.07, 0.12, 0.51, 0.52)
         cerceve.color = #0E1116
         cerceve.alpha = 220
-        alan03 = ui.scrollable_at(0.08, 0.13, 0.42, 0.38)
-        game.container_overlay = alan03
+        alan03 = ui.list_view(0.08, 0.13, 0.42, 0.38)
         for i in 0..40 {
-            let satir = ui.text("KAYDIR SATIR {i + 1}")
-            satir.position = (0.02, 0.02 + i * 0.04)
-            satir.color = #D8E0EB
+            let satir = ui.list_row(alan03, i, "KAYDIR SATIR {i + 1}")
         }
-        game.container_overlay = none
         k03_kapat = ui.button_at("Kapat / Esc", 0.80, 0.07)
-        k03_kapat.color = #FFFFFF
     }
     on event_state_change(o) {
         if o == k03_kapat {
@@ -471,19 +465,18 @@ screen deney04_giris {
         bak2.color = #D8E0EB
         let sonuc = ui.text_at("SONUC: Metin ve sayi geri okunuyorsa 1 (EVET), okunmuyorsa 2 (HAYIR) yaz.", 0.06, 0.575)
         sonuc.color = #9FE0A0
-        let et1 = ui.text_at("Metin kutusu (cok satirli):", 0.08, 0.50)
-        et1.color = #FFFFFF
-        t04_kutu = ui.text_box_at(0.08, 0.41)
-        t04_kutu.text = "Merhaba"
+        let c: list[8] of number
+        ui.column(c, 0.08, 0.50, 0.30, 0.04)
+        let et1 = ui.label(c, "Metin kutusu (cok satirli):")
+        t04_kutu = ui.entry(c, "Merhaba")
         t04_kutu.obtain_focus()
         let et2 = ui.text_at("Kisa metin kutusu:", 0.52, 0.50)
-        et2.color = #FFFFFF
-        t04_kisa = ui.simple_text_box_at(0.52, 0.41)
+        t04_kisa = ui.simple_text_box_at(0.52, 0.46)
         t04_kisa.text = "Kisa"
-        let et3 = ui.text_at("Sayi kutusu (1-999):", 0.08, 0.34)
-        et3.color = #FFFFFF
-        n04_kutu = ui.number_box_at(1, 999, 0.08, 0.26)
-        n04_kutu.val = 42
+        let nc: list[8] of number
+        ui.column(nc, 0.08, 0.34, 0.30, 0.04)
+        let et3 = ui.label(nc, "Sayi kutusu (1-999):")
+        n04_kutu = ui.number(nc, 42, 1, 999)
         l04_metin = ui.text_at("Girilen metin: Merhaba", 0.08, 0.19)
         l04_metin.color = #9FE0A0
         l04_kisa = ui.text_at("Girilen kisa metin: Kisa", 0.52, 0.19)
@@ -545,28 +538,27 @@ screen deney05_combo {
         bak2.color = #D8E0EB
         let sonuc = ui.text_at("SONUC: Acilir liste ve secim geri okunuyorsa 1 (EVET), olmadiysa 2 (HAYIR) yaz.", 0.06, 0.575)
         sonuc.color = #9FE0A0
-        let et1 = ui.text_at("Acilir liste (combo button):", 0.08, 0.50)
-        et1.color = #FFFFFF
-        c05_dugme = ui.combo_button_at(0.08, 0.42)
+        let c: list[8] of number
+        ui.column(c, 0.08, 0.50, 0.30, 0.04)
+        let et1 = ui.label(c, "Acilir liste (combo button):")
+        c05_dugme = ui.dropdown(c, 1)
         c05_dugme.add_item("Kirmizi")
         c05_dugme.add_item("Yesil")
         c05_dugme.add_item("Mavi")
         c05_dugme.add_item("Sari")
-        c05_dugme.val = 1
-        l05_dugme = ui.text_at("Secilen: Yesil (sira 1)", 0.08, 0.33)
+        l05_dugme = ui.label(c, "Secilen: Yesil (sira 1)")
         l05_dugme.color = #9FE0A0
-        let et2 = ui.text_at("Combo label (cok ogeli):", 0.52, 0.50)
-        et2.color = #FFFFFF
-        c05_etiket = ui.combo_label_at(0.52, 0.42)
+        let d: list[8] of number
+        ui.column(d, 0.52, 0.50, 0.34, 0.04)
+        let et2 = ui.label(d, "Combo label (cok ogeli):")
+        c05_etiket = ui.choice(d, 0)
         c05_etiket.add_item("Dusuk")
         c05_etiket.add_item("Orta")
         c05_etiket.add_item("Yuksek")
         c05_etiket.add_item("Cok yuksek")
-        c05_etiket.val = 0
-        l05_etiket = ui.text_at("Etiket secimi: Dusuk (sira 0)", 0.52, 0.33)
+        l05_etiket = ui.label(d, "Etiket secimi: Dusuk (sira 0)")
         l05_etiket.color = #9FE0A0
         k05_kapat = ui.button_at("Kapat / Esc", 0.80, 0.07)
-        k05_kapat.color = #FFFFFF
     }
     on event_state_change(o) {
         if o == k05_kapat {
@@ -610,18 +602,18 @@ screen deney06_slider {
         baslik.size = (1.15, 1.15)
         let bak1 = ui.text_at("YAP: Yesil ilerleme cubugunun ustundeki kaydiricinin topuzunu surukle (0-100).", 0.06, 0.645)
         bak1.color = #D8E0EB
-        let bak2 = ui.text_at("BAK: 'Kaydirici degeri' sayisi 0-100 arasinda degisiyor ve yesil cubuk onunla doluyor mu?", 0.06, 0.615)
+        let bak2 = ui.text_at("BAK: Sagdaki deger yazisi 0-100 arasinda degisiyor ve yesil cubuk onunla doluyor mu?", 0.06, 0.615)
         bak2.color = #D8E0EB
         let sonuc = ui.text_at("SONUC: Sayi degisiyor ve cubuk onunla doluyorsa 1 (EVET), olmadiysa 2 (HAYIR) yaz.", 0.06, 0.575)
         sonuc.color = #9FE0A0
-        s06 = ui.interactive_slider_at(0, 100, 0.12, 0.42)
-        s06.val = 40
+        let c: list[8] of number
+        ui.column(c, 0.12, 0.46, 0.50, 0.04)
+        let (s, t) = ui.slider_row(c, 40)
+        s06 = s
+        l06 = t
         p06 = ui.progress_at(0, 100, 0.12, 0.34)
         p06.val = 40
-        l06 = ui.text_at("Kaydirici degeri: 40 (0-100)", 0.12, 0.26)
-        l06.color = #9FE0A0
         k06_kapat = ui.button_at("Kapat / Esc", 0.80, 0.07)
-        k06_kapat.color = #FFFFFF
     }
     on event_state_change(o) {
         if o == k06_kapat {
@@ -631,7 +623,7 @@ screen deney06_slider {
         if o == s06 {
             s06_deger = trigger.param_2
             p06.val = s06_deger
-            l06.text = "Kaydirici degeri: {s06_deger} (0-100)"
+            ui.slider_live(l06)
         }
     }
     on run {
@@ -729,28 +721,25 @@ screen deney08_fare {
         bak3.color = #D8E0EB
         let sonuc = ui.text_at("SONUC: Ustune gelme, cikma ve tiklama calistiysa 1 (EVET), calismadiysa 2 (HAYIR).", 0.06, 0.55)
         sonuc.color = #9FE0A0
-        m08_kutu = ui.image_button_at(mesh.white_plane, mesh.white_plane, 0.10, 0.26)
-        m08_kutu.size = (13.0, 8.0)
-        m08_kutu.color = #2F8A4E
+        m08_kutu = ui.image_button_at(mesh.pic_camp, mesh.pic_camp, 0.10, 0.26)
+        m08_kutu.size = (0.22, 0.16)
         m08_durum = ui.text_at("Fare kutusu: DISINDA", 0.10, 0.47)
         m08_durum.color = #FFFFFF
         m08_btn = ui.button_at("Buraya tikla", 0.56, 0.37)
-        m08_btn.color = #FFFFFF
         m08_sayi = ui.text_at("Tiklama sayisi: 0", 0.56, 0.31)
         m08_sayi.color = #9FE0A0
         m08_bas = ui.text_at("Son fare basisi: henuz yok", 0.56, 0.25)
         m08_bas.color = #D8E0EB
         k08_kapat = ui.button_at("Kapat / Esc", 0.80, 0.07)
-        k08_kapat.color = #FFFFFF
     }
     on mouse_enter_leave(o) {
         if o == m08_kutu {
             if trigger.param_2 == 0 {
                 m08_durum.text = "Fare kutusu: USTUNDE (girdi)"
-                m08_kutu.animate_to_color(150, #4EC46E)
+                m08_kutu.animate_to_color(150, #FFE08A)
             } else {
                 m08_durum.text = "Fare kutusu: DISINDA (cikti)"
-                m08_kutu.animate_to_color(150, #2F8A4E)
+                m08_kutu.animate_to_color(150, #FFFFFF)
             }
         }
     }
@@ -803,22 +792,18 @@ screen deney09_resim {
         sonuc.color = #9FE0A0
         let et1 = ui.text_at("Mesh overlay (egik kare) + item mesh (kilic):", 0.10, 0.50)
         et1.color = #FFFFFF
-        let kare = ui.mesh_at(mesh.white_plane, 0.10, 0.34)
-        kare.size = (5.0, 5.0)
+        let kare = ui.panel(0.10, 0.34, 0.20, 0.44)
         kare.color = #3FA34D
         kare.mesh_rotation = (0, 0, 15)
         let kilic = ui.mesh_with_item_at(item.practice_sword, 0.25, 0.34)
         kilic.size = (0.9, 0.9)
-        let et2 = ui.text_at("Resimli dugme (image button):", 0.48, 0.50)
+        let et2 = ui.text_at("Resimli dugme (image button, mesh.pic_camp):", 0.48, 0.50)
         et2.color = #FFFFFF
-        i09_btn = ui.image_button_at(mesh.white_plane, mesh.white_plane, 0.48, 0.35)
-        i09_btn.size = (12.0, 6.0)
-        i09_btn.color = #2F5D8A
-        i09_btn.hilight_color = #4E8AC4
+        i09_btn = ui.image_button_at(mesh.pic_camp, mesh.pic_camp, 0.48, 0.35)
+        i09_btn.size = (0.35, 0.25)
         l09_sayi = ui.text_at("Resimli dugmeye tiklama: 0", 0.48, 0.27)
         l09_sayi.color = #9FE0A0
         k09_kapat = ui.button_at("Kapat / Esc", 0.80, 0.07)
-        k09_kapat.color = #FFFFFF
     }
     on event_state_change(o) {
         if o == k09_kapat {
@@ -919,7 +904,7 @@ screen deney11_donus {
         sonuc.color = #9FE0A0
         k11_menu = ui.button_at("Menuye don", 0.22, 0.16)
         k11_menu.color = #FFFFFF
-        k11_harita = ui.button_at("Haritaya don", 0.52, 0.16)
+        k11_harita = ui.button_at("Haritaya don (leave_to_map)", 0.52, 0.16)
         k11_harita.color = #FFFFFF
     }
     on event_state_change(o) {
@@ -928,8 +913,7 @@ screen deney11_donus {
             deney_ui_menu.jump()
         }
         if o == k11_harita {
-            presentation.duration = 0
-            screen.map()
+            ui.leave_to_map(deney11b_gecis)
         }
     }
     on run {
@@ -1047,14 +1031,13 @@ screen deney13_ekler {
         c13_kutu = ui.checkbox(0.12, 0.42, "Onay kutusu", true)
         l13_tick = ui.text_at("Onay kutusu degeri: 1 (1 tikli, 0 bos)", 0.12, 0.34)
         l13_tick.color = #9FE0A0
-        let ipucu = ui.button_at("Uzerine gel (ipucu)", 0.56, 0.42)
-        ipucu.color = #FFFFFF
-        ipucu.tooltip = "Ipucu: bu bir tooltip balonudur"
-        g13_btn = ui.game_button_at("Menu dugmesi", 0.56, 0.30)
+        let c: list[8] of number
+        ui.column(c, 0.56, 0.42, 0.30, 0.10)
+        let ipucu = ui.tip(ui.text_button(c, "Uzerine gel (ipucu)"), "Ipucu: bu bir tooltip balonudur")
+        g13_btn = ui.menu_button(c, "Menu dugmesi")
         l13_gbtn = ui.text_at("Menu dugmesine tiklama: 0", 0.56, 0.23)
         l13_gbtn.color = #9FE0A0
         k13_kapat = ui.button_at("Kapat / Esc", 0.80, 0.07)
-        k13_kapat.color = #FFFFFF
     }
     on event_state_change(o) {
         if o == k13_kapat {
@@ -1161,27 +1144,24 @@ screen olcum02_button {
     }
 }
 
-// O3 — game_button: sizes 0.5 / 1 / 2; B color red, C alpha 96.
+// O3 — game_button: size is never written (O3: it draws reversed and oversized); B color red, C alpha 96.
 screen olcum03_game_button {
     on load {
         olcum_kapat = olcum_cerceve("OLCUM O3 - game_button (create_game_button_overlay)")
-        let renk = ui.text_at("A: varsayilan, B: color=#FF3030, C: alpha=96. Boyut: 0.5 / 1 / 2", 0.05, 0.64)
+        let renk = ui.text_at("A: varsayilan, B: color=#FF3030, C: alpha=96. Boyut yazilmaz (O3: ters/buyuk cizer).", 0.05, 0.64)
         renk.color = #D8E0EB
         renk.size = (0.78, 0.78)
         let o1 = ui.game_button_at("A oyun dugme", 0.12, 0.45)
-        o1.size = (0.5, 0.5)
         let o2 = ui.game_button_at("B oyun dugme", 0.40, 0.45)
-        o2.size = (1.0, 1.0)
         o2.color = #FF3030
         let o3 = ui.game_button_at("C oyun dugme", 0.68, 0.45)
-        o3.size = (2.0, 2.0)
         o3.alpha = 96
         olcum_arti(0.12, 0.45)
         olcum_arti(0.40, 0.45)
         olcum_arti(0.68, 0.45)
-        olcum_yazi(o1, "A s0.5", 0.12, 0.36)
-        olcum_yazi(o2, "B s1", 0.40, 0.36)
-        olcum_yazi(o3, "C s2", 0.68, 0.36)
+        olcum_yazi(o1, "A dogal", 0.12, 0.36)
+        olcum_yazi(o2, "B kirmizi", 0.40, 0.36)
+        olcum_yazi(o3, "C alfa96", 0.68, 0.36)
         presentation.duration = 6000
     }
     on event_state_change(o) {
@@ -1446,30 +1426,25 @@ screen olcum09_slider {
     }
 }
 
-// O10 — number_box: sizes 0.5 / 1 / 2; values 25 / 50 / 75.
+// O10 — number_box: values 25 / 50 / 75; size, color and alpha are ineffective (O10), never written.
 screen olcum10_number_box {
     on load {
         olcum_kapat = olcum_cerceve("OLCUM O10 - number_box (create_number_box_overlay)")
-        let renk = ui.text_at("A s0.5 val25, B s1 val50 color=#FF3030, C s2 val75 alpha=96.", 0.05, 0.64)
+        let renk = ui.text_at("A/B/C: number_box_at val 25 / 50 / 75. size, color, alpha etkisiz (O10), yazilmaz.", 0.05, 0.64)
         renk.color = #D8E0EB
         renk.size = (0.78, 0.78)
         let o1 = ui.number_box_at(0, 100, 0.12, 0.45)
-        o1.size = (0.5, 0.5)
         o1.val = 25
         let o2 = ui.number_box_at(0, 100, 0.40, 0.45)
-        o2.size = (1.0, 1.0)
         o2.val = 50
-        o2.color = #FF3030
         let o3 = ui.number_box_at(0, 100, 0.68, 0.45)
-        o3.size = (2.0, 2.0)
         o3.val = 75
-        o3.alpha = 96
         olcum_arti(0.12, 0.45)
         olcum_arti(0.40, 0.45)
         olcum_arti(0.68, 0.45)
-        olcum_yazi(o1, "A s0.5", 0.12, 0.36)
-        olcum_yazi(o2, "B s1", 0.40, 0.36)
-        olcum_yazi(o3, "C s2", 0.68, 0.36)
+        olcum_yazi(o1, "A val25", 0.12, 0.36)
+        olcum_yazi(o2, "B val50", 0.40, 0.36)
+        olcum_yazi(o3, "C val75", 0.68, 0.36)
         presentation.duration = 6000
     }
     on event_state_change(o) {
@@ -1664,15 +1639,15 @@ screen olcum14_combo_label {
     }
 }
 
-// O15 — listbox: order test (size then add_item vs add_item then size) and sizes 0.3 / 0.6 / 1.0.
+// O15 — listbox: size, color and alpha are ineffective (O15), never written; the visible list is
+// std.ui `list_view` + `list_row` (deney 2 and 3).
 screen olcum15_listbox {
     on load {
-        olcum_kapat = olcum_cerceve("OLCUM O15 - listbox (once size / once add_item)")
-        let renk = ui.text_at("A: size->add_item s0.3; B: add_item->size s0.6 kirmizi; C: add_item->size s1 alpha96.", 0.05, 0.64)
+        olcum_kapat = olcum_cerceve("OLCUM O15 - listbox (oge siralari; size/color/alpha yazilmaz)")
+        let renk = ui.text_at("A/B/C: listbox_at 3 oge (A1.., B1.., C1..). size/color/alpha etkisiz (O15), yazilmaz.", 0.05, 0.64)
         renk.color = #D8E0EB
         renk.size = (0.78, 0.78)
         let a = ui.listbox_at(0.10, 0.42)
-        a.size = (0.3, 0.3)
         a.add_item("A1")
         a.add_item("A2")
         a.add_item("A3")
@@ -1681,22 +1656,18 @@ screen olcum15_listbox {
         b.add_item("B1")
         b.add_item("B2")
         b.add_item("B3")
-        b.size = (0.6, 0.6)
         b.val = 1
-        b.color = #FF3030
         let c = ui.listbox_at(0.66, 0.42)
         c.add_item("C1")
         c.add_item("C2")
         c.add_item("C3")
-        c.size = (1.0, 1.0)
         c.val = 2
-        c.alpha = 96
         olcum_arti(0.10, 0.42)
         olcum_arti(0.38, 0.42)
         olcum_arti(0.66, 0.42)
-        olcum_yazi(a, "A size->add s0.3", 0.06, 0.34)
-        olcum_yazi(b, "B add->size s0.6", 0.34, 0.34)
-        olcum_yazi(c, "C add->size s1", 0.64, 0.34)
+        olcum_yazi(a, "A 3 oge", 0.06, 0.34)
+        olcum_yazi(b, "B 3 oge", 0.34, 0.34)
+        olcum_yazi(c, "C 3 oge", 0.64, 0.34)
         presentation.duration = 6000
     }
     on event_state_change(o) {

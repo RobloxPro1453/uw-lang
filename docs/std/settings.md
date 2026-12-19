@@ -52,17 +52,17 @@ Convenience constructor for a numeric slider/stepped option.
 class ModOption max 64
 ```
 
-_Doc yorumu yok: kaynak dosyada bu öğe için açıklama yorumu yok._
+A persistent configuration option (up to 64 instances): its current value, default, allowed bounds, and step size.
 
 **Alanlar**
 
 | Alan | Değer | Açıklama |
 |---|---|---|
-| `value` | `0` | Doc yorumu yok |
-| `default_value` | `0` | Doc yorumu yok |
-| `min_val` | `0` | Doc yorumu yok |
-| `max_val` | `100` | Doc yorumu yok |
-| `step` | `1` | Doc yorumu yok |
+| `value` | `0` | Current option value, persisted across save/load. |
+| `default_value` | `0` | Value restored by `reset` and set by `configure` (clamped to the bounds). |
+| `min_val` | `0` | Lowest value `set` accepts; smaller values are clamped up to it. |
+| `max_val` | `100` | Highest value `set` accepts; larger values are clamped down to it. |
+| `step` | `1` | Amount added or subtracted by `increment` / `decrement` (always at least 1). |
 
 **Yöntemler**
 

@@ -1,0 +1,18 @@
+// Kit karşılığı: module_scripts.py:4486-4507 (script_game_get_party_companion_limit).
+// Active hook form: returns the companion limit as a UW number; the compiler writes
+// trigger_result and reg0. Skill/attribute terms are ordinary UW arithmetic; the
+// renown slot is a raw engine integer, so its integer division by 25 is done in `ms { }`
+// and scaled back to UW thousandths before it is added to the limit.
+override script.game_get_party_companion_limit() -> number {
+    let limit = {{PartySize_BaseSize}}
+    limit += skill.leadership.level(troop.player) * {{PartySize_LeadershipBonus}}
+    limit += game.attribute_level(troop.player, ca.charisma)
+    let renown = troop.player.renown
+    let renown_bonus = 0
+    ms {
+        (store_div, :renown_bonus, :renown, {{PartySize_RenownForMoreTroops}})
+        (val_mul, :renown_bonus, :renown_bonus, 1000)
+    }
+    limit += renown_bonus
+    return limit
+}

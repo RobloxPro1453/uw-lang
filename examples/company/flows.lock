@@ -6,7 +6,8 @@
 __after_291_12985 = { fid = 1, gen = 1, fingerprint = "fb5d110ad067534e" }
 
 [camp]
-__after_197_9185 = { fid = 2, gen = 1, fingerprint = "d2d8aca9ada1d538" }
+__after_197_8988 = { fid = 12, gen = 1, fingerprint = "d2d8aca9ada1d538" }
+__after_197_9185 = { fid = 2, gen = 1, fingerprint = "d2d8aca9ada1d538", retired = true }
 
 [contracts]
 __after_185_9162 = { fid = 3, gen = 1, fingerprint = "94c4d22474da64ab" }
@@ -17,7 +18,8 @@ __after_197_9735 = { fid = 5, gen = 1, fingerprint = "94c4d22474da64ab" }
 __after_225_9996 = { fid = 6, gen = 1, fingerprint = "f5465bff3934cb15" }
 
 [hud]
-__after_376_16999 = { fid = 7, gen = 1, fingerprint = "94c4d22474da64ab" }
+__after_371_16865 = { fid = 13, gen = 1, fingerprint = "94c4d22474da64ab" }
+__after_376_16999 = { fid = 7, gen = 1, fingerprint = "94c4d22474da64ab", retired = true }
 
 [story]
 __after_110_6016 = { fid = 8, gen = 1, fingerprint = "5dd2dd44454e96bf" }

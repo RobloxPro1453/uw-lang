@@ -889,6 +889,26 @@ fn regalloc_window_family() {
     );
 }
 
+/// U06: the named `ui_warnings` case (the compiler UI trap warnings and their quiet cases).
+/// It is also part of the full `golden_lowering` run above (cases are discovered by folder);
+/// this named entry point lets the case be verified — and blessed — on its own:
+/// `cargo test -p uw_core --test golden ui_warnings_family`.
+#[test]
+fn ui_warnings_family() {
+    let mine: Vec<PathBuf> = cases()
+        .into_iter()
+        .filter(|path| path.file_name().is_some_and(|name| name == "ui_warnings"))
+        .collect();
+    assert_eq!(mine.len(), 1, "the ui_warnings case is live (U06)");
+    let failures: Vec<String> = mine.iter().flat_map(|case| run_case(case)).collect();
+    assert!(
+        failures.is_empty(),
+        "{} ui_warnings golden case(s) failed:\n\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
 /// SAL-A06: the named `fn_local_pos_list` case (a function-local `list[N] of pos`, stride-4).
 /// It is also part of the full `golden_lowering` run above (cases are discovered by folder);
 /// this named entry point exists so the case can be verified on its own:

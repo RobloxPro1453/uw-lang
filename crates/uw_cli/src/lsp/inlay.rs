@@ -12,20 +12,24 @@
 //! - parameter scales/units come from the generated `kit-meta/easy/scales.toml` rows
 //!   (`milli` → ×1000 fixed point, `time_ms` → ms, `time_100ms` → 1/100 s, `time_hours` →
 //!   hours; `raw` stays whole and carries no unit label);
-//! - project function signatures come from the parsed file's `fn`/`event` items; standard
-//!   library signatures come from `lsp::catalog::std_modules` (embedded `std/*.uw` sources).
+//! - project function signatures come from the parsed file's `fn`/`event` items plus the
+//!   server's project-wide [`super::signatures::ProjectIndex`] for imported modules, legacy
+//!   `feature.fn(…)` calls and UFCS methods in other project files; standard library signatures
+//!   come from `lsp::catalog::std_modules` (embedded `std/*.uw` sources).
 //!
 //! An unknown type or an unresolved/ambiguous callee stays silent: a hint is never guessed.
 //! Positions are clamped to the document, range filtering happens after the cached full-document
 //! computation, and no `inlayHint/resolve` is needed (`resolveProvider: false`).
 //!
-//! Configuration (`initializationOptions` and `workspace/didChangeConfiguration`):
+//! Configuration (`initializationOptions`, `workspace/didChangeConfiguration`, and the pull
+//! model `workspace/configuration` when the client advertises `capabilities.workspace.configuration`):
 //! the settings tree may hold `inlayHints` (or `inlay_hints`) as a boolean (`false` disables
 //! all hints) or an object `{ "enabled": bool, "types": bool, "parameters": bool,
 //! "units": bool }` (all default `true`); `inlayHints` may also sit under `"uw"` or use flat
-//! dotted keys such as `"uw.inlayHints.enabled"`. When the client advertises
-//! `workspace.inlayHint.refreshSupport`, recognized configuration updates make the server
-//! send `workspace/inlayHint/refresh`.
+//! dotted keys such as `"uw.inlayHints.enabled"`. A pulled section result may be the settings
+//! tree, a direct inlay object or a boolean; `null`/empty sections carry no settings. When the
+//! client advertises `workspace.inlayHint.refreshSupport`, recognized configuration updates make
+//! the server send `workspace/inlayHint/refresh`.
 //!
 //! VS Code (`vscode-languageclient`): pass `initializationOptions: { inlayHints: { enabled:
 //! true, types: true, parameters: true, units: true } }` (or configure a `uw` section and
@@ -40,6 +44,7 @@ use std::sync::OnceLock;
 use serde_json::{Value, json};
 
 use super::catalog;
+use super::signatures::{self, FnSig, ProjectIndex, required_count};
 use uw_core::ast::{
     Block, Call, Clock, Expr, Ident, Item, MsArg, RecordHandler, ScreenOn, Stmt, TextPart, TimeUnit,
     Wait,
@@ -150,6 +155,24 @@ fn flat_config(value: &Value) -> Option<InlayConfig> {
     found.then_some(config)
 }
 
+/// Reads one `workspace/configuration` result item: an inlay settings tree (`{ "inlayHints": … }`,
+/// `{ "uw": { "inlayHints": … } }`), a direct inlay object (`{ "enabled": false, "types": true }`)
+/// or a boolean (`false` disables all hints). `null`, empty objects and unrelated objects carry
+/// no inlay configuration and return `None`.
+pub(super) fn config_from_section(value: &Value) -> Option<InlayConfig> {
+    if value.is_null() {
+        return None;
+    }
+    if let Some(flag) = as_bool(value) {
+        return Some(InlayConfig { enabled: flag, ..InlayConfig::default() });
+    }
+    let object = value.as_object()?;
+    if object.is_empty() {
+        return None;
+    }
+    config_from_settings(value).or_else(|| config_from_node(value))
+}
+
 /// Reads an inlay-hint configuration from an `initializationOptions` or
 /// `workspace/didChangeConfiguration` settings tree. Returns `None` when the tree carries no
 /// inlay-hint settings at all (the caller then keeps the previous/default configuration).
@@ -234,6 +257,8 @@ impl InlayHint {
 pub(super) struct CachedHints {
     pub hash: u64,
     pub config: InlayConfig,
+    /// Revision of the server's project-wide signature cache that produced these hints.
+    pub project_rev: u64,
     pub hints: Vec<InlayHint>,
 }
 
@@ -713,19 +738,6 @@ struct ParamHint {
     owner: String,
 }
 
-#[derive(Debug, Clone)]
-struct FnSig {
-    params: Vec<String>,
-    /// Number of leading required parameters (the rest have written defaults).
-    required: usize,
-    first_kind: Option<String>,
-}
-
-fn required_count(params: &[String], defaults_present: &[bool]) -> usize {
-    let trailing_defaults = defaults_present.iter().rev().take_while(|has| **has).count();
-    params.len().saturating_sub(trailing_defaults)
-}
-
 fn parse_std_param(param: &str) -> (String, bool) {
     let mut text = param.trim();
     let mut has_default = false;
@@ -748,9 +760,13 @@ struct Walker<'a> {
     types: &'a BTreeMap<(usize, usize), Ty>,
     config: InlayConfig,
     feature: String,
+    /// Project-wide signatures of the enclosing workspace project, when the document belongs to one.
+    project: Option<&'a ProjectIndex>,
     fns: BTreeMap<String, FnSig>,
     events: BTreeMap<String, FnSig>,
     imports: BTreeMap<String, String>,
+    /// Classes declared in this file (their methods are the `Class__method` functions).
+    classes: BTreeSet<String>,
     scopes: Vec<BTreeMap<String, Option<String>>>,
     hints: Vec<InlayHint>,
 }
@@ -761,47 +777,28 @@ impl<'a> Walker<'a> {
         types: &'a BTreeMap<(usize, usize), Ty>,
         config: InlayConfig,
         file: &uw_core::ast::File,
+        project: Option<&'a ProjectIndex>,
     ) -> Self {
-        let mut fns = BTreeMap::new();
-        let mut events = BTreeMap::new();
+        let extracted = signatures::file_sigs(file, &file.feature);
+        let classes: BTreeSet<String> = extracted.classes.iter().cloned().collect();
         let mut base_scope: BTreeMap<String, Option<String>> = BTreeMap::new();
-        let mut imports = BTreeMap::new();
-        for import in &file.imports {
-            if let Some(bound) = import.bound_name() {
-                let path = import.path.parts.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join(".");
-                imports.insert(bound.to_owned(), path);
-            }
-        }
         for item in &file.items {
-            match item {
-                Item::Fn { name, params, param_kinds, param_defaults, .. } => {
-                    let defaults: Vec<bool> =
-                        (0..params.len()).map(|i| param_defaults.get(i).is_some_and(Option::is_some)).collect();
-                    let first_kind = param_kinds.first().and_then(|kind| kind.as_ref()).map(|kind| kind.text.clone());
-                    fns.insert(
-                        name.text.clone(),
-                        FnSig {
-                            params: params.iter().map(|p| p.text.clone()).collect(),
-                            required: required_count(&params.iter().map(|p| p.text.clone()).collect::<Vec<_>>(), &defaults),
-                            first_kind,
-                        },
-                    );
-                }
-                Item::Event { name, params, .. } => {
-                    events.insert(
-                        name.text.clone(),
-                        FnSig {
-                            params: params.iter().map(|p| p.text.clone()).collect(),
-                            required: params.len(),
-                            first_kind: None,
-                        },
-                    );
-                }
-                Item::Var(decl) if decl.kind.is_none() => {
-                    let kind = decl.ty.as_ref().map(|ty| ty.name.text.clone());
-                    base_scope.insert(decl.name.text.clone(), kind);
-                }
-                _ => {}
+            if let Item::Var(decl) = item
+                && decl.kind.is_none()
+            {
+                let kind = decl.ty.as_ref().map(|ty| ty.name.text.clone()).or_else(|| {
+                    if let Some(Expr::Call(call)) = &decl.init
+                        && call.callee.parts.len() == 1
+                    {
+                        let word = &call.callee.parts[0].text;
+                        let is_class = classes.contains(word) || project.is_some_and(|index| index.has_class(word));
+                        if is_class && !extracted.fns.contains_key(word) {
+                            return Some(word.clone());
+                        }
+                    }
+                    None
+                });
+                base_scope.insert(decl.name.text.clone(), kind);
             }
         }
         let mut line_starts = vec![0usize];
@@ -816,12 +813,32 @@ impl<'a> Walker<'a> {
             types,
             config,
             feature: file.feature.clone(),
-            fns,
-            events,
-            imports,
+            project,
+            fns: extracted.fns,
+            events: extracted.events,
+            imports: extracted.imports,
+            classes,
             scopes: vec![base_scope],
             hints: Vec::new(),
         }
+    }
+
+    fn is_class(&self, name: &str) -> bool {
+        self.classes.contains(name) || self.project.is_some_and(|index| index.has_class(name))
+    }
+
+    /// The class kind of a `let c = Class(…)` construction, when `Class` names a class rather than
+    /// a function of the same name.
+    fn new_class_kind(&self, value: &Expr) -> Option<String> {
+        if let Expr::Call(call) = value
+            && call.callee.parts.len() == 1
+        {
+            let word = &call.callee.parts[0].text;
+            if self.is_class(word) && !self.fns.contains_key(word) {
+                return Some(word.clone());
+            }
+        }
+        None
     }
 
     fn push_scope(&mut self) {
@@ -959,8 +976,9 @@ impl<'a> Walker<'a> {
         match stmt {
             Stmt::Let { name, value, .. } => {
                 self.type_hint(name, value);
+                let class_kind = self.new_class_kind(value);
                 self.walk_expr(value);
-                self.bind(&name.text, None);
+                self.bind(&name.text, class_kind);
             }
             Stmt::LetTuple { names, value, .. } => {
                 if self.config.types
@@ -1191,8 +1209,60 @@ impl<'a> Walker<'a> {
         }
     }
 
+    /// A call through an import binding (`alias.fn(…)`): standard-library imports use the
+    /// embedded catalog; project imports look the target file up through the project index and
+    /// read that file's own `fn`/`event` signature. Anything unresolved stays silent.
+    fn resolve_import_call(&self, parts: &[String], argc: usize) -> Option<Vec<ParamHint>> {
+        if parts.len() < 2 || self.is_bound(&parts[0]) {
+            return None;
+        }
+        let module_path = self.imports.get(&parts[0])?;
+        if module_path == "std" || module_path.starts_with("std.") {
+            return self.resolve_std(parts, argc);
+        }
+        if parts.len() != 2 {
+            return None;
+        }
+        let target = self.project?.file_for_module(module_path)?;
+        let name = &parts[1];
+        if name.starts_with('_') || target.feature == self.feature {
+            return None;
+        }
+        if let Some(sig) = target.fns.get(name) {
+            return fn_call_hints(sig, &format!("fn {}.{name}", target.feature), argc, 0);
+        }
+        if let Some(sig) = target.events.get(name) {
+            return fn_call_hints(sig, &format!("event {}.{name}", target.feature), argc, 0);
+        }
+        None
+    }
+
+    /// The legacy direct `feature.fn(…)` call: the unshadowed head names a project file's real
+    /// feature (lowering's `qualify` leaves a non-import head as written). Other files' private
+    /// (`_`) names never resolve.
+    fn resolve_project_qualified(&self, head: &str, name: &str, argc: usize) -> Option<Vec<ParamHint>> {
+        if name.starts_with('_') {
+            return None;
+        }
+        let target = self.project?.file_for_feature(head)?;
+        if target.feature == self.feature {
+            return None;
+        }
+        if let Some(sig) = target.fns.get(name) {
+            return fn_call_hints(sig, &format!("fn {head}.{name}"), argc, 0);
+        }
+        if let Some(sig) = target.events.get(name) {
+            return fn_call_hints(sig, &format!("event {head}.{name}"), argc, 0);
+        }
+        None
+    }
+
     fn resolve_user(&self, parts: &[String], argc: usize) -> Option<Vec<ParamHint>> {
         if parts.len() == 1 {
+            // A local variable/parameter shadows a top-level function or event of the same name.
+            if self.is_bound(&parts[0]) {
+                return None;
+            }
             if let Some(sig) = self.fns.get(&parts[0]) {
                 return fn_call_hints(sig, &format!("fn {}", parts[0]), argc, 0);
             }
@@ -1201,25 +1271,65 @@ impl<'a> Walker<'a> {
             }
             return None;
         }
-        if parts.len() == 2 {
-            if parts[0] == self.feature
-                && let Some(sig) = self.fns.get(&parts[1])
-            {
-                return fn_call_hints(sig, &format!("fn {}", parts[1]), argc, 0);
-            }
-            // UFCS method call: the receiver is the first typed parameter of a local `fn`.
-            if let Some(sig) = self.fns.get(&parts[1])
-                && let Some(first_kind) = &sig.first_kind
-            {
-                let receiver_kind = if self.is_bound(&parts[0]) {
-                    self.lookup_kind(&parts[0]).map(str::to_owned)
-                } else {
-                    Some(parts[0].clone())
-                };
-                if receiver_kind.as_deref() == Some(first_kind.as_str()) {
-                    return fn_call_hints(sig, &format!("fn {}", parts[1]), argc, 1);
+        if parts.len() != 2 {
+            return None;
+        }
+        let head = &parts[0];
+        let name = &parts[1];
+        if self.is_bound(head) {
+            // A local/parameter receiver: UFCS method call on its written kind. The current
+            // feature's method wins; with none here a single other feature's matching method is
+            // used; several matches are ambiguous and stay silent.
+            if let Some(kind) = self.lookup_kind(head).map(str::to_owned) {
+                // A class method (`c.rest(2)` → `Class__rest(c, 2)`) is the compiler's first
+                // resolution step, before free-function UFCS methods.
+                if self.is_class(&kind) {
+                    let key = format!("{kind}__{name}");
+                    if let Some(sig) = self.fns.get(&key)
+                        && sig.first_kind.as_deref() == Some(kind.as_str())
+                    {
+                        return fn_call_hints(sig, &format!("fn {kind}.{name}"), argc, 1);
+                    }
+                    if let Some((feature, sig)) = self.project.and_then(|index| index.class_method(&kind, name))
+                        && feature != self.feature
+                    {
+                        return fn_call_hints(sig, &format!("fn {kind}.{name}"), argc, 1);
+                    }
+                }
+                if let Some(sig) = self.fns.get(name)
+                    && sig.first_kind.as_deref() == Some(kind.as_str())
+                {
+                    return fn_call_hints(sig, &format!("fn {name}"), argc, 1);
+                }
+                if let Some((feature, sig)) = self.project.and_then(|index| index.ufcs_method(&self.feature, name, &kind)) {
+                    return fn_call_hints(sig, &format!("fn {feature}.{name}"), argc, 1);
                 }
             }
+            return None;
+        }
+        if head == &self.feature {
+            if let Some(sig) = self.fns.get(name) {
+                return fn_call_hints(sig, &format!("fn {name}"), argc, 0);
+            }
+            if let Some(sig) = self.events.get(name) {
+                return fn_call_hints(sig, &format!("event {name}"), argc, 0);
+            }
+        }
+        if self.module_bound(head) {
+            return self.resolve_import_call(parts, argc);
+        }
+        if let Some(params) = self.resolve_project_qualified(head, name, argc) {
+            return Some(params);
+        }
+        // UFCS on a bare kind-like receiver (`agent.heal(…)`): local-file methods first, then a
+        // single project method whose first parameter is that kind.
+        if let Some(sig) = self.fns.get(name)
+            && sig.first_kind.as_deref() == Some(head.as_str())
+        {
+            return fn_call_hints(sig, &format!("fn {name}"), argc, 1);
+        }
+        if let Some((feature, sig)) = self.project.and_then(|index| index.ufcs_method(&self.feature, name, head)) {
+            return fn_call_hints(sig, &format!("fn {feature}.{name}"), argc, 1);
         }
         None
     }
@@ -1236,7 +1346,7 @@ impl<'a> Walker<'a> {
         let parsed: Vec<(String, bool)> = function.params.iter().map(|param| parse_std_param(param)).collect();
         let defaults: Vec<bool> = parsed.iter().map(|(_, has)| *has).collect();
         let names: Vec<String> = parsed.iter().map(|(name, _)| name.clone()).collect();
-        let required = required_count(&names, &defaults);
+        let required = required_count(names.len(), &defaults);
         if argc > names.len() || argc < required {
             return None;
         }
@@ -1255,8 +1365,10 @@ impl<'a> Walker<'a> {
             let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
             let argc = call.args.len();
             if parts.len() >= 2 && self.module_bound(&parts[0]) {
-                // An imported module's call: std signatures resolve; project modules stay silent.
-                if let Some(params) = self.resolve_std(&parts, argc)
+                // An imported module's call: std and project signatures resolve through the
+                // import binding; anything unresolved stays silent (never falls through to a kit
+                // word of the same spelling).
+                if let Some(params) = self.resolve_import_call(&parts, argc)
                     && params.len() == argc
                 {
                     self.emit_param_hints(&call.args, &params);
@@ -1515,10 +1627,25 @@ fn kit_params(entry: &PropEntry) -> Option<Vec<ParamHint>> {
 // Entry point
 // ---------------------------------------------------------------------------------------------
 
-/// Computes every inlay hint for one document buffer. Parse or check failures return an empty
-/// list (the editor's diagnostics already report them); unknown types and unresolved calls add
-/// no hint.
+/// Computes every inlay hint for one document buffer without a project index (single files
+/// and unit tests). Parse or check failures return an empty list (the editor's diagnostics
+/// already report them); unknown types and unresolved calls add no hint.
+#[cfg(test)]
 pub(super) fn hints_for_text(feature: &str, path_label: &str, text: &str, config: InlayConfig) -> Vec<InlayHint> {
+    hints_for_text_with_project(feature, path_label, text, config, None)
+}
+
+/// Computes every inlay hint for one document buffer, resolving project-wide parameter names
+/// through `project` when the document belongs to a workspace project. `feature` must be the
+/// current file's real feature from the index so `feature.fn(…)` and import bindings agree with
+/// the compiler's `qualify`.
+pub(super) fn hints_for_text_with_project(
+    feature: &str,
+    path_label: &str,
+    text: &str,
+    config: InlayConfig,
+    project: Option<&ProjectIndex>,
+) -> Vec<InlayHint> {
     if !config.enabled {
         return Vec::new();
     }
@@ -1533,7 +1660,7 @@ pub(super) fn hints_for_text(feature: &str, path_label: &str, text: &str, config
             types.entry((span.start, span.end)).and_modify(|_| {}).or_insert_with(|| ty.clone());
         }
     }
-    let mut walker = Walker::new(text, &types, config, &file);
+    let mut walker = Walker::new(text, &types, config, &file, project);
     walker.walk_items(&file.items);
     let mut hints = walker.hints;
     hints.sort_by(|a, b| {
@@ -1581,6 +1708,23 @@ mod tests {
         }))
         .unwrap();
         assert!(flat.enabled && !flat.types && flat.parameters);
+
+        // `workspace/configuration` section results: null/empty/unrelated carry no settings,
+        // booleans and direct inlay objects are accepted, and settings trees keep working.
+        assert_eq!(config_from_section(&json!(null)), None);
+        assert_eq!(config_from_section(&json!({})), None);
+        assert_eq!(config_from_section(&json!({ "unrelated": 1 })), None);
+        assert_eq!(config_from_section(&json!([1, 2])), None);
+        assert_eq!(
+            config_from_section(&json!(false)).unwrap(),
+            InlayConfig { enabled: false, ..InlayConfig::default() }
+        );
+        let direct = config_from_section(&json!({ "enabled": true, "types": false, "units": false })).unwrap();
+        assert_eq!(direct, InlayConfig { enabled: true, types: false, parameters: true, units: false });
+        let tree = config_from_section(&json!({ "inlayHints": { "enabled": false } })).unwrap();
+        assert!(!tree.enabled);
+        let nested = config_from_section(&json!({ "uw": { "inlayHints": { "parameters": false } } })).unwrap();
+        assert!(!nested.parameters && nested.enabled);
     }
 
     #[test]
@@ -1749,6 +1893,259 @@ mod tests {
         let disabled = hints_for_text("doc", "doc.uw", text, InlayConfig { enabled: false, ..InlayConfig::default() });
         assert!(disabled.is_empty());
         assert!(hints_for_text("doc", "doc.uw", "let broken = (\n", InlayConfig::default()).is_empty());
+    }
+
+    #[test]
+    fn project_wide_parameter_hints_follow_imports_features_and_private_boundaries() {
+        let root = std::path::Path::new("proj");
+        let main_text = concat!(
+            "import lib.helpers as h\n",
+            "fn run() {\n",
+            "  h.greet(\"ann\", 2)\n",
+            "  h.greet(\"bob\")\n",
+            "  h.greet(\"ann\", 2, 3)\n",
+            "  helpers.greet(\"zed\", 5)\n",
+            "  other.greet(1, 2, 3)\n",
+            "  h._secret(1)\n",
+            "  h.missing(1)\n",
+            "  game.rest(8)\n",
+            "}\n",
+        );
+        let index = ProjectIndex::build(
+            root,
+            vec![
+                (root.join("main.uw"), main_text.to_owned()),
+                (
+                    root.join("lib/helpers.uw"),
+                    "fn greet(name: text, count: number = 1) {}\nfn _secret(x: number) {}\n".to_owned(),
+                ),
+                (
+                    root.join("other.uw"),
+                    "fn greet(x: number, y: number, z: number) {}\n".to_owned(),
+                ),
+            ],
+        );
+        let hints = hints_for_text_with_project(
+            "main",
+            "proj/main.uw",
+            main_text,
+            InlayConfig::default(),
+            Some(&index),
+        );
+        let params = |line: u32| -> Vec<String> {
+            hints
+                .iter()
+                .filter(|hint| hint.line == line && hint.kind == KIND_PARAMETER)
+                .map(|hint| hint.label.clone())
+                .collect()
+        };
+        assert_eq!(params(2), ["name:", "count:"], "imported module call");
+        assert_eq!(params(3), ["name:"], "a defaulted trailing parameter may be left out");
+        assert!(params(4).is_empty(), "too many arguments stay silent: {:?}", params(4));
+        assert_eq!(params(5), ["name:", "count:"], "legacy direct feature call");
+        assert_eq!(params(6), ["x:", "y:", "z:"], "same-named fn in another feature is not mixed");
+        assert!(params(7).is_empty(), "private `_secret` does not resolve across files");
+        assert!(params(8).is_empty(), "unknown project function stays silent");
+        assert_eq!(params(9), ["rest_period (hours):"], "kit parameters keep resolving");
+        let owner = hints
+            .iter()
+            .find(|hint| hint.label == "name:" && hint.line == 2)
+            .and_then(|hint| hint.tooltip.clone())
+            .unwrap_or_default();
+        assert!(owner.contains("fn helpers.greet"), "{owner}");
+    }
+
+    #[test]
+    fn duplicate_stem_files_keep_their_own_parameter_names() {
+        let root = std::path::Path::new("proj");
+        let main_text = concat!(
+            "import a.helper as ha\n",
+            "import b.helper as hb\n",
+            "fn run() {\n",
+            "  ha.one(1)\n",
+            "  hb.one(2)\n",
+            "  a_helper.one(3)\n",
+            "  b_helper.one(4)\n",
+            "}\n",
+        );
+        let index = ProjectIndex::build(
+            root,
+            vec![
+                (root.join("main.uw"), main_text.to_owned()),
+                (root.join("a/helper.uw"), "fn one(alpha) {}\n".to_owned()),
+                (root.join("b/helper.uw"), "fn one(beta) {}\n".to_owned()),
+            ],
+        );
+        assert_eq!(index.feature_of_path(&root.join("a/helper.uw")), Some("a_helper"));
+        assert_eq!(index.feature_of_path(&root.join("b/helper.uw")), Some("b_helper"));
+        let hints = hints_for_text_with_project(
+            "main",
+            "proj/main.uw",
+            main_text,
+            InlayConfig::default(),
+            Some(&index),
+        );
+        let line_param = |line: u32| -> Option<String> {
+            hints
+                .iter()
+                .find(|hint| hint.line == line && hint.kind == KIND_PARAMETER)
+                .map(|hint| hint.label.clone())
+        };
+        assert_eq!(line_param(3).as_deref(), Some("alpha:"));
+        assert_eq!(line_param(4).as_deref(), Some("beta:"));
+        assert_eq!(line_param(5).as_deref(), Some("alpha:"));
+        assert_eq!(line_param(6).as_deref(), Some("beta:"));
+    }
+
+    #[test]
+    fn project_ufcs_methods_prefer_own_feature_and_stay_silent_when_ambiguous() {
+        let root = std::path::Path::new("proj");
+        let main_text = concat!(
+            "fn own(t: troop, own_amount: number = 1) {}\n",
+            "fn run(t: troop) {\n",
+            "  t.heal(3)\n",
+            "  t.boost(4)\n",
+            "  t._poke(5)\n",
+            "  t.own(6)\n",
+            "}\n",
+        );
+        let index = ProjectIndex::build(
+            root,
+            vec![
+                (root.join("main.uw"), main_text.to_owned()),
+                (
+                    root.join("lib/a.uw"),
+                    "fn heal(t: troop, delta: number = 1) {}\nfn boost(t: troop, a: number) {}\nfn _poke(t: troop, x: number) {}\n"
+                        .to_owned(),
+                ),
+                (root.join("lib/b.uw"), "fn boost(t: troop, b: number) {}\n".to_owned()),
+            ],
+        );
+        let hints = hints_for_text_with_project(
+            "main",
+            "proj/main.uw",
+            main_text,
+            InlayConfig::default(),
+            Some(&index),
+        );
+        let params = |line: u32| -> Vec<String> {
+            hints
+                .iter()
+                .filter(|hint| hint.line == line && hint.kind == KIND_PARAMETER)
+                .map(|hint| hint.label.clone())
+                .collect()
+        };
+        assert_eq!(params(2), ["delta:"], "unique project method skips the receiver");
+        assert!(params(3).is_empty(), "two features define boost: ambiguous stays silent");
+        assert!(params(4).is_empty(), "private _poke does not resolve from another file");
+        assert_eq!(params(5), ["own_amount:"], "own feature method wins and skips the receiver");
+    }
+
+    #[test]
+    fn project_hints_coexist_with_type_unit_kit_and_std_hints() {
+        let root = std::path::Path::new("proj");
+        let main_text = concat!(
+            "import std.math as m\n",
+            "import lib.helpers as h\n",
+            "var half = 0.5\n",
+            "fn run() {\n",
+            "  let wait_time = 2 seconds\n",
+            "  h.greet(\"ann\", 2)\n",
+            "  game.rest(8)\n",
+            "  let clamped = m.clamp(1, 2, 3)\n",
+            "}\n",
+        );
+        let index = ProjectIndex::build(
+            root,
+            vec![
+                (root.join("main.uw"), main_text.to_owned()),
+                (root.join("lib/helpers.uw"), "fn greet(name: text, count: number = 1) {}\n".to_owned()),
+            ],
+        );
+        let hints = hints_for_text_with_project(
+            "main",
+            "proj/main.uw",
+            main_text,
+            InlayConfig::default(),
+            Some(&index),
+        );
+        let labels = |line: u32| -> Vec<String> {
+            hints.iter().filter(|hint| hint.line == line).map(|hint| hint.label.clone()).collect()
+        };
+        assert!(labels(2).contains(&": number ×1000".to_owned()), "{:?}", labels(2));
+        assert!(
+            labels(4).contains(&": number ×1000 (seconds)".to_owned()),
+            "duration clock unit stays: {:?}",
+            labels(4)
+        );
+        let line5 = labels(5);
+        assert!(line5.contains(&"name:".to_owned()) && line5.contains(&"count:".to_owned()), "{line5:?}");
+        assert_eq!(labels(6), ["rest_period (hours):"]);
+        let line7 = labels(7);
+        for expected in ["x:", "lo:", "hi:"] {
+            assert!(line7.contains(&expected.to_owned()), "std parameter {expected} missing: {line7:?}");
+        }
+    }
+
+    #[test]
+    fn class_method_hints_skip_the_receiver_locally_and_across_files() {
+        let local = concat!(
+            "class Camp max 4 {\n",
+            "  nights = 0\n",
+            "  fn rest(self, hours: number = 1) {\n",
+            "  }\n",
+            "}\n",
+            "fn run() {\n",
+            "  let c = Camp()\n",
+            "  c.rest(2)\n",
+            "}\n",
+        );
+        let local_hints = hints_for_text("doc", "doc.uw", local, InlayConfig::default());
+        let local_params: Vec<&str> = local_hints
+            .iter()
+            .filter(|hint| hint.line == 7 && hint.kind == KIND_PARAMETER)
+            .map(|hint| hint.label.as_str())
+            .collect();
+        assert_eq!(local_params, ["hours:"], "class method skips its `self` receiver: {local_hints:?}");
+
+        let root = std::path::Path::new("proj");
+        let main_text = concat!(
+            "import lib.camp as camp\n",
+            "fn run() {\n",
+            "  let c = Camp()\n",
+            "  c.rest(2)\n",
+            "  c._hidden(3)\n",
+            "}\n",
+        );
+        let index = ProjectIndex::build(
+            root,
+            vec![
+                (root.join("main.uw"), main_text.to_owned()),
+                (
+                    root.join("lib/camp.uw"),
+                    concat!(
+                        "class Camp max 4 {\n",
+                        "  nights = 0\n",
+                        "  fn rest(self, hours: number = 1) {\n",
+                        "  }\n",
+                        "  fn _hidden(self, x: number) {\n",
+                        "  }\n",
+                        "}\n",
+                    )
+                    .to_owned(),
+                ),
+            ],
+        );
+        let hints = hints_for_text_with_project("main", "proj/main.uw", main_text, InlayConfig::default(), Some(&index));
+        let params = |line: u32| -> Vec<String> {
+            hints
+                .iter()
+                .filter(|hint| hint.line == line && hint.kind == KIND_PARAMETER)
+                .map(|hint| hint.label.clone())
+                .collect()
+        };
+        assert_eq!(params(3), ["hours:"], "class methods resolve from their declaring project file");
+        assert!(params(4).is_empty(), "private class methods stay in their file");
     }
 
     #[test]

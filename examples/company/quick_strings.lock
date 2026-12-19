@@ -1,4 +1,4 @@
-1410
+1423
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -1409,3 +1409,16 @@ qstr_Berengar:__A_company_of Berengar:_'A_company_of_rank_{reg55},_captain._Men_
 qstr_Berengar:__Rank_{reg56 Berengar:_'Rank_{reg56},_captain._The_last_road_is_a_road_kings_walk,_not_rabble.'
 qstr_The_caravan_reaches_the_g The_caravan_reaches_the_gates_of_{s28}._The_merchant_pays_{reg58}_denars;_renown_+6,_morale_+4.
 qstr__Finishing_{reg57}_r 'Finishing_{reg57}_runs_is_more_than_most_lords_manage.'_Medals:_{reg58}_gold,_{reg59}_silver,_{reg52}_bronze.
+qstr_Two_dice_against_the_ Two_dice_against_the_men's_two
+qstr_The_guild_s_contract The_guild's_contract
+qstr_The_company_book The_company_book
+qstr_day_{reg59}___favor_ day_{reg59}_-_favor_here_{reg52}
+qstr_Course_and_dice_need Course_and_dice_need_a_scene;_V_cries_in_battle.
+qstr_Free_Company:_{s29}_ Free_Company:_{s29}_-_day_{reg54}
+qstr_Free_Company:_{s37}__ Free_Company:_{s37}_-_day_{reg58}
+qstr_ui:_column_overflows ui:_column_overflows_the_screen_(y_<_0.02)
+qstr_Kapat Kapat
+qstr_The_drill_is_done:_the The_drill_is_done:_the_men_are_sharper_and_wearier._Morale_{reg57}.
+qstr_Mutiny!_The_men_take_th Mutiny!_The_men_take_the_{reg58}_denars_left_in_the_chest_and_three_walk_away.
+qstr_Time_on_the_butts:_{reg5 Time_on_the_butts:_{reg52}_of_{reg53}_down._That_run_does_not_count.
+qstr_The_caravan_reaches_the_ga The_caravan_reaches_the_gates_of_{s36}._The_merchant_pays_{reg58}_denars;_renown_+6,_morale_+4.

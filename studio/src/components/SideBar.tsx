@@ -5,11 +5,20 @@
 import { useCallback, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { PanelLeftOpen } from "lucide-react";
 import Explorer from "../panels/explorer";
+import { PANEL_REGISTRY } from "../lib/panels";
+import { sidebarViews } from "../lib/commands";
+import { chordsOf, formatChords, useKeybindings } from "../keybindings";
 
 export const SIDEBAR_MIN_WIDTH = 180;
 export const SIDEBAR_MAX_WIDTH = 520;
 export const SIDEBAR_DEFAULT_WIDTH = 260;
 const COLLAPSE_DRAG_THRESHOLD = 110;
+
+// Primary sidebar view metadata comes from the registry-backed helper; the
+// explorer is the shell-owned "files" view until it gets its own registry kind.
+const FILES_VIEW =
+  sidebarViews(PANEL_REGISTRY).find((view) => view.id === "files") ??
+  ({ id: "files", label: "Dosyalar", title: "Dosya Gezgini" } as const);
 
 interface SideBarProps {
   hidden?: boolean;
@@ -29,9 +38,13 @@ export default function SideBar({
   onCollapse,
   onExpand,
 }: SideBarProps) {
+  const keybindings = useKeybindings();
   const [dragging, setDragging] = useState(false);
   const startXRef = useRef(0);
   const startWRef = useRef(width);
+  const toggleKeys = formatChords(chordsOf(keybindings.bindings, "view.toggleSidebar"));
+  const shortcutHint = toggleKeys ? ` (${toggleKeys})` : "";
+  const expandTitle = `${FILES_VIEW.label} görünümünü genişlet${shortcutHint}`;
 
   const onSashMouseDown = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>) => {
@@ -89,8 +102,8 @@ export default function SideBar({
         <button
           type="button"
           onClick={onExpand}
-          title="Dosya gezginini genişlet (Ctrl+B)"
-          aria-label="Dosya gezginini genişlet"
+          title={expandTitle}
+          aria-label={expandTitle}
           style={{
             width: 22,
             height: 22,
@@ -118,7 +131,8 @@ export default function SideBar({
         <button
           type="button"
           onClick={onExpand}
-          title="Dosya gezginini genişlet (Ctrl+B)"
+          title={expandTitle}
+          aria-label={`${FILES_VIEW.title} panelini genişlet`}
           style={{
             border: "none",
             background: "transparent",
@@ -138,7 +152,7 @@ export default function SideBar({
             e.currentTarget.style.color = "var(--faint)";
           }}
         >
-          DOSYALAR
+          {FILES_VIEW.label.toLocaleUpperCase("tr-TR")}
         </button>
       </div>
     );

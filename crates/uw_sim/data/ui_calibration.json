@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "source": "crates/uw_core/std/ui.uw",
+  "generator": "tools/gen_editor_assets.py",
+  "screen_w": 1.0,
+  "screen_h": 0.75,
+  "px_aspect": 0.75,
+  "text_color": "#FFFFFF",
+  "dx": {
+    "combo_button": 0.109,
+    "combo_label": 0.164,
+    "game_button": 0.074,
+    "slider": 0.125,
+    "text_box": 0.144
+  },
+  "w1": {
+    "checkbox": 0.018,
+    "combo_button": 0.25,
+    "combo_label": 0.316,
+    "listbox": 0.226,
+    "slider": 0.262,
+    "text_box": 0.285
+  },
+  "h1": {
+    "checkbox": 0.025,
+    "listbox": 0.087
+  }
+}

@@ -6,7 +6,7 @@
 // 4. İç Mekân: custom `new scene.*` creator with live Atlas scenes, `scene_flags`, `terrain_code`, and BRF mesh.
 // Everything generates 100% pure, Atlas-validated UW code (zero compiler gameplay keywords).
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Code2,
@@ -16,11 +16,15 @@ import {
   Layers,
   MapPin,
   Plus,
+  RotateCcw,
+  RotateCw,
   Save,
   ScrollText,
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { iconInfo } from "./partyIcons";
+import { normalizeDegrees } from "./mapHistory";
 import {
   api,
   inTauri,
@@ -118,6 +122,27 @@ function readPartyIcon(record: TableRecord): string {
   return "";
 }
 
+function readPartyDirection(record: TableRecord): number | null {
+  const f = record.fields.find((x) => x.name === "direction");
+  if (!f) return null;
+  if (typeof f.value === "number" && Number.isFinite(f.value)) return f.value;
+  if (f.value && typeof f.value === "object" && !Array.isArray(f.value)) {
+    const v = (f.value as Record<string, unknown>).value;
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+  }
+  const m = (f.text ?? "").match(/-?\d+(?:\.\d+)?/);
+  if (m && m[0]) {
+    const n = Number.parseFloat(m[0]);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+function fmtGrade(n: number): string {
+  const r = Math.round(n * 1000) / 1000;
+  return Number.isInteger(r) ? String(r) : String(r);
+}
+
 function fmtMilli(milli: number): string {
   const sign = milli < 0 ? "-" : "";
   const abs = Math.abs(Math.trunc(milli));
@@ -196,6 +221,14 @@ export interface PartyInspectorCardProps {
   onOpenCode: () => void;
   onOpenFile?: (relPath: string, line?: number) => void;
   onLog: (msg: string) => void;
+  /** Effective direction in degrees (draft-aware) shown in the numeric field. */
+  effectiveDirection?: number;
+  /** Effective icon id (draft-aware, updated by +/- cycling). */
+  effectiveIcon?: string;
+  onUpdateDirectionDraft?: (deg: number) => void;
+  onRotateStep?: (delta: number) => void;
+  /** Safe backend field save (backup + canonical validation + TOCTOU + atomic). */
+  onSaveFields?: (fields: TableSaveFieldInput[]) => Promise<void>;
 }
 
 export default function PartyInspectorCard({
@@ -208,12 +241,18 @@ export default function PartyInspectorCard({
   onOpenCode,
   onOpenFile,
   onLog,
+  effectiveDirection,
+  effectiveIcon,
+  onUpdateDirectionDraft,
+  onRotateStep,
+  onSaveFields,
 }: PartyInspectorCardProps) {
   const isReadOnly = record.mode === "decompile";
   const initialName = unquoteKitText(readPartyField(record, "name")) || record.id;
   const initialFaction = extractRefValue(readPartyField(record, "faction"), "fac_", "faction");
   const initialIcon = readPartyIcon(record);
   const initialMenu = extractRefValue(readPartyField(record, "menu"), "mnu_", "menu");
+  const initialDirection = readPartyDirection(record);
 
   const [section, setSection] = useState<InspectorSection>("general");
 
@@ -224,6 +263,8 @@ export default function PartyInspectorCard({
   const [menuVal, setMenuVal] = useState(initialMenu);
   const [xStr, setXStr] = useState(coords ? coords[0].toFixed(2) : "");
   const [yStr, setYStr] = useState(coords ? coords[1].toFixed(2) : "");
+  const [dirStr, setDirStr] = useState(String(Math.round((effectiveDirection ?? initialDirection ?? 0) * 1000) / 1000));
+  const dirInputRef = useRef<HTMLInputElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState<string | null>(null);
@@ -288,6 +329,7 @@ export default function PartyInspectorCard({
     setFactionVal(extractRefValue(readPartyField(record, "faction"), "fac_", "faction"));
     setIconVal(readPartyIcon(record));
     setMenuVal(extractRefValue(readPartyField(record, "menu"), "mnu_", "menu"));
+    setDirStr(String(Math.round((readPartyDirection(record) ?? 0) * 1000) / 1000));
     setNewIconId(`${clean}_icon`);
     setNewSceneId(`${clean}_street`);
     setNewMenuId(`${clean}_menu`);
@@ -303,6 +345,21 @@ export default function PartyInspectorCard({
       setYStr(coords[1].toFixed(2));
     }
   }, [coords?.[0], coords?.[1]]);
+
+  useEffect(() => {
+    if (effectiveIcon === undefined) return;
+    setIconVal(effectiveIcon);
+  }, [effectiveIcon]);
+
+  useEffect(() => {
+    if (effectiveDirection === undefined) return;
+    if (document.activeElement === dirInputRef.current) return;
+    const rounded = Math.round(effectiveDirection * 1000) / 1000;
+    setDirStr((prev) => {
+      const prevNum = Number.parseFloat(prev);
+      return Number.isFinite(prevNum) && Math.abs(prevNum - rounded) < 0.0005 ? prev : String(rounded);
+    });
+  }, [effectiveDirection]);
 
   useEffect(() => {
     if (!inTauri || !workspace) return;
@@ -405,11 +462,18 @@ export default function PartyInspectorCard({
     window.setTimeout(() => setSavedToast(null), 2400);
   };
 
+  const parsedDir = Number.parseFloat(dirStr);
+  const baseDir = initialDirection ?? 0;
+  const dirChanged =
+    Number.isFinite(parsedDir) &&
+    !(initialDirection === null && parsedDir === 0) &&
+    Math.abs(parsedDir - baseDir) > 0.0005;
   const hasChanges =
     nameVal.trim() !== initialName.trim() ||
     factionVal !== initialFaction ||
     iconVal !== initialIcon ||
     menuVal !== initialMenu ||
+    dirChanged ||
     (coords !== null &&
       (Math.abs(Number.parseFloat(xStr) - coords[0]) > 0.005 ||
         Math.abs(Number.parseFloat(yStr) - coords[1]) > 0.005));
@@ -431,6 +495,9 @@ export default function PartyInspectorCard({
       if (menuVal && menuVal !== initialMenu) {
         fields.push({ name: "menu", text: menuVal });
       }
+      if (dirChanged) {
+        fields.push({ name: "direction", text: fmtGrade(normalizeDegrees(parsedDir)) });
+      }
       const nx = Number.parseFloat(xStr);
       const ny = Number.parseFloat(yStr);
       if (
@@ -449,18 +516,23 @@ export default function PartyInspectorCard({
     setSaving(true);
     setError(null);
     try {
-      await api.tableSaveRecordFields(
-        workspace,
-        record.file,
-        writeMode,
-        record.kind,
-        record.id,
-        fields,
-      );
+      if (onSaveFields) {
+        await onSaveFields(fields);
+      } else {
+        await api.tableSaveRecordFields(
+          workspace,
+          record.file,
+          writeMode,
+          record.kind,
+          record.id,
+          fields,
+        );
+      }
       if (!overrideFields) {
         const nx = Number.parseFloat(xStr);
         const ny = Number.parseFloat(yStr);
         if (Number.isFinite(nx) && Number.isFinite(ny)) onUpdateCoordsDraft(nx, ny);
+        if (dirChanged) onUpdateDirectionDraft?.(normalizeDegrees(parsedDir));
       }
       notifyPathRefresh(record.file);
       onLog(`✔ Mekân güncellendi: party.${record.id} (${fields.map((f) => f.name).join(", ")})`);
@@ -782,6 +854,88 @@ export default function PartyInspectorCard({
             </label>
           </div>
 
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <span style={{ fontSize: 11, color: "var(--muted)" }}>
+              Yön (derece, 0–360° · 0° = kuzey, saat yönü)
+            </span>
+            <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
+              <input
+                ref={dirInputRef}
+                type="number"
+                min={0}
+                max={360}
+                step={1}
+                value={dirStr}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setDirStr(v);
+                  const n = Number.parseFloat(v);
+                  if (Number.isFinite(n)) onUpdateDirectionDraft?.(normalizeDegrees(n));
+                }}
+                onBlur={() => {
+                  const n = Number.parseFloat(dirStr);
+                  const norm = Number.isFinite(n) ? normalizeDegrees(n) : 0;
+                  setDirStr(String(norm));
+                  onUpdateDirectionDraft?.(norm);
+                }}
+                className="uw-input mono"
+                style={{ width: 74, height: 27, fontSize: 11.5 }}
+                title="Parti yönü (derece). [ ve ] tuşları 15° (Shift ile 1°) döndürür."
+              />
+              <button
+                type="button"
+                className="uw-btn uw-btn-sm"
+                style={{ height: 27, padding: "0 6px" }}
+                title="15° sola döndür ([)"
+                onClick={() => {
+                  if (onRotateStep) {
+                    onRotateStep(-15);
+                  } else {
+                    const n = normalizeDegrees((Number.parseFloat(dirStr) || 0) - 15);
+                    setDirStr(String(n));
+                    onUpdateDirectionDraft?.(n);
+                  }
+                }}
+              >
+                <RotateCcw size={12} /> 15°
+              </button>
+              <button
+                type="button"
+                className="uw-btn uw-btn-sm"
+                style={{ height: 27, padding: "0 6px" }}
+                title="15° sağa döndür (])"
+                onClick={() => {
+                  if (onRotateStep) {
+                    onRotateStep(15);
+                  } else {
+                    const n = normalizeDegrees((Number.parseFloat(dirStr) || 0) + 15);
+                    setDirStr(String(n));
+                    onUpdateDirectionDraft?.(n);
+                  }
+                }}
+              >
+                <RotateCw size={12} /> 15°
+              </button>
+              <button
+                type="button"
+                className="uw-btn uw-btn-sm"
+                style={{ height: 27, padding: "0 6px" }}
+                title="Yönü 0° yap (değişiklik Kaydet ile yazılır)"
+                onClick={() => {
+                  setDirStr("0");
+                  onUpdateDirectionDraft?.(0);
+                }}
+              >
+                Sıfırla
+              </button>
+            </div>
+            <span style={{ fontSize: 10, color: "var(--faint)" }}>
+              {initialDirection === null
+                ? "Dosyada yön alanı yok (kit varsayılanı). Değiştirirseniz `direction` alanı eklenir."
+                : "Değer .uw dosyasına derece olarak yazılır; kit radyana çevirir."}
+            </span>
+          </div>
+
           <div style={{ display: "flex", gap: 6, marginTop: 2 }}>
             <button
               type="button"
@@ -798,6 +952,52 @@ export default function PartyInspectorCard({
       ) : section === "icon" ? (
         /* ── TAB 2: HARİTA İKONU + ÖZEL İKON OLUŞTURUCU ── */
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {(() => {
+            const preview = iconInfo(iconVal || initialIcon, record.like || record.kind);
+            return (
+              <div
+                className="uw-card"
+                style={{ display: "flex", alignItems: "center", gap: 9, padding: "8px 9px" }}
+              >
+                <span
+                  aria-hidden
+                  style={{
+                    width: 22,
+                    height: 22,
+                    flexShrink: 0,
+                    background: preview.color,
+                    border: "1.5px solid rgba(0,0,0,0.45)",
+                    borderRadius:
+                      preview.glyph === "square"
+                        ? 3
+                        : preview.glyph === "triangle" || preview.glyph === "diamond"
+                          ? 4
+                          : preview.glyph === "dot"
+                            ? "50%"
+                            : 5,
+                    transform:
+                      preview.glyph === "diamond" || preview.glyph === "square" ? "rotate(45deg)" : undefined,
+                    clipPath:
+                      preview.glyph === "triangle"
+                        ? "polygon(50% 0%, 100% 100%, 0% 100%)"
+                        : preview.glyph === "tent"
+                          ? "polygon(50% 0%, 100% 100%, 0% 100%)"
+                          : preview.glyph === "star"
+                            ? "polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)"
+                            : undefined,
+                  }}
+                />
+                <div style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-strong)" }}>
+                    {preview.label}
+                  </span>
+                  <span className="mono" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+                    {preview.id ? `map_icon.${preview.id}` : "devralınan ikon"} · aile: {preview.familyLabel}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <span style={{ fontSize: 11, color: "var(--muted)" }}>Haritada Görünen 3B İkon</span>
             <SearchSelect

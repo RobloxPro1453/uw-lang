@@ -16,6 +16,7 @@ The release package ships `company/`, `merchant/`, `alex/`, `steve/`, `menu_demo
 - `c8_dip/`: ROADMAP C8 diplomacy slice: a playable shell for the notice queue, the alliance offer on the same queue, and the diplomacy override scripts.
 - `farewell/`: the farewell exam (ROADMAP D9): visit your father in his village - a camera move, a talk box with two choices, and his hunting bow as the parting gift (`features/vn.uw` + `features/farewell.uw`).
 - `parite_1/`: ROADMAP O0.2 parity slice 1: a Diplomacy representative-system kit-build test (deny-terms queue, alliance, diplomacy overrides, drunk-placate dialog system).
+- `parite_4/`: K04 parity example 4, **Kalradya Divanı** (The Divan of Calradia): a pure-UW diplomacy layer in `features/` (20/40/60/80-day treaty ladder, war fatigue, border incidents, hourly royal-letter queue, envoy missions on a two-day flow, tribute both ways, mourning and condolences, daily kingdom AI with a `std.settings` toggle, town/camp menus and dialogs; see its README). Covered by `crates/uw_cli/tests/parity_suite.rs`: layout and locks, `uw check`, lowering/ops checks, a `uw_sim` VM behaviour probe, and an optional `#[ignore]` full kit build.
 - `scene_new_j5/`: a new scene record bound to its scene file (ROADMAP J5).
 - `log_probe/`: a small mod that is wrong on purpose **at runtime**, so `uw log` can be tested against the script errors it writes to `rgl_log.txt` (`uw check` passes; the errors appear in game).
 - `sahibindenemesi/`: the owner's own single-file experiment (`babapromod.uw`).

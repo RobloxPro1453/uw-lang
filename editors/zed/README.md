@@ -26,6 +26,40 @@ Kaynak: <https://zed.dev/docs/extensions/developing-extensions>
 
 ## 1. Yerel kurulum (geliştirme eklentisi)
 
+### Tek komutla kurulum: `uw install-editor zed`
+
+Depo kökünde (bir UW checkout'unda) şunu çalıştırın:
+
+```sh
+uw install-editor zed
+```
+
+Komut, Zed'in `zed: install dev extension` ile yaptığı bağlantının aynısını kurar: bu depodaki
+`editors/zed` klasörünü Zed'in kullanıcı klasöründeki `extensions/installed/uw-lang` yoluna
+bağlar (Unix'te dizin sembolik bağı, Windows'ta junction; yönetici hakkı gerekmez). Rust köprüsü
+ve tree-sitter dilbilgisi bu komutla derlenmez; Zed eklentiyi açılışta ya da **Rebuild** ile
+kendisi derler.
+
+- Zed açıksa eklentiyi otomatik yeniler; `extension.wasm` henüz yoksa Extensions sayfasında
+  (`Ctrl+Shift+X`) UW eklentisinin yanındaki **Rebuild** düğmesine basın ya da
+  `zed: install dev extension` ile `editors/zed` klasörünü seçin.
+- `--source <klasör>`: `editors/zed` yerine başka bir eklenti klasörü kullanır.
+- `--data-dir <klasör>`: Zed kullanıcı klasörünü belirtir (Windows'ta varsayılan
+  `%LOCALAPPDATA%\Zed`, Linux'ta `$XDG_DATA_HOME/zed` ya da `~/.local/share/zed`, macOS'ta
+  `~/Library/Application Support/Zed`).
+- `--print` / `--dry-run`: hiçbir şey yazmadan doğrular ve planı gösterir.
+- `--replace`: `installed/uw-lang` gerçek bir klasörse (yayınlanmış UW eklentisi) onu silmek
+  yerine zaman damgalı yedeğe taşıyıp geliştirme eklentisini bağlar.
+- Komut `extension.toml` içindeki `[grammars.uw]` `rev` değerini ve dilbilgisini doğrular.
+  Yayınlanmış `https://...` deposunda `rev` dilbilgisini içeren commit değilse, önce dilbilgisini
+  commit edip push edin ve `python tools/update_zed_rev.py` ile `rev`'i güncelleyin (bkz. §2–§4).
+- Dilbilgisi yerel `file://` deposundan gelecekse `editors/zed/extension.toml` içindeki
+  `repository` ve `rev`'i §3'teki gibi geçici olarak ayarlayıp yine bu komutu kullanabilirsiniz.
+- `uw` PATH'te değilse komutu derlenmiş ikilinin tam yoluyla çalıştırın; `.uw` dosyalarında
+  `uw lsp` özellikleri için `uw`'nin Zed'in gördüğü PATH'te olması yine gerekir.
+
+### Elle kurulum (Zed arayüzü)
+
 1. `uw` komutunun PATH'te olduğundan emin olun.
 2. Zed'de Extensions sayfasını açın (`Ctrl+Shift+X`) ya da komut paletinde
    **`zed: install dev extension`** komutunu çalıştırın.
@@ -179,14 +213,28 @@ Kaynaklar:
 
 ## 6. Üretilen dosyalar, testler ve lisans notu
 
-`uw words --editor-json` (derleyicinin kapalı kelime sözleşmesi + kit sözlüğü + `std`) tek
-kaynaktır. Zed sorguları ve VS Code grameri elle düzenlenmez:
+Editör varlıklarının iki tek kaynağı vardır; hiçbir üretilmiş dosya elle düzenlenmez:
+
+- `uw words --editor-json` (derleyicinin kapalı kelime sözleşmesi + kit sözlüğü + `std`):
+  VS Code grameri (`editors/vscode/syntaxes/uw.tmLanguage.json`), Zed'in `highlights.scm` ve
+  `brackets.scm` dosyaları ve Studio'nun `uwTokens.json` buradan üretilir.
+- `editors/tree-sitter-uw/queries/indents.scm` ve `outline.scm`: Zed'in
+  `editors/zed/languages/uw/indents.scm` ve `outline.scm` dosyaları bu ortak sorgulardan
+  üretilir. `outline.scm` `@name`/`@item` yakalamalarını aynen taşır. `indents.scm` dosyasındaki
+  nvim-treesitter yakalamaları Zed biçimine çevrilir: iç içe `@indent.begin` / `@indent.end`
+  → `@start` / `@end` (üst düğüme `@indent` eklenir), `@indent.branch` → `@outdent`;
+  Zed'de karşılığı olmayan `@indent.ignore` kuralı atlanır. Kaynak sorguyu değiştirip üreteci
+  yeniden çalıştırın; üretici kaynakları UTF-8 okur, CRLF/LF farkını yok sayar ve çıktıyı her
+  platformda LF satır sonuyla atomik yazar.
 
 ```sh
 python tools/gen_editor_assets.py            # üret
 python tools/gen_editor_assets.py --check    # güncel mi? (bayatsa "Üreteci çalıştır" der)
 python tools/gen_editor_assets.py --check --uw target/debug/uw.exe   # ikili yolu belirtmek için
 ```
+
+`--check` hem `uw words --editor-json` hem de `editors/tree-sitter-uw/queries/` kaynak sorguları
+değiştiğinde bayatlığı bayt düzeyinde yakalar.
 
 Tree-sitter dilbilgisi `editors/tree-sitter-uw/` altındadır (`grammar.js`, üretilmiş `src/`).
 Komutları o klasörde çalıştırın:
@@ -203,7 +251,9 @@ Dilbilgisi artık sözcük düzeyi değil, dilin tamamını ayrıştırır; `tes
 25 test desteklenen her yapıyı kapsar ve `../../examples/` altındaki bütün `.uw` dosyaları
 hatasız ayrıştırılır. Tree-sitter'in ortak sorguları `editors/tree-sitter-uw/queries/`
 altındadır (`folds.scm`, `indents.scm`, `outline.scm`, `textobjects.scm`); Zed'in
-`languages/uw/*.scm` dosyaları yine `tools/gen_editor_assets.py` tarafından üretilir.
+`languages/uw/indents.scm` ve `outline.scm` dosyaları bunlardan, `highlights.scm` ve
+`brackets.scm` dosyaları `uw words --editor-json` sözlüğünden `tools/gen_editor_assets.py`
+tarafından üretilir.
 
 `tree-sitter.json` yalnız dilbilgisi aracının okuduğu künyeyi taşır (`name`, `scope`, `path`,
 `file-types`); Zed sorguları eklentinin `languages/uw/*.scm` dosyalarından gelir. Dilbilgisi

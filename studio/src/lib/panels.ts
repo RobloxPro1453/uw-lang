@@ -27,6 +27,7 @@ import {
   Play,
   Search,
   Shapes,
+  SlidersHorizontal,
   Table,
   Terminal,
   User,
@@ -61,7 +62,9 @@ export type PanelKind =
   | "package"
   | "academy"
   | "sceneprop"
-  | "sim";
+  | "sim"
+  | "tweak"
+  | "screen";
 
 /** Photo bench (Photocraft bridge + fabric quick edit + DDS save) is enabled.
  *  The flag is kept for `panels/model3d` which reads it to show its
@@ -178,27 +181,51 @@ export const PANEL_REGISTRY: readonly PanelMeta[] = [
   },
   {
     kind: "map",
-    title: "Harita Editörü",
+    title: "Harita Atölyesi",
     shortLabel: "Harita",
-    label: "Harita Editörü: Calradia parti konumları",
-    hint: "parti konumlarını düzenle",
+    label: "Harita Atölyesi: arazi, yerleşim, sahneler ve proplar",
+    hint: "arazi, sahneler ve .sco",
     icon: MapIcon,
     category: "modding",
     rail: "primary-top",
     centerRank: 16,
-    component: lazy(() => import("../panels/map")),
+    component: lazy(() => import("../panels/map/scene/MapAtelier")),
   },
   {
     kind: "sceneprop",
-    title: "Sahne / Prop",
+    title: "Sahneler & Proplar",
     shortLabel: "Sahne",
-    label: "Sahne / Prop: sahne kayıtları ve proplar",
-    hint: "sahne kayıtları ve .sco",
+    label: "Sahne / Prop: Harita Atölyesi > Sahneler & Proplar (geçiş)",
+    hint: "sahne kayıtları ve .sco (Harita Atölyesi'nde açılır)",
     icon: Boxes,
     category: "modding",
     rail: "overflow",
     centerRank: 21,
-    component: lazy(() => import("../panels/sceneprop")),
+    component: lazy(() => import("../panels/map/scene/ScenePropRedirect")),
+  },
+  {
+    kind: "tweak",
+    title: "Oyun Ayarları",
+    shortLabel: "Denge",
+    label: "Oyun Ayarları: denge ayarları",
+    hint: "152 G ayar · R salt-okur",
+    icon: SlidersHorizontal,
+    category: "modding",
+    rail: "primary-top",
+    centerRank: 23,
+    component: lazy(() => import("../panels/tweak")),
+  },
+  {
+    kind: "screen",
+    title: "Ekran Önizleme",
+    shortLabel: "Ekran",
+    label: "Ekran Önizleme: 1000×750 tuval ve yerleştirme",
+    hint: "screen önizle ve taşı",
+    icon: Eye,
+    category: "modding",
+    rail: "primary-top",
+    centerRank: 24,
+    component: lazy(() => import("../panels/screen")),
   },
   {
     kind: "translate",

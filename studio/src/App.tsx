@@ -21,6 +21,7 @@ import { ContextMenuProvider, copyToClipboard, useContextMenu, type ContextMenuE
 import { Copy, FolderOpen, X } from "lucide-react";
 import { api as tauriApi, inTauri } from "./api";
 import { PANEL_COMPONENTS, PANEL_REGISTRY, panelTitle, type PanelKind } from "./lib/panels";
+import { loadLayoutFromStorage, writeLayoutToStorage } from "./lib/layout";
 import {
   COMMANDS,
   chordFromEvent,
@@ -59,24 +60,12 @@ const components = Object.fromEntries(
 // Photo bench is rendered standalone (workMode === "photo"), outside dockview.
 const PhotoBench = wrapped("Fotoğraf tezgâhı", PANEL_COMPONENTS.photo);
 
-// Photo opens as a standalone bench, never as a dock tab. Drop legacy dock
-// tabs of that component from saved layouts so they cannot resurrect a second
-// dock copy next to the bench.
-function stripPhotoDockPanels(node: unknown): unknown {
-  if (Array.isArray(node)) {
-    return node
-      .filter((item) => !(item !== null && typeof item === "object" && (item as { component?: unknown }).component === "photo"))
-      .map(stripPhotoDockPanels);
-  }
-  if (node !== null && typeof node === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(node)) {
-      out[key] = stripPhotoDockPanels(value);
-    }
-    return out;
-  }
-  return node;
-}
+// Dock panels that a saved layout may contain. Photo opens as a standalone
+// bench, never as a dock tab, so legacy photo dock tabs are removed by the
+// layout migration instead of resurrecting a second dock copy.
+const DOCK_PANEL_KINDS: ReadonlySet<string> = new Set<string>(
+  PANEL_REGISTRY.map((panel) => panel.kind as string).filter((kind) => kind !== "photo"),
+);
 
 function GuardedTab(props: IDockviewPanelHeaderProps) {
   const { dirtyPaths, consultGuards, pushConsole } = useStudio();
@@ -488,18 +477,26 @@ export default function App() {
       setDock(api);
       try {
         let restored = false;
+        let loaded: ReturnType<typeof loadLayoutFromStorage> | null = null;
         try {
-          const saved =
-            window.localStorage.getItem("uw-dock-layout-v3") ??
-            window.localStorage.getItem("uw-dock-layout-v2");
-          if (saved) {
-            const layout: unknown = JSON.parse(saved);
-            api.fromJSON(stripPhotoDockPanels(layout) as never);
-            restored = true;
-          }
-        } catch {
-          restored = false;
+          loaded = loadLayoutFromStorage(window.localStorage, {
+            allowedComponents: DOCK_PANEL_KINDS,
+            blockedComponents: new Set(["photo"]),
+          });
+        } catch (e) {
+          pushConsole(`✖ Kayıtlı yerleşim okunamadı: ${String(e)}`);
         }
+        if (loaded?.layout) {
+          try {
+            api.fromJSON(loaded.layout as never);
+            restored = api.panels.length > 0;
+          } catch (e) {
+            restored = false;
+            pushConsole(`✖ Kayıtlı yerleşim yüklenemedi: ${String(e)}`);
+          }
+        }
+        if (loaded?.notice) pushConsole(loaded.notice);
+        const migratedNow = Boolean(loaded?.migrated) && restored;
         try {
           // Compare restored editor tabs against the active OR last-opened workspace
           // (so startup doesn't wipe editor tabs while last workspace is still loading!).
@@ -547,12 +544,22 @@ export default function App() {
           }
         };
 
+        let saveErrorLogged = false;
         const saveLayoutNow = () => {
           captureBottomHeight();
+          let result: { ok: boolean; error?: string };
           try {
-            window.localStorage.setItem("uw-dock-layout-v3", JSON.stringify(api.toJSON()));
-          } catch {
-            /* storage unavailable */
+            result = writeLayoutToStorage(window.localStorage, api.toJSON());
+          } catch (e) {
+            result = { ok: false, error: String(e) };
+          }
+          if (!result.ok) {
+            if (!saveErrorLogged) {
+              saveErrorLogged = true;
+              pushConsole(`✖ Yerleşim kaydedilemedi: ${result.error ?? "bilinmeyen hata"}`);
+            }
+          } else {
+            saveErrorLogged = false;
           }
         };
         saveDockLayoutRef.current = saveLayoutNow;
@@ -577,11 +584,13 @@ export default function App() {
           });
         }
         if (!restored && welcome) welcome.focus();
+        // Complete the one-time legacy -> v4 migration after a successful restore.
+        if (migratedNow) saveLayoutNow();
       } catch {
         /* dock still usable via store.openPanel */
       }
     },
-    [setDock],
+    [setDock, pushConsole],
   );
 
   // Resolved command catalog for the palette: metadata from keybindings.ts

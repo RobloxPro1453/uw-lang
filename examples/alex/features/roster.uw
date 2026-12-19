@@ -6,24 +6,20 @@ var close: ui
 
 screen roster {
     on load {
-        let bg = ui.panel(0.30, 0.10, 0.70, 0.70)
-        bg.color = #1E1A14
-        bg.alpha = 220
-        close = ui.button("X")
-        close.position = (0.66, 0.65)
-        let title = ui.text("Your party")
-        title.position = (0.34, 0.65)
+        let (frame, head, close_btn) = ui.window("Your party", 0.30, 0.10, 0.40, 0.60)
+        close = close_btn
+        let c: list[8] of number
+        ui.column(c, 0.34, 0.60, 0.32, 0.033)
         for i in 0..player.num_companion_stacks {
             if i < ROWS {
                 let t = player.stack_get_troop_id(i)   // a troop: the kit names the id after its kind
                 let n = player.stack_get_size(i)
-                let row = ui.text("{t.name}   x{n}")
-                row.position = (0.34, 0.60 - i * 0.033)
+                let row = ui.label(c, "{t.name}   x{n}")
             }
         }
     }
     on event_state_change(o) {
-        if o == close {
+        if ui.closed(o) {
             presentation.duration = 0
         }
     }

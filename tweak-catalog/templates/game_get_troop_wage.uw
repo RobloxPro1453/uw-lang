@@ -1,0 +1,56 @@
+// Kit karşılığı: module_scripts.py:4057-4115 (script_game_get_troop_wage).
+// Active hook form: the answer function returns the weekly wage as a UW number; the
+// compiler divides it back to the engine's whole number and writes trigger_result + reg0.
+// Raw whole-number arithmetic is kept in `ms { }` because the kit truncates at each
+// division step (base / divider, mounted * mul / div, mercenary * mul / div, then
+// * (100 - reduction * leadership) / 100), which milli-scale arithmetic would round differently.
+override script.game_get_troop_wage(troop: troop, party: party) -> number {
+    let wage = 0
+    let level = 0
+    let leadership_level = 0
+    let leadership_bonus = 0
+    let leadership_factor = 0
+    ms {
+        (assign, :wage, 0)
+        (try_begin)
+          (this_or_next|eq, :troop, troop.player)
+          (eq, :troop, troop.kidnapped_girl)
+        (else_try)
+          (is_between, :troop, troop.kingdom_1_pretender, troop.knight_1_1_wife)
+        (else_try)
+          (store_character_level, :level, :troop)
+          (assign, :wage, :level)
+          (val_add, :wage, 3)
+          (val_mul, :wage, :wage)
+          (val_div, :wage, {{TroopWages_BaseWageDivider}})
+        (try_end)
+        (try_begin)
+          (neg|is_between, :troop, troop.npc1, troop.kingdom_1_lord)
+          (troop_is_mounted, :troop)
+          (val_mul, :wage, {{TroopWages_MountedMuliplier}})
+          (val_div, :wage, {{TroopWages_MountedDivider}})
+        (try_end)
+        (try_begin)
+          (is_between, :troop, troop.watchman, troop.mercenaries_end)
+          (val_mul, :wage, {{TroopWages_MercenaryMultiplier}})
+          (val_div, :wage, {{TroopWages_MercenaryDivider}})
+        (try_end)
+        (try_begin)
+          (is_between, :troop, troop.npc1, troop.kingdom_1_lord)
+          (val_mul, :wage, {{TroopWages_CompanionMultiplier}})
+        (try_end)
+        (store_skill_level, :leadership_level, skill.leadership, troop.player)
+        (store_mul, :leadership_bonus, {{TroopWages_ReductionPerLeadership}}, :leadership_level)
+        (store_sub, :leadership_factor, 100, :leadership_bonus)
+        (val_mul, :wage, :leadership_factor)
+        (val_div, :wage, 100)
+        (try_begin)
+          (neq, :troop, troop.player)
+          (neq, :troop, troop.kidnapped_girl)
+          (neg|is_between, :troop, troop.kingdom_1_pretender, troop.knight_1_1_wife)
+          (val_max, :wage, 1)
+        (try_end)
+        (val_mul, :wage, 1000)
+    }
+    return wage
+}

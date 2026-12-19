@@ -6,10 +6,12 @@
 // and two texts cannot be compared at all (only with ""). What is left is joining two pieces, and showing a
 // standby text when the first one is empty.
 
+// Joins `a` and `b` back to back with nothing in between.
 fn join(a: text, b: text) -> text {
     return "{a}{b}"
 }
 
+// Returns `s` when it is not empty, otherwise `other` (a standby text for empty strings).
 fn fallback(s: text, other: text) -> text {
     if s == "" {
         return other

@@ -1,4 +1,4 @@
-804
+808
 qstr_Next_Page Next_Page
 qstr_Game_Rules:^ Game_Rules:^
 qstr_0 0
@@ -803,3 +803,7 @@ qstr_{s27} {s27}
 qstr_{s27}{s37} {s27}{s37}
 qstr_{s29}:_{s36} {s29}:_{s36}
 qstr_{s27}__{s28}__is_dow {s27}_({s28})_is_down
+qstr_Hesap_Makinesi Hesap_Makinesi
+qstr_{s36}___x{reg53} {s36}___x{reg53}
+qstr_ui:_column_overflows ui:_column_overflows_the_screen_(y_<_0.02)
+qstr_Kapat Kapat

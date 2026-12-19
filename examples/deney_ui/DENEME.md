@@ -12,7 +12,7 @@ uw build examples/deney_ui
 Sonra Warband launcher'ından `deney_ui` modunu seçip **Yeni Oyun**'a bas.
 
 - Motorun karakter ekranı / yüz editörü bir kez çıkabilir; normaldir, hızlıca geç.
-- Ardından **ARAYUZ DENEYLERI** menüsü açılır: her deney bir seçenektir (1–13, 11A/11B). **14, 14A, 14B ve OLCUM** için listedeki **DEVAMI** seçeneğine gir. Motor bir menüde en fazla 16 seçenek gösteriyor.
+- Ardından **ARAYUZ DENEYLERI** menüsü açılır: her deney bir seçenektir (1–13, 11A/11B = 15 deney + DEVAMI = 16 seçenek). **14, 14A, 14B, OLCUM ve Haritaya don** için listedeki **DEVAMI** seçeneğine gir. Motor bir menüde en fazla 16 seçenek gösteriyor.
 - Menü açılmazsa veya bir ekrandan haritaya düşersen: haritada **Kamp → Arayuz deneyleri (deney listesi)** aynı menüyü açar.
 - Her deney ekranının başında deney numarası, **BAK** (neye bakılacak) ve **SONUC** (1 = EVET, 2 = HAYIR) yazar.
 - Ekranı kapatmak için sağ alttaki **Kapat / Esc** düğmesi veya **Esc** kullanılır.
@@ -26,11 +26,11 @@ Sonuçları sohbette **`1: evet, 2: hayır, 3: evet…`** diye bildir; olumsuzsa
    Menüde 1'i seçince iki salt-okunur sunum art arda başlar: solda kırmızı **SUNUM A**, sağda yeşil **SUNUM B** paneli. Her panelin altında motorun gözüyle ötekinin aktif görünüp görünmediği (`is_presentation_active = evet/hayir`) de yazar; kapatmak için Esc (ekran 90 sn sonra kendiliğinden de kapanır).
    **Ne gör → evet/hayır:** İki panel (kırmızı A + yeşil B) aynı anda ekranda görünüyor → **evet** / yalnız biri görünüyor → **hayır** (not: hangisi kaldı ve "Motorun gozu" satırı ne dedi).
 
-2. **Liste kutusu (listbox): boyut, seçim, 30 öğede kaydırma**
-   Solda 30 satırlık ("Satir 1"…"Satir 30") liste kutusu; sağda seçilen sıra yazar. Tekerlekle aşağı in, bir satıra tıkla.
-   **Ne gör → evet/hayır:** Kutu makul boyutta (ekranı kaplamıyor), açılışta "Satir 5" seçili ve 30. satıra inip seçince sağda "Secilen sira: 29 (Satir 30)" yazıyor → **evet** / değilse → **hayır**.
+2. **Liste (std.ui `list_view` + `list_row`): boyut, seçim, 30 öğede kaydırma**
+   Solda 30 satırlık ("Satir 1"…"Satir 30") kaydırılır liste; sağda seçilen sıra yazar. Tekerlekle aşağı in, bir satıra tıkla.
+   **Ne gör → evet/hayır:** Liste makul boyutta (ekranı kaplamıyor) ve 30. satıra inip tıklayınca sağda "Secilen sira: 29 (Satir 30)" yazıyor → **evet** / değilse → **hayır**.
 
-3. **Kaydırılır alan (scrollable) içinde 40 satır**
+3. **Kaydırılır liste (std.ui `list_view`): 40 satır**
    Soldaki yeşil çerçeveli alanda "KAYDIR SATIR 1"…"KAYDIR SATIR 40" satırları var. Alanın üzerinde fare tekerleğiyle kaydır.
    **Ne gör → evet/hayır:** Kaydırarak 40. satıra ("KAYDIR SATIR 40") ulaşabiliyorsun → **evet** / ulaşamıyor veya yazılar kesik/taşkın → **hayır**.
 
@@ -43,34 +43,34 @@ Sonuçları sohbette **`1: evet, 2: hayır, 3: evet…`** diye bildir; olumsuzsa
    **Ne gör → evet/hayır:** Tıklayınca seçenekler açılıyor ve birini seçince alttaki "Secilen: …" / "Etiket secimi: …" satırı seçtiğini gösteriyor → **evet** / açılmıyor veya seçim yazmıyor → **hayır**.
 
 6. **Kaydırıcı (slider) değeri**
-   Yeşil ilerleme çubuğunun üstündeki kaydırıcının topuzunu sürükle (0–100). Altta "Kaydirici degeri: …" yazar.
-   **Ne gör → evet/hayır:** Sayı 0–100 arasında değişiyor ve yeşil çubuk onunla birlikte doluyor → **evet** / değişmiyor → **hayır**.
+   Yeşil ilerleme çubuğunun üstündeki kaydırıcının topuzunu sürükle (0–100). Kaydırıcının sağındaki değer yazısı canlı sayıyı gösterir (`std.ui slider_row` + `slider_live`).
+   **Ne gör → evet/hayır:** Sağdaki sayı 0–100 arasında değişiyor ve yeşil çubuk onunla birlikte doluyor → **evet** / değişmiyor → **hayır**.
 
 7. **Animasyon: konum, boyut, saydamlık**
    Yeşil kare başta solda, küçük ve opaktır. "Animasyonu oynat"a bir kez bas, kareyi 2 saniye izle ("Geri al" eski haline döndürür).
    **Ne gör → evet/hayır:** Kare yaklaşık 2 saniyede sağa kayıyor, büyüyor ve saydamlaşıyor → **evet** / ani zıplıyor, hiç oynamıyor veya biri olmuyor → **hayır**.
 
 8. **Fare üstüne gelme (enter/leave) ve tıklama**
-   Fareyi soldaki yeşil kutuya getir, sonra dışarı çıkar; sonra sağdaki "Buraya tikla" düğmesine tıkla (sağ tık da deneyebilirsin).
+   Fareyi soldaki resimli kutuya (`mesh.pic_camp`) getir, sonra dışarı çıkar; sonra sağdaki "Buraya tikla" düğmesine tıkla (sağ tık da deneyebilirsin).
    **Ne gör → evet/hayır:** Kutu üzerindeyken yazı "USTUNDE", çıkınca "DISINDA" oluyor (kutu rengi de değişiyor) ve düğmeye her tıklamada "Tiklama sayisi" artıyor → **evet** / biri olmuyor → **hayır** (not: "Son fare basisi" satırı sağ/sol tıkta 0/1 gösteriyor mu).
 
 9. **Resim/mesh overlay ve resimli düğme**
-   Solda eğik yeşil kare (mesh) ve yanında kılıç resmi (item mesh); ortada mavi büyük resimli düğme.
-   **Ne gör → evet/hayır:** Yeşil eğik kare ile kılıç resmi görünüyor ve mavi resimli düğmeye tıklayınca "Resimli dugmeye tiklama" sayacı artıyor → **evet** / resim yok veya tıklama sayılmıyor → **hayır**.
+   Solda eğik yeşil kare (`ui.panel`) ve yanında kılıç resmi (item mesh); ortada `mesh.pic_camp` resimli düğme.
+   **Ne gör → evet/hayır:** Yeşil eğik kare ile kılıç resmi görünüyor ve resimli düğmeye tıklayınca "Resimli dugmeye tiklama" sayacı artıyor → **evet** / resim yok veya tıklama sayılmıyor → **hayır**.
 
 10. **Yazı boyutu, renk ve saydamlık uçları**
     Alt alta: küçük (0.5x), normal (1.0x), büyük (2.0x) yazı; kırmızı, yeşil, altın renkler; yarı saydam (alfa 128) ve çok saydam (alfa 40) beyaz yazılar.
     **Ne gör → evet/hayır:** Boyutlar belirgin farklı, renkler doğru, alfa 128 yarı saydam ve alfa 40 çok silik ama hâlâ seçilebilir görünüyor → **evet** / birinde sorun var → **hayır**.
 
 11. **Tam ekran sunumdan menüye / haritaya dönüş**
-    Önce **Menuye don**'e bas (deney menüsüne dönmeli). Sonra menüden 11'i yeniden aç ve **Haritaya don**'e bas (haritaya dönmeli).
+    Önce **Menuye don**'e bas (deney menüsüne dönmeli). Sonra menüden 11'i yeniden aç ve **Haritaya don (leave_to_map)**'e bas (haritaya dönmeli).
     **Ne gör → evet/hayır:** Menüye dönüş de haritaya dönüş de temiz (siyah/boş ekran, donuk düğme, parçalı arka plan yok) → **evet** / birinde sorun var → **hayır**.
 
 12. **Esc davranışı**
     Bu ekran açıkken klavyeden **Esc**'ye bir kez bas. (Gerekirse önce "Kapat (Esc)" düğmesini dene.)
     **Ne gör → evet/hayır:** Ekran kapanıp deney menüsüne dönüyor; oyunun duraklatma menüsü açılmıyor, oyun donmuyor → **evet** / kapanmıyor, duraklatma açılıyor veya donuyor → **hayır**.
 
-13. **Ek: onay kutusu (checkbox), ipucu (tooltip) ve menü düğmesi (game_button)**
+13. **Ek: onay kutusu (checkbox), ipucu (tooltip) ve menü düğmesi (`menu_button`)**
     Soldaki "Onay kutusu"na iki kez tıkla; sağdaki "Uzerine gel (ipucu)" düğmesinin üzerine gelip bekle; altındaki "Menu dugmesi"ne tıkla.
     **Ne gör → evet/hayır:** Onay kutusunun işareti değişiyor ve alttaki değer 1/0 oluyor; ipucu düğmesinin üzerine gelince "Ipucu: bu bir tooltip balonudur" balonu çıkıyor ve "Menu dugmesi"ne tıklayınca sayaç artıyor → **evet** / biri olmuyor → **hayır**.
 

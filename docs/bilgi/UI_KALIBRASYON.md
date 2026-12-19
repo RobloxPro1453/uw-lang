@@ -75,7 +75,7 @@ Sütunlar:
 1. Aynı anda tek sunum. İkincisi birincisini kapatır.
 2. Menüden sunum `.start()` ile açılır. `start_background` hiçbir koşulda görünmedi.
 3. Sunumdan haritaya dönüş: `presentation.duration = 0`, ardından `on enter` bloğunda `screen.map()` çağıran bir geçiş menüsüne `jump()`. Sunumun içinden doğrudan `screen.map()` menüye döner.
-4. Bir menü en fazla 16 seçenek gösterir (`docs/KNOWLEDGE.md`).
+4. Bir menü en fazla 16 seçenek gösterir; sınır büyük olasılıkla görünen (koşulu tutan) seçenekler içindir, çünkü Native `town` 26 seçenek tanımlar (`docs/KNOWLEDGE.md`).
 5. y'nin üst sınırı 0.75.
 6. Kayan türler için dx telafisi (§2).
 7. Yazının varsayılan rengi siyah; koyu zeminde renk mutlaka yazılır.

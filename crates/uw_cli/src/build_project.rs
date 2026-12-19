@@ -828,14 +828,44 @@ fn write_missing_names(
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
                 Err(e) => return Err(format!("{}: {e}", path.display())),
             };
+            // Keep the file's own line-ending style: appending `\n` to a CRLF file made mixed
+            // endings (and an unterminated last line stayed unterminated before the new row).
+            let ending: &[u8] = if dominant_translation_ending(&bytes) == "\r\n" {
+                b"\r\n"
+            } else {
+                b"\n"
+            };
             if !bytes.is_empty() && !bytes.ends_with(b"\n") {
-                bytes.push(b'\n');
+                bytes.extend_from_slice(ending);
             }
-            bytes.extend_from_slice(format!("{id}|{}\n", name.text).as_bytes());
+            bytes.extend_from_slice(format!("{id}|{}", name.text).as_bytes());
+            bytes.extend_from_slice(ending);
             std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
     Ok(())
+}
+
+/// Line ending a generated translation row should use: CRLF when the file already has more
+/// CRLF endings than LF-only endings, LF when it has LF endings (including brand-new files,
+/// keeping their historical `\n` shape).
+fn dominant_translation_ending(bytes: &[u8]) -> &'static str {
+    let mut crlf = 0usize;
+    let mut lf = 0usize;
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'\n' {
+            if i > 0 && bytes[i - 1] == b'\r' {
+                crlf += 1;
+            } else {
+                lf += 1;
+            }
+        }
+    }
+    if crlf > lf && crlf > 0 {
+        "\r\n"
+    } else {
+        "\n"
+    }
 }
 
 fn copy_languages_filtered(
@@ -1863,6 +1893,44 @@ source = "module_troops.py:16"
         );
         // The project's own file is only read.
         assert_eq!(std::fs::read_to_string(project.join("languages").join("tr").join("parties.csv")).unwrap(), line);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn write_missing_names_keeps_file_line_endings() {
+        let root = language_scratch("names-ending");
+        let dest = root.join("staging");
+        std::fs::create_dir_all(dest.join("languages").join("tr")).unwrap();
+        // Existing CRLF file without a final newline: new row is CRLF and the last row is ended.
+        std::fs::write(
+            dest.join("languages/tr/parties.csv"),
+            b"\xef\xbb\xbfp_town_5|Uxkhal\r\np_town_6|Old",
+        )
+        .unwrap();
+        // Existing LF file keeps LF.
+        std::fs::write(dest.join("languages/tr/troops.csv"), b"trp_a|A\n").unwrap();
+        let rules = LanguageRules {
+            names: names(&[
+                ("parties", "p_town_6", "tr", "Yeni"),
+                ("troops", "trp_b", "tr", "B"),
+                ("factions", "fac_new", "tr", "Yeni Fraksiyon"),
+            ]),
+            ..LanguageRules::default()
+        };
+        write_missing_names(&dest.join("languages"), &rules, &std::collections::BTreeSet::default()).unwrap();
+        assert_eq!(
+            std::fs::read(dest.join("languages/tr/parties.csv")).unwrap(),
+            b"\xef\xbb\xbfp_town_5|Uxkhal\r\np_town_6|Old\r\np_town_6|Yeni\r\n"
+        );
+        assert_eq!(
+            std::fs::read(dest.join("languages/tr/troops.csv")).unwrap(),
+            b"trp_a|A\ntrp_b|B\n"
+        );
+        // A brand-new file keeps the historical LF shape.
+        assert_eq!(
+            std::fs::read(dest.join("languages/tr/factions.csv")).unwrap(),
+            b"fac_new|Yeni Fraksiyon\n"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

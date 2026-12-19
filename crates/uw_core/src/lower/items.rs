@@ -5,6 +5,8 @@ use super::*;
 
 impl Ctx<'_> {
     pub(super) fn item(&mut self, item: &Item) -> Result<(), Error> {
+        // U06 UI trap warnings: checked on the written item before lowering; never changes output.
+        self.note_ui_item_warnings(item);
         match item {
             // Constants only stand for their value.
             Item::Const { .. } => Ok(()),

@@ -421,3 +421,60 @@ fn lsp_serves_native_override_code_action_and_kit_view_hover_end_to_end() {
         "{only_quickfix:?}"
     );
 }
+
+#[test]
+fn lsp_serves_project_wide_parameter_hints_and_configuration_pull_end_to_end() {
+    let main_text = concat!(
+        "import lib.helpers as h\n",
+        "fn run() {\n",
+        "  h.greet(\"ann\", 2)\n",
+        "  let wait_time = 2 seconds\n",
+        "  game.rest(8)\n",
+        "}\n",
+    );
+    let dir = temp_project(
+        "l16_pull",
+        &[
+            ("main.uw", main_text),
+            ("lib/helpers.uw", "fn greet(name: text, count: number = 1) {}\n"),
+        ],
+    );
+    let main_uri = path_to_uri(&dir.join("main.uw"));
+    let full_range = json!({"start":{"line":0,"character":0},"end":{"line":99,"character":0}});
+    let script = vec![
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+            "rootUri":path_to_uri(&dir),
+            "capabilities":{"workspace":{"configuration":true}}}}),
+        json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+        // The server pulls `uw` settings after `initialized`; answer with types disabled.
+        json!({"jsonrpc":"2.0","id":"uw-config-1","result":[
+            {"inlayHints":{"enabled":true,"types":false}}]}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+            "uri":main_uri,"version":1,"text":main_text}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{
+            "textDocument":{"uri":main_uri},"range":full_range}}),
+        json!({"jsonrpc":"2.0","id":20,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ];
+    let out = run_lsp(&dir, &script);
+    let _ = std::fs::remove_dir_all(&dir);
+    let by_id = replies(&out);
+
+    let pulls: Vec<&Value> = out
+        .iter()
+        .filter(|message| message["method"] == "workspace/configuration")
+        .collect();
+    assert_eq!(pulls.len(), 1, "one initial configuration pull: {pulls:?}");
+    assert_eq!(pulls[0]["id"], "uw-config-1");
+    assert_eq!(pulls[0]["params"]["items"][0]["section"], "uw");
+
+    let hints = by_id[&2]["result"].as_array().expect("inlay hints");
+    let labels: Vec<&str> = hints.iter().filter_map(|hint| hint["label"].as_str()).collect();
+    for expected in ["name:", "count:", "rest_period (hours):"] {
+        assert!(labels.contains(&expected), "missing hint {expected:?} in {labels:?}");
+    }
+    assert!(
+        hints.iter().all(|hint| hint["kind"] == 2),
+        "pulled config disabled type hints (including the duration type): {hints:?}"
+    );
+}

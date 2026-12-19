@@ -19,9 +19,33 @@ import {
   notifyUwDocumentSaved,
   resolveUwDefinition,
   setUwIntelligenceWorkspace,
+  trackUwVirtualModel,
+  untrackUwModel,
   UW_LANG,
 } from "../../monacoSetup";
-import { retryUwLsp, subscribeUwLspNotice, useUwLspStatus } from "./lspClient";
+import {
+  retryUwLsp,
+  subscribeUwLspNotice,
+  useUwLspStatus,
+  type UwLspStatus,
+} from "./lspClient";
+import {
+  installWorkspaceSymbolShortcut,
+  openWorkspaceSymbolPalette,
+  registerWorkspaceSymbolOpenHandler,
+} from "./symbolPalette";
+
+/** Unique synthetic `.uw` path for each read-only CodeView model. The file is
+ *  never written to disk; `uw lsp` only receives the buffer through didOpen so
+ *  hover works on Decompile blocks/records. It lives directly under the
+ *  workspace root (not inside the generated `uw/` project) so the server does
+ *  not schedule full workspace checks for every content change. */
+let codeViewModelSeq = 0;
+
+function nextCodeViewPath(root: string): string {
+  codeViewModelSeq += 1;
+  return `${root.replace(/[\\/]+$/, "")}/.uw-studio-view-${codeViewModelSeq}.uw`;
+}
 
 /** Only `.uw` sources get the UW dialect; every other file (txt/md/csv/…)
  *  is plain text — the UW Monarch keywords must not paint plain prose
@@ -154,6 +178,70 @@ function primaryHover(e: MouseEvent<HTMLButtonElement>, disabled: boolean, on: b
 
 {}
 
+// Language-server status banner: an explicit warning when `uw` cannot be
+// started (missing/invalid path or an incompatible/old binary), when the
+// server version differs from Studio, or when the server dies unexpectedly.
+interface LspBannerInfo {
+  message: string;
+  tone: "warning" | "info";
+  canRetry: boolean;
+}
+
+function lspBannerFor(status: UwLspStatus): LspBannerInfo | null {
+  if (status.kind === "ready" && status.warning) {
+    return {
+      message: status.warning,
+      tone: "warning",
+      canRetry: true,
+    };
+  }
+  if (status.kind === "unavailable") {
+    if (status.reason === "browser") {
+      return {
+        message:
+          "UW dili sunucusu yalnız masaüstü uygulamasında çalışır — tarayıcı önizlemesinde dil zekâsı kapalı.",
+        tone: "info",
+        canRetry: false,
+      };
+    }
+    if (status.reason === "uw-not-found") {
+      return {
+        message:
+          "UW dili sunucusu başlatılamadı: `uw` ikilisi bulunamadı. UW'yi Studio'nun yanına koyun, uw.path ayarını ya da UW_EXE ortam değişkenini tanımlayın (PATH son çare olarak denenir); tamamlama, hover, tanıma git, yeniden adlandırma ve simge arama şu an kapalı.",
+        tone: "warning",
+        canRetry: true,
+      };
+    }
+    if (status.reason === "uw-path-invalid") {
+      return {
+        message: `UW dili sunucusu başlatılamadı: uw.path ayarındaki ikili kullanılamıyor — ${status.detail || "yol geçersiz"}. uw.path ayarını geçerli bir uw.exe dosyasına yönlendirin ya da ayarı kaldırıp UW_EXE ortam değişkenini/Studio yanındaki ikiliyi kullanın; dil özellikleri şu an kapalı.`,
+        tone: "warning",
+        canRetry: true,
+      };
+    }
+    if (status.reason === "incompatible") {
+      return {
+        message: `UW dili sunucusu uyumsuz: ${status.detail || "sunucu LSP el sıkışmasını tamamlayamadı"}. Studio ile uyumlu güncel bir uw ikilisi kullanın (uw update); UW'yi Studio'nun yanına koyun ya da uw.path ayarını/UW_EXE'yi güncel ikiliye yönlendirin. Dil özellikleri şu an kapalı.`,
+        tone: "warning",
+        canRetry: true,
+      };
+    }
+    return {
+      message: `UW dili sunucusu başlatılamadı: ${status.detail || "bilinmeyen hata"}`,
+      tone: "warning",
+      canRetry: true,
+    };
+  }
+  if (status.kind === "disconnected") {
+    return {
+      message: `UW dili sunucusu beklenmedik biçimde kapandı${status.detail ? `: ${status.detail}` : ""}.`,
+      tone: "warning",
+      canRetry: true,
+    };
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // CodeView — controlled Monaco preview (no toolbar, no minimap).
 // ---------------------------------------------------------------------------
@@ -176,11 +264,27 @@ export function CodeView({
   const initialContentRef = useRef(content);
   const initialLanguageRef = useRef(language);
   const initialReadOnlyRef = useRef(readOnly);
+  const store = useStudio();
+  const workspace = store.workspace;
+  const virtualPathRef = useRef<string | null>(
+    workspace ? nextCodeViewPath(workspace) : null,
+  );
+  const virtualRootRef = useRef<string | null>(workspace);
+  const modelWithUriRef = useRef(false);
   // Shared persisted view options ("uw-editor-view", same loader EditorPanel
   // uses): read once at mount so this preview honors the editor's word-wrap
   // and font size instead of hardcoding 13px/no-wrap.
   const [initialViewOpts] = useState<EditorViewOptions>(loadEditorViewOptions);
   const initialViewOptsRef = useRef(initialViewOpts);
+  const lspStatus = useUwLspStatus();
+  const codeBannerInfo = lspBannerFor(lspStatus);
+  const codeBanner = codeBannerInfo && codeBannerInfo.tone === "warning" ? codeBannerInfo : null;
+
+  // A decompile-only workspace may not have an EditorPanel mounted; start the
+  // LSP session here too so CodeView hover reaches `uw lsp`.
+  useEffect(() => {
+    if (workspace) setUwIntelligenceWorkspace(workspace);
+  }, [workspace]);
 
   // Create editor + model exactly once for this mount.
   useEffect(() => {
@@ -191,10 +295,23 @@ export function CodeView({
     let model: TextModel;
     let editor: StandaloneEditor;
     try {
-      model = monaco.editor.createModel(
-        initialContentRef.current,
-        initialLanguageRef.current,
-      );
+      let createdUri: monaco.Uri | null = null;
+      const initialVirtualPath = virtualPathRef.current;
+      if (initialVirtualPath) {
+        try {
+          const candidate = monaco.Uri.file(initialVirtualPath);
+          if (!monaco.editor.getModel(candidate)) createdUri = candidate;
+        } catch {
+          createdUri = null;
+        }
+      }
+      model = createdUri
+        ? monaco.editor.createModel(initialContentRef.current, initialLanguageRef.current, createdUri)
+        : monaco.editor.createModel(initialContentRef.current, initialLanguageRef.current);
+      modelWithUriRef.current = createdUri !== null;
+      if (createdUri && initialVirtualPath && initialLanguageRef.current === UW_LANG) {
+        trackUwVirtualModel(model, initialVirtualPath);
+      }
       editor = monaco.editor.create(host, {
       model,
       theme: documentThemeName(),
@@ -237,6 +354,23 @@ export function CodeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Workspace switch: move the virtual view URI under the new root so hover
+  // keeps resolving the current project's Native docs.
+  useEffect(() => {
+    if (!workspace || workspace === virtualRootRef.current) return;
+    virtualRootRef.current = workspace;
+    if (!modelWithUriRef.current) return;
+    const model = modelRef.current;
+    if (!model) return;
+    const nextPath = nextCodeViewPath(workspace);
+    const prevPath = virtualPathRef.current;
+    virtualPathRef.current = nextPath;
+    if (model.getLanguageId() === UW_LANG) {
+      if (prevPath) untrackUwModel(model);
+      trackUwVirtualModel(model, nextPath);
+    }
+  }, [workspace]);
+
   // Controlled value: only touch the model when the prop really differs.
   useEffect(() => {
     const model = modelRef.current;
@@ -249,6 +383,13 @@ export function CodeView({
     if (!model) return;
     if (model.getLanguageId() !== language) {
       monaco.editor.setModelLanguage(model, language);
+    }
+    if (language === UW_LANG) {
+      if (virtualPathRef.current && modelWithUriRef.current) {
+        trackUwVirtualModel(model, virtualPathRef.current);
+      }
+    } else if (modelWithUriRef.current) {
+      untrackUwModel(model);
     }
   }, [language]);
 
@@ -313,9 +454,45 @@ export function CodeView({
 
   return (
     <div
-      ref={hostRef}
-      style={{ position: "absolute", inset: 0, minWidth: 0, minHeight: 0 }}
-    />
+      style={{
+        position: "absolute",
+        inset: 0,
+        minWidth: 0,
+        minHeight: 0,
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      {codeBanner ? (
+        <div
+          role="alert"
+          style={{
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "6px 8px",
+            background: "color-mix(in srgb, var(--warning) 12%, var(--surface))",
+            borderBottom: "1px solid var(--border)",
+            borderLeft: "3px solid var(--warning)",
+            fontSize: 12,
+            color: "var(--text)",
+            minWidth: 0,
+          }}
+        >
+          <AlertTriangle size={13} color="var(--warning)" style={{ flexShrink: 0 }} />
+          <span
+            style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}
+            title={codeBanner.message}
+          >
+            {codeBanner.message}
+          </span>
+        </div>
+      ) : null}
+      <div style={{ position: "relative", flex: 1, minHeight: 0, minWidth: 0 }}>
+        <div ref={hostRef} style={{ position: "absolute", inset: 0 }} />
+      </div>
+    </div>
   );
 }
 
@@ -351,6 +528,17 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   useEffect(() => {
     setUwIntelligenceWorkspace(workspace);
   }, [workspace]);
+
+  // Ctrl+T workspace symbol quick-pick: route a chosen symbol into the shell's
+  // openEditor action. The shortcut is installed once even if several editor
+  // panels mount.
+  useEffect(() => {
+    const unregister = registerWorkspaceSymbolOpenHandler((targetPath, targetLine) => {
+      openEditorRef.current(targetPath, targetLine);
+    });
+    installWorkspaceSymbolShortcut();
+    return unregister;
+  }, []);
 
   const lspStatus = useUwLspStatus();
   const lspReady = lspStatus.kind === "ready";
@@ -774,6 +962,17 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       },
     });
 
+    const symbolAction = editor.addAction({
+      id: "uw.workspaceSymbol",
+      label: "Çalışma Alanında Simge Ara (UW)",
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyT],
+      contextMenuGroupId: "navigation",
+      contextMenuOrder: 1.6,
+      run: () => {
+        openWorkspaceSymbolPalette();
+      },
+    });
+
     const ctrlClickSub = editor.onMouseDown((ev) => {
       if ((ev.event.ctrlKey || ev.event.metaKey) && ev.target.position) {
         void jumpToDefAt(ev.target.position);
@@ -793,6 +992,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       focusSub?.dispose();
       contentSub.dispose();
       gotoAction.dispose();
+      symbolAction.dispose();
       ctrlClickSub.dispose();
       const model = editor.getModel();
       editorRef.current = null;
@@ -1047,41 +1247,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     if (!externallyChanged) setSaveBlockedExternal(false);
   }, [externallyChanged]);
 
-  // Language-server status banner: an explicit warning when `uw` cannot be
-  // started (e.g. it is missing from PATH) or the server dies unexpectedly.
-  const lspBanner: { message: string; tone: "warning" | "info"; canRetry: boolean } | null = (() => {
-    if (lspStatus.kind === "unavailable") {
-      if (lspStatus.reason === "browser") {
-        return {
-          message:
-            "UW dili sunucusu yalnız masaüstü uygulamasında çalışır — tarayıcı önizlemesinde dil zekâsı kapalı.",
-          tone: "info",
-          canRetry: false,
-        };
-      }
-      if (lspStatus.reason === "uw-not-found") {
-        return {
-          message:
-            "UW dili sunucusu başlatılamadı: `uw` komutu PATH'te bulunamadı. UW'yi PATH'e ekleyin ya da UW_EXE ortam değişkenini tanımlayın; tamamlama, hover, tanıma git ve yeniden adlandırma şu an kapalı.",
-          tone: "warning",
-          canRetry: true,
-        };
-      }
-      return {
-        message: `UW dili sunucusu başlatılamadı: ${lspStatus.detail || "bilinmeyen hata"}`,
-        tone: "warning",
-        canRetry: true,
-      };
-    }
-    if (lspStatus.kind === "disconnected") {
-      return {
-        message: `UW dili sunucusu beklenmedik biçimde kapandı${lspStatus.detail ? `: ${lspStatus.detail}` : ""}.`,
-        tone: "warning",
-        canRetry: true,
-      };
-    }
-    return null;
-  })();
+  const lspBanner = lspBannerFor(lspStatus);
 
   const breadcrumb = useMemo(() => {
     if (!path) return [fileName];

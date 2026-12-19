@@ -39,6 +39,7 @@ EXPECTED_CHECK_IDS = [
     "zed.rev",
     "zed.grammar-worktree",
     "editor-assets.generated",
+    "std-docs.generated",
 ]
 
 FAKE_GEN_SCRIPT = """#!/usr/bin/env python3
@@ -58,6 +59,21 @@ if code == 0:
 else:
     print("bayat: editors/zed/languages/uw/highlights.scm", file=sys.stderr)
     print("Üreteci çalıştır: python tools/gen_editor_assets.py", file=sys.stderr)
+sys.exit(code)
+"""
+
+FAKE_STD_DOCS_SCRIPT = """#!/usr/bin/env python3
+import sys
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+exit_file = here / "_std_exit.txt"
+code = int(exit_file.read_text(encoding="utf-8").strip()) if exit_file.is_file() else 0
+if code == 0:
+    print("güncel: 11 std belgesi eşleşiyor")
+else:
+    print("bayat: docs/std/ui.md", file=sys.stderr)
+    print("Üreteci çalıştır: python tools/gen_std_docs.py", file=sys.stderr)
 sys.exit(code)
 """
 
@@ -254,6 +270,7 @@ on:
     tools_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(REAL_UPDATE_ZED_REV, tools_dir / "update_zed_rev.py")
     _write(tools_dir / "gen_editor_assets.py", FAKE_GEN_SCRIPT)
+    _write(tools_dir / "gen_std_docs.py", FAKE_STD_DOCS_SCRIPT)
 
     if git:
         _git(root, "init", "-q")
@@ -288,7 +305,7 @@ class ReleaseCheckFixtureTests(unittest.TestCase):
         payload, by_id = run_fixture(root)
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["version"], "0.3.1")
-        self.assertEqual(payload["summary"], {"pass": 12, "warn": 0, "fail": 0})
+        self.assertEqual(payload["summary"], {"pass": 13, "warn": 0, "fail": 0})
         self.assertEqual([check["id"] for check in payload["checks"]], EXPECTED_CHECK_IDS)
         for check in payload["checks"]:
             self.assertEqual(check["status"], "PASS", check)
@@ -302,7 +319,7 @@ class ReleaseCheckFixtureTests(unittest.TestCase):
         with contextlib.redirect_stdout(buffer):
             code = release_check.main(["--root", str(root)])
         self.assertEqual(code, 0)
-        self.assertIn("Summary: 12 PASS, 0 WARN, 0 FAIL", buffer.getvalue())
+        self.assertIn("Summary: 13 PASS, 0 WARN, 0 FAIL", buffer.getvalue())
 
     @unittest.skipUnless(GIT, "git is required for the clean-checkout fixture")
     def test_cli_help_json_verbose_and_exit_codes(self) -> None:
@@ -330,8 +347,8 @@ class ReleaseCheckFixtureTests(unittest.TestCase):
         self.assertEqual(ok_proc.returncode, 0, ok_proc.stderr)
         data = json.loads(ok_proc.stdout)
         self.assertTrue(data["ok"])
-        self.assertEqual(data["summary"], {"pass": 12, "warn": 0, "fail": 0})
-        self.assertEqual(len(data["checks"]), 12)
+        self.assertEqual(data["summary"], {"pass": 13, "warn": 0, "fail": 0})
+        self.assertEqual(len(data["checks"]), 13)
         for check in data["checks"]:
             for key in ("id", "status", "message", "hint", "details"):
                 self.assertIn(key, check)
@@ -648,7 +665,7 @@ class ReleaseCheckFixtureTests(unittest.TestCase):
         self.assertIn("uncommitted", result["message"])
         self.assertIn("update_zed_rev.py", result["hint"])
         self.assertTrue(payload["ok"])
-        self.assertEqual(payload["summary"], {"pass": 11, "warn": 1, "fail": 0})
+        self.assertEqual(payload["summary"], {"pass": 12, "warn": 1, "fail": 0})
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
             code = release_check.main(["--root", str(root)])

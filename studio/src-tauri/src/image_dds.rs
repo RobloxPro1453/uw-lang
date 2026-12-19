@@ -185,21 +185,28 @@ pub(crate) async fn write_image_file(path: String, png_data_url: String, format:
 }
 
 pub(crate) fn write_image_file_inner(path: String, png_data_url: String, format: String) -> Result<(), String> {
-    let bytes = png_bytes_from_data_url(&png_data_url)?;
-    let out: Vec<u8> = match parse_output_format(&format)? {
-        OutputFormat::Png => bytes,
-        OutputFormat::LegacyDds => {
-            let img = decode_png_bytes(&bytes)?;
-            encode_dds_bc1(&img.to_rgba8())
-        }
-        OutputFormat::Dds { codec, mips } => {
-            let img = decode_png_bytes(&bytes)?;
-            encode_dds_codec(&img.to_rgba8(), codec, mips)?
-        }
-    };
+    let out = encode_texture_output(&png_data_url, &format)?;
     // Encode fully in memory first: any failure above leaves the target
     // untouched. write_bytes_with_parents uses temp + fsync + rename.
     write_bytes_with_parents(&path, &out)
+}
+
+/// Encode a PNG data URL for a texture output format entirely in memory
+/// (`png`, `dds`, `dds:<codec>[:nomip]`). Shared by `write_image_file` and the
+/// Asset Atelier backup/verify save pipeline (`asset_texture_save`).
+pub(crate) fn encode_texture_output(png_data_url: &str, format: &str) -> Result<Vec<u8>, String> {
+    let bytes = png_bytes_from_data_url(png_data_url)?;
+    match parse_output_format(format)? {
+        OutputFormat::Png => Ok(bytes),
+        OutputFormat::LegacyDds => {
+            let img = decode_png_bytes(&bytes)?;
+            Ok(encode_dds_bc1(&img.to_rgba8()))
+        }
+        OutputFormat::Dds { codec, mips } => {
+            let img = decode_png_bytes(&bytes)?;
+            encode_dds_codec(&img.to_rgba8(), codec, mips)
+        }
+    }
 }
 
 fn decode_png_bytes(bytes: &[u8]) -> Result<DynamicImage, String> {

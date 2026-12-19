@@ -37,6 +37,7 @@ OK
   position_set_x pos53, :x
   position_set_y pos53, :y
   overlay_set_position :a, pos53
+  overlay_set_color :a, 16777215
   create_text_overlay :_uw108, s36
   assign :b, :_uw108
   store_add :_uw109, :x, :w1
@@ -45,6 +46,7 @@ OK
   position_set_x pos53, :_uw109
   position_set_y pos53, :y
   overlay_set_position :b, pos53
+  overlay_set_color :b, 16777215
   create_text_overlay :_uw110, s29
   assign :c, :_uw110
   store_add :_uw111, :x, :w1
@@ -54,6 +56,7 @@ OK
   position_set_x pos53, :_uw112
   position_set_y pos53, :y
   overlay_set_position :c, pos53
+  overlay_set_color :c, 16777215
   assign :_uw113, :a
   assign :_uw114, :b
   assign :_uw115, :c
@@ -68,31 +71,31 @@ OK
   store_script_param :w2, 4
   store_script_param :color, 5
   call_script script_uw_ui_table_row, :x, :y, :w1, :w2
-  assign :_uw135, reg52
-  assign :_uw136, reg53
-  assign :_uw137, reg54
-  assign :a, :_uw135
-  assign :b, :_uw136
-  assign :c, :_uw137
+  assign :_uw136, reg52
+  assign :_uw137, reg53
+  assign :_uw138, reg54
+  assign :a, :_uw136
+  assign :b, :_uw137
+  assign :c, :_uw138
   overlay_set_color :a, :color
   overlay_set_color :b, :color
   overlay_set_color :c, :color
-  assign :_uw138, :a
-  assign :_uw139, :b
-  assign :_uw140, :c
-  assign reg52, :_uw138
-  assign reg53, :_uw139
-  assign reg54, :_uw140
+  assign :_uw139, :a
+  assign :_uw140, :b
+  assign :_uw141, :c
+  assign reg52, :_uw139
+  assign reg53, :_uw140
+  assign reg54, :_uw141
 
 == script uw_ui_table_rule
   store_script_param :x, 1
   store_script_param :y, 2
   store_script_param :w, 3
-  store_add :_uw141, :x, :w
-  store_add :_uw142, :y, 4
-  call_script script_uw_ui_panel, :x, :y, :_uw141, :_uw142
-  assign :_uw143, reg0
-  assign :r, :_uw143
+  store_add :_uw142, :x, :w
+  store_add :_uw143, :y, 4
+  call_script script_uw_ui_panel, :x, :y, :_uw142, :_uw143
+  assign :_uw144, reg0
+  assign :r, :_uw144
   assign reg0, :r
 
 == script uw_ui_table_band
@@ -100,13 +103,13 @@ OK
   store_script_param :y, 2
   store_script_param :w, 3
   store_script_param :step, 4
-  store_sub :_uw144, :y, 5
-  store_add :_uw145, :x, :w
-  store_add :_uw146, :y, :step
-  store_sub :_uw147, :_uw146, 12
-  call_script script_uw_ui_panel, :x, :_uw144, :_uw145, :_uw147
-  assign :_uw148, reg0
-  assign :b, :_uw148
+  store_sub :_uw145, :y, 5
+  store_add :_uw146, :x, :w
+  store_add :_uw147, :y, :step
+  store_sub :_uw148, :_uw147, 12
+  call_script script_uw_ui_panel, :x, :_uw145, :_uw146, :_uw148
+  assign :_uw149, reg0
+  assign :b, :_uw149
   assign reg0, :b
 
 == script uw_mission_frame
@@ -238,8 +241,8 @@ OK
     try_end
 
 == script_origins
-  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]
-  uw_ui_table_row std/ui.uw:150 [store_script_param:150 store_script_param:150 store_script_param:150 store_script_param:150 create_text_overlay:151 assign:151 init_position:152 set_fixed_point_multiplier:152 position_set_x:152 position_set_y:152 overlay_set_position:152 create_text_overlay:153 assign:153 store_add:154 init_position:154 set_fixed_point_multiplier:154 position_set_x:154 position_set_y:154 overlay_set_position:154 create_text_overlay:155 assign:155 store_add:156 store_add:156 init_position:156 set_fixed_point_multiplier:156 position_set_x:156 position_set_y:156 overlay_set_position:156 assign:157 assign:157 assign:157 assign:157 assign:157 assign:157]
-  uw_ui_table_header std/ui.uw:208 [store_script_param:208 store_script_param:208 store_script_param:208 store_script_param:208 store_script_param:208 call_script:209 assign:209 assign:209 assign:209 assign:209 assign:209 assign:209 overlay_set_color:210 overlay_set_color:211 overlay_set_color:212 assign:213 assign:213 assign:213 assign:213 assign:213 assign:213]
-  uw_ui_table_rule std/ui.uw:218 [store_script_param:218 store_script_param:218 store_script_param:218 store_add:219 store_add:219 call_script:219 assign:219 assign:219 assign:220]
-  uw_ui_table_band std/ui.uw:226 [store_script_param:226 store_script_param:226 store_script_param:226 store_script_param:226 store_sub:227 store_add:227 store_add:227 store_sub:227 call_script:227 assign:227 assign:227 assign:228]
+  uw_ui_panel std/ui.uw:62 [store_script_param:62 store_script_param:62 store_script_param:62 store_script_param:62 create_mesh_overlay:63 assign:63 init_position:64 set_fixed_point_multiplier:64 position_set_x:64 position_set_y:64 overlay_set_position:64 store_sub:65 store_mul:65 val_div:65 store_sub:65 store_mul:65 val_div:65 init_position:65 set_fixed_point_multiplier:65 position_set_x:65 position_set_y:65 overlay_set_size:65 assign:66]
+  uw_ui_table_row std/ui.uw:220 [store_script_param:220 store_script_param:220 store_script_param:220 store_script_param:220 create_text_overlay:221 assign:221 init_position:222 set_fixed_point_multiplier:222 position_set_x:222 position_set_y:222 overlay_set_position:222 overlay_set_color:223 create_text_overlay:224 assign:224 store_add:225 init_position:225 set_fixed_point_multiplier:225 position_set_x:225 position_set_y:225 overlay_set_position:225 overlay_set_color:226 create_text_overlay:227 assign:227 store_add:228 store_add:228 init_position:228 set_fixed_point_multiplier:228 position_set_x:228 position_set_y:228 overlay_set_position:228 overlay_set_color:229 assign:230 assign:230 assign:230 assign:230 assign:230 assign:230]
+  uw_ui_table_header std/ui.uw:286 [store_script_param:286 store_script_param:286 store_script_param:286 store_script_param:286 store_script_param:286 call_script:287 assign:287 assign:287 assign:287 assign:287 assign:287 assign:287 overlay_set_color:288 overlay_set_color:289 overlay_set_color:290 assign:291 assign:291 assign:291 assign:291 assign:291 assign:291]
+  uw_ui_table_rule std/ui.uw:296 [store_script_param:296 store_script_param:296 store_script_param:296 store_add:297 store_add:297 call_script:297 assign:297 assign:297 assign:298]
+  uw_ui_table_band std/ui.uw:304 [store_script_param:304 store_script_param:304 store_script_param:304 store_script_param:304 store_sub:305 store_add:305 store_add:305 store_sub:305 call_script:305 assign:305 assign:305 assign:306]

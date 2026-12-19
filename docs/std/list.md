@@ -15,7 +15,7 @@ Kaynak dosya: `crates/uw_core/std/list.uw` · Fonksiyon: 21 · Sınıf: 0 · De�
 fn sum(l: list) -> number
 ```
 
-_Doc yorumu yok: kaynak dosyada bu öğe için açıklama yorumu yok._
+Sum of every element of `l`.
 
 **Parametreler**
 
@@ -31,7 +31,7 @@ _Doc yorumu yok: kaynak dosyada bu öğe için açıklama yorumu yok._
 fn max(l: list) -> number
 ```
 
-_Doc yorumu yok: kaynak dosyada bu öğe için açıklama yorumu yok._
+Largest element of `l`.
 
 **Parametreler**
 
@@ -47,7 +47,7 @@ _Doc yorumu yok: kaynak dosyada bu öğe için açıklama yorumu yok._
 fn min(l: list) -> number
 ```
 
-_Doc yorumu yok: kaynak dosyada bu öğe için açıklama yorumu yok._
+Smallest element of `l`.
 
 **Parametreler**
 
@@ -63,7 +63,7 @@ _Doc yorumu yok: kaynak dosyada bu öğe için açıklama yorumu yok._
 fn contains(l: list, x: number) -> bool
 ```
 
-_Doc yorumu yok: kaynak dosyada bu öğe için açıklama yorumu yok._
+True when at least one element of `l` equals `x`.
 
 **Parametreler**
 
@@ -363,7 +363,7 @@ Sums `f(v)` across all elements of `l`.
 
 _Bir bildirimin hemen üstünde yer almayan serbest yorumlar; kaynak sırasıyla ve kaynaktaki satır düzeniyle._
 
-### Satır 190
+### Satır 194
 
 ```text
 --- Higher-order list helpers (powered by UW first-class `fn` values, zero compiler words) ---

@@ -308,9 +308,9 @@ Persistent multi-instance game-hour timer (ROADMAP K3, pure UW class over uwstor
 
 | Alan | Değer | Açıklama |
 |---|---|---|
-| `start_hour` | `0` | Doc yorumu yok |
-| `duration_hours` | `0` | Doc yorumu yok |
-| `active` | `0` | Doc yorumu yok |
+| `start_hour` | `0` | `now_hours()` snapshot taken when the timer was last started. |
+| `duration_hours` | `0` | Length of the timer's run in game hours (`start_days` stores days * 24). |
+| `active` | `0` | 1 while the timer is running, 0 after `stop` or before the first start. |
 
 **Yöntemler**
 

@@ -452,32 +452,29 @@ fn show_journal() {
 
 screen sty_journal {
     on load {
-        hub.parchment()
-        let face = ui.mesh_with_tableau_material(-1, tableau_material.troop_note_mesh, troop.sty_old_captain)
-        face.size = (0.30, 0.30)
-        face.position = (0.04, 0.30)
-        let title = ui.text("The Broken Banner - the company's journal")
-        title.position = (0.30, 0.66)
-        journal_chapter = ui.text("")
-        journal_chapter.position = (0.30, 0.60)
+        let (frame, wh, close_btn) = ui.window("The Broken Banner - the company's journal", 0.08, 0.08, 0.84, 0.60)
+        journal_close = close_btn
+        let face = ui.portrait(troop.sty_old_captain, 0.11, 0.32, 0.30)
+        let c: list[8] of number
+        ui.column(c, 0.34, 0.58, 0.52, 0.045)
+        journal_chapter = ui.label(c, "")
         journal_chapter.size = (0.9, 0.9)
+        let rc: list[8] of number
+        ui.column(rc, 0.34, 0.51, 0.52, 0.05)
         for i in 0..4 {
-            journal_rows[i] = ui.text("")
-            journal_rows[i].position = (0.30, 0.53 - i * 0.055)
+            journal_rows[i] = ui.label(rc, "")
             journal_rows[i].size = (0.85, 0.85)
         }
-        journal_goal = ui.text("")
-        journal_goal.position = (0.30, 0.26)
+        let gc: list[8] of number
+        ui.column(gc, 0.34, 0.28, 0.52, 0.04)
+        journal_goal = ui.note(gc, "")
         journal_goal.size = (0.85, 0.85)
-        journal_foot = ui.text("")
-        journal_foot.position = (0.30, 0.19)
+        journal_foot = ui.note(gc, "")
         journal_foot.size = (0.85, 0.85)
-        journal_close = ui.button("Return")
-        journal_close.position = (0.80, 0.08)
         show_journal()
     }
     on event_state_change(o) {
-        if o == journal_close {
+        if ui.closed(o) {
             presentation.duration = 0
             hub.open()
         }

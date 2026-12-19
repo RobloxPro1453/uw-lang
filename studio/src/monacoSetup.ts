@@ -324,6 +324,9 @@ interface TrackedDoc {
   uri: string;
   version: number;
   open: boolean;
+  /** Virtual documents (read-only Decompile blocks/records) participate in
+   *  hover/completion but never paint server diagnostics or touch the disk. */
+  virtual: boolean;
   disposables: monaco.IDisposable[];
 }
 
@@ -366,7 +369,8 @@ function detachDoc(doc: TrackedDoc, notifyClose: boolean): void {
   doc.disposables = [];
 }
 
-function trackUwModel(model: monaco.editor.ITextModel, path: string): void {
+function trackUwModel(model: monaco.editor.ITextModel, path: string, virtual = false): void {
+  if (trackedDocs.has(model)) return;
   const key = pathKey(path);
   const previous = trackedByKey.get(key);
   if (previous && previous.model !== model) {
@@ -382,6 +386,7 @@ function trackUwModel(model: monaco.editor.ITextModel, path: string): void {
     uri: pathToFileUri(path),
     version: 0,
     open: false,
+    virtual,
     disposables: [],
   };
   doc.disposables.push(
@@ -437,11 +442,29 @@ export function createUwModel(
   }
 }
 
+/** Attaches a model whose URI is already a `file://` URI to the language
+ *  server as a virtual read-only view (Decompile blocks/records). The server
+ *  sees the buffer through didOpen/didChange so hover cards (`uw view`, kit
+ *  docs, `uw explain`) work, but its diagnostics are not painted. */
+export function trackUwVirtualModel(model: monaco.editor.ITextModel, path: string): void {
+  if (model.uri.scheme !== "file") return;
+  trackUwModel(model, path, true);
+}
+
+/** Detaches a virtual view without disposing its model (used when CodeView
+ *  switches to plaintext REPORT content). */
+export function untrackUwModel(model: monaco.editor.ITextModel): void {
+  const doc = trackedDocs.get(model);
+  if (!doc) return;
+  detachDoc(doc, true);
+  monaco.editor.setModelMarkers(model, "uw-lsp", []);
+}
+
 /** Tells the language server that the file was saved (server runs its full
  *  check on didOpen/didSave; edited buffers are never written by the server). */
 export function notifyUwDocumentSaved(model: monaco.editor.ITextModel): void {
   const doc = trackedDocs.get(model);
-  if (!doc || !doc.open || !isUwLspReady()) return;
+  if (!doc || doc.virtual || !doc.open || !isUwLspReady()) return;
   lspNotify("textDocument/didSave", { textDocument: { uri: doc.uri } });
 }
 
@@ -451,6 +474,10 @@ function handleLspDiagnostics(params: { uri: string; diagnostics: LspDiagnostic[
   if (!path) return;
   const doc = trackedByKey.get(pathKey(path));
   if (!doc) return;
+  if (doc.virtual) {
+    monaco.editor.setModelMarkers(doc.model, "uw-lsp", []);
+    return;
+  }
   monaco.editor.setModelMarkers(
     doc.model,
     "uw-lsp",
@@ -630,6 +657,65 @@ function toMonacoWorkspaceEdit(edit: LspWorkspaceEdit): monaco.languages.Workspa
 // Monaco providers backed by `uw lsp`
 // ---------------------------------------------------------------------------
 
+let currentWorkspace: string | null = null;
+
+function codeFence(text: string): string {
+  const runs = text.match(/`+/g) ?? [];
+  let longest = 0;
+  for (const run of runs) longest = Math.max(longest, run.length);
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return `${fence}text\n${text}\n${fence}`;
+}
+
+/** Extracts the word under a Monaco position the same way `uw lsp`'s
+ *  `word_at` does (letters/digits, `_`, `.`, `$`). Used only for the
+ *  explain fallback when no LSP document is tracked for the model. */
+function uwWordAtPosition(
+  model: monaco.editor.ITextModel,
+  position: monaco.IPosition,
+): { word: string; startColumn: number; endColumn: number } | null {
+  const line = model.getLineContent(position.lineNumber);
+  const isWordChar = (ch: string | undefined): boolean =>
+    ch !== undefined && /[A-Za-z0-9_.$]/.test(ch);
+  let index = Math.min(Math.max(position.column - 1, 0), line.length);
+  if (index >= line.length || !isWordChar(line[index])) {
+    if (index > 0 && isWordChar(line[index - 1])) index -= 1;
+    else return null;
+  }
+  let start = index;
+  while (start > 0 && isWordChar(line[start - 1])) start -= 1;
+  let end = index;
+  while (end < line.length && isWordChar(line[end])) end += 1;
+  const word = line.slice(start, end).replace(/^\.+|\.+$/g, "");
+  if (!word) return null;
+  return { word, startColumn: start + 1, endColumn: end + 1 };
+}
+
+async function explainFallbackHover(
+  model: monaco.editor.ITextModel,
+  position: monaco.IPosition,
+): Promise<monaco.languages.Hover | null> {
+  const located = uwWordAtPosition(model, position);
+  if (!located) return null;
+  let text: string | null = null;
+  try {
+    text = await api.explainWord(located.word, currentWorkspace);
+  } catch {
+    text = null;
+  }
+  const trimmed = text?.trim();
+  if (!trimmed) return null;
+  return {
+    contents: [{ value: codeFence(trimmed) }],
+    range: new monaco.Range(
+      position.lineNumber,
+      located.startColumn,
+      position.lineNumber,
+      located.endColumn,
+    ),
+  };
+}
+
 function completionItemToMonaco(
   model: monaco.editor.ITextModel,
   item: LspCompletionItem,
@@ -764,18 +850,23 @@ function registerUwLspProviders(): void {
   });
 
   // Hover (`uw explain` cards, kit traps, keyword/std/record/local docs).
+  // Read-only views without an LSP document (or while the server is down)
+  // fall back to the one-shot `uw explain --json` command so Decompile hover
+  // stays useful.
   monaco.languages.registerHoverProvider(UW_LANG, {
     provideHover: async (model, position, token) => {
       const doc = docForModel(model);
-      if (!doc) return null;
+      if (!doc) return explainFallbackHover(model, position);
       const result = await lspRequest<LspHover | null>(
         "textDocument/hover",
         { textDocument: { uri: doc.uri }, position: toLspPosition(position) },
         token,
       );
-      if (!result) return null;
+      if (!result) return doc.virtual ? explainFallbackHover(model, position) : null;
       const contents = hoverContents(result.contents);
-      if (contents.length === 0) return null;
+      if (contents.length === 0) {
+        return doc.virtual ? explainFallbackHover(model, position) : null;
+      }
       return {
         contents,
         range: result.range ? rangeForModel(model, result.range) : undefined,
@@ -1008,6 +1099,7 @@ export async function resolveUwDefinition(
 /** Kept for Explorer/Editor callers: starts or stops the `uw lsp` session for
  *  the active project folder. */
 export function setUwIntelligenceWorkspace(root: string | null): void {
+  currentWorkspace = root;
   setUwLspWorkspace(root);
 }
 

@@ -73,7 +73,8 @@ export interface Diagnostic {
 }
 
 /** Result of `list_files`: entries plus whether the backend caps cut the
- *  listing short (4000 entries / depth 6 on the Rust side). */
+ *  listing short (`MAX_LIST_ENTRIES = 100_000` entries / `MAX_LIST_DEPTH = 16`
+ *  in `studio/src-tauri/src/platform.rs`). Callers must show `truncated`. */
 export interface ListFilesResult {
   entries: FileEntry[];
   truncated: boolean;
@@ -236,6 +237,223 @@ export interface BrfSummary {
   warnings: string[];
 }
 
+// ---------------------------------------------------------------------------
+// Asset Atelier writes (S25b, asset_write.rs) and DDS inspection wrappers
+// ---------------------------------------------------------------------------
+
+export interface DdsLevelInfo {
+  level: number;
+  width: number;
+  height: number;
+  bytes: number;
+}
+
+export interface DdsWarning {
+  code: string;
+  detail: string;
+}
+
+export interface DdsInfo {
+  width: number;
+  height: number;
+  format: string;
+  fourcc: string | null;
+  dx10: boolean;
+  flags: number;
+  caps: number;
+  declaredMipCount: number;
+  mipCount: number;
+  levels: DdsLevelInfo[];
+  dataBytes: number;
+  fileBytes: number;
+  expectedMaxMips: number;
+  warbandCompatible: boolean;
+  canPreview: boolean;
+  warnings: DdsWarning[];
+}
+
+export interface AssetFingerprint {
+  size: number;
+  mtimeMs: number;
+  sha256: string;
+}
+
+export interface AssetShaderOption {
+  map: number;
+  colorOp: number;
+  alphaOp: number;
+  flags: number;
+}
+
+export interface AssetShaderDetail {
+  name: string;
+  flags: number;
+  requirements: number;
+  technique: string;
+  alternates: string[];
+  options: AssetShaderOption[];
+  unknownFlags: number;
+  undefined: boolean;
+}
+
+export interface AssetMaterialDetail {
+  name: string;
+  flags: number;
+  shaderName: string;
+  diffuseA: string;
+  diffuseB: string;
+  bump: string;
+  environ: string;
+  specular: string;
+  specularCoeff: number;
+  specularColor: [number, number, number];
+  unknownFlags: number;
+}
+
+export interface AssetTextureRefDetail {
+  name: string;
+  flags: number;
+}
+
+export interface AssetMeshInfo {
+  name: string;
+  flags: number;
+  materialName: string;
+  vertexCount: number;
+  triangleCount: number;
+  boneGroups: number;
+  extraFrames: number;
+}
+
+export interface AssetNamedDetail {
+  name: string;
+  flags: number;
+  count: number;
+}
+
+export interface AssetBrfIssue {
+  severity: "error" | "warning" | "info";
+  code: string;
+  message: string;
+  sectionIndex: number | null;
+}
+
+export interface AssetBrfDoc {
+  path: string;
+  sizeBytes: number;
+  fingerprint: AssetFingerprint;
+  warband: boolean;
+  rfver: number | null;
+  materials: AssetMaterialDetail[];
+  shaders: AssetShaderDetail[];
+  textures: AssetTextureRefDetail[];
+  meshes: AssetMeshInfo[];
+  skeletons: AssetNamedDetail[];
+  animations: AssetNamedDetail[];
+  bodies: AssetNamedDetail[];
+  issues: AssetBrfIssue[];
+}
+
+export type BrfObjectKind = "mesh" | "material" | "texture" | "shader" | "skeleton" | "animation" | "body";
+
+export type BrfEditOp =
+  | { op: "renameObject"; kind: BrfObjectKind; oldName: string; newName: string }
+  | { op: "setFlags"; kind: BrfObjectKind; name: string; flags: number }
+  | {
+      op: "setMaterial";
+      name: string;
+      newName?: string | null;
+      shader?: string | null;
+      slot?: "diffuseA" | "diffuseB" | "bump" | "environ" | "specular" | null;
+      value?: string | null;
+      flags?: number | null;
+      coeff?: number | null;
+      specularRgb?: [number, number, number] | null;
+    }
+  | { op: "deleteObject"; kind: BrfObjectKind; name: string }
+  | { op: "duplicateObject"; kind: BrfObjectKind; source: string; newName: string }
+  | {
+      op: "addObject";
+      kind: BrfObjectKind;
+      name: string;
+      fromPath?: string | null;
+      fromName?: string | null;
+      shader?: string | null;
+      flags?: number | null;
+      diffuseA?: string | null;
+      diffuseB?: string | null;
+      bump?: string | null;
+      environ?: string | null;
+      specular?: string | null;
+      coeff?: number | null;
+      specularRgb?: [number, number, number] | null;
+    };
+
+export interface AssetBrfSaveReport {
+  path: string;
+  relPath: string;
+  bytesWritten: number;
+  sha256: string;
+  backupId: string | null;
+  backupPath: string | null;
+  verified: boolean;
+  warnings: string[];
+  errorCount: number;
+  warningCount: number;
+  opsApplied: number;
+  fingerprint: AssetFingerprint;
+}
+
+export interface AssetBrfValidateResult {
+  path: string;
+  fingerprint: AssetFingerprint;
+  issues: AssetBrfIssue[];
+  errorCount: number;
+  warningCount: number;
+  infoCount: number;
+  roundTripOk: boolean;
+  roundTripError: string | null;
+}
+
+export interface AssetTextureSaveReport {
+  path: string;
+  relPath: string;
+  bytesWritten: number;
+  sha256: string;
+  backupId: string | null;
+  backupPath: string | null;
+  verified: boolean;
+  format: string;
+  width: number;
+  height: number;
+  mipCount: number;
+  warbandCompatible: boolean | null;
+  warnings: string[];
+  fingerprint: AssetFingerprint;
+}
+
+export interface AssetBackupEntry {
+  id: string;
+  originalRel: string;
+  kind: string;
+  createdAt: string;
+  sha256: string;
+  bytes: number;
+  reason: string;
+}
+
+export interface AssetRestoreResult {
+  originalRel: string;
+  bytes: number;
+  sha256: string;
+  preRestoreId: string | null;
+}
+
+export type ImageOutputFormat =
+  | "png"
+  | "dds"
+  | `dds:${"dxt1" | "dxt3" | "dxt5" | "bc5" | "rgba8"}${"" | ":nomip"}`;
+
 /**
  * One expanded BRF mesh (base frame). `positions`/`normals`/`tangents` are
  * base64 little-endian f32 triples per vertex, `uvs` raw f32 pairs (v is NOT
@@ -336,9 +554,18 @@ export const api = {
   convertImageToPngDataUrl(path: string): Promise<string> {
     return invoke("convert_image_to_png_data_url", { path });
   },
-  /** Write an edited PNG data URL to disk: as PNG, or encoded to DDS (BC1). */
-  writeImageFile(path: string, pngDataUrl: string, format: "png" | "dds"): Promise<void> {
+  /** Write an edited PNG data URL to disk: PNG or classic D3D9 DDS (codec + optional :nomip). */
+  writeImageFile(path: string, pngDataUrl: string, format: ImageOutputFormat | string): Promise<void> {
     return invoke("write_image_file", { path, pngDataUrl, format });
+  },
+  /** DDS header/mip/compatibility inspection (`convert_image_to_png_data_url info=true`). */
+  async ddsInfo(path: string): Promise<DdsInfo> {
+    const raw = await invoke<string>("convert_image_to_png_data_url", { path, info: true });
+    return JSON.parse(raw) as DdsInfo;
+  },
+  /** Decode any supported image (incl. DDS mip level) to a PNG data URL. */
+  imageToPngDataUrl(path: string, mip?: number): Promise<string> {
+    return invoke("convert_image_to_png_data_url", { path, mip: mip ?? null });
   },
   /** Image file as a data URL (Photo preview, no asset protocol needed). */
   readImageDataUrl(path: string): Promise<string> {
@@ -539,6 +766,268 @@ export const api = {
   parseBrfMesh(path: string, meshName: string): Promise<BrfMeshDetail> {
     return invoke("parse_brf_mesh", { path, meshName });
   },
+  /** Shader content (requirements, technique, alternates, 16-byte options). */
+  parseBrfShaders(path: string): Promise<AssetShaderDetail[]> {
+    return invoke("parse_brf_shaders", { path });
+  },
+  /** Full lossless BRF document summary + fingerprint for the edit session. */
+  assetBrfOpen(path: string): Promise<AssetBrfDoc> {
+    return invoke("asset_brf_open", { path });
+  },
+  /** Read-only validation + in-memory round-trip check. */
+  assetBrfValidate(path: string): Promise<AssetBrfValidateResult> {
+    return invoke("asset_brf_validate", { path });
+  },
+  /** TOCTOU-checked, backed-up, atomically written BRF edit batch. */
+  assetBrfSave(
+    workspace: string,
+    path: string,
+    expectedSha256: string,
+    ops: BrfEditOp[],
+  ): Promise<AssetBrfSaveReport> {
+    return invoke("asset_brf_save", { workspace, path, expectedSha256, ops });
+  },
+  /** Create a new `.brf` inside the workspace (optionally cloned from a template). */
+  assetBrfCreate(workspace: string, path: string, templatePath?: string | null): Promise<AssetBrfSaveReport> {
+    return invoke("asset_brf_create", { workspace, path, templatePath: templatePath ?? null });
+  },
+  /** Copy an existing BRF file into the workspace (overwrite is backed up + conflict checked). */
+  assetBrfCopyFile(
+    workspace: string,
+    sourcePath: string,
+    destPath: string,
+    overwrite = false,
+    expectedSha256?: string | null,
+  ): Promise<AssetBrfSaveReport> {
+    return invoke("asset_brf_copy_file", {
+      workspace,
+      sourcePath,
+      destPath,
+      overwrite,
+      expectedSha256: expectedSha256 ?? null,
+    });
+  },
+  /** Encode + backup + atomically save a texture (DDS/PNG) inside the workspace. */
+  assetTextureSave(
+    workspace: string,
+    path: string,
+    pngDataUrl: string,
+    format: ImageOutputFormat | string,
+    expectedSha256?: string | null,
+  ): Promise<AssetTextureSaveReport> {
+    return invoke("asset_texture_save", {
+      workspace,
+      path,
+      pngDataUrl,
+      format,
+      expectedSha256: expectedSha256 ?? null,
+    });
+  },
+  /** SHA-256 + size/mtime fingerprint for optimistic concurrency (TOCTOU). */
+  assetFileFingerprint(path: string): Promise<AssetFingerprint> {
+    return invoke("asset_file_fingerprint", { path });
+  },
+  /** Shared backup manifest list (`.uw-studio/backups/<tool>/manifest.json`), newest first. */
+  assetBackupsList(workspace: string, tool = "varlik"): Promise<AssetBackupEntry[]> {
+    return invoke("asset_backups_list", { workspace, tool });
+  },
+  /** Restore a recorded backup (current content backed up as `pre_restore` first). */
+  assetBackupRestore(workspace: string, id: string, tool = "varlik"): Promise<AssetRestoreResult> {
+    return invoke("asset_backups_restore", { workspace, id, tool });
+  },
+  /** Scene Atelier (S19a, read-only): narrow scene/`.sco` index. Uses its own
+   *  bounded scan (never `list_files`) and reports `truncated` explicitly. */
+  sceneIndex(root: string): Promise<SceneIndexResult> {
+    return invoke("scene_index", { root });
+  },
+  /** Opens one `.sco` read-only by workspace-relative path or scene record id. */
+  sceneOpen(root: string, target: { relPath?: string | null; sceneId?: string | null }): Promise<SceneOpenResult> {
+    return invoke("scene_open", {
+      root,
+      relPath: target.relPath ?? null,
+      sceneId: target.sceneId ?? null,
+    });
+  },
+  /** Preview buffers (base64 LE transforms / grids / AI geometry) for an open doc. */
+  scenePreview(docId: string): Promise<ScenePreviewResult> {
+    return invoke("scene_preview", { docId });
+  },
+  /** Releases a read-only scene document slot (backend keeps at most 4 open). */
+  sceneClose(docId: string): Promise<void> {
+    return invoke("scene_close", { docId });
+  },
+  /** "Oyunda Dene (Edit Mode)" probe: source vs installed module file state. */
+  sceneEditModeProbe(
+    root: string,
+    sceneId: string,
+    exePath?: string | null,
+    moduleName?: string | null,
+  ): Promise<SceneEditModeProbeResult> {
+    return invoke("scene_edit_mode_probe", {
+      root,
+      sceneId,
+      exePath: exePath ?? null,
+      moduleName: moduleName ?? null,
+    });
+  },
+  /** S19b semantic object edit on the backend session (raw AI/terrain stay). */
+  sceneApply(docId: string, op: SceneOpPayload): Promise<SceneApplyResult> {
+    return invoke("scene_apply", { docId, op });
+  },
+  sceneUndo(docId: string): Promise<SceneStateResult> {
+    return invoke("scene_undo", { docId });
+  },
+  sceneRedo(docId: string): Promise<SceneStateResult> {
+    return invoke("scene_redo", { docId });
+  },
+  sceneValidate(docId: string): Promise<SceneStateResult> {
+    return invoke("scene_validate", { docId });
+  },
+  /** Validate -> backup -> conflict check -> atomic write -> read-back verify. */
+  sceneSave(
+    docId: string,
+    args: {
+      expectedSha256?: string | null;
+      acceptWarnings?: boolean;
+      overwriteDisk?: boolean;
+      allowCreate?: boolean;
+    },
+  ): Promise<SceneSaveResult> {
+    return invoke("scene_save", {
+      docId,
+      expectedSha256: args.expectedSha256 ?? null,
+      acceptWarnings: args.acceptWarnings ?? false,
+      overwriteDisk: args.overwriteDisk ?? false,
+      allowCreate: args.allowCreate ?? false,
+    });
+  },
+  sceneBackupList(root: string, sceneId: string): Promise<SceneBackupListResult> {
+    return invoke("scene_backup_list", { root, sceneId });
+  },
+  sceneRestoreBackup(
+    root: string,
+    sceneId: string,
+    backupId: string,
+    expectedSha256?: string | null,
+    force?: boolean,
+  ): Promise<SceneRestoreResult> {
+    return invoke("scene_restore_backup", {
+      root,
+      sceneId,
+      backupId,
+      expectedSha256: expectedSha256 ?? null,
+      force: force ?? false,
+    });
+  },
+  sceneImport(
+    root: string,
+    sceneId: string,
+    srcPath: string,
+    expectedTargetSha?: string | null,
+    overwrite?: boolean,
+  ): Promise<SceneImportResult> {
+    return invoke("scene_import", {
+      root,
+      sceneId,
+      srcPath,
+      expectedTargetSha: expectedTargetSha ?? null,
+      overwrite: overwrite ?? false,
+    });
+  },
+  sceneEditModeAdopt(
+    root: string,
+    sceneId: string,
+    args: {
+      exePath?: string | null;
+      moduleName?: string | null;
+      baselineSha?: string | null;
+      source?: "installed" | "source";
+    },
+  ): Promise<SceneAdoptResult> {
+    return invoke("scene_edit_mode_adopt", {
+      root,
+      sceneId,
+      exePath: args.exePath ?? null,
+      moduleName: args.moduleName ?? null,
+      baselineSha: args.baselineSha ?? null,
+      source: args.source ?? "installed",
+    });
+  },
+  /** S19c: decodes a terrain_code hex key into its 15 fields (pure Rust). */
+  terrainCodeDecode(hex: string): Promise<TerrainCodeResult> {
+    return invoke("terrain_code_decode", { hex });
+  },
+  /** S19c: encodes terrain key fields into the canonical 48-hex code. */
+  terrainCodeEncode(fields: TerrainCodeFields): Promise<TerrainCodeResult> {
+    return invoke("terrain_code_encode", { fields });
+  },
+  /** S19d: exports the AI mesh as OBJ text (optionally atomically to disk). */
+  sceneAiObjExport(docId: string, destPath?: string | null): Promise<SceneTextFileResult> {
+    return invoke("scene_ai_obj_export", { docId, destPath: destPath ?? null });
+  },
+  /** S19d: safe OBJ import; only vertex positions when topology matches. */
+  sceneAiObjImport(
+    docId: string,
+    args: { objText?: string | null; srcPath?: string | null; apply?: boolean },
+  ): Promise<SceneAiObjImportResult> {
+    return invoke("scene_ai_obj_import", {
+      docId,
+      objText: args.objText ?? null,
+      srcPath: args.srcPath ?? null,
+      apply: args.apply ?? false,
+    });
+  },
+  /** S19d: elevation -> 16-bit grayscale PNG + JSON metadata. */
+  sceneHeightmapExport(docId: string, destPath?: string | null): Promise<SceneHeightmapExportResult> {
+    return invoke("scene_heightmap_export", { docId, destPath: destPath ?? null });
+  },
+  /** S19d: heightmap PNG+JSON preview or confirmed apply into elevation. */
+  sceneHeightmapImport(
+    docId: string,
+    args: {
+      pngB64?: string | null;
+      pngPath?: string | null;
+      metaJson?: string | null;
+      metaPath?: string | null;
+      apply?: boolean;
+      confirm?: boolean;
+    },
+  ): Promise<SceneHeightmapImportResult> {
+    return invoke("scene_heightmap_import", {
+      docId,
+      pngB64: args.pngB64 ?? null,
+      pngPath: args.pngPath ?? null,
+      metaJson: args.metaJson ?? null,
+      metaPath: args.metaPath ?? null,
+      apply: args.apply ?? false,
+      confirm: args.confirm ?? false,
+    });
+  },
+  /** S19d: selected objects -> portable prefab JSON (relative to anchor). */
+  scenePrefabExport(
+    docId: string,
+    args: { ids: number[]; name?: string | null; anchor?: [number, number, number] | null; destPath?: string | null },
+  ): Promise<SceneTextFileResult> {
+    return invoke("scene_prefab_export", {
+      docId,
+      ids: args.ids,
+      name: args.name ?? null,
+      anchor: args.anchor ?? null,
+      destPath: args.destPath ?? null,
+    });
+  },
+  /** S19d: places a prefab JSON at a world position as one undoable edit. */
+  scenePrefabApply(
+    docId: string,
+    args: { prefabJson?: string | null; srcPath?: string | null; at: [number, number, number] },
+  ): Promise<SceneApplyResult> {
+    return invoke("scene_prefab_apply", {
+      docId,
+      prefabJson: args.prefabJson ?? null,
+      srcPath: args.srcPath ?? null,
+      at: args.at,
+    });
+  },
   /** Safely delete a file or folder strictly inside the active workspace. */
   deleteEntry(path: string, workspaceRoot: string): Promise<void> {
     return invoke("delete_entry", { path, workspaceRoot });
@@ -676,6 +1165,498 @@ export interface TableProjectRecordsResult {
   truncated: boolean;
   /** True when the folder is a core UW project (main.uw, not old-syntax mod). */
   coreProject: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Scene Atelier (S19a read-only `.sco` inspection; SAHNE_ATOLYESI.md §6.7)
+// ---------------------------------------------------------------------------
+
+export interface SceneFinding {
+  code: string;
+  severity: "error" | "warning" | "info";
+  message: string;
+  objectIndex?: number;
+  layerSpec?: number;
+}
+
+export interface SceneScoEntry {
+  relPath: string;
+  fileName: string;
+  size: number;
+  /** "v0" | "v2" | "v3" | "v4" | "not_sco" | "malformed" | "unreadable" */
+  detect: string;
+  version: number | null;
+  sha256?: string | null;
+  objectCount: number;
+  aiVertices: number;
+  aiEdges: number;
+  aiFaces: number;
+  terrainLayers: number;
+  terrainWidth: number | null;
+  terrainHeight: number | null;
+  ownerSceneId?: string | null;
+  orphan: boolean;
+  error?: string | null;
+}
+
+export interface SceneIndexEntry {
+  sceneId: string;
+  recordFile: string;
+  recordLine: number;
+  recordMode: string;
+  recordLike?: string | null;
+  recordError?: string | null;
+  hasSource: boolean;
+  sourceRel: string;
+  /** "ok" | "missing_file" | "override_missing" */
+  status: string;
+  meshName?: string | null;
+  terrainCode?: string | null;
+  sco?: SceneScoEntry | null;
+}
+
+export interface SceneIndexResult {
+  root: string;
+  scenes: SceneIndexEntry[];
+  orphanScos: SceneScoEntry[];
+  missingFiles: string[];
+  truncated: boolean;
+  scanErrors: string[];
+  scannedScoFiles: number;
+  scanLimit: number;
+}
+
+export interface SceneObjectDto {
+  /** Session-stable object id (never written; ask `order` for file order). */
+  index: number;
+  /** 0-based file order (shifts after delete/add). */
+  order: number;
+  typeRaw: number;
+  typeKey: string;
+  id: number;
+  unkHex: string;
+  matrix: number[];
+  pos: [number, number, number];
+  tag: string;
+  tagHex: string;
+  variation1: number;
+  variation2: number | null;
+  scale: [number, number, number] | null;
+  negativeScale: boolean;
+  scaleZero: boolean;
+  hasTag: boolean;
+}
+
+export interface SceneAiSummary {
+  present: boolean;
+  vertices: number;
+  edges: number;
+  faces: number;
+  encoding: string;
+  faceCountMinusOne: number;
+  hasMoreFaces: number;
+  empty: boolean;
+}
+
+export interface SceneTerrainLayerSummary {
+  specNo: number;
+  name: string;
+  enabled: number;
+  kind: "u8" | "f32" | "u32" | "opaque" | string;
+  cellCount: number;
+  rleBlocks: number;
+  hasCells: boolean;
+}
+
+export interface SceneTerrainSummary {
+  present: boolean;
+  width: number;
+  height: number;
+  layerCount: number;
+  opaque: boolean;
+  layers: SceneTerrainLayerSummary[];
+  hasElevation: boolean;
+  hasColor: boolean;
+  textureLayers: number;
+}
+
+export interface SceneSummary {
+  objectCount: number;
+  typeCounts: {
+    prop: number;
+    entry: number;
+    item: number;
+    unused: number;
+    plant: number;
+    passage: number;
+    unknown: number;
+  };
+  negativeScaleCount: number;
+  nonUnitScaleCount: number;
+  ai: SceneAiSummary;
+  terrain: SceneTerrainSummary;
+  tailBytes: number;
+}
+
+export interface SceneCapabilities {
+  editObjects: boolean;
+  editAiVertices: boolean;
+  editAiTopology: boolean;
+  editTerrainTexture: boolean;
+  editTerrainColor: boolean;
+  editTerrainElevation: boolean;
+  save: boolean;
+  /** Why the color brush stays disabled (CHECKUP #5 gate); shown as tooltip. */
+  editTerrainColorReason?: string | null;
+  /** S19d: why AI topology stays disabled (CHECKUP #11 gate). */
+  editAiTopologyReason?: string | null;
+}
+
+export interface SceneAiDiagnostics {
+  vertices: number;
+  edges: number;
+  faces: number;
+  encoding: string;
+  boundaryEdges: number;
+  nonManifoldEdges: number;
+  faceCountMinusOne: number;
+  hasMoreFaces: number;
+  nonTriQuadFaces: number;
+  zeroAreaFaces: number;
+  duplicateVertices: number;
+  components: number;
+  nonfiniteVertices: number;
+  outOfRangeRefs: number;
+  belowGroundVertices: number;
+  topologyDataEligible: boolean;
+  topologyGateReason: string;
+}
+
+export interface SceneAiInfo {
+  present: boolean;
+  empty: boolean;
+  encoding: string;
+  vertices: Array<[number, number, number]>;
+  diagnostics: SceneAiDiagnostics | null;
+  topologyGateReason: string;
+}
+
+export interface SceneTextFileResult {
+  text: string;
+  bytes: number;
+  sha256: string;
+  wrotePath?: string | null;
+}
+
+export interface SceneAiObjImportResult {
+  applied: boolean;
+  changed: number;
+  ignoredRecords: number;
+  vertices: number;
+  faces: number;
+  topologyMatches: boolean;
+  message: string;
+}
+
+export interface SceneHeightmapExportResult {
+  pngB64: string;
+  metaJson: string;
+  width: number;
+  height: number;
+  minHeight: number;
+  maxHeight: number;
+  pngBytes: number;
+  pngSha256: string;
+  wrotePath?: string | null;
+  wroteMetaPath?: string | null;
+}
+
+export interface SceneHeightmapImportResult {
+  applied: boolean;
+  changed: number;
+  clipped: number;
+  width: number;
+  height: number;
+  minHeight: number;
+  maxHeight: number;
+  cells: number;
+  message: string;
+}
+
+export interface TerrainCodeFields {
+  seed1: number;
+  seed2: number;
+  deepWater: number;
+  seed3: number;
+  sizeX: number;
+  sizeY: number;
+  shadeOccluded: number;
+  placeRiver: number;
+  valley: number;
+  hillHeight: number;
+  ruggedness: number;
+  vegetation: number;
+  regionType: number;
+  regionDetail: number;
+  disableGrass: number;
+}
+
+export interface TerrainCodeError {
+  field?: string | null;
+  code: string;
+  message: string;
+}
+
+export interface TerrainCodeResult {
+  fields: TerrainCodeFields | null;
+  hex: string;
+  valid: boolean;
+  errors: TerrainCodeError[];
+  warnings: string[];
+}
+
+export interface SceneOpenResult {
+  docId: string;
+  writable: boolean;
+  reason: string;
+  detectReason?: string | null;
+  detect: string;
+  version: number | null;
+  relPath: string;
+  fileName: string;
+  size: number;
+  sha256?: string | null;
+  summary: SceneSummary;
+  objects: SceneObjectDto[];
+  findings: SceneFinding[];
+  capabilities: SceneCapabilities;
+  ai: SceneAiInfo;
+}
+
+export interface ScenePreviewObject {
+  index: number;
+  typeRaw: number;
+  id: number;
+  tag: string;
+  pos: [number, number, number];
+  matrix: number[];
+  scale: [number, number, number];
+}
+
+export interface ScenePreviewAi {
+  verticesB64: string;
+  edges: Array<[number, number]>;
+  faces: number[][];
+}
+
+export interface ScenePreviewTerrainLayer {
+  specNo: number;
+  name: string;
+  enabled: number;
+  kind: "u8" | "f32" | "u32" | "opaque" | string;
+  cellsB64?: string | null;
+}
+
+export interface ScenePreviewTerrain {
+  width: number;
+  height: number;
+  layers: ScenePreviewTerrainLayer[];
+}
+
+export interface ScenePreviewResult {
+  docId: string;
+  version: number | null;
+  objects: ScenePreviewObject[];
+  ai: ScenePreviewAi | null;
+  terrain: ScenePreviewTerrain | null;
+  bounds: { min: [number, number, number]; max: [number, number, number] } | null;
+  previewLimited: boolean;
+  limitReason?: string | null;
+}
+
+export interface SceneEditModeProbeResult {
+  sceneId: string;
+  sourceRel: string;
+  sourceExists: boolean;
+  sourceSize?: number | null;
+  sourceSha256?: string | null;
+  sourceVersion: number | null;
+  exePath: string;
+  exeFound: boolean;
+  moduleName: string;
+  moduleDir: string;
+  moduleDirFound: boolean;
+  moduleIniFound: boolean;
+  installedPath: string;
+  installedExists: boolean;
+  installedSize?: number | null;
+  installedSha256?: string | null;
+  installedVersion: number | null;
+  changed: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Scene Atelier (S19b editable objects: state, ops, save, backups, import)
+// ---------------------------------------------------------------------------
+
+export interface SceneStateResult {
+  docId: string;
+  writable: boolean;
+  reason: string;
+  detect: string;
+  version: number | null;
+  relPath: string;
+  size: number;
+  baseSha256?: string | null;
+  dirty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel?: string | null;
+  redoLabel?: string | null;
+  summary: SceneSummary;
+  objects: SceneObjectDto[];
+  findings: SceneFinding[];
+  capabilities: SceneCapabilities;
+  ai: SceneAiInfo;
+}
+
+export interface SceneApplyResult {
+  state: SceneStateResult;
+  added: number[];
+  redoCleared: boolean;
+}
+
+export interface SceneFieldPatchPayload {
+  typeRaw?: number;
+  id?: number;
+  tag?: string;
+  variation1?: number;
+  variation2?: number;
+}
+
+export interface SceneAddItemPayload {
+  typeRaw: number;
+  id: number;
+  pos: [number, number, number];
+  matrix?: number[];
+  tag?: string;
+  variation1?: number;
+  variation2?: number;
+  scale?: number[] | null;
+  allowUnkZero?: boolean;
+}
+
+export type SceneOpPayload =
+  | { kind: "setFields"; ids: number[]; fields: SceneFieldPatchPayload }
+  | {
+      kind: "setPosition";
+      ids: number[];
+      pos?: [number, number, number];
+      delta?: [number, number, number];
+    }
+  | { kind: "rotate"; ids: number[]; axis: "x" | "y" | "z" | "u"; degrees: number }
+  | { kind: "setRotationEuler"; ids: number[]; euler: [number, number, number] }
+  | { kind: "resetRotation"; ids: number[] }
+  | { kind: "scale"; ids: number[]; scale: [number, number, number] }
+  | { kind: "scaleBy"; ids: number[]; factor: [number, number, number] }
+  | { kind: "resetScale"; ids: number[] }
+  | { kind: "addObjects"; items: SceneAddItemPayload[] }
+  | { kind: "deleteObjects"; ids: number[] }
+  | { kind: "duplicateObjects"; ids: number[]; offset: [number, number, number] }
+  | {
+      kind: "randomize";
+      ids: number[];
+      rotationDeg?: [number, number] | null;
+      scaleRange?: [number, number] | null;
+      seed: number;
+    }
+  | { kind: "snapToGround"; ids: number[]; zOffset?: number }
+  | {
+      kind: "terrainStroke";
+      layerSpec: number;
+      mode: "raise" | "lower" | "smooth" | "level" | "paint" | "erase" | "color";
+      samples: Array<[number, number]>;
+      radius: number;
+      weight: number;
+      hardness: number;
+      strength?: number | null;
+      targetLevel?: number | null;
+      color?: number | null;
+    }
+  | {
+      kind: "terrainFill";
+      layerSpec: number;
+      mode: "paint" | "erase" | "level" | "color";
+      value?: number;
+      color?: number | null;
+    }
+  | {
+      kind: "aiMoveVertices";
+      ids: number[];
+      delta?: [number, number, number];
+      positions?: Array<[number, number, number]>;
+    }
+  | { kind: "aiTopology"; topologyOp: string }
+  | { kind: "terrainOffset"; amount: number };
+
+export interface SceneSaveResult {
+  ok: boolean;
+  bytesWritten: number;
+  sha256: string;
+  backupId?: string | null;
+  findings: SceneFinding[];
+  warnings: number;
+  errors: number;
+  savedAt: string;
+  state: SceneStateResult;
+}
+
+export interface SceneBackupEntry {
+  id: string;
+  createdAt: string;
+  sha256: string;
+  bytes: number;
+  reason: string;
+  version?: number | null;
+  objectCount?: number | null;
+}
+
+export interface SceneBackupListResult {
+  sceneId: string;
+  relDir: string;
+  entries: SceneBackupEntry[];
+}
+
+export interface SceneRestoreResult {
+  ok: boolean;
+  sha256: string;
+  bytesWritten: number;
+  preRestoreBackupId?: string | null;
+  version: number | null;
+}
+
+export interface SceneImportResult {
+  targetRel: string;
+  sha256: string;
+  bytesWritten: number;
+  version: number | null;
+  objectCount: number;
+  backupId?: string | null;
+}
+
+export interface SceneAdoptResult {
+  imported: boolean;
+  sha256: string;
+  bytesWritten: number;
+  backupId?: string | null;
+  version: number | null;
+  objectCount: number;
+  diff: {
+    objectsFrom: number;
+    objectsTo: number;
+    versionFrom: number | null;
+    versionTo: number | null;
+  };
 }
 
 /** One option of an `uw-flow/1` graph node (crates/uw_cli/src/flow_json.rs). */

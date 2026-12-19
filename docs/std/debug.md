@@ -117,6 +117,6 @@ Prints the current assertion summary (`passed / failed`) to the in-game message 
 
 | Değişken | Kaynak | Açıklama |
 |---|---|---|
-| `assert_passed` | `var assert_passed = 0` | Doc yorumu yok |
-| `assert_failed` | `var assert_failed = 0` | Doc yorumu yok |
-| `counters` | `var counters: list[16]` | Doc yorumu yok |
+| `assert_passed` | `var assert_passed = 0` | Number of passing checks recorded by `assert_eq` / `assert_true` since the last `reset_all`. |
+| `assert_failed` | `var assert_failed = 0` | Number of failing checks recorded by `assert_eq` / `assert_true` since the last `reset_all`. |
+| `counters` | `var counters: list[16]` | Sixteen general-purpose counter slots (0..15) read and updated by `counter_get`, `counter_inc`, and `counter_reset`. |

@@ -3,7 +3,7 @@
 //   zero inline clutter, and a pinned Photoshop-style footer action strip.
 // - `Özellikler`: 4-tab Location/Structure Inspector (Genel, İkon, Menü, İç Mekân) + Zone/Route editor.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
   ChevronDown,
@@ -30,9 +30,23 @@ import type {
   MapZone,
   NativeParty,
   TableRecord,
+  TableSaveFieldInput,
 } from "../../api";
 import { copyToClipboard } from "../../components/ContextMenu";
+import SearchSelect from "../../components/SearchSelect";
 import PartyInspectorCard from "./PartyInspectorCard";
+import { ICON_CATALOG, iconInfo } from "./partyIcons";
+import { normalizeDegrees } from "./mapHistory";
+
+export interface NativeOverrideEdits {
+  name?: string;
+  direction?: number;
+  x?: number;
+  y?: number;
+  icon?: string;
+  faction?: string;
+  menu?: string;
+}
 
 export type RightPanelTab = "layers" | "inspector";
 
@@ -282,12 +296,216 @@ export interface MapLayersPanelProps {
   onDeleteParty?: (party: TableRecord) => Promise<void>;
   onOpenPartyCode: (party: TableRecord) => void;
   onOpenFile?: (relPath: string, line?: number) => void;
-  onOverrideNativeParty: (np: NativeParty) => Promise<void>;
+  onOverrideNativeParty: (np: NativeParty, edits?: NativeOverrideEdits) => Promise<void>;
+  /** Draft-aware presentation + editing hooks for party tools. */
+  effectiveName?: (party: TableRecord) => string;
+  effectiveDirection?: (party: TableRecord) => number;
+  effectiveIcon?: (party: TableRecord) => string;
+  onUpdatePartyDirectionDraft?: (party: TableRecord, deg: number) => void;
+  onRotatePartyStep?: (party: TableRecord, delta: number) => void;
+  onSavePartyFields?: (party: TableRecord, fields: TableSaveFieldInput[]) => Promise<void>;
   onExportZones: () => Promise<void>;
   onLog: (msg: string) => void;
   authoringBusy: boolean;
   exporting: boolean;
   saving: boolean;
+}
+
+function NativePartyEditor({
+  np,
+  busy,
+  readOnly,
+  onOverride,
+}: {
+  np: NativeParty;
+  busy: boolean;
+  readOnly: boolean;
+  onOverride: (np: NativeParty, edits?: NativeOverrideEdits) => Promise<void>;
+}) {
+  const [nameVal, setNameVal] = useState(np.name);
+  const [dirStr, setDirStr] = useState("0");
+  const [xStr, setXStr] = useState(np.x.toFixed(2));
+  const [yStr, setYStr] = useState(np.y.toFixed(2));
+  const [iconVal, setIconVal] = useState("");
+  const [factionVal, setFactionVal] = useState("");
+  const [menuVal, setMenuVal] = useState("");
+  useEffect(() => {
+    setNameVal(np.name);
+    setDirStr("0");
+    setXStr(np.x.toFixed(2));
+    setYStr(np.y.toFixed(2));
+    setIconVal("");
+    setFactionVal("");
+    setMenuVal("");
+  }, [np.id, np.name, np.x, np.y]);
+
+  const iconPreview = iconInfo(iconVal, np.kind);
+  const buildEdits = (): NativeOverrideEdits => {
+    const edits: NativeOverrideEdits = {};
+    const trimmedName = nameVal.trim();
+    if (trimmedName && trimmedName !== np.name) edits.name = trimmedName;
+    const dir = Number.parseFloat(dirStr);
+    if (dirStr.trim() !== "" && Number.isFinite(dir) && Math.abs(dir) > 0.0005) {
+      edits.direction = normalizeDegrees(dir);
+    }
+    const nx = Number.parseFloat(xStr);
+    const ny = Number.parseFloat(yStr);
+    if (Number.isFinite(nx) && Math.abs(nx - np.x) > 0.005) edits.x = round2(nx);
+    if (Number.isFinite(ny) && Math.abs(ny - np.y) > 0.005) edits.y = round2(ny);
+    if (iconVal.trim()) edits.icon = iconVal.trim();
+    if (factionVal.trim()) edits.faction = factionVal.trim();
+    if (menuVal.trim()) edits.menu = menuVal.trim();
+    return edits;
+  };
+  const edits = buildEdits();
+  const changedCount = Object.keys(edits).length;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <span className="uw-heading" style={{ fontSize: 13.5 }}>{np.name}</span>
+          <span className="uw-badge">{np.system ? "Sistem" : "Native"}</span>
+        </div>
+        <div className="mono" style={{ fontSize: 11, color: "var(--muted)", marginTop: 3 }}>
+          party.{np.id} · ({np.x.toFixed(1)}, {np.y.toFixed(1)})
+        </div>
+      </div>
+      <div style={{ fontSize: 11.5, color: "var(--muted)", lineHeight: 1.5 }}>
+        Native Kalradya yerleşimi salt okunurdur. Değiştirmek istediğin alanları düzenle ve
+        “Projede Ez ve Düzenle” ile onayla; yalnız değişen alanlar projendeki
+        <span className="mono"> override party.{np.id}</span> bloğuna yazılır.
+      </div>
+
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+        Görünen Ad (değiştirmek için)
+        <input
+          value={nameVal}
+          onChange={(e) => setNameVal(e.target.value)}
+          className="uw-input"
+          style={{ height: 27, fontSize: 12 }}
+          disabled={readOnly}
+        />
+      </label>
+
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+          Konum X
+          <input
+            value={xStr}
+            onChange={(e) => setXStr(e.target.value)}
+            className="uw-input mono"
+            style={{ width: "100%", height: 27, fontSize: 11.5 }}
+            disabled={readOnly}
+          />
+        </label>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+          Konum Y
+          <input
+            value={yStr}
+            onChange={(e) => setYStr(e.target.value)}
+            className="uw-input mono"
+            style={{ width: "100%", height: 27, fontSize: 11.5 }}
+            disabled={readOnly}
+          />
+        </label>
+      </div>
+
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)" }}>
+        Yön (derece · 0° = kuzey, saat yönü)
+        <input
+          type="number"
+          min={0}
+          max={360}
+          step={1}
+          value={dirStr}
+          onChange={(e) => setDirStr(e.target.value)}
+          className="uw-input mono"
+          style={{ height: 27, fontSize: 11.5, width: 96 }}
+          disabled={readOnly}
+        />
+      </label>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <span style={{ fontSize: 11, color: "var(--muted)" }}>Harita İkonu</span>
+        <SearchSelect
+          value={iconVal}
+          options={[
+            { value: "", label: "Devralınan (değiştirme)", group: "Varsayılan" },
+            ...ICON_CATALOG.map((entry) => ({
+              value: entry.value,
+              label: entry.label,
+              sublabel: entry.id,
+              group: "Harita İkonları",
+            })),
+          ]}
+          onChange={setIconVal}
+          allowCustom
+          placeholder="İkon seç veya map_icon.x yaz…"
+          searchPlaceholder="İkon ara…"
+        />
+        {iconVal.trim() && (
+          <span className="mono" style={{ fontSize: 10.5, color: "var(--muted)" }}>
+            Önizleme: {iconPreview.label}
+          </span>
+        )}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+          Krallık (isteğe bağlı)
+          <input
+            value={factionVal}
+            onChange={(e) => setFactionVal(e.target.value)}
+            placeholder="faction.kingdom_1"
+            className="uw-input mono"
+            style={{ width: "100%", height: 27, fontSize: 11 }}
+            disabled={readOnly}
+          />
+        </label>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "var(--muted)", minWidth: 0 }}>
+          Menü (isteğe bağlı)
+          <input
+            value={menuVal}
+            onChange={(e) => setMenuVal(e.target.value)}
+            placeholder="menu.town"
+            className="uw-input mono"
+            style={{ width: "100%", height: 27, fontSize: 11 }}
+            disabled={readOnly}
+          />
+        </label>
+      </div>
+
+      <div style={{ display: "flex", gap: 6 }}>
+        <button
+          type="button"
+          className="uw-btn uw-btn-sm"
+          style={{ flex: 1, justifyContent: "center" }}
+          onClick={() =>
+            void copyToClipboard(`(${np.x.toFixed(1)}, ${np.y.toFixed(1)})`)
+          }
+        >
+          <Copy size={12} /> Koordinat
+        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            className="uw-btn uw-btn-primary uw-btn-sm"
+            style={{ flex: 1, justifyContent: "center" }}
+            disabled={busy || changedCount === 0}
+            title={
+              changedCount === 0
+                ? "Önce değiştirmek istediğin alanı düzenle"
+                : `Projede ezilecek alanlar: ${Object.keys(edits).join(", ")}`
+            }
+            onClick={() => void onOverride(np, edits)}
+          >
+            <MapPinPlus size={12} /> Projede Ez ve Düzenle
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default function MapLayersPanel(props: MapLayersPanelProps) {
@@ -344,6 +562,12 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
     onOpenPartyCode,
     onOpenFile,
     onOverrideNativeParty,
+    effectiveName,
+    effectiveDirection,
+    effectiveIcon,
+    onUpdatePartyDirectionDraft,
+    onRotatePartyStep,
+    onSavePartyFields,
     onExportZones,
     onLog,
     authoringBusy,
@@ -478,7 +702,7 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
                         color: isSelected ? "var(--text-strong)" : "var(--text)",
                       }}
                     >
-                      {displayName(p)}
+                      {effectiveName ? effectiveName(p) : displayName(p)}
                     </span>
                     {dirty && <span style={{ color: "var(--warning)", fontSize: 9 }}>●</span>}
                     <span className="mono uw-num" style={{ color: "var(--faint)", fontSize: 10, flexShrink: 0 }}>
@@ -806,47 +1030,30 @@ export default function MapLayersPanel(props: MapLayersPanelProps) {
               onOpenCode={() => onOpenPartyCode(selectedParty)}
               onOpenFile={onOpenFile}
               onLog={onLog}
+              effectiveDirection={effectiveDirection ? effectiveDirection(selectedParty) : undefined}
+              effectiveIcon={effectiveIcon ? effectiveIcon(selectedParty) : undefined}
+              onUpdateDirectionDraft={
+                onUpdatePartyDirectionDraft
+                  ? (deg) => onUpdatePartyDirectionDraft(selectedParty, deg)
+                  : undefined
+              }
+              onRotateStep={
+                onRotatePartyStep ? (delta) => onRotatePartyStep(selectedParty, delta) : undefined
+              }
+              onSaveFields={
+                onSavePartyFields
+                  ? (fields) => onSavePartyFields(selectedParty, fields)
+                  : undefined
+              }
             />
           ) : baseSelectedParty ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <div>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span className="uw-heading" style={{ fontSize: 13.5 }}>{baseSelectedParty.name}</span>
-                  <span className="uw-badge">{baseSelectedParty.system ? "Sistem" : "Native"}</span>
-                </div>
-                <div className="mono" style={{ fontSize: 11, color: "var(--muted)", marginTop: 3 }}>
-                  party.{baseSelectedParty.id} · ({baseSelectedParty.x.toFixed(1)}, {baseSelectedParty.y.toFixed(1)})
-                </div>
-              </div>
-              <div style={{ fontSize: 11.5, color: "var(--muted)", lineHeight: 1.5 }}>
-                Native Kalradya yerleşimi. Konumunu, krallığını, ikonunu veya menüsünü özelleştirmek için projende ezebilirsin.
-              </div>
-              <div style={{ display: "flex", gap: 6 }}>
-                <button
-                  type="button"
-                  className="uw-btn uw-btn-sm"
-                  style={{ flex: 1, justifyContent: "center" }}
-                  onClick={() =>
-                    void copyToClipboard(
-                      `(${baseSelectedParty.x.toFixed(1)}, ${baseSelectedParty.y.toFixed(1)})`,
-                    )
-                  }
-                >
-                  <Copy size={12} /> Koordinat
-                </button>
-                {!isDecompileProject && !baseSelectedParty.system && (
-                  <button
-                    type="button"
-                    className="uw-btn uw-btn-primary uw-btn-sm"
-                    style={{ flex: 1, justifyContent: "center" }}
-                    disabled={authoringBusy}
-                    onClick={() => void onOverrideNativeParty(baseSelectedParty)}
-                  >
-                    <MapPinPlus size={12} /> Projede Ez
-                  </button>
-                )}
-              </div>
-            </div>
+            <NativePartyEditor
+              key={baseSelectedParty.id}
+              np={baseSelectedParty}
+              busy={authoringBusy}
+              readOnly={isDecompileProject || Boolean(baseSelectedParty.system)}
+              onOverride={onOverrideNativeParty}
+            />
           ) : selectedZone ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>

@@ -20,7 +20,6 @@ import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
 import { EmptyState, StatStrip } from "../../components/ui";
 
-const BRF_SCAN_CAP = 200;
 const USER_RENDER_CAP = 6;
 
 interface UserRef {
@@ -94,7 +93,7 @@ function soundSamplesOf(record: TableRecord): string[] {
 
 
 export default function AuditPanel(_props: IDockviewPanelProps) {
-  const { workspace, openEditor } = useStudio();
+  const { workspace, openEditor, openPanel } = useStudio();
   const [result, setResult] = useState<AuditResult | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +119,7 @@ export default function AuditPanel(_props: IDockviewPanelProps) {
         notes.push("Kayıt taraması üst sınıra ulaştı; denetim kısmi olabilir.");
       }
       if (listing.truncated) {
-        notes.push("Dosya listesi üst sınıra ulaştı (4000 öğe); denetim kısmi olabilir.");
+        notes.push("Dosya listesi üst sınıra ulaştı (100.000 öğe / 16 derinlik); denetim kısmi olabilir.");
       }
       const data: TableProjectRecordsResult = records;
 
@@ -141,14 +140,12 @@ export default function AuditPanel(_props: IDockviewPanelProps) {
         }
       }
 
-      // BRF scan (cached summaries; sequential with progress).
+      // BRF scan (all workspace BRFs — the old 200-file cap was removed in S25a;
+      // the full module graph + cancelable scan lives in the Asset Atelier).
       const brfPaths = listing.entries
         .filter((e) => e.kind === "file" && e.ext === "brf")
         .map((e) => e.path);
-      const toScan = brfPaths.slice(0, BRF_SCAN_CAP);
-      if (brfPaths.length > BRF_SCAN_CAP) {
-        notes.push(`BRF taraması ilk ${BRF_SCAN_CAP} dosyayla sınırlı (${brfPaths.length} BRF var).`);
-      }
+      const toScan = brfPaths;
       const foundMeshes = new Set<string>();
       const missingTextureMap = new Map<string, Set<string>>();
       let scanned = 0;
@@ -277,6 +274,14 @@ export default function AuditPanel(_props: IDockviewPanelProps) {
           </div>
         )}
         <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          className="uw-btn uw-btn-sm"
+          onClick={() => openPanel("assets", { title: "Varlık Atölyesi", params: { tab: "tanilama" } })}
+          title="Modül referans grafiği ve tam tanılama Varlık Atölyesi > Tanılama sekmesinde"
+        >
+          Varlık Atölyesi'nde aç
+        </button>
         <button
           type="button"
           className="uw-btn uw-btn-primary uw-btn-sm"

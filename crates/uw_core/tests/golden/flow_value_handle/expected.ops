@@ -162,10 +162,10 @@ OK
   try_begin
     eq :_uw_flow_state, 1
     assign :id, $uw_flow_value_handle___after_12_138__l_id
-    store_current_hours :_uw398
-    store_time_of_day :_uw399
-    val_max :_uw398, :_uw399
-    ge :_uw398, $uw_flow_value_handle___after_12_138__due
+    store_current_hours :_uw550
+    store_time_of_day :_uw551
+    val_max :_uw550, :_uw551
+    ge :_uw550, $uw_flow_value_handle___after_12_138__due
     assign $uw_flow_value_handle___after_12_138__state, -1
     assign $uw_flow_value_handle_done, :id
   try_end
@@ -187,10 +187,10 @@ OK
       try_begin
         eq $uw_flow_value_handle___after_12_138__state, -2
         assign $uw_flow_value_handle___after_12_138__state, 1
-        store_current_hours :_uw396
-        store_time_of_day :_uw397
-        val_max :_uw396, :_uw397
-        store_add $uw_flow_value_handle___after_12_138__due, :_uw396, 72
+        store_current_hours :_uw548
+        store_time_of_day :_uw549
+        val_max :_uw548, :_uw549
+        store_add $uw_flow_value_handle___after_12_138__due, :_uw548, 72
         assign $uw_flow_value_handle___after_12_138__l_id, :id
       try_end
     try_end

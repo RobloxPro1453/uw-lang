@@ -1,0 +1,83 @@
+// ayarlar/denge.uw — Oyun Ayarları ızgarasından üretildi (elle de düzenlenebilir).
+// Geri okuma: her değişen ayar için `// ayar: <id>=<değer>` yorumu.
+// şablonlar: game_get_party_companion_limit, game_get_troop_wage
+// ayar: PartySize_BaseSize=40
+// ayar: TroopWages_BaseWageDivider=20
+
+// şablon: game_get_party_companion_limit · kit: module_scripts.py:4486-4507 · native.lock: game_get_party_companion_limit=992ebb05012e36fc9390629a9b1ebbc2156b39df
+// Kit karşılığı: module_scripts.py:4486-4507 (script_game_get_party_companion_limit).
+// Active hook form: returns the companion limit as a UW number; the compiler writes
+// trigger_result and reg0. Skill/attribute terms are ordinary UW arithmetic; the
+// renown slot is a raw engine integer, so its integer division by 25 is done in `ms { }`
+// and scaled back to UW thousandths before it is added to the limit.
+override script.game_get_party_companion_limit() -> number {
+    let limit = 40
+    limit += skill.leadership.level(troop.player) * 5
+    limit += game.attribute_level(troop.player, ca.charisma)
+    let renown = troop.player.renown
+    let renown_bonus = 0
+    ms {
+        (store_div, :renown_bonus, :renown, 25)
+        (val_mul, :renown_bonus, :renown_bonus, 1000)
+    }
+    limit += renown_bonus
+    return limit
+}
+
+// şablon: game_get_troop_wage · kit: module_scripts.py:4057-4115 · native.lock: game_get_troop_wage=47cf11dd8a71740aa2d8c6139178a2352bae9ea1
+// Kit karşılığı: module_scripts.py:4057-4115 (script_game_get_troop_wage).
+// Active hook form: the answer function returns the weekly wage as a UW number; the
+// compiler divides it back to the engine's whole number and writes trigger_result + reg0.
+// Raw whole-number arithmetic is kept in `ms { }` because the kit truncates at each
+// division step (base / divider, mounted * mul / div, mercenary * mul / div, then
+// * (100 - reduction * leadership) / 100), which milli-scale arithmetic would round differently.
+override script.game_get_troop_wage(troop: troop, party: party) -> number {
+    let wage = 0
+    let level = 0
+    let leadership_level = 0
+    let leadership_bonus = 0
+    let leadership_factor = 0
+    ms {
+        (assign, :wage, 0)
+        (try_begin)
+          (this_or_next|eq, :troop, troop.player)
+          (eq, :troop, troop.kidnapped_girl)
+        (else_try)
+          (is_between, :troop, troop.kingdom_1_pretender, troop.knight_1_1_wife)
+        (else_try)
+          (store_character_level, :level, :troop)
+          (assign, :wage, :level)
+          (val_add, :wage, 3)
+          (val_mul, :wage, :wage)
+          (val_div, :wage, 20)
+        (try_end)
+        (try_begin)
+          (neg|is_between, :troop, troop.npc1, troop.kingdom_1_lord)
+          (troop_is_mounted, :troop)
+          (val_mul, :wage, 5)
+          (val_div, :wage, 3)
+        (try_end)
+        (try_begin)
+          (is_between, :troop, troop.watchman, troop.mercenaries_end)
+          (val_mul, :wage, 3)
+          (val_div, :wage, 2)
+        (try_end)
+        (try_begin)
+          (is_between, :troop, troop.npc1, troop.kingdom_1_lord)
+          (val_mul, :wage, 2)
+        (try_end)
+        (store_skill_level, :leadership_level, skill.leadership, troop.player)
+        (store_mul, :leadership_bonus, 5, :leadership_level)
+        (store_sub, :leadership_factor, 100, :leadership_bonus)
+        (val_mul, :wage, :leadership_factor)
+        (val_div, :wage, 100)
+        (try_begin)
+          (neq, :troop, troop.player)
+          (neq, :troop, troop.kidnapped_girl)
+          (neg|is_between, :troop, troop.kingdom_1_pretender, troop.knight_1_1_wife)
+          (val_max, :wage, 1)
+        (try_end)
+        (val_mul, :wage, 1000)
+    }
+    return wage
+}

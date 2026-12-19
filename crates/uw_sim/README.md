@@ -34,6 +34,48 @@ sembolik adlar da `Vm::unbound_names` içinde görünür.
   `presentation_event_state_change`, `presentation_mouse_enter_leave` ve
   `presentation_mouse_press` diğerlerini koşar. `presentation_set_duration 0`, yeni bir açılış
   veya süre dolması sunumu kapatır ve sahip olduğu overlay'leri siler.
+- **Diyalog durum makinesi (V11, `src/dialog.rs`):** `DialogTable` doğrulanmış satır
+  tablosudur; `DialogTable::from_records(native, uw_lines, edits)` `uw_core::Lowered`
+  kayıtlarını birleştirir (`talk`/`reply` satırları durumun Native satırlarının önüne girer,
+  `override dialog.<state>[n]` düzenlemeleri Native satıra uygulanır; satır kimlikleri
+  `uw:<durum>:<k>` / `native:<durum>[<n>]`). `DialogMachine::new(&mut vm, &table)` gerçek bir
+  `Vm` üzerinde koşar: `start(durum)` satırların koşul bloklarını gerçekten çalıştırır (ilk
+  eşleşen NPC satırı seçilir, eşleşen oyuncu satırları seçenek olur), `advance()` seçilen NPC
+  satırının sonuç bloğunu çalıştırıp hedef duruma geçer, `select(line_id)` oyuncu seçeneğini
+  seçer; `run_until_input()` oyuncu seçimi ya da bitişe kadar NPC satırlarını ilerletir.
+  `DialogPhase` (`NotStarted` / `NpcLine` / `Choosing` / `Ended`) ve `DialogEnd`
+  (`CloseWindow` / `NoMatchingLine` / `Failed`) geçişleri açıktır; geçersiz durum/satır/seçenek
+  kimlikleri `DialogError`, koşul-sonuç hatası `DialogError::Vm(SimError)` döner. Makinenin
+  kendi adım bütçesi (`DEFAULT_DIALOG_STEP_LIMIT`, 10.000 koşul/sonuç bloğu) NPC döngülerini
+  keser. Kitin yazmadığı iki kural **tahmin**dir: tarama ilk eşleşen NPC satırında durur
+  (sonraki satırların koşul blokları çalışmaz); adım bütçesi bu amaçla eklenmiştir.
+- **Sunum köprüsü (V11, `src/bridge.rs`):** `PresentationRecord` `uw_core::Presentation`'ın
+  işlem-tarafı aynasıdır (host `to_sim_ops` ile çevirir). `Vm::load_presentations(&[record])`
+  her sunumun `prsnt_<ad>` kimliğini çözer ve bağlar, `on_load`/`on_run` ile
+  `ti_on_presentation_event_state_change` / `_mouse_enter_leave` / `_mouse_press`
+  gövdelerini `PresentationTriggers` olarak kaydeder ve ad/bayrak/mesh bilgisini
+  `Vm::presentation_infos`'a yazar (`Vm::presentation_info`, `current_presentation_info`,
+  `presentation_id`). Yükleme ya tümü ya hiçtir: boş/geçersiz ad, bilinmeyen/çift tetik,
+  çift ad ya da kimlik çakışması `PresentationLoadError` döner ve `Vm`'i değiştirmez.
+  Tetik parametreleri her çağrıda temizlenir; kullanılmayan parametreler 0 okunur
+  (`store_trigger_param_1`, `_2`, `_3`, 1 tabanlı `store_trigger_param`; `_2`/`_3` V09'da
+  işlem, tetik parametresi bağı V11 testlerindedir). `tests/common/bridge.rs` gerçek derleyici
+  çıktısını bu API ile otomatik yükler.
+- **Arayüz yerleşim modeli (U07, `src/ui.rs`):** `uw_sim::ui` her overlay için görünen
+  dikdörtgeni hesaplar (`Rect`, ekran birimi: x 0..1, y 0..0.75 tabandan yukarı). Ölçüler
+  `crates/uw_core/std/ui.uw` sabitlerinden `tools/gen_editor_assets.py` ile üretilen
+  `data/ui_calibration.json`'dan gelir (`Calibration::embedded`; `dx`, `w1`, `h1`, ekran
+  sınırları, `text_color`). Model motorun tür başına sola kaymasını (`ui_dx_*`) görünen
+  sol kenardan düşer, `game_button`/`in_game_button` boyutunu doğal bırakır, `number_box` ve
+  `listbox` için `size`/`color`/`alpha` etkisizliğini uygular, konteyner çocuklarını konteyner
+  kökenine göre yerleştirir. Salt metin türlerinde (`text`, `button`) renk yazılmadıysa motor
+  varsayılanı siyah `#000000` sayılır; `mesh` (beyaz düzlem) renklenene dek beyazdır ve
+  `listbox` siyah kutusu bilinir. `layout_overlays(&Calibration, overlays)` → `ScreenLayout`:
+  `overlays` (her parça için `rect`, etkin renk/ölçek, zemin ve `on_dark_background`),
+  `offscreen` (hangi kenarlar), `overlaps` (üst üste binen içerik parçaları; panel/mesh katmanı
+  ve katı içerme sayılmaz), `black_on_dark` (koyu zeminde kalan siyah salt yazı). Metin
+  genişliği/yüksekliği ve ölçü sabiti olmayan tür boyları koddaki `estimate` yorumlu sabitlerdir;
+  `uw sim --ui <proje>` bu raporu her ekran için NDJSON olarak basar.
 - **Zaman:** görev saatleri `advance_mission_ms` / `store_mission_timer_*`; oyun saati
   `advance_game_hours` / `store_current_hours` / `store_time_of_day` / `store_current_day`.
 - **V09 kayıt durumu (`Vm::v09`):** ekran/UI-girdi (ekran geçişi, tuş/fare kümeleri, yüz kodu
@@ -46,7 +88,8 @@ sembolik adlar da `Vm::unbound_names` içinde görünür.
   `seed.rs`, metin pencereleri `text_windows.rs`, akış şekilleri `flow_run.rs`, `flow_basic.rs`,
   `flow_copies.rs`, gerçek kaynaktan akışlar `bridge_flows.rs`, kayıt yükleme `flow_load.rs`,
   örnek çıktıları `c8_and_farewell.rs`, `c_ui_experiment.rs`, adım sayacı
-  `tick_counter_sal_e06.rs`. Tekrarlanan `Arg`/`Op` kurulum yardımcıları `tests/common/mod.rs`,
+  `tick_counter_sal_e06.rs`, diyalog makinesi `dialog_machine.rs`, sunum köprüsü
+  `presentation_bridge.rs`. Tekrarlanan `Arg`/`Op` kurulum yardımcıları `tests/common/mod.rs`,
   gerçek derleyici köprüsü `tests/common/bridge.rs`'tedir.
 - **Akışlar (D7):** akışların durum makinesi `uw_core/src/lower/flow.rs` ve `flow_plan.rs`'te
   üretilir; çıktı sıradan işlemlerdir (globaller, `__state`/`__due`/`__gen`, tutamaç aritmetiği,

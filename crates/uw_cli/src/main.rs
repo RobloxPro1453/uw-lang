@@ -143,6 +143,17 @@ const USAGE: &str = "usage:
       --write: add them to main.uw after its own imports;
       --remove-unused: list unused imports outside main.uw (--write removes them);
       --json: print suggestions/removals as a JSON array of {file, line, text, action}
+  uw fmt [paths...] [--write] [--check] [--diff] [--json] [--list-different] [--fail-fast] [--quiet]
+         [--stdin [--name <file.uw>]] [--lines A-B] [--indent spaces|tab] [--indent-width N]
+         [--max-width N] [--line-ending auto|lf|crlf]
+      format UW core files (4 spaces, soft width 100, keeps the file's CRLF/LF and BOM);
+      default is read-only: lists files that would change, exits 0 clean / 1 changes / 2 refused;
+      --write: atomically rewrite only changed files; a refused file is left byte-identical;
+      --check and --list-different: read-only checks; --diff: unified diff; --json: NDJSON
+      {file,changed,ok,reason?}; --fail-fast stops at the first change/refusal; --quiet hides
+      the human listing; --stdin reads stdin and prints the formatted text (never writes disk);
+      --lines A-B: only complete top-level items inside those 1-based lines;
+      `// uw fmt: off/on/ignore` regions and raw record bodies keep their exact bytes
   uw graph <thing> [--depth N] [--mermaid] [--html <file.html>] [--tr <languages/tr dir>]
       what <thing> leads to, as a tree (or a Mermaid chart / an HTML page with the drawing)
   uw graph --project <core mod folder> [--json <flow.json>] [<menu>]
@@ -228,6 +239,10 @@ const USAGE: &str = "usage:
       (optionally on a `.txt` folder, optionally limited), or one record shown whole
   uw deps [<dir>]
       clone the git dependencies pinned in uw.toml [deps] (a rev is required) and print their SHAs
+  uw tr stats|check|export|import|context|baseline|add-language|glossary ...
+      translation workspace: language CSV status, TR001–TR015 checks, import/export
+      (warband-csv / bilingual-csv / json), context, baseline, add-language and glossary
+      (run `uw tr --help` for the full subcommand list and options)
   uw --version";
 
 /// Where the atlas lives unless `--atlas` / `UW_ATLAS` says otherwise (docs/DEVELOPMENT.md).
@@ -307,6 +322,8 @@ fn main() -> ExitCode {
         Some("corpus") => corpus::cmd(&args[1..]),
         Some("log") => log::cmd(&args[1..]),
         Some("fix") => fix::cmd(&args[1..]),
+        Some("fmt") => fmt_cmd(&args[1..]),
+        Some("tr") => tr::cmd(&args[1..]),
         _ => {
             println!("uw v{}", env!("CARGO_PKG_VERSION"));
             println!();
@@ -318,6 +335,518 @@ fn main() -> ExitCode {
         debug_counters::print_report(has_json_flag(&args));
     }
     code
+}
+
+// ---------------------------------------------------------------------------------------------
+// `uw fmt`: formatter CLI over `uw_fmt` (docs/bilgi/derleyici/FMT.md §6).
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Default)]
+struct FmtOptions {
+    paths: Vec<PathBuf>,
+    write: bool,
+    check: bool,
+    diff: bool,
+    json: bool,
+    list_different: bool,
+    fail_fast: bool,
+    quiet: bool,
+    stdin: bool,
+    name: Option<String>,
+    lines: Option<(usize, usize)>,
+    indent_tab: Option<bool>,
+    indent_width: Option<usize>,
+    max_width: Option<usize>,
+    line_ending: Option<uw_fmt::LineEnding>,
+}
+
+fn fmt_usage_error(message: &str) -> ExitCode {
+    eprintln!("error: {message}");
+    eprintln!("run `uw fmt --help` for usage");
+    ExitCode::from(2)
+}
+
+fn fmt_parse_args(args: &[String]) -> Result<(FmtOptions, uw_fmt::FormatConfig), String> {
+    let mut opts = FmtOptions::default();
+    let mut it = args.iter();
+    let mut positional_only = false;
+    while let Some(arg) = it.next() {
+        if positional_only {
+            opts.paths.push(PathBuf::from(arg));
+            continue;
+        }
+        let value = |it: &mut std::slice::Iter<'_, String>, flag: &str| -> Result<String, String> {
+            it.next().cloned().ok_or_else(|| format!("{flag} needs a value"))
+        };
+        match arg.as_str() {
+            "--" => positional_only = true,
+            "--write" => opts.write = true,
+            "--check" => opts.check = true,
+            "--diff" => opts.diff = true,
+            "--json" => opts.json = true,
+            "--list-different" => opts.list_different = true,
+            "--fail-fast" => opts.fail_fast = true,
+            "--quiet" => opts.quiet = true,
+            "--stdin" => opts.stdin = true,
+            "--name" => opts.name = Some(value(&mut it, "--name")?),
+            "--lines" => {
+                let raw = value(&mut it, "--lines")?;
+                let (a, b) = raw
+                    .split_once('-')
+                    .ok_or_else(|| format!("--lines expects A-B (for example 10-40), got '{raw}'"))?;
+                let a: usize = a.parse().map_err(|_| format!("--lines: '{a}' is not a line number"))?;
+                let b: usize = b.parse().map_err(|_| format!("--lines: '{b}' is not a line number"))?;
+                if a == 0 || b < a {
+                    return Err(format!("--lines expects 1 <= A <= B, got '{raw}'"));
+                }
+                opts.lines = Some((a, b));
+            }
+            "--indent" => {
+                let raw = value(&mut it, "--indent")?;
+                match raw.as_str() {
+                    "spaces" => opts.indent_tab = Some(false),
+                    "tab" => opts.indent_tab = Some(true),
+                    other => return Err(format!("--indent expects spaces or tab, got '{other}'")),
+                }
+            }
+            "--indent-width" => {
+                let raw = value(&mut it, "--indent-width")?;
+                let n: usize = raw.parse().map_err(|_| format!("--indent-width: '{raw}' is not a number"))?;
+                if n == 0 || n > 32 {
+                    return Err("--indent-width must be between 1 and 32".to_owned());
+                }
+                opts.indent_width = Some(n);
+            }
+            "--max-width" => {
+                let raw = value(&mut it, "--max-width")?;
+                let n: usize = raw.parse().map_err(|_| format!("--max-width: '{raw}' is not a number"))?;
+                if n == 0 {
+                    return Err("--max-width must be greater than 0".to_owned());
+                }
+                opts.max_width = Some(n);
+            }
+            "--line-ending" => {
+                let raw = value(&mut it, "--line-ending")?;
+                opts.line_ending = Some(match raw.as_str() {
+                    "auto" => uw_fmt::LineEnding::Auto,
+                    "lf" => uw_fmt::LineEnding::Lf,
+                    "crlf" => uw_fmt::LineEnding::Crlf,
+                    other => return Err(format!("--line-ending expects auto, lf or crlf, got '{other}'")),
+                });
+            }
+            other if other.starts_with('-') => return Err(format!("unknown option '{other}'")),
+            path => opts.paths.push(PathBuf::from(path)),
+        }
+    }
+    if opts.stdin && !opts.paths.is_empty() {
+        return Err("--stdin cannot be combined with file or folder paths".to_owned());
+    }
+    if opts.stdin && opts.write {
+        return Err("--stdin never writes files; drop --write".to_owned());
+    }
+    if opts.write && (opts.check || opts.diff) {
+        return Err("--write cannot be combined with --check or --diff".to_owned());
+    }
+    if opts.indent_tab == Some(true) && opts.indent_width.is_some() {
+        return Err("--indent-width applies to `--indent spaces`; tabs are one level each".to_owned());
+    }
+    let mut cfg = uw_fmt::FormatConfig::default();
+    if opts.indent_tab == Some(true) {
+        cfg.indent = uw_fmt::Indent::Tab;
+    } else if let Some(width) = opts.indent_width {
+        cfg.indent = uw_fmt::Indent::Spaces(width);
+    }
+    if let Some(width) = opts.max_width {
+        cfg.max_width = width;
+    }
+    if let Some(ending) = opts.line_ending {
+        cfg.line_ending = ending;
+    }
+    Ok((opts, cfg))
+}
+
+/// Collects the `.uw` files of one directory target using the project scan rules (hidden folders,
+/// `target`, `node_modules`, nested projects and a root `std/` are skipped; the entry file is
+/// included). Returns the root-relative display paths and the actual paths.
+fn fmt_dir_files(root: &Path) -> Vec<(String, PathBuf)> {
+    let entry = uw_core::project::entry_file(root);
+    let mut files: Vec<(String, PathBuf)> = uw_core::project::project_uw_files(root);
+    if root.join(&entry).is_file() {
+        files.push((entry.clone(), root.join(&entry)));
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    files
+}
+
+/// Resolves the CLI targets into `(shown, path)` pairs. `shown` is the path the user wrote (or
+/// target-joined relative path for directory scans).
+fn fmt_collect_targets(paths: &[PathBuf]) -> Result<(Vec<(String, PathBuf)>, Vec<PathBuf>), String> {
+    let targets: Vec<PathBuf> = if paths.is_empty() { vec![PathBuf::from(".")] } else { paths.to_vec() };
+    let mut out: Vec<(String, PathBuf)> = Vec::new();
+    let mut seen: std::collections::BTreeSet<PathBuf> = std::collections::BTreeSet::new();
+    let mut lock_roots: Vec<PathBuf> = Vec::new();
+    for target in &targets {
+        let meta = std::fs::metadata(target).map_err(|e| format!("{}: {e}", target.display()))?;
+        if meta.is_dir() {
+            lock_roots.push(target.clone());
+            let files = fmt_dir_files(target);
+            for (rel, path) in files {
+                let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+                if seen.insert(key) {
+                    let shown = if target == Path::new(".") {
+                        path.display().to_string()
+                    } else {
+                        target.join(&rel).display().to_string()
+                    };
+                    out.push((shown, path));
+                }
+            }
+        } else if meta.is_file() {
+            let parent = target
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| PathBuf::from("."));
+            lock_roots.push(parent);
+            let key = std::fs::canonicalize(target).unwrap_or_else(|_| target.clone());
+            if seen.insert(key) {
+                out.push((target.display().to_string(), target.clone()));
+            }
+        } else {
+            return Err(format!("{}: not a regular file or folder", target.display()));
+        }
+    }
+    Ok((out, lock_roots))
+}
+
+/// Writes `text` next to `path` and renames it over the old file, so a failure leaves the
+/// original untouched. Same contract as `rename.rs`'s atomic writer: temp file in the same
+/// folder opened with `create_new`, `write_all` + `sync_all`, read-only bit cleared only for the
+/// replace and put back, temp removed on any error.
+fn fmt_write_atomic(path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    static TEMP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file.uw".to_owned());
+    let mut temp = None;
+    let mut file = None;
+    for _ in 0..128 {
+        let n = TEMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let candidate = parent.join(format!(".{name}.uw-fmt-{}-{n}.tmp", std::process::id()));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            Ok(opened) => {
+                temp = Some(candidate);
+                file = Some(opened);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", candidate.display())),
+        }
+    }
+    let (Some(temp), Some(mut file)) = (temp, file) else {
+        return Err(format!("{}: could not create a temporary file next to it", path.display()));
+    };
+    let written = file.write_all(text.as_bytes()).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&temp);
+        return Err(format!("{}: {e}", temp.display()));
+    }
+    let was_read_only = std::fs::metadata(path).is_ok_and(|meta| meta.permissions().readonly());
+    let set_read_only = |read_only: bool| {
+        let mut permissions = std::fs::metadata(path).ok()?.permissions();
+        permissions.set_readonly(read_only);
+        std::fs::set_permissions(path, permissions).ok()
+    };
+    if was_read_only {
+        set_read_only(false);
+    }
+    if let Err(e) = std::fs::rename(&temp, path) {
+        let _ = std::fs::remove_file(&temp);
+        if was_read_only {
+            set_read_only(true);
+        }
+        return Err(format!("{}: {e}", path.display()));
+    }
+    if was_read_only {
+        set_read_only(true);
+    }
+    Ok(())
+}
+
+fn fmt_diff_lines(text: &str) -> Vec<&str> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let mut lines: Vec<&str> = text.split('\n').collect();
+    if text.ends_with('\n') {
+        lines.pop();
+    }
+    lines.into_iter().map(|line| line.strip_suffix('\r').unwrap_or(line)).collect()
+}
+
+/// A unified diff (one hunk around the changes, 3 lines of context) between `old` and `new`.
+fn fmt_unified_diff(old: &str, new: &str, shown: &str) -> String {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Op {
+        Equal,
+        Delete,
+        Insert,
+    }
+    let a = fmt_diff_lines(old);
+    let b = fmt_diff_lines(new);
+    if a == b {
+        return String::new();
+    }
+    let mut pre = 0usize;
+    while pre < a.len() && pre < b.len() && a[pre] == b[pre] {
+        pre += 1;
+    }
+    let mut suf = 0usize;
+    while suf < a.len() - pre && suf < b.len() - pre && a[a.len() - 1 - suf] == b[b.len() - 1 - suf] {
+        suf += 1;
+    }
+    let am = &a[pre..a.len() - suf];
+    let bm = &b[pre..b.len() - suf];
+    let mut ops: Vec<(Op, &str)> = Vec::new();
+    for &line in &a[..pre] {
+        ops.push((Op::Equal, line));
+    }
+    if am.len().saturating_mul(bm.len()) > 4_000_000 {
+        for &line in am {
+            ops.push((Op::Delete, line));
+        }
+        for &line in bm {
+            ops.push((Op::Insert, line));
+        }
+    } else {
+        let cols = bm.len() + 1;
+        let mut dp = vec![0u32; (am.len() + 1) * cols];
+        for i in (0..am.len()).rev() {
+            for j in (0..bm.len()).rev() {
+                dp[i * cols + j] = if am[i] == bm[j] {
+                    dp[(i + 1) * cols + j + 1] + 1
+                } else {
+                    dp[(i + 1) * cols + j].max(dp[i * cols + j + 1])
+                };
+            }
+        }
+        let (mut i, mut j) = (0usize, 0usize);
+        while i < am.len() && j < bm.len() {
+            if am[i] == bm[j] {
+                ops.push((Op::Equal, am[i]));
+                i += 1;
+                j += 1;
+            } else if dp[(i + 1) * cols + j] >= dp[i * cols + j + 1] {
+                ops.push((Op::Delete, am[i]));
+                i += 1;
+            } else {
+                ops.push((Op::Insert, bm[j]));
+                j += 1;
+            }
+        }
+        while i < am.len() {
+            ops.push((Op::Delete, am[i]));
+            i += 1;
+        }
+        while j < bm.len() {
+            ops.push((Op::Insert, bm[j]));
+            j += 1;
+        }
+    }
+    for &line in &a[a.len() - suf..] {
+        ops.push((Op::Equal, line));
+    }
+    let first_change = ops.iter().position(|(op, _)| *op != Op::Equal).unwrap_or(0);
+    let last_change = ops.iter().rposition(|(op, _)| *op != Op::Equal).unwrap_or(ops.len().saturating_sub(1));
+    let hunk_start = first_change.saturating_sub(3);
+    let hunk_end = (last_change + 4).min(ops.len());
+    let old_before = ops[..hunk_start].iter().filter(|(op, _)| matches!(op, Op::Equal | Op::Delete)).count();
+    let new_before = ops[..hunk_start].iter().filter(|(op, _)| matches!(op, Op::Equal | Op::Insert)).count();
+    let old_count = ops[hunk_start..hunk_end].iter().filter(|(op, _)| matches!(op, Op::Equal | Op::Delete)).count();
+    let new_count = ops[hunk_start..hunk_end].iter().filter(|(op, _)| matches!(op, Op::Equal | Op::Insert)).count();
+    let old_start = if old_count == 0 { old_before } else { old_before + 1 };
+    let new_start = if new_count == 0 { new_before } else { new_before + 1 };
+    let mut out = String::new();
+    out.push_str(&format!("--- {shown}\n+++ {shown}\n@@ -{old_start},{old_count} +{new_start},{new_count} @@\n"));
+    for (op, line) in &ops[hunk_start..hunk_end] {
+        let sign = match op {
+            Op::Equal => ' ',
+            Op::Delete => '-',
+            Op::Insert => '+',
+        };
+        out.push(sign);
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+fn fmt_json_line(shown: &str, changed: bool, ok: bool, reason: Option<&str>) -> String {
+    let mut value = serde_json::json!({ "file": shown, "changed": changed, "ok": ok });
+    if let Some(reason) = reason {
+        value["reason"] = serde_json::json!(reason);
+    }
+    value.to_string()
+}
+
+fn fmt_run_stdin(opts: &FmtOptions, cfg: &uw_fmt::FormatConfig) -> ExitCode {
+    use std::io::{Read, Write};
+    let shown = opts.name.clone().unwrap_or_else(|| "<stdin>".to_owned());
+    let mut bytes = Vec::new();
+    if let Err(e) = std::io::stdin().lock().read_to_end(&mut bytes) {
+        eprintln!("{shown}: could not read stdin: {e}");
+        return ExitCode::from(2);
+    }
+    let source = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(_) => {
+            eprintln!("{shown}: input is not valid UTF-8; nothing was written");
+            return ExitCode::from(2);
+        }
+    };
+    let result = match opts.lines {
+        Some((a, b)) => uw_fmt::format_lines(&source, cfg, a, b),
+        None => uw_fmt::format_text(&source, cfg),
+    };
+    match result {
+        Ok(formatted) => {
+            if opts.diff {
+                if !opts.quiet {
+                    print!("{}", fmt_unified_diff(&source, &formatted.text, &shown));
+                }
+                return if formatted.changed { ExitCode::from(1) } else { ExitCode::SUCCESS };
+            }
+            if opts.json {
+                println!("{}", fmt_json_line(&shown, formatted.changed, true, None));
+                return ExitCode::SUCCESS;
+            }
+            if opts.check {
+                return if formatted.changed { ExitCode::from(1) } else { ExitCode::SUCCESS };
+            }
+            if !opts.quiet {
+                let mut stdout = std::io::stdout().lock();
+                if let Err(e) = stdout.write_all(formatted.text.as_bytes()).and_then(|()| stdout.flush()) {
+                    eprintln!("{shown}: could not write stdout: {e}");
+                    return ExitCode::from(2);
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Err(refusal) => {
+            eprintln!("{shown}: {refusal}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn fmt_cmd(args: &[String]) -> ExitCode {
+    let (opts, cfg) = match fmt_parse_args(args) {
+        Ok(pair) => pair,
+        Err(message) => return fmt_usage_error(&message),
+    };
+    if opts.stdin {
+        return fmt_run_stdin(&opts, &cfg);
+    }
+    let (files, lock_roots) = match fmt_collect_targets(&opts.paths) {
+        Ok(collected) => collected,
+        Err(message) => return fmt_usage_error(&message),
+    };
+    // `--write` holds the project lock (the same OS file lock as `uw rename`) on every target
+    // root before touching any file; a lock held by another run means nothing is written here.
+    let mut _locks: Vec<rename::ProjectLock> = Vec::new();
+    if opts.write {
+        let mut roots: Vec<PathBuf> = lock_roots
+            .iter()
+            .map(|root| std::fs::canonicalize(root).unwrap_or_else(|_| root.clone()))
+            .collect();
+        roots.sort();
+        roots.dedup();
+        for root in roots {
+            match rename::ProjectLock::hold(&root) {
+                Ok(lock) => _locks.push(lock),
+                Err(message) => {
+                    eprintln!("error: {message}");
+                    return ExitCode::from(2);
+                }
+            }
+        }
+    }
+    let mut any_failed = false;
+    let mut any_changed = false;
+    for (shown, path) in &files {
+        let outcome: Result<(String, uw_fmt::Formatted), String> = (|| {
+            let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let source = String::from_utf8(bytes)
+                .map_err(|_| format!("{}: file is not valid UTF-8; nothing was written", path.display()))?;
+            let formatted = match opts.lines {
+                Some((a, b)) => uw_fmt::format_lines(&source, &cfg, a, b),
+                None => uw_fmt::format_text(&source, &cfg),
+            }
+            .map_err(|refusal| refusal.to_string())?;
+            Ok((source, formatted))
+        })();
+        match outcome {
+            Ok((source, formatted)) => {
+                let changed = formatted.changed;
+                let mut ok = true;
+                let mut reason: Option<String> = None;
+                if opts.write {
+                    if changed {
+                        match fmt_write_atomic(path, &formatted.text) {
+                            Ok(()) => {}
+                            Err(message) => {
+                                ok = false;
+                                reason = Some(format!("could not write: {message}"));
+                            }
+                        }
+                    }
+                } else if changed {
+                    any_changed = true;
+                    if opts.diff && !opts.quiet {
+                        print!("{}", fmt_unified_diff(&source, &formatted.text, shown));
+                    } else if !opts.quiet && !opts.json {
+                        println!("{shown}");
+                    }
+                }
+                if opts.json {
+                    println!("{}", fmt_json_line(shown, changed, ok, reason.as_deref()));
+                } else if let Some(reason) = &reason {
+                    eprintln!("{shown}: {reason}");
+                }
+                if !ok {
+                    any_failed = true;
+                }
+                if opts.fail_fast && (!ok || (!opts.write && changed)) {
+                    break;
+                }
+            }
+            Err(reason) => {
+                any_failed = true;
+                if opts.json {
+                    println!("{}", fmt_json_line(shown, false, false, Some(&reason)));
+                } else {
+                    eprintln!("{shown}: {reason}");
+                }
+                if opts.fail_fast {
+                    break;
+                }
+            }
+        }
+    }
+    if any_failed {
+        ExitCode::from(2)
+    } else if !opts.write && any_changed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
 }
 
 /// The usage section(s) for one command: every `  uw <cmd> …` block of [`USAGE`] with its
@@ -1067,6 +1596,188 @@ fn rename_module(args: &[String]) -> ExitCode {
 pub(crate) fn fail(message: &str) -> ExitCode {
     eprintln!("error: {message}");
     ExitCode::FAILURE
+}
+
+#[cfg(test)]
+mod fmt_cmd_tests {
+    use super::*;
+
+    fn fmt_args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn fmt_temp(name: &str) -> PathBuf {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "uw-fmt-cli-{}-{name}-{}",
+            std::process::id(),
+            N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn fmt_temp_files(dir: &Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(".tmp"))
+            .collect()
+    }
+
+    #[test]
+    fn fmt_args_parse_and_reject_conflicts() {
+        let (opts, cfg) = fmt_parse_args(&fmt_args(&[
+            "--max-width", "80", "--indent", "tab", "--line-ending", "crlf", "--check", "a.uw",
+        ]))
+        .unwrap();
+        assert_eq!(opts.paths, vec![PathBuf::from("a.uw")]);
+        assert!(opts.check && !opts.write);
+        assert_eq!(cfg.max_width, 80);
+        assert_eq!(cfg.indent, uw_fmt::Indent::Tab);
+        assert_eq!(cfg.line_ending, uw_fmt::LineEnding::Crlf);
+        let (_, cfg) = fmt_parse_args(&fmt_args(&["--indent", "spaces", "--indent-width", "2"])).unwrap();
+        assert_eq!(cfg.indent, uw_fmt::Indent::Spaces(2));
+        for bad in [
+            vec!["--nope"],
+            vec!["--write", "--check", "a.uw"],
+            vec!["--write", "--diff", "a.uw"],
+            vec!["--lines", "0-2"],
+            vec!["--lines", "5-2"],
+            vec!["--indent-width", "0"],
+            vec!["--max-width", "0"],
+            vec!["--indent", "tabs"],
+            vec!["--line-ending", "mac"],
+            vec!["--stdin", "a.uw"],
+            vec!["--stdin", "--write"],
+            vec!["--indent", "tab", "--indent-width", "2"],
+        ] {
+            assert!(fmt_parse_args(&fmt_args(&bad)).is_err(), "{bad:?} must be rejected");
+        }
+    }
+
+    #[test]
+    fn fmt_atomic_write_replaces_preserves_read_only_and_leaves_no_temp() {
+        let dir = fmt_temp("atomic");
+        let file = dir.join("a.uw");
+        std::fs::write(&file, "const A=1\n").unwrap();
+        fmt_write_atomic(&file, "const A = 1\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "const A = 1\n");
+        assert!(fmt_temp_files(&dir).is_empty(), "no temp file remains: {:?}", fmt_temp_files(&dir));
+        // Read-only targets are still replaced atomically and keep their read-only bit.
+        let mut perms = std::fs::metadata(&file).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&file, perms).unwrap();
+        fmt_write_atomic(&file, "const A = 2\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "const A = 2\n");
+        assert!(std::fs::metadata(&file).unwrap().permissions().readonly());
+        let mut perms = std::fs::metadata(&file).unwrap().permissions();
+        perms.set_readonly(false);
+        std::fs::set_permissions(&file, perms).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fmt_unified_diff_and_json_shapes() {
+        let diff = fmt_unified_diff("const A=1\nconst B=2\n", "const A = 1\nconst B=2\n", "x.uw");
+        assert!(diff.starts_with("--- x.uw\n+++ x.uw\n@@ -1,2 +1,2 @@\n"), "{diff}");
+        assert!(diff.contains("-const A=1\n+const A = 1\n const B=2\n"), "{diff}");
+        assert_eq!(fmt_unified_diff("same\n", "same\n", "x.uw"), "");
+        let ok: serde_json::Value = serde_json::from_str(&fmt_json_line("a.uw", true, true, None)).unwrap();
+        assert_eq!(ok["file"], "a.uw");
+        assert_eq!(ok["changed"], true);
+        assert_eq!(ok["ok"], true);
+        assert!(ok.get("reason").is_none());
+        let bad: serde_json::Value =
+            serde_json::from_str(&fmt_json_line("b.uw", false, false, Some("parse error"))).unwrap();
+        assert_eq!(bad["ok"], false);
+        assert_eq!(bad["reason"], "parse error");
+    }
+
+    #[test]
+    fn fmt_directory_scan_skips_hidden_target_nested_std_and_includes_entry() {
+        let root = fmt_temp("scan");
+        std::fs::create_dir_all(root.join("features")).unwrap();
+        std::fs::create_dir_all(root.join(".hidden")).unwrap();
+        std::fs::create_dir_all(root.join("target")).unwrap();
+        std::fs::create_dir_all(root.join("nested")).unwrap();
+        std::fs::create_dir_all(root.join("std")).unwrap();
+        std::fs::write(root.join("main.uw"), "const A=1\n").unwrap();
+        std::fs::write(root.join("features").join("a.uw"), "const B=1\n").unwrap();
+        std::fs::write(root.join(".hidden").join("x.uw"), "const X=1\n").unwrap();
+        std::fs::write(root.join("target").join("y.uw"), "const Y=1\n").unwrap();
+        std::fs::write(root.join("nested").join("main.uw"), "const N=1\n").unwrap();
+        std::fs::write(root.join("std").join("z.uw"), "const Z=1\n").unwrap();
+        let (files, locks) = fmt_collect_targets(&[root.clone()]).unwrap();
+        let names: Vec<String> = files.iter().map(|(shown, _)| shown.replace('\\', "/")).collect();
+        assert_eq!(names.len(), 2, "{names:?}");
+        assert!(names.iter().any(|n| n.ends_with("main.uw")), "{names:?}");
+        assert!(names.iter().any(|n| n.ends_with("features/a.uw")), "{names:?}");
+        assert_eq!(locks, vec![root.clone()]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fmt_cli_read_write_refusal_lines_and_quiet() {
+        let dir = fmt_temp("cli");
+        let file = dir.join("main.uw");
+        let other = dir.join("other.uw");
+        std::fs::write(&file, "const   A=1\n").unwrap();
+        std::fs::write(&other, "const B = 2\n").unwrap();
+        let path = file.display().to_string();
+        let other_path = other.display().to_string();
+        let dir_path = dir.display().to_string();
+        // Default read mode: reports a difference, writes nothing.
+        assert_eq!(fmt_cmd(&fmt_args(&[&path])), ExitCode::from(1));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "const   A=1\n");
+        assert_eq!(fmt_cmd(&fmt_args(&["--quiet", &dir_path])), ExitCode::from(1));
+        // --check clean / --json shapes.
+        assert_eq!(fmt_cmd(&fmt_args(&["--check", &dir_path])), ExitCode::from(1));
+        assert_eq!(fmt_cmd(&fmt_args(&["--json", "--check", &other_path])), ExitCode::SUCCESS);
+        assert_eq!(fmt_cmd(&fmt_args(&["--diff", &path])), ExitCode::from(1));
+        // --write rewrites atomically, then the project is clean.
+        assert_eq!(fmt_cmd(&fmt_args(&["--write", &dir_path])), ExitCode::SUCCESS);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "const A = 1\n");
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "const B = 2\n");
+        assert!(fmt_temp_files(&dir).is_empty());
+        assert_eq!(fmt_cmd(&fmt_args(&["--check", &dir_path])), ExitCode::SUCCESS);
+        // A refusal leaves the bad file byte-identical, exits 2, still formats the good one.
+        let bad = dir.join("bad.uw");
+        std::fs::write(&bad, "fn broken( {\n").unwrap();
+        std::fs::write(&file, "const   C=3\n").unwrap();
+        assert_eq!(fmt_cmd(&fmt_args(&["--write", &dir_path])), ExitCode::from(2));
+        assert_eq!(std::fs::read_to_string(&bad).unwrap(), "fn broken( {\n");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "const C = 3\n");
+        std::fs::remove_file(&bad).unwrap();
+        // --lines only touches a complete top-level item in range.
+        std::fs::write(&file, "const A=1\n\nconst B=2\nconst C=3\n").unwrap();
+        assert_eq!(fmt_cmd(&fmt_args(&["--lines", "3-3", &path])), ExitCode::from(1));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "const A=1\n\nconst B=2\nconst C=3\n");
+        // Invalid UTF-8 is refused and untouched.
+        let bytes_file = dir.join("bytes.uw");
+        std::fs::write(&bytes_file, b"const A=1\n\xff").unwrap();
+        assert_eq!(fmt_cmd(&fmt_args(&["--write", &bytes_file.display().to_string()])), ExitCode::from(2));
+        assert_eq!(std::fs::read(&bytes_file).unwrap(), b"const A=1\n\xff");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fmt_write_holds_the_project_lock_and_changes_nothing_when_busy() {
+        let dir = fmt_temp("lock");
+        let file = dir.join("main.uw");
+        std::fs::write(&file, "const   A=1\n").unwrap();
+        let lock = rename::ProjectLock::hold(&dir).expect("first owner");
+        let code = fmt_cmd(&fmt_args(&["--write", &dir.display().to_string()]));
+        assert_eq!(code, ExitCode::from(2));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "const   A=1\n");
+        drop(lock);
+        let code = fmt_cmd(&fmt_args(&["--write", &dir.display().to_string()]));
+        assert_eq!(code, ExitCode::SUCCESS);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "const A = 1\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]

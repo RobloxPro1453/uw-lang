@@ -1,0 +1,121 @@
+// U05 std.ui screen-pattern exam: `window` (dark frame + title + bottom-right "Kapat"), `closed`
+// and `window_escape`, `tabs` (game-button row + selected underline) and `tab_clicked`,
+// `confirm` as a top layer in the same presentation with `confirm_answer`, `leave_to` /
+// `leave_to_map` jumping to an ordinary UW transition menu (`uw_std_to_map` with
+// `on enter { screen.map() }`), `hud_resume`, and the `menu_pages` / `menu_page_start` paging
+// helpers. The paged long-menu example keeps every menu at 16 options or fewer by linking its
+// page with a "DEVAMI" option.
+var g_frame: ui
+var g_head: ui
+var g_tabs: ui
+var g_confirm: ui
+var g_pages = 0
+var g_start = 0
+var g_tab = 0
+var g_answer = 0
+var g_open = 0
+
+screen hud {
+    on load {
+        let c: list[8] of number
+        ui.column(c, 0.02, 0.70, 0.20)
+        let t = ui.note(c, "HUD")
+        g_open = 1
+    }
+}
+
+screen std_ui_patterns {
+    on load {
+        let c: list[8] of number
+        let (frame, head, close) = ui.window("Settings")
+        g_frame = frame
+        g_head = head
+        ui.column(c, 0.20, 0.54, 0.60)
+        g_tabs = ui.tabs(c, g_tab, "Game", "Video", "Audio")
+        let sl = ui.label(c, "Volume")
+        g_confirm = ui.confirm("Leave the settings screen?")
+        g_pages = ui.menu_pages(30)
+        g_start = ui.menu_page_start(2)
+    }
+    on event_state_change(o) {
+        if ui.closed(o) {
+            presentation.duration = 0
+            ui.hud_resume(hud)
+        }
+        let idx = ui.tab_clicked(o)
+        if idx >= 0 {
+            g_tab = idx
+            presentation.duration = 0
+            std_ui_patterns.start()
+        }
+        let answer = ui.confirm_answer(o)
+        if answer >= 0 {
+            g_answer = answer
+            if answer == 1 {
+                ui.leave_to_map(uw_std_to_map)
+            }
+            if answer == 0 {
+                ui.leave_to(std_ui_options_menu)
+            }
+        }
+    }
+    on run {
+        if ui.window_escape() {
+            presentation.duration = 0
+        }
+    }
+}
+
+// The ordinary UW transition menu from a screen to the campaign map (11B): a menu whose
+// `on enter` calls `screen.map()`. In a mod this is declared in a feature file (a menu in
+// std/ui.uw would enter builds that never call it).
+menu uw_std_to_map {
+    text = "Returning to the map."
+    on enter {
+        screen.map()
+    }
+    option ok "Continue" {
+        screen.map()
+    }
+}
+
+menu std_ui_options_menu {
+    text = "Options"
+    option back "Back" {
+        screen.return()
+    }
+}
+
+// The menu-pages pattern: 16 entries, 14 per page -> 2 pages. Each page keeps its options at
+// 16 or fewer and links the next page with a "DEVAMI" option.
+menu std_ui_long_page_1 {
+    text = "Long menu (page 1 of {ui_pages_total})"
+    option e1 "Entry 1" { display.message("1") }
+    option e2 "Entry 2" { display.message("2") }
+    option e3 "Entry 3" { display.message("3") }
+    option e4 "Entry 4" { display.message("4") }
+    option e5 "Entry 5" { display.message("5") }
+    option e6 "Entry 6" { display.message("6") }
+    option e7 "Entry 7" { display.message("7") }
+    option e8 "Entry 8" { display.message("8") }
+    option e9 "Entry 9" { display.message("9") }
+    option e10 "Entry 10" { display.message("10") }
+    option e11 "Entry 11" { display.message("11") }
+    option e12 "Entry 12" { display.message("12") }
+    option e13 "Entry 13" { display.message("13") }
+    option e14 "Entry 14" { display.message("14") }
+    option devami "DEVAMI" { std_ui_long_page_2.jump() }
+}
+
+menu std_ui_long_page_2 {
+    text = "Long menu (page 2 of {ui_pages_total})"
+    option e15 "Entry 15" { display.message("15") }
+    option e16 "Entry 16" { display.message("16") }
+    option geri "Geri" { std_ui_long_page_1.jump() }
+}
+
+let ui_pages_total = 2
+
+on key.pressed(k) {
+    std_ui_patterns.start()
+}

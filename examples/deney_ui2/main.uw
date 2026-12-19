@@ -1,0 +1,933 @@
+// examples/deney_ui2/main.uw — second UI experiment round (U03): closes the open questions of
+// docs/bilgi/UI_KALIBRASYON.md section 5. Every question is one screen; the crash suspects of O12
+// (simple_text_box) and O16 (scrollable) are one screen each at the very end of the main menu and
+// carry the warning "ÇÖKEBİLİR, en son dene" in their titles. All code is ordinary UW (std/ui.uw
+// helpers, kit overlay words, Native names from the kit); no compiler word is added.
+//
+// Flow: New Game -> experiment menu opens directly (character creation skipped, as in deney_ui).
+// If a screen closes to the map, Camp -> "Arayuz deneyleri 2 (tur 2)" opens the same menu again.
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"  // Borcha's face code from the kit (alex/start_probe)
+
+var first_entry = 0
+
+on game.start {
+    player.raise_attribute(ca.strength, 3)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 1)
+    player.raise_attribute(ca.charisma, 2)
+    player.raise_skill(skill.athletics, 2)
+    player.raise_skill(skill.power_strike, 1)
+    player.raise_skill(skill.riding, 1)
+    player.raise_skill(skill.leadership, 1)
+    player.add_gold(300)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+    player.relocate_near_party(party.town_6, 1)
+}
+
+// Skip Native's start questions; the engine's own character window / face editor follows.
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+// The engine opens start_phase_2 after the face editor: give the hero a name/face and open the menu.
+on menu.start_phase_2.enter {
+    if first_entry == 0 {
+        first_entry = 1
+        player.name = "Deneyci"
+        player.face_keys = FACE
+        deney2_menu.jump()
+    } else {
+        screen.map()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// OLCUM helpers copied from examples/deney_ui: a thin magenta plus made of two ui.panel calls marks
+// the exact written (x, y); `olcum_yazi` reads the position back with `o.position`
+// (overlay_get_position). The kit has no overlay_get_size, so size is only written as set.
+// ---------------------------------------------------------------------------------------------------
+
+fn olcum_arti(x, y) {
+    let v = ui.panel(x - 0.001, y - 0.025, x + 0.001, y + 0.025)
+    v.color = #FF00FF
+    let h = ui.panel(x - 0.025, y - 0.0013, x + 0.025, y + 0.0013)
+    h.color = #FF00FF
+}
+
+fn olcum_cerceve(baslik: text): ui {
+    let bg = ui.mesh(mesh.white_plane)
+    bg.position = (0.02, 0.02)
+    bg.size = (48.0, 35.5)
+    bg.color = #141923
+    bg.alpha = 240
+    let t = ui.text_at(baslik, 0.05, 0.695)
+    t.color = #E8D9A0
+    t.size = (1.1, 1.1)
+    let alt = ui.text_at("Arti = konulan (x,y). Yesil = okunan konum (overlay_get_position).", 0.05, 0.665)
+    alt.color = #D8E0EB
+    alt.size = (0.78, 0.78)
+    let not2 = ui.text_at("Not: overlay_get_size kitte yok; boyut yazilan degerdir, konum geri okunur.", 0.05, 0.13)
+    not2.color = #A8B0C0
+    not2.size = (0.68, 0.68)
+    let k = ui.button_at("Kapat / Esc", 0.78, 0.08)
+    k.color = #FFFFFF
+    return k
+}
+
+fn olcum_yazi(o: ui, etiket: text, x, y): ui {
+    let p = o.position
+    let t = ui.text("{etiket} xy={p.x * 1000},{p.y * 1000}")
+    t.position = (x, y)
+    t.size = (0.72, 0.72)
+    t.color = #9FE0A0
+    return t
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Main menu: 16 options exactly (the engine's limit). The 7 crash suspects (O12 a-d, O16 a-c) are
+// the last 7 options, after the map exit.
+// ---------------------------------------------------------------------------------------------------
+
+menu deney2_menu {
+    text = "ARAYUZ DENEYLERI 2 (U03) — Acik sorular. Her soru ayri sayfa.^Sayfada YAP/BAK yazar; sonucu sohbette madde numarasiyla bildir.^Son 7 secenek COKEBILIR: tek tek, en sonda dene; cokme olursa hangi sayfada oldugunu not et."
+    option q01 "Q1 - O4: ui.panel ile mesh_at yan yana + C sag ust" {
+        q01_o4_panel_mesh.start()
+    }
+    option q04 "Q4 - game_button: boyutsuz, 0.05 ve 0.1" {
+        q04_game_button.start()
+    }
+    option q05 "Q5 - listbox: oge yazisi color ve acik zemin" {
+        q05_listbox_text.start()
+    }
+    option q06 "Q6 - combo_button: alpha = 255" {
+        q06_combo_alpha.start()
+    }
+    option q07 "Q7 - image_button: gercek resimli kit mesh'i" {
+        q07_image_button.start()
+    }
+    option q08 "Q8 - 11A dogrulama (kapanan madde: menuye donus)" {
+        q08_11a_check.start()
+    }
+    option q09 "Q9 - Menu siniri 16: when false ve extend menu" {
+        q09_menu_limit.start()
+    }
+    option q10 "Q10 - y = 0.75 kose isaretleri (ekran orani notu)" {
+        q10_edges.start()
+    }
+    option q_map "Haritaya don (deneyleri kapat)" {
+        screen.map()
+    }
+    option r12t "ÇÖKEBİLİR, en son dene - O12a simple_text_box: yalniz text" {
+        r12_text.start()
+    }
+    option r12s "ÇÖKEBİLİR, en son dene - O12b simple_text_box: size" {
+        r12_size.start()
+    }
+    option r12c "ÇÖKEBİLİR, en son dene - O12c simple_text_box: color" {
+        r12_color.start()
+    }
+    option r12a "ÇÖKEBİLİR, en son dene - O12d simple_text_box: alpha" {
+        r12_alpha.start()
+    }
+    option r16a "ÇÖKEBİLİR, en son dene - O16a scrollable_at ikinci kez" {
+        r16_second.start()
+    }
+    option r16b "ÇÖKEBİLİR, en son dene - O16b kapsayiciya color" {
+        r16_color.start()
+    }
+    option r16c "ÇÖKEBİLİR, en son dene - O16c scrollable_style_2" {
+        r16_style2.start()
+    }
+}
+
+// Fallback entry from the map after "Haritaya don" (or if closing a screen lands on the map).
+extend menu.camp {
+    option deney2_open "Arayuz deneyleri 2 (tur 2)" {
+        deney2_menu.jump()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Q1 — O4 white_plane mesh: ui.panel next to mesh_at with the same screen size, plus old C.
+// ---------------------------------------------------------------------------------------------------
+
+var k_q01: ui
+
+screen q01_o4_panel_mesh {
+    on load {
+        k_q01 = olcum_cerceve("Q1 - O4: ui.panel ile mesh_at yan yana + C sag ust")
+        let info1 = ui.text_at("A: ui.panel (yesil) 0.08..0.38 x 0.40..0.60 = 0.30 x 0.20 ekran. B: ui.mesh_at ayni boyut (15 x 10).", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("C: eski O4'teki yazim (0.68, 0.50, 50 x 50, alpha 40). BAK: A gorunuyor mu; B ayni yerde ve", 0.05, 0.61)
+        info2.color = #D8E0EB
+        info2.size = (0.72, 0.72)
+        let info3 = ui.text_at("boyutta mi; C yazilan noktada mi yoksa ekranin sag ustunde mi cikiyor? Sonucu sohbete yaz.", 0.05, 0.585)
+        info3.color = #9FE0A0
+        info3.size = (0.72, 0.72)
+        let a = ui.panel(0.08, 0.40, 0.38, 0.60)
+        a.color = #2F8A4E
+        let b = ui.mesh_at(mesh.white_plane, 0.50, 0.40)
+        b.size = (15.0, 10.0)
+        b.color = #FF3030
+        let c = ui.mesh_at(mesh.white_plane, 0.68, 0.50)
+        c.size = (50.0, 50.0)
+        c.color = #2F5D8A
+        c.alpha = 40
+        olcum_arti(0.08, 0.40)
+        olcum_arti(0.50, 0.40)
+        olcum_arti(0.68, 0.50)
+        olcum_yazi(a, "A panel 0.30x0.20", 0.08, 0.34)
+        olcum_yazi(b, "B mesh_at 15x10", 0.50, 0.34)
+        olcum_yazi(c, "C mesh_at 50x50 a40", 0.68, 0.34)
+        presentation.duration = 18000
+    }
+    on event_state_change(o) {
+        if o == k_q01 {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Q4 — game_button: no size, size 0.05, size 0.1; click counter in the message line.
+// ---------------------------------------------------------------------------------------------------
+
+var k_q04: ui
+var q04_a: ui
+var q04_b: ui
+var q04_c: ui
+var q04_msg: ui
+var q04_clicked = 0
+
+screen q04_game_button {
+    on load {
+        k_q04 = olcum_cerceve("Q4 - game_button: boyutsuz / 0.05 / 0.1")
+        let info1 = ui.text_at("YAP: Uc menu dugmesine sirayla tikla (A, B, C). BAK: A (size yazilmadi) normal yuksekliginde mi?", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("B (size 0.05) ve C (size 0.1): kucuk mu, dev mi, ters mi? Tiklama altta yaziyor mu?", 0.05, 0.61)
+        info2.color = #D8E0EB
+        info2.size = (0.72, 0.72)
+        let info3 = ui.text_at("Her biri icin gorunum + tiklama sonucunu yaz (ornek: A tamam, B ters, C yok).", 0.05, 0.585)
+        info3.color = #9FE0A0
+        info3.size = (0.72, 0.72)
+        q04_a = ui.game_button_at("A boyutsuz", 0.12, 0.48)
+        q04_b = ui.game_button_at("B size 0.05", 0.42, 0.48)
+        q04_b.size = (0.05, 0.05)
+        q04_c = ui.game_button_at("C size 0.1", 0.70, 0.48)
+        q04_c.size = (0.1, 0.1)
+        olcum_arti(0.12, 0.48)
+        olcum_arti(0.42, 0.48)
+        olcum_arti(0.70, 0.48)
+        olcum_yazi(q04_a, "A boyutsuz", 0.12, 0.39)
+        olcum_yazi(q04_b, "B s0.05", 0.42, 0.39)
+        olcum_yazi(q04_c, "C s0.1", 0.70, 0.39)
+        q04_msg = ui.text_at("Son tiklanan: henuz yok", 0.12, 0.30)
+        q04_msg.color = #9FE0A0
+        presentation.duration = 18000
+    }
+    on event_state_change(o) {
+        if o == k_q04 {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+        if o == q04_a {
+            q04_clicked += 1
+            q04_msg.text = "Son tiklanan: A (boyutsuz) - toplam {q04_clicked}"
+        }
+        if o == q04_b {
+            q04_clicked += 1
+            q04_msg.text = "Son tiklanan: B (size 0.05) - toplam {q04_clicked}"
+        }
+        if o == q04_c {
+            q04_clicked += 1
+            q04_msg.text = "Son tiklanan: C (size 0.1) - toplam {q04_clicked}"
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Q5 — listbox item text: default on dark, default on a light panel, and color=#FF3030 on dark.
+// ---------------------------------------------------------------------------------------------------
+
+var k_q05: ui
+var q05_a: ui
+var q05_b: ui
+var q05_c: ui
+
+screen q05_listbox_text {
+    on load {
+        k_q05 = olcum_cerceve("Q5 - listbox: oge yazisi rengi ve acik zemin")
+        let info1 = ui.text_at("A: koyu zemin, varsayilan renk. B: acik sari panel uzerinde, varsayilan renk. C: koyu zemin, color=#FF3030.", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("BAK: A'da oge yazilari gorunuyor mu? B'de acik zemin uzerinde gorunuyor mu? C'de color kirmizi", 0.05, 0.61)
+        info2.color = #D8E0EB
+        info2.size = (0.72, 0.72)
+        let info3 = ui.text_at("oge yazisini mi boyuyor? Kutunun ici siyah mi, seffaf mi? Gordugunu yaz.", 0.05, 0.585)
+        info3.color = #9FE0A0
+        info3.size = (0.72, 0.72)
+        let light = ui.panel(0.34, 0.37, 0.66, 0.58)
+        light.color = #F2E6C8
+        q05_a = ui.listbox_at(0.08, 0.42)
+        q05_a.size = (0.6, 0.6)
+        q05_a.add_item("A satir 1")
+        q05_a.add_item("A satir 2")
+        q05_a.add_item("A satir 3")
+        q05_a.val = 0
+        q05_b = ui.listbox_at(0.38, 0.42)
+        q05_b.size = (0.6, 0.6)
+        q05_b.add_item("B satir 1")
+        q05_b.add_item("B satir 2")
+        q05_b.add_item("B satir 3")
+        q05_b.val = 0
+        q05_c = ui.listbox_at(0.68, 0.42)
+        q05_c.size = (0.6, 0.6)
+        q05_c.add_item("C satir 1")
+        q05_c.add_item("C satir 2")
+        q05_c.add_item("C satir 3")
+        q05_c.val = 0
+        q05_c.color = #FF3030
+        olcum_arti(0.08, 0.42)
+        olcum_arti(0.38, 0.42)
+        olcum_arti(0.68, 0.42)
+        olcum_yazi(q05_a, "A varsayilan", 0.08, 0.34)
+        olcum_yazi(q05_b, "B acik zemin", 0.38, 0.34)
+        olcum_yazi(q05_c, "C color kirmizi", 0.68, 0.34)
+        presentation.duration = 18000
+    }
+    on event_state_change(o) {
+        if o == k_q05 {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Q6 — combo_button: default next to alpha=255; selection read-back in the status line.
+// ---------------------------------------------------------------------------------------------------
+
+var k_q06: ui
+var q06_a: ui
+var q06_b: ui
+var q06_msg: ui
+var q06_sel = 0
+
+screen q06_combo_alpha {
+    on load {
+        k_q06 = olcum_cerceve("Q6 - combo_button: varsayilan vs alpha = 255")
+        let info1 = ui.text_at("A: varsayilan combo_button. B: ayni combo_button, alpha = 255. BAK: A govdesi cok soluk mu,", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("B govdesi belirgin/dolu mu? YAP: Ikisine de tikla; secenekler aciliyor ve secim altta yaziyor mu?", 0.05, 0.61)
+        info2.color = #D8E0EB
+        info2.size = (0.72, 0.72)
+        let info3 = ui.text_at("SONUC: A ve B govde gorunumu + secim geri okumasi (evet/hayir) yaz.", 0.05, 0.585)
+        info3.color = #9FE0A0
+        info3.size = (0.72, 0.72)
+        q06_a = ui.combo_button_at(0.16, 0.48)
+        q06_a.add_item("A1")
+        q06_a.add_item("A2")
+        q06_a.add_item("A3")
+        q06_a.val = 0
+        q06_b = ui.combo_button_at(0.54, 0.48)
+        q06_b.add_item("B1")
+        q06_b.add_item("B2")
+        q06_b.add_item("B3")
+        q06_b.val = 0
+        q06_b.alpha = 255
+        olcum_arti(0.16, 0.48)
+        olcum_arti(0.54, 0.48)
+        olcum_yazi(q06_a, "A varsayilan", 0.16, 0.39)
+        olcum_yazi(q06_b, "B alpha 255", 0.54, 0.39)
+        q06_msg = ui.text_at("Secim: henuz yok (0=A1, 1=A2, 2=A3 / B icin ayni)", 0.16, 0.30)
+        q06_msg.color = #9FE0A0
+        presentation.duration = 18000
+    }
+    on event_state_change(o) {
+        if o == k_q06 {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+        if o == q06_a {
+            q06_sel = trigger.param_2
+            q06_msg.text = "A secimi: {q06_sel}. oge (0=A1, 1=A2, 2=A3)"
+        }
+        if o == q06_b {
+            q06_sel = trigger.param_2
+            q06_msg.text = "B secimi: {q06_sel}. oge (0=B1, 1=B2, 2=B3)"
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Q7 — image_button with a real image kit mesh (mesh.pic_camp), not white_plane.
+// ---------------------------------------------------------------------------------------------------
+
+var k_q07: ui
+var q07_a: ui
+var q07_b: ui
+var q07_c: ui
+var q07_msg: ui
+var q07_clicks = 0
+
+screen q07_image_button {
+    on load {
+        k_q07 = olcum_cerceve("Q7 - image_button: gercek resimli mesh (mesh.pic_camp)")
+        let info1 = ui.text_at("A/B/C: image_button, normal ve basili mesh = mesh.pic_camp (white_plane degil). Boyut: 0.10x0.10 /", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("0.20x0.15 / 0.35x0.25. BAK: Resimli dugmeler gorunuyor mu, hangi boyut duzgun? Tiklayinca", 0.05, 0.61)
+        info2.color = #D8E0EB
+        info2.size = (0.72, 0.72)
+        let info3 = ui.text_at("alttaki sayac artiyor mu? Gorunmuyorsa bunu da yaz.", 0.05, 0.585)
+        info3.color = #9FE0A0
+        info3.size = (0.72, 0.72)
+        q07_a = ui.image_button_at(mesh.pic_camp, mesh.pic_camp, 0.12, 0.44)
+        q07_a.size = (0.10, 0.10)
+        q07_b = ui.image_button_at(mesh.pic_camp, mesh.pic_camp, 0.38, 0.44)
+        q07_b.size = (0.20, 0.15)
+        q07_c = ui.image_button_at(mesh.pic_camp, mesh.pic_camp, 0.68, 0.44)
+        q07_c.size = (0.35, 0.25)
+        olcum_arti(0.12, 0.44)
+        olcum_arti(0.38, 0.44)
+        olcum_arti(0.68, 0.44)
+        olcum_yazi(q07_a, "A 0.10x0.10", 0.12, 0.35)
+        olcum_yazi(q07_b, "B 0.20x0.15", 0.38, 0.35)
+        olcum_yazi(q07_c, "C 0.35x0.25", 0.68, 0.35)
+        q07_msg = ui.text_at("Resimli dugmeye tiklama: 0", 0.12, 0.26)
+        q07_msg.color = #9FE0A0
+        presentation.duration = 18000
+    }
+    on event_state_change(o) {
+        if o == k_q07 {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+        if o == q07_a or o == q07_b or o == q07_c {
+            q07_clicks += 1
+            q07_msg.text = "Resimli dugmeye tiklama: {q07_clicks}"
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Q8 — closed item regression check: 11A (duration = 0, then screen.return()) returns to menu.
+// ---------------------------------------------------------------------------------------------------
+
+var k_q08: ui
+var q08_go: ui
+
+screen q08_11a_check {
+    on load {
+        k_q08 = olcum_cerceve("Q8 - 11A dogrulama (kapanan madde: 11A menuye donmustu)")
+        let info1 = ui.text_at("Bu madde U01'de kapandi: 11A (once duration=0, sonra screen.return) menuye donuyordu.", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("YAP: Asagidaki dugmeye bir kez bas. BAK: Ekran kapanip DENEY 2 ana menusune mi donuyor?", 0.05, 0.61)
+        info2.color = #D8E0EB
+        info2.size = (0.72, 0.72)
+        let info3 = ui.text_at("(Haritaya degil.) Sonuc: evet / hayir.", 0.05, 0.585)
+        info3.color = #9FE0A0
+        info3.size = (0.72, 0.72)
+        q08_go = ui.button_at("11A: duration=0 + screen.return()", 0.24, 0.30)
+        q08_go.color = #FFFFFF
+        olcum_arti(0.24, 0.30)
+        olcum_yazi(q08_go, "11A dugmesi", 0.24, 0.21)
+        presentation.duration = 18000
+    }
+    on event_state_change(o) {
+        if o == k_q08 {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+        if o == q08_go {
+            presentation.duration = 0
+            screen.return()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Q9 — menu limit 16: (9A) does a `when false` option count toward 16? (9B) do options added to a
+// Native menu with `extend menu` share the same limit? The two test menus are the experiment itself:
+// 9A defines 20 options (8 visible + 8 false + 4 visible); 9B extends Native camp_action with 14.
+// Every regular menu in this mod stays at 16 or fewer.
+// ---------------------------------------------------------------------------------------------------
+
+var k_q09: ui
+var q09_a: ui
+var q09_b: ui
+
+screen q09_menu_limit {
+    on load {
+        k_q09 = olcum_cerceve("Q9 - Menu siniri 16: when false ve extend menu")
+        let info1 = ui.text_at("9A: 'Kosullu menuyu ac' dugmesine bas. Menude 20 secenek tanimli: 8 gorunur + 8 'when false' + 4 gorunur.", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("Kac secenek goruyorsun? 12 gorunur = gizli kosullu secenekler 16'ya sayilmiyor; 8 gorunur = sayiliyor.", 0.05, 0.61)
+        info2.color = #D8E0EB
+        info2.size = (0.72, 0.72)
+        let info3 = ui.text_at("9B: 'Native camp_action (extend 14)' dugmesine bas. Kac tane 'DENEY EK' goruyorsun (1..14), sonuncusu kac?", 0.05, 0.585)
+        info3.color = #D8E0EB
+        info3.size = (0.72, 0.72)
+        let info4 = ui.text_at("Native secenekler de duruyor mu? Gorunen toplam sayiyi ve en buyuk EK numarasini yaz.", 0.05, 0.56)
+        info4.color = #9FE0A0
+        info4.size = (0.72, 0.72)
+        q09_a = ui.button_at("9A: Kosullu menuyu ac (when false)", 0.12, 0.32)
+        q09_a.color = #FFFFFF
+        q09_b = ui.button_at("9B: Native camp_action (extend 14) ac", 0.50, 0.32)
+        q09_b.color = #FFFFFF
+        olcum_arti(0.12, 0.32)
+        olcum_arti(0.50, 0.32)
+        olcum_yazi(q09_a, "9A dugmesi", 0.12, 0.23)
+        olcum_yazi(q09_b, "9B dugmesi", 0.50, 0.23)
+        presentation.duration = 18000
+    }
+    on event_state_change(o) {
+        if o == k_q09 {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+        if o == q09_a {
+            presentation.duration = 0
+            limit_when_menu.jump()
+        }
+        if o == q09_b {
+            presentation.duration = 0
+            menu.camp_action.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// 9A: 20 options defined: 8 visible, 8 hidden by `when false`, 4 visible after them.
+menu limit_when_menu {
+    text = "Q9A - KOSULLU MENU: 20 secenek tanimli (8 gorunur + 8 when false + 4 gorunur). Gorunen sayisini not et: 12 = gizli kosullu sayilmiyor, 8 = sayiliyor. Bir secenek Q9 sayfasina dondurur."
+    option lw_a1 "GORUNUR 1 (ilk blok 1/8)" { q09_menu_limit.start() }
+    option lw_a2 "GORUNUR 2 (ilk blok 2/8)" { q09_menu_limit.start() }
+    option lw_a3 "GORUNUR 3 (ilk blok 3/8)" { q09_menu_limit.start() }
+    option lw_a4 "GORUNUR 4 (ilk blok 4/8)" { q09_menu_limit.start() }
+    option lw_a5 "GORUNUR 5 (ilk blok 5/8)" { q09_menu_limit.start() }
+    option lw_a6 "GORUNUR 6 (ilk blok 6/8)" { q09_menu_limit.start() }
+    option lw_a7 "GORUNUR 7 (ilk blok 7/8)" { q09_menu_limit.start() }
+    option lw_a8 "GORUNUR 8 (ilk blok 8/8)" { q09_menu_limit.start() }
+    option lw_h1 "GIZLI 1 - when false gorunmemeli" when false { q09_menu_limit.start() }
+    option lw_h2 "GIZLI 2 - when false gorunmemeli" when false { q09_menu_limit.start() }
+    option lw_h3 "GIZLI 3 - when false gorunmemeli" when false { q09_menu_limit.start() }
+    option lw_h4 "GIZLI 4 - when false gorunmemeli" when false { q09_menu_limit.start() }
+    option lw_h5 "GIZLI 5 - when false gorunmemeli" when false { q09_menu_limit.start() }
+    option lw_h6 "GIZLI 6 - when false gorunmemeli" when false { q09_menu_limit.start() }
+    option lw_h7 "GIZLI 7 - when false gorunmemeli" when false { q09_menu_limit.start() }
+    option lw_h8 "GIZLI 8 - when false gorunmemeli" when false { q09_menu_limit.start() }
+    option lw_b1 "GORUNUR 9 (son blok 1/4)" { q09_menu_limit.start() }
+    option lw_b2 "GORUNUR 10 (son blok 2/4)" { q09_menu_limit.start() }
+    option lw_b3 "GORUNUR 11 (son blok 3/4)" { q09_menu_limit.start() }
+    option lw_b4 "GORUNUR 12 (son blok 4/4)" { q09_menu_limit.start() }
+}
+
+// 9B: Native camp_action (3-4 visible options) extended with 14 visible options (17-18 total).
+extend menu.camp_action {
+    option q9x01 "DENEY EK 01 - extend menu" { q09_menu_limit.start() }
+    option q9x02 "DENEY EK 02 - extend menu" { q09_menu_limit.start() }
+    option q9x03 "DENEY EK 03 - extend menu" { q09_menu_limit.start() }
+    option q9x04 "DENEY EK 04 - extend menu" { q09_menu_limit.start() }
+    option q9x05 "DENEY EK 05 - extend menu" { q09_menu_limit.start() }
+    option q9x06 "DENEY EK 06 - extend menu" { q09_menu_limit.start() }
+    option q9x07 "DENEY EK 07 - extend menu" { q09_menu_limit.start() }
+    option q9x08 "DENEY EK 08 - extend menu" { q09_menu_limit.start() }
+    option q9x09 "DENEY EK 09 - extend menu" { q09_menu_limit.start() }
+    option q9x10 "DENEY EK 10 - extend menu" { q09_menu_limit.start() }
+    option q9x11 "DENEY EK 11 - extend menu" { q09_menu_limit.start() }
+    option q9x12 "DENEY EK 12 - extend menu" { q09_menu_limit.start() }
+    option q9x13 "DENEY EK 13 - extend menu" { q09_menu_limit.start() }
+    option q9x14 "DENEY EK 14 - extend menu" { q09_menu_limit.start() }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Q10 — y = 0.75 edge markers. Measured on 16:9; owner also checks 4:3 / 21:9 if available.
+// ---------------------------------------------------------------------------------------------------
+
+var k_q10: ui
+
+screen q10_edges {
+    on load {
+        k_q10 = olcum_cerceve("Q10 - y = 0.75 kose isaretleri (ekran orani notu)")
+        let info1 = ui.text_at("Olcum 16:9 ekranda yapildi. BAK: Ust kenar gercekten y = 0.75 mi (ekranin tam ustu)?", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("Mor artilar dort kosede: ust ikisi y = 0.75, alt ikisi y = 0.005. Ust kenarda bosluk/kesme var mi?", 0.05, 0.61)
+        info2.color = #D8E0EB
+        info2.size = (0.72, 0.72)
+        let info3 = ui.text_at("Ekran oranin 4:3 ya da 21:9 ise ayni sayfayi orada da ac; ust kenar hala 0.75 mi yaz.", 0.05, 0.585)
+        info3.color = #9FE0A0
+        info3.size = (0.72, 0.72)
+        let top = ui.panel(0.02, 0.747, 0.98, 0.749)
+        top.color = #FF00FF
+        olcum_arti(0.02, 0.75)
+        olcum_arti(0.98, 0.75)
+        olcum_arti(0.02, 0.005)
+        olcum_arti(0.98, 0.005)
+        let probe = ui.text_at("ust kenar y=0.75 (cizgi) - bu yazi y=0.70", 0.34, 0.70)
+        probe.color = #FFE9A8
+        olcum_arti(0.34, 0.70)
+        olcum_yazi(probe, "ust yazi", 0.34, 0.50)
+        presentation.duration = 18000
+    }
+    on event_state_change(o) {
+        if o == k_q10 {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// ===================================================================================================
+// CRASH SUSPECTS — each one is its own screen. The titles start with "ÇÖKEBİLİR, en son dene".
+// ===================================================================================================
+
+// O12a — simple_text_box with only .text (the proven deney 4 shape).
+var k_r12t: ui
+var r12t_box: ui
+
+screen r12_text {
+    on load {
+        k_r12t = olcum_cerceve("ÇÖKEBİLİR, en son dene - O12a simple_text_box: yalniz text")
+        let info1 = ui.text_at("Tek fark: .text = 'Merhaba'. size, color ve alpha YAZILMADI (deney 4'te calisan yazim).", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("BAK: Sayfa aciliyor ve kutu gorunuyor mu? Cokme olursa bu sayfanin adini not et.", 0.05, 0.61)
+        info2.color = #9FE0A0
+        info2.size = (0.72, 0.72)
+        r12t_box = ui.simple_text_box_at(0.20, 0.42)
+        r12t_box.text = "Merhaba"
+        olcum_arti(0.20, 0.42)
+        olcum_yazi(r12t_box, "O12a text", 0.20, 0.32)
+        presentation.duration = 9000
+    }
+    on event_state_change(o) {
+        if o == k_r12t {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// O12b — simple_text_box: baseline .text plus .size only (no color, no alpha).
+var k_r12s: ui
+var r12s_a: ui
+var r12s_b: ui
+var r12s_c: ui
+
+screen r12_size {
+    on load {
+        k_r12s = olcum_cerceve("ÇÖKEBİLİR, en son dene - O12b simple_text_box: size")
+        let info1 = ui.text_at("Tek fark: .size = 0.5 / 1.0 / 2.0. text var; color ve alpha YOK.", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("BAK: Sayfa aciliyor mu, kutularin boyutu degisiyor mu? Cokme olursa hangi sayfa oldugunu not et.", 0.05, 0.61)
+        info2.color = #9FE0A0
+        info2.size = (0.72, 0.72)
+        r12s_a = ui.simple_text_box_at(0.12, 0.42)
+        r12s_a.text = "A"
+        r12s_a.size = (0.5, 0.5)
+        r12s_b = ui.simple_text_box_at(0.40, 0.42)
+        r12s_b.text = "B"
+        r12s_b.size = (1.0, 1.0)
+        r12s_c = ui.simple_text_box_at(0.68, 0.42)
+        r12s_c.text = "C"
+        r12s_c.size = (2.0, 2.0)
+        olcum_arti(0.12, 0.42)
+        olcum_arti(0.40, 0.42)
+        olcum_arti(0.68, 0.42)
+        olcum_yazi(r12s_a, "O12b s0.5", 0.12, 0.32)
+        olcum_yazi(r12s_b, "O12b s1.0", 0.40, 0.32)
+        olcum_yazi(r12s_c, "O12b s2.0", 0.68, 0.32)
+        presentation.duration = 9000
+    }
+    on event_state_change(o) {
+        if o == k_r12s {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// O12c — simple_text_box: baseline .text plus .color only (no size, no alpha).
+var k_r12c: ui
+var r12c_box: ui
+
+screen r12_color {
+    on load {
+        k_r12c = olcum_cerceve("ÇÖKEBİLİR, en son dene - O12c simple_text_box: color")
+        let info1 = ui.text_at("Tek fark: .color = #FF3030. text var; size ve alpha YOK.", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("BAK: Sayfa aciliyor mu, yazi kirmizi mi? Cokme olursa hangi sayfa oldugunu not et.", 0.05, 0.61)
+        info2.color = #9FE0A0
+        info2.size = (0.72, 0.72)
+        r12c_box = ui.simple_text_box_at(0.20, 0.42)
+        r12c_box.text = "Kirmizi"
+        r12c_box.color = #FF3030
+        olcum_arti(0.20, 0.42)
+        olcum_yazi(r12c_box, "O12c color", 0.20, 0.32)
+        presentation.duration = 9000
+    }
+    on event_state_change(o) {
+        if o == k_r12c {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// O12d — simple_text_box: baseline .text plus .alpha only (no size, no color).
+var k_r12a: ui
+var r12a_box: ui
+
+screen r12_alpha {
+    on load {
+        k_r12a = olcum_cerceve("ÇÖKEBİLİR, en son dene - O12d simple_text_box: alpha")
+        let info1 = ui.text_at("Tek fark: .alpha = 96. text var; size ve color YOK.", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("BAK: Sayfa aciliyor mu, kutu yari saydam mi? Cokme olursa hangi sayfa oldugunu not et.", 0.05, 0.61)
+        info2.color = #9FE0A0
+        info2.size = (0.72, 0.72)
+        r12a_box = ui.simple_text_box_at(0.20, 0.42)
+        r12a_box.text = "Saydam"
+        r12a_box.alpha = 96
+        olcum_arti(0.20, 0.42)
+        olcum_yazi(r12a_box, "O12d alpha", 0.20, 0.32)
+        presentation.duration = 9000
+    }
+    on event_state_change(o) {
+        if o == k_r12a {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// O16a — scrollable_at called twice (two containers), no color, no style_2.
+var k_r16a: ui
+var r16a_left: ui
+var r16a_right: ui
+
+screen r16_second {
+    on load {
+        k_r16a = olcum_cerceve("ÇÖKEBİLİR, en son dene - O16a scrollable_at ikinci kez")
+        let info1 = ui.text_at("Iki kapsayici da scrollable_at ile (deney 3 tek kapsayiciyla calismisti). color ve style_2 YOK.", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("BAK: Sayfa aciliyor ve iki alan da gorunuyor mu? Cokme olursa hangi sayfa oldugunu not et.", 0.05, 0.61)
+        info2.color = #9FE0A0
+        info2.size = (0.72, 0.72)
+        let bg1 = ui.panel(0.07, 0.31, 0.47, 0.57)
+        bg1.color = #0E1116
+        bg1.alpha = 220
+        let bg2 = ui.panel(0.52, 0.31, 0.92, 0.57)
+        bg2.color = #0E1116
+        bg2.alpha = 220
+        r16a_left = ui.scrollable_at(0.08, 0.32, 0.38, 0.24)
+        game.container_overlay = r16a_left
+        for i in 0..5 {
+            let satir = ui.text("A satir {i + 1}")
+            satir.position = (0.02, 0.02 + i * 0.04)
+            satir.color = #D8E0EB
+        }
+        game.container_overlay = none
+        r16a_right = ui.scrollable_at(0.54, 0.32, 0.38, 0.24)
+        game.container_overlay = r16a_right
+        for i in 0..5 {
+            let satir = ui.text("B satir {i + 1}")
+            satir.position = (0.02, 0.02 + i * 0.04)
+            satir.color = #D8E0EB
+        }
+        game.container_overlay = none
+        olcum_arti(0.08, 0.32)
+        olcum_arti(0.54, 0.32)
+        olcum_yazi(r16a_left, "O16a ilk", 0.08, 0.24)
+        olcum_yazi(r16a_right, "O16a ikinci", 0.54, 0.24)
+        presentation.duration = 9000
+    }
+    on event_state_change(o) {
+        if o == k_r16a {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// O16b — one scrollable_at container with .color = #FF3030 (no style_2, no second container).
+var k_r16b: ui
+var r16b_area: ui
+
+screen r16_color {
+    on load {
+        k_r16b = olcum_cerceve("ÇÖKEBİLİR, en son dene - O16b scrollable kapsayiciya color")
+        let info1 = ui.text_at("Tek kapsayici scrollable_at; tek fark .color = #FF3030. style_2 ve ikinci kapsayici YOK.", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("BAK: Sayfa aciliyor ve alan gorunuyor mu? Cokme olursa hangi sayfa oldugunu not et.", 0.05, 0.61)
+        info2.color = #9FE0A0
+        info2.size = (0.72, 0.72)
+        let bg = ui.panel(0.19, 0.31, 0.67, 0.57)
+        bg.color = #0E1116
+        bg.alpha = 220
+        r16b_area = ui.scrollable_at(0.20, 0.32, 0.46, 0.24)
+        r16b_area.color = #FF3030
+        game.container_overlay = r16b_area
+        for i in 0..5 {
+            let satir = ui.text("Renkli kapsayici satir {i + 1}")
+            satir.position = (0.02, 0.02 + i * 0.04)
+            satir.color = #D8E0EB
+        }
+        game.container_overlay = none
+        olcum_arti(0.20, 0.32)
+        olcum_yazi(r16b_area, "O16b color", 0.20, 0.24)
+        presentation.duration = 9000
+    }
+    on event_state_change(o) {
+        if o == k_r16b {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}
+
+// O16c — one container with text.flag.scrollable_style_2 (same size/area_size shape as scrollable_at).
+var k_r16c: ui
+var r16c_area: ui
+
+screen r16_style2 {
+    on load {
+        k_r16c = olcum_cerceve("ÇÖKEBİLİR, en son dene - O16c scrollable_style_2")
+        let info1 = ui.text_at("Tek kapsayici: text.flag.scrollable_style_2; size = area_size = 0.46 x 0.24. color ve alpha YOK.", 0.05, 0.635)
+        info1.color = #D8E0EB
+        info1.size = (0.72, 0.72)
+        let info2 = ui.text_at("BAK: Sayfa aciliyor ve alan gorunuyor mu? Cokme olursa hangi sayfa oldugunu not et.", 0.05, 0.61)
+        info2.color = #9FE0A0
+        info2.size = (0.72, 0.72)
+        let bg = ui.panel(0.19, 0.31, 0.67, 0.57)
+        bg.color = #0E1116
+        bg.alpha = 220
+        r16c_area = ui.text("", text.flag.scrollable_style_2)
+        r16c_area.position = (0.20, 0.32)
+        r16c_area.size = (0.46, 0.24)
+        r16c_area.area_size = (0.46, 0.24)
+        game.container_overlay = r16c_area
+        for i in 0..5 {
+            let satir = ui.text("Stil 2 satir {i + 1}")
+            satir.position = (0.02, 0.02 + i * 0.04)
+            satir.color = #D8E0EB
+        }
+        game.container_overlay = none
+        olcum_arti(0.20, 0.32)
+        olcum_yazi(r16c_area, "O16c style2", 0.20, 0.24)
+        presentation.duration = 9000
+    }
+    on event_state_change(o) {
+        if o == k_r16c {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+            deney2_menu.jump()
+        }
+    }
+}

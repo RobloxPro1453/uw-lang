@@ -5693,7 +5693,12 @@ impl Vm {
                 let id = self.read_val(locals, &op.args[0]);
                 let v = self.read_val(locals, &op.args[1]);
                 let entry = self.overlay_mut(name, id)?;
-                if name == "overlay_set_color" { entry.color = v; } else { entry.hilight_color = v; }
+                if name == "overlay_set_color" {
+                    entry.color = v;
+                    entry.color_set = true;
+                } else {
+                    entry.hilight_color = v;
+                }
                 Ok(None)
             }
             "overlay_set_alpha" | "overlay_set_hilight_alpha" => {
@@ -5705,7 +5710,12 @@ impl Vm {
                     return Err(SimError::InvalidValue { op: name.to_owned(), arg: "alpha", value: v });
                 }
                 let entry = self.overlay_mut(name, id)?;
-                if name == "overlay_set_alpha" { entry.alpha = v; } else { entry.hilight_alpha = v; }
+                if name == "overlay_set_alpha" {
+                    entry.alpha = v;
+                    entry.alpha_set = true;
+                } else {
+                    entry.hilight_alpha = v;
+                }
                 Ok(None)
             }
             "overlay_set_val" => {

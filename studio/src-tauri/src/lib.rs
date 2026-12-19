@@ -4,7 +4,9 @@
 //! the headless `uw_studio` core library (model/loaders). Long `uw` jobs
 //! stream their output lines as `uw-log` events (payload: one line, string).
 
+mod asset_write;
 mod brf;
+mod character_preview;
 mod commands;
 mod dto;
 mod image_dds;
@@ -14,12 +16,18 @@ mod map_zones;
 mod sim;
 mod platform;
 mod project_scan;
+mod sco;
+mod screen;
 mod state;
+mod story;
 mod table_records;
 mod table_schemas;
+mod tweak;
 mod workspace_tools;
 
+use asset_write::*;
 use brf::*;
+use character_preview::*;
 use commands::*;
 #[allow(unused_imports)]
 use dto::*;
@@ -27,9 +35,13 @@ use image_dds::*;
 use lsp_bridge::*;
 use map_terrain::*;
 use map_zones::*;
+use sco::*;
+use screen::*;
 use workspace_tools::*;
 #[allow(unused_imports)]
 use sim::{sim_project, sim_run};
+use story::*;
+use tweak::*;
 #[allow(unused_imports)]
 use platform::*;
 use state::*;
@@ -97,7 +109,17 @@ pub fn run() {
             package_zip,
             table_project_records,
             table_save_record_fields,
+            table_base_record,
+            table_atlas_records,
+            table_apply_changes,
+            table_backups,
             graph_flow_json,
+            story_project_index,
+            story_native_dialogs,
+            story_native_menus,
+            story_apply,
+            story_backups,
+            story_restore_backup,
             project_records,
             save_record_text,
             talk_line_save,
@@ -119,7 +141,71 @@ pub fn run() {
             parse_brf_mesh,
             parse_brf_mesh_view,
             parse_brf_animation,
-            parse_brf_bodies
+            parse_brf_bodies,
+            character_preview_scan,
+            character_preview_skeleton,
+            parse_brf_shaders,
+            asset_brf_open,
+            asset_brf_validate,
+            asset_brf_save,
+            asset_brf_create,
+            asset_brf_copy_file,
+            asset_texture_save,
+            asset_file_fingerprint,
+            asset_backups_list,
+            asset_backups_restore,
+            scene_index,
+            scene_open,
+            scene_preview,
+            scene_close,
+            scene_edit_mode_probe,
+            scene_apply,
+            scene_undo,
+            scene_redo,
+            scene_validate,
+            scene_save,
+            scene_backup_list,
+            scene_restore_backup,
+            scene_import,
+            scene_edit_mode_adopt,
+            terrain_code_decode,
+            terrain_code_encode,
+            scene_ai_obj_export,
+            scene_ai_obj_import,
+            scene_heightmap_export,
+            scene_heightmap_import,
+            scene_prefab_export,
+            scene_prefab_apply,
+            map_backups_list,
+            map_backups_restore,
+            map_doc_open,
+            map_doc_close,
+            map_doc_brush_begin,
+            map_doc_brush_step,
+            map_doc_brush_end,
+            map_doc_paint,
+            map_doc_fill,
+            map_doc_undo,
+            map_doc_redo,
+            map_doc_clear_redo,
+            map_doc_preflight,
+            map_doc_save,
+            map_doc_reload,
+            map_doc_copy_borrowed,
+            map_doc_reopen,
+            map_gen_preview,
+            map_gen_commit,
+            map_gen_cancel,
+            map_gen_recipe_load,
+            screen_project_screens,
+            screen_apply_position,
+            screen_backups,
+            screen_restore_backup,
+            tweak_load,
+            tweak_preview,
+            tweak_apply,
+            tweak_backups,
+            tweak_restore_backup
         ])
         .run(tauri::generate_context!())
         .expect("error while running UW Studio");

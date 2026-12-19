@@ -13,6 +13,33 @@ bat_stamina = 29
 [faction]
 wld_standing = 185
 
+[list_end_troop]
+uwfn_battle_c_373 = 473
+uwfn_camp_bc_236 = 491
+uwfn_camp_c_231 = 482
+uwfn_contracts_bc_488 = 509
+uwfn_contracts_c_483 = 500
+uwfn_economy_c_342 = 518
+uwfn_economy_rc_346 = 527
+uwfn_economy_tc_351 = 536
+uwfn_hub_c_71 = 545
+uwfn_hub_hc_98 = 572
+uwfn_hub_lc_76 = 554
+uwfn_hub_rc_85 = 563
+uwfn_hud_c_303 = 581
+uwfn_hud_rc_325 = 590
+uwfn_story_c_458 = 599
+uwfn_story_gc_468 = 617
+uwfn_story_rc_462 = 608
+uwfn_training_b0_455 = 662
+uwfn_training_b1_458 = 671
+uwfn_training_c_437 = 626
+uwfn_training_fc_452 = 653
+uwfn_training_lc_440 = 635
+uwfn_training_rc_446 = 644
+uwfn_world_c_369 = 680
+uwfn_world_nc_374 = 689
+
 [party]
 eco_favor = 535
 sty_banner_camp = 536
@@ -21,6 +48,31 @@ wld_rumor = 537
 
 [troop]
 trn_drills = 464
+uwfn_battle_c_373 = 465
+uwfn_camp_bc_236 = 483
+uwfn_camp_c_231 = 474
+uwfn_contracts_bc_488 = 501
+uwfn_contracts_c_483 = 492
+uwfn_economy_c_342 = 510
+uwfn_economy_rc_346 = 519
+uwfn_economy_tc_351 = 528
+uwfn_hub_c_71 = 537
+uwfn_hub_hc_98 = 564
+uwfn_hub_lc_76 = 546
+uwfn_hub_rc_85 = 555
+uwfn_hud_c_303 = 573
+uwfn_hud_rc_325 = 582
+uwfn_story_c_458 = 591
+uwfn_story_gc_468 = 609
+uwfn_story_rc_462 = 600
+uwfn_training_b0_455 = 654
+uwfn_training_b1_458 = 663
+uwfn_training_c_437 = 618
+uwfn_training_fc_452 = 645
+uwfn_training_lc_440 = 627
+uwfn_training_rc_446 = 636
+uwfn_world_c_369 = 672
+uwfn_world_nc_374 = 681
 uwlist_battle_bat_rows = 162
 uwlist_battle_bat_rows_end = 168
 uwlist_camp_bet_btn = 169

@@ -368,25 +368,19 @@ on mission.agent_hit(victim: agent) when trigger.param_2 == player.agent and tri
 
 screen bat_report {
     on load {
-        hub.parchment()
-        let title = ui.text("The company's battle record")
-        title.position = (0.30, 0.70)
-        title.color = #5A1E12
-        bat_rows[0] = ui.text("Renown {company.renown}, morale {company.morale}, rank {bat_rank} of 5")
-        bat_rows[1] = ui.text("Foes you have put down: {bat_kills}")
-        bat_rows[2] = ui.text("Best streak: {bat_best}      Streak now: {bat_streak}")
-        bat_rows[3] = ui.text("Fields cleared {bat_wins}      Carried off {bat_losses}")
-        bat_rows[4] = ui.text("Cries raised: {bat_cries}      Blows landed: {bat_hits}")
-        bat_rows[5] = ui.text("The rank adds {bat_edge} to every blow you land")
-        for i in 0..6 {
-            bat_rows[i].position = (0.30, 0.60 - i * 0.07)
-            bat_rows[i].color = #5A1E12
-        }
-        bat_close = ui.button("Return")
-        bat_close.position = (0.44, 0.16)
+        let (frame, wh, close_btn) = ui.window("The company's battle record", 0.16, 0.10, 0.68, 0.55)
+        bat_close = close_btn
+        let c: list[8] of number
+        ui.column(c, 0.24, 0.56, 0.52, 0.055)
+        bat_rows[0] = ui.label(c, "Renown {company.renown}, morale {company.morale}, rank {bat_rank} of 5")
+        bat_rows[1] = ui.label(c, "Foes you have put down: {bat_kills}")
+        bat_rows[2] = ui.label(c, "Best streak: {bat_best}      Streak now: {bat_streak}")
+        bat_rows[3] = ui.label(c, "Fields cleared {bat_wins}      Carried off {bat_losses}")
+        bat_rows[4] = ui.label(c, "Cries raised: {bat_cries}      Blows landed: {bat_hits}")
+        bat_rows[5] = ui.label(c, "The rank adds {bat_edge} to every blow you land")
     }
     on event_state_change(o) {
-        if o == bat_close {
+        if ui.closed(o) {
             presentation.duration = 0
             hub.open()
         }

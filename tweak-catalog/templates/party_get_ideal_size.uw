@@ -1,0 +1,11 @@
+// Kit karşılığı: module_scripts.py:13751-13810 (script_party_get_ideal_size).
+// DISABLED (status = disabled_pending_e6): this is a plain (non-hook) script, so its
+// answer leaves through raw reg0. The approval for S29 says that plain-script `reg0`
+// pattern is not implemented before the E6 game experiment. This template is therefore
+// registered only for its kit span, native.lock fingerprint and parameter list; the
+// generator refuses to emit a body for it and never writes a stub override.
+//
+// Planned parameters (see tweak-catalog/ayarlar-1171.json, safety G, uw_form p1_script_body):
+//   {{AIPartySize_BasePartySize}} {{AIPartySize_SizePerLeadership}}
+//   {{AIPartySize_RenownPerTroop}} {{AIPartySize_BonusSizeForLeader}}
+//   {{AIPartySize_BonusSizeForMarshall}} {{AIPartySize_BonusSizeForEachCastle}}

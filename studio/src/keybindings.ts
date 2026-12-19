@@ -2,8 +2,8 @@
 //
 // Every shell action and every panel registered in lib/panels.ts is a command
 // with a stable id. Commands declare default key chords here; the user can
-// add, replace or remove chords from the palette's "Kısayollar" editor and the
-// result is persisted as a readable JSON document (`keybindings.json` in the
+// add, replace or remove chords from the Settings dialog's "Kısayollar" tab
+// and the result is persisted as a readable JSON document (`keybindings.json` in the
 // Tauri app config directory, mirrored to localStorage for instant startup
 // and as the browser-mode store).
 //
@@ -12,7 +12,7 @@
 // Pure helpers are exported so the shell, the palette and future tests share
 // one implementation.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { appConfigDir, join } from "@tauri-apps/api/path";
 import { api, inTauri } from "./api";
 import { PANEL_CATEGORIES, PANEL_REGISTRY, type PanelCategory, type PanelKind } from "./lib/panels";
@@ -535,7 +535,18 @@ export function findChordOwner(bindings: BindingMap, chord: string, exceptComman
   return null;
 }
 
+let chordCaptureActive = false;
+
+/**
+ * Mutes global chord dispatch while the Settings keybinding editor is
+ * recording a chord, so the pressed combination is assigned instead of run.
+ */
+export function setChordCaptureActive(active: boolean): void {
+  chordCaptureActive = active;
+}
+
 export function findCommandByChord(bindings: BindingMap, chord: string): string | null {
+  if (chordCaptureActive) return null;
   const normalized = normalizeChord(chord);
   if (!normalized) return null;
   for (const command of COMMANDS) {
@@ -689,6 +700,7 @@ export interface KeybindingsController {
 
 function readInitialKeybindings(): { bindings: BindingMap; status: KeybindingsStatus } {
   try {
+    if (typeof window === "undefined") return { bindings: defaultBindings(), status: { kind: "idle" } };
     const raw = window.localStorage.getItem(KEYBINDINGS_STORAGE_KEY);
     if (!raw) return { bindings: defaultBindings(), status: { kind: "idle" } };
     const parsed = parseKeybindingsText(raw);
@@ -710,241 +722,291 @@ function readInitialKeybindings(): { bindings: BindingMap; status: KeybindingsSt
   }
 }
 
-export function useKeybindings(): KeybindingsController {
-  const [initial] = useState(() => readInitialKeybindings());
-  const [bindings, setBindings] = useState<BindingMap>(initial.bindings);
-  const [status, setStatus] = useState<KeybindingsStatus>(initial.status);
-  const [storagePath, setStoragePath] = useState<string | null>(null);
-  const [storageKind, setStorageKind] = useState<KeybindingsStorageKind>(() =>
-    inTauri ? "resolving" : "browser-json",
-  );
+// ---------------------------------------------------------------------------
+// Shared external store: App, TitleBar, CommandPalette and SettingsDialog all
+// observe the same bindings/document state through `useKeybindings()`.
+// ---------------------------------------------------------------------------
 
-  const bindingsRef = useRef<BindingMap>(bindings);
-  const storagePathRef = useRef<string | null>(null);
-  const editedRef = useRef(false);
-  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
+interface KeybindingsSnapshot {
+  bindings: BindingMap;
+  status: KeybindingsStatus;
+  storagePath: string | null;
+  storageKind: KeybindingsStorageKind;
+}
 
-  const persist = useCallback((next: BindingMap) => {
-    const text = serializeKeybindings(next);
-    try {
-      window.localStorage.setItem(KEYBINDINGS_STORAGE_KEY, text);
-    } catch {
-      /* storage unavailable: keep the in-memory state for this session */
-    }
-    const file = storagePathRef.current;
-    if (!inTauri) {
-      setStatus({ kind: "saved", message: "JSON tarayıcı yerel depolamasına kaydedildi." });
-      return;
-    }
-    if (!file) {
-      setStatus({
-        kind: "saved",
-        message: "JSON yerel depolamaya kaydedildi; dosya yolu hazır olduğunda diske yazılacak.",
-      });
-      return;
-    }
-    setStatus({ kind: "saving" });
-    const run = async () => {
-      try {
-        await api.writeTextFile(file, text);
-        if (bindingsRef.current === next) {
-          setStatus({ kind: "saved", message: `JSON kaydedildi: ${file}` });
-        }
-      } catch (e) {
-        if (bindingsRef.current === next) {
-          setStatus({
-            kind: "error",
-            message: `Kısayol dosyası yazılamadı: ${e instanceof Error ? e.message : String(e)}`,
-          });
-        }
-      }
+let rootBindings: BindingMap | null = null;
+let rootStatus: KeybindingsStatus = { kind: "idle" };
+let rootStoragePath: string | null = null;
+let rootStorageKind: KeybindingsStorageKind = inTauri ? "resolving" : "browser-json";
+let rootEdited = false;
+let hydrationStarted = false;
+let writeQueue: Promise<void> = Promise.resolve();
+let cachedSnapshot: KeybindingsSnapshot | null = null;
+const listeners = new Set<() => void>();
+
+function ensureInitialized(): void {
+  if (rootBindings !== null) return;
+  const initial = readInitialKeybindings();
+  rootBindings = initial.bindings;
+  rootStatus = initial.status;
+  rootStoragePath = null;
+  rootStorageKind = inTauri ? "resolving" : "browser-json";
+  rootEdited = false;
+  cachedSnapshot = null;
+}
+
+function emit(): void {
+  cachedSnapshot = null;
+  for (const listener of [...listeners]) listener();
+}
+
+function getSnapshot(): KeybindingsSnapshot {
+  ensureInitialized();
+  if (!cachedSnapshot) {
+    cachedSnapshot = {
+      bindings: rootBindings as BindingMap,
+      status: rootStatus,
+      storagePath: rootStoragePath,
+      storageKind: rootStorageKind,
     };
-    writeQueueRef.current = writeQueueRef.current.then(run, run);
-  }, []);
+  }
+  return cachedSnapshot;
+}
 
-  // Tauri mode: hydrate from `<appConfigDir>/keybindings.json`. A missing
-  // file keeps the current/default bindings; malformed JSON reports an error
-  // and keeps defaults until the user saves a valid document.
-  useEffect(() => {
-    if (!inTauri) return;
-    let cancelled = false;
-    void (async () => {
-      let file: string;
-      try {
-        const dir = await appConfigDir();
-        file = await join(dir, KEYBINDINGS_FILE_NAME);
-      } catch (e) {
-        if (cancelled) return;
-        setStorageKind("browser-json");
-        if (!editedRef.current) {
-          setStatus({
-            kind: "error",
-            message: `Kısayol dosyası yolu çözülemedi; yerel depolama kullanılıyor: ${String(e)}`,
-          });
-        }
-        return;
-      }
-      if (cancelled) return;
-      storagePathRef.current = file;
-      setStoragePath(file);
-      setStorageKind("tauri-json");
-
-      let text: string | null = null;
-      try {
-        text = await api.readTextFile(file);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        if (!isNotFoundError(msg) && !cancelled && !editedRef.current) {
-          setStatus({
-            kind: "error",
-            message: `Kısayol dosyası okunamadı; varsayılanlar kullanılıyor: ${msg}`,
-          });
-        }
-      }
-      if (cancelled) return;
-      if (editedRef.current) {
-        // The user changed bindings while the path was resolving: keep their
-        // edits and write them to disk instead of clobbering them.
-        persist(bindingsRef.current);
-        return;
-      }
-      if (text !== null) {
-        const parsed = parseKeybindingsText(text);
-        if (parsed.ok) {
-          bindingsRef.current = parsed.bindings;
-          setBindings(parsed.bindings);
-          try {
-            window.localStorage.setItem(KEYBINDINGS_STORAGE_KEY, serializeKeybindings(parsed.bindings));
-          } catch {
-            /* best effort mirror */
-          }
-          setStatus(
-            parsed.warnings.length > 0
-              ? { kind: "error", message: parsed.warnings.join(" ") }
-              : { kind: "idle" },
-          );
-        } else {
-          setStatus({
-            kind: "error",
-            message: `Kısayol dosyası okunamadı (${file}): ${parsed.error} Varsayılanlar kullanılıyor.`,
-          });
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [persist]);
-
-  const commit = useCallback(
-    (next: BindingMap) => {
-      editedRef.current = true;
-      bindingsRef.current = next;
-      setBindings(next);
-      persist(next);
-    },
-    [persist],
-  );
-
-  const setCommandChords = useCallback(
-    (commandId: string, chords: readonly string[]): KeybindingsMutationResult => {
-      const def = COMMAND_BY_ID[commandId];
-      if (!def) return { ok: false, error: `Bilinmeyen komut: ${commandId}` };
-      const current = bindingsRef.current;
-      const normalized: string[] = [];
-      for (const raw of chords) {
-        const chord = normalizeChord(raw);
-        if (!chord || !isValidChord(chord)) {
-          return {
-            ok: false,
-            error: `Geçersiz kısayol: “${raw}”. En az bir değiştirici tuş (Ctrl, Alt veya Shift) gerekli.`,
-          };
-        }
-        if (normalized.includes(chord)) continue;
-        const owner = findChordOwner(current, chord, commandId);
-        if (owner) {
-          return {
-            ok: false,
-            error: `Bu kısayol zaten “${COMMAND_BY_ID[owner]?.title ?? owner}” komutunda kullanılıyor.`,
-          };
-        }
-        normalized.push(chord);
-      }
-      const next: BindingMap = { ...current, [commandId]: normalized };
-      commit(next);
-      return { ok: true };
-    },
-    [commit],
-  );
-
-  const addChord = useCallback(
-    (commandId: string, chord: string): KeybindingsMutationResult => {
-      const def = COMMAND_BY_ID[commandId];
-      if (!def) return { ok: false, error: `Bilinmeyen komut: ${commandId}` };
-      const normalized = normalizeChord(chord);
-      if (!normalized || !isValidChord(normalized)) {
-        return {
-          ok: false,
-          error: `Geçersiz kısayol: “${chord}”. En az bir değiştirici tuş (Ctrl, Alt veya Shift) gerekli.`,
-        };
-      }
-      const current = bindingsRef.current;
-      const owner = findChordOwner(current, normalized, commandId);
-      if (owner) {
-        return {
-          ok: false,
-          error: `Bu kısayol zaten “${COMMAND_BY_ID[owner]?.title ?? owner}” komutunda kullanılıyor.`,
-        };
-      }
-      const existing = chordsOf(current, commandId);
-      if (existing.includes(normalized)) return { ok: true };
-      const next: BindingMap = { ...current, [commandId]: [...existing, normalized] };
-      commit(next);
-      return { ok: true };
-    },
-    [commit],
-  );
-
-  const removeChord = useCallback(
-    (commandId: string, chord: string) => {
-      if (!COMMAND_BY_ID[commandId]) return;
-      const current = bindingsRef.current;
-      const normalized = normalizeChord(chord);
-      if (!normalized) return;
-      const next: BindingMap = {
-        ...current,
-        [commandId]: chordsOf(current, commandId).filter((item) => item !== normalized),
-      };
-      commit(next);
-    },
-    [commit],
-  );
-
-  const resetCommand = useCallback(
-    (commandId: string) => {
-      if (!COMMAND_BY_ID[commandId]) return;
-      const next: BindingMap = { ...bindingsRef.current, [commandId]: defaultKeysFor(commandId) };
-      commit(next);
-    },
-    [commit],
-  );
-
-  const resetAll = useCallback(() => {
-    commit(defaultBindings());
-  }, [commit]);
-
-  const clearStatus = useCallback(() => setStatus({ kind: "idle" }), []);
-
-  return {
-    bindings,
-    storagePath,
-    storageKind,
-    status,
-    setCommandChords,
-    addChord,
-    removeChord,
-    resetCommand,
-    resetAll,
-    clearStatus,
+function subscribe(listener: () => void): () => void {
+  ensureInitialized();
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
   };
+}
+
+function persist(next: BindingMap): void {
+  const text = serializeKeybindings(next);
+  try {
+    if (typeof window !== "undefined") window.localStorage.setItem(KEYBINDINGS_STORAGE_KEY, text);
+  } catch {
+    /* storage unavailable: keep the in-memory state for this session */
+  }
+  if (!inTauri) {
+    rootStatus = { kind: "saved", message: "JSON tarayıcı yerel depolamasına kaydedildi." };
+    emit();
+    return;
+  }
+  const file = rootStoragePath;
+  if (!file) {
+    rootStatus = {
+      kind: "saved",
+      message: "JSON yerel depolamaya kaydedildi; dosya yolu hazır olduğunda diske yazılacak.",
+    };
+    emit();
+    return;
+  }
+  rootStatus = { kind: "saving" };
+  emit();
+  const run = async () => {
+    try {
+      await api.writeTextFile(file, text);
+      if (rootBindings === next) {
+        rootStatus = { kind: "saved", message: `JSON kaydedildi: ${file}` };
+        emit();
+      }
+    } catch (e) {
+      if (rootBindings === next) {
+        rootStatus = {
+          kind: "error",
+          message: `Kısayol dosyası yazılamadı: ${e instanceof Error ? e.message : String(e)}`,
+        };
+        emit();
+      }
+    }
+  };
+  writeQueue = writeQueue.then(run, run);
+}
+
+function commit(next: BindingMap): void {
+  ensureInitialized();
+  rootEdited = true;
+  rootBindings = next;
+  emit();
+  persist(next);
+}
+
+// Tauri mode: hydrate from `<appConfigDir>/keybindings.json` once. A missing
+// file keeps the current/default bindings; malformed JSON reports an error and
+// keeps defaults until the user saves a valid document.
+function ensureHydrated(): void {
+  ensureInitialized();
+  if (hydrationStarted || !inTauri) return;
+  hydrationStarted = true;
+  void (async () => {
+    let file: string;
+    try {
+      const dir = await appConfigDir();
+      file = await join(dir, KEYBINDINGS_FILE_NAME);
+    } catch (e) {
+      rootStorageKind = "browser-json";
+      if (!rootEdited) {
+        rootStatus = {
+          kind: "error",
+          message: `Kısayol dosyası yolu çözülemedi; yerel depolama kullanılıyor: ${String(e)}`,
+        };
+      }
+      emit();
+      return;
+    }
+    rootStoragePath = file;
+    rootStorageKind = "tauri-json";
+    emit();
+
+    let text: string | null = null;
+    try {
+      text = await api.readTextFile(file);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!isNotFoundError(msg) && !rootEdited) {
+        rootStatus = {
+          kind: "error",
+          message: `Kısayol dosyası okunamadı; varsayılanlar kullanılıyor: ${msg}`,
+        };
+        emit();
+      }
+    }
+    if (rootEdited) {
+      // The user changed bindings while the path was resolving: keep their
+      // edits and write them to disk instead of clobbering them.
+      persist(rootBindings as BindingMap);
+      return;
+    }
+    if (text !== null) {
+      const parsed = parseKeybindingsText(text);
+      if (parsed.ok) {
+        rootBindings = parsed.bindings;
+        try {
+          window.localStorage.setItem(KEYBINDINGS_STORAGE_KEY, serializeKeybindings(parsed.bindings));
+        } catch {
+          /* best effort mirror */
+        }
+        rootStatus =
+          parsed.warnings.length > 0
+            ? { kind: "error", message: parsed.warnings.join(" ") }
+            : { kind: "idle" };
+        emit();
+      } else {
+        rootStatus = {
+          kind: "error",
+          message: `Kısayol dosyası okunamadı (${file}): ${parsed.error} Varsayılanlar kullanılıyor.`,
+        };
+        emit();
+      }
+    }
+  })();
+}
+
+function setCommandChords(commandId: string, chords: readonly string[]): KeybindingsMutationResult {
+  ensureInitialized();
+  const def = COMMAND_BY_ID[commandId];
+  if (!def) return { ok: false, error: `Bilinmeyen komut: ${commandId}` };
+  const current = rootBindings as BindingMap;
+  const normalized: string[] = [];
+  for (const raw of chords) {
+    const chord = normalizeChord(raw);
+    if (!chord || !isValidChord(chord)) {
+      return {
+        ok: false,
+        error: `Geçersiz kısayol: “${raw}”. En az bir değiştirici tuş (Ctrl, Alt veya Shift) gerekli.`,
+      };
+    }
+    if (normalized.includes(chord)) continue;
+    const owner = findChordOwner(current, chord, commandId);
+    if (owner) {
+      return {
+        ok: false,
+        error: `Bu kısayol zaten “${COMMAND_BY_ID[owner]?.title ?? owner}” komutunda kullanılıyor.`,
+      };
+    }
+    normalized.push(chord);
+  }
+  const next: BindingMap = { ...current, [commandId]: normalized };
+  commit(next);
+  return { ok: true };
+}
+
+function addChord(commandId: string, chord: string): KeybindingsMutationResult {
+  ensureInitialized();
+  const def = COMMAND_BY_ID[commandId];
+  if (!def) return { ok: false, error: `Bilinmeyen komut: ${commandId}` };
+  const normalized = normalizeChord(chord);
+  if (!normalized || !isValidChord(normalized)) {
+    return {
+      ok: false,
+      error: `Geçersiz kısayol: “${chord}”. En az bir değiştirici tuş (Ctrl, Alt veya Shift) gerekli.`,
+    };
+  }
+  const current = rootBindings as BindingMap;
+  const owner = findChordOwner(current, normalized, commandId);
+  if (owner) {
+    return {
+      ok: false,
+      error: `Bu kısayol zaten “${COMMAND_BY_ID[owner]?.title ?? owner}” komutunda kullanılıyor.`,
+    };
+  }
+  const existing = chordsOf(current, commandId);
+  if (existing.includes(normalized)) return { ok: true };
+  const next: BindingMap = { ...current, [commandId]: [...existing, normalized] };
+  commit(next);
+  return { ok: true };
+}
+
+function removeChord(commandId: string, chord: string): void {
+  ensureInitialized();
+  if (!COMMAND_BY_ID[commandId]) return;
+  const current = rootBindings as BindingMap;
+  const normalized = normalizeChord(chord);
+  if (!normalized) return;
+  const next: BindingMap = {
+    ...current,
+    [commandId]: chordsOf(current, commandId).filter((item) => item !== normalized),
+  };
+  commit(next);
+}
+
+function resetCommand(commandId: string): void {
+  ensureInitialized();
+  if (!COMMAND_BY_ID[commandId]) return;
+  const next: BindingMap = { ...(rootBindings as BindingMap), [commandId]: defaultKeysFor(commandId) };
+  commit(next);
+}
+
+function resetAll(): void {
+  ensureInitialized();
+  commit(defaultBindings());
+}
+
+function clearStatus(): void {
+  ensureInitialized();
+  rootStatus = { kind: "idle" };
+  emit();
+}
+
+export function useKeybindings(): KeybindingsController {
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  useEffect(() => {
+    ensureHydrated();
+  }, []);
+  return useMemo(
+    () => ({
+      bindings: snapshot.bindings,
+      storagePath: snapshot.storagePath,
+      storageKind: snapshot.storageKind,
+      status: snapshot.status,
+      setCommandChords,
+      addChord,
+      removeChord,
+      resetCommand,
+      resetAll,
+      clearStatus,
+    }),
+    [snapshot],
+  );
 }

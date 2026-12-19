@@ -431,38 +431,37 @@ on scene_prop.trn_butt.hit(p: prop) {
 // The ledger screen: two columns of five times, the medals, and the buttons (calc.uw's parts).
 screen trn_board {
     on load {
-        hub.parchment()
-        board_title = ui.text("Free Company training ground")
-        board_title.position = (0.12, 0.66)
-        board_title.color = #5A1E12
-        medal_line = ui.text("")
-        medal_line.position = (0.12, 0.61)
-        medal_line.color = #1E140A
-        let left_head = ui.text("The flag course")
-        left_head.position = (0.12, 0.55)
-        left_head.color = #3A2410
-        let right_head = ui.text("The archery drill")
-        right_head.position = (0.56, 0.55)
-        right_head.color = #3A2410
+        let (frame, wh, close_btn) = ui.window("Free Company training ground", 0.10, 0.06, 0.80, 0.64)
+        board_title = wh
+        close_button = close_btn
+        let c: list[8] of number
+        ui.column(c, 0.12, 0.60, 0.76, 0.04)
+        medal_line = ui.label(c, "")
+        let lc: list[8] of number
+        ui.column(lc, 0.12, 0.55, 0.40, 0.05)
+        let left_head = ui.title(lc, "The flag course")
         for i in 0..5 {
-            rows[i] = ui.text("")
-            rows[i].position = (0.12, 0.48 - i * 0.06)
-            shot_rows[i] = ui.text("")
-            shot_rows[i].position = (0.56, 0.48 - i * 0.06)
+            rows[i] = ui.label(lc, "")
         }
-        foot_line = ui.text("")
-        foot_line.position = (0.12, 0.14)
-        foot_line.color = #5C4A32
-        shoot_button = ui.button("Archery drill")
-        shoot_button.position = (0.12, 0.07)
-        reset_button = ui.button("Reset the records")
-        reset_button.position = (0.42, 0.07)
-        close_button = ui.button("Return")
-        close_button.position = (0.74, 0.07)
+        let rc: list[8] of number
+        ui.column(rc, 0.54, 0.55, 0.40, 0.05)
+        let right_head = ui.title(rc, "The archery drill")
+        for i in 0..5 {
+            shot_rows[i] = ui.label(rc, "")
+        }
+        let fc: list[8] of number
+        ui.column(fc, 0.12, 0.19, 0.76, 0.04)
+        foot_line = ui.note(fc, "")
+        let b0: list[8] of number
+        ui.column(b0, 0.12, 0.10, 0.24, 0.04)
+        shoot_button = ui.text_button(b0, "Archery drill")
+        let b1: list[8] of number
+        ui.column(b1, 0.40, 0.10, 0.26, 0.04)
+        reset_button = ui.text_button(b1, "Reset the records")
         refresh()
     }
     on event_state_change(o) {
-        if o == close_button {
+        if ui.closed(o) {
             presentation.duration = 0
             hub.open()
         } else if o == reset_button {

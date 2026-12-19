@@ -42,6 +42,7 @@ OK
   position_set_x pos53, :x
   position_set_y pos53, :y
   overlay_set_position :t, pos53
+  overlay_set_color :t, 16777215
   assign reg0, :t
 
 == script uw_ui_button_at
@@ -54,6 +55,7 @@ OK
   position_set_x pos53, :x
   position_set_y pos53, :y
   overlay_set_position :b, pos53
+  overlay_set_color :b, 16777215
   assign reg0, :b
 
 == script uw_ui_show
@@ -68,14 +70,16 @@ OK
   store_script_param :checked, 3
   create_text_overlay :_uw182, s37
   assign :t, :_uw182
-  store_add :_uw183, :x, 23
+  store_add :_uw183, :x, 18
+  store_add :_uw184, :_uw183, 5
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :_uw183
+  position_set_x pos53, :_uw184
   position_set_y pos53, :y
   overlay_set_position :t, pos53
-  create_check_box_overlay :_uw184, mesh_checkbox_off, mesh_checkbox_on
-  assign :b, :_uw184
+  overlay_set_color :t, 16777215
+  create_check_box_overlay :_uw185, mesh_checkbox_off, mesh_checkbox_on
+  assign :b, :_uw185
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -95,9 +99,9 @@ OK
   store_script_param :m, 1
   store_script_param :x, 2
   store_script_param :y, 3
-  store_div :_uw244, :m, 1000
-  create_mesh_overlay :_uw245, :_uw244
-  assign :o, :_uw245
+  store_div :_uw245, :m, 1000
+  create_mesh_overlay :_uw246, :_uw245
+  assign :o, :_uw246
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -110,10 +114,10 @@ OK
   store_script_param :pressed, 2
   store_script_param :x, 3
   store_script_param :y, 4
-  store_div :_uw246, :normal, 1000
-  store_div :_uw247, :pressed, 1000
-  create_image_button_overlay :_uw248, :_uw246, :_uw247
-  assign :o, :_uw248
+  store_div :_uw247, :normal, 1000
+  store_div :_uw248, :pressed, 1000
+  create_image_button_overlay :_uw249, :_uw247, :_uw248
+  assign :o, :_uw249
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -126,13 +130,14 @@ OK
   store_script_param :max, 2
   store_script_param :x, 3
   store_script_param :y, 4
-  store_div :_uw249, :min, 1000
-  store_div :_uw250, :max, 1000
-  create_slider_overlay :_uw251, :_uw249, :_uw250
-  assign :o, :_uw251
+  store_div :_uw250, :min, 1000
+  store_div :_uw251, :max, 1000
+  create_slider_overlay :_uw252, :_uw250, :_uw251
+  assign :o, :_uw252
+  store_add :_uw253, :x, 125
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :x
+  position_set_x pos53, :_uw253
   position_set_y pos53, :y
   overlay_set_position :o, pos53
   assign reg0, :o
@@ -142,13 +147,14 @@ OK
   store_script_param :max, 2
   store_script_param :x, 3
   store_script_param :y, 4
-  store_div :_uw252, :min, 1000
-  store_div :_uw253, :max, 1000
-  create_progress_overlay :_uw254, :_uw252, :_uw253
-  assign :o, :_uw254
+  store_div :_uw254, :min, 1000
+  store_div :_uw255, :max, 1000
+  create_progress_overlay :_uw256, :_uw254, :_uw255
+  assign :o, :_uw256
+  store_add :_uw257, :x, 125
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :x
+  position_set_x pos53, :_uw257
   position_set_y pos53, :y
   overlay_set_position :o, pos53
   assign reg0, :o
@@ -156,23 +162,26 @@ OK
 == script uw_ui_combo_button_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_combo_button_overlay :_uw255
-  assign :o, :_uw255
+  create_combo_button_overlay :_uw258
+  assign :o, :_uw258
+  store_add :_uw259, :x, 109
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :x
+  position_set_x pos53, :_uw259
   position_set_y pos53, :y
   overlay_set_position :o, pos53
+  overlay_set_color :o, 16777215
   assign reg0, :o
 
 == script uw_ui_combo_label_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_combo_label_overlay :_uw256
-  assign :o, :_uw256
+  create_combo_label_overlay :_uw260
+  assign :o, :_uw260
+  store_add :_uw261, :x, 164
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :x
+  position_set_x pos53, :_uw261
   position_set_y pos53, :y
   overlay_set_position :o, pos53
   assign reg0, :o
@@ -180,20 +189,22 @@ OK
 == script uw_ui_text_box_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_text_box_overlay :_uw257
-  assign :o, :_uw257
+  create_text_box_overlay :_uw262
+  assign :o, :_uw262
+  store_add :_uw263, :x, 144
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :x
+  position_set_x pos53, :_uw263
   position_set_y pos53, :y
   overlay_set_position :o, pos53
+  overlay_set_color :o, 16777215
   assign reg0, :o
 
 == script uw_ui_simple_text_box_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_simple_text_box_overlay :_uw258
-  assign :o, :_uw258
+  create_simple_text_box_overlay :_uw264
+  assign :o, :_uw264
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -206,10 +217,10 @@ OK
   store_script_param :max, 2
   store_script_param :x, 3
   store_script_param :y, 4
-  store_div :_uw259, :min, 1000
-  store_div :_uw260, :max, 1000
-  create_number_box_overlay :_uw261, :_uw259, :_uw260
-  assign :o, :_uw261
+  store_div :_uw265, :min, 1000
+  store_div :_uw266, :max, 1000
+  create_number_box_overlay :_uw267, :_uw265, :_uw266
+  assign :o, :_uw267
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -221,8 +232,8 @@ OK
   store_script_param :x, 1
   store_script_param :y, 2
   str_store_string s27, "@ "
-  create_listbox_overlay :_uw262, s27, 0
-  assign :o, :_uw262
+  create_listbox_overlay :_uw268, s27, 0
+  assign :o, :_uw268
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -233,11 +244,12 @@ OK
 == script uw_ui_game_button_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_game_button_overlay :_uw263, s37
-  assign :o, :_uw263
+  create_game_button_overlay :_uw269, s37
+  assign :o, :_uw269
+  store_add :_uw270, :x, 74
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :x
+  position_set_x pos53, :_uw270
   position_set_y pos53, :y
   overlay_set_position :o, pos53
   assign reg0, :o
@@ -245,8 +257,8 @@ OK
 == script uw_ui_in_game_button_at
   store_script_param :x, 1
   store_script_param :y, 2
-  create_in_game_button_overlay :_uw264, s37
-  assign :o, :_uw264
+  create_in_game_button_overlay :_uw271, s37
+  assign :o, :_uw271
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -258,8 +270,8 @@ OK
   store_script_param :it, 1
   store_script_param :x, 2
   store_script_param :y, 3
-  create_mesh_overlay_with_item_id :_uw265, :it
-  assign :o, :_uw265
+  create_mesh_overlay_with_item_id :_uw272, :it
+  assign :o, :_uw272
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -273,11 +285,11 @@ OK
   store_script_param :value, 3
   store_script_param :x, 4
   store_script_param :y, 5
-  store_div :_uw266, :m, 1000
-  store_div :_uw267, :material, 1000
-  store_div :_uw268, :value, 1000
-  create_mesh_overlay_with_tableau_material :_uw269, :_uw266, :_uw267, :_uw268
-  assign :o, :_uw269
+  store_div :_uw273, :m, 1000
+  store_div :_uw274, :material, 1000
+  store_div :_uw275, :value, 1000
+  create_mesh_overlay_with_tableau_material :_uw276, :_uw273, :_uw274, :_uw275
+  assign :o, :_uw276
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -291,11 +303,11 @@ OK
   store_script_param :value, 3
   store_script_param :x, 4
   store_script_param :y, 5
-  store_div :_uw270, :m, 1000
-  store_div :_uw271, :material, 1000
-  store_div :_uw272, :value, 1000
-  create_image_button_overlay_with_tableau_material :_uw273, :_uw270, :_uw271, :_uw272
-  assign :o, :_uw273
+  store_div :_uw277, :m, 1000
+  store_div :_uw278, :material, 1000
+  store_div :_uw279, :value, 1000
+  create_image_button_overlay_with_tableau_material :_uw280, :_uw277, :_uw278, :_uw279
+  assign :o, :_uw280
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -309,8 +321,8 @@ OK
   store_script_param :w, 3
   store_script_param :h, 4
   str_clear s27
-  create_text_overlay :_uw274, s27, tf_scrollable
-  assign :s, :_uw274
+  create_text_overlay :_uw295, s27, tf_scrollable
+  assign :s, :_uw295
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -744,28 +756,28 @@ OK
   troops uwtext_overlay_full_said
 
 == script_origins
-  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]
-  uw_ui_text_at std/ui.uw:94 [store_script_param:94 store_script_param:94 create_text_overlay:95 assign:95 init_position:96 set_fixed_point_multiplier:96 position_set_x:96 position_set_y:96 overlay_set_position:96 assign:97]
-  uw_ui_button_at std/ui.uw:102 [store_script_param:102 store_script_param:102 create_button_overlay:103 assign:103 init_position:104 set_fixed_point_multiplier:104 position_set_x:104 position_set_y:104 overlay_set_position:104 assign:105]
-  uw_ui_show std/ui.uw:110 [store_script_param:110 store_script_param:110 store_div:111 overlay_set_display:111]
-  uw_ui_checkbox std/ui.uw:167 [store_script_param:167 store_script_param:167 store_script_param:167 create_text_overlay:168 assign:168 store_add:169 init_position:169 set_fixed_point_multiplier:169 position_set_x:169 position_set_y:169 overlay_set_position:169 create_check_box_overlay:170 assign:170 init_position:171 set_fixed_point_multiplier:171 position_set_x:171 position_set_y:171 overlay_set_position:171 try_begin:172 eq:172 try_begin:172 overlay_set_val:173 try_end:172 else_try:172 overlay_set_val:175 try_end:172 assign:177]
-  uw_ui_mesh_at std/ui.uw:336 [store_script_param:336 store_script_param:336 store_script_param:336 store_div:337 create_mesh_overlay:337 assign:337 init_position:338 set_fixed_point_multiplier:338 position_set_x:338 position_set_y:338 overlay_set_position:338 assign:339]
-  uw_ui_image_button_at std/ui.uw:345 [store_script_param:345 store_script_param:345 store_script_param:345 store_script_param:345 store_div:346 store_div:346 create_image_button_overlay:346 assign:346 init_position:347 set_fixed_point_multiplier:347 position_set_x:347 position_set_y:347 overlay_set_position:347 assign:348]
-  uw_ui_interactive_slider_at std/ui.uw:354 [store_script_param:354 store_script_param:354 store_script_param:354 store_script_param:354 store_div:355 store_div:355 create_slider_overlay:355 assign:355 init_position:356 set_fixed_point_multiplier:356 position_set_x:356 position_set_y:356 overlay_set_position:356 assign:357]
-  uw_ui_progress_at std/ui.uw:362 [store_script_param:362 store_script_param:362 store_script_param:362 store_script_param:362 store_div:363 store_div:363 create_progress_overlay:363 assign:363 init_position:364 set_fixed_point_multiplier:364 position_set_x:364 position_set_y:364 overlay_set_position:364 assign:365]
-  uw_ui_combo_button_at std/ui.uw:370 [store_script_param:370 store_script_param:370 create_combo_button_overlay:371 assign:371 init_position:372 set_fixed_point_multiplier:372 position_set_x:372 position_set_y:372 overlay_set_position:372 assign:373]
-  uw_ui_combo_label_at std/ui.uw:378 [store_script_param:378 store_script_param:378 create_combo_label_overlay:379 assign:379 init_position:380 set_fixed_point_multiplier:380 position_set_x:380 position_set_y:380 overlay_set_position:380 assign:381]
-  uw_ui_text_box_at std/ui.uw:386 [store_script_param:386 store_script_param:386 create_text_box_overlay:387 assign:387 init_position:388 set_fixed_point_multiplier:388 position_set_x:388 position_set_y:388 overlay_set_position:388 assign:389]
-  uw_ui_simple_text_box_at std/ui.uw:394 [store_script_param:394 store_script_param:394 create_simple_text_box_overlay:395 assign:395 init_position:396 set_fixed_point_multiplier:396 position_set_x:396 position_set_y:396 overlay_set_position:396 assign:397]
-  uw_ui_number_box_at std/ui.uw:402 [store_script_param:402 store_script_param:402 store_script_param:402 store_script_param:402 store_div:403 store_div:403 create_number_box_overlay:403 assign:403 init_position:404 set_fixed_point_multiplier:404 position_set_x:404 position_set_y:404 overlay_set_position:404 assign:405]
-  uw_ui_listbox_at std/ui.uw:412 [store_script_param:412 store_script_param:412 str_store_string:413 create_listbox_overlay:413 assign:413 init_position:414 set_fixed_point_multiplier:414 position_set_x:414 position_set_y:414 overlay_set_position:414 assign:415]
-  uw_ui_game_button_at std/ui.uw:421 [store_script_param:421 store_script_param:421 create_game_button_overlay:422 assign:422 init_position:423 set_fixed_point_multiplier:423 position_set_x:423 position_set_y:423 overlay_set_position:423 assign:424]
-  uw_ui_in_game_button_at std/ui.uw:429 [store_script_param:429 store_script_param:429 create_in_game_button_overlay:430 assign:430 init_position:431 set_fixed_point_multiplier:431 position_set_x:431 position_set_y:431 overlay_set_position:431 assign:432]
-  uw_ui_mesh_with_item_at std/ui.uw:437 [store_script_param:437 store_script_param:437 store_script_param:437 create_mesh_overlay_with_item_id:438 assign:438 init_position:439 set_fixed_point_multiplier:439 position_set_x:439 position_set_y:439 overlay_set_position:439 assign:440]
-  uw_ui_mesh_tableau_at std/ui.uw:446 [store_script_param:446 store_script_param:446 store_script_param:446 store_script_param:446 store_script_param:446 store_div:447 store_div:447 store_div:447 create_mesh_overlay_with_tableau_material:447 assign:447 init_position:448 set_fixed_point_multiplier:448 position_set_x:448 position_set_y:448 overlay_set_position:448 assign:449]
-  uw_ui_image_button_tableau_at std/ui.uw:455 [store_script_param:455 store_script_param:455 store_script_param:455 store_script_param:455 store_script_param:455 store_div:456 store_div:456 store_div:456 create_image_button_overlay_with_tableau_material:456 assign:456 init_position:457 set_fixed_point_multiplier:457 position_set_x:457 position_set_y:457 overlay_set_position:457 assign:458]
-  uw_ui_scrollable_at std/ui.uw:466 [store_script_param:466 store_script_param:466 store_script_param:466 store_script_param:466 str_clear:467 create_text_overlay:467 assign:467 init_position:468 set_fixed_point_multiplier:468 position_set_x:468 position_set_y:468 overlay_set_position:468 init_position:469 set_fixed_point_multiplier:469 position_set_x:469 position_set_y:469 overlay_set_size:469 init_position:470 set_fixed_point_multiplier:470 position_set_x:470 position_set_y:470 overlay_set_area_size:470 assign:471]
+  uw_ui_panel std/ui.uw:62 [store_script_param:62 store_script_param:62 store_script_param:62 store_script_param:62 create_mesh_overlay:63 assign:63 init_position:64 set_fixed_point_multiplier:64 position_set_x:64 position_set_y:64 overlay_set_position:64 store_sub:65 store_mul:65 val_div:65 store_sub:65 store_mul:65 val_div:65 init_position:65 set_fixed_point_multiplier:65 position_set_x:65 position_set_y:65 overlay_set_size:65 assign:66]
+  uw_ui_text_at std/ui.uw:162 [store_script_param:162 store_script_param:162 create_text_overlay:163 assign:163 init_position:164 set_fixed_point_multiplier:164 position_set_x:164 position_set_y:164 overlay_set_position:164 overlay_set_color:165 assign:166]
+  uw_ui_button_at std/ui.uw:172 [store_script_param:172 store_script_param:172 create_button_overlay:173 assign:173 init_position:174 set_fixed_point_multiplier:174 position_set_x:174 position_set_y:174 overlay_set_position:174 overlay_set_color:175 assign:176]
+  uw_ui_show std/ui.uw:181 [store_script_param:181 store_script_param:181 store_div:182 overlay_set_display:182]
+  uw_ui_checkbox std/ui.uw:242 [store_script_param:242 store_script_param:242 store_script_param:242 create_text_overlay:243 assign:243 store_add:244 store_add:244 init_position:244 set_fixed_point_multiplier:244 position_set_x:244 position_set_y:244 overlay_set_position:244 overlay_set_color:245 create_check_box_overlay:246 assign:246 init_position:247 set_fixed_point_multiplier:247 position_set_x:247 position_set_y:247 overlay_set_position:247 try_begin:248 eq:248 try_begin:248 overlay_set_val:249 try_end:248 else_try:248 overlay_set_val:251 try_end:248 assign:253]
+  uw_ui_mesh_at std/ui.uw:427 [store_script_param:427 store_script_param:427 store_script_param:427 store_div:428 create_mesh_overlay:428 assign:428 init_position:429 set_fixed_point_multiplier:429 position_set_x:429 position_set_y:429 overlay_set_position:429 assign:430]
+  uw_ui_image_button_at std/ui.uw:436 [store_script_param:436 store_script_param:436 store_script_param:436 store_script_param:436 store_div:437 store_div:437 create_image_button_overlay:437 assign:437 init_position:438 set_fixed_point_multiplier:438 position_set_x:438 position_set_y:438 overlay_set_position:438 assign:439]
+  uw_ui_interactive_slider_at std/ui.uw:448 [store_script_param:448 store_script_param:448 store_script_param:448 store_script_param:448 store_div:449 store_div:449 create_slider_overlay:449 assign:449 store_add:450 init_position:450 set_fixed_point_multiplier:450 position_set_x:450 position_set_y:450 overlay_set_position:450 assign:451]
+  uw_ui_progress_at std/ui.uw:458 [store_script_param:458 store_script_param:458 store_script_param:458 store_script_param:458 store_div:459 store_div:459 create_progress_overlay:459 assign:459 store_add:460 init_position:460 set_fixed_point_multiplier:460 position_set_x:460 position_set_y:460 overlay_set_position:460 assign:461]
+  uw_ui_combo_button_at std/ui.uw:470 [store_script_param:470 store_script_param:470 create_combo_button_overlay:471 assign:471 store_add:472 init_position:472 set_fixed_point_multiplier:472 position_set_x:472 position_set_y:472 overlay_set_position:472 overlay_set_color:473 assign:474]
+  uw_ui_combo_label_at std/ui.uw:482 [store_script_param:482 store_script_param:482 create_combo_label_overlay:483 assign:483 store_add:484 init_position:484 set_fixed_point_multiplier:484 position_set_x:484 position_set_y:484 overlay_set_position:484 assign:485]
+  uw_ui_text_box_at std/ui.uw:493 [store_script_param:493 store_script_param:493 create_text_box_overlay:494 assign:494 store_add:495 init_position:495 set_fixed_point_multiplier:495 position_set_x:495 position_set_y:495 overlay_set_position:495 overlay_set_color:496 assign:497]
+  uw_ui_simple_text_box_at std/ui.uw:505 [store_script_param:505 store_script_param:505 create_simple_text_box_overlay:506 assign:506 init_position:507 set_fixed_point_multiplier:507 position_set_x:507 position_set_y:507 overlay_set_position:507 assign:508]
+  uw_ui_number_box_at std/ui.uw:515 [store_script_param:515 store_script_param:515 store_script_param:515 store_script_param:515 store_div:516 store_div:516 create_number_box_overlay:516 assign:516 init_position:517 set_fixed_point_multiplier:517 position_set_x:517 position_set_y:517 overlay_set_position:517 assign:518]
+  uw_ui_listbox_at std/ui.uw:528 [store_script_param:528 store_script_param:528 str_store_string:529 create_listbox_overlay:529 assign:529 init_position:530 set_fixed_point_multiplier:530 position_set_x:530 position_set_y:530 overlay_set_position:530 assign:531]
+  uw_ui_game_button_at std/ui.uw:541 [store_script_param:541 store_script_param:541 create_game_button_overlay:542 assign:542 store_add:543 init_position:543 set_fixed_point_multiplier:543 position_set_x:543 position_set_y:543 overlay_set_position:543 assign:544]
+  uw_ui_in_game_button_at std/ui.uw:551 [store_script_param:551 store_script_param:551 create_in_game_button_overlay:552 assign:552 init_position:553 set_fixed_point_multiplier:553 position_set_x:553 position_set_y:553 overlay_set_position:553 assign:554]
+  uw_ui_mesh_with_item_at std/ui.uw:559 [store_script_param:559 store_script_param:559 store_script_param:559 create_mesh_overlay_with_item_id:560 assign:560 init_position:561 set_fixed_point_multiplier:561 position_set_x:561 position_set_y:561 overlay_set_position:561 assign:562]
+  uw_ui_mesh_tableau_at std/ui.uw:568 [store_script_param:568 store_script_param:568 store_script_param:568 store_script_param:568 store_script_param:568 store_div:569 store_div:569 store_div:569 create_mesh_overlay_with_tableau_material:569 assign:569 init_position:570 set_fixed_point_multiplier:570 position_set_x:570 position_set_y:570 overlay_set_position:570 assign:571]
+  uw_ui_image_button_tableau_at std/ui.uw:578 [store_script_param:578 store_script_param:578 store_script_param:578 store_script_param:578 store_script_param:578 store_div:579 store_div:579 store_div:579 create_image_button_overlay_with_tableau_material:579 assign:579 init_position:580 set_fixed_point_multiplier:580 position_set_x:580 position_set_y:580 overlay_set_position:580 assign:581]
+  uw_ui_scrollable_at std/ui.uw:656 [store_script_param:656 store_script_param:656 store_script_param:656 store_script_param:656 str_clear:657 create_text_overlay:657 assign:657 init_position:658 set_fixed_point_multiplier:658 position_set_x:658 position_set_y:658 overlay_set_position:658 init_position:659 set_fixed_point_multiplier:659 position_set_x:659 position_set_y:659 overlay_set_size:659 init_position:660 set_fixed_point_multiplier:660 position_set_x:660 position_set_y:660 overlay_set_area_size:660 assign:661]
 
 == warnings
-  overlay_full:122: `start_background()` (`start_background_presentation`) can only be used in game menus (header_operations.py:364), and Native never calls it, so no screen appears here
-help: show the screen with `.start()` (`start_presentation`) instead; inside a game menu it opens over the menu
+  overlay_full:122: `start_background()` (`start_background_presentation`) can only be used in game menus (header_operations.py:364), and in the experiment it never appeared (deney 14/14B; UI_KALIBRASYON §3: hiç görünmedi), so no screen appears here
+help: show the screen with `.start()` (`start_presentation`) instead; inside a game menu it opens over the menu. Evidence: UI_KALIBRASYON §3 deney 14/14B (hiç görünmedi)

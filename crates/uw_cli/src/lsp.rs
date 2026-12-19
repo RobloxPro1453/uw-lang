@@ -13,8 +13,9 @@
 //! quickfix, `uw fix imports` missing-import source action, and "Override Native"
 //! refactor actions for known Native records/hooks; see `lsp::native`),
 //! `textDocument/inlayHint` (inferred types, ×1000/time units and kit parameter names; see
-//! `lsp::inlay`), and `textDocument/didOpen` / `didChange` / `didSave` / `didClose`
-//! publishing diagnostics. Hover on Native operations, records, hooks and hook parameters
+//! `lsp::inlay`), `textDocument/formatting` (full-document edits over the open buffer through
+//! `uw_fmt`; the server never writes disk), and `textDocument/didOpen` / `didChange` /
+//! `didSave` / `didClose` publishing diagnostics. Hover on Native operations, records, hooks and hook parameters
 //! adds the kit docs and a shortened `uw view` summary (`lsp::native`).
 //! `workspace/didChangeConfiguration` updates the inlay-hint settings and, when the client
 //! advertises `workspace.inlayHint.refreshSupport`, asks it to re-query with
@@ -33,6 +34,7 @@ mod inlay;
 mod intel;
 mod native;
 mod semantic;
+mod signatures;
 mod workspace;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -1559,12 +1561,26 @@ struct Server<R: BufRead + Send + 'static, W: Write> {
     roots: Vec<PathBuf>,
     /// Whether the client supports dynamic registration of didChangeWatchedFiles.
     client_dynamic_watch: bool,
-    /// Inlay-hint settings (`initializationOptions` / `workspace/didChangeConfiguration`).
+    /// Inlay-hint settings (`initializationOptions` / `workspace/didChangeConfiguration` /
+    /// `workspace/configuration`).
     inlay: inlay::InlayConfig,
     /// Whether the client asked for server-driven `workspace/inlayHint/refresh` requests.
     client_inlay_refresh: bool,
-    /// Last full-document inlay hints per document URI, keyed by content hash and settings.
+    /// Whether the client accepts server-initiated `workspace/configuration` requests
+    /// (`capabilities.workspace.configuration`).
+    client_configuration: bool,
+    /// Pending `workspace/configuration` requests: request id → (generation, reset_on_empty).
+    pending_config: BTreeMap<String, (u64, bool)>,
+    /// Generation of the newest configuration pull request sent.
+    config_request_gen: u64,
+    /// Last full-document inlay hints per document URI, keyed by content hash, settings and
+    /// project signature revision.
     hint_cache: BTreeMap<String, inlay::CachedHints>,
+    /// Project-wide function signature indexes keyed by project folder key (dropped on edits
+    /// and file-watcher events).
+    signature_cache: BTreeMap<String, Arc<signatures::ProjectIndex>>,
+    /// Revision bumped whenever a project signature index is invalidated; cached hints carry it.
+    project_rev: u64,
     /// Event channel sender (reader thread + workspace worker) and the main-loop receiver.
     event_tx: Sender<Event>,
     event_rx: Option<Receiver<Event>>,
@@ -1637,7 +1653,12 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             client_dynamic_watch: false,
             inlay: inlay::InlayConfig::default(),
             client_inlay_refresh: false,
+            client_configuration: false,
+            pending_config: BTreeMap::new(),
+            config_request_gen: 0,
             hint_cache: BTreeMap::new(),
+            signature_cache: BTreeMap::new(),
+            project_rev: 0,
             event_tx,
             event_rx: Some(event_rx),
             worker_tx,
@@ -2337,6 +2358,93 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
         }
         out.sort_by(|a, b| a.1.cmp(&b.1));
         out
+    }
+
+    /// Sources for the project-wide signature index of `folder`: every project `.uw` file found on
+    /// disk (open buffers win over disk text) plus open unsaved buffers inside the folder that
+    /// follow the project scan rules (hidden/build/`std/` folders and nested projects skipped).
+    fn project_signature_sources(&self, folder: &Path) -> Vec<(PathBuf, String)> {
+        let open: BTreeMap<String, String> = self
+            .docs
+            .iter()
+            .map(|(doc_uri, body)| (path_key(&uri_to_path(doc_uri)), body.clone()))
+            .collect();
+        let mut sources: BTreeMap<String, (PathBuf, String)> = BTreeMap::new();
+        for path in workspace::workspace_uw_files(folder) {
+            let key = path_key(&path);
+            let text = open
+                .get(&key)
+                .cloned()
+                .or_else(|| std::fs::read_to_string(&path).ok());
+            if let Some(text) = text {
+                sources.insert(key, (path, text));
+            }
+        }
+        let entry_rel = uw_core::project::entry_file(folder).replace('\\', "/");
+        for (doc_uri, body) in &self.docs {
+            let path = uri_to_path(doc_uri);
+            if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("uw"))
+                || !path_within(&path, folder)
+            {
+                continue;
+            }
+            let Some(rel) = path
+                .strip_prefix(folder)
+                .ok()
+                .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+            else {
+                continue;
+            };
+            if rel.is_empty() {
+                continue;
+            }
+            if rel != entry_rel {
+                let parts: Vec<&str> = rel.split('/').collect();
+                let dirs = &parts[..parts.len().saturating_sub(1)];
+                if dirs
+                    .iter()
+                    .any(|part| part.starts_with('.') || matches!(*part, "target" | "node_modules"))
+                    || parts.first() == Some(&"std")
+                {
+                    continue;
+                }
+                if let Some(owner) = project_folder_for(&path)
+                    && !same_fs_path(&owner, folder)
+                {
+                    continue;
+                }
+            }
+            sources.entry(path_key(&path)).or_insert_with(|| (path, body.clone()));
+        }
+        sources.into_values().collect()
+    }
+
+    /// Cached project-wide signature index for `folder`, rebuilt lazily after invalidation.
+    fn project_index_for(&mut self, folder: &Path) -> Arc<signatures::ProjectIndex> {
+        let key = path_key(folder);
+        if let Some(index) = self.signature_cache.get(&key) {
+            return index.clone();
+        }
+        let sources = self.project_signature_sources(folder);
+        let index = Arc::new(signatures::ProjectIndex::build(folder, sources));
+        if self.signature_cache.len() >= 16
+            && let Some(oldest) = self.signature_cache.keys().next().cloned()
+        {
+            self.signature_cache.remove(&oldest);
+        }
+        self.signature_cache.insert(key, index.clone());
+        index
+    }
+
+    /// Drops cached signature indexes for projects containing `path` and bumps the revision so
+    /// cached inlay hints of every open document are recomputed against the new index.
+    fn invalidate_project_signatures_for(&mut self, path: &Path) {
+        self.project_rev = self.project_rev.wrapping_add(1);
+        let file_key = path_key(path);
+        self.signature_cache.retain(|folder_key, _| {
+            let prefix = format!("{}/", folder_key.trim_end_matches('/'));
+            !(file_key == *folder_key || file_key.starts_with(&prefix))
+        });
     }
 
     /// Resolves the top-level symbol at a position: the declaration in the same file,
@@ -3050,6 +3158,8 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             }
         }
         self.workspace_cache.retain(|key, _| !under(key));
+        self.signature_cache.retain(|key, _| !under(key));
+        self.project_rev = self.project_rev.wrapping_add(1);
     }
 
     /// `workspace/didChangeWatchedFiles`: created/changed/deleted `.uw`, `uw.toml` and
@@ -3069,6 +3179,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             if !relevant {
                 continue;
             }
+            self.invalidate_project_signatures_for(&path);
             let kind = change.get("type").and_then(Value::as_u64).unwrap_or(2);
             if kind == 3 && !path.exists() {
                 deleted.push(path.clone());
@@ -3090,6 +3201,12 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
     /// `workspace/didChangeWorkspaceFolders`: adds/removes roots and refreshes diagnostics.
     fn workspace_folders_changed(&mut self, params: &Value) {
         let Some(event) = params.get("event") else { return };
+        let folders_changed = ["added", "removed"].iter().any(|key| {
+            event
+                .get(*key)
+                .and_then(Value::as_array)
+                .is_some_and(|folders| !folders.is_empty())
+        });
         let mut removed: Vec<PathBuf> = Vec::new();
         if let Some(folders) = event.get("removed").and_then(Value::as_array) {
             for folder in folders {
@@ -3116,6 +3233,10 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
         }
         for path in added {
             self.refresh_root(&path);
+        }
+        if folders_changed {
+            self.signature_cache.clear();
+            self.project_rev = self.project_rev.wrapping_add(1);
         }
     }
 
@@ -3260,9 +3381,105 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
         }));
     }
 
-    /// `textDocument/inlayHint`: full-document hints computed once per content/configuration and
-    /// cached, then filtered to the requested range. Unknown files answer an empty array; hints
-    /// never carry `data` (no `inlayHint/resolve` round trip).
+    /// Applies a new inlay configuration: changing it clears cached hints, asks the client to
+    /// refresh inlay hints (when it advertised `workspace.inlayHint.refreshSupport`) and
+    /// invalidates/refreshes workspace diagnostics caches.
+    fn apply_inlay_config(&mut self, config: inlay::InlayConfig) {
+        if config == self.inlay {
+            return;
+        }
+        self.inlay = config;
+        self.hint_cache.clear();
+        self.refresh_inlay_hints();
+        self.refresh_diagnostics_after_configuration();
+    }
+
+    /// Invalidates cached diagnostics and queues a debounced workspace check for every known
+    /// project folder after a configuration change (no-op when no roots or projects exist).
+    fn refresh_diagnostics_after_configuration(&mut self) {
+        self.workspace_cache.clear();
+        let mut folders: Vec<PathBuf> = Vec::new();
+        let push = |folder: PathBuf, folders: &mut Vec<PathBuf>| {
+            if !folders.iter().any(|known| same_fs_path(known, &folder)) {
+                folders.push(folder);
+            }
+        };
+        for root in &self.roots {
+            for folder in workspace::discover_projects(root) {
+                push(folder, &mut folders);
+            }
+        }
+        for doc_uri in self.docs.keys() {
+            let path = uri_to_path(doc_uri);
+            if let Some(folder) = project_folder_for(&path).filter(|folder| workspace::is_project_folder(folder)) {
+                push(folder, &mut folders);
+            }
+        }
+        for folder in folders {
+            self.schedule_workspace(&folder, WATCH_DEBOUNCE);
+        }
+    }
+
+    /// Sends a `workspace/configuration` request for the `uw` settings sections when the client
+    /// advertised `capabilities.workspace.configuration`. `reset_on_empty` applies the defaults
+    /// when a re-pull triggered by `workspace/didChangeConfiguration` comes back with no settings
+    /// section (settings removed); the initial pull keeps `initializationOptions`/defaults.
+    fn request_configuration(&mut self, reset_on_empty: bool) {
+        if !self.client_configuration {
+            return;
+        }
+        self.config_request_gen = self.config_request_gen.wrapping_add(1);
+        let generation = self.config_request_gen;
+        let id = format!("uw-config-{generation}");
+        self.pending_config.insert(id.clone(), (generation, reset_on_empty));
+        self.write_message(&json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": "workspace/configuration",
+            "params": { "items": [
+                { "section": "uw" },
+                { "section": "inlayHints" },
+                { "section": "inlay_hints" }
+            ] },
+        }));
+    }
+
+    /// Handles a client response to a server-initiated `workspace/configuration` request. Only the
+    /// newest request's response is applied; an error or missing/malformed result keeps the
+    /// previous settings (safe fallback), while a successful re-pull with no settings section
+    /// resets to the defaults.
+    fn handle_config_response(&mut self, id: &str, message: &Value) {
+        let Some((generation, reset_on_empty)) = self.pending_config.remove(id) else {
+            return;
+        };
+        if generation != self.config_request_gen {
+            return;
+        }
+        if message.get("error").is_some_and(|error| !error.is_null()) {
+            return;
+        }
+        let Some(result) = message.get("result") else { return };
+        let config = if result.is_null() {
+            if !reset_on_empty {
+                return;
+            }
+            inlay::InlayConfig::default()
+        } else if let Some(items) = result.as_array() {
+            match items.iter().find_map(inlay::config_from_section) {
+                Some(config) => config,
+                None if reset_on_empty => inlay::InlayConfig::default(),
+                None => return,
+            }
+        } else {
+            return;
+        };
+        self.apply_inlay_config(config);
+    }
+
+    /// `textDocument/inlayHint`: full-document hints computed once per content/configuration/
+    /// project-signature revision and cached, then filtered to the requested range. Project
+    /// files get workspace-wide parameter names from the cached [`signatures::ProjectIndex`].
+    /// Unknown files answer an empty array; hints never carry `data` (no `inlayHint/resolve`).
     fn inlay_hint_result(&mut self, params: &Value) -> Value {
         let Some(uri) = params
             .get("textDocument")
@@ -3282,24 +3499,39 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                 Err(_) => return Value::Array(Vec::new()),
             },
         };
+        let folder = project_folder_for(&path).filter(|folder| workspace::is_project_folder(folder));
+        let project = folder.map(|folder| self.project_index_for(&folder));
+        let feature = project
+            .as_ref()
+            .and_then(|index| index.feature_of_path(&path).map(str::to_owned))
+            .unwrap_or_else(|| {
+                path.file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "main".to_owned())
+            });
         let hash = inlay::content_hash(&text);
         let config = self.inlay;
-        let fresh = self
-            .hint_cache
-            .get(uri)
-            .is_some_and(|entry| entry.hash == hash && entry.config == config);
+        let project_rev = self.project_rev;
+        let fresh = self.hint_cache.get(uri).is_some_and(|entry| {
+            entry.hash == hash && entry.config == config && entry.project_rev == project_rev
+        });
         if !fresh {
-            let feature = path
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "main".to_owned());
             let path_label = path.display().to_string();
             let hints = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                inlay::hints_for_text(&feature, &path_label, &text, config)
+                inlay::hints_for_text_with_project(
+                    &feature,
+                    &path_label,
+                    &text,
+                    config,
+                    project.as_deref(),
+                )
             }))
             .unwrap_or_default();
-            self.hint_cache.insert(uri.to_owned(), inlay::CachedHints { hash, config, hints });
+            self.hint_cache.insert(
+                uri.to_owned(),
+                inlay::CachedHints { hash, config, project_rev, hints },
+            );
             if self.hint_cache.len() > 32
                 && let Some(oldest) = self.hint_cache.keys().find(|key| key.as_str() != uri).cloned()
             {
@@ -3312,8 +3544,55 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
         Value::Array(inlay::hints_json(&entry.hints, params.get("range")))
     }
 
+    /// `textDocument/formatting`: formats the open in-memory buffer (never the file on disk) with
+    /// the server's canonical style and returns one full-document `TextEdit` (or `[]` when it is
+    /// already formatted). Client `options` (`tabSize`/`insertSpaces`) are ignored in v1 like
+    /// gofmt; a refusal is reported as `null` plus `window/showMessage`. The document is never
+    /// written to disk by the server.
+    fn formatting_result(&self, params: &Value) -> FormattingOutcome {
+        let Some(uri) = params
+            .get("textDocument")
+            .and_then(|doc| doc.get("uri"))
+            .and_then(Value::as_str)
+        else {
+            return FormattingOutcome::Rejected("uw fmt: missing textDocument.uri".to_owned());
+        };
+        let path = uri_to_path(uri);
+        let shown = if path.as_os_str().is_empty() {
+            uri.to_owned()
+        } else {
+            path.display().to_string()
+        };
+        let Some(text) = self.docs.get(uri) else {
+            return FormattingOutcome::Rejected(format!("uw fmt: {shown}: document is not open"));
+        };
+        let cfg = uw_fmt::FormatConfig::default();
+        match uw_fmt::format_text(text, &cfg) {
+            Ok(formatted) if !formatted.changed => FormattingOutcome::Edits(json!([])),
+            Ok(formatted) => {
+                let end = lsp_end_position(text);
+                FormattingOutcome::Edits(json!([{
+                    "range": {
+                        "start": { "line": 0, "character": 0 },
+                        "end": end,
+                    },
+                    "newText": formatted.text,
+                }]))
+            }
+            Err(refusal) => FormattingOutcome::Rejected(format!("uw fmt: {shown}: {refusal}")),
+        }
+    }
+
     fn handle(&mut self, message: &Value, rx: &Receiver<Event>, deferred: &mut VecDeque<Event>) {
-        let Some(method) = message.get("method").and_then(Value::as_str) else { return };
+        let Some(method) = message.get("method").and_then(Value::as_str) else {
+            // Responses to server-initiated requests carry no `method`.
+            if let Some(id) = message.get("id").and_then(Value::as_str)
+                && id.starts_with("uw-config-")
+            {
+                self.handle_config_response(id, message);
+            }
+            return;
+        };
         let params = message.get("params").cloned().unwrap_or(Value::Null);
         let id = message.get("id").cloned();
         // A request cancelled before it reached the main loop answers RequestCancelled at once.
@@ -3334,6 +3613,13 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                     .pointer("/capabilities/workspace/inlayHint/refreshSupport")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
+                self.client_configuration = params
+                    .pointer("/capabilities/workspace/configuration")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                self.pending_config.clear();
+                self.signature_cache.clear();
+                self.project_rev = self.project_rev.wrapping_add(1);
                 if let Some(options) = params.get("initializationOptions")
                     && let Some(config) = inlay::config_from_settings(options)
                 {
@@ -3368,6 +3654,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                         json!({
                             "capabilities": {
                                 "textDocumentSync": 1,
+                                "documentFormattingProvider": true,
                                 "hoverProvider": true,
                                 "completionProvider": { "triggerCharacters": ["."] },
                                 "signatureHelpProvider": {
@@ -3435,6 +3722,9 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                         },
                     }));
                 }
+                if self.client_configuration {
+                    self.request_configuration(false);
+                }
             }
             "shutdown" => {
                 self.shutdown = true;
@@ -3464,6 +3754,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                     self.dirty.remove(&uri);
                     self.docs.insert(uri.clone(), text);
                     self.hint_cache.remove(&uri);
+                    self.invalidate_project_signatures_for(&uri_to_path(&uri));
                     self.publish_full(&uri);
                 }
             }
@@ -3490,6 +3781,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                     self.docs.insert(uri.clone(), text.clone());
                     self.dirty.insert(uri.clone());
                     self.hint_cache.remove(&uri);
+                    self.invalidate_project_signatures_for(&uri_to_path(&uri));
                     // Fast path: parse the buffer only (workspace semantic check is debounced
                     // and the buffer's semantic errors return on save).
                     let path = uri_to_path(&uri);
@@ -3502,6 +3794,21 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                         project_folder_for(&path).filter(|folder| workspace::is_project_folder(folder))
                     {
                         self.schedule_workspace(&folder, WORKSPACE_DEBOUNCE);
+                    }
+                }
+            }
+            "textDocument/formatting" => {
+                if let Some(id) = &id {
+                    match self.formatting_result(&params) {
+                        FormattingOutcome::Edits(edits) => self.respond(id, edits),
+                        FormattingOutcome::Rejected(reason) => {
+                            self.respond(id, Value::Null);
+                            self.write_message(&json!({
+                                "jsonrpc": "2.0",
+                                "method": "window/showMessage",
+                                "params": { "type": 2, "message": reason },
+                            }));
+                        }
                     }
                 }
             }
@@ -3588,14 +3895,16 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                 }
             }
             "workspace/didChangeConfiguration" => {
-                if let Some(settings) = params.get("settings")
-                    && let Some(config) = inlay::config_from_settings(settings)
-                {
-                    if config != self.inlay {
-                        self.inlay = config;
-                        self.hint_cache.clear();
-                        self.refresh_inlay_hints();
+                let pushed = params.get("settings").and_then(inlay::config_from_settings);
+                if self.client_configuration {
+                    // Pull-model clients: apply any pushed settings as an immediate fallback,
+                    // then re-pull the authoritative section settings from the client.
+                    if let Some(config) = pushed {
+                        self.apply_inlay_config(config);
                     }
+                    self.request_configuration(pushed.is_none());
+                } else if let Some(config) = pushed {
+                    self.apply_inlay_config(config);
                 }
             }
             "textDocument/didSave" => {
@@ -3614,6 +3923,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                     }
                     self.dirty.remove(&uri);
                     self.hint_cache.remove(&uri);
+                    self.invalidate_project_signatures_for(&uri_to_path(&uri));
                     self.publish_full(&uri);
                 }
             }
@@ -3630,6 +3940,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
                     self.dirty.remove(&uri);
                     self.hint_cache.remove(&uri);
                     let path = uri_to_path(&uri);
+                    self.invalidate_project_signatures_for(&path);
                     if let Some(folder) =
                         project_folder_for(&path).filter(|folder| workspace::is_project_folder(folder))
                     {
@@ -3674,6 +3985,30 @@ impl<R: BufRead + Send + 'static, W: Write> Drop for Server<R, W> {
         }
         let _ = self.worker_tx.send(WorkerCmd::Shutdown);
     }
+}
+
+/// Outcome of a `textDocument/formatting` request.
+enum FormattingOutcome {
+    /// `TextEdit[]`: `[]` for an already formatted document or one full-document replacement.
+    Edits(Value),
+    /// Report `null` and show the short reason through `window/showMessage`.
+    Rejected(String),
+}
+
+/// UTF-16 end position of `text` (LSP default position encoding): `line` counts `\n` and
+/// `character` counts UTF-16 code units of the last line; astral characters count as two.
+fn lsp_end_position(text: &str) -> Value {
+    let mut line = 0u64;
+    let mut character = 0u64;
+    for ch in text.chars() {
+        if ch == '\n' {
+            line += 1;
+            character = 0;
+        } else {
+            character += ch.len_utf16() as u64;
+        }
+    }
+    json!({ "line": line, "character": character })
 }
 
 /// Stable key for a JSON-RPC request id (number or string) in the cancelled set.
@@ -5928,5 +6263,446 @@ mod tests {
         let hints = replies[&2]["result"].as_array().expect("configured hints");
         assert_eq!(hints.len(), 1, "{hints:?}");
         assert_eq!(hints[0]["label"], "rest_period:");
+    }
+
+    #[test]
+    fn workspace_configuration_pull_handles_response_error_and_repull() {
+        let uri = "file:///proj/main.uw";
+        let text = "let value = 0.5\nfn f() {\n  game.rest(8)\n}\n";
+        let full_range = json!({"start":{"line":0,"character":0},"end":{"line":4,"character":0}});
+        let inlay = |id: i64| {
+            json!({"jsonrpc":"2.0","id":id,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},"range":full_range}})
+        };
+        let config_response = |id: &str, result: Value| {
+            json!({"jsonrpc":"2.0","id":id,"result":result})
+        };
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                "capabilities":{"workspace":{"configuration":true}}}}),
+            json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+            config_response("uw-config-1", json!([{"inlayHints":{"enabled":false}}])),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":uri,"version":1,"text":text}}}),
+            inlay(2),
+            json!({"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{"settings":null}}),
+            config_response("uw-config-2", json!([{"inlayHints":{"enabled":true,"types":false}}])),
+            inlay(3),
+            json!({"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{"settings":null}}),
+            json!({"jsonrpc":"2.0","id":"uw-config-3","error":{"code":-32603,"message":"pull failed"}}),
+            inlay(4),
+            json!({"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{"settings":null}}),
+            config_response("uw-config-4", Value::Null),
+            inlay(5),
+            json!({"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{
+                "settings":{"inlayHints":{"types":false}}}}),
+            json!({"jsonrpc":"2.0","id":"uw-config-5","error":{"code":-32601,"message":"unsupported"}}),
+            inlay(6),
+            json!({"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{"settings":null}}),
+            config_response("uw-config-6", json!([null, null, null])),
+            inlay(7),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let replies = by_id(&out);
+        let pulls: Vec<&Value> = out.iter().filter(|m| m["method"] == "workspace/configuration").collect();
+        assert_eq!(pulls.len(), 6, "initial pull + one per didChangeConfiguration: {pulls:?}");
+        for (index, pull) in pulls.iter().enumerate() {
+            assert_eq!(pull["id"], format!("uw-config-{}", index + 1), "{pull}");
+            let items = pull["params"]["items"].as_array().expect("configuration items");
+            assert_eq!(items[0]["section"], "uw", "{pull}");
+            assert!(items.iter().any(|item| item["section"] == "inlayHints"), "{pull}");
+        }
+        assert!(
+            out.iter().all(|m| m["method"] != "workspace/inlayHint/refresh"),
+            "no refresh request without the client capability"
+        );
+
+        assert!(replies[&2]["result"].as_array().expect("disabled hints").is_empty());
+        let params_only = replies[&3]["result"].as_array().expect("pulled types off");
+        assert_eq!(params_only.len(), 1, "{params_only:?}");
+        assert_eq!(params_only[0]["kind"], 2);
+        assert_eq!(params_only[0]["label"], "rest_period (hours):");
+        let after_error = replies[&4]["result"].as_array().expect("error keeps previous config");
+        assert_eq!(after_error.len(), 1, "{after_error:?}");
+        assert_eq!(after_error[0]["kind"], 2);
+        let after_null = replies[&5]["result"].as_array().expect("null repull resets defaults");
+        assert_eq!(after_null.len(), 2, "{after_null:?}");
+        assert!(after_null.iter().any(|hint| hint["kind"] == 1 && hint["label"] == ": number ×1000"));
+        assert!(after_null.iter().any(|hint| hint["kind"] == 2));
+        let push_fallback = replies[&6]["result"].as_array().expect("pushed settings survive failed pull");
+        assert_eq!(push_fallback.len(), 1, "{push_fallback:?}");
+        assert_eq!(push_fallback[0]["kind"], 2);
+        let reset_again = replies[&7]["result"].as_array().expect("empty repull resets defaults");
+        assert_eq!(reset_again.len(), 2, "{reset_again:?}");
+        assert!(reset_again.iter().any(|hint| hint["kind"] == 1));
+    }
+
+    #[test]
+    fn workspace_configuration_pull_keeps_initialization_options_on_empty_result() {
+        let uri = "file:///proj/main.uw";
+        let text = "let value = 0.5\nfn f() {\n  game.rest(8)\n}\n";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                "initializationOptions":{"inlayHints":{"types":false}},
+                "capabilities":{"workspace":{"configuration":true}}}}),
+            json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+            json!({"jsonrpc":"2.0","id":"uw-config-1","result":[]}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":uri,"version":1,"text":text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":4,"character":0}}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let replies = by_id(&out);
+        let hints = replies[&2]["result"].as_array().expect("configured hints");
+        assert_eq!(hints.len(), 1, "initializationOptions stay when the initial pull is empty: {hints:?}");
+        assert_eq!(hints[0]["kind"], 2);
+    }
+
+    #[test]
+    fn configuration_pull_is_not_requested_from_legacy_clients() {
+        let uri = "file:///proj/main.uw";
+        let text = "let value = 0.5\nfn f() {\n  game.rest(8)\n}\n";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":uri,"version":1,"text":text}}}),
+            json!({"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{
+                "settings":{"inlayHints":false}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":4,"character":0}}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        assert!(out.iter().all(|m| m["method"] != "workspace/configuration"));
+        assert!(by_id(&out)[&2]["result"].as_array().expect("hints").is_empty());
+    }
+
+    #[test]
+    fn pulled_configuration_refreshes_inlay_hints_and_diagnostics_caches() {
+        let dir = temp_project("config_diag", &[("main.uw", "var half = 0.5\nfn f() {}\n")]);
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let provider_calls = calls.clone();
+        let workspace_provider: WorkspaceProvider = Arc::new(move |folder: &Path, _cancel: &AtomicBool| {
+            provider_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            workspace::workspace_uw_files(folder)
+                .into_iter()
+                .map(|file| (file, Vec::new()))
+                .collect()
+        });
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                "rootUri":path_to_uri(&dir),
+                "capabilities":{"workspace":{
+                    "configuration":true,
+                    "inlayHint":{"refreshSupport":true}}}}}),
+            json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+            json!({"jsonrpc":"2.0","id":"uw-config-1","result":[{"inlayHints":{"enabled":false}}]}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script_ws(&script, Box::new(|_, _| Vec::new()), workspace_provider);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let refresh: Vec<&Value> = out
+            .iter()
+            .filter(|message| message["method"] == "workspace/inlayHint/refresh")
+            .collect();
+        assert_eq!(refresh.len(), 1, "pulled config change asks for inlay refresh: {refresh:?}");
+        assert!(refresh[0]["id"].is_string() && refresh[0]["params"].is_null(), "{}", refresh[0]);
+        assert!(
+            calls.load(std::sync::atomic::Ordering::SeqCst) >= 2,
+            "configuration change invalidates the workspace diagnostics cache and rechecks (calls={})",
+            calls.load(std::sync::atomic::Ordering::SeqCst)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_wide_parameter_hints_follow_open_buffers_and_watched_files() {
+        let main_text = "import lib.helpers as h\nfn run() {\n  h.greet(\"ann\", 2)\n}\n";
+        let dir = temp_project(
+            "hint_project",
+            &[
+                ("main.uw", main_text),
+                ("lib/helpers.uw", "fn greet(name: text, count: number = 1) {}\n"),
+            ],
+        );
+        let main_uri = path_to_uri(&dir.join("main.uw"));
+        let helpers_path = dir.join("lib").join("helpers.uw");
+        let helpers_uri = path_to_uri(&helpers_path);
+        let full_range = json!({"start":{"line":0,"character":0},"end":{"line":99,"character":0}});
+        let hint_request = |id: i64| {
+            json!({"jsonrpc":"2.0","id":id,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":main_uri},"range":full_range}})
+        };
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":path_to_uri(&dir)}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":main_uri,"version":1,"text":main_text}}}),
+            hint_request(2),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":helpers_uri,"version":1,"text":"fn greet(person: text, times: number = 1) {}\n"}}}),
+            hint_request(3),
+            json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":helpers_uri,"version":2},
+                "contentChanges":[{"text":"fn greet(who: text, amount: number = 1) {}\n"}]}}),
+            hint_request(4),
+            json!({"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":helpers_uri}}}),
+            hint_request(5),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let replies = by_id(&out);
+        let labels = |id: i64| -> Vec<String> {
+            replies[&id]["result"]
+                .as_array()
+                .expect("hint array")
+                .iter()
+                .filter(|hint| hint["kind"] == 2)
+                .filter_map(|hint| hint["label"].as_str().map(str::to_owned))
+                .collect()
+        };
+        assert_eq!(labels(2), ["name:", "count:"], "disk dependency on first request");
+        assert_eq!(labels(3), ["person:", "times:"], "open dependency buffer invalidates cached hints");
+        assert_eq!(labels(4), ["who:", "amount:"], "dependency didChange updates the call hints");
+        assert_eq!(labels(5), ["name:", "count:"], "didClose restores the disk signature");
+
+        // Watched-file change: a provider side effect rewrites the dependency on disk while the
+        // server is running (triggered by opening an outside-project document); the cached index
+        // stays until `workspace/didChangeWatchedFiles` arrives, then the next request re-reads it.
+        let watcher_dir = temp_project(
+            "hint_watch",
+            &[
+                ("main.uw", main_text),
+                ("lib/helpers.uw", "fn greet(name: text, count: number = 1) {}\n"),
+            ],
+        );
+        let watch_main_uri = path_to_uri(&watcher_dir.join("main.uw"));
+        let watch_helpers_path = watcher_dir.join("lib").join("helpers.uw");
+        let watch_helpers_uri = path_to_uri(&watch_helpers_path);
+        let watch_hint = |id: i64| {
+            json!({"jsonrpc":"2.0","id":id,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":watch_main_uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":99,"character":0}}}})
+        };
+        let rewrite_target = watch_helpers_path.clone();
+        let side_effect_provider: Provider = Box::new(move |_path: &Path, buffer: Option<&str>| {
+            if buffer == Some("trigger-disk-rewrite") {
+                let _ = std::fs::write(&rewrite_target, "fn greet(fresh: text, extra: number = 1) {}\n");
+            }
+            Vec::new()
+        });
+        let watch_script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":watch_main_uri,"version":1,"text":main_text}}}),
+            watch_hint(2),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":"file:///elsewhere/trigger.uw","version":1,"text":"trigger-disk-rewrite"}}}),
+            watch_hint(3),
+            json!({"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[
+                {"uri":watch_helpers_uri,"type":2}]}}),
+            watch_hint(4),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&watch_script, side_effect_provider);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let replies = by_id(&out);
+        let labels = |id: i64| -> Vec<String> {
+            replies[&id]["result"]
+                .as_array()
+                .expect("hint array")
+                .iter()
+                .filter(|hint| hint["kind"] == 2)
+                .filter_map(|hint| hint["label"].as_str().map(str::to_owned))
+                .collect()
+        };
+        assert_eq!(labels(2), ["name:", "count:"]);
+        assert_eq!(labels(3), ["name:", "count:"], "disk rewrite alone keeps the cached project index");
+        assert_eq!(labels(4), ["fresh:", "extra:"], "watched-file event invalidates the cached project index");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&watcher_dir);
+    }
+
+    #[test]
+    fn formatting_returns_a_full_document_edit_for_the_open_buffer_and_ignores_client_options() {
+        let dir = std::env::temp_dir().join(format!("uw_lsp_fmt_edit_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("main.uw");
+        std::fs::write(&file, "const   DISK=7\n").unwrap();
+        let uri = path_to_uri(&file);
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":uri,"version":1,"text":"const   X=1\n"}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/formatting","params":{
+                "textDocument":{"uri":uri},
+                "options":{"tabSize":8,"insertSpaces":false}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS, "{out:?}");
+        let replies = by_id(&out);
+        assert_eq!(replies[&1]["result"]["capabilities"]["documentFormattingProvider"], true);
+        let edits = replies[&2]["result"].as_array().expect("TextEdit[]");
+        assert_eq!(edits.len(), 1, "{:?}", replies[&2]);
+        assert_eq!(edits[0]["range"]["start"], json!({"line":0,"character":0}));
+        assert_eq!(edits[0]["range"]["end"], json!({"line":1,"character":0}));
+        assert_eq!(edits[0]["newText"], "const X = 1\n");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "const   DISK=7\n",
+            "the server never writes the file on disk"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn formatting_already_formatted_empty_and_broken_documents() {
+        let dir = std::env::temp_dir().join(format!("uw_lsp_fmt_states_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let ok_file = dir.join("ok.uw");
+        std::fs::write(&ok_file, "const X = 1\n").unwrap();
+        let ok_uri = path_to_uri(&ok_file);
+        let empty_uri = path_to_uri(&dir.join("empty.uw"));
+        let bad_file = dir.join("bad.uw");
+        std::fs::write(&bad_file, "fn broken( {\n").unwrap();
+        let bad_uri = path_to_uri(&bad_file);
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":ok_uri,"version":1,"text":"const X = 1\n"}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/formatting","params":{
+                "textDocument":{"uri":ok_uri}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":empty_uri,"version":1,"text":""}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/formatting","params":{
+                "textDocument":{"uri":empty_uri}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":bad_uri,"version":1,"text":"fn broken( {\n"}}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/formatting","params":{
+                "textDocument":{"uri":bad_uri}}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"textDocument/formatting","params":{}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS, "{out:?}");
+        let replies = by_id(&out);
+        assert_eq!(replies[&2]["result"], json!([]), "already formatted document has no edits");
+        assert_eq!(replies[&3]["result"], json!([]), "empty document has no edits");
+        assert!(replies[&4]["result"].is_null(), "broken buffer is refused with null");
+        assert!(replies[&5]["result"].is_null(), "missing uri is refused with null");
+        let warnings: Vec<String> = out
+            .iter()
+            .filter(|m| m["method"] == "window/showMessage")
+            .map(|m| m["params"]["message"].as_str().unwrap_or("").to_owned())
+            .collect();
+        assert_eq!(warnings.len(), 2, "one warning per refusal: {warnings:?}");
+        assert!(warnings.iter().all(|w| w.starts_with("uw fmt: ")), "{warnings:?}");
+        assert!(warnings[0].contains("parse error"), "{warnings:?}");
+        assert!(warnings[1].contains("missing textDocument.uri"), "{warnings:?}");
+        assert_eq!(std::fs::read_to_string(&bad_file).unwrap(), "fn broken( {\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn formatting_uses_the_latest_did_change_buffer_and_keeps_crlf() {
+        let dir = std::env::temp_dir().join(format!("uw_lsp_fmt_change_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("crlf.uw");
+        std::fs::write(&file, "// disk sentinel\r\n").unwrap();
+        let uri = path_to_uri(&file);
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":uri,"version":1,"text":"const A=1\r\nconst B=2\r\n"}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/formatting","params":{
+                "textDocument":{"uri":uri}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":uri,"version":2},
+                "contentChanges":[{"text":"const   C=3\n"}]}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/formatting","params":{
+                "textDocument":{"uri":uri}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS, "{out:?}");
+        let replies = by_id(&out);
+        assert_eq!(replies[&2]["result"][0]["newText"], "const A = 1\r\nconst B = 2\r\n");
+        assert_eq!(replies[&2]["result"][0]["range"]["end"], json!({"line":2,"character":0}));
+        assert_eq!(replies[&3]["result"][0]["newText"], "const C = 3\n");
+        assert_eq!(replies[&3]["result"][0]["range"]["end"], json!({"line":1,"character":0}));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "// disk sentinel\r\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn formatting_end_position_counts_utf16_code_units() {
+        let uri = "file:///proj/emoji.uw";
+        let text = "const A=1\n// 😀";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":uri,"version":1,"text":text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/formatting","params":{
+                "textDocument":{"uri":uri}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS, "{out:?}");
+        let replies = by_id(&out);
+        let edit = &replies[&2]["result"][0];
+        assert_eq!(edit["range"]["end"], json!({"line":1,"character":5}), "{edit:?}");
+        assert_eq!(edit["newText"], "const A = 1\n// 😀\n");
+    }
+
+    #[test]
+    fn formatting_an_unopened_document_never_reads_or_formats_disk() {
+        let dir = std::env::temp_dir().join(format!("uw_lsp_fmt_unopened_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("closed.uw");
+        std::fs::write(&file, "const   X=1\n").unwrap();
+        let uri = path_to_uri(&file);
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/formatting","params":{
+                "textDocument":{"uri":uri}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS, "{out:?}");
+        let replies = by_id(&out);
+        assert!(replies[&2]["result"].is_null());
+        let warning = out
+            .iter()
+            .find(|m| m["method"] == "window/showMessage")
+            .expect("showMessage warning");
+        assert_eq!(warning["params"]["type"], 2);
+        assert!(warning["params"]["message"].as_str().unwrap().contains("document is not open"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "const   X=1\n");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -20,6 +20,7 @@ the existing read-only helper checks:
   zed.rev                    `tools/update_zed_rev.py --check` validates the pinned rev
   zed.grammar-worktree       grammar changes under the grammar directory are committed
   editor-assets.generated    `tools/gen_editor_assets.py --check` reports no stale output
+  std-docs.generated         `tools/gen_std_docs.py --check` reports no stale docs/std pages
 
 Run:
   python tools/release_check.py
@@ -995,6 +996,33 @@ def check_editor_assets(root: Path, uw: str | None = None) -> CheckResult:
     )
 
 
+def check_std_docs(root: Path) -> CheckResult:
+    check_id = "std-docs.generated"
+    hint = (
+        "Run `python tools/gen_std_docs.py`, review the regenerated pages under docs/std/, "
+        "and commit them (update the std doc comments first when they changed)."
+    )
+    proc, error = _run_script(root, "tools/gen_std_docs.py", ["--check"], timeout=120)
+    if error:
+        return CheckResult(check_id, "FAIL", error, hint=hint)
+    assert proc is not None
+    combined = "\n".join(part for part in (proc.stdout, proc.stderr) if part).strip()
+    lines = [line for line in combined.splitlines() if line.strip()]
+    detail_lines = lines or [f"exit code {proc.returncode}"]
+    if proc.returncode == 0:
+        message = "generated std docs are up to date (tools/gen_std_docs.py --check exited 0)"
+        return CheckResult(check_id, "PASS", message, details=detail_lines)
+    excerpt = " | ".join(_clip(line, 160) for line in lines[:4])
+    tail = f": {excerpt}" if excerpt else ""
+    return CheckResult(
+        check_id,
+        "FAIL",
+        f"tools/gen_std_docs.py --check failed (exit {proc.returncode}){tail}",
+        hint=hint,
+        details=detail_lines,
+    )
+
+
 # --------------------------------------------------------------------------- orchestration
 
 
@@ -1099,6 +1127,7 @@ def run_checks(root: Path, uw: str | None = None) -> dict[str, Any]:
         check_zed_rev(root),
         check_zed_grammar_worktree(root),
         check_editor_assets(root, uw),
+        check_std_docs(root),
     ]
 
     counts = {"PASS": 0, "WARN": 0, "FAIL": 0}
@@ -1147,14 +1176,15 @@ def build_parser() -> argparse.ArgumentParser:
         prog="release_check.py",
         description=(
             "Read-only release readiness check for UW (universal_warband): version "
-            "consistency, CHANGELOG heading, Zed grammar rev and generated editor assets."
+            "consistency, CHANGELOG heading, Zed grammar rev, generated editor assets "
+            "and generated std docs."
         ),
         epilog=(
             "Checks: versions.cargo-workspace, versions.studio-frontend, "
             "versions.studio-tauri, versions.lockfiles, versions.vscode, "
             "versions.zed-extension, versions.tree-sitter, versions.docs, "
             "changelog.version-heading, zed.rev, zed.grammar-worktree, "
-            "editor-assets.generated.\n\n"
+            "editor-assets.generated, std-docs.generated.\n\n"
             "Exit codes: 0 = no FAIL (PASS and WARN allowed); 1 = at least one FAIL.\n\n"
             "Examples:\n"
             "  python tools/release_check.py\n"

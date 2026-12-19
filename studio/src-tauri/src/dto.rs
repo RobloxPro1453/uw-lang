@@ -60,7 +60,8 @@ pub(crate) struct FileEntry {
 }
 
 /// `list_files` result: the entries plus whether the backend caps
-/// (4000 entries / depth 6) cut the listing short, so the tree can say
+/// (`MAX_LIST_ENTRIES = 100_000` entries / `MAX_LIST_DEPTH = 16`, see
+/// `platform.rs`) cut the listing short, so the tree can say
 /// "liste kısaltıldı" instead of silently showing a partial folder.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,10 +123,41 @@ pub(crate) struct TableSchemaPartOut {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct TableSchemaEnumOut {
+    /// Mask number, or `null` when it named a constant the atlas lacks.
+    pub(crate) mask: Option<u64>,
+    pub(crate) mask_text: String,
+    pub(crate) prefix: String,
+    /// Kit constants selectable for this masked group (value fits the mask).
+    pub(crate) options: Vec<TableFlagConstantOut>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableFlagConstantOut {
+    pub(crate) name: String,
+    /// Integer value of the kit constant; `null` when it is not an integer.
+    pub(crate) value: Option<i64>,
+    /// Bit position when the constant is a single bit, else `null`.
+    pub(crate) bit: Option<u32>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct TableSchemaFieldOut {
     pub(crate) name: String,
     pub(crate) ty: String,
     pub(crate) optional: bool,
+    /// True when the field has no schema default and must be written from scratch.
+    pub(crate) required: bool,
+    pub(crate) source: String,
+    /// Schema `default` column (empty value), or `null`.
+    pub(crate) default: serde_json::Value,
+    pub(crate) none: serde_json::Value,
+    pub(crate) zero: Option<String>,
+    pub(crate) enums: Vec<TableSchemaEnumOut>,
+    /// Kit constants named by a `flags:` field's prefixes (deduplicated by value).
+    pub(crate) flag_constants: Vec<TableFlagConstantOut>,
     pub(crate) parts: Vec<TableSchemaPartOut>,
 }
 
@@ -135,6 +167,8 @@ pub(crate) struct TableSchemaFieldOut {
 pub(crate) struct TableInfoOut {
     pub(crate) table: String,
     pub(crate) kind: String,
+    pub(crate) id_prefix: String,
+    pub(crate) list: bool,
     pub(crate) fields: Vec<TableSchemaFieldOut>,
 }
 
@@ -149,6 +183,9 @@ pub(crate) struct TableProjectRecordsOut {
     pub(crate) warnings: Vec<String>,
     pub(crate) atlas_found: bool,
     pub(crate) truncated: bool,
+    /// FNV-1a content hash per project-relative `.uw` file shown in `tables`,
+    /// used as the optimistic-concurrency token for save operations.
+    pub(crate) file_hashes: std::collections::BTreeMap<String, String>,
     /// True when the folder is a core UW project (`main.uw` present and not
     /// an old-syntax `mod …` file) — the shape this reader understands.
     pub(crate) core_project: bool,
@@ -192,11 +229,90 @@ pub(crate) struct WatchSnapshotOut {
 
 /// One edited field for `table_save_record_fields`: the field (or packed
 /// `bits` part) name and its new kit-layout value text.
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TableSaveFieldIn {
     pub(crate) name: String,
     pub(crate) text: String,
+}
+
+/// One operation of `table_apply_changes` (all-or-nothing multi-file save).
+/// `op` selects the operation:
+/// - `edit`: splice `fields` into an existing declaration.
+/// - `clear`: remove field `field` from an existing declaration.
+/// - `create`: append a new `new … like …` / `new … like none` / `override …`
+///   declaration (or create the file when it does not exist yet).
+/// - `delete` (S09): remove a project `new` declaration from its source file
+///   (mode must be `new`; Native records are never deleted).
+/// - `revert_override` (S09): remove one project `override` declaration so the
+///   underlying Native record applies again (mode must be `override`).
+/// - `restore`: replace (content `Some`) or delete (content `None`) a file,
+///   validating restored content through the parser and the record layer.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableChangeIn {
+    pub(crate) op: String,
+    pub(crate) file: String,
+    /// Optimistic-concurrency token: the file hash seen at read time, or
+    /// `"absent"` when the file must not exist yet.
+    #[serde(default)]
+    pub(crate) expected_hash: Option<String>,
+    #[serde(default)]
+    pub(crate) mode: Option<String>,
+    #[serde(default)]
+    pub(crate) kind: Option<String>,
+    #[serde(default)]
+    pub(crate) id: Option<String>,
+    #[serde(default)]
+    pub(crate) like: Option<String>,
+    #[serde(default)]
+    pub(crate) fields: Vec<TableSaveFieldIn>,
+    #[serde(default)]
+    pub(crate) field: Option<String>,
+    /// Restore only: `None` deletes the file.
+    #[serde(default)]
+    pub(crate) content: Option<String>,
+}
+
+/// Per-file outcome of `table_apply_changes`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableSavedFileOut {
+    pub(crate) file: String,
+    pub(crate) changed: bool,
+    /// Content hash after the operation (`null` when the file ended deleted).
+    pub(crate) after_hash: Option<String>,
+    pub(crate) before_exists: bool,
+    /// Exact previous content (for the undo step); `null` when absent.
+    pub(crate) before_content: Option<String>,
+    /// Project-relative backup file written before the change, when any.
+    pub(crate) backup: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableApplyOut {
+    pub(crate) files: Vec<TableSavedFileOut>,
+    pub(crate) warnings: Vec<String>,
+}
+
+/// One entry of the Record Workshop backup manifest.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableBackupEntryOut {
+    pub(crate) file: String,
+    pub(crate) backup: String,
+    pub(crate) at: u64,
+    pub(crate) bytes: usize,
+    pub(crate) reason: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TableBackupsOut {
+    pub(crate) tool: String,
+    pub(crate) keep_per_file: usize,
+    pub(crate) entries: Vec<TableBackupEntryOut>,
 }
 
 #[derive(Serialize, Debug)]

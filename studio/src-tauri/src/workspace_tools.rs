@@ -563,6 +563,70 @@ pub(crate) async fn table_save_record_fields(
     .map_err(|e| format!("iş yürütülürken hata: {e}"))?
 }
 
+/** Reads one Native atlas record (schema-typed fields) for `+ Yeni` like
+ *  bases, override drafts and inherited-field displays. */
+#[tauri::command]
+pub(crate) async fn table_base_record(
+    root: String,
+    table: String,
+    id: String,
+) -> Result<crate::dto::TableRecordOut, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::table_records::table_base_record_inner(
+            std::path::Path::new(&root),
+            &table,
+            &id,
+        )
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
+/** Decodes every entry of one Native atlas table (item palette / filter chips). */
+#[tauri::command]
+pub(crate) async fn table_atlas_records(
+    root: String,
+    table: String,
+) -> Result<Vec<crate::dto::TableRecordOut>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::table_records::table_atlas_records_inner(std::path::Path::new(&root), &table)
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
+/** All-or-nothing multi-record / multi-file save (S06 Record Workshop):
+ *  edit / clear / create / restore operations, record-layer validation,
+ *  TOCTOU hash checks, backups and atomic writes. */
+#[tauri::command]
+pub(crate) async fn table_apply_changes(
+    root: String,
+    ops: Vec<crate::dto::TableChangeIn>,
+    reason: Option<String>,
+) -> Result<crate::dto::TableApplyOut, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::table_records::table_apply_changes_inner(
+            std::path::Path::new(&root),
+            &ops,
+            reason.as_deref().unwrap_or("Kaydet"),
+        )
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
+/** Lists the Record Workshop backup manifest (`.uw-studio/backups/kayit/manifest.json`). */
+#[tauri::command]
+pub(crate) async fn table_backups(
+    root: String,
+) -> Result<crate::dto::TableBackupsOut, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::table_records::table_backups_inner(std::path::Path::new(&root))
+    })
+    .await
+    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
+}
+
 /** `uw graph --project <root> --json <temp>` captured as an `uw-flow/1`
  *  document (Dialog Graph panel). The CLI writes the document to a file
  *  (stdout carries only a summary line), so: temp file → run → read back →
@@ -1463,7 +1527,7 @@ fn studio_render_ops(
     out
 }
 
-fn cached_atlas_and_viewer(
+pub(crate) fn cached_atlas_and_viewer(
     root: &Path,
 ) -> Result<(&'static uw_atlas::Atlas, &'static std::sync::Mutex<uw_core::view::Viewer>), String> {
     static VIEWER: std::sync::OnceLock<std::sync::Mutex<uw_core::view::Viewer>> =

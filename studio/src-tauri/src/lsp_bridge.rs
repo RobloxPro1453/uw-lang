@@ -8,6 +8,7 @@
 //! are `Content-Length` framed UTF-8 JSON bodies.
 
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -17,7 +18,263 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use tauri::ipc::Channel;
 
-use crate::platform::{hide_window, locate_uw_inner};
+use crate::platform::hide_window;
+
+/// Resolved `uw` executable plus the origin that won the lookup, so the
+/// frontend can explain which binary a session is actually using.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UwResolution {
+    pub(crate) path: PathBuf,
+    pub(crate) source: &'static str,
+}
+
+fn uw_exe_names() -> &'static [&'static str] {
+    if cfg!(windows) {
+        &["uw.exe", "uw"]
+    } else {
+        &["uw", "uw.exe"]
+    }
+}
+
+fn existing_binary_in_dir(dir: &Path) -> Option<PathBuf> {
+    uw_exe_names()
+        .iter()
+        .map(|name| dir.join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+/// Expands `%VAR%` segments and a leading `~` in a configured `uw.path`
+/// value. Unknown variables are left untouched so the error message can show
+/// exactly what was looked for. The lookup is injected for testing.
+fn expand_uw_path_with(
+    raw: &str,
+    lookup: &dyn Fn(&str) -> Option<String>,
+    home: Option<&Path>,
+) -> String {
+    let chars: Vec<char> = raw.trim().chars().collect();
+    let mut expanded = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '%' {
+            if let Some(offset) = chars[i + 1..].iter().position(|c| *c == '%') {
+                let end = i + 1 + offset;
+                let name: String = chars[i + 1..end].iter().collect();
+                if !name.is_empty() && !name.contains(['%', '/', '\\']) {
+                    if let Some(value) = lookup(&name) {
+                        expanded.push_str(&value);
+                        i = end + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        expanded.push(chars[i]);
+        i += 1;
+    }
+    if expanded == "~" || expanded.starts_with("~/") || expanded.starts_with("~\\") {
+        if let Some(home) = home {
+            let rest = expanded
+                .trim_start_matches('~')
+                .trim_start_matches(['/', '\\']);
+            return if rest.is_empty() {
+                home.to_string_lossy().into_owned()
+            } else {
+                home.join(rest).to_string_lossy().into_owned()
+            };
+        }
+    }
+    expanded
+}
+
+fn expand_uw_path(raw: &str) -> String {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(PathBuf::from);
+    expand_uw_path_with(raw, &|name| std::env::var(name).ok(), home.as_deref())
+}
+
+fn looks_like_path(value: &str) -> bool {
+    value.contains('/') || value.contains('\\') || value.as_bytes().get(1) == Some(&b':')
+}
+
+fn find_named_in_path(name: &str, path_var: Option<&OsStr>) -> Option<PathBuf> {
+    let paths = path_var?;
+    for dir in std::env::split_paths(paths) {
+        if dir.as_os_str().is_empty() {
+            continue;
+        }
+        let direct = dir.join(name);
+        if direct.is_file() {
+            return Some(direct);
+        }
+        if cfg!(windows) && !name.to_ascii_lowercase().ends_with(".exe") {
+            let with_exe = dir.join(format!("{name}.exe"));
+            if with_exe.is_file() {
+                return Some(with_exe);
+            }
+        }
+    }
+    None
+}
+
+fn find_default_in_path(path_var: Option<&OsStr>) -> Option<PathBuf> {
+    for name in uw_exe_names() {
+        if let Some(found) = find_named_in_path(name, path_var) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Binary resolution order for Studio:
+/// 1. an explicit `uw.path` setting (must exist; a bad explicit path is an
+///    error, never a silent fallback to a stale PATH copy),
+/// 2. `UW_EXE` (legacy override, ignored when missing),
+/// 3. a sibling of the Studio executable,
+/// 4. the repository `target/{debug,release}` builds when Studio itself runs
+///    from a dev `target/` tree,
+/// 5. `%LOCALAPPDATA%/UW/bin`,
+/// 6. `uw` on `PATH` (last, so stale PATH copies never beat a bundled binary).
+fn resolve_uw_inner_with(
+    preferred: Option<&str>,
+    root: Option<&Path>,
+    env_lookup: &dyn Fn(&str) -> Option<String>,
+    current_exe: Option<&Path>,
+    manifest_dir: &Path,
+    local_app_data: Option<&Path>,
+    path_var: Option<&OsStr>,
+) -> Result<UwResolution, String> {
+    let home = env_lookup("USERPROFILE")
+        .or_else(|| env_lookup("HOME"))
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from);
+
+    if let Some(raw) = preferred.map(str::trim).filter(|value| !value.is_empty()) {
+        let expanded = expand_uw_path_with(raw, env_lookup, home.as_deref());
+        if !looks_like_path(&expanded) {
+            return match find_named_in_path(&expanded, path_var) {
+                Some(found) => Ok(UwResolution {
+                    path: found,
+                    source: "setting",
+                }),
+                None => Err(format!(
+                    "UW_PATH_INVALID|uw.path setting names `{expanded}`, which was not found on PATH"
+                )),
+            };
+        }
+        let mut candidate = PathBuf::from(&expanded);
+        if candidate.is_relative() {
+            if let Some(root) = root {
+                candidate = root.join(candidate);
+            }
+        }
+        if candidate.is_dir() {
+            candidate = existing_binary_in_dir(&candidate)
+                .unwrap_or_else(|| candidate.join(uw_exe_names()[0]));
+        }
+        if candidate.is_file() {
+            return Ok(UwResolution {
+                path: candidate,
+                source: "setting",
+            });
+        }
+        return Err(format!(
+            "UW_PATH_INVALID|uw.path setting points to a missing binary: {} (expanded from `{raw}`)",
+            candidate.display()
+        ));
+    }
+
+    if let Some(value) = env_lookup("UW_EXE") {
+        let trimmed = value.trim();
+        if !trimmed.is_empty() {
+            let expanded = expand_uw_path_with(trimmed, env_lookup, home.as_deref());
+            let candidate = PathBuf::from(&expanded);
+            if candidate.is_file() {
+                return Ok(UwResolution {
+                    path: candidate,
+                    source: "env",
+                });
+            }
+        }
+    }
+
+    if let Some(exe) = current_exe {
+        if let Some(dir) = exe.parent() {
+            if let Some(found) = existing_binary_in_dir(dir) {
+                return Ok(UwResolution {
+                    path: found,
+                    source: "sibling",
+                });
+            }
+        }
+        let is_dev_studio = exe
+            .to_string_lossy()
+            .replace('\\', "/")
+            .split('/')
+            .any(|segment| segment == "target");
+        if is_dev_studio {
+            let profiles: [&str; 2] = if cfg!(debug_assertions) {
+                ["debug", "release"]
+            } else {
+                ["release", "debug"]
+            };
+            for profile in profiles {
+                let dir = manifest_dir
+                    .join("..")
+                    .join("..")
+                    .join("target")
+                    .join(profile);
+                if let Some(found) = existing_binary_in_dir(&dir) {
+                    return Ok(UwResolution {
+                        path: found,
+                        source: "dev-target",
+                    });
+                }
+            }
+        }
+    }
+
+    if let Some(local) = local_app_data {
+        if let Some(found) = existing_binary_in_dir(&local.join("UW").join("bin")) {
+            return Ok(UwResolution {
+                path: found,
+                source: "local-bin",
+            });
+        }
+    }
+
+    if let Some(found) = find_default_in_path(path_var) {
+        return Ok(UwResolution {
+            path: found,
+            source: "path",
+        });
+    }
+
+    Err(
+        "UW_NOT_FOUND|could not find the `uw` binary. Set the `uw.path` setting (or the \
+         UW_EXE environment variable) to its full path, place it next to UW Studio, or build \
+         it with `cargo build -p uw_cli` (looked next to this app, in \
+         ../../target/debug and ../../target/release relative to studio/src-tauri, in \
+         %LOCALAPPDATA%/UW/bin, and on PATH)."
+            .to_string(),
+    )
+}
+
+fn resolve_uw_binary(preferred: Option<&str>, root: Option<&Path>) -> Result<UwResolution, String> {
+    let env_lookup = |name: &str| std::env::var(name).ok();
+    let current_exe = std::env::current_exe().ok();
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let local_app_data = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    let path_var = std::env::var_os("PATH");
+    resolve_uw_inner_with(
+        preferred,
+        root,
+        &env_lookup,
+        current_exe.as_deref(),
+        manifest_dir,
+        local_app_data.as_deref(),
+        path_var.as_deref(),
+    )
+}
 
 /// Upper bound for one server frame; a runaway or corrupt child must never
 /// make the bridge allocate without limit.
@@ -91,6 +348,7 @@ impl LspState {
 pub(crate) struct LspStartInfo {
     session_id: u64,
     uw_path: String,
+    uw_source: String,
 }
 
 /// Encodes one LSP JSON-RPC message as a `Content-Length` framed frame. The
@@ -255,17 +513,21 @@ fn spawn_backend(
 pub(crate) fn lsp_start(
     state: tauri::State<'_, LspState>,
     root: Option<String>,
+    uw_path: Option<String>,
     on_message: Channel<String>,
     on_status: Channel<String>,
 ) -> Result<LspStartInfo, String> {
-    let uw_path = locate_uw_inner().map_err(|err| format!("UW_NOT_FOUND|{err}"))?;
     let root_path = root
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(PathBuf::from);
+    let resolved = resolve_uw_binary(
+        uw_path.as_deref().map(str::trim).filter(|value| !value.is_empty()),
+        root_path.as_deref(),
+    )?;
     let session = spawn_backend(
-        Path::new(&uw_path),
+        &resolved.path,
         root_path.as_deref(),
         on_message,
         on_status,
@@ -273,7 +535,8 @@ pub(crate) fn lsp_start(
     let session_id = state.insert(session)?;
     Ok(LspStartInfo {
         session_id,
-        uw_path,
+        uw_path: resolved.path.to_string_lossy().into_owned(),
+        uw_source: resolved.source.to_string(),
     })
 }
 
@@ -437,5 +700,258 @@ mod tests {
         assert_eq!(status.len(), 2);
         assert!(status[0].contains("first line"));
         assert!(status[1].contains("second line"));
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let base = std::env::temp_dir().join(format!(
+            "uw-lsp-bridge-{}-{}-{}",
+            name,
+            std::process::id(),
+            id
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        base
+    }
+
+    fn place_binary(dir: &Path) -> PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let exe = dir.join(uw_exe_names()[0]);
+        std::fs::write(&exe, b"stub").unwrap();
+        exe
+    }
+
+    fn no_env(_name: &str) -> Option<String> {
+        None
+    }
+
+    #[test]
+    fn expand_uw_path_expands_percent_vars_and_tilde() {
+        let lookup = |name: &str| match name {
+            "MYUW" => Some("C:\\tools\\uw".to_string()),
+            _ => None,
+        };
+        let home = Path::new("/home/tester");
+        assert_eq!(
+            expand_uw_path_with("  %MYUW%\\bin\\uw.exe ", &lookup, Some(home)),
+            "C:\\tools\\uw\\bin\\uw.exe"
+        );
+        assert_eq!(
+            expand_uw_path_with("~/tools/uw", &lookup, Some(home)),
+            home.join("tools/uw").to_string_lossy()
+        );
+        assert_eq!(expand_uw_path_with("%UNKNOWN%\\uw", &lookup, Some(home)), "%UNKNOWN%\\uw");
+    }
+
+    #[test]
+    fn resolve_prefers_explicit_setting_over_sibling_and_path() {
+        let base = temp_dir("prefer-setting");
+        let setting = place_binary(&base.join("setting"));
+        let sibling = place_binary(&base.join("sibling"));
+        let path_bin = place_binary(&base.join("pathbin"));
+        let exe = sibling.with_file_name("uw-studio.exe");
+        let path_var = std::env::join_paths([&path_bin]).unwrap();
+        let got = resolve_uw_inner_with(
+            Some(setting.to_str().unwrap()),
+            None,
+            &no_env,
+            Some(&exe),
+            &base.join("manifest"),
+            None,
+            Some(path_var.as_os_str()),
+        )
+        .expect("explicit setting resolves");
+        assert_eq!(got.source, "setting");
+        assert_eq!(got.path, setting);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn resolve_prefers_sibling_and_local_bin_before_path() {
+        let base = temp_dir("prefer-order");
+        let sibling = place_binary(&base.join("sibling"));
+        let local = base.join("local");
+        place_binary(&local.join("UW").join("bin"));
+        let path_bin = place_binary(&base.join("pathbin"));
+        let exe = sibling.with_file_name("uw-studio.exe");
+        let path_var = std::env::join_paths([&path_bin]).unwrap();
+        let got = resolve_uw_inner_with(
+            None,
+            None,
+            &no_env,
+            Some(&exe),
+            &base.join("manifest"),
+            Some(&local),
+            Some(path_var.as_os_str()),
+        )
+        .expect("sibling resolves");
+        assert_eq!(got.source, "sibling");
+        assert_eq!(got.path, sibling);
+
+        // Without a sibling, the installed ecosystem bin beats a PATH copy.
+        std::fs::remove_dir_all(base.join("sibling")).unwrap();
+        let got = resolve_uw_inner_with(
+            None,
+            None,
+            &no_env,
+            Some(&exe),
+            &base.join("manifest"),
+            Some(&local),
+            Some(path_var.as_os_str()),
+        )
+        .expect("local bin resolves");
+        assert_eq!(got.source, "local-bin");
+        assert!(got.path.starts_with(local.join("UW").join("bin")));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn resolve_relative_setting_uses_workspace_root_and_rejects_missing() {
+        let base = temp_dir("relative-setting");
+        let root = base.join("root");
+        let binary = place_binary(&root.join("tools"));
+        let relative = format!("tools/{}", uw_exe_names()[0]);
+        let got = resolve_uw_inner_with(
+            Some(&relative),
+            Some(&root),
+            &no_env,
+            None,
+            &base.join("manifest"),
+            None,
+            None,
+        )
+        .expect("relative path resolves");
+        assert_eq!(got.path, binary);
+
+        let err = resolve_uw_inner_with(
+            Some("tools/missing-uw.exe"),
+            Some(&root),
+            &no_env,
+            None,
+            &base.join("manifest"),
+            None,
+            None,
+        )
+        .unwrap_err();
+        assert!(err.starts_with("UW_PATH_INVALID|"), "{err}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn resolve_bare_setting_name_searches_path_and_falls_through_uw_exe() {
+        let base = temp_dir("bare-setting");
+        let path_dir = base.join("pathbin");
+        place_binary(&path_dir);
+        let path_var = std::env::join_paths([&path_dir]).unwrap();
+        let named = if cfg!(windows) { "uw.exe" } else { "uw" };
+        let got = resolve_uw_inner_with(
+            Some(named),
+            None,
+            &no_env,
+            None,
+            &base.join("manifest"),
+            None,
+            Some(path_var.as_os_str()),
+        )
+        .expect("bare name resolves on PATH");
+        assert_eq!(got.source, "setting");
+        assert_eq!(got.path, path_dir.join(named));
+
+        // A missing UW_EXE is ignored (legacy override contract), then PATH is tried.
+        let env_lookup = |name: &str| match name {
+            "UW_EXE" => Some(base.join("gone").to_string_lossy().into_owned()),
+            _ => None,
+        };
+        let got = resolve_uw_inner_with(
+            None,
+            None,
+            &env_lookup,
+            None,
+            &base.join("manifest"),
+            None,
+            Some(path_var.as_os_str()),
+        )
+        .expect("PATH fallback resolves");
+        assert_eq!(got.source, "path");
+        assert_eq!(got.path, path_dir.join(uw_exe_names()[0]));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn resolve_uses_uw_exe_env_before_sibling() {
+        let base = temp_dir("uw-exe-env");
+        let env_binary = place_binary(&base.join("explicit"));
+        let sibling_dir = base.join("sibling");
+        place_binary(&sibling_dir);
+        let env_lookup = |name: &str| match name {
+            "UW_EXE" => Some(env_binary.to_string_lossy().into_owned()),
+            _ => None,
+        };
+        let got = resolve_uw_inner_with(
+            None,
+            None,
+            &env_lookup,
+            Some(&sibling_dir.join("uw-studio.exe")),
+            &base.join("manifest"),
+            None,
+            None,
+        )
+        .expect("UW_EXE resolves");
+        assert_eq!(got.source, "env");
+        assert_eq!(got.path, env_binary);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn resolve_dev_target_when_studio_runs_from_target_tree() {
+        let base = temp_dir("dev-target");
+        let repo = base.join("repo");
+        let target_binary = place_binary(&repo.join("target").join("debug"));
+        let manifest_dir = repo.join("studio").join("src-tauri");
+        // The Studio binary lives in studio/src-tauri/target/debug (no sibling
+        // uw there); the dev fallback points at <repo>/target/debug/uw.
+        let studio_exe = manifest_dir
+            .join("target")
+            .join("debug")
+            .join("uw-studio.exe");
+        let got = resolve_uw_inner_with(
+            None,
+            None,
+            &no_env,
+            Some(&studio_exe),
+            &manifest_dir,
+            None,
+            None,
+        )
+        .expect("dev target resolves");
+        assert_eq!(got.source, "dev-target");
+        assert_eq!(
+            std::fs::canonicalize(&got.path).unwrap(),
+            std::fs::canonicalize(&target_binary).unwrap()
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn resolve_missing_everywhere_reports_not_found_code() {
+        let base = temp_dir("missing-all");
+        let empty_path = base.join("empty-path");
+        std::fs::create_dir_all(&empty_path).unwrap();
+        let path_var = std::env::join_paths([&empty_path]).unwrap();
+        let err = resolve_uw_inner_with(
+            None,
+            None,
+            &no_env,
+            Some(&base.join("sibling").join("uw-studio.exe")),
+            &base.join("manifest"),
+            Some(&base.join("local")),
+            Some(path_var.as_os_str()),
+        )
+        .unwrap_err();
+        assert!(err.starts_with("UW_NOT_FOUND|"), "{err}");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

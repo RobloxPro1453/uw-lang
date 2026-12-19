@@ -1,10 +1,12 @@
 # cargo-about configuration for universal_warband (UW).
 #
 # Used to generate THIRD_PARTY_NOTICES.md (root workspace) and the Studio Rust
-# backend notices from the Cargo dependency graph. Licenses are listed in
-# priority order: for `A OR B` expressions the first accepted licence wins.
-# Anything outside this list (GPL, LGPL, AGPL, MPL, ...) cannot be resolved,
-# so `--fail` makes generation fail loudly.
+# backend section of studio/THIRD_PARTY_NOTICES.md from the Cargo dependency
+# graph. Licenses are listed in priority order: for `A OR B` expressions the
+# first accepted licence wins. Anything outside this list (GPL, LGPL, AGPL, ...)
+# cannot be resolved, so `--fail` makes generation fail loudly. MPL-2.0 is
+# accepted only for the five per-crate exceptions listed below (synchronized
+# with deny.toml), which are rendered under a separate heading by about.hbs.
 
 accepted = [
     "MIT",

@@ -1,8 +1,9 @@
-// Modder-centric 4-domain workspace architecture:
-// Replaces the 15-icon mystery rail with 4 clear mental models:
-//   Kod (files/code) · Veri (Warband tables/map/dialog) · Varlıklar (3D/BRF/audit) · Çalıştır (play/package)
+// Modder-centric 4-domain workspace architecture, derived from the single
+// panel registry (lib/panels.ts) so no second hard-coded tool list remains.
+//   Kod (tools panels) · Veri (modding) · Varlıklar (assets) · Çalıştır (run)
 
-import type { PanelKind, WorkspaceMode } from "../store";
+import type { WorkspaceMode } from "../store";
+import { PANEL_REGISTRY, panelByKind, type PanelCategory, type PanelKind, type PanelMeta } from "./panels";
 
 export type DomainId = "start" | "code" | "data" | "assets" | "run";
 
@@ -19,61 +20,49 @@ export interface DomainDef {
   tools: readonly DomainTool[];
 }
 
-export const MODDER_DOMAINS: readonly DomainDef[] = [
-  {
-    id: "code",
-    label: "Kod",
-    tools: [
-      { kind: "references", label: "Ara", panelTitle: "Referanslar" },
-      { kind: "atlas", label: "Sözlük", panelTitle: "Atlas" },
-      { kind: "sim", label: "Simülasyon", panelTitle: "Simülasyon" },
-      { kind: "watch", label: "Watch", panelTitle: "Watch" },
-      { kind: "coverage", label: "Kapsam", panelTitle: "Kapsam" },
-    ],
-  },
-  {
-    id: "data",
-    label: "Veri",
-    tools: [
-      { kind: "tables", label: "Tablolar", panelTitle: "Tablo Editörü" },
-      { kind: "character", label: "Karakter", panelTitle: "Karakter Stüdyosu" },
-      { kind: "map", label: "Harita", panelTitle: "Harita Editörü" },
-      { kind: "dialog", label: "Diyalog", panelTitle: "Diyalog Grafı" },
-      { kind: "translate", label: "Çeviri", panelTitle: "Çeviri" },
-      { kind: "sceneprop", label: "Sahne", panelTitle: "Sahne / Prop" },
-      { kind: "decompile", label: "Decompile", panelTitle: "Decompile", secondary: true },
-      { kind: "flow", label: "Akış", panelTitle: "Flow", secondary: true },
-      { kind: "forge", label: "Forge", panelTitle: "Forge", secondary: true },
-    ],
-  },
-  {
-    id: "assets",
-    label: "Varlıklar",
-    tools: [
-      { kind: "model3d", label: "3B Model", panelTitle: "3B Model" },
-      { kind: "assets", label: "Dosya Tarayıcı", panelTitle: "Varlıklar" },
-      { kind: "audit", label: "Denetim", panelTitle: "Varlık Denetimi" },
-    ],
-  },
-  {
-    id: "run",
-    label: "Çalıştır",
-    tools: [
-      { kind: "play", label: "Oyna", panelTitle: "Oyna" },
-      { kind: "package", label: "Paketle", panelTitle: "Paketleme" },
-      { kind: "team", label: "Ekip", panelTitle: "Ekip" },
-      { kind: "academy", label: "Akademi", panelTitle: "Akademi" },
-    ],
-  },
-];
+const DOMAIN_CATEGORY: Readonly<Record<Exclude<DomainId, "start">, PanelCategory>> = {
+  code: "tools",
+  data: "modding",
+  assets: "assets",
+  run: "run",
+};
+
+const DOMAIN_LABELS: Readonly<Record<Exclude<DomainId, "start">, string>> = {
+  code: "Kod",
+  data: "Veri",
+  assets: "Varlıklar",
+  run: "Çalıştır",
+};
+
+function toolFromPanel(panel: PanelMeta): DomainTool {
+  return { kind: panel.kind, label: panel.shortLabel, panelTitle: panel.title };
+}
+
+function toolsForCategory(panels: readonly PanelMeta[], category: PanelCategory): DomainTool[] {
+  return panels.filter((panel) => panel.category === category).map(toolFromPanel);
+}
+
+/** Tools grouped by workspace domain; every entry comes from PANEL_REGISTRY. */
+export const MODDER_DOMAINS: readonly DomainDef[] = (
+  ["code", "data", "assets", "run"] as const
+).map((id) => ({
+  id,
+  label: DOMAIN_LABELS[id],
+  tools: toolsForCategory(PANEL_REGISTRY, DOMAIN_CATEGORY[id]),
+}));
 
 export function domainOfPanel(kind: string | null): DomainId {
   if (!kind || kind === "welcome") return "start";
   if (kind === "editor" || kind === "console" || kind === "problems") return "code";
-  for (const d of MODDER_DOMAINS) {
-    if (d.tools.some((t) => t.kind === kind)) return d.id;
+  for (const domain of MODDER_DOMAINS) {
+    if (domain.tools.some((tool) => tool.kind === kind)) return domain.id;
   }
   return "code";
+}
+
+function toolForKind(kind: PanelKind, fallbackLabel: string): DomainTool {
+  const panel = panelByKind(kind);
+  return panel ? toolFromPanel(panel) : { kind, label: fallbackLabel, panelTitle: fallbackLabel };
 }
 
 export function defaultToolForDomain(
@@ -81,11 +70,11 @@ export function defaultToolForDomain(
   workspaceMode: WorkspaceMode,
 ): DomainTool {
   if (domain === "data" && workspaceMode === "decompile") {
-    return { kind: "decompile", label: "Decompile", panelTitle: "Decompile" };
+    return toolForKind("decompile", "Decompile");
   }
   if (domain === "code") {
-    return { kind: "references", label: "Ara", panelTitle: "Referanslar" };
+    return toolForKind("references", "Ara");
   }
-  const found = MODDER_DOMAINS.find((d) => d.id === domain);
-  return found!.tools[0];
+  const found = MODDER_DOMAINS.find((item) => item.id === domain);
+  return found?.tools[0] ?? toolForKind("references", "Ara");
 }

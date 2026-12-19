@@ -23,5 +23,6 @@ uw_emit = { path = "../uw_emit" }
 uw_decomp = { path = "../uw_decomp" }
 uw_easy = { path = "../uw_easy" }
 uw_core = { path = "../uw_core" }
+uw_fmt = { path = "../uw_fmt" }
 uw_sim = { path = "../uw_sim" }
 zip = { version = "2", default-features = false, features = ["deflate"] }

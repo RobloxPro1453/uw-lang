@@ -1,0 +1,196 @@
+OK
+
+== presentation uw_ui_warnings_ui_warnings flags [] mesh None ti_on_presentation_load
+  on_load:
+    presentation_set_duration 999999
+    str_store_string s27, "@Go"
+    create_game_button_overlay :_uw0, s27
+    assign :gb, :_uw0
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 500
+    position_set_y pos53, 500
+    overlay_set_size :gb, pos53
+    overlay_set_color :gb, 16777215
+    overlay_set_alpha :gb, 200
+    str_store_string s28, "@Close"
+    create_in_game_button_overlay :_uw1, s28
+    assign :igb, :_uw1
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 1000
+    position_set_y pos54, 1000
+    overlay_set_size :igb, pos54
+    create_number_box_overlay :_uw2, 0, 10
+    assign :nb, :_uw2
+    init_position pos55
+    set_fixed_point_multiplier 1000
+    position_set_x pos55, 2000
+    position_set_y pos55, 2000
+    overlay_set_size :nb, pos55
+    overlay_set_color :nb, 16711680
+    overlay_set_alpha :nb, 128
+    overlay_set_val :nb, 5
+    init_position pos56
+    set_fixed_point_multiplier 1000
+    position_set_x pos56, 100
+    position_set_y pos56, 100
+    overlay_set_position :nb, pos56
+    str_store_string s29, "@ "
+    create_listbox_overlay :_uw3, s29, 0
+    assign :lb, :_uw3
+    init_position pos57
+    set_fixed_point_multiplier 1000
+    position_set_x pos57, 1000
+    position_set_y pos57, 1000
+    overlay_set_size :lb, pos57
+    overlay_set_color :lb, 65280
+    overlay_set_alpha :lb, 64
+    str_store_string s36, "@a"
+    overlay_add_item :lb, s36
+    init_position pos58
+    set_fixed_point_multiplier 1000
+    position_set_x pos58, 100
+    position_set_y pos58, 100
+    overlay_set_position :lb, pos58
+    create_image_button_overlay :_uw4, mesh_white_plane, mesh_pic_camp
+    assign :ib1, :_uw4
+    create_image_button_overlay :_uw5, mesh_pic_camp, mesh_white_plane
+    assign :ib2, :_uw5
+    create_image_button_overlay :_uw6, mesh_white_plane, mesh_white_plane
+    assign :ib3, :_uw6
+    create_image_button_overlay :_uw7, mesh_pic_camp, mesh_pic_camp
+    assign :ib4, :_uw7
+    init_position pos59
+    set_fixed_point_multiplier 1000
+    position_set_x pos59, 1000
+    position_set_y pos59, 1000
+    overlay_set_size :ib4, pos59
+    str_store_string s37, "@ok"
+    create_text_overlay :_uw8, s37
+    assign :t, :_uw8
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 1200
+    position_set_y pos53, 200
+    overlay_set_position :t, pos53
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 500
+    position_set_y pos54, 800
+    overlay_set_position :t, pos54
+    init_position pos55
+    set_fixed_point_multiplier 1000
+    position_set_x pos55, 1000
+    position_set_y pos55, 750
+    overlay_set_position :t, pos55
+    assign :vx, 1500
+    assign :vy, 900
+    init_position pos56
+    set_fixed_point_multiplier 1000
+    position_set_x pos56, :vx
+    position_set_y pos56, :vy
+    overlay_set_position :t, pos56
+    store_add :_uw9, :vx, 100
+    store_mul :_uw10, :vy, 2000
+    val_div :_uw10, 1000
+    init_position pos57
+    set_fixed_point_multiplier 1000
+    position_set_x pos57, :_uw9
+    position_set_y pos57, :_uw10
+    overlay_set_position :t, pos57
+    init_position pos58
+    set_fixed_point_multiplier 1000
+    position_set_x pos58, 1000
+    position_set_y pos58, 1100
+    overlay_set_position :t, pos58
+    create_mesh_overlay :_uw11, mesh_white_plane
+    assign :mesh_o, :_uw11
+    init_position pos59
+    set_fixed_point_multiplier 1000
+    position_set_x pos59, 2000
+    position_set_y pos59, 2000
+    overlay_set_size :mesh_o, pos59
+    overlay_set_color :mesh_o, 1122867
+    overlay_set_alpha :mesh_o, 100
+    init_position pos53
+    set_fixed_point_multiplier 1000
+    position_set_x pos53, 1500
+    position_set_y pos53, 900
+    overlay_set_position :mesh_o, pos53
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 200
+    position_set_y pos54, 900
+    overlay_animate_to_position :t, 100, pos54
+    init_position pos55
+    set_fixed_point_multiplier 1000
+    position_set_x pos55, :vx
+    position_set_y pos55, :vy
+    overlay_animate_to_position :t, 100, pos55
+    assign :alias, :gb
+    init_position pos56
+    set_fixed_point_multiplier 1000
+    position_set_x pos56, 2000
+    position_set_y pos56, 2000
+    overlay_set_size :alias, pos56
+    create_number_box_overlay :_uw12, 0, 1
+    assign :changed, :_uw12
+    str_store_string s27, "@plain"
+    create_text_overlay :_uw13, s27
+    assign :changed, :_uw13
+    init_position pos57
+    set_fixed_point_multiplier 1000
+    position_set_x pos57, 1500
+    position_set_y pos57, 1500
+    overlay_set_size :changed, pos57
+    str_store_string s28, "@B"
+    create_game_button_overlay :_uw14, s28
+    assign :branched, :_uw14
+    try_begin
+      neg|eq 1000, 0
+      str_store_string s29, "@plain"
+      create_text_overlay :_uw15, s29
+      assign :branched, :_uw15
+    try_end
+    init_position pos58
+    set_fixed_point_multiplier 1000
+    position_set_x pos58, 500
+    position_set_y pos58, 500
+    overlay_set_size :branched, pos58
+  on_run:
+    (none)
+
+== warnings
+  ui_warnings:12: `size` on a `game_button` overlay: `overlay_set_size` does not work on `create_game_button_overlay` — it draws the button backwards and oversized
+help: do not write `size` on a `game_button`; leave its natural size (`ui.game_button_at` writes no size). Evidence: UI_KALIBRASYON O3 game_button — sizes 0.5, 1 and 2 each drew a screen-sized image with the label upside down
+  ui_warnings:20: `size` on a `number_box` overlay is ignored in Warband 1.174 (no visible effect)
+help: remove `size` from the `number_box`; its box keeps the built-in size and colours. Evidence: UI_KALIBRASYON O10 number_box — size 0.5, 1 and 2 drew the same box, and color and alpha were ineffective
+  ui_warnings:21: `color` on a `number_box` overlay is ignored in Warband 1.174 (no visible effect)
+help: remove `color` from the `number_box`; its box keeps the built-in size and colours. Evidence: UI_KALIBRASYON O10 number_box — size 0.5, 1 and 2 drew the same box, and color and alpha were ineffective
+  ui_warnings:22: `alpha` on a `number_box` overlay is ignored in Warband 1.174 (no visible effect)
+help: remove `alpha` from the `number_box`; its box keeps the built-in size and colours. Evidence: UI_KALIBRASYON O10 number_box — size 0.5, 1 and 2 drew the same box, and color and alpha were ineffective
+  ui_warnings:28: `size` on a `listbox` overlay is ignored in Warband 1.174 (no visible effect)
+help: remove `size` from the `listbox`; its size, colour and alpha stay the engine's own. Evidence: UI_KALIBRASYON O15 listbox — size was ineffective (0.5, 1 and 2, and the add_item order, made no difference), color and alpha were ineffective, and the box stayed a plain black rectangle (deney 2)
+  ui_warnings:29: `color` on a `listbox` overlay is ignored in Warband 1.174 (no visible effect)
+help: remove `color` from the `listbox`; its size, colour and alpha stay the engine's own. Evidence: UI_KALIBRASYON O15 listbox — size was ineffective (0.5, 1 and 2, and the add_item order, made no difference), color and alpha were ineffective, and the box stayed a plain black rectangle (deney 2)
+  ui_warnings:30: `alpha` on a `listbox` overlay is ignored in Warband 1.174 (no visible effect)
+help: remove `alpha` from the `listbox`; its size, colour and alpha stay the engine's own. Evidence: UI_KALIBRASYON O15 listbox — size was ineffective (0.5, 1 and 2, and the add_item order, made no difference), color and alpha were ineffective, and the box stayed a plain black rectangle (deney 2)
+  ui_warnings:35: `image_button` (`create_image_button_overlay`) with `mesh.white_plane` never became visible in Warband 1.174
+help: give `image_button` a real picture mesh for the normal and pressed states instead of `mesh.white_plane`; the white plane is for the coloured `mesh`/`ui.panel` rectangle. Evidence: UI_KALIBRASYON O6 image_button — sizes (1,1), (5,3) and (12,6) were invisible; deney 8 and deney 9's white-plane button were invisible too
+  ui_warnings:36: `image_button` (`create_image_button_overlay`) with `mesh.white_plane` never became visible in Warband 1.174
+help: give `image_button` a real picture mesh for the normal and pressed states instead of `mesh.white_plane`; the white plane is for the coloured `mesh`/`ui.panel` rectangle. Evidence: UI_KALIBRASYON O6 image_button — sizes (1,1), (5,3) and (12,6) were invisible; deney 8 and deney 9's white-plane button were invisible too
+  ui_warnings:37: `image_button` (`create_image_button_overlay`) with `mesh.white_plane` never became visible in Warband 1.174
+help: give `image_button` a real picture mesh for the normal and pressed states instead of `mesh.white_plane`; the white plane is for the coloured `mesh`/`ui.panel` rectangle. Evidence: UI_KALIBRASYON O6 image_button — sizes (1,1), (5,3) and (12,6) were invisible; deney 8 and deney 9's white-plane button were invisible too
+  ui_warnings:45: fixed overlay position x = 1.2 is past the right edge of the screen (x runs 0..1 = 0..1000 units)
+help: keep a fixed overlay x at or below 1. Evidence: UI_KALIBRASYON §1 Ekran koordinatı — x 0..1000 units = the whole screen width (UW unit 0..1); §4 kural 5 (y's upper bound 0.75)
+  ui_warnings:46: fixed overlay position y = 0.8 is above the top edge of the screen (y runs 0..0.75 = 0..750 units, 0 at the bottom)
+help: keep a fixed overlay y at or below 0.75. Evidence: UI_KALIBRASYON §1 Ekran koordinatı — y 0..750 units, 0 at the bottom (UW unit 0..0.75); §4 kural 5 (y's upper bound 0.75)
+  ui_warnings:57: fixed overlay position x = 1.5 is past the right edge of the screen (x runs 0..1 = 0..1000 units)
+help: keep a fixed overlay x at or below 1. Evidence: UI_KALIBRASYON §1 Ekran koordinatı — x 0..1000 units = the whole screen width (UW unit 0..1); §4 kural 5 (y's upper bound 0.75)
+  ui_warnings:57: fixed overlay position y = 0.9 is above the top edge of the screen (y runs 0..0.75 = 0..750 units, 0 at the bottom)
+help: keep a fixed overlay y at or below 0.75. Evidence: UI_KALIBRASYON §1 Ekran koordinatı — y 0..750 units, 0 at the bottom (UW unit 0..0.75); §4 kural 5 (y's upper bound 0.75)
+  ui_warnings:58: fixed overlay position y = 0.9 is above the top edge of the screen (y runs 0..0.75 = 0..750 units, 0 at the bottom)
+help: keep a fixed overlay y at or below 0.75. Evidence: UI_KALIBRASYON §1 Ekran koordinatı — y 0..750 units, 0 at the bottom (UW unit 0..0.75); §4 kural 5 (y's upper bound 0.75)
+  ui_warnings:63: `size` on a `game_button` overlay: `overlay_set_size` does not work on `create_game_button_overlay` — it draws the button backwards and oversized
+help: do not write `size` on a `game_button`; leave its natural size (`ui.game_button_at` writes no size). Evidence: UI_KALIBRASYON O3 game_button — sizes 0.5, 1 and 2 each drew a screen-sized image with the label upside down
