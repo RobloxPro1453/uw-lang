@@ -8,11 +8,10 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/
   (`.claude/launch.json` `studio-mock`; gerçek veri için önce `cargo test --manifest-path studio/src-tauri/Cargo.toml --lib
   dump_mock_fixtures -- --ignored`). Eleştiri `docs/bilgi/studio_gorunus/ELESTIRI.md`, kurallar `TASARIM_SISTEMI.md`
   (sahibi: Koyu/Açık sade kurumsal, UWLANG ortaçağ). Yazı ölçeği her yerde; Tablo Editörü örnek panel olarak yeniden düzenlendi.
-  **Sıradaki:** diğer paneller aynı kalıba (bankada G08; en kötüler: Karakter Stüdyosu, Ekran Önizleme, Oyun Ayarları,
-  Hikâye), Varlıklar/Ekran Önizleme `null` çökmeleri, filtreli yayın + bulut CI.
-  **2. tur (aynı gün):** kurgu baştan: `NavSidebar` gezinme + belge kayıt sayfası (`TASARIM_SISTEMI.md` §5). Kalan: ItemForm,
-  Genel bakış, Harita, Diyalog, Ekranlar, Oyun ayarları bu kalıba; üst menü çubuğu; `ActivityBar.tsx`/`SideBar.tsx` artık
-  kullanılmıyor (silinebilir, komutlar `lib/commands` üzerinden).
+  **Durum (3. tur, 2026-12-19 akşam):** bütün ana sayfalar sade kalıpta (kit/dosya ayrıntısı `uw-dev`, Ayarlar > Genel'den
+  açılır); üst çubuk tek "Menü"; Birlikler'de terfi ağacı + canlı 3B + "Portreleri çiz" (masaüstünde denenmedi: CHECKUP).
+  **Sıradaki:** masaüstünde portre denemesi; Karakter Stüdyosu ve Fraksiyon renk alanı (sayı kutusu yerine renk seçici),
+  Birlik bayrak duvarı; `ActivityBar.tsx`/`SideBar.tsx` silinebilir; filtreli yayın + bulut CI.
 
 ## 2026-12-18 denetimi
 
