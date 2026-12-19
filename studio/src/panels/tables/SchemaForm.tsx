@@ -5,7 +5,7 @@
 // their richer S06/S07 forms.
 
 import { useMemo, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Plus, RotateCcw, Save, SquareArrowOutUpRight, Trash2, X } from "lucide-react";
 import type { TableField, TableRecord } from "../../api";
 import SearchSelect, { type SearchSelectOption } from "../../components/SearchSelect";
@@ -61,35 +61,28 @@ const inputStyle: CSSProperties = {
   outline: "none",
 };
 
+// Page layout (TASARIM_SISTEMI): plain sections in one readable column.
 const groupStyle: CSSProperties = {
-  border: "1px solid var(--border)",
-  borderRadius: 4,
-  background: "var(--surface)",
-  margin: "8px 12px 0",
-  overflow: "hidden",
+  padding: "20px 32px 4px",
+  maxWidth: 860,
 };
 
 const groupHeader: CSSProperties = {
   display: "flex",
   alignItems: "center",
   gap: 8,
-  padding: "6px 10px",
-  borderBottom: "1px solid var(--border)",
-  background: "var(--surface-subtle)",
-  fontSize: "var(--fs-sm)",
-  fontWeight: 700,
-  letterSpacing: "0.03em",
-  textTransform: "uppercase",
-  color: "var(--muted)",
+  padding: "0 0 10px",
+  fontSize: "var(--fs-lg)",
+  fontWeight: 600,
+  color: "var(--text-strong)",
 };
 
 const rowStyle: CSSProperties = {
   display: "grid",
-  gridTemplateColumns: "190px minmax(0, 1fr) 96px",
+  gridTemplateColumns: "190px minmax(0, 420px) 32px",
   alignItems: "start",
-  gap: 8,
-  padding: "5px 10px",
-  borderBottom: "1px solid var(--border)",
+  gap: 12,
+  padding: "4px 0",
 };
 
 const hintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.35 };
@@ -139,6 +132,8 @@ export interface SchemaFormProps {
   onOpenCode: () => void;
   onNativeOverride: () => void;
   onCancelDraft: () => void;
+  /** Links page (who uses this record, what it refers to). */
+  links?: ReactNode;
 }
 
 export default function SchemaForm(props: SchemaFormProps) {
@@ -167,7 +162,9 @@ export default function SchemaForm(props: SchemaFormProps) {
     onOpenCode,
     onNativeOverride,
     onCancelDraft,
+    links,
   } = props;
+  const [page, setPage] = useState<"fields" | "links">("fields");
 
   const locked = readOnly || isNative || record.mode === "decompile";
   const values = editor.values[editorKey] ?? {};
@@ -222,19 +219,17 @@ export default function SchemaForm(props: SchemaFormProps) {
 
   const badgeFor = (sf: WorkshopSchemaField) => {
     if (cleared[sf.name]) {
-      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>Kalıtıma dönecek</span>;
+      return <span title="Kaydedince türetildiği değere döner" style={{ color: "var(--warning)" }}>↺</span>;
     }
-    if (fieldOf(sf.name)?.written) {
-      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--link)" }}>Yazılan</span>;
+    if (fieldOf(sf.name)?.written || (!isNative && fieldDirty(sf))) {
+      return (
+        <span
+          title="Bu kayıtta değiştirildi"
+          style={{ width: 6, height: 6, borderRadius: 3, background: "var(--accent)", display: "inline-block", marginTop: 9 }}
+        />
+      );
     }
-    if (!isNative && fieldDirty(sf)) {
-      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--link)" }}>Yazılan</span>;
-    }
-    if (draft && draft.mode === "new") {
-      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Kalıtım{draft.like ? `: ${draft.like}` : ""}</span>;
-    }
-    if (isNative) return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Native</span>;
-    return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>{record.mode === "override" ? "Native (değişmemiş)" : "Kalıtım"}</span>;
+    return null;
   };
 
   const clearButton = (sf: WorkshopSchemaField) => {
@@ -257,12 +252,12 @@ export default function SchemaForm(props: SchemaFormProps) {
     return (
       <button
         type="button"
-        className="uw-btn uw-btn-sm"
-        style={{ height: 20, fontSize: "var(--fs-xs)", padding: "0 5px" }}
-        title="Bu alanı bildirimden kaldır; Kaydet anında kalıtım değerine döner"
+        className="uw-icon-btn"
+        title="Değişikliği geri al (türetildiği değere dön)"
+        aria-label="Değişikliği geri al"
         onClick={() => onClearToggle(sf.name, true)}
       >
-        <RotateCcw size={10} /> Kalıtıma döndür
+        <RotateCcw size={12} />
       </button>
     );
   };
@@ -1364,126 +1359,102 @@ export default function SchemaForm(props: SchemaFormProps) {
     return lf.ty === "bits" ? "" : display(lf);
   })();
 
+  const summary = [
+    record.id,
+    draft ? "kaydedilmedi" : isNative ? "oyunun kendi kaydı" : record.like ? `${record.like} kaydından türetildi` : "",
+  ].filter(Boolean);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1, overflow: "hidden" }}>
-      <div
-        style={{
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          flexWrap: "wrap",
-          padding: "7px 12px",
-          borderBottom: "1px solid var(--border)",
-          background: "var(--surface-subtle)",
-        }}
-      >
-        <span className="mono" style={{ fontSize: "var(--fs-md)", fontWeight: 700, color: "var(--text-strong)" }}>
-          {record.id}
-        </span>
-        {titleName ? (
-          <span style={{ fontSize: "var(--fs-md)", color: "var(--text)" }}>“{titleName}”</span>
-        ) : null}
-        <span className="uw-badge" title={record.like ? `like ${record.like}` : record.mode}>
-          {draft
-            ? draft.mode === "new"
-              ? draft.like
-                ? `taslak · like ${draft.like}`
-                : "taslak · like none"
-              : "taslak · override"
-            : isNative
-              ? "Native"
-              : record.mode === "new"
-                ? record.like
-                  ? `like ${record.like}`
-                  : "sıfırdan"
-                : record.mode === "decompile"
-                  ? "decompile"
-                  : "override"}
-        </span>
-        {!isNative && !draft ? (
-          <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
-            {record.file}:{record.line}
-          </span>
-        ) : null}
-        <span style={{ flex: 1 }} />
-        {computed.dirtyParts > 0 ? (
-          <span style={{ fontSize: "var(--fs-sm)", color: "var(--accent)" }}>{computed.dirtyParts} kirli alan</span>
-        ) : null}
-        {!isNative && !draft ? (
-          <button type="button" className="uw-btn uw-btn-sm" title="Bildirim satırını editörde aç" onClick={onOpenCode}>
-            <SquareArrowOutUpRight size={11} /> Kodu Aç
-          </button>
-        ) : null}
-        {isNative && !readOnly ? (
-          <button
-            type="button"
-            className="uw-btn uw-btn-sm"
-            title="Bu Native kaydı ez (override); native.lock parmak izi izler"
-            onClick={onNativeOverride}
-          >
-            <Plus size={11} /> Native'i Ez (override)
-          </button>
-        ) : null}
-        {draft ? (
-          <button type="button" className="uw-btn uw-btn-sm" title="Kaydedilmemiş taslağı iptal et (Del)" onClick={onCancelDraft}>
-            <Trash2 size={11} /> Taslağı İptal Et
-          </button>
-        ) : null}
-        {!isNative && !readOnly ? (
-          <button
-            type="button"
-            className="uw-btn uw-btn-primary uw-btn-sm"
-            disabled={saving || (computed.edits.length === 0 && computed.clears.length === 0 && !draft)}
-            title="Seçili kaydın kirli alanlarını .uw dosyasına yaz (Ctrl+S)"
-            onClick={onSave}
-          >
-            <Save size={12} /> Kaydet{computed.dirtyParts > 0 ? ` (${computed.dirtyParts})` : ""}
-          </button>
-        ) : null}
-      </div>
+      <header className="uw-record-header">
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h1 className="uw-record-title">{titleName || record.id}</h1>
+            <div className="uw-record-summary">
+              {summary.map((part, i) => (
+                <span key={i} className={i === 0 ? "mono" : undefined}>{part}</span>
+              ))}
+            </div>
+          </div>
+          {!isNative && !draft ? (
+            <button type="button" className="uw-btn uw-btn-ghost" title="Bu kaydın kodunu aç" onClick={onOpenCode}>
+              <SquareArrowOutUpRight size={13} /> Kod
+            </button>
+          ) : null}
+          {draft ? (
+            <button type="button" className="uw-btn uw-btn-ghost" title="Kaydedilmemiş taslağı at (Del)" onClick={onCancelDraft}>
+              <Trash2 size={13} /> Vazgeç
+            </button>
+          ) : null}
+          {isNative && !readOnly ? (
+            <button type="button" className="uw-btn uw-btn-primary" title="Bu kaydı projende değiştir" onClick={onNativeOverride}>
+              Düzenle
+            </button>
+          ) : null}
+          {!isNative && !readOnly ? (
+            <button
+              type="button"
+              className="uw-btn uw-btn-primary"
+              disabled={saving || (computed.edits.length === 0 && computed.clears.length === 0 && !draft)}
+              title="Kaydet (Ctrl+S)"
+              onClick={onSave}
+            >
+              <Save size={13} /> Kaydet
+            </button>
+          ) : null}
+        </div>
+        {links ? (
+          <nav className="uw-page-tabs" role="tablist" aria-label="Kayıt bölümleri">
+            <button type="button" role="tab" aria-selected={page === "fields"} className={page === "fields" ? "active" : ""} onClick={() => setPage("fields")}>
+              Alanlar
+            </button>
+            <button type="button" role="tab" aria-selected={page === "links"} className={page === "links" ? "active" : ""} onClick={() => setPage("links")}>
+              Bağlantılar
+            </button>
+          </nav>
+        ) : (
+          <div style={{ height: 12 }} />
+        )}
+      </header>
 
       {readOnly || record.mode === "decompile" ? (
-        <div className="uw-banner uw-banner-warn" style={{ margin: "6px 12px 0" }}>
-          Salt okur: decompile çıktısı ya da atlas yok. Alanlar görüntülenir, kaydetme kapalı.
+        <div className="uw-banner uw-banner-warn" style={{ margin: "16px 32px 0", maxWidth: 800 }}>
+          Salt okunur: bu klasörde kaydetme kapalı.
         </div>
       ) : null}
       {record.error ? (
-        <div className="uw-banner uw-banner-error" style={{ margin: "6px 12px 0", whiteSpace: "pre-wrap", userSelect: "text" }}>
+        <div className="uw-banner uw-banner-error" style={{ margin: "16px 32px 0", maxWidth: 800, whiteSpace: "pre-wrap", userSelect: "text" }}>
           Kayıt katmanı: {record.error}
         </div>
       ) : null}
       {saveError ? (
-        <div className="uw-banner uw-banner-error" style={{ margin: "6px 12px 0", whiteSpace: "pre-wrap", userSelect: "text" }}>
+        <div className="uw-banner uw-banner-error" style={{ margin: "16px 32px 0", maxWidth: 800, whiteSpace: "pre-wrap", userSelect: "text" }}>
           Kaydedilemedi: {saveError}
         </div>
       ) : null}
       {duplicate ? (
-        <div className="uw-banner uw-banner-error" style={{ margin: "6px 12px 0" }}>
+        <div className="uw-banner uw-banner-error" style={{ margin: "16px 32px 0", maxWidth: 800 }}>
           Çift tanım: aynı kimlik birden çok bildirimde geçiyor; kaydetme engellenir.
         </div>
       ) : null}
       {draft && draft.mode === "new" && draft.like === null && computed.missingRequired.length > 0 ? (
-        <div className="uw-banner uw-banner-warn" style={{ margin: "6px 12px 0" }}>
+        <div className="uw-banner uw-banner-warn" style={{ margin: "16px 32px 0", maxWidth: 800 }}>
           like none: zorunlu alanlar eksik — {computed.missingRequired.map((f) => metaLabel(meta, f)).join(", ")}.
         </div>
       ) : null}
       {errors.length > 0 ? (
-        <div className="uw-banner uw-banner-error" style={{ margin: "6px 12px 0", whiteSpace: "pre-wrap" }}>
+        <div className="uw-banner uw-banner-error" style={{ margin: "16px 32px 0", maxWidth: 800, whiteSpace: "pre-wrap" }}>
           {errors.slice(0, 4).map((e) => e.text).join("\n")}
           {errors.length > 4 ? `\n(+${errors.length - 4} doğrulama hatası)` : ""}
         </div>
       ) : null}
 
       <div className="uw-scroll" style={{ flex: 1, overflow: "auto", minHeight: 0, paddingBottom: 12 }}>
-        {groups.map((group) => (
+        {page === "links" && links ? <div style={{ padding: "8px 20px", maxWidth: 860 }}>{links}</div> : null}
+        {page === "links" && links ? null : groups.map((group) => (
           <section key={group.id} style={groupStyle}>
             <div style={groupHeader}>
               {group.title}
-              <span style={{ flex: 1 }} />
-              <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>
-                {group.fields.length} alan
-              </span>
             </div>
             {group.hint ? <div style={{ ...hintStyle, padding: "4px 10px 0" }}>{group.hint}</div> : null}
             {group.fields.map((fieldName) => {
@@ -1491,23 +1462,23 @@ export default function SchemaForm(props: SchemaFormProps) {
               if (!sf) return null;
               const label = metaLabel(meta, sf.name);
               const note = meta.notes[sf.name];
-              const hint = meta.hints[sf.name] ?? (sf.source ? `kaynak: ${sf.source}` : "");
+              const hint = meta.hints[sf.name] ?? "";
               const fieldErrors = errorsFor(sf.name);
               const fieldWarnings = warningsByField.get(sf.name) ?? [];
               const isBits = sf.ty === "bits";
               return (
-                <div key={sf.name} style={{ borderBottom: "1px solid var(--border)" }}>
+                <div key={sf.name}>
                   <div style={rowStyle}>
                     <label title={`${sf.name}${sf.ty ? ` · ${sf.ty}` : ""}`} style={{ fontSize: "var(--fs-md)", color: "var(--text)", paddingTop: 3 }}>
                       {label}
-                      <div className="mono" style={hintStyle}>
+                      <div className="mono uw-dev" style={hintStyle}>
                         {sf.name}
                         {sf.parts.length > 0 ? ` · ${sf.parts.length} parça` : ""}
                       </div>
                     </label>
                     <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
                       {renderFieldControl(sf, { disabled: false })}
-                      {hint ? <div style={hintStyle}>{hint}</div> : null}
+                      {hint ? <div className="uw-dev" style={hintStyle}>{hint}</div> : null}
                       {note ? <div style={noteStyle}>Not: {note}</div> : null}
                       {fieldErrors.map((e, i) => (
                         <div key={i} style={errorStyle}>{e.text}</div>

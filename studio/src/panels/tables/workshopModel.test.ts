@@ -1094,3 +1094,9 @@ test("S08 warnings cover broken refs, stacks rules, mesh, skills and configurabl
   assert.ok(skillText.includes("Ad boş"));
   assert.ok(skillText.includes("Açıklama boş"));
 });
+
+test("wide integers (face codes) keep every digit", () => {
+  const text = "6724590433320233934322779735076119692987884466761552101376";
+  const field = { name: "face_code", ty: "number_raw", written: false, value: Number(text), text };
+  assert.equal(initialDisplay(field, undefined), text);
+});

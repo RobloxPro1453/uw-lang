@@ -2070,3 +2070,197 @@ button {
 :root:not([data-dev="1"]) .uw-dev {
   display: none !important;
 }
+
+/* Record page (TASARIM_SISTEMI §4): one document per record — big name, one
+   summary line, page tabs; no boxed cards, no side rail. */
+.uw-record-header {
+  flex-shrink: 0;
+  padding: var(--sp-4) 32px 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.uw-record-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--text-strong);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uw-record-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.uw-record-summary > span + span::before {
+  content: "·";
+  margin: 0 8px;
+  color: var(--faint);
+}
+.uw-page-tabs {
+  display: flex;
+  gap: var(--sp-5);
+  margin-top: var(--sp-3);
+}
+.uw-page-tabs > button {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--muted);
+  padding: 6px 0 8px;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.uw-page-tabs > button:hover {
+  color: var(--text-strong);
+}
+.uw-page-tabs > button.active {
+  color: var(--text-strong);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+.uw-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+.uw-icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-strong);
+}
+
+/* ── Studio navigation (NavSidebar) ───────────────────────────────────── */
+.uw-nav {
+  width: 224px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-subtle);
+  border-right: 1px solid var(--border);
+  margin: -5px 0 -4px -5px;
+}
+.uw-nav-project {
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.uw-nav-project-name {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uw-nav-play {
+  height: 30px;
+  justify-content: center;
+  gap: 6px;
+}
+.uw-nav-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--sp-2) var(--sp-3);
+}
+.uw-nav-group {
+  margin-top: var(--sp-3);
+}
+.uw-nav-label {
+  padding: 0 var(--sp-2) var(--sp-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--faint);
+}
+.uw-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+.uw-nav-item:hover {
+  background: var(--surface-hover);
+  color: var(--text-strong);
+}
+.uw-nav-item.active {
+  background: var(--accent-soft);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.uw-nav-icon {
+  display: inline-flex;
+  width: 16px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.uw-nav-item.active .uw-nav-icon {
+  color: var(--accent);
+}
+.uw-nav-more {
+  color: var(--muted);
+}
+.uw-nav-sub .uw-nav-item {
+  padding-left: 34px;
+  height: 28px;
+  font-size: var(--fs-sm);
+}
+.uw-nav-foot {
+  padding: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
+.uw-nav-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 var(--sp-4);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.uw-nav-back:hover {
+  background: var(--surface-hover);
+}
+
+/* One page at a time: the dock's tab strips are hidden; pages are chosen in
+   the navigation. Code files keep their tabs (several files are normal). */
+:root:not([data-page="editor"]) .uw-main-pane .dv-tabs-and-actions-container {
+  display: none;
+}
+:root[data-theme="warband"] .uw-nav {
+  background-image: var(--wb-parchment-tex);
+}

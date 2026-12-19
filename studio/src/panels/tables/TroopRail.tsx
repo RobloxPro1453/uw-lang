@@ -31,12 +31,10 @@ const smallBtn: CSSProperties = {
 };
 
 const sectionTitle: CSSProperties = {
-  fontSize: "var(--fs-sm)",
-  fontWeight: 700,
-  letterSpacing: "0.04em",
-  textTransform: "uppercase",
-  color: "var(--muted)",
-  margin: "10px 0 6px",
+  fontSize: "var(--fs-lg)",
+  fontWeight: 600,
+  color: "var(--text-strong)",
+  margin: "16px 0 10px",
 };
 
 function partyStacks(party: TableRecord): string[] {
@@ -76,6 +74,8 @@ export interface TroopRailProps {
   onRemoveItem: (index: number) => void;
   onMoveItem: (index: number, delta: number) => void;
   onSelectTroopId: (id: string) => void;
+  /** Which page of the troop record to render: inventory + preview, or links. */
+  section: "equipment" | "links";
 }
 
 export default function TroopRail(props: TroopRailProps) {
@@ -91,6 +91,7 @@ export default function TroopRail(props: TroopRailProps) {
     onRemoveItem,
     onMoveItem,
     onSelectTroopId,
+    section,
   } = props;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [itemSearch, setItemSearch] = useState("");
@@ -210,7 +211,8 @@ export default function TroopRail(props: TroopRailProps) {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "auto", padding: "0 12px 14px" }}>
+    <div style={{ display: "flex", flexDirection: "column", minHeight: 0, padding: "0 12px 14px", maxWidth: 820 }}>
+      {section === "links" ? (<>
       <div style={sectionTitle}>Bu birliği kim kullanıyor</div>
       <div style={{ fontSize: "var(--fs-md)", color: "var(--text)" }}>
         <div style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>Terfi ebeveyni</div>
@@ -252,6 +254,7 @@ export default function TroopRail(props: TroopRailProps) {
         ))}
       </div>
 
+      </>) : (<div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: 24, alignItems: "start" }}><div>
       <div style={{ ...sectionTitle, display: "flex", alignItems: "center", gap: 6 }}>
         <span>Envanter ({inventoryIds.length}/64)</span>
         <span style={{ flex: 1 }} />
@@ -394,16 +397,20 @@ export default function TroopRail(props: TroopRailProps) {
                 </span>
                 <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }} title={id}>
                   <span
-                    className="mono"
                     style={{
-                      fontSize: "var(--fs-sm)",
+                      fontSize: "var(--fs-md)",
+                      fontWeight: 500,
                       color: item ? "var(--text-strong)" : "var(--error)",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
                     }}
                   >
-                    {id}
+                    {(() => {
+                      const nf = item?.fields.find((f) => f.name === "name");
+                      const name = typeof nf?.value === "string" ? nf.value : "";
+                      return name || id;
+                    })()}
                   </span>
                   <span style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {item ? itemSummary(item) || "—" : "eşya bulunamadı"}
@@ -453,8 +460,11 @@ export default function TroopRail(props: TroopRailProps) {
         )}
       </div>
 
-      <div style={sectionTitle}>Önizleme (3B)</div>
+      </div>
+      <div>
+      <div style={sectionTitle}>Görünüm</div>
       <CharacterPreview record={record} inventoryIds={inventoryIds} itemsById={itemsById} compact />
+      </div></div>)}
     </div>
   );
 }

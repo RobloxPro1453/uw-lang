@@ -53,7 +53,23 @@ Satır içi `fontSize` sayıları yasak: yalnız `var(--fs-*)`. Eski 9,5–12,5 
 9. Boş durum: ikon + tek cümle + birincil eylem.
 10. Proje kayıtları varsayılan; Native kayıtlar "Tümü" süzgecinde.
 
-## 5. Uygulama sırası
+## 5. Studio kurgusu (sahibi 2026-12-19: "tüm ux kurgusunu baştan yap")
+
+Studio bir kod editörü (IDE) gibi değil, **mod atölyesi** gibi kurulur. Kodu: `studio/src/components/NavSidebar.tsx`.
+
+- **Sol gezinme kelimelerle:** proje adı, tek birincil "Oyunda dene", sonra alanlar: Genel bakış · İçerik (Birlikler, Eşyalar,
+  Fraksiyonlar, Partiler, Parti şablonları, Karakter görünümü) · Dünya (Harita, Sahneler) · Hikâye (Diyalog ve menüler,
+  Görevler) · Oyun (Ekranlar, Oyun ayarları, Çeviri) · Varlıklar (Modeller, Dosya kitaplığı) · Kod (Kod dosyaları) ·
+  "Diğer araçlar" (kapalı açılır liste) · Ayarlar. İkon çubuğu ve kalıcı dosya ağacı yok; dosya ağacı "Kod dosyaları"nın alt görünümü.
+- **Bir anda bir sayfa:** sekme şeridi yok (yalnız kod dosyalarında); sayfa değiştirmek açık sayfanın durumunu kaybettirmez.
+- **Liste + belge:** kayıt sayfası solda sade liste (ad, altında kimlik ve tek bilgi), sağda belge: büyük ad, tek özet satırı
+  (kimlik · fraksiyon · seviye · neyden türediği), sağ üstte Kod + tek birincil düğme (Kaydet; oyunun kendi kaydında "Düzenle"),
+  altında sayfa sekmeleri (birlik: Genel / Nitelikler / Ekipman / Bağlantılar; diğer tablolar: Alanlar / Bağlantılar).
+  Yan sütun yok. Alanlar etiket + girdi; değişen alanda yalnız küçük nokta ve geri al simgesi.
+- **Seçiciler adla:** başvuru seçicilerinde büyük yazı oyun içi ad, küçük yazı kimlik.
+- **Boş sayfa:** "Bu projede henüz X yok." + tek eylem; kendiliğinden oyunun kaydı seçilmez.
+
+## 6. Uygulama sırası
 
 1. Değişkenler ve satır içi yazı boyutlarının ölçeğe bağlanması (bütün Studio).
 2. Tema adı: "Warband" → "UWLANG"; başlık serifi.

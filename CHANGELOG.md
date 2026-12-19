@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- UW Studio is rebuilt around a modder's work instead of an IDE: a word-based navigation (Troops, Items, Factions, Map, Dialogs, Screens, Game settings, Models…) with one "Play in game" button replaces the icon rail, file tree and tab strips; the file tree lives under "Code files". Record pages read like documents: the name, one summary line, Code and Save, and section tabs (troops: General, Attributes, Equipment, Links). Reference pickers show in-game names, empty tables say what to do, and project records are shown first.
+- Fixed: very large numbers such as face codes were shown (and could be copied into new records) in rounded exponent form; they now keep every digit.
 - UW Studio has a design system: one five-step type scale across every panel, three themes (Dark and Light plain and professional, UWLANG with a medieval touch), and a Settings switch that hides developer details (kit file lines, lock predictions, raw source) by default.
 - UW Studio Table Editor: the toolbar is cut from 14 buttons to search, a Mine/All switch (project records first), New, a "more" menu and one Save. The id field shows the record's own id, and upgrade targets and the upgrade tree no longer report Native troops as missing.
 - Fixed menus written with `mesh_name = mesh.<x>`: the menu record now carries the BRF resource name (`pic_camp`) instead of the `mesh_pic_camp` reference, which the game rejected with `get_object failed for mesh`.

@@ -3,7 +3,7 @@
 // attributes, seven proficiencies, 42 skill cells (24 named + 18 reserved),
 // troop flags + 8 guarantees, two face codes and the advanced fields.
 
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { RotateCcw, Save, SquareArrowOutUpRight, Trash2 } from "lucide-react";
 import type { TableField, TableRecord } from "../../api";
 import SearchSelect from "../../components/SearchSelect";
@@ -40,26 +40,21 @@ const inputStyle: CSSProperties = {
   outline: "none",
 };
 
+// Page layout (TASARIM_SISTEMI): sections are plain blocks on the page, not
+// boxed cards; one readable column, no per-row borders.
 const groupStyle: CSSProperties = {
-  border: "1px solid var(--border)",
-  borderRadius: 4,
-  background: "var(--surface)",
-  margin: "8px 12px 0",
-  overflow: "hidden",
+  padding: "20px 32px 4px",
+  maxWidth: 820,
 };
 
 const groupHeader: CSSProperties = {
   display: "flex",
   alignItems: "center",
   gap: 8,
-  padding: "6px 10px",
-  borderBottom: "1px solid var(--border)",
-  background: "var(--surface-subtle)",
-  fontSize: "var(--fs-sm)",
-  fontWeight: 700,
-  letterSpacing: "0.03em",
-  textTransform: "uppercase",
-  color: "var(--muted)",
+  padding: "0 0 10px",
+  fontSize: "var(--fs-lg)",
+  fontWeight: 600,
+  color: "var(--text-strong)",
 };
 
 const hintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--faint)" };
@@ -68,11 +63,10 @@ const errorHintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--
 function rowStyle(): CSSProperties {
   return {
     display: "grid",
-    gridTemplateColumns: "170px minmax(0, 1fr) 82px",
+    gridTemplateColumns: "180px minmax(0, 360px) 32px",
     alignItems: "center",
-    gap: 8,
-    padding: "5px 10px",
-    borderBottom: "1px solid var(--border)",
+    gap: 12,
+    padding: "4px 0",
   };
 }
 
@@ -99,7 +93,21 @@ export interface TroopFormProps {
   onOpenCode: () => void;
   onNativeOverride: () => void;
   onCancelDraft: () => void;
+  /** Equipment page (inventory + preview), rendered under the "Ekipman" tab. */
+  equipment?: ReactNode;
+  /** Links page (who uses this troop, upgrade tree), under "Bağlantılar". */
+  links?: ReactNode;
+  /** Human faction name for the header summary line. */
+  factionLabel?: string;
 }
+
+type TroopTab = "general" | "stats" | "equipment" | "links";
+const TROOP_TABS: ReadonlyArray<{ id: TroopTab; label: string }> = [
+  { id: "general", label: "Genel" },
+  { id: "stats", label: "Nitelikler" },
+  { id: "equipment", label: "Ekipman" },
+  { id: "links", label: "Bağlantılar" },
+];
 
 export default function TroopForm(props: TroopFormProps) {
   const {
@@ -125,7 +133,11 @@ export default function TroopForm(props: TroopFormProps) {
     onOpenCode,
     onNativeOverride,
     onCancelDraft,
+    equipment,
+    links,
+    factionLabel,
   } = props;
+  const [tab, setTab] = useState<TroopTab>("general");
 
   const locked = readOnly || isNative || record.mode === "decompile";
   const values = editor.values[editorKey] ?? {};
@@ -172,13 +184,15 @@ export default function TroopForm(props: TroopFormProps) {
       return <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>Kalıtıma dönecek</span>;
     }
     if (state === "written") {
-      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--link)" }}>Yazılan</span>;
+      return (
+        <span
+          title="Bu kayıtta değiştirildi"
+          style={{ width: 6, height: 6, borderRadius: 3, background: "var(--accent)", display: "inline-block" }}
+        />
+      );
     }
-    if (draft && draft.mode === "new") {
-      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Kalıtım{draft.like ? `: ${draft.like}` : ""}</span>;
-    }
-    if (isNative) return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Native</span>;
-    return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Kalıtım</span>;
+    // Inherited values are the normal case: no label at all.
+    return null;
   };
 
   const clearButton = (sf: WorkshopSchemaField) => {
@@ -202,12 +216,12 @@ export default function TroopForm(props: TroopFormProps) {
     return (
       <button
         type="button"
-        className="uw-btn uw-btn-sm"
-        style={{ height: 20, fontSize: "var(--fs-xs)", padding: "0 5px" }}
-        title="Bu alanı bildirimden kaldır; Kaydet anında kalıtım değerine döner"
+        className="uw-btn-ghost uw-icon-btn"
+        title="Değişikliği geri al (türetildiği birliğin değerine dön)"
+        aria-label="Değişikliği geri al"
         onClick={() => onClearToggle(sf.name, true)}
       >
-        <RotateCcw size={10} /> Kalıtıma döndür
+        <RotateCcw size={12} />
       </button>
     );
   };
@@ -303,7 +317,7 @@ export default function TroopForm(props: TroopFormProps) {
     const invalid =
       sf.ty === "number_raw" && raw.trim() !== "" && !/^-?\d+$/.test(raw.trim());
     return (
-      <div key={sf.name} style={{ ...rowStyle(), gridTemplateColumns: "170px minmax(0, 1fr) 110px" }}>
+      <div key={sf.name} style={{ ...rowStyle(), gridTemplateColumns: "180px minmax(0, 360px) 32px" }}>
         <label
           htmlFor={`field-${record.id}-${sf.name}`}
           title={`${sf.name}${sf.source ? ` · ${sf.source}` : ""}`}
@@ -379,7 +393,7 @@ export default function TroopForm(props: TroopFormProps) {
     const exists = allOptions.some((o) => o.value === norm);
     const value = exists ? norm : "";
     return (
-      <div key={sf.name} style={{ ...rowStyle(), gridTemplateColumns: "170px minmax(0, 1fr) 110px" }}>
+      <div key={sf.name} style={{ ...rowStyle(), gridTemplateColumns: "180px minmax(0, 360px) 32px" }}>
         <label
           title={`${sf.name}${sf.source ? ` · ${sf.source}` : ""}`}
           style={{ fontSize: "var(--fs-md)", color: "var(--text)", display: "flex", flexDirection: "column" }}
@@ -437,24 +451,6 @@ export default function TroopForm(props: TroopFormProps) {
     (c) => c.bit !== null && c.name !== "tf_female" && c.name !== "tf_male" && !guaranteeNames.has(c.name),
   );
 
-  const sourceLabel = draft
-    ? "kaydedilmemiş taslak (henüz diskte yok)"
-    : isNative
-      ? "Native atlas kaydı (salt okunur)"
-      : `${record.file}:${record.line}`;
-
-  const modeBadge = draft
-    ? "taslak"
-    : isNative
-      ? "native"
-      : record.mode === "new"
-        ? record.like
-          ? `like ${record.like}`
-          : "sıfırdan"
-        : record.mode === "override"
-          ? "override"
-          : record.mode;
-
   const dirtyCount = computed.edits.length + computed.clears.length;
   const isUntouchedNewDraft = draft !== null && draft.mode === "new" && dirtyCount === 0;
   const isUntouchedOverrideDraft = draft !== null && draft.mode === "override" && dirtyCount === 0;
@@ -476,76 +472,75 @@ export default function TroopForm(props: TroopFormProps) {
     (f) => f.written && !schema.fields.some((sf) => sf.name === f.name),
   );
 
+  const displayName = nameSf ? display(nameSf).trim() : "";
+  const level = attrsSf && attrsSf.parts.some((p) => p.name === "level") ? display(attrsSf, "level").trim() : "";
+  const summary = [
+    record.id,
+    factionLabel,
+    level ? `Seviye ${level}` : "",
+    draft ? "kaydedilmedi" : isNative ? "oyunun kendi birliği" : record.like ? `${record.like} birliğinden türetildi` : "",
+  ].filter(Boolean);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1, overflow: "hidden" }}>
-      <div
-        style={{
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          flexWrap: "wrap",
-          padding: "8px 12px",
-          borderBottom: "1px solid var(--border)",
-          background: "var(--surface-subtle)",
-        }}
-      >
-        <span className="mono uw-heading" style={{ fontSize: "var(--fs-lg)" }}>
-          {record.kind}.{record.id}
-        </span>
-        <span className="uw-badge">{modeBadge}</span>
-        {duplicate ? (
-          <span className="uw-badge" style={{ color: "var(--error)", borderColor: "var(--error)" }} title="Aynı kimlik birden çok dosyada tanımlı; kaydetme engellendi">
-            çift tanım
-          </span>
-        ) : null}
-        {nameSf ? (
-          <span style={{ fontSize: "var(--fs-md)", color: "var(--muted)", fontStyle: "italic" }}>
-            “{display(nameSf) || "—"}”
-          </span>
-        ) : null}
-        <span className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>
-          {sourceLabel}
-        </span>
-        <div style={{ flex: 1 }} />
-        {isNative ? (
-          <button type="button" className="uw-btn uw-btn-primary uw-btn-sm" onClick={onNativeOverride}>
-            Native'yi ez (override taslağı)
-          </button>
-        ) : null}
-        {draft ? (
-          <button type="button" className="uw-btn uw-btn-sm" onClick={onCancelDraft} title="Kaydedilmemiş taslağı iptal et (Del)">
-            <Trash2 size={12} /> Taslağı İptal Et
-          </button>
-        ) : null}
-        {!draft && !isNative ? (
-          <button
-            type="button"
-            className="uw-btn uw-btn-sm"
-            title="Kaynak bildirimi editörde aç"
-            onClick={onOpenCode}
-          >
-            <SquareArrowOutUpRight size={12} /> Kodu Aç
-          </button>
-        ) : null}
-        {!isNative ? (
-          <button
-            type="button"
-            className={dirtyCount > 0 || isUntouchedNewDraft ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
-            disabled={saveDisabled}
-            title={
-              computed.missingRequired.length > 0
-                ? `Zorunlu alanlar eksik: ${computed.missingRequired.join(", ")}`
-                : isUntouchedOverrideDraft
-                  ? "Override taslağı boş kaydedilemez; en az bir alanı değiştirin"
-                  : "Seçili kaydı kaydet (Ctrl+S)"
-            }
-            onClick={onSave}
-          >
-            <Save size={12} /> Kaydet{dirtyCount > 0 ? ` (${dirtyCount})` : ""}
-          </button>
-        ) : null}
-      </div>
+      <header className="uw-record-header">
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h1 className="uw-record-title">{displayName || record.id}</h1>
+            <div className="uw-record-summary">
+              {summary.map((part, i) => (
+                <span key={i} className={i === 0 ? "mono" : undefined}>{part}</span>
+              ))}
+              {duplicate ? <span style={{ color: "var(--error)" }}>iki dosyada tanımlı: kaydedilemez</span> : null}
+            </div>
+          </div>
+          {!draft && !isNative ? (
+            <button type="button" className="uw-btn uw-btn-ghost" title="Bu birliğin kodunu aç" onClick={onOpenCode}>
+              <SquareArrowOutUpRight size={13} /> Kod
+            </button>
+          ) : null}
+          {draft ? (
+            <button type="button" className="uw-btn uw-btn-ghost" onClick={onCancelDraft} title="Kaydedilmemiş taslağı at (Del)">
+              <Trash2 size={13} /> Vazgeç
+            </button>
+          ) : null}
+          {isNative ? (
+            <button type="button" className="uw-btn uw-btn-primary" onClick={onNativeOverride} title="Bu birliği projende değiştir">
+              Düzenle
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="uw-btn uw-btn-primary"
+              disabled={saveDisabled}
+              title={
+                computed.missingRequired.length > 0
+                  ? `Zorunlu alanlar eksik: ${computed.missingRequired.join(", ")}`
+                  : isUntouchedOverrideDraft
+                    ? "Önce en az bir alanı değiştirin"
+                    : "Kaydet (Ctrl+S)"
+              }
+              onClick={onSave}
+            >
+              <Save size={13} /> Kaydet
+            </button>
+          )}
+        </div>
+        <nav className="uw-page-tabs" role="tablist" aria-label="Birlik bölümleri">
+          {TROOP_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className={tab === t.id ? "active" : ""}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+      </header>
 
       <div className="uw-scroll" style={{ flex: 1, overflow: "auto", paddingBottom: 18 }}>
         {saveError ? (
@@ -559,20 +554,19 @@ export default function TroopForm(props: TroopFormProps) {
           </div>
         ) : null}
         {computed.missingRequired.length > 0 ? (
-          <div className="uw-banner uw-banner-warn" style={{ margin: "10px 12px 0" }}>
+          <div className="uw-banner uw-banner-info" style={{ margin: "16px 32px 0", maxWidth: 760 }}>
             <span className="mono">like none</span> için zorunlu alanlar yazılmalı:{" "}
             {computed.missingRequired.map((f) => schemaOf(f) ? f : f).join(", ")}
           </div>
         ) : null}
         {isNative ? (
-          <div className="uw-banner uw-banner-warn" style={{ margin: "10px 12px 0" }}>
-            Bu bir Native atlas kaydıdır (salt okunur). Düzenlemek için başlıktaki “Native'yi ez (override taslağı)”
-            düğmesiyle bir override taslağı oluşturun; Kaydet'e bastığınızda <span className="mono">override troop.{record.id}</span> yazılır.
+          <div className="uw-banner uw-banner-info" style={{ margin: "16px 32px 0", maxWidth: 760 }}>
+            Oyunun kendi birliği. Değiştirmek için <b>Düzenle</b>'ye basın; değişiklikler projenize yazılır, oyunun dosyalarına dokunulmaz.
           </div>
         ) : null}
         {record.mode === "decompile" ? (
-          <div className="uw-banner uw-banner-warn" style={{ margin: "10px 12px 0" }}>
-            Decompile çıktısı (salt okunur). Düzenlemek için <span className="mono">main.uw</span> olan bir UW projesi açın.
+          <div className="uw-banner uw-banner-info" style={{ margin: "16px 32px 0", maxWidth: 760 }}>
+            Bu klasör salt okunur. Düzenlemek için bir UW projesi açın.
           </div>
         ) : null}
         {warnings.length > 0 ? (
@@ -583,17 +577,16 @@ export default function TroopForm(props: TroopFormProps) {
           </div>
         ) : null}
         {unknownFields.length > 0 ? (
-          <div className="uw-banner uw-banner-warn" style={{ margin: "10px 12px 0" }}>
+          <div className="uw-banner uw-banner-warn uw-dev" style={{ margin: "10px 12px 0" }}>
             Şemada olmayan yazılı alanlar (form düzenlemez): <span className="mono">{unknownFields.map((f) => f.name).join(", ")}</span>
           </div>
         ) : null}
 
+        {tab === "general" ? (<>
         {/* 1. Identity & promotion */}
         <section style={groupStyle}>
           <div style={groupHeader}>
-            Kimlik & Terfi
-            <span style={{ flex: 1 }} />
-            <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>id salt okunur</span>
+            Kimlik ve terfi
           </div>
           {idSf ? renderScalar(idSf, "Kimlik (id)", { mono: true }) : null}
           {nameSf ? renderScalar(nameSf, "Tekil Ad") : null}
@@ -603,11 +596,13 @@ export default function TroopForm(props: TroopFormProps) {
           {factionSf ? refSelect(factionSf, "Fraksiyon", factionOptions, true) : null}
         </section>
 
+        </>) : null}
+        {tab === "stats" ? (<>
         {/* 2. Attributes */}
         {attrsSf ? (
           <section style={groupStyle}>
             <div style={groupHeader}>
-              Öznitelikler (8 bit, 0–255)
+              Öznitelikler
               <span style={{ flex: 1 }} />
               {badgeFor(attrsSf)}
               {clearButton(attrsSf)}
@@ -633,7 +628,7 @@ export default function TroopForm(props: TroopFormProps) {
         {profSf ? (
           <section style={groupStyle}>
             <div style={groupHeader}>
-              Silah Yetkinlikleri (10 bit, 0–1023)
+              Silah yetkinlikleri
               <span style={{ flex: 1 }} />
               {badgeFor(profSf)}
               {clearButton(profSf)}
@@ -659,7 +654,7 @@ export default function TroopForm(props: TroopFormProps) {
         {skillsSf ? (
           <section style={groupStyle}>
             <div style={groupHeader}>
-              Beceriler ({skillsSf.parts.length} yuva · 4 bit, 0–15)
+              Beceriler
               <span style={{ flex: 1 }} />
               {badgeFor(skillsSf)}
               {clearButton(skillsSf)}
@@ -753,11 +748,13 @@ export default function TroopForm(props: TroopFormProps) {
           </section>
         ) : null}
 
+        </>) : null}
+        {tab === "general" ? (<>
         {/* 5. Flags & guarantees */}
         {flagsSf ? (
           <section style={groupStyle}>
             <div style={groupHeader}>
-              Bayraklar & Garanti
+              Bayraklar
               <span style={{ flex: 1 }} />
               {badgeFor(flagsSf)}
               {clearButton(flagsSf)}
@@ -784,7 +781,7 @@ export default function TroopForm(props: TroopFormProps) {
                       disabled={locked}
                       onChange={() => setFemale(true)}
                     />
-                    Kadın <span className="mono" style={hintStyle}>tf_female</span>
+                    Kadın
                   </label>
                 </div>
                 <div>
@@ -809,7 +806,7 @@ export default function TroopForm(props: TroopFormProps) {
                 </div>
                 <div>
                   <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 4 }}>
-                    Garantiler ({TROOP_GUARANTEE_LABELS.length} kit bayrağı)
+                    Her zaman kuşanır
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(145px, 1fr))", gap: 4 }}>
                     {TROOP_GUARANTEE_LABELS.map(([flag, label]) => (
@@ -848,7 +845,7 @@ export default function TroopForm(props: TroopFormProps) {
         {/* 6. Face & advanced */}
         <section style={groupStyle}>
           <div style={groupHeader}>
-            Yüz & Gelişmiş
+            Yüz
             <span style={{ flex: 1 }} />
             {face1Sf ? badgeFor(face1Sf) : null}
           </div>
@@ -891,6 +888,10 @@ export default function TroopForm(props: TroopFormProps) {
             </div>
           </details>
         </section>
+
+        </>) : null}
+        {tab === "equipment" ? <div style={{ padding: "8px 20px" }}>{equipment}</div> : null}
+        {tab === "links" ? <div style={{ padding: "8px 20px" }}>{links}</div> : null}
 
         {/* Warnings by field */}
         {warningsByField.size > 0 ? (

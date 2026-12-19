@@ -11,8 +11,7 @@ import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/ap
 import { ask } from "@tauri-apps/plugin-dialog";
 import { normalizePath, readLastWorkspace, saveBottomHeight, useStudio } from "./store";
 import TitleBar from "./components/TitleBar";
-import ActivityBar from "./components/ActivityBar";
-import SideBar, { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "./components/SideBar";
+import NavSidebar from "./components/NavSidebar";
 import StatusBar from "./components/StatusBar";
 import CommandPalette, { type PaletteCommand, type PaletteMode } from "./components/CommandPalette";
 import SettingsDialog from "./components/SettingsDialog";
@@ -221,17 +220,6 @@ export default function App() {
       return val;
     });
   }, []);
-  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
-    try {
-      const saved = Number(window.localStorage.getItem("uw-sidebar-width"));
-      if (Number.isFinite(saved) && saved >= SIDEBAR_MIN_WIDTH && saved <= SIDEBAR_MAX_WIDTH) {
-        return saved;
-      }
-    } catch {
-      /* ignore */
-    }
-    return SIDEBAR_DEFAULT_WIDTH;
-  });
   const [palette, setPalette] = useState<{ open: boolean; mode: PaletteMode }>({
     open: false,
     mode: "commands",
@@ -250,14 +238,6 @@ export default function App() {
     setPalette((prev) => ({ ...prev, mode }));
   }, []);
 
-  const handleSidebarResize = useCallback((nextWidth: number) => {
-    setSidebarWidth(nextWidth);
-    try {
-      window.localStorage.setItem("uw-sidebar-width", String(Math.round(nextWidth)));
-    } catch {
-      /* ignore */
-    }
-  }, []);
 
   // Restore & persist Tauri window bounds (size, position, maximized) across restarts.
   const saveWindowBoundsNow = useCallback(async () => {
@@ -841,18 +821,7 @@ export default function App() {
             background: "var(--chrome)",
           }}
         >
-          <ActivityBar
-            sidebarOpen={sidebarOpen}
-            onToggleSidebar={() => setSidebarOpenPersisted((v) => !v)}
-          />
-          <SideBar
-            hidden={!sidebarOpen}
-            disableRail={workMode !== "code"}
-            width={sidebarWidth}
-            onResize={handleSidebarResize}
-            onCollapse={() => setSidebarOpenPersisted(false)}
-            onExpand={() => setSidebarOpenPersisted(true)}
-          />
+          {sidebarOpen && workMode === "code" ? <NavSidebar onOpenSettings={() => setSettingsOpen(true)} /> : null}
           <main
             className="uw-shell-pane uw-main-pane"
             style={{

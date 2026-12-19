@@ -621,6 +621,10 @@ export function initialDisplay(
     if (typeof field.value === "string") return field.value;
     return "";
   }
+  // Face codes and other wide integers exceed 2^53: the JSON number has
+  // already lost digits and String() prints "6.72e+57". The backend's text
+  // keeps every digit, so integer text always wins.
+  if (/^-?\d+$/.test(field.text.trim())) return field.text.trim();
   if (typeof field.value === "number") return String(field.value);
   if (typeof field.value === "string" && field.ty === "number_raw") {
     return field.value;

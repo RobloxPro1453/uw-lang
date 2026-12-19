@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-19 · Studio kurgusu baştan (gezinme + belge sayfası)
+Sahibi "hâlâ kusmuk" dedi; kurgu IDE'den mod atölyesine çevrildi (`TASARIM_SISTEMI.md` §5): `NavSidebar` (kelimeli alanlar, "Oyunda dene"), sekme şeritleri gizli (kod hariç), ikon çubuğu ve kalıcı dosya ağacı kalktı. Kayıt sayfası belge: TroopForm (Genel/Nitelikler/Ekipman/Bağlantılar, sağ sütun sekmelere), SchemaForm (Alanlar/Bağlantılar), seçiciler adla, boş sayfa eylemli. Bulgu: yüz kodları 2^53'ü aşınca `6.72e+57` gösteriliyordu (test eklendi). Doğrulama: `tsc` temiz, tablo testleri 26/26, tarayıcıda Koyu ve UWLANG. Sıradaki: Eşyalar formu (ItemForm/ItemRail), Genel bakış, Harita, Diyalog, Ekranlar aynı kalıba; üst menü çubuğu sadeleştirme.
+
 ## 2026-12-19 · Studio eleştirisi + tasarım sistemi + tarayıcı önizleme
 Studio tarayıcıda gerçek veriyle açılıyor (`npm run dev:mock`); her panel görüntülendi, eleştiri `docs/bilgi/studio_gorunus/ELESTIRI.md`. Tasarım sistemi `TASARIM_SISTEMI.md` (sahibi: Koyu/Açık sade kurumsal, UWLANG ortaçağ dokunuşlu): 5 adımlı yazı ölçeği bütün Studio'ya uygulandı (2.071 yer), geliştirici ayrıntıları anahtarı (Ayarlar). Tablo Editörü: 14 düğme → arama + Projem/Tümü + Yeni + ⋯ + tek Kaydet; kit satırları/kilit tahmini/durum satırı gizli; Kimlik, Terfi ve terfi ağacı önek hataları düzeldi. Güvenlik: geri yükleme özetsiz yapılamaz. Doğrulama: `tsc` temiz, tablo testleri 25/25, tarayıcıda üç tema. Sıradaki: G08 diğer panelleri aynı kalıba.
 

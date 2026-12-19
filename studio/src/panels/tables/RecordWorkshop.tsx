@@ -479,8 +479,9 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
     }
     if (selectedKey && entries.some((e) => e.key === selectedKey)) return;
     const firstProject = entries.find((e) => !e.isNative && !e.draft);
-    setSelectedKey((firstProject ?? entries[0] ?? { key: null }).key);
-  }, [entries, selectedKey, pendingSelect]);
+    // "Projem" with no project records shows the empty page, not a game record.
+    setSelectedKey((firstProject ?? (onlyWritten ? undefined : entries[0]) ?? { key: null }).key);
+  }, [entries, selectedKey, pendingSelect, onlyWritten]);
 
   const selectedEntry: WorkshopEntry | null = useMemo(
     () => entries.find((e) => e.key === selectedKey) ?? null,
@@ -606,11 +607,11 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
       const byId = new Map<string, { value: string; label: string; sublabel?: string; group?: string }>();
       for (const r of atlasMap[table] ?? []) {
         const name = recordDisplayName(r);
-        byId.set(r.id, { value: r.id, label: r.id, sublabel: name || "Native", group: "Native" });
+        byId.set(r.id, { value: r.id, label: name || r.id, sublabel: r.id, group: "Oyunun kendi" });
       }
       for (const r of data?.tables[table] ?? []) {
         const name = recordDisplayName(r);
-        byId.set(r.id, { value: r.id, label: r.id, sublabel: name || r.mode, group: "Proje" });
+        byId.set(r.id, { value: r.id, label: name || r.id, sublabel: r.id, group: "Proje" });
       }
       const schemaOfTable = data?.schemas.find((s) => s.table === table);
       if (schemaOfTable) {
@@ -618,7 +619,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
           if (d.table !== table) continue;
           const r = draftRecord(d, schemaOfTable);
           const name = recordDisplayName(r);
-          byId.set(r.id, { value: r.id, label: r.id, sublabel: `${name || d.mode} (taslak)`, group: "Taslak" });
+          byId.set(r.id, { value: r.id, label: `${name || r.id} (kaydedilmedi)`, sublabel: r.id, group: "Taslak" });
         }
       }
       map.set(table, Array.from(byId.values()));
@@ -2291,6 +2292,13 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
     [activeTab, resetTableInteractions],
   );
 
+  // The Studio navigation opens a table by page parameter (NavSidebar).
+  const paramTab = (props.params as { tab?: string } | undefined)?.tab;
+  useEffect(() => {
+    if (paramTab && TABS.some((t) => t.id === paramTab)) switchTab(paramTab as TabId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramTab]);
+
   const openCode = () => {
     if (!selectedEntry || !workspace || selectedEntry.isNative || selectedEntry.draft) return;
     openEditor(resolveProjectFile(selectedEntry.record.file, workspace), selectedEntry.record.line);
@@ -2452,6 +2460,17 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
   const totalRecords = data ? Object.values(data.tables).reduce((n, rows) => n + rows.length, 0) : 0;
 
   const selectedItemMeshesSf = schema?.fields.find((f) => f.name === "meshes");
+  // Faction shown by its in-game name in the troop header ("Kingdom of Swadia"), not its id.
+  const selectedFactionLabel = (() => {
+    if (activeTable !== "troops" || !selectedEntry || !schema) return undefined;
+    const sf = schema.fields.find((f) => f.name === "faction");
+    if (!sf) return undefined;
+    const raw = displayForEntry(selectedEntry, sf).trim().replace(/^.*\./, "");
+    if (!raw || raw === "none" || raw === "0") return undefined;
+    const bare = raw.replace(/^fac_/, "");
+    const opt = factionOptions.find((o) => o.value === raw || o.value === bare);
+    return opt?.label?.replace(/^.*·\s*/, "") || bare;
+  })();
   const selectedItemNameSf = schema?.fields.find((f) => f.name === "name");
   const selectedItemFlagsSf = schema?.fields.find((f) => f.name === "item_flags");
   const selectedItemMeshes =
@@ -2507,6 +2526,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
       <div
         role="tablist"
         aria-label="Kayıt Atölyesi sekmeleri"
+        className="uw-dev"
         style={{
           display: "flex",
           flexWrap: "wrap",
@@ -2653,7 +2673,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                   searchPlaceholder={activeTable === "items" ? "Satıldığı fraksiyon ara..." : "Fraksiyon ara..."}
                   placeholder={activeTable === "items" ? "Satıldığı fraksiyon" : undefined}
                   options={[
-                    { value: "", label: "Tümü", sublabel: "fraksiyon" },
+                    { value: "", label: "Tüm fraksiyonlar" },
                     ...factionOptions,
                   ]}
                 />
@@ -2750,11 +2770,12 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
             >
               <MoreHorizontal size={14} />
             </button>
+            {dirtyEntries.length > 1 ? (
             <button
               type="button"
-              className="uw-btn uw-btn-sm uw-btn-primary"
+              className="uw-btn uw-btn-sm"
               style={smallBtn}
-              disabled={dirtyEntries.length === 0 || saving}
+              disabled={saving}
               title={
                 otherTabDirtyCount > 0
                   ? `Bu sekmedeki değişiklikleri kaydet (Ctrl+Shift+S). Diğer sekmede ${otherTabDirtyCount} kayıt bekliyor.`
@@ -2762,8 +2783,9 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
               }
               onClick={saveAll}
             >
-              <Save size={12} /> Kaydet{dirtyEntries.length > 0 ? ` (${dirtyEntries.length})` : ""}
+              <Save size={12} /> Hepsini kaydet ({dirtyEntries.length})
             </button>
+            ) : null}
           </div>
 
 
@@ -2865,8 +2887,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                         }}
                       >
                         <span>
-                          {getTableMeta(activeTable).listLabel} ({filteredEntries.length}
-                          {filteredEntries.length !== entries.length ? ` / ${entries.length}` : ""})
+                          {filteredEntries.length} {getTableMeta(activeTable).recordLabel.toLocaleLowerCase("tr")}
                         </span>
                         {bulkOpen ? (
                           <span style={{ color: "var(--accent)" }}>seçili {bulkSelection.size}</span>
@@ -2922,7 +2943,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                 tabIndex={0}
                                 title={`${r.id}${name ? ` — ${name}` : ""}${bulkOpen && !editableEntry ? " (Native kayıt salt okunur)" : ""}`}
                                 className={`uw-list-row ${active ? "selected" : ""}`}
-                                style={{ flexDirection: "column", alignItems: "stretch", gap: 1, padding: "4px 10px" }}
+                                style={{ flexDirection: "column", alignItems: "stretch", gap: 2, padding: "8px 14px" }}
                                 onClick={(e) => {
                                   if (bulkOpen) {
                                     if (editableEntry) toggleBulkKey(entry.key, { shift: e.shiftKey });
@@ -2975,9 +2996,9 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                     )
                                   ) : null}
                                   <span
-                                    className="mono"
                                     style={{
-                                      fontSize: "var(--fs-sm)",
+                                      fontSize: "var(--fs-md)",
+                                      fontWeight: 500,
                                       color: entry.isNative ? "var(--muted)" : "var(--text-strong)",
                                       overflow: "hidden",
                                       textOverflow: "ellipsis",
@@ -2985,7 +3006,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                       flex: 1,
                                     }}
                                   >
-                                    {r.id}
+                                    {name || r.id}
                                   </span>
                                   {isPinnedA ? (
                                     <span
@@ -3029,18 +3050,9 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                       <AlertTriangle size={12} color="var(--error)" />
                                     </span>
                                   ) : null}
-                                  <span
-                                    className={
-                                      entry.draft
-                                        ? "uw-badge uw-badge-accent"
-                                        : r.mode === "new"
-                                          ? "uw-badge uw-badge-accent"
-                                          : "uw-badge"
-                                    }
-                                    style={{ fontSize: "var(--fs-xs)", height: 16, padding: "0 5px", opacity: entry.isNative ? 0.65 : 1 }}
-                                  >
-                                    {modeLabel}
-                                  </span>
+                                  {entry.draft ? (
+                                    <span style={{ fontSize: "var(--fs-xs)", color: "var(--accent)" }}>{modeLabel}</span>
+                                  ) : null}
                                 </div>
                                 <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: "var(--fs-xs)", color: "var(--muted)" }}>
                                   <span
@@ -3051,7 +3063,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                       flex: 1,
                                     }}
                                   >
-                                    {name || "—"}
+                                    <span className="mono">{r.id}</span>
                                   </span>
                                   {activeTable !== "troops" ? (
                                     meta ? (
@@ -3065,16 +3077,16 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                   ) : (
                                     <>
                                       {fac && fac !== "none" ? (
-                                        <span className="mono" style={{ color: "var(--faint)", maxWidth: 78, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={fac}>
+                                        <span className="uw-dev mono" style={{ color: "var(--faint)", maxWidth: 78, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={fac}>
                                           {fac}
                                         </span>
                                       ) : null}
-                                      {lvl ? <span className="uw-num" style={{ color: "var(--faint)" }}>Sv.{lvl}</span> : null}
+                                      {lvl ? <span className="uw-num" style={{ color: "var(--faint)" }}>Seviye {lvl}</span> : null}
                                     </>
                                   )}
                                 </div>
                                 {!entry.isNative && !entry.draft ? (
-                                  <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  <div className="mono uw-dev" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                     {r.file}:{r.line}
                                   </div>
                                 ) : null}
@@ -3097,6 +3109,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                         ) : null}
                       </div>
                       <div
+                        className="uw-dev"
                         style={{
                           flexShrink: 0,
                           borderTop: "1px solid var(--border)",
@@ -3207,6 +3220,43 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                             onCancelDraft={() => {
                               if (selectedEntry.draft) cancelDraft(selectedEntry.draft);
                             }}
+                            factionLabel={selectedFactionLabel}
+                            equipment={
+                          <TroopRail
+                            section="equipment"
+                            record={selectedEntry.record}
+                            inventoryIds={selectedInventoryIds}
+                            itemsById={itemsById}
+                            allItems={allItems}
+                            troopsById={troopsById}
+                            projectTroops={entries.filter((e) => !e.isNative).map((e) => e.record)}
+                            parties={projectParties}
+                            onAddItem={(id) => editInventory(addToListText(inventoryText, id), `eşya ekle: ${id}`)}
+                            onRemoveItem={(idx) => editInventory(removeFromListText(inventoryText, idx), `eşya çıkar #${idx + 1}`)}
+                            onMoveItem={(idx, delta) =>
+                              editInventory(moveInListText(inventoryText, idx, delta), delta < 0 ? "yukarı taşı" : "aşağı taşı")
+                            }
+                            onSelectTroopId={selectTroopById}
+                          />
+                            }
+                            links={
+                          <TroopRail
+                            section="links"
+                            record={selectedEntry.record}
+                            inventoryIds={selectedInventoryIds}
+                            itemsById={itemsById}
+                            allItems={allItems}
+                            troopsById={troopsById}
+                            projectTroops={entries.filter((e) => !e.isNative).map((e) => e.record)}
+                            parties={projectParties}
+                            onAddItem={(id) => editInventory(addToListText(inventoryText, id), `eşya ekle: ${id}`)}
+                            onRemoveItem={(idx) => editInventory(removeFromListText(inventoryText, idx), `eşya çıkar #${idx + 1}`)}
+                            onMoveItem={(idx, delta) =>
+                              editInventory(moveInListText(inventoryText, idx, delta), delta < 0 ? "yukarı taşı" : "aşağı taşı")
+                            }
+                            onSelectTroopId={selectTroopById}
+                          />
+                            }
                           />
                         ) : (
                           <SchemaForm
@@ -3228,6 +3278,25 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                             brfIndex={brfIndex}
                             getRefOptions={getRefOptions}
                             troopIndexOptions={troopIndexOptions}
+                            links={
+                          <RecordRail
+                            table={activeTable}
+                            schema={schema}
+                            meta={getTableMeta(activeTable)}
+                            record={selectedEntry.record}
+                            display={(sf, part) => displayForEntry(selectedEntry, sf, part)}
+                            reverseUses={reverseUses}
+                            forwardRefs={forwardRefs}
+                            codeHits={codeHitsState.hits}
+                            codeHitsLoading={codeHitsState.loading}
+                            codeHitsTruncated={codeHitsState.truncated}
+                            brfIndex={brfIndex}
+                            onOpenRecord={openRecordByTable}
+                            onOpenCodeHit={openCodeHit}
+                            onOpenAsset={openAssetInViewer}
+                            onOpenBridge={openBridge}
+                          />
+                            }
                             onEdit={(draftKey, value, label) => editValue(selectedEntry, draftKey, value, label)}
                             onClearToggle={(field, clear) => toggleClear(selectedEntry, field, clear)}
                             onSave={saveSelected}
@@ -3241,15 +3310,25 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                       </div>
                     ) : (
                       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                        <CenterNote
-                          icon="info"
-                          title={`Düzenlemek için soldan bir ${getTableMeta(activeTable).recordLabel.toLocaleLowerCase("tr")} seçin ya da + Yeni ile başlayın.`}
-                        />
+                        {filteredEntries.length === 0 && onlyWritten ? (
+                          <CenterNote
+                            icon="info"
+                            title={`Bu projede henüz ${getTableMeta(activeTable).recordLabel.toLocaleLowerCase("tr")} yok.`}
+                            body="Yeni bir tane oluşturun ya da oyunun kendi kayıtlarından birini açıp değiştirin."
+                            actionLabel="Oyunun kayıtlarını göster"
+                            onAction={() => setOnlyWritten(false)}
+                          />
+                        ) : (
+                          <CenterNote
+                            icon="info"
+                            title={`Soldan bir ${getTableMeta(activeTable).recordLabel.toLocaleLowerCase("tr")} seçin.`}
+                          />
+                        )}
                       </div>
                     )}
 
-                    {/* Right rail */}
-                    {!bulkOpen && selectedEntry && schema ? (
+                    {/* Right rail (troops show theirs as record tabs) */}
+                    {!bulkOpen && selectedEntry && schema && activeTable === "items" ? (
                       <div
                         style={{
                           width: 360,
@@ -3284,41 +3363,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                               if (selectedItemId) openBulkFromItem(selectedItemId, "remove");
                             }}
                           />
-                        ) : activeTable === "troops" ? (
-                          <TroopRail
-                            record={selectedEntry.record}
-                            inventoryIds={selectedInventoryIds}
-                            itemsById={itemsById}
-                            allItems={allItems}
-                            troopsById={troopsById}
-                            projectTroops={entries.filter((e) => !e.isNative).map((e) => e.record)}
-                            parties={projectParties}
-                            onAddItem={(id) => editInventory(addToListText(inventoryText, id), `eşya ekle: ${id}`)}
-                            onRemoveItem={(idx) => editInventory(removeFromListText(inventoryText, idx), `eşya çıkar #${idx + 1}`)}
-                            onMoveItem={(idx, delta) =>
-                              editInventory(moveInListText(inventoryText, idx, delta), delta < 0 ? "yukarı taşı" : "aşağı taşı")
-                            }
-                            onSelectTroopId={selectTroopById}
-                          />
-                        ) : (
-                          <RecordRail
-                            table={activeTable}
-                            schema={schema}
-                            meta={getTableMeta(activeTable)}
-                            record={selectedEntry.record}
-                            display={(sf, part) => displayForEntry(selectedEntry, sf, part)}
-                            reverseUses={reverseUses}
-                            forwardRefs={forwardRefs}
-                            codeHits={codeHitsState.hits}
-                            codeHitsLoading={codeHitsState.loading}
-                            codeHitsTruncated={codeHitsState.truncated}
-                            brfIndex={brfIndex}
-                            onOpenRecord={openRecordByTable}
-                            onOpenCodeHit={openCodeHit}
-                            onOpenAsset={openAssetInViewer}
-                            onOpenBridge={openBridge}
-                          />
-                        )}
+                        ) : null}
                       </div>
                     ) : null}
                   </div>
