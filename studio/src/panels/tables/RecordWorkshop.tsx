@@ -3,6 +3,7 @@
 // right rail (usage, promotion tree, 64-slot inventory / item mesh preview),
 // source / warning / lock bottom strip and the raw 27-table view as last tab.
 
+import { PageHeader } from "../../components/kit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
@@ -104,6 +105,18 @@ import {
   type WorkshopSchema,
   type WorkshopSchemaField,
 } from "./workshopModel";
+
+/** Page title, one-line purpose and real game picture per record page (UX_PLANI Ş1). */
+const PAGE_META: Record<string, { title: string; lead: string; art: string }> = {
+  troops: { title: "Birlikler", lead: "Askerleri seç, değiştir ya da yenisini yap.", art: "pic_mb_warrior_1" },
+  items: { title: "Eşyalar", lead: "Silah, zırh ve atların fiyatı, gücü, görünüşü.", art: "pic_arms_swadian" },
+  party_templates: { title: "Ordu bileşimleri", lead: "Hangi ordu hangi askerlerden oluşur.", art: "pic_recruits" },
+  parties: { title: "Şehir, kale, köy", lead: "Haritadaki yerler ve sabit gruplar.", art: "pic_castle1" },
+  factions: { title: "Krallıklar", lead: "Krallıklar, renkleri ve birbirleriyle ilişkileri.", art: "pic_arms_vaegir" },
+  skills: { title: "Beceriler", lead: "Becerilerin adı ve üst sınırı.", art: "pic_mb_warrior_3" },
+  scene_props: { title: "Sahne nesneleri", lead: "Sahnelere konan nesneler.", art: "pic_camp" },
+  quests: { title: "Görevler", lead: "Oyuncuya verilen görevler.", art: "pic_messenger" },
+};
 
 const TABS = [
   { id: "troops", label: "Birlikler" },
@@ -253,7 +266,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
   const [filter, setFilter] = useState("");
   const [factionFilter, setFactionFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
-  const [onlyWritten, setOnlyWritten] = useState(true);
+  const [onlyWritten, setOnlyWritten] = useState(false);
   const [treeView, setTreeView] = useState(false);
   const [treeFaction, setTreeFaction] = useState("");
   // Upgrade tree portraits: one live 3D view draws each troop in turn and
@@ -2641,6 +2654,19 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
         </div>
       ) : (
         <>
+          {PAGE_META[activeTab] ? (
+            <PageHeader compact title={PAGE_META[activeTab]!.title} lead={PAGE_META[activeTab]!.lead} art={PAGE_META[activeTab]!.art}>
+              <button
+                type="button"
+                className="uw-btn uw-btn-primary"
+                disabled={!schema || !data?.atlasFound}
+                title={!data?.atlasFound ? "Oyun verisi gerekli" : "Ctrl+N"}
+                onClick={openNewDialog}
+              >
+                <Plus size={13} /> Yeni {getTableMeta(activeTable).recordLabel.toLocaleLowerCase("tr")}
+              </button>
+            </PageHeader>
+          ) : null}
           {/* Toolbar */}
           <div className="uw-toolbar" style={{ flexWrap: "wrap", gap: 6, rowGap: 4 }}>
             {activeTab === "raw" && data ? (
@@ -2689,13 +2715,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                   ref={searchRef}
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
-                  placeholder={
-                    activeTable === "items"
-                      ? "Ara: ad / id / tür..."
-                      : activeTable === "troops"
-                        ? "Ara: ad / id / çoğul / fraksiyon..."
-                        : `Ara: ad / id / ${getTableMeta(activeTable).recordLabel.toLocaleLowerCase("tr")}...`
-                  }
+                  placeholder="Ara…"
                   aria-label={`${getTableMeta(activeTable).recordLabel} ara`}
                 />
               </div>
@@ -2732,7 +2752,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
             (activeTable === "troops" ||
               activeTable === "items" ||
               schema.fields.some((f) => f.name === "faction" || f.name === "sold_in")) ? (
-              <div style={{ width: 178 }}>
+              <div style={{ width: 178 }} className={activeTable === "troops" ? undefined : "uw-dev"}>
                 <SearchSelect
                   value={factionFilter}
                   onChange={setFactionFilter}
@@ -2746,7 +2766,7 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                 />
               </div>
             ) : null}
-            <div className="uw-segmented" role="group" aria-label="Hangi kayıtlar">
+            <div className="uw-segmented uw-dev" role="group" aria-label="Hangi kayıtlar">
               <button
                 type="button"
                 className={onlyWritten ? "active" : ""}
@@ -2783,16 +2803,18 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                 <AlertTriangle size={12} style={{ verticalAlign: -2 }} /> Oyun verisi yok
               </span>
             ) : null}
-            <button
-              type="button"
-              className="uw-btn uw-btn-sm"
-              style={smallBtn}
-              disabled={!schema || !data?.atlasFound}
-              title={!data?.atlasFound ? "Oyun verisi gerekli (uw setup)" : "Yeni kayıt (Ctrl+N)"}
-              onClick={openNewDialog}
-            >
-              <Plus size={12} /> Yeni
-            </button>
+            {PAGE_META[activeTab] ? null : (
+              <button
+                type="button"
+                className="uw-btn uw-btn-sm"
+                style={smallBtn}
+                disabled={!schema || !data?.atlasFound}
+                title={!data?.atlasFound ? "Oyun verisi gerekli (uw setup)" : "Yeni kayıt (Ctrl+N)"}
+                onClick={openNewDialog}
+              >
+                <Plus size={12} /> Yeni
+              </button>
+            )}
             <button
               type="button"
               className="uw-btn uw-btn-sm uw-btn-icon"

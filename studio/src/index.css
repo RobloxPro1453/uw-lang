@@ -2569,3 +2569,80 @@ button {
 .uw-more[open] > summary { margin-bottom: 8px; }
 .uw-inv-row .uw-inv-actions { display: inline-flex; gap: 2px; visibility: hidden; }
 .uw-inv-row:hover .uw-inv-actions, .uw-inv-row:focus-within .uw-inv-actions { visibility: visible; }
+
+/* ===== UX_PLANI kit: areas, page header with game art, dashboard ===== */
+.uw-area-head { font-weight: 500; }
+.uw-area.open > .uw-area-head { color: var(--text-strong); }
+.uw-area .uw-nav-sub { margin: 2px 0 6px 0; }
+.uw-nav-mode {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; font-size: var(--fs-sm); color: var(--muted); cursor: pointer;
+}
+.uw-nav-mode input { margin: 0; }
+
+.uw-btn-lg { height: 36px; padding: 0 18px; font-size: var(--fs-md); font-weight: 600; }
+
+.uw-page-head {
+  position: relative; display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 24px; padding: 28px 40px 22px; min-height: 96px; overflow: hidden;
+  border-bottom: 1px solid var(--border);
+}
+.uw-page-head.has-art { min-height: 200px; border-bottom: none; }
+.uw-page-art {
+  position: absolute; inset: 0; background-size: cover; background-position: center 30%;
+}
+.uw-page-head.has-art::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,0.05) 0%, rgba(0,0,0,0.25) 45%, var(--bg) 100%);
+}
+.uw-page-head-text, .uw-page-head-actions { position: relative; z-index: 1; }
+.uw-page-head h1 {
+  margin: 0; font-family: var(--font-display, inherit); font-size: 28px; font-weight: 600;
+  color: var(--text-strong); line-height: 1.15;
+}
+.uw-page-head p { margin: 6px 0 0; font-size: var(--fs-md); color: var(--muted); }
+.uw-page-head.has-art h1, .uw-page-head.has-art p { text-shadow: 0 1px 8px rgba(0,0,0,0.55); }
+.uw-page-head.has-art h1 { color: #fff; }
+.uw-page-head.has-art p { color: rgba(255,255,255,0.85); }
+.uw-page-head-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+.uw-home { height: 100%; overflow-y: auto; background: var(--bg); }
+.uw-home-body { max-width: 980px; padding: 8px 40px 48px; }
+.uw-home-h { margin: 28px 0 12px; font-size: var(--fs-lg); font-weight: 600; color: var(--text-strong); }
+.uw-home-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
+.uw-home-new .uw-input { width: 240px; height: 32px; }
+.uw-home-error { width: 100%; color: var(--error); font-size: var(--fs-md); }
+.uw-home-note { color: var(--muted); }
+.uw-home-dev { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; font-size: var(--fs-sm); color: var(--faint); }
+.uw-home-recent { display: flex; flex-direction: column; max-width: 480px; }
+.uw-home-recent-row { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+.uw-home-recent-open {
+  flex: 1; text-align: left; background: none; border: none; padding: 10px 2px;
+  font-size: var(--fs-md); color: var(--text-strong); cursor: pointer;
+}
+.uw-home-recent-open:hover { color: var(--accent); }
+.uw-home-recent-x { opacity: 0; }
+.uw-home-recent-row:hover .uw-home-recent-x { opacity: 1; }
+
+.uw-task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.uw-task-card {
+  display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); cursor: pointer;
+  transition: border-color 120ms, transform 120ms;
+}
+.uw-task-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.uw-task-art {
+  display: block; height: 120px; background: var(--surface-subtle) center 30% / cover no-repeat;
+}
+.uw-task-text { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px 14px; }
+.uw-task-text strong { font-size: var(--fs-md); color: var(--text-strong); font-weight: 600; }
+.uw-task-text span { font-size: var(--fs-sm); color: var(--muted); }
+
+.uw-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 48px 24px; color: var(--muted); }
+.uw-empty-art { width: 280px; max-width: 70%; border-radius: 6px; opacity: 0.9; margin-bottom: 8px; }
+.uw-empty h2 { margin: 0; font-size: var(--fs-lg); color: var(--text-strong); }
+.uw-empty p { margin: 0; max-width: 420px; }
+.uw-page-head.compact { padding: 16px 24px 12px; min-height: 0; flex-shrink: 0; }
+.uw-page-head.compact.has-art { min-height: 104px; }
+.uw-page-head.compact h1 { font-size: 22px; }
+.uw-page-head.compact p { margin-top: 3px; font-size: var(--fs-sm); }

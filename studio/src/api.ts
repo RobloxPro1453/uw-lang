@@ -486,6 +486,14 @@ export interface BrfMeshDetail {
 }
 
 export const api = {
+  /** Whether real game pictures can be shown (genuine Steam install only). */
+  gameArtStatus(workspace: string): Promise<{ available: boolean; reason: string }> {
+    return invoke("game_art_status", { workspace });
+  },
+  /** One game texture (`pic_town1`) as a JPEG data URL, read from the owner's Steam install. */
+  gameArt(workspace: string, name: string, max?: number): Promise<string> {
+    return invoke("game_art", { workspace, name, max: max ?? null });
+  },
   /** Loads (and caches in the backend) `<folder>/uw/` decompile output. */
   loadMod(folder: string): Promise<ModSummary> {
     return invoke("load_mod", { folder });

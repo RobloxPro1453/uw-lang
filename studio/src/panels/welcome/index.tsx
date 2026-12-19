@@ -1,15 +1,12 @@
-// Minimalist Swiss-Enterprise Start Screen:
-// Generous negative space, zero nested card boxes, zero decorative colors,
-// zero alert banners. Built strictly around what a Warband modder does first:
-// open a mod folder, resume a recent project, create a blank project, or jump to a workspace.
+// Home (UX_PLANI §4 Ş4, dashboard): one big action on top, then the modder's
+// six jobs as picture cards. Pictures are the game's own art (kit.tsx).
 
 import { useEffect, useState } from "react";
-import { ArrowRight, X } from "lucide-react";
+import { X } from "lucide-react";
 import { api, dialogs, inTauri } from "../../api";
 import { baseName } from "../../lib/paths";
 import { forgetRecentFolder, loadRecentFolders, useStudio, type PanelKind } from "../../store";
-import BrandLogo from "../../components/BrandLogo";
-import pkg from "../../../package.json";
+import { AREA_ART, PageHeader, TaskCard } from "../../components/kit";
 
 const EMPTY_UW_TOML =
   "# Core project on the empty base (no Native tables; `sal_d01`/asset and seed\n" +
@@ -30,66 +27,12 @@ function projectNameError(name: string): string | undefined {
   return undefined;
 }
 
-function QuickLink({
-  title,
-  desc,
-  onClick,
-}: {
-  title: string;
-  desc: string;
-  onClick: () => void;
-}) {
-  const [hover, setHover] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{
-        width: "100%",
-        textAlign: "left",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-        padding: "10px 0",
-        border: "none",
-        borderBottom: "1px solid var(--border)",
-        background: "transparent",
-        cursor: "pointer",
-      }}
-    >
-      <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-        <span
-          style={{
-            fontSize: "var(--fs-md)",
-            fontWeight: 500,
-            color: hover ? "var(--text-strong)" : "var(--text)",
-          }}
-        >
-          {title}
-        </span>
-        <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{desc}</span>
-      </span>
-      <ArrowRight
-        size={13}
-        style={{
-          color: hover ? "var(--text-strong)" : "var(--faint)",
-          flexShrink: 0,
-        }}
-      />
-    </button>
-  );
-}
-
 export default function WelcomePanel() {
   const {
     workspace,
     workspaceMode,
     mod,
     jobLabel,
-    theme,
     openFolderDialog,
     openFolder,
     runDecompile,
@@ -154,8 +97,6 @@ export default function WelcomePanel() {
 
   const recentVisible = recentFolders.filter((p) => p !== workspace).slice(0, 6);
 
-  const open = (kind: PanelKind, title: string) => openPanel(kind, { title });
-
   const modeLabel =
     workspaceMode === "uw"
       ? "UW Projesi"
@@ -165,354 +106,132 @@ export default function WelcomePanel() {
           ? "Derlenmiş Mod"
           : "Klasör";
 
+  const go = (kind: PanelKind, title: string, params?: Record<string, unknown>) => openPanel(kind, { title, params });
+
   return (
-    <div
-      className={theme === "warband" ? "uw-warband-parchment" : undefined}
-      style={{
-        height: "100%",
-        overflowY: "auto",
-        background: "var(--bg)",
-        display: "flex",
-        justifyContent: "center",
-      }}
-    >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 780,
-          padding: "56px 32px 48px",
-          display: "flex",
-          flexDirection: "column",
-        }}
+    <div className="uw-home">
+      <PageHeader
+        title={workspace ? baseName(workspace) : "UW Studio"}
+        lead={workspace ? "Bugün ne yapmak istiyorsun?" : "Bir mod klasörü aç ya da yeni bir mod başlat."}
+        art={AREA_ART.home}
       >
-        {/* Minimal Institutional Header with Authentic Woodcut Logo */}
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <BrandLogo theme={theme} size={theme === "warband" ? 64 : 56} />
-          <div>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-              <h1
-                className="uw-display-title"
-                style={{
-                  margin: 0,
-                  fontSize: theme === "warband" ? 26 : 23,
-                  fontWeight: 600,
-                  color: "var(--text-strong)",
-                  lineHeight: 1.15,
-                }}
-              >
-                UW Studio
-              </h1>
-              <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
-                {pkg.version}
-              </span>
-            </div>
-            <p style={{ margin: "5px 0 0", fontSize: "var(--fs-md)", color: "var(--muted)" }}>
-              Mount &amp; Blade: Warband mod geliştirme ortamı.
-            </p>
-          </div>
-        </div>
-
-        {/* Primary Actions — clean, quiet, unboxed */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 22, flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="uw-btn uw-btn-primary"
-            disabled={!inTauri}
-            title={!inTauri ? "Masaüstü uygulamasında çalışır" : undefined}
-            onClick={() => void openFolderDialog()}
-            style={{ height: 28, padding: "0 14px" }}
-          >
-            Klasör Aç…
+        {workspace ? (
+          <button type="button" className="uw-btn uw-btn-primary uw-btn-lg" disabled={!inTauri || busy} onClick={() => go("play", "Oyunda dene")}>
+            Oyunda dene
           </button>
-          <button
-            type="button"
-            className="uw-btn"
-            disabled={!inTauri}
-            title={!inTauri ? "Masaüstü uygulamasında çalışır" : undefined}
-            onClick={() => {
-              setShowNewForm((v) => !v);
-              setCreateError(undefined);
-            }}
-            style={{ height: 28, padding: "0 12px" }}
-          >
-            Yeni Proje
-          </button>
-          {!inTauri && (
-            <span style={{ fontSize: "var(--fs-sm)", color: "var(--faint)", marginLeft: 4 }}>
-              Dosya ve derleme komutları masaüstü uygulamasında etkindir.
-            </span>
-          )}
-        </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="uw-btn uw-btn-primary uw-btn-lg"
+              disabled={!inTauri}
+              title={!inTauri ? "Masaüstü uygulamasında çalışır" : undefined}
+              onClick={() => void openFolderDialog()}
+            >
+              Mod klasörü aç
+            </button>
+            <button
+              type="button"
+              className="uw-btn uw-btn-lg"
+              disabled={!inTauri}
+              onClick={() => {
+                setShowNewForm((v) => !v);
+                setCreateError(undefined);
+              }}
+            >
+              Yeni mod
+            </button>
+          </>
+        )}
+      </PageHeader>
 
-        {/* Inline New Project Row (only visible when requested) */}
-        {showNewForm && (
-          <div
-            style={{
-              marginTop: 14,
-              paddingTop: 14,
-              borderTop: "1px solid var(--border)",
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <input
-                className="uw-input"
-                aria-label="Proje klasör adı"
-                value={projectName}
-                onChange={(e) => setProjectName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && inTauri && !creating) void createEmptyProject();
-                  if (e.key === "Escape") setShowNewForm(false);
-                }}
-                disabled={!inTauri || creating}
-                placeholder="yeni-mod"
-                autoFocus
-                style={{ width: 240, userSelect: "text" }}
-              />
-              <button
-                type="button"
-                className="uw-btn uw-btn-primary"
-                disabled={!inTauri || creating}
-                onClick={() => void createEmptyProject()}
-              >
-                {creating ? "Oluşturuluyor…" : "Konum Seç ve Oluştur"}
-              </button>
-              <button
-                type="button"
-                className="uw-btn uw-btn-ghost"
-                disabled={creating}
-                onClick={() => setShowNewForm(false)}
-              >
-                Vazgeç
-              </button>
-            </div>
-            <div style={{ fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
-              Boş taban iskeleti (<code className="mono">uw.toml</code>, <code className="mono">main.uw</code>) ve
-              başlangıç için boş bir <code className="mono">features/</code> klasörü oluşturulur.
-            </div>
-            {createError && (
-              <div role="alert" style={{ fontSize: "var(--fs-md)", color: "var(--error)" }}>
+      <div className="uw-home-body">
+        {showNewForm ? (
+          <div className="uw-home-new">
+            <input
+              className="uw-input"
+              aria-label="Modun adı"
+              value={projectName}
+              onChange={(e) => setProjectName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && inTauri && !creating) void createEmptyProject();
+                if (e.key === "Escape") setShowNewForm(false);
+              }}
+              disabled={!inTauri || creating}
+              placeholder="yeni-mod"
+              autoFocus
+            />
+            <button type="button" className="uw-btn uw-btn-primary" disabled={!inTauri || creating} onClick={() => void createEmptyProject()}>
+              {creating ? "Oluşturuluyor…" : "Yer seç ve oluştur"}
+            </button>
+            <button type="button" className="uw-btn uw-btn-ghost" disabled={creating} onClick={() => setShowNewForm(false)}>
+              Vazgeç
+            </button>
+            {createError ? (
+              <div role="alert" className="uw-home-error">
                 {createError}
               </div>
-            )}
+            ) : null}
           </div>
-        )}
+        ) : null}
+        {createdPath && !createError ? <p className="uw-home-note">Mod oluşturuldu.</p> : null}
 
-        {createdPath && !createError && (
-          <div style={{ marginTop: 10, fontSize: "var(--fs-md)", color: "var(--muted)" }}>
-            Proje oluşturuldu: <span className="mono">{createdPath}</span>
-          </div>
-        )}
-
-        {/* Hairline / Medieval Charter Section Divider */}
-        {theme === "warband" ? (
-          <div
-            aria-hidden
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              margin: "28px 0 24px",
-              color: "#8a6d3f",
-              fontSize: "var(--fs-xs)",
-            }}
-          >
-            <span style={{ flex: 1, height: 1, background: "linear-gradient(90deg, transparent, #9c7f4d 20%, #9c7f4d)" }} />
-            <span>◆</span>
-            <span style={{ flex: 1, height: 1, background: "linear-gradient(90deg, #9c7f4d, #9c7f4d 80%, transparent)" }} />
-          </div>
-        ) : (
-          <hr style={{ border: "none", borderTop: "1px solid var(--border)", margin: "28px 0 24px" }} />
-        )}
-
-        {/* Two Clean Borderless Columns */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(0, 1.25fr) minmax(240px, 1fr)",
-            gap: 48,
-            alignItems: "start",
-          }}
-        >
-          {/* Left: Active Workspace + Recent Projects */}
-          <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 24 }}>
-            {workspace && (
-              <section>
-                <div className="uw-section-title" style={{ marginBottom: 10 }}>
-                  Açık Proje
-                </div>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                  <span style={{ fontSize: "var(--fs-lg)", fontWeight: 600, color: "var(--text-strong)" }}>
-                    {baseName(workspace)}
-                  </span>
-                  <span style={{ fontSize: "var(--fs-sm)", color: "var(--muted)" }}>{modeLabel}</span>
-                </div>
-                <div
-                  className="mono"
-                  title={workspace}
-                  style={{
-                    fontSize: "var(--fs-sm)",
-                    color: "var(--faint)",
-                    marginTop: 3,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {workspace}
-                </div>
-                {mod && (
-                  <div className="uw-num" style={{ fontSize: "var(--fs-md)", color: "var(--muted)", marginTop: 6 }}>
-                    {mod.blockCount.toLocaleString("tr-TR")} blok · {mod.recordCount.toLocaleString("tr-TR")} kayıt ·{" "}
-                    {Object.keys(mod.tables ?? {}).length} tablo
-                  </div>
-                )}
-                <div style={{ display: "flex", gap: 6, marginTop: 12, flexWrap: "wrap" }}>
-                  {workspaceMode === "uw" && (
-                    <>
-                      <button
-                        type="button"
-                        className="uw-btn uw-btn-sm"
-                        disabled={!inTauri || busy}
-                        onClick={() => void runCheck()}
-                      >
-                        Hataları denetle
-                      </button>
-                      <button
-                        type="button"
-                        className="uw-btn uw-btn-sm"
-                        disabled={!inTauri || busy}
-                        onClick={() => void runBuild()}
-                      >
-                        Derle
-                      </button>
-                    </>
-                  )}
-                  {workspaceMode === "compiled" && (
-                    <button
-                      type="button"
-                      className="uw-btn uw-btn-sm"
-                      disabled={!inTauri || busy}
-                      onClick={() => void runDecompile()}
-                    >
-                      Decompile Et
-                    </button>
-                  )}
-                </div>
-              </section>
-            )}
-
-            <section>
-              <div className="uw-section-title" style={{ marginBottom: 6 }}>
-                Son Projeler
-              </div>
-              {inTauri && recentVisible.length > 0 ? (
-                <div>
-                  {recentVisible.map((p) => (
-                    <div
-                      key={p}
-                      role="button"
-                      tabIndex={0}
-                      title={p}
-                      onClick={() => void openFolder(p)}
-                      onKeyDown={(e) => {
-                        if (e.target !== e.currentTarget) return;
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          void openFolder(p);
-                        }
-                      }}
-                      className="uw-list-row"
-                      style={{ padding: "8px 4px", borderLeft: "none" }}
-                    >
-                      <span
-                        style={{
-                          fontSize: "var(--fs-md)",
-                          fontWeight: 500,
-                          color: "var(--text-strong)",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {baseName(p)}
-                      </span>
-                      <span
-                        className="mono"
-                        style={{
-                          marginLeft: "auto",
-                          fontSize: "var(--fs-sm)",
-                          color: "var(--faint)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          maxWidth: 240,
-                        }}
-                      >
-                        {p}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="Listeden kaldır"
-                        title="Listeden kaldır"
-                        className="uw-btn uw-btn-ghost uw-btn-sm"
-                        style={{ width: 20, height: 20, padding: 0 }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setRecentFolders(forgetRecentFolder(p));
-                        }}
-                      >
-                        <X size={11} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p style={{ margin: "10px 0 0", fontSize: "var(--fs-md)", color: "var(--muted)", lineHeight: 1.55 }}>
-                  Henüz açılmış bir proje yok. Bir Warband mod klasörü veya UW projesi açarak başlayabilirsiniz.
-                </p>
-              )}
-            </section>
-          </div>
-
-          {/* Right: what a modder usually wants to do next (the sidebar
-              already lists every page, so no tool catalogue here). */}
-          <section style={{ minWidth: 0 }}>
-            <div className="uw-section-title" style={{ marginBottom: 2 }}>
-              Nereden başlarım?
+        {workspace ? (
+          <>
+            <h2 className="uw-home-h">Ne yapmak istiyorsun?</h2>
+            <div className="uw-task-grid">
+              <TaskCard title="Birlik yap ya da değiştir" text="Asker, terfi ağacı, teçhizat" art={AREA_ART.armies} onClick={() => go("tables", "Birlikler", { tab: "troops" })} />
+              <TaskCard title="Eşya yap ya da değiştir" text="Silah, zırh, at; fiyat ve güç" art={AREA_ART.items} onClick={() => go("tables", "Eşyalar", { tab: "items" })} />
+              <TaskCard title="Haritaya yer koy" text="Şehir, kale, köy, krallık" art={AREA_ART.world} onClick={() => go("map", "Harita")} />
+              <TaskCard title="Konuşma yaz" text="Kişilerle diyalog ve menüler" art={AREA_ART.story} onClick={() => go("dialog", "Konuşmalar ve menüler")} />
+              <TaskCard title="Oyunun sayılarını değiştir" text="Ödül, maaş, ordu boyutu" art={AREA_ART.rules} onClick={() => go("tweak", "Oyunun sayıları")} />
+              <TaskCard title="Modu paylaşıma hazırla" text="Hataları gör, paketle" art={AREA_ART.play} onClick={() => go("package", "Paylaşıma hazırla")} />
             </div>
-            <QuickLink
-              title="Yeni bir birlik yap"
-              desc="Bir askeri seç, kopyala, adını ve teçhizatını değiştir"
-              onClick={() => openPanel("tables", { title: "Birlikler", params: { tab: "troops" } })}
-            />
-            <QuickLink
-              title="Oyunun ayarlarını değiştir"
-              desc="Ödüller, maaşlar, parti boyutları gibi sayılar"
-              onClick={() => open("tweak", "Oyun ayarları")}
-            />
-            <QuickLink
-              title="Haritaya yer ekle"
-              desc="Şehir, kale, köy yerleştir"
-              onClick={() => open("map", "Harita")}
-            />
-            <QuickLink
-              title="Bir konuşma yaz"
-              desc="Kişilerle diyalog ve oyun menüleri"
-              onClick={() => open("dialog", "Diyalog ve menüler")}
-            />
-            <QuickLink
-              title="UW dilini öğren"
-              desc="Kısa dersler ve örnekler"
-              onClick={() => open("academy", "Akademi")}
-            />
-          </section>
-        </div>
+            <div className="uw-dev uw-home-dev">
+              {workspaceMode === "uw" ? (
+                <>
+                  <button type="button" className="uw-btn uw-btn-sm" disabled={!inTauri || busy} onClick={() => void runCheck()}>
+                    Hataları denetle
+                  </button>
+                  <button type="button" className="uw-btn uw-btn-sm" disabled={!inTauri || busy} onClick={() => void runBuild()}>
+                    Derle
+                  </button>
+                </>
+              ) : null}
+              {workspaceMode === "compiled" ? (
+                <button type="button" className="uw-btn uw-btn-sm" disabled={!inTauri || busy} onClick={() => void runDecompile()}>
+                  Decompile Et
+                </button>
+              ) : null}
+              <span className="mono">{workspace}</span>
+              {mod ? <span>{mod.recordCount.toLocaleString("tr-TR")} kayıt · {modeLabel}</span> : null}
+            </div>
+          </>
+        ) : null}
 
-        {/* Minimal Footer Hint */}
-        <div style={{ marginTop: 40, fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
-          Tüm komut ve araçlara hızlı erişim için <kbd>Ctrl+K</kbd>
-        </div>
+        {recentVisible.length > 0 && inTauri ? (
+          <>
+            <h2 className="uw-home-h">Son modların</h2>
+            <div className="uw-home-recent">
+              {recentVisible.map((p) => (
+                <div key={p} className="uw-home-recent-row">
+                  <button type="button" className="uw-home-recent-open" title={p} onClick={() => void openFolder(p)}>
+                    {baseName(p)}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Listeden kaldır"
+                    title="Listeden kaldır"
+                    className="uw-btn uw-btn-ghost uw-btn-sm uw-home-recent-x"
+                    onClick={() => setRecentFolders(forgetRecentFolder(p))}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );

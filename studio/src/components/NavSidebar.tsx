@@ -6,31 +6,22 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
-  BookOpen,
-  Box,
   ChevronDown,
   ChevronRight,
-  Flag,
   FolderTree,
   Home,
-  Image,
-  Languages,
-  LayoutTemplate,
   Map as MapIcon,
   MessagesSquare,
   Play,
-  ScrollText,
   Settings,
-  Shield,
   SlidersHorizontal,
   Swords,
-  Tent,
-  Trees,
   Users,
 } from "lucide-react";
 import { useStudio } from "../store";
 import type { PanelKind } from "../lib/panels";
 import Explorer from "../panels/explorer";
+import { setDevDetails, useDevDetails } from "../devDetails";
 
 interface NavItem {
   /** Unique key; also what marks the item active. */
@@ -42,68 +33,90 @@ interface NavItem {
   title?: string;
 }
 
-interface NavGroup {
-  label?: string;
-  items: NavItem[];
+/** One of the seven modder areas (UX_PLANI §3). The first page opens on click;
+ *  the other pages of the area show beneath it only while the area is open. */
+interface NavArea {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  pages: NavItem[];
 }
 
-const I = 15;
+const I = 16;
+const t = (tab: string) => ({ tab });
 
-const GROUPS: NavGroup[] = [
+const AREAS: NavArea[] = [
+  { id: "home", label: "Ana sayfa", icon: <Home size={I} />, pages: [{ key: "welcome", label: "Ana sayfa", icon: null, kind: "welcome" }] },
   {
-    items: [{ key: "welcome", label: "Genel bakış", icon: <Home size={I} />, kind: "welcome", title: "Başlangıç" }],
-  },
-  {
-    label: "İçerik",
-    items: [
-      { key: "tables:troops", label: "Birlikler", icon: <Users size={I} />, kind: "tables", params: { tab: "troops" } },
-      { key: "tables:items", label: "Eşyalar", icon: <Swords size={I} />, kind: "tables", params: { tab: "items" } },
-      { key: "tables:factions", label: "Fraksiyonlar", icon: <Flag size={I} />, kind: "tables", params: { tab: "factions" } },
-      { key: "tables:parties", label: "Partiler", icon: <Tent size={I} />, kind: "tables", params: { tab: "parties" } },
-      { key: "tables:party_templates", label: "Parti şablonları", icon: <Shield size={I} />, kind: "tables", params: { tab: "party_templates" } },
-      { key: "character", label: "Karakter görünümü", icon: <Image size={I} />, kind: "character" },
+    id: "armies",
+    label: "Ordular",
+    icon: <Users size={I} />,
+    pages: [
+      { key: "tables:troops", label: "Birlikler", icon: null, kind: "tables", params: t("troops") },
+      { key: "tables:party_templates", label: "Ordu bileşimleri", icon: null, kind: "tables", params: t("party_templates") },
+      { key: "character", label: "Yüz ve görünüm", icon: null, kind: "character" },
     ],
   },
   {
+    id: "items",
+    label: "Eşyalar",
+    icon: <Swords size={I} />,
+    pages: [
+      { key: "tables:items", label: "Eşyalar", icon: null, kind: "tables", params: t("items") },
+      { key: "model3d", label: "Modeller", icon: null, kind: "model3d" },
+    ],
+  },
+  {
+    id: "world",
     label: "Dünya",
-    items: [
-      { key: "map", label: "Harita", icon: <MapIcon size={I} />, kind: "map" },
-      { key: "sceneprop", label: "Sahneler", icon: <Trees size={I} />, kind: "sceneprop" },
+    icon: <MapIcon size={I} />,
+    pages: [
+      { key: "map", label: "Harita", icon: null, kind: "map" },
+      { key: "tables:factions", label: "Krallıklar", icon: null, kind: "tables", params: t("factions") },
+      { key: "tables:parties", label: "Şehir, kale, köy", icon: null, kind: "tables", params: t("parties") },
+      { key: "sceneprop", label: "Sahneler", icon: null, kind: "sceneprop" },
     ],
   },
   {
+    id: "story",
     label: "Hikâye",
-    items: [
-      { key: "dialog", label: "Diyalog ve menüler", icon: <MessagesSquare size={I} />, kind: "dialog" },
-      { key: "tables:quests", label: "Görevler", icon: <ScrollText size={I} />, kind: "tables", params: { tab: "quests" } },
+    icon: <MessagesSquare size={I} />,
+    pages: [
+      { key: "dialog", label: "Konuşmalar ve menüler", icon: null, kind: "dialog" },
+      { key: "tables:quests", label: "Görevler", icon: null, kind: "tables", params: t("quests") },
     ],
   },
   {
-    label: "Oyun",
-    items: [
-      { key: "screen", label: "Ekranlar", icon: <LayoutTemplate size={I} />, kind: "screen" },
-      { key: "tweak", label: "Oyun ayarları", icon: <SlidersHorizontal size={I} />, kind: "tweak" },
-      { key: "translate", label: "Çeviri", icon: <Languages size={I} />, kind: "translate" },
+    id: "rules",
+    label: "Kurallar",
+    icon: <SlidersHorizontal size={I} />,
+    pages: [
+      { key: "tweak", label: "Oyunun sayıları", icon: null, kind: "tweak" },
+      { key: "tables:skills", label: "Beceriler", icon: null, kind: "tables", params: t("skills") },
+      { key: "translate", label: "Metinler ve çeviri", icon: null, kind: "translate" },
+      { key: "screen", label: "Oyun ekranları", icon: null, kind: "screen" },
     ],
   },
   {
-    label: "Varlıklar",
-    items: [
-      { key: "model3d", label: "Modeller", icon: <Box size={I} />, kind: "model3d" },
-      { key: "assets", label: "Dosya kitaplığı", icon: <BookOpen size={I} />, kind: "assets" },
+    id: "play",
+    label: "Oyna ve paylaş",
+    icon: <Play size={I} />,
+    pages: [
+      { key: "play", label: "Oyunda dene", icon: null, kind: "play" },
+      { key: "package", label: "Paylaşıma hazırla", icon: null, kind: "package" },
     ],
   },
 ];
 
-const MORE: NavItem[] = [
-  { key: "tables:skills", label: "Beceriler", icon: null, kind: "tables", params: { tab: "skills" } },
-  { key: "tables:scene_props", label: "Sahne nesneleri", icon: null, kind: "tables", params: { tab: "scene_props" } },
-  { key: "tables:raw", label: "Tüm tablolar", icon: null, kind: "tables", params: { tab: "raw" } },
+/** Expert mode only (UX_PLANI §3): code and builder tools. */
+const EXPERT: NavItem[] = [
+  { key: "tables:scene_props", label: "Sahne nesneleri", icon: null, kind: "tables", params: t("scene_props") },
+  { key: "tables:raw", label: "Tüm tablolar", icon: null, kind: "tables", params: t("raw") },
+  { key: "assets", label: "Dosya kitaplığı", icon: null, kind: "assets" },
   { key: "references", label: "Referanslar", icon: null, kind: "references" },
   { key: "audit", label: "Varlık denetimi", icon: null, kind: "audit" },
   { key: "sim", label: "Simülasyon", icon: null, kind: "sim" },
   { key: "watch", label: "Canlı izleme", icon: null, kind: "watch" },
-  { key: "package", label: "Paketleme", icon: null, kind: "package" },
   { key: "atlas", label: "Oyun verisi", icon: null, kind: "atlas" },
   { key: "flow", label: "Akış grafiği", icon: null, kind: "flow" },
   { key: "forge", label: "Kod üretici", icon: null, kind: "forge" },
@@ -113,7 +126,11 @@ const MORE: NavItem[] = [
   { key: "academy", label: "Akademi", icon: null, kind: "academy" },
 ];
 
-const ALL_ITEMS = [...GROUPS.flatMap((g) => g.items), ...MORE];
+const ALL_ITEMS = [...AREAS.flatMap((a) => a.pages), ...EXPERT];
+
+function areaOf(key: string): string | null {
+  return AREAS.find((a) => a.pages.some((p) => p.key === key))?.id ?? null;
+}
 
 function keyForPanel(panelId: string, params: Record<string, unknown> | undefined): string {
   const base = panelId.split(":")[0];
@@ -145,6 +162,9 @@ export default function NavSidebar({ onOpenSettings }: { onOpenSettings: () => v
     const d = dock.onDidActivePanelChange(sync);
     return () => d.dispose();
   }, [dock]);
+
+  const expert = useDevDetails();
+  const area = areaOf(active);
 
   const go = (item: NavItem) => {
     setActive(item.key);
@@ -185,40 +205,49 @@ export default function NavSidebar({ onOpenSettings }: { onOpenSettings: () => v
         <div className="uw-nav-project-name" title={workspace ?? undefined}>
           {projectName ?? "Proje açılmadı"}
         </div>
-        <button
-          type="button"
-          className="uw-btn uw-btn-primary uw-nav-play"
-          disabled={!workspace}
-          onClick={() => go({ key: "play", label: "Oyunda dene", icon: null, kind: "play", title: "Oyna" })}
-        >
-          <Play size={13} /> Oyunda dene
-        </button>
       </div>
       <div className="uw-nav-scroll">
-        {GROUPS.map((g, i) => (
-          <div key={i} className="uw-nav-group">
-            {g.label ? <div className="uw-nav-label">{g.label}</div> : null}
-            {g.items.map(row)}
+        <div className="uw-nav-group">
+          {AREAS.map((a) => {
+            const open = area === a.id;
+            return (
+              <div key={a.id} className={`uw-area${open ? " open" : ""}`}>
+                <button
+                  type="button"
+                  className={`uw-nav-item uw-area-head${open ? " active" : ""}`}
+                  aria-expanded={a.pages.length > 1 ? open : undefined}
+                  onClick={() => go(a.pages[0]!)}
+                >
+                  <span className="uw-nav-icon">{a.icon}</span>
+                  <span>{a.label}</span>
+                </button>
+                {open && a.pages.length > 1 ? <div className="uw-nav-sub">{a.pages.map(row)}</div> : null}
+              </div>
+            );
+          })}
+        </div>
+        {expert ? (
+          <div className="uw-nav-group">
+            <div className="uw-nav-label">Uzman</div>
+            <button type="button" className="uw-nav-item" onClick={() => setFiles(true)}>
+              <span className="uw-nav-icon">
+                <FolderTree size={I} />
+              </span>
+              <span>Kod dosyaları</span>
+            </button>
+            <button type="button" className="uw-nav-item uw-nav-more" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen}>
+              <span className="uw-nav-icon">{moreOpen ? <ChevronDown size={I} /> : <ChevronRight size={I} />}</span>
+              <span>Araçlar</span>
+            </button>
+            {moreOpen ? <div className="uw-nav-sub">{EXPERT.map(row)}</div> : null}
           </div>
-        ))}
-        <div className="uw-nav-group">
-          <div className="uw-nav-label">Kod</div>
-          <button type="button" className="uw-nav-item" onClick={() => setFiles(true)}>
-            <span className="uw-nav-icon">
-              <FolderTree size={I} />
-            </span>
-            <span>Kod dosyaları</span>
-          </button>
-        </div>
-        <div className="uw-nav-group">
-          <button type="button" className="uw-nav-item uw-nav-more" onClick={() => setMoreOpen((v) => !v)} aria-expanded={moreOpen}>
-            <span className="uw-nav-icon">{moreOpen ? <ChevronDown size={I} /> : <ChevronRight size={I} />}</span>
-            <span>Diğer araçlar</span>
-          </button>
-          {moreOpen ? <div className="uw-nav-sub">{MORE.map(row)}</div> : null}
-        </div>
+        ) : null}
       </div>
       <div className="uw-nav-foot">
+        <label className="uw-nav-mode" title="Kod, dosya yolları ve teknik araçlar">
+          <input type="checkbox" checked={expert} onChange={(e) => setDevDetails(e.target.checked)} />
+          <span>Uzman modu</span>
+        </label>
         <button type="button" className="uw-nav-item" onClick={onOpenSettings}>
           <span className="uw-nav-icon">
             <Settings size={I} />
