@@ -19,7 +19,7 @@ import PanelErrorBoundary from "./components/ErrorBoundary";
 import { ContextMenuProvider, copyToClipboard, useContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { Copy, FolderOpen, X } from "lucide-react";
 import { api as tauriApi, inTauri } from "./api";
-import { PANEL_COMPONENTS, PANEL_REGISTRY, panelTitle, type PanelKind } from "./lib/panels";
+import { PANEL_REGISTRY, panelTitle, type PanelKind } from "./lib/panels";
 import { loadLayoutFromStorage, writeLayoutToStorage } from "./lib/layout";
 import {
   COMMANDS,
@@ -56,15 +56,9 @@ const components = Object.fromEntries(
   PANEL_REGISTRY.map((panel) => [panel.kind, wrapped(panel.title, panel.component)]),
 ) as Record<string, ReturnType<typeof wrapped>>;
 
-// Photo bench is rendered standalone (workMode === "photo"), outside dockview.
-const PhotoBench = wrapped("Fotoğraf tezgâhı", PANEL_COMPONENTS.photo);
-
-// Dock panels that a saved layout may contain. Photo opens as a standalone
-// bench, never as a dock tab, so legacy photo dock tabs are removed by the
-// layout migration instead of resurrecting a second dock copy.
-const DOCK_PANEL_KINDS: ReadonlySet<string> = new Set<string>(
-  PANEL_REGISTRY.map((panel) => panel.kind as string).filter((kind) => kind !== "photo"),
-);
+// Dock panels that a saved layout may contain. Tabs of removed panels in an
+// old saved layout are dropped by the layout migration.
+const DOCK_PANEL_KINDS: ReadonlySet<string> = new Set<string>(PANEL_REGISTRY.map((panel) => panel.kind as string));
 
 function GuardedTab(props: IDockviewPanelHeaderProps) {
   const { dirtyPaths, consultGuards, pushConsole } = useStudio();
@@ -190,7 +184,6 @@ export default function App() {
     setTheme,
     dock,
     workMode,
-    photoPath,
     setWorkMode,
     dirtyPaths,
     consultGuards,
@@ -853,11 +846,6 @@ export default function App() {
                 />
               </div>
             </div>
-            {workMode === "photo" && (
-              <div style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-                <PhotoBench params={{ path: photoPath ?? undefined }} />
-              </div>
-            )}
           </main>
         </div>
         <StatusBar onOpenSettings={() => setSettingsOpen(true)} />

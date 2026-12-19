@@ -29,7 +29,6 @@ import {
 // PanelKind and the panel registry live in lib/panels.ts; re-exported here so
 // existing imports from "../store" keep working.
 export type { PanelKind } from "./lib/panels";
-export { PHOTO_PANEL_HIDDEN } from "./lib/panels";
 
 export interface OpenPanelOpts {
   id?: string;
@@ -829,12 +828,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const openPanel = useCallback(
     (kind: PanelKind, opts?: OpenPanelOpts) => {
-      if (kind === "photo") {
-        const p = opts?.params?.path;
-        if (typeof p === "string") setPhotoPath(p);
-        void setWorkMode("photo");
-        return;
-      }
       // Fotoğraf tezgâhındayken kod paneli açmak tezgâhtan çıkıştır:
       // setWorkMode photo-exit koruyucularını tek kez sorar. Reddedilirse
       // mod photo kalır; panel açılmaz ve tezgâhta kalınır (kaydedilmemiş
@@ -879,7 +872,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (label: string) => {
       // Store first so the panel (already open or just opened) picks it up.
       setSelectedBlock(label);
-      openPanel("decompile", { title: "Decompile", params: { select: label } });
     },
     [openPanel],
   );

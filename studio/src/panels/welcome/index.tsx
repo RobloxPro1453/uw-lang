@@ -180,12 +180,10 @@ export default function WelcomePanel() {
           <>
             <h2 className="uw-home-h">Ne yapmak istiyorsun?</h2>
             <div className="uw-task-grid">
-              <TaskCard title="Birlik yap ya da değiştir" text="Asker, terfi ağacı, teçhizat" art={AREA_ART.armies} onClick={() => go("tables", "Birlikler", { tab: "troops" })} />
-              <TaskCard title="Eşya yap ya da değiştir" text="Silah, zırh, at; fiyat ve güç" art={AREA_ART.items} onClick={() => go("tables", "Eşyalar", { tab: "items" })} />
-              <TaskCard title="Haritaya yer koy" text="Şehir, kale, köy, krallık" art={AREA_ART.world} onClick={() => go("map", "Harita")} />
-              <TaskCard title="Konuşma yaz" text="Kişilerle diyalog ve menüler" art={AREA_ART.story} onClick={() => go("dialog", "Konuşmalar ve menüler")} />
-              <TaskCard title="Oyunun sayılarını değiştir" text="Ödül, maaş, ordu boyutu" art={AREA_ART.rules} onClick={() => go("tweak", "Oyunun sayıları")} />
-              <TaskCard title="Modu paylaşıma hazırla" text="Hataları gör, paketle" art={AREA_ART.play} onClick={() => go("package", "Paylaşıma hazırla")} />
+              <TaskCard title="Birlik ve eşya düzenle" text="Morgh's Editor ile" art={AREA_ART.armies} onClick={() => go("tools", "Araçlar")} />
+              <TaskCard title="Haritayı düzenle" text="Thorgrim ya da Cartographer ile" art={AREA_ART.world} onClick={() => go("tools", "Araçlar")} />
+              <TaskCard title="Model ve doku" text="OpenBRF ile" art={AREA_ART.items} onClick={() => go("tools", "Araçlar")} />
+              <TaskCard title="Oyunda dene" text="Modu kur, oyunu başlat" art={AREA_ART.play} onClick={() => go("play", "Oyunda dene")} />
             </div>
             <div className="uw-dev uw-home-dev">
               {workspaceMode === "uw" ? (

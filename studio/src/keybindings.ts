@@ -282,9 +282,7 @@ function panelCategoryLabel(category: PanelCategory): string {
 }
 
 /** Default shell chords for individual panels (panel commands are generated). */
-const PANEL_DEFAULT_KEYS: Partial<Record<PanelKind, readonly string[]>> = {
-  references: ["Ctrl+Shift+F"],
-};
+const PANEL_DEFAULT_KEYS: Partial<Record<PanelKind, readonly string[]>> = {};
 
 function buildPanelCommands(): CommandDef[] {
   const categoryOrder = new Map<string, number>();

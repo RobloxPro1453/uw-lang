@@ -41,7 +41,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { api, inTauri, severityOf, validateCreateName, type FileEntry } from "../../api";
+import { api, inTauri, opener, severityOf, validateCreateName, type FileEntry } from "../../api";
 import { baseName } from "../../lib/paths";
 import { EXPLORER_REFRESH_EVENT, type ExplorerRefreshDetail } from "../../lib/workspaceEvents";
 import { invalidateUwSymbols } from "../../monacoSetup";
@@ -396,8 +396,6 @@ export default function Explorer({
     dock,
     openFolderDialog,
     openEditor,
-    openPhoto,
-    openPanel,
     pushConsole,
     dirtyPaths,
   } = useStudio();
@@ -1024,15 +1022,13 @@ export default function Explorer({
   const openFile = useCallback(
     (entry: FileEntry) => {
       const ext = extOf(entry);
-      if (MODEL_EXTS.has(ext)) {
-        openPanel("model3d", { id: `model:${entry.path}`, title: entry.name, params: { path: entry.path } });
-      } else if (IMAGE_EXTS.has(ext)) {
-        openPhoto(entry.path);
+      if (MODEL_EXTS.has(ext) || IMAGE_EXTS.has(ext)) {
+        void opener.open(entry.path).catch((e: unknown) => console.warn("open failed", e));
       } else {
         openEditor(entry.path);
       }
     },
-    [openEditor, openPanel, openPhoto],
+    [openEditor],
   );
 
   const onTreeKeyDown = useCallback(

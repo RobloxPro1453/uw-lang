@@ -53,23 +53,8 @@ export interface SidebarViewDef {
  * it is not a dock panel kind, so its metadata lives only here.
  */
 export function sidebarViews(panels: readonly PanelMeta[] = PANEL_REGISTRY): SidebarViewDef[] {
-  const references = panels.find((panel) => panel.kind === "references");
-  const team = panels.find((panel) => panel.kind === "team");
-  return [
-    { id: "files", label: "Dosyalar", title: "Dosya Gezgini" },
-    {
-      id: "search",
-      label: references?.shortLabel ?? "Ara",
-      title: references?.title ?? "Referanslar",
-      panelKind: references ? references.kind : undefined,
-    },
-    {
-      id: "team-notes",
-      label: team?.shortLabel ?? "Ekip",
-      title: team?.title ?? "Ekip",
-      panelKind: team ? team.kind : undefined,
-    },
-  ];
+  void panels;
+  return [{ id: "files", label: "Dosyalar", title: "Dosya Gezgini" }];
 }
 
 // ---------------------------------------------------------------------------
@@ -259,7 +244,7 @@ export function buildTitleMenus(panels: readonly PanelMeta[] = PANEL_REGISTRY): 
         command("edit.undo"),
         command("edit.redo"),
         separator(),
-        heading("Kod ve Gelişmiş"),
+        heading("Araçlar ve kod"),
         ...panelCategoryEntries(panels, "tools"),
         separator(),
         heading("Çıktı"),
@@ -270,11 +255,8 @@ export function buildTitleMenus(panels: readonly PanelMeta[] = PANEL_REGISTRY): 
       id: "mod",
       label: "Mod",
       entries: [
-        heading("Veri ve Dünya"),
-        ...panelCategoryEntries(panels, "modding"),
-        separator(),
-        heading("3B ve Varlıklar"),
-        ...panelCategoryEntries(panels, "assets"),
+        heading("Oyunda dene"),
+        ...panelCategoryEntries(panels, "run"),
       ],
     },
     {

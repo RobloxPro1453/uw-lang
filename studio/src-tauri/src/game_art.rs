@@ -8,7 +8,6 @@
 //! (cracked, loose copy, no game) gets no art, and the UI falls back to plain
 //! colour. Studio never draws or generates substitute art.
 
-use crate::character_preview::detect_game_root;
 use crate::image_dds::decode_dds_bytes;
 use image::{imageops::FilterType, DynamicImage, ImageFormat};
 use serde::Serialize;
@@ -115,6 +114,69 @@ pub(crate) async fn game_art(workspace: String, name: String, max: Option<u32>) 
     })
     .await
     .map_err(|e| format!("game art task panicked: {e}"))?
+}
+
+fn steam_library_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    for vdf in [
+        r"C:\Program Files (x86)\Steam\steamapps\libraryfolders.vdf",
+        r"C:\Program Files\Steam\steamapps\libraryfolders.vdf",
+    ] {
+        let Ok(text) = std::fs::read_to_string(vdf) else {
+            continue;
+        };
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("\"path\"") {
+                let parts: Vec<&str> = rest.split('"').collect();
+                if parts.len() >= 2 {
+                    let lib = parts[1].replace("\\\\", "\\");
+                    roots.push(
+                        PathBuf::from(lib)
+                            .join("steamapps")
+                            .join("common")
+                            .join("MountBlade Warband"),
+                    );
+                }
+            }
+        }
+    }
+    roots
+}
+
+/// Locate the Warband install: nearest ancestor that contains `CommonRes` (the
+/// workspace is often `Modules/<mod>`), then `UW_WARBAND_DIR` / `UW_GAME_DIR`,
+/// then the standard Steam/GOG locations. Only returned when `CommonRes`
+/// actually exists.
+pub(crate) fn detect_game_root(workspace: &Path) -> Option<PathBuf> {
+    let mut cur: Option<&Path> = Some(workspace);
+    while let Some(dir) = cur {
+        if dir.join("CommonRes").is_dir() {
+            return Some(dir.to_path_buf());
+        }
+        cur = dir.parent();
+    }
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    for var in ["UW_WARBAND_DIR", "UW_GAME_DIR"] {
+        if let Ok(v) = std::env::var(var) {
+            let v = v.trim();
+            if !v.is_empty() {
+                candidates.push(PathBuf::from(v));
+            }
+        }
+    }
+    candidates.extend([
+        PathBuf::from(r"C:\Program Files (x86)\Steam\steamapps\common\MountBlade Warband"),
+        PathBuf::from(r"C:\Program Files\Steam\steamapps\common\MountBlade Warband"),
+        PathBuf::from(r"D:\SteamLibrary\steamapps\common\MountBlade Warband"),
+        PathBuf::from(r"E:\SteamLibrary\steamapps\common\MountBlade Warband"),
+        PathBuf::from(r"F:\SteamLibrary\steamapps\common\MountBlade Warband"),
+        PathBuf::from(r"C:\Program Files (x86)\Mount&Blade Warband"),
+        PathBuf::from(r"C:\Program Files\Mount&Blade Warband"),
+        PathBuf::from(r"C:\GOG Games\Mount & Blade Warband"),
+    ]);
+    candidates.extend(steam_library_roots());
+    candidates.into_iter().find(|c| c.join("CommonRes").is_dir())
 }
 
 #[cfg(test)]

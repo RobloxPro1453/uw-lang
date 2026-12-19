@@ -77,51 +77,6 @@ pub(crate) fn load_mod_inner(folder: String) -> Result<(ModSummary, uw_studio::s
     Ok((summary, loaded))
 }
 
-#[tauri::command]
-pub(crate) fn get_block_text(label: String, state: State<'_, AppState>) -> Result<String, String> {
-    let guard = lock_loaded(&state)?;
-    let loaded = guard
-        .as_ref()
-        .ok_or_else(|| "no mod loaded yet (call load_mod first)".to_string())?;
-    loaded
-        .block_texts
-        .get(&label)
-        .cloned()
-        .ok_or_else(|| format!("no block text for label `{label}` in the loaded mod"))
-}
-
-#[tauri::command]
-pub(crate) fn get_record_text(id: String, state: State<'_, AppState>) -> Result<String, String> {
-    let guard = lock_loaded(&state)?;
-    let loaded = guard
-        .as_ref()
-        .ok_or_else(|| "no mod loaded yet (call load_mod first)".to_string())?;
-    loaded
-        .record_texts
-        .get(&id)
-        .cloned()
-        .ok_or_else(|| format!("no record text for id `{id}` in the loaded mod"))
-}
-
-#[tauri::command]
-pub(crate) fn xrefs_for(target: String, state: State<'_, AppState>) -> Result<Vec<XrefHitOut>, String> {
-    let guard = lock_loaded(&state)?;
-    let loaded = guard
-        .as_ref()
-        .ok_or_else(|| "no mod loaded yet (call load_mod first)".to_string())?;
-    Ok(loaded
-        .doc
-        .xrefs(&target)
-        .into_iter()
-        .map(|hit| XrefHitOut {
-            kind: hit_kind_name(&hit.kind).to_string(),
-            op_name: hit.op_name,
-            block_label: hit.block_label,
-            table: hit.table,
-        })
-        .collect())
-}
-
 pub(crate) fn hit_kind_name(kind: &uw_studio::engine::HitKind) -> &'static str {
     use uw_studio::engine::HitKind;
     match kind {
@@ -129,61 +84,6 @@ pub(crate) fn hit_kind_name(kind: &uw_studio::engine::HitKind) -> &'static str {
         HitKind::JumpsToMenu => "jump",
         HitKind::Mentions => "mention",
     }
-}
-
-#[tauri::command]
-pub(crate) fn list_records(
-    table: String,
-    folder: Option<String>,
-    state: State<'_, AppState>,
-) -> Result<Vec<RecordRow>, String> {
-    let guard = lock_loaded(&state)?;
-    let loaded = guard
-        .as_ref()
-        .ok_or_else(|| "no mod loaded yet (call load_mod first)".to_string())?;
-    // Folder binding: a late loadMod(A) can replace the backend cache after
-    // the UI already moved to B; serving A's rows under B's table list is
-    // the failure this guards (the store re-caches the winner, this is the
-    // belt under that suspender). No folder arg = legacy unguarded read.
-    if let Some(want) = folder.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        // Case-fold only where the filesystem is case-insensitive: on
-        // case-sensitive systems `Mod` and `mod` are different folders.
-        let norm = |p: &str| {
-            let base = p.replace('\\', "/").trim_end_matches('/').to_owned();
-            if cfg!(windows) {
-                base.to_lowercase()
-            } else {
-                base
-            }
-        };
-        let have = if loaded.uw_dir.file_name().map(|n| n == "uw").unwrap_or(false) {
-            loaded
-                .uw_dir
-                .parent()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|| loaded.uw_dir.to_string_lossy().into_owned())
-        } else {
-            loaded.uw_dir.to_string_lossy().into_owned()
-        };
-        if norm(want) != norm(&have) {
-            return Err(format!(
-                "aktif mod değişti: kayıtlar {have} klasöründen, istenen {want}"
-            ));
-        }
-    }
-    Ok(loaded
-        .doc
-        .records
-        .get(&table)
-        .map(|rs| {
-            rs.iter()
-                .map(|r| RecordRow {
-                    id: r.id.clone(),
-                    value: r.value.clone(),
-                })
-                .collect()
-        })
-        .unwrap_or_default())
 }
 
 // ---------------------------------------------------------------------------
@@ -207,22 +107,6 @@ pub(crate) fn flow_to_json(flow: &uw_studio::data::Flow) -> serde_json::Value {
         "summary": flow.summary(),
         "clusters": flow.clusters(),
     })
-}
-
-#[tauri::command]
-pub(crate) fn flow_from_mod(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
-    let guard = lock_loaded(&state)?;
-    let loaded = guard
-        .as_ref()
-        .ok_or_else(|| "no mod loaded yet (call load_mod first)".to_string())?;
-    let flow = uw_studio::data::flow_from_rawops(&loaded.doc);
-    Ok(flow_to_json(&flow))
-}
-
-#[tauri::command]
-pub(crate) fn flow_demo() -> Result<serde_json::Value, String> {
-    let flow = uw_studio::data::parse_flow(uw_studio::data::DEMO_TEXT)?;
-    Ok(flow_to_json(&flow))
 }
 
 // ---------------------------------------------------------------------------
@@ -336,7 +220,6 @@ pub(crate) fn walk(dir: &Path, root: &Path, depth: usize, out: &mut Vec<FileEntr
 
 /// The Module System kit folder name. Writing anywhere inside it is refused
 /// (the kit is read-only reference material; see AGENTS.md rule 4).
-
 
 #[tauri::command]
 pub(crate) async fn read_text_file(path: String) -> Result<String, String> {
@@ -1943,7 +1826,6 @@ pub(crate) fn apply_ecosystem_update() -> Result<String, String> {
 // Locating the `uw` binary and running it
 // ---------------------------------------------------------------------------
 
-
 pub(crate) fn run_check_inner(root: String) -> Result<Vec<Diagnostic>, String> {
     let exe = locate_uw_inner()?;
     let mut cmd = Command::new(&exe);
@@ -2174,7 +2056,6 @@ pub(crate) fn run_job_inner(
     Ok(status.code().unwrap_or(-1))
 }
 
-
 // ---------------------------------------------------------------------------
 // Session helpers: CLI folder arg, game launch, log tail, capture runs
 // ---------------------------------------------------------------------------
@@ -2301,7 +2182,6 @@ pub(crate) fn read_log_tail_inner(path: String, lines: usize) -> Result<String, 
         .join("\n"))
 }
 
-
 /// Program allowlist for `run_capture_prog`: the Team panel's `git` is the
 /// only legitimate caller, so nothing else may run through this command.
 /// The first argument must be a read/status subcommand from the list
@@ -2365,51 +2245,6 @@ pub(crate) fn resolve_git() -> Result<PathBuf, String> {
         }
     }
     Err("`git` PATH üzerinde bulunamadı".to_string())
-}
-
-/// Run `git` in a directory and capture output (Team panel: `git status` /
-/// `git diff`). The program/subcommand surface is allowlisted above.
-#[tauri::command]
-pub(crate) async fn run_capture_prog(
-    program: String,
-    args: Vec<String>,
-    cwd: Option<String>,
-) -> Result<CaptureResult, String> {
-    validate_capture_prog(&program, &args)?;
-    let git = resolve_git()?;
-    tauri::async_runtime::spawn_blocking(move || {
-        // Repo yapılandırmasındaki diff/fsmonitor yardımcıları çalıştırılmasın:
-        // salt-okur sorgular dış program koşturmaz.
-        let sub = args.first().cloned().unwrap_or_default();
-        let mut argv: Vec<String> = vec![
-            "-c".to_string(),
-            "core.fsmonitor=false".to_string(),
-            sub.clone(),
-        ];
-        if matches!(sub.as_str(), "diff" | "log" | "show") {
-            argv.push("--no-ext-diff".to_string());
-            argv.push("--no-textconv".to_string());
-        }
-        argv.extend(args.iter().skip(1).cloned());
-        let mut cmd = Command::new(&git);
-        cmd.args(&argv).stdin(Stdio::null());
-        if let Some(dir) = cwd {
-            if !dir.is_empty() {
-                cmd.current_dir(dir);
-            }
-        }
-        hide_window(&mut cmd);
-        let out = cmd
-            .output()
-            .map_err(|e| format!("{program} çalıştırılamadı: {e}"))?;
-        Ok(CaptureResult {
-            code: out.status.code().unwrap_or(-1),
-            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-        })
-    })
-    .await
-    .map_err(|e| format!("iş yürütülürken hata: {e}"))?
 }
 
 // ---------------------------------------------------------------------------
@@ -2661,7 +2496,6 @@ pub(crate) fn collect_uw_files_with_flags(root: &Path) -> (Vec<PathBuf>, bool, b
     (out, depth_truncated, had_error)
 }
 
-
 pub(crate) fn collect_uw_files_rec(
     dir: &Path,
     depth: usize,
@@ -2743,20 +2577,6 @@ pub(crate) fn collect_uw_files_rec(
             out.push(path);
         }
     }
-}
-
-/// Records parsed directly from a UW project's own `.uw` sources (no decompile
-/// output needed): `{ tableName: [{id, value}] }` where `value` is the array
-/// of field tokens from the record body. See `record_body_tokens`.
-///
-/// The scan caps (200 files / depth 4 / 8 MB) and every skipped file are
-/// reported in the result instead of being silently swallowed: Forge /
-/// Translate must never present a cut-off scan as the whole project.
-#[tauri::command]
-pub(crate) async fn project_records(root: String) -> Result<ProjectRecordsOut, String> {
-    tauri::async_runtime::spawn_blocking(move || project_records_inner(root))
-        .await
-        .map_err(|e| format!("scan task panicked: {e}"))?
 }
 
 pub(crate) fn project_records_inner(root: String) -> Result<ProjectRecordsOut, String> {
@@ -3134,21 +2954,6 @@ pub(crate) fn save_record_text_inner(
     }
 }
 
-/// Save one edited record text field back to its `.uw` source (Translate /
-/// Forge panels). See `save_record_text_inner` for the anchor contract.
-#[tauri::command]
-pub(crate) async fn save_record_text(
-    root: String,
-    table: String,
-    record_id: String,
-    field: String,
-    text: String,
-) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || save_record_text_inner(&root, &table, &record_id, &field, &text))
-        .await
-        .map_err(|e| format!("save task panicked: {e}"))?
-}
-
 /** Replaces the quoted text of one `talk`/`reply` line in a project source
  *  file (Dialog Graph write side: graph dialog nodes are states, their
  *  lines' `origin` points at these source lines). The target line must
@@ -3265,25 +3070,6 @@ pub(crate) fn talk_line_save_inner(
     Ok(path_str)
 }
 
-/// Replaces the quoted text of one `talk`/`reply` source line (Dialog
-/// Graph write side). See `talk_line_save_inner`.
-#[tauri::command]
-pub(crate) async fn talk_line_save(
-    root: String,
-    file: String,
-    line: usize,
-    text: String,
-    from_state: String,
-    to_state: String,
-    player: bool,
-) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        talk_line_save_inner(&root, &file, line, &text, &from_state, &to_state, player)
-    })
-    .await
-    .map_err(|e| format!("save task panicked: {e}"))?
-}
-
 /// First existing file named like the `where`/`which` lookup for `name`.
 pub(crate) fn which_program(name: &str) -> Option<PathBuf> {
     let finder = if cfg!(windows) { "where" } else { "which" };
@@ -3372,11 +3158,6 @@ pub(crate) fn photocraft_path_inner() -> Option<PathBuf> {
         }
     }
     None
-}
-
-#[tauri::command]
-pub(crate) fn photocraft_path() -> Option<String> {
-    photocraft_path_inner().map(|p| p.to_string_lossy().into_owned())
 }
 
 // ---------------------------------------------------------------------------
@@ -3560,18 +3341,6 @@ fn photocraft_download_and_extract(dir: &Path, url: &str, expected_sha256: Optio
     Ok(())
 }
 
-/// Ensure the managed Photocraft copy exists and matches the latest GitHub
-/// release; downloads/updates it when needed. Returns the exe path.
-/// Offline-tolerant: with an existing copy and no network, returns it as-is.
-/// The download itself can take minutes: the command runs on a blocking
-/// thread so the window never freezes.
-#[tauri::command]
-pub(crate) async fn photocraft_ensure() -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(photocraft_ensure_inner)
-        .await
-        .map_err(|e| format!("photocraft task panicked: {e}"))?
-}
-
 pub(crate) fn photocraft_ensure_inner() -> Result<String, String> {
     // Serialize updates: marker read → download → extract → promote must be
     // one critical section (two calls would share download.zip/app_new and
@@ -3616,7 +3385,6 @@ pub(crate) fn photocraft_ensure_inner() -> Result<String, String> {
         Err("Photocraft kurulamadı".into())
     }
 }
-
 
 // ---------------------------------------------------------------------------
 // BRF viewer: parse_brf_summary / parse_brf_mesh (docs/bilgi/brf-formati.md)
