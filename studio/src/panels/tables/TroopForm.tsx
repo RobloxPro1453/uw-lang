@@ -617,7 +617,7 @@ export default function TroopForm(props: TroopFormProps) {
               );
             })}
             <div style={{ padding: "4px 10px", fontSize: 10.5, color: "var(--faint)" }}>
-              İpucu: özniteliklerde 3'ün katı önerilir. Aralık şemadan: 0–255 (8 bit).
+              Aralık: 0–255.
             </div>
           </section>
         ) : null}

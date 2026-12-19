@@ -3130,6 +3130,52 @@ pub(crate) fn table_backups_inner(root: &Path) -> Result<TableBackupsOut, String
     })
 }
 
+/// Writes real Table Editor answers for `examples/company` to `studio/.mock-fixtures/` so the
+/// browser-only development mode (`npm run dev:mock`) shows true data. Run by hand:
+/// `cargo test --manifest-path studio/src-tauri/Cargo.toml --lib dump_mock_fixtures -- --ignored`.
+#[cfg(test)]
+mod mock_fixtures {
+    #[test]
+    #[ignore = "writes development fixtures; run by hand"]
+    fn dump_mock_fixtures() {
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = repo.join("examples/company");
+        let out = repo.join("studio/.mock-fixtures");
+        std::fs::create_dir_all(&out).unwrap();
+        let project = super::table_project_records_inner(&root, None).expect("project records");
+        std::fs::write(out.join("table_project_records.json"), serde_json::to_vec(&project).unwrap()).unwrap();
+        for table in ["troops", "items", "party_templates", "parties", "factions", "skills", "scene_props", "quests"] {
+            match super::table_atlas_records_inner(&root, table) {
+                Ok(records) => std::fs::write(
+                    out.join(format!("table_atlas_records.{table}.json")),
+                    serde_json::to_vec(&records).unwrap(),
+                )
+                .unwrap(),
+                Err(e) => eprintln!("{table}: {e}"),
+            }
+        }
+        fn put<T: serde::Serialize>(out: &std::path::Path, name: &str, value: Result<T, String>) {
+            match value {
+                Ok(v) => std::fs::write(out.join(format!("{name}.json")), serde_json::to_vec(&v).unwrap()).unwrap(),
+                Err(e) => eprintln!("{name}: {e}"),
+            }
+        }
+        let r = root.to_string_lossy().into_owned();
+        put(&out, "story_project_index", crate::story::story_project_index_inner(&r));
+        put(&out, "story_native_dialogs", crate::story::story_native_dialogs_inner(Some(&root), None));
+        put(&out, "story_native_menus", crate::story::story_native_menus_inner(Some(&root)));
+        put(&out, "native_parties", super::native_parties_inner(&root));
+        put(&out, "map_zones_load", crate::map_zones::load_map_zones_with_meta_inner(&root));
+        put(&out, "map_doc_open", crate::map_doc::open_session_inner(&root));
+        put(&out, "tweak_load", crate::tweak::tweak_load_at(&r, None));
+        put(&out, "screen_project_screens", crate::screen::screen_project_inner(&r));
+        put(&out, "screen_backups", crate::screen::screen_backups_inner(&r, None));
+        if let Some(map) = crate::map_terrain::find_map_txt(Some(&root)) {
+            put(&out, "read_map_terrain", crate::map_terrain::render_map_txt(&map, true));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

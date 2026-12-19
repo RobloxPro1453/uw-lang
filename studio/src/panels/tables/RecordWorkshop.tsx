@@ -556,8 +556,13 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
   }, [atlas.items, projectItems]);
 
   const itemsById = useMemo(() => {
+    // Record ids are bare (`scythe`) while inventories write the kit name (`itm_scythe`):
+    // index both so a Native item is never reported as unknown.
     const map = new Map<string, TableRecord>();
-    for (const r of allItems) map.set(r.id, r);
+    for (const r of allItems) {
+      map.set(r.id, r);
+      if (!r.id.startsWith("itm_")) map.set(`itm_${r.id}`, r);
+    }
     return map;
   }, [allItems]);
 
@@ -574,7 +579,15 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
     return map;
   }, [atlas.troops, projectTroops, editor.created, data]);
 
-  const knownTroops = useMemo(() => new Set<string>(Array.from(troopsById.keys())), [troopsById]);
+  // Ids are bare (`swadian_militia`); record fields write the kit name (`trp_swadian_militia`).
+  const knownTroops = useMemo(() => {
+    const ids = new Set<string>();
+    for (const id of troopsById.keys()) {
+      ids.add(id);
+      if (!id.startsWith("trp_")) ids.add(`trp_${id}`);
+    }
+    return ids;
+  }, [troopsById]);
 
   // Generic per-table record indexes and select options (project wins over
   // Native; unsaved drafts are offered too). Shared by the S06/S07 forms and
@@ -642,7 +655,14 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
   );
 
   const factionOptions = useMemo(() => getRefOptions("factions"), [getRefOptions]);
-  const knownFactions = useMemo(() => new Set(factionOptions.map((o) => o.value)), [factionOptions]);
+  const knownFactions = useMemo(() => {
+    const ids = new Set<string>();
+    for (const o of factionOptions) {
+      ids.add(o.value);
+      if (!o.value.startsWith("fac_")) ids.add(`fac_${o.value}`);
+    }
+    return ids;
+  }, [factionOptions]);
   const troopOptions = useMemo(() => getRefOptions("troops"), [getRefOptions]);
   const troopIndexOptions = useMemo(() => {
     const byIndex = new Map<string, { value: string; label: string; sublabel?: string }>();

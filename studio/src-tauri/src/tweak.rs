@@ -528,7 +528,7 @@ fn external_conflicts_json(root: &Path, templates: &Templates) -> Vec<Value> {
     }
 }
 
-fn tweak_load_at(root: &str, kit_override: Option<Option<&Path>>) -> Result<Value, String> {
+pub(crate) fn tweak_load_at(root: &str, kit_override: Option<Option<&Path>>) -> Result<Value, String> {
     let canon = resolve_root(root)?;
     let Base { catalog, templates } = base()?;
     let owned_kit = match kit_override {

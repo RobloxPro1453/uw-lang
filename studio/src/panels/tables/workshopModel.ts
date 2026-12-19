@@ -1574,7 +1574,6 @@ export function troopWarnings(params: {
     recordId,
     flagsText,
     inventoryIds,
-    attributes,
     upgrades,
     itemsById,
     knownTroops,
@@ -1627,18 +1626,6 @@ export function troopWarnings(params: {
       field: "inventory",
       text: `Envanter 64 yuvayı aşıyor (${inventoryIds.length}); oyun yalnız ilk yuvaları kullanabilir (engellemez).`,
     });
-  }
-  for (const [part, label] of Object.entries(TROOP_ATTRIBUTE_LABELS)) {
-    if (part === "level") continue;
-    const raw = attributes[part];
-    if (raw === undefined || raw.trim() === "") continue;
-    const n = Number.parseInt(raw, 10);
-    if (Number.isFinite(n) && n > 0 && n % 3 !== 0) {
-      out.push({
-        field: `attributes.${part}`,
-        text: `${label} değeri 3'ün katı önerilir (${n}) — engellemez.`,
-      });
-    }
   }
   const cycle = upgradeCycle(recordId, upgrades);
   if (cycle) {

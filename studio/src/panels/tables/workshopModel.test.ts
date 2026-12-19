@@ -406,7 +406,7 @@ test("troopWarnings: guarantee/inventory, 64 slots, attribute hints and broken r
   assert.ok(warnings.includes("tanınmayan eşya: itm_missing"));
   assert.ok(warnings.includes("At garantisi"));
   assert.ok(!warnings.includes("Zırh garantisi"), "armor guarantee satisfied by body armor");
-  assert.ok(warnings.includes("3'ün katı"));
+  assert.ok(!warnings.includes("3'ün katı"), "no fake multiple-of-3 attribute rule");
   assert.ok(warnings.includes("döngüye"));
   assert.ok(warnings.includes("Fraksiyon bulunamadı"));
   const many = troopWarnings({

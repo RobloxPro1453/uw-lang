@@ -3,3 +3,6 @@ dist/
 *.tsbuildinfo
 src-tauri/target/
 src-tauri/gen/
+
+# Development fixtures for npm run dev:mock (generated, may hold Native data)
+.mock-fixtures/
