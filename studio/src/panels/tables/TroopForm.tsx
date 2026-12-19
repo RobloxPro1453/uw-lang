@@ -3,12 +3,11 @@
 // attributes, seven proficiencies, 42 skill cells (24 named + 18 reserved),
 // troop flags + 8 guarantees, two face codes and the advanced fields.
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { RotateCcw, Save, SquareArrowOutUpRight, Trash2 } from "lucide-react";
 import type { TableField, TableRecord } from "../../api";
 import SearchSelect from "../../components/SearchSelect";
 import {
-  TROOP_ATTRIBUTE_LABELS,
   TROOP_FLAG_LABELS,
   TROOP_GUARANTEE_LABELS,
   TROOP_PROFICIENCY_LABELS,
@@ -58,7 +57,6 @@ const groupHeader: CSSProperties = {
 };
 
 const hintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--faint)" };
-const errorHintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--error)" };
 
 function rowStyle(): CSSProperties {
   return {
@@ -101,13 +99,6 @@ export interface TroopFormProps {
   factionLabel?: string;
 }
 
-type TroopTab = "general" | "stats" | "equipment" | "links";
-const TROOP_TABS: ReadonlyArray<{ id: TroopTab; label: string }> = [
-  { id: "general", label: "Genel" },
-  { id: "stats", label: "Nitelikler" },
-  { id: "equipment", label: "Ekipman" },
-  { id: "links", label: "Bağlantılar" },
-];
 
 export default function TroopForm(props: TroopFormProps) {
   const {
@@ -137,7 +128,6 @@ export default function TroopForm(props: TroopFormProps) {
     links,
     factionLabel,
   } = props;
-  const [tab, setTab] = useState<TroopTab>("general");
 
   const locked = readOnly || isNative || record.mode === "decompile";
   const values = editor.values[editorKey] ?? {};
@@ -228,89 +218,6 @@ export default function TroopForm(props: TroopFormProps) {
 
   const editLabel = (label: string, tag?: string) => (tag ? `${label}${tag}: ${record.id}` : `${label}: ${record.id}`);
 
-  const renderNumberPart = (
-    sf: WorkshopSchemaField,
-    partName: string,
-    label: string,
-    width: number,
-    opts?: { bar?: boolean; maxHint?: number; min?: number; step?: number },
-  ) => {
-    const raw = display(sf, partName);
-    const parsed = parsePartInt(raw, width);
-    const max = parsed.max ?? 2 ** width - 1;
-    const min = opts?.min ?? 0;
-    const invalid = !parsed.ok || parsed.value < min;
-    const step = opts?.step ?? 1;
-    const set = (next: string) => onEdit(`${sf.name}.${partName}`, next, editLabel(label));
-    const nudge = (delta: number) => {
-      const cur = Number.isFinite(parsed.value) ? parsed.value : min;
-      const next = Math.max(min, Math.min(max, cur + delta * step));
-      set(String(next));
-    };
-    return (
-      <div key={`${sf.name}.${partName}`} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 10px" }}>
-        <span title={`${sf.name}.${partName}`} style={{ width: 142, fontSize: "var(--fs-md)", color: "var(--text)", flexShrink: 0 }}>
-          {label}
-        </span>
-        <button
-          type="button"
-          className="uw-btn uw-btn-sm"
-          style={{ width: 22, height: 24, padding: 0, justifyContent: "center" }}
-          disabled={locked || Number.isFinite(parsed.value) && parsed.value <= min}
-          aria-label={`${label} azalt`}
-          onClick={() => nudge(-1)}
-        >
-          −
-        </button>
-        <input
-          value={raw}
-          disabled={locked}
-          inputMode="numeric"
-          aria-label={label}
-          title={`Şema: ${sf.name}.${partName} · aralık ${min}–${max}`}
-          onChange={(e) => set(e.target.value)}
-          className="uw-input mono uw-num"
-          style={{
-            width: 64,
-            height: 24,
-            fontSize: "var(--fs-md)",
-            padding: "0 6px",
-            textAlign: "right",
-            borderColor: invalid ? "var(--error)" : undefined,
-          }}
-          spellCheck={false}
-        />
-        <button
-          type="button"
-          className="uw-btn uw-btn-sm"
-          style={{ width: 22, height: 24, padding: 0, justifyContent: "center" }}
-          disabled={locked || parsed.value >= max}
-          aria-label={`${label} artır`}
-          onClick={() => nudge(1)}
-        >
-          +
-        </button>
-        {opts?.bar ? (
-          <div
-            title={`${raw} / ${max}${opts.maxHint ? ` (tipik 0–${opts.maxHint})` : ""}`}
-            style={{ flex: 1, height: 6, borderRadius: 3, background: "var(--border)", overflow: "hidden", minWidth: 30 }}
-          >
-            <div
-              style={{
-                width: `${Math.max(0, Math.min(100, ((Number.isFinite(parsed.value) ? parsed.value : 0) / max) * 100))}%`,
-                height: "100%",
-                background: "var(--accent)",
-              }}
-            />
-          </div>
-        ) : null}
-        <span style={invalid ? errorHintStyle : hintStyle}>
-          {invalid ? `0–${max} aralığında tam sayı` : `0–${max}`}
-        </span>
-      </div>
-    );
-  };
-
   const renderScalar = (sf: WorkshopSchemaField, label: string, opts?: { help?: string; mono?: boolean }) => {
     // The id is the record's own; never the inherited base value (`like x`).
     const raw = sf.name === "id" ? record.id : display(sf);
@@ -373,58 +280,6 @@ export default function TroopForm(props: TroopFormProps) {
     return t.replace(/^.*\./, "");
   };
 
-  const refSelect = (
-    sf: WorkshopSchemaField,
-    label: string,
-    options: Array<{ value: string; label: string; sublabel?: string }>,
-    allowNone: boolean,
-  ) => {
-    const raw = display(sf);
-    const allOptions = allowNone
-      ? [{ value: "none", label: "0 · yok", sublabel: "none" }, ...options]
-      : options;
-    // Options carry bare record ids (swadian_militia) while fields hold the kit
-    // name (trp_swadian_militia): match either form.
-    let norm = refValue(raw);
-    if (!allOptions.some((o) => o.value === norm)) {
-      const bare = norm.replace(/^(trp|itm|fac|pt|p)_/, "");
-      if (allOptions.some((o) => o.value === bare)) norm = bare;
-    }
-    const exists = allOptions.some((o) => o.value === norm);
-    const value = exists ? norm : "";
-    return (
-      <div key={sf.name} style={{ ...rowStyle(), gridTemplateColumns: "180px minmax(0, 360px) 32px" }}>
-        <label
-          title={`${sf.name}${sf.source ? ` · ${sf.source}` : ""}`}
-          style={{ fontSize: "var(--fs-md)", color: "var(--text)", display: "flex", flexDirection: "column" }}
-        >
-          <span>{label}</span>
-          {sf.source ? <span className="mono uw-dev" style={hintStyle}>{sf.source}</span> : null}
-        </label>
-        <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-          <SearchSelect
-            value={value}
-            options={allOptions}
-            disabled={locked}
-            height={26}
-            searchPlaceholder={`${label} ara...`}
-            placeholder={value === "" ? "Seçin..." : undefined}
-            onChange={(next) => onEdit(sf.name, next === "none" ? "none" : next, editLabel(label))}
-          />
-          {!exists && norm !== "" ? (
-            <span style={hintStyle}>
-              Bulunamadı: <span className="mono">{raw}</span> (değer korunuyor)
-            </span>
-          ) : null}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4 }}>
-          {badgeFor(sf)}
-          {clearButton(sf)}
-        </div>
-      </div>
-    );
-  };
-
   // --- flags ---------------------------------------------------------------
   const flagNames = flagsSf ? parseFlagNamesFromText(display(flagsSf)) : [];
   const flagSet = new Set(flagNames);
@@ -468,37 +323,106 @@ export default function TroopForm(props: TroopFormProps) {
     list.push(w.text);
     warningsByField.set(w.field, list);
   }
-  const unknownFields = record.fields.filter(
-    (f) => f.written && !schema.fields.some((sf) => sf.name === f.name),
-  );
 
   const displayName = nameSf ? display(nameSf).trim() : "";
   const level = attrsSf && attrsSf.parts.some((p) => p.name === "level") ? display(attrsSf, "level").trim() : "";
-  const summary = [
-    record.id,
-    factionLabel,
-    level ? `Seviye ${level}` : "",
-    draft ? "kaydedilmedi" : isNative ? "oyunun kendi birliği" : record.like ? `${record.like} birliğinden türetildi` : "",
-  ].filter(Boolean);
+
+  // --- character sheet helpers (TASARIM_SISTEMI §6: one sheet, the
+  // everyday fields first, everything else folded under "Daha fazla") ----
+  const statTile = (sf: WorkshopSchemaField, partName: string, label: string) => {
+    const part = sf.parts.find((p) => p.name === partName);
+    if (!part) return null;
+    const raw = display(sf, partName);
+    const parsed = parsePartInt(raw, part.width);
+    return (
+      <label key={partName} className="uw-stat-tile" title={`0–${parsed.max ?? 2 ** part.width - 1}`}>
+        <input
+          value={raw}
+          disabled={locked}
+          inputMode="numeric"
+          aria-label={label}
+          className={parsed.ok ? "uw-stat-input" : "uw-stat-input invalid"}
+          onChange={(e) => onEdit(`${sf.name}.${partName}`, e.target.value, editLabel(label))}
+          spellCheck={false}
+        />
+        <span>{label}</span>
+      </label>
+    );
+  };
+  const profRow = (sf: WorkshopSchemaField, partName: string, label: string) => {
+    const part = sf.parts.find((p) => p.name === partName);
+    if (!part) return null;
+    const raw = display(sf, partName);
+    const parsed = parsePartInt(raw, part.width);
+    const pct = Math.max(0, Math.min(100, ((Number.isFinite(parsed.value) ? parsed.value : 0) / 500) * 100));
+    return (
+      <label key={partName} className="uw-prof-row">
+        <span className="uw-prof-label">{label}</span>
+        <span className="uw-prof-bar"><span style={{ width: `${pct}%` }} /></span>
+        <input
+          value={raw}
+          disabled={locked}
+          inputMode="numeric"
+          aria-label={label}
+          className={parsed.ok ? "uw-prof-input" : "uw-prof-input invalid"}
+          onChange={(e) => onEdit(`${sf.name}.${partName}`, e.target.value, editLabel(label))}
+          spellCheck={false}
+        />
+      </label>
+    );
+  };
+  const pickRef = (
+    sf: WorkshopSchemaField,
+    label: string,
+    options: Array<{ value: string; label: string; sublabel?: string }>,
+    noneLabel: string,
+  ) => {
+    const raw = display(sf);
+    const all = [{ value: "none", label: noneLabel }, ...options];
+    let norm = refValue(raw);
+    if (!all.some((o) => o.value === norm)) {
+      const bare = norm.replace(/^(trp|itm|fac|pt|p)_/, "");
+      if (all.some((o) => o.value === bare)) norm = bare;
+    }
+    return (
+      <div className="uw-sheet-pick">
+        <SearchSelect
+          value={all.some((o) => o.value === norm) ? norm : ""}
+          options={all}
+          disabled={locked}
+          height={30}
+          searchPlaceholder={`${label} ara...`}
+          placeholder={noneLabel}
+          onChange={(next) => onEdit(sf.name, next === "none" ? "none" : next, editLabel(label))}
+        />
+      </div>
+    );
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1, overflow: "hidden" }}>
-      <header className="uw-record-header">
+      <header className="uw-record-header" style={{ paddingBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <h1 className="uw-record-title">{displayName || record.id}</h1>
+            {nameSf && !locked ? (
+              <input
+                className="uw-title-input"
+                value={display(nameSf)}
+                aria-label="Birliğin adı"
+                placeholder="Birliğin adı"
+                onChange={(e) => onEdit(nameSf.name, e.target.value, editLabel("Ad"))}
+                spellCheck={false}
+              />
+            ) : (
+              <h1 className="uw-record-title">{displayName || record.id}</h1>
+            )}
             <div className="uw-record-summary">
-              {summary.map((part, i) => (
-                <span key={i} className={i === 0 ? "mono" : undefined}>{part}</span>
-              ))}
+              <span>{factionLabel || "Fraksiyonsuz"}</span>
+              {level ? <span>Seviye {level}</span> : null}
+              {draft ? <span>kaydedilmedi</span> : isNative ? <span>oyunun kendi birliği</span> : null}
               {duplicate ? <span style={{ color: "var(--error)" }}>iki dosyada tanımlı: kaydedilemez</span> : null}
             </div>
           </div>
-          {!draft && !isNative ? (
-            <button type="button" className="uw-btn uw-btn-ghost" title="Bu birliğin kodunu aç" onClick={onOpenCode}>
-              <SquareArrowOutUpRight size={13} /> Kod
-            </button>
-          ) : null}
           {draft ? (
             <button type="button" className="uw-btn uw-btn-ghost" onClick={onCancelDraft} title="Kaydedilmemiş taslağı at (Del)">
               <Trash2 size={13} /> Vazgeç
@@ -526,130 +450,85 @@ export default function TroopForm(props: TroopFormProps) {
             </button>
           )}
         </div>
-        <nav className="uw-page-tabs" role="tablist" aria-label="Birlik bölümleri">
-          {TROOP_TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              className={tab === t.id ? "active" : ""}
-              onClick={() => setTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
       </header>
 
-      <div className="uw-scroll" style={{ flex: 1, overflow: "auto", paddingBottom: 18 }}>
+      <div className="uw-scroll" style={{ flex: 1, overflow: "auto", paddingBottom: 32 }}>
         {saveError ? (
-          <div className="uw-banner uw-banner-error" style={{ margin: "10px 12px 0", userSelect: "text", whiteSpace: "pre-wrap" }}>
+          <div className="uw-banner uw-banner-error" style={{ margin: "12px 32px 0", userSelect: "text", whiteSpace: "pre-wrap" }}>
             Kaydedilemedi: {saveError}
           </div>
         ) : null}
         {record.error ? (
-          <div className="uw-banner uw-banner-error" style={{ margin: "10px 12px 0", userSelect: "text", whiteSpace: "pre-wrap" }}>
+          <div className="uw-banner uw-banner-error" style={{ margin: "12px 32px 0", userSelect: "text", whiteSpace: "pre-wrap" }}>
             {record.error}
-          </div>
-        ) : null}
-        {computed.missingRequired.length > 0 ? (
-          <div className="uw-banner uw-banner-info" style={{ margin: "16px 32px 0", maxWidth: 760 }}>
-            <span className="mono">like none</span> için zorunlu alanlar yazılmalı:{" "}
-            {computed.missingRequired.map((f) => schemaOf(f) ? f : f).join(", ")}
           </div>
         ) : null}
         {isNative ? (
           <div className="uw-banner uw-banner-info" style={{ margin: "16px 32px 0", maxWidth: 760 }}>
-            Oyunun kendi birliği. Değiştirmek için <b>Düzenle</b>'ye basın; değişiklikler projenize yazılır, oyunun dosyalarına dokunulmaz.
-          </div>
-        ) : null}
-        {record.mode === "decompile" ? (
-          <div className="uw-banner uw-banner-info" style={{ margin: "16px 32px 0", maxWidth: 760 }}>
-            Bu klasör salt okunur. Düzenlemek için bir UW projesi açın.
+            Oyunun kendi birliği. Değiştirmek için <b>Düzenle</b>'ye bas.
           </div>
         ) : null}
         {warnings.length > 0 ? (
-          <div className="uw-banner uw-banner-warn" style={{ margin: "10px 12px 0", display: "flex", flexDirection: "column", gap: 2 }}>
+          <div className="uw-banner uw-banner-warn" style={{ margin: "12px 32px 0", display: "flex", flexDirection: "column", gap: 2 }}>
             {warnings.map((w, i) => (
-              <span key={i}>⚠ {w.text}</span>
+              <span key={i}>{w.text}</span>
             ))}
           </div>
         ) : null}
-        {unknownFields.length > 0 ? (
-          <div className="uw-banner uw-banner-warn uw-dev" style={{ margin: "10px 12px 0" }}>
-            Şemada olmayan yazılı alanlar (form düzenlemez): <span className="mono">{unknownFields.map((f) => f.name).join(", ")}</span>
-          </div>
-        ) : null}
 
-        {tab === "general" ? (<>
-        {/* 1. Identity & promotion */}
-        <section style={groupStyle}>
-          <div style={groupHeader}>
-            Kimlik ve terfi
-          </div>
-          {idSf ? renderScalar(idSf, "Kimlik (id)", { mono: true }) : null}
-          {nameSf ? renderScalar(nameSf, "Tekil Ad") : null}
-          {pluralSf ? renderScalar(pluralSf, "Çoğul Ad") : null}
-          {upgrade1Sf ? refSelect(upgrade1Sf, "Terfi 1", troopOptions, true) : null}
-          {upgrade2Sf ? refSelect(upgrade2Sf, "Terfi 2", troopOptions, true) : null}
-          {factionSf ? refSelect(factionSf, "Fraksiyon", factionOptions, true) : null}
-        </section>
-
-        </>) : null}
-        {tab === "stats" ? (<>
-        {/* 2. Attributes */}
-        {attrsSf ? (
-          <section style={groupStyle}>
-            <div style={groupHeader}>
-              Öznitelikler
-              <span style={{ flex: 1 }} />
-              {badgeFor(attrsSf)}
-              {clearButton(attrsSf)}
+        <div className="uw-sheet">
+          <section className="uw-sheet-section">
+            <h2>Kim</h2>
+            <div className="uw-sheet-line">
+              <span className="uw-sheet-label">Fraksiyonu</span>
+              {factionSf ? pickRef(factionSf, "Fraksiyon", factionOptions, "Fraksiyonsuz") : null}
             </div>
-            {["strength", "agility", "intelligence", "charisma", "level"].map((partName) => {
-              const part = attrsSf.parts.find((p) => p.name === partName);
-              if (!part) return null;
-              return renderNumberPart(
-                attrsSf,
-                partName,
-                TROOP_ATTRIBUTE_LABELS[partName] ?? partName,
-                part.width,
-                { step: 1, min: 0 },
-              );
-            })}
-            <div style={{ padding: "4px 10px", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
-              Aralık: 0–255.
+            <div className="uw-sheet-line">
+              <span className="uw-sheet-label">Terfi eder</span>
+              {upgrade1Sf ? pickRef(upgrade1Sf, "Terfi", troopOptions, "Terfi etmez") : null}
+              {upgrade2Sf && (refValue(display(upgrade2Sf)) !== "none" || (upgrade1Sf && refValue(display(upgrade1Sf)) !== "none")) ? (
+                <>
+                  <span className="uw-sheet-or">ya da</span>
+                  {pickRef(upgrade2Sf, "İkinci terfi", troopOptions, "—")}
+                </>
+              ) : null}
             </div>
           </section>
-        ) : null}
 
-        {/* 3. Weapon proficiencies */}
-        {profSf ? (
-          <section style={groupStyle}>
-            <div style={groupHeader}>
-              Silah yetkinlikleri
-              <span style={{ flex: 1 }} />
-              {badgeFor(profSf)}
-              {clearButton(profSf)}
-            </div>
-            {["one_handed", "two_handed", "polearm", "archery", "crossbow", "throwing", "firearm"].map((partName) => {
-              const part = profSf.parts.find((p) => p.name === partName);
-              if (!part) return null;
-              return renderNumberPart(
-                profSf,
-                partName,
-                TROOP_PROFICIENCY_LABELS[partName] ?? partName,
-                part.width,
-                { bar: true, maxHint: 1000, step: 1 },
-              );
-            })}
-            <div style={{ padding: "4px 10px", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
-              Tipik oyun aralığı 0–1000; üst sınır şemadan 1023 (10 bit).
-            </div>
-          </section>
-        ) : null}
+          {attrsSf ? (
+            <section className="uw-sheet-section">
+              <h2>Güç</h2>
+              <div className="uw-stat-row">
+                {statTile(attrsSf, "level", "Seviye")}
+                {statTile(attrsSf, "strength", "Güç")}
+                {statTile(attrsSf, "agility", "Çeviklik")}
+                {statTile(attrsSf, "intelligence", "Zekâ")}
+                {statTile(attrsSf, "charisma", "Karizma")}
+              </div>
+            </section>
+          ) : null}
 
+          {profSf ? (
+            <section className="uw-sheet-section">
+              <h2>Silah ustalığı</h2>
+              <div className="uw-prof-grid">
+                {["one_handed", "two_handed", "polearm", "archery", "crossbow", "throwing", "firearm"].map((n) =>
+                  profRow(profSf, n, TROOP_PROFICIENCY_LABELS[n] ?? n),
+                )}
+              </div>
+            </section>
+          ) : null}
+
+          {equipment ? (
+            <section className="uw-sheet-section">
+              <h2>Teçhizat</h2>
+              {equipment}
+            </section>
+          ) : null}
+
+          <details className="uw-more">
+            <summary>Daha fazla ayar</summary>
+            {pluralSf ? renderScalar(pluralSf, "Çoğul adı") : null}
         {/* 4. Skills */}
         {skillsSf ? (
           <section style={groupStyle}>
@@ -748,8 +627,6 @@ export default function TroopForm(props: TroopFormProps) {
           </section>
         ) : null}
 
-        </>) : null}
-        {tab === "general" ? (<>
         {/* 5. Flags & guarantees */}
         {flagsSf ? (
           <section style={groupStyle}>
@@ -889,9 +766,22 @@ export default function TroopForm(props: TroopFormProps) {
           </details>
         </section>
 
-        </>) : null}
-        {tab === "equipment" ? <div style={{ padding: "8px 20px" }}>{equipment}</div> : null}
-        {tab === "links" ? <div style={{ padding: "8px 20px" }}>{links}</div> : null}
+        {idSf ? <div className="uw-dev">{renderScalar(idSf, "Kimlik (id)", { mono: true })}</div> : null}
+        {links ? (
+          <section style={groupStyle}>
+            <div style={groupHeader}>Bağlantılar</div>
+            {links}
+          </section>
+        ) : null}
+        {!draft && !isNative ? (
+          <div style={{ padding: "12px 0" }}>
+            <button type="button" className="uw-btn" title="Bu birliğin kodunu aç" onClick={onOpenCode}>
+              <SquareArrowOutUpRight size={13} /> Kodunu aç
+            </button>
+          </div>
+        ) : null}
+          </details>
+        </div>
 
         {/* Warnings by field */}
         {warningsByField.size > 0 ? (

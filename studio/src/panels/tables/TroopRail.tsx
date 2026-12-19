@@ -254,9 +254,9 @@ export default function TroopRail(props: TroopRailProps) {
         ))}
       </div>
 
-      </>) : (<div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: 24, alignItems: "start" }}><div>
-      <div style={{ ...sectionTitle, display: "flex", alignItems: "center", gap: 6 }}>
-        <span>Envanter ({inventoryIds.length}/64)</span>
+      </>) : (<div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 260px", gap: 24, alignItems: "start" }}><div>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+        <span style={{ color: "var(--muted)", fontSize: "var(--fs-md)" }}>{inventoryIds.length} eşya</span>
         <span style={{ flex: 1 }} />
         <button
           type="button"
@@ -382,6 +382,7 @@ export default function TroopRail(props: TroopRailProps) {
             return (
               <div
                 key={`${id}:${idx}`}
+                className="uw-inv-row"
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -392,9 +393,7 @@ export default function TroopRail(props: TroopRailProps) {
                 }}
                 onClick={() => setSelectedItemIdx(idx)}
               >
-                <span className="uw-num" style={{ width: 18, textAlign: "right", fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
-                  {idx + 1}
-                </span>
+
                 <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }} title={id}>
                   <span
                     style={{
@@ -416,6 +415,7 @@ export default function TroopRail(props: TroopRailProps) {
                     {item ? itemSummary(item) || "—" : "eşya bulunamadı"}
                   </span>
                 </div>
+                <span className="uw-inv-actions">
                 <button
                   type="button"
                   aria-label="yukarı taşı"
@@ -454,6 +454,7 @@ export default function TroopRail(props: TroopRailProps) {
                 >
                   <Trash2 size={12} />
                 </button>
+                </span>
               </div>
             );
           })
@@ -462,8 +463,7 @@ export default function TroopRail(props: TroopRailProps) {
 
       </div>
       <div>
-      <div style={sectionTitle}>Görünüm</div>
-      <CharacterPreview record={record} inventoryIds={inventoryIds} itemsById={itemsById} compact />
+      <CharacterPreview record={record} inventoryIds={inventoryIds} itemsById={itemsById} compact viewportOnly />
       </div></div>)}
     </div>
   );

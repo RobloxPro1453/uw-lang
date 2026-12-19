@@ -90,6 +90,8 @@ export interface CharacterPreviewProps {
   compact?: boolean;
   /** Increment from a host panel to force a source rescan and table reload. */
   refreshSignal?: number;
+  /** Only the 3D view: no header, slot list, controls or inventory. */
+  viewportOnly?: boolean;
   /** Receives a portrait (PNG data URL) each time the view settles. */
   onPortrait?: (dataUrl: string) => void;
 }
@@ -1006,7 +1008,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
       }}
     >
       {/* Header / scan status */}
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+      <div className={props.viewportOnly ? "uw-dev" : undefined} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
         <span style={{ fontWeight: 700, color: "var(--text-strong)", fontSize: "var(--fs-md)" }}>
           {record ? `${itemNameOf(record)}` : "Birlik seçilmedi"}
         </span>
@@ -1031,7 +1033,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
           <RefreshCw size={12} /> Kaynakları Yenile
         </button>
       </div>
-      <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.45 }}>
+      <div className={props.viewportOnly ? "uw-dev" : undefined} style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.45 }}>
         {indexLoading
           ? "BRF kaynakları taranıyor…"
           : index
@@ -1047,6 +1049,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
       {blockingErrors.length > 0 ? (
         <div
           role="alert"
+          className={props.viewportOnly ? "uw-dev" : undefined}
           style={{
             border: "1px solid var(--error)",
             borderRadius: 4,
@@ -1160,6 +1163,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
         ) : null}
       </div>
 
+      {props.viewportOnly ? null : (<>
       {/* Warnings + hidden layers */}
       {allWarnings.length > 0 || plan.hiddenLayers.length > 0 ? (
         <div
@@ -1541,6 +1545,7 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
           Açık menüler en fazla {MENU_PAGE_SIZE} seçenek gösterir; aynı ada tıklayarak kapatabilirsiniz.
         </div>
       ) : null}
+      </>)}
     </div>
   );
 }

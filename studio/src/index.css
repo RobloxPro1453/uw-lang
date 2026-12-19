@@ -2438,3 +2438,134 @@ button {
 .uw-story-card:focus-within .uw-story-actions {
   visibility: visible;
 }
+
+/* Character sheet (TASARIM_SISTEMI §6): troop page as one calm sheet. */
+.uw-title-input {
+  width: 100%;
+  max-width: 560px;
+  font-family: var(--font-display, inherit);
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--text-strong);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  padding: 2px 6px;
+  margin-left: -7px;
+}
+.uw-title-input:hover { border-color: var(--border); }
+.uw-title-input:focus { outline: none; border-color: var(--accent); background: var(--input-bg); }
+.uw-sheet {
+  max-width: 820px;
+  padding: 8px 32px 0;
+}
+.uw-sheet-section {
+  padding: 22px 0 6px;
+}
+.uw-sheet-section + .uw-sheet-section {
+  border-top: 1px solid var(--border);
+}
+.uw-sheet-section h2 {
+  margin: 0 0 14px;
+  font-family: var(--font-display, inherit);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.uw-sheet-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.uw-sheet-label {
+  width: 110px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+.uw-sheet-pick { width: 260px; }
+.uw-sheet-or { color: var(--muted); font-size: var(--fs-md); }
+.uw-stat-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 104px));
+  gap: 12px;
+}
+.uw-stat-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.uw-stat-input {
+  width: 100%;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+  background: transparent;
+  border: none;
+  outline: none;
+}
+.uw-stat-input.invalid, .uw-prof-input.invalid { color: var(--error); }
+.uw-stat-tile:focus-within { border-color: var(--accent); }
+.uw-prof-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 32px;
+}
+.uw-prof-row {
+  display: grid;
+  grid-template-columns: 110px 1fr 48px;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-md);
+}
+.uw-prof-label { color: var(--text); }
+.uw-prof-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+.uw-prof-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.uw-prof-input {
+  width: 48px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--text-strong);
+  padding: 2px 4px;
+}
+.uw-prof-input:hover { border-color: var(--border); }
+.uw-prof-input:focus { outline: none; border-color: var(--accent); }
+.uw-more {
+  margin-top: 24px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.uw-more > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  list-style: none;
+  padding: 4px 0;
+}
+.uw-more > summary::before { content: "▸ "; }
+.uw-more[open] > summary::before { content: "▾ "; }
+.uw-more[open] > summary { margin-bottom: 8px; }
+.uw-inv-row .uw-inv-actions { display: inline-flex; gap: 2px; visibility: hidden; }
+.uw-inv-row:hover .uw-inv-actions, .uw-inv-row:focus-within .uw-inv-actions { visibility: visible; }
