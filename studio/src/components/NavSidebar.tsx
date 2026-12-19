@@ -137,7 +137,9 @@ export default function NavSidebar({ onOpenSettings }: { onOpenSettings: () => v
       if (base === "console" || base === "problems") return;
       document.documentElement.dataset.page = base;
       if (base === "editor") return;
-      setActive(keyForPanel(p.id, p.params as Record<string, unknown> | undefined));
+      // One Tables panel serves several items; the item clicked last wins,
+      // since the panel's own params can lag behind (updateParameters).
+      setActive((prev) => (base === "tables" && prev.startsWith("tables:") ? prev : keyForPanel(p.id, p.params as Record<string, unknown> | undefined)));
     };
     sync();
     const d = dock.onDidActivePanelChange(sync);

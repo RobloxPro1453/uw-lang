@@ -2264,3 +2264,122 @@ button {
 :root[data-theme="warband"] .uw-nav {
   background-image: var(--wb-parchment-tex);
 }
+
+/* ── Upgrade tree (Troops page) ─────────────────────────────────────── */
+.uw-tree-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  flex-shrink: 0;
+}
+.uw-tree-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+/* Blueprint sheet: fine and coarse grid lines in the accent tone. */
+.uw-blueprint {
+  --bp-line: color-mix(in srgb, var(--accent) 14%, transparent);
+  --bp-line-strong: color-mix(in srgb, var(--accent) 26%, transparent);
+  background-color: color-mix(in srgb, var(--accent) 6%, var(--bg));
+  background-image:
+    linear-gradient(var(--bp-line-strong) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bp-line-strong) 1px, transparent 1px),
+    linear-gradient(var(--bp-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bp-line) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+}
+:root[data-theme="warband"] .uw-blueprint {
+  background-color: #eadcbc;
+  background-image:
+    var(--wb-parchment-tex),
+    radial-gradient(ellipse at center, transparent 55%, rgba(90, 60, 25, 0.22) 100%);
+  background-size: auto, 100% 100%;
+}
+.uw-tree-edge {
+  fill: none;
+  stroke: var(--text-strong);
+  stroke-opacity: 0.55;
+  stroke-width: 2;
+}
+:root[data-theme="warband"] .uw-tree-edge {
+  stroke: #2a1c0e;
+  stroke-opacity: 0.85;
+  stroke-width: 2.5;
+}
+.uw-tree-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.uw-tree-medal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface-elevated);
+  border: 2px solid var(--border-strong);
+  color: var(--muted);
+  box-shadow: 0 2px 6px var(--shadow);
+  transition: transform var(--motion-fast) var(--motion-accent);
+}
+.uw-tree-node:hover .uw-tree-medal {
+  transform: scale(1.08);
+  border-color: var(--accent);
+  color: var(--text-strong);
+}
+.uw-tree-node.mine .uw-tree-medal {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.uw-tree-node.selected .uw-tree-medal {
+  outline: 3px solid var(--accent-soft);
+  outline-offset: 2px;
+}
+.uw-tree-name {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-strong);
+  text-align: center;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.uw-tree-level {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+:root[data-theme="warband"] .uw-tree-medal {
+  background: radial-gradient(circle at 35% 30%, #f6ecd3, #d9c59b);
+  border-color: #6d5430;
+  color: #3a2814;
+}
+:root[data-theme="warband"] .uw-tree-node.mine .uw-tree-medal {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+:root[data-theme="warband"] .uw-tree-name {
+  font-family: var(--font-display);
+  color: #24170a;
+}
+.uw-tree-empty {
+  padding: 48px;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}

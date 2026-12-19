@@ -35,6 +35,8 @@ import SearchSelect from "../../components/SearchSelect";
 import RawTablesPanel from "./RawTablesPanel";
 import TroopForm from "./TroopForm";
 import TroopRail from "./TroopRail";
+import UpgradeTreeView from "./UpgradeTreeView";
+import { roleFromItemTypes, type TreeTroop } from "./upgradeTree";
 import ItemForm from "./ItemForm";
 import ItemRail, { type ItemCodeHit, type ItemTroopUse } from "./ItemRail";
 import SchemaForm from "./SchemaForm";
@@ -75,6 +77,7 @@ import {
   extractRefValues,
   initialDisplay,
   itemTypeLabel,
+  itemTypeOf,
   itemTypeOfNames,
   itemWarnings,
   listItemCount,
@@ -247,6 +250,8 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
   const [factionFilter, setFactionFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [onlyWritten, setOnlyWritten] = useState(true);
+  const [treeView, setTreeView] = useState(false);
+  const [treeFaction, setTreeFaction] = useState("");
   const { openContextMenu } = useContextMenu();
   const devDetails = useDevDetails();
   const [listLimit, setListLimit] = useState(300);
@@ -2471,6 +2476,44 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
     const opt = factionOptions.find((o) => o.value === raw || o.value === bare);
     return opt?.label?.replace(/^.*·\s*/, "") || bare;
   })();
+  // Upgrade tree data (Troops page, "Terfi ağacı"): every troop, project and game.
+  const normFaction = (raw: string) => raw.trim().replace(/^.*\./, "").replace(/^fac_/, "");
+  const treeTroops: TreeTroop[] = useMemo(() => {
+    if (activeTable !== "troops" || !schema) return [];
+    const f = (n: string) => schema.fields.find((x) => x.name === n);
+    const nameSf = f("name");
+    const attrsSf = f("attributes");
+    const facSf = f("faction");
+    const u1 = f("upgrade_1");
+    const u2 = f("upgrade_2");
+    const inv = f("inventory");
+    return entries.map((e) => {
+      const lvl = attrsSf && attrsSf.parts.some((p) => p.name === "level") ? Number(displayForEntry(e, attrsSf, "level")) : NaN;
+      const types = inv
+        ? parseRefListFromText(displayForEntry(e, inv)).map((id) => {
+            const it = itemsById.get(id) ?? itemsById.get(id.replace(/^itm_/, ""));
+            return it ? itemTypeOf(it) : "";
+          })
+        : [];
+      return {
+        key: e.key,
+        id: e.record.id,
+        name: (nameSf ? displayForEntry(e, nameSf) : "").trim() || e.record.id,
+        level: Number.isFinite(lvl) ? lvl : null,
+        faction: facSf ? normFaction(displayForEntry(e, facSf)) : "",
+        upgrades: [u1, u2].map((sf) => (sf ? displayForEntry(e, sf) : "")).filter(Boolean),
+        role: roleFromItemTypes(types),
+        isNative: e.isNative,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTable, schema, entries, itemsById, displayForEntry]);
+  const treeFactionValue =
+    treeFaction ||
+    (selectedEntry ? treeTroops.find((t) => t.key === selectedEntry.key)?.faction ?? "" : "") ||
+    treeTroops.find((t) => !t.isNative)?.faction ||
+    "";
+
   const selectedItemNameSf = schema?.fields.find((f) => f.name === "name");
   const selectedItemFlagsSf = schema?.fields.find((f) => f.name === "item_flags");
   const selectedItemMeshes =
@@ -2697,6 +2740,16 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                 Tümü
               </button>
             </div>
+            {activeTable === "troops" ? (
+              <div className="uw-segmented" role="group" aria-label="Görünüm">
+                <button type="button" className={!treeView ? "active" : ""} onClick={() => setTreeView(false)}>
+                  Liste
+                </button>
+                <button type="button" className={treeView ? "active" : ""} onClick={() => setTreeView(true)}>
+                  Terfi ağacı
+                </button>
+              </div>
+            ) : null}
             <span style={{ flex: 1 }} />
             {!data?.atlasFound && data ? (
               <span
@@ -2861,7 +2914,23 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
               ) : (
                 <>
                   {/* Three columns */}
-                  <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
+                  <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden", position: "relative" }}>
+                    {treeView && activeTable === "troops" ? (
+                      <div style={{ position: "absolute", inset: 0, zIndex: 3, display: "flex", background: "var(--bg)" }}>
+                        <UpgradeTreeView
+                          troops={treeTroops}
+                          faction={treeFactionValue}
+                          factionOptions={factionOptions}
+                          selectedKey={selectedKey}
+                          onFaction={setTreeFaction}
+                          onOpen={(key) => {
+                            setOnlyWritten(!treeTroops.find((t) => t.key === key)?.isNative);
+                            setSelectedKey(key);
+                            setTreeView(false);
+                          }}
+                        />
+                      </div>
+                    ) : null}
                     {/* Left list */}
                     <div
                       style={{
