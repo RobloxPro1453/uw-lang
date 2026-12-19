@@ -138,9 +138,18 @@ menu deney_ui_menu {
     option d13 "13 - Ek: onay kutusu, ipucu ve menu dugmesi" {
         deney13_ekler.start()
     }
+    // The engine shows at most 16 options in one menu (owner's game, 2026-12-19: options 17-20
+    // never appeared), so 14, 14A, 14B and OLCUM live in a second menu.
+    option devam "DEVAMI: 14, 14A, 14B ve OLCUM sayfalari" {
+        deney_ui_menu2.jump()
+    }
     option harita "Haritaya don (deneyleri kapat)" {
         screen.map()
     }
+}
+
+menu deney_ui_menu2 {
+    text = "ARAYUZ DENEYLERI (devami) — 14, 14A, 14B ve OLCUM sayfalari."
     option d14 "14 - Ek (en son): arka plan sunumu (start_background)" {
         deney14_arka.start_background()
     }
@@ -152,6 +161,9 @@ menu deney_ui_menu {
     }
     option olcum "OLCUM - overlay olcum sayfalari (her sayfanin ekran goruntusunu al)" {
         olcum_menu.jump()
+    }
+    option geri "Geri (deney listesi)" {
+        deney_ui_menu.jump()
     }
 }
 
@@ -184,6 +196,17 @@ menu olcum_menu {
     option o09 "O9 - slider (create_slider_overlay)" {
         olcum09_slider.start()
     }
+    option devam "DEVAMI: O10 - O17" {
+        olcum_menu2.jump()
+    }
+    option geri "Geri - Ana deney menusu" {
+        deney_ui_menu.jump()
+    }
+}
+
+// Second half of the measurement pages (the engine shows at most 16 options per menu).
+menu olcum_menu2 {
+    text = "OLCUM (devami) — O10 - O17. Her sayfanin ekran goruntusunu al."
     option o10 "O10 - number_box (create_number_box_overlay)" {
         olcum10_number_box.start()
     }

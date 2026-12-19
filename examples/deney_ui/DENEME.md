@@ -12,7 +12,7 @@ uw build examples/deney_ui
 Sonra Warband launcher'ından `deney_ui` modunu seçip **Yeni Oyun**'a bas.
 
 - Motorun karakter ekranı / yüz editörü bir kez çıkabilir; normaldir, hızlıca geç.
-- Ardından **ARAYUZ DENEYLERI** menüsü açılır: her deney bir seçenektir (1–14, 11A/11B, 14A/14B) ve **OLCUM** bölümü ölçüm sayfalarını açar.
+- Ardından **ARAYUZ DENEYLERI** menüsü açılır: her deney bir seçenektir (1–13, 11A/11B). **14, 14A, 14B ve OLCUM** için listedeki **DEVAMI** seçeneğine gir. Motor bir menüde en fazla 16 seçenek gösteriyor.
 - Menü açılmazsa veya bir ekrandan haritaya düşersen: haritada **Kamp → Arayuz deneyleri (deney listesi)** aynı menüyü açar.
 - Her deney ekranının başında deney numarası, **BAK** (neye bakılacak) ve **SONUC** (1 = EVET, 2 = HAYIR) yazar.
 - Ekranı kapatmak için sağ alttaki **Kapat / Esc** düğmesi veya **Esc** kullanılır.
@@ -122,7 +122,7 @@ Sonuçları sohbette **`1: evet, 2: hayır, 3: evet…`** diye bildir; olumsuzsa
 ## OLCUM — overlay ölçüm sayfaları
 
 Amaç: her overlay türünün konulduğu (x,y) noktasını ve motorun geri okuduğu konumu görmek.
-Menüde **OLCUM - overlay olcum sayfalari** seçeneğini aç; O1–O17 sayfalarını sırayla gez.
+**DEVAMI → OLCUM** seçeneğini aç; O1–O9 ilk menüde, O10–O17 **DEVAMI: O10 - O17** içinde. Sayfaları sırayla gez.
 **Her sayfanın ekran görüntüsünü al, sohbete yapıştır.** Sayfa 60 saniye sonra kendiliğinden kapanır; **Kapat / Esc** veya **Esc** de menüye döndürür.
 
 Her sayfada:
