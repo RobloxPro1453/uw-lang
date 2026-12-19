@@ -121,6 +121,12 @@ if (missing) {
         fs.writeFileSync(main, expanded);
         const direct = runCheck(dir);
         if (direct.status === 0) return;
+        // The repository's test atlas (CI has no kit) leaves Native's menu contents out, so a menu cannot be
+        // overridden against it. With the kit's own atlas this snippet is compiled like the others.
+        if (process.env.UW_TEST_ATLAS_WITHOUT_CONTENTS && /the atlas has no record of menu/.test(outputOf(direct))) {
+          console.log(`skipped: uw check: ${name} (the test atlas has no menu contents)`);
+          return;
+        }
         const wrapped =
           'fn snippet_context() {\n' +
           expanded
