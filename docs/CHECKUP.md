@@ -16,6 +16,9 @@
 ## Studio Araç Merkezi — araçları 1.174 ile tek tek dene (2026-12-19, A0)
 Studio > Araçlar. Her araç için: kur, "Aç", bir UW modunun `Modules/<mod>` klasörünü göster; açılıyor mu, dosyayı okuyor mu, kaydedince oyun açılıyor mu. Sonuç `catalog.json` `tested_1174` alanına (`works` / `workaround` / `broken`). OpenBRF Redux kurulu (`%LOCALAPPDATA%\UW\tools\openbrf`), henüz açılmadı. Morgh resmî olarak ≤1.143, Thorgrim 2008: en riskliler.
 
+## UW Studio — rafa kalkarken kalan hatalar (2026-12-19, sahibinin denemesi)
+Studio rafta, düzeltilmeyecek; dönülürse önce bunlar: (1) Araçlar sayfası İndirilenler'deki dosyaların çoğunu görmedi (kod yalnız `.zip` ve adında `download_hint` geçen dosyaya bakıyor; asıl neden doğrulanmadı), (2) "Aç" bazı araçları açmıyor, hata da göstermiyor, (3) "Geri Al / Yinele" durum çubuğunda anlamsız duruyor, (4) sayfa yalnız başlatıcı gibi; araçlar arası ortak proje akışı (A2–A4) yok, (5) arka uçta kullanılmayan kod, 143 derleme uyarısı.
+
 ## UW Studio 3B çıplak gövde parçalanıyor (2026-12-19, sahibinin ekran görüntüsü)
 Karakter önizlemesinde zırhsız askerin gövdesi kopuk/şişkin (kollar T duruşunda gerilmiş, eller kalçada ayrı); zırhlı askerde (Swadian Knight) görüntü doğru. Şüphe: CommonRes gövde/ten mesh'lerinin kemik ağırlığı ya da bağlama duruşu, eşya mesh'lerinden farklı okunuyor (`brf.rs` iskelet eşlemesi, `brfThree.ts`). Yeniden üretim: proje `alex`, Ordular > Karakter stüdyosu (Uzman), `knight_2_12`. Sayfa düzelene kadar yalnız Uzman modunda.
 

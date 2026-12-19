@@ -33,6 +33,44 @@
 | Taban | `native`; **güncel: `native` + `empty` (kit derlemesi; oyunda denenmedi)** | `native` + `empty` (oyunda) |
 | Rust'ta Native kayıt adı / UW ataması Native aralığında | ölçülmedi / K1, K3 canlı hata | 0 / 0 (testle) |
 
+## ⏵ DERLEYİCİ ODAĞI — sıradaki işlerin sırası (2026-12-19, sahibi: "derleyiciye odaklan")
+
+Studio rafta (VISION 2026-12-19). Bu bölüm yeni durak açmaz; var olan durakların **hangi sırayla** yapılacağını söyler.
+Maddelerin ayrıntısı kendi duraklarındadır, kutu orada kapanır.
+
+**Bugünkü ölçü (2026-12-19, komuttan):**
+
+| Ölçü | Değer | Anlamı |
+|---|---|---|
+| `uw check` gizlenen "assumed number" notu | merchant 457 · alex 525 · company 1.870 | Derleyici bu değerlerin türünü bilmiyor, sayı sayıyor; yanlış tür sessizce geçebilir |
+| `uw check` süresi (debug ikili) | merchant 2,8 sn · alex 3,0 sn · company 5,6 sn | Release ikili ölçülmedi |
+| `uw coverage` (debug ikili) | 10 dakikada bitmedi, kesildi | Kapsam yerelde ölçülemiyor; aşağıdaki kapsam sayıları 2026-12-13 ölçümü |
+| Oyunda kanıtlı hücre | 3 (`docs/coverage-gold.txt`) | v1'in asıl darboğazı |
+| Tablo hücresi / işlem | 76/135 · 1055/1060 | Dilin yazabildiği |
+| `uw new --from native` | dökülen proje henüz derlenmiyor (komutun kendi yardımı) | Var olan mod UW'ye alınıp geliştirilemiyor |
+| Eski ön yüz | `uw_syntax` + `uw_check` + `uw_lower` + `legacy_conv.rs` ana dosyaları 9.966 satır | Her dil işi iki yerde yaşıyor |
+
+**Sıra:**
+
+| # | İş | Neden bu sırada | Bitti ölçüsü | Durak |
+|---|---|---|---|---|
+| **1** | **Ölçü ve hız.** `uw coverage` neden bitmiyor bulunur; `uw check` profillenir; ikisine süre sınırı testi | Sonraki her adım bu ölçüyle sınanır; küçük iş | `uw coverage` yerelde 60 sn altında, dört rakam yeniden ölçülür | B0, L |
+| **2** | **Tür bilgisi.** Yol, alan, işlem dönüşü, `fn` parametresi ve global türleri kit şemasından ve kullanımdan çıkarılır; kalan belirsizlik konumuyla gösterilir | Modcunun en pahalı hatası "derlendi ama oyunda yanlış"; editördeki hata ve tamamlama da buna dayanır | Üç örnekte not sayısı ≤ %5'e iner (2.852 → ≤ 142); yanlış tür vakaları için `error_*` altın testleri; çıktı baytları değişmez | B0.5, B |
+| **3** | **Oyunda kanıt, kendi kendine.** `uw run --probe`: mod seçimini yedekler, oyunu pencerede açar, sınav modu kendiliğinden koşar, `rgl_log.txt` okunur, seçim geri konur | 3 altın hücre elle oynayarak büyümüyor; sahibinin vakti darboğaz | Önce tek deney (`docs/bilgi/otomatik-oyun-testi.md` §6); olursa tek açılışta ≥ 100 işlem hücresi altın | A1.4, A6, O0 |
+| **4** | **Var olan modu UW'ye alma.** Dökücü çekirdek dili üretir, yazılamayan işlem `ms { }` ile dökülür; dökülen proje derlenir | v1 tanımı "yapılmış bütün modları saf UW ile yazabilmek"; topluluğun da en çok işine yarayacak şey | Native döküm → derleme: 27 tabloda anlam farkı 0; sonra Light & Darkness ve bir açık kaynak mod | G1–G6, X5 |
+| **5** | **Eski ön yüzü silme** | 4 biter bitmez son kullanıcısı kalkar; önce silinemez | `uw_syntax`, `uw_lower` çalışma alanında yok; testler bulutta yeşil | G8–G9 |
+| **6** | **Kalan dil boşlukları.** 59 tablo hücresi, 5 işlem (nedenli), eski `.txt` sürümleri (P1–P6), `wait` kalanları (D3k) | 1 ve 4'ün raporu gerçek boşluğu sıralar; tahminle değil ona göre gidilir | Hücre 135/135 ya da her boşun nedeni yazılı | H, D, E, I |
+| **7** | **Kayıt güvenliği.** 16 satırlık kayıt etkisi testi, iki derleme bayt aynı, kilit dosyaları yalnız büyür | Oyuncunun kaydını bozmak en ağır hata; dil donmadan kapanmalı | `save_effect` 16/16 | M1–M5 |
+
+**Paralel küçük hat:** her turda bir hata iletisi iyileştirilir (dosya:satır:sütun + ne yapmalı) ve LSP'ye aynen yansır.
+
+**Kurallar:** Dile mekanik kelime eklenmez. Her adım testle kapanır. 3. adım oyunu ekranda açar: yalnız sahibi
+bilgisayarı kullanmıyorken ve o seferlik onayıyla koşar. Sayılar komuttan yazılır.
+
+**Riskler:** (2) tür çıkarımı bugün derlenen modu hata sayabilir: önce uyarı, örnekler temizlenince hata. (3) başlatıcı
+penceresi Steam sürümünde farklı olabilir: deney olumsuzsa elle oyun turuna dönülür, sıra değişmez. (4) en büyük iş;
+bir oturuma sığmaz, tablo tablo kapanır (önce betikler, sonra menü/diyalog, sonra kayıtlar).
+
 ## Durak sırası ve bağımlılık grafiği
 
 ```

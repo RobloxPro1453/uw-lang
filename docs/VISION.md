@@ -205,3 +205,9 @@ hataları ayrıca not edilir, sonra bakılır.
 - **v1 bitti demek:** "Module System ile yapılabilecek her şeyi yapabilmek" = şimdiye kadar yapılmış bütün modları
   **saf UW ile** yazabilecek kapasite. Ölçü: açık kaynak mod derlemi taraması (`uw corpus`/`uw roundtrip`).
 - **Sorular:** sahibine yalnız genel sorular (yön, hedef, modcunun deneyimi); iç teknik kararlar Claude'da.
+
+## Sahibinin kararı (2026-12-19, Studio rafa)
+
+- **UW Studio bir süreliğine rafta.** Studio'ya dokunulmaz; Studio değişiklikleri GitHub'a gitmez. Odak derleyicidir.
+- Dönüldüğünde ölçü: Studio bir başlatıcı (launcher) değil, **tek çatı altında çalışan mod geliştirme ekosistemi** olmalı;
+  dış araçları yalnız açmak yetmez, onları birleştirip ustaca yönetmeli.

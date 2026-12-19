@@ -2,16 +2,15 @@
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
-## Şu an durum (2026-12-19: Studio görünüş)
+## Şu an durum (2026-12-19 gece: odak derleyici)
 
-- **Studio görünüş:** Studio tarayıcıda açılıyor: `npm --prefix studio run dev:mock` → `http://localhost:1420/mock.html`
-  (`.claude/launch.json` `studio-mock`; gerçek veri için önce `cargo test --manifest-path studio/src-tauri/Cargo.toml --lib
-  dump_mock_fixtures -- --ignored`). Eleştiri `docs/bilgi/studio_gorunus/ELESTIRI.md`, kurallar `TASARIM_SISTEMI.md`
-  (sahibi: Koyu/Açık sade kurumsal, UWLANG ortaçağ). Yazı ölçeği her yerde; Tablo Editörü örnek panel olarak yeniden düzenlendi.
-  **Durum (3. tur, 2026-12-19 akşam):** bütün ana sayfalar sade kalıpta (kit/dosya ayrıntısı `uw-dev`, Ayarlar > Genel'den
-  açılır); üst çubuk tek "Menü"; Birlikler'de terfi ağacı + canlı 3B + "Portreleri çiz" (masaüstünde denenmedi: CHECKUP).
-  **Sıradaki:** masaüstünde portre denemesi; Karakter Stüdyosu ve Fraksiyon renk alanı (sayı kutusu yerine renk seçici),
-  Birlik bayrak duvarı; `ActivityBar.tsx`/`SideBar.tsx` silinebilir; filtreli yayın + bulut CI.
+- **Studio rafta** (VISION 2026-12-19): `studio/` klasörüne dokunulmaz. Son hâli `a7c4c1df` (5 sayfa, eski editörler
+  silindi); kalan hatalar CHECKUP'ta.
+- **Yayın:** Studio değişiklikleri GitHub'a gitmez. Sonraki filtreli yayında `studio/` yerelden değil, `origin/main`'deki
+  hâlinden alınır (bulut CI o klasörü derliyor). Son yayından beri yerelde kalan Studio commit'leri bu yüzden yayınlanmaz.
+- **Sıradaki iş:** `docs/ROADMAP.md` > "DERLEYİCİ ODAĞI" sırası. İlk adım: `uw coverage` neden 10 dakikada bitmiyor +
+  `uw check` profili. Sonra tür bilgisi (üç örnekte 2.852 gizli "assumed number" notu).
+- Zed eklentisi: `960dcf82`; sahibinin Rebuild denemesi bekliyor.
 
 ## 2026-12-18 denetimi
 
