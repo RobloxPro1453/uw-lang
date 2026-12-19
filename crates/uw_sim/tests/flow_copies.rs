@@ -184,8 +184,8 @@ fn max_two_starts_only_two_copies_and_a_third_is_none() {
     let mut vm = copies_vm();
     let first = start(&mut vm, 7);
     let second = start(&mut vm, 8);
-    assert_eq!(first, 1 * GENERATION + 0 * COPY_STRIDE + FID, "copy 0, gen 1");
-    assert_eq!(second, 1 * GENERATION + 1 * COPY_STRIDE + FID, "copy 1, gen 1");
+    assert_eq!(first, GENERATION + FID, "copy 0, gen 1");
+    assert_eq!(second, GENERATION + COPY_STRIDE + FID, "copy 1, gen 1");
     assert_eq!(vm.global("uw_m_f__copy0__state"), 1);
     assert_eq!(vm.global("uw_m_f__copy1__state"), 1);
     assert_eq!(vm.global("uw_m_f__copy0__gen"), 1);
@@ -219,7 +219,7 @@ fn generation_bump_makes_the_old_handle_and_old_run_inert() {
     let mut vm = copies_vm();
     let old_copy0 = start(&mut vm, 7);
     let _copy1 = start(&mut vm, 8);
-    assert_eq!(old_copy0, 1 * GENERATION + FID, "copy 0, generation 1");
+    assert_eq!(old_copy0, GENERATION + FID, "copy 0, generation 1");
 
     // Free copy 0, then reuse its row: the row's generation becomes 2.
     cancel(&mut vm, old_copy0);
@@ -257,7 +257,7 @@ fn cancelling_one_copy_handle_leaves_the_other_copy_running() {
     let mut vm = copies_vm();
     let first = start(&mut vm, 7);
     let second = start(&mut vm, 8);
-    assert_eq!(second, 1 * GENERATION + COPY_STRIDE + FID);
+    assert_eq!(second, GENERATION + COPY_STRIDE + FID);
 
     cancel(&mut vm, first);
     assert_eq!(vm.global("uw_m_f__copy0__state"), 0, "only copy 0 was cancelled");

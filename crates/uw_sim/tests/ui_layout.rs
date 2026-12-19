@@ -44,7 +44,7 @@ fn layout_of(overlays: &[Overlay]) -> uw_sim::ui::ScreenLayout {
     layout_overlays(Calibration::embedded(), overlays.iter())
 }
 
-fn find<'a>(layout: &'a uw_sim::ui::ScreenLayout, id: i64) -> &'a ui::OverlayLayout {
+fn find(layout: &uw_sim::ui::ScreenLayout, id: i64) -> &ui::OverlayLayout {
     layout.overlay(id).unwrap_or_else(|| panic!("overlay {id} missing"))
 }
 

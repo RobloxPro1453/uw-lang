@@ -407,7 +407,7 @@ fn trigger_params_1_2_3_and_generic_index_defaults_and_clearing() {
             vm.presentation_mouse_press(66, bad),
             Err(SimError::InvalidValue {
                 op: "ti_on_presentation_mouse_press".into(),
-                arg: "button".into(),
+                arg: "button",
                 value: bad,
             })
         );

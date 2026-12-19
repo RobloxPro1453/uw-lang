@@ -814,11 +814,10 @@ fn every_kit_faction_quest_scene_native_is_supported() {
     let mut kit_natives: Vec<String> = Vec::new();
     for line in text.lines() {
         let line = line.trim_start();
-        if let Some(rest) = line.strip_prefix("\"native\": \"") {
-            if let Some(end) = rest.find('"') {
+        if let Some(rest) = line.strip_prefix("\"native\": \"")
+            && let Some(end) = rest.find('"') {
                 kit_natives.push(rest[..end].to_owned());
             }
-        }
     }
     assert_eq!(kit_natives.len(), 1060, "kit ops.json lists 1060 natives");
     let kit_faction: Vec<&String> =

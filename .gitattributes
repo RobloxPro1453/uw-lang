@@ -3,3 +3,9 @@
 kit-meta/*.toml text eol=lf
 kit-meta/easy/*.toml text eol=lf
 kit-meta/easy/*.json text eol=lf
+# Generated files that a test compares byte for byte with the generator output
+docs/std/*.md text eol=lf
+studio/src/generated/*.json text eol=lf
+crates/uw_sim/data/*.json text eol=lf
+THIRD_PARTY_NOTICES.md text eol=lf
+crates/uw_cli/tests/kit_identity/*.txt text eol=lf

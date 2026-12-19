@@ -8,6 +8,8 @@
 //! and 23/23). Rules the kit does not settle are marked "guess" in `ops.rs`
 //! and in the comments here.
 
+#![allow(clippy::field_reassign_with_default)]
+
 use std::collections::BTreeSet;
 
 use uw_sim::{
@@ -165,14 +167,14 @@ fn fresh_agent_reads_documented_defaults_and_creates_no_state() {
     assert_eq!(vm.regs[1], -1, "action dir invalid");
     assert_eq!(vm.regs[5], -1, "no attached prop");
     assert!(vm.run_ops(&[op("agent_is_alive", vec![i(99)])]).unwrap());
-    assert!(vm.run_ops(&[op("agent_is_wounded", vec![i(99)])]).unwrap() == false);
+    assert!(!vm.run_ops(&[op("agent_is_wounded", vec![i(99)])]).unwrap());
     assert!(vm.agent_states.is_empty(), "reading getters and conditions creates no state");
     assert_eq!(vm.agent_state(99), AgentState::default());
     assert_eq!(vm.agent_state(99).hp, 100);
     assert_eq!(vm.agent_state(99).max_hp, 100);
     assert_eq!(vm.agent_state(99).aggressiveness, 100);
     assert_eq!(vm.agent_state(99).horse_speed_factor, 100);
-    assert_eq!(vm.agent_state(99).visible, true);
+    assert!(vm.agent_state(99).visible);
     assert_eq!(vm.agent_state(99).item_slots, [-1; AGENT_ITEM_SLOTS]);
     assert!(!vm.mission_duel_mode);
     assert!(!vm.mission_talk_enabled);
@@ -568,15 +570,15 @@ fn equipment_slots_hints_armor_unequip_and_ammo() {
     // arity bounds for equip / unequip
     assert_eq!(
         vm.run_ops(&[op("agent_equip_item", vec![i(AGENT)])]),
-        Err(SimError::BadArity { op: "agent_equip_item".into(), expected: ">=2".into(), got: 1 })
+        Err(SimError::BadArity { op: "agent_equip_item".into(), expected: ">=2", got: 1 })
     );
     assert_eq!(
         vm.run_ops(&[op("agent_equip_item", vec![i(AGENT), i(1), i(1), i(0), i(0)])]),
-        Err(SimError::BadArity { op: "agent_equip_item".into(), expected: "2..=4".into(), got: 5 })
+        Err(SimError::BadArity { op: "agent_equip_item".into(), expected: "2..=4", got: 5 })
     );
     assert_eq!(
         vm.run_ops(&[op("agent_unequip_item", vec![i(AGENT), i(1), i(0), i(0)])]),
-        Err(SimError::BadArity { op: "agent_unequip_item".into(), expected: "2..=3".into(), got: 4 })
+        Err(SimError::BadArity { op: "agent_unequip_item".into(), expected: "2..=3", got: 4 })
     );
 }
 
@@ -693,7 +695,7 @@ fn relations_are_symmetric_and_offers_expire_on_the_mission_clock() {
     assert!(vm.agent_state(1).relations.is_empty());
     assert!(!vm.agent_state(2).relations.contains_key(&1));
     assert!(!vm.agent_state(3).relations.contains_key(&1));
-    assert!(!vm.agent_state(1).offers.get(&3).is_none());
+    assert!(vm.agent_state(1).offers.contains_key(&3));
     // clearing one agent's relations twice is idempotent
     assert!(vm.run_ops(&[op("agent_clear_relations_with_agents", vec![i(99)])]).unwrap());
 }
@@ -732,7 +734,7 @@ fn mission_talk_duel_and_time_speed_ops() {
     );
     assert_eq!(
         vm.run_ops(&[op("mission_enable_talk", vec![i(1)])]),
-        Err(SimError::BadArity { op: "mission_enable_talk".into(), expected: "exact".into(), got: 1 })
+        Err(SimError::BadArity { op: "mission_enable_talk".into(), expected: "exact", got: 1 })
     );
 }
 
@@ -1001,8 +1003,8 @@ fn every_kit_agent_and_mission_native_is_now_supported() {
     let mut kit_mission = Vec::new();
     for line in text.lines() {
         let line = line.trim_start();
-        if let Some(rest) = line.strip_prefix("\"native\": \"") {
-            if let Some(end) = rest.find('"') {
+        if let Some(rest) = line.strip_prefix("\"native\": \"")
+            && let Some(end) = rest.find('"') {
                 let native = &rest[..end];
                 if native.starts_with("agent_") {
                     kit_agent.push(native);
@@ -1010,7 +1012,6 @@ fn every_kit_agent_and_mission_native_is_now_supported() {
                     kit_mission.push(native);
                 }
             }
-        }
     }
     assert_eq!(kit_agent.len(), 117, "kit has 117 agent_* natives");
     assert_eq!(kit_mission.len(), 23, "kit has 23 mission_* natives");

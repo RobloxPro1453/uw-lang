@@ -2263,7 +2263,7 @@ impl Vm {
                 let item = self.read_val(locals, &op.args[0]);
                 let modifier = self.read_val(locals, &op.args[1]);
                 let bits = self.item_modifier_bits.get(&item).copied().unwrap_or(0) as u64;
-                let ok = modifier >= 0 && modifier < 64 && (bits & (1u64 << modifier)) != 0;
+                let ok = (0..64).contains(&modifier) && (bits & (1u64 << modifier)) != 0;
                 Ok(Some(ok))
             }
             "item_has_faction" => {
@@ -4102,14 +4102,12 @@ impl Vm {
                     .map_or(TROOP_INVENTORY_CAPACITY, |s| s.inventory_capacity);
                 if slot_no >= 0 && slot_no < capacity {
                     let mut changed = false;
-                    if let Some(st) = self.troop_states.get_mut(&trp) {
-                        if let Some(slot) = st.inventory.get_mut(&slot_no) {
-                            if slot.item >= 0 {
+                    if let Some(st) = self.troop_states.get_mut(&trp)
+                        && let Some(slot) = st.inventory.get_mut(&slot_no)
+                            && slot.item >= 0 {
                                 slot.modifier = value;
                                 changed = true;
                             }
-                        }
-                    }
                     if changed {
                         self.sync_troop_items(trp);
                     }
@@ -4131,15 +4129,12 @@ impl Vm {
                     .troop_states
                     .get(&trp)
                     .map_or(TROOP_INVENTORY_CAPACITY, |s| s.inventory_capacity);
-                if slot_no >= 0 && slot_no < capacity {
-                    if let Some(st) = self.troop_states.get_mut(&trp) {
-                        if let Some(slot) = st.inventory.get_mut(&slot_no) {
-                            if slot.item >= 0 {
+                if slot_no >= 0 && slot_no < capacity
+                    && let Some(st) = self.troop_states.get_mut(&trp)
+                        && let Some(slot) = st.inventory.get_mut(&slot_no)
+                            && slot.item >= 0 {
                                 slot.amount = value.max(0);
                             }
-                        }
-                    }
-                }
                 Ok(None)
             }
             // header_operations.py:96 (troop_has_item_equipped, <troop_id>,
@@ -4274,20 +4269,18 @@ impl Vm {
                     .and_then(|st| st.inventory.iter().find(|(_, s)| s.item == item).map(|(k, _)| *k));
                 if let Some(slot_no) = key {
                     let mut remove_slot = false;
-                    if let Some(st) = self.troop_states.get_mut(&trp) {
-                        if let Some(slot) = st.inventory.get_mut(&slot_no) {
+                    if let Some(st) = self.troop_states.get_mut(&trp)
+                        && let Some(slot) = st.inventory.get_mut(&slot_no) {
                             if slot.amount > 1 {
                                 slot.amount -= 1;
                             } else {
                                 remove_slot = true;
                             }
                         }
-                    }
-                    if remove_slot {
-                        if let Some(st) = self.troop_states.get_mut(&trp) {
+                    if remove_slot
+                        && let Some(st) = self.troop_states.get_mut(&trp) {
                             st.inventory.remove(&slot_no);
                         }
-                    }
                     self.sync_troop_items(trp);
                 }
                 Ok(None)
@@ -5816,7 +5809,7 @@ impl Vm {
                             value: container,
                         });
                     }
-                    if self.overlays.get(&container).is_none() {
+                    if !self.overlays.contains_key(&container) {
                         return Err(SimError::InvalidOverlay { op: name.to_owned(), id: container });
                     }
                 }
@@ -5884,7 +5877,7 @@ impl Vm {
                 // -1 resets; any other value must be a live overlay id.
                 require_arity(op, 1)?;
                 let container = self.read_val(locals, &op.args[0]);
-                if container != -1 && self.overlays.get(&container).is_none() {
+                if container != -1 && !self.overlays.contains_key(&container) {
                     return Err(SimError::InvalidOverlay { op: name.to_owned(), id: container });
                 }
                 self.container_overlay = container;
@@ -6844,12 +6837,11 @@ impl Vm {
             pointing.push(opponent);
         }
         for p in pointing {
-            if let Some(st) = self.party_states.get_mut(&p) {
-                if st.battle_opponent == party {
+            if let Some(st) = self.party_states.get_mut(&p)
+                && st.battle_opponent == party {
                     st.battle_opponent = -1;
                     st.battle_side = None;
                 }
-            }
         }
     }
 
