@@ -50,26 +50,59 @@ Maddelerin ayrıntısı kendi duraklarındadır, kutu orada kapanır.
 | `uw new --from native` | dökülen proje henüz derlenmiyor (komutun kendi yardımı) | Var olan mod UW'ye alınıp geliştirilemiyor |
 | Eski ön yüz | `uw_syntax` + `uw_check` + `uw_lower` + `legacy_conv.rs` ana dosyaları 9.966 satır | Her dil işi iki yerde yaşıyor |
 
+**Birinci öncelik (sahibi, 2026-12-19): Native'in tamamı okunaklı UW olsun, modcu onu yerinde değiştirsin.**
+Boş bir `main.uw`'den başlayıp Native'e ekleme yapmak ikinci yoldur; asıl yol Native'i açmak, okumak, değiştirmek,
+derlemektir. Bu, G durağının öne alınmasıdır.
+
+**Kök neden (2026-12-19, çıktıya bakılarak):** iki ayrı yazıcı var. `uw view` çekirdek dilde yazıyor (op birimiyle
+%95,4, 2026-12-16). `uw new --from native` ise hâlâ eski, Module System şekilli yazıcıyı kullanıyor; modcunun eline geçen
+bu. Yani "%95 okunaklı" ölçüsü, modcunun açtığı dosyaları ölçmüyor.
+
+Dökülen projenin kendisinde kalan Module System izi (6.195 `.uw` dosyası, 182.504 dolu satır; `languages/` hariç, desen sayımı):
+
+| İz | Kez | Dosya |
+|---|---|---|
+| Ham işlem çağrısı, `assign(:x, 1)` biçimi | 48.342 | 1.746 |
+| `:yerel` değişken işareti | 51.751 | 1.278 |
+| `$global` işareti | 15.770 | 1.218 |
+| Slot işlemi (numarası adsız kalan: 3.774) | 8.256 | 991 |
+| `call_script(...)` | 4.147 | 804 |
+| `regN` yazmacı | 3.955 | 707 |
+| `{sN}` metin yazmacı | 3.292 | 701 |
+| 200 karakteri aşan satır | 2.416 | 1.851 |
+
+`uw view`'ın kendi eksikleri (üç kayda bakıldı): sayı kalan slotlar (`party_slot_eq, $current_town, 35, 0`), sayı kalan
+sabitler (`flags: 256`, `type == 4`, `unlock_achievement(50)`), `text.store_troop_name(x)` hedef yazmacı göstermiyor ama
+metinde `{s5}` duruyor, bazı koşullar `(kit conditions)` yorumuna düşüyor, kayıtlarda boş/ayrılmış alanlar (`reserved_7 0`) dökülüyor.
+
 **Sıra:**
 
-| # | İş | Neden bu sırada | Bitti ölçüsü | Durak |
-|---|---|---|---|---|
-| **1** | **Ölçü ve hız.** `uw coverage` neden bitmiyor bulunur; `uw check` profillenir; ikisine süre sınırı testi | Sonraki her adım bu ölçüyle sınanır; küçük iş | `uw coverage` yerelde 60 sn altında, dört rakam yeniden ölçülür | B0, L |
-| **2** | **Tür bilgisi.** Yol, alan, işlem dönüşü, `fn` parametresi ve global türleri kit şemasından ve kullanımdan çıkarılır; kalan belirsizlik konumuyla gösterilir | Modcunun en pahalı hatası "derlendi ama oyunda yanlış"; editördeki hata ve tamamlama da buna dayanır | Üç örnekte not sayısı ≤ %5'e iner (2.852 → ≤ 142); yanlış tür vakaları için `error_*` altın testleri; çıktı baytları değişmez | B0.5, B |
-| **3** | **Oyunda kanıt, kendi kendine.** `uw run --probe`: mod seçimini yedekler, oyunu pencerede açar, sınav modu kendiliğinden koşar, `rgl_log.txt` okunur, seçim geri konur | 3 altın hücre elle oynayarak büyümüyor; sahibinin vakti darboğaz | Önce tek deney (`docs/bilgi/otomatik-oyun-testi.md` §6); olursa tek açılışta ≥ 100 işlem hücresi altın | A1.4, A6, O0 |
-| **4** | **Var olan modu UW'ye alma.** Dökücü çekirdek dili üretir, yazılamayan işlem `ms { }` ile dökülür; dökülen proje derlenir | v1 tanımı "yapılmış bütün modları saf UW ile yazabilmek"; topluluğun da en çok işine yarayacak şey | Native döküm → derleme: 27 tabloda anlam farkı 0; sonra Light & Darkness ve bir açık kaynak mod | G1–G6, X5 |
-| **5** | **Eski ön yüzü silme** | 4 biter bitmez son kullanıcısı kalkar; önce silinemez | `uw_syntax`, `uw_lower` çalışma alanında yok; testler bulutta yeşil | G8–G9 |
-| **6** | **Kalan dil boşlukları.** 59 tablo hücresi, 5 işlem (nedenli), eski `.txt` sürümleri (P1–P6), `wait` kalanları (D3k) | 1 ve 4'ün raporu gerçek boşluğu sıralar; tahminle değil ona göre gidilir | Hücre 135/135 ya da her boşun nedeni yazılı | H, D, E, I |
-| **7** | **Kayıt güvenliği.** 16 satırlık kayıt etkisi testi, iki derleme bayt aynı, kilit dosyaları yalnız büyür | Oyuncunun kaydını bozmak en ağır hata; dil donmadan kapanmalı | `save_effect` 16/16 | M1–M5 |
+| # | İş | Bitti ölçüsü | Durak |
+|---|---|---|---|
+| **N1** | **Ölçü.** İz sayımı dökülen projenin üzerinde çalışan bir komut/test olur; `uw view --verify` hızlanır (debug ikili 110 sn'de bitmedi) | Yukarıdaki tablo tek komutla üretilir; sayı artarsa test kırılır | F, B0 |
+| **N2** | **Tek yazıcı.** `uw new --from native` betik, menü, diyalog, tetik, sunum ve görev gövdelerini `uw view` yazıcısıyla çekirdek dilde yazar; yazılamayan işlem `ms { }` içinde kalır, hiçbiri atılmaz | `:yerel`, `$global`, `call_script(`, `assign(` = 0 (`ms { }` dışında) | G2, G3 |
+| **N3** | **Dökülen proje derlenir.** `uw build` → `.txt` → Native ile kıyas | 27 tabloda anlam farkı 0; tek satır değiştirilince yalnız o kayıt değişir | G4, G5 |
+| **N4** | **Ad çözme.** Slot numarası, sabit, bayrak ve birim türü sayıları kitin adlarına döner | Adsız slot 3.774 → yalnız kitte de adı olmayanlar; kalan liste nedenli | G1, G3 |
+| **N5** | **Metin.** `{sN}`/`regN` kurulumu ile kullanıldığı metin birleşir: `"{center_no.name} awarded to {lord.name}"` | Yazmaç yalnız betikler arasında taşındığı yerde kalır; her biri nedenli | G3 |
+| **N6** | **Kayıtlar.** Varsayılan/ayrılmış alan yazılmaz, uzun liste alt alta gelir, seviye/nitelik adla yazılır; yüz kodu dosyanın sonunda | 200 karakteri aşan satır ≤ 50 | G1, G3 |
+| **N7** | **Düzen ve silme.** Dosyalar konuya göre bulunur; bir şey silinince ona bağlı yerler konumuyla hata verir | Turnuva silme sınavı (G7) | G1, G7 |
+| **N8** | **Eski ön yüzü silme** | `uw_syntax`, `uw_lower` çalışma alanında yok | G8–G9 |
+
+N2 ve N3 tablo tablo birlikte ilerler: önce betikler, sonra menü ve diyalog, sonra kalan gövdeler. Okunurluk hiçbir
+zaman anlamı değiştirerek kazanılmaz: geri derlenince aynı işlem dizisi çıkmayan blok `ms { }` olarak kalır.
+
+**Sonra gelenler (önceki sıra, değişmedi):** tür bilgisi (üç örnekte 2.852 gizli not → ≤ 142) · kendi kendine oyun
+sınaması (`uw run --probe`, A1.4/A6/O0) · kalan dil boşlukları (H, D, E, I) · kayıt güvenliği (M1–M5) · `uw coverage` hızı.
+Aynı yazıcı sonra başka modlara da uygulanır (X5: Light & Darkness).
 
 **Paralel küçük hat:** her turda bir hata iletisi iyileştirilir (dosya:satır:sütun + ne yapmalı) ve LSP'ye aynen yansır.
 
-**Kurallar:** Dile mekanik kelime eklenmez. Her adım testle kapanır. 3. adım oyunu ekranda açar: yalnız sahibi
-bilgisayarı kullanmıyorken ve o seferlik onayıyla koşar. Sayılar komuttan yazılır.
+**Kurallar:** Dile mekanik kelime eklenmez. Native adı uydurulmaz, kitten alınır. Her adım testle kapanır. Oyunu ekranda
+açan iş yalnız sahibi bilgisayarı kullanmıyorken ve o seferlik onayıyla koşar. Sayılar komuttan yazılır.
 
-**Riskler:** (2) tür çıkarımı bugün derlenen modu hata sayabilir: önce uyarı, örnekler temizlenince hata. (3) başlatıcı
-penceresi Steam sürümünde farklı olabilir: deney olumsuzsa elle oyun turuna dönülür, sıra değişmez. (4) en büyük iş;
-bir oturuma sığmaz, tablo tablo kapanır (önce betikler, sonra menü/diyalog, sonra kayıtlar).
+**Riskler:** kimlik sırası bozulursa eski kayıtlar açılmaz: sıra `uw.lock`'ta sabit kalır, N3 bunu sınar. Güzel görünen
+ama geri derlenmeyen çıktı en tehlikelisi: her blok yazılırken geri derlenip karşılaştırılır. TaleWorlds metni olan döküm
+depoya girmez; yalnız kullanıcının kendi kopyasından üretilir.
 
 ## Durak sırası ve bağımlılık grafiği
 

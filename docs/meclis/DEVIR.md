@@ -8,8 +8,9 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/
   silindi); kalan hatalar CHECKUP'ta.
 - **Yayın:** Studio değişiklikleri GitHub'a gitmez. Sonraki filtreli yayında `studio/` yerelden değil, `origin/main`'deki
   hâlinden alınır (bulut CI o klasörü derliyor). Son yayından beri yerelde kalan Studio commit'leri bu yüzden yayınlanmaz.
-- **Sıradaki iş:** `docs/ROADMAP.md` > "DERLEYİCİ ODAĞI" sırası. İlk adım: `uw coverage` neden 10 dakikada bitmiyor +
-  `uw check` profili. Sonra tür bilgisi (üç örnekte 2.852 gizli "assumed number" notu).
+- **İlk öncelik (sahibi):** Native'in tamamı okunaklı UW, modcu yerinde değiştirir (VISION 2026-12-19).
+- **Sıradaki iş:** `docs/ROADMAP.md` > "DERLEYİCİ ODAĞI" N1–N8. Kök neden: `uw new --from native` (`uw_decomp/src/project`)
+  eski yazıcıyı kullanıyor, okunaklı yazıcı `uw view`'da (`uw_cli/src/view.rs`). İlk adım N1 + N2'nin betikler dilimi.
 - Zed eklentisi: `960dcf82`; sahibinin Rebuild denemesi bekliyor.
 
 ## 2026-12-18 denetimi

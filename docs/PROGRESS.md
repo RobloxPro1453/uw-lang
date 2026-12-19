@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-19 · Öncelik: okunaklı Native
+Sahibi ilk önceliği "Native'i UW ile okunaklı yapmak, yerinde değiştirmek" olarak koydu. Döküm incelendi: proje dökümü `uw view`'ın yazıcısını değil eski yazıcıyı kullanıyor (48.342 ham işlem çağrısı, 3.774 adsız slot). ROADMAP sırası N1–N8 olarak yeniden yazıldı. Kod değişmedi.
+
 ## 2026-12-19 · Studio rafa, derleyici odağı planı
 Studio önce 5 sayfaya indirildi (`a7c4c1df`), sonra sahibi rafa kaldırdı. `ROADMAP.md` başına 7 adımlık derleyici sırası yazıldı. Ölçüm: üç örnekte 2.852 gizli tür belirsizliği notu, `uw coverage` debug ikiliyle 10 dakikada bitmedi, `uw new --from native` çıktısı derlenmiyor. Kod değişmedi. Sıradaki: adım 1 (ölçü ve hız).
 

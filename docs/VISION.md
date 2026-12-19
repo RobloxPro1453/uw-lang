@@ -211,3 +211,11 @@ hataları ayrıca not edilir, sonra bakılır.
 - **UW Studio bir süreliğine rafta.** Studio'ya dokunulmaz; Studio değişiklikleri GitHub'a gitmez. Odak derleyicidir.
 - Dönüldüğünde ölçü: Studio bir başlatıcı (launcher) değil, **tek çatı altında çalışan mod geliştirme ekosistemi** olmalı;
   dış araçları yalnız açmak yetmez, onları birleştirip ustaca yönetmeli.
+
+## Sahibinin kararı (2026-12-19, asıl amaç: okunaklı Native)
+
+- **İlk öncelik: Native'in tamamı UW ile okunaklı olsun.** Sahibi: "adam neden okyanusun ortasına sandalla gitsin …
+  adam direkt modifiye etmek ister, üzerine eklemek değil." Modcu boş `main.uw`'ye ekleyerek değil, Native'i açıp
+  yerinde değiştirerek başlar. Ekleme yolu kalır ama ikinci plandadır.
+- **Bugünkü döküm yetmez:** "şuan uw'ye çevirebiliyoruz ama %90'ı module system gibi." Ölçü, UW biçimine girmiş
+  olması değil, Module System bilmeyen birinin okuyup değiştirebilmesidir.
