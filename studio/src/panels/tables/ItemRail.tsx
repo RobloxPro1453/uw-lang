@@ -11,12 +11,10 @@ import type { ItemBrfIndex } from "./itemBrfIndex";
 import { itemTypeLabel, type TupleRow } from "./workshopModel";
 
 const sectionTitle: CSSProperties = {
-  fontSize: "var(--fs-sm)",
-  fontWeight: 700,
-  letterSpacing: "0.04em",
-  textTransform: "uppercase",
-  color: "var(--muted)",
-  margin: "10px 0 6px",
+  fontSize: "var(--fs-lg)",
+  fontWeight: 600,
+  color: "var(--text-strong)",
+  margin: "18px 0 8px",
 };
 
 const linkBtn: CSSProperties = {
@@ -186,12 +184,12 @@ export default function ItemRail(props: ItemRailProps) {
           </div>
         )}
 
-        <div className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 8 }}>
-          Şablonlar ({templateUsers.length})
+        <div style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 8 }}>
+          Görev sahneleri ({templateUsers.length})
         </div>
         {templateUsers.length === 0 ? (
           <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>
-            <span className="mono">mission_templates.spawn_records</span> içinde yok.
+            Hiçbir sahnede kullanılmıyor.
           </div>
         ) : (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
@@ -204,7 +202,7 @@ export default function ItemRail(props: ItemRailProps) {
         )}
 
         <div className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 8 }}>
-          Kodda geçen yerler ({codeHits.length}{codeHitsTruncated ? "+" : ""}) · metin araması, tipli değil
+          Kodda geçen yerler ({codeHits.length}{codeHitsTruncated ? "+" : ""})
         </div>
         {codeHitsLoading ? (
           <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>Kaynaklarda aranıyor…</div>
@@ -255,10 +253,7 @@ export default function ItemRail(props: ItemRailProps) {
         >
           Tüm envanterlerden çıkar{totalSlots > 0 ? ` (${totalSlots})` : ""}
         </button>
-        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", lineHeight: 1.35 }}>
-          Toplu düzenleme, kullanan proje birliklerini (taslaklar dahil) ön-seçili açar; Native
-          birlikler salt okunurdur. Kayıtlı kayıt burada silinmez; işlem tek geri al adımıdır.
-        </span>
+
       </div>
 
       <div style={{ ...sectionTitle, display: "flex", alignItems: "center", gap: 6 }}>

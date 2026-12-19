@@ -17,12 +17,10 @@ import {
 } from "./workshopModel";
 
 const sectionTitle: CSSProperties = {
-  fontSize: "var(--fs-sm)",
-  fontWeight: 700,
-  letterSpacing: "0.04em",
-  textTransform: "uppercase",
-  color: "var(--muted)",
-  margin: "10px 0 5px",
+  fontSize: "var(--fs-lg)",
+  fontWeight: 600,
+  color: "var(--text-strong)",
+  margin: "18px 0 8px",
 };
 
 const linkBtn: CSSProperties = {
@@ -225,9 +223,7 @@ export default function RecordRail(props: RecordRailProps) {
           <div style={{ fontSize: "var(--fs-xs)", color: "var(--warning)", marginTop: 2 }}>
             Renk kodlaması (0xRRGGBB) doğrulanmadı; örnek yalnız gösterim amaçlıdır.
           </div>
-          <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 4 }}>
-            Gelen ilişkiler tipli değil (relations ilk bileşeni metin); yalnız bu kaydın giden satırları gösterilir.
-          </div>
+
         </>
       ) : null}
 
@@ -380,7 +376,7 @@ export default function RecordRail(props: RecordRailProps) {
       ) : null}
 
       <div className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)", marginTop: 8 }}>
-        Kodda geçen yerler ({codeHits.length}{codeHitsTruncated ? "+" : ""}) · metin araması, tipli değil
+        Kodda geçen yerler ({codeHits.length}{codeHitsTruncated ? "+" : ""})
       </div>
       {codeHitsLoading ? (
         <div style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>Kaynaklarda aranıyor…</div>
@@ -407,9 +403,7 @@ export default function RecordRail(props: RecordRailProps) {
           ) : null}
         </div>
       )}
-      <div style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 8, lineHeight: 1.35 }}>
-        Kayıtlı kayıt burada silinmez; kimlik salt okurdur (yeni kimlik için Çoğalt). Toplu düzenleme ve karşılaştırma S09 kapsamındadır.
-      </div>
+
     </div>
   );
 }

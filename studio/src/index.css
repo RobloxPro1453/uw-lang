@@ -2400,3 +2400,9 @@ button {
 .uw-tree-preview-head > div {
   flex: 1;
 }
+.uw-menu-section {
+  padding: 6px 12px 2px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--faint);
+}

@@ -39,7 +39,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api, inTauri, validateCreateName } from "../api";
-import { baseName, joinUnder, normalizePath } from "../lib/paths";
+import { joinUnder, normalizePath } from "../lib/paths";
 import { PANEL_REGISTRY, panelByKind, panelTitle, type PanelKind } from "../lib/panels";
 import {
   CONTINUATION_LABEL,
@@ -773,39 +773,36 @@ export default function TitleBar({
         aria-label="Ana menü"
         style={{ display: "flex", alignItems: "center", position: "relative", flexShrink: 0 }}
       >
-        {menus.map((menu) => (
-          <div key={menu.id} style={{ position: "relative", flexShrink: 0 }}>
-            <MenuTopButton
-              label={menu.label}
-              active={openMenu === menu.id}
-              onClick={() => {
-                setOpenMenu(openMenu === menu.id ? null : menu.id);
-                setOpenSubmenu(null);
-              }}
-              onEnter={() => {
-                if (openMenu && openMenu !== menu.id) {
-                  setOpenMenu(menu.id);
-                  setOpenSubmenu(null);
-                }
-              }}
-            />
-            {openMenu === menu.id && (
-              <div
-                role="menu"
-                aria-label={menu.label}
-                className="uw-menu-dropdown"
-                style={
-                  menu.items.some((item) => item.kind === "item" && item.children)
-                    ? { overflowY: "visible", maxHeight: "none" }
-                    : undefined
-                }
-                onMouseDown={(e) => e.stopPropagation()}
-              >
-                {renderMenuEntries(menu.id, menu.items)}
-              </div>
-            )}
-          </div>
-        ))}
+        {/* One "Menü" button instead of an IDE menu bar (TASARIM_SISTEMI §5);
+            every former menu is a titled section inside it. */}
+        <div style={{ position: "relative", flexShrink: 0 }}>
+          <MenuTopButton
+            label="Menü"
+            active={openMenu === "all"}
+            onClick={() => {
+              setOpenMenu(openMenu === "all" ? null : "all");
+              setOpenSubmenu(null);
+            }}
+            onEnter={() => undefined}
+          />
+          {openMenu === "all" && (
+            <div
+              role="menu"
+              aria-label="Menü"
+              className="uw-menu-dropdown"
+              style={{ maxHeight: "calc(100vh - 60px)", overflowY: "auto" }}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              {menus.map((menu, mi) => (
+                <div key={menu.id}>
+                  {mi > 0 ? <div aria-hidden className="uw-menu-sep" /> : null}
+                  <div className="uw-menu-section">{menu.label}</div>
+                  {renderMenuEntries(menu.id, menu.items)}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </nav>
 
       {/* Center: VS Code Command Center Search Bar */}
@@ -844,7 +841,7 @@ export default function TitleBar({
               color: workspace ? "var(--text)" : "var(--muted)",
             }}
           >
-            {workspace ? baseName(workspace) : "Komut veya araç ara…"}
+            Ara veya komut çalıştır (Ctrl+K)
           </span>
         </button>
       </div>
@@ -867,9 +864,6 @@ export default function TitleBar({
             >
               <Hammer size={14} strokeWidth={1.6} />
             </ChromeIconBtn>
-            <ChromeIconBtn title="Oyna ve rgl_log izle" onClick={() => open("play")}>
-              <Play size={14} strokeWidth={1.6} />
-            </ChromeIconBtn>
             <span aria-hidden style={{ width: 1, height: 14, background: "var(--border)", margin: "0 3px" }} />
           </>
         )}
@@ -888,22 +882,6 @@ export default function TitleBar({
             <span aria-hidden style={{ width: 1, height: 14, background: "var(--border)", margin: "0 3px" }} />
           </>
         )}
-
-        {/* VS Code-style Sidebar & Bottom Drawer toggles (never trapped!) */}
-        <ChromeIconBtn
-          title={sidebarOpen ? "Dosya gezginini gizle (Ctrl+B)" : "Dosya gezginini göster (Ctrl+B)"}
-          active={sidebarOpen}
-          onClick={onToggleSidebar}
-        >
-          <PanelLeft size={14} strokeWidth={1.6} />
-        </ChromeIconBtn>
-        <ChromeIconBtn
-          title="Konsol / Sorunlar alt panelini aç"
-          active={false}
-          onClick={() => open("console")}
-        >
-          <PanelBottom size={14} strokeWidth={1.6} />
-        </ChromeIconBtn>
 
         {inTauri && (
           <>

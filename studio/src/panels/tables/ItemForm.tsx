@@ -6,7 +6,7 @@
 // validates every save.
 
 import { useMemo, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -146,6 +146,8 @@ export interface ItemFormProps {
   onOpenCode: () => void;
   onNativeOverride: () => void;
   onCancelDraft: () => void;
+  /** Usage and 3D preview, under the "Kullanım" tab. */
+  links?: ReactNode;
 }
 
 export default function ItemForm(props: ItemFormProps) {
@@ -174,7 +176,9 @@ export default function ItemForm(props: ItemFormProps) {
     onOpenCode,
     onNativeOverride,
     onCancelDraft,
+    links,
   } = props;
+  const [page, setPage] = useState<"fields" | "links">("fields");
 
   const locked = readOnly || isNative || record.mode === "decompile";
   const values = editor.values[editorKey] ?? {};
@@ -565,7 +569,7 @@ export default function ItemForm(props: ItemFormProps) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1, overflow: "hidden" }}>
-      <header className="uw-record-header" style={{ paddingBottom: 14 }}>
+      <header className="uw-record-header">
         <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
           <div style={{ minWidth: 0, flex: 1 }}>
             <h1 className="uw-record-title">{(nameSf ? display(nameSf).trim() : "") || record.id}</h1>
@@ -610,8 +614,21 @@ export default function ItemForm(props: ItemFormProps) {
             </button>
           )}
         </div>
+        <nav className="uw-page-tabs" role="tablist" aria-label="Eşya bölümleri">
+          <button type="button" role="tab" aria-selected={page === "fields"} className={page === "fields" ? "active" : ""} onClick={() => setPage("fields")}>
+            Özellikler
+          </button>
+          <button type="button" role="tab" aria-selected={page === "links"} className={page === "links" ? "active" : ""} onClick={() => setPage("links")}>
+            Görünüm ve kullanım
+          </button>
+        </nav>
       </header>
 
+      {page === "links" ? (
+        <div className="uw-scroll" style={{ flex: 1, overflow: "auto", padding: "8px 20px 18px", maxWidth: 900 }}>
+          {links}
+        </div>
+      ) : (
       <div className="uw-scroll" style={{ flex: 1, overflow: "auto", paddingBottom: 18 }}>
         {saveError ? (
           <div className="uw-banner uw-banner-error" style={{ margin: "10px 12px 0", userSelect: "text", whiteSpace: "pre-wrap" }}>
@@ -1417,6 +1434,7 @@ export default function ItemForm(props: ItemFormProps) {
           </section>
         ) : null}
       </div>
+      )}
     </div>
   );
 }

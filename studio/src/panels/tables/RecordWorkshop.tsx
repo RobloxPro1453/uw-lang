@@ -3296,6 +3296,30 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                             onCancelDraft={() => {
                               if (selectedEntry.draft) cancelDraft(selectedEntry.draft);
                             }}
+                            links={
+                              <ItemRail
+                            itemName={selectedItemName}
+                            typeName={selectedItemType}
+                            meshes={selectedItemMeshes}
+                            previewMeshIndex={itemPreviewIndex}
+                            onPreviewMeshIndex={setItemPreviewIndex}
+                            brfIndex={brfIndex}
+                            troopUsage={itemTroopUsage}
+                            templateUsers={itemTemplateUsers}
+                            codeHits={codeHitsState.hits}
+                            codeHitsLoading={codeHitsState.loading}
+                            codeHitsTruncated={codeHitsState.truncated}
+                            onOpenTroop={openTroopFromItem}
+                            onOpenCodeHit={openCodeHit}
+                            onOpenAsset={openAssetInViewer}
+                            onReplaceEverywhere={() => {
+                              if (selectedItemId) openBulkFromItem(selectedItemId, "replace");
+                            }}
+                            onRemoveEverywhere={() => {
+                              if (selectedItemId) openBulkFromItem(selectedItemId, "remove");
+                            }}
+                          />
+                            }
                           />
                         ) : activeTable === "troops" ? (
                           <TroopForm
@@ -3430,45 +3454,6 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                       </div>
                     )}
 
-                    {/* Right rail (troops show theirs as record tabs) */}
-                    {!bulkOpen && selectedEntry && schema && activeTable === "items" ? (
-                      <div
-                        style={{
-                          width: 360,
-                          flexShrink: 0,
-                          borderLeft: "1px solid var(--border)",
-                          display: "flex",
-                          flexDirection: "column",
-                          minHeight: 0,
-                          background: "var(--surface)",
-                        }}
-                      >
-                        {activeTable === "items" ? (
-                          <ItemRail
-                            itemName={selectedItemName}
-                            typeName={selectedItemType}
-                            meshes={selectedItemMeshes}
-                            previewMeshIndex={itemPreviewIndex}
-                            onPreviewMeshIndex={setItemPreviewIndex}
-                            brfIndex={brfIndex}
-                            troopUsage={itemTroopUsage}
-                            templateUsers={itemTemplateUsers}
-                            codeHits={codeHitsState.hits}
-                            codeHitsLoading={codeHitsState.loading}
-                            codeHitsTruncated={codeHitsState.truncated}
-                            onOpenTroop={openTroopFromItem}
-                            onOpenCodeHit={openCodeHit}
-                            onOpenAsset={openAssetInViewer}
-                            onReplaceEverywhere={() => {
-                              if (selectedItemId) openBulkFromItem(selectedItemId, "replace");
-                            }}
-                            onRemoveEverywhere={() => {
-                              if (selectedItemId) openBulkFromItem(selectedItemId, "remove");
-                            }}
-                          />
-                        ) : null}
-                      </div>
-                    ) : null}
                   </div>
 
                   {/* Bottom strip (hidden while the bulk edit panel is open) */}
