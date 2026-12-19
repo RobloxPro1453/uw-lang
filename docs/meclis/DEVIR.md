@@ -13,7 +13,8 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/
   Kod: `uw_core/src/native/` (dil), `uw_decomp/src/records/form.rs` (kayıt biçimi), `uw_cli/src/readable.rs` (yaz, kanıtla,
   oku). `uw.toml` `native_text = 2` yeni yazıyı belirtir; eski dökümler eski okuyucuyla derlenir. Ölçü: `uw view --measure`.
 - **Sıradaki iş:** N5 (yazmaç yerine metin içi ad), N7 (silme sınavı), editörde bu yazının renklendirilmesi, oyun denemesi
-  (CHECKUP üstü). Sürüm 0.4.0 GitHub'da duruyor; **release alınmadı** (sahibi, 2026-12-20).
+  (CHECKUP üstü). Yayın ağacı artık `python py/yayin.py` ile kurulur (dosya silmeden, yalnız git nesnesi; `origin/main` üstüne
+  düz commit, force-push yok). Eski Studio'nun GitHub kopyasına yalnız derlenmesi için 2 satır + `Cargo.lock` uyduruldu. Sürüm 0.4.0 GitHub'da duruyor; **release alınmadı** (sahibi, 2026-12-20).
 - Zed eklentisi: `960dcf82`; sahibinin Rebuild denemesi bekliyor.
 
 ## 2026-12-18 denetimi

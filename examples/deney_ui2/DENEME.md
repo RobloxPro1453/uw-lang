@@ -15,7 +15,7 @@ Menü açılmazsa veya bir ekrandan haritaya düşersen: haritada **Kamp → Ara
 Her ekran **Kapat / Esc** düğmesi veya **Esc** ile kapanır; normal sayfalar 3 dakika, riskli sayfalar 90 saniye sonra kendiliğinden kapanır.
 Ekran yazıları sade harflerle yazıldı; başlıklardaki **ÇÖKEBİLİR, en son dene** uyarısına dikkat et.
 
-**Ekran görüntüleri:** `C:\Users\yasink\Desktop\UW_GOREV\deney_ui_ss\tur2\` klasörüne, sayfa adıyla kaydet (ör. `Q1.png`, `Q4.png`, `O12b_size.png`). Klasör yoksa oluştur.
+**Ekran görüntüleri:** `Desktop\UW_GOREV\deney_ui_ss\tur2\` klasörüne, sayfa adıyla kaydet (ör. `Q1.png`, `Q4.png`, `O12b_size.png`). Klasör yoksa oluştur.
 
 ## Sıralı adımlar (2 dakika)
 
@@ -55,5 +55,5 @@ Q10 (y=0.75; ekran orani):
 COKME (hangi sayfada, sirayla):
 O12a text: / O12b size: / O12c color: / O12d alpha:
 O16a ikinci scrollable_at: / O16b color: / O16c style_2:
-Ekran goruntuleri: C:\Users\yasink\Desktop\UW_GOREV\deney_ui_ss\tur2\
+Ekran goruntuleri: Desktop\UW_GOREV\deney_ui_ss\tur2\
 ```

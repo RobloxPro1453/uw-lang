@@ -19,7 +19,7 @@ Warband başlatıcısından `std_ui_galeri` modunu seç, **Yeni Oyun**'a bas. Mo
 
 Menü açılmazsa ya da bir ekrandan haritaya düşersen: haritada **Kamp → Std.UI galerisi (U09)** aynı menüyü açar.
 
-**Ekran görüntüleri:** `C:\Users\yasink\Desktop\UW_GOREV\deney_ui_ss\galeri\` klasörüne, aşağıdaki adlarla koy (klasör yoksa oluştur). Her sayfanın menüye dönmeden önceki tam ekran görüntüsü yeterli.
+**Ekran görüntüleri:** `Desktop\UW_GOREV\deney_ui_ss\galeri\` klasörüne, aşağıdaki adlarla koy (klasör yoksa oluştur). Her sayfanın menüye dönmeden önceki tam ekran görüntüsü yeterli.
 
 ## Sıralı adımlar (2 dakika)
 
@@ -55,7 +55,7 @@ Sayfa 3 hiza: evet / hayir (pencere / sekmeler: ...)
 Sayfa 3 etkilesim: sekme ... confirm Evet/Hayir ... leave_to ... leave_to_map ... Kapat/Esc -> HUD ... HUD dugmeleri ...
 Sayfa 4 hiza: evet / hayir (tablo ... sutun ... row/row_x ... grid ...)
 Uzun menu: 16 secenek ... DEVAMI ... 2. sayfa ...
-Ekran goruntuleri: C:\Users\yasink\Desktop\UW_GOREV\deney_ui_ss\galeri\
+Ekran goruntuleri: Desktop\UW_GOREV\deney_ui_ss\galeri\
 ```
 
 Olumsuzsa kısa not ekle (ör. "Sayfa 2: portre dugmesi artinin 0.02 saginda; Sayfa 3: Hayir deyince menuye dondu").

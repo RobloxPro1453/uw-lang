@@ -23,7 +23,7 @@ editörü bir kez çıkarsa hızlıca geç; **V12 SIM TAHMIN DENEYLERI** menüs�
 Menü açılmazsa veya bir ekrandan haritaya düşersen: haritada **Kamp → V12 sim tahmin deneyleri
 (E01-E20)** aynı menüyü açar. Ekranlar **Kapat / Esc** düğmesi veya **Esc** ile kapanır.
 
-**Ekran görüntüleri:** `C:\Users\yasink\Desktop\UW_GOREV\sim_tahmin_ss\` klasörüne, sayfa adıyla
+**Ekran görüntüleri:** `Desktop\UW_GOREV\sim_tahmin_ss\` klasörüne, sayfa adıyla
 kaydet (ör. `E01.png`, `L1.png`, `L2.png`, `L4.png`). Klasör yoksa oluştur. Sorun olan sayfada
 notuna "çöktü/takıldı" yaz; görüntü zorunlu değil, cevap şablonu asıl kanıttır.
 
@@ -95,7 +95,7 @@ notuna "çöktü/takıldı" yaz; görüntü zorunlu değil, cevap şablonu asıl
 ## Kopyala-yapıştır cevap şablonu
 
 Aşağıdaki bloğu kopyala, `…` yerlerine gördüğünü yaz (1 = sim tahmini tuttu, 2 = tutmadı).
-Ekran görüntülerini `C:\Users\yasink\Desktop\UW_GOREV\sim_tahmin_ss\` klasörüne koy.
+Ekran görüntülerini `Desktop\UW_GOREV\sim_tahmin_ss\` klasörüne koy.
 
 ```
 V12 SIM TAHMIN SONUCLARI
@@ -124,7 +124,7 @@ L2 (17 kosullu, 16 dogru + 1 yanlis): gorunen sayisi: ... L2-09 gorundu mu: ... 
 L3 (17 kosullu, 1 dogru + 16 yanlis, dogru en sonda): gorunen sayisi: ... (0 ise bos kaldi mi): ... | goruntu: L3.png
 L4 (extend menu.town 26+1): Native gorunen sayisi: ... L4 ek secenegi gorundu mu: ... en son secenek: ... | goruntu: L4.png
 COKME/TAKILMA (hangi sayfa, ne oldu):
-Ekran goruntuleri: C:\Users\yasink\Desktop\UW_GOREV\sim_tahmin_ss\
+Ekran goruntuleri: Desktop\UW_GOREV\sim_tahmin_ss\
 ```
 
 ## Notlar ve risk işaretleri
