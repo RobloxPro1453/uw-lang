@@ -125,7 +125,7 @@ fn wait_one_hour_resumes_only_when_the_game_clock_reaches_due_time() {
     let mut vm = basic_vm();
     assert_eq!((vm.current_hours, vm.time_of_day), (0, 6), "a new game's clock");
     let handle = start(&mut vm);
-    assert_eq!(handle, 1 * GENERATION + FID, "generation 1, fid 1");
+    assert_eq!(handle, GENERATION + FID, "generation 1, fid 1");
     assert_eq!(vm.global(STATE), 1, "waiting at state 1");
     assert_eq!(vm.global(GEN), 1);
     assert_eq!(vm.global(DUE), 7, "max(0 hours, 6 of day) + 1 hour");

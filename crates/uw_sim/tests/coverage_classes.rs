@@ -62,6 +62,8 @@
 //! This file proves the supported classes only; it does not raise the
 //! 1060-op coverage number.
 
+#![allow(clippy::field_reassign_with_default)]
+
 use uw_sim::{
     supported_ops, AgentState, Arg, ItemStats, Op, PartyExtraIcon, PartyStack, Pos, Seed, SimError,
     SlotSpace, Vm, SF_NO_HORSES, TF_GUARANTEE_HORSE, TF_GUARANTEE_RANGED, TF_MOUNTED,

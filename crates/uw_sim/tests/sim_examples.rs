@@ -983,7 +983,7 @@ fn merchant_runs_end_to_end() {
             _ => 4,
         };
         assert!(
-            states[i].contains(&format!("deliveries=9 cycles=3")),
+            states[i].contains("deliveries=9 cycles=3"),
             "plan {i} did not finish three rings: {}",
             states[i]
         );

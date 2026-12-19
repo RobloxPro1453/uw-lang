@@ -403,11 +403,11 @@ fn screen_ui_input_normal_boundary_and_errors() {
     for bad_key in [-1, 8] {
         assert_eq!(
             adhoc(&mut vm, "face_keys_set_morph_key", vec![sreg(2), i(bad_key), i(1)]),
-            Err(SimError::InvalidValue { op: "face_keys_set_morph_key".into(), arg: "key_no".into(), value: bad_key })
+            Err(SimError::InvalidValue { op: "face_keys_set_morph_key".into(), arg: "key_no", value: bad_key })
         );
         assert_eq!(
             adhoc(&mut vm, "face_keys_get_morph_key", vec![global("fk"), sreg(2), i(bad_key)]),
-            Err(SimError::InvalidValue { op: "face_keys_get_morph_key".into(), arg: "key_no".into(), value: bad_key })
+            Err(SimError::InvalidValue { op: "face_keys_get_morph_key".into(), arg: "key_no", value: bad_key })
         );
     }
 
@@ -867,7 +867,7 @@ fn geometry_time_normal_boundary_and_errors() {
     assert_eq!(adhoc(&mut vm, "cast_ray", vec![i(0), pos_reg(1), pos_reg(2), i(100)]), Ok(false));
     assert_eq!(
         adhoc(&mut vm, "cast_ray", vec![i(0), pos_reg(1), pos_reg(2), i(-1)]),
-        Err(SimError::InvalidValue { op: "cast_ray".into(), arg: "ray_length".into(), value: -1 })
+        Err(SimError::InvalidValue { op: "cast_ray".into(), arg: "ray_length", value: -1 })
     );
 
     vm.positions[1] = Pos { x_um: 0, y_um: 0, z_um: 2_000_000, rot_z_deg: 0 };
@@ -1004,7 +1004,7 @@ fn graphics_shader_particles_normal_boundary_and_errors() {
     for bad in [-1, 101] {
         assert_eq!(
             adhoc(&mut vm, "add_point_light", vec![i(bad), i(10)]),
-            Err(SimError::InvalidValue { op: "add_point_light".into(), arg: "flicker_magnitude".into(), value: bad })
+            Err(SimError::InvalidValue { op: "add_point_light".into(), arg: "flicker_magnitude", value: bad })
         );
     }
     ok(&mut vm, "particle_system_add_new", vec![i(5)]);
@@ -1071,7 +1071,7 @@ fn prop_deform_normal_boundary_and_errors() {
     assert_eq!(vm.prop_instances.get(&h1).unwrap().materials.get(&-1).map(String::as_str), Some("iron"));
     assert_eq!(
         adhoc(&mut vm, "prop_instance_deform_in_range", vec![i(h1), i(0), i(10), i(-1)]),
-        Err(SimError::InvalidValue { op: "prop_instance_deform_in_range".into(), arg: "duration".into(), value: -1 })
+        Err(SimError::InvalidValue { op: "prop_instance_deform_in_range".into(), arg: "duration", value: -1 })
     );
     assert_eq!(
         adhoc(&mut vm, "prop_instance_deform_to_time", vec![i(h1)]),
@@ -1109,7 +1109,7 @@ fn spawn_battle_normal_boundary_and_errors() {
     ok(&mut vm, "spawn_scene_prop", vec![i(40), i(0)]);
     let p2 = vm.regs[0];
     assert_ne!(p1, p2, "extra Native operand ignored, fresh handle minted");
-    assert_eq!(vm.prop_instances.len() >= 5, true);
+    assert!(vm.prop_instances.len() >= 5);
     assert_eq!(vm.prop_instances.get(&p1).unwrap().position, vm.positions[1]);
 
     vm.parties.push(5);
@@ -1172,7 +1172,7 @@ fn spawn_battle_normal_boundary_and_errors() {
     ok(&mut vm, "set_spawn_effector_scene_prop_kind", vec![i(2), i(45)]);
     assert_eq!(vm.v09.spawn_effector_scene_prop_id, 44);
     assert_eq!(vm.v09.spawn_effector_scene_prop_kind.get(&2), Some(&45));
-    assert_eq!(vm.v09.site_troops.is_empty(), true);
+    assert!(vm.v09.site_troops.is_empty());
     vm.v09.main_hero_fallen_flag = true;
     assert_eq!(adhoc(&mut vm, "main_hero_fallen", vec![]), Ok(true));
     vm.v09.own_troop_kill_count = 6;
@@ -1225,7 +1225,7 @@ fn spawn_battle_normal_boundary_and_errors() {
 
     vm2.scene_item_positions.insert(2, vec![Pos { x_um: 1, y_um: 2, z_um: 3, rot_z_deg: 0 }; 2]);
     ok(&mut vm2, "replace_scene_items_with_scene_props", vec![i(2), i(30)]);
-    assert!(vm2.scene_item_positions.get(&2).is_none());
+    assert!(!vm2.scene_item_positions.contains_key(&2));
     let replaced = vm2
         .prop_instances
         .values()
@@ -1265,11 +1265,11 @@ fn quest_encounter_notes_normal_boundary_and_errors() {
         assert_eq!((sreg.text.as_deref(), sreg.value), (Some("note_text"), 0), "{sreg_op}");
         assert_eq!(
             adhoc(&mut vm, dialog_op, vec![i(4), i(8), i(1)]),
-            Err(SimError::InvalidValue { op: dialog_op.into(), arg: "note_slot_no".into(), value: 8 })
+            Err(SimError::InvalidValue { op: dialog_op.into(), arg: "note_slot_no", value: 8 })
         );
         assert_eq!(
             adhoc(&mut vm, sreg_op, vec![i(4), i(-1), Arg::Text("@x".into()), i(1)]),
-            Err(SimError::InvalidValue { op: sreg_op.into(), arg: "note_slot_no".into(), value: -1 })
+            Err(SimError::InvalidValue { op: sreg_op.into(), arg: "note_slot_no", value: -1 })
         );
     }
 
@@ -1378,7 +1378,7 @@ fn economy_helpers_normal_boundary_and_errors() {
     assert_eq!(vm.party_member_stacks.get(&1).unwrap()[0].wounded, 0);
     vm.party_member_stacks.insert(1, vec![uw_sim::PartyStack { troop: 2, count: 3, wounded: 0 }]);
     ok(&mut vm, "distribute_party_among_party_group", vec![i(1), i(2)]);
-    assert!(vm.party_member_stacks.get(&1).is_none());
+    assert!(!vm.party_member_stacks.contains_key(&1));
     assert_eq!(vm.party_member_stacks.get(&2).unwrap()[0].count, 3);
     assert_eq!(vm.v09.distributed_parties, vec![(1, 2)]);
 
@@ -1454,8 +1454,8 @@ fn economy_helpers_normal_boundary_and_errors() {
     ok(&mut vm, "set_party_creation_random_limits", vec![i(10), i(90)]);
     assert_eq!((vm.v09.party_creation_min, vm.v09.party_creation_max), (10, 90));
     for (args, want) in [
-        (vec![i(-1), i(50)], SimError::InvalidValue { op: "set_party_creation_random_limits".into(), arg: "min_value".into(), value: -1 }),
-        (vec![i(10), i(101)], SimError::InvalidValue { op: "set_party_creation_random_limits".into(), arg: "max_value".into(), value: 101 }),
+        (vec![i(-1), i(50)], SimError::InvalidValue { op: "set_party_creation_random_limits".into(), arg: "min_value", value: -1 }),
+        (vec![i(10), i(101)], SimError::InvalidValue { op: "set_party_creation_random_limits".into(), arg: "max_value", value: 101 }),
         (vec![i(80), i(20)], SimError::InvalidRange { op: "set_party_creation_random_limits".into(), low: 80, high: 20 }),
     ] {
         assert_eq!(adhoc(&mut vm, "set_party_creation_random_limits", args), Err(want));

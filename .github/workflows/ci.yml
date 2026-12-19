@@ -87,10 +87,10 @@ jobs:
 
       - name: Clippy gate (warning-zero crates)
         run: |
-          cargo clippy -p uw_atlas --all-targets -- -D warnings
-          cargo clippy -p uw_diag --all-targets -- -D warnings
-          cargo clippy -p uw_sim --all-targets -- -D warnings
-          cargo clippy -p uw_kitrun --all-targets -- -D warnings
+          cargo clippy -p uw_atlas --no-deps --all-targets -- -D warnings
+          cargo clippy -p uw_diag --no-deps --all-targets -- -D warnings
+          cargo clippy -p uw_sim --no-deps --all-targets -- -D warnings
+          cargo clippy -p uw_kitrun --no-deps --all-targets -- -D warnings
 
       - name: uw_runtime unit tests (py3)
         run: python3 py/test_uw_runtime.py

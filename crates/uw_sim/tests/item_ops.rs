@@ -507,12 +507,12 @@ fn getters_reject_bad_destination_and_wrong_arity_for_every_op() {
         // Wrong arity: too few, too many.
         assert_eq!(
             vm.run_ops(&[op(getter, vec![i(0)])]),
-            Err(SimError::BadArity { op: (*getter).to_owned(), expected: "2".into(), got: 1 }),
+            Err(SimError::BadArity { op: (*getter).to_owned(), expected: "2", got: 1 }),
             "{getter} too few args"
         );
         assert_eq!(
             vm.run_ops(&[op(getter, vec![Arg::Reg(0), i(ITEM), i(0)])]),
-            Err(SimError::BadArity { op: (*getter).to_owned(), expected: "2".into(), got: 3 }),
+            Err(SimError::BadArity { op: (*getter).to_owned(), expected: "2", got: 3 }),
             "{getter} too many args"
         );
         // Reading a register past reg127 in the item operand is also refused.
@@ -540,12 +540,12 @@ fn getters_reject_bad_destination_and_wrong_arity_for_every_op() {
         let mut vm = Vm::new();
         assert_eq!(
             vm.run_ops(&[op(condition, vec![i(ITEM)])]),
-            Err(SimError::BadArity { op: (*condition).to_owned(), expected: "2".into(), got: 1 }),
+            Err(SimError::BadArity { op: (*condition).to_owned(), expected: "2", got: 1 }),
             "{condition} too few args"
         );
         assert_eq!(
             vm.run_ops(&[op(condition, vec![i(ITEM), i(0), i(0)])]),
-            Err(SimError::BadArity { op: (*condition).to_owned(), expected: "2".into(), got: 3 }),
+            Err(SimError::BadArity { op: (*condition).to_owned(), expected: "2", got: 3 }),
             "{condition} too many args"
         );
     }
@@ -617,11 +617,10 @@ fn every_kit_item_native_is_supported_and_no_inventory_prefix_exists() {
     let mut kit_natives: Vec<String> = Vec::new();
     for line in text.lines() {
         let line = line.trim_start();
-        if let Some(rest) = line.strip_prefix("\"native\": \"") {
-            if let Some(end) = rest.find('"') {
+        if let Some(rest) = line.strip_prefix("\"native\": \"")
+            && let Some(end) = rest.find('"') {
                 kit_natives.push(rest[..end].to_owned());
             }
-        }
     }
     assert_eq!(kit_natives.len(), 1060, "kit ops.json lists 1060 natives");
     let kit_item: Vec<&String> = kit_natives.iter().filter(|n| n.starts_with("item_")).collect();

@@ -609,11 +609,10 @@ pub fn cache_disabled_from(value: Option<std::ffi::OsString>) -> bool {
 /// `%LOCALAPPDATA%/uw/cache/kitrun` on Windows (`$XDG_CACHE_HOME/uw/kitrun` or
 /// `~/.cache/uw/kitrun` elsewhere), else the temp folder. Never inside the project tree.
 pub fn default_cache_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os(CACHE_DIR_ENV) {
-        if !dir.to_string_lossy().trim().is_empty() {
+    if let Some(dir) = std::env::var_os(CACHE_DIR_ENV)
+        && !dir.to_string_lossy().trim().is_empty() {
             return PathBuf::from(dir);
         }
-    }
     if let Some(home) = std::env::var_os("UW_HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(home).join("cache").join("kitrun");
     }
@@ -643,7 +642,7 @@ fn round_ms(elapsed: std::time::Duration) -> f64 {
 fn hash_field(hasher: &mut Sha256, name: &str, value: &str) {
     hasher.update(name.as_bytes());
     hasher.update(b"\0");
-    hasher.update(&(value.len() as u64).to_le_bytes());
+    hasher.update((value.len() as u64).to_le_bytes());
     hasher.update(value.as_bytes());
     hasher.update(b"\n");
 }
@@ -978,11 +977,10 @@ fn materialize_entry(staging: &Path, entry: &ValidatedCache) -> bool {
     }
     for (meta, bytes) in &entry.files {
         let dst = staging.join(&meta.path);
-        if let Some(parent) = dst.parent() {
-            if fs::create_dir_all(parent).is_err() {
+        if let Some(parent) = dst.parent()
+            && fs::create_dir_all(parent).is_err() {
                 return false;
             }
-        }
         if fs::write(&dst, bytes).is_err() {
             return false;
         }
@@ -1008,11 +1006,10 @@ fn prune_cache(cache_root: &Path, keep_key: &str) {
         }
         if name.starts_with(".tmp-") || name.starts_with(".trash-") {
             // A crashed build's leftover temp folder: remove only when clearly stale.
-            if let Ok(modified) = entry.metadata().and_then(|m| m.modified()) {
-                if now.duration_since(modified).map(|d| d.as_secs() > 86_400).unwrap_or(false) {
+            if let Ok(modified) = entry.metadata().and_then(|m| m.modified())
+                && now.duration_since(modified).map(|d| d.as_secs() > 86_400).unwrap_or(false) {
                     let _ = fs::remove_dir_all(&path);
                 }
-            }
             continue;
         }
         if name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -1056,7 +1053,7 @@ fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
             }
         }
     }
-    Err(last.unwrap_or_else(|| io::Error::new(io::ErrorKind::Other, "rename failed")))
+    Err(last.unwrap_or_else(|| io::Error::other("rename failed")))
 }
 
 /// Stores one verified entry atomically: everything is written into a private temp folder inside
@@ -1262,9 +1259,9 @@ pub fn build_with_cache(opts: &StageOptions, python: &Path, cache: &CacheOptions
         emit_timing("build.report_write", write_seconds.as_secs_f64());
         emit_timing("build.report.total_seconds", total_seconds);
     }
-    if let (Some(root), Some(key)) = (&cache_root, &cache_key) {
-        if report.failed_steps.is_empty() {
-            if let (Some(pre), Some(post)) = (&pre_snapshot, &post_snapshot) {
+    if let (Some(root), Some(key)) = (&cache_root, &cache_key)
+        && report.failed_steps.is_empty()
+            && let (Some(pre), Some(post)) = (&pre_snapshot, &post_snapshot) {
                 let t_store = Instant::now();
                 let (files, deleted) = compute_delta(pre, post);
                 let manifest = CacheManifest {
@@ -1280,8 +1277,6 @@ pub fn build_with_cache(opts: &StageOptions, python: &Path, cache: &CacheOptions
                     emit_timing("cache.store", t_store.elapsed().as_secs_f64());
                 }
             }
-        }
-    }
     if timings {
         emit_timing("build.wall", t0.elapsed().as_secs_f64());
     }
@@ -1381,12 +1376,10 @@ mod tests {
     #[test]
     fn cache_environment_digest_ignores_control_vars_and_tracks_others() {
         let base = env_digest_from(
-            [("A".to_owned(), "1".to_owned()), ("UW_TIMINGS".to_owned(), "1".to_owned())]
-                .into_iter(),
+            [("A".to_owned(), "1".to_owned()), ("UW_TIMINGS".to_owned(), "1".to_owned())],
         );
         let reordered = env_digest_from(
-            [("UW_TIMINGS".to_owned(), "0".to_owned()), ("A".to_owned(), "1".to_owned())]
-                .into_iter(),
+            [("UW_TIMINGS".to_owned(), "0".to_owned()), ("A".to_owned(), "1".to_owned())],
         );
         assert_eq!(base, reordered);
         let other = env_digest_from(
@@ -1394,13 +1387,11 @@ mod tests {
                 ("A".to_owned(), "1".to_owned()),
                 ("UW_NO_CACHE".to_owned(), "1".to_owned()),
                 ("UW_KITRUN_CACHE".to_owned(), "x".to_owned()),
-            ]
-            .into_iter(),
+            ],
         );
         assert_eq!(base, other);
         let changed = env_digest_from(
-            [("A".to_owned(), "2".to_owned()), ("UW_TIMINGS".to_owned(), "1".to_owned())]
-                .into_iter(),
+            [("A".to_owned(), "2".to_owned()), ("UW_TIMINGS".to_owned(), "1".to_owned())],
         );
         assert_ne!(base, changed);
     }

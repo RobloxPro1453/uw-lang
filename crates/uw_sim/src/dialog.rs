@@ -405,7 +405,7 @@ impl DialogTable {
     ///
     /// * `native` — the kit's lines in kit order (each record names its state
     ///   in `from`; `n` of a [`DialogEdit`] counts records of the same state);
-    /// economy ids are `native:<state>[<n>]`.
+    ///   economy ids are `native:<state>[<n>]`.
     /// * `uw_lines` — `talk` / `reply` lines (`uw_core::Lowered::dialog_lines`)
     ///   in source order; ids are `uw:<state>:<k>`. They go in front of the
     ///   Native lines of their state (`uw_core/src/lower/items.rs:435`,

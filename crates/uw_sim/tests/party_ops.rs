@@ -718,14 +718,13 @@ fn every_kit_party_native_is_now_supported() {
     let mut kit_party = Vec::new();
     for line in text.lines() {
         let line = line.trim_start();
-        if let Some(rest) = line.strip_prefix("\"native\": \"") {
-            if let Some(end) = rest.find('"') {
+        if let Some(rest) = line.strip_prefix("\"native\": \"")
+            && let Some(end) = rest.find('"') {
                 let native = &rest[..end];
                 if native.starts_with("party_") {
                     kit_party.push(native);
                 }
             }
-        }
     }
     assert_eq!(kit_party.len(), 93, "kit has 93 party_* natives (SIM_EKSIK §4: 93 total, 59 added)");
     let missing: Vec<&&str> = kit_party.iter().filter(|n| !supported_ops().contains(n)).collect();

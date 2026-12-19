@@ -108,7 +108,20 @@ pub fn apply_record_fields(
             failed = true;
             continue 'fields;
         }
-        if schema.fields.iter().any(|whole| whole.name == name) {
+        if let Some(whole) = schema.fields.iter().find(|whole| whole.name == name) {
+            // `attributes {strength 12}` would set the parts it leaves out to 0: name them all, or
+            // write the one part on its own (`strength 12`), which keeps the rest of the copy.
+            let unnamed = unnamed_parts(whole, value);
+            if !unnamed.is_empty() {
+                on_error(diag(
+                    E0218_TROOP_FIELD,
+                    format!("`{name}` leaves out {}", unnamed.join(", ")),
+                    *field_span,
+                    Some(format!("write every part of `{name}`, or only the part to change on its own line")),
+                ));
+                failed = true;
+                continue 'fields;
+            }
             let Some(line) = lines.iter_mut().find(|line| printed_field(line) == Some(name)) else {
                 on_error(diag(
                     E0218_TROOP_FIELD,
@@ -183,7 +196,7 @@ pub fn apply_record_fields(
             Err(problem) => {
                 on_error(diag(
                     E0218_TROOP_FIELD,
-                    format!("`{name} {value}` is not a value a {kind} field takes: {problem}"),
+                    format!("`{name} {value}` is not a value `{name}` takes: {problem}"),
                     *field_span,
                     Some("write the value as record text writes it, e.g. `level 22` or `name \"Elite Crossbowman\"`".into()),
                 ));
@@ -212,6 +225,26 @@ pub fn apply_record_fields(
         },
     };
     Some(py_record(&value))
+}
+
+/// The parts of a packed field that a written `{…}` value does not name.
+fn unnamed_parts<'a>(field: &'a uw_atlas::schema::Field, value: &str) -> Vec<&'a str> {
+    let Some(body) = value.trim().strip_prefix('{').and_then(|rest| rest.strip_suffix('}')) else {
+        return Vec::new();
+    };
+    let mut depth = 0usize;
+    let named: Vec<&str> = body
+        .split(|c: char| {
+            match c {
+                '{' | '[' | '(' => depth += 1,
+                '}' | ']' | ')' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            depth == 0 && matches!(c, ',' | '\n')
+        })
+        .filter_map(|part| part.split_whitespace().next())
+        .collect();
+    field.parts.iter().map(|part| part.name.as_str()).filter(|part| !named.contains(part)).collect()
 }
 
 /// The schema-stated empty value of one field, when one is derivable — the C5.2 rules of

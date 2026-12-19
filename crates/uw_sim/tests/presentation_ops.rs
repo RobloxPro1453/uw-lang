@@ -1363,11 +1363,10 @@ fn family_matches_sim_eksik_section_10_and_kit_family_49_of_49() {
     let mut kit_natives: Vec<String> = Vec::new();
     for line in json.lines() {
         let line = line.trim_start();
-        if let Some(rest) = line.strip_prefix("\"native\": \"") {
-            if let Some(end) = rest.find('"') {
+        if let Some(rest) = line.strip_prefix("\"native\": \"")
+            && let Some(end) = rest.find('"') {
                 kit_natives.push(rest[..end].to_owned());
             }
-        }
     }
     assert_eq!(kit_natives.len(), 1060, "kit ops.json lists 1060 natives");
     let kit_family: Vec<&String> =

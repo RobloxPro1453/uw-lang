@@ -27,6 +27,726 @@
     "line": 1765
   },
   {
+    "easy": "achievement.ABUNDANT_FEAST",
+    "native": "ACHIEVEMENT_ABUNDANT_FEAST",
+    "value": 36,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_ABUNDANT_FEAST = 36 (module_constants.py:1848)",
+    "line": 1848
+  },
+  {
+    "easy": "achievement.AGILE_WARRIOR",
+    "native": "ACHIEVEMENT_AGILE_WARRIOR",
+    "value": 19,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_AGILE_WARRIOR = 19 (module_constants.py:1829)",
+    "line": 1829
+  },
+  {
+    "easy": "achievement.ART_OF_WAR",
+    "native": "ACHIEVEMENT_ART_OF_WAR",
+    "value": 23,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_ART_OF_WAR = 23 (module_constants.py:1833)",
+    "line": 1833
+  },
+  {
+    "easy": "achievement.AUTONOMOUS_COLLECTIVE",
+    "native": "ACHIEVEMENT_AUTONOMOUS_COLLECTIVE",
+    "value": 41,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_AUTONOMOUS_COLLECTIVE = 41 (module_constants.py:1855)",
+    "line": 1855
+  },
+  {
+    "easy": "achievement.BARON_GOT_BACK",
+    "native": "ACHIEVEMENT_BARON_GOT_BACK",
+    "value": 7,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_BARON_GOT_BACK = 7 (module_constants.py:1815)",
+    "line": 1815
+  },
+  {
+    "easy": "achievement.BEST_SERVED_COLD",
+    "native": "ACHIEVEMENT_BEST_SERVED_COLD",
+    "value": 8,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_BEST_SERVED_COLD = 8 (module_constants.py:1816)",
+    "line": 1816
+  },
+  {
+    "easy": "achievement.BOOK_WORM",
+    "native": "ACHIEVEMENT_BOOK_WORM",
+    "value": 37,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_BOOK_WORM = 37 (module_constants.py:1849)",
+    "line": 1849
+  },
+  {
+    "easy": "achievement.BRING_OUT_YOUR_DEAD",
+    "native": "ACHIEVEMENT_BRING_OUT_YOUR_DEAD",
+    "value": 16,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_BRING_OUT_YOUR_DEAD = 16 (module_constants.py:1826)",
+    "line": 1826
+  },
+  {
+    "easy": "achievement.CALRADIAN_ARMY_KNIFE",
+    "native": "ACHIEVEMENT_CALRADIAN_ARMY_KNIFE",
+    "value": 12,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_CALRADIAN_ARMY_KNIFE = 12 (module_constants.py:1820)",
+    "line": 1820
+  },
+  {
+    "easy": "achievement.CALRADIAN_TEA_PARTY",
+    "native": "ACHIEVEMENT_CALRADIAN_TEA_PARTY",
+    "value": 52,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_CALRADIAN_TEA_PARTY = 52 (module_constants.py:1866)",
+    "line": 1866
+  },
+  {
+    "easy": "achievement.CHOPPY_CHOP_CHOP",
+    "native": "ACHIEVEMENT_CHOPPY_CHOP_CHOP",
+    "value": 64,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_CHOPPY_CHOP_CHOP = 64 (module_constants.py:1880)",
+    "line": 1880
+  },
+  {
+    "easy": "achievement.COMMUNITY_SERVICE",
+    "native": "ACHIEVEMENT_COMMUNITY_SERVICE",
+    "value": 18,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_COMMUNITY_SERVICE = 18 (module_constants.py:1828)",
+    "line": 1828
+  },
+  {
+    "easy": "achievement.CONCILIO_CALRADI",
+    "native": "ACHIEVEMENT_CONCILIO_CALRADI",
+    "value": 54,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_CONCILIO_CALRADI = 54 (module_constants.py:1868)",
+    "line": 1868
+  },
+  {
+    "easy": "achievement.DEXTEROUS_DASTARD",
+    "native": "ACHIEVEMENT_DEXTEROUS_DASTARD",
+    "value": 21,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_DEXTEROUS_DASTARD = 21 (module_constants.py:1831)",
+    "line": 1831
+  },
+  {
+    "easy": "achievement.ELITE_WARRIOR",
+    "native": "ACHIEVEMENT_ELITE_WARRIOR",
+    "value": 68,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_ELITE_WARRIOR = 68 (module_constants.py:1884)",
+    "line": 1884
+  },
+  {
+    "easy": "achievement.EMPRESS",
+    "native": "ACHIEVEMENT_EMPRESS",
+    "value": 78,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_EMPRESS = 78 (module_constants.py:1897)",
+    "line": 1897
+  },
+  {
+    "easy": "achievement.EVERY_BREATH_YOU_TAKE",
+    "native": "ACHIEVEMENT_EVERY_BREATH_YOU_TAKE",
+    "value": 63,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_EVERY_BREATH_YOU_TAKE = 63 (module_constants.py:1879)",
+    "line": 1879
+  },
+  {
+    "easy": "achievement.FORCE_OF_NATURE",
+    "native": "ACHIEVEMENT_FORCE_OF_NATURE",
+    "value": 15,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_FORCE_OF_NATURE = 15 (module_constants.py:1823)",
+    "line": 1823
+  },
+  {
+    "easy": "achievement.GAMBIT",
+    "native": "ACHIEVEMENT_GAMBIT",
+    "value": 10,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_GAMBIT = 10 (module_constants.py:1818)",
+    "line": 1818
+  },
+  {
+    "easy": "achievement.GET_UP_STAND_UP",
+    "native": "ACHIEVEMENT_GET_UP_STAND_UP",
+    "value": 6,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_GET_UP_STAND_UP = 6 (module_constants.py:1814)",
+    "line": 1814
+  },
+  {
+    "easy": "achievement.GIRL_POWER",
+    "native": "ACHIEVEMENT_GIRL_POWER",
+    "value": 76,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_GIRL_POWER = 76 (module_constants.py:1895)",
+    "line": 1895
+  },
+  {
+    "easy": "achievement.GLORIOUS_MOTHER_FACTION",
+    "native": "ACHIEVEMENT_GLORIOUS_MOTHER_FACTION",
+    "value": 67,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_GLORIOUS_MOTHER_FACTION = 67 (module_constants.py:1883)",
+    "line": 1883
+  },
+  {
+    "easy": "achievement.GOLD_FARMER",
+    "native": "ACHIEVEMENT_GOLD_FARMER",
+    "value": 49,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_GOLD_FARMER = 49 (module_constants.py:1863)",
+    "line": 1863
+  },
+  {
+    "easy": "achievement.GOOD_SAMARITAN",
+    "native": "ACHIEVEMENT_GOOD_SAMARITAN",
+    "value": 34,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_GOOD_SAMARITAN = 34 (module_constants.py:1846)",
+    "line": 1846
+  },
+  {
+    "easy": "achievement.GOT_MILK",
+    "native": "ACHIEVEMENT_GOT_MILK",
+    "value": 31,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_GOT_MILK = 31 (module_constants.py:1843)",
+    "line": 1843
+  },
+  {
+    "easy": "achievement.HAPPILY_EVER_AFTER",
+    "native": "ACHIEVEMENT_HAPPILY_EVER_AFTER",
+    "value": 39,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_HAPPILY_EVER_AFTER = 39 (module_constants.py:1853)",
+    "line": 1853
+  },
+  {
+    "easy": "achievement.HARASSING_HORSEMAN",
+    "native": "ACHIEVEMENT_HARASSING_HORSEMAN",
+    "value": 58,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_HARASSING_HORSEMAN = 58 (module_constants.py:1874)",
+    "line": 1874
+  },
+  {
+    "easy": "achievement.HEART_BREAKER",
+    "native": "ACHIEVEMENT_HEART_BREAKER",
+    "value": 40,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_HEART_BREAKER = 40 (module_constants.py:1854)",
+    "line": 1854
+  },
+  {
+    "easy": "achievement.HELP_HELP_IM_BEING_REPRESSED",
+    "native": "ACHIEVEMENT_HELP_HELP_IM_BEING_REPRESSED",
+    "value": 27,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_HELP_HELP_IM_BEING_REPRESSED = 27 (module_constants.py:1839)",
+    "line": 1839
+  },
+  {
+    "easy": "achievement.HOLY_DIVER",
+    "native": "ACHIEVEMENT_HOLY_DIVER",
+    "value": 14,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_HOLY_DIVER = 14 (module_constants.py:1822)",
+    "line": 1822
+  },
+  {
+    "easy": "achievement.IRON_BEAR",
+    "native": "ACHIEVEMENT_IRON_BEAR",
+    "value": 72,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_IRON_BEAR = 72 (module_constants.py:1890)",
+    "line": 1890
+  },
+  {
+    "easy": "achievement.I_DUB_THEE",
+    "native": "ACHIEVEMENT_I_DUB_THEE",
+    "value": 42,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_I_DUB_THEE = 42 (module_constants.py:1856)",
+    "line": 1856
+  },
+  {
+    "easy": "achievement.KASSAI_MASTER",
+    "native": "ACHIEVEMENT_KASSAI_MASTER",
+    "value": 71,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_KASSAI_MASTER = 71 (module_constants.py:1889)",
+    "line": 1889
+  },
+  {
+    "easy": "achievement.KHAAAN",
+    "native": "ACHIEVEMENT_KHAAAN",
+    "value": 5,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_KHAAAN = 5 (module_constants.py:1813)",
+    "line": 1813
+  },
+  {
+    "easy": "achievement.KINGMAKER",
+    "native": "ACHIEVEMENT_KINGMAKER",
+    "value": 47,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_KINGMAKER = 47 (module_constants.py:1861)",
+    "line": 1861
+  },
+  {
+    "easy": "achievement.KING_ARTHUR",
+    "native": "ACHIEVEMENT_KING_ARTHUR",
+    "value": 70,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_KING_ARTHUR = 70 (module_constants.py:1888)",
+    "line": 1888
+  },
+  {
+    "easy": "achievement.KNIGHTS_OF_THE_ROUND",
+    "native": "ACHIEVEMENT_KNIGHTS_OF_THE_ROUND",
+    "value": 45,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_KNIGHTS_OF_THE_ROUND = 45 (module_constants.py:1859)",
+    "line": 1859
+  },
+  {
+    "easy": "achievement.LADY_OF_THE_LAKE",
+    "native": "ACHIEVEMENT_LADY_OF_THE_LAKE",
+    "value": 80,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_LADY_OF_THE_LAKE = 80 (module_constants.py:1899)",
+    "line": 1899
+  },
+  {
+    "easy": "achievement.LAST_MAN_STANDING",
+    "native": "ACHIEVEMENT_LAST_MAN_STANDING",
+    "value": 62,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_LAST_MAN_STANDING = 62 (module_constants.py:1878)",
+    "line": 1878
+  },
+  {
+    "easy": "achievement.LEGENDARY_RASTAM",
+    "native": "ACHIEVEMENT_LEGENDARY_RASTAM",
+    "value": 73,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_LEGENDARY_RASTAM = 73 (module_constants.py:1891)",
+    "line": 1891
+  },
+  {
+    "easy": "achievement.LOOK_AT_THE_BONES",
+    "native": "ACHIEVEMENT_LOOK_AT_THE_BONES",
+    "value": 4,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_LOOK_AT_THE_BONES = 4 (module_constants.py:1812)",
+    "line": 1812
+  },
+  {
+    "easy": "achievement.MACE_IN_YER_FACE",
+    "native": "ACHIEVEMENT_MACE_IN_YER_FACE",
+    "value": 65,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MACE_IN_YER_FACE = 65 (module_constants.py:1881)",
+    "line": 1881
+  },
+  {
+    "easy": "achievement.MANIFEST_DESTINY",
+    "native": "ACHIEVEMENT_MANIFEST_DESTINY",
+    "value": 53,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MANIFEST_DESTINY = 53 (module_constants.py:1867)",
+    "line": 1867
+  },
+  {
+    "easy": "achievement.MAN_EATER",
+    "native": "ACHIEVEMENT_MAN_EATER",
+    "value": 2,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MAN_EATER = 2 (module_constants.py:1810)",
+    "line": 1810
+  },
+  {
+    "easy": "achievement.MAN_HANDLER",
+    "native": "ACHIEVEMENT_MAN_HANDLER",
+    "value": 75,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MAN_HANDLER = 75 (module_constants.py:1894)",
+    "line": 1894
+  },
+  {
+    "easy": "achievement.MEDIEVAL_EMLAK",
+    "native": "ACHIEVEMENT_MEDIEVAL_EMLAK",
+    "value": 51,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MEDIEVAL_EMLAK = 51 (module_constants.py:1865)",
+    "line": 1865
+  },
+  {
+    "easy": "achievement.MEDIEVAL_TIMES",
+    "native": "ACHIEVEMENT_MEDIEVAL_TIMES",
+    "value": 33,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MEDIEVAL_TIMES = 33 (module_constants.py:1845)",
+    "line": 1845
+  },
+  {
+    "easy": "achievement.MELEE_MASTER",
+    "native": "ACHIEVEMENT_MELEE_MASTER",
+    "value": 20,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MELEE_MASTER = 20 (module_constants.py:1830)",
+    "line": 1830
+  },
+  {
+    "easy": "achievement.MIGHT_MAKES_RIGHT",
+    "native": "ACHIEVEMENT_MIGHT_MAKES_RIGHT",
+    "value": 17,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MIGHT_MAKES_RIGHT = 17 (module_constants.py:1827)",
+    "line": 1827
+  },
+  {
+    "easy": "achievement.MIGRATING_COCONUTS",
+    "native": "ACHIEVEMENT_MIGRATING_COCONUTS",
+    "value": 26,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MIGRATING_COCONUTS = 26 (module_constants.py:1838)",
+    "line": 1838
+  },
+  {
+    "easy": "achievement.MIND_ON_THE_MONEY",
+    "native": "ACHIEVEMENT_MIND_ON_THE_MONEY",
+    "value": 22,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MIND_ON_THE_MONEY = 22 (module_constants.py:1832)",
+    "line": 1832
+  },
+  {
+    "easy": "achievement.MORALE_LEADER",
+    "native": "ACHIEVEMENT_MORALE_LEADER",
+    "value": 35,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MORALE_LEADER = 35 (module_constants.py:1847)",
+    "line": 1847
+  },
+  {
+    "easy": "achievement.MOUNTAIN_BLADE",
+    "native": "ACHIEVEMENT_MOUNTAIN_BLADE",
+    "value": 13,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_MOUNTAIN_BLADE = 13 (module_constants.py:1821)",
+    "line": 1821
+  },
+  {
+    "easy": "achievement.NONE_SHALL_PASS",
+    "native": "ACHIEVEMENT_NONE_SHALL_PASS",
+    "value": 1,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_NONE_SHALL_PASS = 1 (module_constants.py:1809)",
+    "line": 1809
+  },
+  {
+    "easy": "achievement.OLD_DIRTY_SCOUNDREL",
+    "native": "ACHIEVEMENT_OLD_DIRTY_SCOUNDREL",
+    "value": 29,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_OLD_DIRTY_SCOUNDREL = 29 (module_constants.py:1841)",
+    "line": 1841
+  },
+  {
+    "easy": "achievement.OLD_SCHOOL_SNIPER",
+    "native": "ACHIEVEMENT_OLD_SCHOOL_SNIPER",
+    "value": 11,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_OLD_SCHOOL_SNIPER = 11 (module_constants.py:1819)",
+    "line": 1819
+  },
+  {
+    "easy": "achievement.PUGNACIOUS_D",
+    "native": "ACHIEVEMENT_PUGNACIOUS_D",
+    "value": 48,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_PUGNACIOUS_D = 48 (module_constants.py:1862)",
+    "line": 1862
+  },
+  {
+    "easy": "achievement.QUEEN",
+    "native": "ACHIEVEMENT_QUEEN",
+    "value": 77,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_QUEEN = 77 (module_constants.py:1896)",
+    "line": 1896
+  },
+  {
+    "easy": "achievement.ROMANTIC_WARRIOR",
+    "native": "ACHIEVEMENT_ROMANTIC_WARRIOR",
+    "value": 38,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_ROMANTIC_WARRIOR = 38 (module_constants.py:1850)",
+    "line": 1850
+  },
+  {
+    "easy": "achievement.ROYALITY_PAYMENT",
+    "native": "ACHIEVEMENT_ROYALITY_PAYMENT",
+    "value": 50,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_ROYALITY_PAYMENT = 50 (module_constants.py:1864)",
+    "line": 1864
+  },
+  {
+    "easy": "achievement.RUIN_THE_RAID",
+    "native": "ACHIEVEMENT_RUIN_THE_RAID",
+    "value": 61,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_RUIN_THE_RAID = 61 (module_constants.py:1877)",
+    "line": 1877
+  },
+  {
+    "easy": "achievement.SARRANIDIAN_NIGHTS",
+    "native": "ACHIEVEMENT_SARRANIDIAN_NIGHTS",
+    "value": 28,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_SARRANIDIAN_NIGHTS = 28 (module_constants.py:1840)",
+    "line": 1840
+  },
+  {
+    "easy": "achievement.SASSY",
+    "native": "ACHIEVEMENT_SASSY",
+    "value": 43,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_SASSY = 43 (module_constants.py:1857)",
+    "line": 1857
+  },
+  {
+    "easy": "achievement.SHISH_KEBAB",
+    "native": "ACHIEVEMENT_SHISH_KEBAB",
+    "value": 60,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_SHISH_KEBAB = 60 (module_constants.py:1876)",
+    "line": 1876
+  },
+  {
+    "easy": "achievement.SOLD_INTO_SLAVERY",
+    "native": "ACHIEVEMENT_SOLD_INTO_SLAVERY",
+    "value": 32,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_SOLD_INTO_SLAVERY = 32 (module_constants.py:1844)",
+    "line": 1844
+  },
+  {
+    "easy": "achievement.SON_OF_ODIN",
+    "native": "ACHIEVEMENT_SON_OF_ODIN",
+    "value": 69,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_SON_OF_ODIN = 69 (module_constants.py:1887)",
+    "line": 1887
+  },
+  {
+    "easy": "achievement.SPOIL_THE_CHARGE",
+    "native": "ACHIEVEMENT_SPOIL_THE_CHARGE",
+    "value": 57,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_SPOIL_THE_CHARGE = 57 (module_constants.py:1873)",
+    "line": 1873
+  },
+  {
+    "easy": "achievement.SVAROG_THE_MIGHTY",
+    "native": "ACHIEVEMENT_SVAROG_THE_MIGHTY",
+    "value": 74,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_SVAROG_THE_MIGHTY = 74 (module_constants.py:1892)",
+    "line": 1892
+  },
+  {
+    "easy": "achievement.TALKING_HELPS",
+    "native": "ACHIEVEMENT_TALKING_HELPS",
+    "value": 46,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_TALKING_HELPS = 46 (module_constants.py:1860)",
+    "line": 1860
+  },
+  {
+    "easy": "achievement.TALK_OF_THE_TOWN",
+    "native": "ACHIEVEMENT_TALK_OF_THE_TOWN",
+    "value": 79,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_TALK_OF_THE_TOWN = 79 (module_constants.py:1898)",
+    "line": 1898
+  },
+  {
+    "easy": "achievement.THE_BANDIT",
+    "native": "ACHIEVEMENT_THE_BANDIT",
+    "value": 30,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_THE_BANDIT = 30 (module_constants.py:1842)",
+    "line": 1842
+  },
+  {
+    "easy": "achievement.THE_GOLDEN_THRONE",
+    "native": "ACHIEVEMENT_THE_GOLDEN_THRONE",
+    "value": 44,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_THE_GOLDEN_THRONE = 44 (module_constants.py:1858)",
+    "line": 1858
+  },
+  {
+    "easy": "achievement.THE_HOLY_HAND_GRENADE",
+    "native": "ACHIEVEMENT_THE_HOLY_HAND_GRENADE",
+    "value": 3,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_THE_HOLY_HAND_GRENADE = 3 (module_constants.py:1811)",
+    "line": 1811
+  },
+  {
+    "easy": "achievement.THE_HUSCARL",
+    "native": "ACHIEVEMENT_THE_HUSCARL",
+    "value": 66,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_THE_HUSCARL = 66 (module_constants.py:1882)",
+    "line": 1882
+  },
+  {
+    "easy": "achievement.THE_RANGER",
+    "native": "ACHIEVEMENT_THE_RANGER",
+    "value": 24,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_THE_RANGER = 24 (module_constants.py:1834)",
+    "line": 1834
+  },
+  {
+    "easy": "achievement.THIS_IS_OUR_LAND",
+    "native": "ACHIEVEMENT_THIS_IS_OUR_LAND",
+    "value": 56,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_THIS_IS_OUR_LAND = 56 (module_constants.py:1872)",
+    "line": 1872
+  },
+  {
+    "easy": "achievement.THROWING_STAR",
+    "native": "ACHIEVEMENT_THROWING_STAR",
+    "value": 59,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_THROWING_STAR = 59 (module_constants.py:1875)",
+    "line": 1875
+  },
+  {
+    "easy": "achievement.TRICK_SHOT",
+    "native": "ACHIEVEMENT_TRICK_SHOT",
+    "value": 9,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_TRICK_SHOT = 9 (module_constants.py:1817)",
+    "line": 1817
+  },
+  {
+    "easy": "achievement.TROJAN_BUNNY_MAKER",
+    "native": "ACHIEVEMENT_TROJAN_BUNNY_MAKER",
+    "value": 25,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_TROJAN_BUNNY_MAKER = 25 (module_constants.py:1835)",
+    "line": 1835
+  },
+  {
+    "easy": "achievement.VICTUM_SEQUENS",
+    "native": "ACHIEVEMENT_VICTUM_SEQUENS",
+    "value": 55,
+    "family": "achievement",
+    "kind": "enum",
+    "doc": "ACHIEVEMENT_VICTUM_SEQUENS = 55 (module_constants.py:1869)",
+    "line": 1869
+  },
+  {
     "easy": "agent.flag.override_all",
     "native": "af_override_all",
     "value": 447,
@@ -21316,6 +22036,123 @@
     "kind": "enum",
     "doc": "speaker_pos = 0 (header_dialogs.py:7)",
     "line": 7
+  },
+  {
+    "easy": "spf.all_teams_are_enemy",
+    "native": "spf_all_teams_are_enemy",
+    "value": 1,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_all_teams_are_enemy = 1 (header_common.py:630)",
+    "line": 630
+  },
+  {
+    "easy": "spf.care_agent_to_agent_distances_less",
+    "native": "spf_care_agent_to_agent_distances_less",
+    "value": 4096,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_care_agent_to_agent_distances_less = 4096 (header_common.py:642)",
+    "line": 642
+  },
+  {
+    "easy": "spf.examine_all_spawn_points",
+    "native": "spf_examine_all_spawn_points",
+    "value": 4,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_examine_all_spawn_points = 4 (header_common.py:632)",
+    "line": 632
+  },
+  {
+    "easy": "spf.is_horseman",
+    "native": "spf_is_horseman",
+    "value": 2,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_is_horseman = 2 (header_common.py:631)",
+    "line": 631
+  },
+  {
+    "easy": "spf.team_0_spawn_far_from_entry_32",
+    "native": "spf_team_0_spawn_far_from_entry_32",
+    "value": 8,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_team_0_spawn_far_from_entry_32 = 8 (header_common.py:633)",
+    "line": 633
+  },
+  {
+    "easy": "spf.team_0_spawn_near_entry_0",
+    "native": "spf_team_0_spawn_near_entry_0",
+    "value": 64,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_team_0_spawn_near_entry_0 = 64 (header_common.py:636)",
+    "line": 636
+  },
+  {
+    "easy": "spf.team_0_spawn_near_entry_66",
+    "native": "spf_team_0_spawn_near_entry_66",
+    "value": 128,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_team_0_spawn_near_entry_66 = 128 (header_common.py:637)",
+    "line": 637
+  },
+  {
+    "easy": "spf.team_0_walkers_spawn_at_high_points",
+    "native": "spf_team_0_walkers_spawn_at_high_points",
+    "value": 512,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_team_0_walkers_spawn_at_high_points = 512 (header_common.py:639)",
+    "line": 639
+  },
+  {
+    "easy": "spf.team_1_spawn_far_from_entry_0",
+    "native": "spf_team_1_spawn_far_from_entry_0",
+    "value": 16,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_team_1_spawn_far_from_entry_0 = 16 (header_common.py:634)",
+    "line": 634
+  },
+  {
+    "easy": "spf.team_1_spawn_far_from_entry_66",
+    "native": "spf_team_1_spawn_far_from_entry_66",
+    "value": 32,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_team_1_spawn_far_from_entry_66 = 32 (header_common.py:635)",
+    "line": 635
+  },
+  {
+    "easy": "spf.team_1_spawn_near_entry_32",
+    "native": "spf_team_1_spawn_near_entry_32",
+    "value": 256,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_team_1_spawn_near_entry_32 = 256 (header_common.py:638)",
+    "line": 638
+  },
+  {
+    "easy": "spf.team_1_walkers_spawn_at_high_points",
+    "native": "spf_team_1_walkers_spawn_at_high_points",
+    "value": 1024,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_team_1_walkers_spawn_at_high_points = 1024 (header_common.py:640)",
+    "line": 640
+  },
+  {
+    "easy": "spf.try_to_spawn_close_to_at_least_one_enemy",
+    "native": "spf_try_to_spawn_close_to_at_least_one_enemy",
+    "value": 2048,
+    "family": "spf",
+    "kind": "flag",
+    "doc": "spf_try_to_spawn_close_to_at_least_one_enemy = 2048 (header_common.py:641)",
+    "line": 641
   },
   {
     "easy": "spt.bandit_lair",

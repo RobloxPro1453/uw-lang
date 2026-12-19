@@ -815,7 +815,7 @@ fn text_natural(text: &str) -> (f64, f64) {
     }
     let mut lines = 0usize;
     let mut widest = 0usize;
-    for line in text.split(|c| c == '^' || c == '\n') {
+    for line in text.split(['^', '\n']) {
         lines += 1;
         widest = widest.max(line.chars().count());
     }

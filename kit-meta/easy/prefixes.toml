@@ -240,3 +240,8 @@ evidence = "header_particle_systems.py:7 (psf_always_emit)"
 prefix = "wpt_"
 family = "weapon.proficiency"
 evidence = "header_troops.py:39 (wpt_one_handed_weapon)"
+
+[[prefix]]
+prefix = "ACHIEVEMENT_"
+family = "achievement"
+evidence = "module_constants.py:1848 (ACHIEVEMENT_ABUNDANT_FEAST)"

@@ -191,7 +191,7 @@ fn str_store_date_follows_native_calendar_and_boundaries() {
     ));
     assert_eq!(
         vm.run_ops(&[op("str_store_date", vec![sreg(1)])]),
-        Err(SimError::BadArity { op: "str_store_date".into(), expected: "2".into(), got: 1 })
+        Err(SimError::BadArity { op: "str_store_date".into(), expected: "2", got: 1 })
     );
 }
 
@@ -245,7 +245,7 @@ fn name_link_ops_copy_plain_names_and_record_targets() {
         ));
         assert_eq!(
             vm.run_ops(&[op(name_, vec![sreg(1)])]),
-            Err(SimError::BadArity { op: name_.to_owned(), expected: "2".into(), got: 1 })
+            Err(SimError::BadArity { op: name_.to_owned(), expected: "2", got: 1 })
         );
     }
 }
@@ -295,7 +295,7 @@ fn player_and_server_stores_read_seed_or_empty() {
     }
     assert_eq!(
         vm.run_ops(&[op("str_store_server_name", vec![sreg(1), i(0)])]),
-        Err(SimError::BadArity { op: "str_store_server_name".into(), expected: "1".into(), got: 2 })
+        Err(SimError::BadArity { op: "str_store_server_name".into(), expected: "1", got: 2 })
     );
 }
 
@@ -331,11 +331,11 @@ fn str_store_troop_face_keys_round_trips_both_pairs_and_the_optional_alt() {
     ));
     assert_eq!(
         vm.run_ops(&[op("str_store_troop_face_keys", vec![sreg(1)])]),
-        Err(SimError::BadArity { op: "str_store_troop_face_keys".into(), expected: ">=2".into(), got: 1 })
+        Err(SimError::BadArity { op: "str_store_troop_face_keys".into(), expected: ">=2", got: 1 })
     );
     assert_eq!(
         vm.run_ops(&[op("str_store_troop_face_keys", vec![sreg(1), i(5), i(0), i(1)])]),
-        Err(SimError::BadArity { op: "str_store_troop_face_keys".into(), expected: "2..=3".into(), got: 4 })
+        Err(SimError::BadArity { op: "str_store_troop_face_keys".into(), expected: "2..=3", got: 4 })
     );
 }
 
@@ -378,7 +378,7 @@ fn str_encode_url_encodes_in_place_preserving_unreserved_and_utf8() {
     ));
     assert_eq!(
         vm.run_ops(&[op("str_encode_url", vec![])]),
-        Err(SimError::BadArity { op: "str_encode_url".into(), expected: "1".into(), got: 0 })
+        Err(SimError::BadArity { op: "str_encode_url".into(), expected: "1", got: 0 })
     );
 }
 
@@ -409,19 +409,19 @@ fn dialog_and_tutorial_boxes_record_text_title_and_snapshots() {
     // errors: zero args and too many args
     assert_eq!(
         vm.run_ops(&[op("dialog_box", vec![])]),
-        Err(SimError::BadArity { op: "dialog_box".into(), expected: ">=1".into(), got: 0 })
+        Err(SimError::BadArity { op: "dialog_box".into(), expected: ">=1", got: 0 })
     );
     assert_eq!(
         vm.run_ops(&[op("dialog_box", vec![i(1), i(2), i(3)])]),
-        Err(SimError::BadArity { op: "dialog_box".into(), expected: "1..=2".into(), got: 3 })
+        Err(SimError::BadArity { op: "dialog_box".into(), expected: "1..=2", got: 3 })
     );
     assert_eq!(
         vm.run_ops(&[op("tutorial_box", vec![])]),
-        Err(SimError::BadArity { op: "tutorial_box".into(), expected: ">=1".into(), got: 0 })
+        Err(SimError::BadArity { op: "tutorial_box".into(), expected: ">=1", got: 0 })
     );
     assert_eq!(
         vm.run_ops(&[op("tutorial_box", vec![i(1), i(2), i(3)])]),
-        Err(SimError::BadArity { op: "tutorial_box".into(), expected: "1..=2".into(), got: 3 })
+        Err(SimError::BadArity { op: "tutorial_box".into(), expected: "1..=2", got: 3 })
     );
 }
 
@@ -447,11 +447,11 @@ fn question_box_records_optional_yes_no_and_formatting() {
     assert_eq!((q2.text.as_str(), q2.yes.as_deref(), q2.no.as_deref()), ("Devam", Some("Evet"), Some("Hayir")));
     assert_eq!(
         vm.run_ops(&[op("question_box", vec![])]),
-        Err(SimError::BadArity { op: "question_box".into(), expected: ">=1".into(), got: 0 })
+        Err(SimError::BadArity { op: "question_box".into(), expected: ">=1", got: 0 })
     );
     assert_eq!(
         vm.run_ops(&[op("question_box", vec![i(1), i(2), i(3), i(4)])]),
-        Err(SimError::BadArity { op: "question_box".into(), expected: "1..=3".into(), got: 4 })
+        Err(SimError::BadArity { op: "question_box".into(), expected: "1..=3", got: 4 })
     );
 }
 
@@ -480,11 +480,11 @@ fn display_debug_message_uses_its_own_channel_and_default_colour() {
     assert_eq!(vm.tutorial_message.as_ref().unwrap().text, "ipucu");
     assert_eq!(
         vm.run_ops(&[op("display_debug_message", vec![])]),
-        Err(SimError::BadArity { op: "display_debug_message".into(), expected: ">=1".into(), got: 0 })
+        Err(SimError::BadArity { op: "display_debug_message".into(), expected: ">=1", got: 0 })
     );
     assert_eq!(
         vm.run_ops(&[op("display_debug_message", vec![i(1), i(2), i(3)])]),
-        Err(SimError::BadArity { op: "display_debug_message".into(), expected: "1..=2".into(), got: 3 })
+        Err(SimError::BadArity { op: "display_debug_message".into(), expected: "1..=2", got: 3 })
     );
 }
 
@@ -530,15 +530,15 @@ fn set_show_messages_tooltip_and_url_record_dispatch_state() {
     }
     assert_eq!(
         vm.run_ops(&[op("set_show_messages", vec![i(1), i(2)])]),
-        Err(SimError::BadArity { op: "set_show_messages".into(), expected: "1".into(), got: 2 })
+        Err(SimError::BadArity { op: "set_show_messages".into(), expected: "1", got: 2 })
     );
     assert_eq!(
         vm.run_ops(&[op("set_tooltip_text", vec![i(1), i(2)])]),
-        Err(SimError::BadArity { op: "set_tooltip_text".into(), expected: "1".into(), got: 2 })
+        Err(SimError::BadArity { op: "set_tooltip_text".into(), expected: "1", got: 2 })
     );
     assert_eq!(
         vm.run_ops(&[op("send_message_to_url", vec![i(1), i(2), i(3)])]),
-        Err(SimError::BadArity { op: "send_message_to_url".into(), expected: "1..=2".into(), got: 3 })
+        Err(SimError::BadArity { op: "send_message_to_url".into(), expected: "1..=2", got: 3 })
     );
 }
 
@@ -597,11 +597,11 @@ fn tutorial_message_shows_replaces_and_hides_with_minus_one() {
     // errors
     assert_eq!(
         vm.run_ops(&[op("tutorial_message", vec![])]),
-        Err(SimError::BadArity { op: "tutorial_message".into(), expected: ">=1".into(), got: 0 })
+        Err(SimError::BadArity { op: "tutorial_message".into(), expected: ">=1", got: 0 })
     );
     assert_eq!(
         vm.run_ops(&[op("tutorial_message", vec![i(1), i(2), i(3), i(4)])]),
-        Err(SimError::BadArity { op: "tutorial_message".into(), expected: "1..=3".into(), got: 4 })
+        Err(SimError::BadArity { op: "tutorial_message".into(), expected: "1..=3", got: 4 })
     );
 }
 
@@ -698,19 +698,19 @@ fn talk_info_state_records_visibility_relation_range_and_lines() {
     ));
     assert_eq!(
         vm.run_ops(&[op("talk_info_set_line", vec![i(0)])]),
-        Err(SimError::BadArity { op: "talk_info_set_line".into(), expected: "2".into(), got: 1 })
+        Err(SimError::BadArity { op: "talk_info_set_line".into(), expected: "2", got: 1 })
     );
     assert_eq!(
         vm.run_ops(&[op("talk_info_set_line", vec![i(0), sreg(1), i(2)])]),
-        Err(SimError::BadArity { op: "talk_info_set_line".into(), expected: "2".into(), got: 3 })
+        Err(SimError::BadArity { op: "talk_info_set_line".into(), expected: "2", got: 3 })
     );
     assert_eq!(
         vm.run_ops(&[op("talk_info_show", vec![])]),
-        Err(SimError::BadArity { op: "talk_info_show".into(), expected: "1".into(), got: 0 })
+        Err(SimError::BadArity { op: "talk_info_show".into(), expected: "1", got: 0 })
     );
     assert_eq!(
         vm.run_ops(&[op("talk_info_set_relation_bar", vec![i(0), i(1)])]),
-        Err(SimError::BadArity { op: "talk_info_set_relation_bar".into(), expected: "1".into(), got: 2 })
+        Err(SimError::BadArity { op: "talk_info_set_relation_bar".into(), expected: "1", got: 2 })
     );
 }
 
@@ -893,11 +893,10 @@ fn every_kit_str_and_text_native_is_now_supported() {
     let mut kit_natives: Vec<String> = Vec::new();
     for line in text.lines() {
         let line = line.trim_start();
-        if let Some(rest) = line.strip_prefix("\"native\": \"") {
-            if let Some(end) = rest.find('"') {
+        if let Some(rest) = line.strip_prefix("\"native\": \"")
+            && let Some(end) = rest.find('"') {
                 kit_natives.push(rest[..end].to_owned());
             }
-        }
     }
     let kit_str: Vec<&String> = kit_natives.iter().filter(|n| n.starts_with("str_")).collect();
     assert_eq!(kit_str.len(), 29, "kit has 29 str_* natives");

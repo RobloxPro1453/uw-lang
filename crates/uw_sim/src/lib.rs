@@ -401,7 +401,7 @@ impl ItemStats {
     /// 90/10, max ammo 100/8, abundance 110/8.
     pub fn from_packed(packed: u128) -> Self {
         Self {
-            head_armor: ((packed >> 0) & 0xff) as i64,
+            head_armor: (packed & 0xff) as i64,
             body_armor: ((packed >> 8) & 0xff) as i64,
             leg_armor: ((packed >> 16) & 0xff) as i64,
             weight_quarters: ((packed >> 24) & 0xff) as i64,

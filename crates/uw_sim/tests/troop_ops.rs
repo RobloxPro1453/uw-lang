@@ -7,6 +7,8 @@
 //! every `troop_*` native in `kit-meta/easy/ops.json` (53/53). Rules that the
 //! kit does not settle are marked "guess" in `ops.rs` and in the comments here.
 
+#![allow(clippy::field_reassign_with_default)]
+
 use std::collections::BTreeSet;
 
 use uw_sim::{
@@ -969,14 +971,13 @@ fn every_kit_troop_native_is_now_supported() {
     let mut kit_troop = Vec::new();
     for line in text.lines() {
         let line = line.trim_start();
-        if let Some(rest) = line.strip_prefix("\"native\": \"") {
-            if let Some(end) = rest.find('"') {
+        if let Some(rest) = line.strip_prefix("\"native\": \"")
+            && let Some(end) = rest.find('"') {
                 let native = &rest[..end];
                 if native.starts_with("troop_") {
                     kit_troop.push(native);
                 }
             }
-        }
     }
     assert_eq!(kit_troop.len(), 53, "kit has 53 troop_* natives");
     let missing: Vec<&&str> = kit_troop.iter().filter(|n| !supported_ops().contains(n)).collect();
@@ -1010,26 +1011,26 @@ fn wrong_arity_is_refused_for_every_troop_op_and_optional_ranges_are_bounded() {
     let mut vm = Vm::new();
     assert_eq!(
         vm.run_ops(&[op("troop_set_face_keys", vec![Arg::Int(1)])]),
-        Err(SimError::BadArity { op: "troop_set_face_keys".into(), expected: ">=2".into(), got: 1 })
+        Err(SimError::BadArity { op: "troop_set_face_keys".into(), expected: ">=2", got: 1 })
     );
     assert_eq!(
         vm.run_ops(&[op("troop_set_face_keys", vec![Arg::Int(1), Arg::Text("@a".into()), Arg::Int(0), Arg::Int(1)])]),
-        Err(SimError::BadArity { op: "troop_set_face_keys".into(), expected: "2..=3".into(), got: 4 })
+        Err(SimError::BadArity { op: "troop_set_face_keys".into(), expected: "2..=3", got: 4 })
     );
     assert_eq!(
         vm.run_ops(&[op("troop_set_face_keys", vec![
             Arg::Int(1), Arg::Text("@a".into()), Arg::Int(0), Arg::Int(1), Arg::Int(2),
         ])]),
-        Err(SimError::BadArity { op: "troop_set_face_keys".into(), expected: "2..=3".into(), got: 5 })
+        Err(SimError::BadArity { op: "troop_set_face_keys".into(), expected: "2..=3", got: 5 })
     );
     // extra arguments on fixed-arity ops are refused too (e.g. 3-arg op with 4 args)
     assert_eq!(
         vm.run_ops(&[op("troop_get_xp", vec![Arg::Reg(0), Arg::Int(1), Arg::Int(2)])]),
-        Err(SimError::BadArity { op: "troop_get_xp".into(), expected: "2".into(), got: 3 })
+        Err(SimError::BadArity { op: "troop_get_xp".into(), expected: "2", got: 3 })
     );
     assert_eq!(
         vm.run_ops(&[op("troop_add_merchandise_with_faction", vec![Arg::Int(1)])]),
-        Err(SimError::BadArity { op: "troop_add_merchandise_with_faction".into(), expected: "exact".into(), got: 1 })
+        Err(SimError::BadArity { op: "troop_add_merchandise_with_faction".into(), expected: "exact", got: 1 })
     );
 }
 
