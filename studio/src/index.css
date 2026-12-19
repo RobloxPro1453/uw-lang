@@ -2383,3 +2383,20 @@ button {
   color: var(--muted);
   font-size: var(--fs-md);
 }
+.uw-tree-preview {
+  width: 340px;
+  flex-shrink: 0;
+  overflow: auto;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  padding: var(--sp-4);
+}
+.uw-tree-preview-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+.uw-tree-preview-head > div {
+  flex: 1;
+}

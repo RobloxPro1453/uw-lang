@@ -1,7 +1,7 @@
 // Troops page, "Terfi ağacı" view: a faction's troop lines on a blueprint
 // sheet (parchment in the UWLANG theme). Click a troop to open it.
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Sword } from "lucide-react";
 import SearchSelect from "../../components/SearchSelect";
 import { layoutUpgradeTree, type TreeTroop, type TroopRole } from "./upgradeTree";
@@ -52,10 +52,15 @@ export interface UpgradeTreeViewProps {
   factionOptions: Array<{ value: string; label: string; sublabel?: string }>;
   selectedKey: string | null;
   onFaction: (faction: string) => void;
+  /** Click: show the troop in the side viewport. */
+  onSelect: (key: string) => void;
+  /** Double click or "Aç": open the troop's page. */
   onOpen: (key: string) => void;
+  /** Live 3D view of the selected troop, shown beside the tree. */
+  preview?: ReactNode;
 }
 
-export default function UpgradeTreeView({ troops, faction, factionOptions, selectedKey, onFaction, onOpen }: UpgradeTreeViewProps) {
+export default function UpgradeTreeView({ troops, faction, factionOptions, selectedKey, onFaction, onSelect, onOpen, preview }: UpgradeTreeViewProps) {
   const layout = useMemo(() => layoutUpgradeTree(troops, faction), [troops, faction]);
   const pos = useMemo(() => {
     const m = new Map<string, { x: number; y: number }>();
@@ -82,7 +87,8 @@ export default function UpgradeTreeView({ troops, faction, factionOptions, selec
           </span>
         ))}
       </div>
-      <div className="uw-blueprint" style={{ flex: 1, minHeight: 0, overflow: "auto", position: "relative" }}>
+      <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+      <div className="uw-blueprint" style={{ flex: 1, minWidth: 0, overflow: "auto", position: "relative" }}>
         {layout.nodes.length === 0 ? (
           <div className="uw-tree-empty">Bu fraksiyonda terfi eden birlik yok.</div>
         ) : (
@@ -110,7 +116,8 @@ export default function UpgradeTreeView({ troops, faction, factionOptions, selec
                   className={`uw-tree-node${t.isNative ? "" : " mine"}${selectedKey === t.key ? " selected" : ""}`}
                   style={{ left: p.x, top: p.y, width: NODE_W }}
                   title={`${t.name} · ${t.id} · ${ROLE_LABEL[t.role]}${t.isNative ? "" : " · projende"}`}
-                  onClick={() => onOpen(t.key)}
+                  onClick={() => onSelect(t.key)}
+                  onDoubleClick={() => onOpen(t.key)}
                 >
                   <span className="uw-tree-medal" style={{ width: MEDAL, height: MEDAL }}>
                     <RoleGlyph role={t.role} />
@@ -122,6 +129,8 @@ export default function UpgradeTreeView({ troops, faction, factionOptions, selec
             })}
           </div>
         )}
+      </div>
+      {preview ? <aside className="uw-tree-preview">{preview}</aside> : null}
       </div>
     </div>
   );

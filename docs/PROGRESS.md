@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-19 · Terfi ağacı + Eşyalar sayfası
+Birlikler'de "Terfi ağacı" görünümü (`upgradeTree.ts` testli yerleşim, `UpgradeTreeView.tsx`): plan/parşömen zemin, rol madalyonları, ortak hedefe tek bağ, döngü kesilir; tıklanan birlik yandaki tek canlı 3B önizlemede (düğüm başı portre yok: WebGL bağlam sınırı ~16; sıradaki iş tek görünmez çizicide sırayla portre üretmek). ItemForm belge başlığı ve kit dilsiz. Kalan: ItemRail sağ sütunu sekmeye, üst menü çubuğu, Genel bakış/Harita/Diyalog/Ekranlar/Oyun ayarları. Doğrulama: `tsc` temiz, ağaç testleri 3/3, tarayıcıda Koyu+UWLANG (3B tarayıcı modunda çizilmez).
+
 ## 2026-12-19 · Studio kurgusu baştan (gezinme + belge sayfası)
 Sahibi "hâlâ kusmuk" dedi; kurgu IDE'den mod atölyesine çevrildi (`TASARIM_SISTEMI.md` §5): `NavSidebar` (kelimeli alanlar, "Oyunda dene"), sekme şeritleri gizli (kod hariç), ikon çubuğu ve kalıcı dosya ağacı kalktı. Kayıt sayfası belge: TroopForm (Genel/Nitelikler/Ekipman/Bağlantılar, sağ sütun sekmelere), SchemaForm (Alanlar/Bağlantılar), seçiciler adla, boş sayfa eylemli. Bulgu: yüz kodları 2^53'ü aşınca `6.72e+57` gösteriliyordu (test eklendi). Doğrulama: `tsc` temiz, tablo testleri 26/26, tarayıcıda Koyu ve UWLANG. Sıradaki: Eşyalar formu (ItemForm/ItemRail), Genel bakış, Harita, Diyalog, Ekranlar aynı kalıba; üst menü çubuğu sadeleştirme.
 

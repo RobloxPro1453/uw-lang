@@ -71,26 +71,20 @@ const inputStyle: CSSProperties = {
   outline: "none",
 };
 
+// Page layout (TASARIM_SISTEMI): plain sections in one readable column.
 const groupStyle: CSSProperties = {
-  border: "1px solid var(--border)",
-  borderRadius: 4,
-  background: "var(--surface)",
-  margin: "8px 12px 0",
-  overflow: "hidden",
+  padding: "20px 32px 4px",
+  maxWidth: 860,
 };
 
 const groupHeader: CSSProperties = {
   display: "flex",
   alignItems: "center",
   gap: 8,
-  padding: "6px 10px",
-  borderBottom: "1px solid var(--border)",
-  background: "var(--surface-subtle)",
-  fontSize: "var(--fs-sm)",
-  fontWeight: 700,
-  letterSpacing: "0.03em",
-  textTransform: "uppercase",
-  color: "var(--muted)",
+  padding: "0 0 10px",
+  fontSize: "var(--fs-lg)",
+  fontWeight: 600,
+  color: "var(--text-strong)",
 };
 
 const hintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--faint)" };
@@ -98,11 +92,10 @@ const errorHintStyle: CSSProperties = { fontSize: "var(--fs-xs)", color: "var(--
 
 const rowStyle: CSSProperties = {
   display: "grid",
-  gridTemplateColumns: "170px minmax(0, 1fr) 110px",
+  gridTemplateColumns: "180px minmax(0, 380px) 32px",
   alignItems: "center",
-  gap: 8,
-  padding: "5px 10px",
-  borderBottom: "1px solid var(--border)",
+  gap: 12,
+  padding: "4px 0",
 };
 
 const smallIconBtn: CSSProperties = {
@@ -228,17 +221,14 @@ export default function ItemForm(props: ItemFormProps) {
       return <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>Kalıtıma dönecek</span>;
     }
     if (state === "written") {
-      return <span style={{ fontSize: "var(--fs-xs)", color: "var(--link)" }}>Yazılan</span>;
-    }
-    if (draft && draft.mode === "new") {
       return (
-        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
-          Kalıtım{draft.like ? `: ${draft.like}` : ""}
-        </span>
+        <span
+          title="Bu kayıtta değiştirildi"
+          style={{ width: 6, height: 6, borderRadius: 3, background: "var(--accent)", display: "inline-block" }}
+        />
       );
     }
-    if (isNative) return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Native</span>;
-    return <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>Kalıtım</span>;
+    return null;
   };
 
   const clearButton = (sf: WorkshopSchemaField) => {
@@ -262,12 +252,12 @@ export default function ItemForm(props: ItemFormProps) {
     return (
       <button
         type="button"
-        className="uw-btn uw-btn-sm"
-        style={{ height: 20, fontSize: "var(--fs-xs)", padding: "0 5px" }}
-        title="Bu alanı bildirimden kaldır; Kaydet anında kalıtım değerine döner"
+        className="uw-icon-btn"
+        title="Değişikliği geri al (türetildiği değere dön)"
+        aria-label="Değişikliği geri al"
         onClick={() => onClearToggle(sf.name, true)}
       >
-        <RotateCcw size={10} /> Kalıtıma döndür
+        <RotateCcw size={12} />
       </button>
     );
   };
@@ -461,22 +451,6 @@ export default function ItemForm(props: ItemFormProps) {
   }
 
   // Source / mode header
-  const sourceLabel = draft
-    ? "kaydedilmemiş taslak (henüz diskte yok)"
-    : isNative
-      ? "Native atlas kaydı (salt okunur)"
-      : `${record.file}:${record.line}`;
-  const modeBadge = draft
-    ? "taslak"
-    : isNative
-      ? "native"
-      : record.mode === "new"
-        ? record.like
-          ? `like ${record.like}`
-          : "sıfırdan"
-        : record.mode === "override"
-          ? "override"
-          : record.mode;
 
   const dirtyCount = computed.edits.length + computed.clears.length;
   const isUntouchedNewDraft = draft !== null && draft.mode === "new" && dirtyCount === 0;
@@ -583,73 +557,60 @@ export default function ItemForm(props: ItemFormProps) {
     );
   };
 
+  const itemSummary = [
+    record.id,
+    typeName ? itemTypeLabel(typeName) : "",
+    draft ? "kaydedilmedi" : isNative ? "oyunun kendi eşyası" : record.like ? `${record.like} eşyasından türetildi` : "",
+  ].filter(Boolean);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1, overflow: "hidden" }}>
-      <div
-        style={{
-          flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          flexWrap: "wrap",
-          padding: "8px 12px",
-          borderBottom: "1px solid var(--border)",
-          background: "var(--surface-subtle)",
-        }}
-      >
-        <span className="mono uw-heading" style={{ fontSize: "var(--fs-lg)" }}>
-          {record.kind}.{record.id}
-        </span>
-        <span className="uw-badge">{modeBadge}</span>
-        {duplicate ? (
-          <span className="uw-badge" style={{ color: "var(--error)", borderColor: "var(--error)" }} title="Aynı kimlik birden çok dosyada tanımlı; kaydetme engellendi">
-            çift tanım
-          </span>
-        ) : null}
-        {nameSf ? (
-          <span style={{ fontSize: "var(--fs-md)", color: "var(--muted)", fontStyle: "italic" }}>
-            “{display(nameSf) || "—"}”
-          </span>
-        ) : null}
-        <span className="mono" style={{ color: "var(--faint)", fontSize: "var(--fs-sm)" }}>
-          {sourceLabel}
-        </span>
-        <div style={{ flex: 1 }} />
-        {isNative ? (
-          <button type="button" className="uw-btn uw-btn-primary uw-btn-sm" onClick={onNativeOverride}>
-            Native'yi ez (override taslağı)
-          </button>
-        ) : null}
-        {draft ? (
-          <button type="button" className="uw-btn uw-btn-sm" onClick={onCancelDraft} title="Kaydedilmemiş taslağı iptal et (Del)">
-            <Trash2 size={12} /> Taslağı İptal Et
-          </button>
-        ) : null}
-        {!draft && !isNative ? (
-          <button type="button" className="uw-btn uw-btn-sm" title="Kaynak bildirimi editörde aç" onClick={onOpenCode}>
-            <SquareArrowOutUpRight size={12} /> Kodu Aç
-          </button>
-        ) : null}
-        {!isNative ? (
-          <button
-            type="button"
-            className={dirtyCount > 0 || isUntouchedNewDraft ? "uw-btn uw-btn-primary uw-btn-sm" : "uw-btn uw-btn-sm"}
-            disabled={saveDisabled}
-            title={
-              blockingIssues.length > 0
-                ? `Kaydetmeden önce düzeltin: ${blockingIssues[0]}`
-                : computed.missingRequired.length > 0
-                  ? `Zorunlu alanlar eksik: ${computed.missingRequired.join(", ")}`
-                  : isUntouchedOverrideDraft
-                    ? "Override taslağı boş kaydedilemez; en az bir alanı değiştirin"
-                    : "Seçili kaydı kaydet (Ctrl+S)"
-            }
-            onClick={onSave}
-          >
-            <Save size={12} /> Kaydet{dirtyCount > 0 ? ` (${dirtyCount})` : ""}
-          </button>
-        ) : null}
-      </div>
+      <header className="uw-record-header" style={{ paddingBottom: 14 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h1 className="uw-record-title">{(nameSf ? display(nameSf).trim() : "") || record.id}</h1>
+            <div className="uw-record-summary">
+              {itemSummary.map((part, i) => (
+                <span key={i} className={i === 0 ? "mono" : undefined}>{part}</span>
+              ))}
+              {duplicate ? <span style={{ color: "var(--error)" }}>iki dosyada tanımlı: kaydedilemez</span> : null}
+            </div>
+          </div>
+          {!draft && !isNative ? (
+            <button type="button" className="uw-btn uw-btn-ghost" title="Bu eşyanın kodunu aç" onClick={onOpenCode}>
+              <SquareArrowOutUpRight size={13} /> Kod
+            </button>
+          ) : null}
+          {draft ? (
+            <button type="button" className="uw-btn uw-btn-ghost" onClick={onCancelDraft} title="Kaydedilmemiş taslağı at (Del)">
+              <Trash2 size={13} /> Vazgeç
+            </button>
+          ) : null}
+          {isNative ? (
+            <button type="button" className="uw-btn uw-btn-primary" onClick={onNativeOverride} title="Bu eşyayı projende değiştir">
+              Düzenle
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="uw-btn uw-btn-primary"
+              disabled={saveDisabled}
+              title={
+                blockingIssues.length > 0
+                  ? `Kaydetmeden önce düzeltin: ${blockingIssues[0]}`
+                  : computed.missingRequired.length > 0
+                    ? `Zorunlu alanlar eksik: ${computed.missingRequired.join(", ")}`
+                    : isUntouchedOverrideDraft
+                      ? "Önce en az bir alanı değiştirin"
+                      : "Kaydet (Ctrl+S)"
+              }
+              onClick={onSave}
+            >
+              <Save size={13} /> Kaydet
+            </button>
+          )}
+        </div>
+      </header>
 
       <div className="uw-scroll" style={{ flex: 1, overflow: "auto", paddingBottom: 18 }}>
         {saveError ? (
@@ -670,19 +631,18 @@ export default function ItemForm(props: ItemFormProps) {
           </div>
         ) : null}
         {computed.missingRequired.length > 0 ? (
-          <div className="uw-banner uw-banner-warn" style={{ margin: "10px 12px 0" }}>
+          <div className="uw-banner uw-banner-info" style={{ margin: "16px 32px 0", maxWidth: 800 }}>
             <span className="mono">like none</span> için zorunlu alanlar yazılmalı:{" "}
             {computed.missingRequired.join(", ")}
           </div>
         ) : null}
         {isNative ? (
-          <div className="uw-banner uw-banner-warn" style={{ margin: "10px 12px 0" }}>
-            Bu bir Native atlas eşya kaydıdır (salt okunur). Düzenlemek için başlıktaki “Native'yi ez (override taslağı)”
-            düğmesiyle bir override taslağı oluşturun; Kaydet'e bastığınızda <span className="mono">override item.{record.id}</span> yazılır.
+          <div className="uw-banner uw-banner-info" style={{ margin: "16px 32px 0", maxWidth: 800 }}>
+            Oyunun kendi eşyası. Değiştirmek için <b>Düzenle</b>'ye basın; değişiklikler projenize yazılır.
           </div>
         ) : null}
         {record.mode === "decompile" ? (
-          <div className="uw-banner uw-banner-warn" style={{ margin: "10px 12px 0" }}>
+          <div className="uw-banner uw-banner-info" style={{ margin: "16px 32px 0", maxWidth: 800 }}>
             Decompile çıktısı (salt okunur). Düzenlemek için <span className="mono">main.uw</span> olan bir UW projesi açın.
           </div>
         ) : null}
@@ -701,7 +661,7 @@ export default function ItemForm(props: ItemFormProps) {
           </div>
         ) : null}
         {unknownFields.length > 0 ? (
-          <div className="uw-banner uw-banner-warn" style={{ margin: "10px 12px 0" }}>
+          <div className="uw-banner uw-banner-info" style={{ margin: "16px 32px 0", maxWidth: 800 }}>
             Şemada olmayan yazılı alanlar (form düzenlemez): <span className="mono">{unknownFields.map((f) => f.name).join(", ")}</span>
           </div>
         ) : null}
@@ -711,13 +671,13 @@ export default function ItemForm(props: ItemFormProps) {
           <div style={groupHeader}>
             Kimlik
             <span style={{ flex: 1 }} />
-            <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>id salt okunur</span>
+            
           </div>
           {idSf ? (
             <div style={rowStyle}>
               <label htmlFor={`field-${record.id}-id`} title="id · record id değiştirilemez" style={{ fontSize: "var(--fs-md)", color: "var(--text)", display: "flex", flexDirection: "column" }}>
                 <span>Kimlik (id)</span>
-                {idSf.source ? <span className="mono" style={hintStyle}>{idSf.source}</span> : null}
+                {idSf.source ? <span className="mono uw-dev" style={hintStyle}>{idSf.source}</span> : null}
               </label>
               <input
                 id={`field-${record.id}-id`}
@@ -735,7 +695,7 @@ export default function ItemForm(props: ItemFormProps) {
               <label htmlFor={`field-${record.id}-name`} title={`name · ${nameSf.source}`} style={{ fontSize: "var(--fs-md)", color: "var(--text)", display: "flex", flexDirection: "column" }}>
                 <span>Ad</span>
                 <span style={hintStyle}>Çoğul ad kit şemasında yok</span>
-                {nameSf.source ? <span className="mono" style={hintStyle}>{nameSf.source}</span> : null}
+                {nameSf.source ? <span className="mono uw-dev" style={hintStyle}>{nameSf.source}</span> : null}
               </label>
               <input
                 id={`field-${record.id}-name`}
@@ -777,7 +737,7 @@ export default function ItemForm(props: ItemFormProps) {
               <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "8px 10px" }}>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
                   <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-md)", minWidth: 240, flex: "1 1 240px" }}>
-                    <span title="item_flags düşük baytı (maske 255, itp_type_*)">Tür (itp_type_)</span>
+                    <span title="item_flags düşük baytı (maske 255, itp_type_*)">Tür</span>
                     <SearchSelect
                       value={selectedTypeName}
                       options={[
@@ -803,7 +763,7 @@ export default function ItemForm(props: ItemFormProps) {
                   </label>
                   {attachEnumIndex >= 0 ? (
                     <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: "var(--fs-md)", minWidth: 220, flex: "1 1 220px" }}>
-                      <span title="itp_attachment_mask (0xF00): takma/bağlama noktası">Bağlantı eki (itp_attachment_mask)</span>
+                      <span title="itp_attachment_mask (0xF00): takma/bağlama noktası">Bağlantı eki</span>
                       <SearchSelect
                         value={selectedAttachName ?? ""}
                         options={[
@@ -828,7 +788,7 @@ export default function ItemForm(props: ItemFormProps) {
 
                 <div>
                   <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", marginBottom: 2 }}>
-                    Bayraklar <span className="mono" style={hintStyle}>(itp_*)</span>
+                    Bayraklar
                   </div>
                   <div style={{ border: "1px solid var(--border)", borderRadius: 3 }}>
                     {renderCheckedGrid(
@@ -976,11 +936,11 @@ export default function ItemForm(props: ItemFormProps) {
             {valueSf ? clearButton(valueSf) : null}
           </div>
           {valueSf ? (
-            <div style={{ ...rowStyle, gridTemplateColumns: "170px minmax(0, 1fr) 110px", borderBottom: "1px solid var(--border)" }}>
+            <div style={{ ...rowStyle, gridTemplateColumns: "180px minmax(0, 380px) 32px", borderBottom: "1px solid var(--border)" }}>
               <label htmlFor={`field-${record.id}-value`} title={`value · ${valueSf.source}`} style={{ fontSize: "var(--fs-md)", color: "var(--text)", display: "flex", flexDirection: "column" }}>
                 <span>Değer</span>
                 <span style={hintStyle}>Tam sayı (oyun para birimi)</span>
-                {valueSf.source ? <span className="mono" style={hintStyle}>{valueSf.source}</span> : null}
+                {valueSf.source ? <span className="mono uw-dev" style={hintStyle}>{valueSf.source}</span> : null}
               </label>
               <input
                 id={`field-${record.id}-value`}

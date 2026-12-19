@@ -36,6 +36,7 @@ import RawTablesPanel from "./RawTablesPanel";
 import TroopForm from "./TroopForm";
 import TroopRail from "./TroopRail";
 import UpgradeTreeView from "./UpgradeTreeView";
+import CharacterPreview from "../character/CharacterPreview";
 import { roleFromItemTypes, type TreeTroop } from "./upgradeTree";
 import ItemForm from "./ItemForm";
 import ItemRail, { type ItemCodeHit, type ItemTroopUse } from "./ItemRail";
@@ -2923,11 +2924,44 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                           factionOptions={factionOptions}
                           selectedKey={selectedKey}
                           onFaction={setTreeFaction}
+                          onSelect={setSelectedKey}
                           onOpen={(key) => {
                             setOnlyWritten(!treeTroops.find((t) => t.key === key)?.isNative);
                             setSelectedKey(key);
                             setTreeView(false);
                           }}
+                          preview={
+                            selectedEntry ? (
+                              <>
+                                <div className="uw-tree-preview-head">
+                                  <div style={{ minWidth: 0 }}>
+                                    <div className="uw-record-title" style={{ fontSize: "var(--fs-lg)" }}>
+                                      {treeTroops.find((t) => t.key === selectedEntry.key)?.name ?? selectedEntry.record.id}
+                                    </div>
+                                    <div className="uw-record-summary">
+                                      <span className="mono">{selectedEntry.record.id}</span>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="uw-btn uw-btn-primary"
+                                    onClick={() => {
+                                      setOnlyWritten(!selectedEntry.isNative);
+                                      setTreeView(false);
+                                    }}
+                                  >
+                                    Aç
+                                  </button>
+                                </div>
+                                <CharacterPreview
+                                  record={selectedEntry.record}
+                                  inventoryIds={selectedInventoryIds}
+                                  itemsById={itemsById}
+                                  compact
+                                />
+                              </>
+                            ) : null
+                          }
                         />
                       </div>
                     ) : null}
