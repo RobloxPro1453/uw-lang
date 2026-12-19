@@ -1258,25 +1258,31 @@ export default function SchemaForm(props: SchemaFormProps) {
     }
     if (desc.kind === "number_raw") {
       if (widget === "color") {
+        // Warband colours are 0xRRGGBB numbers (module_factions.py): a real
+        // colour picker writes the same number back as plain digits.
         const parsed = normalizeColorNumber(current);
+        const hex = `#${(parsed ?? 0xaaaaaa).toString(16).padStart(6, "0").slice(-6)}`;
         return (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input
+              type="color"
+              value={hex}
+              disabled={disabled}
+              aria-label={metaLabel(meta, sf.name)}
+              onChange={(e) => setField(sf, String(parseInt(e.target.value.slice(1), 16)))}
+              style={{ width: 44, height: 28, padding: 0, border: "1px solid var(--border)", borderRadius: 6, background: "transparent", cursor: disabled ? "default" : "pointer" }}
+            />
+            <span className="mono" style={{ color: "var(--muted)", fontSize: "var(--fs-sm)" }}>{hex.toUpperCase()}</span>
             <input
               value={current}
               disabled={disabled}
               inputMode="numeric"
-              aria-label={metaLabel(meta, sf.name)}
+              aria-label={`${metaLabel(meta, sf.name)} (sayı)`}
               onChange={(e) => setField(sf, e.target.value)}
-              className="mono"
-              style={{ ...inputStyle, maxWidth: 180 }}
+              className="mono uw-dev"
+              style={{ ...inputStyle, maxWidth: 140 }}
               spellCheck={false}
             />
-            {parsed !== null ? (
-              <span style={{ width: 16, height: 16, borderRadius: 3, border: "1px solid var(--border)", background: `#${parsed.toString(16).padStart(6, "0")}` }} />
-            ) : null}
-            <span style={{ fontSize: "var(--fs-xs)", color: "var(--warning)" }}>
-              Biçim doğrulanmadı (0xRRGGBB varsayımı)
-            </span>
           </div>
         );
       }
@@ -1363,6 +1369,56 @@ export default function SchemaForm(props: SchemaFormProps) {
     record.id,
     draft ? "kaydedilmedi" : isNative ? "oyunun kendi kaydı" : record.like ? `${record.like} kaydından türetildi` : "",
   ].filter(Boolean);
+
+  // First group is the everyday part of the record; the rest folds under
+  // "Daha fazla ayar" (TASARIM_SISTEMI §6).
+  const renderGroup = (group: (typeof groups)[number]) => (
+          <section key={group.id} style={groupStyle}>
+            <div style={groupHeader}>
+              {group.title}
+            </div>
+            {group.hint ? <div style={{ ...hintStyle, padding: "4px 10px 0" }}>{group.hint}</div> : null}
+            {group.fields.map((fieldName) => {
+              const sf = schemaOf(fieldName);
+              if (!sf) return null;
+              const label = metaLabel(meta, sf.name);
+              const note = meta.notes[sf.name];
+              const hint = meta.hints[sf.name] ?? "";
+              const fieldErrors = errorsFor(sf.name);
+              const fieldWarnings = warningsByField.get(sf.name) ?? [];
+              const isBits = sf.ty === "bits";
+              return (
+                <div key={sf.name}>
+                  <div style={rowStyle}>
+                    <label title={`${sf.name}${sf.ty ? ` · ${sf.ty}` : ""}`} style={{ fontSize: "var(--fs-md)", color: "var(--text)", paddingTop: 3 }}>
+                      {label}
+                      <div className="mono uw-dev" style={hintStyle}>
+                        {sf.name}
+                        {sf.parts.length > 0 ? ` · ${sf.parts.length} parça` : ""}
+                      </div>
+                    </label>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+                      {renderFieldControl(sf, { disabled: false })}
+                      {hint ? <div className="uw-dev" style={hintStyle}>{hint}</div> : null}
+                      {note ? <div style={noteStyle}>Not: {note}</div> : null}
+                      {fieldErrors.map((e, i) => (
+                        <div key={i} style={errorStyle}>{e.text}</div>
+                      ))}
+                      {fieldWarnings.map((w, i) => (
+                        <div key={`w-${i}`} style={noteStyle}>{w}</div>
+                      ))}
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3, paddingTop: 2 }}>
+                      {badgeFor(sf)}
+                      {clearButton(sf)}
+                      {isBits ? null : null}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+  );
 
   return (
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1, overflow: "hidden" }}>
@@ -1451,53 +1507,17 @@ export default function SchemaForm(props: SchemaFormProps) {
 
       <div className="uw-scroll" style={{ flex: 1, overflow: "auto", minHeight: 0, paddingBottom: 12 }}>
         {page === "links" && links ? <div style={{ padding: "8px 20px", maxWidth: 860 }}>{links}</div> : null}
-        {page === "links" && links ? null : groups.map((group) => (
-          <section key={group.id} style={groupStyle}>
-            <div style={groupHeader}>
-              {group.title}
-            </div>
-            {group.hint ? <div style={{ ...hintStyle, padding: "4px 10px 0" }}>{group.hint}</div> : null}
-            {group.fields.map((fieldName) => {
-              const sf = schemaOf(fieldName);
-              if (!sf) return null;
-              const label = metaLabel(meta, sf.name);
-              const note = meta.notes[sf.name];
-              const hint = meta.hints[sf.name] ?? "";
-              const fieldErrors = errorsFor(sf.name);
-              const fieldWarnings = warningsByField.get(sf.name) ?? [];
-              const isBits = sf.ty === "bits";
-              return (
-                <div key={sf.name}>
-                  <div style={rowStyle}>
-                    <label title={`${sf.name}${sf.ty ? ` · ${sf.ty}` : ""}`} style={{ fontSize: "var(--fs-md)", color: "var(--text)", paddingTop: 3 }}>
-                      {label}
-                      <div className="mono uw-dev" style={hintStyle}>
-                        {sf.name}
-                        {sf.parts.length > 0 ? ` · ${sf.parts.length} parça` : ""}
-                      </div>
-                    </label>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
-                      {renderFieldControl(sf, { disabled: false })}
-                      {hint ? <div className="uw-dev" style={hintStyle}>{hint}</div> : null}
-                      {note ? <div style={noteStyle}>Not: {note}</div> : null}
-                      {fieldErrors.map((e, i) => (
-                        <div key={i} style={errorStyle}>{e.text}</div>
-                      ))}
-                      {fieldWarnings.map((w, i) => (
-                        <div key={`w-${i}`} style={noteStyle}>{w}</div>
-                      ))}
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3, paddingTop: 2 }}>
-                      {badgeFor(sf)}
-                      {clearButton(sf)}
-                      {isBits ? null : null}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-        ))}
+        {page === "links" && links ? null : (
+          <>
+            {groups.slice(0, 1).map(renderGroup)}
+            {groups.length > 1 ? (
+              <details className="uw-more" style={{ margin: "8px 32px 0", maxWidth: 860 }}>
+                <summary>Daha fazla ayar</summary>
+                {groups.slice(1).map(renderGroup)}
+              </details>
+            ) : null}
+          </>
+        )}
       </div>
     </div>
   );

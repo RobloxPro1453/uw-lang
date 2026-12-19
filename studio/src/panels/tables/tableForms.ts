@@ -309,12 +309,12 @@ export const TABLE_META: Record<string, TableMeta> = {
       { id: "identity", title: "Kimlik & Renk", fields: ["id", "name", "faction_color"] },
       { id: "flags", title: "Bayraklar & Uyum", fields: ["faction_flags", "coherence"] },
       { id: "relations", title: "İlişkiler", fields: ["relations"] },
-      { id: "ranks", title: "Rütbeler (ham)", fields: ["ranks"] },
+      { id: "ranks", title: "Rütbeler", fields: ["ranks"] },
     ],
     labels: {
       id: "Kimlik",
       name: "Ad",
-      faction_color: "Renk (ham sayı)",
+      faction_color: "Renk",
       faction_flags: "Fraksiyon bayrakları",
       coherence: "Uyum",
       relations: "İlişkiler (fraksiyon · değer)",
@@ -325,7 +325,6 @@ export const TABLE_META: Record<string, TableMeta> = {
       relations: "Satır: hedef fraksiyon (metin) · ilişki değeri (ondalıklı).",
     },
     notes: {
-      faction_color: "Renk kodlaması (ör. 0xRRGGBB) doğrulanmadı; renk seçici kapalı, ham sayı.",
       ranks: "Kit yapısı doğrulanmadı; ham metin olarak düzenlenir.",
     },
     widgets: { faction_color: "color" },
@@ -369,7 +368,7 @@ export const TABLE_META: Record<string, TableMeta> = {
         { id: "identity", title: "Kimlik", fields: ["id"] },
         { id: "flags", title: "Tür & Bayraklar", fields: ["scene_prop_flags"] },
         { id: "look", title: "Görünüm & Fizik", fields: ["mesh_name", "physics_object_name"] },
-        { id: "triggers", title: "Tetikler (ham)", fields: ["triggers"] },
+        { id: "triggers", title: "Tetikler", fields: ["triggers"] },
       ],
       labels: {
         id: "Kimlik",
@@ -420,7 +419,7 @@ export const TABLE_META: Record<string, TableMeta> = {
     groups: [
       { id: "identity", title: "Kimlik", fields: ["id"] },
       { id: "flags", title: "Bayraklar & Uzunluk", fields: ["animation_flags", "animation_master_flags"] },
-      { id: "seq", title: "Diziler (ham)", fields: ["animation_sequences"] },
+      { id: "seq", title: "Diziler", fields: ["animation_sequences"] },
     ],
     labels: {
       id: "Kimlik",
@@ -438,7 +437,7 @@ export const TABLE_META: Record<string, TableMeta> = {
     groups: [
       { id: "speaker", title: "Konuşan & Bayraklar", fields: ["dialogue_partner"] },
       { id: "states", title: "Durumlar & Metin", fields: ["starting_dialog_state", "dialog_text", "ending_dialog_state"] },
-      { id: "blocks", title: "Koşullar & Sonuçlar (ham)", fields: ["conditions_block", "consequences_block"] },
+      { id: "blocks", title: "Koşullar & Sonuçlar", fields: ["conditions_block", "consequences_block"] },
       { id: "voice", title: "Ses", fields: ["voice_over"] },
     ],
     labels: {
@@ -507,7 +506,7 @@ export const TABLE_META: Record<string, TableMeta> = {
     groups: [
       { id: "identity", title: "Kimlik & Bayraklar", fields: ["id", "flags"] },
       { id: "text", title: "Metin & Arka Plan", fields: ["text", "mesh_name"] },
-      { id: "blocks", title: "İşlemler & Seçenekler (ham)", fields: ["operations", "options"] },
+      { id: "blocks", title: "İşlemler & Seçenekler", fields: ["operations", "options"] },
     ],
     labels: {
       id: "Kimlik",
@@ -584,7 +583,7 @@ export const TABLE_META: Record<string, TableMeta> = {
           fields: ["id", "mission_template_flags", "mission_type", "description"],
         },
         { id: "spawns", title: "Doğuş kayıtları (spawn_records)", fields: ["spawn_records"] },
-        { id: "triggers", title: "Tetikler (ham)", fields: ["triggers"] },
+        { id: "triggers", title: "Tetikler", fields: ["triggers"] },
       ],
       labels: {
         id: "Kimlik",
@@ -707,7 +706,7 @@ export const TABLE_META: Record<string, TableMeta> = {
     groups: [
       { id: "identity", title: "Kimlik & Bayraklar", fields: ["id", "presentation_flags"] },
       { id: "background", title: "Arka plan", fields: ["background_mesh"] },
-      { id: "triggers", title: "Tetikler (ham)", fields: ["triggers"] },
+      { id: "triggers", title: "Tetikler", fields: ["triggers"] },
     ],
     labels: {
       id: "Kimlik",
@@ -771,7 +770,7 @@ export const TABLE_META: Record<string, TableMeta> = {
   scripts: metaBase("scripts", "Betik", "BETİKLER", "id", ["id"], {
     groups: [
       { id: "identity", title: "Kimlik", fields: ["id"] },
-      { id: "block", title: "İşlem bloğu (ham)", fields: ["operation_block"] },
+      { id: "block", title: "İşlem bloğu", fields: ["operation_block"] },
     ],
     labels: { id: "Kimlik", operation_block: "İşlem bloğu" },
     hints: { operation_block: "Ham işlem bloğu; kayıt katmanı doğrular. Düz .uw dosyasında Kodu Aç ile düzenlenebilir." },
@@ -782,7 +781,7 @@ export const TABLE_META: Record<string, TableMeta> = {
     positional: true,
     groups: [
       { id: "interval", title: "Kontrol aralığı", fields: ["check_interval"] },
-      { id: "block", title: "İşlem bloğu (ham)", fields: ["operation_block"] },
+      { id: "block", title: "İşlem bloğu", fields: ["operation_block"] },
     ],
     labels: { check_interval: "Kontrol aralığı", operation_block: "İşlem bloğu" },
     hints: {
@@ -885,7 +884,7 @@ export const TABLE_META: Record<string, TableMeta> = {
       { id: "identity", title: "Kimlik & Bayraklar", fields: ["id", "tableau_flags"] },
       { id: "material", title: "Malzeme & Boyut", fields: ["sample_material_name", "width", "height"] },
       { id: "bounds", title: "Mesh sınırları", fields: ["mesh_min_x", "mesh_min_y", "mesh_max_x", "mesh_max_y"] },
-      { id: "ops", title: "İşlemler (ham)", fields: ["operations"] },
+      { id: "ops", title: "İşlemler", fields: ["operations"] },
     ],
     labels: {
       id: "Kimlik",
@@ -907,7 +906,7 @@ export const TABLE_META: Record<string, TableMeta> = {
     positional: true,
     groups: [
       { id: "interval", title: "Zamanlamalar", fields: ["check_interval", "delay_interval", "rearm_interval"] },
-      { id: "blocks", title: "Koşullar & Sonuçlar (ham)", fields: ["conditions_block", "consequences_block"] },
+      { id: "blocks", title: "Koşullar & Sonuçlar", fields: ["conditions_block", "consequences_block"] },
     ],
     labels: {
       check_interval: "Kontrol aralığı",
