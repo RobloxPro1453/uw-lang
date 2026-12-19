@@ -371,7 +371,10 @@ fn collect_fns<'a>(atlas: &Atlas, sources: &'a [Source]) -> (BTreeMap<String, Fn
                         E0202_DUPLICATE,
                         format!("`fn {}` is already defined at {existing}", name.text),
                         name.span,
-                        Some("a fn name is used once in a mod; rename one of them".into()),
+                        Some(format!(
+                            "rename one of the two `{}` definitions; a fn name is used once in a mod",
+                            name.text
+                        )),
                     ),
                 });
                 continue;
@@ -735,7 +738,7 @@ impl Ctx<'_> {
             };
             self.error(diag(
                 E0213_FN_ARITY,
-                format!("`fn {name}` takes {} value(s), got {}", def.params.len(), call.args.len()),
+                format!("`fn {name}` expects {} argument(s), got {}", def.params.len(), call.args.len()),
                 call.span,
                 Some(help),
             ));
@@ -744,12 +747,11 @@ impl Ctx<'_> {
         let mut chain = self.stack.clone();
         chain.push(name.clone());
         if self.stack.iter().any(|n| n == &name) {
-            chain.push(name.clone());
             self.error(diag(
                 E0215_FN_CYCLE,
-                format!("`fn {name}` never ends: {}", chain.join(" -> ")),
+                format!("`fn {name}` cannot call itself: {}", chain.join(" -> ")),
                 call.op.span,
-                Some("a fn cannot call itself, directly or through other fns".into()),
+                Some("remove the cycle (a function may not call itself directly or through other fns), or call a Native operation instead".into()),
             ));
             return Vec::new();
         }
@@ -793,9 +795,12 @@ impl Ctx<'_> {
         if !test {
             self.error(diag(
                 E0221_CONDITION_WORD,
-                format!("`{}` is a word, not a condition", call.op.text),
+                format!("'{}()' is a function, not a condition", call.op.text),
                 call.op.span,
-                Some(format!("mark it `test fn {}` so it can be used in `if`/`when`", call.op.text)),
+                Some(format!(
+                    "mark it `test fn {}` to use it in `if`/`when`, or call it as a statement",
+                    call.op.text
+                )),
             ));
             return None;
         }
@@ -840,20 +845,21 @@ impl Ctx<'_> {
                     _ => {
                         self.error(diag(
                             E0212_ASSIGN_TARGET,
-                            format!("'{}' cannot be assigned to", name.text),
+                            format!("cannot assign to '{}': it is a Native name, not a variable", name.text),
                             name.span,
-                            Some("an assignment target is a $global, a :local or a register such as reg0".into()),
+                            Some("assign to a '$global', a ':local' or a register such as 'reg0'".into()),
                         ));
                         None
                     }
                 }
             }
             Arg::Int(_, span) | Arg::Str(_, span) => {
+                let what = if matches!(target, Arg::Int(..)) { "a number" } else { "text" };
                 self.error(diag(
                     E0212_ASSIGN_TARGET,
-                    "an assignment target must be a $global, a :local or a register".into(),
+                    format!("cannot assign to {what}: an assignment target must be a variable"),
                     *span,
-                    None,
+                    Some("assign to a '$global', a ':local' or a register such as 'reg0'".into()),
                 ));
                 None
             }
@@ -866,9 +872,9 @@ impl Ctx<'_> {
         if ident.text.starts_with(":_") && !self.temps.iter().any(|temp| temp == &ident.text) {
             self.error(diag(
                 E0210_LOCAL_TEMP,
-                format!("'{}' starts with `:_`, which lowering uses for temporaries", ident.text),
+                format!("local name '{}' is reserved: names starting with ':_' are compiler temporaries", ident.text),
                 ident.span,
-                Some("user locals may not start with `:_`".into()),
+                Some("rename the local, e.g. ':bad'".into()),
             ));
             None
         } else {
@@ -961,11 +967,18 @@ impl Ctx<'_> {
     fn object_fn_error(&mut self, word: &Ident, verb: &str) {
         let name = format!("{}.{verb}", word.text);
         let params = if verb == "get" { ":out" } else { ":value" };
+        let role = match verb {
+            "set" => "setter",
+            "get" => "getter",
+            "add" => "adder",
+            "remove" => "remover",
+            _ => "field fn",
+        };
         self.error(diag(
             E0216_OBJECT_WORD,
-            format!("'{}' needs `fn {name}`", word.text),
+            format!("no {role} for '{}': define `fn {name}({params})`", word.text),
             word.span,
-            Some(format!("write `fn {name}({params}) {{ … }}` to give the word its {verb} form")),
+            Some(format!("write `fn {name}({params}) {{ ... }}` to give this field its `{verb}` form")),
         ));
     }
 
@@ -1066,9 +1079,9 @@ impl Ctx<'_> {
                     let help = suggest(&name.text, candidates).map(|s| format!("did you mean '{s}'?"));
                     self.error(diag(
                         E0001_UNKNOWN_NAME,
-                        format!("'{}' is not a Native name or kit constant", name.text),
+                        format!("'{}' is not a Native operation, kit constant or local variable", name.text),
                         name.span,
-                        help.or_else(|| Some("`uw browse` finds Native names by part of the name or in-game text".into())),
+                        help.or_else(|| Some("`uw browse` lists every Native operation".into())),
                     ));
                     None
                 }
@@ -1080,9 +1093,9 @@ impl Ctx<'_> {
         if !text.is_ascii() {
             self.error(diag(
                 E0204_TEXT,
-                "text with non-ASCII letters is not supported yet".into(),
+                "non-ASCII text is not supported yet".into(),
                 span,
-                Some("Turkish letters wait for game experiment D5; use plain letters for now".into()),
+                Some("use plain ASCII letters for now; Turkish letters are not supported yet".into()),
             ));
         }
     }
@@ -1638,7 +1651,7 @@ impl Ctx<'_> {
                 E0207_OPTION_UNKNOWN,
                 format!("menu '{menu}' has no option '{id}'"),
                 id_span,
-                help.or_else(|| Some("`change option` only changes options the Native menu already has".into())),
+                help.or_else(|| Some(format!("write `option {id} \"text\" {{ ... }}` to add it, or check the Native option id"))),
             ));
             return None;
         }
@@ -1682,7 +1695,7 @@ impl Ctx<'_> {
                 E0207_OPTION_UNKNOWN,
                 format!("menu '{menu}' has no option '{id}'"),
                 id_span,
-                help.or_else(|| Some("`remove option` only removes options the Native menu already has".into())),
+                help.or_else(|| Some(format!("write `option {id} \"text\" {{ ... }}` to add it, or check the Native option id"))),
             ));
             return None;
         }
@@ -1710,7 +1723,7 @@ impl Ctx<'_> {
             None => {
                 let (message, wanted) = match missing {
                     Some(part) => (format!("'{part}' in '{text}' is not a Native operation"), part),
-                    None => (format!("'{text}' is not a Native operation"), text),
+                    None => (format!("'{text}' is not a Native operation, kit constant or local variable"), text),
                 };
                 let help = suggest(
                     wanted,
@@ -1718,7 +1731,8 @@ impl Ctx<'_> {
                 )
                 // A `fn` used where an operation is needed (a condition) is no typo of itself.
                 .filter(|suggestion| suggestion != wanted)
-                .map(|s| format!("did you mean '{s}'? (`uw browse` lists every operation)"));
+                .map(|s| format!("did you mean '{s}'?"))
+                .or_else(|| Some("`uw browse` lists every Native operation".into()));
                 self.error(diag(E0001_UNKNOWN_NAME, message, stmt.op.span, help));
                 return None;
             }
@@ -1733,9 +1747,9 @@ impl Ctx<'_> {
         {
             let mut d = diag(
                 E0203_TOO_FEW,
-                format!("'{name}' needs at least {min} values, got {}", stmt.args.len()),
+                format!("'{name}' needs at least {min} arguments, got {}", stmt.args.len()),
                 stmt.span,
-                Some(format!("Native: {}", op.signature.trim())),
+                Some(format!("Native signature: {}", native_signature(&op.signature))),
             );
             if let Some(line) = op.line {
                 d.notes.push(format!("header_operations.py:{line}"));
@@ -1792,7 +1806,7 @@ impl Ctx<'_> {
                     E0212_ASSIGN_TARGET,
                     "the loop variable must be a $global or a :local".into(),
                     *span,
-                    None,
+                    Some("write the loop variable as `for :item in ...` or a `$global`".into()),
                 ));
                 None
             }
@@ -1829,9 +1843,9 @@ impl Ctx<'_> {
         {
             let mut d = diag(
                 E0203_TOO_FEW,
-                format!("'{name}' needs at least {min} values, got {given}"),
+                format!("'{name}' needs at least {min} arguments, got {given}"),
                 span,
-                Some(format!("Native: {}", op.signature.trim())),
+                Some(format!("Native signature: {}", native_signature(&op.signature))),
             );
             if let Some(line) = op.line {
                 d.notes.push(format!("header_operations.py:{line}"));
@@ -1846,6 +1860,17 @@ impl Ctx<'_> {
 /// every part is one (`uw_decomp::to_raw` splits flagged names the same way).
 fn missing_op_part<'t>(atlas: &Atlas, text: &'t str) -> Option<&'t str> {
     text.split('|').find(|part| atlas.op(part).is_none())
+}
+
+/// A Native header signature without angle brackets, for a `help:` line (`<party_id>` → `party_id`).
+fn native_signature(signature: &str) -> String {
+    signature
+        .trim()
+        .trim_end_matches(',')
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, '<' | '>'))
+        .collect()
 }
 
 /// A register the kit defines as a constant: `reg0`, `reg1`, ... (not `tf_male` or other constants).
@@ -2180,7 +2205,7 @@ pub fn check_with_schemas(
     let view = atlas_with_new_records(atlas, sources, schemas);
     let atlas: &Atlas = &view;
     let mut errors = Vec::new();
-    let mut name: Option<String> = None;
+    let mut name: Option<(String, String)> = None;
     let mut patches = Vec::new();
     let mut overridden: BTreeMap<String, String> = BTreeMap::new();
     // The record ids the mod has made so far: one id is made once.
@@ -2213,9 +2238,12 @@ pub fn check_with_schemas(
                     file: index,
                     diag: diag(
                         E0217_SAVE_NAME,
-                        format!("`save {}` has the name of {what}", name.text),
+                        format!("`save {}` clashes with {what} named `{}`", name.text, name.text),
                         name.span,
-                        Some(format!("a save is also written as `${}`, so pick a name the kit does not use", name.text)),
+                        Some(format!(
+                            "choose another save name; a save is also written as '${}', so it must not match a Native operation, kit constant or kit name",
+                            name.text
+                        )),
                     ),
                 });
                 continue;
@@ -2317,13 +2345,13 @@ pub fn check_with_schemas(
         };
         if let Some(m) = &source.tree.module {
             match &name {
-                Some(existing) if existing != &m.text => ctx.error(diag(
+                Some((existing, first)) if existing != &m.text => ctx.error(diag(
                     E0205_MOD_NAME,
-                    format!("this mod is already named '{existing}' in another file"),
+                    format!("this mod is already named '{existing}' at {first}"),
                     m.span,
-                    Some("name the mod in one file only".into()),
+                    Some("declare 'mod' in one file only, or use the same mod name in every file".into()),
                 )),
-                _ => name = Some(m.text.clone()),
+                _ => name = Some((m.text.clone(), origin_in(&source.file, m.span))),
             }
         }
         for item in &source.tree.items {
@@ -2358,9 +2386,9 @@ pub fn check_with_schemas(
                         let Some(table_name) = copy_table(schemas, &kind) else {
                             ctx.error(diag(
                                 E0201_NOT_YET,
-                                format!("`override {kind}` is not in UW yet"),
+                                format!("`override {kind}` is not supported yet: only `override menu` and record-field overrides exist"),
                                 target.span,
-                                Some("Faz 1 has `override menu …` and record fields: `override troop <id> { level 22 }`".into()),
+                                Some("override a menu with `override menu <id> { on enter { ... } }`, or change a record with `override troop <id> { level 22 }`".into()),
                             ));
                             continue;
                         };
@@ -2433,7 +2461,7 @@ pub fn check_with_schemas(
                                 E0201_NOT_YET,
                                 format!("`override {kind}` needs a named {kind} record"),
                                 target.span,
-                                None,
+                                Some(format!("write a Native {kind} record id the kit names, e.g. `override {kind} <id> {{ ... }}`")),
                             ));
                             continue;
                         };
@@ -2533,9 +2561,9 @@ pub fn check_with_schemas(
                         if let Some(first) = &enter_origin {
                             ctx.error(diag(
                                 E0211_MEMBER_TWICE,
-                                format!("menu '{entry}' has two `on enter` blocks: {first} and {here}"),
+                                format!("menu '{entry}' has more than one 'on enter' block (first at {first}, also at {here})"),
                                 handler.event.span,
-                                Some("put all enter operations in one `on enter` block".into()),
+                                Some("put all enter operations in one 'on enter' block".into()),
                             ));
                             continue;
                         }
@@ -2633,16 +2661,15 @@ pub fn check_with_schemas(
                 Item::New { id, text, handlers, members, span } => {
                     let id_span = id.span;
                     let Some(bare) = id.text.strip_prefix("menu_") else {
-                        let help = id
-                            .text
-                            .strip_prefix("mnu_")
-                            .map(|rest| format!("write 'menu_{rest}'"))
-                            .or_else(|| Some("a new menu id starts with `menu_`, e.g. `new menu_uw_ask`".into()));
+                        let help = match id.text.strip_prefix("mnu_") {
+                            Some(rest) => format!("write 'menu_{rest}'"),
+                            None => format!("write 'menu_{}'", id.text),
+                        };
                         ctx.error(diag(
                             E0208_BAD_ID,
-                            format!("'{}' is not a full menu id", id.text),
+                            format!("menu id '{}' must start with 'menu_'", id.text),
                             id_span,
-                            help,
+                            Some(help),
                         ));
                         continue;
                     };
@@ -2697,9 +2724,9 @@ pub fn check_with_schemas(
                         if let Some(first) = &enter_origin {
                             ctx.error(diag(
                                 E0211_MEMBER_TWICE,
-                                format!("menu '{bare}' has two `on enter` blocks: {first} and {here}"),
+                                format!("menu '{bare}' has more than one 'on enter' block (first at {first}, also at {here})"),
                                 handler.event.span,
-                                Some("put all enter operations in one `on enter` block".into()),
+                                Some("put all enter operations in one 'on enter' block".into()),
                             ));
                             continue;
                         }
@@ -2838,11 +2865,15 @@ pub fn check_with_schemas(
                 Item::AreaEnter { area, when, body, span } => {
                     let areas = ctx.areas;
                     let Some(def) = areas.iter().find(|def| def.name == area.text) else {
+                        let mut help = format!("declare it first: 'area {} [(x, y), (x, y), (x, y)]'", area.text);
+                        if let Some(candidate) = suggest(&area.text, areas.iter().map(|def| def.name.as_str())) {
+                            help = format!("did you mean '{candidate}'?\n{help}");
+                        }
                         ctx.error(diag(
                             E0219_AREA_UNKNOWN,
-                            format!("there is no `area {}`", area.text),
+                            format!("'area {}' is not declared", area.text),
                             area.span,
-                            Some("declare it first: `area <name> [(x, y), (x, y), (x, y)]`".into()),
+                            Some(help),
                         ));
                         continue;
                     };
@@ -3000,7 +3031,11 @@ pub fn check_with_schemas(
         errors.extend(ctx.errors);
     }
     if errors.is_empty() {
-        Ok(Checked { empty_starts: Vec::new(), name: name.unwrap_or_else(|| fallback_name.to_owned()), patches })
+        Ok(Checked {
+            empty_starts: Vec::new(),
+            name: name.map(|(name, _)| name).unwrap_or_else(|| fallback_name.to_owned()),
+            patches,
+        })
     } else {
         Err(errors)
     }
@@ -3150,7 +3185,7 @@ mod tests {
         let errs = run("override menu start_phase_2 { on enter { change_screan_map()\n party_relocate_near_party(p_main_party, p_town_7, 3) } }").unwrap_err();
         let all = errs.join("\n");
         assert!(all.contains("did you mean 'change_screen_map'?"), "{all}");
-        assert!(all.contains("'p_town_7' is not a Native name"), "{all}");
+        assert!(all.contains("'p_town_7' is not a Native operation, kit constant or local variable"), "{all}");
         assert!(all.contains("did you mean 'p_town_6'?"), "{all}");
     }
 
@@ -3167,9 +3202,28 @@ mod tests {
     }
 
     #[test]
+    fn conflicting_mod_names_name_the_first_file_and_line() {
+        let first = SourceFile::new("first.uw", "mod alpha\n");
+        let second = SourceFile::new("second.uw", "\nmod beta\n");
+        let sources = [first, second]
+            .into_iter()
+            .map(|file| Source {
+                tree: uw_syntax::parse(&file.text).expect("parses"),
+                file,
+            })
+            .collect::<Vec<_>>();
+        let errs = check(&atlas(), &sources, "folder").unwrap_err();
+        let rendered: Vec<String> = errs.iter().map(|e| e.diag.render(&sources[e.file].file)).collect();
+        let all = rendered.join("\n");
+        assert!(all.contains("error[E0205]: this mod is already named 'alpha' at first.uw:1"), "{all}");
+        assert!(all.contains("= help: declare 'mod' in one file only, or use the same mod name in every file"), "{all}");
+    }
+
+    #[test]
     fn too_few_values_quote_the_kit() {
         let errs = run("on game.start { party_relocate_near_party(p_main_party, p_town_6) }").unwrap_err();
-        assert!(errs[0].contains("needs at least 3 values, got 2"), "{errs:?}");
+        assert!(errs[0].contains("needs at least 3 arguments, got 2"), "{errs:?}");
+        assert!(errs[0].contains("Native signature: (party_relocate_near_party,party_id,target_party_id,value_spawn_radius)"), "{errs:?}");
         assert!(errs[0].contains("header_operations.py:667"), "{errs:?}");
         // Optional [..] values and unparsable comments are not counted.
         assert!(run("on game.start { display_message(\"@x\") }").is_ok());
@@ -3183,7 +3237,7 @@ mod tests {
         let errs = run("override menu start_phase_2 { on entre { } }").unwrap_err();
         assert!(errs[0].contains("did you mean 'enter'?"), "{errs:?}");
         let errs = run("override yokboyle x { a 1 }").unwrap_err();
-        assert!(errs[0].contains("`override yokboyle` is not in UW yet"), "{errs:?}");
+        assert!(errs[0].contains("`override yokboyle` is not supported yet"), "{errs:?}");
         let errs = check_troops("override troop x { on enter { } }").unwrap_err();
         assert!(errs[0].contains("takes fields, not `on enter`"), "{errs:?}");
         let errs = run("on game.start { display_message(\"@Ağa\") }").unwrap_err();
@@ -3433,12 +3487,13 @@ mod tests {
         let bad = |target| {
             run_stmts(vec![assign(target, uw_syntax::AssignOp::Set, Expr::Value(int(1)))]).unwrap_err()
         };
-        assert!(bad(Arg::Name(ident("p_town_6", 1)))[0].contains("cannot be assigned to"));
-        assert!(bad(Arg::Name(ident("tf_male", 1)))[0].contains("cannot be assigned to"));
-        assert!(bad(Arg::Int(1, line_span(1)))[0].contains("must be a $global"));
-        assert!(bad(Arg::Local(ident(":_x", 1)))[0].contains("`:_`"));
+        assert!(bad(Arg::Name(ident("p_town_6", 1)))[0].contains("cannot assign to 'p_town_6': it is a Native name, not a variable"));
+        assert!(bad(Arg::Name(ident("tf_male", 1)))[0].contains("cannot assign to 'tf_male': it is a Native name, not a variable"));
+        assert!(bad(Arg::Int(1, line_span(1)))[0].contains("cannot assign to a number: an assignment target must be a variable"));
+        assert!(bad(Arg::Int(1, line_span(1)))[0].contains("assign to a '$global', a ':local' or a register such as 'reg0'"));
+        assert!(bad(Arg::Local(ident(":_x", 1)))[0].contains("local name ':_x' is reserved"));
         let errs = run_stmts(vec![op_call("display_message", vec![Arg::Local(ident(":_bad", 1))])]).unwrap_err();
-        assert!(errs[0].contains("`:_`"), "{errs:?}");
+        assert!(errs[0].contains("local name ':_bad' is reserved"), "{errs:?}");
     }
 
     #[test]
@@ -3513,7 +3568,7 @@ mod tests {
     fn for_values_are_counted_like_call_values() {
         let errs = run_stmts(vec![for_stmt(Arg::Local(ident(":i", 1)), "range", vec![int(3)], vec![])])
             .unwrap_err();
-        assert!(errs[0].contains("'try_for_range' needs at least 3 values, got 2"), "{errs:?}");
+        assert!(errs[0].contains("'try_for_range' needs at least 3 arguments, got 2"), "{errs:?}");
         assert!(errs[0].contains("header_operations.py:19"), "{errs:?}");
         // A value that does not resolve is an error, like any other value.
         let errs = run_stmts(vec![for_stmt(
@@ -3854,7 +3909,8 @@ mod tests {
         let errs = run_items(vec![new("menu_menu_x")]).unwrap_err();
         assert!(errs[0].contains("prefix twice"), "{errs:?}");
         let errs = run_items(vec![new("troop_x")]).unwrap_err();
-        assert!(errs[0].contains("not a full menu id"), "{errs:?}");
+        assert!(errs[0].contains("menu id 'troop_x' must start with 'menu_'"), "{errs:?}");
+        assert!(errs[0].contains("write 'menu_troop_x'"), "{errs:?}");
 
         let errs = run_items(vec![override_item(None, "menu_menu_start_phase_2", vec![], vec![])]).unwrap_err();
         assert!(errs[0].contains("prefix twice"), "{errs:?}");
@@ -3874,7 +3930,7 @@ mod tests {
 
         let errs = run_items(vec![override_item(None, "menu_start_phase_2", vec![enter(2), enter(3)], vec![])])
             .unwrap_err();
-        assert!(errs[0].contains("two `on enter` blocks"), "{errs:?}");
+        assert!(errs[0].contains("more than one 'on enter' block"), "{errs:?}");
         assert!(errs[0].contains("start.uw:2") && errs[0].contains("start.uw:3"), "{errs:?}");
     }
 
@@ -3964,19 +4020,19 @@ mod tests {
     #[test]
     fn fn_calls_check_their_argument_count() {
         let errs = run("fn give(:amount) { display_message(\"@x\") }\non game.start { give() }").unwrap_err();
-        assert!(errs[0].contains("`fn give` takes 1 value(s), got 0"), "{errs:?}");
+        assert!(errs[0].contains("`fn give` expects 1 argument(s), got 0"), "{errs:?}");
         assert!(errs[0].contains("call it as `give(:amount)`"), "{errs:?}");
         let errs = run("fn give() { display_message(\"@x\") }\non game.start { give(1, 2) }").unwrap_err();
-        assert!(errs[0].contains("`fn give` takes 0 value(s), got 2"), "{errs:?}");
+        assert!(errs[0].contains("`fn give` expects 0 argument(s), got 2"), "{errs:?}");
         assert!(errs[0].contains("call it as `give()`"), "{errs:?}");
     }
 
     #[test]
     fn fn_cycles_name_the_chain() {
         let errs = run("fn a() { a() }\non game.start { a() }").unwrap_err();
-        assert!(errs[0].contains("never ends: a -> a"), "{errs:?}");
+        assert!(errs[0].contains("cannot call itself: a -> a"), "{errs:?}");
         let errs = run("fn a() { b() }\nfn b() { a() }\non game.start { a() }").unwrap_err();
-        assert!(errs[0].contains("never ends: a -> b -> a"), "{errs:?}");
+        assert!(errs[0].contains("cannot call itself: a -> b -> a"), "{errs:?}");
         // Deep, but not a cycle: the chain still stops at the limit.
         let mut text = String::new();
         for i in 0..=FN_DEPTH {
@@ -3996,7 +4052,7 @@ mod tests {
         assert_eq!(names, ["try_begin", "party_is_active", "party_is_active", "display_message", "try_end"]);
         // A plain `fn` is a word, not a condition.
         let errs = run("mod cw\n\nfn p.active() {\n    party_is_active(p_main_party)\n}\n\non game.start {\n    if p.active() {\n        display_message(\"@yes\")\n    }\n}\n").unwrap_err();
-        assert!(errs.iter().any(|e| e.contains("is a word, not a condition")), "{errs:?}");
+        assert!(errs.iter().any(|e| e.contains("'p.active()' is a function, not a condition")), "{errs:?}");
         // A `test fn` body holds only condition operations.
         let errs = run("mod cw\n\ntest fn p.active() {\n    display_message(\"@no\")\n}\n\non game.start {\n    if p.active() {\n        display_message(\"@yes\")\n    }\n}\n").unwrap_err();
         assert!(errs.iter().any(|e| e.contains("is not a condition operation")), "{errs:?}");
@@ -4006,15 +4062,15 @@ mod tests {
     fn object_words_name_the_fn_they_need() {
         let errs = run("on game.start {\n player.gold += 1000\n}").unwrap_err();
         assert!(errs[0].starts_with("error[E0216]"), "{errs:?}");
-        assert!(errs[0].contains("'player.gold' needs `fn player.gold.add`"), "{errs:?}");
+        assert!(errs[0].contains("no adder for 'player.gold': define `fn player.gold.add(:value)`"), "{errs:?}");
         assert!(errs[0].contains("write `fn player.gold.add(:value)"), "{errs:?}");
         let errs = run("on game.start {\n player.gold -= 50\n}").unwrap_err();
-        assert!(errs[0].contains("needs `fn player.gold.remove`"), "{errs:?}");
+        assert!(errs[0].contains("no remover for 'player.gold': define `fn player.gold.remove(:value)`"), "{errs:?}");
         let errs = run("on game.start {\n player.level = 5\n}").unwrap_err();
-        assert!(errs[0].contains("needs `fn player.level.set`"), "{errs:?}");
+        assert!(errs[0].contains("no setter for 'player.level': define `fn player.level.set(:value)`"), "{errs:?}");
         // A word read as a value needs its `get`.
         let errs = run("on game.start {\n $g_total = player.gold + 1\n}").unwrap_err();
-        assert!(errs[0].contains("needs `fn player.gold.get`"), "{errs:?}");
+        assert!(errs[0].contains("no getter for 'player.gold': define `fn player.gold.get(:out)`"), "{errs:?}");
         assert!(errs[0].contains("write `fn player.gold.get(:out)"), "{errs:?}");
         // `*=` has no verb yet: no fn name is guessed for it.
         let errs = run("on game.start {\n player.gold *= 2\n}").unwrap_err();
@@ -4071,7 +4127,10 @@ mod tests {
         assert_eq!(ops[2].args, [Value::Ref(":_uw_get0".into()), Value::Int(100)]);
         // Without the lib the word has no `get` fn: E0216, as `check_block` says.
         let errs = check_block(&atlas(), &file, &stmts).unwrap_err();
-        assert!(errs[0].render(&file).contains("needs `fn player.gold.get`"), "{errs:?}");
+        assert!(
+            errs[0].render(&file).contains("no getter for 'player.gold': define `fn player.gold.get(:out)`"),
+            "{errs:?}"
+        );
     }
 
     #[test]
@@ -4264,6 +4323,10 @@ mod tests {
         let errs = check_troops("troop elite like swadian_crossbowman { weapon 3 }").unwrap_err();
         assert!(errs[0].starts_with("error[E0218]"), "{errs:?}");
         assert!(errs[0].contains("'weapon' is not a field of a troop"), "{errs:?}");
+        // A far-off name gets the valid-field list instead of an advert for another tool.
+        let errs = check_troops("troop elite like swadian_crossbowman { zzzzzz 3 }").unwrap_err();
+        assert!(errs[0].starts_with("error[E0218]"), "{errs:?}");
+        assert!(errs[0].contains("= help: write one of: "), "{errs:?}");
         let errs = check_troops("troop elite like swadian_crossbowman { level \"high\" }").unwrap_err();
         assert!(errs[0].starts_with("error[E0218]"), "{errs:?}");
         assert!(errs[0].contains("is not a value `level` takes"), "{errs:?}");
@@ -4398,7 +4461,7 @@ mod tests {
             .iter()
             .any(|op| op.args.contains(&Value::Ref("$uw_area_box_inside".into()))));
         let errs = run("on enter nowhere {\n}\n").unwrap_err();
-        assert!(errs.join("\n").contains("there is no `area nowhere`"), "{errs:?}");
+        assert!(errs.join("\n").contains("'area nowhere' is not declared"), "{errs:?}");
         let errs = run("area line [(0, 0), (1, 1)]\n").unwrap_err();
         assert!(errs.join("\n").contains("polygon needs at least 3"), "{errs:?}");
     }

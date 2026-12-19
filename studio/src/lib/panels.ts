@@ -1,8 +1,10 @@
-// Central registry of UW Studio panels: single source of truth for ActivityBar,
-// TitleBar ("Görünüm" menu), CommandPalette, and Welcome launcher cards.
-// Keeps the left icon rail focused on daily modder tools while making every
-// secondary/developer panel discoverable with its name and description.
+// Single panel registry for UW Studio: one source of truth for dock component
+// loaders, titles, ActivityBar rail placement, categories, and dock placement.
+// App.tsx builds its dockview component map from here, store.tsx reads bottom
+// kinds / center anchor order / default titles from here, and ActivityBar is
+// rendered from here.
 
+import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import {
   Anvil,
   BookOpen,
@@ -11,9 +13,11 @@ import {
   Bug,
   ClipboardCheck,
   Eye,
+  FileCode2,
   FlaskConical,
   Gauge,
   GraduationCap,
+  Home,
   Image as ImageIcon,
   Languages,
   Layers,
@@ -30,9 +34,41 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { PHOTO_PANEL_HIDDEN, type PanelKind } from "../store";
 
-export type PanelCategory = "modding" | "assets" | "run" | "tools" | "diagnostics";
+export type PanelKind =
+  | "welcome"
+  | "editor"
+  | "flow"
+  | "decompile"
+  | "console"
+  | "problems"
+  | "forge"
+  | "photo"
+  | "model3d"
+  | "play"
+  | "translate"
+  | "atlas"
+  | "team"
+  | "assets"
+  | "coverage"
+  | "references"
+  | "tables"
+  | "character"
+  | "dialog"
+  | "map"
+  | "audit"
+  | "watch"
+  | "package"
+  | "academy"
+  | "sceneprop"
+  | "sim";
+
+/** Photo bench (Photocraft bridge + fabric quick edit + DDS save) is enabled.
+ *  The flag is kept for `panels/model3d` which reads it to show its
+ *  "open in photo bench" action. */
+export const PHOTO_PANEL_HIDDEN = false;
+
+export type PanelCategory = "general" | "modding" | "assets" | "run" | "tools" | "diagnostics";
 
 export interface PanelCategoryMeta {
   id: PanelCategory;
@@ -40,6 +76,7 @@ export interface PanelCategoryMeta {
 }
 
 export const PANEL_CATEGORIES: readonly PanelCategoryMeta[] = [
+  { id: "general", label: "Genel" },
   { id: "modding", label: "Modlama ve Veri" },
   { id: "assets", label: "Varlıklar ve 3B" },
   { id: "run", label: "Çalıştır ve Yayınla" },
@@ -49,8 +86,12 @@ export const PANEL_CATEGORIES: readonly PanelCategoryMeta[] = [
 
 export type RailPlacement = "primary-top" | "primary-mid" | "overflow" | "bottom";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type PanelComponent = LazyExoticComponent<ComponentType<any>>;
+
 export interface PanelMeta {
   kind: PanelKind;
+  /** Window/tab title and default openPanel title. */
   title: string;
   /** Compact 1-word label displayed under the icon on the left rail. */
   shortLabel: string;
@@ -60,11 +101,44 @@ export interface PanelMeta {
   hint: string;
   icon: LucideIcon;
   category: PanelCategory;
-  rail: RailPlacement;
-  hidden?: boolean;
+  /** ActivityBar placement; null = not listed on the rail (welcome, editor). */
+  rail: RailPlacement | null;
+  /** Dockview component loader (lazy; one per panel module). */
+  component: PanelComponent;
+  /**
+   * Center reference-anchor priority used by store.openPanel: lower opens a
+   * new tab next to an earlier, more stable center panel. Omitted = never
+   * used as a center anchor (photo bench, bottom panels).
+   */
+  centerRank?: number;
 }
 
-const ALL_PANELS: readonly PanelMeta[] = [
+export const PANEL_REGISTRY: readonly PanelMeta[] = [
+  {
+    kind: "welcome",
+    title: "Başlangıç",
+    shortLabel: "Başlangıç",
+    label: "Başlangıç: son projeler ve yeni proje",
+    hint: "son projeler ve yeni proje",
+    icon: Home,
+    category: "general",
+    rail: null,
+    centerRank: 0,
+    component: lazy(() => import("../panels/welcome")),
+  },
+  {
+    kind: "editor",
+    title: "Editör",
+    shortLabel: "Editör",
+    label: "Editör: kod düzenleyici",
+    hint: "UW kodu düzenle",
+    icon: FileCode2,
+    category: "tools",
+    rail: null,
+    centerRank: 1,
+    component: lazy(() => import("../panels/editor")),
+  },
+
   // --- Modlama ve Veri (daily core tools) ---
   {
     kind: "tables",
@@ -75,6 +149,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Table,
     category: "modding",
     rail: "primary-top",
+    centerRank: 13,
+    component: lazy(() => import("../panels/tables")),
   },
   {
     kind: "character",
@@ -85,6 +161,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: User,
     category: "modding",
     rail: "primary-top",
+    centerRank: 14,
+    component: lazy(() => import("../panels/character")),
   },
   {
     kind: "dialog",
@@ -95,6 +173,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: MessageSquare,
     category: "modding",
     rail: "primary-top",
+    centerRank: 15,
+    component: lazy(() => import("../panels/dialog")),
   },
   {
     kind: "map",
@@ -105,6 +185,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: MapIcon,
     category: "modding",
     rail: "primary-top",
+    centerRank: 16,
+    component: lazy(() => import("../panels/map")),
   },
   {
     kind: "sceneprop",
@@ -115,6 +197,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Boxes,
     category: "modding",
     rail: "overflow",
+    centerRank: 21,
+    component: lazy(() => import("../panels/sceneprop")),
   },
   {
     kind: "translate",
@@ -125,6 +209,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Languages,
     category: "modding",
     rail: "overflow",
+    centerRank: 6,
+    component: lazy(() => import("../panels/translate")),
   },
 
   // --- Varlıklar ve 3B ---
@@ -137,6 +223,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Box,
     category: "assets",
     rail: "primary-mid",
+    centerRank: 10,
+    component: lazy(() => import("../panels/model3d")),
   },
   {
     kind: "assets",
@@ -147,6 +235,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Shapes,
     category: "assets",
     rail: "primary-mid",
+    centerRank: 9,
+    component: lazy(() => import("../panels/assets")),
   },
   {
     kind: "audit",
@@ -157,6 +247,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: ClipboardCheck,
     category: "assets",
     rail: "overflow",
+    centerRank: 17,
+    component: lazy(() => import("../panels/audit")),
   },
   {
     kind: "photo",
@@ -167,7 +259,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: ImageIcon,
     category: "assets",
     rail: "overflow",
-    hidden: PHOTO_PANEL_HIDDEN,
+    component: lazy(() => import("../panels/photo")),
   },
 
   // --- Çalıştır ve Yayınla ---
@@ -180,6 +272,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Play,
     category: "run",
     rail: "primary-mid",
+    centerRank: 5,
+    component: lazy(() => import("../panels/play")),
   },
   {
     kind: "watch",
@@ -190,6 +284,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Eye,
     category: "run",
     rail: "overflow",
+    centerRank: 18,
+    component: lazy(() => import("../panels/watch")),
   },
   {
     kind: "sim",
@@ -200,6 +296,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: FlaskConical,
     category: "run",
     rail: "overflow",
+    centerRank: 22,
+    component: lazy(() => import("../panels/sim")),
   },
   {
     kind: "package",
@@ -210,6 +308,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Package,
     category: "run",
     rail: "overflow",
+    centerRank: 19,
+    component: lazy(() => import("../panels/package")),
   },
 
   // --- Kod ve Gelişmiş ---
@@ -222,6 +322,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Search,
     category: "tools",
     rail: "primary-mid",
+    centerRank: 12,
+    component: lazy(() => import("../panels/references")),
   },
   {
     kind: "atlas",
@@ -232,6 +334,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: BookOpen,
     category: "tools",
     rail: "overflow",
+    centerRank: 7,
+    component: lazy(() => import("../panels/atlas")),
   },
   {
     kind: "flow",
@@ -242,6 +346,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Workflow,
     category: "tools",
     rail: "overflow",
+    centerRank: 3,
+    component: lazy(() => import("../panels/flow")),
   },
   {
     kind: "forge",
@@ -252,6 +358,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Anvil,
     category: "tools",
     rail: "overflow",
+    centerRank: 4,
+    component: lazy(() => import("../panels/forge")),
   },
   {
     kind: "decompile",
@@ -262,6 +370,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Layers,
     category: "tools",
     rail: "overflow",
+    centerRank: 2,
+    component: lazy(() => import("../panels/decompile")),
   },
   {
     kind: "team",
@@ -272,6 +382,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Users,
     category: "tools",
     rail: "overflow",
+    centerRank: 8,
+    component: lazy(() => import("../panels/team")),
   },
   {
     kind: "academy",
@@ -282,6 +394,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: GraduationCap,
     category: "tools",
     rail: "overflow",
+    centerRank: 20,
+    component: lazy(() => import("../panels/academy")),
   },
   {
     kind: "coverage",
@@ -292,6 +406,8 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Gauge,
     category: "tools",
     rail: "overflow",
+    centerRank: 11,
+    component: lazy(() => import("../panels/coverage")),
   },
 
   // --- Çıktı (bottom pinned) ---
@@ -304,6 +420,7 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Bug,
     category: "diagnostics",
     rail: "bottom",
+    component: lazy(() => import("../panels/problems")),
   },
   {
     kind: "console",
@@ -314,19 +431,44 @@ const ALL_PANELS: readonly PanelMeta[] = [
     icon: Terminal,
     category: "diagnostics",
     rail: "bottom",
+    component: lazy(() => import("../panels/console")),
   },
 ];
 
-export const VISIBLE_PANELS: readonly PanelMeta[] = ALL_PANELS.filter((p) => !p.hidden);
+/** All dock panels, in registry order. */
+export const VISIBLE_PANELS: readonly PanelMeta[] = PANEL_REGISTRY;
+
+/** Dockview component loaders keyed by panel kind. */
+export const PANEL_COMPONENTS = Object.fromEntries(
+  PANEL_REGISTRY.map((panel) => [panel.kind, panel.component]),
+) as Record<PanelKind, PanelComponent>;
 
 export function panelsByRail(placement: RailPlacement): PanelMeta[] {
-  return VISIBLE_PANELS.filter((p) => p.rail === placement);
+  return PANEL_REGISTRY.filter((p) => p.rail === placement);
 }
 
 export function panelsByCategory(category: PanelCategory): PanelMeta[] {
-  return VISIBLE_PANELS.filter((p) => p.category === category);
+  return PANEL_REGISTRY.filter((p) => p.category === category);
 }
 
 export function panelByKind(kind: PanelKind): PanelMeta | undefined {
-  return VISIBLE_PANELS.find((p) => p.kind === kind);
+  return PANEL_REGISTRY.find((p) => p.kind === kind);
 }
+
+/** Default window/tab title for a panel kind. */
+export function panelTitle(kind: PanelKind): string {
+  return panelByKind(kind)?.title ?? kind;
+}
+
+/** Bottom-dock kinds (Konsol / Sorunlar), derived from rail placement. */
+export const BOTTOM_PANEL_KINDS: ReadonlySet<string> = new Set(
+  PANEL_REGISTRY.filter((p) => p.rail === "bottom").map((p) => p.kind),
+);
+
+/** Center reference anchors, most stable first (by centerRank). */
+export const CENTER_PANEL_ORDER: readonly PanelKind[] = PANEL_REGISTRY.filter(
+  (p) => p.centerRank !== undefined,
+)
+  .slice()
+  .sort((a, b) => (a.centerRank ?? 0) - (b.centerRank ?? 0))
+  .map((p) => p.kind);

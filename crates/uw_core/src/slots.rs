@@ -625,7 +625,7 @@ impl SlotLock {
                 return Ok(());
             }
             return Err(format!(
-                "slots.lock: `{kind}` base was {locked} and is now {base} (KAYIT KIRAR): \
+                "save break: `{kind}` base was {locked} and is now {base}: \
                  saved fields were numbered above {locked}; keep the base or give the fields new names"
             ));
         }
@@ -641,7 +641,7 @@ impl SlotLock {
         }
         if let Some((name, slot)) = lowest {
             return Err(format!(
-                "slots.lock: `{kind}` base {base} sits above locked field `{kind}.{name}` = {slot} (KAYIT KIRAR): \
+                "save break: `{kind}` base {base} sits above locked field `{kind}.{name}` = {slot}: \
                  saved fields were numbered above the base; keep the base at or below {slot} or give the field a new name"
             ));
         }
@@ -676,20 +676,22 @@ impl SlotLock {
                 return Ok(());
             }
             return Err(Self::lock_error(crate::error::E7_SAVE_BREAK, format!(
-                "slots.lock: field '{name_key}' was \"{}\" in slots.lock and is now \"{}\" (KAYIT KIRAR): \
-                 old saves hold its values at the locked scale; keep its scale or give the field a new name",
+                "save break: field '{name_key}' was \"{}\" in slots.lock and is now \"{}\"\n\
+                 keep its scale as \"{}\", or give the field a new name; old saves store its value at the locked scale",
                 scale_word(*locked),
-                scale_word(scale)
+                scale_word(scale),
+                scale_word(*locked)
             )));
         }
         // A `[store]` column's scale locks the same field from the other section.
         if let Some(column_scale) = self.store_columns.get(&name_key).and_then(|c| c.scale) {
             if column_scale != scale {
                 return Err(Self::lock_error(crate::error::E7_SAVE_BREAK, format!(
-                    "slots.lock: field '{name_key}' was \"{}\" in slots.lock `[store]` and is now \"{}\" (KAYIT KIRAR): \
-                     old saves hold its values at the locked scale; keep its scale or give the field a new name",
+                    "save break: field '{name_key}' was \"{}\" in slots.lock `[store]` and is now \"{}\"\n\
+                     keep its scale as \"{}\", or give the field a new name; old saves store its value at the locked scale",
                     scale_word(column_scale),
-                    scale_word(scale)
+                    scale_word(scale),
+                    scale_word(column_scale)
                 )));
             }
         }
@@ -734,10 +736,11 @@ impl SlotLock {
         validate_store_column(name, &column).map_err(|e| Self::lock_error("", e))?;
         let scale_conflict = |locked: Scale| -> Error {
             Self::lock_error(crate::error::E7_SAVE_BREAK, format!(
-                "slots.lock: `[store]` \"{name}\" was \"{}\" in slots.lock and is now {} (KAYIT KIRAR): \
-                 old saves hold its values at the locked scale; keep its scale or give the field a new name",
+                "save break: `[store]` \"{name}\" was \"{}\" in slots.lock and is now {}\n\
+                 keep its scale as \"{}\", or give the field a new name; old saves store its value at the locked scale",
                 scale_word(locked),
-                column.scale.map_or_else(|| "scaleless".to_owned(), |s| format!("\"{}\"", scale_word(s)))
+                column.scale.map_or_else(|| "scaleless".to_owned(), |s| format!("\"{}\"", scale_word(s))),
+                scale_word(locked)
             ))
         };
         if let Some(old_scale) = self.store_columns.get(name).and_then(|c| c.scale) {
@@ -855,8 +858,7 @@ impl SlotLock {
             if let Some(existing) = fields.get(name) {
                 if *existing != slot {
                     return Err(format!(
-                        "slots.lock: insert `{kind}.{name}` = {slot} refused: it is already locked at {existing} \
-                         (KAYIT KIRAR)"
+                        "save break: insert `{kind}.{name}` = {slot} refused: it is already locked at {existing}"
                     ));
                 }
             }
@@ -872,15 +874,15 @@ impl SlotLock {
             || (self.is_v2() && (kind == BASE || kind == SCALE || kind == STORE))
         {
             return Err(format!(
-                "slots.lock: insert `{kind}.{name}` = {slot} refused: `[{kind}]` is a reserved \
-                 section name, not a kind table (KAYIT KIRAR)"
+                "save break: insert `{kind}.{name}` = {slot} refused: `[{kind}]` is a reserved \
+                 section name, not a kind table"
             ));
         }
         if let Some(base) = self.bases.get(kind) {
             if slot < *base {
                 return Err(format!(
-                    "slots.lock: insert `{kind}.{name}` = {slot} refused: below `[base] {kind}` \
-                     = {base} (KAYIT KIRAR): saved fields were numbered above the base"
+                    "save break: insert `{kind}.{name}` = {slot} refused: below `[base] {kind}` \
+                     = {base}; saved fields were numbered above the base"
                 ));
             }
         }
@@ -1217,7 +1219,7 @@ mod tests {
         lock.set_scale("troop", "loyalty", Scale::Raw).unwrap();
         let locked_text = lock.to_text();
         let err = lock.set_scale("troop", "loyalty", Scale::Milli).unwrap_err();
-        assert!(err.message.contains("KAYIT KIRAR") && err.message.contains("troop.loyalty"), "{err}");
+        assert!(err.message.contains("save break") && err.message.contains("troop.loyalty"), "{err}");
         assert_eq!(err.code, "E7", "scale changes carry the E7 save-break code");
         assert_eq!(lock.scale("troop", "loyalty"), Some(Scale::Raw));
         assert_eq!(lock.to_text(), locked_text, "a refused scale change rewrites nothing");
@@ -1226,7 +1228,7 @@ mod tests {
         // The other direction (milli locked first, raw declared) is guarded too.
         let mut other = SlotLock::new();
         other.set_scale("agent", "stamina", Scale::Milli).unwrap();
-        assert!(other.set_scale("agent", "stamina", Scale::Raw).unwrap_err().message.contains("KAYIT KIRAR"));
+        assert!(other.set_scale("agent", "stamina", Scale::Raw).unwrap_err().message.contains("save break"));
 
         // Store-column path: a locked column scale cannot be re-locked away...
         let mut stored = SlotLock::parse(
@@ -1235,17 +1237,17 @@ mod tests {
         .unwrap();
         let column = |scale: Option<Scale>| StoreColumn { store: 0, base: 0, len: 5, reserved: 8, scale, kind: None };
         let err = stored.set_store_column("race.best", column(Some(Scale::Raw))).unwrap_err();
-        assert!(err.message.contains("KAYIT KIRAR"), "{err}");
+        assert!(err.message.contains("save break"), "{err}");
         assert_eq!(stored.store_column("race.best").unwrap().scale, Some(Scale::Milli));
         // ...but growing inside the reserved room at the same scale moves nobody:
         stored.set_store_column("race.best", StoreColumn { len: 8, ..column(Some(Scale::Milli)) }).unwrap();
         assert_eq!(stored.store_column("race.best").unwrap().len, 8);
         // ...and the two scale sources may not disagree about one field, either way round:
         let err = stored.set_scale("race", "best", Scale::Raw).unwrap_err();
-        assert!(err.message.contains("KAYIT KIRAR"), "{err}");
+        assert!(err.message.contains("save break"), "{err}");
         stored.set_scale("race", "best", Scale::Milli).unwrap();
         let err = stored.set_store_column("race.best", StoreColumn { len: 8, ..column(Some(Scale::Raw)) }).unwrap_err();
-        assert!(err.message.contains("KAYIT KIRAR"), "{err}");
+        assert!(err.message.contains("save break"), "{err}");
         assert_eq!(stored.scale("race", "best"), Some(Scale::Milli));
     }
 

@@ -369,8 +369,8 @@ fn row07_type_and_scale_change() -> Result<String, String> {
     let fractional = parse_one("var troop.rank = 1.5\n");
     let err = uw_core::check::lock_declared_scales(&mut lock, &[&fractional[0]])
         .expect_err("a scale change must be refused");
-    if !err.message.contains("KAYIT KIRAR") || !err.message.contains("troop.rank") {
-        return Err(format!("the refusal lost its KAYIT KIRAR wording: {err}"));
+    if !err.message.contains("save break") || !err.message.contains("troop.rank") {
+        return Err(format!("the refusal lost its save-break wording: {err}"));
     }
     if lock.scale("troop", "rank") != Some(Scale::Raw) {
         return Err("the refused change overwrote the locked scale".to_owned());

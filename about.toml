@@ -1,0 +1,60 @@
+# cargo-about configuration for universal_warband (UW).
+#
+# Used to generate THIRD_PARTY_NOTICES.md (root workspace) and the Studio Rust
+# backend notices from the Cargo dependency graph. Licenses are listed in
+# priority order: for `A OR B` expressions the first accepted licence wins.
+# Anything outside this list (GPL, LGPL, AGPL, MPL, ...) cannot be resolved,
+# so `--fail` makes generation fail loudly.
+
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "0BSD",
+    "ISC",
+    "Zlib",
+    "MIT-0",
+    "Unlicense",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "PolyForm-Noncommercial-1.0.0",
+]
+
+targets = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+]
+ignore-build-dependencies = false
+# Dev-dependencies are not distributed with UW or Studio.
+ignore-dev-dependencies = true
+ignore-transitive-dependencies = false
+
+# The Studio Tauri package is a separate workspace member with no `license`
+# field in its manifest; bind its clarification to the repository LICENSE.
+# Running cargo-about on the root workspace only warns that this config entry
+# is not present in that graph, which is expected.
+[uw-studio.clarify]
+license = "PolyForm-Noncommercial-1.0.0"
+
+[[uw-studio.clarify.files]]
+path = "../../LICENSE"
+checksum = "ffcca38841adb694b6f380647e15f17c446a4d1656fed51a1e2041d064c94cc8"
+
+# Unmodified MPL-2.0 transitive dependencies of Tauri (see deny.toml): accepted
+# for these crates only, so any other MPL crate still fails generation.
+[cssparser]
+accepted = ["MPL-2.0"]
+
+[cssparser-macros]
+accepted = ["MPL-2.0"]
+
+[dtoa-short]
+accepted = ["MPL-2.0"]
+
+[option-ext]
+accepted = ["MPL-2.0"]
+
+[selectors]
+accepted = ["MPL-2.0"]

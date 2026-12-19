@@ -480,6 +480,34 @@ impl Ctx<'_> {
         Arg::Global(self.global_for(frame_feature, var))
     }
 
+    /// Special errors for the literal `none` used as a flow handle: `none.running` reads and
+    /// `none.cancel()` cancels, but `none` names no run — there is nothing to read or cancel.
+    /// A `var h: flow` (itself starting as `none`) is the handle to call them on. `None` for
+    /// every other path or call.
+    pub(super) fn flow_none_use(&self, parts: &[String], span: Span) -> Option<Error> {
+        let (last, object) = parts.split_last()?;
+        if object.len() != 1 || object[0] != "none" || self.local("none").is_some() {
+            return None;
+        }
+        match last.as_str() {
+            "running" => Some(self.error(
+                span,
+                "`none` is no flow handle: it names no run, so `none.running` has nothing to read\n\
+                 help: keep the handle in a `var h: flow` (it starts as `none`) and set it with `h = start f()`; \
+                 then `h.running` is false until that run ends, and `f.count` counts a flow's running copies\n  \
+                 did you mean `h.running` or `f.count`?",
+            )),
+            "cancel" => Some(self.error(
+                span,
+                "`none` is no flow handle: it names no run, so `none.cancel()` has nothing to cancel\n\
+                 help: a `var h: flow` starts as `none`, and `h.cancel()` on it does nothing; \
+                 to stop a run write `h.cancel()` on the handle `h = start f()` kept, or `f.cancel_all()` for every copy of a flow\n  \
+                 did you mean `h.cancel()` or `f.cancel_all()`?",
+            )),
+            _ => None,
+        }
+    }
+
     /// E-M1-01: a flow is never called like a plain function.
     pub(super) fn plain_flow_call(&self, parts: &[String], span: Span) -> Result<(), Error> {
         if self.allow_flow_call {
@@ -1628,18 +1656,13 @@ impl Ctx<'_> {
                     };
                     (waits, inner) = (Some(caller.span), caller.frame);
                 }
-                let lives = if waits.is_some() || target.wait.is_some() {
-                    "lives past this `wait`"
-                } else {
-                    "is read in or after this block, which waits"
-                };
                 self.flow_enter(&plan.frames[*frame], *frame);
                 return Err(self.error_coded(
                     crate::error::E5_REGISTER_LIFETIME,
                     waits.unwrap_or(at),
                     &format!(
-                        "`{name}` is {held} and {lives}; text, positions, tuples and lists cannot cross a \
-                         `wait` in v1\nhelp: keep it in a `var` (saved) or build it again after the wait"
+                        "`{name}` holds {held} across a `wait`, which v1 does not allow\n\
+                         keep it in a `var` (saved) or build it again after the wait"
                     ),
                 ));
             }

@@ -321,11 +321,16 @@ fn core_words_and_error_codes_explain_without_the_atlas() {
     assert_eq!(object["kind"], "core property");
     assert_eq!(object["native_id"], "get_player_agent_no");
 
-    // A diagnostic code in either spelling: catalog facts only.
+    // A diagnostic code in either spelling: catalog facts plus meaning, fix and example.
     for spelling in ["E2", "E0302"] {
         let (ok, out, _) = uw(&[spelling]);
         assert!(ok && out.starts_with("E0302\n") && out.contains("error code (E2, E2_TYPE_MISUSE)"), "{spelling}: {out}");
+        assert!(out.contains("meaning:") && out.contains("fix:") && out.contains("example:"), "{spelling}: {out}");
     }
+    let (ok, out, _) = uw(&["E0103"]);
+    assert!(ok && out.contains("not part of UW syntax"), "{out}");
+    assert!(out.contains("Remove it or replace it with a UW operator"), "{out}");
+    assert!(out.contains("example:  if gold == 100 { }"), "{out}");
 
     // An ambiguous bare core name is not guessed: several properties end in `hit_points`.
     let (ok, _, err) = uw(&["hit_points"]);

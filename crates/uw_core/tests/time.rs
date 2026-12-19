@@ -150,7 +150,7 @@ fn after_schedules_and_cancel_clears() {
     assert!(msg.contains("would start again on every frame"), "{msg}");
     // A body cannot see the locals around it: it runs later, from the dispatcher.
     let msg = lower_err(&[("a", "var n = 0\nfn f() {\n  let x = 2\n  after 1 hour {\n    n = x\n  }\n}\n")]);
-    assert!(msg.contains("unknown name 'x'"), "{msg}");
+    assert!(msg.contains("'x' is not a Native operation, kit constant or local variable"), "{msg}");
 }
 
 #[test]

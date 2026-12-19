@@ -828,7 +828,7 @@ mod tests {
         assert_eq!(list["supported_ops"], uw_sim::supported_ops().len());
         assert_eq!(list["sim_only_ops"], json!(["str_store_result_string"]));
         let classes = list["classes"].as_array().expect("classes array");
-        assert_eq!(classes.len(), 16, "the 16 supported_ops groups");
+        assert_eq!(classes.len(), 35, "the 35 supported_ops groups");
         let mut names: Vec<String> = Vec::new();
         for class in classes {
             let ops = class["ops"].as_array().expect("ops array");

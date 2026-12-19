@@ -10,8 +10,15 @@
 //! `textDocument/signatureHelp`, `textDocument/semanticTokens/full`,
 //! `textDocument/definition`, `textDocument/documentSymbol`, `textDocument/references`,
 //! `textDocument/rename`, `workspace/symbol`, `textDocument/codeAction` (unused-import
-//! quickfix plus `uw fix imports` missing-import source action), and
-//! `textDocument/didOpen` / `didChange` / `didSave` / `didClose` publishing diagnostics.
+//! quickfix, `uw fix imports` missing-import source action, and "Override Native"
+//! refactor actions for known Native records/hooks; see `lsp::native`),
+//! `textDocument/inlayHint` (inferred types, ×1000/time units and kit parameter names; see
+//! `lsp::inlay`), and `textDocument/didOpen` / `didChange` / `didSave` / `didClose`
+//! publishing diagnostics. Hover on Native operations, records, hooks and hook parameters
+//! adds the kit docs and a shortened `uw view` summary (`lsp::native`).
+//! `workspace/didChangeConfiguration` updates the inlay-hint settings and, when the client
+//! advertises `workspace.inlayHint.refreshSupport`, asks it to re-query with
+//! `workspace/inlayHint/refresh`.
 //!
 //! Diagnostics reuse the one checker path: open/save run `uw check --json` on the
 //! document's project folder (through this same binary, `UW_NO_SELF_UPDATE=1` so the
@@ -22,15 +29,26 @@
 mod actions;
 mod catalog;
 mod docs;
+mod inlay;
 mod intel;
+mod native;
 mod semantic;
+mod workspace;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+
+use workspace::{
+    Event, WorkerCmd, WorkspaceDone, WorkspaceProvider, WATCH_DEBOUNCE, WORKSPACE_DEBOUNCE,
+};
 
 /// One diagnostic in LSP terms (1-based line/column as the checker reports them;
 /// converted to 0-based at the wire).
@@ -48,8 +66,9 @@ pub struct Diag {
 
 /// Where a document's diagnostics come from: the file path, plus its open buffer when
 /// the server has one (unsaved text). The default provider runs `uw check --json`;
-/// tests substitute a canned one.
-type Provider = Box<dyn Fn(&Path, Option<&str>) -> Vec<Diag>>;
+/// tests substitute a canned one. Thread-safe because the workspace worker also uses it
+/// for the providers built on top of a single-document provider.
+type Provider = Box<dyn Fn(&Path, Option<&str>) -> Vec<Diag> + Send + Sync>;
 
 /// Where a hover's text comes from: the word under the cursor and the document's
 /// project folder. The default provider caches an explain model per folder and asks
@@ -275,112 +294,34 @@ fn explain_candidates(model: &crate::model::Model, word: &str) -> Vec<String> {
     out
 }
 
-/// The default hover provider: one explain model per project folder, loaded lazily on
-/// first hover in that folder (atlas + the folder's names); a folder whose model does
-/// not load answers no hover instead of failing the request. The explain text is turned
+/// The default hover provider: the shared [`native::NativeDocs`] cache (one explain model per
+/// project folder, loaded lazily on first hover in that folder). The explain text is turned
 /// into the structured Markdown card with kit-trap callouts; words outside `uw explain`'s
 /// reach fall back to the compiler's `uw words --core` vocabulary entry.
-fn explain_hover_provider() -> HoverProvider {
-    use std::cell::RefCell;
-    let cache: RefCell<BTreeMap<PathBuf, Option<crate::model::Model>>> = RefCell::new(BTreeMap::new());
-    Box::new(move |folder: &Path, word: &str| {
-        let explained = {
-            let mut cache = cache.borrow_mut();
-            let model = cache.entry(folder.to_path_buf()).or_insert_with(|| {
-                let atlas = crate::atlas_path(None).ok()?;
-                let model = crate::load_named_in(Some(atlas), folder).ok()?;
-                crate::add_tr(model, None).ok()
-            });
-            let model = model.as_ref()?;
-            let mut found = None;
-            for candidate in explain_candidates(model, word) {
-                if let Ok(text) = crate::explain::explain(model, &candidate, false)
-                    && !text.trim().is_empty()
-                {
-                    found = Some(docs::format_explain_markdown(&text));
-                    break;
-                }
-            }
-            found
-        };
-        if explained.is_some() {
-            return explained;
-        }
-        catalog::core_word(word).map(docs::core_word_markdown)
-    })
+fn explain_hover_provider(native: Arc<native::NativeDocs>) -> HoverProvider {
+    Box::new(move |folder: &Path, word: &str| native.explain_markdown(folder, word))
 }
 
 pub fn cmd(args: &[String]) -> ExitCode {
     if let Some(arg) = args.first() {
         return crate::fail(&format!(
-            "unknown argument '{arg}'\nusage:\n  uw lsp\n      minimal LSP server over stdio: initialize, didOpen/didChange/didSave -> publishDiagnostics"
+            "unknown argument '{arg}'\nusage:\n  uw lsp\n      LSP server over stdio: workspace diagnostics (didOpen/didChange/didSave/didClose,\n      didChangeWatchedFiles), hover, completion, signatureHelp, definition, references,\n      rename, documentSymbol, semanticTokens, inlayHint, codeAction, workspace/symbol"
         ));
     }
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    let mut server = Server::new(
+    let provider: Provider = Box::new(workspace::check_json_provider);
+    let native_docs = Arc::new(native::NativeDocs::new());
+    let mut server = Server::new_with_workspace(
         std::io::BufReader::new(stdin),
         stdout,
-        Box::new(check_json_provider),
-        explain_hover_provider(),
+        Arc::new(provider),
+        Arc::new(workspace::check_workspace_provider),
+        explain_hover_provider(native_docs.clone()),
         words_completion_provider(),
     );
+    server.native = Some(native_docs);
     server.run()
-}
-
-/// The default provider: `uw check --json` over the document's project folder, filtered
-/// to the document's file. No project folder (or no buffer to fall back on) degrades to
-/// the in-memory parse of the buffer (or the file on disk).
-fn check_json_provider(path: &Path, buffer: Option<&str>) -> Vec<Diag> {
-    let Some(folder) = project_folder_for(path) else {
-        return parse_only_diag(path, buffer);
-    };
-    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("uw"));
-    let output = std::process::Command::new(exe)
-        .args(["check", "--json"])
-        .arg(&folder)
-        .env("UW_NO_SELF_UPDATE", "1")
-        .output();
-    let Ok(output) = output else { return parse_only_diag(path, buffer) };
-    let text = String::from_utf8_lossy(&output.stdout);
-    let mut diags = Vec::new();
-    for line in text.lines() {
-        let Ok(value) = serde_json::from_str::<Value>(line) else { continue };
-        if value.get("summary").is_some() {
-            continue;
-        }
-        let Some(file) = value.get("file").and_then(Value::as_str) else { continue };
-        if !same_file(file, path) {
-            continue;
-        }
-        let get = |key: &str, fallback: usize| {
-            value.get(key).and_then(Value::as_u64).map(|n| n as usize).unwrap_or(fallback)
-        };
-        let line_no = get("line", 1).max(1);
-        let column = get("column", 1).max(1);
-        let end_line = get("end_line", line_no).max(line_no);
-        let mut end_column = get("end_column", column).max(column);
-        // A line-only warning (the checker reports it at 1..1) still needs a visible range.
-        if end_line == line_no && end_column <= column {
-            end_column = column + 1;
-        }
-        let mut message = value.get("message").and_then(Value::as_str).unwrap_or_default().to_owned();
-        let help = value.get("help").and_then(Value::as_str).unwrap_or("");
-        if !help.is_empty() {
-            message.push('\n');
-            message.push_str(help);
-        }
-        diags.push(Diag {
-            line: line_no,
-            column,
-            end_line,
-            end_column,
-            severity: if value.get("severity").and_then(Value::as_str) == Some("warning") { 2 } else { 1 },
-            code: value.get("code").and_then(Value::as_str).unwrap_or_default().to_owned(),
-            message,
-        });
-    }
-    diags
 }
 
 /// The project folder owning `path`: the nearest ancestor with its entry file (`uw.toml`'s `entry`,
@@ -896,33 +837,14 @@ fn extract_document_symbols(text: &str) -> Vec<DocSym> {
 
 /// Walks `.uw` files under `folder`, skipping heavy/unrelated directories (`target`, `.git`,
 /// `node_modules`), capped at `MAX_PROJECT_UW_FILES` so huge repos stay responsive.
-const MAX_PROJECT_UW_FILES: usize = 2000;
+pub(super) const MAX_PROJECT_UW_FILES: usize = 2000;
 
+/// All `.uw` files of the project in `folder`: the entry file plus the non-entry project files.
+/// Follows `uw_core::project` rules (hidden folders, `target`, `node_modules`, the root `std/`
+/// folder and nested projects with their own entry file are skipped; `.uw` files may live in any
+/// folder). Capped so huge trees stay responsive.
 fn collect_project_uw_files(folder: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![folder.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
-        let mut children: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
-        children.sort();
-        for path in children {
-            if out.len() >= MAX_PROJECT_UW_FILES {
-                return out;
-            }
-            if path.is_dir() {
-                let skip = path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| matches!(n, "target" | ".git" | "node_modules" | ".decompile"));
-                if !skip {
-                    stack.push(path);
-                }
-            } else if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("uw")) {
-                out.push(path);
-            }
-        }
-    }
-    out
+    workspace::workspace_uw_files(folder)
 }
 
 /// Resolves an `import a.b` target to an existing `.uw` file under `folder`, if present: the same lookup as
@@ -1193,10 +1115,25 @@ fn same_fs_path(a: &Path, b: &Path) -> bool {
     if let (Ok(ca), Ok(cb)) = (a.canonicalize(), b.canonicalize()) {
         return ca == cb;
     }
-    let norm = |p: &Path| {
-        p.display().to_string().replace('\\', "/").trim_start_matches('/').to_lowercase()
-    };
-    norm(a) == norm(b)
+    path_key(a) == path_key(b)
+}
+
+/// A comparable key for a path: forward slashes, no Windows verbatim prefix, lowercase on
+/// Windows (and lowercased everywhere to match [`same_file`]'s historical comparison).
+pub(super) fn path_key(path: &Path) -> String {
+    let raw = path.display().to_string().replace('\\', "/");
+    let stripped = raw.strip_prefix("//?/").unwrap_or(&raw);
+    stripped.trim_start_matches('/').to_lowercase()
+}
+
+/// Whether `path` is `folder` itself or lies below it (normalized comparison).
+pub(super) fn path_within(path: &Path, folder: &Path) -> bool {
+    if same_fs_path(path, folder) {
+        return true;
+    }
+    let folder_key = path_key(folder);
+    let folder_prefix = format!("{}/", folder_key.trim_end_matches('/'));
+    path_key(path).starts_with(&folder_prefix)
 }
 
 /// Hover text for a symbol of an imported/project file: its source line, leading doc comment,
@@ -1541,23 +1478,118 @@ enum RenameOutcome {
     Rejected(String),
 }
 
-struct Server<R: BufRead, W: Write> {
-    reader: R,
+/// The largest frame body accepted (guards against a corrupt `Content-Length` exhausting memory).
+const MAX_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
+
+/// One framed JSON-RPC message, or `None` at EOF / a torn frame. Malformed JSON bodies are
+/// skipped (the server keeps serving the next frame); a missing or invalid `Content-Length`
+/// ends the stream because the framing is lost.
+fn read_frame<R: BufRead>(reader: &mut R) -> Option<Value> {
+    loop {
+        let mut length: Option<usize> = None;
+        let mut saw_header = false;
+        loop {
+            let mut line = String::new();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => return None,
+                Ok(_) => {}
+            }
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                if saw_header {
+                    break;
+                }
+                continue;
+            }
+            saw_header = true;
+            let lower = trimmed.to_lowercase();
+            if let Some(value) = lower.strip_prefix("content-length:") {
+                length = value.trim().parse::<usize>().ok();
+            }
+        }
+        let len = length?;
+        if len > MAX_MESSAGE_BYTES {
+            return None;
+        }
+        let mut body = vec![0u8; len];
+        if reader.read_exact(&mut body).is_err() {
+            return None;
+        }
+        match serde_json::from_slice::<Value>(&body) {
+            Ok(value) => return Some(value),
+            Err(_) => continue,
+        }
+    }
+}
+
+/// A scheduled workspace check superseded by a newer one (or by a synchronous refresh).
+struct PendingWorkspace {
+    generation: u64,
+    cancel: Arc<AtomicBool>,
+}
+
+/// Cached workspace diagnostics keyed by the project's content fingerprint.
+struct CachedWorkspace {
+    fingerprint: u64,
+    results: Vec<(PathBuf, Vec<Diag>)>,
+}
+
+struct Server<R: BufRead + Send + 'static, W: Write> {
+    reader: Option<R>,
     writer: W,
     docs: BTreeMap<String, String>,
+    /// Latest `textDocument.version` reported for each open document (attached to publishes).
+    versions: BTreeMap<String, i64>,
+    /// Open documents whose buffer changed since open/save; workspace refreshes do not overwrite
+    /// their buffer-derived (parse-only) diagnostics.
+    dirty: BTreeSet<String>,
     /// Last diagnostics published per document URI, so code actions still know the
     /// compiler's unused-import lines even when a client sends an empty context.
     published: BTreeMap<String, Vec<Diag>>,
     shutdown: bool,
     exit: bool,
-    provider: Provider,
+    provider: Arc<Provider>,
+    workspace_provider: WorkspaceProvider,
     hover: HoverProvider,
     completion: CompletionProvider,
+    /// Shared Native kit docs + `uw view` summaries (None in the small unit-test server,
+    /// which injects its own `hover` provider).
+    native: Option<Arc<native::NativeDocs>>,
     /// Workspace roots announced by `initialize` (`rootUri`/`rootPath`/`workspaceFolders`).
     roots: Vec<PathBuf>,
+    /// Whether the client supports dynamic registration of didChangeWatchedFiles.
+    client_dynamic_watch: bool,
+    /// Inlay-hint settings (`initializationOptions` / `workspace/didChangeConfiguration`).
+    inlay: inlay::InlayConfig,
+    /// Whether the client asked for server-driven `workspace/inlayHint/refresh` requests.
+    client_inlay_refresh: bool,
+    /// Last full-document inlay hints per document URI, keyed by content hash and settings.
+    hint_cache: BTreeMap<String, inlay::CachedHints>,
+    /// Event channel sender (reader thread + workspace worker) and the main-loop receiver.
+    event_tx: Sender<Event>,
+    event_rx: Option<Receiver<Event>>,
+    /// Background workspace-check worker.
+    worker_tx: Sender<WorkerCmd>,
+    /// Generation counter for scheduled workspace checks.
+    workspace_gen: u64,
+    /// Checks sent to the worker and not yet applied/cancelled, keyed by folder key.
+    jobs: BTreeMap<String, PendingWorkspace>,
+    /// Every generation still awaited (including jobs cancelled while a newer one runs).
+    outstanding: BTreeSet<u64>,
+    /// URIs last published by a workspace refresh per folder key (for stale clearing).
+    workspace_uris: BTreeMap<String, BTreeSet<String>>,
+    /// Diagnostics cache per folder key (content fingerprint -> results).
+    workspace_cache: BTreeMap<String, CachedWorkspace>,
+    /// Request ids cancelled via `$/cancelRequest` before they were handled.
+    cancelled_requests: BTreeSet<String>,
+    /// Ids for server-initiated requests (`client/registerCapability`).
+    next_server_request_id: u64,
 }
 
-impl<R: BufRead, W: Write> Server<R, W> {
+impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
+    /// Test constructor: one injected single-document provider is also used for workspace
+    /// checks (applied to every project file).
+    #[cfg(test)]
     fn new(
         reader: R,
         writer: W,
@@ -1565,53 +1597,112 @@ impl<R: BufRead, W: Write> Server<R, W> {
         hover: HoverProvider,
         completion: CompletionProvider,
     ) -> Self {
+        let single: Arc<Provider> = Arc::new(provider);
+        let for_workspace = single.clone();
+        let workspace_provider: WorkspaceProvider = Arc::new(move |folder: &Path, cancel: &AtomicBool| {
+            workspace::single_provider_workspace(&for_workspace, folder, cancel)
+        });
+        Self::new_with_workspace(reader, writer, single, workspace_provider, hover, completion)
+    }
+
+    /// Full constructor: separate single-document provider, workspace provider and the rest.
+    /// (Kept separate so `cmd` can hand in the one-run-per-folder checker while tests keep
+    /// injecting a canned provider.)
+    fn new_with_workspace(
+        reader: R,
+        writer: W,
+        provider: Arc<Provider>,
+        workspace_provider: WorkspaceProvider,
+        hover: HoverProvider,
+        completion: CompletionProvider,
+    ) -> Self {
+        let (event_tx, event_rx) = mpsc::channel::<Event>();
+        let (worker_tx, worker_rx) = mpsc::channel::<WorkerCmd>();
+        workspace::spawn_worker(worker_rx, event_tx.clone(), workspace_provider.clone());
         Server {
-            reader,
+            reader: Some(reader),
             writer,
             docs: BTreeMap::new(),
+            versions: BTreeMap::new(),
+            dirty: BTreeSet::new(),
             published: BTreeMap::new(),
             shutdown: false,
             exit: false,
             provider,
+            workspace_provider,
             hover,
             completion,
+            native: None,
             roots: Vec::new(),
+            client_dynamic_watch: false,
+            inlay: inlay::InlayConfig::default(),
+            client_inlay_refresh: false,
+            hint_cache: BTreeMap::new(),
+            event_tx,
+            event_rx: Some(event_rx),
+            worker_tx,
+            workspace_gen: 0,
+            jobs: BTreeMap::new(),
+            outstanding: BTreeSet::new(),
+            workspace_uris: BTreeMap::new(),
+            workspace_cache: BTreeMap::new(),
+            cancelled_requests: BTreeSet::new(),
+            next_server_request_id: 0,
         }
     }
 
     fn run(&mut self) -> ExitCode {
-        while !self.exit {
-            let Some(message) = self.read_message() else { break };
-            self.handle(&message);
+        let rx = match self.event_rx.take() {
+            Some(rx) => rx,
+            None => return ExitCode::FAILURE,
+        };
+        if let Some(mut reader) = self.reader.take() {
+            let tx = self.event_tx.clone();
+            let _ = std::thread::Builder::new()
+                .name("uw-lsp-reader".to_owned())
+                .spawn(move || {
+                    while let Some(message) = read_frame(&mut reader) {
+                        if tx.send(Event::Message(message)).is_err() {
+                            return;
+                        }
+                    }
+                    let _ = tx.send(Event::Eof);
+                });
         }
+        let mut deferred: VecDeque<Event> = VecDeque::new();
+        while !self.exit {
+            let event = match deferred.pop_front() {
+                Some(event) => event,
+                None => match rx.recv() {
+                    Ok(event) => event,
+                    Err(_) => break,
+                },
+            };
+            match event {
+                Event::Message(message) => {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        self.handle(&message, &rx, &mut deferred);
+                    }));
+                    if result.is_err() {
+                        // A malformed message must not take the language server down.
+                        continue;
+                    }
+                }
+                Event::WorkspaceDone(done) => self.apply_workspace_done(done),
+                Event::Eof => break,
+            }
+        }
+        self.stop_worker();
         if self.shutdown { ExitCode::SUCCESS } else { ExitCode::FAILURE }
     }
 
-    /// One framed message, or `None` at EOF (a torn final frame also ends the loop:
-    /// the client is gone either way).
-    fn read_message(&mut self) -> Option<Value> {
-        let mut length: usize = 0;
-        loop {
-            let mut line = String::new();
-            let read = self.reader.read_line(&mut line).ok()?;
-            if read == 0 {
-                return None;
-            }
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                if length == 0 {
-                    continue;
-                }
-                break;
-            }
-            let lower = trimmed.to_lowercase();
-            if let Some(value) = lower.strip_prefix("content-length:") {
-                length = value.trim().parse().ok()?;
-            }
+    fn stop_worker(&mut self) {
+        for job in self.jobs.values() {
+            job.cancel.store(true, Ordering::SeqCst);
         }
-        let mut body = vec![0u8; length];
-        self.reader.read_exact(&mut body).ok()?;
-        serde_json::from_slice(&body).ok()
+        self.jobs.clear();
+        self.outstanding.clear();
+        let _ = self.worker_tx.send(WorkerCmd::Shutdown);
     }
 
     fn write_message(&mut self, value: &Value) {
@@ -1631,13 +1722,19 @@ impl<R: BufRead, W: Write> Server<R, W> {
         }));
     }
 
+    /// Publishes diagnostics for `uri`; open documents carry their latest LSP version so an
+    /// editor can discard stale publishes that raced behind a newer edit.
     fn publish(&mut self, uri: &str, diags: Vec<Diag>) {
         self.published.insert(uri.to_owned(), diags.clone());
         let diagnostics: Vec<Value> = diags.iter().map(diag_to_json).collect();
+        let mut params = json!({ "uri": uri, "diagnostics": diagnostics });
+        if let Some(version) = self.versions.get(uri) {
+            params["version"] = json!(version);
+        }
         self.write_message(&json!({
             "jsonrpc": "2.0",
             "method": "textDocument/publishDiagnostics",
-            "params": { "uri": uri, "diagnostics": diagnostics },
+            "params": params,
         }));
     }
 
@@ -1654,7 +1751,7 @@ impl<R: BufRead, W: Write> Server<R, W> {
     /// A declared symbol hover for `word` in the current buffer or anywhere in the project, in
     /// the same order Studio's workspace-symbol hover used (current file first, then project
     /// `.uw` files, exact name/key matches only). Only plain declaration names are considered.
-    fn symbol_hover_for(&self, path: &Path, text: &str, folder: &Path, word: &str) -> Option<String> {
+    fn symbol_hover_for(&self, path: &Path, text: &str, folder: &Path, word: &str) -> Option<(String, bool)> {
         let match_symbol = |symbols: Vec<DocSym>| -> Option<DocSym> {
             symbols.into_iter().find(|sym| {
                 (!sym.name.chars().any(char::is_whitespace) && sym.name == word)
@@ -1662,14 +1759,16 @@ impl<R: BufRead, W: Write> Server<R, W> {
             })
         };
         if let Some(sym) = match_symbol(extract_document_symbols(text)) {
-            return Some(symbol_hover_markdown(&sym, text, path, folder));
+            let is_override = sym.detail == "override";
+            return Some((symbol_hover_markdown(&sym, text, path, folder), is_override));
         }
         for (file_path, _file_uri, content) in self.project_documents(folder) {
             if same_fs_path(&file_path, path) {
                 continue;
             }
             let Some(sym) = match_symbol(extract_document_symbols(&content)) else { continue };
-            return Some(symbol_hover_markdown(&sym, &content, &file_path, folder));
+            let is_override = sym.detail == "override";
+            return Some((symbol_hover_markdown(&sym, &content, &file_path, folder), is_override));
         }
         None
     }
@@ -1736,6 +1835,20 @@ impl<R: BufRead, W: Write> Server<R, W> {
                 },
             })
         };
+        // A parameter name in an `override script.<hook>(…)` / `on game.<hook>(…)` header gets
+        // the kit's parameter docs (what the engine passes in this slot), alongside the local
+        // binding card when there is one.
+        if let Some(native) = &self.native
+            && let Some(param_card) = native.hook_param_card(&folder, &text, line, character)
+        {
+            let mut value = String::new();
+            if let Some(local) = docs::local_binding_hover(&text, line, &word) {
+                value.push_str(&local);
+                value.push_str("\n\n");
+            }
+            value.push_str(&param_card);
+            return card(value);
+        }
         let bindings = import_bindings(&folder, &text);
         let mut canonical = word.clone();
         if let Some((prefix, rest)) = word.split_once('.')
@@ -1761,8 +1874,15 @@ impl<R: BufRead, W: Write> Server<R, W> {
         if let Some((module, function)) = catalog::std_function(&canonical) {
             return card(docs::std_fn_markdown(&module.name, function));
         }
-        // 3. Declared project symbols (current file and workspace).
-        if let Some(value) = self.symbol_hover_for(&path, &text, &folder, &word) {
+        // 3. Declared project symbols (current file and workspace). An `override` declaration is
+        // also a Native reference: add the kit docs + `uw view` summary below its symbol card.
+        if let Some((value, is_override)) = self.symbol_hover_for(&path, &text, &folder, &word) {
+            if is_override
+                && let Some(native) = &self.native
+                && let Some(native_card) = native.hover_markdown(&folder, &text, &word, line, character)
+            {
+                return card(format!("{value}\n\n{native_card}"));
+            }
             return card(value);
         }
         // 4. Local variable / loop variable / function or listener parameter.
@@ -1789,8 +1909,14 @@ impl<R: BufRead, W: Write> Server<R, W> {
         {
             return card(docs::keyword_markdown(keyword));
         }
-        // 7. `uw explain` docs + kit trap notes, then the core vocabulary provider.
-        match (self.hover)(&folder, &canonical) {
+        // 7. Kit docs (`uw explain` + kit notes/traps) and a shortened `uw view` summary for
+        // Native operations, records, hooks and hook parameters; tests without the native
+        // cache keep their injected explain provider.
+        let resolved = match &self.native {
+            Some(native) => native.hover_markdown(&folder, &text, &word, line, character),
+            None => (self.hover)(&folder, &canonical),
+        };
+        match resolved {
             Some(text) => card(text),
             None => Value::Null,
         }
@@ -2680,18 +2806,324 @@ impl<R: BufRead, W: Write> Server<R, W> {
         Value::Array(locations)
     }
 
-    /// Full diagnostics for a document: the provider over its project folder (the whole
-    /// checker on open/save). The provider receives the buffer too, for its fallback.
-    fn publish_full(&mut self, uri: &str) {
+    /// Publishes one document from the single-document provider (the no-project fallback and
+    /// files outside the project-file rules).
+    fn publish_document(&mut self, uri: &str) {
         let path = uri_to_path(uri);
         let buffer = self.docs.get(uri).cloned();
-        let diags = (self.provider)(&path, buffer.as_deref());
+        let diags = workspace::call_single_provider(&self.provider, &path, buffer.as_deref());
         self.publish(uri, diags);
     }
 
-    /// `textDocument/codeAction`: offers "Remove unused import" for each unused-import
-    /// warning overlapping the requested range. Applying the edit deletes only that import
-    /// line (with its line ending).
+    /// Full diagnostics for a document: workspace-wide when the document belongs to a real
+    /// project folder (one checker run covers every project `.uw` file), else the
+    /// single-document provider. The open document is always covered.
+    fn publish_full(&mut self, uri: &str) {
+        let path = uri_to_path(uri);
+        if let Some(folder) = project_folder_for(&path).filter(|folder| workspace::is_project_folder(folder)) {
+            self.refresh_workspace_sync(&folder, Some(uri));
+        } else {
+            self.publish_document(uri);
+        }
+    }
+
+    /// The client URI under which `path` is open, if any.
+    fn open_uri_for_path(&self, path: &Path) -> Option<String> {
+        self.docs.keys().find(|uri| same_fs_path(&uri_to_path(uri), path)).cloned()
+    }
+
+    /// Cancels a scheduled workspace check for `folder` (a synchronous refresh supersedes it).
+    fn cancel_job(&mut self, folder: &Path) {
+        let key = path_key(folder);
+        if let Some(job) = self.jobs.remove(&key) {
+            job.cancel.store(true, Ordering::SeqCst);
+            self.outstanding.remove(&job.generation);
+        }
+    }
+
+    /// Runs a workspace check immediately on the main thread, reusing cached diagnostics when
+    /// the project content fingerprint is unchanged.
+    fn refresh_workspace_sync(&mut self, folder: &Path, ensure_uri: Option<&str>) {
+        self.cancel_job(folder);
+        let key = path_key(folder);
+        let fingerprint = workspace::project_fingerprint(folder);
+        let cached = self
+            .workspace_cache
+            .get(&key)
+            .filter(|cached| cached.fingerprint == fingerprint)
+            .map(|cached| cached.results.clone());
+        let results = match cached {
+            Some(results) => results,
+            None => {
+                let cancel = AtomicBool::new(false);
+                let results = workspace::call_workspace_provider(&self.workspace_provider, folder, &cancel);
+                self.workspace_cache.insert(key.clone(), CachedWorkspace { fingerprint, results: results.clone() });
+                results
+            }
+        };
+        self.apply_workspace_results(folder, results);
+        if let Some(uri) = ensure_uri {
+            let path = uri_to_path(uri);
+            let covered = self
+                .workspace_uris
+                .get(&key)
+                .is_some_and(|uris| uris.iter().any(|open| same_fs_path(&uri_to_path(open), &path)));
+            if !covered {
+                self.publish_document(uri);
+            }
+        }
+    }
+
+    /// Applies one folder's workspace results: publishes diagnostics for every result file
+    /// (open clean documents with their version, non-open files without), keeps dirty buffers'
+    /// own diagnostics untouched, skips non-existent files (deleted files clear), and clears
+    /// every previously published workspace URI of this folder that is no longer reported.
+    fn apply_workspace_results(&mut self, folder: &Path, results: Vec<(PathBuf, Vec<Diag>)>) {
+        let key = path_key(folder);
+        let mut new_uris: BTreeSet<String> = BTreeSet::new();
+        for (path, diags) in results {
+            let open_uri = self.open_uri_for_path(&path);
+            if open_uri.is_none() && !path.is_file() {
+                continue;
+            }
+            match open_uri {
+                Some(open) => {
+                    if !self.dirty.contains(&open) {
+                        self.publish(&open, diags);
+                    }
+                    new_uris.insert(open);
+                }
+                None => {
+                    let uri = path_to_uri(&path);
+                    self.publish(&uri, diags);
+                    new_uris.insert(uri);
+                }
+            }
+        }
+        let previous = self.workspace_uris.get(&key).cloned().unwrap_or_default();
+        for old in previous.difference(&new_uris) {
+            // A watcher-deleted file was already cleared when the event arrived.
+            if self.published.get(old).is_some_and(|diags| diags.is_empty()) {
+                continue;
+            }
+            self.publish(old, Vec::new());
+        }
+        self.workspace_uris.insert(key, new_uris);
+    }
+
+    /// Queues a debounced background workspace check for `folder`, cancelling any earlier
+    /// queued or running check for the same folder.
+    fn schedule_workspace(&mut self, folder: &Path, delay: Duration) {
+        self.cancel_job(folder);
+        self.workspace_gen = self.workspace_gen.wrapping_add(1);
+        let generation = self.workspace_gen;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let key = path_key(folder);
+        self.jobs.insert(key.clone(), PendingWorkspace { generation, cancel: cancel.clone() });
+        self.outstanding.insert(generation);
+        let sent = self.worker_tx.send(WorkerCmd::Check {
+            folder: folder.to_path_buf(),
+            generation,
+            delay,
+            cancel,
+        });
+        if sent.is_err() {
+            self.jobs.remove(&key);
+            self.outstanding.remove(&generation);
+            self.refresh_workspace_sync(folder, None);
+        }
+    }
+
+    /// Handles a finished background workspace check; stale generations are ignored.
+    fn apply_workspace_done(&mut self, done: WorkspaceDone) {
+        let key = path_key(&done.folder);
+        let current = self.jobs.get(&key).is_some_and(|job| job.generation == done.generation);
+        self.outstanding.remove(&done.generation);
+        if !current {
+            return;
+        }
+        self.jobs.remove(&key);
+        self.apply_workspace_results(&done.folder, done.results);
+    }
+
+    /// Runs every pending debounced workspace check before replying to `shutdown`, so a scripted
+    /// client (and a clean editor exit) sees the latest diagnostics. Non-workspace events read
+    /// while waiting are put back in front of `deferred` in their original order.
+    fn flush_workspace(&mut self, rx: &Receiver<Event>, deferred: &mut VecDeque<Event>) {
+        if self.outstanding.is_empty() {
+            return;
+        }
+        let _ = self.worker_tx.send(WorkerCmd::Flush);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut held: Vec<Event> = Vec::new();
+        while !self.outstanding.is_empty() {
+            let now = Instant::now();
+            if now >= deadline {
+                break;
+            }
+            match rx.recv_timeout(deadline - now) {
+                Ok(Event::WorkspaceDone(done)) => self.apply_workspace_done(done),
+                Ok(other) => held.push(other),
+                Err(_) => break,
+            }
+        }
+        for event in held.into_iter().rev() {
+            deferred.push_front(event);
+        }
+    }
+
+    /// Refreshes a workspace root: the root itself when it is a project, otherwise every nested
+    /// project folder discovered under it.
+    fn refresh_root(&mut self, root: &Path) {
+        for folder in workspace::discover_projects(root) {
+            self.refresh_workspace_sync(&folder, None);
+        }
+    }
+
+    /// Clears published diagnostics for a file that no longer exists on disk.
+    fn clear_deleted_path(&mut self, path: &Path) {
+        let uris: Vec<String> = self
+            .published
+            .keys()
+            .filter(|uri| same_fs_path(&uri_to_path(uri), path))
+            .cloned()
+            .collect();
+        for uri in uris {
+            self.publish(&uri, Vec::new());
+        }
+    }
+
+    /// Project folders affected by a file-watcher event for `path`.
+    fn folders_for_path(&self, path: &Path) -> Vec<PathBuf> {
+        let mut folders: Vec<PathBuf> = Vec::new();
+        let push = |folder: PathBuf, folders: &mut Vec<PathBuf>| {
+            if !folders.iter().any(|known| same_fs_path(known, &folder)) {
+                folders.push(folder);
+            }
+        };
+        if let Some(folder) = project_folder_for(path).filter(|folder| workspace::is_project_folder(folder)) {
+            push(folder, &mut folders);
+        }
+        if let Some(parent) = path.parent() {
+            let settings_or_lock = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    name.eq_ignore_ascii_case(uw_core::project::UW_TOML_FILE)
+                        || name.eq_ignore_ascii_case("slots.lock")
+                });
+            if settings_or_lock && workspace::is_project_folder(parent) {
+                push(parent.to_path_buf(), &mut folders);
+            }
+        }
+        for root in &self.roots {
+            if !path_within(path, root) {
+                continue;
+            }
+            for project in workspace::discover_projects(root) {
+                if path_within(path, &project) {
+                    push(project, &mut folders);
+                }
+            }
+        }
+        folders
+    }
+
+    /// Drops a removed workspace folder: cancels jobs, forgets caches and clears diagnostics.
+    fn drop_workspace_under(&mut self, root: &Path) {
+        let root_key = path_key(root);
+        let prefix = format!("{}/", root_key.trim_end_matches('/'));
+        let under = |key: &str| key == root_key || key.starts_with(&prefix);
+        let uri_keys: Vec<String> = self.workspace_uris.keys().filter(|key| under(key)).cloned().collect();
+        for key in uri_keys {
+            if let Some(uris) = self.workspace_uris.remove(&key) {
+                for uri in uris {
+                    self.publish(&uri, Vec::new());
+                }
+            }
+        }
+        let job_keys: Vec<String> = self.jobs.keys().filter(|key| under(key)).cloned().collect();
+        for key in job_keys {
+            if let Some(job) = self.jobs.remove(&key) {
+                job.cancel.store(true, Ordering::SeqCst);
+                self.outstanding.remove(&job.generation);
+            }
+        }
+        self.workspace_cache.retain(|key, _| !under(key));
+    }
+
+    /// `workspace/didChangeWatchedFiles`: created/changed/deleted `.uw`, `uw.toml` and
+    /// `slots.lock` events refresh the affected project folders (debounced), and a deleted
+    /// file's diagnostics are cleared immediately.
+    fn watched_files_changed(&mut self, params: &Value) {
+        let changes = params.get("changes").and_then(Value::as_array).cloned().unwrap_or_default();
+        let mut folders: Vec<PathBuf> = Vec::new();
+        let mut deleted: Vec<PathBuf> = Vec::new();
+        for change in &changes {
+            let Some(uri) = change.get("uri").and_then(Value::as_str) else { continue };
+            let path = uri_to_path(uri);
+            let file_name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
+            let relevant = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("uw"))
+                || file_name.eq_ignore_ascii_case(uw_core::project::UW_TOML_FILE)
+                || file_name.eq_ignore_ascii_case("slots.lock");
+            if !relevant {
+                continue;
+            }
+            let kind = change.get("type").and_then(Value::as_u64).unwrap_or(2);
+            if kind == 3 && !path.exists() {
+                deleted.push(path.clone());
+            }
+            for folder in self.folders_for_path(&path) {
+                if !folders.iter().any(|known| same_fs_path(known, &folder)) {
+                    folders.push(folder);
+                }
+            }
+        }
+        for path in deleted {
+            self.clear_deleted_path(&path);
+        }
+        for folder in folders {
+            self.schedule_workspace(&folder, WATCH_DEBOUNCE);
+        }
+    }
+
+    /// `workspace/didChangeWorkspaceFolders`: adds/removes roots and refreshes diagnostics.
+    fn workspace_folders_changed(&mut self, params: &Value) {
+        let Some(event) = params.get("event") else { return };
+        let mut removed: Vec<PathBuf> = Vec::new();
+        if let Some(folders) = event.get("removed").and_then(Value::as_array) {
+            for folder in folders {
+                if let Some(uri) = folder.get("uri").and_then(Value::as_str) {
+                    removed.push(uri_to_path(uri));
+                }
+            }
+        }
+        for path in removed {
+            self.roots.retain(|root| !same_fs_path(root, &path));
+            self.drop_workspace_under(&path);
+        }
+        let mut added: Vec<PathBuf> = Vec::new();
+        if let Some(folders) = event.get("added").and_then(Value::as_array) {
+            for folder in folders {
+                if let Some(uri) = folder.get("uri").and_then(Value::as_str) {
+                    let path = uri_to_path(uri);
+                    if !path.as_os_str().is_empty() && !self.roots.iter().any(|root| same_fs_path(root, &path)) {
+                        self.roots.push(path.clone());
+                        added.push(path);
+                    }
+                }
+            }
+        }
+        for path in added {
+            self.refresh_root(&path);
+        }
+    }
+
+    /// `textDocument/codeAction`: offers "Remove unused import" (`quickfix`) for each
+    /// unused-import warning overlapping the requested range (the edit deletes only that
+    /// import line with its line ending), the entry file's `uw fix imports` action
+    /// (`source.fixAll`), and "Override Native" actions (`refactor.rewrite`, see
+    /// `lsp::native`). `context.only` is honoured for all of them.
     fn code_action_result(&self, params: &Value) -> Value {
         let Some(uri) = params
             .get("textDocument")
@@ -2784,15 +3216,130 @@ impl<R: BufRead, W: Write> Server<R, W> {
         if let Some(action) = actions::missing_import_action(&folder, &path, &text, uri) {
             actions.push(action);
         }
+        if let Some(native) = &self.native {
+            let other_texts = || -> Vec<String> {
+                self.project_documents(&folder)
+                    .into_iter()
+                    .filter(|(file_path, _, _)| !same_fs_path(file_path, &path))
+                    .map(|(_, _, content)| content)
+                    .collect()
+            };
+            actions.extend(native.override_actions(&folder, &text, uri, &range, &other_texts));
+        }
+        // LSP `CodeActionContext.only`: keep only actions whose kind is the requested kind or
+        // a sub-kind of it (`refactor` matches `refactor.rewrite`, `source` matches `source.fixAll`).
+        if let Some(only) = params.pointer("/context/only").and_then(Value::as_array)
+            && !only.is_empty()
+        {
+            let requested: Vec<&str> = only.iter().filter_map(Value::as_str).collect();
+            if !requested.is_empty() {
+                actions.retain(|action| {
+                    let kind = action.get("kind").and_then(Value::as_str).unwrap_or("");
+                    requested
+                        .iter()
+                        .any(|wanted| kind == *wanted || kind.starts_with(&format!("{wanted}.")))
+                });
+            }
+        }
         Value::Array(actions)
     }
 
-    fn handle(&mut self, message: &Value) {
+    /// Asks the client to re-query inlay hints after a configuration change, when it advertised
+    /// `workspace.inlayHint.refreshSupport` in `initialize`.
+    fn refresh_inlay_hints(&mut self) {
+        if !self.client_inlay_refresh {
+            return;
+        }
+        self.next_server_request_id = self.next_server_request_id.wrapping_add(1);
+        let request_id = format!("uw-inlay-refresh-{}", self.next_server_request_id);
+        self.write_message(&json!({
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "workspace/inlayHint/refresh",
+            "params": null,
+        }));
+    }
+
+    /// `textDocument/inlayHint`: full-document hints computed once per content/configuration and
+    /// cached, then filtered to the requested range. Unknown files answer an empty array; hints
+    /// never carry `data` (no `inlayHint/resolve` round trip).
+    fn inlay_hint_result(&mut self, params: &Value) -> Value {
+        let Some(uri) = params
+            .get("textDocument")
+            .and_then(|doc| doc.get("uri"))
+            .and_then(Value::as_str)
+        else {
+            return Value::Array(Vec::new());
+        };
+        if !self.inlay.enabled {
+            return Value::Array(Vec::new());
+        }
+        let path = uri_to_path(uri);
+        let text = match self.docs.get(uri) {
+            Some(text) => text.clone(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(_) => return Value::Array(Vec::new()),
+            },
+        };
+        let hash = inlay::content_hash(&text);
+        let config = self.inlay;
+        let fresh = self
+            .hint_cache
+            .get(uri)
+            .is_some_and(|entry| entry.hash == hash && entry.config == config);
+        if !fresh {
+            let feature = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "main".to_owned());
+            let path_label = path.display().to_string();
+            let hints = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                inlay::hints_for_text(&feature, &path_label, &text, config)
+            }))
+            .unwrap_or_default();
+            self.hint_cache.insert(uri.to_owned(), inlay::CachedHints { hash, config, hints });
+            if self.hint_cache.len() > 32
+                && let Some(oldest) = self.hint_cache.keys().find(|key| key.as_str() != uri).cloned()
+            {
+                self.hint_cache.remove(&oldest);
+            }
+        }
+        let Some(entry) = self.hint_cache.get(uri) else {
+            return Value::Array(Vec::new());
+        };
+        Value::Array(inlay::hints_json(&entry.hints, params.get("range")))
+    }
+
+    fn handle(&mut self, message: &Value, rx: &Receiver<Event>, deferred: &mut VecDeque<Event>) {
         let Some(method) = message.get("method").and_then(Value::as_str) else { return };
         let params = message.get("params").cloned().unwrap_or(Value::Null);
         let id = message.get("id").cloned();
+        // A request cancelled before it reached the main loop answers RequestCancelled at once.
+        if !matches!(method, "$/cancelRequest" | "exit")
+            && let Some(request_id) = &id
+            && self.cancelled_requests.remove(&request_id_key(request_id))
+        {
+            self.respond_error(request_id, -32800, "request cancelled");
+            return;
+        }
         match method {
             "initialize" => {
+                self.client_dynamic_watch = params
+                    .pointer("/capabilities/workspace/didChangeWatchedFiles/dynamicRegistration")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                self.client_inlay_refresh = params
+                    .pointer("/capabilities/workspace/inlayHint/refreshSupport")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if let Some(options) = params.get("initializationOptions")
+                    && let Some(config) = inlay::config_from_settings(options)
+                {
+                    self.inlay = config;
+                    self.hint_cache.clear();
+                }
                 if let Some(uri) = params.get("rootUri").and_then(Value::as_str) {
                     let path = uri_to_path(uri);
                     if !path.as_os_str().is_empty() && !self.roots.iter().any(|r| same_fs_path(r, &path)) {
@@ -2837,18 +3384,61 @@ impl<R: BufRead, W: Write> Server<R, W> {
                                 "definitionProvider": true,
                                 "documentSymbolProvider": true,
                                 "referencesProvider": true,
-                                "codeActionProvider": true,
+                                "codeActionProvider": {
+                                    "codeActionKinds": [
+                                        "quickfix",
+                                        "refactor.rewrite",
+                                        "source.fixAll",
+                                    ],
+                                    "resolveProvider": false,
+                                },
                                 "workspaceSymbolProvider": true,
                                 "renameProvider": true,
+                                "inlayHintProvider": { "resolveProvider": false },
+                                "workspace": {
+                                    "workspaceFolders": {
+                                        "supported": true,
+                                        "changeNotifications": "uw-workspace",
+                                    },
+                                },
                             },
                             "serverInfo": { "name": "uw-lsp", "version": env!("CARGO_PKG_VERSION") },
                         }),
                     );
                 }
+                // Workspace-wide diagnostics for every project root, one checker run per folder.
+                let roots = self.roots.clone();
+                for root in roots {
+                    self.refresh_root(&root);
+                }
             }
-            "initialized" => {}
+            "initialized" => {
+                if self.client_dynamic_watch {
+                    self.next_server_request_id = self.next_server_request_id.wrapping_add(1);
+                    let request_id = format!("uw-watch-{}", self.next_server_request_id);
+                    self.write_message(&json!({
+                        "jsonrpc": "2.0",
+                        "id": request_id,
+                        "method": "client/registerCapability",
+                        "params": {
+                            "registrations": [{
+                                "id": "uw-watched-files",
+                                "method": "workspace/didChangeWatchedFiles",
+                                "registerOptions": {
+                                    "watchers": [
+                                        { "globPattern": "**/*.uw" },
+                                        { "globPattern": "**/uw.toml" },
+                                        { "globPattern": "**/slots.lock" },
+                                    ],
+                                },
+                            }],
+                        },
+                    }));
+                }
+            }
             "shutdown" => {
                 self.shutdown = true;
+                self.flush_workspace(rx, deferred);
                 if let Some(id) = &id {
                     self.respond(id, Value::Null);
                 }
@@ -2859,28 +3449,59 @@ impl<R: BufRead, W: Write> Server<R, W> {
             "textDocument/didOpen" => {
                 if let Some(doc) = params.get("textDocument") {
                     let uri = doc.get("uri").and_then(Value::as_str).unwrap_or_default().to_owned();
+                    if uri.is_empty() {
+                        return;
+                    }
                     let text = doc.get("text").and_then(Value::as_str).unwrap_or_default().to_owned();
+                    match doc.get("version").and_then(Value::as_i64) {
+                        Some(version) => {
+                            self.versions.insert(uri.clone(), version);
+                        }
+                        None => {
+                            self.versions.remove(&uri);
+                        }
+                    }
+                    self.dirty.remove(&uri);
                     self.docs.insert(uri.clone(), text);
+                    self.hint_cache.remove(&uri);
                     self.publish_full(&uri);
                 }
             }
             "textDocument/didChange" => {
                 if let Some(doc) = params.get("textDocument") {
                     let uri = doc.get("uri").and_then(Value::as_str).unwrap_or_default().to_owned();
-                    if let Some(changes) = params.get("contentChanges").and_then(Value::as_array) {
-                        let mut text = self.docs.get(&uri).cloned().unwrap_or_default();
-                        for change in changes {
-                            let replacement = change.get("text").and_then(Value::as_str).unwrap_or_default();
-                            text = match change.get("range") {
-                                Some(range) => splice_range(&text, range, replacement),
-                                None => replacement.to_owned(),
-                            };
-                        }
-                        self.docs.insert(uri.clone(), text.clone());
-                        // Fast path: parse the buffer only (semantic errors follow on save).
-                        let path = uri_to_path(&uri);
-                        let diags = parse_only_diag(&path, Some(&text));
-                        self.publish(&uri, diags);
+                    if uri.is_empty() {
+                        return;
+                    }
+                    let Some(mut text) = self.docs.get(&uri).cloned() else { return };
+                    let Some(changes) = params.get("contentChanges").and_then(Value::as_array) else {
+                        return;
+                    };
+                    for change in changes {
+                        let replacement = change.get("text").and_then(Value::as_str).unwrap_or_default();
+                        text = match change.get("range") {
+                            Some(range) => splice_range(&text, range, replacement),
+                            None => replacement.to_owned(),
+                        };
+                    }
+                    if let Some(version) = doc.get("version").and_then(Value::as_i64) {
+                        self.versions.insert(uri.clone(), version);
+                    }
+                    self.docs.insert(uri.clone(), text.clone());
+                    self.dirty.insert(uri.clone());
+                    self.hint_cache.remove(&uri);
+                    // Fast path: parse the buffer only (workspace semantic check is debounced
+                    // and the buffer's semantic errors return on save).
+                    let path = uri_to_path(&uri);
+                    let diags = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        parse_only_diag(&path, Some(&text))
+                    }))
+                    .unwrap_or_default();
+                    self.publish(&uri, diags);
+                    if let Some(folder) =
+                        project_folder_for(&path).filter(|folder| workspace::is_project_folder(folder))
+                    {
+                        self.schedule_workspace(&folder, WORKSPACE_DEBOUNCE);
                     }
                 }
             }
@@ -2960,11 +3581,39 @@ impl<R: BufRead, W: Write> Server<R, W> {
                     self.respond(id, result);
                 }
             }
+            "textDocument/inlayHint" => {
+                if let Some(id) = &id {
+                    let result = self.inlay_hint_result(&params);
+                    self.respond(id, result);
+                }
+            }
+            "workspace/didChangeConfiguration" => {
+                if let Some(settings) = params.get("settings")
+                    && let Some(config) = inlay::config_from_settings(settings)
+                {
+                    if config != self.inlay {
+                        self.inlay = config;
+                        self.hint_cache.clear();
+                        self.refresh_inlay_hints();
+                    }
+                }
+            }
             "textDocument/didSave" => {
                 if let Some(doc) = params.get("textDocument")
                     && let Some(uri) = doc.get("uri").and_then(Value::as_str)
                 {
                     let uri = uri.to_owned();
+                    if uri.is_empty() {
+                        return;
+                    }
+                    if let Some(text) = params.get("text").and_then(Value::as_str) {
+                        self.docs.insert(uri.clone(), text.to_owned());
+                    }
+                    if let Some(version) = doc.get("version").and_then(Value::as_i64) {
+                        self.versions.insert(uri.clone(), version);
+                    }
+                    self.dirty.remove(&uri);
+                    self.hint_cache.remove(&uri);
                     self.publish_full(&uri);
                 }
             }
@@ -2973,8 +3622,40 @@ impl<R: BufRead, W: Write> Server<R, W> {
                     && let Some(uri) = doc.get("uri").and_then(Value::as_str)
                 {
                     let uri = uri.to_owned();
+                    if uri.is_empty() {
+                        return;
+                    }
                     self.docs.remove(&uri);
-                    self.publish(&uri, Vec::new());
+                    self.versions.remove(&uri);
+                    self.dirty.remove(&uri);
+                    self.hint_cache.remove(&uri);
+                    let path = uri_to_path(&uri);
+                    if let Some(folder) =
+                        project_folder_for(&path).filter(|folder| workspace::is_project_folder(folder))
+                    {
+                        // Workspace diagnostics survive closing a tab: republish from disk.
+                        self.refresh_workspace_sync(&folder, None);
+                        let covered = self
+                            .workspace_uris
+                            .get(&path_key(&folder))
+                            .is_some_and(|uris| uris.iter().any(|open| same_fs_path(&uri_to_path(open), &path)));
+                        if !covered {
+                            self.publish(&uri, Vec::new());
+                        }
+                    } else {
+                        self.publish(&uri, Vec::new());
+                    }
+                }
+            }
+            "workspace/didChangeWatchedFiles" => {
+                self.watched_files_changed(&params);
+            }
+            "workspace/didChangeWorkspaceFolders" => {
+                self.workspace_folders_changed(&params);
+            }
+            "$/cancelRequest" => {
+                if let Some(request_id) = params.get("id") {
+                    self.cancelled_requests.insert(request_id_key(request_id));
                 }
             }
             other => {
@@ -2983,6 +3664,23 @@ impl<R: BufRead, W: Write> Server<R, W> {
                 }
             }
         }
+    }
+}
+
+impl<R: BufRead + Send + 'static, W: Write> Drop for Server<R, W> {
+    fn drop(&mut self) {
+        for job in self.jobs.values() {
+            job.cancel.store(true, Ordering::SeqCst);
+        }
+        let _ = self.worker_tx.send(WorkerCmd::Shutdown);
+    }
+}
+
+/// Stable key for a JSON-RPC request id (number or string) in the cancelled set.
+fn request_id_key(id: &Value) -> String {
+    match id {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
     }
 }
 
@@ -3649,7 +4347,12 @@ mod tests {
             .iter()
             .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
             .collect();
-        assert_eq!(by_id[&1]["result"]["capabilities"]["codeActionProvider"], true);
+        let code_action_caps = &by_id[&1]["result"]["capabilities"]["codeActionProvider"];
+        assert_eq!(
+            code_action_caps["codeActionKinds"],
+            json!(["quickfix", "refactor.rewrite", "source.fixAll"])
+        );
+        assert_eq!(code_action_caps["resolveProvider"], false);
         let publish = out
             .iter()
             .find(|m| m["method"] == "textDocument/publishDiagnostics")
@@ -4229,5 +4932,1001 @@ mod tests {
         assert!(candidates.contains(&"town_6".to_owned()), "{candidates:?}");
         let std_candidates = explain_candidates(&model, "geo.in_circle");
         assert!(std_candidates.contains(&"std.geo.in_circle".to_owned()), "{std_candidates:?}");
+    }
+
+    fn fixture_native_docs() -> Arc<native::NativeDocs> {
+        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_refs.json");
+        let atlas = uw_atlas::Atlas::from_path(fixture).expect("fixture atlas");
+        Arc::new(native::NativeDocs::from_atlas(atlas))
+    }
+
+    fn run_script_with_native(script: &[Value]) -> (ExitCode, Vec<Value>) {
+        let input = frames(script);
+        let mut writer: Vec<u8> = Vec::new();
+        let code = {
+            let mut server = Server::new(
+                Cursor::new(input),
+                &mut writer,
+                Box::new(canned_provider),
+                Box::new(fake_hover),
+                Box::new(fake_completion),
+            );
+            server.native = Some(fixture_native_docs());
+            server.run()
+        };
+        (code, read_frames(&writer))
+    }
+
+    #[test]
+    fn native_hover_shows_kit_docs_and_view_summary_for_records_ops_and_hooks() {
+        let uri = "file:///proj/main.uw";
+        let text = concat!(
+            "var zzz = 0\n",
+            "let s = dialog.start[0]\n",
+            "let c = call_script\n",
+            "on game.get_troop_wage(t: troop, p) {\n",
+            "}\n",
+            "let u = qqq\n",
+            "override script.game_get_troop_wage(troop, party) -> number {\n",
+            "  return 1\n",
+            "}\n",
+        );
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            // dialog.start[0]: kit header + real `uw view` summary of that dialog line.
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":1,"character":14}}}),
+            // operation name: explain card + op kit docs (parameters).
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":2,"character":11}}}),
+            // hook reference: hook docs (kit hook comment / anlam hook notes).
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":3,"character":12}}}),
+            // An unknown word has no Native card.
+            json!({"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":5,"character":9}}}),
+            // 6: hook parameter on `on game.<hook>(t: troop, p)`: kit docs for param1 (named `t`).
+            json!({"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":3,"character":24}}}),
+            // 7: hook parameter `troop` in the `override script.<hook>(troop, party)` header
+            // (the word is also a type keyword; the Native parameter card must win).
+            json!({"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{
+                "textDocument":{"uri":uri},"position":{"line":6,"character":39}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script_with_native(&script);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        let dialog = by_id[&2]["result"]["contents"]["value"].as_str().unwrap_or("");
+        assert!(dialog.contains("uw view dialog.start[0]"), "{dialog}");
+        assert!(dialog.contains("Hello"), "view summary body: {dialog}");
+        assert!(dialog.contains("```uw"), "fenced view output: {dialog}");
+
+        let op = by_id[&3]["result"]["contents"]["value"].as_str().unwrap_or("");
+        assert!(op.contains("call_script"), "{op}");
+        assert!(op.contains("script_id") || op.contains("Parametreler"), "kit params: {op}");
+        assert!(op.contains("```uw"), "{op}");
+
+        let hook = by_id[&4]["result"]["contents"]["value"].as_str().unwrap_or("");
+        assert!(hook.contains("game_get_troop_wage") || hook.contains("game.get_troop_wage"), "{hook}");
+        assert!(hook.contains("Kit") || hook.contains("Kanallar") || hook.contains("Motor"), "{hook}");
+
+        assert!(by_id[&5]["result"].is_null(), "local variable has no Native hover: {}", by_id[&5]);
+        let on_param = by_id[&6]["result"]["contents"]["value"].as_str().unwrap_or("");
+        assert!(on_param.contains("kanca parametresi"), "hook param card: {on_param}");
+        assert!(on_param.contains("param1"), "hook param index: {on_param}");
+        let override_param = by_id[&7]["result"]["contents"]["value"].as_str().unwrap_or("");
+        assert!(override_param.contains("kanca parametresi"), "override header param card: {override_param}");
+        assert!(override_param.contains("param1") || override_param.contains("asker"), "{override_param}");
+    }
+
+    #[test]
+    fn native_override_code_actions_offer_valid_edits_and_respect_context() {
+        let uri = "file:///proj/main.uw";
+        let text = concat!(
+            "var value = party.town_6\n",
+            "// party.town_6 in a comment\n",
+            "let label = \"party.town_6\"\n",
+            "var doubled = menu.camp\n",
+        );
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text}}}),
+            // 2: party.town_6 -> record override action.
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":14},"end":{"line":0,"character":14}},
+                "context":{"diagnostics":[]}}}),
+            // 3: comment line -> no native action.
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":1,"character":5},"end":{"line":1,"character":5}},
+                "context":{"diagnostics":[]}}}),
+            // 4: string literal -> no native action.
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":2,"character":18},"end":{"line":2,"character":18}},
+                "context":{"diagnostics":[]}}}),
+            // 5: multiple matches (`camp` and `Camp` in the fixture atlas): one action per occurrence.
+            json!({"jsonrpc":"2.0","id":5,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":3,"character":15},"end":{"line":3,"character":15}},
+                "context":{"diagnostics":[]}}}),
+            // 6: context.only quickfix filters the refactor action out.
+            json!({"jsonrpc":"2.0","id":6,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":14},"end":{"line":0,"character":14}},
+                "context":{"diagnostics":[],"only":["quickfix"]}}}),
+            // 7: context.only refactor (prefix kind) keeps it.
+            json!({"jsonrpc":"2.0","id":7,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":14},"end":{"line":0,"character":14}},
+                "context":{"diagnostics":[],"only":["refactor"]}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script_with_native(&script);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        let actions = by_id[&2]["result"].as_array().expect("actions");
+        let party = actions
+            .iter()
+            .find(|a| a["title"].as_str().is_some_and(|t| t.contains("party.town_6")))
+            .unwrap_or_else(|| panic!("party override action missing: {actions:?}"));
+        assert_eq!(party["kind"], "refactor.rewrite");
+        let edit = &party["edit"]["changes"][uri][0];
+        assert_eq!(edit["range"]["start"], json!({"line":4,"character":0}));
+        let new_text = edit["newText"].as_str().unwrap();
+        assert!(new_text.contains("override party.town_6 {"), "{new_text}");
+        assert!(new_text.ends_with('\n'), "{new_text}");
+        let applied = splice_range(text, &edit["range"], new_text);
+        assert!(applied.contains("override party.town_6 {"), "{applied}");
+
+        assert!(by_id[&3]["result"].as_array().expect("comment actions").is_empty());
+        assert!(by_id[&4]["result"].as_array().expect("string actions").is_empty());
+
+        let matches = by_id[&5]["result"].as_array().expect("menu actions");
+        assert_eq!(matches.len(), 2, "one action per duplicate menu entry: {matches:?}");
+        let new_texts: Vec<&str> = matches.iter().filter_map(|a| a["edit"]["changes"][uri][0]["newText"].as_str()).collect();
+        assert!(new_texts.iter().any(|t| t.contains("override menu.camp#1")), "{new_texts:?}");
+        assert!(new_texts.iter().any(|t| t.contains("override menu.Camp#2")), "{new_texts:?}");
+
+        assert!(by_id[&6]["result"].as_array().expect("only quickfix").is_empty());
+        assert_eq!(by_id[&7]["result"].as_array().expect("only refactor").len(), 1);
+    }
+
+    #[test]
+    fn native_override_action_is_not_offered_when_already_overridden_or_in_like_context() {
+        let uri = "file:///proj/main.uw";
+        let text = concat!(
+            "override script.game_start {\n",
+            "  native()\n",
+            "}\n",
+            "new party.harbor like town_6\n",
+            "var x = script.game_start\n",
+        );
+        let dir = temp_project("native_existing", &[("main.uw", text)]);
+        let main_uri = path_to_uri(&dir.join("main.uw"));
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":main_uri,"text":text}}}),
+            // 2: script.game_start is already overridden in this buffer.
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":main_uri},
+                "range":{"start":{"line":4,"character":16},"end":{"line":4,"character":16}},
+                "context":{"diagnostics":[]}}}),
+            // 3: bare `town_6` after `like` resolves to party.town_6.
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":main_uri},
+                "range":{"start":{"line":3,"character":26},"end":{"line":3,"character":26}},
+                "context":{"diagnostics":[]}}}),
+            // 4: a bare word outside `like`/`before` is not treated as a Native name.
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/codeAction","params":{
+                "textDocument":{"uri":main_uri},
+                "range":{"start":{"line":0,"character":10},"end":{"line":0,"character":10}},
+                "context":{"diagnostics":[]}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script_with_native(&script);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        let _ = uri;
+        let existing_actions = by_id[&2]["result"].as_array().expect("actions");
+        assert!(
+            existing_actions.iter().all(|a| a["kind"] != "refactor.rewrite"),
+            "already overridden: {existing_actions:?}"
+        );
+        let like_actions = by_id[&3]["result"].as_array().expect("like actions");
+        assert!(
+            like_actions.iter().any(|a| a["title"].as_str().is_some_and(|t| t.contains("party.town_6"))),
+            "like context action missing: {like_actions:?}"
+        );
+        let keyword_actions = by_id[&4]["result"].as_array().expect("keyword actions");
+        assert!(
+            keyword_actions.iter().all(|a| a["kind"] != "refactor.rewrite"),
+            "override keyword is not a Native name: {keyword_actions:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn test_diag(code: &str, message: &str) -> Diag {
+        Diag {
+            line: 1,
+            column: 1,
+            end_line: 1,
+            end_column: 2,
+            severity: 1,
+            code: code.to_owned(),
+            message: message.to_owned(),
+        }
+    }
+
+    fn run_script_ws(
+        script: &[Value],
+        provider: Provider,
+        workspace_provider: WorkspaceProvider,
+    ) -> (ExitCode, Vec<Value>) {
+        let input = frames(script);
+        let mut writer: Vec<u8> = Vec::new();
+        let code = {
+            let mut server = Server::new_with_workspace(
+                Cursor::new(input),
+                &mut writer,
+                Arc::new(provider),
+                workspace_provider,
+                Box::new(fake_hover),
+                Box::new(fake_completion),
+            );
+            server.run()
+        };
+        (code, read_frames(&writer))
+    }
+
+    fn broken_workspace_provider() -> WorkspaceProvider {
+        Arc::new(|folder: &Path, _cancel: &AtomicBool| {
+            workspace::workspace_uw_files(folder)
+                .into_iter()
+                .map(|file| {
+                    let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
+                    let diags = if matches!(name.as_str(), "bad.uw" | "other.uw") {
+                        vec![test_diag("E0001", &format!("broken {name}"))]
+                    } else {
+                        Vec::new()
+                    };
+                    (file, diags)
+                })
+                .collect()
+        })
+    }
+
+    fn last_publish<'a>(out: &'a [Value], uri: &str) -> Option<&'a Value> {
+        out.iter().rev().find(|message| {
+            message["method"] == "textDocument/publishDiagnostics"
+                && message["params"]["uri"] == uri
+        })
+    }
+
+    #[test]
+    fn workspace_diagnostics_cover_closed_files_and_follow_project_rules() {
+        let dir = temp_project(
+            "ws_closed",
+            &[
+                ("main.uw", "on game.start {}\n"),
+                ("features/bad.uw", "fn bad() {}\n"),
+                ("features/good.uw", "var g = 0\n"),
+                ("nested/main.uw", "on game.start {}\n"),
+                ("nested/bad.uw", "fn nested_bad() {}\n"),
+                (".hidden/bad.uw", "fn hidden_bad() {}\n"),
+            ],
+        );
+        let main_uri = path_to_uri(&dir.join("main.uw"));
+        let bad_uri = path_to_uri(&dir.join("features").join("bad.uw"));
+        let good_uri = path_to_uri(&dir.join("features").join("good.uw"));
+        let nested_uri = path_to_uri(&dir.join("nested").join("bad.uw"));
+        let hidden_uri = path_to_uri(&dir.join(".hidden").join("bad.uw"));
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":path_to_uri(&dir)}}),
+            json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script_ws(&script, Box::new(|_, _| Vec::new()), broken_workspace_provider());
+        assert_eq!(code, ExitCode::SUCCESS);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert_eq!(by_id[&1]["result"]["capabilities"]["workspace"]["workspaceFolders"]["supported"], true);
+        let bad = last_publish(&out, &bad_uri).expect("closed bad file diagnostics published");
+        let bad_diags = bad["params"]["diagnostics"].as_array().expect("diagnostics");
+        assert_eq!(bad_diags.len(), 1, "{bad}");
+        assert_eq!(bad_diags[0]["message"], "broken bad.uw");
+        assert!(bad["params"].get("version").is_none(), "non-open file has no version: {bad}");
+        let main = last_publish(&out, &main_uri).expect("closed entry published");
+        assert!(main["params"]["diagnostics"].as_array().expect("diagnostics").is_empty());
+        let good = last_publish(&out, &good_uri).expect("closed clean file published");
+        assert!(good["params"]["diagnostics"].as_array().expect("diagnostics").is_empty());
+        assert!(last_publish(&out, &nested_uri).is_none(), "nested project skipped: {out:?}");
+        assert!(last_publish(&out, &hidden_uri).is_none(), "hidden folder skipped: {out:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parent_workspace_root_discovers_projects_and_honours_uw_toml_entry() {
+        let root = temp_project(
+            "ws_parent",
+            &[
+                ("mod_a/main.uw", "on game.start {}\n"),
+                ("mod_a/features/bad.uw", "fn bad() {}\n"),
+                ("mod_a/inner/main.uw", "on game.start {}\n"),
+                ("mod_a/inner/bad.uw", "fn inner_bad() {}\n"),
+                ("mod_b/uw.toml", "entry = \"src/giris.uw\"\n"),
+                ("mod_b/src/giris.uw", "on game.start {}\n"),
+                ("mod_b/src/other.uw", "fn other() {}\n"),
+            ],
+        );
+        let found: Vec<PathBuf> = workspace::discover_projects(&root);
+        assert_eq!(found.len(), 2, "{found:?}");
+        let bad_uri = path_to_uri(&root.join("mod_a").join("features").join("bad.uw"));
+        let other_uri = path_to_uri(&root.join("mod_b").join("src").join("other.uw"));
+        let entry_b_uri = path_to_uri(&root.join("mod_b").join("src").join("giris.uw"));
+        let inner_uri = path_to_uri(&root.join("mod_a").join("inner").join("bad.uw"));
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":path_to_uri(&root)}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script_ws(&script, Box::new(|_, _| Vec::new()), broken_workspace_provider());
+        assert_eq!(code, ExitCode::SUCCESS);
+        let bad = last_publish(&out, &bad_uri).expect("mod_a bad file");
+        assert_eq!(bad["params"]["diagnostics"].as_array().expect("diags").len(), 1);
+        let other = last_publish(&out, &other_uri).expect("mod_b non-entry file");
+        assert_eq!(other["params"]["diagnostics"].as_array().expect("diags").len(), 1);
+        let entry_b = last_publish(&out, &entry_b_uri).expect("uw.toml entry published");
+        assert!(entry_b["params"]["diagnostics"].as_array().expect("diags").is_empty());
+        assert!(last_publish(&out, &inner_uri).is_none(), "nested project skipped: {out:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn open_change_save_close_keep_versions_and_workspace_consistency() {
+        let dir = temp_project(
+            "ws_versions",
+            &[("main.uw", "on game.start {}\n"), ("features/bad.uw", "fn bad() {}\n")],
+        );
+        let main_uri = path_to_uri(&dir.join("main.uw"));
+        let other_uri = path_to_uri(&dir.join("features").join("other.uw"));
+        let workspace_provider: WorkspaceProvider = Arc::new(|folder: &Path, _cancel: &AtomicBool| {
+            workspace::workspace_uw_files(folder)
+                .into_iter()
+                .map(|file| {
+                    let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
+                    let diags = if name == "main.uw" {
+                        vec![test_diag("E1001", "ws-main")]
+                    } else if name == "bad.uw" {
+                        vec![test_diag("E1002", "ws-bad")]
+                    } else {
+                        Vec::new()
+                    };
+                    (file, diags)
+                })
+                .collect()
+        });
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":path_to_uri(&dir)}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":main_uri,"version":1,"text":"on game.start {}\n"}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":main_uri,"version":2},
+                "contentChanges":[{"text":"fn broken( {\n"}]}}),
+            // A change for an unopened document is ignored.
+            json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":other_uri,"version":9},
+                "contentChanges":[{"text":"fn broken( {\n"}]}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didSave","params":{
+                "textDocument":{"uri":main_uri}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didClose","params":{
+                "textDocument":{"uri":main_uri}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script_ws(&script, Box::new(|_, _| Vec::new()), workspace_provider);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let publishes: Vec<&Value> = out
+            .iter()
+            .filter(|m| m["method"] == "textDocument/publishDiagnostics" && m["params"]["uri"] == main_uri)
+            .collect();
+        assert_eq!(publishes.len(), 5, "{publishes:?}");
+        // init (not open: no version), open v1, change v2 (parse errors), save v2 (workspace), close (no version).
+        assert!(publishes[0]["params"].get("version").is_none(), "{}", publishes[0]);
+        assert_eq!(publishes[0]["params"]["diagnostics"][0]["message"], "ws-main");
+        assert_eq!(publishes[1]["params"]["version"], 1, "{}", publishes[1]);
+        assert_eq!(publishes[2]["params"]["version"], 2, "{}", publishes[2]);
+        assert_ne!(publishes[2]["params"]["diagnostics"][0]["message"], "ws-main", "parse diag from buffer");
+        assert_eq!(publishes[3]["params"]["version"], 2, "{}", publishes[3]);
+        assert_eq!(publishes[3]["params"]["diagnostics"][0]["message"], "ws-main");
+        assert!(publishes[4]["params"].get("version").is_none(), "closed: {}", publishes[4]);
+        assert_eq!(publishes[4]["params"]["diagnostics"][0]["message"], "ws-main", "workspace diag survives close");
+        assert!(last_publish(&out, &other_uri).is_none(), "unopened change ignored: {out:?}");
+        let bad_uri = path_to_uri(&dir.join("features").join("bad.uw"));
+        let bad = last_publish(&out, &bad_uri).expect("bad file stays published");
+        assert_eq!(bad["params"]["diagnostics"][0]["message"], "ws-bad");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn did_close_outside_a_project_clears_diagnostics() {
+        let uri = "file:///proj/features/x.uw";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":uri,"version":4,"text":"fn ok() {}\n"}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didClose","params":{
+                "textDocument":{"uri":uri}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let publishes: Vec<&Value> = out
+            .iter()
+            .filter(|m| m["method"] == "textDocument/publishDiagnostics")
+            .collect();
+        assert_eq!(publishes.len(), 2, "{publishes:?}");
+        assert_eq!(publishes[0]["params"]["version"], 4);
+        assert_eq!(publishes[0]["params"]["diagnostics"][0]["message"], "boom");
+        assert!(publishes[1]["params"]["diagnostics"].as_array().expect("diags").is_empty());
+        assert!(publishes[1]["params"].get("version").is_none());
+    }
+
+    #[test]
+    fn watched_files_refresh_created_changed_and_deleted_files() {
+        let dir = temp_project(
+            "ws_watch",
+            &[("main.uw", "on game.start {}\n"), ("features/bad.uw", "BROKEN\n")],
+        );
+        let workspace_provider: WorkspaceProvider = Arc::new(|folder: &Path, _cancel: &AtomicBool| {
+            workspace::workspace_uw_files(folder)
+                .into_iter()
+                .map(|file| {
+                    let content = std::fs::read_to_string(&file).unwrap_or_default();
+                    let diags = if content.contains("BROKEN") {
+                        vec![test_diag("E0001", &format!("broken {}", file.file_name().unwrap().to_string_lossy()))]
+                    } else {
+                        Vec::new()
+                    };
+                    (file, diags)
+                })
+                .collect()
+        });
+        let mut server = Server::new_with_workspace(
+            Cursor::new(Vec::<u8>::new()),
+            Vec::<u8>::new(),
+            Arc::new(Box::new(|_: &Path, _: Option<&str>| Vec::new()) as Provider),
+            workspace_provider,
+            Box::new(fake_hover),
+            Box::new(fake_completion),
+        );
+        let rx = server.event_rx.take().expect("event receiver");
+        let mut deferred = VecDeque::new();
+        server.handle(
+            &json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":path_to_uri(&dir)}}),
+            &rx,
+            &mut deferred,
+        );
+        let bad_path = dir.join("features").join("bad.uw");
+        let bad_uri = path_to_uri(&bad_path);
+        let main_uri = path_to_uri(&dir.join("main.uw"));
+        let out = read_frames(&server.writer);
+        assert_eq!(last_publish(&out, &bad_uri).unwrap()["params"]["diagnostics"].as_array().unwrap().len(), 1);
+
+        // Created: a new broken file appears on disk.
+        let new_path = dir.join("features").join("new.uw");
+        std::fs::write(&new_path, "BROKEN\n").unwrap();
+        let new_uri = path_to_uri(&new_path);
+        server.handle(
+            &json!({"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{
+                "changes":[{"uri":new_uri,"type":1}]}}),
+            &rx,
+            &mut deferred,
+        );
+        server.flush_workspace(&rx, &mut deferred);
+        let out = read_frames(&server.writer);
+        let created = last_publish(&out, &new_uri).expect("created file published");
+        assert_eq!(created["params"]["diagnostics"][0]["message"], "broken new.uw", "{created}");
+
+        // Changed: fixing the file clears its diagnostics after the debounced refresh.
+        std::fs::write(&new_path, "fixed\n").unwrap();
+        server.handle(
+            &json!({"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{
+                "changes":[{"uri":new_uri,"type":2}]}}),
+            &rx,
+            &mut deferred,
+        );
+        server.flush_workspace(&rx, &mut deferred);
+        let out = read_frames(&server.writer);
+        let changed = last_publish(&out, &new_uri).expect("changed file published");
+        assert!(changed["params"]["diagnostics"].as_array().unwrap().is_empty(), "{changed}");
+
+        // Deleted: diagnostics clear immediately and stay clear after the refresh.
+        std::fs::remove_file(&bad_path).unwrap();
+        server.handle(
+            &json!({"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{
+                "changes":[{"uri":bad_uri,"type":3}]}}),
+            &rx,
+            &mut deferred,
+        );
+        let out = read_frames(&server.writer);
+        let deleted = last_publish(&out, &bad_uri).expect("deleted file cleared");
+        assert!(deleted["params"]["diagnostics"].as_array().unwrap().is_empty(), "{deleted}");
+        server.flush_workspace(&rx, &mut deferred);
+        let out = read_frames(&server.writer);
+        let deleted_after = last_publish(&out, &bad_uri).expect("deleted stays cleared");
+        assert!(deleted_after["params"]["diagnostics"].as_array().unwrap().is_empty());
+        let main = last_publish(&out, &main_uri).expect("entry still published");
+        assert!(main["params"]["diagnostics"].as_array().unwrap().is_empty());
+        // Ignored extensions do not schedule workspace work.
+        server.handle(
+            &json!({"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{
+                "changes":[{"uri":path_to_uri(&dir.join("notes.txt")),"type":1}]}}),
+            &rx,
+            &mut deferred,
+        );
+        assert!(server.jobs.is_empty(), "unrelated watcher event ignored");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dynamic_watched_file_registration_follows_client_capability() {
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                "capabilities":{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true}}}}}),
+            json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let register = out
+            .iter()
+            .find(|m| m["method"] == "client/registerCapability")
+            .unwrap_or_else(|| panic!("registerCapability request missing: {out:?}"));
+        assert_eq!(register["id"], "uw-watch-1");
+        let registration = &register["params"]["registrations"][0];
+        assert_eq!(registration["method"], "workspace/didChangeWatchedFiles");
+        let watchers = registration["registerOptions"]["watchers"].as_array().expect("watchers");
+        let patterns: Vec<&str> = watchers.iter().filter_map(|w| w["globPattern"].as_str()).collect();
+        assert!(patterns.contains(&"**/*.uw"), "{patterns:?}");
+        assert!(patterns.contains(&"**/uw.toml"), "{patterns:?}");
+
+        let script_static = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}),
+            json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script_static, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        assert!(out.iter().all(|m| m["method"] != "client/registerCapability"), "{out:?}");
+    }
+
+    #[test]
+    fn malformed_frames_and_cancelled_requests_are_tolerated() {
+        let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}});
+        let cancel = json!({"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":7}});
+        let hover = json!({"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{}});
+        let shutdown = json!({"jsonrpc":"2.0","id":2,"method":"shutdown"});
+        let exit = json!({"jsonrpc":"2.0","method":"exit"});
+        let mut input = frame(&init);
+        let bad_body = b"{not json";
+        input.extend_from_slice(
+            format!(
+                "Content-Length: {}\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n",
+                bad_body.len()
+            )
+            .as_bytes(),
+        );
+        input.extend_from_slice(bad_body);
+        input.extend(frame(&cancel));
+        input.extend(frame(&hover));
+        input.extend(frame(&shutdown));
+        input.extend(frame(&exit));
+        let mut writer: Vec<u8> = Vec::new();
+        let code = {
+            let mut server = Server::new(
+                Cursor::new(input),
+                &mut writer,
+                Box::new(canned_provider),
+                Box::new(fake_hover),
+                Box::new(fake_completion),
+            );
+            server.run()
+        };
+        assert_eq!(code, ExitCode::SUCCESS);
+        let out = read_frames(&writer);
+        let by_id: BTreeMap<i64, &Value> = out
+            .iter()
+            .filter_map(|m| m.get("id").and_then(Value::as_i64).map(|id| (id, m)))
+            .collect();
+        assert_eq!(by_id[&1]["result"]["capabilities"]["hoverProvider"], true);
+        assert_eq!(by_id[&7]["error"]["code"], -32800, "cancelled request: {}", by_id[&7]);
+        assert!(by_id[&2]["result"].is_null());
+    }
+
+    #[test]
+    fn workspace_check_is_cached_until_content_changes_and_changes_debounce() {
+        let dir = temp_project(
+            "ws_cache",
+            &[("main.uw", "var a = 0\n"), ("features/other.uw", "var b = 0\n")],
+        );
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let calls_for_provider = calls.clone();
+        let workspace_provider: WorkspaceProvider = Arc::new(move |folder: &Path, _cancel: &AtomicBool| {
+            calls_for_provider.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            workspace::workspace_uw_files(folder)
+                .into_iter()
+                .map(|file| {
+                    let diags = if file.file_name().and_then(|n| n.to_str()) == Some("other.uw") {
+                        vec![test_diag("E0001", "other")]
+                    } else {
+                        Vec::new()
+                    };
+                    (file, diags)
+                })
+                .collect()
+        });
+        let mut server = Server::new_with_workspace(
+            Cursor::new(Vec::<u8>::new()),
+            Vec::<u8>::new(),
+            Arc::new(Box::new(|_: &Path, _: Option<&str>| Vec::new()) as Provider),
+            workspace_provider,
+            Box::new(fake_hover),
+            Box::new(fake_completion),
+        );
+        let rx = server.event_rx.take().expect("event receiver");
+        let mut deferred = VecDeque::new();
+        let main_uri = path_to_uri(&dir.join("main.uw"));
+        server.handle(
+            &json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":path_to_uri(&dir)}}),
+            &rx,
+            &mut deferred,
+        );
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        server.handle(
+            &json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":main_uri,"version":1,"text":"var a = 0\n"}}}),
+            &rx,
+            &mut deferred,
+        );
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1, "unchanged project uses cache");
+
+        // Two quick edits coalesce into one debounced check; the superseded job is cancelled.
+        server.handle(
+            &json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":main_uri,"version":2},
+                "contentChanges":[{"text":"var a = 1\n"}]}}),
+            &rx,
+            &mut deferred,
+        );
+        let first = server.jobs.values().next().expect("scheduled job").cancel.clone();
+        server.handle(
+            &json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":main_uri,"version":3},
+                "contentChanges":[{"text":"var a = 2\n"}]}}),
+            &rx,
+            &mut deferred,
+        );
+        assert_eq!(server.jobs.len(), 1, "one pending job per folder");
+        assert_eq!(server.outstanding.len(), 1, "only the newest generation awaited");
+        assert!(first.load(Ordering::SeqCst), "previous debounce job cancelled");
+        server.flush_workspace(&rx, &mut deferred);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2, "debounced edits ran one check");
+        let out = read_frames(&server.writer);
+        let other_uri = path_to_uri(&dir.join("features").join("other.uw"));
+        let other = last_publish(&out, &other_uri).expect("other file refreshed");
+        assert_eq!(other["params"]["diagnostics"][0]["message"], "other");
+        let main = last_publish(&out, &main_uri).expect("open doc keeps buffer diag");
+        assert_eq!(main["params"]["version"], 3, "dirty buffer publish keeps latest version");
+
+        // Saving changed disk content invalidates the cache and runs the checker again.
+        std::fs::write(dir.join("main.uw"), "var a = 3\n").unwrap();
+        server.handle(
+            &json!({"jsonrpc":"2.0","method":"textDocument/didSave","params":{
+                "textDocument":{"uri":main_uri}}}),
+            &rx,
+            &mut deferred,
+        );
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3, "changed content rechecked");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn workspace_folder_changes_add_and_remove_diagnostics() {
+        let root = temp_project(
+            "ws_folders",
+            &[("mod/main.uw", "on game.start {}\n"), ("mod/features/bad.uw", "fn bad() {}\n")],
+        );
+        let mod_dir = root.join("mod");
+        let bad_uri = path_to_uri(&mod_dir.join("features").join("bad.uw"));
+        let workspace_provider: WorkspaceProvider = Arc::new(|folder: &Path, _cancel: &AtomicBool| {
+            workspace::workspace_uw_files(folder)
+                .into_iter()
+                .map(|file| {
+                    let diags = if file.file_name().and_then(|n| n.to_str()) == Some("bad.uw") {
+                        vec![test_diag("E0001", "bad")]
+                    } else {
+                        Vec::new()
+                    };
+                    (file, diags)
+                })
+                .collect()
+        });
+        let mut server = Server::new_with_workspace(
+            Cursor::new(Vec::<u8>::new()),
+            Vec::<u8>::new(),
+            Arc::new(Box::new(|_: &Path, _: Option<&str>| Vec::new()) as Provider),
+            workspace_provider,
+            Box::new(fake_hover),
+            Box::new(fake_completion),
+        );
+        let rx = server.event_rx.take().expect("event receiver");
+        let mut deferred = VecDeque::new();
+        server.handle(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}), &rx, &mut deferred);
+        server.handle(
+            &json!({"jsonrpc":"2.0","method":"workspace/didChangeWorkspaceFolders","params":{
+                "event":{"added":[{"uri":path_to_uri(&mod_dir),"name":"mod"}],"removed":[]}}}),
+            &rx,
+            &mut deferred,
+        );
+        let out = read_frames(&server.writer);
+        let added = last_publish(&out, &bad_uri).expect("added folder diagnostics");
+        assert_eq!(added["params"]["diagnostics"][0]["message"], "bad");
+        server.handle(
+            &json!({"jsonrpc":"2.0","method":"workspace/didChangeWorkspaceFolders","params":{
+                "event":{"added":[],"removed":[{"uri":path_to_uri(&mod_dir),"name":"mod"}]}}}),
+            &rx,
+            &mut deferred,
+        );
+        let out = read_frames(&server.writer);
+        let removed = last_publish(&out, &bad_uri).expect("removed folder cleared");
+        assert!(removed["params"]["diagnostics"].as_array().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn by_id(out: &[Value]) -> BTreeMap<i64, &Value> {
+        out.iter()
+            .filter_map(|message| message.get("id").and_then(Value::as_i64).map(|id| (id, message)))
+            .collect()
+    }
+
+    #[test]
+    fn inlay_hints_protocol_capability_range_and_kinds() {
+        let uri = "file:///proj/main.uw";
+        let text = "let half = 0.5\nfn f() {\n  game.rest(8)\n}\n";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":uri,"version":1,"text":text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":4,"character":0}}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":2,"character":0},"end":{"line":2,"character":40}}}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let replies = by_id(&out);
+        let caps = &replies[&1]["result"]["capabilities"];
+        assert_eq!(caps["inlayHintProvider"]["resolveProvider"], false, "{caps}");
+        let all = replies[&2]["result"].as_array().expect("inlay hints array");
+        assert_eq!(all.len(), 2, "{all:?}");
+        let type_hint = all.iter().find(|hint| hint["kind"] == 1).expect("type hint");
+        assert_eq!(type_hint["label"], ": number ×1000");
+        assert_eq!(type_hint["position"], json!({"line":0,"character":8}));
+        let param_hint = all.iter().find(|hint| hint["kind"] == 2).expect("parameter hint");
+        assert_eq!(param_hint["label"], "rest_period (hours):");
+        assert_eq!(param_hint["position"], json!({"line":2,"character":12}));
+        assert_eq!(param_hint["paddingRight"], true);
+        for hint in all {
+            assert!(hint.get("data").is_none(), "no resolve data: {hint}");
+            assert!(hint.get("label").and_then(Value::as_str).is_some(), "{hint}");
+        }
+        let only_line_two = replies[&3]["result"].as_array().expect("filtered array");
+        assert_eq!(only_line_two.len(), 1, "{only_line_two:?}");
+        assert_eq!(only_line_two[0]["position"]["line"], 2);
+        assert!(replies[&4]["result"].as_array().expect("empty array").is_empty());
+    }
+
+    #[test]
+    fn inlay_hints_follow_did_change_and_the_current_version() {
+        let uri = "file:///proj/main.uw";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":uri,"version":1,"text":"let x = 0.5\n"}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":1,"character":0}}}}),
+            // Incremental range edit: `0.5` -> `"hi"` with a new version.
+            json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":uri,"version":2},
+                "contentChanges":[{"range":{"start":{"line":0,"character":8},"end":{"line":0,"character":11}},"text":"\"hi\""}]}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":1,"character":0}}}}),
+            // Full replacement with a version.
+            json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+                "textDocument":{"uri":uri,"version":3},
+                "contentChanges":[{"text":"let other = true\n"}]}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":1,"character":0}}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":uri}}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":1,"character":0}}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let replies = by_id(&out);
+        let first = replies[&2]["result"].as_array().expect("initial hints");
+        assert_eq!(first.len(), 1, "{first:?}");
+        assert_eq!(first[0]["label"], ": number ×1000");
+        let edited = replies[&3]["result"].as_array().expect("edited hints");
+        assert_eq!(edited.len(), 1, "{edited:?}");
+        assert_eq!(edited[0]["label"], ": text");
+        assert_eq!(edited[0]["position"], json!({"line":0,"character":5}));
+        let replaced = replies[&4]["result"].as_array().expect("replaced hints");
+        assert_eq!(replaced.len(), 1, "{replaced:?}");
+        assert_eq!(replaced[0]["label"], ": bool");
+        assert_eq!(replaced[0]["position"], json!({"line":0,"character":9}));
+        assert!(
+            replies[&5]["result"].as_array().expect("closed doc hints").is_empty(),
+            "a closed unsaved document has no open buffer to hint"
+        );
+    }
+
+    #[test]
+    fn inlay_config_toggles_and_requests_refresh_when_supported() {
+        let uri = "file:///proj/main.uw";
+        let text = "let value = 0.5\nfn f() {\n  game.rest(8)\n}\n";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                "initializationOptions":{"inlayHints":false},
+                "capabilities":{"workspace":{"inlayHint":{"refreshSupport":true}}}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":uri,"version":1,"text":text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":9,"character":0}}}}),
+            json!({"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{
+                "settings":{"uw":{"inlayHints":{"enabled":true}}}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":9,"character":0}}}}),
+            json!({"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{
+                "settings":{"inlayHints":{"types":false}}}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":9,"character":0}}}}),
+            json!({"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{
+                "settings":{"inlayHints":false}}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":9,"character":0}}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let replies = by_id(&out);
+        assert!(replies[&1]["result"]["capabilities"]["inlayHintProvider"].is_object());
+        assert!(replies[&2]["result"].as_array().expect("disabled hints").is_empty());
+        let enabled = replies[&3]["result"].as_array().expect("enabled hints");
+        assert_eq!(enabled.len(), 2, "{enabled:?}");
+        assert!(enabled.iter().any(|hint| hint["label"] == ": number ×1000"));
+        assert!(enabled.iter().any(|hint| hint["label"] == "rest_period (hours):"));
+        let params_only = replies[&4]["result"].as_array().expect("types off hints");
+        assert_eq!(params_only.len(), 1, "{params_only:?}");
+        assert_eq!(params_only[0]["kind"], 2);
+        assert_eq!(params_only[0]["label"], "rest_period (hours):");
+        assert!(replies[&5]["result"].as_array().expect("disabled again").is_empty());
+        let refreshes: Vec<&Value> = out
+            .iter()
+            .filter(|message| message["method"] == "workspace/inlayHint/refresh")
+            .collect();
+        assert_eq!(refreshes.len(), 3, "one refresh request per accepted config change: {refreshes:?}");
+        for refresh in refreshes {
+            assert!(refresh["id"].is_string(), "{refresh}");
+            assert!(refresh.get("params").is_some_and(Value::is_null), "{refresh}");
+            assert!(refresh.get("result").is_none(), "server->client request, not a response: {refresh}");
+        }
+
+        // Without `workspace.inlayHint.refreshSupport` no server->client refresh is sent.
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        assert!(out.iter().all(|message| message["method"] != "workspace/inlayHint/refresh"));
+    }
+
+    #[test]
+    fn inlay_hints_stay_inside_the_open_document() {
+        let a_uri = "file:///proj/main.uw";
+        let b_uri = "file:///proj/features/other.uw";
+        let a_text = "let x = 0.5\nfn f() {\n  game.rest(8)\n}\n";
+        let b_text = "let secret = \"other file\"\n";
+        let script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":a_uri,"version":1,"text":a_text}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":b_uri,"version":1,"text":b_text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":a_uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":999,"character":999}}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":"file:///proj/missing.uw"},
+                "range":{"start":{"line":0,"character":0},"end":{"line":9,"character":0}}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let replies = by_id(&out);
+        let hints = replies[&2]["result"].as_array().expect("hints for open doc");
+        assert_eq!(hints.len(), 2, "{hints:?}");
+        let line_lengths: Vec<usize> = a_text.split('\n').map(|line| line.chars().count()).collect();
+        for hint in hints {
+            let line = hint["position"]["line"].as_u64().unwrap() as usize;
+            let character = hint["position"]["character"].as_u64().unwrap() as usize;
+            assert!(line < line_lengths.len(), "{hint}");
+            assert!(character <= line_lengths[line], "{hint}");
+            let label = hint["label"].as_str().unwrap_or("");
+            assert!(!label.contains("other file") && label != ": text", "{hint}");
+        }
+        assert!(replies[&3]["result"].as_array().expect("missing doc hints").is_empty());
+
+        // Initialization options accept the nested `uw.inlayHints` shape too.
+        let init_script = vec![
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                "initializationOptions":{"inlayHints":{"enabled":true,"types":false,"units":false}}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+                "uri":a_uri,"version":1,"text":a_text}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":a_uri},
+                "range":{"start":{"line":0,"character":0},"end":{"line":4,"character":0}}}}),
+            json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ];
+        let (code, out) = run_script(&init_script, Box::new(canned_provider));
+        assert_eq!(code, ExitCode::SUCCESS);
+        let replies = by_id(&out);
+        let hints = replies[&2]["result"].as_array().expect("configured hints");
+        assert_eq!(hints.len(), 1, "{hints:?}");
+        assert_eq!(hints[0]["label"], "rest_period:");
     }
 }

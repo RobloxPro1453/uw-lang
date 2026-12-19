@@ -64,10 +64,10 @@ var again_btn: ui
 var close_btn: ui
 var camp_feast_t: ui         // the always-up feast note's line (camp_feast_hud below)
 
-// Two dice each, rolled with the kit's random word and added up by plain arithmetic.
+// Two dice each, rolled with the kit's random word (upper bound excluded) and added up.
 fn throw_two() {
-    let a = math.random_in_range(1, 6)
-    let b = math.random_in_range(1, 6)
+    let a = math.random_in_range(1, 7)
+    let b = math.random_in_range(1, 7)
     return a + b
 }
 
@@ -92,7 +92,7 @@ fn companions() {
 
 // One story of the road, told by a named man. The number the kit rolls picks the story.
 fn tale_of(t: troop) {
-    let i = math.random_in_range(1, 6)
+    let i = math.random_in_range(1, 7)
     if i == 1 {
         display.message("{t.name} tells of the bridge at Uxkhal: twelve men, one cart and a very angry goose.")
     } else if i == 2 {
@@ -112,7 +112,7 @@ fn tale_of(t: troop) {
 fn hear_tales() {
     let n = player.num_companion_stacks
     if n > 0 {
-        let t = player.stack_get_troop_id(math.random_in_range(0, n - 1))
+        let t = player.stack_get_troop_id(math.random_in_range(0, n))
         tale_of(t)
     } else {
         tale_of(troop.player)

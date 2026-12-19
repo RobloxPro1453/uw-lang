@@ -1,6 +1,6 @@
 // UW Studio Shell — Single Clean 34px Menu Bar + Smart Explorer + Edge-to-Edge Dockview + StatusBar.
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import {
   DockviewDefaultTab,
   DockviewReact,
@@ -9,43 +9,27 @@ import {
 } from "dockview-react";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { normalizePath, PHOTO_PANEL_HIDDEN, readLastWorkspace, saveBottomHeight, useStudio } from "./store";
+import { normalizePath, readLastWorkspace, saveBottomHeight, useStudio } from "./store";
 import TitleBar from "./components/TitleBar";
+import ActivityBar from "./components/ActivityBar";
 import SideBar, { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "./components/SideBar";
 import StatusBar from "./components/StatusBar";
-import CommandPalette from "./components/CommandPalette";
+import CommandPalette, { type PaletteCommand, type PaletteMode } from "./components/CommandPalette";
 import SettingsDialog from "./components/SettingsDialog";
 import PanelErrorBoundary from "./components/ErrorBoundary";
 import { ContextMenuProvider, copyToClipboard, useContextMenu, type ContextMenuEntry } from "./components/ContextMenu";
 import { Copy, FolderOpen, X } from "lucide-react";
 import { api as tauriApi, inTauri } from "./api";
-import WelcomePanel from "./panels/welcome";
-
-const EditorPanel = lazy(() => import("./panels/editor"));
-const FlowPanel = lazy(() => import("./panels/flow"));
-const DecompilePanel = lazy(() => import("./panels/decompile"));
-const ConsolePanel = lazy(() => import("./panels/console"));
-const ProblemsPanel = lazy(() => import("./panels/problems"));
-const ForgePanel = lazy(() => import("./panels/forge"));
-const PhotoPanel = lazy(() => import("./panels/photo"));
-const Model3dPanel = lazy(() => import("./panels/model3d"));
-const PlayPanel = lazy(() => import("./panels/play"));
-const TranslatePanel = lazy(() => import("./panels/translate"));
-const AtlasPanel = lazy(() => import("./panels/atlas"));
-const TeamPanel = lazy(() => import("./panels/team"));
-const AssetsPanel = lazy(() => import("./panels/assets"));
-const CoveragePanel = lazy(() => import("./panels/coverage"));
-const ReferencesPanel = lazy(() => import("./panels/references"));
-const TablesPanel = lazy(() => import("./panels/tables"));
-const CharacterPanel = lazy(() => import("./panels/character"));
-const DialogPanel = lazy(() => import("./panels/dialog"));
-const MapPanel = lazy(() => import("./panels/map"));
-const AuditPanel = lazy(() => import("./panels/audit"));
-const WatchPanel = lazy(() => import("./panels/watch"));
-const PackagePanel = lazy(() => import("./panels/package"));
-const AcademyPanel = lazy(() => import("./panels/academy"));
-const ScenePropPanel = lazy(() => import("./panels/sceneprop"));
-const SimPanel = lazy(() => import("./panels/sim"));
+import { PANEL_COMPONENTS, PANEL_REGISTRY, panelTitle, type PanelKind } from "./lib/panels";
+import {
+  COMMANDS,
+  chordFromEvent,
+  chordsOf,
+  findCommandByChord,
+  isValidChord,
+  useKeybindings,
+} from "./keybindings";
+import { isNativeUndoTarget } from "./history";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function wrapped(label: string, Panel: ComponentType<any>) {
@@ -67,47 +51,27 @@ function wrapped(label: string, Panel: ComponentType<any>) {
   };
 }
 
-const components = {
-  welcome: wrapped("Başlangıç", WelcomePanel),
-  editor: wrapped("Editör", EditorPanel),
-  flow: wrapped("Flow", FlowPanel),
-  decompile: wrapped("Decompile", DecompilePanel),
-  console: wrapped("Konsol", ConsolePanel),
-  problems: wrapped("Sorunlar", ProblemsPanel),
-  forge: wrapped("Forge", ForgePanel),
-  photo: wrapped("Fotoğraf", PhotoPanel),
-  model3d: wrapped("3B Model", Model3dPanel),
-  play: wrapped("Oyna", PlayPanel),
-  translate: wrapped("Çeviri", TranslatePanel),
-  atlas: wrapped("Atlas", AtlasPanel),
-  team: wrapped("Ekip", TeamPanel),
-  assets: wrapped("Varlıklar", AssetsPanel),
-  coverage: wrapped("Kapsam", CoveragePanel),
-  references: wrapped("Referanslar", ReferencesPanel),
-  tables: wrapped("Tablo Editörü", TablesPanel),
-  character: wrapped("Karakter Stüdyosu", CharacterPanel),
-  dialog: wrapped("Diyalog Grafı", DialogPanel),
-  map: wrapped("Harita Editörü", MapPanel),
-  audit: wrapped("Varlık Denetimi", AuditPanel),
-  watch: wrapped("Watch", WatchPanel),
-  package: wrapped("Paketleme", PackagePanel),
-  academy: wrapped("Akademi", AcademyPanel),
-  sceneprop: wrapped("Sahne / Prop", ScenePropPanel),
-  sim: wrapped("Simülasyon", SimPanel),
-};
+// Dockview component map is derived from the single panel registry (lib/panels.ts).
+const components = Object.fromEntries(
+  PANEL_REGISTRY.map((panel) => [panel.kind, wrapped(panel.title, panel.component)]),
+) as Record<string, ReturnType<typeof wrapped>>;
 
-const PhotoStandalone = PhotoPanel as unknown as ComponentType<{ params: { path?: string } }>;
+// Photo bench is rendered standalone (workMode === "photo"), outside dockview.
+const PhotoBench = wrapped("Fotoğraf tezgâhı", PANEL_COMPONENTS.photo);
 
-function stripHiddenPhotoPanels(node: unknown): unknown {
+// Photo opens as a standalone bench, never as a dock tab. Drop legacy dock
+// tabs of that component from saved layouts so they cannot resurrect a second
+// dock copy next to the bench.
+function stripPhotoDockPanels(node: unknown): unknown {
   if (Array.isArray(node)) {
     return node
       .filter((item) => !(item !== null && typeof item === "object" && (item as { component?: unknown }).component === "photo"))
-      .map(stripHiddenPhotoPanels);
+      .map(stripPhotoDockPanels);
   }
   if (node !== null && typeof node === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node)) {
-      out[key] = stripHiddenPhotoPanels(value);
+      out[key] = stripPhotoDockPanels(value);
     }
     return out;
   }
@@ -224,16 +188,27 @@ function GuardedTab(props: IDockviewPanelHeaderProps) {
 export default function App() {
   const {
     workspace,
+    workspaceMode,
+    jobLabel,
     setDock,
     openFolder,
+    openFolderDialog,
     openPanel,
+    runCheck,
     runBuild,
+    runDecompile,
     pushConsole,
+    themePref,
+    setTheme,
+    dock,
     workMode,
     photoPath,
     setWorkMode,
     dirtyPaths,
     consultGuards,
+    historyState,
+    historyUndo,
+    historyRedo,
   } = useStudio();
 
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
@@ -268,8 +243,23 @@ export default function App() {
     }
     return SIDEBAR_DEFAULT_WIDTH;
   });
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [palette, setPalette] = useState<{ open: boolean; mode: PaletteMode }>({
+    open: false,
+    mode: "commands",
+  });
+  const paletteOpen = palette.open;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const keybindings = useKeybindings();
+
+  const openPalette = useCallback((mode: PaletteMode = "commands") => {
+    setPalette({ open: true, mode });
+  }, []);
+  const closePalette = useCallback(() => {
+    setPalette((prev) => (prev.open ? { ...prev, open: false } : prev));
+  }, []);
+  const setPaletteMode = useCallback((mode: PaletteMode) => {
+    setPalette((prev) => ({ ...prev, mode }));
+  }, []);
 
   const handleSidebarResize = useCallback((nextWidth: number) => {
     setSidebarWidth(nextWidth);
@@ -417,36 +407,19 @@ export default function App() {
     };
   }, [pushConsole]);
 
+  // Escape keeps its bubble-phase behavior (photo bench -> code). Global
+  // command chords are handled by the keybinding registry effect below.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
-      if (e.repeat) return;
-      if (mod && !e.shiftKey && key === "k") {
-        e.preventDefault();
-        setPaletteOpen((v) => !v);
-      } else if (mod && e.shiftKey && key === "p") {
-        e.preventDefault();
-        setPaletteOpen((v) => !v);
-      } else if (mod && !e.shiftKey && key === "b") {
-        e.preventDefault();
-        setSidebarOpenPersisted((v) => !v);
-      } else if (mod && e.shiftKey && key === "f") {
-        e.preventDefault();
-        openPanel("references", { title: "Referanslar" });
-      } else if (mod && e.shiftKey && key === "b") {
-        e.preventDefault();
-        void runBuild();
-      } else if (e.key === "Escape") {
-        if (paletteOpen || settingsOpen) return;
-        if (workMode === "photo") {
-          void setWorkMode("code");
-        }
+      if (e.key !== "Escape" || e.repeat) return;
+      if (paletteOpen || settingsOpen) return;
+      if (workMode === "photo") {
+        void setWorkMode("code");
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, settingsOpen, workMode, setWorkMode, openPanel, runBuild]);
+  }, [paletteOpen, settingsOpen, workMode, setWorkMode]);
 
   const dirtyPathsRef = useRef(dirtyPaths);
   dirtyPathsRef.current = dirtyPaths;
@@ -521,8 +494,7 @@ export default function App() {
             window.localStorage.getItem("uw-dock-layout-v2");
           if (saved) {
             const layout: unknown = JSON.parse(saved);
-            const pruned = PHOTO_PANEL_HIDDEN ? stripHiddenPhotoPanels(layout) : layout;
-            api.fromJSON(pruned as never);
+            api.fromJSON(stripPhotoDockPanels(layout) as never);
             restored = true;
           }
         } catch {
@@ -612,9 +584,224 @@ export default function App() {
     [setDock],
   );
 
+  // Resolved command catalog for the palette: metadata from keybindings.ts
+  // (static shell actions + one command per panel in lib/panels.ts), current
+  // chords, and context-dependent enabled / hint / active state.
+  const resolvedCommands = useMemo<PaletteCommand[]>(() => {
+    const jobHint = !inTauri
+      ? "masaüstü"
+      : jobLabel !== null
+        ? `çalışıyor: ${jobLabel}`
+        : !workspace
+          ? "klasör yok"
+          : undefined;
+    return COMMANDS.map((command) => {
+      const keys = chordsOf(keybindings.bindings, command.id);
+      let title = command.title;
+      let enabled = true;
+      let hint: string | undefined = command.hint;
+      let active = false;
+      if (command.id === "edit.undo") {
+        title = historyState.canUndo && historyState.undoLabel ? `Geri Al: ${historyState.undoLabel}` : "Geri Al";
+        enabled = historyState.canUndo && !historyState.busy;
+        hint = historyState.busy
+          ? "işlem sürüyor"
+          : historyState.canUndo
+            ? historyState.undoLabel ?? undefined
+            : "geri alınacak adım yok";
+      } else if (command.id === "edit.redo") {
+        title = historyState.canRedo && historyState.redoLabel ? `Yinele: ${historyState.redoLabel}` : "Yinele";
+        enabled = historyState.canRedo && !historyState.busy;
+        hint = historyState.busy
+          ? "işlem sürüyor"
+          : historyState.canRedo
+            ? historyState.redoLabel ?? undefined
+            : "yinelenebilecek adım yok";
+      } else if (command.id === "project.openFolder") {
+        hint = inTauri ? undefined : "masaüstü uygulamasında çalışır";
+      } else if (command.id === "project.check" || command.id === "project.build") {
+        if (workspaceMode === "decompile" || workspaceMode === "compiled") {
+          enabled = false;
+          hint = "UW projesi gerekir";
+        } else {
+          hint = jobHint;
+        }
+      } else if (command.id === "project.decompile") {
+        if (workspaceMode === "uw") {
+          enabled = false;
+          hint = "UW projesinde gerekmez";
+        } else {
+          hint = jobHint;
+        }
+      } else if (command.id === "view.toggleSidebar") {
+        active = sidebarOpen;
+      } else if (command.id.startsWith("theme.")) {
+        const pref = command.id.slice("theme.".length);
+        active = themePref === pref;
+        hint = active ? "aktif" : command.hint;
+      }
+      return { ...command, title, keys, enabled, hint, active };
+    });
+  }, [
+    keybindings.bindings,
+    workspaceMode,
+    jobLabel,
+    workspace,
+    themePref,
+    sidebarOpen,
+    historyState,
+  ]);
+
+  const toggleBottomPanel = useCallback(() => {
+    const api = dock as unknown as {
+      panels?: Array<{ id?: string; api?: { close?: () => void } }>;
+    } | null;
+    if (!api) return;
+    let panels: Array<{ id?: string; api?: { close?: () => void } }> = [];
+    try {
+      panels = api.panels ?? [];
+    } catch {
+      panels = [];
+    }
+    const bottom = panels.filter((panel) => {
+      const base = (panel.id ?? "").split(":")[0];
+      return base === "console" || base === "problems";
+    });
+    if (bottom.length > 0) {
+      // Console/Problems hold no unsaved edits (their state lives in the store),
+      // so closing the bottom dock is lossless.
+      for (const panel of bottom) {
+        try {
+          panel.api?.close?.();
+        } catch {
+          /* best effort */
+        }
+      }
+    } else {
+      openPanel("console", { title: "Konsol" });
+    }
+  }, [dock, openPanel]);
+
+  const runCommand = useCallback(
+    (id: string) => {
+      if (id.startsWith("panel.open.")) {
+        const kind = id.slice("panel.open.".length) as PanelKind;
+        openPanel(kind, { title: panelTitle(kind) });
+        return;
+      }
+      switch (id) {
+        case "project.openFolder":
+          void openFolderDialog();
+          return;
+        case "project.welcome":
+          openPanel("welcome", { title: "Başlangıç" });
+          return;
+        case "project.check":
+          void runCheck();
+          return;
+        case "project.build":
+          void runBuild();
+          return;
+        case "project.decompile":
+          void runDecompile();
+          return;
+        case "view.commandPalette":
+          openPalette("commands");
+          return;
+        case "view.quickOpen":
+          openPalette("files");
+          return;
+        case "view.quickRecords":
+          openPalette("records");
+          return;
+        case "view.editKeybindings":
+        case "help.shortcuts":
+          openPalette("keybindings");
+          return;
+        case "view.openSettings":
+          setSettingsOpen(true);
+          return;
+        case "view.toggleSidebar":
+          setSidebarOpenPersisted((v) => !v);
+          return;
+        case "view.toggleBottomPanel":
+          toggleBottomPanel();
+          return;
+        case "edit.undo":
+          void historyUndo();
+          return;
+        case "edit.redo":
+          void historyRedo();
+          return;
+        case "theme.dark":
+          setTheme("dark");
+          return;
+        case "theme.light":
+          setTheme("light");
+          return;
+        case "theme.warband":
+          setTheme("warband");
+          return;
+        case "theme.system":
+          setTheme("system");
+          return;
+        default:
+          return;
+      }
+    },
+    [
+      openPanel,
+      openFolderDialog,
+      runCheck,
+      runBuild,
+      runDecompile,
+      openPalette,
+      setTheme,
+      toggleBottomPanel,
+      historyUndo,
+      historyRedo,
+    ],
+  );
+
+  // Latest values for the capture-phase chord listener (registered once).
+  const paletteRef = useRef(palette);
+  paletteRef.current = palette;
+  const runCommandRef = useRef(runCommand);
+  runCommandRef.current = runCommand;
+  const bindingsRef = useRef(keybindings.bindings);
+  bindingsRef.current = keybindings.bindings;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.isComposing) return;
+      // The palette owns its keys while open (mode switches, capture, Esc).
+      if (paletteRef.current.open) return;
+      // Fast path for ordinary typing: only modifier combos and F-keys can
+      // match a stored chord.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !/^F([1-9]|1[0-2])$/.test(e.code || "")) {
+        return;
+      }
+      const chord = chordFromEvent(e);
+      if (!chord || !isValidChord(chord)) return;
+      const commandId = findCommandByChord(bindingsRef.current, chord);
+      if (!commandId) return;
+      // Context priority (YERLESIM §7.3): text inputs, textareas,
+      // contenteditable and Monaco keep their native undo/redo stack; the
+      // shared history handles Ctrl+Z / Ctrl+Y everywhere else in the shell.
+      if ((commandId === "edit.undo" || commandId === "edit.redo") && isNativeUndoTarget(e.target)) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      runCommandRef.current(commandId);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
   return (
     <ContextMenuProvider
-      onOpenPalette={() => setPaletteOpen(true)}
+      onOpenPalette={() => openPalette("commands")}
       onToggleSidebar={() => setSidebarOpenPersisted((v) => !v)}
       onOpenWelcome={() => openPanel("welcome", { title: "Başlangıç" })}
     >
@@ -630,7 +817,7 @@ export default function App() {
         }}
       >
         <TitleBar
-          onOpenPalette={() => setPaletteOpen(true)}
+          onOpenPalette={() => openPalette("commands")}
           onOpenSettings={() => setSettingsOpen(true)}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpenPersisted((v) => !v)}
@@ -645,6 +832,10 @@ export default function App() {
             background: "var(--chrome)",
           }}
         >
+          <ActivityBar
+            sidebarOpen={sidebarOpen}
+            onToggleSidebar={() => setSidebarOpenPersisted((v) => !v)}
+          />
           <SideBar
             hidden={!sidebarOpen}
             disableRail={workMode !== "code"}
@@ -686,20 +877,22 @@ export default function App() {
             </div>
             {workMode === "photo" && (
               <div style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-                <PanelErrorBoundary panelLabel="Fotoğraf tezgâhı" resetKey={photoPath ?? ""}>
-                  <Suspense fallback={<div style={{ padding: 16, color: "var(--muted)", fontSize: 12.5 }}>Yükleniyor…</div>}>
-                    <PhotoStandalone params={{ path: photoPath ?? undefined }} />
-                  </Suspense>
-                </PanelErrorBoundary>
+                <PhotoBench params={{ path: photoPath ?? undefined }} />
               </div>
             )}
           </main>
         </div>
         <StatusBar onOpenSettings={() => setSettingsOpen(true)} />
         <CommandPalette
-          open={paletteOpen}
-          onClose={() => setPaletteOpen(false)}
-          onOpenSettings={() => setSettingsOpen(true)}
+          open={palette.open}
+          mode={palette.mode}
+          onClose={closePalette}
+          onModeChange={setPaletteMode}
+          onRunCommand={runCommand}
+          commands={resolvedCommands}
+          keybindings={keybindings}
+          paletteChordKeys={chordsOf(keybindings.bindings, "view.commandPalette")}
+          quickOpenChordKeys={chordsOf(keybindings.bindings, "view.quickOpen")}
         />
         <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       </div>

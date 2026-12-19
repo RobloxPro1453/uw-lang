@@ -687,7 +687,11 @@ impl Ctx<'_> {
             return Err(self.error(span, &format!("'{}' is not a list", dotted(list_path))));
         };
         let (slot, whole) = self.element_slot(&list, index, span)?;
+        let value_kind = self.expr_kind(value);
         let value = self.expr(value)?;
+        if value_kind.as_deref() == Some("ui") {
+            self.warn_overlay_in_plain_list(list_path, &list, span);
+        }
         let guarded = self.open_object_guard(&holder, None, span)?;
         if let Some(whole) = &whole {
             self.emit("try_begin", Vec::new(), span)?;
@@ -705,6 +709,46 @@ impl Ctx<'_> {
             self.emit("try_end", Vec::new(), span)?;
         }
         self.close_object_guard(guarded, &dotted(list_path), "not written", span)
+    }
+
+    /// Warns when an overlay (`ui`) is written into a list declared without `of ui` (`var keys: list[16]`):
+    /// the slot keeps the raw overlay id, but reading an element of a plain list gives a UW number
+    /// (thousandths), so an engine word or comparison divides it by 1000 and `o == keys[k]` never matches.
+    /// The fix is declaring the list's element kind; the warning names `of ui` and the declaration.
+    fn warn_overlay_in_plain_list(&mut self, list_path: &Path, list: &ListRef, span: Span) {
+        // The same probe `expr_kind` uses for a read: a declared element kind (`list[16] of ui`) answers it.
+        let probe = Expr::Index {
+            list: list_path.clone(),
+            index: Box::new(Expr::Number { milli: 0, span }),
+            span,
+        };
+        if self.expr_kind(&probe).is_some() {
+            return;
+        }
+        let shown = dotted(list_path);
+        let size = match list.len {
+            Arg::Int(n) => format!("[{n}]"),
+            _ => "[N]".to_owned(),
+        };
+        let example = match list_path.parts.as_slice() {
+            [name] if self.local(&name.text).is_some() => format!("list{size} of ui"),
+            [name] => format!("var {}: list{size} of ui", name.text),
+            _ => format!("list{size} of ui"),
+        };
+        let message = format!(
+            "writing an overlay (`ui`) into '{shown}', a plain list of numbers: the element is stored raw, \
+             but a plain list reads it back as a UW number (thousandths), so engine words and comparisons \
+             divide it by 1000 and an overlay id never matches\n\
+             help: declare the list `of ui`: `{example}`"
+        );
+        let warning = self.error(span, &message);
+        if !self
+            .item_warnings
+            .iter()
+            .any(|w| w.file == warning.file && w.line == warning.line && w.message == warning.message)
+        {
+            self.item_warnings.push(warning);
+        }
     }
 
     /// A fresh local for a list parameter's descriptor (`:_uwlist3`, with `_holder`, `_base`, `_len`).

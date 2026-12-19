@@ -114,7 +114,7 @@ pub fn apply_record_fields(
                     E0218_TROOP_FIELD,
                     format!("`{}` has no `{name}` field to change", copied.name.as_deref().unwrap_or("this record")),
                     *name_span,
-                    None,
+                    Some(format!("write a field of a {kind} the kit schema names; the record was printed without `{name}`")),
                 ));
                 failed = true;
                 continue 'fields;
@@ -127,7 +127,7 @@ pub fn apply_record_fields(
                     E0218_TROOP_FIELD,
                     format!("`{}` has no `{}` field to change", copied.name.as_deref().unwrap_or("this record"), whole.name),
                     *name_span,
-                    None,
+                    Some(format!("write a field of a {kind} the kit schema names; the record was printed without `{}`", whole.name)),
                 ));
                 failed = true;
                 continue 'fields;
@@ -151,12 +151,15 @@ pub fn apply_record_fields(
                 candidates.push(whole.name.as_str());
                 candidates.extend(whole.parts.iter().map(|part| part.name.as_str()));
             }
-            let help = suggest(name, candidates).map(|s| format!("did you mean '{s}'?"));
+            let help = suggest(name, candidates.iter().copied()).map(|s| format!("did you mean '{s}'?")).or_else(|| {
+                let first: Vec<&str> = candidates.iter().copied().take(5).collect();
+                (!first.is_empty()).then(|| format!("write one of: {}…", first.join(", ")))
+            });
             on_error(diag(
                 E0218_TROOP_FIELD,
                 format!("'{name}' is not a field of a {kind}"),
                 *name_span,
-                help.or_else(|| Some(format!("`uw new --from native` writes every {kind} field of the kit"))),
+                help,
             ));
             failed = true;
             continue 'fields;
@@ -202,7 +205,7 @@ pub fn apply_record_fields(
                     E0218_TROOP_FIELD,
                     format!("this {kind} is not read as a {kind} record: {problem}"),
                     span,
-                    None,
+                    Some(format!("write the {kind}'s fields as the kit schema lists them, e.g. `level 22`")),
                 ));
                 return None;
             }

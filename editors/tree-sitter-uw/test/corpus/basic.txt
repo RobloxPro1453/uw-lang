@@ -1,92 +1,249 @@
 ==================
-words, numbers, strings and comments
+literals, words and comments
 ==================
 
 // a comment
-var title: text = "Hello"
+var title: text = "Hello \"world\" {title}"
 const SPEED = 150%
 const color = #3FA34D
 let n = 12
 let m = 0.5
+let ok = true
+let no = false
+let dup = item.tutorial_spear#2
 
 ---
 
 (source_file
   (comment)
-  (identifier)
-  (identifier)
-  (identifier)
-  (operator)
-  (string)
-  (identifier)
-  (identifier)
-  (operator)
-  (number)
-  (identifier)
-  (identifier)
-  (operator)
-  (color)
-  (identifier)
-  (identifier)
-  (operator)
-  (number)
-  (identifier)
-  (identifier)
-  (operator)
-  (number))
+  (var_declaration
+    (identifier)
+    (identifier)
+    (type_expression
+      (identifier))
+    (operator)
+    (string))
+  (const_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (number))
+  (const_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (color))
+  (let_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (number))
+  (let_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (number))
+  (let_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (dotted_name
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (dotted_name
+      (identifier)))
+  (let_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (dotted_name
+      (identifier)
+      (identifier))))
+
+==================
+durations and rates
+==================
+
+every 0.5 seconds {
+    player.stamina += 12 per second
+}
+
+every 1 day {
+    player.gold += 5
+}
+
+---
+
+(source_file
+  (every_declaration
+    (identifier)
+    (duration
+      (number)
+      (identifier))
+    (block
+      (assignment
+        (place
+          (dotted_name
+            (identifier)
+            (identifier)))
+        (operator)
+        (rate
+          (number)
+          (identifier)
+          (identifier)))))
+  (every_declaration
+    (identifier)
+    (duration
+      (number)
+      (identifier))
+    (block
+      (assignment
+        (place
+          (dotted_name
+            (identifier)
+            (identifier)))
+        (operator)
+        (number)))))
+
+==================
+operators
+==================
+
+fn calc(a: number, b: number) -> number {
+    let x = (a + b * 2 - 1) / 3 % 4
+    let bits = (a & b) | (a ^ b) << 1 >> 2
+    let cmp = a == b or a != b and not (a <= b or a > b) and a >= b and a < b
+    return -x
+}
+
+---
+
+(source_file
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (identifier)))
+      (parameter
+        (identifier)
+        (type_expression
+          (identifier))))
+    (return_type
+      (operator)
+      (type_expression
+        (identifier)))
+    (block
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (tuple_or_paren
+          (dotted_name
+            (identifier))
+          (operator)
+          (dotted_name
+            (identifier))
+          (operator)
+          (number)
+          (operator)
+          (number))
+        (operator)
+        (number)
+        (operator)
+        (number))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (tuple_or_paren
+          (dotted_name
+            (identifier))
+          (operator)
+          (dotted_name
+            (identifier)))
+        (operator)
+        (tuple_or_paren
+          (dotted_name
+            (identifier))
+          (operator)
+          (dotted_name
+            (identifier)))
+        (operator)
+        (number)
+        (operator)
+        (number))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (dotted_name
+          (identifier))
+        (operator)
+        (dotted_name
+          (identifier))
+        (identifier)
+        (dotted_name
+          (identifier))
+        (operator)
+        (dotted_name
+          (identifier))
+        (identifier)
+        (identifier)
+        (tuple_or_paren
+          (dotted_name
+            (identifier))
+          (operator)
+          (dotted_name
+            (identifier))
+          (identifier)
+          (dotted_name
+            (identifier))
+          (operator)
+          (dotted_name
+            (identifier)))
+        (identifier)
+        (dotted_name
+          (identifier))
+        (operator)
+        (dotted_name
+          (identifier))
+        (identifier)
+        (dotted_name
+          (identifier))
+        (operator)
+        (dotted_name
+          (identifier)))
+      (return_statement
+        (identifier)
+        (operator)
+        (dotted_name
+          (identifier))))))
 
 ==================
 module import
 ==================
 
 import lib.map_zones as mz
+import std.curve
 
 ---
 
 (source_file
   (import_statement
     (import_keyword)
-    path: (dotted_name
+    (dotted_name
       (identifier)
-      (identifier)))
-  (identifier)
-  (identifier))
-
-==================
-event handler and function declaration
-==================
-
-on menu.start_game_0.enter {
-    if ready {
-        player.add_gold(300)
-    }
-}
-
-fn heal(a: agent) -> number {
-    return 1
-}
-
----
-
-(source_file
-  (event_declaration
-    (on_keyword)
-    event: (dotted_name
+      (identifier))
+    (identifier)
+    (identifier))
+  (import_statement
+    (import_keyword)
+    (dotted_name
       (identifier)
-      (identifier)
-      (identifier)))
-  (identifier)
-  (identifier)
-  (identifier)
-  (function_call
-    name: (identifier))
-  (number)
-  (function_declaration
-    (fn_keyword)
-    name: (identifier))
-  (identifier)
-  (identifier)
-  (operator)
-  (identifier)
-  (identifier)
-  (number))
+      (identifier))))

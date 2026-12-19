@@ -13,12 +13,13 @@
 //! folder that is empty or carries the [`STAGING_MARKER`] file it wrote itself, and refuses any
 //! staging folder that is inside the kit or contains it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,22 @@ pub const PYTHON27_ENV: &str = "UW_PYTHON27";
 /// Environment variable that makes the kit runner print per-phase timings to stderr on every
 /// `stage`/`run_steps`/`build` call (`UW_TIMINGS=1`). Unset, blank, `0` or `false`: no output.
 pub const TIMINGS_ENV: &str = "UW_TIMINGS";
+
+/// Environment variable that turns the kit-run cache off (`UW_NO_CACHE=1`). The library-level
+/// equivalent of a `--no-cache` switch: unset, blank, `0`, `false`, `no` or `off` keeps the cache.
+pub const NO_CACHE_ENV: &str = "UW_NO_CACHE";
+
+/// Environment variable that overrides the cache folder ([`default_cache_dir`]).
+pub const CACHE_DIR_ENV: &str = "UW_KITRUN_CACHE";
+
+/// Version of the cache entry layout and key derivation. Bump it whenever the stored state or the
+/// key inputs change, so old entries are never mistaken for current ones.
+const CACHE_FORMAT: u32 = 1;
+
+/// How many kit-run entries are kept in the cache folder; older ones are pruned after a store.
+const MAX_CACHE_ENTRIES: usize = 4;
+
+static CACHE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Whether `UW_TIMINGS` enables timing output, over an explicit environment value (keeps the
 /// tests from mutating the process environment, which other tests share).
@@ -542,8 +559,598 @@ fn all_files(dir: &Path, rel: &str) -> Result<Vec<String>> {
     Ok(out)
 }
 
+/// Cache policy for [`build_with_cache`]. [`build`] takes it from the environment
+/// ([`CacheOptions::from_env`]): enabled unless `UW_NO_CACHE` asks for a full build, folder from
+/// `UW_KITRUN_CACHE` or [`default_cache_dir`]. A caller that wants a `--no-cache` switch passes
+/// `CacheOptions { enabled: false, .. }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CacheOptions {
+    pub enabled: bool,
+    /// Cache folder; `None` uses [`default_cache_dir`].
+    pub dir: Option<PathBuf>,
+}
+
+impl Default for CacheOptions {
+    fn default() -> Self {
+        Self { enabled: true, dir: None }
+    }
+}
+
+impl CacheOptions {
+    pub fn no_cache() -> Self {
+        Self { enabled: false, dir: None }
+    }
+
+    pub fn from_env() -> Self {
+        Self {
+            enabled: !cache_disabled_from(std::env::var_os(NO_CACHE_ENV)),
+            dir: std::env::var_os(CACHE_DIR_ENV)
+                .filter(|v| !v.to_string_lossy().trim().is_empty())
+                .map(PathBuf::from),
+        }
+    }
+}
+
+/// Whether `UW_NO_CACHE` asks for a full (uncached) build over an explicit environment value.
+pub fn cache_disabled_from(value: Option<std::ffi::OsString>) -> bool {
+    match value.map(|v| v.to_string_lossy().trim().to_owned()) {
+        Some(v) => {
+            !v.is_empty()
+                && v != "0"
+                && !v.eq_ignore_ascii_case("false")
+                && !v.eq_ignore_ascii_case("no")
+                && !v.eq_ignore_ascii_case("off")
+        }
+        None => false,
+    }
+}
+
+/// Default kit-run cache folder: `$UW_KITRUN_CACHE`, else `$UW_HOME/cache/kitrun`, else
+/// `%LOCALAPPDATA%/uw/cache/kitrun` on Windows (`$XDG_CACHE_HOME/uw/kitrun` or
+/// `~/.cache/uw/kitrun` elsewhere), else the temp folder. Never inside the project tree.
+pub fn default_cache_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os(CACHE_DIR_ENV) {
+        if !dir.to_string_lossy().trim().is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
+    if let Some(home) = std::env::var_os("UW_HOME").filter(|v| !v.is_empty()) {
+        return PathBuf::from(home).join("cache").join("kitrun");
+    }
+    #[cfg(windows)]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+        return PathBuf::from(local).join("uw").join("cache").join("kitrun");
+    }
+    if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
+        return PathBuf::from(xdg).join("uw").join("kitrun");
+    }
+    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).filter(|v| !v.is_empty()) {
+        return PathBuf::from(home).join(".cache").join("uw").join("kitrun");
+    }
+    std::env::temp_dir().join("uw-kitrun-cache")
+}
+
+fn sha256_bytes(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hex(&hasher.finalize())
+}
+
+fn round_ms(elapsed: std::time::Duration) -> f64 {
+    (elapsed.as_secs_f64() * 1000.0).round() / 1000.0
+}
+
+fn hash_field(hasher: &mut Sha256, name: &str, value: &str) {
+    hasher.update(name.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(&(value.len() as u64).to_le_bytes());
+    hasher.update(value.as_bytes());
+    hasher.update(b"\n");
+}
+
+fn remove_python_env(cmd: &mut Command) {
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().to_uppercase().starts_with("PYTHON") {
+            cmd.env_remove(&key);
+        }
+    }
+}
+
+/// The Python 2.7 executable's identity for the cache key: absolute path, file hash, and what it
+/// reports for `sys.version`/`sys.platform`. `None` (no cache) when it cannot be run.
+fn python_identity(python: &Path) -> Option<(String, String)> {
+    let path = absolute(python).ok()?;
+    let path_text = path.to_string_lossy().into_owned();
+    let file_hash = sha256_file(&path).ok()?;
+    let mut cmd = Command::new(&path);
+    cmd.args([
+        "-B",
+        "-E",
+        "-s",
+        "-c",
+        "import sys; print(sys.version.replace('\\n', ' ')); print(sys.platform)",
+    ]);
+    remove_python_env(&mut cmd);
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let reported = latin1(&out.stdout).replace("\r\n", "\n").trim().to_owned();
+    if reported.is_empty() {
+        return None;
+    }
+    Some((path_text, format!("{file_hash}|{reported}")))
+}
+
+fn overlay_files(dir: &Path, rel: &str, out: &mut Vec<String>) -> Result<()> {
+    let mut files = Vec::new();
+    let mut dirs = Vec::new();
+    for entry in fs::read_dir(dir).map_err(io_err(dir))? {
+        let entry = entry.map_err(io_err(dir))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let kind = entry.file_type().map_err(io_err(&entry.path()))?;
+        if kind.is_dir() {
+            dirs.push(name);
+        } else {
+            files.push(name);
+        }
+    }
+    files.sort();
+    dirs.sort();
+    for f in files {
+        out.push(format!("{rel}{f}"));
+    }
+    for d in dirs {
+        overlay_files(&dir.join(&d), &format!("{rel}{d}/"), out)?;
+    }
+    Ok(())
+}
+
+/// Hash of every file the overlay copies over the kit (relative path and content).
+fn overlay_hash(overlay: &Path) -> Result<String> {
+    let mut files = Vec::new();
+    overlay_files(overlay, "", &mut files)?;
+    let mut hasher = Sha256::new();
+    for rel in files {
+        let file_hash = sha256_file(&overlay.join(&rel))?;
+        hasher.update(rel.as_bytes());
+        hasher.update(b"\0");
+        hasher.update(file_hash.as_bytes());
+        hasher.update(b"\n");
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
+fn is_control_env(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    upper == TIMINGS_ENV
+        || upper == NO_CACHE_ENV
+        || upper == CACHE_DIR_ENV
+        || matches!(upper.as_str(), "_" | "PWD" | "OLDPWD" | "SHLVL")
+}
+
+fn env_digest_from(pairs: impl IntoIterator<Item = (String, String)>) -> String {
+    let mut list: Vec<(String, String)> = pairs.into_iter().filter(|(k, _)| !is_control_env(k)).collect();
+    list.sort();
+    let mut hasher = Sha256::new();
+    for (k, v) in list {
+        hasher.update(k.as_bytes());
+        hasher.update(b"=");
+        hasher.update(v.as_bytes());
+        hasher.update(b"\0");
+    }
+    hex(&hasher.finalize())
+}
+
+fn current_env_digest() -> String {
+    env_digest_from(
+        std::env::vars_os()
+            .map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned())),
+    )
+}
+
+/// The fingerprint of every input that decides what the kit steps write: staging/kit/overlay
+/// paths, kit hash, step list, overlay content, flags, kept lists, Python identity/version, tool
+/// version and the process environment. Any doubt (missing field) returns `None` -> full build.
+fn compute_cache_key(
+    opts: &StageOptions,
+    python: &Path,
+    kit_hash_value: &str,
+    steps: &[String],
+) -> Option<String> {
+    let staging = absolute(&opts.staging).ok()?;
+    let kit = absolute(&opts.kit).ok()?;
+    let overlay = match &opts.overlay {
+        Some(path) => {
+            let abs = absolute(path).ok()?;
+            let hash = overlay_hash(&abs).ok()?;
+            Some((abs.to_string_lossy().into_owned(), hash))
+        }
+        None => None,
+    };
+    let (python_path, python_version) = python_identity(python)?;
+    let env = current_env_digest();
+    let kept_vars = opts
+        .kept
+        .variables
+        .as_ref()
+        .map(|t| format!("some:{}", sha256_bytes(t.as_bytes())));
+    let kept_quick = opts
+        .kept
+        .quick_strings
+        .as_ref()
+        .map(|t| format!("some:{}", sha256_bytes(t.as_bytes())));
+
+    let mut h = Sha256::new();
+    hash_field(&mut h, "format", &CACHE_FORMAT.to_string());
+    hash_field(&mut h, "tool_version", env!("CARGO_PKG_VERSION"));
+    hash_field(&mut h, "staging", &staging.to_string_lossy());
+    hash_field(&mut h, "kit_path", &kit.to_string_lossy());
+    hash_field(&mut h, "kit_hash", kit_hash_value);
+    hash_field(&mut h, "no_ids", if opts.no_ids { "1" } else { "0" });
+    hash_field(&mut h, "steps", &steps.join("\0"));
+    match &overlay {
+        Some((path, hash)) => {
+            hash_field(&mut h, "overlay_path", path);
+            hash_field(&mut h, "overlay_hash", hash);
+        }
+        None => {
+            hash_field(&mut h, "overlay_path", "-");
+            hash_field(&mut h, "overlay_hash", "-");
+        }
+    }
+    hash_field(&mut h, "kept_variables", kept_vars.as_deref().unwrap_or("-"));
+    hash_field(&mut h, "kept_quick_strings", kept_quick.as_deref().unwrap_or("-"));
+    hash_field(&mut h, "python_path", &python_path);
+    hash_field(&mut h, "python_version", &python_version);
+    hash_field(&mut h, "env", &env);
+    Some(hex(&h.finalize()))
+}
+
+/// The cache folder to use, unless caching is off or the folder overlaps the kit or staging
+/// folder (the kit is never written and staging must stay disposable).
+fn cache_root_for(opts: &StageOptions, cache: &CacheOptions) -> Option<PathBuf> {
+    if !cache.enabled {
+        return None;
+    }
+    let root = absolute(&cache.dir.clone().unwrap_or_else(default_cache_dir)).ok()?;
+    let kit = absolute(&opts.kit).ok()?;
+    let staging = absolute(&opts.staging).ok()?;
+    let (r, k, s) = (path_key(&root), path_key(&kit), path_key(&staging));
+    if inside(&r, &k) || inside(&k, &r) || inside(&r, &s) || inside(&s, &r) {
+        return None;
+    }
+    Some(root)
+}
+
+fn is_safe_rel_path(path: &str) -> bool {
+    if path.is_empty()
+        || path.starts_with('/')
+        || path.contains('\\')
+        || path.contains(':')
+        || path.contains('\0')
+    {
+        return false;
+    }
+    path.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CacheFile {
+    path: String,
+    bytes: u64,
+    sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CacheManifest {
+    format: u32,
+    uw_version: String,
+    key: String,
+    report: Report,
+    files: Vec<CacheFile>,
+    /// Files present after `stage` but removed by the kit steps.
+    deleted: Vec<String>,
+}
+
+struct ValidatedCache {
+    manifest: CacheManifest,
+    /// Every changed/added file with its verified bytes, in manifest order.
+    files: Vec<(CacheFile, Vec<u8>)>,
+}
+
+fn snapshot_tree(dir: &Path) -> Result<BTreeMap<String, (u64, String)>> {
+    let mut out = BTreeMap::new();
+    for rel in all_files(dir, "")? {
+        let path = dir.join(&rel);
+        let bytes = fs::metadata(&path).map_err(io_err(&path))?.len();
+        out.insert(rel, (bytes, sha256_file(&path)?));
+    }
+    Ok(out)
+}
+
+fn compute_delta(
+    pre: &BTreeMap<String, (u64, String)>,
+    post: &BTreeMap<String, (u64, String)>,
+) -> (Vec<CacheFile>, Vec<String>) {
+    let mut files = Vec::new();
+    let mut deleted = Vec::new();
+    for (rel, (bytes, sha256)) in post {
+        let unchanged = pre
+            .get(rel)
+            .is_some_and(|(old_bytes, old_sha)| old_bytes == bytes && old_sha == sha256);
+        if !unchanged {
+            files.push(CacheFile { path: rel.clone(), bytes: *bytes, sha256: sha256.clone() });
+        }
+    }
+    for rel in pre.keys() {
+        if !post.contains_key(rel) {
+            deleted.push(rel.clone());
+        }
+    }
+    (files, deleted)
+}
+
+/// Loads and completely verifies a cache entry against the current inputs. Any missing,
+/// unreadable, malformed or mismatching piece returns `None` (the caller runs a full build).
+fn load_valid_entry(
+    entry_dir: &Path,
+    key: &str,
+    opts: &StageOptions,
+    kit_hash_value: &str,
+    steps: &[String],
+) -> Option<ValidatedCache> {
+    let manifest_text = fs::read_to_string(entry_dir.join("manifest.json")).ok()?;
+    let manifest: CacheManifest = serde_json::from_str(&manifest_text).ok()?;
+    if manifest.format != CACHE_FORMAT
+        || manifest.uw_version != env!("CARGO_PKG_VERSION")
+        || manifest.key != key
+    {
+        return None;
+    }
+    let report = &manifest.report;
+    if report.kit_hash != kit_hash_value || report.no_ids != opts.no_ids {
+        return None;
+    }
+    let expected_overlay = opts.overlay.as_ref().map(|p| p.to_string_lossy().into_owned());
+    if report.overlay != expected_overlay {
+        return None;
+    }
+    if !report.failed_steps.is_empty() || report.steps.len() != steps.len() {
+        return None;
+    }
+    for (got, want) in report.steps.iter().zip(steps) {
+        if got.step != *want || got.exit != 0 {
+            return None;
+        }
+    }
+
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for f in &manifest.files {
+        if !is_safe_rel_path(&f.path) || !seen.insert(f.path.clone()) {
+            return None;
+        }
+    }
+    for d in &manifest.deleted {
+        if !is_safe_rel_path(d) || seen.contains(d) {
+            return None;
+        }
+    }
+    let mut out_files: BTreeMap<&str, &CacheFile> = BTreeMap::new();
+    for f in &manifest.files {
+        if let Some(rel) = f.path.strip_prefix("out/") {
+            out_files.insert(rel, f);
+        }
+    }
+    if out_files.len() != report.outputs.len() {
+        return None;
+    }
+    for (name, of) in &report.outputs {
+        if !is_safe_rel_path(name) {
+            return None;
+        }
+        let f = out_files.get(name.as_str())?;
+        if f.bytes != of.bytes || f.sha256 != of.sha256 {
+            return None;
+        }
+    }
+
+    let delta = entry_dir.join("delta");
+    let mut files = Vec::with_capacity(manifest.files.len());
+    for f in &manifest.files {
+        let bytes = fs::read(delta.join(&f.path)).ok()?;
+        if bytes.len() as u64 != f.bytes || sha256_bytes(&bytes) != f.sha256 {
+            return None;
+        }
+        files.push((f.clone(), bytes));
+    }
+    Some(ValidatedCache { manifest, files })
+}
+
+/// Writes the verified entry files over the fresh staging copy (after removing files the kit
+/// steps had deleted). Any write failure returns `false` so the caller can rebuild from scratch.
+fn materialize_entry(staging: &Path, entry: &ValidatedCache) -> bool {
+    for rel in &entry.manifest.deleted {
+        let path = staging.join(rel);
+        if path.exists() && fs::remove_file(&path).is_err() {
+            return false;
+        }
+    }
+    for (meta, bytes) in &entry.files {
+        let dst = staging.join(&meta.path);
+        if let Some(parent) = dst.parent() {
+            if fs::create_dir_all(parent).is_err() {
+                return false;
+            }
+        }
+        if fs::write(&dst, bytes).is_err() {
+            return false;
+        }
+    }
+    true
+}
+
+fn write_report_json(staging: &Path, report: &Report) -> Result<()> {
+    let path = staging.join("report.json");
+    let json = serde_json::to_string_pretty(report).map_err(Error::Json)?;
+    fs::write(&path, json).map_err(io_err(&path))
+}
+
+fn prune_cache(cache_root: &Path, keep_key: &str) {
+    let Ok(read) = fs::read_dir(cache_root) else { return };
+    let now = std::time::SystemTime::now();
+    let mut entries: Vec<(std::time::SystemTime, String, PathBuf)> = Vec::new();
+    for entry in read.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        if name.starts_with(".tmp-") || name.starts_with(".trash-") {
+            // A crashed build's leftover temp folder: remove only when clearly stale.
+            if let Ok(modified) = entry.metadata().and_then(|m| m.modified()) {
+                if now.duration_since(modified).map(|d| d.as_secs() > 86_400).unwrap_or(false) {
+                    let _ = fs::remove_dir_all(&path);
+                }
+            }
+            continue;
+        }
+        if name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit()) {
+            let modified = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            entries.push((modified, name, path));
+        }
+    }
+    let total = entries.len();
+    if total <= MAX_CACHE_ENTRIES {
+        return;
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut remove = total - MAX_CACHE_ENTRIES;
+    for (_, name, path) in entries {
+        if remove == 0 {
+            break;
+        }
+        if name == keep_key {
+            continue;
+        }
+        let _ = fs::remove_dir_all(&path);
+        remove -= 1;
+    }
+}
+
+/// `fs::rename` with a few short retries: on Windows antivirus/indexers can briefly hold a
+/// freshly written file open, which would otherwise turn an atomic publish into a silent miss.
+fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
+    let mut last = None;
+    for attempt in 0..5 {
+        match fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                last = Some(e);
+                if attempt < 4 {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+        }
+    }
+    Err(last.unwrap_or_else(|| io::Error::new(io::ErrorKind::Other, "rename failed")))
+}
+
+/// Stores one verified entry atomically: everything is written into a private temp folder inside
+/// the cache root, the manifest last, and the folder is renamed into place. Best-effort: errors
+/// are returned to the caller, which ignores them (the full build already succeeded).
+fn try_store_entry(
+    cache_root: &Path,
+    key: &str,
+    manifest: &CacheManifest,
+    staging: &Path,
+    opts: &StageOptions,
+    kit_hash_value: &str,
+    steps: &[String],
+) -> io::Result<()> {
+    fs::create_dir_all(cache_root)?;
+    let seq = CACHE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = cache_root.join(format!(".tmp-{key}-{}-{seq}", std::process::id()));
+    let result = (|| -> io::Result<()> {
+        let delta = tmp.join("delta");
+        fs::create_dir_all(&delta)?;
+        for f in &manifest.files {
+            let bytes = fs::read(staging.join(&f.path))?;
+            if bytes.len() as u64 != f.bytes || sha256_bytes(&bytes) != f.sha256 {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "staging changed during cache store"));
+            }
+            let dst = delta.join(&f.path);
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(&dst, &bytes)?;
+        }
+        let json = serde_json::to_vec_pretty(manifest)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let mut file = fs::File::create(tmp.join("manifest.json"))?;
+        file.write_all(&json)?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = result {
+        let _ = fs::remove_dir_all(&tmp);
+        return Err(e);
+    }
+
+    let final_dir = cache_root.join(key);
+    if final_dir.exists() {
+        if load_valid_entry(&final_dir, key, opts, kit_hash_value, steps).is_some() {
+            let _ = fs::remove_dir_all(&tmp);
+            return Ok(());
+        }
+        let trash = cache_root.join(format!(".trash-{key}-{}-{seq}", std::process::id()));
+        if rename_with_retry(&final_dir, &trash).is_err() {
+            // Could not move the bad entry aside; at least try to clear it for the new entry.
+            let _ = fs::remove_dir_all(&final_dir);
+            if rename_with_retry(&tmp, &final_dir).is_err() {
+                let _ = fs::remove_dir_all(&tmp);
+            }
+            return Ok(());
+        }
+        let published = rename_with_retry(&tmp, &final_dir).is_ok();
+        let _ = fs::remove_dir_all(&trash);
+        if published {
+            prune_cache(cache_root, key);
+        } else {
+            let _ = fs::remove_dir_all(&tmp);
+        }
+        return Ok(());
+    }
+    if rename_with_retry(&tmp, &final_dir).is_err() {
+        // Another writer published the same key first; its entry is complete (atomic rename).
+        let _ = fs::remove_dir_all(&tmp);
+        return Ok(());
+    }
+    prune_cache(cache_root, key);
+    Ok(())
+}
+
 /// Stage, run every step, collect outputs, write `<staging>/report.json`.
+///
+/// Uses [`build_with_cache`] with [`CacheOptions::from_env`]: unchanged inputs reuse the cached
+/// staging delta and outputs instead of running the 29 Python steps again.
 pub fn build(opts: &StageOptions, python: &Path) -> Result<Report> {
+    build_with_cache(opts, python, &CacheOptions::from_env())
+}
+
+/// [`build`] with the cache always bypassed (the library equivalent of `--no-cache`).
+pub fn build_uncached(opts: &StageOptions, python: &Path) -> Result<Report> {
+    build_with_cache(opts, python, &CacheOptions::no_cache())
+}
+
+/// [`build`] with an explicit cache policy. A cache hit restores the exact staging tree the
+/// previous full run left (kit, overlay, kept-list seeds, generated `ID_*.py`, `out/*`) after
+/// checking every input in the key and every stored file hash; any doubt falls back to a full
+/// build. Full builds store their delta atomically; failed builds are never cached.
+pub fn build_with_cache(opts: &StageOptions, python: &Path, cache: &CacheOptions) -> Result<Report> {
     let t0 = Instant::now();
     let timings = timings_enabled();
     let t_bat = Instant::now();
@@ -551,10 +1158,64 @@ pub fn build(opts: &StageOptions, python: &Path) -> Result<Report> {
     if timings {
         emit_timing("build.steps_from_bat", t_bat.elapsed().as_secs_f64());
     }
+    let t_hash = Instant::now();
+    let kit_hash_value = kit_hash(&opts.kit)?;
+    let hash_seconds = t_hash.elapsed();
+
+    let cache_root = cache_root_for(opts, cache);
+    let mut cache_key: Option<String> = None;
+    if let Some(root) = &cache_root {
+        let t_lookup = Instant::now();
+        let key = compute_cache_key(opts, python, &kit_hash_value, &steps);
+        if timings {
+            emit_timing("cache.lookup", t_lookup.elapsed().as_secs_f64());
+        }
+        if let Some(key) = key {
+            cache_key = Some(key.clone());
+            if let Some(entry) = load_valid_entry(&root.join(&key), &key, opts, &kit_hash_value, &steps) {
+                let t_stage = Instant::now();
+                let out_dir = stage(opts)?;
+                let stage_wall = t_stage.elapsed();
+                let t_restore = Instant::now();
+                let staging = absolute(&opts.staging)?;
+                let restored = materialize_entry(&staging, &entry)
+                    && outputs(&out_dir)
+                        .map(|actual| actual == entry.manifest.report.outputs)
+                        .unwrap_or(false);
+                let restore_seconds = t_restore.elapsed();
+                if restored {
+                    let mut report = entry.manifest.report.clone();
+                    for step in &mut report.steps {
+                        step.seconds = 0.0;
+                    }
+                    report.kit_hash = kit_hash_value.clone();
+                    report.no_ids = opts.no_ids;
+                    report.overlay = opts.overlay.as_ref().map(|p| p.to_string_lossy().into_owned());
+                    report.total_seconds = round_ms(t0.elapsed());
+                    let total_seconds = report.total_seconds;
+                    let t_write = Instant::now();
+                    write_report_json(&staging, &report)?;
+                    let write_seconds = t_write.elapsed();
+                    if timings {
+                        emit_timing("build.stage_wall", stage_wall.as_secs_f64());
+                        emit_timing("cache.restore", restore_seconds.as_secs_f64());
+                        emit_timing("build.kit_hash", hash_seconds.as_secs_f64());
+                        emit_timing("build.report_write", write_seconds.as_secs_f64());
+                        emit_timing("build.report.total_seconds", total_seconds);
+                        emit_timing("build.wall", t0.elapsed().as_secs_f64());
+                    }
+                    return Ok(report);
+                }
+                // Restore failed mid-way: staging is still marker-owned; the full build re-stages it.
+            }
+        }
+    }
+
     let t_stage = Instant::now();
     let out_dir = stage(opts)?;
     let stage_wall = t_stage.elapsed();
     let staging = absolute(&opts.staging)?;
+    let pre_snapshot = if cache_key.is_some() { snapshot_tree(&staging).ok() } else { None };
     let mut results = Vec::with_capacity(steps.len());
     for step in &steps {
         results.extend(run_steps(&staging, std::slice::from_ref(step), python)?);
@@ -568,12 +1229,14 @@ pub fn build(opts: &StageOptions, python: &Path) -> Result<Report> {
             }
         }
     }
-    let t_hash = Instant::now();
-    let kit_hash_value = kit_hash(&opts.kit)?;
-    let hash_seconds = t_hash.elapsed();
+    let post_snapshot = if cache_key.is_some() && pre_snapshot.is_some() {
+        snapshot_tree(&staging).ok()
+    } else {
+        None
+    };
     // `Report.total_seconds` keeps its original meaning: everything from the top through
     // `kit_hash`; output hashing and writing `report.json` stay outside it.
-    let total_seconds = (t0.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
+    let total_seconds = round_ms(t0.elapsed());
     let no_ids = opts.no_ids;
     let overlay = opts.overlay.as_ref().map(|p| p.to_string_lossy().into_owned());
     let failed_steps = results.iter().filter(|r| r.exit != 0).map(|r| r.step.clone()).collect();
@@ -581,7 +1244,7 @@ pub fn build(opts: &StageOptions, python: &Path) -> Result<Report> {
     let out_map = outputs(&out_dir)?;
     let outputs_seconds = t_outputs.elapsed();
     let report = Report {
-        kit_hash: kit_hash_value,
+        kit_hash: kit_hash_value.clone(),
         no_ids,
         overlay,
         failed_steps,
@@ -590,9 +1253,7 @@ pub fn build(opts: &StageOptions, python: &Path) -> Result<Report> {
         outputs: out_map,
     };
     let t_write = Instant::now();
-    let path = staging.join("report.json");
-    let json = serde_json::to_string_pretty(&report).map_err(Error::Json)?;
-    fs::write(&path, json).map_err(io_err(&path))?;
+    write_report_json(&staging, &report)?;
     let write_seconds = t_write.elapsed();
     if timings {
         emit_timing("build.stage_wall", stage_wall.as_secs_f64());
@@ -600,6 +1261,28 @@ pub fn build(opts: &StageOptions, python: &Path) -> Result<Report> {
         emit_timing("build.outputs", outputs_seconds.as_secs_f64());
         emit_timing("build.report_write", write_seconds.as_secs_f64());
         emit_timing("build.report.total_seconds", total_seconds);
+    }
+    if let (Some(root), Some(key)) = (&cache_root, &cache_key) {
+        if report.failed_steps.is_empty() {
+            if let (Some(pre), Some(post)) = (&pre_snapshot, &post_snapshot) {
+                let t_store = Instant::now();
+                let (files, deleted) = compute_delta(pre, post);
+                let manifest = CacheManifest {
+                    format: CACHE_FORMAT,
+                    uw_version: env!("CARGO_PKG_VERSION").to_owned(),
+                    key: key.clone(),
+                    report: report.clone(),
+                    files,
+                    deleted,
+                };
+                let _ = try_store_entry(root, key, &manifest, &staging, opts, &kit_hash_value, &steps);
+                if timings {
+                    emit_timing("cache.store", t_store.elapsed().as_secs_f64());
+                }
+            }
+        }
+    }
+    if timings {
         emit_timing("build.wall", t0.elapsed().as_secs_f64());
     }
     Ok(report)
@@ -678,5 +1361,61 @@ mod tests {
     #[test]
     fn timing_line_formats_label_and_seconds() {
         assert_eq!(timing_line("step.process_init.py", 1.23456), "[uw_kitrun timing] step.process_init.py: 1.235 s");
+    }
+
+    #[test]
+    fn no_cache_env_is_off_unless_set_to_a_truthy_value() {
+        assert!(!cache_disabled_from(None));
+        assert!(!cache_disabled_from(Some("".into())));
+        assert!(!cache_disabled_from(Some("   ".into())));
+        assert!(!cache_disabled_from(Some("0".into())));
+        assert!(!cache_disabled_from(Some("false".into())));
+        assert!(!cache_disabled_from(Some(" FALSE ".into())));
+        assert!(!cache_disabled_from(Some("no".into())));
+        assert!(!cache_disabled_from(Some("off".into())));
+        assert!(cache_disabled_from(Some("1".into())));
+        assert!(cache_disabled_from(Some(" yes ".into())));
+        assert!(cache_disabled_from(Some("on".into())));
+    }
+
+    #[test]
+    fn cache_environment_digest_ignores_control_vars_and_tracks_others() {
+        let base = env_digest_from(
+            [("A".to_owned(), "1".to_owned()), ("UW_TIMINGS".to_owned(), "1".to_owned())]
+                .into_iter(),
+        );
+        let reordered = env_digest_from(
+            [("UW_TIMINGS".to_owned(), "0".to_owned()), ("A".to_owned(), "1".to_owned())]
+                .into_iter(),
+        );
+        assert_eq!(base, reordered);
+        let other = env_digest_from(
+            [
+                ("A".to_owned(), "1".to_owned()),
+                ("UW_NO_CACHE".to_owned(), "1".to_owned()),
+                ("UW_KITRUN_CACHE".to_owned(), "x".to_owned()),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(base, other);
+        let changed = env_digest_from(
+            [("A".to_owned(), "2".to_owned()), ("UW_TIMINGS".to_owned(), "1".to_owned())]
+                .into_iter(),
+        );
+        assert_ne!(base, changed);
+    }
+
+    #[test]
+    fn cache_paths_must_be_safe_relative_paths() {
+        assert!(is_safe_rel_path("out/variables.txt"));
+        assert!(is_safe_rel_path("ID_scripts.py"));
+        assert!(!is_safe_rel_path(""));
+        assert!(!is_safe_rel_path("/abs.txt"));
+        assert!(!is_safe_rel_path("../escape.txt"));
+        assert!(!is_safe_rel_path("out/../escape.txt"));
+        assert!(!is_safe_rel_path("out\\escape.txt"));
+        assert!(!is_safe_rel_path("C:/escape.txt"));
+        assert!(!is_safe_rel_path("out//x.txt"));
+        assert!(!is_safe_rel_path("./x.txt"));
     }
 }

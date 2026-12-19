@@ -1,7 +1,7 @@
 // Quiet 24px Status Bar (supports Kurumsal Koyu, Kurumsal Açık, Warband Klasik).
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { ArrowUpCircle, Loader2 } from "lucide-react";
+import { ArrowUpCircle, Loader2, Redo2, Undo2 } from "lucide-react";
 import { api, inTauri, severityOf } from "../api";
 import { baseName } from "../lib/paths";
 import { useStudio } from "../store";
@@ -33,6 +33,9 @@ export default function StatusBar({ onOpenSettings }: { onOpenSettings: () => vo
     themePref,
     openPanel,
     openFolderDialog,
+    historyState,
+    historyUndo,
+    historyRedo,
   } = useStudio();
 
   const [availableUpdate, setAvailableUpdate] = useState<string | null>(null);
@@ -137,6 +140,57 @@ export default function StatusBar({ onOpenSettings }: { onOpenSettings: () => vo
 
       {/* Right */}
       <div style={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
+        <button
+          type="button"
+          title={
+            historyState.canUndo
+              ? `Geri al: ${historyState.undoLabel ?? ""} (Ctrl+Z)`
+              : "Geri alınacak adım yok"
+          }
+          aria-label={historyState.canUndo ? `Geri al: ${historyState.undoLabel ?? ""}` : "Geri al"}
+          disabled={!historyState.canUndo || historyState.busy}
+          onClick={() => void historyUndo()}
+          style={{
+            ...segBtn,
+            borderLeft: "1px solid var(--border)",
+            opacity: historyState.canUndo && !historyState.busy ? 1 : 0.45,
+            cursor: historyState.canUndo && !historyState.busy ? "pointer" : "default",
+          }}
+        >
+          <Undo2 size={12} />
+          <span>Geri Al</span>
+        </button>
+        <button
+          type="button"
+          title={
+            historyState.canRedo
+              ? `Yinele: ${historyState.redoLabel ?? ""} (Ctrl+Y)`
+              : "Yinelenebilecek adım yok"
+          }
+          aria-label={historyState.canRedo ? `Yinele: ${historyState.redoLabel ?? ""}` : "Yinele"}
+          disabled={!historyState.canRedo || historyState.busy}
+          onClick={() => void historyRedo()}
+          style={{
+            ...segBtn,
+            opacity: historyState.canRedo && !historyState.busy ? 1 : 0.45,
+            cursor: historyState.canRedo && !historyState.busy ? "pointer" : "default",
+          }}
+        >
+          <Redo2 size={12} />
+          <span>Yinele</span>
+        </button>
+        {historyState.dirty && (
+          <span
+            style={{ ...segBtn, cursor: "default", color: "var(--warning)" }}
+            title={
+              historyState.trimmedCount > 0
+                ? `Kaydedilmemiş geçmiş adımı var; daha eski ${historyState.trimmedCount} adım atıldı.`
+                : "Kaydedilmemiş geçmiş adımı var"
+            }
+          >
+            ● Değişti
+          </span>
+        )}
         <button
           type="button"
           title="Sorunlar panelini aç"

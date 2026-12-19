@@ -13,12 +13,15 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { api, inTauri, severityOf } from "../../api";
 import { useStudio } from "../../store";
 import {
+  createUwModel,
   ensureMonaco,
   invalidateUwSymbols,
+  notifyUwDocumentSaved,
   resolveUwDefinition,
   setUwIntelligenceWorkspace,
   UW_LANG,
 } from "../../monacoSetup";
+import { retryUwLsp, subscribeUwLspNotice, useUwLspStatus } from "./lspClient";
 
 /** Only `.uw` sources get the UW dialect; every other file (txt/md/csv/…)
  *  is plain text — the UW Monarch keywords must not paint plain prose
@@ -349,6 +352,14 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     setUwIntelligenceWorkspace(workspace);
   }, [workspace]);
 
+  const lspStatus = useUwLspStatus();
+  const lspReady = lspStatus.kind === "ready";
+
+  useEffect(
+    () => subscribeUwLspNotice((notice) => pushConsole(notice.message)),
+    [pushConsole],
+  );
+
   const hostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<StandaloneEditor | null>(null);
   const modelRef = useRef<TextModel | null>(null);
@@ -589,7 +600,10 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       dirtyByKeyRef.current.set(path, nowDirty);
       syncDirtyToStore();
       if (modelRef.current === model) setDirtyBoth(nowDirty);
-      if (path.toLowerCase().endsWith(".uw")) invalidateUwSymbols();
+      if (path.toLowerCase().endsWith(".uw")) {
+        notifyUwDocumentSaved(model);
+        invalidateUwSymbols();
+      }
       pushConsole(`Kaydedildi: ${path}`);
     } catch (e) {
       pushConsole(`Kaydetme başarısız: ${String(e)}`);
@@ -634,9 +648,11 @@ export default function EditorPanel(props: IDockviewPanelProps) {
     try {
       // Explicit model creation guarantees Monaco will never auto-dispose the
       // initial model when switching targets via `editor.setModel(...)`.
-      const initialModel = monaco.editor.createModel(
+      // File-backed `.uw` models get a real file:// URI so `uw lsp` can sync them.
+      const initialModel = createUwModel(
         initialContentRef.current,
         languageForPath(path),
+        initialPathRef.current,
       );
       editor = monaco.editor.create(host, {
       model: initialModel,
@@ -660,6 +676,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       suggestOnTriggerCharacters: true,
       parameterHints: { enabled: true },
       folding: true,
+      "semanticHighlighting.enabled": true,
       });
     } catch (e) {
       setError(`Editör açılamadı: ${String(e)}`);
@@ -837,7 +854,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
       let resultDirty: boolean;
       let next = modelsRef.current.get(key);
       if (!next) {
-        next = monaco.editor.createModel(value, languageForPath(path));
+        next = createUwModel(value, languageForPath(path), path);
         modelsRef.current.set(key, next);
         savedVersionByKeyRef.current.set(key, next.getAlternativeVersionId());
         savedTextByKeyRef.current.set(key, next.getValue());
@@ -965,7 +982,11 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   useEffect(() => {
     const model = modelRef.current;
     if (!editorReady || !model) return;
-    if (!path) {
+    // While the LSP session is ready, `uw lsp` publishes authoritative markers
+    // under the "uw-lsp" owner; keep the store diagnostics only as the fallback
+    // (no session / non-UW files) so the two sources never double-report.
+    const isUwFile = !!path && path.toLowerCase().endsWith(".uw");
+    if (!path || (isUwFile && lspReady)) {
       monaco.editor.setModelMarkers(model, "uw-check", []);
       return;
     }
@@ -993,7 +1014,7 @@ export default function EditorPanel(props: IDockviewPanelProps) {
         };
       }),
     );
-  }, [diagnostics, editorReady, path, modelKey]);
+  }, [diagnostics, editorReady, path, modelKey, lspReady]);
 
   // Jump to requested line once per distinct value (after content loaded).
   // Latch inside the rAF (after layout) so a hidden-at-birth panel can
@@ -1025,6 +1046,42 @@ export default function EditorPanel(props: IDockviewPanelProps) {
   useEffect(() => {
     if (!externallyChanged) setSaveBlockedExternal(false);
   }, [externallyChanged]);
+
+  // Language-server status banner: an explicit warning when `uw` cannot be
+  // started (e.g. it is missing from PATH) or the server dies unexpectedly.
+  const lspBanner: { message: string; tone: "warning" | "info"; canRetry: boolean } | null = (() => {
+    if (lspStatus.kind === "unavailable") {
+      if (lspStatus.reason === "browser") {
+        return {
+          message:
+            "UW dili sunucusu yalnız masaüstü uygulamasında çalışır — tarayıcı önizlemesinde dil zekâsı kapalı.",
+          tone: "info",
+          canRetry: false,
+        };
+      }
+      if (lspStatus.reason === "uw-not-found") {
+        return {
+          message:
+            "UW dili sunucusu başlatılamadı: `uw` komutu PATH'te bulunamadı. UW'yi PATH'e ekleyin ya da UW_EXE ortam değişkenini tanımlayın; tamamlama, hover, tanıma git ve yeniden adlandırma şu an kapalı.",
+          tone: "warning",
+          canRetry: true,
+        };
+      }
+      return {
+        message: `UW dili sunucusu başlatılamadı: ${lspStatus.detail || "bilinmeyen hata"}`,
+        tone: "warning",
+        canRetry: true,
+      };
+    }
+    if (lspStatus.kind === "disconnected") {
+      return {
+        message: `UW dili sunucusu beklenmedik biçimde kapandı${lspStatus.detail ? `: ${lspStatus.detail}` : ""}.`,
+        tone: "warning",
+        canRetry: true,
+      };
+    }
+    return null;
+  })();
 
   const breadcrumb = useMemo(() => {
     if (!path) return [fileName];
@@ -1242,6 +1299,48 @@ export default function EditorPanel(props: IDockviewPanelProps) {
                 Vazgeç
               </button>
             </>
+          ) : null}
+        </div>
+      ) : null}
+
+      {lspBanner ? (
+        <div
+          role={lspBanner.tone === "warning" ? "alert" : "status"}
+          style={{
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "6px 8px",
+            background:
+              lspBanner.tone === "warning"
+                ? "color-mix(in srgb, var(--warning) 12%, var(--surface))"
+                : "var(--surface)",
+            borderBottom: "1px solid var(--border)",
+            borderLeft: `3px solid ${lspBanner.tone === "warning" ? "var(--warning)" : "var(--muted)"}`,
+            fontSize: 12,
+            color: "var(--text)",
+            minWidth: 0,
+          }}
+        >
+          {lspBanner.tone === "warning" ? (
+            <AlertTriangle size={13} color="var(--warning)" style={{ flexShrink: 0 }} />
+          ) : null}
+          <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }} title={lspBanner.message}>
+            {lspBanner.message}
+          </span>
+          <span style={{ flex: 1 }} />
+          {lspBanner.canRetry ? (
+            <button
+              type="button"
+              title="UW dili sunucusunu yeniden başlatmayı dene"
+              style={{ ...secondaryBtnBase, cursor: "pointer" }}
+              onMouseEnter={(e) => secondaryHover(e, false, true)}
+              onMouseLeave={(e) => secondaryHover(e, false, false)}
+              onClick={() => retryUwLsp()}
+            >
+              Yeniden dene
+            </button>
           ) : null}
         </div>
       ) : null}

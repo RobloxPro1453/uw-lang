@@ -35,15 +35,17 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 const USAGE: &str = "usage:
-  uw install-editor [--source <editors/vscode folder>] [--out <file.vsix>] [--code <code.cmd>] [--no-install]
-      pack the VS Code extension into a .vsix (the grammar's `kinds` list is regenerated
-      from kit-meta in memory; editors/ is never rewritten; the bundled LSP client
+  uw install-editor [vscode] [--source <editors/vscode folder>] [--out <file.vsix>] [--code <code.cmd>] [--no-install]
+  uw install-editor zed [--source <editors/zed folder>] [--data-dir <Zed user data folder>] [--print|--dry-run] [--replace]
+      vscode (default): pack the VS Code extension into a .vsix (the grammar's `kinds` list is
+      regenerated from kit-meta in memory; editors/ is never rewritten; the bundled LSP client
       vendor/languageclient.js is included, no npm/node_modules needed) and install it
       into VS Code with `code --install-extension <file> --force`;
       --no-install: only pack the .vsix without installing it;
       --source: the extension folder (default: this repo's editors/vscode, or $UW_EDITOR_DIR);
       --out: where the .vsix goes (default: <source>/<name>-<version>.vsix);
-      --code: the VS Code CLI to use (default: `code` on PATH)";
+      --code: the VS Code CLI to use (default: `code` on PATH);
+      zed: install editors/zed as a Zed dev extension (see `uw install-editor zed --help`)";
 
 /// Bare engine-object nouns, copied from `BARE_OBJECTS` in
 /// `crates/uw_core/src/lower/kit.rs` — the same copy `pack.py` keeps, for the
@@ -654,8 +656,23 @@ pub(crate) fn install_editor(
     Ok(packed)
 }
 
-/// `uw install-editor [--source <dir>] [--out <file.vsix>] [--code <code.cmd>] [--no-install]`
+/// `uw install-editor [vscode] [--source <dir>] [--out <file.vsix>] [--code <code.cmd>] [--no-install]`
+/// or `uw install-editor zed [--source <dir>] [--data-dir <dir>] [--print|--dry-run] [--replace]`.
 pub fn cmd(args: &[String]) -> ExitCode {
+    match args.first().map(String::as_str) {
+        Some("zed") => return cmd_zed(&args[1..]),
+        Some("vscode") => return cmd_vscode(&args[1..]),
+        Some(other) if !other.starts_with('-') => {
+            return crate::fail(&format!(
+                "unknown editor '{other}' (supported editors: vscode, zed)\n{USAGE}"
+            ));
+        }
+        _ => {}
+    }
+    cmd_vscode(args)
+}
+
+fn cmd_vscode(args: &[String]) -> ExitCode {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
@@ -683,6 +700,1368 @@ pub fn cmd(args: &[String]) -> ExitCode {
                     "install-editor installed into VS Code (code --install-extension --force)"
                 );
             }
+            ExitCode::SUCCESS
+        }
+        Err(message) => crate::fail(&message),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Zed dev extension (`uw install-editor zed`)
+//
+// Zed has no extension CLI (zed-industries/zed discussion #58417): its
+// `zed: install dev extension` action compiles `<extension>/extension.wasm`
+// and `<extension>/grammars/uw.wasm`, then links
+// `<Zed data dir>/extensions/installed/<id>` to the extension folder (a
+// symlink on Unix, a `cmd /C mklink /J` junction on Windows; see
+// `crates/fs/src/fs.rs` RealFs::create_symlink in zed-industries/zed), and
+// rebuilds `extensions/index.json` when the installed folder's mtime is newer.
+// This installer performs the same link atomically, validates the manifest
+// and grammar first (including the local `file://` grammar option of
+// editors/zed/README.md section 3), backs up anything it is allowed to
+// replace, and prints the remaining Zed-side steps. It never writes to the
+// game or kit folders and never copies extension sources over a published
+// extension folder.
+// ---------------------------------------------------------------------------
+
+const ZED_USAGE: &str = "usage:
+  uw install-editor zed [--source <editors/zed folder>] [--data-dir <Zed user data folder>] [--print|--dry-run] [--replace]
+      install this checkout's Zed extension (editors/zed) as a dev extension: links
+      <data-dir>/extensions/installed/<id> to the extension folder (a directory symlink, or a
+      junction on Windows) - the same link Zed's `zed: install dev extension` creates. Zed
+      compiles the Rust LSP bridge and the tree-sitter grammar on first load; if it has not,
+      open Extensions (Ctrl+Shift+X) and click Rebuild on UW (or run `zed: install dev
+      extension` and pick the folder);
+      --source: the extension folder (default: this repo's editors/zed);
+      --data-dir: Zed's user data folder (default: Windows %LOCALAPPDATA%\\Zed; Linux
+                  $XDG_DATA_HOME/zed or ~/.local/share/zed; macOS ~/Library/Application Support/Zed;
+                  the same folder `zed --user-data-dir` takes);
+      --print, --dry-run: validate everything, print the plan, write nothing;
+      --replace: if a real uw-lang folder (not a link) is installed, move it to
+                 installed/<id>.backup-<time> and link the dev extension instead;
+      grammar: [grammars.uw] must pin a full commit SHA; repository may be https://... or a
+      local file:// git repository (see editors/zed/README.md sections 2-3; update the SHA with
+      python tools/update_zed_rev.py)";
+
+const ZED_GRAMMAR_NAME: &str = "uw";
+
+/// Files that make `editors/zed` a complete UW Zed extension (manifest, Rust
+/// language-server bridge, language config and generated queries).
+const ZED_REQUIRED_FILES: &[&str] = &[
+    "extension.toml",
+    "Cargo.toml",
+    "src/lib.rs",
+    "languages/uw/config.toml",
+    "languages/uw/highlights.scm",
+    "languages/uw/brackets.scm",
+    "languages/uw/indents.scm",
+    "languages/uw/outline.scm",
+];
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ZedOptions {
+    pub(crate) source: Option<PathBuf>,
+    pub(crate) data_dir: Option<PathBuf>,
+    pub(crate) dry_run: bool,
+    pub(crate) replace: bool,
+}
+
+fn zed_option_value(
+    flag: &str,
+    inline: Option<&str>,
+    it: &mut std::slice::Iter<'_, String>,
+    what: &str,
+) -> Result<String, String> {
+    if let Some(v) = inline {
+        if v.is_empty() {
+            return Err(format!("{flag} needs {what}"));
+        }
+        return Ok(v.to_owned());
+    }
+    match it.next() {
+        Some(v) if !v.is_empty() => Ok(v.clone()),
+        _ => Err(format!("{flag} needs {what}")),
+    }
+}
+
+fn parse_zed_args(args: &[String]) -> Result<ZedOptions, String> {
+    let mut opts = ZedOptions {
+        source: None,
+        data_dir: None,
+        dry_run: false,
+        replace: false,
+    };
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        let (flag, inline) = match arg.split_once('=') {
+            Some((f, v)) if f.starts_with("--") => (f, Some(v)),
+            _ => (arg.as_str(), None),
+        };
+        match flag {
+            "--print" | "--dry-run" => {
+                if inline.is_some() {
+                    return Err(format!("{flag} takes no value\n{ZED_USAGE}"));
+                }
+                opts.dry_run = true;
+            }
+            "--replace" => {
+                if inline.is_some() {
+                    return Err(format!("{flag} takes no value\n{ZED_USAGE}"));
+                }
+                opts.replace = true;
+            }
+            "--source" => {
+                let value =
+                    zed_option_value(flag, inline, &mut it, "the editors/zed folder path")?;
+                opts.source = Some(PathBuf::from(value));
+            }
+            "--data-dir" => {
+                let value =
+                    zed_option_value(flag, inline, &mut it, "the Zed user data folder path")?;
+                opts.data_dir = Some(PathBuf::from(value));
+            }
+            other => return Err(format!("unexpected argument '{other}'\n{ZED_USAGE}")),
+        }
+    }
+    Ok(opts)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ZedGrammar {
+    pub(crate) repository: String,
+    pub(crate) rev: String,
+    pub(crate) path: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ZedManifest {
+    pub(crate) id: String,
+    pub(crate) version: String,
+    pub(crate) schema_version: Option<i64>,
+    pub(crate) grammar: Option<ZedGrammar>,
+}
+
+/// A quoted TOML string value (single-line basic/literal string; the only
+/// shape `extension.toml` uses for id, version and the grammar fields).
+fn toml_string_value(raw: &str) -> Result<String, String> {
+    let raw = raw.trim();
+    let mut chars = raw.chars();
+    let quote = chars.next().ok_or_else(|| "empty TOML value".to_owned())?;
+    if quote != '"' && quote != '\'' {
+        return Err(format!("expected a quoted string, found '{raw}'"));
+    }
+    let mut out = String::new();
+    let mut escaped = false;
+    let mut closed = false;
+    for c in chars {
+        if quote == '\'' {
+            if c == '\'' {
+                closed = true;
+                break;
+            }
+            out.push(c);
+        } else if escaped {
+            match c {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                other => out.push(other),
+            }
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '"' {
+            closed = true;
+            break;
+        } else {
+            out.push(c);
+        }
+    }
+    if !closed {
+        return Err(format!("unterminated string in TOML: {raw}"));
+    }
+    Ok(out)
+}
+
+/// Reads the fields of `extension.toml` this installer needs (line based, like
+/// `tools/update_zed_rev.py`; `uw_cli` carries no TOML parser dependency).
+fn parse_zed_manifest(text: &str) -> Result<ZedManifest, String> {
+    let mut section = String::new();
+    let mut id: Option<String> = None;
+    let mut version: Option<String> = None;
+    let mut schema_version: Option<i64> = None;
+    let mut repository: Option<String> = None;
+    let mut rev: Option<String> = None;
+    let mut path: Option<String> = None;
+    for (index, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('[') {
+            let end = line
+                .find(']')
+                .ok_or_else(|| format!("extension.toml line {}: bad section header", index + 1))?;
+            let name = line[1..end].trim();
+            section = name.trim_matches(|c| c == '[' || c == ']').to_owned();
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let value = value.trim();
+        let parse_string = || {
+            toml_string_value(value).map_err(|e| format!("extension.toml line {}: {e}", index + 1))
+        };
+        match (section.as_str(), key) {
+            ("", "id") => id = Some(parse_string()?),
+            ("", "version") => version = Some(parse_string()?),
+            ("", "schema_version") => {
+                let token = value.split('#').next().unwrap_or("").trim();
+                schema_version = Some(token.parse::<i64>().map_err(|_| {
+                    format!(
+                        "extension.toml line {}: schema_version '{token}' is not an integer",
+                        index + 1
+                    )
+                })?);
+            }
+            ("grammars.uw", "repository") => repository = Some(parse_string()?),
+            ("grammars.uw", "rev") => rev = Some(parse_string()?),
+            ("grammars.uw", "path") => path = Some(parse_string()?),
+            _ => {}
+        }
+    }
+    let id = id.ok_or_else(|| "extension.toml: top-level `id` is missing".to_owned())?;
+    let version =
+        version.ok_or_else(|| "extension.toml: top-level `version` is missing".to_owned())?;
+    let grammar = match (repository, rev) {
+        (Some(repository), Some(rev)) => Some(ZedGrammar {
+            repository,
+            rev,
+            path,
+        }),
+        (None, None) => None,
+        (Some(_), None) => {
+            return Err(
+                "extension.toml [grammars.uw] has `repository` but no `rev`; pin a full commit SHA \
+                 (python tools/update_zed_rev.py, or `git rev-parse HEAD` in a file:// grammar repo; \
+                 editors/zed/README.md sections 2-3)"
+                    .to_owned(),
+            )
+        }
+        (None, Some(_)) => {
+            return Err(
+                "extension.toml [grammars.uw] has `rev` but no `repository`; set https://... or a \
+                 local file:///... git repository (editors/zed/README.md sections 2-3)"
+                    .to_owned(),
+            )
+        }
+    };
+    Ok(ZedManifest {
+        id,
+        version,
+        schema_version,
+        grammar,
+    })
+}
+
+fn is_full_commit_sha(text: &str) -> bool {
+    (text.len() == 40 || text.len() == 64)
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn validate_zed_manifest(manifest: &ZedManifest) -> Result<(), String> {
+    if manifest.id.is_empty() {
+        return Err("extension.toml: `id` is empty".to_owned());
+    }
+    if manifest.id.starts_with('-')
+        || !manifest
+            .id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+    {
+        return Err(format!(
+            "extension.toml: id '{}' is not a plain kebab-case extension id (lowercase letters, digits, '-' or '_')",
+            manifest.id
+        ));
+    }
+    if manifest.version.trim().is_empty() {
+        return Err("extension.toml: `version` is empty".to_owned());
+    }
+    if let Some(schema) = manifest.schema_version {
+        if schema != 1 {
+            return Err(format!(
+                "extension.toml: schema_version {schema} is not supported by UW's installer (expected 1); \
+                 this Zed extension is incompatible - update UW or Zed"
+            ));
+        }
+    }
+    let Some(grammar) = &manifest.grammar else {
+        return Err(
+            "extension.toml has no [grammars.uw] section; the UW Zed extension needs its tree-sitter \
+             grammar (see editors/zed/README.md section 2)"
+                .to_owned(),
+        );
+    };
+    if grammar.repository.trim().is_empty() {
+        return Err(
+            "extension.toml [grammars.uw] repository is empty; set https://... or a local \
+             file:///... git repository (see editors/zed/README.md sections 2-3)"
+                .to_owned(),
+        );
+    }
+    if grammar.rev.trim().is_empty() {
+        return Err(
+            "extension.toml [grammars.uw] rev is empty; pin a full commit SHA (python \
+             tools/update_zed_rev.py, or `git rev-parse HEAD` in a file:// grammar repo; \
+             editors/zed/README.md section 3)"
+                .to_owned(),
+        );
+    }
+    if !is_full_commit_sha(&grammar.rev) {
+        return Err(format!(
+            "extension.toml [grammars.uw] rev '{}' is not a full commit SHA (40 hexadecimal characters); \
+             Zed fetches exactly that commit. Update it with `python tools/update_zed_rev.py`, or for a \
+             file:// grammar repository run `git rev-parse HEAD` there and put that SHA in rev \
+             (editors/zed/README.md section 3)",
+            grammar.rev
+        ));
+    }
+    if let Some(path) = &grammar.path {
+        let normalized = path.replace('\\', "/");
+        let trimmed = normalized.trim_matches('/');
+        if trimmed.is_empty()
+            || normalized.starts_with('/')
+            || normalized.contains(':')
+            || trimmed
+                .split('/')
+                .any(|part| part.is_empty() || part == "." || part == "..")
+        {
+            return Err(format!(
+                "extension.toml [grammars.uw] path '{path}' must be a relative folder inside the \
+                 grammar repository (for example editors/tree-sitter-uw)"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn zed_grammar_rel_path(grammar: &ZedGrammar) -> String {
+    let raw = grammar.path.as_deref().unwrap_or("").replace('\\', "/");
+    raw.trim_matches('/').to_owned()
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(high), Some(low)) = (hex_value(bytes[i + 1]), hex_value(bytes[i + 2])) {
+                out.push(high * 16 + low);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Converts a `file://` grammar repository URL to a local path, following the
+/// README form `file:///C:/folder` on Windows and `file:///home/me/folder` on
+/// Unix. Percent escapes (`%20`) and `file://localhost/...` are accepted.
+fn file_url_to_path_with(url: &str, windows: bool) -> Result<PathBuf, String> {
+    let rest = url
+        .strip_prefix("file://")
+        .ok_or_else(|| format!("not a file:// URL: {url}"))?;
+    let rest = match rest.strip_prefix("localhost/") {
+        Some(after) => format!("/{after}"),
+        None => rest.to_owned(),
+    };
+    let decoded = percent_decode(&rest);
+    if windows {
+        let bytes = decoded.as_bytes();
+        let trimmed = if decoded.starts_with('/')
+            && bytes.len() >= 3
+            && bytes[1].is_ascii_alphabetic()
+            && bytes[2] == b':'
+        {
+            &decoded[1..]
+        } else {
+            decoded.as_str()
+        };
+        if trimmed.len() >= 2 && trimmed.as_bytes()[1] == b':' && trimmed.as_bytes()[0].is_ascii_alphabetic() {
+            return Ok(PathBuf::from(trimmed.replace('/', "\\")));
+        }
+        if let Some(unc) = trimmed.strip_prefix("//") {
+            return Ok(PathBuf::from(format!(r"\\{}", unc.replace('/', "\\"))));
+        }
+        return Err(format!(
+            "file:// URL '{url}' does not name a local drive path (expected file:///C:/folder; \
+             see editors/zed/README.md section 3)"
+        ));
+    }
+    if decoded.is_empty() {
+        return Err(format!("file:// URL '{url}' has no path"));
+    }
+    Ok(PathBuf::from(decoded))
+}
+
+fn file_url_to_path(url: &str) -> Result<PathBuf, String> {
+    file_url_to_path_with(url, cfg!(windows))
+}
+
+fn grammar_commit_files(rel_path: &str) -> (String, String) {
+    let prefix = if rel_path.is_empty() {
+        String::new()
+    } else {
+        format!("{rel_path}/")
+    };
+    (format!("{prefix}grammar.js"), format!("{prefix}src/parser.c"))
+}
+
+fn git_dir_output(repo: &Path, args: &[&str]) -> Result<std::process::Output, String> {
+    Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(args)
+        .output()
+        .map_err(|e| {
+            format!(
+                "failed to run git ({e}); Zed fetches the tree-sitter grammar with git - install git and retry"
+            )
+        })
+}
+
+/// Verifies a local `file://` grammar repository the same way
+/// `tools/update_zed_rev.py --check` does: `rev` must be a commit in `repo`
+/// holding `<path>/grammar.js` and `<path>/src/parser.c`.
+fn verify_local_zed_grammar(repo: &Path, rev: &str, rel_path: &str) -> Result<(), String> {
+    let hint = "see editors/zed/README.md section 3";
+    if !repo.is_dir() {
+        return Err(format!(
+            "file:// grammar repository {} does not exist; prepare a local git repository holding \
+             {} (grammar.js and src/parser.c), commit it, then pin its `git rev-parse HEAD` in \
+             [grammars.uw] rev ({hint})",
+            repo.display(),
+            if rel_path.is_empty() {
+                "the grammar folder".to_owned()
+            } else {
+                format!("{rel_path}/")
+            }
+        ));
+    }
+    let dot_git = repo.join(".git");
+    if !dot_git.is_dir() && !dot_git.is_file() {
+        return Err(format!(
+            "file:// grammar repository {} is not a git repository (no .git); Zed fetches the grammar \
+             with git: copy editors/tree-sitter-uw there, run `git init`, `git add .`, `git commit`, \
+             then put `git rev-parse HEAD` in [grammars.uw] rev ({hint})",
+            repo.display()
+        ));
+    }
+    let resolve = git_dir_output(repo, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")])?;
+    if !resolve.status.success() {
+        return Err(format!(
+            "commit {rev} from [grammars.uw] rev was not found in the local file:// grammar repository {}; \
+             commit the grammar there and pin its `git rev-parse HEAD` as rev ({hint})",
+            repo.display()
+        ));
+    }
+    let (grammar_js, parser_c) = grammar_commit_files(rel_path);
+    let mut missing = Vec::new();
+    for file in [&grammar_js, &parser_c] {
+        let out = git_dir_output(repo, &["cat-file", "-e", &format!("{rev}:{file}")])?;
+        if !out.status.success() {
+            missing.push(file.as_str());
+        }
+    }
+    if !missing.is_empty() {
+        return Err(format!(
+            "commit {rev} in the local file:// grammar repository {} does not contain {}; the commit \
+             must hold grammar.js and src/parser.c under {} ({hint})",
+            repo.display(),
+            missing.join(" and "),
+            if rel_path.is_empty() {
+                "the repository root"
+            } else {
+                rel_path
+            }
+        ));
+    }
+    Ok(())
+}
+
+/// `<UW checkout>` when `source` sits at `<checkout>/editors/zed` in a UW
+/// checkout (the tree-sitter grammar under `<checkout>/editors/tree-sitter-uw`
+/// is then the local copy of the grammar the manifest points at).
+fn zed_checkout_root(source: &Path) -> Option<PathBuf> {
+    let repo = source.parent()?.parent()?;
+    let looks_like_uw = repo
+        .join("kit-meta")
+        .join("easy")
+        .join("ops.json")
+        .is_file()
+        || repo
+            .join("editors")
+            .join("tree-sitter-uw")
+            .join("grammar.js")
+            .is_file();
+    looks_like_uw.then(|| repo.to_path_buf())
+}
+
+/// For an `https://` grammar: the local checkout's grammar folder must be
+/// complete (`grammar.js`, `src/parser.c`); if the pinned `rev` is not in the
+/// local git history, add a note (Zed fetches it remotely and the commit must
+/// have been pushed).
+fn verify_remote_zed_grammar(
+    source: &Path,
+    grammar: &ZedGrammar,
+    rel_path: &str,
+    warnings: &mut Vec<String>,
+) -> Result<(), String> {
+    let Some(repo) = zed_checkout_root(source) else {
+        return Ok(());
+    };
+    let local_dir = if rel_path.is_empty() {
+        repo.clone()
+    } else {
+        repo.join(rel_path)
+    };
+    let (grammar_js, parser_c) = grammar_commit_files(rel_path);
+    let mut missing = Vec::new();
+    if !local_dir.join("grammar.js").is_file() {
+        missing.push(grammar_js.as_str());
+    }
+    if !local_dir.join("src").join("parser.c").is_file() {
+        missing.push(parser_c.as_str());
+    }
+    if !missing.is_empty() {
+        return Err(format!(
+            "tree-sitter grammar files missing from this checkout: {} under {}; the grammar must be \
+             committed and pushed, then its commit pinned in [grammars.uw] rev (python \
+             tools/update_zed_rev.py). For a local file:// grammar see editors/zed/README.md section 3",
+            missing.join(", "),
+            local_dir.display()
+        ));
+    }
+    if repo.join(".git").exists() {
+        let commit_spec = format!("{}^{{commit}}", grammar.rev);
+        let commit_known = git_dir_output(&repo, &["cat-file", "-e", &commit_spec])
+            .map(|out| out.status.success())
+            .unwrap_or(false);
+        if commit_known {
+            let mut absent = Vec::new();
+            for file in [&grammar_js, &parser_c] {
+                let spec = format!("{}:{file}", grammar.rev);
+                match git_dir_output(&repo, &["cat-file", "-e", &spec]) {
+                    Ok(out) if out.status.success() => {}
+                    Ok(_) => absent.push(file.as_str()),
+                    Err(_) => {}
+                }
+            }
+            if !absent.is_empty() {
+                return Err(format!(
+                    "[grammars.uw] rev {} is a commit in this checkout that does not contain {}; \
+                     Zed checks out exactly that commit and would fail to compile the grammar. \
+                     Commit and push the tree-sitter grammar, then pin the new commit with \
+                     `python tools/update_zed_rev.py` (verify: `python tools/update_zed_rev.py --check`). \
+                     For local testing without pushing, point [grammars.uw] at a file:// git \
+                     repository (editors/zed/README.md section 3)",
+                    grammar.rev,
+                    absent.join(" and ")
+                ));
+            }
+        } else {
+            warnings.push(format!(
+                "[grammars.uw] rev {} is not in this checkout's git history; Zed downloads the \
+                 grammar from {}, so make sure that commit is pushed and contains {}",
+                grammar.rev, grammar.repository, grammar_js
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// `grammars/uw` left over from a clone of a different repository URL (or a
+/// non-git leftover): Zed refuses to reuse it, so the installer moves it aside.
+fn zed_grammar_cache_mismatch(source: &Path, grammar: &ZedGrammar) -> Option<PathBuf> {
+    let cache = source.join("grammars").join(ZED_GRAMMAR_NAME);
+    if std::fs::symlink_metadata(&cache).is_err() {
+        return None;
+    }
+    let git_dir = cache.join(".git");
+    if !git_dir.exists() {
+        return Some(cache);
+    }
+    let out = Command::new("git")
+        .arg("--git-dir")
+        .arg(&git_dir)
+        .args(["remote", "get-url", "origin"])
+        .output()
+        .ok()?;
+    let origin = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if out.status.success() && origin == grammar.repository {
+        None
+    } else {
+        Some(cache)
+    }
+}
+
+fn check_zed_extension_files(source: &Path) -> Result<(), String> {
+    let missing: Vec<&str> = ZED_REQUIRED_FILES
+        .iter()
+        .copied()
+        .filter(|rel| !source.join(rel).is_file())
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "not a complete UW Zed extension folder: missing {} under {}; run from a UW checkout or \
+             pass --source <editors/zed folder>",
+            missing.join(", "),
+            source.display()
+        ))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ZedPlatform {
+    Windows,
+    MacOs,
+    Linux,
+}
+
+fn current_zed_platform() -> ZedPlatform {
+    if cfg!(windows) {
+        ZedPlatform::Windows
+    } else if cfg!(target_os = "macos") {
+        ZedPlatform::MacOs
+    } else {
+        ZedPlatform::Linux
+    }
+}
+
+/// Zed's user data folder per platform (https://zed.dev/docs/reference/cli
+/// `--user-data-dir` and https://zed.dev/docs/extensions/installing-extensions):
+/// Windows `%LOCALAPPDATA%\Zed`, Linux `$XDG_DATA_HOME/zed` or
+/// `~/.local/share/zed`, macOS `~/Library/Application Support/Zed`.
+fn zed_data_dir_from(
+    platform: ZedPlatform,
+    get: &dyn Fn(&str) -> Option<String>,
+) -> Result<PathBuf, String> {
+    let non_empty = |key: &str| get(key).filter(|v| !v.trim().is_empty());
+    match platform {
+        ZedPlatform::Windows => {
+            if let Some(local) = non_empty("LOCALAPPDATA") {
+                return Ok(PathBuf::from(local).join("Zed"));
+            }
+            if let Some(profile) = non_empty("USERPROFILE") {
+                return Ok(PathBuf::from(profile)
+                    .join("AppData")
+                    .join("Local")
+                    .join("Zed"));
+            }
+            Err(
+                "cannot find Zed's data folder: LOCALAPPDATA and USERPROFILE are not set; pass \
+                 --data-dir <Zed user data folder>"
+                    .to_owned(),
+            )
+        }
+        ZedPlatform::MacOs => {
+            let home = non_empty("HOME").ok_or_else(|| {
+                "cannot find Zed's data folder: HOME is not set; pass --data-dir <Zed user data folder>"
+                    .to_owned()
+            })?;
+            Ok(PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("Zed"))
+        }
+        ZedPlatform::Linux => {
+            if let Some(xdg) = non_empty("XDG_DATA_HOME") {
+                return Ok(PathBuf::from(xdg).join("zed"));
+            }
+            let home = non_empty("HOME").ok_or_else(|| {
+                "cannot find Zed's data folder: HOME and XDG_DATA_HOME are not set; pass --data-dir \
+                 <Zed user data folder>"
+                    .to_owned()
+            })?;
+            Ok(PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("zed"))
+        }
+    }
+}
+
+/// Removes a Windows `\\?\` / `\??\` verbatim prefix canonicalize/read_link may add.
+fn clean_link_path(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    let trimmed = text
+        .strip_prefix(r"\\?\")
+        .or_else(|| text.strip_prefix(r"\??\"))
+        .unwrap_or(&text);
+    PathBuf::from(trimmed)
+}
+
+fn clean_abs(path: &Path) -> PathBuf {
+    match std::fs::canonicalize(path) {
+        Ok(resolved) => crate::plain(resolved),
+        Err(_) => crate::plain(std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())),
+    }
+}
+
+fn resolve_zed_data_dir(explicit: Option<&Path>) -> Result<PathBuf, String> {
+    let dir = match explicit {
+        Some(dir) => dir.to_path_buf(),
+        None => {
+            let env = |key: &str| std::env::var(key).ok();
+            zed_data_dir_from(current_zed_platform(), &env)?
+        }
+    };
+    Ok(clean_abs(&dir))
+}
+
+/// The game/kit folders are read-only for every UW command: refuse a data dir
+/// or link path that points into `kit-meta` or a `Module_system ...` folder.
+fn ensure_not_protected(path: &Path, what: &str) -> Result<(), String> {
+    for component in path.components() {
+        let name = component.as_os_str().to_string_lossy().to_lowercase();
+        if name == "kit-meta" || name.starts_with("module_system") {
+            return Err(format!(
+                "{what} {} is inside the UW kit / kit-meta folder; refusing to write there (use a \
+                 Zed user data folder, never the game or kit folder)",
+                path.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn find_zed_source_in(cwd_ancestors: &[PathBuf], built: &Path) -> Option<PathBuf> {
+    let is_source = |dir: &Path| {
+        dir.join("extension.toml").is_file()
+            && dir.join("languages").join("uw").join("config.toml").is_file()
+    };
+    if let Some(found) = cwd_ancestors
+        .iter()
+        .map(|dir| dir.join("editors").join("zed"))
+        .find(|dir| is_source(dir))
+    {
+        return Some(clean_abs(&found));
+    }
+    is_source(built).then(|| clean_abs(built))
+}
+
+/// Finds `editors/zed` the same way [`find_source`] finds `editors/vscode`:
+/// working-folder ancestors (and the dev checkout root), then this crate's
+/// workspace.
+pub(crate) fn find_zed_source(explicit: Option<&Path>) -> Option<PathBuf> {
+    if let Some(dir) = explicit {
+        return dir.is_dir().then(|| clean_abs(dir));
+    }
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.extend(cwd.ancestors().map(Path::to_path_buf));
+    }
+    if let Some(repo) = crate::setup::dev_repo_root() {
+        if !candidates.contains(&repo) {
+            candidates.push(repo);
+        }
+    }
+    let built = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("editors")
+        .join("zed");
+    find_zed_source_in(&candidates, &built)
+}
+
+fn find_zed_in(dirs: &[PathBuf]) -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) {
+        &["zed.exe", "zed"]
+    } else {
+        &["zed", "zeditor"]
+    };
+    for dir in dirs {
+        for name in names {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+fn find_zed_cli() -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<PathBuf> = std::env::split_paths(&path_var).collect();
+    find_zed_in(&dirs)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ZedLinkState {
+    Missing,
+    LinkToSame,
+    LinkToOther(PathBuf),
+    NotALink,
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    if cfg!(windows) {
+        a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
+    } else {
+        a == b
+    }
+}
+
+fn inspect_zed_link(link: &Path, target: &Path) -> Result<ZedLinkState, String> {
+    match std::fs::symlink_metadata(link) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ZedLinkState::Missing),
+        Err(e) => Err(format!("cannot inspect {}: {e}", link.display())),
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                let raw = std::fs::read_link(link)
+                    .map_err(|e| format!("cannot read the link {}: {e}", link.display()))?;
+                let dest = clean_link_path(&raw);
+                if same_path(&dest, target) {
+                    Ok(ZedLinkState::LinkToSame)
+                } else {
+                    Ok(ZedLinkState::LinkToOther(dest))
+                }
+            } else {
+                Ok(ZedLinkState::NotALink)
+            }
+        }
+    }
+}
+
+/// Creates a directory link. On Windows this is a junction via
+/// `cmd /C mklink /J` (exactly what Zed's `RealFs::create_symlink` does): it
+/// needs no administrator or Developer Mode, and Rust's
+/// `file_type().is_symlink()` (which Zed uses to mark the entry as a dev
+/// extension) reports it as a symlink.
+fn create_dir_link(link: &Path, target: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let out = Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| {
+                format!(
+                    "failed to run `cmd /C mklink /J` for {} -> {}: {e}",
+                    link.display(),
+                    target.display()
+                )
+            })?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            let detail = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout).trim(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+            Err(format!(
+                "cannot create junction {} -> {}: {}",
+                link.display(),
+                target.display(),
+                if detail.is_empty() {
+                    format!("mklink exited with {:?}", out.status.code())
+                } else {
+                    detail
+                }
+            ))
+        }
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link).map_err(|e| {
+            format!(
+                "cannot create symlink {} -> {}: {e}",
+                link.display(),
+                target.display()
+            )
+        })
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = (link, target);
+        Err(
+            "Zed dev-extension links are not supported on this platform; run `zed: install dev \
+             extension` and pick the editors/zed folder"
+                .to_owned(),
+        )
+    }
+}
+
+/// Removes a link itself, never its target (Windows `RemoveDirectory` on a
+/// junction/directory symlink; Unix `unlink` on a symlink).
+fn remove_dir_link(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::fs::remove_dir(path).map_err(|e| format!("cannot remove link {}: {e}", path.display()))
+    }
+    #[cfg(unix)]
+    {
+        std::fs::remove_file(path)
+            .map_err(|e| format!("cannot remove symlink {}: {e}", path.display()))
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = path;
+        Ok(())
+    }
+}
+
+fn unique_temp_link(dir: &Path, id: &str, tag: &str) -> PathBuf {
+    let pid = std::process::id();
+    for n in 0..1000u32 {
+        let candidate = dir.join(format!(".uw-{id}-{tag}-{pid}-{n}"));
+        if std::fs::symlink_metadata(&candidate).is_err() {
+            return candidate;
+        }
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    dir.join(format!(".uw-{id}-{tag}-{pid}-{nanos}"))
+}
+
+fn unique_backup_path(parent: &Path, name: &str) -> PathBuf {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    for n in 0..1000u32 {
+        let suffix = if n == 0 {
+            String::new()
+        } else {
+            format!("-{n}")
+        };
+        let candidate = parent.join(format!("{name}.backup-{stamp}{suffix}"));
+        if std::fs::symlink_metadata(&candidate).is_err() {
+            return candidate;
+        }
+    }
+    parent.join(format!("{name}.backup-{stamp}-{}", std::process::id()))
+}
+
+fn swapped_zed_link(
+    extensions_dir: &Path,
+    link: &Path,
+    source: &Path,
+    id: &str,
+    previous: &Path,
+) -> Result<(), String> {
+    let new_link = unique_temp_link(extensions_dir, id, "new");
+    create_dir_link(&new_link, source)?;
+    let old_link = unique_temp_link(extensions_dir, id, "old");
+    if let Err(e) = std::fs::rename(link, &old_link) {
+        let _ = remove_dir_link(&new_link);
+        return Err(format!(
+            "cannot move the old link {} aside: {e}; it still points to {} (nothing was changed)",
+            link.display(),
+            previous.display()
+        ));
+    }
+    if let Err(e) = std::fs::rename(&new_link, link) {
+        let _ = remove_dir_link(&new_link);
+        return Err(match std::fs::rename(&old_link, link) {
+            Ok(()) => format!(
+                "cannot replace link {} -> {}: {e}; rolled back (old link kept)",
+                link.display(),
+                source.display()
+            ),
+            Err(restore) => format!(
+                "cannot replace link {} -> {}: {e}; ROLLBACK FAILED: the old link is at {} ({restore})",
+                link.display(),
+                source.display(),
+                old_link.display()
+            ),
+        });
+    }
+    // The old link itself is never needed again; its target is untouched.
+    let _ = remove_dir_link(&old_link);
+    Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ZedOutcome {
+    Installed,
+    Updated { previous: PathBuf },
+    Unchanged,
+    Replaced { backup: PathBuf },
+    DryRunInstall,
+    DryRunUpdate { previous: PathBuf },
+    DryRunUnchanged,
+    DryRunReplace { backup: PathBuf },
+}
+
+impl ZedOutcome {
+    pub(crate) fn is_dry_run(&self) -> bool {
+        matches!(
+            self,
+            ZedOutcome::DryRunInstall
+                | ZedOutcome::DryRunUpdate { .. }
+                | ZedOutcome::DryRunUnchanged
+                | ZedOutcome::DryRunReplace { .. }
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ZedReport {
+    pub(crate) id: String,
+    pub(crate) version: String,
+    pub(crate) source: PathBuf,
+    pub(crate) extensions_dir: PathBuf,
+    pub(crate) link: PathBuf,
+    pub(crate) outcome: ZedOutcome,
+    pub(crate) repository: String,
+    pub(crate) rev: String,
+    pub(crate) grammar_path: String,
+    pub(crate) local_grammar: Option<PathBuf>,
+    pub(crate) cache_backup: Option<(PathBuf, PathBuf)>,
+    pub(crate) compile_needed: bool,
+    pub(crate) zed_cli: Option<PathBuf>,
+    pub(crate) warnings: Vec<String>,
+}
+
+fn zed_already_installed_error(link: &Path) -> String {
+    format!(
+        "{} already exists and is not a dev-extension link (probably the published UW extension \
+         installed from Zed's registry); uninstall UW on Zed's Extensions page (Ctrl+Shift+X), or \
+         rerun with --replace to move that folder to a backup beside it and link the dev extension",
+        link.display()
+    )
+}
+
+/// Validates and installs (or with `dry_run`, plans) the Zed dev-extension
+/// link `extensions/installed/<id> -> <source>` under the Zed data folder.
+/// All filesystem changes are a link created at a temporary sibling and
+/// renamed into place; an existing link is swapped with rollback and a real
+/// folder is only moved to a timestamped backup with `replace` (and restored
+/// if linking fails).
+pub(crate) fn install_zed(opts: &ZedOptions) -> Result<ZedReport, String> {
+    let source = match opts.source.as_deref() {
+        Some(dir) if !dir.is_dir() => {
+            return Err(format!(
+                "Zed extension folder {} does not exist; pass --source <editors/zed folder> \
+                 (the folder holding extension.toml)",
+                dir.display()
+            ))
+        }
+        Some(dir) => clean_abs(dir),
+        None => find_zed_source(None).ok_or_else(|| {
+            "no Zed extension folder found (looked for editors/zed from this folder and the UW \
+             checkout); pass --source <editors/zed folder> or run from a UW checkout"
+                .to_owned()
+        })?,
+    };
+    check_zed_extension_files(&source)?;
+    let manifest_path = source.join("extension.toml");
+    let manifest_text = std::fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("{}: {e}", manifest_path.display()))?;
+    let manifest = parse_zed_manifest(&manifest_text)
+        .map_err(|e| format!("{}: {e}", manifest_path.display()))?;
+    validate_zed_manifest(&manifest)?;
+    let grammar = manifest
+        .grammar
+        .as_ref()
+        .ok_or_else(|| "extension.toml has no [grammars.uw] section".to_owned())?;
+    let rel_path = zed_grammar_rel_path(grammar);
+
+    let mut warnings = Vec::new();
+    let local_grammar: Option<PathBuf> = if grammar.repository.starts_with("file://") {
+        let repo = clean_abs(&file_url_to_path(&grammar.repository)?);
+        verify_local_zed_grammar(&repo, &grammar.rev, &rel_path)?;
+        Some(repo)
+    } else if grammar.repository.starts_with("https://") {
+        verify_remote_zed_grammar(&source, grammar, &rel_path, &mut warnings)?;
+        None
+    } else {
+        return Err(format!(
+            "extension.toml [grammars.uw] repository '{}' is not supported: use https://... or a \
+             local file:///... git repository (see editors/zed/README.md sections 2-3)",
+            grammar.repository
+        ));
+    };
+
+    let data_dir = resolve_zed_data_dir(opts.data_dir.as_deref())?;
+    ensure_not_protected(&data_dir, "--data-dir")?;
+    let extensions_dir = data_dir.join("extensions");
+    let installed_dir = extensions_dir.join("installed");
+    let link = installed_dir.join(&manifest.id);
+    ensure_not_protected(&link, "the Zed extension link path")?;
+
+    // A grammar cache cloned from another repository URL blocks Zed's own
+    // checkout ("already exists, but is not a git clone of ..."); move it aside.
+    let mut cache_backup = None;
+    if let Some(cache) = zed_grammar_cache_mismatch(&source, grammar) {
+        let parent = cache.parent().unwrap_or(&source);
+        let backup = unique_backup_path(parent, ZED_GRAMMAR_NAME);
+        if !opts.dry_run {
+            std::fs::rename(&cache, &backup).map_err(|e| {
+                format!(
+                    "cannot move the stale grammar cache {} aside to {}: {e}; delete that folder by \
+                     hand and rerun (editors/zed/README.md section 7)",
+                    cache.display(),
+                    backup.display()
+                )
+            })?;
+        }
+        cache_backup = Some((cache, backup));
+    }
+
+    let state = inspect_zed_link(&link, &source)?;
+    let compile_needed = !source.join("extension.wasm").is_file();
+    let zed_cli = find_zed_cli();
+    let report = |outcome: ZedOutcome| ZedReport {
+        id: manifest.id.clone(),
+        version: manifest.version.clone(),
+        source: source.clone(),
+        extensions_dir: extensions_dir.clone(),
+        link: link.clone(),
+        outcome,
+        repository: grammar.repository.clone(),
+        rev: grammar.rev.clone(),
+        grammar_path: rel_path.clone(),
+        local_grammar: local_grammar.clone(),
+        cache_backup: cache_backup.clone(),
+        compile_needed,
+        zed_cli: zed_cli.clone(),
+        warnings: warnings.clone(),
+    };
+
+    if opts.dry_run {
+        let outcome = match state {
+            ZedLinkState::Missing => ZedOutcome::DryRunInstall,
+            ZedLinkState::LinkToSame => ZedOutcome::DryRunUnchanged,
+            ZedLinkState::LinkToOther(previous) => ZedOutcome::DryRunUpdate { previous },
+            ZedLinkState::NotALink => {
+                if !opts.replace {
+                    return Err(zed_already_installed_error(&link));
+                }
+                ZedOutcome::DryRunReplace {
+                    backup: unique_backup_path(&installed_dir, &manifest.id),
+                }
+            }
+        };
+        return Ok(report(outcome));
+    }
+
+    std::fs::create_dir_all(&installed_dir)
+        .map_err(|e| format!("cannot create {}: {e}", installed_dir.display()))?;
+    let outcome = match state {
+        ZedLinkState::LinkToSame => ZedOutcome::Unchanged,
+        ZedLinkState::Missing => {
+            let new_link = unique_temp_link(&extensions_dir, &manifest.id, "new");
+            create_dir_link(&new_link, &source)?;
+            if let Err(e) = std::fs::rename(&new_link, &link) {
+                let _ = remove_dir_link(&new_link);
+                return Err(format!(
+                    "cannot link {} -> {}: {e}",
+                    link.display(),
+                    source.display()
+                ));
+            }
+            ZedOutcome::Installed
+        }
+        ZedLinkState::LinkToOther(previous) => {
+            swapped_zed_link(&extensions_dir, &link, &source, &manifest.id, &previous)?;
+            ZedOutcome::Updated { previous }
+        }
+        ZedLinkState::NotALink => {
+            if !opts.replace {
+                return Err(zed_already_installed_error(&link));
+            }
+            let new_link = unique_temp_link(&extensions_dir, &manifest.id, "new");
+            create_dir_link(&new_link, &source)?;
+            let backup = unique_backup_path(&installed_dir, &manifest.id);
+            if let Err(e) = std::fs::rename(&link, &backup) {
+                let _ = remove_dir_link(&new_link);
+                return Err(format!(
+                    "cannot move the existing {} to {}: {e}; nothing was changed",
+                    link.display(),
+                    backup.display()
+                ));
+            }
+            if let Err(e) = std::fs::rename(&new_link, &link) {
+                let _ = remove_dir_link(&new_link);
+                return Err(match std::fs::rename(&backup, &link) {
+                    Ok(()) => format!(
+                        "cannot link {} -> {}: {e}; rolled back (existing folder restored)",
+                        link.display(),
+                        source.display()
+                    ),
+                    Err(restore) => format!(
+                        "cannot link {} -> {}: {e}; ROLLBACK FAILED: move {} back to {} by hand \
+                         ({restore})",
+                        link.display(),
+                        source.display(),
+                        backup.display(),
+                        link.display()
+                    ),
+                });
+            }
+            ZedOutcome::Replaced { backup }
+        }
+    };
+    Ok(report(outcome))
+}
+
+fn short_sha(rev: &str) -> &str {
+    &rev[..rev.len().min(12)]
+}
+
+fn print_zed_report(report: &ZedReport) {
+    let dry = report.outcome.is_dry_run();
+    match &report.outcome {
+        ZedOutcome::Installed => println!(
+            "install-editor zed: installed {} {} as a Zed dev extension",
+            report.id, report.version
+        ),
+        ZedOutcome::Updated { .. } => println!(
+            "install-editor zed: updated {} {} (dev-extension link retargeted)",
+            report.id, report.version
+        ),
+        ZedOutcome::Unchanged => println!(
+            "install-editor zed: {} {} is already installed as a Zed dev extension",
+            report.id, report.version
+        ),
+        ZedOutcome::Replaced { backup } => println!(
+            "install-editor zed: installed {} {} as a Zed dev extension (previous folder backed up to {})",
+            report.id,
+            report.version,
+            backup.display()
+        ),
+        ZedOutcome::DryRunInstall => println!(
+            "install-editor zed: dry run - would install {} {} as a Zed dev extension",
+            report.id, report.version
+        ),
+        ZedOutcome::DryRunUpdate { previous } => println!(
+            "install-editor zed: dry run - would retarget the dev-extension link (currently {}) to this checkout",
+            previous.display()
+        ),
+        ZedOutcome::DryRunUnchanged => println!(
+            "install-editor zed: dry run - {} {} is already linked to this checkout",
+            report.id, report.version
+        ),
+        ZedOutcome::DryRunReplace { backup } => println!(
+            "install-editor zed: dry run - would move the existing folder to {} and link the dev extension",
+            backup.display()
+        ),
+    }
+    println!(
+        "install-editor zed: link {} -> {}",
+        report.link.display(),
+        report.source.display()
+    );
+    if report.grammar_path.is_empty() {
+        println!(
+            "install-editor zed: grammar {} @ {} (no path)",
+            report.repository, report.rev
+        );
+    } else {
+        println!(
+            "install-editor zed: grammar {} @ {} (path {})",
+            report.repository, report.rev, report.grammar_path
+        );
+    }
+    if let Some(local) = &report.local_grammar {
+        let (grammar_js, parser_c) = grammar_commit_files(&report.grammar_path);
+        println!(
+            "install-editor zed: local grammar verified: commit {} in {} contains {} and {}",
+            short_sha(&report.rev),
+            local.display(),
+            grammar_js,
+            parser_c
+        );
+    }
+    if let Some((old, new)) = &report.cache_backup {
+        println!(
+            "install-editor zed: stale grammar cache {} {} to {} (Zed needs a fresh checkout for this repository)",
+            old.display(),
+            if dry { "would be moved" } else { "was moved" },
+            new.display()
+        );
+    }
+    for warning in &report.warnings {
+        println!("install-editor zed: note: {warning}");
+    }
+    match &report.outcome {
+        ZedOutcome::Updated { previous } => println!(
+            "install-editor zed: previous link pointed to {} (link replaced, its target was not touched)",
+            previous.display()
+        ),
+        ZedOutcome::Replaced { backup } => println!(
+            "install-editor zed: to undo, remove the link and rename {} back to {}",
+            backup.display(),
+            report.link.display()
+        ),
+        _ => {}
+    }
+    if report.zed_cli.is_none() {
+        println!(
+            "install-editor zed: note: `zed` was not found on PATH; install Zed from https://zed.dev/download, then start it and open a .uw file"
+        );
+    }
+    if dry {
+        println!("install-editor zed: dry run: nothing was written; rerun without --print/--dry-run to install");
+        return;
+    }
+    println!("install-editor zed: next:");
+    println!("  1. Start Zed (if it is already open it reloads extensions automatically).");
+    if report.compile_needed {
+        println!(
+            "  2. Zed has not compiled this extension yet (no extension.wasm): open Extensions (Ctrl+Shift+X) and click Rebuild on UW, or run `zed: install dev extension` and pick {}",
+            report.source.display()
+        );
+    } else {
+        println!(
+            "  2. extension.wasm exists; if LSP features do not start, click Rebuild on UW in Extensions (Ctrl+Shift+X)"
+        );
+    }
+    println!(
+        "  3. Open a .uw file; `uw lsp` needs `uw` on PATH (restart Zed after changing PATH). Build output: `zed: open log`"
+    );
+}
+
+fn cmd_zed(args: &[String]) -> ExitCode {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{ZED_USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    let opts = match parse_zed_args(args) {
+        Ok(opts) => opts,
+        Err(message) => return crate::fail(&message),
+    };
+    match install_zed(&opts) {
+        Ok(report) => {
+            print_zed_report(&report);
             ExitCode::SUCCESS
         }
         Err(message) => crate::fail(&message),
@@ -1029,5 +2408,413 @@ mod tests {
         assert!(err.contains("package.json"), "{err}");
         assert!(!repo.join("x.vsix").exists());
         let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    // ---- Zed dev-extension installer -------------------------------------
+
+    fn fake_zed_extension(root: &Path, id: &str, version: &str) -> PathBuf {
+        let ext = root.join("editors").join("zed");
+        let write = |rel: &str, text: &str| {
+            let path = ext.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
+        };
+        write(
+            "extension.toml",
+            &format!(
+                r#"id = "{id}"
+name = "UW"
+version = "{version}"
+schema_version = 1
+
+[grammars.uw]
+repository = "https://example.invalid/uw-lang"
+rev = "0123456789abcdef0123456789abcdef01234567"
+path = "editors/tree-sitter-uw"
+"#
+            ),
+        );
+        write("Cargo.toml", "[package]\nname = \"uw-lang\"\n");
+        write("src/lib.rs", "// stub\n");
+        write("languages/uw/config.toml", "name = \"UW\"\n");
+        for query in ["highlights.scm", "brackets.scm", "indents.scm", "outline.scm"] {
+            write(&format!("languages/uw/{query}"), "(Identifier) @variable\n");
+        }
+        ext
+    }
+
+    fn zed_opts(source: &Path, data_dir: &Path, dry_run: bool, replace: bool) -> ZedOptions {
+        ZedOptions {
+            source: Some(source.to_path_buf()),
+            data_dir: Some(data_dir.to_path_buf()),
+            dry_run,
+            replace,
+        }
+    }
+
+    fn remove_link_for_test(link: &Path) {
+        if std::fs::symlink_metadata(link)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false)
+        {
+            remove_dir_link(link).unwrap();
+        }
+    }
+
+    #[test]
+    fn zed_data_dir_follows_the_platform_layouts() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| {
+                pairs
+                    .iter()
+                    .find(|(name, _)| *name == key)
+                    .map(|(_, value)| (*value).to_owned())
+            }
+        };
+        let win = zed_data_dir_from(
+            ZedPlatform::Windows,
+            &env(&[
+                ("LOCALAPPDATA", r"C:\Users\u\AppData\Local"),
+                ("USERPROFILE", r"C:\Users\u"),
+            ]),
+        )
+        .unwrap();
+        assert_eq!(win, PathBuf::from(r"C:\Users\u\AppData\Local").join("Zed"));
+        let win_fallback = zed_data_dir_from(
+            ZedPlatform::Windows,
+            &env(&[("USERPROFILE", r"C:\Users\u")]),
+        )
+        .unwrap();
+        assert_eq!(
+            win_fallback,
+            PathBuf::from(r"C:\Users\u")
+                .join("AppData")
+                .join("Local")
+                .join("Zed")
+        );
+        let err = zed_data_dir_from(ZedPlatform::Windows, &env(&[])).unwrap_err();
+        assert!(err.contains("--data-dir"), "{err}");
+
+        let mac = zed_data_dir_from(ZedPlatform::MacOs, &env(&[("HOME", "/Users/u")])).unwrap();
+        assert_eq!(
+            mac,
+            PathBuf::from("/Users/u")
+                .join("Library")
+                .join("Application Support")
+                .join("Zed")
+        );
+
+        let linux = zed_data_dir_from(
+            ZedPlatform::Linux,
+            &env(&[("XDG_DATA_HOME", "/x/data"), ("HOME", "/home/u")]),
+        )
+        .unwrap();
+        assert_eq!(linux, PathBuf::from("/x/data").join("zed"));
+        let linux_home =
+            zed_data_dir_from(ZedPlatform::Linux, &env(&[("HOME", "/home/u")])).unwrap();
+        assert_eq!(
+            linux_home,
+            PathBuf::from("/home/u")
+                .join(".local")
+                .join("share")
+                .join("zed")
+        );
+        let err = zed_data_dir_from(ZedPlatform::Linux, &env(&[])).unwrap_err();
+        assert!(err.contains("--data-dir"), "{err}");
+    }
+
+    #[test]
+    fn file_url_to_path_handles_windows_and_unix_forms() {
+        assert_eq!(
+            file_url_to_path_with("file:///C:/temp/uw-grammar-local", true).unwrap(),
+            PathBuf::from(r"C:\temp\uw-grammar-local")
+        );
+        assert_eq!(
+            file_url_to_path_with("file:///C:/temp/uw%20grammar", true).unwrap(),
+            PathBuf::from(r"C:\temp\uw grammar")
+        );
+        assert_eq!(
+            file_url_to_path_with("file:///home/me/uw-grammar", false).unwrap(),
+            PathBuf::from("/home/me/uw-grammar")
+        );
+        assert_eq!(
+            file_url_to_path_with("file://localhost/home/me/g", false).unwrap(),
+            PathBuf::from("/home/me/g")
+        );
+        let err = file_url_to_path_with("file:///tmp/not-windows-drive", true).unwrap_err();
+        assert!(err.contains("file:///C:/folder"), "{err}");
+        let err = file_url_to_path_with("https://example.invalid/x", false).unwrap_err();
+        assert!(err.contains("not a file:// URL"), "{err}");
+    }
+
+    #[test]
+    fn zed_manifest_parses_the_real_extension_and_rejects_bad_ones() {
+        let repo_manifest =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../editors/zed/extension.toml");
+        let text = std::fs::read_to_string(&repo_manifest).unwrap();
+        let manifest = parse_zed_manifest(&text).unwrap();
+        validate_zed_manifest(&manifest).unwrap();
+        assert_eq!(manifest.id, "uw-lang");
+        let grammar = manifest.grammar.unwrap();
+        assert_eq!(grammar.path.as_deref(), Some("editors/tree-sitter-uw"));
+        assert!(is_full_commit_sha(&grammar.rev), "{}", grammar.rev);
+
+        let good_grammar = "[grammars.uw]\nrepository = \"https://example.invalid/r\"\nrev = \"0123456789abcdef0123456789abcdef01234567\"\npath = \"editors/tree-sitter-uw\"\n";
+        let with = |header: &str, grammar: &str| format!("{header}\n{grammar}");
+        let good_header = "id = \"uw-lang\"\nversion = \"0.1.0\"\nschema_version = 1";
+        validate_zed_manifest(&parse_zed_manifest(&with(good_header, good_grammar)).unwrap())
+            .unwrap();
+
+        // No [grammars.uw] section: the grammar is missing entirely.
+        let err = validate_zed_manifest(&parse_zed_manifest(&with(good_header, "")).unwrap())
+            .unwrap_err();
+        assert!(err.contains("[grammars.uw]"), "{err}");
+        assert!(err.contains("README.md"), "{err}");
+
+        // repository without rev / rev without repository.
+        let err = parse_zed_manifest(&with(
+            good_header,
+            "[grammars.uw]\nrepository = \"https://example.invalid/r\"\n",
+        ))
+        .unwrap_err();
+        assert!(err.contains("no `rev`"), "{err}");
+        let err = parse_zed_manifest(&with(
+            good_header,
+            "[grammars.uw]\nrev = \"0123456789abcdef0123456789abcdef01234567\"\n",
+        ))
+        .unwrap_err();
+        assert!(err.contains("no `repository`"), "{err}");
+
+        // Short rev (a branch name or abbreviated SHA): must be a full SHA.
+        let short = good_grammar.replace(
+            "0123456789abcdef0123456789abcdef01234567",
+            "main",
+        );
+        let err =
+            validate_zed_manifest(&parse_zed_manifest(&with(good_header, &short)).unwrap())
+                .unwrap_err();
+        assert!(err.contains("full commit SHA"), "{err}");
+        assert!(err.contains("file://"), "{err}");
+        assert!(err.contains("README.md"), "{err}");
+
+        // path escaping the grammar repository.
+        let escape = good_grammar.replace("editors/tree-sitter-uw", "../outside");
+        let err =
+            validate_zed_manifest(&parse_zed_manifest(&with(good_header, &escape)).unwrap())
+                .unwrap_err();
+        assert!(err.contains("relative folder"), "{err}");
+
+        // Incompatible schema version and a non-kebab-case id.
+        let bad_schema = with(
+            &good_header.replace("schema_version = 1", "schema_version = 2"),
+            good_grammar,
+        );
+        let err =
+            validate_zed_manifest(&parse_zed_manifest(&bad_schema).unwrap()).unwrap_err();
+        assert!(err.contains("incompatible"), "{err}");
+        let bad_id = with(
+            &good_header.replace("id = \"uw-lang\"", "id = \"../uw\""),
+            good_grammar,
+        );
+        let err = validate_zed_manifest(&parse_zed_manifest(&bad_id).unwrap()).unwrap_err();
+        assert!(err.contains("kebab-case"), "{err}");
+    }
+
+    #[test]
+    fn zed_args_parse_and_report_bad_flags() {
+        let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let opts = parse_zed_args(&args(&[
+            "--print",
+            "--source",
+            "/x/zed",
+            "--data-dir=/y/zed",
+            "--replace",
+        ]))
+        .unwrap();
+        assert_eq!(
+            opts,
+            ZedOptions {
+                source: Some(PathBuf::from("/x/zed")),
+                data_dir: Some(PathBuf::from("/y/zed")),
+                dry_run: true,
+                replace: true,
+            }
+        );
+        assert!(parse_zed_args(&args(&["--dry-run"])).unwrap().dry_run);
+
+        let err = parse_zed_args(&args(&["--bogus"])).unwrap_err();
+        assert!(err.contains("unexpected argument '--bogus'"), "{err}");
+        let err = parse_zed_args(&args(&["--no-install"])).unwrap_err();
+        assert!(err.contains("unexpected argument '--no-install'"), "{err}");
+        let err = parse_zed_args(&args(&["--source"])).unwrap_err();
+        assert!(err.contains("--source needs"), "{err}");
+        let err = parse_zed_args(&args(&["--data-dir="])).unwrap_err();
+        assert!(err.contains("--data-dir needs"), "{err}");
+        let err = parse_zed_args(&args(&["--print=1"])).unwrap_err();
+        assert!(err.contains("takes no value"), "{err}");
+    }
+
+    #[test]
+    fn zed_installer_refuses_kit_and_game_folders() {
+        let kit_meta = PathBuf::from(r"C:\UW\kit-meta\cache");
+        let err = ensure_not_protected(&kit_meta, "--data-dir").unwrap_err();
+        assert!(err.contains("refusing to write"), "{err}");
+        let kit = PathBuf::from("/repo/Module_system 1.171/Modules/zed");
+        let err = ensure_not_protected(&kit, "--data-dir").unwrap_err();
+        assert!(err.contains("refusing to write"), "{err}");
+        let user = PathBuf::from(r"C:\Users\u\AppData\Local\Zed");
+        ensure_not_protected(&user, "--data-dir").unwrap();
+    }
+
+    fn git_run(cwd: &Path, args: &[&str]) -> std::process::Output {
+        Command::new("git")
+            .arg("-C")
+            .arg(cwd)
+            .args([
+                "-c",
+                "user.name=UW Test",
+                "-c",
+                "user.email=uw-test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .expect("git runs")
+    }
+
+    #[test]
+    fn file_grammar_requires_a_git_commit_with_both_grammar_files() {
+        let base = test_dir("zed-grammar");
+        std::fs::create_dir_all(&base).unwrap();
+        let rel = "editors/tree-sitter-uw";
+        let missing = base.join("missing");
+        let err = verify_local_zed_grammar(&missing, &"0".repeat(40), rel).unwrap_err();
+        assert!(err.contains("does not exist"), "{err}");
+        assert!(err.contains("README.md"), "{err}");
+
+        let bare = base.join("bare");
+        std::fs::create_dir_all(&bare).unwrap();
+        let err = verify_local_zed_grammar(&bare, &"0".repeat(40), rel).unwrap_err();
+        assert!(err.contains("not a git repository"), "{err}");
+        assert!(err.contains("git init"), "{err}");
+
+        let repo = base.join("grammar");
+        let gdir = repo.join(rel);
+        std::fs::create_dir_all(gdir.join("src")).unwrap();
+        std::fs::write(
+            gdir.join("grammar.js"),
+            "module.exports = grammar({ name: 'uw' });\n",
+        )
+        .unwrap();
+        assert!(git_run(&repo, &["init", "-q"]).status.success());
+        assert!(git_run(&repo, &["add", "."]).status.success());
+        assert!(git_run(&repo, &["commit", "-q", "-m", "grammar.js only"])
+            .status
+            .success());
+        let first = String::from_utf8(git_run(&repo, &["rev-parse", "HEAD"]).stdout)
+            .unwrap()
+            .trim()
+            .to_owned();
+        let err = verify_local_zed_grammar(&repo, &first, rel).unwrap_err();
+        assert!(err.contains("does not contain"), "{err}");
+        assert!(err.contains("src/parser.c"), "{err}");
+
+        std::fs::write(gdir.join("src/parser.c"), "// parser\n").unwrap();
+        assert!(git_run(&repo, &["add", "."]).status.success());
+        assert!(git_run(&repo, &["commit", "-q", "-m", "add parser"])
+            .status
+            .success());
+        let second = String::from_utf8(git_run(&repo, &["rev-parse", "HEAD"]).stdout)
+            .unwrap()
+            .trim()
+            .to_owned();
+        verify_local_zed_grammar(&repo, &second, rel).unwrap();
+
+        let unknown = "f".repeat(40);
+        let err = verify_local_zed_grammar(&repo, &unknown, rel).unwrap_err();
+        assert!(err.contains("was not found"), "{err}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn install_zed_links_atomically_retargets_and_backs_up_a_real_folder() {
+        let base = test_dir("zed-install");
+        let ext1 = fake_zed_extension(&base.join("checkout1"), "uw-lang", "0.1.0");
+        let ext2 = fake_zed_extension(&base.join("checkout2"), "uw-lang", "0.1.0");
+        let data = base.join("zed-data");
+        let link = data.join("extensions").join("installed").join("uw-lang");
+
+        // Dry run writes nothing (not even the extensions folder).
+        let dry = install_zed(&zed_opts(&ext1, &data, true, false)).unwrap();
+        assert_eq!(dry.outcome, ZedOutcome::DryRunInstall);
+        assert!(!data.exists(), "dry run must not create the Zed data dir");
+
+        // Real install: a directory link (symlink / Windows junction) to the source.
+        let first = install_zed(&zed_opts(&ext1, &data, false, false)).unwrap();
+        assert_eq!(first.outcome, ZedOutcome::Installed);
+        assert_eq!(first.link, link);
+        let meta = std::fs::symlink_metadata(&link).unwrap();
+        assert!(meta.file_type().is_symlink(), "must be a link, not a copy");
+        assert_eq!(
+            clean_link_path(&std::fs::read_link(&link).unwrap()),
+            clean_abs(&ext1)
+        );
+        assert!(ext1.join("extension.toml").is_file());
+
+        // Idempotent: same source is left unchanged; dry run reports unchanged.
+        let again = install_zed(&zed_opts(&ext1, &data, false, false)).unwrap();
+        assert_eq!(again.outcome, ZedOutcome::Unchanged);
+        let dry_again = install_zed(&zed_opts(&ext1, &data, true, false)).unwrap();
+        assert_eq!(dry_again.outcome, ZedOutcome::DryRunUnchanged);
+
+        // A different source retargets the link atomically and reports the old target.
+        let moved = install_zed(&zed_opts(&ext2, &data, false, false)).unwrap();
+        assert_eq!(
+            moved.outcome,
+            ZedOutcome::Updated {
+                previous: clean_abs(&ext1)
+            }
+        );
+        assert_eq!(
+            clean_link_path(&std::fs::read_link(&link).unwrap()),
+            clean_abs(&ext2)
+        );
+        assert!(ext1.join("extension.toml").is_file(), "old target untouched");
+        remove_link_for_test(&link);
+
+        // A real folder (for example the published extension) is never overwritten silently.
+        let data2 = base.join("zed-data2");
+        let real = data2.join("extensions").join("installed").join("uw-lang");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::write(real.join("published.txt"), "registry copy").unwrap();
+        let err = install_zed(&zed_opts(&ext1, &data2, false, false)).unwrap_err();
+        assert!(err.contains("--replace"), "{err}");
+        assert!(real.join("published.txt").is_file(), "nothing moved without --replace");
+
+        // Dry run with --replace only plans the backup.
+        let planned = install_zed(&zed_opts(&ext1, &data2, true, true)).unwrap();
+        match planned.outcome {
+            ZedOutcome::DryRunReplace { backup } => assert!(!backup.exists()),
+            other => panic!("unexpected outcome {other:?}"),
+        }
+        assert!(real.join("published.txt").is_file());
+        assert!(!std::fs::symlink_metadata(&real).unwrap().file_type().is_symlink());
+
+        // --replace moves the real folder to a timestamped backup and links the dev extension.
+        let replaced = install_zed(&zed_opts(&ext1, &data2, false, true)).unwrap();
+        let backup = match replaced.outcome {
+            ZedOutcome::Replaced { backup } => backup,
+            other => panic!("unexpected outcome {other:?}"),
+        };
+        assert!(backup.join("published.txt").is_file(), "backup keeps the old folder");
+        assert!(!backup.join("extension.toml").exists());
+        assert!(std::fs::symlink_metadata(&real).unwrap().file_type().is_symlink());
+        assert_eq!(
+            clean_link_path(&std::fs::read_link(&real).unwrap()),
+            clean_abs(&ext1)
+        );
+        remove_link_for_test(&real);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

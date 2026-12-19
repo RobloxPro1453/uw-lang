@@ -1,77 +1,831 @@
-// Tree-sitter grammar for UW (universal_warband), word level.
+// Tree-sitter grammar for UW (universal_warband).
 //
-// The compiler's parser (`crates/uw_core/src/parse.rs`) is context sensitive: words such as
-// `on`, `fn`, `after`, `all` may be ordinary names in one place and keywords in another.  This
-// grammar therefore keeps every word an `identifier` token and only recognises the three
-// declaration shapes Zed's outline/highlights use (`on x.y`, `fn name`, `import path`), plus
-// function calls.  The keyword, type, constant and std lists are NOT written here: they come
-// from `uw words --editor-json` and are generated into `editors/zed/languages/uw/highlights.scm`
-// by `tools/gen_editor_assets.py`.
+// The compiler parser (`crates/uw_core/src/parse.rs` + `lex.rs`) is context sensitive:
+// most words may be ordinary names in one place and keywords in another (`let after = ...`,
+// `let sum = 0`, `screen.map()`).  This grammar mirrors the language rules and keeps every
+// keyword an `identifier` node in the tree, so the generated highlight query
+// (`editors/zed/languages/uw/highlights.scm`) can colour keywords, types, units and constants
+// from the compiler's own vocabulary (`uw words --editor-json`).
+//
+// The three named declaration tokens `fn_keyword`, `import_keyword` and `on_keyword` keep their
+// historical node names (used by the generated highlight and outline queries).
+
+const KEYWORDS = [
+  'after', 'all', 'and', 'any', 'as', 'attempt', 'before', 'break', 'cancel', 'class',
+  'const', 'continue', 'count', 'else', 'emit', 'event', 'every', 'extend', 'false', 'fn',
+  'for', 'if', 'in', 'inline', 'let', 'like', 'max', 'menu', 'min', 'migrate', 'ms', 'new',
+  'not', 'of', 'option', 'or', 'otherwise', 'override', 'reply', 'require', 'return', 'screen',
+  'start', 'sum', 'talk', 'to', 'true', 'until', 'var', 'wait', 'when', 'where', 'while',
+];
+
+const TIME_UNITS = [
+  'second', 'seconds', 'minute', 'minutes', 'hour', 'hours', 'day', 'days', 'week', 'weeks',
+];
+
+const RATE_UNITS = ['second', 'seconds', 'minute', 'minutes', 'hour', 'hours'];
 
 module.exports = grammar({
   name: 'uw',
 
-  extras: $ => [/[ \t\r\n]+/],
+  extras: $ => [/[ \t\r\n\uFEFF]+/, ';', $.comment],
+
+  word: $ => $.identifier,
+
+  conflicts: $ => [
+    [$.record_field, $.dotted_name],
+    [$.record_block, $.block],
+    [$._name, $.start_statement],
+    [$._name, $.ms_statement],
+    [$._name, $.for_statement],
+    [$._name, $.emit_statement],
+    [$._name, $.continue_statement],
+    [$._name, $.cancel_statement],
+    [$._name, $.break_statement],
+    [$._name, $.attempt_statement],
+    [$._name, $.after_expression],
+    [$._name, $.aggregate_expression],
+    [$.argument, $.tuple_or_paren],
+    [$.arguments, $.tuple_or_paren],
+    [$.aggregate_expression],
+    [$._aggregate_iterable],
+    [$.if_statement],
+    [$._name, $.function_declaration],
+    [$.type_expression],
+    [$.talk_declaration],
+    [$._name, $.when_declaration],
+    [$._name, $.every_declaration],
+    [$._name, $.record_id],
+    [$.dotted_name],
+    [$.wait_statement],
+    [$.attempt_statement],
+    [$._name, $.while_statement],
+    [$._name, $.wait_statement],
+    [$._name, $.return_statement],
+    [$.return_statement],
+    [$._name, $.require_statement],
+    [$._name, $.let_statement],
+    [$._name, $.if_statement],
+    [$._name, $.after_statement],
+    [$.dotted_name, $.function_call],
+    [$.override_declaration],
+    [$._name, $.legacy_override_menu],
+    [$._name, $.wait_expression],
+    [$._name, $.start_expression],
+    [$._name, $.anonymous_function],
+  ],
 
   rules: {
-    source_file: $ => repeat($._token),
+    source_file: $ => repeat($._item),
 
-    _token: $ =>
-      choice(
-        $.comment,
-        $.string,
-        $.number,
-        $.color,
-        $.function_call,
-        $.function_declaration,
-        $.import_statement,
-        $.event_declaration,
-        $.identifier,
-        $.operator,
-        $._punctuation,
-      ),
+    _name: $ => choice($.identifier, ...KEYWORDS.map(word => alias(word, $.identifier))),
 
-    // `//` to the end of the line (`crates/uw_core/src/lex.rs`).
-    comment: _ => token(prec(2, /\/\/[^\n]*/)),
+    // `fn ` / `on ` / `import ` keep their trailing whitespace so a name like `fn_value`
+    // never splits and these tokens only win when a name follows.
+    on_keyword: _ => token(prec(2, /on[ \t]+/)),
+    fn_keyword: _ => token(prec(2, /fn[ \t]+/)),
+    import_keyword: _ => token(prec(2, /import[ \t]+/)),
 
-    // A double-quoted string; `{expr}` inside the quotes is left as string text.
-    string: _ =>
-      token(seq('"', repeat(choice(/[^"\\\n]/, /\\./)), '"')),
+    // ---------------------------------------------------------------- literals and tokens
+    comment: _ => token(/\/\/[^\n]*/),
 
-    // `12`, `0.5`, `150%` (`lex.rs`); durations/rates (`6 hours`, `15 per second`) are a number
-    // followed by unit identifiers.
+    string: _ => token(seq('"', repeat(choice(/\\./, /[^"\\]/)), '"')),
+
+    // `12`, `0.5`, `150%` (`lex.rs`).
     number: _ => token(/\d+(\.\d+)?%?/),
 
     // `#3FA34D`.
     color: _ => token(/#[0-9A-Fa-f]{6}/),
 
-    // Words are never split into reserved keywords: any word may be an identifier, so
-    // `let before = …` and `fn show(…, on: bool)` stay valid.  Duplicate kit entries carry a
-    // `#n` suffix (`item.tutorial_spear#2`).
     identifier: _ => /[A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?/,
 
-    // `on game.start`, `on menu.start_game_0.enter`, `on mission.agent_hit`.
-    // The trailing whitespace is part of the keyword token so it only wins over `identifier`
-    // when a name follows (`on:` / `fn=` stay identifiers).
-    on_keyword: _ => token(prec(1, /on[ \t]+/)),
-    event_declaration: $ => seq($.on_keyword, field('event', $.dotted_name)),
+    // Named token type used through `alias(..., $.operator)` so every operator is an
+    // `operator` node in the tree (and `(operator) @operator` highlights them).
+    operator: _ => token(/[-+*\/%<>=!&|^~?@$]+/),
 
-    // `fn`, `inline fn`.
-    fn_keyword: _ => token(prec(1, /fn[ \t]+/)),
-    function_declaration: $ => seq($.fn_keyword, field('name', $.identifier)),
+    // ---------------------------------------------------------------- top-level items
+    _item: $ => choice(
+      $.import_statement,
+      $.const_declaration,
+      $.let_declaration,
+      $.var_declaration,
+      $.function_declaration,
+      $.event_declaration,
+      $.event_definition,
+      $.screen_declaration,
+      $.menu_declaration,
+      $.extend_declaration,
+      $.class_declaration,
+      $.talk_declaration,
+      $.new_declaration,
+      $.override_declaration,
+      $.legacy_override_menu,
+      $.when_declaration,
+      $.every_declaration,
+      $.item_for_declaration,
+      $.migrate_declaration,
+      $.legacy_mod_declaration,
+    ),
 
-    // `import a.b`, `import lib.map_zones as mz`.
-    import_keyword: _ => token(prec(1, /import[ \t]+/)),
-    import_statement: $ => seq($.import_keyword, field('path', $.dotted_name)),
+    import_statement: $ => seq(
+      $.import_keyword,
+      field('path', $.dotted_name),
+      optional(seq(kw($, 'as'), field('alias', $._name))),
+    ),
 
-    dotted_name: $ => prec.right(seq($.identifier, repeat(seq('.', $.identifier)))),
+    const_declaration: $ => seq(
+      kw($, 'const'),
+      field('name', $._name),
+      op($, '='),
+      field('value', $._expression),
+    ),
 
-    // `foo(`, `math.clamp(`, `player.add_gold(`, `done(`.  The `(` is a token of its own, so
-    // brackets.scm matches it and `name:` captures only the function's name.
-    function_call: $ => prec(2, seq(field('name', $.identifier), token.immediate('('))),
+    let_declaration: $ => seq(
+      kw($, 'let'),
+      field('name', $._name),
+      op($, '='),
+      field('value', $._expression),
+    ),
 
-    operator: _ => token(/[-+*/%<>=!&|^~?@$]+/),
+    var_declaration: $ => seq(
+      kw($, 'var'),
+      field('name', $._name),
+      optional(seq('.', field('field', $._name))),
+      optional(seq(':', $.type_expression)),
+      optional(seq(op($, '='), field('value', $._expression))),
+      optional(seq(
+        kw($, 'in'),
+        field('from', $._expression),
+        op($, '..'),
+        field('to', $._expression),
+      )),
+    ),
 
-    _punctuation: _ => choice('{', '}', '(', ')', '[', ']', ',', ':', ';', '.'),
+    // `fn NAME(params) (-> T)? (max N)? { ... }` and `inline fn ...`.
+    function_declaration: $ => seq(
+      optional(kw($, 'inline')),
+      $.fn_keyword,
+      field('name', $._name),
+      $.parameters,
+      optional($.return_type),
+      optional(seq(kw($, 'max'), field('max', $._expression))),
+      field('body', $.block),
+    ),
+
+    // `on <event> (bindings)? (when c)? (max n)? { ... }` (listener / screen, menu, record handler).
+    event_declaration: $ => seq(
+      $.on_keyword,
+      field('event', $.dotted_name),
+      optional($.on_bindings),
+      repeat(choice(
+        seq(kw($, 'when'), field('condition', $._expression)),
+        seq(kw($, 'max'), field('max', $._expression)),
+      )),
+      field('body', $.block),
+    ),
+
+    on_bindings: $ => seq(
+      '(',
+      optional(seq($.on_binding, repeat(seq(',', $.on_binding)))),
+      ')',
+    ),
+
+    on_binding: $ => seq(
+      field('name', $._name),
+      optional(seq(':', $.type_expression)),
+    ),
+
+    // `event NAME(params)` (a modder's own event).
+    event_definition: $ => seq(
+      kw($, 'event'),
+      field('name', $._name),
+      $.parameters,
+    ),
+
+    screen_declaration: $ => seq(
+      kw($, 'screen'),
+      field('name', $._name),
+      '{',
+      repeat(choice($.field_assignment, $.event_declaration)),
+      '}',
+    ),
+
+    menu_declaration: $ => seq(
+      kw($, 'menu'),
+      field('name', $._name),
+      '{',
+      repeat(choice($.field_assignment, $.option_declaration, $.event_declaration)),
+      '}',
+    ),
+
+    field_assignment: $ => seq(
+      field('name', $._name),
+      op($, '='),
+      field('value', $._expression),
+    ),
+
+    // `option ID "Text" (when c)? { ... }`
+    option_declaration: $ => seq(
+      kw($, 'option'),
+      field('name', $._name),
+      field('text', $._expression),
+      optional(seq(kw($, 'when'), field('condition', $._expression))),
+      field('body', $.block),
+    ),
+
+    extend_declaration: $ => seq(
+      kw($, 'extend'),
+      field('target', $.dotted_name),
+      '{',
+      repeat($.option_declaration),
+      '}',
+    ),
+
+    class_declaration: $ => seq(
+      kw($, 'class'),
+      field('name', $._name),
+      kw($, 'max'),
+      field('size', $._expression),
+      '{',
+      repeat(choice($.class_field, $.function_declaration)),
+      '}',
+    ),
+
+    class_field: $ => seq(
+      field('name', $._name),
+      optional(seq(':', $.type_expression)),
+      optional(seq(op($, '='), field('value', $._expression))),
+    ),
+
+    // `talk|reply <from> -> <to> "Text" (when c)? ({ ... })?`
+    talk_declaration: $ => seq(
+      choice(kw($, 'talk'), kw($, 'reply')),
+      field('from', $._name),
+      op($, '->'),
+      field('to', $._name),
+      field('text', $._expression),
+      optional(seq(kw($, 'when'), field('condition', $._expression))),
+      optional(field('body', $.block)),
+    ),
+
+    // `new <kind> <id> like <record> { ... }`, dotted `new kind.id`, `new menu.m.option after ...`.
+    new_declaration: $ => seq(
+      kw($, 'new'),
+      field('target', choice(
+        seq(field('kind', $._name), $.record_id),
+        seq(field('kind', $._name), repeat1(seq('.', $.record_id))),
+      )),
+      optional(seq(kw($, 'like'), field('like', choice($.dotted_name, $.record_id)))),
+      optional(seq(
+        choice(kw($, 'before'), kw($, 'after')),
+        field('anchor', $.dotted_name),
+      )),
+      optional(seq(kw($, 'when'), field('condition', $._expression))),
+      field('body', $.record_block),
+    ),
+
+    record_id: $ => choice(
+      $.identifier,
+      $.identity_template,
+    ),
+
+    // `guard_{i}` identity template (`record_id_ident` in parse.rs).
+    identity_template: $ => seq(
+      $.identifier,
+      repeat1(seq(token.immediate('{'), $._expression, '}')),
+    ),
+
+    record_block: $ => seq(
+      '{',
+      repeat(choice(
+        ',',
+        $.record_field,
+        $.event_declaration,
+        $.every_declaration,
+        $.when_declaration,
+      )),
+      '}',
+    ),
+
+    record_field: $ => seq(
+      field('name', $._name),
+      optional(op($, '=')),
+      field('value', $.record_value),
+    ),
+
+    record_value: $ => choice(
+      $._expression,
+      $.record_literal,
+      $.bracket_list,
+    ),
+
+    record_literal: $ => seq(
+      '{',
+      repeat(choice(',', $.record_field)),
+      '}',
+    ),
+
+    bracket_list: $ => seq(
+      '[',
+      optional(seq($.list_item, repeat(seq(',', $.list_item)))),
+      ']',
+    ),
+
+    list_item: $ => choice(
+      $.record_pair,
+      $.record_value,
+    ),
+
+    // `rest 123` inside a kit layout list (`parse.rs` `record_list_body`).
+    record_pair: $ => prec(1, seq(
+      field('name', $._name),
+      field('value', $.record_value),
+    )),
+
+    // `override ...` (Native entry changed by name), including dialog line index `[n]`.
+    override_declaration: $ => seq(
+      kw($, 'override'),
+      field('target', $.dotted_name),
+      optional(seq('[', field('index', $.number), ']')),
+      optional($.parameters),
+      optional($.return_type),
+      optional(field('text', $.string)),
+      optional(seq(kw($, 'when'), field('condition', $._expression))),
+      optional(field('body', choice($.block, $.record_block))),
+    ),
+
+    // Earlier spelling kept in examples: `override menu start_phase_2 { on enter { ... } }`.
+    legacy_override_menu: $ => seq(
+      kw($, 'override'),
+      kw($, 'menu'),
+      field('name', $._name),
+      '{',
+      repeat($.event_declaration),
+      '}',
+    ),
+
+    when_declaration: $ => seq(
+      kw($, 'when'),
+      field('condition', $._expression),
+      '{',
+      repeat(choice($.event_declaration, $.every_declaration, $.when_declaration, ';')),
+      '}',
+    ),
+
+    every_declaration: $ => seq(
+      kw($, 'every'),
+      field('period', $._expression),
+      optional(seq(kw($, 'when'), field('condition', $._expression))),
+      field('body', $.block),
+    ),
+
+    // Item-level compile-time `for` (DIL_V1 section 13).
+    item_for_declaration: $ => seq(
+      kw($, 'for'),
+      field('variable', $._name),
+      kw($, 'in'),
+      $._for_range,
+      '{',
+      repeat($._item),
+      '}',
+    ),
+
+    migrate_declaration: $ => seq(
+      kw($, 'migrate'),
+      kw($, 'to'),
+      $.number,
+      field('body', $.block),
+    ),
+
+    // Earlier spelling kept in `examples/praven_start`: `mod praven_start`.
+    legacy_mod_declaration: $ => seq(
+      kw($, 'mod'),
+      field('name', $._name),
+    ),
+
+    // ---------------------------------------------------------------- types and signatures
+    parameters: $ => seq(
+      '(',
+      optional(seq($.parameter, repeat(seq(',', $.parameter)))),
+      ')',
+    ),
+
+    parameter: $ => seq(
+      field('name', $._name),
+      optional(seq(':', $.type_expression)),
+      optional(seq(op($, '='), field('default', $._expression))),
+    ),
+
+    return_type: $ => seq(
+      choice(op($, '->'), ':'),
+      choice(
+        $.type_expression,
+        seq('(', $.type_expression, repeat(seq(',', $.type_expression)), ')'),
+      ),
+    ),
+
+    type_expression: $ => choice(
+      $.function_type,
+      seq(
+        field('name', $._name),
+        optional(seq('[', field('size', $._expression), ']')),
+        optional(seq(kw($, 'of'), field('element', $._name))),
+        optional(seq(kw($, 'max'), field('max', $._expression))),
+      ),
+    ),
+
+    function_type: $ => seq(
+      kw($, 'fn'),
+      '(',
+      optional(seq($.type_expression, repeat(seq(',', $.type_expression)))),
+      ')',
+      optional(seq(
+        op($, '->'),
+        choice(
+          $.type_expression,
+          seq('(', $.type_expression, repeat(seq(',', $.type_expression)), ')'),
+        ),
+      )),
+    ),
+
+    // ---------------------------------------------------------------- statements
+    block: $ => seq(
+      '{',
+      repeat($._statement),
+      '}',
+    ),
+
+    _statement: $ => choice(
+      $.let_statement,
+      $.assignment,
+      $.function_call,
+      $.if_statement,
+      $.for_statement,
+      $.while_statement,
+      $.return_statement,
+      $.break_statement,
+      $.continue_statement,
+      $.wait_statement,
+      $.start_statement,
+      $.emit_statement,
+      $.after_statement,
+      $.ms_statement,
+      $.require_statement,
+      $.attempt_statement,
+      $.cancel_statement,
+    ),
+
+    let_statement: $ => choice(
+      // `let (a, b) = f()`
+      seq(
+        kw($, 'let'),
+        '(',
+        $._name,
+        repeat(seq(',', $._name)),
+        ')',
+        op($, '='),
+        field('value', $._expression),
+      ),
+      // `let l: list[8] of number = [1, 2]`
+      seq(
+        kw($, 'let'),
+        field('name', $._name),
+        ':',
+        field('type', $.type_expression),
+        optional(seq(op($, '='), choice($.bracket_list, field('value', $._expression)))),
+      ),
+      // `let name = value`
+      seq(
+        kw($, 'let'),
+        field('name', $._name),
+        op($, '='),
+        field('value', $._expression),
+      ),
+    ),
+
+    place: $ => seq(
+      field('path', $.dotted_name),
+      optional(seq('[', field('index', $._expression), ']')),
+      repeat(seq('.', field('field', $._name))),
+    ),
+
+    assignment: $ => seq(
+      field('left', $.place),
+      field('operator', choice(
+        op($, '='),
+        op($, '+='),
+        op($, '-='),
+        op($, '*='),
+        op($, '/='),
+        op($, '%='),
+      )),
+      field('right', $._expression),
+    ),
+
+    if_statement: $ => seq(
+      kw($, 'if'),
+      field('condition', $._expression),
+      field('consequence', $.block),
+      optional(seq(
+        kw($, 'else'),
+        choice(field('alternative', $.if_statement), field('alternative', $.block)),
+      )),
+    ),
+
+    _for_range: $ => seq(
+      $._expression,
+      optional(seq(op($, '..'), $._expression)),
+    ),
+
+    for_statement: $ => seq(
+      kw($, 'for'),
+      field('variable', $._name),
+      kw($, 'in'),
+      $._for_range,
+      optional(seq(kw($, 'where'), field('condition', $._expression))),
+      field('body', $.block),
+    ),
+
+    while_statement: $ => seq(
+      kw($, 'while'),
+      field('condition', $._expression),
+      optional(seq(kw($, 'max'), field('max', $._expression))),
+      field('body', $.block),
+    ),
+
+    return_statement: $ => seq(
+      kw($, 'return'),
+      optional(field('value', $._expression)),
+    ),
+
+    break_statement: $ => seq(kw($, 'break')),
+
+    continue_statement: $ => seq(kw($, 'continue')),
+
+    cancel_statement: $ => seq(
+      kw($, 'cancel'),
+      field('name', $._name),
+    ),
+
+    require_statement: $ => seq(
+      kw($, 'require'),
+      field('condition', $._expression),
+    ),
+
+    attempt_statement: $ => seq(
+      kw($, 'attempt'),
+      field('body', $.block),
+      repeat(seq(
+        kw($, 'else'),
+        optional(kw($, 'attempt')),
+        choice(field('else', $.block), field('else', $.if_statement)),
+      )),
+    ),
+
+    wait_statement: $ => seq(
+      kw($, 'wait'),
+      choice(
+        seq(kw($, 'until'), field('condition', $._expression)),
+        seq(
+          field('value', $._expression),
+          optional(seq(kw($, 'when'), field('condition', $._expression))),
+        ),
+      ),
+    ),
+
+    start_statement: $ => seq(
+      kw($, 'start'),
+      field('call', $.function_call),
+    ),
+
+    emit_statement: $ => seq(
+      kw($, 'emit'),
+      field('call', $.function_call),
+    ),
+
+    after_statement: $ => seq(
+      kw($, 'after'),
+      field('delay', $._expression),
+      field('body', $.block),
+    ),
+
+    // `ms { (op, args...) op(args...) }` raw Module System escape hatch.
+    ms_statement: $ => seq(
+      kw($, 'ms'),
+      '{',
+      repeat($.ms_operation),
+      '}',
+    ),
+
+    ms_operation: $ => choice(
+      // Tuple spelling `(op, arg, ...)`.
+      seq(
+        '(',
+        $.ms_operation_name,
+        optional(seq(',', $.ms_argument, repeat(seq(',', $.ms_argument)))),
+        ')',
+      ),
+      // Call spelling `op(arg, ...)`.
+      seq(
+        $.ms_operation_name,
+        '(',
+        optional(seq($.ms_argument, repeat(seq(',', $.ms_argument)))),
+        ')',
+      ),
+    ),
+
+    ms_operation_name: $ => seq(
+      repeat(seq($._name, op($, '|'))),
+      field('name', $._name),
+    ),
+
+    ms_argument: $ => choice(
+      seq(':', field('local', $._name)),
+      seq(op($, '$'), field('global', $._name)),
+      $._expression,
+    ),
+
+    // ---------------------------------------------------------------- expressions
+    _expression: $ => $._or_expression,
+
+    _or_expression: $ => choice(
+      $._and_expression,
+      prec.left(1, seq($._or_expression, kw($, 'or'), $._and_expression)),
+    ),
+
+    _and_expression: $ => choice(
+      $._not_expression,
+      prec.left(2, seq($._and_expression, kw($, 'and'), $._not_expression)),
+    ),
+
+    _not_expression: $ => choice(
+      $._comparison_expression,
+      prec.right(3, seq(kw($, 'not'), $._not_expression)),
+    ),
+
+    _comparison_expression: $ => choice(
+      $._bit_expression,
+      prec.left(4, seq(
+        $._bit_expression,
+        choice(
+          op($, '=='), op($, '!='), op($, '<'), op($, '<='), op($, '>'), op($, '>='),
+        ),
+        $._bit_expression,
+      )),
+    ),
+
+    _bit_expression: $ => choice(
+      $._add_expression,
+      prec.left(5, seq(
+        $._bit_expression,
+        choice(op($, '&'), op($, '|'), op($, '^'), op($, '<<'), op($, '>>')),
+        $._add_expression,
+      )),
+    ),
+
+    _add_expression: $ => choice(
+      $._mul_expression,
+      prec.left(6, seq(
+        $._add_expression,
+        choice(op($, '+'), op($, '-')),
+        $._mul_expression,
+      )),
+    ),
+
+    _mul_expression: $ => choice(
+      $._unary_expression,
+      prec.left(7, seq(
+        $._mul_expression,
+        choice(op($, '*'), op($, '/'), op($, '%')),
+        $._unary_expression,
+      )),
+    ),
+
+    _unary_expression: $ => choice(
+      $._primary_expression,
+      prec(8, seq(op($, '-'), $._unary_expression)),
+    ),
+
+    _primary_expression: $ => choice(
+      $.number,
+      $.duration,
+      $.rate,
+      $.color,
+      $.string,
+      $.dotted_name,
+      $.index_expression,
+      $.function_call,
+      $.tuple_or_paren,
+      $.start_expression,
+      $.wait_expression,
+      $.after_expression,
+      $.anonymous_function,
+      $.aggregate_expression,
+    ),
+
+    duration: $ => seq(
+      $.number,
+      field('unit', choice(...TIME_UNITS.map(word => alias(word, $.identifier)))),
+    ),
+
+    rate: $ => seq(
+      $.number,
+      kw($, 'per'),
+      field('unit', choice(...RATE_UNITS.map(word => alias(word, $.identifier)))),
+    ),
+
+    dotted_name: $ => seq(
+      field('root', $._name),
+      repeat(seq('.', field('member', $._name))),
+    ),
+
+    // Calls carry the final name in `name:` so the generated highlight query can colour
+    // calls and standard-library names (`function_call name: (identifier)`).
+    function_call: $ => seq(
+      repeat(seq(field('receiver', $._name), '.')),
+      field('name', $._name),
+      field('arguments', $.arguments),
+    ),
+
+    arguments: $ => seq(
+      '(',
+      optional(seq($.argument, repeat(seq(',', $.argument)))),
+      ')',
+    ),
+
+    argument: $ => choice(
+      seq(field('name', $._name), op($, '='), field('value', $._expression)),
+      $._expression,
+    ),
+
+    index_expression: $ => seq(
+      field('object', $.dotted_name),
+      '[',
+      field('index', $._expression),
+      ']',
+    ),
+
+    tuple_or_paren: $ => seq(
+      '(',
+      optional(seq($._expression, repeat(seq(',', $._expression)))),
+      ')',
+    ),
+
+    start_expression: $ => seq(
+      kw($, 'start'),
+      field('call', $.function_call),
+    ),
+
+    wait_expression: $ => seq(
+      kw($, 'wait'),
+      field('call', $.function_call),
+    ),
+
+    // `after <delay> { ... }` as a value (the handle of a flow).
+    after_expression: $ => seq(
+      kw($, 'after'),
+      field('delay', $._expression),
+      field('body', $.block),
+    ),
+
+    // `fn(x: number) -> number { ... }` as a value.
+    anonymous_function: $ => seq(
+      kw($, 'fn'),
+      field('parameters', $.parameters),
+      optional($.return_type),
+      field('body', $.block),
+    ),
+
+    // `count v in S [where c]`, `sum e for v in S [where c]`, ...
+    aggregate_expression: $ => choice(
+      seq(
+        choice(kw($, 'count'), kw($, 'any'), kw($, 'all')),
+        field('variable', $._name),
+        kw($, 'in'),
+        $._aggregate_iterable,
+        optional(seq(kw($, 'where'), field('condition', $._expression))),
+      ),
+      seq(
+        choice(kw($, 'sum'), kw($, 'min'), kw($, 'max')),
+        field('value', $._add_expression),
+        kw($, 'for'),
+        field('variable', $._name),
+        kw($, 'in'),
+        $._aggregate_iterable,
+        optional(seq(kw($, 'where'), field('condition', $._expression))),
+      ),
+    ),
+
+    _aggregate_iterable: $ => seq(
+      $._bit_expression,
+      optional(seq(op($, '..'), $._bit_expression)),
+    ),
   },
 });
+
+function kw($, word) {
+  return alias(word, $.identifier);
+}
+
+function op($, symbol) {
+  return alias(symbol, $.operator);
+}

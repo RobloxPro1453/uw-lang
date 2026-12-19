@@ -1066,7 +1066,7 @@ impl<'a> Parser<'a> {
             if let Some(today) = old_word(word, "item") {
                 self.error_coded(
                     t.span,
-                    format!("`{word}` is an earlier spelling\nhelp: {today}"),
+                    format!("`{word}` is an old UW keyword and is no longer accepted here\nuse the current form: {today}"),
                     crate::error::E4_OLD_WORD,
                 );
                 return Err(());
@@ -1106,14 +1106,23 @@ impl<'a> Parser<'a> {
     fn type_name(&mut self, what: &str) -> Result<Ident, ()> {
         let name = self.ident(what)?;
         if let Some(today) = old_word(&name.text, "type") {
-            self.error_coded(
-                name.span,
-                format!(
-                    "`{}` is an earlier spelling\nhelp: write `{today}`",
-                    name.text
-                ),
-                crate::error::E4_OLD_WORD,
-            );
+            if name.text == "int" {
+                // `int` has its own meaning (E0303: not a UW type), not the old-word family.
+                self.error_coded(
+                    name.span,
+                    "'int' is not a UW type; every number is 'number'\nwrite 'number' instead of 'int'",
+                    crate::error::E3_NOT_A_TYPE,
+                );
+            } else {
+                self.error_coded(
+                    name.span,
+                    format!(
+                        "`{}` is an old UW keyword and is no longer accepted here\nuse the current form: {today}",
+                        name.text
+                    ),
+                    crate::error::E4_OLD_WORD,
+                );
+            }
             return Err(());
         }
         Ok(name)
@@ -2228,7 +2237,10 @@ impl<'a> Parser<'a> {
             let at = self.peek().span;
             self.error_coded(
                 at,
-                "a class says how many of it can live at once: `class Camp max 16 { … }` (the engine has no heap)",
+                &format!(
+                    "a `class` needs its maximum size: `class {} max N {{ ... }}`\nadd `max N` after the class name, e.g. `class Camp max 16 {{ nights = 0 }}`",
+                    name.text
+                ),
                 crate::error::E1_CLASS_NEEDS_SIZE,
             );
             return Err(());

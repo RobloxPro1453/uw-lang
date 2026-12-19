@@ -578,7 +578,14 @@ impl Problem {
     pub fn from_error(error: &uw_core::Error, shown: String, text: Option<&Arc<str>>) -> Problem {
         let mut lines = error.message.lines();
         let message = lines.next().unwrap_or_default().trim_end().to_owned();
-        let help: Vec<&str> = lines.map(str::trim).filter(|line| !line.is_empty()).collect();
+        // Continuation lines are the error's suggestions. Some core producers still write a
+        // `help:` prefix on them; strip it here so the renderer's `= help:` is the only one.
+        let help: Vec<&str> = lines
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(|line| line.strip_prefix("help:").map(str::trim_start).unwrap_or(line))
+            .filter(|line| !line.is_empty())
+            .collect();
         let span = match (error.span, text) {
             (Some((start, end)), Some(text))
                 if error.line > 0
@@ -592,6 +599,11 @@ impl Problem {
             }
             _ => None,
         };
+        let code = if error.code.is_empty() {
+            "uw"
+        } else {
+            uw_core::error::canonical_code(error.code)
+        };
         Problem {
             path: Some(shown),
             line: error.line,
@@ -599,7 +611,7 @@ impl Problem {
             help: (!help.is_empty()).then(|| help.join("\n")),
             span,
             text: text.cloned(),
-            code: "uw",
+            code,
             severity: uw_diag::Severity::Error,
         }
     }
@@ -621,8 +633,8 @@ impl Problem {
 
     /// The error as `uw build` prints it: `error: …`, `--> file:line:col`, the source line, `^^^` under
     /// the place and one `help:` line per suggestion (the `uw_diag` layout of the old front end).
-    /// A checker finding carries its canonical code, so its frame is the checker's own
-    /// `error[E0302]: …` / `warning[W0302]: …`; a lowering problem (`code == "uw"`) keeps `error:`.
+    /// A catalogued finding carries its canonical code, so its frame is `error[E0302]: …` /
+    /// `error[E0307]: …` / `warning[W0302]: …`; an uncatalogued problem (`code == "uw"`) keeps `error:`.
     pub fn render(&self) -> String {
         let Some(path) = &self.path else { return self.message.clone() };
         if let (Some((start, end)), Some(text)) = (self.span, &self.text) {
@@ -636,10 +648,15 @@ impl Problem {
             return diag.render(&uw_diag::SourceFile::new(path.as_str(), text.as_ref()));
         }
         let word = self.severity.word();
-        let mut out = if self.line > 0 {
-            format!("{word}: {}\n --> {path}:{}", self.message, self.line)
+        let label = if self.code == "uw" {
+            word.to_owned()
         } else {
-            format!("{word}: {}\n --> {path}", self.message)
+            format!("{word}[{}]", self.code)
+        };
+        let mut out = if self.line > 0 {
+            format!("{label}: {}\n --> {path}:{}", self.message, self.line)
+        } else {
+            format!("{label}: {}\n --> {path}", self.message)
         };
         let gutter = self.line.to_string().len();
         let source = self.text.as_deref().and_then(|text| text.lines().nth((self.line as usize).checked_sub(1)?));
@@ -800,13 +817,14 @@ pub(crate) struct GatedLowering {
 /// Why a gated lowering stopped. `Problems` is the ungated lowering's own failures (parse,
 /// imports, modules, lowering); `Checker` carries every checker finding (the build prints them
 /// and fails on the error count, exactly as the old `build.rs` gate did); `ScaleGuard` is the
-/// `KAYIT KIRAR` refusal of [`uw_core::check::lock_declared_scales`] verbatim, with the findings
-/// computed before it (warnings the old gate printed before the refusal stopped the build).
+/// save-break refusal of [`uw_core::check::lock_declared_scales`] as a coded `E0307` problem
+/// (path `slots.lock`, no source span), with the findings computed before it (warnings the old
+/// gate printed before the refusal stopped the build).
 #[derive(Debug)]
 pub(crate) enum LowerProjectError {
     Problems(Vec<Problem>),
     Checker(Vec<Problem>),
-    ScaleGuard(String, Vec<Problem>),
+    ScaleGuard(Problem, Vec<Problem>),
 }
 
 /// Parses and lowers the project. Errors come back with their place and the file's text, so the
@@ -835,7 +853,7 @@ pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock, debug: bool) ->
 /// `lower_with` and before anything is written (W9-16 K1): the checker runs over the kept files
 /// ([`checker_problems`], the one loop `uw check` shares); an E-finding aborts as [`LowerProjectError::Checker`]; then every
 /// declared field's scale is locked into the in-memory lock clone
-/// ([`uw_core::check::lock_declared_scales`]), so a `KAYIT KIRAR` refusal aborts as
+/// ([`uw_core::check::lock_declared_scales`]), so a save-break refusal aborts as
 /// [`LowerProjectError::ScaleGuard`] with the lock on disk untouched — `run` has not written
 /// `flows.lock` or `slots.lock` yet at this point, which is exactly the atomicity the old
 /// `build.rs` gate (after those writes) could not give. On success the lowered `slot_lock`
@@ -931,7 +949,8 @@ fn lower_project_inner(
         let before_scales = lock.clone();
         let refs: Vec<_> = parsed.iter().collect();
         if let Err(err) = uw_core::check::lock_declared_scales(&mut lock, &refs) {
-            return Err(LowerProjectError::ScaleGuard(err.message, checker));
+            let problem = Problem::from_error(&err, err.file.clone(), None);
+            return Err(LowerProjectError::ScaleGuard(problem, checker));
         }
         scale_changed = lock != before_scales;
     }
@@ -2633,9 +2652,14 @@ pub fn run(opts: build::Options) -> Result<(), String> {
                 if errors == 1 { "error" } else { "errors" }
             ));
         }
-        Err(LowerProjectError::ScaleGuard(message, diags)) => {
+        Err(LowerProjectError::ScaleGuard(problem, diags)) => {
             let _ = build::emit_checker_problems(&dir, &diags, opts.json);
-            return Err(message);
+            if opts.json {
+                json_problems(&dir, std::slice::from_ref(&problem));
+            } else {
+                crate::anlam::eprint_noted([problem.render()]);
+            }
+            return Err("1 error found; nothing was built".to_owned());
         }
     };
     let GatedLowering { lowered, checker, scale_changed, modules_changed, placements_changed } = gated;
@@ -4450,7 +4474,7 @@ import deneme.stamina
             Ok(gated) => gated.checker,
             Err(LowerProjectError::Checker(diags)) => diags,
             Err(LowerProjectError::Problems(problems)) => panic!("lowering problems: {problems:?}"),
-            Err(LowerProjectError::ScaleGuard(message, _)) => panic!("scale guard: {message}"),
+            Err(LowerProjectError::ScaleGuard(problem, _)) => panic!("scale guard: {}", problem.render()),
         }
     }
 
@@ -4461,7 +4485,7 @@ import deneme.stamina
         let diags = gated_checker_problems(&dir);
         let e2 = diags.iter().find(|d| d.code == uw_core::error::E0302_TYPE_MISUSE).expect("an E2 finding");
         assert!(e2.is_error());
-        assert!(e2.render().starts_with("error[E0302]:") && e2.render().contains("arithmetic needs numbers"), "{}", e2.render());
+        assert!(e2.render().starts_with("error[E0302]:") && e2.render().contains("`+` needs numbers, found text and number"), "{}", e2.render());
         assert_eq!(problem_split(&diags).0, 1, "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
         let _ = fs::remove_dir_all(&dir);
 
@@ -4471,7 +4495,9 @@ import deneme.stamina
         match lower_project_gated(&dir, kit_atlas(), &SlotLock::new(), false) {
             Err(LowerProjectError::Problems(problems)) => {
                 let text = problems.iter().map(Problem::render).collect::<Vec<_>>().join("\n");
-                assert!(text.contains("`int` is an earlier spelling"), "{text}");
+                assert!(problems[0].code == "E0303", "{problems:?}");
+                assert!(text.starts_with("error[E0303]: 'int' is not a UW type; every number is 'number'"), "{text}");
+                assert!(text.contains("= help: write 'number' instead of 'int'"), "{text}");
             }
             other => panic!("expected the parser's problems, got {}", if other.is_ok() { "Ok" } else { "a gate refusal" }),
         }
@@ -4509,8 +4535,44 @@ import deneme.stamina
         assert_eq!(v["line"], 1);
         assert!(v["column"].as_u64().is_some_and(|c| c >= 1), "{v}");
         assert!(v["file"].as_str().is_some_and(|f| f.ends_with("main.uw")), "{v}");
-        assert!(v["help"].as_str().is_some_and(|h| h.contains("both sides")), "{v}");
+        assert!(v["help"].as_str().is_some_and(|h| h.contains("write a number on each side of `+`")), "{v}");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn from_error_keeps_the_catalog_code_and_prints_one_help_prefix() {
+        // L13: every core lowering/parser code survives into Problem (not the literal "uw"),
+        // and an embedded `help:` line does not become `= help: help:`.
+        for short in ["E1", "E4", "E5", "E6", "E7", "E8"] {
+            let err = uw_core::Error {
+                file: "main.uw".to_owned(),
+                line: 0,
+                message: "first line\nhelp: second line".to_owned(),
+                span: None,
+                code: short,
+            };
+            let p = Problem::from_error(&err, "main.uw".to_owned(), None);
+            let long = uw_core::error::canonical_code(short);
+            if short == "E7" {
+                assert_eq!(p.code, "E0307", "{short}");
+                let rendered = p.render();
+                assert!(rendered.starts_with("error[E0307]: first line"), "{rendered}");
+                assert!(rendered.contains("= help: second line"), "{rendered}");
+                assert!(!rendered.contains("help: help:"), "{rendered}");
+            } else {
+                assert_eq!(p.code, long, "{short}");
+                assert_eq!(p.code, uw_core::error::canonical_code(long), "{short}");
+            }
+            assert_eq!(p.help.as_deref(), Some("second line"), "{short}");
+        }
+        // An uncatalogued lowering error keeps the historical plain `error:` frame.
+        let plain = Problem::from_error(
+            &uw_core::Error { file: "main.uw".to_owned(), line: 0, message: "plain".to_owned(), ..Default::default() },
+            "main.uw".to_owned(),
+            None,
+        );
+        assert_eq!(plain.code, "uw");
+        assert!(plain.render().starts_with("error: plain"), "{}", plain.render());
     }
 
     #[test]
@@ -4584,8 +4646,14 @@ import deneme.stamina
         let dir = project(&[("main.uw", "var troop.loyalty = 1.5\n")]);
         let lock = SlotLock::parse("[schema]\nformat = 2\nsave_schema = 0\n\n[scale]\n\"troop.loyalty\" = \"raw\"\n").unwrap();
         match lower_project_gated(&dir, kit_atlas(), &lock, false) {
-            Err(LowerProjectError::ScaleGuard(message, _)) => {
-                assert!(message.contains("KAYIT KIRAR") && message.contains("troop.loyalty"), "{message}");
+            Err(LowerProjectError::ScaleGuard(problem, _)) => {
+                assert_eq!(problem.code, "E0307");
+                let rendered = problem.render();
+                assert!(
+                    rendered.starts_with("error[E0307]: save break: field 'troop.loyalty' was \"raw\" in slots.lock and is now \"milli\""),
+                    "{rendered}"
+                );
+                assert!(rendered.contains("= help: keep its scale as \"raw\", or give the field a new name"), "{rendered}");
             }
             Err(LowerProjectError::Checker(_)) => panic!("expected the scale guard, got checker findings"),
             Err(LowerProjectError::Problems(problems)) => panic!("expected the scale guard, got {problems:?}"),
@@ -4667,7 +4735,7 @@ import deneme.stamina
         let original = "[schema]\nformat = 2\nsave_schema = 0\n\n[scale]\n\"troop.loyalty\" = \"raw\"\n";
         fs::write(&lock_path, original).unwrap();
         let err = run(gate_options(&root, &proj)).unwrap_err();
-        assert!(err.contains("KAYIT KIRAR") && err.contains("troop.loyalty"), "{err}");
+        assert_eq!(err, "1 error found; nothing was built");
         assert!(!err.contains("Python 2.7 not found"), "{err}");
         assert_eq!(fs::read_to_string(&lock_path).unwrap(), original, "slots.lock is untouched");
         assert!(!proj.join(FLOWS_LOCK_FILE).exists(), "flows.lock was not created");

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { IDockviewPanelProps } from "dockview-react";
 import { Check, FolderOpen, Info, Package, RefreshCw, X } from "lucide-react";
 import { api, dialogs, inTauri } from "../../api";
+import { createSingleFileEditCommand } from "../../history";
+import { studioFileIO } from "../../historyRuntime";
 import { useStudio } from "../../store";
 import CenterNote from "../../components/CenterNote";
 
@@ -42,7 +44,15 @@ function withVersion(iniText: string, version: string): string {
 }
 
 export default function PackagePanel(_props: IDockviewPanelProps) {
-  const { workspace, pushConsole } = useStudio();
+  const {
+    workspace,
+    pushConsole,
+    history,
+    historyState,
+    historyExecute,
+    historyUndo,
+    historyRedo,
+  } = useStudio();
   const [checklist, setChecklist] = useState<Checklist | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +119,28 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
     void load();
   }, [load]);
 
+  // Shared history post-change hook (S28): undo/redo of a package step writes
+  // module.ini atomically, so refresh the checklist from disk to show the
+  // version that is now actually stored.
+  useEffect(() => {
+    return history.subscribe((event) => {
+      if (event.workshop !== "package") return;
+      if (event.type === "error" && event.error) {
+        setActionError(event.error.message);
+        setMessage(null);
+        return;
+      }
+      if (event.type !== "undo" && event.type !== "redo") return;
+      setActionError(null);
+      setMessage(
+        event.type === "undo"
+          ? `Geri alındı: ${event.label ?? "sürüm değişikliği"}`
+          : `Yinelendi: ${event.label ?? "sürüm değişikliği"}`,
+      );
+      void load();
+    });
+  }, [history, load]);
+
   const bumpVersion = async () => {
     if (!checklist?.iniPath || checklist.iniText === null || busy) return;
     const next = versionDraft.trim();
@@ -120,10 +152,31 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
     setActionError(null);
     setMessage(null);
     try {
-      const updated = withVersion(checklist.iniText, next);
-      await api.writeTextFile(checklist.iniPath, updated);
+      // Read the current file right before building the reversible step: the
+      // step verifies this exact content again before its atomic write, so an
+      // external edit made after load is never overwritten.
+      const before = await api.readTextFile(checklist.iniPath);
+      const updated = withVersion(before, next);
+      if (updated === before) {
+        setMessage(`Sürüm zaten ${next}: yazılacak değişiklik yok.`);
+        return;
+      }
+      const previousVersion = parseVersion(before) ?? "—";
+      const res = await historyExecute(
+        createSingleFileEditCommand(studioFileIO, {
+          label: `module.ini sürümü: ${previousVersion} → ${next}`,
+          workshop: "package",
+          path: checklist.iniPath,
+          before,
+          after: updated,
+        }),
+      );
+      if (!res.ok) {
+        setActionError(res.error?.message ?? "Sürüm yazılamadı.");
+        return;
+      }
       pushConsole(`✔ module.ini sürümü güncellendi: ${next}`);
-      setMessage(`Sürüm yazıldı: ${next}`);
+      setMessage(`Sürüm yazıldı: ${next} (Ctrl+Z ile geri alabilirsiniz)`);
       await load();
     } catch (e: unknown) {
       setActionError(e instanceof Error ? e.message : String(e));
@@ -289,6 +342,32 @@ export default function PackagePanel(_props: IDockviewPanelProps) {
                   onClick={() => void bumpVersion()}
                 >
                   {busy === "bump" ? "Yazılıyor..." : "Sürümü Yaz"}
+                </button>
+                <button
+                  type="button"
+                  className="uw-btn uw-btn-sm"
+                  disabled={!historyState.canUndo || historyState.busy || busy !== null}
+                  title={
+                    historyState.canUndo
+                      ? `Geri al: ${historyState.undoLabel ?? ""}`
+                      : "Geri alınacak adım yok"
+                  }
+                  onClick={() => void historyUndo()}
+                >
+                  Geri Al
+                </button>
+                <button
+                  type="button"
+                  className="uw-btn uw-btn-sm"
+                  disabled={!historyState.canRedo || historyState.busy || busy !== null}
+                  title={
+                    historyState.canRedo
+                      ? `Yinele: ${historyState.redoLabel ?? ""}`
+                      : "Yinelenebilecek adım yok"
+                  }
+                  onClick={() => void historyRedo()}
+                >
+                  Yinele
                 </button>
               </div>
             </div>

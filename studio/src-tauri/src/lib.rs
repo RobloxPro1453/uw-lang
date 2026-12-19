@@ -8,6 +8,7 @@ mod brf;
 mod commands;
 mod dto;
 mod image_dds;
+mod lsp_bridge;
 mod map_terrain;
 mod map_zones;
 mod sim;
@@ -23,6 +24,7 @@ use commands::*;
 #[allow(unused_imports)]
 use dto::*;
 use image_dds::*;
+use lsp_bridge::*;
 use map_terrain::*;
 use map_zones::*;
 use workspace_tools::*;
@@ -49,7 +51,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
+        .manage(lsp_bridge::LspState::default())
         .invoke_handler(tauri::generate_handler![
+            lsp_start,
+            lsp_send,
+            lsp_stop,
             load_mod,
             get_block_text,
             get_record_text,
@@ -110,7 +116,10 @@ pub fn run() {
             photocraft_path,
             photocraft_ensure,
             parse_brf_summary,
-            parse_brf_mesh
+            parse_brf_mesh,
+            parse_brf_mesh_view,
+            parse_brf_animation,
+            parse_brf_bodies
         ])
         .run(tauri::generate_context!())
         .expect("error while running UW Studio");

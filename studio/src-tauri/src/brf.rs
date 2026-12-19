@@ -828,6 +828,619 @@ pub(crate) fn parse_brf_mesh_with_parser(
 }
 
 
+// ---------------------------------------------------------------------------
+// S26: full 3D-viewer bridge over the lossless BRF document (S22 model)
+// ---------------------------------------------------------------------------
+
+/// Bound for the lossless-document cache (same policy as the old origin
+/// cache in `state.rs`: 4 entries, 128 MiB of on-disk size, clear on
+/// overflow, failures never cached).
+const BRF_LOSSLESS_CACHE_MAX_ENTRIES: usize = 4;
+const BRF_LOSSLESS_CACHE_MAX_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
+
+static BRF_LOSSLESS_CACHE: std::sync::LazyLock<
+    std::sync::Mutex<BTreeMap<crate::state::BrfOriginCacheKey, Arc<uw_studio::brf_lossless::BrfDoc>>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(BTreeMap::new()));
+
+/// Parse (or serve from the bounded cache) the lossless document at `path`.
+/// A fresh stat builds the cache key; parse failures are never stored.
+pub(crate) fn load_brf_lossless(path: &str) -> Result<Arc<uw_studio::brf_lossless::BrfDoc>, String> {
+    let fingerprint = brf_origin_cache_key(Path::new(path));
+    if let Some(key) = &fingerprint {
+        if let Ok(entries) = BRF_LOSSLESS_CACHE.lock() {
+            if let Some(hit) = entries.get(key) {
+                return Ok(Arc::clone(hit));
+            }
+        }
+    }
+    let bytes = read_brf_bytes(path)?;
+    let size = bytes.len() as u64;
+    let doc = uw_studio::brf_lossless::parse_brf_lossless(&bytes)
+        .map_err(|e| format!("{path}: {e}"))?;
+    let doc = Arc::new(doc);
+    if let Some(key) = fingerprint {
+        if brf_origin_cache_key(Path::new(path)).as_ref() == Some(&key) {
+            if let Ok(mut entries) = BRF_LOSSLESS_CACHE.lock() {
+                entries.retain(|k, _| k.path != key.path);
+                if size <= BRF_LOSSLESS_CACHE_MAX_TOTAL_BYTES {
+                    let total: u64 = entries.keys().map(|k| k.size).sum();
+                    if entries.len() >= BRF_LOSSLESS_CACHE_MAX_ENTRIES
+                        || total + size > BRF_LOSSLESS_CACHE_MAX_TOTAL_BYTES
+                    {
+                        entries.clear();
+                    }
+                    entries.insert(key, Arc::clone(&doc));
+                }
+            }
+        }
+    }
+    Ok(doc)
+}
+
+fn finite_or_zero(v: f32) -> f32 {
+    if v.is_finite() {
+        v
+    } else {
+        0.0
+    }
+}
+
+fn vec3_out(v: [f32; 3]) -> [f32; 3] {
+    [finite_or_zero(v[0]), finite_or_zero(v[1]), finite_or_zero(v[2])]
+}
+
+fn i32s_to_base64_le(values: &[i32]) -> String {
+    use base64::Engine as _;
+    let mut bytes = Vec::with_capacity(values.len() * 4);
+    for v in values {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    base64::engine::general_purpose::STANDARD.encode(&bytes)
+}
+
+fn brf_slot_texture_path(brf_path: &Path, name: &str) -> Option<String> {
+    if name.is_empty() || name.eq_ignore_ascii_case("none") {
+        return None;
+    }
+    resolve_brf_texture_path(brf_path, name).map(|p| p.to_string_lossy().into_owned())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn brf_material_slot_out(
+    brf_path: &Path,
+    name: String,
+    flags: u32,
+    shader_name: String,
+    diffuse_a: String,
+    diffuse_b: String,
+    bump: String,
+    environ: String,
+    specular: String,
+    specular_coeff: f32,
+    specular_color: [f32; 3],
+) -> BrfMaterialSlotOut {
+    let path_of = |slot: &str| brf_slot_texture_path(brf_path, slot);
+    BrfMaterialSlotOut {
+        diffuse_a_path: path_of(&diffuse_a),
+        diffuse_b_path: path_of(&diffuse_b),
+        bump_path: path_of(&bump),
+        environ_path: path_of(&environ),
+        specular_path: path_of(&specular),
+        name,
+        flags,
+        shader_name,
+        diffuse_a,
+        diffuse_b,
+        bump,
+        environ,
+        specular,
+        specular_coeff: finite_or_zero(specular_coeff),
+        specular_color: vec3_out(specular_color),
+    }
+}
+
+/// Resolve the material (local section first, then sibling `.brf` files) for
+/// the viewer: every texture slot plus its resolved `.dds` path. Returns the
+/// material (if found) and any warnings (missing material / sibling errors).
+fn resolve_brf_view_material(
+    doc: &uw_studio::brf_lossless::BrfDoc,
+    brf_path: &Path,
+    material_name: &str,
+    sibling_cache: Option<&crate::state::BrfMaterialCache>,
+) -> (Option<BrfMaterialSlotOut>, Vec<String>) {
+    use uw_studio::brf_lossless::SectionBody;
+    use uw_studio::brf_model::decode_name;
+    let mut warnings = Vec::new();
+    if material_name.is_empty() {
+        return (None, warnings);
+    }
+    let local = doc.sections.iter().find_map(|sec| match &sec.body {
+        SectionBody::Material(mats) => mats
+            .iter()
+            .find(|m| decode_name(&m.name_raw) == material_name),
+        _ => None,
+    });
+    if let Some(m) = local {
+        let rgb = m.specular_rgb();
+        let out = brf_material_slot_out(
+            brf_path,
+            material_name.to_string(),
+            m.flags,
+            decode_name(&m.shader_raw),
+            decode_name(&m.diffuse_a_raw),
+            decode_name(&m.diffuse_b_raw),
+            decode_name(&m.bump_raw),
+            decode_name(&m.environ_raw),
+            decode_name(&m.specular_raw),
+            m.coeff(),
+            rgb,
+        );
+        return (Some(out), warnings);
+    }
+    let wanted: BTreeSet<String> = std::iter::once(material_name.to_string()).collect();
+    let resolution = resolve_brf_sibling_materials(brf_path, &wanted, sibling_cache);
+    warnings.extend(resolution.warnings.iter().cloned());
+    match resolution.found.get(material_name) {
+        Some((mat, source)) => {
+            warnings.push(format!(
+                "mesh material '{material_name}' is not in this file; resolved from sibling file '{}'",
+                source
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| source.display().to_string())
+            ));
+            let out = brf_material_slot_out(
+                brf_path,
+                mat.name.clone(),
+                mat.flags,
+                mat.shader_name.clone(),
+                mat.diffuse_a.clone(),
+                mat.diffuse_b.clone(),
+                mat.bump.clone(),
+                mat.environ.clone(),
+                mat.specular.clone(),
+                mat.specular_coeff,
+                mat.specular_color,
+            );
+            (Some(out), warnings)
+        }
+        None => {
+            warnings.push(format!(
+                "material '{material_name}' was not found in this file or in {} sibling .brf file(s) searched in '{}'",
+                resolution.searched,
+                resolution.dir.display()
+            ));
+            (None, warnings)
+        }
+    }
+}
+
+fn brf_skeletons_out(doc: &uw_studio::brf_lossless::BrfDoc) -> Vec<BrfSkeletonOut> {
+    use uw_studio::brf_lossless::SectionBody;
+    use uw_studio::brf_model::decode_name;
+    let mut out = Vec::new();
+    for sec in &doc.sections {
+        if let SectionBody::Skeleton(skels) = &sec.body {
+            for skel in skels {
+                out.push(BrfSkeletonOut {
+                    name: decode_name(&skel.name_raw),
+                    bones: skel
+                        .bones
+                        .iter()
+                        .map(|b| BrfBoneOut {
+                            parent: b.parent,
+                            name: decode_name(&b.name_raw),
+                            translation: vec3_out(b.translation_f32()),
+                            axis_x: vec3_out(b.axis_x_f32()),
+                            axis_y: vec3_out(b.axis_y_f32()),
+                            axis_z: vec3_out(b.axis_z_f32()),
+                        })
+                        .collect(),
+                });
+            }
+        }
+    }
+    out
+}
+
+fn brf_animation_infos_out(doc: &uw_studio::brf_lossless::BrfDoc) -> Vec<BrfAnimationInfoOut> {
+    use uw_studio::brf_lossless::SectionBody;
+    use uw_studio::brf_model::decode_name;
+    let mut out = Vec::new();
+    for sec in &doc.sections {
+        if let SectionBody::SkeletonAnim(anims) = &sec.body {
+            for a in anims {
+                let (rot, root) = a.key_counts();
+                out.push(BrfAnimationInfoOut {
+                    name: decode_name(&a.name_raw),
+                    bone_tracks: a.bone_tracks.len(),
+                    rotation_keys: rot,
+                    root_keys: root,
+                    min_frame: a.min_frame_index(),
+                    max_frame: a.max_frame_index(),
+                });
+            }
+        }
+    }
+    out
+}
+
+fn body_part_out(part: &uw_studio::brf_lossless::BodyPart) -> BrfBodyPartOut {
+    use uw_studio::brf_lossless::BodyPart;
+    let to_f32 = |v: [u32; 3]| -> [f32; 3] {
+        vec3_out([
+            f32::from_bits(v[0]),
+            f32::from_bits(v[1]),
+            f32::from_bits(v[2]),
+        ])
+    };
+    match part {
+        BodyPart::Composite(children) => BrfBodyPartOut::Composite {
+            children: children.iter().map(body_part_out).collect(),
+        },
+        BodyPart::Sphere {
+            radius_bits,
+            center,
+            flags,
+        } => BrfBodyPartOut::Sphere {
+            radius: finite_or_zero(f32::from_bits(*radius_bits)),
+            center: to_f32(*center),
+            flags: *flags,
+        },
+        BodyPart::Capsule {
+            radius_bits,
+            end_a,
+            end_b,
+            flags,
+        } => BrfBodyPartOut::Capsule {
+            radius: finite_or_zero(f32::from_bits(*radius_bits)),
+            end_a: to_f32(*end_a),
+            end_b: to_f32(*end_b),
+            flags: *flags,
+        },
+        BodyPart::Face { vertices, flags } => BrfBodyPartOut::Face {
+            vertices: vertices.iter().map(|v| to_f32(*v)).collect(),
+            flags: *flags,
+        },
+        BodyPart::Manifold {
+            vertices,
+            polygons,
+        } => BrfBodyPartOut::Manifold {
+            vertices: vertices.iter().map(|v| to_f32(*v)).collect(),
+            polygons: polygons.iter().map(|p| p.indices.clone()).collect(),
+        },
+    }
+}
+
+/// Core of `parse_brf_mesh_view` (no Tauri state; unit-testable).
+pub(crate) fn parse_brf_mesh_view_inner(
+    path: String,
+    mesh_name: String,
+    sibling_cache: Option<&crate::state::BrfMaterialCache>,
+) -> Result<BrfMeshViewOut, String> {
+    use uw_studio::brf_lossless::SectionBody;
+    use uw_studio::brf_model::decode_name;
+    let doc = load_brf_lossless(&path)?;
+    let mesh = doc
+        .sections
+        .iter()
+        .find_map(|sec| match &sec.body {
+            SectionBody::Mesh(meshes) => {
+                meshes.iter().find(|m| decode_name(&m.name_raw) == mesh_name)
+            }
+            _ => None,
+        })
+        .ok_or_else(|| {
+            let names: Vec<String> = doc
+                .sections
+                .iter()
+                .filter_map(|sec| match &sec.body {
+                    SectionBody::Mesh(meshes) => Some(
+                        meshes
+                            .iter()
+                            .map(|m| decode_name(&m.name_raw))
+                            .collect::<Vec<_>>(),
+                    ),
+                    _ => None,
+                })
+                .flatten()
+                .collect();
+            format!(
+                "no mesh '{mesh_name}' in {path} (meshes in file: {})",
+                if names.is_empty() {
+                    "<none>".to_string()
+                } else {
+                    names.join(", ")
+                }
+            )
+        })?;
+
+    let material_name = decode_name(&mesh.material_raw);
+    let (material, mut warnings) =
+        resolve_brf_view_material(&doc, Path::new(&path), &material_name, sibling_cache);
+
+    let mut positions = Vec::with_capacity(mesh.vertices.len() * 3);
+    let mut normals = Vec::with_capacity(mesh.vertices.len() * 3);
+    let mut uvs = Vec::with_capacity(mesh.vertices.len() * 2);
+    let mut tangents = Vec::new();
+    let mut handedness = Vec::new();
+    let mut colors: Vec<u32> = Vec::with_capacity(mesh.vertices.len());
+    let mut pos_indices: Vec<i32> = Vec::with_capacity(mesh.vertices.len());
+    let mut any_non_white = false;
+    for v in &mesh.vertices {
+        let p = if v.pos_idx >= 0 {
+            mesh.position_f32(v.pos_idx as usize).unwrap_or([0.0; 3])
+        } else {
+            [0.0; 3]
+        };
+        positions.extend_from_slice(&vec3_out(p));
+        normals.extend_from_slice(&vec3_out(v.normal_f32()));
+        uvs.extend_from_slice(&v.uv_f32());
+        colors.push(v.color);
+        pos_indices.push(v.pos_idx);
+        if v.color != 0xFFFF_FFFF {
+            any_non_white = true;
+        }
+        if let Some((t, hand)) = v.tangent_f32() {
+            tangents.extend_from_slice(&vec3_out(t));
+            handedness.push(hand);
+        }
+    }
+    let indices: Vec<u32> = mesh
+        .triangles
+        .iter()
+        .flatten()
+        .map(|&i| if i < 0 { 0 } else { i as u32 })
+        .collect();
+    let extra_frames: Vec<BrfExtraFrameOut> = mesh
+        .extra_frames
+        .iter()
+        .map(|f| {
+            let pos: Vec<f32> = f
+                .positions
+                .iter()
+                .flat_map(|v| vec3_out(vec3_raw(*v)))
+                .collect();
+            let nrm: Vec<f32> = f
+                .normals
+                .iter()
+                .flat_map(|v| vec3_out(vec3_raw(*v)))
+                .collect();
+            BrfExtraFrameOut {
+                time: f.time,
+                position_count: f.positions.len(),
+                normal_count: f.normals.len(),
+                positions: f32s_to_base64_le(&pos),
+                normals: f32s_to_base64_le(&nrm),
+            }
+        })
+        .collect();
+    let skin_groups: Vec<BrfSkinGroupOut> = mesh
+        .bone_groups
+        .iter()
+        .map(|g| {
+            let verts: Vec<i32> = g.entries.iter().map(|e| e.vertex_idx).collect();
+            let weights: Vec<f32> = g
+                .entries
+                .iter()
+                .map(|e| finite_or_zero(f32::from_bits(e.weight_bits)))
+                .collect();
+            BrfSkinGroupOut {
+                bone_id: g.bone_id,
+                vertex_indices: i32s_to_base64_le(&verts),
+                weights: f32s_to_base64_le(&weights),
+            }
+        })
+        .collect();
+
+    let texture_name = material
+        .as_ref()
+        .map(|m| m.diffuse_a.clone())
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("none"));
+    let texture_path = texture_name
+        .as_ref()
+        .and_then(|name| resolve_brf_texture_path(Path::new(&path), name))
+        .map(|p| p.to_string_lossy().into_owned());
+    if material.is_some() && texture_name.is_none() {
+        warnings.push(format!(
+            "mesh '{}' material '{material_name}' has no diffuse texture",
+            decode_name(&mesh.name_raw)
+        ));
+    }
+    if let Some(name) = &texture_name {
+        if texture_path.is_none() {
+            warnings.push(format!(
+                "texture '{name}' not found next to the .brf (looked in ../Textures, Textures and the .brf folder itself)"
+            ));
+        }
+    }
+    let bbox = mesh.bbox().map(|b| BrfBboxOut {
+        min: b.min,
+        max: b.max,
+    });
+    let file_name = Path::new(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let detail = BrfMeshDetailOut {
+        path: path.clone(),
+        file_name,
+        name: decode_name(&mesh.name_raw),
+        material_name,
+        flags: mesh.flags,
+        vertex_count: mesh.vertices.len(),
+        triangle_count: mesh.triangles.len(),
+        bbox,
+        positions: f32s_to_base64_le(&positions),
+        normals: f32s_to_base64_le(&normals),
+        uvs: f32s_to_base64_le(&uvs),
+        indices: u32s_to_base64_le(&indices),
+        colors: if any_non_white {
+            Some(u32s_to_base64_le(&colors))
+        } else {
+            None
+        },
+        tangents: (!tangents.is_empty()).then(|| f32s_to_base64_le(&tangents)),
+        tangent_handedness: (!handedness.is_empty()).then(|| {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.encode(&handedness)
+        }),
+        texture_name,
+        texture_path,
+        warnings,
+    };
+    Ok(BrfMeshViewOut {
+        detail,
+        pos_indices: i32s_to_base64_le(&pos_indices),
+        extra_frames,
+        skin_groups,
+        skeletons: brf_skeletons_out(&doc),
+        animations: brf_animation_infos_out(&doc),
+        material,
+    })
+}
+
+fn vec3_raw(v: [u32; 3]) -> [f32; 3] {
+    [
+        f32::from_bits(v[0]),
+        f32::from_bits(v[1]),
+        f32::from_bits(v[2]),
+    ]
+}
+
+#[tauri::command]
+pub(crate) async fn parse_brf_mesh_view(
+    path: String,
+    mesh_name: String,
+    state: State<'_, AppState>,
+) -> Result<BrfMeshViewOut, String> {
+    let sibling_cache = state.brf_sibling_materials.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        parse_brf_mesh_view_inner(path, mesh_name, Some(&sibling_cache))
+    })
+    .await
+    .map_err(|e| format!("brf task panicked: {e}"))?
+}
+
+/// Core of `parse_brf_animation` (one skeleton animation with all raw keys).
+pub(crate) fn parse_brf_animation_inner(
+    path: String,
+    animation_name: String,
+) -> Result<BrfAnimationOut, String> {
+    use uw_studio::brf_lossless::SectionBody;
+    use uw_studio::brf_model::decode_name;
+    let doc = load_brf_lossless(&path)?;
+    let anim = doc
+        .sections
+        .iter()
+        .find_map(|sec| match &sec.body {
+            SectionBody::SkeletonAnim(anims) => anims
+                .iter()
+                .find(|a| decode_name(&a.name_raw) == animation_name),
+            _ => None,
+        })
+        .ok_or_else(|| {
+            let names: Vec<String> = doc
+                .sections
+                .iter()
+                .filter_map(|sec| match &sec.body {
+                    SectionBody::SkeletonAnim(anims) => Some(
+                        anims
+                            .iter()
+                            .map(|a| decode_name(&a.name_raw))
+                            .collect::<Vec<_>>(),
+                    ),
+                    _ => None,
+                })
+                .flatten()
+                .collect();
+            format!(
+                "no animation '{animation_name}' in {path} (animations in file: {})",
+                if names.is_empty() {
+                    "<none>".to_string()
+                } else {
+                    names.join(", ")
+                }
+            )
+        })?;
+    Ok(BrfAnimationOut {
+        name: decode_name(&anim.name_raw),
+        bone_tracks: anim
+            .bone_tracks
+            .iter()
+            .map(|track| {
+                track
+                    .iter()
+                    .map(|k| {
+                        let q = k.quaternion_f32();
+                        BrfRotKeyOut {
+                            frame: k.frame_index,
+                            quaternion: [
+                                finite_or_zero(q[0]),
+                                finite_or_zero(q[1]),
+                                finite_or_zero(q[2]),
+                                finite_or_zero(q[3]),
+                            ],
+                        }
+                    })
+                    .collect()
+            })
+            .collect(),
+        root_translation: anim
+            .root_translation
+            .iter()
+            .map(|k| BrfTransKeyOut {
+                frame: k.frame_index,
+                translation: vec3_out(k.translation_f32()),
+            })
+            .collect(),
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn parse_brf_animation(
+    path: String,
+    animation_name: String,
+) -> Result<BrfAnimationOut, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        parse_brf_animation_inner(path, animation_name)
+    })
+    .await
+    .map_err(|e| format!("brf task panicked: {e}"))?
+}
+
+/// Core of `parse_brf_bodies` (collision geometry for X-ray overlay).
+pub(crate) fn parse_brf_bodies_inner(path: String) -> Result<Vec<BrfBodyOut>, String> {
+    use uw_studio::brf_lossless::SectionBody;
+    use uw_studio::brf_model::decode_name;
+    let doc = load_brf_lossless(&path)?;
+    let mut out = Vec::new();
+    for sec in &doc.sections {
+        if let SectionBody::Body(bodies) = &sec.body {
+            for b in bodies {
+                out.push(BrfBodyOut {
+                    name: decode_name(&b.name_raw),
+                    part_count: b.root.part_count(),
+                    polygon_count: b.root.polygon_count(),
+                    bbox: b.bbox().map(|bb| BrfBboxOut {
+                        min: bb.min,
+                        max: bb.max,
+                    }),
+                    root: body_part_out(&b.root),
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub(crate) async fn parse_brf_bodies(path: String) -> Result<Vec<BrfBodyOut>, String> {
+    tauri::async_runtime::spawn_blocking(move || parse_brf_bodies_inner(path))
+        .await
+        .map_err(|e| format!("brf task panicked: {e}"))?
+}
+
 #[cfg(test)]
 mod brf_sibling_material_tests {
     use super::{
@@ -1712,3 +2325,276 @@ mod brf_sibling_material_tests {
     }
 }
 
+
+#[cfg(test)]
+mod brf_view_tests {
+    use super::{
+        parse_brf_animation_inner, parse_brf_bodies_inner, parse_brf_mesh_view_inner,
+    };
+    use uw_studio::brf_lossless::{
+        write_brf, AnimationEntry, BodyEntry, BodyPart, Bone, BoneGroup, BoneInfluence, BrfDoc,
+        ExtraFrame, KeyRot, KeyTrans, MaterialEntry, MeshEntry, Polygon, SkeletonEntry,
+        TextureEntry, Vertex,
+    };
+    use uw_studio::brf_model::vec3_bits;
+
+    fn bone(name: &[u8], parent: i32, t: [f32; 3]) -> Bone {
+        Bone {
+            parent,
+            name_raw: name.to_vec(),
+            flag_b: 0,
+            axis_x: vec3_bits([1.0, 0.0, 0.0]),
+            axis_z: vec3_bits([0.0, 1.0, 0.0]),
+            axis_y: vec3_bits([0.0, 0.0, 1.0]),
+            translation: vec3_bits(t),
+        }
+    }
+
+    fn fixture() -> BrfDoc {
+        let mut doc = BrfDoc::new_warband();
+        doc.add_texture(TextureEntry::new(b"tex_a", 0)).unwrap();
+        doc.add_shader(uw_studio::brf_lossless::ShaderEntry::new(b"shader_std"))
+            .unwrap();
+        let mut mat = MaterialEntry::new(b"mat_a", 0, b"shader_std", b"tex_a");
+        mat.bump_raw = b"tex_bump".to_vec();
+        mat.specular_raw = b"none".to_vec();
+        mat.spec_rgb_bits = vec3_bits([0.5, 0.25, 1.0]);
+        doc.add_material(mat).unwrap();
+        let mut mesh = MeshEntry::new(b"mesh_a", b"mat_a", 0x0003_0001);
+        for p in [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
+            mesh.positions.push(vec3_bits(p));
+        }
+        mesh.extra_frames.push(ExtraFrame {
+            time: 10,
+            positions: vec![
+                vec3_bits([0.0, 0.0, 1.0]),
+                vec3_bits([1.0, 0.0, 1.0]),
+                vec3_bits([0.0, 1.0, 1.0]),
+            ],
+            normals: vec![
+                vec3_bits([0.0, 0.0, 1.0]),
+                vec3_bits([0.0, 0.0, 1.0]),
+                vec3_bits([0.0, 0.0, 1.0]),
+            ],
+        });
+        mesh.bone_groups.push(BoneGroup {
+            bone_id: 1,
+            entries: vec![
+                BoneInfluence { vertex_idx: 0, weight_bits: 0.5f32.to_bits() },
+                BoneInfluence { vertex_idx: 2, weight_bits: 1.0f32.to_bits() },
+            ],
+        });
+        for (i, uv) in [(0.0f32, 0.0f32), (1.0, 0.0), (0.0, 1.0)].into_iter().enumerate() {
+            mesh.vertices.push(Vertex::tangent(
+                i as i32,
+                0xFFFF_FFFF,
+                [0.0, 0.0, 1.0],
+                [1.0, 0.0, 0.0],
+                0,
+                [uv.0, uv.1],
+            ));
+        }
+        mesh.triangles.push([0, 1, 2]);
+        doc.add_mesh(mesh).unwrap();
+        doc.add_skeleton(SkeletonEntry {
+            name_raw: b"skel_a".to_vec(),
+            bones: vec![
+                bone(b"root", -1, [0.0, 0.0, 0.0]),
+                bone(b"child", 0, [0.0, 0.0, 1.0]),
+            ],
+        })
+        .unwrap();
+        let identity = [0u32, 0, 0, 1.0f32.to_bits()];
+        doc.add_animation(AnimationEntry {
+            name_raw: b"anim_walk".to_vec(),
+            bone_tracks: vec![
+                vec![KeyRot { frame_index: 0, quaternion: identity }],
+                vec![
+                    KeyRot { frame_index: 0, quaternion: identity },
+                    KeyRot { frame_index: 10, quaternion: identity },
+                ],
+            ],
+            root_translation: vec![KeyTrans {
+                frame_index: 0,
+                translation: vec3_bits([0.0, 0.0, 0.5]),
+            }],
+        })
+        .unwrap();
+        doc.add_body(BodyEntry {
+            name_raw: b"bo_test".to_vec(),
+            root: BodyPart::Composite(vec![
+                BodyPart::Sphere {
+                    radius_bits: 0.5f32.to_bits(),
+                    center: vec3_bits([0.0, 0.0, 1.0]),
+                    flags: 0,
+                },
+                BodyPart::Manifold {
+                    vertices: vec![
+                        vec3_bits([0.0, 0.0, 0.0]),
+                        vec3_bits([1.0, 0.0, 0.0]),
+                        vec3_bits([0.0, 1.0, 0.0]),
+                    ],
+                    polygons: vec![Polygon { orientation: -1, flags: 0, indices: vec![0, 1, 2] }],
+                },
+            ]),
+        })
+        .unwrap();
+        doc
+    }
+
+    fn write_fixture(tagname: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let root = std::env::temp_dir().join(format!(
+            "uw_studio_brf_view_{}_{}",
+            std::process::id(),
+            tagname
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let resource = root.join("Resource");
+        let textures = root.join("Textures");
+        std::fs::create_dir_all(&resource).unwrap();
+        std::fs::create_dir_all(&textures).unwrap();
+        std::fs::write(textures.join("tex_a.dds"), b"DDS ").unwrap();
+        std::fs::write(textures.join("tex_bump.dds"), b"DDS ").unwrap();
+        let bytes = write_brf(&fixture()).expect("writer accepts fixture");
+        let path = resource.join("test.brf");
+        std::fs::write(&path, bytes).unwrap();
+        (root, path)
+    }
+
+    #[test]
+    fn mesh_view_exposes_frames_skin_skeleton_animations_and_material_slots() {
+        let (root, path) = write_fixture("view");
+        let p = path.to_string_lossy().into_owned();
+        let view = parse_brf_mesh_view_inner(p.clone(), "mesh_a".to_string(), None)
+            .expect("view");
+        assert_eq!(view.detail.name, "mesh_a");
+        assert_eq!(view.detail.vertex_count, 3);
+        assert_eq!(view.detail.triangle_count, 1);
+        assert_eq!(view.extra_frames.len(), 1);
+        assert_eq!(view.extra_frames[0].time, 10);
+        assert_eq!(view.extra_frames[0].position_count, 3);
+        assert_eq!(view.extra_frames[0].normal_count, 3);
+        assert_eq!(view.skin_groups.len(), 1);
+        assert_eq!(view.skin_groups[0].bone_id, 1);
+        {
+            use base64::Engine as _;
+            let verts = base64::engine::general_purpose::STANDARD
+                .decode(&view.skin_groups[0].vertex_indices)
+                .unwrap();
+            assert_eq!(verts.len(), 2 * 4);
+            assert_eq!(i32::from_le_bytes([verts[0], verts[1], verts[2], verts[3]]), 0);
+            let weights = base64::engine::general_purpose::STANDARD
+                .decode(&view.skin_groups[0].weights)
+                .unwrap();
+            assert_eq!(f32::from_le_bytes([weights[0], weights[1], weights[2], weights[3]]), 0.5);
+            let pos_idx = base64::engine::general_purpose::STANDARD
+                .decode(&view.pos_indices)
+                .unwrap();
+            assert_eq!(pos_idx.len(), 3 * 4);
+        }
+        assert_eq!(view.skeletons.len(), 1);
+        assert_eq!(view.skeletons[0].name, "skel_a");
+        assert_eq!(view.skeletons[0].bones.len(), 2);
+        assert_eq!(view.skeletons[0].bones[0].parent, -1);
+        assert_eq!(view.skeletons[0].bones[1].parent, 0);
+        assert_eq!(view.skeletons[0].bones[1].translation, [0.0, 0.0, 1.0]);
+        assert_eq!(view.animations.len(), 1);
+        assert_eq!(view.animations[0].name, "anim_walk");
+        assert_eq!(view.animations[0].bone_tracks, 2);
+        assert_eq!(view.animations[0].rotation_keys, 3);
+        assert_eq!(view.animations[0].root_keys, 1);
+        assert_eq!(view.animations[0].min_frame, Some(0));
+        assert_eq!(view.animations[0].max_frame, Some(10));
+        let mat = view.material.as_ref().expect("material");
+        assert_eq!(mat.name, "mat_a");
+        assert_eq!(mat.specular_color, [0.5, 0.25, 1.0]);
+        assert!(mat.diffuse_a_path.as_deref().unwrap().replace('\\', "/").ends_with("Textures/tex_a.dds"));
+        assert!(mat.bump_path.as_deref().unwrap().replace('\\', "/").ends_with("Textures/tex_bump.dds"));
+        assert!(mat.specular_path.is_none());
+        assert_eq!(view.detail.texture_name.as_deref(), Some("tex_a"));
+        assert!(view.detail.texture_path.is_some());
+        let json = serde_json::to_value(&view).expect("serializes");
+        for key in ["extraFrames", "skinGroups", "posIndices", "skeletons", "animations", "material", "positions"] {
+            assert!(json.get(key).is_some(), "missing JSON key {key}");
+        }
+        assert!(json["material"].get("diffuseAPath").is_some(), "missing material.diffuseAPath");
+        assert!(json["material"].get("bumpPath").is_some(), "missing material.bumpPath");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn animation_and_bodies_commands_return_raw_keys_and_geometry() {
+        let (root, path) = write_fixture("anim_body");
+        let p = path.to_string_lossy().into_owned();
+        let anim = parse_brf_animation_inner(p.clone(), "anim_walk".to_string()).expect("anim");
+        assert_eq!(anim.name, "anim_walk");
+        assert_eq!(anim.bone_tracks.len(), 2);
+        assert_eq!(anim.bone_tracks[1].len(), 2);
+        assert_eq!(anim.bone_tracks[1][1].frame, 10);
+        assert_eq!(anim.bone_tracks[1][1].quaternion, [0.0, 0.0, 0.0, 1.0]);
+        assert_eq!(anim.root_translation.len(), 1);
+        assert_eq!(anim.root_translation[0].translation, [0.0, 0.0, 0.5]);
+        let missing = match parse_brf_animation_inner(p.clone(), "nope".to_string()) {
+            Ok(_) => panic!("missing animation must error"),
+            Err(e) => e,
+        };
+        assert!(missing.contains("no animation 'nope'") && missing.contains("anim_walk"), "{missing}");
+
+        let bodies = parse_brf_bodies_inner(p).expect("bodies");
+        assert_eq!(bodies.len(), 1);
+        assert_eq!(bodies[0].name, "bo_test");
+        assert_eq!(bodies[0].part_count, 3);
+        assert_eq!(bodies[0].polygon_count, 1);
+        let json = serde_json::to_value(&bodies[0]).expect("serializes");
+        assert_eq!(json["root"]["kind"], "composite");
+        assert_eq!(json["root"]["children"][0]["kind"], "sphere");
+        assert_eq!(json["root"]["children"][0]["radius"], 0.5);
+        assert_eq!(json["root"]["children"][1]["kind"], "manifold");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn corrupt_unknown_section_and_missing_mesh_errors_are_clear() {
+        let (root, path) = write_fixture("errors");
+        let p = path.to_string_lossy().into_owned();
+        let missing = match parse_brf_mesh_view_inner(p.clone(), "yok".to_string(), None) {
+            Ok(_) => panic!("missing mesh must error"),
+            Err(e) => e,
+        };
+        assert!(missing.contains("no mesh 'yok'") && missing.contains("mesh_a"), "{missing}");
+
+        // Unknown section tag: length + bytes, then end.
+        let mut bad = Vec::new();
+        bad.extend_from_slice(&(16u32).to_le_bytes());
+        bad.extend_from_slice(b"physics_material");
+        bad.extend_from_slice(&(3u32).to_le_bytes());
+        bad.extend_from_slice(b"end");
+        let bad_path = root.join("Resource").join("unknown.brf");
+        std::fs::write(&bad_path, &bad).unwrap();
+        let err = match parse_brf_mesh_view_inner(
+            bad_path.to_string_lossy().into_owned(),
+            "mesh_a".to_string(),
+            None,
+        ) {
+            Ok(_) => panic!("unknown section must error"),
+            Err(e) => e,
+        };
+        assert!(
+            err.contains("unknown BRF section tag `physics_material`"),
+            "unknown-section error must name the tag: {err}"
+        );
+
+        let trunc = root.join("Resource").join("trunc.brf");
+        std::fs::write(&trunc, b"\x05\x00\x00").unwrap();
+        let err = match parse_brf_mesh_view_inner(
+            trunc.to_string_lossy().into_owned(),
+            "mesh_a".to_string(),
+            None,
+        ) {
+            Ok(_) => panic!("truncated file must error"),
+            Err(e) => e,
+        };
+        assert!(err.contains("truncated") || err.contains("unknown BRF"), "clear parse error: {err}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

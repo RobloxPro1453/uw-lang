@@ -1,7 +1,11 @@
-// Monaco bootstrap for UW Studio: worker wiring, the `uw` language
-// (Monarch tokenizer with authentic UW v1 keywords), themes mirroring
-// index.css tokens, and live UW IntelliSense (Completion, Hover, Document
-// Symbols `Ctrl+Shift+O`, and `F12`/`Ctrl+Click` Go-to-Definition).
+// Monaco bootstrap for UW Studio: worker wiring, the `uw` language (Monarch
+// tokenizer built from the generated `uwTokens.json` vocabulary, themes
+// mirroring index.css tokens), and the Monaco <-> `uw lsp` bridge.
+//
+// All intelligence (completion, hover, signature help, document symbols,
+// definition, references, rename, code actions, semantic tokens and
+// diagnostics) comes from the `uw lsp` language server through
+// `panels/editor/lspClient.ts`; there are no hand-written providers here.
 
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 // Load Monaco's built-in editor UI contributions (Hover, Suggest, Parameter Hints,
@@ -9,73 +13,75 @@ import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 // Word Highlight, Snippets, and Codicons) without bundling unused TS/CSS/HTML workers.
 import "monaco-editor/esm/vs/editor/editor.all.js";
 import editorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
-import { api, inTauri, type WorkspaceSymbol } from "./api";
+import { api } from "./api";
+import uwTokens from "./generated/uwTokens.json";
+import {
+  emitUwLspNotice,
+  fileUriToPath,
+  isUwLspReady,
+  lspNotify,
+  lspRequest,
+  pathKey,
+  pathToFileUri,
+  setUwLspCallbacks,
+  setUwLspWorkspace,
+  type CancellationLike,
+  type LspCodeAction,
+  type LspDiagnostic,
+  type LspLocation,
+  type LspMarkupContent,
+  type LspPosition,
+  type LspRange,
+  type LspTextEdit,
+  type LspWorkspaceEdit,
+} from "./panels/editor/lspClient";
+
+export {
+  getUwLspStatus,
+  retryUwLsp,
+  subscribeUwLspNotice,
+  subscribeUwLspStatus,
+  useUwLspStatus,
+  type UwLspNotice,
+  type UwLspStatus,
+} from "./panels/editor/lspClient";
 
 export const UW_LANG = "uw";
 
 let ensured = false;
 
-const KEYWORDS = [
-  "fn",
-  "inline",
-  "if",
-  "else",
-  "for",
-  "while",
-  "return",
-  "break",
-  "continue",
-  "var",
-  "let",
-  "const",
-  "class",
-  "event",
-  "emit",
-  "on",
-  "when",
-  "every",
-  "wait",
-  "until",
-  "start",
-  "after",
-  "before",
-  "attempt",
-  "require",
-  "import",
-  "as",
-  "new",
-  "like",
-  "override",
-  "extend",
-  "menu",
-  "screen",
-  "option",
-  "talk",
-  "reply",
-  "max",
-  "self",
-  "of",
-  "in",
-  "and",
-  "or",
-  "not",
-  "ms",
-  "native",
-  "migrate",
-  "to",
-  "true",
-  "false",
-  "none",
-  "count",
-  "any",
-  "all",
-  "sum",
-  "min",
-];
+// ---------------------------------------------------------------------------
+// Generated vocabulary (studio/src/generated/uwTokens.json)
+// ---------------------------------------------------------------------------
 
-const BUILTIN_TYPES = ["number", "bool", "text", "pos", "list", "flow"];
+const TOKENS = uwTokens as {
+  keywords: string[];
+  types: string[];
+  units: string[];
+  kinds: string[];
+  literals: string[];
+  operators: string[];
+  constants: string[];
+  std_modules: string[];
+  std: string[];
+};
 
-const CONTROL_KEYWORDS = [
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function wordAlternation(words: Iterable<string>): string {
+  return Array.from(new Set(words)).map(escapeRegExp).join("|");
+}
+
+function buildWordRegex(words: Iterable<string>): RegExp {
+  return new RegExp(`\\b(${wordAlternation(words)})\\b`);
+}
+
+// Words that drive control flow / declarations and get the distinct
+// `keyword.control` colour. Membership is still resolved against the generated
+// keyword list so no vocabulary is invented here.
+const CONTROL_WORD_CANDIDATES = new Set([
   "if",
   "else",
   "for",
@@ -96,673 +102,928 @@ const CONTROL_KEYWORDS = [
   "or",
   "not",
   "in",
-];
+]);
 
-const STD_MODULES: Array<{ label: string; detail: string }> = [
-  { label: "std.math", detail: "Standart kütüphane — min, max, clamp, abs, floor, ceil, round, lerp, wrap" },
-  { label: "std.list", detail: "Standart kütüphane — sum, max, min, sort_asc/desc, shuffle, apply, count_where, sum_by" },
-  { label: "std.text", detail: "Standart kütüphane — join, fallback" },
-  { label: "std.time", detail: "Standart kütüphane — now_hours, Timer, cooldown, deadline_hours/days, progress" },
-  { label: "std.ui", detail: "Standart kütüphane — panel, bar, text_at, top_left/center/right, keep_alive" },
-  { label: "std.geo", detail: "Standart kütüphane — dist_sq, in_circle, in_rect, point_in_poly, nearest_waypoint" },
-  { label: "std.rand", detail: "Standart kütüphane — range, roll, chance, weighted, lcg_next, lcg_in_range" },
-  { label: "std.curve", detail: "Standart kütüphane — remap, remap_clamped, smoothstep, ease_in/out/in_out, approach" },
-  { label: "std.settings", detail: "Standart kütüphane — ModOption, make_toggle, make_slider (kalıcı mod ayarları)" },
-  { label: "std.debug", detail: "Standart kütüphane — counter_inc/get/reset, assert_eq, assert_true, summary" },
-];
+const CONTROL_WORDS = TOKENS.keywords.filter((word) => CONTROL_WORD_CANDIDATES.has(word));
+const KEYWORD_WORDS = TOKENS.keywords.filter((word) => !CONTROL_WORD_CANDIDATES.has(word));
 
-const STD_SHORT_NAMES = new Set(STD_MODULES.map((m) => m.label.slice("std.".length)));
+// Dotted kit references and std functions/modules share generated family
+// prefixes (`p_`, `fac_`, `agent`, `math`, ...). Matching the family prefix
+// plus a dotted identifier keeps the Monarch regex small while still deriving
+// every family from uwTokens.json.
+const DOTTED_FAMILIES = Array.from(
+  new Set(
+    [...TOKENS.constants, ...TOKENS.std, ...TOKENS.std_modules]
+      .map((name) => name.split(".")[0] ?? "")
+      .filter(Boolean),
+  ),
+);
+const DOTTED_CONSTANT_RE = new RegExp(
+  `\\b(?:${wordAlternation(DOTTED_FAMILIES)})\\.[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*`,
+);
 
-interface StdFnDoc {
-  sig: string;
-  summary: string;
-  params?: string[];
-  returns?: string;
-  example?: string;
-}
-
-const STD_FN_DOCS: Record<string, StdFnDoc> = {
-  "math.min": { sig: "fn math.min(a: number, b: number) -> number", summary: "İki sayıdan küçük olanı döndürür.", params: ["`a`, `b`: karşılaştırılacak sayılar"], returns: "İki değerden küçük olanı (`number`)", example: "let m = math.min(can, 100)" },
-  "math.max": { sig: "fn math.max(a: number, b: number) -> number", summary: "İki sayıdan büyük olanı döndürür.", params: ["`a`, `b`: karşılaştırılacak sayılar"], returns: "İki değerden büyük olanı (`number`)", example: "let d = math.max(hasar, 1)" },
-  "math.clamp": { sig: "fn math.clamp(x: number, lo: number, hi: number) -> number", summary: "Değeri `[lo, hi]` aralığına sıkıştırır.", params: ["`x`: giriş değeri", "`lo`: alt sınır", "`hi`: üst sınır"], returns: "`lo` ile `hi` arasında sınırlandırılmış değer (`number`)", example: "let oran = math.clamp(vergi, 0, 100)" },
-  "math.abs": { sig: "fn math.abs(x: number) -> number", summary: "Sayının mutlak değerini (negatifse pozitif hâlini) döndürür.", params: ["`x`: giriş sayısı"], returns: "`|x|` (`number`)" },
-  "math.floor": { sig: "fn math.floor(x: number) -> number", summary: "Ondalıklı sayıyı aşağı tam sayıya yuvarlar.", params: ["`x`: ondalıklı sayı"], returns: "Taban tam sayı (`number`)" },
-  "math.ceil": { sig: "fn math.ceil(x: number) -> number", summary: "Ondalıklı sayıyı yukarı tam sayıya yuvarlar.", params: ["`x`: ondalıklı sayı"], returns: "Tavan tam sayı (`number`)" },
-  "math.round": { sig: "fn math.round(x: number) -> number", summary: "Ondalıklı sayıyı en yakın tam sayıya yuvarlar.", params: ["`x`: ondalıklı sayı"], returns: "En yakın tam sayı (`number`)" },
-  "math.lerp": { sig: "fn math.lerp(a: number, b: number, t: number) -> number", summary: "`a` ile `b` arasında `t` (`0..1`) oranında doğrusal ara değer hesaplar.", params: ["`a`: başlangıç değeri", "`b`: hedef değer", "`t`: geçiş oranı (`0.0`–`1.0`)"], returns: "Doğrusal ara değer (`number`)", example: "let hiz = math.lerp(4.0, 7.5, 0.5)" },
-  "math.wrap": { sig: "fn math.wrap(x: number, lo: number, hi: number) -> number", summary: "Değeri `[lo, hi)` aralığında döngüsel olarak sarar (saat, açı vb.).", params: ["`x`: giriş değeri", "`lo`, `hi`: döngü sınırları"], returns: "`[lo, hi)` içinde sarılmış değer (`number`)" },
-  "geo.dist_sq": { sig: "fn geo.dist_sq(ax: number, ay: number, bx: number, by: number) -> number", summary: "İki 2B nokta arasındaki Öklid mesafesinin karesini döndürür (karekök maliyeti olmadan hızlı mesafe karşılaştırması).", params: ["`ax`, `ay`: birinci nokta", "`bx`, `by`: ikinci nokta"], returns: "`(bx - ax)² + (by - ay)²` (`number`)", example: "if geo.dist_sq(p.x, p.y, -95, 26) <= 144 { /* 12 birim içi */ }" },
-  "geo.in_circle": { sig: "fn geo.in_circle(px: number, py: number, cx: number, cy: number, r: number) -> bool", summary: "`(px, py)` noktasının `(cx, cy)` merkezli `r` yarıçaplı daire içinde olup olmadığını kontrol eder.", params: ["`px`, `py`: test edilecek nokta", "`cx`, `cy`: daire merkezi", "`r`: yarıçap (harita birimi)"], returns: "Nokta dairenin içindeyse veya sınırındaysa `true`", example: "if geo.in_circle(p.x, p.y, -95, 26, 12) {\n    // Praven civarında\n}" },
-  "geo.in_rect": { sig: "fn geo.in_rect(px: number, py: number, x0: number, y0: number, x1: number, y1: number) -> bool", summary: "Noktanın `(x0, y0)`–`(x1, y1)` eksen hizalı dikdörtgen sınır kutusu içinde olup olmadığını döndürür.", params: ["`px`, `py`: test edilecek nokta", "`x0`, `y0`: sol-alt köşe", "`x1`, `y1`: sağ-üst köşe"], returns: "Dikdörtgen içindeyse `true`" },
-  "geo.point_in_poly": { sig: "fn geo.point_in_poly(px: number, py: number, xs: list, ys: list, n: number) -> bool", summary: "Ray-casting algoritmasıyla `(px, py)` noktasının `n` köşeli çokgen (konveks veya konkav poligon) içinde olup olmadığını hesaplar. Harita Editörü'nün `lib/map_zones.uw` çıktıları bu fonksiyonu kullanır.", params: ["`px`, `py`: test edilecek 2B nokta (ör. parti konumu)", "`xs`, `ys`: köşe X ve Y koordinat listeleri", "`n`: poligonun köşe sayısı (`>= 3`)"], returns: "Nokta poligonun içindeyse `true`, dışındaysa `false` (`bool`)", example: "let pos = party.main_party.position\nif geo.point_in_poly(pos.x, pos.y, xs, ys, 5) {\n    // Bölge içinde\n}" },
-  "geo.nearest_waypoint": { sig: "fn geo.nearest_waypoint(px: number, py: number, xs: list, ys: list, n: number) -> number", summary: "Bir rotadaki `n` duraktan `(px, py)` konumuna en yakın olanın indeksini döndürür.", params: ["`px`, `py`: mevcut konum", "`xs`, `ys`: durak koordinat listeleri", "`n`: toplam durak sayısı"], returns: "En yakın durağın `0..n-1` indeksi (`number`)" },
-  "geo.next_waypoint": { sig: "fn geo.next_waypoint(idx: number, n: number, looping: bool) -> number", summary: "Bir sonraki devriye veya kervan durağının indeksini hesaplar.", params: ["`idx`: mevcut durak indeksi", "`n`: toplam durak sayısı", "`looping`: `true` ise son duraktan `0`'a sarar"], returns: "Sonraki durak indeksi (`number`)" },
-  "ui.panel": { sig: "fn ui.panel(x: number, y: number, w: number, h: number, color: color, alpha: number) -> ui", summary: "Presentation ekranında konumlandırılmış yarı saydam dikdörtgen panel oluşturur.", params: ["`x`, `y`: sol-alt konum (0..1)", "`w`, `h`: genişlik ve yükseklik", "`color`: dolgu rengi (`#RRGGBB`)", "`alpha`: saydamlık (`0..255`)"], returns: "Oluşturulan `ui` katman tutamacı" },
-  "ui.bar": { sig: "fn ui.bar(x: number, y: number, w: number, h: number, ratio: number, fill: color) -> ui", summary: "`0..1` arası oranla dolan ilerleme, can veya dayanıklılık çubuğu çizer.", params: ["`x`, `y`, `w`, `h`: ekran konumu ve boyutu", "`ratio`: doluluk oranı (`0.0`–`1.0`)", "`fill`: çubuk rengi"], returns: "Oluşturulan `ui` çubuk tutamacı" },
-  "ui.text_at": { sig: "fn ui.text_at(x: number, y: number, msg: text, color: color) -> ui", summary: "Belirtilen ekran koordinatına metin etiketi yerleştirir.", params: ["`x`, `y`: ekran konumu", "`msg`: gösterilecek metin", "`color`: yazı rengi"], returns: "Oluşturulan `ui` metin tutamacı" },
-  "ui.keep_alive": { sig: "fn ui.keep_alive(scr: presentation)", summary: "HUD ekranı aktif değilse (ve başka bir Native ekranı açık değilse) yeniden başlatır; `every frame` içinde kullanılır.", params: ["`scr`: canlı tutulacak `screen` (presentation) kimliği"] },
-  "rand.range": { sig: "fn rand.range(lo: number, hi: number) -> number", summary: "`[lo, hi]` kapalı aralığında rastgele tam sayı üretir.", params: ["`lo`: en küçük değer", "`hi`: en büyük değer"], returns: "Rastgele tam sayı (`number`)" },
-  "rand.chance": { sig: "fn rand.chance(pct: number) -> bool", summary: "Yüzde `pct` (`0..100`) olasılıkla `true` döndürür.", params: ["`pct`: gerçekleşme yüzdesi (`0`–`100`)"], returns: "Olasılık tutarsa `true` (`bool`)", example: "if rand.chance(25) {\n    // %25 şansla tetiklenir\n}" },
-  "rand.roll": { sig: "fn rand.roll(sides: number) -> number", summary: "`1..sides` aralığında zar atar.", params: ["`sides`: zar yüz sayısı (ör. `6`, `20`, `100`)"], returns: "`1` ile `sides` arası sayı (`number`)" },
-  "time.now_hours": { sig: "fn time.now_hours() -> number", summary: "Oyunun başlangıcından bu yana geçen toplam oyun saatini döndürür.", returns: "Geçen toplam oyun saati (`number`)" },
-  "time.cooldown": { sig: "fn time.cooldown(last: number, duration: number) -> bool", summary: "`last` zamanından bu yana en az `duration` saat geçip geçmediğini kontrol eder.", params: ["`last`: son çalışma saati (`time.now_hours()`)", "`duration`: bekleme süresi (saat)"], returns: "Süre dolduysa `true` (`bool`)" },
-  "time.deadline_hours": { sig: "fn time.deadline_hours(hours: number) -> number", summary: "Şimdiki oyun saatine `hours` ekleyerek hedef zaman damgası üretir.", params: ["`hours`: eklenecek oyun saati"], returns: "Hedef saat damgası (`number`)" },
-  "time.deadline_days": { sig: "fn time.deadline_days(days: number) -> number", summary: "Şimdiki oyun saatine `days * 24` ekleyerek hedef zaman damgası üretir.", params: ["`days`: eklenecek oyun günü"], returns: "Hedef saat damgası (`number`)" },
-  "curve.remap": { sig: "fn curve.remap(x: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number) -> number", summary: "Bir aralıktaki değeri başka bir aralığa doğrusal ölçekler.", params: ["`x`: giriş değeri", "`in_lo`, `in_hi`: kaynak aralık", "`out_lo`, `out_hi`: hedef aralık"], returns: "Ölçeklenmiş değer (`number`)" },
-  "curve.remap_clamped": { sig: "fn curve.remap_clamped(x: number, in_lo: number, in_hi: number, out_lo: number, out_hi: number) -> number", summary: "Değeri hedef aralığa ölçekler ve `[out_lo, out_hi]` dışına taşmasını engeller.", params: ["`x`: giriş değeri", "`in_lo`, `in_hi`: kaynak aralık", "`out_lo`, `out_hi`: hedef aralık"], returns: "Sınırlandırılmış ölçekli değer (`number`)" },
-  "curve.smoothstep": { sig: "fn curve.smoothstep(edge0: number, edge1: number, x: number) -> number", summary: "`edge0`–`edge1` arasında yumuşak S-eğrisi (Hermite) geçiş değeri (`0..1`) üretir.", params: ["`edge0`, `edge1`: geçiş sınırları", "`x`: giriş değeri"], returns: "`0.0`–`1.0` arası yumuşatılmış oran (`number`)" },
-  "curve.approach": { sig: "fn curve.approach(cur: number, target: number, step: number) -> number", summary: "`cur` değerini hedefe en fazla `step` kadar yaklaştırır; hedefi aşmaz.", params: ["`cur`: mevcut değer", "`target`: hedef değer", "`step`: tek adımda en fazla değişim"], returns: "Yeni değer (`number`)" },
-  "list.sum": { sig: "fn list.sum(xs: list, n: number) -> number", summary: "Listenin ilk `n` elemanının toplamını döndürür.", params: ["`xs`: sayı listesi", "`n`: toplanacak eleman sayısı"], returns: "Elemanların toplamı (`number`)" },
-  "list.max": { sig: "fn list.max(xs: list, n: number) -> number", summary: "Listenin ilk `n` elemanı arasındaki en büyük değeri döndürür.", params: ["`xs`: sayı listesi", "`n`: eleman sayısı"], returns: "En büyük eleman (`number`)" },
-  "list.min": { sig: "fn list.min(xs: list, n: number) -> number", summary: "Listenin ilk `n` elemanı arasındaki en küçük değeri döndürür.", params: ["`xs`: sayı listesi", "`n`: eleman sayısı"], returns: "En küçük eleman (`number`)" },
-  "list.sort_asc": { sig: "fn list.sort_asc(xs: list, n: number)", summary: "Listenin ilk `n` elemanını küçükten büyüğe yerinde (in-place) sıralar.", params: ["`xs`: sıralanacak liste", "`n`: eleman sayısı"] },
-  "list.sort_desc": { sig: "fn list.sort_desc(xs: list, n: number)", summary: "Listenin ilk `n` elemanını büyükten küçüğe yerinde (in-place) sıralar.", params: ["`xs`: sıralanacak liste", "`n`: eleman sayısı"] },
-  "list.shuffle": { sig: "fn list.shuffle(xs: list, n: number)", summary: "Listenin ilk `n` elemanını Fisher–Yates ile rastgele karıştırır.", params: ["`xs`: karıştırılacak liste", "`n`: eleman sayısı"] },
-  "debug.assert_eq": { sig: "fn debug.assert_eq(got: number, expected: number, label: text)", summary: "Simülatör (`uw sim`) veya hata ayıklama sırasında beklenen değer eşitliğini doğrular.", params: ["`got`: elde edilen değer", "`expected`: beklenen değer", "`label`: tanı etiketi"] },
-  "debug.assert_true": { sig: "fn debug.assert_true(cond: bool, label: text)", summary: "Koşulun doğru olduğunu doğrular; yanlışsa tanı kaydı düşer.", params: ["`cond`: beklenen koşul", "`label`: tanı etiketi"] },
-};
-
-const KIT_PREFIX_BY_KIND: Record<string, string> = {
-  party: "p_",
-  faction: "fac_",
-  troop: "trp_",
-  item: "itm_",
-  menu: "mnu_",
-  scene: "scn_",
-  mesh: "mesh_",
-  map_icon: "icon_",
-  mission_template: "mt_",
-  script: "script_",
-  presentation: "prsnt_",
-  scene_prop: "spr_",
-  party_template: "pt_",
-  quest: "qst_",
-  sound: "snd_",
-  anim: "anim_",
-  skill: "skl_",
-};
-
-const UW_KEYWORD_DOCS: Record<string, { title: string; body: string; example?: string }> = {
-  fn: { title: "Fonksiyon tanımı", body: "Yeniden kullanılabilir Warband betiği (script) tanımlar.", example: "fn bonus_ver(miktar: number) -> number {\n    return miktar * 2\n}" },
-  inline: { title: "Satır içi fonksiyon", body: "Çağrıldığı yere doğrudan açılır; script çağrı maliyeti ve reg kopyalaması yapmaz.", example: "inline fn kare(x: number) -> number { return x * x }" },
-  var: { title: "Kalıcı değişken / nesne alanı", body: "Kayıt dosyasında (save) saklanan global değişken veya oyun nesnesi (party/troop/agent) alanı tanımlar.", example: "var vergi_orani = 15\nvar party.refah: number = 50" },
-  let: { title: "Yerel değişken", body: "Yalnızca içinde bulunduğu blokta geçerli geçici değişken tanımlar.", example: "let altin = player.gold" },
-  const: { title: "Derleme zamanı sabiti", body: "Değeri değişmeyen sabit tanımlar; derlemede doğrudan sayıya/metne indirgenir.", example: "const KIRA = 250" },
-  class: { title: "Kalıcı veri sınıfı", body: "Kayıt uyumlu sabit kapasiteli (`max N`) nesne/kayıt yapısı tanımlar.", example: "class Kervan max 32 {\n    altin = 0\n    hedef: party = none\n}" },
-  new: { title: "Yeni oyun kaydı", body: "27 Warband tablosundan birine (`party`, `troop`, `item`, `faction`, `scene`, vb.) yeni kayıt ekler.", example: "new party.kuzey_hisari like town_1 {\n    name = \"Kuzey Hisarı\"\n    faction = faction.kingdom_4\n    initial_coordinates = (-40.0, 52.0)\n}" },
-  like: { title: "Şablon miras alma", body: "Yeni kaydın yazılmayan tüm alanlarını seçilen Native kaydından kopyalar (`like town_1`, `like swadian_knight`)." },
-  override: { title: "Native kaydını / betiğini ezme", body: "Native betik, menü, parti, birlik veya eşyayı güvenli biçimde değiştirir ya da `native()` ile sarmalar.", example: "override script.game_start {\n    native()\n    player.add_gold(500)\n}" },
-  extend: { title: "Mevcut kaydı genişletme", body: "Var olan Native menüye, diyaloğa veya görev şablonuna yeni seçenek/tetik ekler." },
-  event: { title: "Özel olay tanımı", body: "Mod içi abonelik (pub/sub) olayı tanımlar; `emit` ile tetiklenir, `on` ile dinlenir.", example: "event ticaret_bitti(kar: number)" },
-  emit: { title: "Olay tetikleme", body: "Tanımlı `event` için tüm `on <olay>` dinleyicilerini çalıştırır.", example: "emit ticaret_bitti(120)" },
-  on: { title: "Olay dinleyici", body: "Motor olayı (`on game.start`, `on mission.tick`, `on key.pressed(k)`) veya özel `event` dinler." },
-  every: { title: "Periyodik zamanlayıcı", body: "Belirli oyun saati, günü veya saniye aralığında otomatik çalışan kural tanımlar.", example: "every 1 days {\n    vergi_topla()\n}" },
-  when: { title: "Koşullu kural / filtre", body: "Bir dinleyicinin, menü seçeneğinin veya override bloğunun yalnızca koşul doğruyken çalışmasını sağlar." },
-  after: { title: "Gecikmeli çalışma", body: "Belirtilen süre sonra tek seferlik kod bloğu çalıştırır.", example: "after 3 hours {\n    ui.message(\"Kervan ulaştı.\")\n}" },
-  menu: { title: "Oyun menüsü", body: "Harita / kamp / şehir arayüzü için yeni `game_menu` tanımlar (`option` satırlarıyla)." },
-  screen: { title: "Özel arayüz ekranı (Presentation)", body: "HUD, pencere veya özel görsel arayüz ekranı (`presentation`) tanımlar." },
-  option: { title: "Menü seçeneği", body: "Bir `menu` bloğu içinde oyuncunun tıklayabileceği seçenek satırı ekler." },
-  talk: { title: "Diyalog satırı (NPC)", body: "Bir karakterin konuşma durumunda söyleyeceği satırı tanımlar." },
-  reply: { title: "Oyuncu diyalog cevabı", body: "Konuşmada oyuncunun seçebileceği yanıt satırını tanımlar." },
-  import: { title: "Modül içe aktarma", body: "Standart kütüphaneyi (`import std.math`) veya proje modülünü (`import lib.map_zones`) içe aktarır." },
-  ms: { title: "Ham Module System bloğu", body: "Gerektiğinde doğrudan Warband işlem adlarıyla kaçış bloğu açar." },
-  native: { title: "Orijinal Native gövdesini çağır", body: "`override` içinde orijinal Native betiğini veya menü gövdesini çalıştırır." },
-  attempt: { title: "Hata/başarısızlık bloğu", body: "`require` koşulu sağlanmazsa temiz biçimde çıkış yapan doğrulama bloğu." },
-  require: { title: "Önkoşul kontrolü", body: "`attempt` bloğunda koşul yanlışsa bloğu güvenle sonlandırır." },
-  number: { title: "Sayı türü (fixed-point)", body: "UW temel sayı türü (`×1000` sabit nokta ölçeklemesini derleyici otomatik yönetir; hem tam hem ondalıklı sayıları tutar).", example: "var oran: number = 1.25" },
-  bool: { title: "Mantıksal tür", body: "`true` veya `false` değeri tutar; `if`, `when`, `require` koşullarında kullanılır.", example: "var aktif: bool = true" },
-  text: { title: "Metin türü", body: "Yazmaç (`s0..s63`) ve kayıt yönetimi derleyici tarafından yapılan metin değeri; `{ifade}` yerleştirmesini destekler.", example: 'var baslik: text = "Kuzey Loncası"' },
-  pos: { title: "3B Konum/Yön türü", body: "Warband `posN` 3B konum ve yönelim değeri (`p.x`, `p.y`, `p.z` alanlarıyla okunur ve yazılır).", example: "let p: pos = party.main_party.position" },
-  list: { title: "Sabit kapasiteli liste türü", body: "Kayıt uyumlu slot tabanlı koleksiyon (`list<T, N>`). Elemanlara `xs[i]` ile erişilir; `import std.list` ile `sum`, `max`, `sort_asc`, `shuffle` gibi yardımcılar kullanılabilir.", example: "var xs: list<number, 16>\nxs[0] = 42" },
-};
-
-interface RecordFieldDoc {
-  name: string;
-  ty: string;
-  summary: string;
-  example: string;
-  insertText: string;
-}
-
-const RECORD_FIELD_DOCS: Record<string, RecordFieldDoc[]> = {
-  party: [
-    { name: "name", ty: "text", summary: "Yerleşimin veya partinin haritada görünen adı.", example: 'name = "Kuzey Hisarı"', insertText: 'name = ""' },
-    { name: "initial_coordinates", ty: "(x, y)", summary: "Haritadaki başlangıç koordinatı (Kalradya dünya birimi).", example: "initial_coordinates = (-65.43, 44.13)", insertText: "initial_coordinates = (0.0, 0.0)" },
-    { name: "faction", ty: "ref:factions", summary: "Yerleşimin bağlı olduğu krallık veya grup (`faction.kingdom_1` .. `kingdom_6`, `commoners`, `outlaws`, `neutral`).", example: "faction = faction.kingdom_1", insertText: "faction = faction.kingdom_1" },
-    { name: "icon", ty: "ref:map_icons", summary: "Haritada çizilecek 3B simge (`map_icon.town`, `castle_a`, `village_a`, `camp`, `town_snow`, `town_desert`).", example: "icon = map_icon.town", insertText: "icon = map_icon.town" },
-    { name: "menu", ty: "ref:menus", summary: "Oyuncu bu yerleşime girdiğinde açılacak menü (`menu.town`, `menu.castle`, `menu.village`, özel menü veya `none`).", example: "menu = menu.town", insertText: "menu = menu.town" },
-    { name: "flags", ty: "flags:pf_*", summary: "Parti davranış bayrakları (`pf_town`, `pf_castle`, `pf_village`, `pf_is_static`, `pf_always_visible`, `pf_label_large`).", example: "flags = [pf_town, pf_is_static, pf_always_visible]", insertText: "flags = [pf_is_static, pf_always_visible]" },
-    { name: "party_template", ty: "ref:party_templates", summary: "Partinin türetildiği şablon (`pt_none` varsayılandır).", example: "party_template = party_template.none", insertText: "party_template = party_template.none" },
-    { name: "ai_behavior", ty: "flags:ai_bhvr_*", summary: "Yapay zekâ hareket kipi (`ai_bhvr_hold`, `ai_bhvr_patrol_location`, `ai_bhvr_travel_to_party`).", example: "ai_behavior = ai_bhvr_hold", insertText: "ai_behavior = ai_bhvr_hold" },
-    { name: "ai_target", ty: "ref:parties", summary: "Yapay zekânın takip veya devriye hedefi olan parti.", example: "ai_target = party.town_1", insertText: "ai_target = party.town_1" },
-    { name: "courage", ty: "number (0..15)", summary: "Partinin savaş cesareti düzeyi (0-15).", example: "courage = 10", insertText: "courage = 10" },
-    { name: "aggressiveness", ty: "number (0..15)", summary: "Partinin saldırganlık düzeyi (0-15).", example: "aggressiveness = 8", insertText: "aggressiveness = 8" },
-    { name: "banditness", ty: "number (0..1)", summary: "Haydutluk bayrağı (1 = haydut grubu, 0 = normal).", example: "banditness = 0", insertText: "banditness = 0" },
-    { name: "troops", ty: "list", summary: "Partinin başlangıç garnizonu / asker listesi.", example: "troops = [(troop.swadian_footman, 20, 0)]", insertText: "troops = []" },
-  ],
-  troop: [
-    { name: "name", ty: "text", summary: "Birliğin tekil adı.", example: 'name = "Kuzey Muhafızı"', insertText: 'name = ""' },
-    { name: "plural_name", ty: "text", summary: "Birliğin çoğul adı.", example: 'plural_name = "Kuzey Muhafızları"', insertText: 'plural_name = ""' },
-    { name: "faction", ty: "ref:factions", summary: "Birliğin bağlı olduğu krallık/grup.", example: "faction = faction.kingdom_4", insertText: "faction = faction.kingdom_1" },
-    { name: "level", ty: "number", summary: "Birlik seviyesi (asker maaşı ve tecrübe hesabını etkiler).", example: "level = 20", insertText: "level = 15" },
-    { name: "strength", ty: "number", summary: "Güç (STR) niteliği.", example: "strength = 16", insertText: "strength = 12" },
-    { name: "agility", ty: "number", summary: "Çeviklik (AGI) niteliği.", example: "agility = 14", insertText: "agility = 12" },
-    { name: "intelligence", ty: "number", summary: "Zekâ (INT) niteliği.", example: "intelligence = 8", insertText: "intelligence = 8" },
-    { name: "charisma", ty: "number", summary: "Karizma (CHA) niteliği.", example: "charisma = 8", insertText: "charisma = 8" },
-    { name: "items", ty: "list", summary: "Birliğin kuşanabileceği eşyalar.", example: "items = [item.nordic_sword, item.mail_shirt]", insertText: "items = []" },
-  ],
-  item: [
-    { name: "name", ty: "text", summary: "Eşyanın görünen adı.", example: 'name = "Çelik Kılıç"', insertText: 'name = ""' },
-    { name: "price", ty: "number", summary: "Eşyanın temel dinar fiyatı.", example: "price = 850", insertText: "price = 500" },
-    { name: "weight", ty: "number", summary: "Eşya ağırlığı (kg).", example: "weight = 2.5", insertText: "weight = 2.0" },
-    { name: "abundance", ty: "number", summary: "Pazarlarda çıkma sıklığı (0-100).", example: "abundance = 60", insertText: "abundance = 80" },
-    { name: "difficulty", ty: "number", summary: "Kullanmak için gereken güç/yetenek eşiği.", example: "difficulty = 10", insertText: "difficulty = 8" },
-    { name: "head_armor", ty: "number", summary: "Kafa zırh değeri.", example: "head_armor = 42", insertText: "head_armor = 0" },
-    { name: "body_armor", ty: "number", summary: "Gövde zırh değeri.", example: "body_armor = 48", insertText: "body_armor = 0" },
-    { name: "leg_armor", ty: "number", summary: "Bacak zırh değeri.", example: "leg_armor = 18", insertText: "leg_armor = 0" },
-    { name: "swing_damage", ty: "number", summary: "Savurma hasarı.", example: "swing_damage = 34", insertText: "swing_damage = 28" },
-    { name: "thrust_damage", ty: "number", summary: "Saplama hasarı.", example: "thrust_damage = 26", insertText: "thrust_damage = 22" },
-    { name: "speed", ty: "number", summary: "Saldırı hızı puanı.", example: "speed = 98", insertText: "speed = 95" },
-    { name: "length", ty: "number", summary: "Silah erişim uzunluğu.", example: "length = 102", insertText: "length = 95" },
-  ],
-  faction: [
-    { name: "name", ty: "text", summary: "Krallık veya grubun adı.", example: 'name = "Kuzey Birliği"', insertText: 'name = ""' },
-    { name: "color", ty: "color", summary: "Harita ve sancak rengi (`0xRRGGBB`).", example: "color = 0x3366CC", insertText: "color = 0xCC9933" },
-    { name: "flags", ty: "flags:ff_*", summary: "Krallık bayrakları (`ff_always_hide_label`, vb.).", example: "flags = []", insertText: "flags = []" },
-  ],
-  map_icon: [
-    { name: "mesh_name", ty: "text (BRF mesh)", summary: "Haritada çizilecek 3B BRF modelinin adı (`map_town_a`, özel `.brf` mesh'i vb.).", example: 'mesh_name = "map_town_a"', insertText: 'mesh_name = "map_town_a"' },
-    { name: "scale", ty: "number", summary: "Harita ikonunun 3B ölçek çarpanı (şehirler genelde `0.30`–`0.45`).", example: "scale = 0.35", insertText: "scale = 0.35" },
-    { name: "map_icon_flags", ty: "flags:mcn_*", summary: "İkon davranış bayrakları (`mcn_no_shadow`, vb.).", example: "map_icon_flags = [mcn_no_shadow]", insertText: "map_icon_flags = []" },
-    { name: "sound", ty: "ref:sounds", summary: "İkon hareket ederken çalınacak ses (sabit yapılarda `sound.none` veya `0`).", example: "sound = sound.none", insertText: "sound = 0" },
-    { name: "offset_x", ty: "number", summary: "İkonun X ekseni kaydırma ofseti.", example: "offset_x = 0", insertText: "offset_x = 0" },
-    { name: "offset_y", ty: "number", summary: "İkonun Y ekseni kaydırma ofseti.", example: "offset_y = 0", insertText: "offset_y = 0" },
-    { name: "offset_z", ty: "number", summary: "İkonun Z (yükseklik) ofseti.", example: "offset_z = 0", insertText: "offset_z = 0" },
-  ],
-  scene: [
-    { name: "scene_flags", ty: "flags:sf_*", summary: "Sahne özellikleri (`sf_indoors`, `sf_generate`, `sf_no_horses`, `sf_force_skybox`, `sf_muddy_water`).", example: "scene_flags = [sf_generate, sf_no_horses]", insertText: "scene_flags = [sf_generate]" },
-    { name: "mesh_name", ty: "text (BRF mesh)", summary: "Kapalı mekân veya özel yapı sahnesinin ana 3B mesh adı (`none` ise açık arazi).", example: 'mesh_name = "bo_zendar_hall"', insertText: 'mesh_name = "none"' },
-    { name: "body_name", ty: "text (collision)", summary: "Sahne çarpışma (collision) gövdesinin adı.", example: 'body_name = "bo_zendar_hall"', insertText: 'body_name = "none"' },
-    { name: "terrain_code", ty: "text (0x...)", summary: "Warband arazi üreteci onaltılık tohum kodu.", example: 'terrain_code = "0x00000001300389800003a4ea000058340000637a0000399b"', insertText: 'terrain_code = "0x00000001300389800003a4ea000058340000637a0000399b"' },
-    { name: "water_level", ty: "number", summary: "Sahnedeki su seviyesi yüksekliği (`-100` suyu kapatır).", example: "water_level = -100", insertText: "water_level = -100" },
-    { name: "passages", ty: "list:text", summary: "Sahne içi kapı/geçitlerin bağlı olduğu menü/sahne geçiş listesi.", example: "passages = []", insertText: "passages = []" },
-  ],
-  menu: [
-    { name: "text", ty: "text", summary: "Menü açıldığında ekranda gösterilecek anlatım metni.", example: 'text = "Kadim labirentin taş kapısındasın."', insertText: 'text = ""' },
-    { name: "mesh_name", ty: "ref:meshes", summary: "Menü sol arka planında gösterilecek resim (`mesh.pic_camp`, `mesh.pic_castle1`, vb.).", example: "mesh_name = mesh.pic_camp", insertText: "mesh_name = mesh.pic_camp" },
-    { name: "flags", ty: "flags:mnf_* + text_color", summary: "Menü bayrakları (`mnf.enable_hot_keys`, `mnf.scale_picture`) ve metin rengi (`text_color(#000000)`).", example: "flags = (mnf.enable_hot_keys, mnf.scale_picture, text_color(#000000))", insertText: "flags = (mnf.enable_hot_keys, mnf.scale_picture)" },
-  ],
-};
-
-/** Walks upward from `lineNumber` to detect an enclosing `new <kind>.<id> { ... }`
- *  or `override <kind>.<id> { ... }` record block for context-aware fields. */
-function enclosingRecordKind(model: monaco.editor.ITextModel, lineNumber: number): string | null {
-  let depth = 0;
-  for (let ln = lineNumber; ln >= Math.max(1, lineNumber - 80); ln--) {
-    const line = model.getLineContent(ln);
-    const cleaned = line.replace(/\/\/.*$/, "").replace(/"(?:\\.|[^"])*"/g, '""');
-    for (let i = cleaned.length - 1; i >= 0; i--) {
-      if (cleaned[i] === "}") depth += 1;
-      else if (cleaned[i] === "{") depth -= 1;
-    }
-    if (depth < 0) {
-      const m = cleaned.match(/^\s*(?:new|override|extend)\s+([a-z_]+)\.[a-z0-9_]+/i);
-      if (m && m[1]) return m[1].toLowerCase();
-      if (/^\s*menu\s+[a-z0-9_]+/i.test(cleaned)) return "menu";
-      return null;
-    }
-  }
-  return null;
-}
-
-function translateUses(raw: string): string {
-  return raw
-    .split(",")
-    .map((p) => {
-      const t = p.trim().toLowerCase();
-      if (t === "value") return "Okuma";
-      if (t === "set") return "Yazma";
-      if (t === "action") return "Eylem";
-      if (t === "condition") return "Koşul";
-      return p.trim();
-    })
-    .join(" · ");
-}
-
-/** Transforms `uw explain --json` plain output into structured, IDE-grade Markdown blocks
- *  (signature block, clean Turkish description, metadata table, top refs, and motor trap callout). */
-function formatExplainBlocks(raw: string): monaco.IMarkdownString[] {
-  const lines = raw.replace(/\r\n/g, "\n").trim().split("\n");
-  if (lines.length === 0) return [];
-  const header = lines[0]!.trim();
-
-  let what = "";
-  let trName = "";
-  let uses = "";
-  let unit = "";
-  let nativeOps = "";
-  let definedAt = "";
-  let usedBy = "";
-  const descriptions: string[] = [];
-  const traps: string[] = [];
-  const topRefs: string[] = [];
-
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i]!;
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("(uw explain") || trimmed.startsWith("…")) continue;
-
-    const kv = line.match(/^\s{2}([a-zA-Z0-9_ ()-]+):\s*(.*)$/);
-    if (kv && kv[1]) {
-      const k = kv[1].trim().toLowerCase();
-      const v = (kv[2] ?? "").trim();
-      if (k === "what") what = v;
-      else if (k === "tr") trName = v;
-      else if (k === "uses") uses = v;
-      else if (k === "unit" || k === "set unit") unit = unit ? `${unit} / ${v}` : v;
-      else if (k === "native") nativeOps = v;
-      else if (k === "defined") definedAt = v;
-      else if (k === "used by") usedBy = v;
-      else if (k === "trap") traps.push(v);
-      else if (k.startsWith("kit note") || k === "kit" || k === "note") {
-        const cleaned = v.replace(/^\(operation\)\s*/i, "").trim();
-        if (cleaned && !descriptions.some((d) => d.toLowerCase() === cleaned.toLowerCase())) {
-          descriptions.push(cleaned);
-        }
-      }
-      continue;
-    }
-
-    if (/^\s{4}\S/.test(line) && topRefs.length < 3) {
-      const firstToken = trimmed.split(/\s+/)[0];
-      if (firstToken) topRefs.push(`\`${firstToken}\``);
-    }
-  }
-
-  const blocks: monaco.IMarkdownString[] = [];
-  const kindTag = what.replace(/\s*\(kit vocabulary\)/i, "").trim();
-  const sigComment = trName ? `  // ${trName}` : kindTag ? `  // ${kindTag}` : "";
-  blocks.push({ value: `\`\`\`uw\n${header}${sigComment}\n\`\`\`` });
-
-  if (descriptions.length > 0) {
-    blocks.push({ value: descriptions.slice(0, 3).join("\n\n") });
-  }
-
-  const metaRows: string[] = [];
-  if (uses) metaRows.push(`**Erişim:** ${translateUses(uses)}`);
-  if (unit) metaRows.push(`**Tür / Birim:** \`${unit}\``);
-  if (nativeOps) {
-    const formattedOps = nativeOps
-      .split(",")
-      .map((s) => `\`${s.trim()}\``)
-      .join(", ");
-    metaRows.push(`**Warband Motoru:** ${formattedOps}`);
-  }
-  if (definedAt) metaRows.push(`**Native Tanım:** \`${definedAt}\``);
-  if (usedBy) {
-    const refPreview = topRefs.length > 0 ? ` (${topRefs.join(", ")}…)` : "";
-    metaRows.push(`**Kullanım:** ${usedBy}${refPreview}`);
-  }
-  if (metaRows.length > 0) {
-    blocks.push({ value: metaRows.join("  \n") });
-  }
-
-  if (traps.length > 0) {
-    blocks.push({
-      value: traps.map((t) => `> **⚠ Motor Tuzağı:** ${t}`).join("\n\n"),
-    });
-  }
-
-  return blocks;
-}
-
-/** Scans the current document upward for local `let` / `fn` parameter bindings so
- *  hovering local variables shows exact declaration context just like VS Code. */
-function findLocalBinding(
-  model: monaco.editor.ITextModel,
-  lineNumber: number,
-  ident: string,
-): { decl: string; kindLabel: string; line: number } | null {
-  const esc = ident.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const letRe = new RegExp(`^\\s*let\\s+(?:\\([^)]*\\b${esc}\\b[^)]*\\)|${esc}\\b).*$`);
-  const fnRe = new RegExp(`^\\s*(?:inline\\s+)?fn\\s+[A-Za-z_][A-Za-z0-9_]*\\s*\\(([^)]*)\\)`);
-  const onRe = new RegExp(`^\\s*on\\s+[A-Za-z0-9_.]+\\s*\\(([^)]*)\\)`);
-  const forRe = new RegExp(`^\\s*for\\s+${esc}\\s+in\\s+(.+?)\\s*(?:where|\\{)`);
-
-  for (let ln = lineNumber; ln >= Math.max(1, lineNumber - 140); ln--) {
-    const raw = model.getLineContent(ln);
-    const trimmed = raw.trim();
-    if (letRe.test(raw)) {
-      return { decl: trimmed, kindLabel: "Yerel değişken (`let`)", line: ln };
-    }
-    const fm = raw.match(forRe);
-    if (fm) {
-      return { decl: `for ${ident} in ${fm[1]!.trim()}`, kindLabel: "Döngü değişkeni (`for`)", line: ln };
-    }
-    const fnm = raw.match(fnRe);
-    if (fnm && fnm[1]) {
-      const paramHit = fnm[1]
-        .split(",")
-        .map((p) => p.trim())
-        .find((p) => new RegExp(`^${esc}(?:\\s*[:=]|$)`).test(p));
-      if (paramHit) {
-        return { decl: `(parametre) ${paramHit}`, kindLabel: "Fonksiyon parametresi", line: ln };
-      }
-      if (ln < lineNumber) return null;
-    }
-    const onm = raw.match(onRe);
-    if (onm && onm[1]) {
-      const paramHit = onm[1]
-        .split(",")
-        .map((p) => p.trim())
-        .find((p) => new RegExp(`^${esc}(?:\\s*[:=]|$)`).test(p));
-      if (paramHit) {
-        return { decl: `(olay değeri) ${paramHit}`, kindLabel: "Olay parametresi (`on`)", line: ln };
-      }
-      if (ln < lineNumber) return null;
-    }
-  }
-  return null;
-}
-
-function symbolKindTurkish(kind: string): string {
-  switch (kind) {
-    case "fn": return "Fonksiyon";
-    case "const": return "Sabit";
-    case "var": return "Kalıcı Değişken";
-    case "class": return "Veri Sınıfı";
-    case "event": return "Özel Olay";
-    case "record": return "Proje Kaydı";
-    case "override": return "Native Ezme";
-    case "menu": return "Oyun Menüsü";
-    case "screen": return "Özel Ekran (Presentation)";
-    default: return "Sembol";
-  }
-}
-
-function workspaceSymbolHover(
-  sym: WorkspaceSymbol,
-  range: monaco.IRange,
-): { range: monaco.IRange; contents: monaco.IMarkdownString[] } {
-  const blocks: monaco.IMarkdownString[] = [{ value: `\`\`\`uw\n${sym.detail}\n\`\`\`` }];
-  if (sym.doc) {
-    blocks.push({ value: sym.doc });
-  }
-  const metaLines: string[] = [`**Tür:** ${symbolKindTurkish(sym.kind)}`];
-  if (sym.meta) metaLines.push(`**Özet:** ${sym.meta}`);
-  metaLines.push(`**Tanım:** \`${sym.file}:${sym.line}\`  ·  *F12 / Ctrl+Tık ile git*`);
-  blocks.push({ value: metaLines.join("  \n") });
-  return { range, contents: blocks };
-}
-
-function parseFnSignature(detail: string): { name: string; params: string[]; ret: string } | null {
-  const m = detail.match(/^(?:inline\s+)?(?:fn|event)\s+([A-Za-z_][A-Za-z0-9_]*)\(([^)]*)\)(?:\s*->\s*(.+))?$/);
-  if (!m || !m[1]) return null;
-  const rawParams = (m[2] ?? "").trim();
-  const params = rawParams ? rawParams.split(",").map((p) => p.trim()).filter(Boolean) : [];
-  return { name: m[1], params, ret: (m[3] ?? "").trim() };
-}
+const RAW_REGISTER_RE = /\b(reg\d+|s\d+|pos\d+)\b/;
 
 // ---------------------------------------------------------------------------
-// Live UW IntelliSense cache (shared across all mounted EditorPanel instances)
+// Monaco <-> LSP wire types and conversions
 // ---------------------------------------------------------------------------
 
-interface AtlasCandidate {
+interface LspCompletionItem {
   label: string;
-  kind: string;
-  detail: string;
-  reference?: string;
-  table?: string;
+  kind?: number;
+  detail?: string;
+  documentation?: string | LspMarkupContent;
+  sortText?: string;
+  filterText?: string;
+  insertText?: string;
+  textEdit?: LspTextEdit | { insert: LspRange; replace: LspRange; newText: string };
+  preselect?: boolean;
+  tags?: number[];
+  deprecated?: boolean;
+  commitCharacters?: string[];
+  additionalTextEdits?: LspTextEdit[];
+  command?: { title: string; command: string; arguments?: unknown[] };
 }
 
-let activeWorkspaceRoot: string | null = null;
-let atlasCandidatesPromise: Promise<AtlasCandidate[]> | null = null;
-let atlasCandidatesCache: AtlasCandidate[] = [];
-let workspaceSymbolsCache: WorkspaceSymbol[] = [];
-let workspaceSymbolsRoot: string | null = null;
-let workspaceSymbolsPromise: Promise<WorkspaceSymbol[]> | null = null;
-const hoverCache = new Map<string, string | null>();
-const MAX_HOVER_CACHE = 200;
-
-export function setUwIntelligenceWorkspace(root: string | null): void {
-  const norm = root ? root.replace(/\\/g, "/").replace(/\/+$/, "") : null;
-  if (norm === activeWorkspaceRoot) return;
-  activeWorkspaceRoot = norm;
-  workspaceSymbolsCache = [];
-  workspaceSymbolsRoot = null;
-  workspaceSymbolsPromise = null;
-  hoverCache.clear();
-  if (norm && inTauri) {
-    void loadWorkspaceSymbols(norm);
-  }
+interface LspCompletionResponse {
+  isIncomplete?: boolean;
+  items?: LspCompletionItem[];
 }
 
-export function invalidateUwSymbols(): void {
-  workspaceSymbolsRoot = null;
-  workspaceSymbolsPromise = null;
-  if (activeWorkspaceRoot && inTauri) {
-    void loadWorkspaceSymbols(activeWorkspaceRoot);
-  }
+interface LspHover {
+  contents?:
+    | string
+    | LspMarkupContent
+    | Array<string | LspMarkupContent | { language?: string; value?: string }>;
+  range?: LspRange;
 }
 
-function loadAtlasCandidates(): Promise<AtlasCandidate[]> {
-  if (atlasCandidatesCache.length > 0) return Promise.resolve(atlasCandidatesCache);
-  if (atlasCandidatesPromise) return atlasCandidatesPromise;
-  if (!inTauri) return Promise.resolve([]);
-  atlasCandidatesPromise = api
-    .atlasWords()
-    .then((raw) => {
-      const parsed: AtlasCandidate[] = [];
-      for (const line of raw.split(/\r?\n/)) {
-        if (!line.trim()) continue;
-        try {
-          const obj = JSON.parse(line) as Partial<AtlasCandidate>;
-          if (typeof obj.label === "string" && obj.label.length > 0) {
-            parsed.push({
-              label: obj.label,
-              kind: typeof obj.kind === "string" ? obj.kind : "word",
-              detail: typeof obj.detail === "string" ? obj.detail : "",
-              reference: typeof obj.reference === "string" ? obj.reference : undefined,
-              table: typeof obj.table === "string" ? obj.table : undefined,
-            });
-          }
-        } catch {
-          /* skip malformed NDJSON line */
-        }
-      }
-      atlasCandidatesCache = parsed;
-      return parsed;
-    })
-    .catch(() => {
-      atlasCandidatesPromise = null;
-      return [];
-    });
-  return atlasCandidatesPromise;
+interface LspSignatureInformation {
+  label: string;
+  documentation?: string | LspMarkupContent;
+  parameters?: Array<{ label: string | [number, number]; documentation?: string | LspMarkupContent }>;
+  activeParameter?: number;
 }
 
-function loadWorkspaceSymbols(root: string): Promise<WorkspaceSymbol[]> {
-  if (workspaceSymbolsRoot === root && workspaceSymbolsCache.length > 0) {
-    return Promise.resolve(workspaceSymbolsCache);
-  }
-  if (workspaceSymbolsRoot === root && workspaceSymbolsPromise) {
-    return workspaceSymbolsPromise;
-  }
-  if (!inTauri) return Promise.resolve([]);
-  workspaceSymbolsRoot = root;
-  workspaceSymbolsPromise = api
-    .workspaceSymbols(root)
-    .then((syms) => {
-      if (workspaceSymbolsRoot === root) {
-        workspaceSymbolsCache = syms;
-      }
-      return syms;
-    })
-    .catch(() => {
-      if (workspaceSymbolsRoot === root) {
-        workspaceSymbolsPromise = null;
-      }
-      return [];
-    });
-  return workspaceSymbolsPromise;
+interface LspSignatureHelp {
+  signatures: LspSignatureInformation[];
+  activeSignature?: number;
+  activeParameter?: number;
 }
 
-function dottedWordAt(
-  model: monaco.editor.ITextModel,
-  position: monaco.Position,
-): { word: string; startCol: number; endCol: number } | null {
-  const lineText = model.getLineContent(position.lineNumber);
-  const idx = Math.min(Math.max(0, position.column - 1), lineText.length);
-  const isWord = (c: string) => /[A-Za-z0-9_.$]/.test(c);
-  let start = idx;
-  while (start > 0 && isWord(lineText[start - 1]!)) start -= 1;
-  let end = idx;
-  while (end < lineText.length && isWord(lineText[end]!)) end += 1;
-  while (start < end && lineText[start] === ".") start += 1;
-  while (end > start && lineText[end - 1] === ".") end -= 1;
-  if (start >= end) return null;
+interface LspDocumentSymbol {
+  name: string;
+  detail?: string;
+  kind: number;
+  range: LspRange;
+  selectionRange: LspRange;
+  children?: LspDocumentSymbol[];
+}
+
+interface LspLocationLink {
+  targetUri?: string;
+  targetRange?: LspRange;
+  targetSelectionRange?: LspRange;
+}
+
+type LspDefinitionResponse = LspLocation | LspLocation[] | LspLocationLink | LspLocationLink[] | null;
+
+interface LspSemanticTokens {
+  resultId?: string;
+  data?: number[];
+}
+
+const COMPLETION_KINDS: Record<number, monaco.languages.CompletionItemKind> = {
+  1: monaco.languages.CompletionItemKind.Text,
+  2: monaco.languages.CompletionItemKind.Method,
+  3: monaco.languages.CompletionItemKind.Function,
+  4: monaco.languages.CompletionItemKind.Constructor,
+  5: monaco.languages.CompletionItemKind.Field,
+  6: monaco.languages.CompletionItemKind.Variable,
+  7: monaco.languages.CompletionItemKind.Class,
+  8: monaco.languages.CompletionItemKind.Interface,
+  9: monaco.languages.CompletionItemKind.Module,
+  10: monaco.languages.CompletionItemKind.Property,
+  11: monaco.languages.CompletionItemKind.Unit,
+  12: monaco.languages.CompletionItemKind.Value,
+  13: monaco.languages.CompletionItemKind.Enum,
+  14: monaco.languages.CompletionItemKind.Keyword,
+  15: monaco.languages.CompletionItemKind.Snippet,
+  16: monaco.languages.CompletionItemKind.Color,
+  17: monaco.languages.CompletionItemKind.File,
+  18: monaco.languages.CompletionItemKind.Reference,
+  19: monaco.languages.CompletionItemKind.Folder,
+  20: monaco.languages.CompletionItemKind.EnumMember,
+  21: monaco.languages.CompletionItemKind.Constant,
+  22: monaco.languages.CompletionItemKind.Struct,
+  23: monaco.languages.CompletionItemKind.Event,
+  24: monaco.languages.CompletionItemKind.Operator,
+  25: monaco.languages.CompletionItemKind.TypeParameter,
+};
+
+function clamp(value: number, lo: number, hi: number): number {
+  return Math.min(Math.max(value, lo), hi);
+}
+
+function toLspPosition(position: monaco.IPosition): LspPosition {
+  return { line: Math.max(0, position.lineNumber - 1), character: Math.max(0, position.column - 1) };
+}
+
+function toLspRange(range: monaco.IRange): LspRange {
   return {
-    word: lineText.slice(start, end),
-    startCol: start + 1,
-    endCol: end + 1,
+    start: { line: Math.max(0, range.startLineNumber - 1), character: Math.max(0, range.startColumn - 1) },
+    end: { line: Math.max(0, range.endLineNumber - 1), character: Math.max(0, range.endColumn - 1) },
   };
 }
 
-interface ModelImport {
-  /** Dotted import path, e.g. `lib.map_zones` or `std.math`. */
-  path: string;
-  /** Name bound in this file: the `as` alias, else the last path part. */
-  bound: string;
+function rangeForModel(model: monaco.editor.ITextModel, range: LspRange): monaco.Range {
+  const startLine = clamp(range.start.line + 1, 1, model.getLineCount());
+  const endLine = clamp(range.end.line + 1, startLine, model.getLineCount());
+  const startColumn = clamp(range.start.character + 1, 1, model.getLineMaxColumn(startLine));
+  const endColumn = clamp(range.end.character + 1, 1, model.getLineMaxColumn(endLine));
+  return new monaco.Range(startLine, startColumn, endLine, Math.max(endColumn, startColumn));
 }
 
-/** Reads the current document's `import a.b [as x]` lines (its module bindings). */
-function parseModelImports(model: monaco.editor.ITextModel): ModelImport[] {
-  const imports: ModelImport[] = [];
-  const count = model.getLineCount();
-  const re =
-    /^\s*import\s+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?\b/;
-  for (let ln = 1; ln <= count; ln++) {
-    const line = model.getLineContent(ln).replace(/\/\/.*$/, "");
-    const m = line.match(re);
-    if (!m || !m[1]) continue;
-    const path = m[1];
-    const bound = m[2] ?? path.slice(path.lastIndexOf(".") + 1);
-    imports.push({ path, bound });
+function rawRange(range: LspRange): monaco.Range {
+  const startLine = Math.max(1, range.start.line + 1);
+  const startColumn = Math.max(1, range.start.character + 1);
+  const endLine = Math.max(startLine, range.end.line + 1);
+  const endColumn = Math.max(endLine === startLine ? startColumn : 1, range.end.character + 1);
+  return new monaco.Range(startLine, startColumn, endLine, endColumn);
+}
+
+function markupValue(value: string | LspMarkupContent | undefined | null): string {
+  if (value === null || value === undefined) return "";
+  return typeof value === "string" ? value : value.value ?? "";
+}
+
+function markupDocumentation(
+  value: string | LspMarkupContent | undefined | null,
+): string | monaco.IMarkdownString | undefined {
+  if (value === null || value === undefined) return undefined;
+  const text = markupValue(value);
+  return text ? { value: text } : undefined;
+}
+
+function lspSeverityToMarker(severity: number | undefined): monaco.MarkerSeverity {
+  switch (severity) {
+    case 1:
+      return monaco.MarkerSeverity.Error;
+    case 2:
+      return monaco.MarkerSeverity.Warning;
+    case 3:
+      return monaco.MarkerSeverity.Info;
+    case 4:
+      return monaco.MarkerSeverity.Hint;
+    default:
+      return monaco.MarkerSeverity.Error;
   }
-  return imports;
 }
 
-/** Resolves an `import a.b` path like the compiler: `a/b.uw` from the project
- *  root, then the older `features/a/b.uw` — nothing else (no file-name search). */
-function resolveImportFile(dottedPath: string, syms: WorkspaceSymbol[]): string | null {
-  if (!dottedPath || dottedPath === "std" || dottedPath.startsWith("std.")) return null;
-  const rel = `${dottedPath.replace(/\./g, "/")}.uw`;
-  const files = new Set(syms.map((s) => s.file));
-  for (const candidate of [rel, `features/${rel}`]) {
-    if (files.has(candidate)) return candidate;
+function markerSeverityToLsp(severity: monaco.MarkerSeverity): number {
+  switch (severity) {
+    case monaco.MarkerSeverity.Error:
+      return 1;
+    case monaco.MarkerSeverity.Warning:
+      return 2;
+    case monaco.MarkerSeverity.Info:
+      return 3;
+    case monaco.MarkerSeverity.Hint:
+      return 4;
+    default:
+      return 1;
+  }
+}
+
+function diagnosticToMarker(
+  model: monaco.editor.ITextModel,
+  diagnostic: LspDiagnostic,
+): monaco.editor.IMarkerData {
+  const range = rangeForModel(model, diagnostic.range);
+  return {
+    severity: lspSeverityToMarker(diagnostic.severity),
+    startLineNumber: range.startLineNumber,
+    startColumn: range.startColumn,
+    endLineNumber: range.endLineNumber,
+    endColumn: range.endColumn,
+    message: diagnostic.message ?? "",
+    code:
+      diagnostic.code === null || diagnostic.code === undefined ? undefined : String(diagnostic.code),
+    source: diagnostic.source ?? "uw",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Tracked file-backed `.uw` models (document sync with `uw lsp`)
+// ---------------------------------------------------------------------------
+
+interface TrackedDoc {
+  model: monaco.editor.ITextModel;
+  path: string;
+  key: string;
+  uri: string;
+  version: number;
+  open: boolean;
+  disposables: monaco.IDisposable[];
+}
+
+const trackedDocs = new Map<monaco.editor.ITextModel, TrackedDoc>();
+const trackedByKey = new Map<string, TrackedDoc>();
+
+function docForModel(model: monaco.editor.ITextModel): TrackedDoc | null {
+  if (!isUwLspReady()) return null;
+  return trackedDocs.get(model) ?? null;
+}
+
+function openDoc(doc: TrackedDoc): void {
+  if (doc.open) return;
+  doc.open = true;
+  doc.version = 1;
+  lspNotify("textDocument/didOpen", {
+    textDocument: {
+      uri: doc.uri,
+      languageId: UW_LANG,
+      version: doc.version,
+      text: doc.model.getValue(),
+    },
+  });
+}
+
+function detachDoc(doc: TrackedDoc, notifyClose: boolean): void {
+  trackedDocs.delete(doc.model);
+  if (trackedByKey.get(doc.key) === doc) trackedByKey.delete(doc.key);
+  if (doc.open && notifyClose && isUwLspReady()) {
+    lspNotify("textDocument/didClose", { textDocument: { uri: doc.uri } });
+  }
+  doc.open = false;
+  for (const disposable of doc.disposables) {
+    try {
+      disposable.dispose();
+    } catch {
+      /* listener already gone */
+    }
+  }
+  doc.disposables = [];
+}
+
+function trackUwModel(model: monaco.editor.ITextModel, path: string): void {
+  const key = pathKey(path);
+  const previous = trackedByKey.get(key);
+  if (previous && previous.model !== model) {
+    detachDoc(previous, true);
+    monaco.editor.setModelMarkers(previous.model, "uw-lsp", []);
+  } else if (previous) {
+    return;
+  }
+  const doc: TrackedDoc = {
+    model,
+    path,
+    key,
+    uri: pathToFileUri(path),
+    version: 0,
+    open: false,
+    disposables: [],
+  };
+  doc.disposables.push(
+    model.onDidChangeContent(() => {
+      if (!doc.open) return;
+      doc.version += 1;
+      lspNotify("textDocument/didChange", {
+        textDocument: { uri: doc.uri, version: doc.version },
+        contentChanges: [{ text: model.getValue() }],
+      });
+    }),
+  );
+  doc.disposables.push(
+    model.onWillDispose(() => {
+      detachDoc(doc, true);
+    }),
+  );
+  trackedDocs.set(model, doc);
+  trackedByKey.set(key, doc);
+  if (isUwLspReady()) openDoc(doc);
+}
+
+/** Creates a Monaco model for the editor panel. File-backed `.uw` models get a
+ *  real `file://` URI so `uw lsp` can resolve them across the project; inline
+ *  or non-UW content keeps the previous URI-less behaviour. */
+export function createUwModel(
+  value: string,
+  language: string,
+  path: string | null | undefined,
+): monaco.editor.ITextModel {
+  if (language !== UW_LANG || !path) {
+    return monaco.editor.createModel(value, language);
+  }
+  let uri: monaco.Uri;
+  try {
+    uri = monaco.Uri.file(path);
+  } catch {
+    return monaco.editor.createModel(value, language);
+  }
+  try {
+    // A second live model for the same file would collide on the URI; that
+    // panel falls back to an LSP-less plain model (Studio opens one editor
+    // panel per path, so this is only a defensive edge case).
+    if (monaco.editor.getModel(uri)) {
+      return monaco.editor.createModel(value, language);
+    }
+    const model = monaco.editor.createModel(value, language, uri);
+    trackUwModel(model, path);
+    return model;
+  } catch (error) {
+    console.error("UW model could not be created with a file URI, using a plain model:", error);
+    return monaco.editor.createModel(value, language);
+  }
+}
+
+/** Tells the language server that the file was saved (server runs its full
+ *  check on didOpen/didSave; edited buffers are never written by the server). */
+export function notifyUwDocumentSaved(model: monaco.editor.ITextModel): void {
+  const doc = trackedDocs.get(model);
+  if (!doc || !doc.open || !isUwLspReady()) return;
+  lspNotify("textDocument/didSave", { textDocument: { uri: doc.uri } });
+}
+
+// Session callbacks (registered once at module load; see bottom of file).
+function handleLspDiagnostics(params: { uri: string; diagnostics: LspDiagnostic[] }): void {
+  const path = fileUriToPath(params.uri);
+  if (!path) return;
+  const doc = trackedByKey.get(pathKey(path));
+  if (!doc) return;
+  monaco.editor.setModelMarkers(
+    doc.model,
+    "uw-lsp",
+    params.diagnostics.map((diagnostic) => diagnosticToMarker(doc.model, diagnostic)),
+  );
+}
+
+const semanticTokensChanged = new monaco.Emitter<void>();
+
+function handleLspReady(): void {
+  for (const doc of trackedDocs.values()) openDoc(doc);
+  semanticTokensChanged.fire();
+}
+
+function handleLspStopped(): void {
+  for (const doc of trackedDocs.values()) {
+    doc.open = false;
+    doc.version = 0;
+    monaco.editor.setModelMarkers(doc.model, "uw-lsp", []);
+  }
+  semanticTokensChanged.fire();
+}
+
+// ---------------------------------------------------------------------------
+// Rename: apply edits for files that are not open in Monaco
+// ---------------------------------------------------------------------------
+
+function collectWorkspaceTextEdits(edit: LspWorkspaceEdit): Map<string, LspTextEdit[]> {
+  const byUri = new Map<string, LspTextEdit[]>();
+  if (edit.changes) {
+    for (const [uri, edits] of Object.entries(edit.changes)) {
+      if (Array.isArray(edits)) byUri.set(uri, edits);
+    }
+  }
+  if (Array.isArray(edit.documentChanges)) {
+    for (const change of edit.documentChanges) {
+      const entry = change as { textDocument?: { uri?: string }; edits?: LspTextEdit[] };
+      const uri = entry.textDocument?.uri;
+      if (uri && Array.isArray(entry.edits)) byUri.set(uri, entry.edits);
+    }
+  }
+  return byUri;
+}
+
+/** Applies LSP text edits to a plain string. Returns null when any range is
+ *  out of bounds or edits overlap, so the caller can abort before touching
+ *  disk instead of writing a corrupted file. */
+export function applyLspTextEdits(text: string, edits: LspTextEdit[]): string | null {
+  const lineStarts: number[] = [0];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\n") lineStarts.push(i + 1);
+  }
+  const lineLengths = lineStarts.map((start, index) => {
+    let end = index + 1 < lineStarts.length ? lineStarts[index + 1]! - 1 : text.length;
+    if (end > start && text[end - 1] === "\r") end -= 1;
+    return end - start;
+  });
+  const offsetOf = (position: LspPosition): number | null => {
+    if (!Number.isInteger(position.line) || !Number.isInteger(position.character)) return null;
+    if (position.line < 0 || position.line >= lineStarts.length) return null;
+    if (position.character < 0 || position.character > lineLengths[position.line]!) return null;
+    return lineStarts[position.line]! + position.character;
+  };
+  const replacements: Array<{ start: number; end: number; text: string }> = [];
+  for (const edit of edits) {
+    const start = offsetOf(edit.range.start);
+    const end = offsetOf(edit.range.end);
+    if (start === null || end === null || end < start) return null;
+    replacements.push({ start, end, text: edit.newText });
+  }
+  replacements.sort((a, b) => b.start - a.start || b.end - a.end);
+  let out = text;
+  let lastStart = Number.POSITIVE_INFINITY;
+  for (const replacement of replacements) {
+    if (replacement.end > lastStart) return null;
+    out = out.slice(0, replacement.start) + replacement.text + out.slice(replacement.end);
+    lastStart = replacement.start;
+  }
+  return out;
+}
+
+async function applyRenameWorkspaceEdit(
+  edit: LspWorkspaceEdit,
+  token?: CancellationLike,
+): Promise<monaco.languages.WorkspaceEdit | null> {
+  const byUri = collectWorkspaceTextEdits(edit);
+  const monacoEdits: monaco.languages.WorkspaceEdit["edits"] = [];
+  const pendingDisk: Array<{ path: string; text: string }> = [];
+
+  // Phase 1: resolve every file and pre-compute disk edits. No write happens
+  // until all reads/ranges have succeeded, so an invalid range never leaves a
+  // half-renamed project behind.
+  for (const [uri, edits] of byUri) {
+    if (token?.isCancellationRequested) return null;
+    const path = fileUriToPath(uri);
+    if (!path) {
+      emitUwLspNotice("error", `Yeniden adlandırma iptal edildi: desteklenmeyen adres (${uri}).`);
+      return null;
+    }
+    const doc = trackedByKey.get(pathKey(path));
+    if (doc) {
+      for (const change of edits) {
+        monacoEdits.push({
+          resource: doc.model.uri,
+          // Multiple edits share one bulk operation; omitting the version lets
+          // Monaco apply them as a single undo step without rejecting later
+          // edits after the first one bumped the model version.
+          versionId: undefined,
+          textEdit: { range: rangeForModel(doc.model, change.range), text: change.newText },
+        });
+      }
+      continue;
+    }
+    let text: string;
+    try {
+      text = await api.readTextFile(path);
+    } catch (error) {
+      emitUwLspNotice(
+        "error",
+        `Yeniden adlandırma iptal edildi: “${path}” okunamadı (${String(error)}).`,
+      );
+      return null;
+    }
+    const nextText = applyLspTextEdits(text, edits);
+    if (nextText === null) {
+      emitUwLspNotice(
+        "error",
+        `Yeniden adlandırma iptal edildi: “${path}” içindeki düzenleme aralığı geçersiz.`,
+      );
+      return null;
+    }
+    pendingDisk.push({ path, text: nextText });
+  }
+
+  // Phase 2: atomically write files that are not open in the editor (open
+  // models are edited undoably by Monaco through the returned WorkspaceEdit).
+  const failures: string[] = [];
+  let written = 0;
+  for (const item of pendingDisk) {
+    try {
+      await api.writeTextFile(item.path, item.text);
+      written += 1;
+    } catch (error) {
+      failures.push(`${item.path}: ${String(error)}`);
+    }
+  }
+  if (failures.length > 0) {
+    emitUwLspNotice("error", `Yeniden adlandırma: disk yazımı başarısız — ${failures.join("; ")}`);
+  } else if (written > 0) {
+    emitUwLspNotice(
+      "info",
+      `Yeniden adlandırma: açık olmayan ${written} dosya diskte güncellendi.`,
+    );
+  }
+  return { edits: monacoEdits };
+}
+
+function toMonacoWorkspaceEdit(edit: LspWorkspaceEdit): monaco.languages.WorkspaceEdit | undefined {
+  const monacoEdits: monaco.languages.WorkspaceEdit["edits"] = [];
+  for (const [uri, edits] of collectWorkspaceTextEdits(edit)) {
+    const path = fileUriToPath(uri);
+    if (!path) continue;
+    const doc = trackedByKey.get(pathKey(path));
+    if (!doc) continue;
+    for (const change of edits) {
+      monacoEdits.push({
+        resource: doc.model.uri,
+        versionId: undefined,
+        textEdit: { range: rangeForModel(doc.model, change.range), text: change.newText },
+      });
+    }
+  }
+  return monacoEdits.length > 0 ? { edits: monacoEdits } : undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Monaco providers backed by `uw lsp`
+// ---------------------------------------------------------------------------
+
+function completionItemToMonaco(
+  model: monaco.editor.ITextModel,
+  item: LspCompletionItem,
+  position: monaco.Position,
+): monaco.languages.CompletionItem {
+  const word = model.getWordUntilPosition(position);
+  let range: monaco.Range | monaco.languages.CompletionItemRanges = new monaco.Range(
+    position.lineNumber,
+    word.startColumn,
+    position.lineNumber,
+    position.column,
+  );
+  let insertText = item.insertText ?? item.label;
+  const textEdit = item.textEdit;
+  if (textEdit) {
+    if ("range" in textEdit) {
+      range = rangeForModel(model, textEdit.range);
+      insertText = textEdit.newText;
+    } else if ("replace" in textEdit && "insert" in textEdit) {
+      range = {
+        insert: rangeForModel(model, textEdit.insert),
+        replace: rangeForModel(model, textEdit.replace),
+      };
+      insertText = textEdit.newText;
+    }
+  }
+  const documentation = markupDocumentation(item.documentation);
+  const tags: monaco.languages.CompletionItemTag[] = [];
+  if (item.deprecated || (Array.isArray(item.tags) && item.tags.includes(1))) {
+    tags.push(monaco.languages.CompletionItemTag.Deprecated);
+  }
+  return {
+    label: item.label,
+    kind: COMPLETION_KINDS[item.kind ?? 1] ?? monaco.languages.CompletionItemKind.Text,
+    detail: item.detail,
+    documentation,
+    sortText: item.sortText,
+    filterText: item.filterText,
+    insertText,
+    range,
+    tags: tags.length > 0 ? tags : undefined,
+    preselect: item.preselect === true ? true : undefined,
+    commitCharacters: item.commitCharacters,
+    additionalTextEdits: item.additionalTextEdits?.map((change) => ({
+      range: rangeForModel(model, change.range),
+      text: change.newText,
+    })),
+    command: item.command
+      ? {
+          id: item.command.command,
+          title: item.command.title,
+          arguments: item.command.arguments,
+        }
+      : undefined,
+  };
+}
+
+function hoverContents(
+  contents: LspHover["contents"],
+): monaco.IMarkdownString[] {
+  if (contents === null || contents === undefined) return [];
+  const entries = Array.isArray(contents) ? contents : [contents];
+  const blocks: monaco.IMarkdownString[] = [];
+  for (const entry of entries) {
+    if (typeof entry === "string") {
+      blocks.push({ value: "```uw\n" + entry + "\n```" });
+    } else if ("language" in entry && "value" in entry) {
+      const language = (entry as { language?: string }).language ?? "uw";
+      const value = (entry as { value?: string }).value ?? "";
+      if (value) blocks.push({ value: "```" + language + "\n" + value + "\n```" });
+    } else {
+      const value = (entry as LspMarkupContent).value ?? "";
+      if (value) blocks.push({ value });
+    }
+  }
+  return blocks;
+}
+
+function toMonacoDocumentSymbol(model: monaco.editor.ITextModel, symbol: LspDocumentSymbol): monaco.languages.DocumentSymbol {
+  const kind = clamp((symbol.kind ?? 1) - 1, 0, 25) as monaco.languages.SymbolKind;
+  return {
+    name: symbol.name,
+    detail: symbol.detail ?? "",
+    kind,
+    tags: [],
+    range: rangeForModel(model, symbol.range),
+    selectionRange: rangeForModel(model, symbol.selectionRange),
+    children: (symbol.children ?? []).map((child) => toMonacoDocumentSymbol(model, child)),
+  };
+}
+
+function definitionLocation(result: LspDefinitionResponse): LspLocation | null {
+  if (!result) return null;
+  const first = Array.isArray(result) ? result[0] : result;
+  if (!first) return null;
+  if ("uri" in first && typeof first.uri === "string") return first;
+  const link = first as LspLocationLink;
+  if (link.targetUri) {
+    return {
+      uri: link.targetUri,
+      range: link.targetSelectionRange ?? link.targetRange ?? { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+    };
   }
   return null;
 }
 
-function importBindingForPrefix(imports: ModelImport[], prefix: string): ModelImport | undefined {
-  return imports.find((imp) => imp.bound === prefix);
+// Monaco 0.52 types code action kinds as plain strings; `uw lsp` already emits
+// the standard LSP kind strings ("quickfix", "source.fixAll", ...).
+function codeActionKindToMonaco(kind: string | undefined): string | undefined {
+  return kind || undefined;
 }
 
-/** Finds the declaration for a member referenced through an import binding:
- *  `x.FOO` only looks in the file `x` imports (never the whole project). */
-function importedMemberSymbol(
-  imports: ModelImport[],
-  word: string,
-  syms: WorkspaceSymbol[],
-): { symbol: WorkspaceSymbol | null; matchedBinding: boolean } {
-  const dot = word.indexOf(".");
-  if (dot <= 0 || dot === word.length - 1) return { symbol: null, matchedBinding: false };
-  const binding = importBindingForPrefix(imports, word.slice(0, dot));
-  if (!binding) return { symbol: null, matchedBinding: false };
-  const file = resolveImportFile(binding.path, syms);
-  if (!file) return { symbol: null, matchedBinding: true };
-  const member = word.slice(dot + 1);
-  const symbol =
-    syms.find((s) => s.file === file && (s.name === member || s.qualified === member)) ?? null;
-  return { symbol, matchedBinding: true };
+function registerUwLspProviders(): void {
+  // Completion (triggered by "." as advertised by the server capability).
+  monaco.languages.registerCompletionItemProvider(UW_LANG, {
+    triggerCharacters: ["."],
+    provideCompletionItems: async (model, position, _context, token) => {
+      const doc = docForModel(model);
+      if (!doc) return { suggestions: [] };
+      const result = await lspRequest<LspCompletionResponse | LspCompletionItem[] | null>(
+        "textDocument/completion",
+        { textDocument: { uri: doc.uri }, position: toLspPosition(position) },
+        token,
+      );
+      if (!result) return { suggestions: [] };
+      const items = Array.isArray(result) ? result : result.items ?? [];
+      return {
+        suggestions: items.map((item) => completionItemToMonaco(model, item, position)),
+        incomplete: !Array.isArray(result) && result.isIncomplete === true,
+      };
+    },
+  });
+
+  // Hover (`uw explain` cards, kit traps, keyword/std/record/local docs).
+  monaco.languages.registerHoverProvider(UW_LANG, {
+    provideHover: async (model, position, token) => {
+      const doc = docForModel(model);
+      if (!doc) return null;
+      const result = await lspRequest<LspHover | null>(
+        "textDocument/hover",
+        { textDocument: { uri: doc.uri }, position: toLspPosition(position) },
+        token,
+      );
+      if (!result) return null;
+      const contents = hoverContents(result.contents);
+      if (contents.length === 0) return null;
+      return {
+        contents,
+        range: result.range ? rangeForModel(model, result.range) : undefined,
+      };
+    },
+  });
+
+  // Signature help.
+  monaco.languages.registerSignatureHelpProvider(UW_LANG, {
+    signatureHelpTriggerCharacters: ["(", ","],
+    signatureHelpRetriggerCharacters: [","],
+    provideSignatureHelp: async (model, position, token, context) => {
+      const doc = docForModel(model);
+      if (!doc) return null;
+      const result = await lspRequest<LspSignatureHelp | null>(
+        "textDocument/signatureHelp",
+        {
+          textDocument: { uri: doc.uri },
+          position: toLspPosition(position),
+          context: {
+            triggerKind: context.triggerKind === monaco.languages.SignatureHelpTriggerKind.TriggerCharacter ? 2 : 1,
+            triggerCharacter: context.triggerCharacter,
+            isRetrigger: context.isRetrigger,
+          },
+        },
+        token,
+      );
+      if (!result || !Array.isArray(result.signatures) || result.signatures.length === 0) return null;
+      const value: monaco.languages.SignatureHelp = {
+        signatures: result.signatures.map((signature) => ({
+          label: signature.label,
+          documentation: markupDocumentation(signature.documentation),
+          parameters: (signature.parameters ?? []).map((parameter) => ({
+            label:
+              Array.isArray(parameter.label)
+                ? ([Math.max(0, parameter.label[0]), Math.max(0, parameter.label[1])] as [number, number])
+                : parameter.label,
+            documentation: markupDocumentation(parameter.documentation),
+          })),
+          activeParameter: signature.activeParameter,
+        })),
+        activeSignature: result.activeSignature ?? 0,
+        activeParameter: result.activeParameter ?? 0,
+      };
+      return { value, dispose: () => {} };
+    },
+  });
+
+  // Document symbols (Ctrl+Shift+O outline from the parser).
+  monaco.languages.registerDocumentSymbolProvider(UW_LANG, {
+    provideDocumentSymbols: async (model, token) => {
+      const doc = docForModel(model);
+      if (!doc) return [];
+      const result = await lspRequest<LspDocumentSymbol[] | null>(
+        "textDocument/documentSymbol",
+        { textDocument: { uri: doc.uri } },
+        token,
+      );
+      if (!Array.isArray(result)) return [];
+      return result.map((symbol) => toMonacoDocumentSymbol(model, symbol));
+    },
+  });
+
+  // References (peek / Go to References in the editor).
+  monaco.languages.registerReferenceProvider(UW_LANG, {
+    provideReferences: async (model, position, context, token) => {
+      const doc = docForModel(model);
+      if (!doc) return [];
+      const result = await lspRequest<LspLocation[] | null>(
+        "textDocument/references",
+        {
+          textDocument: { uri: doc.uri },
+          position: toLspPosition(position),
+          context: { includeDeclaration: context.includeDeclaration },
+        },
+        token,
+      );
+      if (!Array.isArray(result)) return [];
+      const locations: monaco.languages.Location[] = [];
+      for (const location of result) {
+        const path = fileUriToPath(location.uri);
+        if (!path) continue;
+        const targetDoc = trackedByKey.get(pathKey(path));
+        const targetModel = targetDoc?.model ?? monaco.editor.getModel(monaco.Uri.file(path));
+        locations.push({
+          uri: targetModel?.uri ?? monaco.Uri.file(path),
+          range: targetModel ? rangeForModel(targetModel, location.range) : rawRange(location.range),
+        });
+      }
+      return locations;
+    },
+  });
+
+  // Rename (F2): same-file and other open files are edited undoably in Monaco;
+  // files that are not open are read, validated and written atomically on disk.
+  monaco.languages.registerRenameProvider(UW_LANG, {
+    provideRenameEdits: async (model, position, newName, token) => {
+      const doc = docForModel(model);
+      if (!doc) return null;
+      const result = await lspRequest<LspWorkspaceEdit | null>(
+        "textDocument/rename",
+        { textDocument: { uri: doc.uri }, position: toLspPosition(position), newName },
+        token,
+      );
+      if (!result) return null;
+      return applyRenameWorkspaceEdit(result, token);
+    },
+  });
+
+  // Code actions (unused-import quick fix, missing-import source action).
+  monaco.languages.registerCodeActionProvider(
+    UW_LANG,
+    {
+      provideCodeActions: async (model, range, context, token) => {
+        const doc = docForModel(model);
+        if (!doc) return { actions: [], dispose: () => {} };
+        const result = await lspRequest<LspCodeAction[] | null>(
+          "textDocument/codeAction",
+          {
+            textDocument: { uri: doc.uri },
+            range: toLspRange(range),
+            context: {
+              diagnostics: context.markers.map((marker) => ({
+                range: toLspRange(marker),
+                severity: markerSeverityToLsp(marker.severity),
+                code: typeof marker.code === "object" && marker.code !== null ? marker.code.value : marker.code,
+                source: marker.source,
+                message: marker.message,
+              })),
+              triggerKind: context.trigger === monaco.languages.CodeActionTriggerType.Auto ? 2 : 1,
+              only: context.only ? [context.only] : undefined,
+            },
+          },
+          token,
+        );
+        if (!Array.isArray(result)) return { actions: [], dispose: () => {} };
+        const actions: monaco.languages.CodeAction[] = [];
+        for (const action of result) {
+          if (!action || typeof action.title !== "string") continue;
+          const edit = action.edit ? toMonacoWorkspaceEdit(action.edit) : undefined;
+          const diagnostics = Array.isArray(action.diagnostics)
+            ? action.diagnostics.map((diagnostic) => diagnosticToMarker(model, diagnostic))
+            : undefined;
+          const command = action.command
+            ? {
+                id: action.command.command,
+                title: action.command.title,
+                arguments: action.command.arguments,
+              }
+            : undefined;
+          if (!edit && !command) continue;
+          actions.push({
+            title: action.title,
+            kind: codeActionKindToMonaco(action.kind),
+            isPreferred: action.isPreferred === true || action.kind === "quickfix",
+            edit,
+            diagnostics,
+            command,
+          });
+        }
+        return { actions, dispose: () => {} };
+      },
+    },
+    {
+      providedCodeActionKinds: ["quickfix", "source.fixAll"],
+    },
+  );
+
+  // Semantic tokens: the legend matches `uw lsp`'s
+  // `textDocument/semanticTokens/full` provider (crates/uw_cli/src/lsp/semantic.rs).
+  monaco.languages.registerDocumentSemanticTokensProvider(UW_LANG, {
+    onDidChange: semanticTokensChanged.event,
+    getLegend: () => ({
+      tokenTypes: [
+        "keyword",
+        "type",
+        "function",
+        "variable",
+        "parameter",
+        "property",
+        "struct",
+        "class",
+        "enumMember",
+        "event",
+        "namespace",
+        "method",
+      ],
+      tokenModifiers: ["declaration", "readonly", "defaultLibrary"],
+    }),
+    releaseDocumentSemanticTokens: () => {},
+    provideDocumentSemanticTokens: async (model, _lastResultId, token) => {
+      const doc = docForModel(model);
+      if (!doc) return { data: new Uint32Array(0) };
+      const result = await lspRequest<LspSemanticTokens | null>(
+        "textDocument/semanticTokens/full",
+        { textDocument: { uri: doc.uri } },
+        token,
+      );
+      if (token.isCancellationRequested) return null;
+      const data = Array.isArray(result?.data) ? Uint32Array.from(result.data) : new Uint32Array(0);
+      return { data };
+    },
+  });
 }
 
-function completionKindForSymbol(s: WorkspaceSymbol): monaco.languages.CompletionItemKind {
-  return s.kind === "fn"
-    ? monaco.languages.CompletionItemKind.Function
-    : s.kind === "const"
-      ? monaco.languages.CompletionItemKind.Constant
-      : s.kind === "class"
-        ? monaco.languages.CompletionItemKind.Class
-        : s.kind === "event"
-          ? monaco.languages.CompletionItemKind.Event
-          : s.kind === "record"
-            ? monaco.languages.CompletionItemKind.Struct
-            : monaco.languages.CompletionItemKind.Variable;
-}
-
-/** Resolves `F12` / `Ctrl+Click` Go-to-Definition for a `.uw` cursor position. */
+/** Resolves `F12` / `Ctrl+Click` Go-to-Definition through `textDocument/definition`. */
 export async function resolveUwDefinition(
   model: monaco.editor.ITextModel,
   position: monaco.Position,
-  workspace: string | null,
+  _workspace: string | null,
 ): Promise<{ file: string; line: number; column: number } | null> {
-  const hit = dottedWordAt(model, position);
-  if (!hit || !workspace) return null;
-  const ws = workspace.replace(/\\/g, "/").replace(/\/+$/, "");
-  const rawLine = model.getLineContent(position.lineNumber);
-
-  // 1. `import a.b` / `import a.b as x` → target file start (`a/b.uw`, else `features/a/b.uw`).
-  const importLine = rawLine.match(
-    /^\s*import\s+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?/,
+  const doc = docForModel(model);
+  if (!doc) return null;
+  const result = await lspRequest<LspDefinitionResponse>(
+    "textDocument/definition",
+    { textDocument: { uri: doc.uri }, position: toLspPosition(position) },
+    undefined,
   );
-  if (importLine && importLine[1]) {
-    const importPath = importLine[1];
-    const alias = importLine[2];
-    if (hit.word === importPath || (alias && hit.word === alias)) {
-      if (importPath === "std" || importPath.startsWith("std.")) return null;
-      const syms = await loadWorkspaceSymbols(ws);
-      const targetFile = resolveImportFile(importPath, syms);
-      if (targetFile) {
-        return { file: `${ws}/${targetFile}`, line: 1, column: 1 };
-      }
-    }
-    return null;
-  }
-
-  const syms = await loadWorkspaceSymbols(ws);
-
-  // 2. `x.FOO` where `x` is an import binding of the current file (`as` included).
-  const imports = parseModelImports(model);
-  const imported = importedMemberSymbol(imports, hit.word, syms);
-  if (imported.matchedBinding) {
-    const sym = imported.symbol;
-    if (!sym) return null;
-    return {
-      file: `${ws}/${sym.file}`,
-      line: sym.line,
-      column: sym.column,
-    };
-  }
-
-  // 3. Declared symbols (`kind.id` records/overrides via exact qualified name,
-  //    or a bare declaration name); no whole-project tail search.
-  const exact = hit.word.includes(".")
-    ? syms.find((s) => s.qualified === hit.word)
-    : syms.find((s) => s.name === hit.word);
-  if (exact) {
-    return {
-      file: `${ws}/${exact.file}`,
-      line: exact.line,
-      column: exact.column,
-    };
-  }
-  return null;
+  const location = definitionLocation(result);
+  if (!location) return null;
+  const file = fileUriToPath(location.uri);
+  if (!file) return null;
+  return {
+    file,
+    line: Math.max(0, location.range.start.line) + 1,
+    column: Math.max(0, location.range.start.character) + 1,
+  };
 }
 
+/** Kept for Explorer/Editor callers: starts or stops the `uw lsp` session for
+ *  the active project folder. */
+export function setUwIntelligenceWorkspace(root: string | null): void {
+  setUwLspWorkspace(root);
+}
+
+/** Kept for Explorer/Editor callers after file-system mutations. `uw lsp`
+ *  scans the project on demand, so there is no client-side symbol cache left
+ *  to invalidate. */
+export function invalidateUwSymbols(): void {
+  /* intentionally empty: no hand-written symbol cache remains */
+}
+
+// ---------------------------------------------------------------------------
+// Language registration (Monarch tokenizer + config) and themes
+// ---------------------------------------------------------------------------
+
 function registerUwLanguage(): void {
-  const exists = monaco.languages
-    .getLanguages()
-    .some((l) => l.id === UW_LANG);
+  const exists = monaco.languages.getLanguages().some((l) => l.id === UW_LANG);
   if (exists) return;
 
   monaco.languages.register({
@@ -771,24 +1032,10 @@ function registerUwLanguage(): void {
     extensions: [".uw"],
   });
 
-  // NOTE: this Monaco version's Monarch compiler rejects auxiliary word-list
-  // entries inside `tokenizer` (it treats them as rule states and throws).
-  // Bake the lists into regexes instead — deterministic and version-proof.
-  const controlRe = new RegExp(`\\b(${CONTROL_KEYWORDS.join("|")})\\b`);
-  const keywordRe = new RegExp(`\\b(${KEYWORDS.join("|")})\\b`);
-  const builtinTypeRe = new RegExp(`\\b(${BUILTIN_TYPES.join("|")})\\b`);
-
-  // The kit reference prefixes (`p_town_6`, `fac_kingdom_1`, `slot_troop_renown` is a
-  // constant of another shape): the atlas tables' ref_tags (kit-meta atlas dump),
-  // plus `slot_`/`ai_bhvr_`/`slto_` kit constant families. In decompiled (raw-dialect)
-  // text almost every bare name is one of these — coloring them as constants is what
-  // makes a dump readable instead of a wall of white.
-  const CONSTANT_PREFIXES = [
-    "anim", "fac", "icon", "itm", "mesh", "mnu", "mt", "p", "prsnt", "psys", "pt",
-    "qst", "scn", "script", "skl", "snd", "spr", "str", "tableau", "track", "trp",
-    "slot", "slto", "ai_bhvr",
-  ];
-  const constantRe = new RegExp(`\\b(${CONSTANT_PREFIXES.join("|")})_[a-z0-9_]+`);
+  const controlRe = buildWordRegex(CONTROL_WORDS);
+  const keywordRe = buildWordRegex(KEYWORD_WORDS);
+  const typeRe = buildWordRegex([...TOKENS.types, ...TOKENS.kinds]);
+  const unitRe = buildWordRegex(TOKENS.units);
 
   monaco.languages.setMonarchTokensProvider(UW_LANG, {
     defaultToken: "",
@@ -809,18 +1056,21 @@ function registerUwLanguage(): void {
         [/\.\d+/, "number"],
 
         // Raw-dialect shapes (decompile output): kit locals/globals, engine
-        // registers, flag prefixes and kit constants — before the generic rules
-        // below swallow them as plain identifiers/operators.
+        // registers and flag prefixes — before the generic rules below swallow
+        // them as plain identifiers/operators.
         [/:[A-Za-z_][A-Za-z0-9_]*/, "variable.local"],
         [/\$[A-Za-z_][A-Za-z0-9_]*/, "variable.global"],
-        [/\b(reg\d+|s\d+|pos\d+)\b/, "register"],
+        [RAW_REGISTER_RE, "register"],
         [/\b(neg|this_or_next)\|/, "keyword.control"],
-        [constantRe, "constant"],
 
-        // Keywords and builtin UW types before the function-call rule so `if (` stays a keyword.
+        // Dotted kit constants and std functions/modules from uwTokens.json.
+        [DOTTED_CONSTANT_RE, "constant"],
+
+        // Keywords and built-in UW types before the function-call rule so `if (` stays a keyword.
         [controlRe, "keyword.control"],
         [keywordRe, "keyword"],
-        [builtinTypeRe, "type"],
+        [typeRe, "type"],
+        [unitRe, "number"],
 
         // Capitalized identifiers are types in UW code.
         [/[A-Z][A-Za-z0-9_]*/, "type"],
@@ -882,512 +1132,7 @@ function registerUwLanguage(): void {
     ],
   });
 
-  // Completion provider: Atlas vocabulary + UW v1 keywords + std.* + live workspace symbols.
-  monaco.languages.registerCompletionItemProvider(UW_LANG, {
-    triggerCharacters: ["."],
-    provideCompletionItems: async (model, position) => {
-      const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
-      const match = linePrefix.match(/[A-Za-z0-9_.$]+$/);
-      const fragment = match ? match[0] : "";
-      const startCol = position.column - fragment.length;
-      const range: monaco.IRange = {
-        startLineNumber: position.lineNumber,
-        endLineNumber: position.lineNumber,
-        startColumn: startCol,
-        endColumn: position.column,
-      };
-      const fragLower = fragment.toLowerCase();
-      const seen = new Set<string>();
-      const suggestions: monaco.languages.CompletionItem[] = [];
-      const push = (
-        label: string,
-        kind: monaco.languages.CompletionItemKind,
-        detail: string,
-        sortPrefix: string,
-        insertText?: string,
-        documentation?: string,
-      ) => {
-        if (seen.has(label)) return;
-        if (fragLower && !label.toLowerCase().startsWith(fragLower)) return;
-        seen.add(label);
-        suggestions.push({
-          label,
-          kind,
-          detail,
-          documentation: documentation ? { value: documentation } : undefined,
-          insertText: insertText ?? label,
-          range,
-          sortText: `${sortPrefix}_${label}`,
-        });
-      };
-
-      // 0. Context-aware record fields inside `new <kind>.* { ... }` / `override <kind>.* { ... }`.
-      const recKind = enclosingRecordKind(model, position.lineNumber);
-      if (recKind && !fragment.includes(".") && RECORD_FIELD_DOCS[recKind]) {
-        for (const f of RECORD_FIELD_DOCS[recKind]!) {
-          push(
-            f.name,
-            monaco.languages.CompletionItemKind.Property,
-            `${recKind}.${f.name}: ${f.ty}`,
-            "00",
-            f.insertText,
-            `${f.summary}\n\n\`\`\`uw\n${f.example}\n\`\`\``,
-          );
-        }
-      }
-
-      // 1. Live workspace symbols (highest priority for user's own code).
-      //    After `x.` where `x` is an import binding, only that module's file is
-      //    offered, labeled with the binding (`as` alias included).
-      const modelImports = parseModelImports(model);
-      const dotIndex = fragment.indexOf(".");
-      const activeImport =
-        dotIndex > 0 ? importBindingForPrefix(modelImports, fragment.slice(0, dotIndex)) : undefined;
-      if (activeImport) {
-        if (activeImport.path.startsWith("std.")) {
-          const stdPrefix = activeImport.path.slice("std.".length);
-          for (const [key, doc] of Object.entries(STD_FN_DOCS)) {
-            if (!key.startsWith(`${stdPrefix}.`)) continue;
-            const member = key.slice(stdPrefix.length + 1);
-            push(
-              `${activeImport.bound}.${member}`,
-              monaco.languages.CompletionItemKind.Function,
-              doc.sig,
-              "0",
-              `${activeImport.bound}.${member}`,
-              doc.summary,
-            );
-          }
-        } else if (activeWorkspaceRoot) {
-          const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
-          const file = resolveImportFile(activeImport.path, syms);
-          if (file) {
-            for (const s of syms) {
-              if (s.file !== file) continue;
-              const k = completionKindForSymbol(s);
-              push(
-                `${activeImport.bound}.${s.name}`,
-                k,
-                `${s.detail} (${s.file}:${s.line})`,
-                "0",
-                `${activeImport.bound}.${s.name}`,
-              );
-            }
-          }
-        }
-        return { suggestions };
-      }
-
-      if (activeWorkspaceRoot) {
-        const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
-        for (const s of syms) {
-          const k = completionKindForSymbol(s);
-          push(s.name, k, `${s.detail} (${s.file}:${s.line})`, "0");
-          if (s.qualified !== s.name) {
-            push(s.qualified, k, `${s.detail} (${s.file}:${s.line})`, "0");
-          }
-        }
-      }
-      for (const imp of modelImports) {
-        push(imp.bound, monaco.languages.CompletionItemKind.Module, `import ${imp.path}`, "0");
-      }
-
-      // 2. Built-in `std.*` modules.
-      for (const m of STD_MODULES) {
-        push(m.label, monaco.languages.CompletionItemKind.Module, m.detail, "1");
-      }
-
-      // 3. UW v1 keywords & primitive types.
-      for (const kw of KEYWORDS) {
-        push(kw, monaco.languages.CompletionItemKind.Keyword, "UW anahtar kelime", "2");
-      }
-      for (const ty of BUILTIN_TYPES) {
-        push(ty, monaco.languages.CompletionItemKind.TypeParameter, "UW temel tür", "2");
-      }
-
-      // 4. Atlas vocabulary (lazy-loaded once per session, capped to keep dropdown snappy).
-      const atlas = await loadAtlasCandidates();
-      for (const item of atlas) {
-        if (suggestions.length >= 250) break;
-        const k =
-          item.kind === "word"
-            ? monaco.languages.CompletionItemKind.Method
-            : item.kind === "field"
-              ? monaco.languages.CompletionItemKind.Field
-              : item.kind === "keyword"
-                ? monaco.languages.CompletionItemKind.Keyword
-                : monaco.languages.CompletionItemKind.EnumMember;
-        push(item.label, k, item.detail, "3");
-        if (item.reference && suggestions.length < 250) {
-          push(item.reference, k, item.detail, "3");
-        }
-      }
-
-      return { suggestions };
-    },
-  });
-
-  // Hover provider: record fields, workspace symbols, std.*, UW keywords, and `uw explain` docs & kit trap warnings.
-  monaco.languages.registerHoverProvider(UW_LANG, {
-    provideHover: async (model, position) => {
-      const hit = dottedWordAt(model, position);
-      if (!hit || hit.word.length < 2) return null;
-      const range: monaco.IRange = {
-        startLineNumber: position.lineNumber,
-        endLineNumber: position.lineNumber,
-        startColumn: hit.startCol,
-        endColumn: hit.endCol,
-      };
-
-      // 1. Context-aware record field docs inside `new <kind>.* { ... }` / `override <kind>.* { ... }` / `menu <id> { ... }`.
-      const recKind = enclosingRecordKind(model, position.lineNumber);
-      if (recKind && !hit.word.includes(".")) {
-        const fieldDoc = RECORD_FIELD_DOCS[recKind]?.find((f) => f.name === hit.word);
-        if (fieldDoc) {
-          return {
-            range,
-            contents: [
-              { value: `\`\`\`uw\n${recKind}.${fieldDoc.name}: ${fieldDoc.ty}\n\`\`\`` },
-              { value: fieldDoc.summary },
-              { value: `**Örnek**\n\`\`\`uw\n${fieldDoc.example}\n\`\`\`` },
-            ],
-          };
-        }
-      }
-
-      // 2. Built-in `std.*` function & module docs (e.g. `math.clamp`, `std.geo.in_circle`, `ui.bar`),
-      //    including `import std.math as m` aliases.
-      const modelImports = hit.word.includes(".") ? parseModelImports(model) : [];
-      let normalizedStdKey = hit.word.startsWith("std.") ? hit.word.slice(4) : hit.word;
-      if (!STD_FN_DOCS[normalizedStdKey] && hit.word.includes(".")) {
-        const dot = hit.word.indexOf(".");
-        const binding = importBindingForPrefix(modelImports, hit.word.slice(0, dot));
-        if (binding && binding.path.startsWith("std.")) {
-          normalizedStdKey = `${binding.path.slice(4)}.${hit.word.slice(dot + 1)}`;
-        }
-      }
-      const stdFn = STD_FN_DOCS[normalizedStdKey];
-      if (stdFn) {
-        const blocks: monaco.IMarkdownString[] = [
-          { value: `\`\`\`uw\n${stdFn.sig}\n\`\`\`` },
-          { value: stdFn.summary },
-        ];
-        if (stdFn.params && stdFn.params.length > 0) {
-          blocks.push({ value: `**Parametreler**\n${stdFn.params.map((p) => `- ${p}`).join("\n")}` });
-        }
-        if (stdFn.returns) {
-          blocks.push({ value: `**Dönüş:** ${stdFn.returns}` });
-        }
-        if (stdFn.example) {
-          blocks.push({ value: `**Örnek**\n\`\`\`uw\n${stdFn.example}\n\`\`\`` });
-        }
-        blocks.push({ value: `*Standart Kütüphane · \`std.${normalizedStdKey.split(".")[0]}\`*` });
-        return { range, contents: blocks };
-      }
-
-      // 3. Declared workspace symbols (`fn`, `class`, `const`, `var`, `event`, `new`, `override`, `menu`, `screen`).
-      //    `x.FOO` resolves `x` through this file's imports (`as` included) and
-      //    looks only in that file; no whole-project tail search.
-      if (activeWorkspaceRoot) {
-        const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
-        let sym: WorkspaceSymbol | null = null;
-        if (hit.word.includes(".")) {
-          const imported = importedMemberSymbol(modelImports, hit.word, syms);
-          if (imported.matchedBinding) {
-            if (imported.symbol) return workspaceSymbolHover(imported.symbol, range);
-            return null;
-          }
-          sym = syms.find((s) => s.qualified === hit.word) ?? null;
-        } else {
-          sym = syms.find((s) => s.name === hit.word) ?? null;
-        }
-        if (sym) {
-          return workspaceSymbolHover(sym, range);
-        }
-      }
-
-      // 4. Local variables & function/loop parameters inside the active `.uw` file.
-      if (!hit.word.includes(".") && !UW_KEYWORD_DOCS[hit.word]) {
-        const localHit = findLocalBinding(model, position.lineNumber, hit.word);
-        if (localHit) {
-          return {
-            range,
-            contents: [
-              { value: `\`\`\`uw\n${localHit.decl}\n\`\`\`` },
-              { value: `**${localHit.kindLabel}**  ·  Satır \`${localHit.line}\`` },
-            ],
-          };
-        }
-      }
-
-      // 5. Built-in `std.*` modules — only match bare short names (`list`, `text`, `geo`...)
-      //    when explicitly qualified (`std.list`), in an `import` line, or before a member dot
-      //    (`list.sum`), so type annotations like `: list<number, 5>` show the primitive type card.
-      const lineStr = model.getLineContent(position.lineNumber);
-      const isImportLine = /^\s*import\b/.test(lineStr);
-      const charAfter = lineStr[hit.endCol - 1] ?? "";
-      const isModuleContext =
-        hit.word.startsWith("std.") || isImportLine || charAfter === ".";
-      const stdHit = STD_MODULES.find(
-        (m) =>
-          m.label === hit.word ||
-          (isModuleContext && m.label === `std.${hit.word}`),
-      );
-      if (stdHit) {
-        const shortMod = stdHit.label.slice("std.".length);
-        const fnsText = stdHit.detail.replace(/^Standart kütüphane\s*—\s*/i, "");
-        return {
-          range,
-          contents: [
-            { value: `\`\`\`uw\nimport ${stdHit.label}\n\`\`\`` },
-            { value: `**Standart Kütüphane Modülü** — \`${stdHit.label}\`` },
-            { value: `**İçerik:** ${fnsText}` },
-            { value: `*Kullanım: \`import ${stdHit.label}\` ardından \`${shortMod}.<fonksiyon>(...)\`*` },
-          ],
-        };
-      }
-
-      // 6. Built-in UW v1 keywords & primitive types.
-      const kwDoc = UW_KEYWORD_DOCS[hit.word];
-      if (kwDoc) {
-        const isBuiltinType = BUILTIN_TYPES.includes(hit.word);
-        const header = isBuiltinType
-          ? `type ${hit.word}  // ${kwDoc.title}`
-          : `${hit.word}  // ${kwDoc.title}`;
-        const parts: monaco.IMarkdownString[] = [
-          { value: `\`\`\`uw\n${header}\n\`\`\`` },
-          { value: kwDoc.body },
-        ];
-        if (kwDoc.example) {
-          parts.push({ value: `**Örnek**\n\`\`\`uw\n${kwDoc.example}\n\`\`\`` });
-        }
-        parts.push({
-          value: isBuiltinType
-            ? "*Yerleşik Tür · UW v1*"
-            : "*Dil Anahtar Kelimesi · UW v1*",
-        });
-        return { range, contents: parts };
-      }
-
-      // 7. Native kit / Atlas reference / `std.*` explanation via `uw explain --json`.
-      if (!inTauri) return null;
-      const queryCandidates: string[] = [hit.word];
-      if (hit.word.includes(".")) {
-        const parts = hit.word.split(".");
-        const firstSeg = parts[0]!;
-        const rest = parts.slice(1).join(".");
-        if (STD_SHORT_NAMES.has(firstSeg)) {
-          queryCandidates.push(`std.${hit.word}`);
-        }
-        const kitPrefix = KIT_PREFIX_BY_KIND[firstSeg];
-        if (kitPrefix && rest) {
-          queryCandidates.push(`${kitPrefix}${rest}`);
-          queryCandidates.push(rest);
-        }
-      }
-      for (const candidate of queryCandidates) {
-        const cacheKey = `${activeWorkspaceRoot ?? ""}::${candidate}`;
-        let explained: string | null;
-        if (hoverCache.has(cacheKey)) {
-          explained = hoverCache.get(cacheKey) ?? null;
-        } else {
-          try {
-            explained = await api.explainWord(candidate, activeWorkspaceRoot);
-          } catch {
-            explained = null;
-          }
-          if (hoverCache.size >= MAX_HOVER_CACHE) {
-            const oldest = hoverCache.keys().next().value;
-            if (oldest !== undefined) hoverCache.delete(oldest);
-          }
-          hoverCache.set(cacheKey, explained);
-        }
-        if (explained && explained.trim()) {
-          const blocks = formatExplainBlocks(explained);
-          if (blocks.length > 0) {
-            return { range, contents: blocks };
-          }
-        }
-      }
-      return null;
-    },
-  });
-
-  // Native Monaco Definition Provider (enables Ctrl+Hover underline & preview for workspace symbols).
-  monaco.languages.registerDefinitionProvider(UW_LANG, {
-    provideDefinition: async (model, position) => {
-      if (!activeWorkspaceRoot) return null;
-      const target = await resolveUwDefinition(model, position, activeWorkspaceRoot);
-      if (!target) return null;
-      const uri = monaco.Uri.file(target.file);
-      return {
-        uri,
-        range: {
-          startLineNumber: target.line,
-          startColumn: target.column,
-          endLineNumber: target.line,
-          endColumn: target.column + 1,
-        },
-      };
-    },
-  });
-
-  // Signature Help Provider (live parameter hints when typing `my_fn(` or `emit my_event(`).
-  monaco.languages.registerSignatureHelpProvider(UW_LANG, {
-    signatureHelpTriggerCharacters: ["(", ","],
-    signatureHelpRetriggerCharacters: [","],
-    provideSignatureHelp: async (model, position) => {
-      const prefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
-      // Walk backward to find the nearest unmatched `(`.
-      let depth = 0;
-      let commaCount = 0;
-      let openIdx = -1;
-      for (let i = prefix.length - 1; i >= 0; i--) {
-        const ch = prefix[i]!;
-        if (ch === ")") depth += 1;
-        else if (ch === "(") {
-          if (depth === 0) {
-            openIdx = i;
-            break;
-          }
-          depth -= 1;
-        } else if (ch === "," && depth === 0) {
-          commaCount += 1;
-        }
-      }
-      if (openIdx <= 0) return null;
-      const beforeOpen = prefix.slice(0, openIdx).trimEnd();
-      const identMatch = beforeOpen.match(/([A-Za-z_][A-Za-z0-9_.]*)$/);
-      if (!identMatch || !identMatch[1]) return null;
-      const callName = identMatch[1];
-      const modelImports = parseModelImports(model);
-      let stdKey = callName.startsWith("std.") ? callName.slice(4) : callName;
-      if (!STD_FN_DOCS[stdKey] && callName.includes(".")) {
-        const dot = callName.indexOf(".");
-        const binding = importBindingForPrefix(modelImports, callName.slice(0, dot));
-        if (binding && binding.path.startsWith("std.")) {
-          stdKey = `${binding.path.slice(4)}.${callName.slice(dot + 1)}`;
-        }
-      }
-      const stdHit = STD_FN_DOCS[stdKey];
-      if (stdHit) {
-        const parsed = parseFnSignature(stdHit.sig.replace(/^fn\s+[A-Za-z0-9_]+\./, "fn "));
-        if (parsed) {
-          return {
-            value: {
-              activeSignature: 0,
-              activeParameter: Math.min(commaCount, Math.max(0, parsed.params.length - 1)),
-              signatures: [
-                {
-                  label: stdHit.sig,
-                  documentation: stdHit.summary,
-                  parameters: parsed.params.map((p, idx) => ({
-                    label: p,
-                    documentation: stdHit.params?.[idx],
-                  })),
-                },
-              ],
-            },
-            dispose: () => {},
-          };
-        }
-      }
-
-      if (!activeWorkspaceRoot) return null;
-      const syms = await loadWorkspaceSymbols(activeWorkspaceRoot);
-      let sym: WorkspaceSymbol | null = null;
-      if (callName.includes(".")) {
-        const dot = callName.indexOf(".");
-        const binding = importBindingForPrefix(modelImports, callName.slice(0, dot));
-        if (binding) {
-          const file = resolveImportFile(binding.path, syms);
-          if (file) {
-            const member = callName.slice(dot + 1);
-            sym =
-              syms.find(
-                (s) =>
-                  (s.kind === "fn" || s.kind === "event") &&
-                  s.file === file &&
-                  (s.name === member || s.qualified === member),
-              ) ?? null;
-          }
-        } else {
-          sym =
-            syms.find((s) => (s.kind === "fn" || s.kind === "event") && s.qualified === callName) ??
-            null;
-        }
-      } else {
-        sym =
-          syms.find((s) => (s.kind === "fn" || s.kind === "event") && s.name === callName) ?? null;
-      }
-      if (!sym) return null;
-      const parsed = parseFnSignature(sym.detail);
-      if (!parsed) return null;
-
-      return {
-        value: {
-          activeSignature: 0,
-          activeParameter: Math.min(commaCount, Math.max(0, parsed.params.length - 1)),
-          signatures: [
-            {
-              label: sym.detail,
-              documentation: sym.doc ? `${sym.doc}\n\nTanım: ${sym.file}:${sym.line}` : `Tanım: ${sym.file}:${sym.line}`,
-              parameters: parsed.params.map((p) => ({ label: p })),
-            },
-          ],
-        },
-        dispose: () => {},
-      };
-    },
-  });
-
-  // Document symbol provider (`Ctrl+Shift+O` outline for top-level UW items).
-  monaco.languages.registerDocumentSymbolProvider(UW_LANG, {
-    provideDocumentSymbols: (model) => {
-      const symbols: monaco.languages.DocumentSymbol[] = [];
-      const count = model.getLineCount();
-      const patterns: Array<{
-        re: RegExp;
-        kind: monaco.languages.SymbolKind;
-        detail: string;
-      }> = [
-        { re: /^\s*(?:inline\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)/, kind: monaco.languages.SymbolKind.Function, detail: "fn" },
-        { re: /^\s*class\s+([A-Za-z_][A-Za-z0-9_]*)/, kind: monaco.languages.SymbolKind.Class, detail: "class" },
-        { re: /^\s*const\s+([A-Za-z_][A-Za-z0-9_]*)/, kind: monaco.languages.SymbolKind.Constant, detail: "const" },
-        { re: /^\s*var\s+([A-Za-z_][A-Za-z0-9_.]*)/, kind: monaco.languages.SymbolKind.Variable, detail: "var" },
-        { re: /^\s*event\s+([A-Za-z_][A-Za-z0-9_]*)/, kind: monaco.languages.SymbolKind.Event, detail: "event" },
-        { re: /^\s*new\s+([A-Za-z_][A-Za-z0-9_.]*(?:\s+[A-Za-z_][A-Za-z0-9_]*)?)/, kind: monaco.languages.SymbolKind.Struct, detail: "new" },
-        { re: /^\s*override\s+([A-Za-z_][A-Za-z0-9_.\[\]]*)/, kind: monaco.languages.SymbolKind.Method, detail: "override" },
-        { re: /^\s*(?:menu|screen)\s+([A-Za-z_][A-Za-z0-9_]*)/, kind: monaco.languages.SymbolKind.Namespace, detail: "ui" },
-        { re: /^\s*on\s+([A-Za-z_][A-Za-z0-9_.]*)/, kind: monaco.languages.SymbolKind.Event, detail: "on" },
-      ];
-      for (let ln = 1; ln <= count; ln++) {
-        const line = model.getLineContent(ln);
-        for (const p of patterns) {
-          const m = line.match(p.re);
-          if (m && m[1]) {
-            const name = m[1].trim();
-            const range: monaco.IRange = {
-              startLineNumber: ln,
-              startColumn: 1,
-              endLineNumber: ln,
-              endColumn: line.length + 1,
-            };
-            symbols.push({
-              name,
-              detail: p.detail,
-              kind: p.kind,
-              tags: [],
-              range,
-              selectionRange: range,
-            });
-            break;
-          }
-        }
-      }
-      return symbols;
-    },
-  });
+  registerUwLspProviders();
 }
 
 function defineThemes(): void {
@@ -1404,8 +1149,18 @@ function defineThemes(): void {
       { token: "string", foreground: "CE9178" },
       { token: "string.escape", foreground: "CE9178" },
       { token: "number", foreground: "B5CEA8" },
+      { token: "variable", foreground: "9CDCFE" },
       { token: "variable.local", foreground: "E8A33D" },
       { token: "variable.global", foreground: "4FC1FF" },
+      { token: "variable.readonly", foreground: "4FC1FF" },
+      { token: "parameter", foreground: "9CDCFE" },
+      { token: "property", foreground: "9CDCFE" },
+      { token: "enumMember", foreground: "4EC9B0" },
+      { token: "event", foreground: "DCDCAA" },
+      { token: "namespace", foreground: "4EC9B0" },
+      { token: "method", foreground: "DCDCAA" },
+      { token: "class", foreground: "4EC9B0" },
+      { token: "struct", foreground: "4EC9B0" },
       { token: "register", foreground: "C586C0" },
       { token: "constant", foreground: "4EC9B0" },
       { token: "comment", foreground: "6A9955", fontStyle: "italic" },
@@ -1448,8 +1203,18 @@ function defineThemes(): void {
       { token: "string", foreground: "A31515" },
       { token: "string.escape", foreground: "A31515" },
       { token: "number", foreground: "098658" },
+      { token: "variable", foreground: "001080" },
       { token: "variable.local", foreground: "9A5B00" },
       { token: "variable.global", foreground: "0066CC" },
+      { token: "variable.readonly", foreground: "0070C1" },
+      { token: "parameter", foreground: "001080" },
+      { token: "property", foreground: "001080" },
+      { token: "enumMember", foreground: "267F99" },
+      { token: "event", foreground: "795E26" },
+      { token: "namespace", foreground: "267F99" },
+      { token: "method", foreground: "795E26" },
+      { token: "class", foreground: "267F99" },
+      { token: "struct", foreground: "267F99" },
       { token: "register", foreground: "7B2CBF" },
       { token: "constant", foreground: "267F99" },
       { token: "comment", foreground: "008000", fontStyle: "italic" },
@@ -1492,8 +1257,18 @@ function defineThemes(): void {
       { token: "string", foreground: "8F261E" },
       { token: "string.escape", foreground: "8F261E" },
       { token: "number", foreground: "855110" },
+      { token: "variable", foreground: "2B2014" },
       { token: "variable.local", foreground: "7A4B0E" },
       { token: "variable.global", foreground: "1E436E" },
+      { token: "variable.readonly", foreground: "1E436E" },
+      { token: "parameter", foreground: "7A4B0E" },
+      { token: "property", foreground: "6B4A1B" },
+      { token: "enumMember", foreground: "2B5E5E" },
+      { token: "event", foreground: "6B4A1B" },
+      { token: "namespace", foreground: "2B5E5E" },
+      { token: "method", foreground: "6B4A1B" },
+      { token: "class", foreground: "2B5E5E" },
+      { token: "struct", foreground: "2B5E5E" },
       { token: "register", foreground: "6E2E5A" },
       { token: "constant", foreground: "2B5E5E" },
       { token: "comment", foreground: "456B41", fontStyle: "italic" },
@@ -1523,6 +1298,15 @@ function defineThemes(): void {
     },
   });
 }
+
+// Wire the LSP session callbacks once when this module is evaluated, so a
+// session started by an early `setUwIntelligenceWorkspace` call still reaches
+// diagnostics / ready / stopped handlers.
+setUwLspCallbacks({
+  onDiagnostics: handleLspDiagnostics,
+  onReady: handleLspReady,
+  onStopped: handleLspStopped,
+});
 
 /** Idempotent Monaco setup: worker, `uw` language and themes. Safe to call
  *  from every editor mount (including React StrictMode double mounts). */

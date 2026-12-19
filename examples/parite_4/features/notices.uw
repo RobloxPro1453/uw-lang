@@ -1,0 +1,112 @@
+// features/notices.uw — the royal-letter queue. Kingdoms send offers and demands to
+// the player; each letter waits in a small FIFO and opens as a menu on the next
+// hourly dispatcher tick (the same queue idiom as examples/parite_1, written fresh
+// for the Divan's offers). No notice-queue word exists in UW: lists in a class hold
+// the menu and the two faction ids, and `notify`/`pop_notice` are plain functions.
+
+import treaties
+
+class NoticeQueue max 1 {
+    menus: list[16] of menu
+    actors: list[16] of faction
+}
+
+var notices: NoticeQueue
+var queue_ready = 0
+var notice_count = 0
+var notice_actor: faction
+
+fn ensure_queue() {
+    if queue_ready == 0 {
+        notices = NoticeQueue()
+        queue_ready = 1
+        notice_count = 0
+    }
+}
+
+// Enqueue one royal letter. When the FIFO is full the letter is dropped quietly
+// (fixed-size UW lists; a real mod sizes the queue to its worst case).
+fn notify(m: menu, actor: faction) {
+    ensure_queue()
+    if notice_count >= 16 {
+        return
+    }
+    notices.menus[notice_count] = m
+    notices.actors[notice_count] = actor
+    notice_count += 1
+}
+
+// Shift the head letter out and open its menu; the menu's own options act and close.
+fn pop_notice() {
+    ensure_queue()
+    if notice_count == 0 {
+        return
+    }
+    notice_actor = notices.actors[0]
+    let head = notices.menus[0]
+    for i in 1..notice_count {
+        notices.menus[i - 1] = notices.menus[i]
+        notices.actors[i - 1] = notices.actors[i]
+    }
+    notice_count -= 1
+    head.jump()
+}
+
+// Fixed hourly dispatcher (the kit's simple-trigger clock); a letter may wait up
+// to an hour of game time before it is opened.
+every 1 hour {
+    pop_notice()
+}
+
+// --- the three royal letters -------------------------------------------------------
+
+fn offer_alliance(f: faction) {
+    notify(divan_offer_alliance, f)
+}
+
+fn offer_truce(f: faction) {
+    notify(divan_offer_truce, f)
+}
+
+fn demand_tribute(f: faction) {
+    notify(divan_demand_tribute, f)
+}
+
+menu divan_offer_alliance {
+    flags = (mnf.disable_all_keys, text_color(#000000))
+    text = "A ROYAL LETTER FROM {notice_actor.name}^^The court of {notice_actor.name} has watched your envoys and your victories. It offers a formal alliance, for eighty days, sealed by oath and banner. Do you accept?"
+    option accept "Accept the alliance" {
+        treaties.player_accept_alliance(notice_actor)
+        screen.return()
+    }
+    option decline "Decline politely" {
+        treaties.player_reject_alliance(notice_actor)
+        screen.return()
+    }
+}
+
+menu divan_offer_truce {
+    flags = (mnf.disable_all_keys, text_color(#000000))
+    text = "A ROYAL LETTER FROM {notice_actor.name}^^The war between your house and {notice_actor.name} has cost both sides dear. Its heralds offer a truce of twenty days. Do you accept?"
+    option accept "Accept the truce" {
+        treaties.player_accept_truce(notice_actor)
+        screen.return()
+    }
+    option decline "Fight on" {
+        treaties.player_reject_truce(notice_actor)
+        screen.return()
+    }
+}
+
+menu divan_demand_tribute {
+    flags = (mnf.disable_all_keys, text_color(#000000))
+    text = "A ROYAL DEMAND FROM {notice_actor.name}^^{notice_actor.name} believes your coffers are fuller than your banners. It demands tribute of 25 denars a day for fifteen days, in return for peace. Do you submit?"
+    option accept "Pay the tribute" {
+        treaties.player_accept_tribute_demand(notice_actor)
+        screen.return()
+    }
+    option refuse "Refuse the demand" {
+        treaties.player_reject_tribute_demand(notice_actor)
+        screen.return()
+    }
+}

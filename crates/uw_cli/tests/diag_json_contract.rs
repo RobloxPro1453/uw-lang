@@ -11,17 +11,16 @@
 //! - `event` duplicates `severity` on every diagnostic object;
 //! - span fields are 1-based, end-exclusive (`end_column > column` on the same line);
 //! - `code` vocabulary differs by producer and is pinned per scenario: legacy front end
-//!   `E0001`/`E0101`, core checker canonical long `E0302`/`W0302`, core lowering literal `uw`;
+//!   `E0001`/`E0101`, core checker canonical long `E0302`/`W0302`, core lowering/parser its
+//!   canonical catalog code (`E0301`–`E0308`) and the literal `uw` for uncatalogued problems;
 //! - the closing `done` line is exactly `{"event","status","summary"}` with
 //!   `summary` exactly `{"errors","warnings"}`; a failure without any diagnostic object
 //!   is a generic `{"event","message"}` line (and only that shape).
 //!
-//! Pinned as observed, flagged for the senior (see the lane report): the scale-guard
-//! warning scenario closes with `status:"error"` but `summary.errors:0` and no generic
-//! error line on stdout (the refusal reason never reaches stdout); the checker-error
-//! scenario counts a suppressed W3 in `summary.warnings` without printing an object
-//! (documented in `build::emit_core_checker`). If either is fixed on purpose, update
-//! the pin here in the same change.
+//! L12/L13: the scale-guard refusal is now a coded `E0307` diagnostic object on stdout (the
+//! refusal reason reaches `--json` consumers), so the warning scenario closes with
+//! `summary.errors:1`; the checker-error scenario still counts a suppressed W3 in
+//! `summary.warnings` without printing an object (documented in `build::emit_core_checker`).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -252,8 +251,8 @@ fn core_checker_error_diag_contract() {
     // The checker's stored short code (`E2`) reaches stdout in canonical long form.
     assert_eq!(d["code"], "E0302", "{d}");
     assert_eq!(span(d), (1, 11, 1, 19), "{d}");
-    assert!(d["message"].as_str().unwrap_or("").contains("arithmetic needs numbers"), "{d}");
-    assert!(d["help"].as_str().unwrap_or("").contains("both sides"), "{d}");
+    assert!(d["message"].as_str().unwrap_or("").contains("`+` needs numbers, found text and number"), "{d}");
+    assert!(d["help"].as_str().unwrap_or("").contains("write a number on each side of `+`, e.g. `gold + 100`"), "{d}");
 
     // Observed quirk (documented in `build::emit_core_checker`): a suppressed W3 rides
     // in `summary.warnings` with no printed warning object.
@@ -289,7 +288,7 @@ fn core_checker_warning_diag_contract() {
 
     let (code, values, err) = run_build(&dir, &[]);
     assert_eq!(code, Some(1), "build must fail:\n{values:?}\n{err}");
-    assert_eq!(events(&values), ["start", "warning", "done"], "{values:?}");
+    assert_eq!(events(&values), ["start", "warning", "error", "done"], "{values:?}");
     assert_start_contract(&values[0], &dir);
 
     let d = &values[1];
@@ -300,10 +299,16 @@ fn core_checker_warning_diag_contract() {
     assert_eq!(span(d), (4, 27, 4, 30), "{d}");
     assert!(d["message"].as_str().unwrap_or("").contains("speed_modifier"), "{d}");
 
-    // Observed quirk, pinned as-is (STOP-report item in the lane report): the refusal
-    // after a printed warning closes with errors:0 and no generic error line, so the
-    // failure reason never appears on stdout.
-    assert_done_contract(values.last().expect("done"), "error", 0, 1);
+    // The scale-guard refusal is a coded E0307 diagnostic object on stdout (path slots.lock,
+    // no source span), so the failure reason is visible to `--json` consumers.
+    let guard = &values[2];
+    assert_diag_contract(guard);
+    assert_eq!(guard["file"], dir.join("slots.lock").display().to_string(), "{guard}");
+    assert_eq!(guard["severity"], "error", "{guard}");
+    assert_eq!(guard["code"], "E0307", "{guard}");
+    assert!(guard["message"].as_str().unwrap_or("").contains("save break: field 'troop.loyalty'"), "{guard}");
+    assert!(guard["help"].as_str().unwrap_or("").contains("keep its scale as \"raw\""), "{guard}");
+    assert_done_contract(values.last().expect("done"), "error", 1, 1);
     assert!(
         values.iter().filter(|v| v["event"] == "warning").count() == 1,
         "exactly the one warning object: {values:?}"

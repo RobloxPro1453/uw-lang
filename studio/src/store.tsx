@@ -12,34 +12,24 @@ import React, {
 } from "react";
 import type { DockviewApi } from "dockview-react";
 import { api, dialogs, inTauri, type Diagnostic, type ModSummary } from "./api";
+import {
+  BOTTOM_PANEL_KINDS,
+  CENTER_PANEL_ORDER,
+  panelTitle,
+  type PanelKind,
+} from "./lib/panels";
+import {
+  HistoryManager,
+  type ExecuteOptions,
+  type HistoryCommand,
+  type HistoryResult,
+  type HistorySnapshot,
+} from "./history";
 
-export type PanelKind =
-  | "welcome"
-  | "editor"
-  | "flow"
-  | "decompile"
-  | "console"
-  | "problems"
-  | "forge"
-  | "photo"
-  | "model3d"
-  | "play"
-  | "translate"
-  | "atlas"
-  | "team"
-  | "assets"
-  | "coverage"
-  | "references"
-  | "tables"
-  | "character"
-  | "dialog"
-  | "map"
-  | "audit"
-  | "watch"
-  | "package"
-  | "academy"
-  | "sceneprop"
-  | "sim";
+// PanelKind and the panel registry live in lib/panels.ts; re-exported here so
+// existing imports from "../store" keep working.
+export type { PanelKind } from "./lib/panels";
+export { PHOTO_PANEL_HIDDEN } from "./lib/panels";
 
 export interface OpenPanelOpts {
   id?: string;
@@ -57,10 +47,6 @@ export type ThemePreference = StudioTheme | "system";
  *  - "compiled": compiled Warband module (`module.ini` + `.txt`, not yet decompiled)
  *  - "plain": general folder */
 export type WorkspaceMode = "uw" | "decompile" | "compiled" | "plain" | null;
-
-// Sahip kararı (2026-12-11): fotoğraf editörü şimdilik gizli, sonra düşünülür.
-// Panel kodu durur; tüm girişler (ray, menü, palet, dosya tıklama, 3B) bu bayrakla kapanır.
-export const PHOTO_PANEL_HIDDEN = true;
 
 /** Nedenle çıkış koruyucusu soruluyor: fotoğraf tezgâhından koda dönüş,
  *  uygulama penceresi kapatma, sekme kapatma ya da kod paneli açma. */
@@ -212,6 +198,22 @@ export interface StudioStore {
   /** Sahibin (panel örneği gibi) kirli yollarını toplu bildirir; boş liste
    *  sahibin kaydını kaldırır. Panel kapanışında boş listeyle çağrılmalı. */
   setDirtyPaths(owner: string, paths: string[]): void;
+  /** Shared undo/redo command stack for the open workspace (S28). Every
+   *  workshop pushes the same HistoryCommand objects; the manager is replaced
+   *  and disposed when the workspace folder changes. */
+  history: HistoryManager;
+  /** Reactive snapshot of the shared history (palette, status bar, dirty). */
+  historyState: HistorySnapshot;
+  /** Executes a step through the shared stack; failures are logged to the
+   *  console and returned as `{ ok: false, error }`. */
+  historyExecute(command: HistoryCommand, options?: ExecuteOptions): Promise<HistoryResult>;
+  /** Undoes the last shared step and logs the outcome. */
+  historyUndo(): Promise<HistoryResult>;
+  /** Redoes the next shared step and logs the outcome. */
+  historyRedo(): Promise<HistoryResult>;
+  /** Marks the current stack position as saved (draft panels call this
+   *  after a successful save of their in-memory commands). */
+  historyMarkSaved(label?: string): void;
   /** Genel çıkış koruyucusu kaydeder; dönen işlev kaydı kaldırır. */
   registerGuard(guard: ExitGuard): () => void;
   /** Kayıtlı koruyucuları sırayla sorar. Hepsi izin verirse `true`.
@@ -284,12 +286,13 @@ export interface StudioStore {
 
 const Ctx = createContext<StudioStore | null>(null);
 
-/** Bottom-dock panels (Konsol/Sorunlar). Every other kind is a center panel:
- *  dockview's plain addPanel lands in the *active* group, so when the bottom
- *  group has focus a new editor used to open inside the slim bottom strip
- *  instead of the center. openPanel therefore always names a reference
- *  panel in the target area ("within" = a tab in that panel's group). */
-const BOTTOM_KINDS = new Set<string>(["console", "problems"]);
+/** Bottom-dock panels (Konsol/Sorunlar) come from the panel registry. Every
+ *  other kind is a center panel: dockview's plain addPanel lands in the
+ *  *active* group, so when the bottom group has focus a new editor used to
+ *  open inside the slim bottom strip instead of the center. openPanel
+ *  therefore always names a reference panel in the target area ("within" =
+ *  a tab in that panel's group). */
+const BOTTOM_KINDS = BOTTOM_PANEL_KINDS;
 const BOTTOM_HEIGHT_KEY = "uw-bottom-panel-height";
 const LAST_WORKSPACE_KEY = "uw-last-workspace";
 
@@ -321,33 +324,6 @@ export function readLastWorkspace(): string | null {
     return null;
   }
 }
-
-/** Center reference preference, most stable anchor first. */
-const CENTER_PREFERENCE = [
-  "welcome",
-  "editor",
-  "decompile",
-  "flow",
-  "forge",
-  "play",
-  "translate",
-  "atlas",
-  "team",
-  "assets",
-  "model3d",
-  "coverage",
-  "references",
-  "tables",
-  "character",
-  "dialog",
-  "map",
-  "audit",
-  "watch",
-  "package",
-  "academy",
-  "sceneprop",
-  "sim",
-];
 
 function basePanelId(id: string): string {
   return id.split(":")[0] ?? id;
@@ -627,6 +603,58 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const clearConsole = useCallback(() => setConsoleLines([]), []);
 
+  // Shared undo/redo stack (S28): one manager per opened workspace. Switching
+  // folders creates a fresh manager and disposes the old one so commands
+  // captured for the old folder can never write into it after the switch.
+  const historyKey = workspace ?? "";
+  const history = useMemo(
+    () => new HistoryManager({ workspaceKey: historyKey }),
+    [historyKey],
+  );
+  const [historyState, setHistoryState] = useState<HistorySnapshot>(() => history.getState());
+  const prevHistoryRef = useRef<HistoryManager | null>(null);
+  useEffect(() => {
+    const prev = prevHistoryRef.current;
+    if (prev && prev !== history) prev.dispose();
+    prevHistoryRef.current = history;
+    setHistoryState(history.getState());
+    return history.subscribe((event) => setHistoryState(event.state));
+  }, [history]);
+  const liveHistoryState =
+    historyState.workspaceKey === historyKey ? historyState : history.getState();
+  const historyExecute = useCallback(
+    async (command: HistoryCommand, options?: ExecuteOptions): Promise<HistoryResult> => {
+      const result = await history.execute(command, options);
+      if (!result.ok && result.error) pushConsole(`✖ ${result.error.message}`);
+      return result;
+    },
+    [history, pushConsole],
+  );
+  const historyUndo = useCallback(async (): Promise<HistoryResult> => {
+    const result = await history.undo();
+    if (result.ok && result.performed) {
+      pushConsole(`↶ Geri alındı: ${result.label ?? "adım"}`);
+    } else if (!result.ok) {
+      pushConsole(`✖ Geri alınamadı: ${result.error?.message ?? "bilinmeyen hata"}`);
+    }
+    return result;
+  }, [history, pushConsole]);
+  const historyRedo = useCallback(async (): Promise<HistoryResult> => {
+    const result = await history.redo();
+    if (result.ok && result.performed) {
+      pushConsole(`↷ Yinelendi: ${result.label ?? "adım"}`);
+    } else if (!result.ok) {
+      pushConsole(`✖ Yinelenemedi: ${result.error?.message ?? "bilinmeyen hata"}`);
+    }
+    return result;
+  }, [history, pushConsole]);
+  const historyMarkSaved = useCallback(
+    (label?: string) => {
+      history.markSaved(label);
+    },
+    [history],
+  );
+
   const reloadExternalFile = useCallback(
     async (path: string): Promise<string | null> => {
       if (!inTauri) return null;
@@ -677,14 +705,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const openPhoto = useCallback(
     (path?: string) => {
-      if (PHOTO_PANEL_HIDDEN) {
-        pushConsole("Fotoğraf editörü şimdilik gizli — sonra yeniden açılacak.");
-        return;
-      }
       if (path) setPhotoPath(path);
       void setWorkMode("photo");
     },
-    [pushConsole, setWorkMode],
+    [setWorkMode],
   );
 
   // Actual dock operation; requires a live dock handle (see the queuing
@@ -739,7 +763,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return gid != null && bottomGroupIds.has(gid);
       };
       const centerRef =
-        CENTER_PREFERENCE.map((pref) => panels.find((p) => basePanelId(p.id) === pref && !inBottomGroup(p))).find(Boolean) ??
+        CENTER_PANEL_ORDER.map((pref) => panels.find((p) => basePanelId(p.id) === pref && !inBottomGroup(p))).find(Boolean) ??
         panels.find((p) => !inBottomGroup(p));
       const bottomRef = panels.find((p) => BOTTOM_KINDS.has(basePanelId(p.id)));
 
@@ -759,7 +783,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const added = dock.addPanel({
           id,
           component: kind,
-          title: opts?.title ?? kind,
+          title: opts?.title ?? panelTitle(kind),
           params: opts?.params ?? {},
           ...(position ? { position } : {}),
           ...(savedBottomH ? { initialHeight: savedBottomH } : {}),
@@ -792,7 +816,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           dock.addPanel({
             id,
             component: kind,
-            title: opts?.title ?? kind,
+            title: opts?.title ?? panelTitle(kind),
             params: opts?.params ?? {},
           });
         } catch {
@@ -806,10 +830,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const openPanel = useCallback(
     (kind: PanelKind, opts?: OpenPanelOpts) => {
       if (kind === "photo") {
-        if (PHOTO_PANEL_HIDDEN) {
-          pushConsole("Fotoğraf editörü şimdilik gizli — sonra yeniden açılacak.");
-          return;
-        }
         const p = opts?.params?.path;
         if (typeof p === "string") setPhotoPath(p);
         void setWorkMode("photo");
@@ -833,7 +853,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         openPanelInDock(kind, opts);
       })();
     },
-    [dock, openPanelInDock, setWorkMode, pushConsole],
+    [dock, openPanelInDock, setWorkMode],
   );
 
   useEffect(() => {
@@ -1061,6 +1081,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setWorkMode,
       dirtyPaths,
       setDirtyPaths,
+      history,
+      historyState: liveHistoryState,
+      historyExecute,
+      historyUndo,
+      historyRedo,
+      historyMarkSaved,
       registerGuard,
       consultGuards,
       externalChangedPaths,
@@ -1104,6 +1130,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       workMode,
       dirtyPaths,
       setDirtyPaths,
+      history,
+      liveHistoryState,
+      historyExecute,
+      historyUndo,
+      historyRedo,
+      historyMarkSaved,
       registerGuard,
       consultGuards,
       externalChangedPaths,

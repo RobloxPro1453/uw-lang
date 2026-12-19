@@ -5,16 +5,12 @@
       "camelcase": "UW",
       "scope": "source.uw",
       "path": ".",
-      "file-types": ["uw"],
-      "highlights": "queries/highlights.scm",
-      "brackets": "queries/brackets.scm",
-      "indents": "queries/indents.scm",
-      "outline": "queries/outline.scm"
+      "file-types": ["uw"]
     }
   ],
   "metadata": {
     "version": "0.1.0",
     "license": "PolyForm-Noncommercial-1.0.0",
-    "description": "UW (universal_warband) word-level grammar"
+    "description": "UW (universal_warband) tree-sitter grammar"
   }
 }

@@ -318,7 +318,11 @@ write it inside the `new … { … }` body whose field takes it",
                 Err(self.error_coded(
                     crate::error::E6_AMBIGUOUS_NAME,
                     path.span,
-                    &format!("`player.{word}` is on more than one side of the player: write {}", options.join(" or ")),
+                    &format!(
+                        "`player.{word}` is ambiguous: it matches more than one field of the player\n\
+                         write the full path instead: {}",
+                        options.join(" or ")
+                    ),
                 ))
             }
         }
@@ -732,6 +736,9 @@ write it inside the `new … { … }` body whose field takes it",
         }
         // `f.count` (a flow) and `h.running` (a flow handle)
         if let Some((last, object)) = parts.split_last() {
+            if let Some(error) = self.flow_none_use(&parts, span) {
+                return Err(error);
+            }
             if last == "count" {
                 if let Some((feature, name, _)) = self.flow_of(object) {
                     return self.flow_count(&feature, &name, span).map(Scaled::Lang);
@@ -997,7 +1004,17 @@ write it inside the `new … { … }` body whose field takes it",
             self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), object, Arg::Name(native)], span)?;
             return Ok(Scaled::Engine(dest));
         }
-        Err(self.error(span, &format!("unknown name '{}'{}", parts.join("."), self.suggest(&parts))))
+        let name = parts.join(".");
+        let advice = self.suggest(&parts);
+        let message = if advice.is_empty() {
+            format!(
+                "'{name}' is not a Native operation, kit constant or local variable\n\
+                 `uw browse` lists every Native operation"
+            )
+        } else {
+            format!("'{name}' is not a Native operation, kit constant or local variable{advice}")
+        };
+        Err(self.error_coded(crate::error::E0001_UNKNOWN_NAME, span, &message))
     }
 
     pub(super) fn call_value(&mut self, call: &Call) -> Result<Arg, Error> {
@@ -1013,6 +1030,9 @@ write it inside the `new … { … }` body whose field takes it",
             return Err(self.tuple_as_number(call, kinds.len()));
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        if let Some(error) = self.flow_none_use(&parts, call.span) {
+            return Err(error);
+        }
         // An fn-typed local shadows a top-level function of the same name: the
         // caller supplied this function value, so the call goes through it, not
         // through the named function it happens to share a name with.

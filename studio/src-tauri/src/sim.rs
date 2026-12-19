@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use uw_atlas::Atlas;
 use uw_core::lower::CoreData;
@@ -154,7 +154,7 @@ pub(crate) fn sim_run_inner(
     for (name, ops) in &lowered.scripts {
         vm.scripts.insert(
             bare_script_name(name).to_owned(),
-            Rc::new(core_ops_to_sim(ops)),
+            Arc::new(core_ops_to_sim(ops)),
         );
     }
     let bare = bare_script_name(script);

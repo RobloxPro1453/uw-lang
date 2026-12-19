@@ -43,10 +43,11 @@ const MAX_FILES: usize = 200;
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const MAX_RECORDS: usize = 4000;
 
-/// True when `root` is a core UW project: a `main.uw` that is not an
-/// old-syntax mod file (mirrors `uw_cli`'s `is_core_project`).
+/// True when `root` is a core UW project: an entry file (`uw.toml`'s `entry`,
+/// else `main.uw`) that is not an old-syntax mod file (mirrors `uw_cli`'s
+/// `is_core_project`).
 fn is_core_project_folder(root: &Path) -> bool {
-    match std::fs::read_to_string(root.join("main.uw")) {
+    match std::fs::read_to_string(root.join(uw_core::project::entry_file(root))) {
         Ok(text) => !text.lines().any(|line| line.trim_start().starts_with("mod ")),
         Err(_) => false,
     }
@@ -89,7 +90,7 @@ pub(crate) fn find_atlas(root: &Path) -> Option<PathBuf> {
     None
 }
 
-/// The project's files as (feature stem, shown path, text): `main.uw` first,
+/// The project's files as (feature stem, shown path, text): the entry file first,
 /// then every other `.uw` file of the project (at the root or under any
 /// folders) sorted by shown path — the walk and skip rules `uw_cli`'s
 /// `read_project` performs (without its stem-clash errors: an editor lists
@@ -101,10 +102,13 @@ pub(crate) fn read_project_files(
 ) -> Vec<(String, String, String)> {
     let mut files: Vec<(String, String, String)> = Vec::new();
     let found = crate::project_scan::project_uw_files(root);
-    let main_path = root.join("main.uw");
+    // The entry file (`uw.toml`'s `entry`, else `main.uw`) comes first; the scan
+    // below leaves it out.
+    let entry = uw_core::project::entry_file(root);
+    let main_path = root.join(&entry);
     let mut candidates: Vec<(String, String, PathBuf)> = Vec::new();
     if main_path.is_file() {
-        candidates.push(("main".to_owned(), "main.uw".to_owned(), main_path));
+        candidates.push(("main".to_owned(), entry.replace('\\', "/"), main_path));
     }
     for (shown, path) in found {
         let stem = path
@@ -1920,6 +1924,37 @@ mod tests {
             listed.iter().any(|s| s == "override:swadian_crossbowman"),
             "{listed:?}"
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A project whose `uw.toml` names another entry file (no `main.uw`) is a
+    /// core project: its entry's records list first, like `main.uw`'s do.
+    #[test]
+    fn reads_records_of_a_uw_toml_entry_project() {
+        let root = std::env::temp_dir().join(format!(
+            "uw-table-records-test-{}-entry",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("lib")).unwrap();
+        std::fs::write(root.join("uw.toml"), "entry = \"giris.uw\"\n").unwrap();
+        std::fs::write(
+            root.join("giris.uw"),
+            "new troop entry_guard like swadian_recruit {\n  name \"Entry Guard\"\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("lib").join("more.uw"),
+            "new troop lib_guard like swadian_recruit {\n  name \"Lib Guard\"\n}\n",
+        )
+        .unwrap();
+        assert!(is_core_project_folder(&root));
+        let out = table_project_records_inner(&root, Some("troops")).expect("project records read");
+        let troops = out.tables.get("troops").expect("troops table");
+        let entry_rec = troops.iter().find(|r| r.id == "entry_guard").expect("entry record");
+        assert_eq!(entry_rec.file, "giris.uw");
+        let lib_rec = troops.iter().find(|r| r.id == "lib_guard").expect("lib record");
+        assert_eq!(lib_rec.file, "lib/more.uw");
         let _ = std::fs::remove_dir_all(&root);
     }
 

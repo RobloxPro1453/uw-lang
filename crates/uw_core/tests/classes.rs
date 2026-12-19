@@ -110,7 +110,8 @@ fn class_mistakes_are_explained() {
     let err = lower_err(&[("c", "class Bad max 0 {\n  n = 0\n}\n")]);
     assert!(err.contains("1 to 4096"), "{err}");
     let errors = uw_core::parse("c", "features/c.uw", "class NoMax {\n  n = 0\n}\n").expect_err("max needed");
-    assert!(errors[0].message.contains("how many of it can live"), "{errors:?}");
+    assert!(errors[0].message.contains("a `class` needs its maximum size"), "{errors:?}");
+    assert_eq!(errors[0].code, "E1");
 }
 
 #[test]
@@ -268,7 +269,10 @@ fn a_class_grows_inside_its_reserved_rows_and_past_them_is_e8() {
     let grown = build("class G max 8 {\n  n = 0\n}\n").expect("grows silently");
     assert_eq!(grown.slot_lock, first.slot_lock);
     let errors = build("class G max 9 {\n  n = 0\n}\n").expect_err("past the reserved rows");
-    assert!(errors.iter().any(|e| e.message.contains("E0308") && e.message.contains("8 rows")), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| e.code == "E8" && e.message.contains("grows past the 8 rows already saved for it in slots.lock")),
+        "{errors:?}"
+    );
 }
 
 #[test]

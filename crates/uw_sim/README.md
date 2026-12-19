@@ -8,9 +8,15 @@ sembolik adlar da `Vm::unbound_names` içinde görünür.
 ## Bugünkü kapsam
 
 - **İşlem sınıfları:** `supported_ops()` / `op_classes()` / `sim_only_ops()` tek kaynaktır;
-  `uw sim --list` bunları JSON basar. Sınıflar: aritmetik, denetim akışı ve betikler, koşullar,
-  slotlar (6 uzay), metinler, konumlar, parti harita-AI'si, parti kadrosu, fraksiyonlar/teçhizat,
-  görev yaşam döngüsü, menü/ekran, zaman/mesajlar, karakter, overlay, tableau ve sahne nesneleri.
+  `uw sim --list` bunları JSON basar. Sınıflar (35): aritmetik, denetim akışı ve betikler, koşullar,
+  slotlar, metinler, konumlar, parti harita-AI'si, parti kadrosu, fraksiyonlar/teçhizat,
+  görev yaşam döngüsü, menü/ekran, zaman/mesajlar, karakter, overlay, tableau, sahne nesneleri,
+  ajan/görev durumu, metin depoları, eşya kayıtları, fraksiyon/görev/sahne kayıtları ve V09
+  aileleri (harita/matematik/çekirdek, ekran/UI-girdi, oyuncu/profil, çok oyunculu/sunucu/takım,
+  seçenekler, konum/zaman, ses, grafik/parçacık, prop deform, doğuş/savaş, görev/karşılaşma,
+  ekonomi yardımcıları). V09 sonunda 1.062 desteklenen ad: 1.058 çağrılabilir kit yereli +
+  3 makro takma adı (`neq`/`lt`/`le`) + 1 yalnız-sim (`str_store_result_string`); kit önek
+  bayrakları `neg`/`this_or_next` çağrılabilir işlem değildir, listede ve sınıflarda yoktur.
   `str_store_result_string` yalnız simülatöre özgü tek işlemdir (kit karşılığı yoktur).
 - **Durum:** globaller, `reg0..reg127`, frame-yerel `:yereller`, 128 metin/konum yazmacı, slotlar,
   sabit noktalı aritmetik, konumlar (µm cinsinden kayıpsız), tohumlanabilir belirlenimci RNG,
@@ -18,8 +24,23 @@ sembolik adlar da `Vm::unbound_names` içinde görünür.
 - **Kayıt tutan (recorded) alanlar:** menü/ekran geçişleri, görev ekranı, sunum/overlay çağrıları,
   tableau çağrıları, sahne nesnesi durumu, parti AI'si. Simülatör bunları **kaydeder**; çizim,
   fizik, parti hareketi veya zamanla animasyon simüle etmez.
+- **Ekran durumu (V08):** `Vm::current_presentation` / `presentation_duration` /
+  `presentation_background` + `Vm::overlays` (`Overlay { layer, presentation, position, size, text,
+  display, … }`). Okuma API'si: `Vm::overlay`, `overlays_in_layer_order`, `visible_overlays`,
+  `presentation_overlays`, `is_presentation_active`. `Vm::register_presentation(id,
+  PresentationTriggers)` sunum tetiklerini (`on_load`, `on_run`, `on_event_state_change`,
+  `on_mouse_enter_leave`, `on_mouse_press`) kaydeder; `start_presentation` /
+  `start_background_presentation` `on_load`'u koşar, `presentation_frame(ms)`,
+  `presentation_event_state_change`, `presentation_mouse_enter_leave` ve
+  `presentation_mouse_press` diğerlerini koşar. `presentation_set_duration 0`, yeni bir açılış
+  veya süre dolması sunumu kapatır ve sahip olduğu overlay'leri siler.
 - **Zaman:** görev saatleri `advance_mission_ms` / `store_mission_timer_*`; oyun saati
   `advance_game_hours` / `store_current_hours` / `store_time_of_day` / `store_current_day`.
+- **V09 kayıt durumu (`Vm::v09`):** ekran/UI-girdi (ekran geçişi, tuş/fare kümeleri, yüz kodu
+  alanları, ayrıntı panelleri), oyuncu/profil, takım/sunucu/çok oyunculu mesaj kuyruğu,
+  seçenekler, konum/zaman, ses, grafik/shader/parçacık, prop deform, doğuş/savaş, karşılaşma/not/
+  başarım ve ekonomi yardımcıları host-verisi veya birebir kayıt olarak tutulur; çizim, ses,
+  ağ, fizik ve AI yürütülmez. V09 testleri `tests/v09_ops.rs`'tedir.
 - **Testler (`tests/`):** işlem başına `ops.rs`, uç durumlar `edges.rs`, derleyici şekilleri
   `scenarios.rs`, sınıf envanteri `coverage_classes.rs`, parti/görev `party_quest.rs`, tohum
   `seed.rs`, metin pencereleri `text_windows.rs`, akış şekilleri `flow_run.rs`, `flow_basic.rs`,

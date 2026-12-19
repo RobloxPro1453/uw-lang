@@ -1,0 +1,42 @@
+// features/dialog.uw — the Divan in conversation: a lord's view of your envoys
+// and a tavern rumour that reads the live treaty board aloud. Built from the
+// kit's own talk states (lord_talk / lord_pretalk / arena_master_talk), with
+// two mod states of our own, the same shape as examples/parite_2 and parite_3.
+
+import state
+import envoys
+
+const WAR = 5
+
+fn rumor_line() -> text {
+    state.ensure_world()
+    let wars = 0
+    let pacts = 0
+    for ia in 0..6 {
+        for ib in (ia + 1)..6 {
+            let k = state.cell_of(ia, ib)
+            let kind = state.cell_pact(k)
+            if kind == WAR {
+                wars += 1
+            } else if kind >= 1 and kind <= 4 {
+                pacts += 1
+            }
+        }
+    }
+    let es = envoys.envoy_status_line()
+    return "They say {wars} wars burn among the six crowns and {pacts} sworn pacts bind them. {es} Even the tavern keepers count your couriers now."
+}
+
+// A lord's line: the Divan's envoys are watched by every court.
+reply lord_talk -> divan_lord_audience "What does your court say of the Divan's envoys?" {
+}
+
+talk divan_lord_audience -> lord_pretalk "My court reads every seal your envoys carry. Trust is weighed longer than promises, and a broken tribute is remembered longest of all." {
+}
+
+// A tavern rumour: the arena master repeats what the town criers say.
+reply arena_master_talk -> divan_rumor "Any word from the courts of Calradia?" {
+}
+
+talk divan_rumor -> arena_master_talk "{rumor_line()}" {
+}

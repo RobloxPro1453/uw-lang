@@ -1,19 +1,19 @@
 ERRORS
-parse features/error_old_words.uw:2: `record` is an earlier spelling
-help: write `class NAME max N { … }` for a type of your own, or `new <kind> <id> like …` for a kit record
-parse features/error_old_words.uw:4: `group` is an earlier spelling
-help: write a list: `var NAME: list[N] of troop`
-parse features/error_old_words.uw:5: `pub` is an earlier spelling
-help: leave it out: every name is public, and a name that starts with `_` is private to its file
-parse features/error_old_words.uw:7: `flow` is an earlier spelling
-help: write a plain `fn`: a function with `wait` in it is a flow, run it with `start`
-parse features/error_old_words.uw:9: `disable` is an earlier spelling
-help: write `override script.x when false` (or `menu.x.option`, `dialog.state[n]`)
-parse features/error_old_words.uw:10: `wrap` is an earlier spelling
-help: write `override script.x { …; native(); … }`: `native()` runs Native's own body
-parse features/error_old_words.uw:12: `int` is an earlier spelling
-help: write `number`
-parse features/error_old_words.uw:14: `yesno` is an earlier spelling
-help: write `bool`
-parse features/error_old_words.uw:16: `int` is an earlier spelling
-help: write `number`
+parse features/error_old_words.uw:2: `record` is an old UW keyword and is no longer accepted here
+use the current form: write `class NAME max N { … }` for a type of your own, or `new <kind> <id> like …` for a kit record
+parse features/error_old_words.uw:4: `group` is an old UW keyword and is no longer accepted here
+use the current form: write a list: `var NAME: list[N] of troop`
+parse features/error_old_words.uw:5: `pub` is an old UW keyword and is no longer accepted here
+use the current form: leave it out: every name is public, and a name that starts with `_` is private to its file
+parse features/error_old_words.uw:7: `flow` is an old UW keyword and is no longer accepted here
+use the current form: write a plain `fn`: a function with `wait` in it is a flow, run it with `start`
+parse features/error_old_words.uw:9: `disable` is an old UW keyword and is no longer accepted here
+use the current form: write `override script.x when false` (or `menu.x.option`, `dialog.state[n]`)
+parse features/error_old_words.uw:10: `wrap` is an old UW keyword and is no longer accepted here
+use the current form: write `override script.x { …; native(); … }`: `native()` runs Native's own body
+parse features/error_old_words.uw:12: 'int' is not a UW type; every number is 'number'
+write 'number' instead of 'int'
+parse features/error_old_words.uw:14: `yesno` is an old UW keyword and is no longer accepted here
+use the current form: bool
+parse features/error_old_words.uw:16: 'int' is not a UW type; every number is 'number'
+write 'number' instead of 'int'

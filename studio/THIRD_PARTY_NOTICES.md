@@ -14,3 +14,6 @@ for the fonts ship next to the font files (`src/assets/fonts/OFL-*.txt`).
 | cmdk | MIT | Command palette |
 | Tauri v2 + plugins (dialog, opener) | MIT OR Apache-2.0 | Desktop shell |
 | VS Code Dark Modern color values | facts/data (hex tokens) | Theme tokens in `src/index.css` — no VS Code code copied |
+| dds 0.2.0 (Michael Schmidt) + astc-decode, glam, resize, rgb | MIT OR Apache-2.0 / MIT / Apache-2.0 | DDS texture decode and encode |
+| cssparser, cssparser-macros, selectors, dtoa-short (Servo/Mozilla) | MPL-2.0 | Unmodified Tauri dependencies (tauri-utils); source: crates.io |
+| option-ext | MPL-2.0 | Unmodified Tauri dependency (dirs-sys); source: crates.io |

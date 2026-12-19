@@ -173,16 +173,30 @@ fn go() {
 
 #[test]
 fn bridge_names_the_missing_operation_for_an_unsimulated_engine_op() {
-    let build = compile_fresh(&[("bad", "fn run() {\n  screen.map()\n}\n")]);
-    let error = build.vm().expect_err("change_screen_map is not simulated by uw_sim");
+    // V09: every callable kit op is simulated now, so the bridge refusal path is
+    // exercised with a lowered script carrying an op outside supported_ops().
+    let mut build = compile_fresh(&[("bad", "fn run() {\n  screen.map()\n}\n")]);
+    let script = build
+        .lowered
+        .scripts
+        .iter_mut()
+        .find(|(name, _)| name == "uw_bad_run")
+        .expect("lowered script uw_bad_run");
+    script.1.push(uw_core::Op {
+        name: "no_such_kit_op".to_owned(),
+        args: Vec::new(),
+        neg: false,
+        this_or_next: false,
+    });
+    let error = build.vm().expect_err("no_such_kit_op is not simulated by uw_sim");
     assert_eq!(
         error,
         BridgeError::UnsupportedOp {
             script: "uw_bad_run".to_owned(),
-            op: "change_screen_map".to_owned(),
+            op: "no_such_kit_op".to_owned(),
         }
     );
     let text = error.to_string();
     assert!(text.contains("uw_bad_run"), "the message names the script: {text}");
-    assert!(text.contains("change_screen_map"), "the message names the missing operation: {text}");
+    assert!(text.contains("no_such_kit_op"), "the message names the missing operation: {text}");
 }

@@ -267,3 +267,157 @@ fn lsp_serves_studio_parity_features_end_to_end() {
         "{edit}"
     );
 }
+
+#[test]
+fn lsp_serves_inlay_hints_and_refresh_end_to_end() {
+    let main_text = concat!(
+        "import std.math as m\n",
+        "var half = 0.5\n",
+        "fn greet(name, count: number = 1) -> text {\n",
+        "  let t = 2 seconds\n",
+        "  let total = m.clamp(1, 2, 3)\n",
+        "  game.rest(8)\n",
+        "  player.add_gold(140)\n",
+        "  return name\n",
+        "}\n",
+        "on game.start {\n",
+        "  greet(\"ann\", 2)\n",
+        "}\n",
+    );
+    let dir = temp_project("inlay_e2e", &[("main.uw", main_text)]);
+    let main_uri = path_to_uri(&dir.join("main.uw"));
+    let full_range = json!({"start":{"line":0,"character":0},"end":{"line":99,"character":0}});
+    let script = vec![
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+            "rootUri":path_to_uri(&dir),
+            "capabilities":{"workspace":{"inlayHint":{"refreshSupport":true}}}}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+            "uri":main_uri,"version":1,"text":main_text}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{
+            "textDocument":{"uri":main_uri},"range":full_range}}),
+        json!({"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{
+            "settings":{"uw":{"inlayHints":{"types":false}}}}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"textDocument/inlayHint","params":{
+            "textDocument":{"uri":main_uri},"range":full_range}}),
+        json!({"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{
+            "settings":{"inlayHints":{"enabled":true,"types":true,"parameters":true,"units":true}}}}),
+        json!({"jsonrpc":"2.0","id":4,"method":"textDocument/inlayHint","params":{
+            "textDocument":{"uri":main_uri},
+            "range":{"start":{"line":1,"character":0},"end":{"line":1,"character":99}}}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{
+            "textDocument":{"uri":main_uri,"version":2},
+            "contentChanges":[{"text":"var changed = \"ok\"\n"}]}}),
+        json!({"jsonrpc":"2.0","id":5,"method":"textDocument/inlayHint","params":{
+            "textDocument":{"uri":main_uri},
+            "range":{"start":{"line":0,"character":0},"end":{"line":2,"character":0}}}}),
+        json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ];
+    let out = run_lsp(&dir, &script);
+    let _ = std::fs::remove_dir_all(&dir);
+    let by_id = replies(&out);
+
+    let caps = &by_id[&1]["result"]["capabilities"];
+    assert_eq!(caps["inlayHintProvider"]["resolveProvider"], false, "{caps}");
+
+    let hints = by_id[&2]["result"].as_array().expect("inlay hints");
+    let labels: Vec<&str> = hints.iter().filter_map(|hint| hint["label"].as_str()).collect();
+    for expected in [
+        ": number ×1000",
+        ": number ×1000 (seconds)",
+        "x:",
+        "lo:",
+        "hi:",
+        "rest_period (hours):",
+        "value:",
+        "name:",
+        "count:",
+    ] {
+        assert!(labels.contains(&expected), "missing hint {expected:?} in {labels:?}");
+    }
+    assert!(hints.iter().all(|hint| hint.get("data").is_none()));
+
+    // Configuration toggles types off and asks the client to refresh (capability advertised).
+    let refreshes: Vec<&Value> = out
+        .iter()
+        .filter(|message| message["method"] == "workspace/inlayHint/refresh")
+        .collect();
+    assert_eq!(refreshes.len(), 2, "one refresh per config change: {refreshes:?}");
+    assert!(refreshes.iter().all(|refresh| refresh["id"].is_string() && refresh["params"].is_null()));
+    let params_only = by_id[&3]["result"].as_array().expect("parameter hints");
+    assert!(!params_only.is_empty(), "parameter hints stay on");
+    assert!(params_only.iter().all(|hint| hint["kind"] == 2), "{params_only:?}");
+
+    // Re-enabled: a line-1 range returns only hints on line 1.
+    let line_one = by_id[&4]["result"].as_array().expect("line-1 hints");
+    assert!(!line_one.is_empty(), "types are back after re-enabling");
+    assert!(line_one.iter().all(|hint| hint["position"]["line"] == 1), "{line_one:?}");
+
+    // didChange updates the buffer used by the next inlayHint request (version 2 content).
+    let changed = by_id[&5]["result"].as_array().expect("changed hints");
+    assert_eq!(changed.len(), 1, "{changed:?}");
+    assert_eq!(changed[0]["label"], ": text");
+    assert_eq!(changed[0]["position"], json!({"line":0,"character":11}));
+}
+
+#[test]
+fn lsp_serves_native_override_code_action_and_kit_view_hover_end_to_end() {
+    let main_text = concat!(
+        "var p = party.town_6\n",
+        "let d = dialog.start[0]\n",
+        "var body = 0\n",
+    );
+    let dir = temp_project("native_l11", &[("main.uw", main_text)]);
+    let main_uri = path_to_uri(&dir.join("main.uw"));
+    let script = vec![
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":path_to_uri(&dir)}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+            "uri":main_uri,"version":1,"text":main_text}}}),
+        // 2: hover over the dialog line: real `uw view` summary + source file:line.
+        json!({"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{
+            "textDocument":{"uri":main_uri},"position":{"line":1,"character":12}}}),
+        // 3: "Override Native" refactor action on `party.town_6`.
+        json!({"jsonrpc":"2.0","id":3,"method":"textDocument/codeAction","params":{
+            "textDocument":{"uri":main_uri},
+            "range":{"start":{"line":0,"character":14},"end":{"line":0,"character":14}},
+            "context":{"diagnostics":[]}}}),
+        // 4: context.only quickfix excludes the refactor action.
+        json!({"jsonrpc":"2.0","id":4,"method":"textDocument/codeAction","params":{
+            "textDocument":{"uri":main_uri},
+            "range":{"start":{"line":0,"character":14},"end":{"line":0,"character":14}},
+            "context":{"diagnostics":[],"only":["quickfix"]}}}),
+        json!({"jsonrpc":"2.0","id":20,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ];
+    let out = run_lsp(&dir, &script);
+    let _ = std::fs::remove_dir_all(&dir);
+    let by_id = replies(&out);
+
+    let caps = &by_id[&1]["result"]["capabilities"]["codeActionProvider"];
+    assert_eq!(
+        caps["codeActionKinds"],
+        json!(["quickfix", "refactor.rewrite", "source.fixAll"])
+    );
+    assert_eq!(caps["resolveProvider"], false);
+
+    let hover = by_id[&2]["result"]["contents"]["value"].as_str().unwrap_or("");
+    assert!(hover.contains("uw view dialog.start[0]"), "view command: {hover}");
+    assert!(hover.contains("Hello"), "view summary body: {hover}");
+
+    let actions = by_id[&3]["result"].as_array().expect("code actions");
+    let over = actions
+        .iter()
+        .find(|a| a["kind"] == "refactor.rewrite")
+        .unwrap_or_else(|| panic!("native override action missing: {actions:?}"));
+    assert!(over["title"].as_str().unwrap().contains("party.town_6"), "{over}");
+    let edit = &over["edit"]["changes"][main_uri.as_str()][0];
+    let new_text = edit["newText"].as_str().unwrap();
+    assert!(new_text.contains("override party.town_6 {"), "{new_text}");
+    assert!(new_text.ends_with('\n'), "{new_text}");
+
+    let only_quickfix = by_id[&4]["result"].as_array().expect("filtered code actions");
+    assert!(
+        only_quickfix.iter().all(|a| a["kind"] != "refactor.rewrite"),
+        "{only_quickfix:?}"
+    );
+}

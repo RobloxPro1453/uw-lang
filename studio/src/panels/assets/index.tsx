@@ -17,12 +17,25 @@ import {
   Shapes,
   X,
 } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { api, inTauri, opener, type FileEntry } from "../../api";
 import { useStudio } from "../../store";
+import DdsInspector from "./DdsInspector";
 
 type GroupKey = "model" | "image" | "audio" | "other";
 /** Tür filtresi: bir grup ya da hepsi. */
 type TypeFilter = GroupKey | "all";
+
+type DdsCodecChoice = "dxt1" | "dxt3" | "dxt5" | "bc5" | "rgba8";
+
+const DDS_CODEC_OPTIONS: { value: DdsCodecChoice; label: string }[] = [
+  { value: "dxt1", label: "DXT1 (BC1, 1-bit alfa)" },
+  { value: "dxt3", label: "DXT3 (BC2, keskin alfa)" },
+  { value: "dxt5", label: "DXT5 (BC3, yumuşak alfa)" },
+  { value: "bc5", label: "BC5 / ATI2 (normal haritası)" },
+  { value: "rgba8", label: "RGBA8 (sıkıştırılmamış)" },
+];
 
 const MODEL_EXTS = new Set(["brf", "obj", "gltf", "glb"]);
 // gif: Photo paneli (WEB_EXTS) açabiliyor — burada yoksa harici editöre düşerdi.
@@ -244,6 +257,13 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
   const [collapsed, setCollapsed] = useState<Set<GroupKey>>(new Set());
   // Proje varlıkları bölümünün elle aç/kapa seçimi; null = otomatik (20'den çok kayıtta kapalı).
   const [projectOverride, setProjectOverride] = useState<boolean | null>(null);
+  // DDS İnceleme: seçili .dds dosyası (başlık/mip önizleme/PNG dışa aktarma).
+  const [ddsEntry, setDdsEntry] = useState<FileEntry | null>(null);
+  const [convertCodec, setConvertCodec] = useState<DdsCodecChoice>("dxt1");
+  const [convertMips, setConvertMips] = useState(true);
+  const [converting, setConverting] = useState(false);
+  const [convertMsg, setConvertMsg] = useState<string | null>(null);
+  const [convertError, setConvertError] = useState<string | null>(null);
   const seqRef = useRef(0);
   const loadedForRef = useRef<string | null>(null);
 
@@ -298,7 +318,61 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
     setTypeFilter("all");
     setCollapsed(new Set());
     setProjectOverride(null);
+    setDdsEntry(null);
+    setConvertMsg(null);
+    setConvertError(null);
   }, [workspace]);
+
+  const convertImageToDds = useCallback(async () => {
+    if (!inTauri) {
+      setConvertError("Masaüstü uygulamasında çalışır.");
+      return;
+    }
+    setConvertError(null);
+    setConvertMsg(null);
+    try {
+      const picked = await openDialog({
+        title: "DDS'ye dönüştürülecek görseli seç",
+        multiple: false,
+        directory: false,
+        filters: [
+          {
+            name: "Resimler (PNG/JPG/BMP/TGA/WebP/GIF/DDS)",
+            extensions: ["png", "jpg", "jpeg", "bmp", "tga", "webp", "gif", "dds"],
+          },
+        ],
+      });
+      if (!picked) return;
+      const source = Array.isArray(picked) ? picked[0] : picked;
+      if (!source) return;
+      setConverting(true);
+      // The backend decodes any supported image (DDS mip 0 included) to PNG first.
+      const pngDataUrl = await invoke<string>("convert_image_to_png_data_url", { path: source });
+      const baseName = source.replace(/\\/g, "/").split("/").pop() || "image";
+      const stem = baseName.replace(/\.[^.]+$/, "") || "image";
+      const chosen = await saveDialog({
+        title: "DDS olarak kaydet",
+        defaultPath: `${stem}_${convertCodec}.dds`,
+        filters: [{ name: "DDS dokusu", extensions: ["dds"] }],
+      });
+      if (!chosen) return;
+      const chosenPath = Array.isArray(chosen) ? chosen[0] : chosen;
+      if (!chosenPath) return;
+      const dest = /\.dds$/i.test(chosenPath) ? chosenPath : `${chosenPath}.dds`;
+      const format = `dds:${convertCodec}${convertMips ? "" : ":nomip"}`;
+      await invoke("write_image_file", { path: dest, pngDataUrl, format });
+      const label = DDS_CODEC_OPTIONS.find((o) => o.value === convertCodec)?.label ?? convertCodec;
+      const done = `DDS kaydedildi (${label}${convertMips ? ", mip zinciri" : ", tek seviye"}): ${dest}`;
+      setConvertMsg(done);
+      pushConsole(`Görsel → DDS kaydedildi (${format}): ${dest}`);
+      await load();
+    } catch (e) {
+      setConvertError(String(e));
+      pushConsole(`Görsel → DDS başarısız: ${String(e)}`);
+    } finally {
+      setConverting(false);
+    }
+  }, [convertCodec, convertMips, load, pushConsole]);
 
   const searching = query.trim().length > 0;
   const filtering = searching || typeFilter !== "all";
@@ -396,7 +470,12 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
       if (group === "model") {
         openPanel("model3d", { id: `model:${entry.path}`, title: entry.name, params: { path: entry.path } });
       } else if (group === "image") {
-        openPhoto(entry.path); // fotoğraf tezgâhı (koda Esc ile dönülür)
+        if (extOf(entry) === "dds") {
+          // DDS: başlık/mip önizlemesi ve PNG dışa aktarma için inceleyiciyi aç.
+          setDdsEntry(entry);
+        } else {
+          openPhoto(entry.path); // fotoğraf tezgâhı (koda Esc ile dönülür)
+        }
       } else if (group === "audio") {
         void openExternal(entry, "Ses dosyası açılıyor");
       } else {
@@ -625,6 +704,7 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
                         gap: 6,
                         cursor: "pointer",
                         minWidth: 0,
+                        boxShadow: ddsEntry?.path === entry.path ? "0 0 0 1px var(--accent-border)" : undefined,
                       }}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
@@ -770,6 +850,111 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
         )}
       </div>
 
+      {ddsEntry && (
+        <DdsInspector
+          key={ddsEntry.path}
+          path={ddsEntry.path}
+          name={ddsEntry.name}
+          onClose={() => setDdsEntry(null)}
+          onOpenPhoto={() => openPhoto(ddsEntry.path)}
+          pushConsole={pushConsole}
+        />
+      )}
+
+      {/* PNG/görsel -> DDS dönüştürücü (her zaman erişilebilir) */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 6,
+          padding: "6px 12px",
+          borderTop: "1px solid var(--border)",
+          flexShrink: 0,
+        }}
+      >
+        <span style={{ fontSize: 11.5, color: "var(--muted)" }}>Görsel → DDS:</span>
+        <select
+          aria-label="DDS sıkıştırma biçimi"
+          className="uw-input"
+          value={convertCodec}
+          disabled={converting}
+          onChange={(e) => setConvertCodec(e.target.value as DdsCodecChoice)}
+          style={{ height: 24, width: "auto", fontSize: 11.5, padding: "0 6px" }}
+          title="Çıktı DDS biçimi"
+        >
+          {DDS_CODEC_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <label
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 4,
+            fontSize: 11.5,
+            color: "var(--muted)",
+            cursor: "pointer",
+          }}
+          title="1×1'e kadar tam mip zinciri üret"
+        >
+          <input
+            type="checkbox"
+            checked={convertMips}
+            disabled={converting}
+            onChange={(e) => setConvertMips(e.target.checked)}
+          />
+          Mip zinciri
+        </label>
+        <button
+          type="button"
+          className="uw-btn uw-btn-sm"
+          disabled={converting || !inTauri}
+          onClick={() => void convertImageToDds()}
+          title={
+            inTauri
+              ? "Bir görsel seçip seçilen biçimde DDS olarak kaydet"
+              : "Masaüstü uygulamasında çalışır"
+          }
+        >
+          {converting ? "Dönüştürülüyor…" : "Görsel seç…"}
+        </button>
+        {convertMsg && (
+          <span
+            title={convertMsg}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              fontSize: 11,
+              color: "var(--success)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {convertMsg}
+          </span>
+        )}
+        {convertError && (
+          <span
+            title={convertError}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              fontSize: 11,
+              color: "var(--error)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {convertError}
+          </span>
+        )}
+      </div>
+
       {/* footer */}
       <div
         style={{
@@ -781,7 +966,7 @@ export default function AssetsPanel(_props: IDockviewPanelProps) {
           flexShrink: 0,
         }}
       >
-        BRF dosyalarına tıklayarak 3B Model panelinde mesh ve malzeme önizlemesi açabilirsiniz.
+        BRF dosyaları 3B Model panelinde açılır; DDS dosyaları başlık, mip seçimi ve önizleme için DDS İnceleme'de incelenir.
       </div>
     </div>
   );

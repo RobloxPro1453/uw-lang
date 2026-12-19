@@ -14,9 +14,9 @@ impl zed::Extension for UwExtension {
         _language_server_id: &zed::LanguageServerId,
         worktree: &zed::Worktree,
     ) -> Result<zed::Command> {
-        let uw = worktree
-            .which("uw")
-            .ok_or_else(|| "uw bulunamadı: `uw` komutunu PATH'e ekleyin".to_string())?;
+        let uw = worktree.which("uw").ok_or_else(|| {
+            "uw not found: add the `uw` executable to PATH and restart Zed".to_string()
+        })?;
         Ok(zed::Command {
             command: uw,
             args: vec!["lsp".to_string()],

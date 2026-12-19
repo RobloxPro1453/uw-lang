@@ -1,3 +1,3 @@
 ERRORS
-parse features/scale_int_word.uw:4: `int` is an earlier spelling
-help: write `number`
+parse features/scale_int_word.uw:4: 'int' is not a UW type; every number is 'number'
+write 'number' instead of 'int'

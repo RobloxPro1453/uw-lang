@@ -307,20 +307,21 @@ fn quest_lifecycle_ops_refuse_wrong_arity_and_change_nothing() {
 }
 
 #[test]
-fn unevidenced_ops_stay_refused_with_error() {
-    // STOP RULE: semantics beyond their signatures are not evidenced in
-    // ops.json/docs, so these keep refusing instead of being guessed at one.
-    let skipped = [
-        "check_quest_finished",          // finished vs concluded undistinguished (:102)
-        "setup_quest_text",              // text setup, no readable state (:559)
-        "setup_quest_giver",             // giver text link, no readable state (:560)
-    ];
+fn previously_unevidenced_ops_are_supported_and_recorded() {
+    // V09: check_quest_finished / setup_quest_text / setup_quest_giver are
+    // supported now and record deterministic state (finished = concluded or
+    // succeeded or failed; giver text and journal setup recorded).
     let mut vm = Vm::new();
-    for name in skipped {
-        assert!(!supported_ops().contains(&name), "{name} must not claim support");
-        let result = vm.run_ops(&[op(name, vec![Arg::Int(QUEST), Arg::Int(0)])]);
-        assert_eq!(result, Err(SimError::UnsupportedOp(name.to_owned())), "{name} refuses with error");
+    for name in ["check_quest_finished", "setup_quest_text", "setup_quest_giver"] {
+        assert!(supported_ops().contains(&name), "{name} is supported");
     }
+    assert_eq!(vm.run_ops(&[op("setup_quest_giver", vec![Arg::Int(QUEST), Arg::Text("@Giver".into())])]), Ok(true));
+    assert_eq!(vm.v09.quest_givers.get(&QUEST).map(String::as_str), Some("Giver"));
+    assert_eq!(vm.run_ops(&[op("setup_quest_text", vec![Arg::Int(QUEST)])]), Ok(true));
+    assert!(vm.v09.quest_text_setups.contains(&QUEST));
+    assert_eq!(vm.run_ops(&[op("check_quest_finished", vec![Arg::Int(QUEST)])]), Ok(false));
+    assert_eq!(vm.run_ops(&[op("succeed_quest", vec![Arg::Int(QUEST)])]), Ok(true));
+    assert_eq!(vm.run_ops(&[op("check_quest_finished", vec![Arg::Int(QUEST)])]), Ok(true));
 }
 
 #[test]

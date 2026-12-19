@@ -341,6 +341,159 @@ pub(crate) struct BrfMeshDetailOut {
     pub(crate) warnings: Vec<String>,
 }
 
+// --- S26: richer 3D viewer data (lossless document, see `brf.rs`) ---------
+
+/// One extra vertex frame (morph target): base64 LE f32 triples.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfExtraFrameOut {
+    pub(crate) time: i32,
+    /// `positions` count (matches the base position array in real files).
+    pub(crate) position_count: usize,
+    /// `normals` count (matches the vertex count in real files).
+    pub(crate) normal_count: usize,
+    pub(crate) positions: String,
+    pub(crate) normals: String,
+}
+
+/// One skinning group: base64 LE buffers, one element per influence.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfSkinGroupOut {
+    pub(crate) bone_id: u32,
+    /// `i32` LE vertex indices into the mesh vertex array.
+    pub(crate) vertex_indices: String,
+    /// `f32` LE raw weights.
+    pub(crate) weights: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfBoneOut {
+    pub(crate) parent: i32,
+    pub(crate) name: String,
+    pub(crate) translation: [f32; 3],
+    pub(crate) axis_x: [f32; 3],
+    pub(crate) axis_y: [f32; 3],
+    pub(crate) axis_z: [f32; 3],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfSkeletonOut {
+    pub(crate) name: String,
+    pub(crate) bones: Vec<BrfBoneOut>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfAnimationInfoOut {
+    pub(crate) name: String,
+    pub(crate) bone_tracks: usize,
+    pub(crate) rotation_keys: usize,
+    pub(crate) root_keys: usize,
+    pub(crate) min_frame: Option<i32>,
+    pub(crate) max_frame: Option<i32>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfMaterialSlotOut {
+    pub(crate) name: String,
+    pub(crate) flags: u32,
+    pub(crate) shader_name: String,
+    pub(crate) diffuse_a: String,
+    pub(crate) diffuse_b: String,
+    pub(crate) bump: String,
+    pub(crate) environ: String,
+    pub(crate) specular: String,
+    pub(crate) specular_coeff: f32,
+    pub(crate) specular_color: [f32; 3],
+    pub(crate) diffuse_a_path: Option<String>,
+    pub(crate) diffuse_b_path: Option<String>,
+    pub(crate) bump_path: Option<String>,
+    pub(crate) environ_path: Option<String>,
+    pub(crate) specular_path: Option<String>,
+}
+
+/// Full 3D-viewer payload for one mesh: the base-frame detail fields plus
+/// morph frames, skinning groups, skeletons, animation summaries and the
+/// resolved material slots (+ `.dds` paths for every slot).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfMeshViewOut {
+    #[serde(flatten)]
+    pub(crate) detail: BrfMeshDetailOut,
+    /// `pos_idx` per vertex (`i32` LE), used to expand morph frames.
+    pub(crate) pos_indices: String,
+    pub(crate) extra_frames: Vec<BrfExtraFrameOut>,
+    pub(crate) skin_groups: Vec<BrfSkinGroupOut>,
+    pub(crate) skeletons: Vec<BrfSkeletonOut>,
+    pub(crate) animations: Vec<BrfAnimationInfoOut>,
+    pub(crate) material: Option<BrfMaterialSlotOut>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfRotKeyOut {
+    pub(crate) frame: i32,
+    pub(crate) quaternion: [f32; 4],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfTransKeyOut {
+    pub(crate) frame: i32,
+    pub(crate) translation: [f32; 3],
+}
+
+/// One skeleton animation with all raw keys (quaternion component order is
+/// preserved as stored; the viewer treats it as experimental).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfAnimationOut {
+    pub(crate) name: String,
+    pub(crate) bone_tracks: Vec<Vec<BrfRotKeyOut>>,
+    pub(crate) root_translation: Vec<BrfTransKeyOut>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub(crate) enum BrfBodyPartOut {
+    Composite {
+        children: Vec<BrfBodyPartOut>,
+    },
+    Sphere {
+        radius: f32,
+        center: [f32; 3],
+        flags: u32,
+    },
+    Capsule {
+        radius: f32,
+        end_a: [f32; 3],
+        end_b: [f32; 3],
+        flags: u32,
+    },
+    Face {
+        vertices: Vec<[f32; 3]>,
+        flags: u32,
+    },
+    Manifold {
+        vertices: Vec<[f32; 3]>,
+        polygons: Vec<Vec<i32>>,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrfBodyOut {
+    pub(crate) name: String,
+    pub(crate) root: BrfBodyPartOut,
+    pub(crate) part_count: usize,
+    pub(crate) polygon_count: usize,
+    pub(crate) bbox: Option<BrfBboxOut>,
+}
+
 /// One lowered script of the open project (Sim panel list).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

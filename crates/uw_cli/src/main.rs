@@ -98,7 +98,8 @@ const USAGE: &str = "usage:
       --json: one JSON object per error, then {\"summary\":{\"errors\":N,\"warnings\":M}}
       core projects: the summary adds \"assumed_number\":K only when K>0 for suppressed assumed-number notes;
       \"warnings\" counts shown warnings only, so the suppressed count rides separately (additive field)
-  uw build [folder] [--no-install] [--json] ...
+  uw build [folder] [--no-install] [--no-cache] [--json] ...
+      --no-cache: run every kit step again instead of reusing an unchanged earlier result
       no folder = this folder; builds a UW mod (`main.uw` at the root, `.uw` files in any folders) or a `uw new --from native` project (`uw.lock`)
   uw build <mod folder> [--debug] [--no-install] [--modules <Warband/Modules>] [--kit <kit>] [--python <python27.exe>]
       check the .uw files, build them with the Module System kit and install the mod;
@@ -217,9 +218,11 @@ const USAGE: &str = "usage:
       read real mods' Python sources as text (one sub-folder per mod) and write usage statistics
       to kit-meta/corpus: how often each kit operation and ti_* kind is used and by how many mods,
       and per mod the scripts/presentations Native does not have (no mod code is copied)
-  uw install-editor [--source <editors/vscode folder>] [--out <file.vsix>] [--code <code.cmd>] [--no-install]
-      pack the VS Code extension into a .vsix and install it into VS Code
-      (`code --install-extension <file> --force`); --no-install only packs
+  uw install-editor [vscode] [--source <editors/vscode folder>] [--out <file.vsix>] [--code <code.cmd>] [--no-install]
+  uw install-editor zed [--source <editors/zed folder>] [--data-dir <Zed user data folder>] [--print|--dry-run] [--replace]
+      vscode (default): pack the VS Code extension into a .vsix and install it into VS Code
+      (`code --install-extension <file> --force`); --no-install only packs;
+      zed: link editors/zed as a Zed dev extension (`uw install-editor zed --help`)
   uw view [--verify] [--atlas <atlas.json>] [--txt <folder>] [--limit N] [<table>.<name>[#<n>]]
       read Native in the core dialect: per-table written/unwritten lines with `--verify`
       (optionally on a `.txt` folder, optionally limited), or one record shown whole
@@ -244,6 +247,14 @@ fn main() -> ExitCode {
     };
     if counters {
         debug_counters::begin();
+    }
+    // `--no-cache` (any command that runs the kit): skip the kit-step cache and run the
+    // Module System steps in full. The cache reads `UW_NO_CACHE`, so the flag sets it.
+    let no_cache = args.iter().any(|a| a == "--no-cache");
+    let args: Vec<String> = args.into_iter().filter(|a| a != "--no-cache").collect();
+    if no_cache {
+        // SAFETY: set at startup, before any thread is spawned.
+        unsafe { std::env::set_var("UW_NO_CACHE", "1") };
     }
     // Polish (Tur11): `--help`/`-h`/`help` print usage instead of reaching a subcommand that
     // would only refuse the flag as unknown. `uw <cmd> --help` prints just that command's

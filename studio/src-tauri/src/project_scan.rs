@@ -1,62 +1,30 @@
 //! Shared project `.uw` scan for Studio.
 //!
-//! Mirrors the compiler's `collect_project_uw` / `read_project` rules
-//! (`crates/uw_cli/src/core_build.rs`): every `.uw` file of the project at
-//! the root or under any folders, skipping hidden folders (`.uw-studio`,
-//! `.git`), build output (`target`, `node_modules`), the root `std/` folder
-//! and any folder with its own `main.uw` (a separate project nested inside
-//! this one). Both the slots.lock planner (`commands.rs`) and the Table
-//! Editor/sim reader (`table_records.rs`) use this single scan so they can
-//! never disagree about which files belong to the project.
+//! Mirrors the compiler's `read_project` rules by delegating to the single
+//! scan in `uw_core::project`, so Studio and `uw build`/`uw check` can never
+//! disagree about which files belong to a project or which file is its
+//! entry: `uw.toml`'s top-level `entry` when present, otherwise `main.uw`.
+//! Skipped: hidden folders (`.uw-studio`, `.git`), build output (`target`,
+//! `node_modules`), the root `std/` folder and any folder with its own entry
+//! file (a separate project nested inside this one). Both the slots.lock
+//! planner (`commands.rs`) and the Table Editor/sim reader (`table_records.rs`)
+//! use this single scan.
 
 use std::path::{Path, PathBuf};
 
-/// Every project `.uw` file under `dir` except the root `main.uw`, as
-/// `(shown, absolute path)` pairs. Read errors are ignored (best-effort
-/// listing for the editor, same as the two scans this replaced).
-fn collect_project_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-    paths.sort();
-    for path in paths {
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let rel = if shown.is_empty() {
-            name.clone()
-        } else {
-            format!("{shown}/{name}")
-        };
-        if path.is_dir() {
-            let skipped = name.starts_with('.')
-                || matches!(name.as_str(), "target" | "node_modules")
-                || (shown.is_empty() && name == "std")
-                || path.join("main.uw").is_file();
-            if !skipped {
-                collect_project_uw(&path, &rel, out);
-            }
-        } else if path.extension().and_then(|e| e.to_str()) == Some("uw") && rel != "main.uw" {
-            out.push((rel, path));
-        }
-    }
-}
-
-/// Every project `.uw` file of the project at `root` except the root
-/// `main.uw`, shown relative to `root` with `/` and sorted by shown path.
+/// Every project `.uw` file of the project at `root` except its root entry
+/// file (`uw.toml`'s `entry`, else `main.uw`), as `(shown, absolute path)`
+/// pairs sorted by shown path. Delegates to the compiler's own scan so the
+/// entry, nested-project and skip rules match `uw_core::project` exactly.
 pub(crate) fn project_uw_files(root: &Path) -> Vec<(String, PathBuf)> {
-    let mut found = Vec::new();
-    collect_project_uw(root, "", &mut found);
-    found.sort();
-    found
+    uw_core::project::project_uw_files(root)
 }
 
-/// Every project `.uw` path relative to `root` with `/`, including
-/// `main.uw`, sorted — the same set the compiler's `read_project` sees.
+/// Every project `.uw` path relative to `root` with `/`, including the root
+/// entry file (`uw.toml`'s `entry`, else `main.uw`), sorted — the same set
+/// the compiler's `read_project` sees.
 pub(crate) fn project_uw_paths(root: &Path) -> Vec<String> {
-    let mut out = vec!["main.uw".to_string()];
+    let mut out = vec![uw_core::project::entry_file(root)];
     out.extend(project_uw_files(root).into_iter().map(|(shown, _)| shown));
     out.sort();
     out
@@ -139,6 +107,39 @@ mod tests {
                 "main.uw".to_owned(),
             ]
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn configured_uw_toml_entry_is_the_root_entry_and_nested_projects_respect_theirs() {
+        let root = temp_root("entry");
+        std::fs::write(root.join("uw.toml"), "base = \"native\"\nentry = \"giris.uw\"\n").unwrap();
+        for rel in [
+            "giris.uw",
+            "main.uw", // no longer the entry: an ordinary project file now
+            "features/a.uw",
+            "alt/basla.uw",
+            "alt/y.uw",
+            "alt/main.uw",
+            "inner/main.uw",
+            "inner/z.uw",
+        ] {
+            touch(&root, rel);
+        }
+        // A nested project whose entry comes from its own uw.toml is separate too.
+        std::fs::write(root.join("alt/uw.toml"), "entry = \"basla.uw\"\n").unwrap();
+        assert_eq!(
+            project_uw_paths(&root),
+            vec![
+                "features/a.uw".to_owned(),
+                "giris.uw".to_owned(),
+                "main.uw".to_owned(),
+            ]
+        );
+        let files = project_uw_files(&root);
+        let shown: Vec<String> = files.iter().map(|(shown, _)| shown.clone()).collect();
+        assert_eq!(shown, ["features/a.uw", "main.uw"]);
+        assert!(files.iter().all(|(shown, path)| path == &root.join(shown)));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

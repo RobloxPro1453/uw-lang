@@ -1,0 +1,303 @@
+==================
+top-level declarations
+==================
+
+const LIMIT = 100
+let live = player.gold
+var count = 0
+var cells: list[16]
+var boxes: list[16] of ui
+var party.nick: text max 256
+var flag: bool
+var rolled = 0 in 0..99
+
+---
+
+(source_file
+  (const_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (number))
+  (let_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (dotted_name
+      (identifier)
+      (identifier)))
+  (var_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (number))
+  (var_declaration
+    (identifier)
+    (identifier)
+    (type_expression
+      (identifier)
+      (number)))
+  (var_declaration
+    (identifier)
+    (identifier)
+    (type_expression
+      (identifier)
+      (number)
+      (identifier)
+      (identifier)))
+  (var_declaration
+    (identifier)
+    (identifier)
+    (identifier)
+    (type_expression
+      (identifier)
+      (identifier)
+      (number)))
+  (var_declaration
+    (identifier)
+    (identifier)
+    (type_expression
+      (identifier)))
+  (var_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (number)
+    (identifier)
+    (number)
+    (operator)
+    (number)))
+
+==================
+functions and signatures
+==================
+
+inline fn say(who: text) {
+    display.message("{who}")
+}
+
+fn heal(a: agent, mult: number = 1) -> number {
+    return a.hp * mult
+}
+
+fn pair() -> (agent, number) {
+    return (player.agent, 1)
+}
+
+fn split() : (number, text) {
+    return (1, "x")
+}
+
+fn apply(f: fn(number) -> number, x: number) -> number {
+    return f(x)
+}
+
+fn best(price: number, by: fn(number, number) -> number) -> number {
+    return by(price, 2)
+}
+
+fn rest_of(l: list of troop) max 3 {
+    return l.length
+}
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (fn_keyword)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (identifier))))
+    (block
+      (function_call
+        (identifier)
+        (identifier)
+        (arguments
+          (argument
+            (string))))))
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (identifier)))
+      (parameter
+        (identifier)
+        (type_expression
+          (identifier))
+        (operator)
+        (number)))
+    (return_type
+      (operator)
+      (type_expression
+        (identifier)))
+    (block
+      (return_statement
+        (identifier)
+        (dotted_name
+          (identifier)
+          (identifier))
+        (operator)
+        (dotted_name
+          (identifier)))))
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters)
+    (return_type
+      (operator)
+      (type_expression
+        (identifier))
+      (type_expression
+        (identifier)))
+    (block
+      (return_statement
+        (identifier)
+        (tuple_or_paren
+          (dotted_name
+            (identifier)
+            (identifier))
+          (number)))))
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters)
+    (return_type
+      (type_expression
+        (identifier))
+      (type_expression
+        (identifier)))
+    (block
+      (return_statement
+        (identifier)
+        (tuple_or_paren
+          (number)
+          (string)))))
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (function_type
+            (identifier)
+            (type_expression
+              (identifier))
+            (operator)
+            (type_expression
+              (identifier)))))
+      (parameter
+        (identifier)
+        (type_expression
+          (identifier))))
+    (return_type
+      (operator)
+      (type_expression
+        (identifier)))
+    (block
+      (return_statement
+        (identifier)
+        (function_call
+          (identifier)
+          (arguments
+            (argument
+              (dotted_name
+                (identifier))))))))
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (identifier)))
+      (parameter
+        (identifier)
+        (type_expression
+          (function_type
+            (identifier)
+            (type_expression
+              (identifier))
+            (type_expression
+              (identifier))
+            (operator)
+            (type_expression
+              (identifier))))))
+    (return_type
+      (operator)
+      (type_expression
+        (identifier)))
+    (block
+      (return_statement
+        (identifier)
+        (function_call
+          (identifier)
+          (arguments
+            (argument
+              (dotted_name
+                (identifier)))
+            (argument
+              (number)))))))
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (identifier)
+          (identifier)
+          (identifier))))
+    (identifier)
+    (number)
+    (block
+      (return_statement
+        (identifier)
+        (dotted_name
+          (identifier)
+          (identifier))))))
+
+==================
+event definition
+==================
+
+event pazar_nabzi(sira: number)
+
+on pazar_nabzi(sira) max 2 {
+    display.message("{sira}")
+}
+
+---
+
+(source_file
+  (event_definition
+    (identifier)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (identifier)))))
+  (event_declaration
+    (on_keyword)
+    (dotted_name
+      (identifier))
+    (on_bindings
+      (on_binding
+        (identifier)))
+    (identifier)
+    (number)
+    (block
+      (function_call
+        (identifier)
+        (identifier)
+        (arguments
+          (argument
+            (string)))))))

@@ -69,6 +69,51 @@ fn configured_entry_checks_fixes_imports_and_is_found_from_a_subfolder() {
 }
 
 #[test]
+fn report_and_llm_name_and_follow_the_configured_entry() {
+    let project = scratch("report");
+    std::fs::write(project.join("uw.toml"), "entry = \"giris.uw\"\n").expect("uw.toml");
+    std::fs::write(project.join("giris.uw"), "import ek\nvar baslangic = 1\n").expect("giris.uw");
+    std::fs::create_dir_all(project.join("features")).expect("features folder");
+    std::fs::write(project.join("features/ek.uw"), "var ek = 2\n").expect("features/ek.uw");
+    std::fs::write(project.join("features/unused.uw"), "var kullanilmayan = 3\n")
+        .expect("features/unused.uw");
+
+    let (ok, text) = uw_in(&project, &["report", "--no-check"]);
+    assert!(ok, "uw report failed: {text}");
+    assert!(
+        text.contains("entry: giris.uw\n"),
+        "report names the configured entry: {text}"
+    );
+    assert!(
+        text.contains("İçe aktarma ağacı:\ngiris.uw\n  features/ek.uw\n"),
+        "import tree starts at the configured entry: {text}"
+    );
+    assert!(
+        text.contains("  features/unused.uw\n"),
+        "unimported file is listed: {text}"
+    );
+    assert!(
+        !text.contains("main.uw"),
+        "the report must not invent main.uw: {text}"
+    );
+
+    let (ok, text) = uw_in(&project, &["report", "--no-check", "--json"]);
+    assert!(ok, "uw report --json failed: {text}");
+    let doc: serde_json::Value = serde_json::from_str(&text).expect("report json");
+    assert_eq!(doc["entry"], "giris.uw");
+    assert_eq!(doc["import_tree"][0], "giris.uw");
+
+    let (ok, text) = uw_in(&project, &["llm", "--no-check"]);
+    assert!(ok, "uw llm failed: {text}");
+    assert!(
+        text.contains("- Entry file: `giris.uw`"),
+        "llm names the configured entry: {text}"
+    );
+
+    let _ = std::fs::remove_dir_all(&project);
+}
+
+#[test]
 fn invalid_entry_values_fail_with_an_explicit_error() {
     for (name, value, needle) in [
         ("missing", "yok.uw", "yok.uw"),

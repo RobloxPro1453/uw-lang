@@ -7,6 +7,7 @@
 
 const { spawn } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const SOURCE = 'uw';
@@ -307,7 +308,12 @@ function runUwCapture(command, args, options) {
   const opts = options || {};
   const timeoutMs = opts.timeoutMs || 30000;
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: opts.cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, args, {
+      cwd: opts.cwd,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: Object.assign({}, process.env, { UW_NO_SELF_UPDATE: '1' }),
+    });
     let stdout = '';
     let stderr = '';
     let settled = false;
@@ -399,9 +405,10 @@ function runCoreWords(command) {
 
 /// The core language's editor help: completion after `x.`, hover with the kit's Turkish notes. Everything
 /// comes from `uw words --core`, so the editor knows exactly what the compiler knows.
-/// Short bilingual notice shown once when the configured `uw` command cannot be found.
+/// Short bilingual warning shown once when the configured `uw` command cannot be found on PATH or
+/// in the workspace build outputs.
 function missingUwMessage(command) {
-  return `uw bulunamadı ("${command}"). uw'yu PATH'e ekleyin veya "uw.path" ayarını doldurun. / uw not found ("${command}"). Add uw to PATH or set "uw.path".`;
+  return `uw bulunamadı ("${command}"). uw'yu PATH'e ekleyin, çalışma alanında derleyin (target/debug/uw) veya "uw.path" ayarını doldurun. / uw not found ("${command}"). Add uw to PATH, build it in the workspace (target/debug/uw) or set "uw.path".`;
 }
 
 /// Whether `command` can be spawned. `uw --version` is a cheap probe; ENOENT/EACCES reject,
@@ -440,10 +447,312 @@ function commandExists(command) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// `uw.path` resolution: configured path, PATH, then workspace build outputs.
+// ---------------------------------------------------------------------------
+
+/// Expand `%VAR%` and a leading `~` in a configured `uw.path` value.
+function expandConfiguredPath(raw, env = process.env, homedir = os.homedir()) {
+  let value = String(raw == null ? '' : raw).trim();
+  if (value === '') return DEFAULT_COMMAND;
+  value = value.replace(/%([^%]+)%/g, (whole, name) => {
+    if (env[name] !== undefined) return env[name];
+    const upper = name.toUpperCase();
+    for (const key of Object.keys(env)) {
+      if (key.toUpperCase() === upper && env[key] !== undefined) return env[key];
+    }
+    return whole;
+  });
+  if (value === '~' || value.startsWith('~/') || value.startsWith('~\\')) {
+    const rest = value.slice(1).replace(/^[\\/]/, '');
+    value = rest === '' ? homedir : path.join(homedir, rest);
+  }
+  return value;
+}
+
+/// The `uw.path` setting (trimmed), defaulting to `uw`.
+function configuredUwPath(vscode) {
+  try {
+    const configured = vscode.workspace.getConfiguration('uw').get('path', DEFAULT_COMMAND);
+    if (typeof configured === 'string' && configured.trim() !== '') return configured.trim();
+  } catch (error) {
+    /* configuration unavailable: keep the default */
+  }
+  return DEFAULT_COMMAND;
+}
+
+/// Workspace folders as file-system paths.
+function workspaceRootPaths(vscode) {
+  const roots = [];
+  const folders = (vscode.workspace && vscode.workspace.workspaceFolders) || [];
+  for (const folder of folders) {
+    const fsPath = folder && folder.uri && folder.uri.fsPath;
+    if (typeof fsPath === 'string' && fsPath !== '') roots.push(fsPath);
+  }
+  const legacy = vscode.workspace && vscode.workspace.rootPath;
+  if (typeof legacy === 'string' && legacy !== '' && !roots.includes(legacy)) roots.push(legacy);
+  return roots;
+}
+
+function isPathLikeCommand(command) {
+  return path.isAbsolute(command) || command.includes('/') || command.includes('\\');
+}
+
+/// Workspace build outputs tried when the default `uw` is not on PATH, in order:
+/// `target/debug/uw(.exe)`, `target/release/uw(.exe)`, then `uw(.exe)` and `bin/uw(.exe)` at the root.
+function workspaceUwCandidates(vscode, platform = process.platform) {
+  const names = platform === 'win32' ? ['uw.exe', 'uw'] : ['uw'];
+  const out = [];
+  for (const root of workspaceRootPaths(vscode)) {
+    for (const base of [['target', 'debug'], ['target', 'release']]) {
+      for (const name of names) out.push(path.join(root, ...base, name));
+    }
+    for (const name of names) out.push(path.join(root, name));
+    for (const name of names) out.push(path.join(root, 'bin', name));
+  }
+  return out;
+}
+
+function fileExists(file) {
+  try {
+    return fs.statSync(file).isFile();
+  } catch (error) {
+    return false;
+  }
+}
+
+/// Resolve the `uw` command. An explicit `uw.path` wins; the default `uw` is looked up on PATH
+/// first and then in the workspace's build outputs. A relative configured path is resolved against
+/// the first workspace folder (or the cwd). `source` is one of `configured`, `path`,
+/// `workspace` or `missing`.
+async function resolveUwCommand(vscode, options = {}) {
+  const platform = options.platform || process.platform;
+  const exists = options.commandExists || commandExists;
+  const isFile = options.fileExists || fileExists;
+  const raw = options.configured !== undefined ? options.configured : configuredUwPath(vscode);
+  let command = expandConfiguredPath(raw);
+  const configured = String(raw == null ? '' : raw).trim();
+  const defaultPath = configured === '' || command === DEFAULT_COMMAND;
+  if (isPathLikeCommand(command) && !path.isAbsolute(command)) {
+    const root = workspaceRootPaths(vscode)[0] || process.cwd();
+    command = path.resolve(root, command);
+  }
+  if (await exists(command)) {
+    if (!defaultPath || isPathLikeCommand(command)) return { command, source: 'configured' };
+    return { command, source: 'path' };
+  }
+  if (defaultPath) {
+    for (const candidate of workspaceUwCandidates(vscode, platform)) {
+      if (isFile(candidate) && (await exists(candidate))) {
+        return { command: candidate, source: 'workspace' };
+      }
+    }
+  }
+  return { command, source: 'missing' };
+}
+
+// ---------------------------------------------------------------------------
+// Status bar: build status and diagnostic counts.
+// ---------------------------------------------------------------------------
+
+/// Plain Turkish status-bar text/tooltip for the current state.
+function renderStatus(state) {
+  const s = Object.assign(
+    { build: 'idle', check: 'idle', errors: null, warnings: 0, lsp: 'off', missingTool: false, command: '' },
+    state || {},
+  );
+  const buildLabels = { idle: 'hazır', running: 'derleniyor…', ok: 'derlendi', failed: 'başarısız' };
+  const lspLabels = { off: 'kapalı', running: 'çalışıyor', failed: 'başlatılamadı', missing: 'uw bulunamadı' };
+  let text;
+  if (s.missingTool) {
+    text = '$(warning) UW: uw bulunamadı';
+  } else {
+    let prefix = '';
+    let label = 'UW';
+    if (s.build === 'running') {
+      prefix = '$(sync~spin) ';
+      label = 'UW: derleniyor…';
+    } else if (s.build === 'ok') {
+      prefix = '$(check) ';
+      label = 'UW: derlendi';
+    } else if (s.build === 'failed') {
+      prefix = '$(error) ';
+      label = 'UW: derleme başarısız';
+    } else if (s.check === 'running') {
+      prefix = '$(sync~spin) ';
+      label = 'UW: denetleniyor…';
+    } else if (s.errors !== null) {
+      prefix = s.errors > 0 ? '$(error) ' : '$(check) ';
+      label = 'UW';
+    }
+    let counts = '';
+    if (s.errors !== null) {
+      counts = `${s.errors} hata`;
+      if (s.warnings > 0) counts += `, ${s.warnings} uyarı`;
+    }
+    text = prefix + label + (counts ? (label === 'UW' ? `: ${counts}` : ` · ${counts}`) : '');
+  }
+  const lspShown = s.missingTool ? 'missing' : s.lsp;
+  const lines = [`UW dil sunucusu: ${lspLabels[lspShown] || lspShown}`];
+  lines.push(`Derleme: ${buildLabels[s.build] || s.build}`);
+  if (s.check === 'running') lines.push('Denetim: sürüyor…');
+  if (s.errors !== null) lines.push(`Sorunlar: ${s.errors} hata, ${s.warnings} uyarı`);
+  if (s.command) lines.push(`Komut: ${s.command}`);
+  if (s.missingTool) {
+    lines.push("uw bulunamadı. PATH'e ekleyin, çalışma alanında derleyin (target/debug/uw) ya da uw.path ayarını doldurun.");
+  } else {
+    lines.push('Tıkla: projeyi denetle');
+  }
+  return { text, tooltip: lines.join('\n') };
+}
+
+/// Create the UW status bar item (clicking runs `uw.checkProject`) with a small mutable controller.
+function createStatusBar(vscode, context) {
+  const state = {
+    build: 'idle',
+    check: 'idle',
+    errors: null,
+    warnings: 0,
+    lsp: 'off',
+    missingTool: false,
+    command: '',
+  };
+  let item = null;
+  if (vscode.window && typeof vscode.window.createStatusBarItem === 'function') {
+    const alignment =
+      vscode.StatusBarAlignment && vscode.StatusBarAlignment.Left !== undefined ? vscode.StatusBarAlignment.Left : 1;
+    item = vscode.window.createStatusBarItem(alignment, 100);
+    if (item) {
+      item.name = 'UW';
+      item.command = 'uw.checkProject';
+      if (context && Array.isArray(context.subscriptions)) context.subscriptions.push(item);
+    }
+  }
+  const controller = {
+    state,
+    item,
+    refresh() {
+      if (!item) return;
+      const view = renderStatus(state);
+      item.text = view.text;
+      item.tooltip = view.tooltip;
+    },
+    update(patch) {
+      Object.assign(state, patch || {});
+      this.refresh();
+    },
+    setBuild(build) {
+      state.build = build;
+      this.refresh();
+    },
+    setCheck(check) {
+      state.check = check;
+      this.refresh();
+    },
+    setCounts(errors, warnings) {
+      state.errors = Number.isFinite(errors) ? Math.max(0, Math.trunc(errors)) : null;
+      state.warnings = Number.isFinite(warnings) ? Math.max(0, Math.trunc(warnings)) : 0;
+      this.refresh();
+    },
+    setLsp(lsp) {
+      state.lsp = lsp;
+      this.refresh();
+    },
+    setMissingTool(missing, command) {
+      state.missingTool = Boolean(missing);
+      if (state.missingTool) state.lsp = 'missing';
+      else if (state.lsp === 'missing') state.lsp = 'off';
+      if (typeof command === 'string' && command !== '') state.command = command;
+      this.refresh();
+    },
+    setCommand(command) {
+      state.command = command || '';
+      this.refresh();
+    },
+    text() {
+      return renderStatus(state).text;
+    },
+  };
+  controller.refresh();
+  if (item && typeof item.show === 'function') item.show();
+  return controller;
+}
+
+/// Count `uw` error/warning diagnostics across every URI VS Code knows (LSP push diagnostics or the
+/// fallback CLI collection). Returns null when the API is unavailable.
+function countVscodeDiagnostics(vscode) {
+  if (!vscode.languages || typeof vscode.languages.getDiagnostics !== 'function') return null;
+  const sev = vscode.DiagnosticSeverity || {};
+  const error = sev.Error !== undefined ? sev.Error : 0;
+  const warning = sev.Warning !== undefined ? sev.Warning : 1;
+  let errors = 0;
+  let warnings = 0;
+  const all = vscode.languages.getDiagnostics() || [];
+  for (const entry of all) {
+    const list = Array.isArray(entry) ? entry[1] : entry;
+    if (!Array.isArray(list)) continue;
+    for (const diagnostic of list) {
+      if (!diagnostic) continue;
+      const source = diagnostic.source == null ? 'uw' : String(diagnostic.source);
+      if (source !== 'uw' && !source.startsWith('uw-')) continue;
+      if (diagnostic.severity === error) errors += 1;
+      else if (diagnostic.severity === warning) warnings += 1;
+    }
+  }
+  return { errors, warnings };
+}
+
+/// Keep the status bar's error/warning counts in sync with VS Code's diagnostics (the LSP client's
+/// push diagnostics and the fallback CLI collection both fire `onDidChangeDiagnostics`).
+function watchDiagnosticCounts(vscode, status, context) {
+  if (!status) return;
+  if (!vscode.languages || typeof vscode.languages.onDidChangeDiagnostics !== 'function') return;
+  const refresh = () => {
+    const counts = countVscodeDiagnostics(vscode);
+    if (counts) status.setCounts(counts.errors, counts.warnings);
+  };
+  const disposable = vscode.languages.onDidChangeDiagnostics(refresh);
+  if (disposable && context && Array.isArray(context.subscriptions)) context.subscriptions.push(disposable);
+}
+
+// ---------------------------------------------------------------------------
+// LSP client options and feature coverage.
+// ---------------------------------------------------------------------------
+
+/// Capabilities `uw lsp` advertises in `initialize` (`crates/uw_cli/src/lsp.rs`); the extension
+/// relies on every one of them.
+const LSP_SERVER_CAPABILITIES = [
+  'textDocumentSync',
+  'hoverProvider',
+  'completionProvider',
+  'signatureHelpProvider',
+  'semanticTokensProvider',
+  'definitionProvider',
+  'documentSymbolProvider',
+  'referencesProvider',
+  'codeActionProvider',
+  'workspaceSymbolProvider',
+  'renameProvider',
+];
+
+/// Client options shared by the extension and its tests. vscode-languageclient registers every
+/// feature the server advertises (completion, hover, signature help, definition, references,
+/// rename, code actions, document + workspace symbols, semantic tokens, push diagnostics) from
+/// `initialize`; these options add the UW document selector, the `uw` diagnostics collection and
+/// trusted markdown rendering for hover/completion docs.
+function languageClientOptions(outputChannel) {
+  return {
+    documentSelector: [{ scheme: 'file', language: 'uw' }],
+    outputChannel,
+    diagnosticCollectionName: 'uw',
+    markdown: { isTrusted: true },
+  };
+}
+
 /// Start `uw lsp` over stdio with vscode-languageclient. Returns the running client, or
 /// `undefined` after a single short notice/fallback when the dependency, `uw` or the server is
 /// missing; the declarative grammar/snippets stay active in every case.
-async function startLanguageClient(vscode, context, command, notices) {
+async function startLanguageClient(vscode, context, command, notices, status) {
   let languageclient;
   try {
     languageclient = require('vscode-languageclient/node');
@@ -452,16 +761,19 @@ async function startLanguageClient(vscode, context, command, notices) {
     try {
       languageclient = require(path.join(__dirname, 'vendor', 'languageclient.js'));
     } catch (bundleError) {
+      if (status) status.setLsp('failed');
       notices.missingClient();
       return undefined;
     }
   }
   const { LanguageClient } = languageclient || {};
   if (typeof LanguageClient !== 'function') {
+    if (status) status.setLsp('failed');
     notices.missingClient();
     return undefined;
   }
   if (!(await commandExists(command))) {
+    if (status) status.setMissingTool(true, command);
     notices.missingTool();
     return undefined;
   }
@@ -480,10 +792,7 @@ async function startLanguageClient(vscode, context, command, notices) {
         env: Object.assign({}, process.env, { UW_NO_SELF_UPDATE: '1' }),
       },
     },
-    {
-      documentSelector: [{ scheme: 'file', language: 'uw' }],
-      outputChannel,
-    },
+    languageClientOptions(outputChannel),
   );
   // Failures are handled here (one short notice + CLI fallback); do not also let the
   // client library pop up its own English error dialog.
@@ -500,8 +809,25 @@ async function startLanguageClient(vscode, context, command, notices) {
     }
     outputChannel.appendLine(`uw lsp başlatılamadı: ${(error && error.message) || error}`);
     outputChannel.dispose();
+    if (status) status.setLsp('failed');
     notices.lspFailed();
     return undefined;
+  }
+  if (status) {
+    status.setMissingTool(false, command);
+    status.setCommand(command);
+    status.setLsp('running');
+  }
+  if (typeof client.onDidChangeState === 'function') {
+    try {
+      const stopped = languageclient.State && languageclient.State.Stopped;
+      const stateSubscription = client.onDidChangeState((event) => {
+        if (event && stopped !== undefined && event.newState === stopped && status) status.setLsp('off');
+      });
+      if (stateSubscription) context.subscriptions.push(stateSubscription);
+    } catch (stateError) {
+      /* optional status hook: never let it fail activation */
+    }
   }
   context.subscriptions.push(outputChannel, {
     dispose: () => {
@@ -606,7 +932,7 @@ function activateCore(vscode, context, commandFor) {
   );
 }
 
-function activateCliFeatures(vscode, context, commandFor, notices) {
+function activateCliFeatures(vscode, context, commandFor, notices, status) {
   const collection = vscode.languages.createDiagnosticCollection('uw');
   context.subscriptions.push(collection);
   activateCore(vscode, context, commandFor);
@@ -632,6 +958,7 @@ function activateCliFeatures(vscode, context, commandFor, notices) {
     } catch (error) {
       if (seq !== checkSeq) return;
       if (error && error.code === 'ENOENT') {
+        if (status) status.setMissingTool(true, command);
         notices.missingTool();
       } else {
         vscode.window.showWarningMessage(`uw check çalıştırılamadı: ${(error && error.message) || error}`);
@@ -639,8 +966,11 @@ function activateCliFeatures(vscode, context, commandFor, notices) {
       return;
     }
 
+    const parsed = parseCheckOutput(stdout);
     const byFile = new Map();
-    for (const item of parseCheckOutput(stdout)) {
+    let errors = 0;
+    let warnings = 0;
+    for (const item of parsed) {
       const { start, end } = item.range;
       const diagnostic = new vscode.Diagnostic(
         new vscode.Range(start.line, start.character, end.line, end.character),
@@ -649,6 +979,8 @@ function activateCliFeatures(vscode, context, commandFor, notices) {
       );
       diagnostic.source = SOURCE;
       if (item.code !== undefined) diagnostic.code = item.code;
+      if (item.severity === 'warning') warnings += 1;
+      else if (item.severity === 'error' || !item.severity) errors += 1;
       const list = byFile.get(item.file);
       if (list) list.push(diagnostic);
       else byFile.set(item.file, [diagnostic]);
@@ -656,6 +988,7 @@ function activateCliFeatures(vscode, context, commandFor, notices) {
 
     collection.clear();
     for (const [file, list] of byFile) collection.set(vscode.Uri.file(file), list);
+    if (status) status.setCounts(errors, warnings);
   };
 
   context.subscriptions.push(
@@ -768,27 +1101,98 @@ function commandFolder(vscode) {
   return undefined;
 }
 
-/// Palette commands (`uw.checkProject`, `uw.fixImports`, `uw.build`): run the configured `uw`
-/// binary and stream its stdout/stderr into the "UW" output channel. A missing binary gives the
-/// same single short notice as the rest of the extension.
-function registerUwCommands(vscode, context, commandFor, notices) {
+/// Palette commands. `build`, `fixImports`, `log` and `report` stream the `uw` CLI output into
+/// the "UW" channel; `checkProject` runs `uw check --json`, prints one readable line per
+/// diagnostic plus the summary and updates the status bar's error/warning counts.
+const COMMAND_SPECS = [
+  { id: 'uw.checkProject', title: 'UW: Projeyi denetle', kind: 'check', label: 'check' },
+  {
+    id: 'uw.fixImports',
+    title: 'UW: İçe aktarmaları düzelt',
+    kind: 'stream',
+    label: 'fix imports',
+    args: ['fix', 'imports', '--write'],
+  },
+  { id: 'uw.build', title: 'UW: Derle', kind: 'build', label: 'build', args: ['build'] },
+  { id: 'uw.log', title: 'UW: Oyun günlüğü', kind: 'stream', label: 'log', args: ['log'] },
+  { id: 'uw.report', title: 'UW: Rapor', kind: 'stream', label: 'report', args: ['report'] },
+];
+
+/// Last `{"summary":{"errors":N,"warnings":M}}` line of `uw check --json`, or undefined.
+function parseCheckSummary(text) {
+  let summary;
+  for (const raw of String(text == null ? '' : text).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === '') continue;
+    let item;
+    try {
+      item = JSON.parse(line);
+    } catch (e) {
+      continue;
+    }
+    if (item && typeof item === 'object' && item.summary && typeof item.summary === 'object') {
+      const errors = item.summary.errors;
+      const warnings = item.summary.warnings;
+      if (typeof errors === 'number' && typeof warnings === 'number') summary = { errors, warnings };
+    }
+  }
+  return summary;
+}
+
+/// One output-channel line for a parsed diagnostic: `file:line:col: severity [code]: message`.
+function formatDiagnosticLine(diag) {
+  const severity = diag.severity || 'error';
+  const code = diag.code ? ` [${diag.code}]` : '';
+  const start = diag.range.start;
+  const message = String(diag.message || '').replace(/\s*\r?\n+\s*/g, ' ');
+  return `${diag.file}:${start.line + 1}:${start.character + 1}: ${severity}${code}: ${message}`;
+}
+
+/// Palette commands: run the resolved `uw` binary (configured `uw.path`, PATH, workspace build)
+/// and show output/errors in the "UW" output channel plus a warning on failure. A missing binary
+/// gives the same single short warning as the rest of the extension.
+function registerUwCommands(vscode, context, commandFor, notices, status, runtime) {
   const channel = vscode.window.createOutputChannel('UW');
   context.subscriptions.push(channel);
-
-  const run = (label, argsFor) => async () => {
-    const command = commandFor();
-    if (!(await commandExists(command))) {
+  const rt = Object.assign(
+    { spawn, commandExists, fileExists, capture: runUwCapture, platform: process.platform },
+    runtime || {},
+  );
+  const showWarning = (message) => {
+    if (typeof vscode.window.showWarningMessage === 'function') void vscode.window.showWarningMessage(message);
+  };
+  const resolveForRun = async () => {
+    const resolved = await resolveUwCommand(vscode, {
+      configured: commandFor(),
+      commandExists: rt.commandExists,
+      fileExists: rt.fileExists,
+      platform: rt.platform,
+    });
+    if (resolved.source === 'missing') {
+      if (status) status.setMissingTool(true, resolved.command);
       notices.missingTool();
-      return;
+      return undefined;
     }
+    if (status) {
+      status.setMissingTool(false, resolved.command);
+      status.setCommand(resolved.command);
+    }
+    return resolved.command;
+  };
+  const withFolder = (prefix) => (folder) => (folder ? [...prefix, folder] : prefix);
+
+  const stream = (spec) => async () => {
+    const command = await resolveForRun();
+    if (!command) return;
     const folder = commandFolder(vscode);
-    const args = argsFor(folder);
+    const args = withFolder(spec.args)(folder);
     if (typeof channel.show === 'function') channel.show(true);
-    channel.appendLine(`> ${label}: ${command} ${args.join(' ')}`);
+    channel.appendLine(`> ${spec.label}: ${command} ${args.join(' ')}`);
+    if (spec.kind === 'build' && status) status.setBuild('running');
     await new Promise((resolve) => {
       let child;
       try {
-        child = spawn(command, args, {
+        child = rt.spawn(command, args, {
           cwd: folder || process.cwd(),
           windowsHide: true,
           stdio: ['ignore', 'pipe', 'pipe'],
@@ -796,6 +1200,8 @@ function registerUwCommands(vscode, context, commandFor, notices) {
         });
       } catch (error) {
         channel.appendLine(`uw çalıştırılamadı: ${(error && error.message) || error}`);
+        showWarning(`uw ${spec.label} çalıştırılamadı: ${(error && error.message) || error}`);
+        if (spec.kind === 'build' && status) status.setBuild('failed');
         resolve();
         return;
       }
@@ -805,39 +1211,94 @@ function registerUwCommands(vscode, context, commandFor, notices) {
         settled = true;
         resolve();
       };
-      child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (chunk) => channel.append(chunk));
-      child.stderr.setEncoding('utf8');
-      child.stderr.on('data', (chunk) => channel.append(chunk));
+      if (child.stdout) {
+        child.stdout.setEncoding('utf8');
+        child.stdout.on('data', (chunk) => channel.append(chunk));
+      }
+      if (child.stderr) {
+        child.stderr.setEncoding('utf8');
+        child.stderr.on('data', (chunk) => channel.append(chunk));
+      }
       child.on('error', (error) => {
-        if (error && error.code === 'ENOENT') notices.missingTool();
-        else channel.appendLine(`uw çalıştırılamadı: ${(error && error.message) || error}`);
+        if (error && error.code === 'ENOENT') {
+          if (status) status.setMissingTool(true, command);
+          notices.missingTool();
+        } else {
+          channel.appendLine(`uw çalıştırılamadı: ${(error && error.message) || error}`);
+          showWarning(`uw ${spec.label} çalıştırılamadı: ${(error && error.message) || error}`);
+        }
+        if (spec.kind === 'build' && status) status.setBuild('failed');
         finish();
       });
       child.on('close', (code) => {
-        channel.appendLine(`[${label} çıkış kodu ${code === null ? '?' : code}]`);
+        if (settled) return; // an error was already reported
+        channel.appendLine(`[${spec.label} çıkış kodu ${code === null ? '?' : code}]`);
+        if (spec.kind === 'build' && status) status.setBuild(code === 0 ? 'ok' : 'failed');
+        if (code !== 0) {
+          showWarning(
+            `uw ${spec.label} başarısız (çıkış kodu ${code === null ? '?' : code}). Ayrıntılar "UW" çıktı kanalında.`,
+          );
+        }
         finish();
       });
     });
   };
 
-  const withFolder = (prefix) => (folder) => (folder ? [...prefix, folder] : prefix);
-  context.subscriptions.push(
-    vscode.commands.registerCommand('uw.checkProject', run('check', withFolder(['check']))),
-    vscode.commands.registerCommand(
-      'uw.fixImports',
-      run('fix imports', withFolder(['fix', 'imports', '--write'])),
-    ),
-    vscode.commands.registerCommand('uw.build', run('build', withFolder(['build']))),
-  );
+  const check = async () => {
+    const command = await resolveForRun();
+    if (!command) return;
+    const folder = commandFolder(vscode);
+    const args = withFolder(['check', '--json'])(folder);
+    if (typeof channel.show === 'function') channel.show(true);
+    channel.appendLine(`> check: ${command} ${args.join(' ')}`);
+    if (status) status.setCheck('running');
+    let result;
+    try {
+      result = await rt.capture(command, args, { cwd: folder || process.cwd(), timeoutMs: 120000 });
+    } catch (error) {
+      if (status) status.setCheck('idle');
+      if (error && error.code === 'ENOENT') {
+        if (status) status.setMissingTool(true, command);
+        notices.missingTool();
+      } else {
+        channel.appendLine(`uw check çalıştırılamadı: ${(error && error.message) || error}`);
+        showWarning(`uw check çalıştırılamadı: ${(error && error.message) || error}`);
+      }
+      return;
+    }
+    const { code, stdout, stderr } = result;
+    const diagnostics = parseCheckOutput(stdout);
+    for (const diagnostic of diagnostics) channel.appendLine(formatDiagnosticLine(diagnostic));
+    const summary = parseCheckSummary(stdout);
+    if (summary) {
+      channel.appendLine(`özet: ${summary.errors} hata, ${summary.warnings} uyarı`);
+      if (status) status.setCounts(summary.errors, summary.warnings);
+    } else if (typeof stdout === 'string' && stdout.trim() !== '') {
+      channel.appendLine(stdout.trimEnd());
+    }
+    if (typeof stderr === 'string' && stderr.trim() !== '') channel.appendLine(stderr.trimEnd());
+    channel.appendLine(`[check çıkış kodu ${code === null ? '?' : code}]`);
+    if (status) status.setCheck('idle');
+    if (code !== 0) {
+      const problems = summary ? summary.errors + summary.warnings : diagnostics.length;
+      showWarning(
+        problems > 0
+          ? `uw check: ${problems} sorun bulundu. Ayrıntılar "UW" çıktı kanalında.`
+          : `uw check başarısız (çıkış kodu ${code === null ? '?' : code}). Ayrıntılar "UW" çıktı kanalında.`,
+      );
+    }
+  };
+
+  for (const spec of COMMAND_SPECS) {
+    const handler = spec.kind === 'check' ? check : stream(spec);
+    context.subscriptions.push(vscode.commands.registerCommand(spec.id, handler));
+  }
 }
 
 async function activate(context) {
   const vscode = require('vscode');
-  const commandFor = () => {
-    const configured = vscode.workspace.getConfiguration('uw').get('path', DEFAULT_COMMAND);
-    return configured || DEFAULT_COMMAND;
-  };
+  let resolvedCommand = expandConfiguredPath(configuredUwPath(vscode));
+  const commandFor = () => resolvedCommand;
   let missingToolNotified = false;
   let missingClientNotified = false;
   let lspFailedNotified = false;
@@ -845,33 +1306,73 @@ async function activate(context) {
     missingTool() {
       if (missingToolNotified) return;
       missingToolNotified = true;
-      void vscode.window.showInformationMessage(missingUwMessage(commandFor()));
+      const show =
+        typeof vscode.window.showWarningMessage === 'function'
+          ? vscode.window.showWarningMessage
+          : vscode.window.showInformationMessage;
+      void show.call(vscode.window, missingUwMessage(commandFor()));
     },
     missingClient() {
       if (missingClientNotified) return;
       missingClientNotified = true;
-      void vscode.window.showInformationMessage(
-        'UW LSP istemcisi yüklenemedi (vscode-languageclient yok); temel özellikler çalışıyor. / UW LSP client unavailable (vscode-languageclient missing); basic features still work.',
-      );
+      if (typeof vscode.window.showWarningMessage === 'function') {
+        void vscode.window.showWarningMessage(
+          'UW LSP istemcisi yüklenemedi (vscode-languageclient yok); temel özellikler çalışıyor.',
+        );
+      } else {
+        void vscode.window.showInformationMessage(
+          'UW LSP istemcisi yüklenemedi (vscode-languageclient yok); temel özellikler çalışıyor. / UW LSP client unavailable (vscode-languageclient missing); basic features still work.',
+        );
+      }
     },
     lspFailed() {
       if (lspFailedNotified) return;
       lspFailedNotified = true;
-      void vscode.window.showInformationMessage(
-        'uw lsp başlatılamadı; temel özellikler çalışıyor. / Could not start uw lsp; basic features still work.',
-      );
+      if (typeof vscode.window.showWarningMessage === 'function') {
+        void vscode.window.showWarningMessage('uw lsp başlatılamadı; temel özellikler çalışıyor.');
+      } else {
+        void vscode.window.showInformationMessage(
+          'uw lsp başlatılamadı; temel özellikler çalışıyor. / Could not start uw lsp; basic features still work.',
+        );
+      }
     },
   };
-  registerUwCommands(vscode, context, commandFor, notices);
+  const status = createStatusBar(vscode, context);
+  registerUwCommands(vscode, context, commandFor, notices, status);
+  watchDiagnosticCounts(vscode, status, context);
+  const refreshCommand = async () => {
+    const resolved = await resolveUwCommand(vscode, { commandExists, fileExists });
+    resolvedCommand = resolved.command;
+    status.setCommand(resolved.command);
+    if (resolved.source === 'missing') {
+      status.setMissingTool(true, resolved.command);
+      notices.missingTool();
+    } else {
+      status.setMissingTool(false, resolved.command);
+    }
+    return resolved;
+  };
+  if (typeof vscode.workspace.onDidChangeConfiguration === 'function') {
+    const subscription = vscode.workspace.onDidChangeConfiguration((event) => {
+      if (!event || typeof event.affectsConfiguration !== 'function' || event.affectsConfiguration('uw.path')) {
+        void refreshCommand();
+      }
+    });
+    if (subscription && Array.isArray(context.subscriptions)) context.subscriptions.push(subscription);
+  }
+  const initial = await refreshCommand();
   const lspEnabled = vscode.workspace.getConfiguration('uw').get('lsp.enabled', true) !== false;
   let client;
   if (lspEnabled) {
-    client = await startLanguageClient(vscode, context, commandFor(), notices);
+    if (initial.source === 'missing') notices.missingTool();
+    else client = await startLanguageClient(vscode, context, commandFor(), notices, status);
+  } else {
+    status.setLsp('off');
   }
   if (!client) {
     // No LSP: keep the older one-shot CLI helpers (and the declarative highlighting,
     // which never depends on a process). If `uw` is missing they simply return nothing.
-    activateCliFeatures(vscode, context, commandFor, notices);
+    activateCliFeatures(vscode, context, commandFor, notices, status);
   }
 }
 
@@ -897,4 +1398,18 @@ module.exports = {
   projectFolder,
   commandFolder,
   registerUwCommands,
+  expandConfiguredPath,
+  configuredUwPath,
+  workspaceRootPaths,
+  workspaceUwCandidates,
+  resolveUwCommand,
+  renderStatus,
+  createStatusBar,
+  countVscodeDiagnostics,
+  watchDiagnosticCounts,
+  LSP_SERVER_CAPABILITIES,
+  languageClientOptions,
+  COMMAND_SPECS,
+  parseCheckSummary,
+  formatDiagnosticLine,
 };

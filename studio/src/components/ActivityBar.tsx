@@ -194,7 +194,7 @@ export default function ActivityBar({
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
 }) {
-  const { dock, openPanel, diagnostics, workMode, openPhoto } = useStudio();
+  const { dock, openPanel, diagnostics, workMode } = useStudio();
   const [dockActive, setDockActive] = useState<string | null>(null);
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [launcherQuery, setLauncherQuery] = useState("");
@@ -259,8 +259,9 @@ export default function ActivityBar({
 
   const open = (kind: PanelKind, title: string) => {
     setLauncherOpen(false);
+    // The photo bench opens as a standalone work mode, not as a dock tab.
     if (kind === "photo") {
-      openPhoto();
+      openPanel(kind, { title });
       return;
     }
     if (dock) setDockActive(kind);

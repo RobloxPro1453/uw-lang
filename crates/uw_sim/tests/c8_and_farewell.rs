@@ -317,7 +317,8 @@ fn farewell_bow_reaches_the_player_and_vn_say_opens_its_box() {
     );
     assert_eq!(vm.messages, vec![("You received your father's hunting bow.".to_owned(), 0xFFFFFF)]);
     let box_id = vm.resolve_name("prsnt_vn_box");
-    assert_eq!(vm.current_presentation, Some(box_id), "say() started vn_box");
+    assert_eq!(vm.current_presentation, None, "the pick closed vn_box (started then duration 0)");
+    assert!(!vm.is_presentation_active(box_id), "say() started vn_box and the pick closed it");
     assert_eq!(vm.presentation_duration, 0, "the pick closed the box");
     assert_eq!((vm.global("vn_open"), vm.global("vn_answer")), (0, 2));
     // troop_add_item takes 2..=3 args; its modifier defaults rather than inventing one

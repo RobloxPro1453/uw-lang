@@ -275,7 +275,7 @@ impl CheckReport {
             DiagKind::NotAType,
             word.span,
             "'int' is not a UW type; every number is 'number'".to_owned(),
-            Some("write `number` instead of `int`".to_owned()),
+            Some("write 'number' instead of 'int'".to_owned()),
         ));
     }
 }
@@ -752,10 +752,10 @@ fn check_expr(expr: &Expr, kit: &KitData, report: &mut CheckReport) {
             DiagKind::AssumedNumber,
             assumed.span,
             "assumed number: the type of this value is not known yet \
-             (it is treated as a number; see B0.4/B1.1)"
+             (it is treated as a number)"
                 .to_owned(),
             Some(
-                "declare the value's type, or wait for the kit type data (B1.1); \
+                "declare the value's type, or wait for the kit type data; \
                  until then it is treated as a number"
                     .to_owned(),
             ),
@@ -854,6 +854,31 @@ fn check_expr(expr: &Expr, kit: &KitData, report: &mut CheckReport) {
     }
 }
 
+/// The source spelling of a binary operator, for diagnostics.
+fn bin_op_symbol(op: crate::ast::BinOp) -> &'static str {
+    use crate::ast::BinOp;
+    match op {
+        BinOp::Or => "or",
+        BinOp::And => "and",
+        BinOp::Eq => "==",
+        BinOp::Ne => "!=",
+        BinOp::Lt => "<",
+        BinOp::Le => "<=",
+        BinOp::Gt => ">",
+        BinOp::Ge => ">=",
+        BinOp::Add => "+",
+        BinOp::Sub => "-",
+        BinOp::Mul => "*",
+        BinOp::Div => "/",
+        BinOp::Rem => "%",
+        BinOp::BitAnd => "&",
+        BinOp::BitOr => "|",
+        BinOp::BitXor => "^",
+        BinOp::Shl => "<<",
+        BinOp::Shr => ">>",
+    }
+}
+
 fn check_binary(
     op: crate::ast::BinOp,
     left: &Expr,
@@ -868,9 +893,7 @@ fn check_binary(
     if !both_known {
         return;
     }
-    let mismatch = |report: &mut CheckReport, what: &str, help: &str| {
-        report.mismatch(span, format!("{what}: {} and {}", a.name(), b.name()), help);
-    };
+    let sym = bin_op_symbol(op);
     match op {
         BinOp::Add
         | BinOp::Sub
@@ -883,36 +906,36 @@ fn check_binary(
         | BinOp::Shl
         | BinOp::Shr => {
             if !a.is_number() || !b.is_number() {
-                mismatch(
-                    report,
-                    "arithmetic needs numbers",
-                    "both sides of arithmetic must be numbers",
+                report.mismatch(
+                    span,
+                    format!("`{sym}` needs numbers, found {} and {}", a.name(), b.name()),
+                    &format!("write a number on each side of `{sym}`, e.g. `gold + 100`"),
                 );
             }
         }
         BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
             if !a.is_number() || !b.is_number() {
-                mismatch(
-                    report,
-                    "ordering needs numbers",
-                    "compare numbers with numbers, e.g. `gold >= 500`",
+                report.mismatch(
+                    span,
+                    format!("`{sym}` needs numbers, found {} and {}", a.name(), b.name()),
+                    &format!("write a number on each side of `{sym}`, e.g. `gold >= 500`"),
                 );
             }
         }
         BinOp::And | BinOp::Or => {
             if matches!(a, Ty::Text) || matches!(b, Ty::Text) {
-                mismatch(
-                    report,
-                    "logic needs bools",
+                report.mismatch(
+                    span,
+                    format!("`{sym}` needs bools, found {} and {}", a.name(), b.name()),
                     "compare first, then join the comparisons with `and` / `or`",
                 );
             }
         }
         BinOp::Eq | BinOp::Ne => {
             if !compatible(&a, &b) {
-                mismatch(
-                    report,
-                    "cannot compare",
+                report.mismatch(
+                    span,
+                    format!("`{sym}` cannot compare {} and {}", a.name(), b.name()),
                     "compare values of the same kind (numbers of either scale are fine)",
                 );
             }
@@ -1158,12 +1181,12 @@ mod tests {
         assert_eq!(diag.severity(), Severity::Error);
         assert_eq!(DiagKind::from_code(diag.code), Some(DiagKind::TypeMismatch));
         assert!(
-            diag.message.contains("arithmetic needs numbers"),
+            diag.message.contains("`+` needs numbers, found text and number"),
             "{diag:?}"
         );
         assert_eq!(
             diag.help.as_deref(),
-            Some("both sides of arithmetic must be numbers")
+            Some("write a number on each side of `+`, e.g. `gold + 100`")
         );
         // The stored span is the byte range only (the AST span's `line` is dropped).
         assert_eq!((diag.span.start, diag.span.end), (0, 0));
@@ -1213,13 +1236,13 @@ mod tests {
         let report = check_file(&file);
         let diag = report.mismatches().next().expect("one mismatch");
         let expected = "\
-error[E0302]: arithmetic needs numbers: text and number
+error[E0302]: `+` needs numbers, found text and number
  --> t.uw:1:11
   |
 1 | const x = \"hi\" + 1
   |           ^^^^^^^^
   |
-  = help: both sides of arithmetic must be numbers";
+  = help: write a number on each side of `+`, e.g. `gold + 100`";
         let source = uw_diag::SourceFile::new(file.path.clone(), file.source.clone());
         assert_eq!(diag.render(&source), expected);
     }
@@ -1528,7 +1551,7 @@ error[E0302]: arithmetic needs numbers: text and number
         )
         .unwrap();
         let err = lock_declared_scales(&mut lock, &[&fractional]).unwrap_err();
-        assert!(err.message.contains("KAYIT KIRAR"), "{err}");
+        assert!(err.message.contains("save break"), "{err}");
         assert_eq!(err.code, "E7", "scale changes carry the E7 save-break code");
         assert_eq!(lock.scale("troop", "loyalty"), Some(Scale::Raw));
         // Locking the same scale the field declares is fine.

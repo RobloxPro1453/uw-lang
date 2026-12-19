@@ -11,17 +11,18 @@
 //!
 //! Contract (v1):
 //! - `uw report [folder] [--atlas <p>] [--no-check] [--json] [--out <file>]`: one text block with the
-//!   project kind, every `.uw` file (relative path) with its line count, the top-level layout,
+//!   project kind, the entry file (`uw.toml`'s top-level `entry`, else `main.uw`), every `.uw`
+//!   file (relative path) with its line count, the top-level layout,
 //!   which lock files are present, the tables touched (parsed from `native.lock` changed
-//!   entries and/or `uw.lock` record order when present), the import tree, the files `main.uw`
-//!   does not import, the save-effect feature → module table (moved files whose names came from
+//!   entries and/or `uw.lock` record order when present), the import tree, the files the entry
+//!   file does not import, the save-effect feature → module table (moved files whose names came from
 //!   `slots.lock` are marked), the flows and their measured costs, and a check summary. The check is the
 //!   same read-only work `uw check` does (`core_build::lower_project` / `build::check_sources` /
 //!   `build_project::load_records`); when it cannot run (no atlas, setup message) the report
 //!   says `check: not run` with the reason instead of guessing. Exit 0 whenever a report was
 //!   produced — a failing check is *content* of the report, not its failure. `--no-check`
 //!   skips the check (`check: not run — skipped by --no-check`). `--json` prints the same facts
-//!   as one JSON object (including `flow_costs`).
+//!   as one JSON object (including `entry` and `flow_costs`).
 //! - `uw llm [folder] [--out <file>] [--atlas <p>] [--no-check]`: an LLM-facing markdown
 //!   document (project layout above plus vocabulary pointers — `uw words`, `uw explain`,
 //!   `uw why`, `uw check`, `uw graph` — and the kit trap list). Written to `--out` when given,
@@ -85,7 +86,7 @@ pub enum Kind {
 impl Kind {
     fn label(self) -> &'static str {
         match self {
-            Kind::Core => "core (main.uw + features/)",
+            Kind::Core => "core (entry file + project .uw files)",
             Kind::WholeTable => "whole-table (uw.lock record export)",
             Kind::LegacyFolder => "legacy-folder (.uw files at the top level)",
             Kind::Invalid => "invalid",
@@ -185,6 +186,9 @@ pub struct ModuleEntry {
 pub struct ReportData {
     pub folder_name: String,
     pub kind: Kind,
+    /// The root entry file: `uw.toml`'s top-level `entry` when present, otherwise `main.uw`.
+    /// This is where the import tree starts and the file the build means by `main`.
+    pub entry: String,
     /// Why the kind is `Invalid` (scrubbed), when it is.
     pub invalid_reason: Option<String>,
     pub uw_files: Vec<UwFile>,
@@ -199,7 +203,7 @@ pub struct ReportData {
     pub flow_costs: Vec<FlowCost>,
     /// Per-file imports for the import tree (Core only; empty otherwise).
     pub imports: Vec<FileImports>,
-    /// Project `.uw` files the build leaves out (not reachable from `main.uw`), sorted.
+    /// Project `.uw` files the build leaves out (not reachable from the entry file), sorted.
     pub unimported: Vec<String>,
     /// Feature name → engine-name part (save effect), sorted by feature name.
     pub modules: Vec<ModuleEntry>,
@@ -323,6 +327,9 @@ fn collect_inner(
         Ok(crate::ProjectKind::LegacyFolder) => (Kind::LegacyFolder, None),
         Err(message) => (Kind::Invalid, Some(scrub(&message, dir))),
     };
+    // `detect_project` already validated `uw.toml`'s entry for Core projects; an invalid or
+    // missing file falls back to `main.uw` without pretending the entry is broken here.
+    let entry = uw_core::project::entry_file(dir);
     let uw_files = collect_uw_files(dir);
     let locks_present: Vec<&'static str> = KNOWN_LOCKS
         .iter()
@@ -347,7 +354,7 @@ fn collect_inner(
         }
     }
     let import_analysis = if kind == Kind::Core {
-        analyze_imports(dir)
+        analyze_imports(dir, &entry)
     } else {
         ImportAnalysis {
             files: Vec::new(),
@@ -377,6 +384,7 @@ fn collect_inner(
     Ok(ReportData {
         folder_name: folder_name(dir),
         kind,
+        entry,
         invalid_reason,
         uw_files,
         layout: top_level_layout(dir),
@@ -616,6 +624,35 @@ struct CheckOutput {
     modules: Vec<ModuleEntry>,
 }
 
+/// One check note in a single line: the diagnostic code when there is one, the problem's
+/// `file:line: message`, and its help when present (newlines folded so one note is one line).
+fn problem_note(p: &crate::core_build::Problem) -> String {
+    let mut note = String::new();
+    if p.code != "uw" {
+        note.push_str(&format!("[{}] ", p.code));
+    }
+    note.push_str(&p.to_string());
+    if let Some(help) = &p.help {
+        let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !help.is_empty() {
+            note.push_str(&format!(" ({help})"));
+        }
+    }
+    note
+}
+
+/// The legacy twin of [`problem_note`]: code, message and help on one line.
+fn legacy_problem_note(diag: &uw_diag::Diagnostic) -> String {
+    let mut note = format!("[{}] {}", diag.code, diag.message);
+    if let Some(help) = &diag.help {
+        let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !help.is_empty() {
+            note.push_str(&format!(" ({help})"));
+        }
+    }
+    note
+}
+
 impl CheckOutput {
     fn empty(check: CheckSummary) -> CheckOutput {
         CheckOutput {
@@ -680,7 +717,7 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> CheckOutput {
                     notes: problems
                         .iter()
                         .take(MAX_SHOWN)
-                        .map(|p| scrub(&p.to_string(), dir))
+                        .map(|p| scrub(&problem_note(p), dir))
                         .collect(),
                 }),
             }
@@ -707,7 +744,7 @@ fn do_check(dir: &Path, kind: Kind, atlas: Option<PathBuf>) -> CheckOutput {
                         notes: problems
                             .iter()
                             .take(MAX_SHOWN)
-                            .map(|p| scrub(&p.diag.message, dir))
+                            .map(|p| scrub(&legacy_problem_note(&p.diag), dir))
                             .collect(),
                     })
                 }
@@ -765,10 +802,11 @@ struct ImportAnalysis {
 
 /// Reads the project files and parses each one only to collect its `import` lines. This
 /// follows the compiler's own rules (`read_project` feature names, `resolve_import` target
-/// lookup, `main.uw` roots): when `main.uw` has imports, only what it reaches is built;
-/// with no import in `main.uw` every non-`lib/` file is a root and only unimported `lib/`
-/// files are left out. Any read/parse failure leaves the analysis empty rather than guessing.
-fn analyze_imports(dir: &Path) -> ImportAnalysis {
+/// lookup, the `entry` file as the `main` root): when the entry has imports, only what it
+/// reaches is built; with no import in the entry every non-`lib/` file is a root and only
+/// unimported `lib/` files are left out. Any read/parse failure leaves the analysis empty
+/// rather than guessing.
+fn analyze_imports(dir: &Path, entry: &str) -> ImportAnalysis {
     let empty = || ImportAnalysis {
         files: Vec::new(),
         unimported: Vec::new(),
@@ -815,9 +853,9 @@ fn analyze_imports(dir: &Path) -> ImportAnalysis {
         }
         edge_map.insert(path.clone(), edges);
     }
-    let main_has_imports = edge_map.get("main.uw").is_some_and(|edges| !edges.is_empty());
-    let roots: Vec<String> = if paths.contains_key("main.uw") && main_has_imports {
-        vec!["main.uw".to_owned()]
+    let entry_has_imports = edge_map.get(entry).is_some_and(|edges| !edges.is_empty());
+    let roots: Vec<String> = if paths.contains_key(entry) && entry_has_imports {
+        vec![entry.to_owned()]
     } else {
         project
             .iter()
@@ -934,17 +972,19 @@ fn locked_module_entries(dir: &Path) -> Vec<ModuleEntry> {
     entries
 }
 
-/// The indented import tree starting at `main.uw`, each line `target` plus `as <alias>`
-/// when the import wrote one. A file reached a second time is shown with `(yukarıda)`
-/// and not expanded again; a projected cycle is cut the same way (the compiler rejects
-/// cycles, so a well-formed project never prints one from an ancestor).
+/// The indented import tree starting at the project's entry file (`uw.toml`'s `entry`, else
+/// `main.uw`), each line `target` plus `as <alias>` when the import wrote one. A file reached
+/// a second time is shown with `(yukarıda)` and not expanded again; a projected cycle is cut
+/// the same way (the compiler rejects cycles, so a well-formed project never prints one from
+/// an ancestor).
 fn import_tree_lines(data: &ReportData) -> Vec<String> {
     let by_rel: BTreeMap<&str, &FileImports> = data
         .imports
         .iter()
         .map(|file| (file.rel.as_str(), file))
         .collect();
-    if !by_rel.contains_key("main.uw") {
+    let entry = data.entry.as_str();
+    if !by_rel.contains_key(entry) {
         return Vec::new();
     }
     fn walk(
@@ -977,10 +1017,19 @@ fn import_tree_lines(data: &ReportData) -> Vec<String> {
         }
     }
     let mut visited = std::collections::BTreeSet::new();
-    visited.insert("main.uw".to_owned());
-    let mut lines = vec!["main.uw".to_owned()];
-    walk("main.uw", 1, &by_rel, &mut visited, &mut lines);
+    visited.insert(entry.to_owned());
+    let mut lines = vec![entry.to_owned()];
+    walk(entry, 1, &by_rel, &mut visited, &mut lines);
     lines
+}
+
+/// The heading over the files the build leaves out, naming the entry file it started from.
+fn unimported_heading(entry: &str) -> String {
+    if entry == uw_core::project::DEFAULT_ENTRY {
+        "derlenmeyen dosyalar (main.uw'nin import etmediği)".to_owned()
+    } else {
+        format!("derlenmeyen dosyalar ({entry} dosyasının import etmediği)")
+    }
 }
 
 /// Measures each flow's cost from the lowering that produced it (ROADMAP D4k):
@@ -1230,6 +1279,9 @@ pub fn render_report(data: &ReportData) -> String {
     let mut out = String::new();
     out.push_str("uw report\n");
     out.push_str(&format!("folder: {}\n", data.folder_name));
+    if data.kind == Kind::Core {
+        out.push_str(&format!("entry: {}\n", data.entry));
+    }
     match data.kind {
         Kind::Invalid => {
             out.push_str("kind: invalid\n");
@@ -1286,7 +1338,7 @@ pub fn render_report(data: &ReportData) -> String {
             out.push_str(&line);
             out.push('\n');
         }
-        out.push_str("derlenmeyen dosyalar (main.uw'nin import etmediği):\n");
+        out.push_str(&format!("{}:\n", unimported_heading(&data.entry)));
         if data.unimported.is_empty() {
             out.push_str("  (yok)\n");
         } else {
@@ -1461,6 +1513,7 @@ pub fn render_report_json(data: &ReportData) -> String {
     let doc = serde_json::json!({
         "folder": data.folder_name,
         "kind": kind,
+        "entry": data.entry,
         "invalid_reason": data.invalid_reason,
         "uw_files": uw_files,
         "layout": data.layout,
@@ -1550,6 +1603,9 @@ pub fn render_llm(data: &ReportData) -> String {
     ));
     out.push_str("## This project\n\n");
     out.push_str(&format!("- Folder: `{}`\n", data.folder_name));
+    if data.kind == Kind::Core {
+        out.push_str(&format!("- Entry file: `{}`\n", data.entry));
+    }
     match data.kind {
         Kind::Invalid => {
             out.push_str("- Kind: **invalid**\n");
@@ -1616,7 +1672,7 @@ pub fn render_llm(data: &ReportData) -> String {
             out.push('\n');
         }
         out.push_str("```\n");
-        out.push_str("\n### derlenmeyen dosyalar (main.uw'nin import etmediği)\n\n");
+        out.push_str(&format!("\n### {}\n\n", unimported_heading(&data.entry)));
         if data.unimported.is_empty() {
             out.push_str("- (yok)\n");
         } else {
@@ -2250,6 +2306,137 @@ main.uw\n\
         assert!(written["flow_costs"].is_array());
         let parsed = parse_args(&vec!["--json".to_owned()], REPORT_USAGE, true).unwrap();
         assert!(parsed.json);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn report_follows_configured_uw_toml_entry_for_tree_unimported_and_json() {
+        let root = temp_project("entry");
+        write(
+            &root.join("uw.toml"),
+            "base = \"native\"\nentry = \"giris.uw\"\n",
+        );
+        write(&root.join("giris.uw"), "import ek\n");
+        write(&root.join("features/ek.uw"), "// ek\n");
+        write(&root.join("features/unused.uw"), "// unused\n");
+        assert!(!root.join("main.uw").exists());
+        let data = collect_inner(&root, false, None).unwrap();
+        assert_eq!(data.kind, Kind::Core);
+        assert_eq!(data.entry, "giris.uw");
+        assert_eq!(data.unimported, ["features/unused.uw"]);
+        assert_eq!(
+            import_tree_lines(&data),
+            ["giris.uw", "  features/ek.uw"],
+            "the tree starts at the configured entry"
+        );
+        let text = render_report(&data);
+        assert!(text.contains("entry: giris.uw\n"), "{text}");
+        assert!(
+            text.contains("İçe aktarma ağacı:\ngiris.uw\n  features/ek.uw\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("derlenmeyen dosyalar (giris.uw dosyasının import etmediği):\n"),
+            "{text}"
+        );
+        assert!(text.contains("  features/unused.uw\n"), "{text}");
+        assert!(
+            !text.contains("main.uw"),
+            "the configured entry replaces main.uw in the report:\n{text}"
+        );
+        let json_text = render_report_json(&data);
+        let doc: serde_json::Value = serde_json::from_str(&json_text).unwrap();
+        assert_eq!(doc["entry"], "giris.uw");
+        assert_eq!(
+            doc["import_tree"],
+            serde_json::json!(["giris.uw", "  features/ek.uw"])
+        );
+        let llm_text = render_llm(&data);
+        assert!(
+            llm_text.contains("- Entry file: `giris.uw`\n"),
+            "{llm_text}"
+        );
+        assert!(
+            llm_text.contains("### derlenmeyen dosyalar (giris.uw dosyasının import etmediği)\n"),
+            "{llm_text}"
+        );
+        assert_no_personal_paths(&text, &root);
+        assert_no_personal_paths(&json_text, &root);
+        assert_no_personal_paths(&llm_text, &root);
+        assert_eq!(text, render_report(&collect_inner(&root, false, None).unwrap()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn report_configured_entry_in_a_subfolder_works_without_imports() {
+        let root = temp_project("entry-sub");
+        write(&root.join("uw.toml"), "entry = \"src/giris.uw\"\n");
+        write(&root.join("src/giris.uw"), "// entry in a folder\n");
+        write(&root.join("features/a.uw"), "// a\n");
+        write(&root.join("lib/b.uw"), "// b\n");
+        let data = collect_inner(&root, false, None).unwrap();
+        assert_eq!(data.kind, Kind::Core);
+        assert_eq!(data.entry, "src/giris.uw");
+        assert_eq!(data.unimported, ["lib/b.uw"]);
+        assert_eq!(import_tree_lines(&data), ["src/giris.uw"]);
+        let text = render_report(&data);
+        assert!(text.contains("entry: src/giris.uw\n"), "{text}");
+        assert!(
+            text.contains("derlenmeyen dosyalar (src/giris.uw dosyasının import etmediği):\n"),
+            "{text}"
+        );
+        assert!(!text.contains("main.uw"), "{text}");
+        let json_text = render_report_json(&data);
+        let doc: serde_json::Value = serde_json::from_str(&json_text).unwrap();
+        assert_eq!(doc["entry"], "src/giris.uw");
+        assert_eq!(doc["import_tree"], serde_json::json!(["src/giris.uw"]));
+        assert_no_personal_paths(&text, &root);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn report_check_and_save_effect_follow_configured_entry() {
+        let root = temp_project("entry-check");
+        write(&root.join("uw.toml"), "entry = \"giris.uw\"\n");
+        write(&root.join("giris.uw"), "import ek\nvar x = 0\n");
+        write(&root.join("features/ek.uw"), "var y = 1\n");
+        let atlas = Some(PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../uw_core/tests/fixtures/atlas_kit.json"
+        )));
+        let data = collect_inner(&root, true, atlas).unwrap();
+        assert_eq!(data.kind, Kind::Core);
+        assert_eq!(data.entry, "giris.uw");
+        assert!(
+            matches!(data.check, CheckSummary::Ran { errors: 0, .. }),
+            "{:?}",
+            data.check
+        );
+        let entry_module = data
+            .modules
+            .iter()
+            .find(|entry| entry.feature == "main")
+            .unwrap_or_else(|| panic!("entry module entry: {:?}", data.modules));
+        assert_eq!(entry_module.module, "main");
+        assert!(!entry_module.moved);
+        let text = render_report(&data);
+        assert!(text.contains("entry: giris.uw\n"), "{text}");
+        assert!(text.contains("  main -> main\n"), "{text}");
+        assert_no_personal_paths(&text, &root);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn report_invalid_uw_toml_entry_is_invalid_with_scrubbed_reason() {
+        let root = core_project("badentry");
+        write(&root.join("uw.toml"), "entry = \"../disari.uw\"\n");
+        let data = collect_inner(&root, false, None).unwrap();
+        assert_eq!(data.kind, Kind::Invalid);
+        let reason = data.invalid_reason.as_deref().unwrap_or_default();
+        assert!(reason.contains("entry"), "{reason}");
+        let text = render_report(&data);
+        assert!(text.contains("kind: invalid"), "{text}");
+        assert_no_personal_paths(&text, &root);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
