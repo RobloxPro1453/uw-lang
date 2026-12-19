@@ -642,7 +642,9 @@ fn round_ms(elapsed: std::time::Duration) -> f64 {
 fn hash_field(hasher: &mut Sha256, name: &str, value: &str) {
     hasher.update(name.as_bytes());
     hasher.update(b"\0");
-    hasher.update((value.len() as u64).to_le_bytes());
+    // A uw_core test includes this file with a stand-in hasher that takes a slice.
+    #[allow(clippy::needless_borrows_for_generic_args)]
+    hasher.update(&(value.len() as u64).to_le_bytes());
     hasher.update(value.as_bytes());
     hasher.update(b"\n");
 }
