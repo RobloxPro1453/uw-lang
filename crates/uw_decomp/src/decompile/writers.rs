@@ -103,9 +103,7 @@ impl<'a> Printer<'a> {
         let crate::RawArg::Str(var) = op.args.first()? else { return None };
         // Only a `:local` becomes the core loop variable; a `$global` destination stays raw
         // (see the module spec), as does a sigil operand no reader takes bare.
-        if bare_local(var).is_none() {
-            return None;
-        }
+        bare_local(var)?;
         let rest = &op.args[1..];
         if kind == "range" {
             if rest.len() != 2 || !rest.iter().all(|arg| head_token(self, arg)) {

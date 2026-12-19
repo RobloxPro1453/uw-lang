@@ -137,7 +137,7 @@ fn tiny_atlas_troops_print_and_read_back_the_typed_fields() {
     assert!(player.contains("  inventory []\n"), "{player}");
     assert!(
         player.contains(
-            "  attributes {strength 5, agility 6, intelligence 4, charisma 5, level 3}\n"
+            "  attributes {strength 5, agility 6, intelligence 4, charisma 5, level 3, rest 0}\n"
         ),
         "{player}"
     );

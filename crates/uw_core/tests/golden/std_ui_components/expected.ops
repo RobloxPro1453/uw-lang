@@ -62,6 +62,7 @@ OK
   position_set_x pos53, :x
   position_set_y pos53, :y
   overlay_set_position :b, pos53
+  overlay_set_color :b, 16777215
   assign reg0, :b
 
 == script uw_ui_table_row
@@ -76,6 +77,7 @@ OK
   position_set_x pos53, :x
   position_set_y pos53, :y
   overlay_set_position :a, pos53
+  overlay_set_color :a, 16777215
   create_text_overlay :_uw110, s36
   assign :b, :_uw110
   store_add :_uw111, :x, :w1
@@ -84,6 +86,7 @@ OK
   position_set_x pos53, :_uw111
   position_set_y pos53, :y
   overlay_set_position :b, pos53
+  overlay_set_color :b, 16777215
   create_text_overlay :_uw112, s29
   assign :c, :_uw112
   store_add :_uw113, :x, :w1
@@ -93,6 +96,7 @@ OK
   position_set_x pos53, :_uw114
   position_set_y pos53, :y
   overlay_set_position :c, pos53
+  overlay_set_color :c, 16777215
   assign :_uw115, :a
   assign :_uw116, :b
   assign :_uw117, :c
@@ -106,14 +110,16 @@ OK
   store_script_param :checked, 3
   create_text_overlay :_uw118, s37
   assign :t, :_uw118
-  store_add :_uw119, :x, 23
+  store_add :_uw119, :x, 18
+  store_add :_uw120, :_uw119, 5
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :_uw119
+  position_set_x pos53, :_uw120
   position_set_y pos53, :y
   overlay_set_position :t, pos53
-  create_check_box_overlay :_uw120, mesh_checkbox_off, mesh_checkbox_on
-  assign :b, :_uw120
+  overlay_set_color :t, 16777215
+  create_check_box_overlay :_uw121, mesh_checkbox_off, mesh_checkbox_on
+  assign :b, :_uw121
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
@@ -135,31 +141,31 @@ OK
   store_script_param :w, 3
   store_script_param :value01, 4
   call_script script_uw_math_clamp, :value01, 0, 1000
-  assign :_uw121, reg0
-  assign :frac, :_uw121
-  store_add :_uw122, :x, :w
-  store_add :_uw123, :y, 10
-  call_script script_uw_ui_panel, :x, :y, :_uw122, :_uw123
-  assign :_uw124, reg0
-  assign :track, :_uw124
-  store_sub :_uw125, :w, 10
-  store_mul :_uw126, :frac, :_uw125
-  val_div :_uw126, 1000
-  store_add :_uw127, :x, :_uw126
-  store_sub :_uw128, :y, 5
-  store_sub :_uw129, :w, 10
-  store_mul :_uw130, :frac, :_uw129
-  val_div :_uw130, 1000
-  store_add :_uw131, :x, :_uw130
-  store_add :_uw132, :_uw131, 10
-  store_add :_uw133, :y, 15
-  call_script script_uw_ui_panel, :_uw127, :_uw128, :_uw132, :_uw133
-  assign :_uw134, reg0
-  assign :knob, :_uw134
-  assign :_uw135, :track
-  assign :_uw136, :knob
-  assign reg52, :_uw135
-  assign reg53, :_uw136
+  assign :_uw122, reg0
+  assign :frac, :_uw122
+  store_add :_uw123, :x, :w
+  store_add :_uw124, :y, 10
+  call_script script_uw_ui_panel, :x, :y, :_uw123, :_uw124
+  assign :_uw125, reg0
+  assign :track, :_uw125
+  store_sub :_uw126, :w, 10
+  store_mul :_uw127, :frac, :_uw126
+  val_div :_uw127, 1000
+  store_add :_uw128, :x, :_uw127
+  store_sub :_uw129, :y, 5
+  store_sub :_uw130, :w, 10
+  store_mul :_uw131, :frac, :_uw130
+  val_div :_uw131, 1000
+  store_add :_uw132, :x, :_uw131
+  store_add :_uw133, :_uw132, 10
+  store_add :_uw134, :y, 15
+  call_script script_uw_ui_panel, :_uw128, :_uw129, :_uw133, :_uw134
+  assign :_uw135, reg0
+  assign :knob, :_uw135
+  assign :_uw136, :track
+  assign :_uw137, :knob
+  assign reg52, :_uw136
+  assign reg53, :_uw137
 
 == script uw_mission_frame
   store_mission_timer_c_msec :uw_timer
@@ -301,8 +307,8 @@ OK
 
 == script_origins
   uw_math_clamp std/math.uw:22 [store_script_param:22 store_script_param:22 store_script_param:22 assign:23 try_begin:23 ge:23 assign:24 assign:24 try_end:23 try_begin:23 eq:23 try_begin:26 gt:26 assign:27 assign:27 try_end:26 try_begin:26 eq:26 assign:29 try_end:29 try_end:29]
-  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]
-  uw_ui_button_at std/ui.uw:102 [store_script_param:102 store_script_param:102 create_button_overlay:103 assign:103 init_position:104 set_fixed_point_multiplier:104 position_set_x:104 position_set_y:104 overlay_set_position:104 assign:105]
-  uw_ui_table_row std/ui.uw:150 [store_script_param:150 store_script_param:150 store_script_param:150 store_script_param:150 create_text_overlay:151 assign:151 init_position:152 set_fixed_point_multiplier:152 position_set_x:152 position_set_y:152 overlay_set_position:152 create_text_overlay:153 assign:153 store_add:154 init_position:154 set_fixed_point_multiplier:154 position_set_x:154 position_set_y:154 overlay_set_position:154 create_text_overlay:155 assign:155 store_add:156 store_add:156 init_position:156 set_fixed_point_multiplier:156 position_set_x:156 position_set_y:156 overlay_set_position:156 assign:157 assign:157 assign:157 assign:157 assign:157 assign:157]
-  uw_ui_checkbox std/ui.uw:167 [store_script_param:167 store_script_param:167 store_script_param:167 create_text_overlay:168 assign:168 store_add:169 init_position:169 set_fixed_point_multiplier:169 position_set_x:169 position_set_y:169 overlay_set_position:169 create_check_box_overlay:170 assign:170 init_position:171 set_fixed_point_multiplier:171 position_set_x:171 position_set_y:171 overlay_set_position:171 try_begin:172 eq:172 try_begin:172 overlay_set_val:173 try_end:172 else_try:172 overlay_set_val:175 try_end:172 assign:177]
-  uw_ui_slider_at std/ui.uw:190 [store_script_param:190 store_script_param:190 store_script_param:190 store_script_param:190 call_script:191 assign:191 assign:191 store_add:192 store_add:192 call_script:192 assign:192 assign:192 store_sub:193 store_mul:193 val_div:193 store_add:193 store_sub:193 store_sub:193 store_mul:193 val_div:193 store_add:193 store_add:193 store_add:193 call_script:193 assign:193 assign:193 assign:194 assign:194 assign:194 assign:194]
+  uw_ui_panel std/ui.uw:62 [store_script_param:62 store_script_param:62 store_script_param:62 store_script_param:62 create_mesh_overlay:63 assign:63 init_position:64 set_fixed_point_multiplier:64 position_set_x:64 position_set_y:64 overlay_set_position:64 store_sub:65 store_mul:65 val_div:65 store_sub:65 store_mul:65 val_div:65 init_position:65 set_fixed_point_multiplier:65 position_set_x:65 position_set_y:65 overlay_set_size:65 assign:66]
+  uw_ui_button_at std/ui.uw:172 [store_script_param:172 store_script_param:172 create_button_overlay:173 assign:173 init_position:174 set_fixed_point_multiplier:174 position_set_x:174 position_set_y:174 overlay_set_position:174 overlay_set_color:175 assign:176]
+  uw_ui_table_row std/ui.uw:220 [store_script_param:220 store_script_param:220 store_script_param:220 store_script_param:220 create_text_overlay:221 assign:221 init_position:222 set_fixed_point_multiplier:222 position_set_x:222 position_set_y:222 overlay_set_position:222 overlay_set_color:223 create_text_overlay:224 assign:224 store_add:225 init_position:225 set_fixed_point_multiplier:225 position_set_x:225 position_set_y:225 overlay_set_position:225 overlay_set_color:226 create_text_overlay:227 assign:227 store_add:228 store_add:228 init_position:228 set_fixed_point_multiplier:228 position_set_x:228 position_set_y:228 overlay_set_position:228 overlay_set_color:229 assign:230 assign:230 assign:230 assign:230 assign:230 assign:230]
+  uw_ui_checkbox std/ui.uw:242 [store_script_param:242 store_script_param:242 store_script_param:242 create_text_overlay:243 assign:243 store_add:244 store_add:244 init_position:244 set_fixed_point_multiplier:244 position_set_x:244 position_set_y:244 overlay_set_position:244 overlay_set_color:245 create_check_box_overlay:246 assign:246 init_position:247 set_fixed_point_multiplier:247 position_set_x:247 position_set_y:247 overlay_set_position:247 try_begin:248 eq:248 try_begin:248 overlay_set_val:249 try_end:248 else_try:248 overlay_set_val:251 try_end:248 assign:253]
+  uw_ui_slider_at std/ui.uw:267 [store_script_param:267 store_script_param:267 store_script_param:267 store_script_param:267 call_script:268 assign:268 assign:268 store_add:269 store_add:269 call_script:269 assign:269 assign:269 store_sub:270 store_mul:270 val_div:270 store_add:270 store_sub:270 store_sub:270 store_mul:270 val_div:270 store_add:270 store_add:270 store_add:270 call_script:270 assign:270 assign:270 assign:271 assign:271 assign:271 assign:271]

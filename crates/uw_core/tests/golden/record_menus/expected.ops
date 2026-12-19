@@ -1,0 +1,9 @@
+OK
+
+== new menu menus c53_camp like camp (record_menus:2)
+  
+  text "C53 camp."
+
+
+== appended
+  menus c53_camp

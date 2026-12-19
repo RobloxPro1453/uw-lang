@@ -1,0 +1,5 @@
+# Zed dev-extension build output
+target/
+extension.wasm
+grammars/
+Cargo.lock

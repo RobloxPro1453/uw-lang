@@ -316,7 +316,7 @@ fn real_atlas_praven_prints_king_harlaus() {
     let out = root.join("hikayem");
     export(&atlas, &schemas, &out, &mut |schema, entry| print(schema, entry)).expect("export");
 
-    let praven = std::fs::read_to_string(town_file(&out, "town_6")).expect("Praven file");
+    let praven = std::fs::read_to_string(town_file(&out, "praven")).expect("Praven file");
     assert!(praven.contains("lord king_harlaus"), "no lord line in the Praven file:\n{praven}");
 
     std::fs::remove_dir_all(&root).ok();

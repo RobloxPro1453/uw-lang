@@ -28,23 +28,39 @@ OK
   overlay_set_size :p, pos53
   assign reg0, :p
 
-== script uw_ui_list_view
+== script uw_ui_scrollable_at
   store_script_param :x, 1
   store_script_param :y, 2
-  str_store_string s27, "@ "
-  create_listbox_overlay :_uw198, s27, 0
-  assign :b, :_uw198
-  init_position pos53
-  set_fixed_point_multiplier 1000
-  position_set_x pos53, 600
-  position_set_y pos53, 600
-  overlay_set_size :b, pos53
+  store_script_param :w, 3
+  store_script_param :h, 4
+  str_clear s27
+  create_text_overlay :_uw218, s27, tf_scrollable
+  assign :s, :_uw218
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x
   position_set_y pos53, :y
-  overlay_set_position :b, pos53
-  assign reg0, :b
+  overlay_set_position :s, pos53
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :w
+  position_set_y pos53, :h
+  overlay_set_size :s, pos53
+  init_position pos53
+  set_fixed_point_multiplier 1000
+  position_set_x pos53, :w
+  position_set_y pos53, :h
+  overlay_set_area_size :s, pos53
+  assign reg0, :s
+
+== script uw_ui_list_view
+  store_script_param :x, 1
+  store_script_param :y, 2
+  store_script_param :w, 3
+  store_script_param :h, 4
+  call_script script_uw_ui_scrollable_at, :x, :y, :w, :h
+  assign :_uw365, reg0
+  assign reg0, :_uw365
 
 == script uw_mission_frame
   store_mission_timer_c_msec :uw_timer
@@ -105,7 +121,7 @@ OK
     position_set_x pos54, 240
     position_set_y pos54, 660
     overlay_set_position :title, pos54
-    call_script script_uw_ui_list_view, 240, 400
+    call_script script_uw_ui_list_view, 240, 400, 300, 300
     assign :_uw3, reg0
     assign $uw_ui_list_view_orders, :_uw3
     str_store_string s29, "@Stand Ground"
@@ -135,5 +151,6 @@ OK
     try_end
 
 == script_origins
-  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]
-  uw_ui_list_view std/ui.uw:501 [store_script_param:501 store_script_param:501 str_store_string:502 create_listbox_overlay:502 assign:502 init_position:503 set_fixed_point_multiplier:503 position_set_x:503 position_set_y:503 overlay_set_size:503 init_position:504 set_fixed_point_multiplier:504 position_set_x:504 position_set_y:504 overlay_set_position:504 assign:505]
+  uw_ui_panel std/ui.uw:62 [store_script_param:62 store_script_param:62 store_script_param:62 store_script_param:62 create_mesh_overlay:63 assign:63 init_position:64 set_fixed_point_multiplier:64 position_set_x:64 position_set_y:64 overlay_set_position:64 store_sub:65 store_mul:65 val_div:65 store_sub:65 store_mul:65 val_div:65 init_position:65 set_fixed_point_multiplier:65 position_set_x:65 position_set_y:65 overlay_set_size:65 assign:66]
+  uw_ui_scrollable_at std/ui.uw:656 [store_script_param:656 store_script_param:656 store_script_param:656 store_script_param:656 str_clear:657 create_text_overlay:657 assign:657 init_position:658 set_fixed_point_multiplier:658 position_set_x:658 position_set_y:658 overlay_set_position:658 init_position:659 set_fixed_point_multiplier:659 position_set_x:659 position_set_y:659 overlay_set_size:659 init_position:660 set_fixed_point_multiplier:660 position_set_x:660 position_set_y:660 overlay_set_area_size:660 assign:661]
+  uw_ui_list_view std/ui.uw:932 [store_script_param:932 store_script_param:932 store_script_param:932 store_script_param:932 call_script:933 assign:933 assign:933]

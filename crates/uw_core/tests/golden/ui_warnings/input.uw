@@ -1,0 +1,73 @@
+// features/ui_warnings.uw — U06 compiler UI warnings exam (STD_UI_TASARIM §6): the measured
+// Warband 1.174 traps warn (game_button size O3; number_box/listbox size/color/alpha O10/O15;
+// image_button + mesh.white_plane O6; fixed overlay position x > 1 or y > 0.75 UI_KALIBRASYON
+// §1/§4), while boundary values, variables, expressions, named constants, reassigned names and
+// out-of-scope overlay kinds stay quiet. Warnings never change the lowered operations.
+const TOP = 1.1
+
+screen ui_warnings {
+    on load {
+        // game_button + size (O3): warns; colour/alpha and in_game_button size are fine.
+        let gb = ui.game_button("Go")
+        gb.size = (0.5, 0.5)
+        gb.color = #FFFFFF
+        gb.alpha = 200
+        let igb = ui.in_game_button("Close")
+        igb.size = (1.0, 1.0)
+
+        // number_box ignored properties (O10): size, color, alpha warn; val/position are fine.
+        let nb = ui.number_box(0, 10)
+        nb.size = (2.0, 2.0)
+        nb.color = #FF0000
+        nb.alpha = 128
+        nb.val = 5
+        nb.position = (0.1, 0.1)
+
+        // listbox ignored properties (O15): size, color, alpha warn; add_item/position are fine.
+        let lb = ui.listbox(" ", 0)
+        lb.size = (1.0, 1.0)
+        lb.color = #00FF00
+        lb.alpha = 64
+        lb.add_item("a")
+        lb.position = (0.1, 0.1)
+
+        // image_button + mesh.white_plane (O6): either state mesh warns; real meshes are fine.
+        let ib1 = ui.image_button(mesh.white_plane, mesh.pic_camp)
+        let ib2 = ui.image_button(mesh.pic_camp, mesh.white_plane)
+        let ib3 = ui.image_button(mesh.white_plane, mesh.white_plane)
+        let ib4 = ui.image_button(mesh.pic_camp, mesh.pic_camp)
+        ib4.size = (1.0, 1.0)
+
+        // Fixed overlay positions off screen: literal x > 1 or y > 0.75 warns; the exact boundary
+        // (1, 0.75), variables, expressions and a named constant do not. Other overlay kinds with
+        // size/colour/alpha are outside the warning table and stay quiet.
+        let t = ui.text("ok")
+        t.position = (1.2, 0.2)
+        t.position = (0.5, 0.8)
+        t.position = (1.0, 0.75)
+        let vx = 1.5
+        let vy = 0.9
+        t.position = (vx, vy)
+        t.position = (vx + 0.1, vy * 2)
+        t.position = (ui.screen_w, TOP)
+        let mesh_o = ui.mesh(mesh.white_plane)
+        mesh_o.size = (2.0, 2.0)
+        mesh_o.color = #112233
+        mesh_o.alpha = 100
+        mesh_o.position = (1.5, 0.9)
+        t.animate_to_position(100, (0.2, 0.9))
+        t.animate_to_position(100, (vx, vy))
+
+        // Reassigned and aliased names follow the new origin; a branch assignment forgets the outer one.
+        let alias = gb
+        alias.size = (2.0, 2.0)
+        let changed = ui.number_box(0, 1)
+        changed = ui.text("plain")
+        changed.size = (1.5, 1.5)
+        let branched = ui.game_button("B")
+        if true {
+            branched = ui.text("plain")
+        }
+        branched.size = (0.5, 0.5)
+    }
+}

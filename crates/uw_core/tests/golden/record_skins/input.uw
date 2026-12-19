@@ -1,0 +1,5 @@
+// C5.3 record golden: skins table, like-copy with a decimal and a text list.
+new skin.c53_skin like man {
+  scale = 1.0
+  hair_meshes = ["man_hair_s"]
+}

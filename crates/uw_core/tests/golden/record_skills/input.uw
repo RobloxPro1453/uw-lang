@@ -1,0 +1,6 @@
+// C5.3 record golden: skills table, like-copy.
+new skill.c53_craft like trade {
+  name = "C53 Craft"
+  maximum_level = 5
+  description = "Improves C53 crafting."
+}

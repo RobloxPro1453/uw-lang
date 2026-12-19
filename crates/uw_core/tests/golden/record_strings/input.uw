@@ -1,0 +1,4 @@
+// C5.3 record golden: strings table, like-copy with a text field.
+new string.c53_greeting like no_string {
+  field_2 = "C53 greeting"
+}

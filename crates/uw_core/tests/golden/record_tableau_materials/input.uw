@@ -1,0 +1,4 @@
+// C5.3 record golden: tableau_materials table, like-copy with a number.
+new tableau_material.c53_sheet like game_character_sheet {
+  width = 100
+}

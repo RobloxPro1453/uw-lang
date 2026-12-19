@@ -1,0 +1,7 @@
+{
+  "TroopWages_BaseWageDivider": 20,
+  "TroopWages_CompanionMultiplier": 3,
+  "TroopWages_MountedDivider": 4,
+  "TroopWages_MountedMuliplier": 8,
+  "TroopWages_ReductionPerLeadership": 10
+}

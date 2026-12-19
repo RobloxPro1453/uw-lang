@@ -129,7 +129,7 @@ impl Ctx<'_> {
     pub(super) fn text_list_target(&self, parts: &[String]) -> Option<TextRun> {
         let key = match parts {
             [name] if self.local(name).is_none() => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return None,
         };
         self.text_lists.get(&key).cloned()

@@ -137,8 +137,8 @@ fn read_file(path: &std::path::Path, table: &str) -> Result<String, String> {
 /// Item triggers reference scripts/tableaux by tagged index; resolve them when the files
 /// are in the folder and the caller has not already supplied the id lists.
 fn fill_trigger_ids(m: &mut TxtMod) {
-    if !m.ids.contains_key("scripts") {
-        if let Ok(text) = std::fs::read_to_string(m.folder.join("scripts.txt")) {
+    if !m.ids.contains_key("scripts")
+        && let Ok(text) = std::fs::read_to_string(m.folder.join("scripts.txt")) {
             // Script headers are bare names; operands reference `script_<name>`. Always prefix:
             // a script literally named `script_x` in the header is referenced as
             // `script_script_x`, and this fallback only runs when the caller supplied nothing.
@@ -150,16 +150,14 @@ fn fill_trigger_ids(m: &mut TxtMod) {
                 m.set_ids("scripts", ids);
             }
         }
-    }
-    if !m.ids.contains_key("tableau_materials") {
-        if let Ok(text) = std::fs::read_to_string(m.folder.join("tableau_materials.txt")) {
+    if !m.ids.contains_key("tableau_materials")
+        && let Ok(text) = std::fs::read_to_string(m.folder.join("tableau_materials.txt")) {
             // Canonical scan: file tokens are `tab_<name>`, operand/atlas form is `tableau_<name>`.
             let ids = super::records_c::ids_tableau_materials(&text);
             if !ids.is_empty() {
                 m.set_ids("tableau_materials", ids);
             }
         }
-    }
 }
 
 fn list_value(items: Vec<Value>) -> Value {
@@ -213,7 +211,7 @@ impl Big {
     fn set_bit(&mut self, bit: usize) {
         self.or_shift_u64(1, bit);
     }
-    fn to_decimal(&self) -> String {
+    fn to_decimal(self) -> String {
         let mut limbs = self.0;
         let mut chunks: Vec<u64> = Vec::new();
         while limbs.iter().any(|&x| x != 0) {
@@ -234,7 +232,7 @@ impl Big {
         }
         s
     }
-    fn to_value(&self) -> Value {
+    fn to_value(self) -> Value {
         if self.0[1..].iter().all(|&x| x == 0) {
             Value::from(self.0[0])
         } else {
@@ -278,11 +276,10 @@ impl<'a> Cursor<'a> {
         Some((no, l))
     }
     fn skip_header_and_count(&mut self, header: &str, two_ints: bool) -> Option<i128> {
-        if let Some((_, line)) = self.peek() {
-            if line.trim_start().starts_with(header) {
+        if let Some((_, line)) = self.peek()
+            && line.trim_start().starts_with(header) {
                 self.i += 1;
             }
-        }
         let (_, line) = self.peek()?;
         let toks: Vec<&str> = line.split_whitespace().collect();
         let is_count = if two_ints {
@@ -396,7 +393,7 @@ fn parse_troops_inner(text: &str) -> Result<Vec<(String, Value)>, String> {
         // Inventory line: fixed pairs (item index, 0), padded with -1 to 64 entries.
         let (inv_line_no, inv_line) = need_line(&mut cur, "troops", rec, Some(id), "inventory")?;
         let inv_toks: Vec<&str> = inv_line.split_whitespace().collect();
-        if inv_toks.len() % 2 != 0 {
+        if !inv_toks.len().is_multiple_of(2) {
             return Err(format!(
                 "{}: inventory line {inv_line_no}: odd token count {}",
                 ctx("troops", rec, Some(id), lineno),
@@ -603,7 +600,7 @@ fn parse_items_with(text: &str, m: &TxtMod) -> Result<Vec<(String, Value)>, Stri
             .map_err(|_| format!("{c}: mesh count '{}' is not a number", toks[3]))?;
         // Validate the declared mesh count against the available token pairs BEFORE any
         // offset arithmetic: `4 + 2 * nmesh` itself can overflow on a corrupt header.
-        if toks.len() < 4 + 17 || (toks.len() - 21) % 2 != 0 || (toks.len() - 21) / 2 != nmesh {
+        if toks.len() < 4 + 17 || !(toks.len() - 21).is_multiple_of(2) || (toks.len() - 21) / 2 != nmesh {
             return Err(format!(
                 "{}: expected header (id name name mesh-count ... {nmesh} mesh pair(s) ... 17 stat fields), found {} token(s)",
                 c,
@@ -820,7 +817,7 @@ fn parse_parties_inner(text: &str) -> Result<Vec<(String, Value)>, String> {
         let nmembers = tok_i128(toks[21], &c)?;
         // Compare without narrowing/overflowing: the suffix must be whole groups of 4 whose
         // count equals the declared member count (toks.len() >= 22 was checked above).
-        if nmembers < 0 || (toks.len() - 22) % 4 != 0 || ((toks.len() - 22) / 4) as i128 != nmembers {
+        if nmembers < 0 || !(toks.len() - 22).is_multiple_of(4) || ((toks.len() - 22) / 4) as i128 != nmembers {
             return Err(format!(
                 "{}: member count {nmembers} does not match {} tokens",
                 c,

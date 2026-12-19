@@ -1,0 +1,11 @@
+OK
+
+== new item items c53_sword like practice_sword (record_items:2)
+  
+  name "C53 Sword"
+  item_flags [itp_type_one_handed_wpn]
+  value 250
+
+
+== appended
+  items c53_sword

@@ -88,13 +88,14 @@ impl Ctx<'_> {
         };
         let reserved = match locked {
             Some(reserved) if max > reserved => {
-                // E0308 (E8_CLASS_GREW): embedded codes use the canonical long token only — no short
-                // parenthetical (W7-11 K4), matching the rendered `error[E0308]` frame.
-                return Err(self.error(
+                // E0308 (E8_CLASS_GREW): the code rides on the Error's `code` field (the build
+                // prints `error[E0308]`), never as a text prefix in the message.
+                return Err(self.error_coded(
+                    crate::error::E8_CLASS_GREW,
                     max_at,
                     &format!(
-                        "E0308: class {} grew to max {max}, past the {reserved} rows saved games already lay out for it \
-                         (slots.lock); keep `max` at {reserved} or less, or give the bigger class a new name",
+                        "class {} grows past the {reserved} rows already saved for it in slots.lock (max {max} > {reserved})\n\
+                         keep 'max' at {reserved} or less, or give the bigger class a new name",
                         name.text
                     ),
                 ))

@@ -1,0 +1,19 @@
+id = "uw-lang"
+name = "UW"
+version = "0.1.0"
+schema_version = 1
+authors = ["UW"]
+description = "UW (universal_warband) language support: syntax highlighting, outline, brackets and the `uw lsp` language server"
+repository = "https://github.com/RobloxPro1453/uw-lang"
+
+[grammars.uw]
+# Zed checks out the grammar with git: repository + rev (commit SHA) and optional path.
+# For local development repository may be a file:// URL; see editors/zed/README.md for
+# details and for `python tools/update_zed_rev.py`, which updates rev.
+repository = "https://github.com/RobloxPro1453/uw-lang"
+rev = "6a4bb1be9a8149a1f0ccaa6d1bed1d844e25661d"
+path = "editors/tree-sitter-uw"
+
+[language_servers.uw-lsp]
+name = "UW LSP"
+languages = ["UW"]

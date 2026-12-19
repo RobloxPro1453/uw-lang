@@ -192,14 +192,13 @@ pub fn parse_presentations(text: &str, m: &TxtMod) -> Result<ParsedOps, String> 
         }
         index += 1;
     }
-    if let Some(c) = count {
-        if pos < toks.len() {
+    if let Some(c) = count
+        && pos < toks.len() {
             return Err(format!(
                 "presentations.txt: trailing tokens after {c} presentations (next: `{}`)",
                 toks[pos]
             ));
         }
-    }
     Ok(ParsedOps {
         table: TABLE.to_string(),
         blocks,
@@ -302,14 +301,13 @@ pub fn parse_presentation_records(text: &str, m: &TxtMod) -> Result<Vec<(String,
         ));
         index += 1;
     }
-    if let Some(c) = count {
-        if pos < toks.len() {
+    if let Some(c) = count
+        && pos < toks.len() {
             return Err(format!(
                 "presentations.txt: trailing tokens after {c} presentations (next: `{}`)",
                 toks[pos]
             ));
         }
-    }
     Ok(out)
 }
 

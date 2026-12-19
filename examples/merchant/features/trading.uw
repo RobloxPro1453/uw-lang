@@ -31,8 +31,7 @@ fn set_status(s: text) {
 
 screen merchant_status_screen {
     on load {
-        merchant_hud = ui.text("")
-        merchant_hud.position = (0.02, 0.94)
+        merchant_hud = ui.text_at("", 0.02, 0.66)
         merchant_hud_on = 1
         merchant_hud.text = merchant_status
     }

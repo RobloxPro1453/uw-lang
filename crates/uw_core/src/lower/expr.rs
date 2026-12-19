@@ -116,7 +116,7 @@ impl Ctx<'_> {
     pub(super) fn text_target(&self, parts: &[String]) -> Option<String> {
         let key = match parts {
             [name] if self.local(name).is_none() => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return None,
         };
         self.texts.get(&key).cloned()
@@ -318,7 +318,11 @@ write it inside the `new … { … }` body whose field takes it",
                 Err(self.error_coded(
                     crate::error::E6_AMBIGUOUS_NAME,
                     path.span,
-                    &format!("`player.{word}` is on more than one side of the player: write {}", options.join(" or ")),
+                    &format!(
+                        "`player.{word}` is ambiguous: it matches more than one field of the player\n\
+                         write the full path instead: {}",
+                        options.join(" or ")
+                    ),
                 ))
             }
         }
@@ -732,6 +736,9 @@ write it inside the `new … { … }` body whose field takes it",
         }
         // `f.count` (a flow) and `h.running` (a flow handle)
         if let Some((last, object)) = parts.split_last() {
+            if let Some(error) = self.flow_none_use(&parts, span) {
+                return Err(error);
+            }
             if last == "count" {
                 if let Some((feature, name, _)) = self.flow_of(object) {
                     return self.flow_count(&feature, &name, span).map(Scaled::Lang);
@@ -785,14 +792,18 @@ write it inside the `new … { … }` body whose field takes it",
                 // An object (`a` of `for a in agent`): the engine's id, as it is.
                 return Ok(Scaled::Engine(Arg::Local(local)));
             }
-            if self.local(name).is_none() {
-                let key = (self.feature.clone(), name.clone());
-                if self.global_kinds.contains_key(&key) {
-                    return Ok(Scaled::Engine(Arg::Global(self.global_for(&self.feature, name))));
-                }
-                if let Some(id) = self.screens.get(&key).or_else(|| self.menus.get(&key)) {
-                    return Ok(Scaled::Engine(Arg::Name(id.clone())));
-                }
+        }
+        let own_key = match parts.as_slice() {
+            [name] if self.local(name).is_none() => Some((self.feature.clone(), name.clone())),
+            [feature, name] => Some(self.qualify(feature, name)),
+            _ => None,
+        };
+        if let Some(key) = own_key {
+            if self.global_kinds.contains_key(&key) {
+                return Ok(Scaled::Engine(Arg::Global(self.global_for(&key.0, &key.1))));
+            }
+            if let Some(id) = self.screens.get(&key).or_else(|| self.menus.get(&key)) {
+                return Ok(Scaled::Engine(Arg::Name(id.clone())));
             }
         }
         if let Some(troop) = self.text_target(&parts) {
@@ -812,11 +823,15 @@ write it inside the `new … { … }` body whose field takes it",
                 Var::Global { name, .. } => Arg::Global(name),
             }));
         }
-        if let [name] = parts.as_slice() {
-            let key = (self.feature.clone(), name.clone());
+        let const_key = match parts.as_slice() {
+            [name] if self.local(name).is_none() => Some((self.feature.clone(), name.clone())),
+            [feature, name] => Some(self.qualify(feature, name)),
+            _ => None,
+        };
+        if let Some(key) = const_key {
             if let Some(constant) = self.consts.get(&key).cloned() {
                 if self.resolving.contains(&key) {
-                    return Err(self.error(span, &format!("constant '{name}' uses itself")));
+                    return Err(self.error(span, &format!("constant '{}' uses itself", key.1)));
                 }
                 self.resolving.push(key);
                 // A colour is the engine's own number (`#FF0000` is its raw rgb): it must not be read as
@@ -824,6 +839,9 @@ write it inside the `new … { … }` body whose field takes it",
                 // language's scale (a number, a bool as 1000, a duration).
                 let value = match &constant {
                     Expr::Color { rgb, .. } => Ok(Scaled::Engine(Arg::Int(i64::from(*rgb)))),
+                    // A path alias keeps the expression's own scale/kind (a kit global or record
+                    // stays engine-sized, a number getter stays language thousandths).
+                    Expr::Path(path) => self.value_path_lang(path, raw),
                     other => self.expr(other).map(Scaled::Lang),
                 };
                 self.resolving.pop();
@@ -986,7 +1004,17 @@ write it inside the `new … { … }` body whose field takes it",
             self.emit(&format!("{kind}_get_slot"), vec![dest.clone(), object, Arg::Name(native)], span)?;
             return Ok(Scaled::Engine(dest));
         }
-        Err(self.error(span, &format!("unknown name '{}'{}", parts.join("."), self.suggest(&parts))))
+        let name = parts.join(".");
+        let advice = self.suggest(&parts);
+        let message = if advice.is_empty() {
+            format!(
+                "'{name}' is not a Native operation, kit constant or local variable\n\
+                 `uw browse` lists every Native operation"
+            )
+        } else {
+            format!("'{name}' is not a Native operation, kit constant or local variable{advice}")
+        };
+        Err(self.error_coded(crate::error::E0001_UNKNOWN_NAME, span, &message))
     }
 
     pub(super) fn call_value(&mut self, call: &Call) -> Result<Arg, Error> {
@@ -1002,6 +1030,9 @@ write it inside the `new … { … }` body whose field takes it",
             return Err(self.tuple_as_number(call, kinds.len()));
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        if let Some(error) = self.flow_none_use(&parts, call.span) {
+            return Err(error);
+        }
         // An fn-typed local shadows a top-level function of the same name: the
         // caller supplied this function value, so the call goes through it, not
         // through the named function it happens to share a name with.

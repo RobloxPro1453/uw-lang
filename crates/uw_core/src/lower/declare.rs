@@ -11,13 +11,17 @@ impl Ctx<'_> {
         for file in files {
             for item in &file.items {
                 match item {
-                    Item::Const { name, value, span } => {
+                    Item::Const { name, value, span, live } => {
                         let key = (file.feature.clone(), name.text.clone());
                         if self.consts.insert(key, value.clone()).is_some() {
                             errors.push(Error {
                                 file: file.feature.clone(),
                                 line: span.line,
-                                message: format!("constant '{}' is declared twice", name.text),
+                                message: if *live {
+                                    format!("`let` '{}' is declared twice", name.text)
+                                } else {
+                                    format!("constant '{}' is declared twice", name.text)
+                                },
                                 ..Default::default()
                             });
                         }
@@ -41,12 +45,7 @@ impl Ctx<'_> {
                         }
                         if *inline {
                             for kind in param_kinds.iter().flatten() {
-                                let problem = if kind.text == "text" {
-                                    Some("an `inline fn` cannot take a text yet: make it a plain `fn`".to_owned())
-                                } else {
-                                    self.param_type_problem(&kind.text)
-                                };
-                                if let Some(message) = problem {
+                                if let Some(message) = self.param_type_problem(&kind.text) {
                                     errors.push(Error { code: "",
                                         file: file.feature.clone(),
                                         line: kind.span.line,
@@ -236,7 +235,7 @@ impl Ctx<'_> {
                         handlers: _,
                         span,
                     } => {
-                        // W8-21: a partial `spawn_records` entry must fail here — the field is
+                        // W8-21: a partial `spawn_records` entry must fail here - the field is
                         // `raw`, so nothing downstream checks the kit tuple's completeness.
                         errors.extend(spawn_records_completeness_errors(file, body));
                         // Every atlas table is a record kind, `ref_tag`-less ones included
@@ -270,6 +269,13 @@ impl Ctx<'_> {
                         };
                         match (reference, table) {
                             (Some(tag), Some(table)) => {
+                                // C5.3: every written field is typed and checked against the kit's
+                                // record schema (`kit-meta/records/<table>.toml`), with English
+                                // errors and suggestions for unknown fields and wrong values.
+                                super::records::validate_record(file, &kind.text, &table, body, errors);
+                                if id.text.contains('{') {
+                                    errors.push(super::records::unexpanded_template_error(file, id, &kind.text));
+                                }
                                 if let Err(message) = self.lock_appended_result(&table, &id.text) {
                                     errors.push(Error { code: "",
                                         file: file.feature.clone(),
@@ -347,6 +353,7 @@ impl Ctx<'_> {
             }
         }
         self.declare_events(files, errors);
+        self.check_live_lets(files, errors);
         // Pre-collect scalar object field identities so list-bound checks recognize scalars declared
         // after a list without altering slot allocation order.
         for file in files {
@@ -1039,11 +1046,22 @@ fn record_operand(source: &str, expr: &Expr) -> String {
 }
 
 fn record_path(path: &Path) -> String {
-    path.parts
+    let dotted = path
+        .parts
         .iter()
         .map(|p| p.text.as_str())
         .collect::<Vec<_>>()
-        .join(".")
+        .join(".");
+    // Record text is the kit's layout: a flag/constant in a record value must be the kit constant
+    // (`tf_hero`), not the UW easy name (`troop.flag.hero`). The easy name comes from
+    // kit-meta/easy/constants.json; the record layer (`uw_decomp::records`) only knows kit names
+    // (plus the dotted-underscores spelling for families whose easy name happens to match). Map
+    // through the kit vocabulary so every family (troop.flag.*, overlay.flag.*, text.flag.*, …)
+    // reaches the record writer as its constant; references and plain paths stay as written.
+    if let Some(native) = kit::kit_constant(&dotted) {
+        return native.to_owned();
+    }
+    dotted
 }
 
 fn record_op(op: BinOp) -> &'static str {
@@ -1066,6 +1084,114 @@ fn record_op(op: BinOp) -> &'static str {
         BinOp::BitXor => "^",
         BinOp::Shl => "<<",
         BinOp::Shr => ">>",
+    }
+}
+
+impl Ctx<'_> {
+    /// C4.3 / K10: a top-level `let` is a live, read-only name. Check after every file's functions
+    /// and events are declared that its expression has no side effects (the C2.2 rule for `when`
+    /// conditions). Assignment and the let/var name mix are checked earlier, in `modules` (before
+    /// any lowering runs), so those errors come back on their own.
+    pub(super) fn check_live_lets(&mut self, files: &[File], errors: &mut Vec<Error>) {
+        for file in files {
+            self.enter(file);
+            for item in &file.items {
+                if let Item::Const { name, value, span, live: true } = item {
+                    let mut seen = Vec::new();
+                    if let Some(reason) = self.live_side_effect(value, &mut seen) {
+                        errors.push(Error {
+                            code: "",
+                            file: file.feature.clone(),
+                            line: span.line,
+                            message: format!(
+                                "the top-level `let` `{}` is a live name and must be side-effect free \
+                                 (it is worked out again at every read), but it {reason}\n  \
+                                 keep the expression pure; do the change in an event, function or `when` body",
+                                name.text
+                            ),
+                            span: Some((span.start, span.end)),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    /// The first side effect in a live `let`'s expression, in the C2.2 sense: a kit action
+    /// (`run` property), a non-pure user function, a kit script, a flow start/wait/after, or a
+    /// top-level name whose own expression has one (followed through `consts`).
+    fn live_side_effect(&self, e: &Expr, seen: &mut Vec<(String, String)>) -> Option<String> {
+        let mut found: Option<String> = None;
+        let mut names: Vec<(String, String)> = Vec::new();
+        visit_exprs(e, &mut |inner| {
+            if found.is_some() {
+                return;
+            }
+            match inner {
+                Expr::Start { .. } => found = Some("starts a flow (`start`)".to_owned()),
+                Expr::Wait { .. } => found = Some("waits (`wait`)".to_owned()),
+                Expr::After { .. } => found = Some("starts a delayed block (`after`)".to_owned()),
+                Expr::Call(call) => {
+                    let parts: Vec<String> = call.callee.parts.iter().map(|p| p.text.clone()).collect();
+                    if let Some((script, _, _)) = self.user_fn(&parts) {
+                        let key = match parts.as_slice() {
+                            [name] => (self.feature.clone(), name.clone()),
+                            [feature, name] => self.qualify(feature, name),
+                            _ => return,
+                        };
+                        if !self.pure_fns.contains(&key) {
+                            found = Some(format!(
+                                "calls `{}`, which changes the game",
+                                script.trim_start_matches("script_")
+                            ));
+                        }
+                    } else if let Some(script) = self.kit_script(&parts) {
+                        found = Some(format!(
+                            "calls `{}`, which changes the game",
+                            script.trim_start_matches("script_")
+                        ));
+                    } else if let Some(hit) =
+                        self.find_property_for(&parts, Some(call.args.len()), props::PropRole::Any)
+                    {
+                        let prop = &self.data.properties[hit.prop];
+                        let pure_value_ns = prop.path.starts_with("math.")
+                            || prop.path.starts_with("value.");
+                        if !prop.run.is_empty() && !pure_value_ns {
+                            found = Some(format!("calls `{}`, which changes the game", prop.path));
+                        }
+                    } else if parts.len() == 1 && self.classes.contains_key(&parts[0]) {
+                        found = Some(format!("calls the class constructor `{}`, which allocates a row", parts[0]));
+                    }
+                }
+                Expr::Path(path) => {
+                    let parts: Vec<&str> = path.parts.iter().map(|p| p.text.as_str()).collect();
+                    let key = match parts.as_slice() {
+                        [name] => (self.feature.clone(), (*name).to_owned()),
+                        [feature, name] => self.qualify(feature, name),
+                        _ => return,
+                    };
+                    if self.consts.contains_key(&key) {
+                        names.push(key);
+                    }
+                }
+                _ => {}
+            }
+        });
+        if found.is_some() {
+            return found;
+        }
+        for key in names {
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key.clone());
+            if let Some(value) = self.consts.get(&key) {
+                if let Some(reason) = self.live_side_effect(value, seen) {
+                    return Some(reason);
+                }
+            }
+        }
+        None
     }
 }
 
@@ -1129,12 +1255,48 @@ mod tests {
         );
     }
 
+    #[test]
+    fn record_value_text_writes_easy_constants_as_kit_constants() {
+        // DIL_V1 §12.1 + kit-meta/easy/constants.json: `troop.flag.hero` is the UW easy name of
+        // the kit constant `tf_hero`; record text is kit layout and must carry the kit name so
+        // the record layer encodes the flag list to the packed number (E0218 regression).
+        let word = |text: &str| Ident { text: text.to_owned(), span: Span::default() };
+        let path = |text: &str| {
+            Expr::Path(Path { parts: vec![word(text)], span: Span::default() })
+        };
+        let dotted = |text: &str| {
+            Expr::Path(Path {
+                parts: text.split('.').map(word).collect(),
+                span: Span::default(),
+            })
+        };
+        let list = |items: Vec<Expr>| Expr::Tuple {
+            items,
+            span: Span { start: 0, end: 1, line: 1 },
+        };
+        let body = vec![
+            (word("troop_flags"), list(vec![dotted("troop.flag.hero"), dotted("troop.flag.female")])),
+            (word("presentation_flags"), list(vec![dotted("overlay.flag.read_only")])),
+            (word("flags"), list(vec![dotted("mnf.enable_hot_keys"), dotted("mnf_scope_x")])),
+            // kit names stay as written; a record reference is not a constant.
+            (word("mesh_flags"), list(vec![path("render_order_plus_1")])),
+            (word("icon"), path("map_icon.town")),
+        ];
+        let text = super::record_body_text("[", &body);
+        assert!(text.contains("troop_flags [tf_hero, tf_female]"), "{text}");
+        assert!(text.contains("presentation_flags [prsntf_read_only]"), "{text}");
+        assert!(text.contains("flags [mnf_enable_hot_keys, mnf_scope_x]"), "{text}");
+        assert!(text.contains("mesh_flags [render_order_plus_1]"), "{text}");
+        assert!(text.contains("icon map_icon.town"), "{text}");
+    }
+
     fn probe_file() -> File {
         File {
             feature: "probe".to_owned(),
             module: String::new(),
             items: Vec::new(),
             imports: Vec::new(),
+            bindings: Default::default(),
             path: String::new(),
             source: String::new(),
             warnings: Vec::new(),

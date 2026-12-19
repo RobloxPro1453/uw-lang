@@ -233,9 +233,11 @@ mod tests {
     /// A folder whose three name lists are loaded: two variables, two quick strings
     /// (the second with empty text), two troops, one script.
     fn loaded() -> TxtMod {
-        let mut m = TxtMod::default();
-        m.variables = vec!["g_a".to_owned(), "g_b".to_owned()];
-        m.quick_strings = vec!["hello".to_owned(), String::new()];
+        let mut m = TxtMod {
+            variables: vec!["g_a".to_owned(), "g_b".to_owned()],
+            quick_strings: vec!["hello".to_owned(), String::new()],
+            ..Default::default()
+        };
         m.set_ids("troops", vec!["trp_a".to_owned(), "trp_b".to_owned()]);
         m.set_ids("scripts", vec!["script_one".to_owned()]);
         m

@@ -7,7 +7,7 @@ use std::fs;
 
 use uw_atlas::Atlas;
 use uw_core::ast::{
-    AssignOp, Block, Call, Expr, File, Ident, Item, Path, Span, Stmt, TextPart, VarDecl,
+    AssignOp, BinOp, Block, Call, Expr, File, Ident, Item, Path, Span, Stmt, TextPart, VarDecl, Wait,
 };
 use uw_core::lower::{CoreData, lower};
 use uw_core::{Arg, Lowered, Op};
@@ -44,7 +44,10 @@ const ATLAS: &str = r#"{
     {"name": "key_is_down", "code": 26, "line": null, "signature": "", "lhs": false, "can_fail": true, "global_lhs": false},
     {"name": "troop_set_name", "code": 27, "line": null, "signature": "", "lhs": false, "can_fail": false, "global_lhs": false},
     {"name": "str_store_string", "code": 28, "line": null, "signature": "", "lhs": false, "can_fail": false, "global_lhs": false},
-    {"name": "party_set_name", "code": 29, "line": null, "signature": "", "lhs": false, "can_fail": false, "global_lhs": false}
+    {"name": "party_set_name", "code": 29, "line": null, "signature": "", "lhs": false, "can_fail": false, "global_lhs": false},
+    {"name": "val_mod", "code": 30, "line": null, "signature": "", "lhs": true, "can_fail": false, "global_lhs": true},
+    {"name": "call_script", "code": 31, "line": null, "signature": "", "lhs": false, "can_fail": false, "global_lhs": false},
+    {"name": "store_mission_timer_c_msec", "code": 32, "line": null, "signature": "", "lhs": true, "can_fail": false, "global_lhs": false}
   ],
   "hooks": ["game_start"],
   "ranges": [],
@@ -127,6 +130,15 @@ fn find<'a>(ops: &'a [Op], name: &str) -> &'a Op {
         .unwrap_or_else(|| panic!("no '{name}' in {ops:?}"))
 }
 
+fn script<'a>(lowered: &'a Lowered, name: &str) -> &'a [Op] {
+    &lowered
+        .scripts
+        .iter()
+        .find(|(script, _)| script == name)
+        .unwrap_or_else(|| panic!("no script {name}"))
+        .1
+}
+
 // ---- builders (no parser yet: T-132 writes it) --------------------------------------------------
 
 fn span(line: u32) -> Span {
@@ -151,7 +163,7 @@ fn text(value: &str, line: u32) -> Expr {
 }
 
 fn file(feature: &str, items: Vec<Item>) -> File {
-    File { feature: feature.to_owned(), module: feature.to_owned(), items, imports: Vec::new(), path: String::new(), source: String::new(), warnings: Vec::new() }
+    File { feature: feature.to_owned(), module: feature.to_owned(), items, imports: Vec::new(), bindings: Default::default(), path: String::new(), source: String::new(), warnings: Vec::new() }
 }
 
 fn var(name: &str, init: Option<Expr>, range: Option<(i64, i64)>, line: u32) -> Item {
@@ -183,6 +195,48 @@ fn on_start(body: Block) -> Item {
         max: None,
         body,
         span: span(1),
+    }
+}
+
+fn event_item(name: &str, params: &[&str], line: u32) -> Item {
+    Item::Event {
+        name: ident(name, line),
+        params: params.iter().map(|param| ident(param, line)).collect(),
+        param_kinds: vec![None; params.len()],
+        span: span(line),
+    }
+}
+
+fn call(callee: &[&str], args: Vec<Expr>, line: u32) -> Call {
+    Call {
+        callee: path(callee, line),
+        names: vec![None; args.len()],
+        args,
+        span: span(line),
+    }
+}
+
+fn flow_fn(name: &str, body: Block, line: u32) -> Item {
+    Item::Fn {
+        inline: false,
+        name: ident(name, line),
+        params: Vec::new(),
+        param_kinds: Vec::new(),
+        param_defaults: Vec::new(),
+        ret_kind: None,
+        ret_tuple: Vec::new(),
+        max: None,
+        body,
+        span: span(line),
+    }
+}
+
+fn eq(left: &[&str], milli_value: i64, line: u32) -> Expr {
+    Expr::Binary {
+        op: BinOp::Eq,
+        left: Box::new(Expr::Path(path(left, line))),
+        right: Box::new(milli(milli_value, line)),
+        span: span(line),
     }
 }
 
@@ -369,6 +423,11 @@ fn an_int_unit_divides_by_a_thousand_at_the_boundary() {
 path = "player.level"
 unit = "int"
 set = [{ op = "assign", args = ["$uw_main_level", "{value}"] }]
+
+# std.ui holds overlays in variables; a kind is known by a word that works on it
+[[property]]
+path = "ui.text"
+set = [{ op = "overlay_set_text", args = ["{object}", "{value}"] }]
 "#,
         "test.toml",
     )
@@ -403,6 +462,155 @@ set = [{ op = "assign", args = ["$uw_main_level", "{value}"] }]
     let store = ops.last().expect("the store");
     assert_eq!(store.args[0], Arg::Global("$uw_main_level".to_owned()));
     assert_eq!(store.args[1], divide.args[0], "the divided value is what gets stored");
+}
+
+// ---- `on` of a mod event and `wait <event>` (D5k baseline: what already stands before the change) ----
+
+#[test]
+fn a_mod_event_listener_is_its_own_script_called_by_the_event_dispatch() {
+    // `event done(q: number)` + `on done(q) when q == 3 { seen = q }` in one file.
+    let files = vec![file(
+        "main",
+        vec![
+            var("seen", Some(milli(0, 1)), None, 1),
+            event_item("done", &["q"], 2),
+            Item::On {
+                event: path(&["done"], 3),
+                bound: Some(ident("q", 3)),
+                bound_kind: None,
+                more: Vec::new(),
+                when: Some(eq(&["q"], 3000, 3)),
+                max: None,
+                body: vec![assign(
+                    &["seen"],
+                    AssignOp::Set,
+                    Expr::Path(path(&["q"], 4)),
+                    4,
+                )],
+                span: span(3),
+            },
+        ],
+    )];
+    let lowered = lower_all(&files);
+    let dispatch = script(&lowered, "uw_main_done");
+    assert!(
+        dispatch.iter().any(|op| {
+            op.name == "call_script"
+                && op.args.first() == Some(&Arg::Name("script_uwon_main_done_1".into()))
+        }),
+        "the event script calls its listener: {dispatch:?}"
+    );
+    let listener = script(&lowered, "uwon_main_done_1");
+    let eq = find(listener, "eq");
+    assert_eq!(eq.args, vec![Arg::Local(":q".into()), Arg::Int(3000)], "`when` gates the listener: {listener:?}");
+    let store = find(listener, "assign");
+    assert_eq!(
+        store.args,
+        vec![Arg::Global("$uw_main_seen".into()), Arg::Local(":q".into())],
+        "the body writes the feature variable from the bound event value: {listener:?}"
+    );
+    assert!(
+        !lowered.scripts.iter().any(|(name, _)| name.ends_with("__step")),
+        "a listener with no `wait` makes no flow scripts: {:?}",
+        lowered.scripts.iter().map(|(name, _)| name).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn wait_for_a_mod_event_lowers_to_a_hidden_listener_and_polls_its_pending_flag() {
+    // `event done(q: number)` + `fn f() { wait done(q) when q == 3; seen = q }`: the wait is a
+    // flow state, its hidden listener stores q and sets the pending flag, and the step branch
+    // polls the flag, fills `q` and clears it.
+    let files = vec![file(
+        "main",
+        vec![
+            var("seen", Some(milli(0, 1)), None, 1),
+            event_item("done", &["q"], 2),
+            flow_fn(
+                "f",
+                vec![
+                    Stmt::Wait {
+                        what: Wait::On {
+                            call: call(&["done"], vec![Expr::Path(path(&["q"], 3))], 3),
+                            when: Some(eq(&["q"], 3000, 3)),
+                        },
+                        span: span(3),
+                    },
+                    assign(
+                        &["seen"],
+                        AssignOp::Set,
+                        Expr::Path(path(&["q"], 4)),
+                        4,
+                    ),
+                ],
+                3,
+            ),
+        ],
+    )];
+    let lowered = lower_all(&files);
+    let dispatch = script(&lowered, "uw_main_done");
+    assert!(
+        dispatch.iter().any(|op| {
+            op.name == "call_script"
+                && op.args.first() == Some(&Arg::Name("script_uwon_main_done_1".into()))
+        }),
+        "the hidden listener is an ordinary listener of `done`: {dispatch:?}"
+    );
+    let listener = script(&lowered, "uwon_main_done_1");
+    let flag = "$uw_main__uw_ev_main_f_1";
+    let pending = "$uw_main__uw_ev_main_f_1_p0";
+    assert!(
+        listener.iter().any(|op| op.name == "eq" && op.args == vec![Arg::Local(":q".into()), Arg::Int(3000)]),
+        "`when` is tested in the listener at the emit: {listener:?}"
+    );
+    assert!(
+        listener.iter().any(|op| {
+            op.name == "eq"
+                && op.args
+                    == vec![Arg::Global("$uw_main_f__state".into()), Arg::Int(1)]
+        }),
+        "only an event arriving while the flow waits at state 1 counts: {listener:?}"
+    );
+    assert!(
+        listener.iter().any(|op| {
+            op.name == "assign"
+                && op.args == vec![Arg::Global(pending.into()), Arg::Local(":q".into())]
+        }),
+        "the listener stores the event value: {listener:?}"
+    );
+    assert!(
+        listener.iter().any(|op| {
+            op.name == "assign" && op.args == vec![Arg::Global(flag.into()), Arg::Int(1000)]
+        }),
+        "the listener raises the pending flag: {listener:?}"
+    );
+    let step = script(&lowered, "uw_main_f__step");
+    assert!(
+        step.iter().any(|op| {
+            op.name == "neq" && op.args == vec![Arg::Global(flag.into()), Arg::Int(0)]
+        }),
+        "the step branch polls the pending flag: {step:?}"
+    );
+    assert!(
+        step.iter().any(|op| {
+            op.name == "assign"
+                && op.args == vec![Arg::Local(":q".into()), Arg::Global(pending.into())]
+        }),
+        "resuming fills the bound name from the stored value: {step:?}"
+    );
+    assert!(
+        step.iter().any(|op| {
+            op.name == "assign" && op.args == vec![Arg::Global(flag.into()), Arg::Int(0)]
+        }),
+        "resuming clears the pending flag: {step:?}"
+    );
+    let start = script(&lowered, "uw_main_f");
+    assert!(
+        start.iter().any(|op| {
+            op.name == "assign" && op.args == vec![Arg::Global(flag.into()), Arg::Int(0)]
+        }),
+        "entering the wait starts with no pending event: {start:?}"
+    );
 }
 
 // ---- the vocabulary is data, not code ------------------------------------------------------------

@@ -1,0 +1,47 @@
+// inline_text_probe (L04 / B2.1k): a text argument of an `inline fn` gets a string register of
+// its own. Writing the parameter inside the body changes only the body's copy; the caller's
+// `let` texts keep their words after the expansion (no script call is involved).
+// In a scene press Q once (line_no starts at 0 on a new game). Expected messages, in order:
+//   "UW inline text 1: start"
+//   "UW inline text 2: says plain"      "UW inline text 2: writes changed"
+//   "UW inline text 3: says keep"       "UW inline text 3: writes changed"
+//   "UW inline text 4: echo hello"
+//   "UW inline text 5: echo tag 0"
+//   "UW inline text 6: caller keep is still keep"
+//   "UW inline text 7: caller tagged is still tag 0"
+//   "UW inline text 8: done"
+
+var line_no = 0
+
+inline fn say(who: text) {
+  line_no += 1
+  display.message("UW inline text {line_no}: says {who}")
+  who = "changed"
+  display.message("UW inline text {line_no}: writes {who}")
+}
+
+inline fn echo(msg) {
+  line_no += 1
+  display.message("UW inline text {line_no}: echo {msg}")
+}
+
+fn run() {
+  let keep = "keep"
+  let tagged = "tag {line_no}"
+  line_no += 1
+  display.message("UW inline text {line_no}: start")
+  say("plain")
+  say(keep)
+  echo("hello")
+  echo(tagged)
+  line_no += 1
+  display.message("UW inline text {line_no}: caller keep is still {keep}")
+  line_no += 1
+  display.message("UW inline text {line_no}: caller tagged is still {tagged}")
+  line_no += 1
+  display.message("UW inline text {line_no}: done")
+}
+
+on key.pressed(q) {
+  run()
+}

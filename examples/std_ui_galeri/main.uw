@@ -1,0 +1,775 @@
+// examples/std_ui_galeri/main.uw - U09 std.ui gallery experiment mod.
+//
+// Every std.ui component (STD_UI_TASARIM §3-§5) is shown on a fine grid at known coordinates, each
+// with a magenta plus marking the (x, y) visible bottom-left corner it should occupy and a small
+// caption naming its std.ui function. The owner approves alignment from one screenshot per page.
+// All code is ordinary UW (std/ui.uw helpers, screens, kit words); every Native name comes from the
+// kit, and every menu stays at 16 options or fewer (the long menu demo splits with DEVAMI).
+//
+// Flow: New Game -> the gallery menu opens directly (character creation skipped, as in deney_ui).
+// If a screen closes to the map, Camp -> "Std.UI galerisi (U09)" opens the same menu again.
+// Screen texts are plain ASCII Turkish so the game font does not break (i/s/g for the dotted letters).
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"  // Borcha's face code from the kit (alex/start_probe)
+
+var ilk_giris = 0
+
+// Long-menu demo values computed with ui.menu_pages / ui.menu_page_start in on game.start; the defaults
+// keep the menu text valid even before that hook runs.
+var galeri_uzun_sayfa = 2
+var galeri_ilk_bas = 0
+var galeri_ikinci_bas = 14
+
+on game.start {
+    galeri_uzun_sayfa = ui.menu_pages(18, 14)
+    galeri_ilk_bas = ui.menu_page_start(0, 14)
+    galeri_ikinci_bas = ui.menu_page_start(1, 14)
+    player.raise_attribute(ca.strength, 3)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 1)
+    player.raise_attribute(ca.charisma, 2)
+    player.raise_skill(skill.athletics, 2)
+    player.raise_skill(skill.power_strike, 1)
+    player.raise_skill(skill.riding, 1)
+    player.raise_skill(skill.leadership, 1)
+    player.add_gold(300)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+    player.relocate_near_party(party.town_6, 1)
+}
+
+// Skip Native's start questions; the engine's own character window / face editor follows.
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+// The engine opens start_phase_2 after the face editor: give the hero a name/face and open the menu.
+on menu.start_phase_2.enter {
+    if ilk_giris == 0 {
+        ilk_giris = 1
+        player.name = "Galeri"
+        player.face_keys = FACE
+        galeri_menu.jump()
+    } else {
+        screen.map()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Gallery frame helpers: dark backdrop, fine grid (every 0.05, thicker every 0.1), coordinate labels,
+// title + legend, magenta plus marker and small captions. Every helper is plain UW on ui.panel/ui.text_at.
+// ---------------------------------------------------------------------------------------------------
+
+// Thin magenta plus at (x, y): marks the intended visible bottom-left corner of a component.
+fn arti(x, y) {
+    let v = ui.panel(x - 0.0008, y - 0.012, x + 0.0008, y + 0.012)
+    v.color = #FF00FF
+    let h = ui.panel(x - 0.012, y - 0.001, x + 0.012, y + 0.001)
+    h.color = #FF00FF
+}
+
+// Small muted coordinate axis label (size 0.52).
+fn eksen(s: text, x, y) {
+    let t = ui.text_at(s, x, y)
+    t.color = #6F829B
+    t.size = (0.52, 0.52)
+}
+
+// Small grey caption above a component: function name and placed coordinate.
+fn galeri_caption(s: text, x, y) {
+    let t = ui.text_at(s, x, y)
+    t.color = #93A6BD
+    t.size = (0.58, 0.58)
+}
+
+// Gold page title at the top of a gallery page (size 0.92).
+fn galeri_baslik(s: text) {
+    let t = ui.text_at(s, 0.058, 0.701)
+    t.color = #E8D9A0
+    t.size = (0.92, 0.92)
+}
+
+// Draws the dark backdrop, the grid, axis labels, legend and the bottom-right close button.
+// Returns the close button so the screen compares it in on event_state_change(o).
+fn galeri_cerceve(): ui {
+    let bg = ui.panel(0.01, 0.01, 0.99, 0.74)
+    bg.color = #0D1117
+    bg.alpha = 245
+    // Vertical grid lines every 0.05 (x = 0.05..0.95), thicker on 0.1 multiples.
+    for i in 1..20 {
+        let gx = i * 0.05
+        let v = ui.panel(gx - 0.0007, 0.035, gx + 0.0007, 0.662)
+        if i % 2 == 0 {
+            v.color = #2C3D53
+        } else {
+            v.color = #1B2635
+        }
+    }
+    // Horizontal grid lines every 0.05 (y = 0.05..0.65), thicker on 0.1 multiples.
+    for i in 1..14 {
+        let gy = i * 0.05
+        let h = ui.panel(0.03, gy - 0.0008, 0.97, gy + 0.0008)
+        if i % 2 == 0 {
+            h.color = #2C3D53
+        } else {
+            h.color = #1B2635
+        }
+    }
+    // Coordinate labels: x along the top of the grid, y along the left edge.
+    eksen("0.1", 0.094, 0.669)
+    eksen("0.2", 0.194, 0.669)
+    eksen("0.3", 0.294, 0.669)
+    eksen("0.4", 0.394, 0.669)
+    eksen("0.5", 0.494, 0.669)
+    eksen("0.6", 0.594, 0.669)
+    eksen("0.7", 0.694, 0.669)
+    eksen("0.8", 0.794, 0.669)
+    eksen("0.9", 0.894, 0.669)
+    eksen("0.1", 0.004, 0.097)
+    eksen("0.2", 0.004, 0.197)
+    eksen("0.3", 0.004, 0.297)
+    eksen("0.4", 0.004, 0.397)
+    eksen("0.5", 0.004, 0.497)
+    eksen("0.6", 0.004, 0.597)
+    let ex = ui.text_at("mor arti = gorunur sol-alt (x,y) | izgara 0.05, kalin 0.1", 0.52, 0.705)
+    ex.color = #8EA2BA
+    ex.size = (0.52, 0.52)
+    let k = ui.button_at("Kapat / Esc", 0.84, 0.055)
+    k.color = #FFFFFF
+    return k
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Menus. The gallery menu has 7 options; the long-menu demo uses two menus computed with menu_pages
+// (18 entries, 14 per page -> 2 pages): page 1 has 14 options + DEVAMI + Geri = 16, page 2 has 4 + 2.
+// ---------------------------------------------------------------------------------------------------
+
+menu galeri_menu {
+    text = "STD.UI GALERI (U09) - Her sayfa tek ekran goruntusu: mor arti = bilesenin gorunur sol-alt kosesi (x,y), izgara 0.05 (kalin 0.1).^Sayfayi sec; ekrandan 'Kapat / Esc' ile bu menuye don. Ornek yazilar ASCII'dir (font bozulmasin)."
+    option s1 "1 - Temel bilesenler: label, title, note, dugmeler, checkbox, slider, number, entry, choice, dropdown" {
+        galeri_1.start()
+    }
+    option s2 "2 - Liste, resim, cubuk, ipucu: list_view, list_row, item_image, portrait, portrait_button, tip, bar" {
+        galeri_2.start()
+    }
+    option s3 "3 - Pencere, sekmeler, onay, HUD: window, tabs, confirm, leave_to, leave_to_map, hud_resume" {
+        galeri_3.start()
+    }
+    option s4 "4 - Tablo ve dagitim: table_header/row/rule/band, column, advance, row, row_x, grid" {
+        galeri_4.start()
+    }
+    option uzun "Uzun menu demosu (ui.menu_pages + DEVAMI)" {
+        uzun_menu_1.jump()
+    }
+    option hud "HUD ekranini ac (galeri_hud)" {
+        galeri_hud.start()
+    }
+    option harita "Haritaya don" {
+        screen.map()
+    }
+}
+
+menu uzun_menu_1 {
+    text = "UZUN MENU DEMOSU (sayfa 1 / {galeri_uzun_sayfa}) - ui.menu_pages(18, 14) = {galeri_uzun_sayfa} sayfa; ui.menu_page_start(0, 14) = {galeri_ilk_bas}.^Bu menude 14 ornek secenek + DEVAMI + Geri = 16 secenek var (sinir 16). Devami icin DEVAMI'ya bas."
+    option u01 "Ornek secenek 1" {
+        display.message("menu_pages: secenek 1")
+    }
+    option u02 "Ornek secenek 2" {
+        display.message("menu_pages: secenek 2")
+    }
+    option u03 "Ornek secenek 3" {
+        display.message("menu_pages: secenek 3")
+    }
+    option u04 "Ornek secenek 4" {
+        display.message("menu_pages: secenek 4")
+    }
+    option u05 "Ornek secenek 5" {
+        display.message("menu_pages: secenek 5")
+    }
+    option u06 "Ornek secenek 6" {
+        display.message("menu_pages: secenek 6")
+    }
+    option u07 "Ornek secenek 7" {
+        display.message("menu_pages: secenek 7")
+    }
+    option u08 "Ornek secenek 8" {
+        display.message("menu_pages: secenek 8")
+    }
+    option u09 "Ornek secenek 9" {
+        display.message("menu_pages: secenek 9")
+    }
+    option u10 "Ornek secenek 10" {
+        display.message("menu_pages: secenek 10")
+    }
+    option u11 "Ornek secenek 11" {
+        display.message("menu_pages: secenek 11")
+    }
+    option u12 "Ornek secenek 12" {
+        display.message("menu_pages: secenek 12")
+    }
+    option u13 "Ornek secenek 13" {
+        display.message("menu_pages: secenek 13")
+    }
+    option u14 "Ornek secenek 14" {
+        display.message("menu_pages: secenek 14")
+    }
+    option devami "DEVAMI: secenek 15 - 18 (sayfa 2)" {
+        uzun_menu_2.jump()
+    }
+    option geri "Galeri menusune don" {
+        galeri_menu.jump()
+    }
+}
+
+menu uzun_menu_2 {
+    text = "UZUN MENU DEMOSU (sayfa 2 / {galeri_uzun_sayfa}) - ui.menu_page_start(1, 14) = {galeri_ikinci_bas}.^Son 4 ornek secenek burada; Onceki sayfa ile 1. sayfaya don."
+    option u15 "Ornek secenek 15" {
+        display.message("menu_pages: secenek 15")
+    }
+    option u16 "Ornek secenek 16" {
+        display.message("menu_pages: secenek 16")
+    }
+    option u17 "Ornek secenek 17" {
+        display.message("menu_pages: secenek 17")
+    }
+    option u18 "Ornek secenek 18" {
+        display.message("menu_pages: secenek 18")
+    }
+    option onceki "Onceki sayfa" {
+        uzun_menu_1.jump()
+    }
+    option kapat "Galeri menusune don" {
+        galeri_menu.jump()
+    }
+}
+
+// The ordinary UW transition menu used by ui.leave_to_map (11B pattern): on enter calls screen.map().
+menu uw_std_to_map {
+    text = "Haritaya donuluyor."
+    on enter {
+        screen.map()
+    }
+    option tamam "Devam" {
+        screen.map()
+    }
+}
+
+// Fallback entry from the map after returning to the map or if a screen closes to the map.
+extend menu.camp {
+    option galeri_open "Std.UI galerisi (U09)" {
+        galeri_menu.jump()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Page 1 - basic components: title, label, note, text_button, menu_button, checkbox, slider_row,
+// number, entry, choice, dropdown (all placed by the layout cursor, two columns of six rows).
+// ---------------------------------------------------------------------------------------------------
+
+var p1_kapat: ui
+var p1_baslik: ui
+var p1_etiket: ui
+var p1_not: ui
+var p1_yazi: ui
+var p1_menu: ui
+var p1_kutu: ui
+var p1_slider: ui
+var p1_slider_yazi: ui
+var p1_numara: ui
+var p1_giris: ui
+var p1_secim: ui
+var p1_acilir: ui
+var p1_d1: ui
+var p1_d2: ui
+var p1_d3: ui
+var p1_tik_yazi = 0
+var p1_tik_menu = 0
+var p1_kutu_val = 1
+var p1_sv = 40
+var p1_sayi_val = 12
+var p1_metin: text = "Merhaba"
+var p1_ch = 1
+var p1_dd = 0
+
+screen galeri_1 {
+    on load {
+        p1_kapat = galeri_cerceve()
+        galeri_baslik("SAYFA 1 - Temel bilesenler (std.ui)")
+        // Reset the demo state so readouts always match the created widgets.
+        p1_tik_yazi = 0
+        p1_tik_menu = 0
+        p1_kutu_val = 1
+        p1_sv = 40
+        p1_sayi_val = 12
+        p1_metin = "Merhaba"
+        p1_ch = 1
+        p1_dd = 0
+        let c: list[8] of number
+        // Left column x = 0.08, width 0.38, rows y = 0.60, 0.52, 0.44, 0.36, 0.28, 0.20.
+        ui.column(c, 0.08, 0.60, 0.38, 0.08)
+        galeri_caption("ui.title @ (0.08, 0.60)", 0.08, 0.634)
+        p1_baslik = ui.title(c, "Baslik: ui.title")
+        galeri_caption("ui.label @ (0.08, 0.52)", 0.08, 0.554)
+        p1_etiket = ui.label(c, "Etiket: ui.label")
+        galeri_caption("ui.note @ (0.08, 0.44)", 0.08, 0.474)
+        p1_not = ui.note(c, "Kucuk not: ui.note")
+        galeri_caption("ui.text_button @ (0.08, 0.36)", 0.08, 0.394)
+        p1_yazi = ui.text_button(c, "Yazi dugmesi: ui.text_button")
+        galeri_caption("ui.menu_button @ (0.08, 0.28)", 0.08, 0.314)
+        p1_menu = ui.menu_button(c, "Menu dugmesi: ui.menu_button")
+        galeri_caption("ui.checkbox @ (0.08, 0.20)", 0.08, 0.234)
+        p1_kutu = ui.checkbox(c[0], c[1], "Onay kutusu: ui.checkbox", true)
+        ui.advance(c)
+        // Right column x = 0.53, width 0.40, same row y values.
+        ui.column(c, 0.53, 0.60, 0.40, 0.08)
+        galeri_caption("ui.slider_row @ (0.53, 0.60) + ui.slider_live", 0.53, 0.634)
+        let (sl1, vt1) = ui.slider_row(c, p1_sv, 0, 100)
+        p1_slider = sl1
+        p1_slider_yazi = vt1
+        galeri_caption("ui.number @ (0.53, 0.52) [0..50]", 0.53, 0.554)
+        p1_numara = ui.number(c, p1_sayi_val, 0, 50)
+        galeri_caption("ui.entry @ (0.53, 0.44) - yaz ve Enter", 0.53, 0.474)
+        p1_giris = ui.entry(c, p1_metin)
+        p1_giris.obtain_focus()
+        galeri_caption("ui.choice @ (0.53, 0.36) [Dusuk, Orta, Yuksek]", 0.53, 0.394)
+        p1_secim = ui.choice(c, p1_ch)
+        p1_secim.add_item("Dusuk")
+        p1_secim.add_item("Orta")
+        p1_secim.add_item("Yuksek")
+        galeri_caption("ui.dropdown @ (0.53, 0.28) [Kirmizi, Yesil, Mavi]", 0.53, 0.314)
+        p1_acilir = ui.dropdown(c, p1_dd)
+        p1_acilir.add_item("Kirmizi")
+        p1_acilir.add_item("Yesil")
+        p1_acilir.add_item("Mavi")
+        let ip = ui.text_at("Dene: dugmeler, kutu, kaydirici, yaz, sec.", 0.53, 0.208)
+        ip.color = #9FB3C8
+        ip.size = (0.58, 0.58)
+        // Magenta plus markers at every component's intended visible bottom-left corner.
+        arti(0.08, 0.60)
+        arti(0.08, 0.52)
+        arti(0.08, 0.44)
+        arti(0.08, 0.36)
+        arti(0.08, 0.28)
+        arti(0.08, 0.20)
+        arti(0.53, 0.60)
+        arti(0.53, 0.52)
+        arti(0.53, 0.44)
+        arti(0.53, 0.36)
+        arti(0.53, 0.28)
+        // Live readouts of the widget values (updated in the handlers below).
+        p1_d1 = ui.text_at("Dugmeler: yazi {p1_tik_yazi} | menu {p1_tik_menu} | onay kutusu {p1_kutu_val}", 0.06, 0.112)
+        p1_d1.color = #9FE0A0
+        p1_d1.size = (0.64, 0.64)
+        p1_d2 = ui.text_at("Girisler: kaydirici {p1_sv} | sayi {p1_sayi_val} | metin '{p1_metin}'", 0.06, 0.086)
+        p1_d2.color = #9FE0A0
+        p1_d2.size = (0.64, 0.64)
+        p1_d3 = ui.text_at("Secimler: choice {p1_ch} | dropdown {p1_dd}", 0.06, 0.060)
+        p1_d3.color = #9FE0A0
+        p1_d3.size = (0.64, 0.64)
+    }
+    on event_state_change(o) {
+        if o == p1_kapat {
+            ui.leave_to(galeri_menu)
+        }
+        if o == p1_yazi {
+            p1_tik_yazi += 1
+            p1_d1.text = "Dugmeler: yazi {p1_tik_yazi} | menu {p1_tik_menu} | onay kutusu {p1_kutu_val}"
+        }
+        if o == p1_menu {
+            p1_tik_menu += 1
+            p1_d1.text = "Dugmeler: yazi {p1_tik_yazi} | menu {p1_tik_menu} | onay kutusu {p1_kutu_val}"
+        }
+        if o == p1_kutu {
+            p1_kutu_val = trigger.param_2
+            p1_d1.text = "Dugmeler: yazi {p1_tik_yazi} | menu {p1_tik_menu} | onay kutusu {p1_kutu_val}"
+        }
+        if o == p1_slider {
+            p1_sv = trigger.param_2
+            ui.slider_live(p1_slider_yazi)
+            p1_d2.text = "Girisler: kaydirici {p1_sv} | sayi {p1_sayi_val} | metin '{p1_metin}'"
+        }
+        if o == p1_numara {
+            p1_sayi_val = trigger.param_2
+            p1_d2.text = "Girisler: kaydirici {p1_sv} | sayi {p1_sayi_val} | metin '{p1_metin}'"
+        }
+        if o == p1_giris {
+            p1_metin = trigger.text
+            p1_d2.text = "Girisler: kaydirici {p1_sv} | sayi {p1_sayi_val} | metin '{p1_metin}'"
+        }
+        if o == p1_secim {
+            p1_ch = trigger.param_2
+            p1_d3.text = "Secimler: choice {p1_ch} | dropdown {p1_dd}"
+        }
+        if o == p1_acilir {
+            p1_dd = trigger.param_2
+            p1_d3.text = "Secimler: choice {p1_ch} | dropdown {p1_dd}"
+        }
+    }
+    on run {
+        if ui.window_escape() {
+            ui.leave_to(galeri_menu)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Page 2 - list_view with clickable list_row children, item_image, portrait, portrait_button, tip
+// (tooltip) and bar (ui.bar + ui.bar_update + ui.bar_label).
+// ---------------------------------------------------------------------------------------------------
+
+var p2_kapat: ui
+var p2_liste: ui
+var p2_satirlar: list[14] of ui
+var p2_secim: ui
+var p2_secili = -1
+var p2_kilic: ui
+var p2_portre: ui
+var p2_portre_btn: ui
+var p2_portre_yazi: ui
+var p2_portre_tik = 0
+var p2_ipucu: ui
+var p2_bar_bg: ui
+var p2_bar_fill: ui
+var p2_bar_yazi: ui
+
+screen galeri_2 {
+    on load {
+        p2_kapat = galeri_cerceve()
+        galeri_baslik("SAYFA 2 - Liste, resim, cubuk, ipucu (std.ui)")
+        p2_secili = -1
+        p2_portre_tik = 0
+        // Dark backing behind the scrollable list (the container itself draws no frame).
+        let lbg = ui.panel(0.068, 0.228, 0.332, 0.602)
+        lbg.color = #070A0F
+        lbg.alpha = 220
+        galeri_caption("ui.list_view (0.08, 0.24, 0.24, 0.34)", 0.08, 0.640)
+        galeri_caption("satirlar: ui.list_row (i = 0..13)", 0.08, 0.618)
+        p2_liste = ui.list_view(0.08, 0.24, 0.24, 0.34)
+        for i in 0..14 {
+            p2_satirlar[i] = ui.list_row(p2_liste, i, "Satir {i + 1}")
+        }
+        arti(0.08, 0.24)
+        p2_secim = ui.text_at("Secilen satir: yok (bir satira tikla)", 0.08, 0.19)
+        p2_secim.color = #9FE0A0
+        p2_secim.size = (0.7, 0.7)
+        let ln = ui.text_at("Tekerlekle kaydir; satira tikla.", 0.08, 0.162)
+        ln.color = #B8B0A0
+        ln.size = (0.62, 0.62)
+        // Item image (component default scale 1).
+        galeri_caption("ui.item_image (0.38, 0.46) olcek 1", 0.38, 0.640)
+        p2_kilic = ui.item_image(item.practice_sword, 0.38, 0.46, 1)
+        arti(0.38, 0.46)
+        // Portrait and clickable portrait button (scale 0.55 so they are clearly visible; default is 0.35).
+        galeri_caption("ui.portrait (troop.npc1, 0.64, 0.46) 0.55", 0.60, 0.640)
+        p2_portre = ui.portrait(troop.npc1, 0.64, 0.46, 0.55)
+        arti(0.64, 0.46)
+        galeri_caption("ui.portrait_button (0.82,0.46) 0.55", 0.77, 0.610)
+        p2_portre_btn = ui.portrait_button(troop.npc1, 0.82, 0.46, 0.55)
+        arti(0.82, 0.46)
+        p2_portre_yazi = ui.text_at("Portre dugmesi tiklama: 0", 0.64, 0.37)
+        p2_portre_yazi.color = #9FE0A0
+        p2_portre_yazi.size = (0.68, 0.68)
+        // Tooltip: ui.tip wraps an ordinary button overlay with a hover text.
+        galeri_caption("ui.tip(dugme, '...') @ (0.40, 0.34) - uzerine gel", 0.40, 0.378)
+        let ip_btn = ui.button_at("Uzerine gel: ipucu (ui.tip)", 0.40, 0.34)
+        p2_ipucu = ui.tip(ip_btn, "Galeri ipucu: ui.tip bu bir tooltip balonudur")
+        arti(0.40, 0.34)
+        // Progress-style bar built from two panels: background + fill (green, %60).
+        galeri_caption("ui.bar + ui.bar_update + ui.bar_label @ (0.40, 0.245)", 0.40, 0.300)
+        let (bbg, bfill) = ui.bar(0.40, 0.245, 0.20, 0.018, #3FA34D, #202020, 255)
+        p2_bar_bg = bbg
+        p2_bar_fill = bfill
+        ui.bar_update(p2_bar_fill, 60, 100, 0.20, 0.018)
+        p2_bar_yazi = ui.bar_label(0.40, 0.245, 0.018)
+        p2_bar_yazi.text = "Cubuk (ui.bar): 60 / 100"
+        arti(0.40, 0.245)
+        let bn = ui.text_at("bar_update(fill, 60, 100, 0.20, 0.018): yesil dolgu %60.", 0.40, 0.185)
+        bn.color = #B8B0A0
+        bn.size = (0.62, 0.62)
+        let bn2 = ui.text_at("bar_label yaziyi cubugun 0.004 ustune koyar.", 0.40, 0.158)
+        bn2.color = #B8B0A0
+        bn2.size = (0.62, 0.62)
+    }
+    on event_state_change(o) {
+        if o == p2_kapat {
+            ui.leave_to(galeri_menu)
+        }
+        for i in 0..14 {
+            if o == p2_satirlar[i] {
+                p2_secili = i
+                p2_secim.text = "Secilen satir: {p2_secili + 1} (Satir {p2_secili + 1})"
+            }
+        }
+        if o == p2_portre_btn {
+            p2_portre_tik += 1
+            p2_portre_yazi.text = "Portre dugmesi tiklama: {p2_portre_tik}"
+        }
+    }
+    on run {
+        if ui.window_escape() {
+            ui.leave_to(galeri_menu)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Page 3 - window (ui.window, ui.closed, ui.window_escape), tabs (ui.tabs, ui.tab_clicked), confirm
+// (ui.confirm, ui.confirm_answer), leave_to / leave_to_map and the HUD screen restored by hud_resume.
+// ---------------------------------------------------------------------------------------------------
+
+var g3_tab = 0
+var g3_confirm = 0
+var g3_answer = -1
+var g3_kolon: list[4] of number
+var p3_ac: ui
+var p3_cevap: ui
+var p3_menuye: ui
+var p3_harita: ui
+var hud_not: ui
+var hud_ac: ui
+var hud_don: ui
+
+screen galeri_hud {
+    on load {
+        let bg = ui.panel(0.62, 0.56, 0.98, 0.73)
+        bg.color = #141923
+        bg.alpha = 235
+        let c: list[8] of number
+        ui.column(c, 0.65, 0.695, 0.30, 0.05)
+        hud_not = ui.note(c, "ui.hud_resume(galeri_hud): HUD geri geldi")
+        hud_ac = ui.text_button(c, "Pencere sayfasini ac")
+        hud_don = ui.menu_button(c, "Galeri menusune don (ui.leave_to)")
+    }
+    on event_state_change(o) {
+        if o == hud_ac {
+            g3_confirm = 0
+            galeri_3.start()
+        }
+        if o == hud_don {
+            ui.leave_to(galeri_menu)
+        }
+    }
+    on run {
+        if ui.window_escape() {
+            ui.leave_to(galeri_menu)
+        }
+    }
+}
+
+screen galeri_3 {
+    on load {
+        let (frame, head, close) = ui.window("ui.window: Pencere / Sekmeler / Onay")
+        let c: list[8] of number
+        ui.column(c, 0.18, 0.57, 0.64, 0.045)
+        let tab_mark = ui.tabs(c, g3_tab, "Duzen", "Onay", "Cikis")
+        if g3_tab == 0 {
+            ui.title(c, "Sekme 1: Duzen (ui.column, ui.row, ui.row_x)")
+            ui.label(c, "Satirlar ui.column imlecinden 0.045 aralikla indi.")
+            let cw = ui.row(c, g3_kolon, 2)
+            let ry = c[1]
+            let ra = ui.text_at("row 0: x=0.180", g3_kolon[0], ry)
+            ra.size = (0.85, 0.85)
+            let rb = ui.text_at("row 1: x=0.500", g3_kolon[1], ry)
+            rb.size = (0.85, 0.85)
+            arti(g3_kolon[0], ry)
+            arti(g3_kolon[1], ry)
+            ui.advance(c)
+            let rxn = ui.note(c, "ui.row_x(c, i, 3): x = 0.180 / 0.393 / 0.607")
+            let rxy = c[1]
+            let rx0x = ui.row_x(c, 0, 3)
+            let rx1x = ui.row_x(c, 1, 3)
+            let rx2x = ui.row_x(c, 2, 3)
+            let rx0 = ui.text_at("rx 0", rx0x, rxy)
+            rx0.size = (0.85, 0.85)
+            let rx1 = ui.text_at("rx 1", rx1x, rxy)
+            rx1.size = (0.85, 0.85)
+            let rx2 = ui.text_at("rx 2", rx2x, rxy)
+            rx2.size = (0.85, 0.85)
+            arti(rx0x, rxy)
+            arti(rx1x, rxy)
+            arti(rx2x, rxy)
+        }
+        if g3_tab == 1 {
+            ui.title(c, "Sekme 2: Onay (ui.confirm, ui.confirm_answer)")
+            ui.label(c, "ui.confirm ayni sunumun ustune koyu bir katman cizer.")
+            p3_ac = ui.text_button(c, "Onay penceresini ac (ui.confirm)")
+            p3_cevap = ui.note(c, "Son onay cevabi: henuz yok")
+            if g3_answer == 1 {
+                p3_cevap.text = "Son onay cevabi: Evet (1) - onaylandi"
+            }
+            if g3_answer == 0 {
+                p3_cevap.text = "Son onay cevabi: Hayir (0) - vazgecildi"
+            }
+            ui.note(c, "Soru: 'Galeri onayi: bu islemi onayliyor musun?'")
+        }
+        if g3_tab == 2 {
+            ui.title(c, "Sekme 3: Cikis, harita ve HUD kalibi")
+            ui.label(c, "Kapat / Esc: ui.closed, ui.window_escape -> ui.hud_resume(galeri_hud).")
+            p3_menuye = ui.text_button(c, "Galeri menusune don (ui.leave_to)")
+            p3_harita = ui.menu_button(c, "Haritaya don (ui.leave_to_map)")
+            ui.note(c, "ui.leave_to(menu): sunumu kapatir, menuye gecer.")
+            ui.note(c, "ui.leave_to_map(uw_std_to_map): gecis menusuyle haritaya.")
+            ui.note(c, "ui.hud_resume: tam ekran kapaninca HUD'u yeniden baslatir.")
+        }
+        let cap = ui.text_at("ui.tabs + ui.tab_clicked | ui.closed + ui.window_escape", 0.17, 0.118)
+        cap.color = #8EA2BA
+        cap.size = (0.55, 0.55)
+        // Confirm is drawn last so it sits as a top layer in the same presentation.
+        if g3_confirm == 1 {
+            let cf = ui.confirm("Galeri onayi: bu islemi onayliyor musun?")
+        }
+    }
+    on event_state_change(o) {
+        if g3_confirm == 1 {
+            let ans = ui.confirm_answer(o)
+            if ans >= 0 {
+                g3_confirm = 0
+                g3_answer = ans
+                presentation.duration = 0
+                galeri_3.start()
+            }
+        } else {
+            if ui.closed(o) {
+                g3_confirm = 0
+                presentation.duration = 0
+                ui.hud_resume(galeri_hud)
+            }
+            let idx = ui.tab_clicked(o)
+            if idx >= 0 {
+                g3_tab = idx
+                presentation.duration = 0
+                galeri_3.start()
+            }
+            if g3_tab == 1 {
+                if o == p3_ac {
+                    g3_confirm = 1
+                    presentation.duration = 0
+                    galeri_3.start()
+                }
+            }
+            if g3_tab == 2 {
+                if o == p3_menuye {
+                    ui.leave_to(galeri_menu)
+                }
+                if o == p3_harita {
+                    ui.leave_to_map(uw_std_to_map)
+                }
+            }
+        }
+    }
+    on run {
+        if ui.window_escape() {
+            g3_confirm = 0
+            presentation.duration = 0
+            ui.hud_resume(galeri_hud)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Page 4 - table (table_header, table_rule, table_band, table_row) and layout cursor examples
+// (column, advance, row, row_x and grid cell corners).
+// ---------------------------------------------------------------------------------------------------
+
+var p4_kapat: ui
+var p4_kolon: list[4] of number
+
+screen galeri_4 {
+    on load {
+        p4_kapat = galeri_cerceve()
+        galeri_baslik("SAYFA 4 - Tablo ve dagitim (std.ui)")
+        // Table: header y=0.60, rule y=0.588, rows y=0.55/0.51/0.47/0.43 with step 0.04.
+        galeri_caption("table_header 0.60 | table_rule 0.588 | table_band + table_row 0.55 (x=0.08, adim 0.04)", 0.08, 0.635)
+        let (h1, h2, h3) = ui.table_header(0.08, 0.60, 0.18, 0.10, #E8D9A0, "Ad", "Adet", "Not")
+        let rule = ui.table_rule(0.08, 0.588, 0.42)
+        rule.color = #E8D9A0
+        let band0 = ui.table_band(0.08, 0.55, 0.42, 0.04)
+        band0.color = #1C2635
+        let (r01, r02, r03) = ui.table_row(0.08, 0.55, 0.18, 0.10, "Kilic", "1", "table_row - bant 1")
+        let band1 = ui.table_band(0.08, 0.51, 0.42, 0.04)
+        band1.color = #131A26
+        let (r11, r12, r13) = ui.table_row(0.08, 0.51, 0.18, 0.10, "Kalkan", "2", "table_row - bant 2")
+        let band2 = ui.table_band(0.08, 0.47, 0.42, 0.04)
+        band2.color = #1C2635
+        let (r21, r22, r23) = ui.table_row(0.08, 0.47, 0.18, 0.10, "Zirh", "3", "table_row - bant 1")
+        let band3 = ui.table_band(0.08, 0.43, 0.42, 0.04)
+        band3.color = #131A26
+        let (r31, r32, r33) = ui.table_row(0.08, 0.43, 0.18, 0.10, "At", "4", "table_row - bant 2")
+        arti(0.08, 0.60)
+        arti(0.08, 0.588)
+        arti(0.08, 0.55)
+        // Layout cursor example in the right column: column -> title/label/note advance, then row and row_x.
+        galeri_caption("ui.column(c, 0.60, 0.58, 0.34, 0.06) + ui.advance", 0.60, 0.618)
+        let c: list[8] of number
+        ui.column(c, 0.60, 0.58, 0.34, 0.06)
+        let lt = ui.title(c, "Dikey sutun: ui.column")
+        let ll = ui.label(c, "ui.label: satir 2 (0.60, 0.52)")
+        let ln = ui.note(c, "ui.note: satir 3 (0.60, 0.46)")
+        let cw = ui.row(c, p4_kolon, 2)
+        let ry = c[1]
+        let ra = ui.text_at("row 0: x=0.600", p4_kolon[0], ry)
+        ra.size = (0.85, 0.85)
+        let rb = ui.text_at("row 1: x=0.770", p4_kolon[1], ry)
+        rb.size = (0.85, 0.85)
+        ui.advance(c)
+        let rxn = ui.note(c, "row_x(c, i, 3): x = 0.600 / 0.713 / 0.827")
+        let rxy = c[1]
+        let rx0x = ui.row_x(c, 0, 3)
+        let rx1x = ui.row_x(c, 1, 3)
+        let rx2x = ui.row_x(c, 2, 3)
+        let rx0 = ui.text_at("rx0", rx0x, rxy)
+        rx0.size = (0.85, 0.85)
+        let rx1 = ui.text_at("rx1", rx1x, rxy)
+        rx1.size = (0.85, 0.85)
+        let rx2 = ui.text_at("rx2", rx2x, rxy)
+        rx2.size = (0.85, 0.85)
+        arti(0.60, 0.58)
+        arti(0.60, 0.52)
+        arti(0.60, 0.46)
+        arti(p4_kolon[0], ry)
+        arti(p4_kolon[1], ry)
+        arti(rx0x, rxy)
+        arti(rx1x, rxy)
+        arti(rx2x, rxy)
+        // Grid example bottom-left: 6 cells in 3 columns, filled row by row.
+        galeri_caption("ui.grid(i, 0.08, 0.28, 3, 0.07, 0.07, 0.02): 6 hucre, i=0..5", 0.08, 0.305)
+        for i in 0..6 {
+            let (gx, gy) = ui.grid(i, 0.08, 0.28, 3, 0.07, 0.07, 0.02)
+            let sq = ui.panel(gx, gy, gx + 0.07, gy + 0.07)
+            sq.color = #172536
+            let no = ui.text_at("{i}", gx + 0.030, gy + 0.028)
+            no.color = #9FC3E8
+            no.size = (0.75, 0.75)
+            arti(gx, gy)
+        }
+        // Short layout notes bottom-right.
+        let n1 = ui.text_at("column(c, x, y_top, w, adim): c[0]=x, c[1]=y, c[2]=w, c[3]=adim.", 0.60, 0.225)
+        n1.color = #9FB3C8
+        n1.size = (0.55, 0.55)
+        let n2 = ui.text_at("Her bilesen c[1]-=c[3] (ui.advance); c[1]<0.02 tasma uyarisi.", 0.60, 0.200)
+        n2.color = #9FB3C8
+        n2.size = (0.55, 0.55)
+        let n3 = ui.text_at("ui.row(c, out, n): esit sutun x'leri out listesine (genislik doner).", 0.60, 0.175)
+        n3.color = #9FB3C8
+        n3.size = (0.55, 0.55)
+        let n4 = ui.text_at("ui.row_x(c, i, n): i. sutunun x'i; ui.grid: hucre sol-alt (x,y).", 0.60, 0.150)
+        n4.color = #9FB3C8
+        n4.size = (0.55, 0.55)
+        let n5 = ui.text_at("Mor arti = hesaplanan/istenen (x,y). Hucreler bu noktada olmali.", 0.60, 0.125)
+        n5.color = #9FE0A0
+        n5.size = (0.55, 0.55)
+    }
+    on event_state_change(o) {
+        if o == p4_kapat {
+            ui.leave_to(galeri_menu)
+        }
+    }
+    on run {
+        if ui.window_escape() {
+            ui.leave_to(galeri_menu)
+        }
+    }
+}

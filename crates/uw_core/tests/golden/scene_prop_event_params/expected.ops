@@ -1,0 +1,19 @@
+OK
+
+== scene_prop tree_a01 ti_on_scene_prop_hit
+  store_trigger_param_1 :p
+  store_trigger_param_2 :damage
+  val_mul :damage, 1000
+  store_div :_uw0, :damage, 1000
+  assign reg52, :_uw0
+  str_store_string s27, "@Tree hit for {reg52}."
+  display_message s27
+
+== scene_prop tree_a01 ti_on_scene_prop_use
+  store_trigger_param_1 :a
+  store_trigger_param_2 :p
+  scene_prop_set_hit_points :p, 3
+  store_div :_uw1, :a, 1000
+  assign reg53, :_uw1
+  str_store_string s28, "@Used by {reg53}."
+  display_message s28

@@ -200,6 +200,10 @@ fn uw_hits(text: &str, file: &str, needle: &str, part: bool) -> Vec<Hit> {
 fn csv_hits(text: &str, file: &str, needle: &str, part: bool) -> Vec<Hit> {
     let mut hits = Vec::new();
     for (index, line) in text.split_inclusive('\n').enumerate() {
+        // A `;` line is a comment or a disabled entry: the game does not read it.
+        if line.trim_start().starts_with(';') {
+            continue;
+        }
         let Some(bar) = line.find('|') else { continue };
         let key = line[..bar].trim();
         let value = line[bar + 1..].trim_end_matches(['\r', '\n']);
@@ -398,6 +402,15 @@ fn around(text: &str, start: usize, end: usize, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commented_translation_lines_are_not_hits() {
+        let text = "; dlga_old|Praven gate\r\n;mno_x|Praven\r\ndlga_new|Praven road\r\n";
+        let hits = csv_hits(text, "tr/dialogs.csv", "Praven", false);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, "dlga_new");
+        assert_eq!(hits[0].line, 3);
+    }
 
     #[test]
     fn whole_word_ignores_a_longer_word_but_part_takes_it() {

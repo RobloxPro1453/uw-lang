@@ -463,6 +463,9 @@ fn own_name_field(atlas: &Atlas, schema: &Schema, entry: &Entry, dir: &Path) -> 
     let index = schema.fields.iter().position(|field| field.name == "name")?;
     let field_name = schema.fields.get(index)?.name.clone();
     let path = dir.join(layout::path_for(atlas, schema, entry));
+    // projects written before files had game names call the file by the kit's id
+    let by_id = || path.with_file_name(format!("{}.uw", record_id(schema, entry)));
+    let path = if path.exists() { path } else { by_id() };
     let text = std::fs::read_to_string(&path).ok()?;
     let bare = record_id(schema, entry);
     let game = entry.id.as_deref().and_then(|id| atlas.game_name(id));
@@ -621,7 +624,9 @@ fn translation_hits(text: &str, old: &str) -> Vec<(usize, usize, usize, String)>
     let mut hits = Vec::new();
     let mut offset = 0;
     for (index, line) in text.split_inclusive('\n').enumerate() {
-        if let Some(bar) = line.find('|') {
+        // `;` lines are comments or disabled entries: keep them byte for byte.
+        let comment = line.trim_start().starts_with(';');
+        if let Some(bar) = line.find('|').filter(|_| !comment) {
             if !crate::find::word_spans(&line[bar + 1..], old, false).is_empty() {
                 let start = offset + bar + 1;
                 hits.push((start, offset + line.len(), index + 1, line.trim_end().to_owned()));
@@ -807,6 +812,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("menus")).unwrap();
         dir
+    }
+
+    #[test]
+    fn commented_translation_lines_are_left_alone() {
+        let text = "; dlga_a|Praven gate\ndlga_b|Praven road\n";
+        let hits = translation_hits(text, "Praven");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].2, 2);
     }
 
     #[test]

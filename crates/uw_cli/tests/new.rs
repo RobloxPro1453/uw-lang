@@ -33,6 +33,16 @@ fn uw(args: &[&str]) -> (bool, String) {
     (out.status.success(), format!("{stdout}\n{stderr}"))
 }
 
+/// The tiny atlas with the kit's operations (a project's code is written in their words).
+fn with_ops(atlas: &str) -> String {
+    let kit = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../uw_core/tests/fixtures/atlas_kit.json"))
+        .expect("the kit fixture");
+    let kit: serde_json::Value = serde_json::from_str(&kit).expect("the kit fixture is JSON");
+    let mut atlas: serde_json::Value = serde_json::from_str(atlas).expect("the tiny atlas is JSON");
+    atlas["ops"] = kit["ops"].clone();
+    atlas.to_string()
+}
+
 /// Every `.uw` file of a folder, in path order.
 fn uw_files(dir: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
@@ -53,7 +63,7 @@ fn uw_files(dir: &Path) -> Vec<PathBuf> {
 fn new_exports_a_folder_and_check_reads_it_back() {
     let root = scratch("ok");
     let atlas = root.join("atlas.json");
-    std::fs::write(&atlas, TINY_ATLAS).expect("tiny atlas");
+    std::fs::write(&atlas, with_ops(TINY_ATLAS)).expect("tiny atlas");
     let project = root.join("hikayem");
     let atlas_arg = atlas.to_str().expect("utf-8 path");
     let project_arg = project.to_str().expect("utf-8 path");
@@ -70,23 +80,23 @@ fn new_exports_a_folder_and_check_reads_it_back() {
 
     let (ok, text) = uw(&["new", "--check", project_arg, "--atlas", atlas_arg]);
     assert!(ok, "{text}");
-    assert!(text.contains("2 records, exact 2, failed 0"), "{text}");
+    assert!(text.contains("2 records, 2 as in Native, 0 different"), "{text}");
 
-    // An edited record makes the check fail and say which one.
+    // The check names an edited record.
     let file = uw_files(&project)
         .into_iter()
         .find(|path| std::fs::read_to_string(path).unwrap_or_default().contains("faction no_faction"))
         .expect("the record file");
     let records = std::fs::read_to_string(&file).expect("record file");
-    std::fs::write(&file, records.replace("  coherence 10", "  coherence 11")).expect("edit");
+    std::fs::write(&file, records.replace("    coherence 10", "    coherence 11")).expect("edit");
     let (ok, text) = uw(&["new", "--check", project_arg, "--atlas", atlas_arg]);
-    assert!(!ok, "{text}");
-    assert!(text.contains("exact 1, failed 1"), "{text}");
+    assert!(ok, "{text}");
+    assert!(text.contains("changed  faction no_faction") && text.contains("1 as in Native, 1 different"), "{text}");
 
     std::fs::remove_dir_all(&root).ok();
 }
 
-/// One script body that is not an operation block: `uw new` must say so on its output.
+/// One script body that is not an operation block: `uw new` names it and writes nothing.
 const BROKEN_BLOCKS: &str = r#"{
   "schema": 1, "kit_hash": "t044-blocks", "ops": [], "hooks": [], "ranges": [],
   "tables": {
@@ -104,20 +114,18 @@ const BROKEN_BLOCKS: &str = r#"{
 }"#;
 
 #[test]
-fn an_unreadable_block_body_is_counted_in_the_new_output() {
+fn an_unreadable_body_stops_the_export_and_is_named() {
     let root = scratch("blocks");
     let atlas = root.join("atlas.json");
-    std::fs::write(&atlas, BROKEN_BLOCKS).expect("atlas");
+    std::fs::write(&atlas, with_ops(BROKEN_BLOCKS)).expect("atlas");
     let project = root.join("hikayem");
     let atlas_arg = atlas.to_str().expect("utf-8 path");
     let project_arg = project.to_str().expect("utf-8 path");
 
     let (ok, text) = uw(&["new", project_arg, "--from", "native", "--atlas", atlas_arg]);
-    assert!(ok, "{text}");
-    assert!(
-        text.contains("1 operation blocks could not be read"),
-        "an unreadable body must not pass without a word: {text}"
-    );
+    assert!(!ok, "{text}");
+    assert!(text.contains("1 records could not be written exactly") && text.contains("script broken"), "{text}");
+    assert!(!project.exists(), "nothing is written");
 
     std::fs::remove_dir_all(&root).ok();
 }
@@ -126,7 +134,7 @@ fn an_unreadable_block_body_is_counted_in_the_new_output() {
 fn new_refuses_a_folder_that_is_not_empty() {
     let root = scratch("nonempty");
     let atlas = root.join("atlas.json");
-    std::fs::write(&atlas, TINY_ATLAS).expect("tiny atlas");
+    std::fs::write(&atlas, with_ops(TINY_ATLAS)).expect("tiny atlas");
     let project = root.join("hikayem");
     std::fs::create_dir_all(&project).expect("existing folder");
     std::fs::write(project.join("keep.txt"), "my own work").expect("existing file");
@@ -145,7 +153,7 @@ fn new_refuses_a_folder_that_is_not_empty() {
 fn the_help_lists_the_new_commands() {
     let (ok, text) = uw(&["--help", "--all"]);
     assert!(ok, "{text}");
-    assert!(text.contains("uw new <dir> --from native"), "{text}");
+    assert!(text.contains("uw new <mod name>"), "{text}");
     assert!(text.contains("uw new <dir> --preset native|empty"), "{text}");
     assert!(text.contains("uw new --check <dir>"), "{text}");
     assert!(text.contains("uw rename <record>"), "{text}");

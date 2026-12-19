@@ -1,4 +1,4 @@
-//! `uw build` for a core language project (D4; docs/dil/CORE-v0.md §1): `main.uw` + `features/*.uw`.
+//! `uw build` for a core language project (D4; docs/dil/CORE-v0.md §1): `main.uw` + the project's other `.uw` files.
 //!
 //! The core lowering (`uw_core`) gives operations and generated entries; here they become the same
 //! `uw_check` patches the old front end makes, so emitting, the kit run in staging and the install are
@@ -46,22 +46,51 @@ const MAP_ICON_SHORT_TRIGGERS_FIELD: usize = 5;
 /// Target mission template prefixes excluded from single-player dispatch come from
 /// `kit-meta/core/targets.toml` via `uw_core::lower::excluded_template_prefixes()`.
 
-/// True when `dir` is a core project: it has a `main.uw` that is not an old-syntax mod file (those
-/// start with a `mod <name>` line).
+/// True when `dir` is a core project: it has its entry file (`uw.toml`'s `entry`, else `main.uw`)
+/// and it is not an old-syntax mod file (those start with a `mod <name>` line).
 pub fn is_core_project(dir: &Path) -> bool {
-    match fs::read_to_string(dir.join("main.uw")) {
+    let entry = uw_core::project::entry_file(dir);
+    match fs::read_to_string(dir.join(entry)) {
         Ok(text) => !text.lines().any(|line| line.trim_start().starts_with("mod ")),
         Err(_) => false,
     }
 }
 
-/// The project's files as (feature, shown path, text): `main.uw` first, then every `.uw` under `features/` and
-/// `lib/` (subfolders too, `features/sistemler/stamina.uw`) sorted by path. A file's feature name is its file name
-/// (`stamina`), so two files of one name in different folders are an error: `stamina.MAX` must name one.
+/// The project's files as (feature, shown path, text): the entry file (`main` feature) first, then every
+/// other `.uw` file of the project (at the root or under any folders) sorted by path.
+///
+/// Feature naming keeps saved games and existing locks compatible: a file whose file name (stem) is
+/// unique in the project keeps EXACTLY its stem as its feature (`features/sistemler/stamina.uw` →
+/// `stamina`). Only when several files share a stem do those clashing files get path-derived feature
+/// names from [`module_part`] (`ozellikler/stamina.uw` → `ozellikler_stamina`, `deneme/stamina.uw` →
+/// `deneme_stamina`). All unique-stem names are reserved first; a path-derived name that collides with
+/// a reserved or already assigned feature gets `_2`, `_3`, … in sorted shown-path order, so the result
+/// never depends on directory scan order.
+///
 /// A `lib/` file is a library (DIL_V1 §9): it is built only when some built file imports it (`import lib.sight`).
 pub fn read_project(dir: &Path) -> Result<Vec<(String, String, String)>, String> {
+    read_project_with_warnings(dir).map(|(files, _)| files)
+}
+
+/// [`read_project`] plus the information warnings found while scanning: one for every folder skipped
+/// because it has its own entry file (a separate project nested inside this one).
+fn read_project_with_warnings(
+    dir: &Path,
+) -> Result<(Vec<(String, String, String)>, Vec<uw_core::Error>), String> {
     let read = |path: &Path| fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()));
-    let mut files = vec![("main".to_owned(), "main.uw".to_owned(), read(&dir.join("main.uw"))?)];
+    let entry = uw_core::project::entry_file_checked(dir)?;
+    let entry_path = dir.join(&entry);
+    let entry_text = read(&entry_path).map_err(|e| {
+        if fs::metadata(&entry_path).is_err() {
+            format!(
+                "{}: entry = \"{entry}\" names a file that does not exist ({e})",
+                dir.join(uw_core::project::UW_TOML_FILE).display()
+            )
+        } else {
+            e
+        }
+    })?;
+    let mut files = vec![("main".to_owned(), entry.clone(), entry_text)];
     // `std/` is the standard library shipped inside uw (C1.5): `import std.x` always means that one
     let own_std = dir.join("std");
     if own_std.is_dir() {
@@ -77,28 +106,90 @@ pub fn read_project(dir: &Path) -> Result<Vec<(String, String, String)>, String>
             return Err(format!("{shown}: {clash}; put your own library files under lib/ (`import lib.{name}`)"));
         }
     }
-    let mut found = Vec::new();
-    for folder in ["features", "lib"] {
-        let path = dir.join(folder);
-        if path.is_dir() {
-            collect_uw(&path, folder, &mut found)?;
-        }
-    }
-    found.sort();
-    let mut seen: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
-    for (shown, path) in found {
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_owned();
+    // UW is a general-purpose language: no folder name is imposed (sahibi, 2026-12-18). Every `.uw`
+    // file of the project counts, at the root or under any folders the modder likes; `features/` and
+    // `lib/` are only conventions. Skipped: hidden folders (`.uw-studio`, `.git`), build output
+    // (`target`, `node_modules`), `std/` (checked above) and any folder with its own entry file
+    // (another project nested inside this one). The single scan lives in `uw_core::project`.
+    let found = uw_core::project::project_uw_files(dir);
+    let nested_projects = uw_core::project::project_uw_nested(dir);
+    let warnings = nested_projects
+        .into_iter()
+        .map(|(rel, nested_entry)| uw_core::Error {
+            file: entry.clone(),
+            line: 0,
+            message: format!(
+                "{rel}/ has its own {nested_entry}, so it is a separate project and is not built with this one"
+            ),
+            ..Default::default()
+        })
+        .collect();
+    // Count stems first: only same-stem clashes get path-derived feature names; every unique stem keeps
+    // its file name byte-for-byte (saved games and existing lock keys depend on it).
+    let mut stem_count: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for (shown, _) in &found {
+        let stem = stem_of(shown);
         if stem == "main" {
-            return Err(format!("{shown}: `main` is the name of main.uw; give this file another name"));
+            return Err(format!("{shown}: `main` is reserved for the entry file; give this file another name"));
         }
-        if let Some(other) = seen.insert(stem.clone(), shown.clone()) {
+        if !is_valid_uw_stem(stem) {
+            let prefix = shown.strip_suffix(&format!("{stem}.uw")).unwrap_or("");
+            let suggestion = format!("{prefix}{}.uw", suggested_uw_stem(stem));
             return Err(format!(
-                "{other} and {shown} have the same name '{stem}': `{stem}.x` would not say which one; rename one of them"
+                "{shown}: `{stem}` is not a valid UW name (letters, digits and `_`, not starting with a digit), \
+                 so it cannot be imported; rename the file to `{suggestion}`"
             ));
         }
-        files.push((stem, shown, read(&path)?));
+        *stem_count.entry(stem.to_owned()).or_insert(0) += 1;
     }
-    Ok(files)
+    // Reserve every unique-stem feature name first (and "main"), before assigning derived names.
+    let mut used: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    used.insert("main".to_owned());
+    for (shown, _) in &found {
+        let stem = stem_of(shown);
+        if stem_count.get(stem).copied().unwrap_or(0) == 1 {
+            used.insert(stem.to_owned());
+        }
+    }
+    for (shown, path) in &found {
+        let stem = stem_of(shown);
+        let feature = if stem_count.get(stem).copied().unwrap_or(0) == 1 {
+            stem.to_owned()
+        } else {
+            let base = module_part(shown);
+            let mut name = base.clone();
+            let mut n = 2u32;
+            while !used.insert(name.clone()) {
+                name = format!("{base}_{n}");
+                n += 1;
+            }
+            name
+        };
+        files.push((feature, shown.clone(), read(path)?));
+    }
+    Ok((files, warnings))
+}
+
+/// True when `stem` is a valid UW identifier (`[A-Za-z_][A-Za-z0-9_]*`, DIL_V1 §1): only such a file
+/// name can be written in an `import` line, so any other `.uw` file could never be reached.
+fn is_valid_uw_stem(stem: &str) -> bool {
+    let mut chars = stem.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => chars.all(|c| c.is_ascii_alphanumeric() || c == '_'),
+        _ => false,
+    }
+}
+
+/// A valid file name suggested when an invalid one is refused (`benim dosyam` → `benim_dosyam`,
+/// `a-b` → `a_b`, `1x` → `f_1x`).
+fn suggested_uw_stem(stem: &str) -> String {
+    let mapped: String =
+        stem.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect();
+    if mapped.is_empty() || mapped.as_bytes()[0].is_ascii_digit() {
+        format!("f_{mapped}")
+    } else {
+        mapped
+    }
 }
 
 /// Every `.uw` file under `dir` (shown as `shown/...`), depth first.
@@ -115,40 +206,58 @@ fn collect_uw(dir: &Path, shown: &str, out: &mut Vec<(String, PathBuf)>) -> Resu
     Ok(())
 }
 
-/// The file an import names (DIL_V1 §9): `import lib.sight` → `lib/sight.uw`; any other `import a.b` →
-/// `features/a/b.uw` (projects written before `lib/`). `std.` is the standard library, which has no project
-/// file ([`imported_files`] checks it against `uw_core::lower::std_sources`).
+/// The file an import names first (DIL_V1 §9, folders free since 2026-12-18): `import a.b` → `a/b.uw` from
+/// the project root, so `import lib.sight` → `lib/sight.uw`. [`resolve_import`] also tries the older
+/// `features/a/b.uw`. `std.` is the standard library, which has no project file ([`imported_files`] checks
+/// it against `uw_core::lower::std_sources`).
 pub fn import_target(parts: &[&str]) -> Result<String, String> {
     match parts {
         ["std", ..] => Err("the standard library is built into uw; it has no file in the project".to_owned()),
-        ["lib", rest @ ..] if !rest.is_empty() => Ok(format!("lib/{}.uw", rest.join("/"))),
-        _ => Ok(format!("features/{}.uw", parts.join("/"))),
+        _ => Ok(format!("{}.uw", parts.join("/"))),
     }
+}
+
+/// The project file (shown path) an import reaches, Python-like from the project root: `a/b.uw`; the older
+/// `features/a/b.uw`; nothing else (there is no bare-name search across folders). `Err` names both places
+/// it looked.
+pub fn resolve_import(parts: &[&str], exists: &dyn Fn(&str) -> bool) -> Result<String, String> {
+    let direct = import_target(parts)?;
+    let legacy = format!("features/{direct}");
+    for candidate in [&direct, &legacy] {
+        if exists(candidate) {
+            return Ok(candidate.clone());
+        }
+    }
+    Err(format!("there is no {direct} (nor {legacy})"))
 }
 
 /// The files the build uses, in depth-first preorder from `main.uw` (ROADMAP D5k-c): `main.uw` first, then
 /// each import in the order it is written, recursively (a file reached again keeps its first place), so
 /// listeners run in import order rather than path order. When `main.uw` imports anything, only `main.uw` and
 /// what it imports (and what those import, and so on) are built; every other file is reported as not imported.
-/// With no `import` in `main.uw`, every `features/` file is built (projects written before imports) together
+/// With no `import` in `main.uw`, every project `.uw` file is built (projects written before imports) together
 /// with the `lib/` files they import, starting from those files in the input (path-sorted) order — with no
 /// written order to follow, that order is the deterministic tie-break for this legacy case. An import of a
 /// missing file is an error either way. Returns the kept files and one warning per file left out (and, for a
 /// project with no import at all, one warning that says how to add them).
 pub fn imported_files(
-    parsed: Vec<uw_core::ast::File>,
+    mut parsed: Vec<uw_core::ast::File>,
     shown: &dyn Fn(&str) -> String,
 ) -> Result<(Vec<uw_core::ast::File>, Vec<uw_core::Error>), Vec<String>> {
     let by_path: std::collections::BTreeMap<String, usize> =
         parsed.iter().enumerate().map(|(i, file)| (shown(&file.feature), i)).collect();
     let mut errors = Vec::new();
+    let mut warnings = Vec::new();
     let mut edges: Vec<Vec<usize>> = vec![Vec::new(); parsed.len()];
+    let mut edge_lines: Vec<Vec<u32>> = vec![Vec::new(); parsed.len()];
+    let mut bindings: Vec<std::collections::BTreeMap<String, String>> =
+        vec![std::collections::BTreeMap::new(); parsed.len()];
     for (i, file) in parsed.iter().enumerate() {
         for import in &file.imports {
-            let dotted: Vec<&str> = import.parts.iter().map(|part| part.text.as_str()).collect();
+            let dotted: Vec<&str> = import.path.parts.iter().map(|part| part.text.as_str()).collect();
             if dotted.first() == Some(&"std") {
                 // C1.5: the standard library is lowered with every project; the import names one of its files
-                let place = format!("{}:{}: import {}", shown(&file.feature), import.span.line, dotted.join("."));
+                let place = format!("{}:{}: import {}", shown(&file.feature), import.path.span.line, dotted.join("."));
                 let std = uw_core::lower::std_sources();
                 match dotted[1..] {
                     [name] if std.iter().any(|(std, _)| *std == name) => {
@@ -157,6 +266,8 @@ pub fn imported_files(
                                 "{place}: {} has the same name, so `{name}.x` would not say which one; rename that file",
                                 shown(&own.feature)
                             ));
+                        } else if let Some(bound) = import.bound_name() {
+                            bindings[i].insert(bound.to_owned(), name.to_owned());
                         }
                     }
                     _ => {
@@ -166,43 +277,77 @@ pub fn imported_files(
                 }
                 continue;
             }
-            let wanted = match import_target(&dotted) {
+            let exists = |path: &str| by_path.contains_key(path);
+            let wanted = match resolve_import(&dotted, &exists) {
                 Ok(wanted) => wanted,
                 Err(why) => {
-                    errors.push(format!("{}:{}: import {}: {why}", shown(&file.feature), import.span.line, dotted.join(".")));
+                    errors.push(format!("{}:{}: import {}: {why}", shown(&file.feature), import.path.span.line, dotted.join(".")));
                     continue;
                 }
             };
+            // The root path is read first and `features/` is only a fallback: when both files exist,
+            // say which one this import reaches so the other is never chosen by accident.
+            if let Ok(direct) = import_target(&dotted) {
+                let legacy = format!("features/{direct}");
+                if by_path.contains_key(&direct) && by_path.contains_key(&legacy) {
+                    warnings.push(uw_core::Error {
+                        file: shown(&file.feature),
+                        line: import.path.span.line,
+                        message: format!(
+                            "import {} reads {direct}; {legacy} has the same path and is not this import",
+                            dotted.join(".")
+                        ),
+                        ..Default::default()
+                    });
+                }
+            }
             if wanted == shown(&file.feature) {
-                errors.push(format!("{}:{}: a file cannot import itself", shown(&file.feature), import.span.line));
+                errors.push(format!("{}:{}: a file cannot import itself", shown(&file.feature), import.path.span.line));
                 continue;
             }
-            match by_path.get(&wanted) {
-                Some(&j) => edges[i].push(j),
-                None => errors.push(format!(
-                    "{}:{}: import {}: there is no {wanted}",
-                    shown(&file.feature),
-                    import.span.line,
-                    dotted.join(".")
-                )),
+            let target = by_path[&wanted];
+            edges[i].push(target);
+            edge_lines[i].push(import.path.span.line);
+            if let Some(bound) = import.bound_name() {
+                bindings[i].insert(bound.to_owned(), parsed[target].feature.clone());
             }
         }
     }
     if !errors.is_empty() {
         return Err(errors);
     }
+    // Each file names its imports through the target's real feature (a path-derived one for colliding
+    // same-stem files), so `stamina.MAX` reaches the right file even when two folders share a file name.
+    for (file, map) in parsed.iter_mut().zip(bindings) {
+        file.bindings = map;
+    }
     // a file that imports itself through others (DIL_V1 §9: a cycle is an error)
     if let Some(cycle) = import_cycle(&edges) {
-        let names: Vec<String> = cycle.iter().map(|&i| shown(&parsed[i].feature)).collect();
-        return Err(vec![format!("imports go round in a circle: {}", names.join(" -> "))]);
+        let mut chain = Vec::new();
+        for pair in cycle.windows(2) {
+            let (from, to) = (pair[0], pair[1]);
+            let line = edges[from]
+                .iter()
+                .position(|&target| target == to)
+                .map_or(0, |k| edge_lines[from][k]);
+            chain.push(format!("{}:{line}", shown(&parsed[from].feature)));
+        }
+        if let Some(&last) = cycle.last() {
+            chain.push(shown(&parsed[last].feature));
+        }
+        return Err(vec![format!("imports go round in a circle: {}", chain.join(" → "))]);
     }
+    let entry = parsed
+        .iter()
+        .find(|file| file.feature == "main")
+        .map(|file| shown(&file.feature))
+        .unwrap_or_else(|| "main.uw".to_owned());
     let main = parsed.iter().position(|file| file.feature == "main");
     let is_lib = |file: &uw_core::ast::File| shown(&file.feature).starts_with("lib/");
-    let mut warnings = Vec::new();
     let roots: Vec<usize> = match main.filter(|&m| !parsed[m].imports.is_empty()) {
         Some(main) => vec![main],
         None => {
-            // a project written before imports: every features/ file, and the lib/ files they import;
+            // a project written before imports: every project .uw file, and the lib/ files they import;
             // the roots keep the input order (read_project's path sort), the legacy deterministic tie-break
             let roots: Vec<usize> = (0..parsed.len()).filter(|&i| !is_lib(&parsed[i])).collect();
             let unimported: Vec<String> = parsed
@@ -212,10 +357,10 @@ pub fn imported_files(
                 .collect();
             if !unimported.is_empty() {
                 warnings.push(uw_core::Error {
-                    file: "main.uw".to_owned(),
+                    file: entry.clone(),
                     line: 0,
                     message: format!(
-                        "main.uw imports nothing, so all {} files under features/ are built; `uw fix imports` writes their `import` lines into main.uw (a file then runs only where it is imported)",
+                        "{entry} imports nothing, so all {} project files are built; `uw fix imports` writes their `import` lines into {entry} (a file then runs only where it is imported)",
                         unimported.len()
                     ),
                     ..Default::default()
@@ -224,7 +369,7 @@ pub fn imported_files(
             roots
         }
     };
-    // D5k-c: depth-first preorder from the roots — main.uw first, then each import in written order,
+    // D5k-c: depth-first preorder from the roots — the entry file first, then each import in written order,
     // recursively, keeping only the first visit to a file reached more than once.
     let order = dfs_preorder(&roots, &edges);
     let mut keep = vec![false; parsed.len()];
@@ -244,16 +389,48 @@ pub fn imported_files(
                 })
                 .collect();
             let message = if listeners.is_empty() {
-                "not built: main.uw does not import it (nor does any file it imports)".to_owned()
+                format!("not built: {entry} does not import it (nor does any file it imports)")
             } else {
                 let lines: Vec<String> = listeners.iter().map(u32::to_string).collect();
                 format!(
-                    "not built: main.uw does not import it (nor does any file it imports), so its {} listener(s) (`on`/`every`, line {}) never run; add `import` for it where it should run",
+                    "not built: {entry} does not import it (nor does any file it imports), so its {} listener(s) (`on`/`every`, line {}) never run; add `import` for it where it should run",
                     listeners.len(),
                     lines.join(", ")
                 )
             };
             warnings.push(uw_core::Error { file: shown(&file.feature), line: 0, message, ..Default::default() });
+        }
+    }
+    // An import in any file other than the entry file is there for the names it binds (`b.x`, `x.y`); if the file
+    // never uses that name, say so. The entry file is skipped: its imports enable the imported files' listeners.
+    for &i in &order {
+        let file = &parsed[i];
+        if file.feature == "main" {
+            continue;
+        }
+        let (tokens, _, _) = uw_core::lex::lex(&shown(&file.feature), &file.source);
+        for import in &file.imports {
+            let Some(bound) = import.bound_name() else { continue };
+            let used = tokens.windows(2).any(|pair| {
+                matches!(&pair[0].tok, uw_core::lex::Tok::Word(word) if word == bound)
+                    && matches!(pair[1].tok, uw_core::lex::Tok::Dot)
+            });
+            if used {
+                continue;
+            }
+            let dotted: Vec<&str> = import.path.parts.iter().map(|part| part.text.as_str()).collect();
+            let import_text = match &import.alias {
+                Some(alias) => format!("import {} as {}", dotted.join("."), alias.text),
+                None => format!("import {}", dotted.join(".")),
+            };
+            warnings.push(uw_core::Error {
+                file: shown(&file.feature),
+                line: import.path.span.line,
+                message: format!(
+                    "{import_text}: `{bound}` is never used in this file; remove the line, or keep it only if you want its listeners to run"
+                ),
+                ..Default::default()
+            });
         }
     }
     // the kept files leave in preorder; every other file was reported (and dropped) above
@@ -401,7 +578,14 @@ impl Problem {
     pub fn from_error(error: &uw_core::Error, shown: String, text: Option<&Arc<str>>) -> Problem {
         let mut lines = error.message.lines();
         let message = lines.next().unwrap_or_default().trim_end().to_owned();
-        let help: Vec<&str> = lines.map(str::trim).filter(|line| !line.is_empty()).collect();
+        // Continuation lines are the error's suggestions. Some core producers still write a
+        // `help:` prefix on them; strip it here so the renderer's `= help:` is the only one.
+        let help: Vec<&str> = lines
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(|line| line.strip_prefix("help:").map(str::trim_start).unwrap_or(line))
+            .filter(|line| !line.is_empty())
+            .collect();
         let span = match (error.span, text) {
             (Some((start, end)), Some(text))
                 if error.line > 0
@@ -415,6 +599,11 @@ impl Problem {
             }
             _ => None,
         };
+        let code = if error.code.is_empty() {
+            "uw"
+        } else {
+            uw_core::error::canonical_code(error.code)
+        };
         Problem {
             path: Some(shown),
             line: error.line,
@@ -422,7 +611,7 @@ impl Problem {
             help: (!help.is_empty()).then(|| help.join("\n")),
             span,
             text: text.cloned(),
-            code: "uw",
+            code,
             severity: uw_diag::Severity::Error,
         }
     }
@@ -444,8 +633,8 @@ impl Problem {
 
     /// The error as `uw build` prints it: `error: …`, `--> file:line:col`, the source line, `^^^` under
     /// the place and one `help:` line per suggestion (the `uw_diag` layout of the old front end).
-    /// A checker finding carries its canonical code, so its frame is the checker's own
-    /// `error[E0302]: …` / `warning[W0302]: …`; a lowering problem (`code == "uw"`) keeps `error:`.
+    /// A catalogued finding carries its canonical code, so its frame is `error[E0302]: …` /
+    /// `error[E0307]: …` / `warning[W0302]: …`; an uncatalogued problem (`code == "uw"`) keeps `error:`.
     pub fn render(&self) -> String {
         let Some(path) = &self.path else { return self.message.clone() };
         if let (Some((start, end)), Some(text)) = (self.span, &self.text) {
@@ -459,10 +648,15 @@ impl Problem {
             return diag.render(&uw_diag::SourceFile::new(path.as_str(), text.as_ref()));
         }
         let word = self.severity.word();
-        let mut out = if self.line > 0 {
-            format!("{word}: {}\n --> {path}:{}", self.message, self.line)
+        let label = if self.code == "uw" {
+            word.to_owned()
         } else {
-            format!("{word}: {}\n --> {path}", self.message)
+            format!("{word}[{}]", self.code)
+        };
+        let mut out = if self.line > 0 {
+            format!("{label}: {}\n --> {path}:{}", self.message, self.line)
+        } else {
+            format!("{label}: {}\n --> {path}", self.message)
         };
         let gutter = self.line.to_string().len();
         let source = self.text.as_deref().and_then(|text| text.lines().nth((self.line as usize).checked_sub(1)?));
@@ -623,13 +817,14 @@ pub(crate) struct GatedLowering {
 /// Why a gated lowering stopped. `Problems` is the ungated lowering's own failures (parse,
 /// imports, modules, lowering); `Checker` carries every checker finding (the build prints them
 /// and fails on the error count, exactly as the old `build.rs` gate did); `ScaleGuard` is the
-/// `KAYIT KIRAR` refusal of [`uw_core::check::lock_declared_scales`] verbatim, with the findings
-/// computed before it (warnings the old gate printed before the refusal stopped the build).
+/// save-break refusal of [`uw_core::check::lock_declared_scales`] as a coded `E0307` problem
+/// (path `slots.lock`, no source span), with the findings computed before it (warnings the old
+/// gate printed before the refusal stopped the build).
 #[derive(Debug)]
 pub(crate) enum LowerProjectError {
     Problems(Vec<Problem>),
     Checker(Vec<Problem>),
-    ScaleGuard(String, Vec<Problem>),
+    ScaleGuard(Problem, Vec<Problem>),
 }
 
 /// Parses and lowers the project. Errors come back with their place and the file's text, so the
@@ -658,7 +853,7 @@ pub fn lower_project(dir: &Path, atlas: &Atlas, lock: &SlotLock, debug: bool) ->
 /// `lower_with` and before anything is written (W9-16 K1): the checker runs over the kept files
 /// ([`checker_problems`], the one loop `uw check` shares); an E-finding aborts as [`LowerProjectError::Checker`]; then every
 /// declared field's scale is locked into the in-memory lock clone
-/// ([`uw_core::check::lock_declared_scales`]), so a `KAYIT KIRAR` refusal aborts as
+/// ([`uw_core::check::lock_declared_scales`]), so a save-break refusal aborts as
 /// [`LowerProjectError::ScaleGuard`] with the lock on disk untouched — `run` has not written
 /// `flows.lock` or `slots.lock` yet at this point, which is exactly the atomicity the old
 /// `build.rs` gate (after those writes) could not give. On success the lowered `slot_lock`
@@ -679,7 +874,8 @@ fn lower_project_inner(
     debug: bool,
     gated: bool,
 ) -> Result<GatedLowering, LowerProjectError> {
-    let files = read_project(dir).map_err(|e| LowerProjectError::Problems(vec![Problem::plain(e)]))?;
+    let (files, read_warnings) =
+        read_project_with_warnings(dir).map_err(|e| LowerProjectError::Problems(vec![Problem::plain(e)]))?;
     let shared: Vec<Arc<str>> = files.iter().map(|(_, _, text)| Arc::from(text.as_str())).collect();
     let shown = |feature: &str| -> String {
         files
@@ -705,9 +901,10 @@ fn lower_project_inner(
         return Err(LowerProjectError::Problems(errors));
     }
     let every_path: Vec<String> = files.iter().map(|(_, path, _)| path.clone()).collect();
-    let (mut parsed, left_out) = imported_files(parsed, &shown).map_err(|errs| {
+    let (mut parsed, mut left_out) = imported_files(parsed, &shown).map_err(|errs| {
         LowerProjectError::Problems(errs.into_iter().map(Problem::plain).collect::<Vec<_>>())
     })?;
+    left_out.extend(read_warnings);
     // The empty base (SAL-C11/C13): a bare `native()` wrap/copy has no Native body to keep,
     // and unwritten channeled `game_*` hooks emit W2 warnings in both `uw check` and `uw build`.
     let empty_base = crate::core_build_empty::base_of(dir)
@@ -752,7 +949,8 @@ fn lower_project_inner(
         let before_scales = lock.clone();
         let refs: Vec<_> = parsed.iter().collect();
         if let Err(err) = uw_core::check::lock_declared_scales(&mut lock, &refs) {
-            return Err(LowerProjectError::ScaleGuard(err.message, checker));
+            let problem = Problem::from_error(&err, err.file.clone(), None);
+            return Err(LowerProjectError::ScaleGuard(problem, checker));
         }
         scale_changed = lock != before_scales;
     }
@@ -855,7 +1053,7 @@ pub fn assign_modules(
         }
         // the gone file of the same name first, else any gone file: a new file while a built one is gone may
         // be that file moved under another name, and only the modder knows
-        let candidate = gone.iter().find(|(old, _)| stem_of(old) == file.feature).or(gone.first());
+        let candidate = gone.iter().find(|(old, _)| stem_of(old) == stem_of(&path)).or(gone.first());
         if let Some((old, part)) = candidate {
             errors.push((
                 path.clone(),
@@ -865,7 +1063,9 @@ pub fn assign_modules(
             ));
             continue;
         }
-        let part = module_part(&path);
+        // A colliding same-stem file already carries its unique path-derived feature (with any `_2` suffix
+        // from `read_project`), so its engine-name part follows that feature and never duplicates a module.
+        let part = if file.feature != stem_of(&path) { file.feature.clone() } else { module_part(&path) };
         lock.set_module(&path, &part);
         file.module = part;
     }
@@ -948,14 +1148,14 @@ fn legacy_renames(lock: &SlotLock, every_path: &[String], built_before: &[String
         ),
         ([], Some(name)) => (
             format!("{LOCK_FILE} keeps `{name}` of a file no project file is named for now"),
-            "features/<its old file name>.uw".to_owned(),
+            "<its old file name>.uw".to_owned(),
         ),
         ([], None) => return Vec::new(),
     };
     let block = legacy_modules_block(every_path);
     every_path
         .iter()
-        .filter(|path| path.as_str() != "main.uw" && !known(path))
+        .filter(|path| every_path.first().map(String::as_str) != Some(path.as_str()) && !known(path))
         .map(|path| {
             (
                 path.clone(),
@@ -981,12 +1181,28 @@ fn sourcemap_files(map: &Path) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter_map(|script| script["file"].as_str())
-        .filter(|file| file.starts_with("features/") || file.starts_with("lib/"))
+        .filter(|file| is_project_source_path(file))
         .map(str::to_owned)
         .collect();
     files.sort();
     files.dedup();
     files
+}
+
+/// True for a source-map file path that names a project `.uw` file (at the root or in any folder):
+/// `std/` belongs to the standard library, and absolute or `..` paths are not project files.
+fn is_project_source_path(file: &str) -> bool {
+    if !file.ends_with(".uw") {
+        return false;
+    }
+    let normalized = file.replace('\\', "/");
+    if normalized.starts_with('/') || (normalized.len() >= 2 && normalized.as_bytes()[1] == b':') {
+        return false;
+    }
+    if normalized.starts_with("std/") || normalized.split('/').any(|part| part == "..") {
+        return false;
+    }
+    true
 }
 
 /// For a lock written before `[modules]`: records every project file under its file name (what it was built
@@ -1111,15 +1327,173 @@ mod os {
     }
 }
 
-/// `uw rename module <old.uw> <new.uw>` (C1.4): moves a project file to another place keeping its engine names.
-/// The file is moved when it is still at `old` (never over another file); when it was moved already, only
-/// `slots.lock` changes. Returns what was done, for printing.
+/// One project file whose import lines change in `uw rename module`: the original text and the staged
+/// new text, written to `temp` before anything is replaced.
+struct ImportEdit {
+    shown: String,
+    path: PathBuf,
+    original: String,
+    updated: String,
+    temp: PathBuf,
+    applied: bool,
+}
+
+/// The temporary file an import rewrite is staged in (beside the original, so the final rename is atomic).
+fn rename_temp(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".uw-rename-new");
+    PathBuf::from(name)
+}
+
+/// Rewrites every import in `text` that resolves to `old` so it names `new_dotted`; `None` when no
+/// import names `old`. Only the dotted path span changes, plus ` as <old bound>` when an import without
+/// `as` would otherwise bind a different name. Everything else (comments, line order, BOM, CRLF) stays
+/// byte-for-byte.
+fn rewrite_import_lines(
+    feature: &str,
+    shown: &str,
+    text: &str,
+    old: &str,
+    new_dotted: &str,
+    every_path: &[String],
+) -> Result<Option<String>, String> {
+    let parsed = uw_core::parse(feature, shown, text).map_err(|errors| {
+        let first = errors
+            .first()
+            .map(|e| format!("{}:{}: {}", shown, e.line, e.message))
+            .unwrap_or_else(|| shown.to_owned());
+        format!("{first}; nothing was changed")
+    })?;
+    let exists = |path: &str| every_path.iter().any(|p| p == path);
+    let new_bound = new_dotted.rsplit('.').next().unwrap_or(new_dotted);
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    for import in &parsed.imports {
+        let parts: Vec<&str> = import.path.parts.iter().map(|part| part.text.as_str()).collect();
+        if resolve_import(&parts, &exists).ok().as_deref() != Some(old) {
+            continue;
+        }
+        let replacement = match &import.alias {
+            Some(_) => new_dotted.to_owned(),
+            None => {
+                let old_bound = import.bound_name().unwrap_or("");
+                if old_bound == new_bound {
+                    new_dotted.to_owned()
+                } else {
+                    format!("{new_dotted} as {old_bound}")
+                }
+            }
+        };
+        let (start, end) = (import.path.span.start, import.path.span.end);
+        if start > end || end > text.len() || !text.is_char_boundary(start) || !text.is_char_boundary(end) {
+            return Err(format!("{shown}: an import line has a span outside the file; nothing was changed"));
+        }
+        edits.push((start, end, replacement));
+    }
+    if edits.is_empty() {
+        return Ok(None);
+    }
+    edits.sort_by_key(|(start, _, _)| *start);
+    for pair in edits.windows(2) {
+        if pair[0].1 > pair[1].0 {
+            return Err(format!("{shown}: two import lines overlap; nothing was changed"));
+        }
+    }
+    let mut out = text.to_owned();
+    for (start, end, replacement) in edits.into_iter().rev() {
+        out.replace_range(start..end, &replacement);
+    }
+    if let Err(errors) = uw_core::parse(feature, shown, &out) {
+        let first = errors
+            .first()
+            .map(|e| format!("{}:{}: {}", shown, e.line, e.message))
+            .unwrap_or_else(|| shown.to_owned());
+        return Err(format!("{shown}: rewriting its import line would not parse: {first}; nothing was changed"));
+    }
+    Ok(Some(out))
+}
+
+/// Puts the original text of one applied import edit back (new temp beside it, then rename over it).
+fn restore_import_edit(edit: &ImportEdit) -> Result<(), String> {
+    write_new_file(&edit.temp, edit.original.as_bytes())
+        .map_err(|e| format!("{}: could not write the original text back ({e})", edit.path.display()))?;
+    fs::rename(&edit.temp, &edit.path).map_err(|e| {
+        format!(
+            "{}: could not move the original text back ({e}); it is kept at {}",
+            edit.path.display(),
+            edit.temp.display()
+        )
+    })
+}
+
+/// Puts back every import file already replaced, newest first, and removes staged files never applied.
+/// A failed restore leaves its backup at the edit's temp path (reported in the returned errors).
+fn rollback_import_edits(edits: &mut [ImportEdit]) -> Vec<String> {
+    let mut errors = Vec::new();
+    for edit in edits.iter_mut().rev() {
+        if !edit.applied {
+            continue;
+        }
+        match restore_import_edit(edit) {
+            Ok(()) => edit.applied = false,
+            Err(message) => errors.push(message),
+        }
+    }
+    for edit in edits.iter() {
+        if !edit.applied {
+            let _ = fs::remove_file(&edit.temp);
+        }
+    }
+    errors
+}
+
+/// Creates the missing parent folders of `to` one at a time and returns the folders it made (parent
+/// first), so a rolled-back rename can remove them again.
+fn create_parent_dirs(to: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut missing = Vec::new();
+    let mut current = to.parent();
+    while let Some(dir) = current {
+        if dir.as_os_str().is_empty() || dir.exists() {
+            break;
+        }
+        missing.push(dir.to_path_buf());
+        current = dir.parent();
+    }
+    let mut created = Vec::new();
+    for dir in missing.into_iter().rev() {
+        match fs::create_dir(&dir) {
+            Ok(()) => created.push(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => {
+                for made in created.iter().rev() {
+                    let _ = fs::remove_dir(made);
+                }
+                return Err(e);
+            }
+        }
+    }
+    Ok(created)
+}
+
+fn remove_created_dirs(created: &[PathBuf]) {
+    for dir in created.iter().rev() {
+        let _ = fs::remove_dir(dir);
+    }
+}
+
+/// `uw rename module <old.uw> <new.uw>` (C1.4): moves a project file to another place keeping its engine
+/// names, and updates every project file's import of it (`import old.path` → `import new.path`, adding
+/// `as <old bound>` when an unaliased import's bound name would change). The file is moved when it is still
+/// at `old` (never over another file); when it was moved already, only `slots.lock` and the import lines
+/// change. All new contents are staged first; a failure leaves the project as it was. Returns what was
+/// done, for printing.
 pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String> {
     let (old, new) = (old.replace('\\', "/"), new.replace('\\', "/"));
     for path in [&old, &new] {
-        let under = path.starts_with("features/") || path.starts_with("lib/");
-        if !under || !path.ends_with(".uw") || path.split('/').any(|part| part.is_empty() || part == ".." || part == ".") {
-            return Err(format!("{path}: name a project file as shown in messages, like features/a/x.uw or lib/x.uw"));
+        let relative = !path.starts_with('/')
+            && !path.contains(':')
+            && !path.split('/').any(|part| part.is_empty() || part == ".." || part == ".");
+        if !relative || !path.ends_with(".uw") {
+            return Err(format!("{path}: name a project file as shown in messages, like a/x.uw or lib/x.uw"));
         }
     }
     // The lock covers reading `slots.lock` and the project up to the last write: a second run of this
@@ -1130,7 +1504,8 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
     let text = fs::read_to_string(&lock_path)
         .map_err(|_| format!("{LOCK_FILE} is missing: the project was never built, so just move the file"))?;
     let mut lock = SlotLock::parse(&text)?;
-    let every_path: Vec<String> = read_project(dir)?.into_iter().map(|(_, path, _)| path).collect();
+    let project_files = read_project(dir)?;
+    let every_path: Vec<String> = project_files.iter().map(|(_, path, _)| path.clone()).collect();
     if lock.is_legacy() {
         // writing the table settles every file's name: when another file still looks renamed by hand, it would
         // be written under its new name, so the table is written by hand once instead (all renames at a time)
@@ -1176,28 +1551,116 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
         (true, true) => return Err(format!("both {old} and {new} exist; nothing was changed")),
         (false, false) => return Err(format!("neither {old} nor {new} exists; nothing was changed")),
     };
+    let new_dotted = new.strip_suffix(".uw").unwrap_or(&new).replace('/', ".");
+    let mut import_edits: Vec<ImportEdit> = Vec::new();
+    for (feature, shown, text) in &project_files {
+        if shown.as_str() == old || shown.as_str() == new {
+            continue;
+        }
+        let Some(updated) =
+            rewrite_import_lines(feature, shown, text, &old, &new_dotted, &every_path)?
+        else {
+            continue;
+        };
+        let path = dir.join(shown);
+        let temp = rename_temp(&path);
+        import_edits.push(ImportEdit {
+            shown: shown.clone(),
+            path,
+            original: text.clone(),
+            updated,
+            temp,
+            applied: false,
+        });
+    }
     lock.remove_module(&old);
     lock.set_module(&new, &part);
-    // the new lock is written whole beside the old one (a file only this run made: never one found there), the
-    // file is moved, then the lock is put in place; a failure on the way leaves the old lock and the file
+    // Prepare everything before touching the project: the new lock beside the old one and each rewritten
+    // import file beside its original (files only this run made: never ones found there).
     let fresh = dir.join(format!("{LOCK_FILE}.new"));
+    let remove_staged = |fresh: &Path, edits: &[ImportEdit]| {
+        let _ = fs::remove_file(fresh);
+        for edit in edits {
+            let _ = fs::remove_file(&edit.temp);
+        }
+    };
     write_new_file(&fresh, lock.to_text().as_bytes()).map_err(|e| {
         format!("{}: {e} (remove it if an earlier run left it); nothing was changed", fresh.display())
     })?;
-    if moved {
-        let made = to.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| move_no_replace(&from, &to));
-        if let Err(e) = made {
-            let _ = fs::remove_file(&fresh);
-            return Err(format!("{old} -> {new}: {e}; {LOCK_FILE} was not changed"));
+    for edit in &import_edits {
+        if let Err(e) = write_new_file(&edit.temp, edit.updated.as_bytes()) {
+            remove_staged(&fresh, &import_edits);
+            return Err(format!(
+                "{}: {e} (remove it if an earlier run left it); nothing was changed",
+                edit.temp.display()
+            ));
         }
     }
-    if let Err(e) = fs::rename(&fresh, &lock_path) {
+    let mut created_dirs = Vec::new();
+    if moved {
+        let made = create_parent_dirs(&to).and_then(|dirs| {
+            created_dirs = dirs;
+            move_no_replace(&from, &to)
+        });
+        if let Err(e) = made {
+            remove_staged(&fresh, &import_edits);
+            remove_created_dirs(&created_dirs);
+            return Err(format!("{old} -> {new}: {e}; {LOCK_FILE} and the import lines were not changed"));
+        }
+    }
+    let mut apply_failure: Option<(String, String)> = None;
+    for edit in &mut import_edits {
+        match fs::rename(&edit.temp, &edit.path) {
+            Ok(()) => edit.applied = true,
+            Err(e) => {
+                apply_failure = Some((edit.shown.clone(), e.to_string()));
+                break;
+            }
+        }
+    }
+    if let Some((shown, error)) = apply_failure {
+        let restore_errors = rollback_import_edits(&mut import_edits);
         let _ = fs::remove_file(&fresh);
-        let mut message = format!("{}: {e}; {LOCK_FILE} was not changed", lock_path.display());
+        let mut message = format!("{shown}: {error}; {LOCK_FILE} was not changed");
+        if restore_errors.is_empty() {
+            message.push_str("; nothing was changed");
+        } else {
+            message.push_str(&format!(
+                "\n  some import line(s) could not be put back:\n  {}",
+                restore_errors.join("\n  ")
+            ));
+        }
         if moved {
             // put the file back: the lock and the files must agree; never over a file made at `old` meanwhile
             match move_no_replace(&to, &from) {
-                Ok(()) => message.push_str(&format!(", and {new} was put back at {old}")),
+                Ok(()) => {
+                    remove_created_dirs(&created_dirs);
+                    message.push_str(&format!(", and {new} was put back at {old}"));
+                }
+                Err(back) => message.push_str(&format!(
+                    "\n  {new} could not be put back at {old} ({back}); both files are kept as they are: move {new} back to {old} by hand"
+                )),
+            }
+        }
+        return Err(message);
+    }
+    if let Err(e) = fs::rename(&fresh, &lock_path) {
+        let _ = fs::remove_file(&fresh);
+        let restore_errors = rollback_import_edits(&mut import_edits);
+        let mut message = format!("{}: {e}; {LOCK_FILE} was not changed", lock_path.display());
+        if !restore_errors.is_empty() {
+            message.push_str(&format!(
+                "\n  some import line(s) could not be put back:\n  {}",
+                restore_errors.join("\n  ")
+            ));
+        }
+        if moved {
+            // put the file back: the lock and the files must agree; never over a file made at `old` meanwhile
+            match move_no_replace(&to, &from) {
+                Ok(()) => {
+                    remove_created_dirs(&created_dirs);
+                    message.push_str(&format!(", and {new} was put back at {old}"));
+                }
                 Err(back) => message.push_str(&format!(
                     "\n  {new} could not be put back at {old} ({back}); both files are kept as they are: move {new} back to {old} by hand"
                 )),
@@ -1209,10 +1672,12 @@ pub fn rename_module(dir: &Path, old: &str, new: &str) -> Result<String, String>
     if !moved {
         out = format!("{new} (moved already): its engine names stay `uw_{part}_…` ({LOCK_FILE} updated)");
     }
-    if stem_of(&old) != stem_of(&new) {
-        out.push_str(&format!("\n  code names it `{}.x` now, not `{}.x`", stem_of(&new), stem_of(&old)));
+    if !import_edits.is_empty() {
+        out.push_str(&format!(
+            "\n  updated {} import line(s) to `{new_dotted}`",
+            import_edits.len()
+        ));
     }
-    out.push_str("\n  change the `import` lines that name it (`uw build` lists them)");
     Ok(out)
 }
 
@@ -2089,7 +2554,7 @@ fn json_problems(dir: &Path, problems: &[Problem]) {
                         let line = line.trim().parse::<usize>().unwrap_or(1).max(1);
                         (dir.join(file).display().to_string(), line, 1, line, 1000, message.trim().to_owned())
                     }
-                    _ => (dir.join("main.uw").display().to_string(), 1, 1, 1, 1000, text.clone()),
+                    _ => (dir.join(uw_core::project::entry_file(dir)).display().to_string(), 1, 1, 1, 1000, text.clone()),
                 }
             }
         };
@@ -2187,9 +2652,14 @@ pub fn run(opts: build::Options) -> Result<(), String> {
                 if errors == 1 { "error" } else { "errors" }
             ));
         }
-        Err(LowerProjectError::ScaleGuard(message, diags)) => {
+        Err(LowerProjectError::ScaleGuard(problem, diags)) => {
             let _ = build::emit_checker_problems(&dir, &diags, opts.json);
-            return Err(message);
+            if opts.json {
+                json_problems(&dir, std::slice::from_ref(&problem));
+            } else {
+                crate::anlam::eprint_noted([problem.render()]);
+            }
+            return Err("1 error found; nothing was built".to_owned());
         }
     };
     let GatedLowering { lowered, checker, scale_changed, modules_changed, placements_changed } = gated;
@@ -2581,11 +3051,18 @@ mod tests {
     }
 
     fn kept(dir: &Path) -> Result<(Vec<String>, Vec<String>), Vec<String>> {
-        let files = read_project(dir).map_err(|e| vec![e])?;
+        let (files, read_warnings) = read_project_with_warnings(dir).map_err(|e| vec![e])?;
         let parsed: Vec<_> = files.iter().map(|(f, p, t)| uw_core::parse(f, p, t).unwrap()).collect();
         let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
         let (kept, warnings) = imported_files(parsed, &shown)?;
-        Ok((kept.into_iter().map(|f| f.feature).collect(), warnings.into_iter().map(|w| w.file).collect()))
+        // These tests check which files are left out; unused-import warnings are covered separately.
+        let files_warned = warnings
+            .into_iter()
+            .filter(|w| !w.message.contains("is never used in this file"))
+            .map(|w| w.file)
+            .chain(read_warnings.into_iter().map(|w| w.file))
+            .collect();
+        Ok((kept.into_iter().map(|f| f.feature).collect(), files_warned))
     }
 
     #[test]
@@ -2604,6 +3081,39 @@ mod tests {
         assert!(lonely.message.contains("2 listener(s)") && lonely.message.contains("line 2, 5"), "{}", lonely.message);
         let quiet = warnings.iter().find(|w| w.file.ends_with("quiet.uw")).expect("quiet.uw is reported");
         assert!(!quiet.message.contains("listener"), "{}", quiet.message);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unused_import_in_a_non_main_file_warns() {
+        let dir = project(&[
+            (
+                "main.uw",
+                "import used\nimport alias_used\nimport unused_holder\nimport alias_unused\n",
+            ),
+            ("features/used.uw", "import lib.helpers\nvar n = helpers.ONE\n"),
+            ("features/alias_used.uw", "import lib.helpers as h\nvar n = h.ONE\n"),
+            ("features/unused_holder.uw", "import lib.helpers\nvar n = 1\n"),
+            (
+                "features/alias_unused.uw",
+                "import lib.helpers as h\n// h.ONE in a comment\nvar label: text = \"h.ONE\"\n",
+            ),
+            ("lib/helpers.uw", "const ONE = 1\n"),
+        ]);
+        let files = read_project(&dir).unwrap();
+        let parsed: Vec<_> = files.iter().map(|(f, p, t)| uw_core::parse(f, p, t).unwrap()).collect();
+        let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
+        let (_, warnings) = imported_files(parsed, &shown).unwrap();
+        let texts: Vec<String> = warnings.iter().map(|w| w.to_string()).collect();
+        assert_eq!(texts.len(), 2, "{texts:?}");
+        assert!(
+            texts.contains(&"features/unused_holder.uw:1: import lib.helpers: `helpers` is never used in this file; remove the line, or keep it only if you want its listeners to run".to_owned()),
+            "{texts:?}"
+        );
+        assert!(
+            texts.contains(&"features/alias_unused.uw:1: import lib.helpers as h: `h` is never used in this file; remove the line, or keep it only if you want its listeners to run".to_owned()),
+            "{texts:?}"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -2706,6 +3216,148 @@ var fast = 0
     }
 
     #[test]
+    fn folders_are_free_any_name_any_depth_or_the_root() {
+        // sahibi, 2026-12-18: a general-purpose language imposes no folder name
+        let dir = project(&[
+            ("main.uw", "import oyun.sistemler.sprint\nimport a.b.c.d.stamina\nimport kok\n"),
+            ("oyun/sistemler/sprint.uw", "var fast = 0\n"),
+            ("a/b/c/d/stamina.uw", "var left = 0\n"),
+            ("kok.uw", "var root = 0\n"),
+            ("baska/extra.uw", "var x = 0\n"),
+            (".uw-studio/gizli.uw", "this is not uw at all\n"),
+            ("alt_proje/main.uw", "var other_project = 0\n"),
+            ("alt_proje/y.uw", "var y = 0\n"),
+        ]);
+        let (kept, left_out) = kept(&dir).unwrap();
+        assert_eq!(kept, ["main", "sprint", "stamina", "kok"], "dotted paths from the root, at any depth");
+        assert_eq!(
+            left_out,
+            ["baska/extra.uw", "main.uw"],
+            "hidden folders and nested projects are not part of this one"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_name_that_is_not_a_uw_name_is_refused_with_a_rename() {
+        for (file, wanted) in [
+            ("benim dosyam.uw", "benim_dosyam.uw"),
+            ("1x.uw", "f_1x.uw"),
+            ("a-b.uw", "a_b.uw"),
+            ("features/kotu ad.uw", "features/kotu_ad.uw"),
+        ] {
+            let dir = project(&[("main.uw", ""), (file, "var x = 0\n")]);
+            let error = read_project(&dir).unwrap_err();
+            assert!(
+                error.contains(file) && error.contains("not a valid UW name") && error.contains(wanted),
+                "{error}"
+            );
+            let _ = fs::remove_dir_all(&dir);
+        }
+        // hidden, build-output and nested-project folders are skipped before the name check
+        let dir = project(&[
+            ("main.uw", ""),
+            (".uw-studio/benim dosyam.uw", ""),
+            (".hidden/1x.uw", ""),
+            ("target/a-b.uw", ""),
+            ("node_modules/a-b.uw", ""),
+            ("alt/main.uw", ""),
+            ("alt/kotu ad.uw", ""),
+        ]);
+        let files = read_project(&dir).unwrap();
+        assert_eq!(files.iter().map(|(_, p, _)| p.as_str()).collect::<Vec<_>>(), ["main.uw"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_import_with_both_root_and_features_files_warns_which_one_it_reads() {
+        let dir = project(&[
+            ("main.uw", "import a.b\n"),
+            ("a/b.uw", "var direct = 1\n"),
+            ("features/a/b.uw", "var legacy = 1\n"),
+        ]);
+        let files = read_project(&dir).unwrap();
+        let parsed: Vec<_> = files.iter().map(|(f, p, t)| uw_core::parse(f, p, t).unwrap()).collect();
+        let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
+        let (kept_files, warnings) = imported_files(parsed, &shown).unwrap();
+        let warning = warnings
+            .iter()
+            .find(|w| w.message.contains("has the same path"))
+            .unwrap_or_else(|| panic!("a warning naming both files: {:?}", warnings.iter().map(ToString::to_string).collect::<Vec<_>>()));
+        assert_eq!(warning.file, "main.uw");
+        assert_eq!(warning.line, 1);
+        assert_eq!(
+            warning.message,
+            "import a.b reads a/b.uw; features/a/b.uw has the same path and is not this import"
+        );
+        let features: Vec<&str> = kept_files.iter().map(|f| f.feature.as_str()).collect();
+        assert!(features.contains(&"a_b") && !features.contains(&"a_b_2"), "{features:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_nested_project_folder_is_reported_once_as_a_separate_project() {
+        let dir = project(&[
+            ("main.uw", "var a = 1\n"),
+            ("features/x.uw", "var x = 1\n"),
+            ("alt/main.uw", "var separate = 1\n"),
+            ("alt/yardimci.uw", "var help = 1\n"),
+            ("ic/alt2/main.uw", "var other = 1\n"),
+        ]);
+        let (files, warnings) = read_project_with_warnings(&dir).unwrap();
+        let shown: Vec<String> = files.iter().map(|(_, p, _)| p.clone()).collect();
+        assert!(!shown.iter().any(|p| p.starts_with("alt/") || p.starts_with("ic/")), "{shown:?}");
+        let messages: Vec<&str> = warnings.iter().map(|w| w.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            [
+                "alt/ has its own main.uw, so it is a separate project and is not built with this one",
+                "ic/alt2/ has its own main.uw, so it is a separate project and is not built with this one",
+            ]
+        );
+        let lowered = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        let once = lowered
+            .warnings
+            .iter()
+            .filter(|w| w.message == messages[0])
+            .count();
+        assert_eq!(once, 1, "the nested project info warning is given once: {:?}", lowered.warnings);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sourcemap_files_keeps_every_project_file_and_drops_std_and_outside_paths() {
+        let dir = project(&[("main.uw", "")]);
+        let map = dir.join("sourcemap.json");
+        fs::write(
+            &map,
+            r#"{"scripts": [
+                {"file": "main.uw"},
+                {"file": "kok.uw"},
+                {"file": "baska/derin/sey.uw"},
+                {"file": "features/x.uw"},
+                {"file": "std/math.uw"},
+                {"file": "/abs/x.uw"},
+                {"file": "C:/abs/x.uw"},
+                {"file": "../x.uw"},
+                {"file": "a/../b.uw"}
+            ]}"#,
+        )
+        .unwrap();
+        let files = sourcemap_files(&map);
+        assert_eq!(files, ["baska/derin/sey.uw", "features/x.uw", "kok.uw", "main.uw"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_import_that_reaches_nothing_says_where_it_looked() {
+        let dir = project(&[("main.uw", "import yok.burada\n"), ("ozellikler/var.uw", "var a = 0\n")]);
+        let errors = kept(&dir).unwrap_err();
+        assert!(errors[0].contains("there is no yok/burada.uw (nor features/yok/burada.uw)"), "{errors:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn without_imports_in_main_every_file_is_built() {
         let dir = project(&[("main.uw", "var a = 0
 "), ("features/sub/b.uw", "var b = 0
@@ -2797,7 +3449,6 @@ fn cap(x: number) -> number {
         let _ = fs::remove_dir_all(&dir);
         // `import std.math` while the project has its own `math` file: which one would `math.x` be?
         let dir = project(&[("main.uw", "import std.math
-import math
 "), ("features/math.uw", "var a = 0
 ")]);
         let errors = kept(&dir).unwrap_err();
@@ -2881,6 +3532,86 @@ fn f() {
         let refused = rename_module(&dir, "features/y.uw", "features/z.uw").unwrap_err();
         assert!(refused.contains("both"), "{refused}");
         assert!(dir.join("features/y.uw").is_file(), "nothing is overwritten");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_module_updates_every_import_and_keeps_layout_and_bound_names() {
+        let dir = project(&[
+            (
+                "main.uw",
+                "\u{feff}// main comment\r\nimport a.x\r\nimport a.user\r\nimport b.user2\r\n\r\nvar marker = 1\r\n",
+            ),
+            ("a/x.uw", "const N = 7\n"),
+            (
+                "a/user.uw",
+                "import a.x // keep this comment\r\nfn doubled() -> number {\r\n    return x.N + x.N\r\n}\r\n",
+            ),
+            (
+                "b/user2.uw",
+                "import a.x as h\r\nfn tripled() -> number {\r\n    return h.N + h.N + h.N\r\n}\r\n",
+            ),
+        ]);
+        let first = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        fs::write(dir.join(LOCK_FILE), first.slot_lock.to_text()).unwrap();
+        let done = rename_module(&dir, "a/x.uw", "yeni/y.uw").unwrap();
+        assert!(done.contains("updated 3 import line(s)"), "{done}");
+        assert!(dir.join("yeni/y.uw").is_file() && !dir.join("a/x.uw").exists());
+        assert_eq!(
+            fs::read_to_string(dir.join("main.uw")).unwrap(),
+            "\u{feff}// main comment\r\nimport yeni.y as x\r\nimport a.user\r\nimport b.user2\r\n\r\nvar marker = 1\r\n",
+            "BOM, CRLF, comments, line order kept; the changed bound name gets `as x`"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("a/user.uw")).unwrap(),
+            "import yeni.y as x // keep this comment\r\nfn doubled() -> number {\r\n    return x.N + x.N\r\n}\r\n"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("b/user2.uw")).unwrap(),
+            "import yeni.y as h\r\nfn tripled() -> number {\r\n    return h.N + h.N + h.N\r\n}\r\n",
+            "an explicit `as` alias stays as it is"
+        );
+        let lock = SlotLock::parse(&fs::read_to_string(dir.join(LOCK_FILE)).unwrap()).unwrap();
+        let after = lower_project(&dir, kit_atlas(), &lock, false).unwrap_or_else(|errs| {
+            panic!("after rename the project must build: {}", errs.iter().map(Problem::render).collect::<Vec<_>>().join("\n"))
+        });
+        let scripts = scripts_of(&after);
+        assert!(scripts.contains(&"uw_a_user_doubled".to_owned()), "{scripts:?}");
+        assert!(scripts.contains(&"uw_b_user2_tripled".to_owned()), "{scripts:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rename_module_rolls_back_every_file_when_an_importing_file_cannot_be_written() {
+        let dir = project(&[
+            ("main.uw", "import a.x\nvar m = 1\n"),
+            ("a/x.uw", "var v = 1\n"),
+            ("b/user.uw", "import a.x\nvar u = 1\n"),
+        ]);
+        let first = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        fs::write(dir.join(LOCK_FILE), first.slot_lock.to_text()).unwrap();
+        let user = dir.join("b/user.uw");
+        let mut permissions = fs::metadata(&user).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&user, permissions).unwrap();
+        let before_main = fs::read(dir.join("main.uw")).unwrap();
+        let before_user = fs::read(&user).unwrap();
+        let before_lock = fs::read(dir.join(LOCK_FILE)).unwrap();
+        let before_x = fs::read(dir.join("a/x.uw")).unwrap();
+        let refused = rename_module(&dir, "a/x.uw", "yeni/alt/y.uw").unwrap_err();
+        let mut permissions = fs::metadata(&user).unwrap().permissions();
+        permissions.set_readonly(false);
+        fs::set_permissions(&user, permissions).unwrap();
+        assert!(refused.contains("nothing was changed"), "{refused}");
+        assert!(dir.join("a/x.uw").is_file() && !dir.join("yeni").exists(), "{refused}");
+        assert_eq!(fs::read(dir.join("main.uw")).unwrap(), before_main);
+        assert_eq!(fs::read(&user).unwrap(), before_user);
+        assert_eq!(fs::read(dir.join(LOCK_FILE)).unwrap(), before_lock);
+        assert_eq!(fs::read(dir.join("a/x.uw")).unwrap(), before_x);
+        assert!(!dir.join("main.uw.uw-rename-new").exists(), "no staged file is left behind");
+        assert!(!dir.join("b/user.uw.uw-rename-new").exists(), "no staged file is left behind");
+        assert!(!dir.join("slots.lock.new").exists(), "no staged lock is left behind");
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -3038,6 +3769,21 @@ fn f() {
     }
 
     #[test]
+    fn an_import_cycle_names_every_file_and_its_import_line() {
+        let dir = project(&[
+            ("main.uw", "var m = 0\n"),
+            ("a/x.uw", "import b.y\n"),
+            ("b/y.uw", "var pad = 0\nimport a.x\n"),
+        ]);
+        let errors = kept(&dir).unwrap_err();
+        assert_eq!(
+            errors,
+            vec!["imports go round in a circle: a/x.uw:1 → b/y.uw:2 → a/x.uw".to_owned()]
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn diamond_imports_are_built_in_dfs_preorder() {
         // main -> a -> b -> d, then c: d keeps its first visit (through b), c's import of d is a duplicate
         let dir = project(&[
@@ -3081,16 +3827,214 @@ fn f() {
     }
 
     #[test]
-    fn a_missing_import_and_a_shared_file_name_are_errors() {
+    fn a_missing_import_is_an_error_and_shared_file_names_are_allowed() {
         let dir = project(&[("main.uw", "import sistemler.stamna
 "), ("features/sistemler/stamina.uw", "var a = 0
 ")]);
         let errors = kept(&dir).unwrap_err();
-        assert!(errors[0].contains("main.uw:1: import sistemler.stamna: there is no features/sistemler/stamna.uw"), "{errors:?}");
+        assert!(errors[0].contains("main.uw:1: import sistemler.stamna: there is no sistemler/stamna.uw (nor features/sistemler/stamna.uw)"), "{errors:?}");
         let _ = fs::remove_dir_all(&dir);
+        // Same-named files in different folders are allowed: derived feature names keep them apart.
         let dir = project(&[("main.uw", ""), ("features/a/x.uw", ""), ("features/b/x.uw", "")]);
+        let (kept, _) = kept(&dir).unwrap();
+        assert_eq!(kept, ["main", "a_x", "b_x"], "clashing stems get path-derived feature names");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn same_named_files_in_different_folders_bind_to_their_own_feature() {
+        let dir = project(&[
+            ("main.uw", "import ozellikler.stamina
+import deneme.stamina as dstamina
+fn read_a() -> number {
+    return stamina.MAX
+}
+fn read_b() -> number {
+    return dstamina.MAX
+}
+"),
+            ("ozellikler/stamina.uw", "const MAX = 5
+"),
+            ("deneme/stamina.uw", "const MAX = 9
+"),
+        ]);
+        let files = read_project(&dir).unwrap();
+        let features: Vec<&str> = files.iter().map(|(feature, _, _)| feature.as_str()).collect();
+        assert_eq!(features, ["main", "deneme_stamina", "ozellikler_stamina"], "{features:?}");
+        let parsed: Vec<_> = files.iter().map(|(f, p, t)| uw_core::parse(f, p, t).unwrap()).collect();
+        let shown = |feature: &str| files.iter().find(|(f, _, _)| f == feature).map(|(_, p, _)| p.clone()).unwrap();
+        let (kept_files, _) = imported_files(parsed, &shown).unwrap();
+        let main = kept_files.iter().find(|file| file.feature == "main").unwrap();
+        assert_eq!(main.bindings.get("stamina").map(String::as_str), Some("ozellikler_stamina"));
+        assert_eq!(main.bindings.get("dstamina").map(String::as_str), Some("deneme_stamina"));
+        let lowered = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        let script = |suffix: &str| {
+            lowered
+                .scripts
+                .iter()
+                .find(|(name, _)| name.ends_with(suffix))
+                .map(|(_, ops)| ops)
+                .unwrap_or_else(|| panic!("script ending in {suffix}: {:?}", scripts_of(&lowered)))
+        };
+        let has_int = |ops: &[uw_core::Op], value: i64| ops.iter().any(|op| op.args.contains(&Arg::Int(value)));
+        let read_a = script("_read_a");
+        let read_b = script("_read_b");
+        assert!(has_int(read_a, 5000) && !has_int(read_a, 9000), "stamina.MAX is 5 (5000): {read_a:?}");
+        assert!(has_int(read_b, 9000) && !has_int(read_b, 5000), "dstamina.MAX is 9 (9000): {read_b:?}");
+        // The naming is deterministic: reading again gives the same features and same lowered values.
+        let again = read_project(&dir).unwrap();
+        assert_eq!(again.iter().map(|(f, _, _)| f.as_str()).collect::<Vec<_>>(), features);
+        let lowered_again = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap();
+        assert_eq!(scripts_of(&lowered_again), scripts_of(&lowered));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn adding_a_same_named_file_keeps_the_first_files_game_names() {
+        // A project built with ozellikler/stamina.uw (its stem is unique, so its feature is `stamina` but its
+        // engine-name part is `ozellikler_stamina`, the place-derived module path) and slots.lock written.
+        // Adding deneme/stamina.uw later must not change any name ozellikler/stamina.uw puts in the game:
+        // scripts, menus/options, slot/module names and variables (globals) all stay as the lock recorded them.
+        let dir = project(&[
+            ("main.uw", ""),
+            (
+                "ozellikler/stamina.uw",
+                "var left = 5\n\
+                 var title: text = \"Stamina\"\n\
+                 var nums: list[3]\n\
+                 fn drain() {\n  left -= 1\n  title += \"!\"\n  nums[0] = 7\n}\n\
+                 menu camp {\n  text = \"Stamina\"\n  option rest \"Rest\" {\n    drain()\n  }\n}\n",
+            ),
+        ]);
+        let first = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap_or_else(|e| panic!("{e:?}"));
+        let lock_text = first.slot_lock.to_text();
+        assert!(lock_text.contains("\"ozellikler/stamina.uw\" = \"ozellikler_stamina\""), "{lock_text}");
+        assert!(lock_text.contains("uwtext_ozellikler_stamina_title"), "{lock_text}");
+        assert!(lock_text.contains("uwlist_ozellikler_stamina_nums"), "{lock_text}");
+        fs::write(dir.join(LOCK_FILE), &lock_text).unwrap();
+        let first_scripts = scripts_of(&first);
+        assert!(first_scripts.contains(&"uw_ozellikler_stamina_drain".to_owned()), "{first_scripts:?}");
+        let first_globals: Vec<String> = first
+            .scripts
+            .iter()
+            .flat_map(|(_, ops)| ops)
+            .flat_map(|op| op.args.iter())
+            .filter_map(|arg| match arg {
+                Arg::Global(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(first_globals.iter().any(|name| name == "$uw_ozellikler_stamina_left"), "{first_globals:?}");
+        assert_eq!(
+            first.menus.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(),
+            ["uw_ozellikler_stamina_camp"],
+            "the menu's kit id uses the module name"
+        );
+        assert_eq!(first.menus[0].options[0].id, "uw_ozellikler_stamina_rest", "the option id too");
+
+        // Add the same-named file in another folder and rebuild from the written lock.
+        fs::create_dir_all(dir.join("deneme")).unwrap();
+        fs::write(
+            dir.join("deneme/stamina.uw"),
+            "var other = 2\nfn rest() {\n  other += 1\n}\n",
+        )
+        .unwrap();
+        let saved = SlotLock::parse(&fs::read_to_string(dir.join(LOCK_FILE)).unwrap()).unwrap();
+        let second = lower_project(&dir, kit_atlas(), &saved, false).unwrap_or_else(|e| panic!("{e:?}"));
+        let second_scripts = scripts_of(&second);
+        for name in &first_scripts {
+            assert!(second_scripts.contains(name), "the first file's script {name} changed: {second_scripts:?}");
+        }
+        assert!(second_scripts.contains(&"uw_deneme_stamina_rest".to_owned()), "{second_scripts:?}");
+        let second_globals: Vec<String> = second
+            .scripts
+            .iter()
+            .flat_map(|(_, ops)| ops)
+            .flat_map(|op| op.args.iter())
+            .filter_map(|arg| match arg {
+                Arg::Global(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            second_globals.iter().any(|name| name == "$uw_ozellikler_stamina_left"),
+            "the first file's variable name changed: {second_globals:?}"
+        );
+        let second_menus: Vec<&str> = second.menus.iter().map(|m| m.name.as_str()).collect();
+        assert!(second_menus.contains(&"uw_ozellikler_stamina_camp"), "{second_menus:?}");
+        let camp = second.menus.iter().find(|m| m.name == "uw_ozellikler_stamina_camp").unwrap();
+        assert_eq!(camp.options[0].id, "uw_ozellikler_stamina_rest");
+        let second_lock = second.slot_lock.to_text();
+        assert!(
+            second_lock.contains("\"ozellikler/stamina.uw\" = \"ozellikler_stamina\""),
+            "the first file's slot/module name changed:\n{second_lock}"
+        );
+        assert!(second_lock.contains("uwtext_ozellikler_stamina_title"), "{second_lock}");
+        assert!(second_lock.contains("uwlist_ozellikler_stamina_nums"), "{second_lock}");
+        assert!(second_lock.contains("\"deneme/stamina.uw\" = \"deneme_stamina\""), "{second_lock}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clashing_derived_feature_names_get_a_suffix_in_path_order() {
+        let dir = project(&[
+            ("main.uw", ""),
+            ("ozellikler/stamina.uw", "const MAX = 5\n"),
+            ("deneme/stamina.uw", "const MAX = 9\n"),
+            ("ozellikler_stamina.uw", "const MAX = 1\n"),
+        ]);
+        let files = read_project(&dir).unwrap();
+        let features: Vec<&str> = files.iter().map(|(feature, _, _)| feature.as_str()).collect();
+        assert_eq!(
+            features,
+            ["main", "deneme_stamina", "ozellikler_stamina_2", "ozellikler_stamina"],
+            "the unique stem keeps its name; the colliding path-derived name takes _2"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn duplicate_bound_name_suggests_as() {
+        let dir = project(&[
+            ("main.uw", "import ozellikler.stamina
+import deneme.stamina
+"),
+            ("ozellikler/stamina.uw", "const MAX = 5
+"),
+            ("deneme/stamina.uw", "const MAX = 9
+"),
+        ]);
+        let errors = lower_project(&dir, kit_atlas(), &SlotLock::new(), false).unwrap_err();
+        let rendered: Vec<String> = errors.iter().map(Problem::render).collect();
+        let joined = rendered.join("\n");
+        assert!(joined.contains("already names another import") && joined.contains("as <another name>"), "{joined}");
+        let _ = fs::remove_dir_all(&dir);
+        let parsed = uw_core::parse("main", "main.uw", "import a.x\nimport b.x\n").unwrap_err();
+        let joined = parsed.iter().map(|e| e.message.clone()).collect::<Vec<_>>().join("\n");
+        assert!(joined.contains("already names another import") && joined.contains("as"), "{joined}");
+    }
+
+    #[test]
+    fn a_bare_import_does_not_search_other_folders() {
+        let dir = project(&[("main.uw", "import stamina
+"), ("ozellikler/stamina.uw", "const MAX = 5
+")]);
         let errors = kept(&dir).unwrap_err();
-        assert!(errors[0].contains("have the same name 'x'"), "{errors:?}");
+        assert!(errors[0].contains("there is no stamina.uw (nor features/stamina.uw)"), "{errors:?}");
+        let _ = fs::remove_dir_all(&dir);
+        // A file at the project root is found directly.
+        let dir = project(&[("main.uw", "import stamina
+"), ("stamina.uw", "const MAX = 5
+")]);
+        let (built, _) = kept(&dir).unwrap();
+        assert_eq!(built, ["main", "stamina"]);
+        let _ = fs::remove_dir_all(&dir);
+        // The older features/ place is still a fallback.
+        let dir = project(&[("main.uw", "import stamina
+"), ("features/stamina.uw", "const MAX = 5
+")]);
+        let (built, _) = kept(&dir).unwrap();
+        assert_eq!(built, ["main", "stamina"]);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -3530,7 +4474,7 @@ fn f() {
             Ok(gated) => gated.checker,
             Err(LowerProjectError::Checker(diags)) => diags,
             Err(LowerProjectError::Problems(problems)) => panic!("lowering problems: {problems:?}"),
-            Err(LowerProjectError::ScaleGuard(message, _)) => panic!("scale guard: {message}"),
+            Err(LowerProjectError::ScaleGuard(problem, _)) => panic!("scale guard: {}", problem.render()),
         }
     }
 
@@ -3541,7 +4485,7 @@ fn f() {
         let diags = gated_checker_problems(&dir);
         let e2 = diags.iter().find(|d| d.code == uw_core::error::E0302_TYPE_MISUSE).expect("an E2 finding");
         assert!(e2.is_error());
-        assert!(e2.render().starts_with("error[E0302]:") && e2.render().contains("arithmetic needs numbers"), "{}", e2.render());
+        assert!(e2.render().starts_with("error[E0302]:") && e2.render().contains("`+` needs numbers, found text and number"), "{}", e2.render());
         assert_eq!(problem_split(&diags).0, 1, "{:?}", diags.iter().map(|d| d.code).collect::<Vec<_>>());
         let _ = fs::remove_dir_all(&dir);
 
@@ -3551,7 +4495,9 @@ fn f() {
         match lower_project_gated(&dir, kit_atlas(), &SlotLock::new(), false) {
             Err(LowerProjectError::Problems(problems)) => {
                 let text = problems.iter().map(Problem::render).collect::<Vec<_>>().join("\n");
-                assert!(text.contains("`int` is an earlier spelling"), "{text}");
+                assert!(problems[0].code == "E0303", "{problems:?}");
+                assert!(text.starts_with("error[E0303]: 'int' is not a UW type; every number is 'number'"), "{text}");
+                assert!(text.contains("= help: write 'number' instead of 'int'"), "{text}");
             }
             other => panic!("expected the parser's problems, got {}", if other.is_ok() { "Ok" } else { "a gate refusal" }),
         }
@@ -3589,8 +4535,44 @@ fn f() {
         assert_eq!(v["line"], 1);
         assert!(v["column"].as_u64().is_some_and(|c| c >= 1), "{v}");
         assert!(v["file"].as_str().is_some_and(|f| f.ends_with("main.uw")), "{v}");
-        assert!(v["help"].as_str().is_some_and(|h| h.contains("both sides")), "{v}");
+        assert!(v["help"].as_str().is_some_and(|h| h.contains("write a number on each side of `+`")), "{v}");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn from_error_keeps_the_catalog_code_and_prints_one_help_prefix() {
+        // L13: every core lowering/parser code survives into Problem (not the literal "uw"),
+        // and an embedded `help:` line does not become `= help: help:`.
+        for short in ["E1", "E4", "E5", "E6", "E7", "E8"] {
+            let err = uw_core::Error {
+                file: "main.uw".to_owned(),
+                line: 0,
+                message: "first line\nhelp: second line".to_owned(),
+                span: None,
+                code: short,
+            };
+            let p = Problem::from_error(&err, "main.uw".to_owned(), None);
+            let long = uw_core::error::canonical_code(short);
+            if short == "E7" {
+                assert_eq!(p.code, "E0307", "{short}");
+                let rendered = p.render();
+                assert!(rendered.starts_with("error[E0307]: first line"), "{rendered}");
+                assert!(rendered.contains("= help: second line"), "{rendered}");
+                assert!(!rendered.contains("help: help:"), "{rendered}");
+            } else {
+                assert_eq!(p.code, long, "{short}");
+                assert_eq!(p.code, uw_core::error::canonical_code(long), "{short}");
+            }
+            assert_eq!(p.help.as_deref(), Some("second line"), "{short}");
+        }
+        // An uncatalogued lowering error keeps the historical plain `error:` frame.
+        let plain = Problem::from_error(
+            &uw_core::Error { file: "main.uw".to_owned(), line: 0, message: "plain".to_owned(), ..Default::default() },
+            "main.uw".to_owned(),
+            None,
+        );
+        assert_eq!(plain.code, "uw");
+        assert!(plain.render().starts_with("error: plain"), "{}", plain.render());
     }
 
     #[test]
@@ -3664,8 +4646,14 @@ fn f() {
         let dir = project(&[("main.uw", "var troop.loyalty = 1.5\n")]);
         let lock = SlotLock::parse("[schema]\nformat = 2\nsave_schema = 0\n\n[scale]\n\"troop.loyalty\" = \"raw\"\n").unwrap();
         match lower_project_gated(&dir, kit_atlas(), &lock, false) {
-            Err(LowerProjectError::ScaleGuard(message, _)) => {
-                assert!(message.contains("KAYIT KIRAR") && message.contains("troop.loyalty"), "{message}");
+            Err(LowerProjectError::ScaleGuard(problem, _)) => {
+                assert_eq!(problem.code, "E0307");
+                let rendered = problem.render();
+                assert!(
+                    rendered.starts_with("error[E0307]: save break: field 'troop.loyalty' was \"raw\" in slots.lock and is now \"milli\""),
+                    "{rendered}"
+                );
+                assert!(rendered.contains("= help: keep its scale as \"raw\", or give the field a new name"), "{rendered}");
             }
             Err(LowerProjectError::Checker(_)) => panic!("expected the scale guard, got checker findings"),
             Err(LowerProjectError::Problems(problems)) => panic!("expected the scale guard, got {problems:?}"),
@@ -3747,7 +4735,7 @@ fn f() {
         let original = "[schema]\nformat = 2\nsave_schema = 0\n\n[scale]\n\"troop.loyalty\" = \"raw\"\n";
         fs::write(&lock_path, original).unwrap();
         let err = run(gate_options(&root, &proj)).unwrap_err();
-        assert!(err.contains("KAYIT KIRAR") && err.contains("troop.loyalty"), "{err}");
+        assert_eq!(err, "1 error found; nothing was built");
         assert!(!err.contains("Python 2.7 not found"), "{err}");
         assert_eq!(fs::read_to_string(&lock_path).unwrap(), original, "slots.lock is untouched");
         assert!(!proj.join(FLOWS_LOCK_FILE).exists(), "flows.lock was not created");
@@ -3782,5 +4770,47 @@ fn f() {
         assert!(err.contains("Python 2.7 not found"), "{err}");
         assert!(gate_overlay(&proj).join("module_scripts.py").is_file());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    /// C5.3: a core `new <kind>.<id> like <native> { field = value }` copies the Native record
+    /// and changes the written fields through `patch_new_record` directly (no legacy front-end
+    /// parse/check bridge on the `new` path).
+    #[test]
+    fn new_record_like_copies_the_native_record_and_changes_written_fields() {
+        let atlas = edit_atlas();
+        let dir = project(&[(
+            "main.uw",
+            "new troop.river_guard like swadian_crossbowman {\n  name = \"River Guard\"\n  level = 12\n}\n",
+        )]);
+        let lowered = lower_project(&dir, &atlas, &SlotLock::new(), false)
+            .unwrap_or_else(|errors| panic!("lowering failed: {errors:?}"));
+        let _ = fs::remove_dir_all(&dir);
+        let schema = uw_decomp::records::Schema::from_path(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../kit-meta/records/troops.toml"
+        ))
+        .expect("the troops schema loads");
+        let checked = to_patches_with(
+            "t",
+            &lowered,
+            &atlas,
+            &[schema],
+            native_script_count(&atlas),
+        )
+        .unwrap_or_else(|error| panic!("patch failed: {error}"));
+        let patch = checked
+            .patches
+            .iter()
+            .find(|patch| patch.module == "module_troops" && patch.entry == "river_guard")
+            .expect("the new troop is an appended module_troops record");
+        let Action::NewRecord { value } = &patch.action else {
+            panic!("expected NewRecord, got {:?}", patch.action);
+        };
+        assert!(value.starts_with("[\"river_guard\", \"River Guard\""), "{value}");
+        assert!(value.contains("\"Swadian Crossbowmen\""), "the uncopied fields keep Native's: {value}");
+        assert!(!value.contains("\"Swadian Crossbowman\""), "the written name replaced the copied one: {value}");
+        // level 12 is packed into the attributes field (12 << 32 | agility 8 << 8 | strength 21).
+        let packed = (12u64 << 32) | (8 << 8) | 21;
+        assert!(value.contains(&packed.to_string()), "expected packed attributes {packed}: {value}");
     }
 }

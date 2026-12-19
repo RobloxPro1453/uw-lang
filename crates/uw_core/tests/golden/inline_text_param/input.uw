@@ -1,0 +1,25 @@
+// B2.1k: a text argument of an `inline fn` goes into a string register of its own, for a typed
+// (`who: text`) and an untyped parameter alike. Writing the parameter inside the body changes
+// only the body's copy; the caller's `let` text keeps its words and is still read after the
+// expansion. No script call is emitted: the body is written into the caller.
+var n = 0
+
+inline fn show(who: text) {
+  display.message(who)
+  who = "changed"
+  display.message(who)
+}
+
+inline fn echo(msg) {
+  display.message(msg)
+}
+
+fn go() {
+  let keep = "keep"
+  let tagged = "tag {n}"
+  show("plain")
+  show(keep)
+  echo(tagged)
+  display.message(keep)
+  display.message(tagged)
+}

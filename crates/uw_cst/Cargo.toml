@@ -1,0 +1,10 @@
+[package]
+name = "uw_cst"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# Pinned to the latest stable release on crates.io (the approval forbids alpha pins).
+rowan = "=0.17.0"

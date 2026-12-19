@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "templates": [
+    {
+      "name": "game_get_troop_wage",
+      "file": "game_get_troop_wage.uw",
+      "uw_form": "p1_hook_body",
+      "status": "enabled",
+      "kit_target": "script.game_get_troop_wage",
+      "kit_span": "module_scripts.py:4057-4115",
+      "kit_span_sha256": "d99c21d083999c14457ab2b20aebdb2565ce05bd779731e73f1793ccfed1fe6b",
+      "native_lock": {
+        "table": "scripts",
+        "id": "game_get_troop_wage",
+        "fingerprint": "47cf11dd8a71740aa2d8c6139178a2352bae9ea1"
+      },
+      "placeholders": [
+        "TroopWages_BaseWageDivider",
+        "TroopWages_MountedMuliplier",
+        "TroopWages_MountedDivider",
+        "TroopWages_MercenaryMultiplier",
+        "TroopWages_MercenaryDivider",
+        "TroopWages_CompanionMultiplier",
+        "TroopWages_ReductionPerLeadership"
+      ]
+    },
+    {
+      "name": "game_get_party_companion_limit",
+      "file": "game_get_party_companion_limit.uw",
+      "uw_form": "p1_hook_body",
+      "status": "enabled",
+      "kit_target": "script.game_get_party_companion_limit",
+      "kit_span": "module_scripts.py:4486-4507",
+      "kit_span_sha256": "3fe9a04cb527b58e96adae401b31074e3b370f8e3b3557f2981846153fd93cba",
+      "native_lock": {
+        "table": "scripts",
+        "id": "game_get_party_companion_limit",
+        "fingerprint": "992ebb05012e36fc9390629a9b1ebbc2156b39df"
+      },
+      "placeholders": [
+        "PartySize_BaseSize",
+        "PartySize_LeadershipBonus",
+        "PartySize_RenownForMoreTroops"
+      ]
+    },
+    {
+      "name": "party_get_ideal_size",
+      "file": "party_get_ideal_size.uw",
+      "uw_form": "p1_script_body",
+      "status": "disabled_pending_e6",
+      "disabled_reason": "P1 plain-script reg0 pattern (override script.<name> { ... ms { (assign, reg0, ...) } }) is not enabled before the E6 game experiment; the template is registered for its kit span and native.lock fingerprint only.",
+      "kit_target": "script.party_get_ideal_size",
+      "kit_span": "module_scripts.py:13751-13810",
+      "kit_span_sha256": "f64b3345d9e235f328a4abac61c23ee36d74b4daca8c3830b6e078b8bcb68bd1",
+      "native_lock": {
+        "table": "scripts",
+        "id": "party_get_ideal_size",
+        "fingerprint": "6a6a3458caf60291dbb5d95eae76dd03821d6e79"
+      },
+      "placeholders": [
+        "AIPartySize_BasePartySize",
+        "AIPartySize_SizePerLeadership",
+        "AIPartySize_RenownPerTroop",
+        "AIPartySize_BonusSizeForLeader",
+        "AIPartySize_BonusSizeForMarshall",
+        "AIPartySize_BonusSizeForEachCastle"
+      ]
+    }
+  ]
+}

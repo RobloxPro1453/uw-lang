@@ -1,6 +1,8 @@
 //! Syntax tree of the UW core language v0 (docs/dil/CORE-v0.md §3). This file is the contract between
 //! the parser (`parse.rs`) and the lowering (`lower.rs`): change it only together with the spec.
 
+use std::collections::BTreeMap;
+
 /// Byte span in the source file plus the 1-based line, for messages (`file:line`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Span {
@@ -24,9 +26,13 @@ pub struct File {
     /// (or the one `slots.lock` keeps for the file, C1.4). Code still names the file by `feature`.
     pub module: String,
     pub items: Vec<Item>,
-    /// `import sistemler.stamina`: the files this one brings in, as paths under `features/` (folders and
-    /// file name joined by dots).
-    pub imports: Vec<Path>,
+    /// The `import` lines of this file, in written order: `import a.b` / `import a.b as x`.
+    pub imports: Vec<Import>,
+    /// The name each import binds in this file → the feature name of the file it names (`stamina.MAX`:
+    /// `stamina` is the bound name, the value its target's feature). `parse` fills the default (the last
+    /// part of the path); the project build replaces it with the resolved target's feature, so two
+    /// files of one name in different folders each resolve to their own feature.
+    pub bindings: BTreeMap<String, String>,
     /// The file as shown (`features/mill.uw`, `std/ui.uw`) and its text: `--debug` writes a condition's own
     /// words into the line it prints in game (`[uw features/mill.uw:20] … player.gold >= 500 -> NO`).
     pub path: String,
@@ -42,6 +48,9 @@ pub enum Item {
         name: Ident,
         value: Expr,
         span: Span,
+        /// True for a top-level `let`: a live, read-only name (C4.3 / K10). `false` for `const`,
+        /// whose value is fixed at compile time.
+        live: bool,
     },
     Var(VarDecl),
     /// `fn NAME(a, b: agent) { … }`: `param_kinds[i]` is the kind written after parameter `i` (`: agent`), if any.
@@ -289,6 +298,27 @@ pub struct Ident {
 pub struct Path {
     pub parts: Vec<Ident>,
     pub span: Span,
+}
+
+/// One `import` line: `path` is the dotted path (`a.b` → `a/b.uw` from the project root, or the older
+/// `features/a/b.uw`), and `alias` the name written after `as`, if any.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Import {
+    pub path: Path,
+    /// `as x`: the name this file binds the module to; `None` binds the last part of `path`.
+    pub alias: Option<Ident>,
+}
+
+impl Import {
+    /// The name this import binds in its file: the `as` name, else the path's last part.
+    pub fn bound_ident(&self) -> Option<&Ident> {
+        self.alias.as_ref().or_else(|| self.path.parts.last())
+    }
+
+    /// The name this import binds in its file (`x` for `as x`, else the path's last part).
+    pub fn bound_name(&self) -> Option<&str> {
+        self.bound_ident().map(|ident| ident.text.as_str())
+    }
 }
 
 pub type Block = Vec<Stmt>;

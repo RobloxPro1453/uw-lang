@@ -248,21 +248,23 @@ mod tests {
 
     fn sample() -> (String, TxtMod) {
         // tag 2 = variable 0 ($g_player_luck); tag 13 = script 1; tag 17 = local 0.
-        let var_g = (2u64 << 56) | 0;
+        let var_g = 2u64 << 56;
         let call_target = (13u64 << 56) | 1;
-        let local0 = (17u64 << 56) | 0;
+        let local0 = 17u64 << 56;
         let text = format!(
             "scriptsfile version 1\n2\ngame_start -1\n 2 2133 2 {var_g} 200 1 1 {call_target}\n\ncf_timely 0.250000\n 1 23 1 {local0}\n\n"
         );
-        let mut m = TxtMod::default();
-        m.variables = vec!["g_player_luck".to_owned()];
-        m.ids = BTreeMap::from([(
-            "scripts".to_owned(),
-            vec![
-                "script_game_start".to_owned(),
-                "script_cf_timely".to_owned(),
-            ],
-        )]);
+        let m = TxtMod {
+            variables: vec!["g_player_luck".to_owned()],
+            ids: BTreeMap::from([(
+                "scripts".to_owned(),
+                vec![
+                    "script_game_start".to_owned(),
+                    "script_cf_timely".to_owned(),
+                ],
+            )]),
+            ..Default::default()
+        };
         (text, m)
     }
 

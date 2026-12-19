@@ -4,6 +4,8 @@
 //! ends (`return` takes a value only on its own line). Errors are collected per file: a broken item is
 //! reported and skipped, so one file can show several messages.
 
+use std::collections::BTreeMap;
+
 use crate::Error;
 use crate::ast::{
     self, AggKind, AssignOp, BinOp, Block, Call, ClassField, Expr, Ident, Item, MsArg, MsOp, Path,
@@ -24,17 +26,23 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
         errors,
         warnings,
         imports: Vec::new(),
-        aliases: Vec::new(),
         depth: 0,
         anon_fns: Vec::new(),
         anon_next: 0,
+        ct_consts: BTreeMap::new(),
     };
     let mut items = p.file();
     // Anonymous `fn(…) { … }` literals desugared to synthetic named functions ride at the
     // end of the file's items (parse order among themselves preserved).
     items.extend(std::mem::take(&mut p.anon_fns));
     let imports = std::mem::take(&mut p.imports);
-    let warnings = std::mem::take(&mut p.warnings)
+    let mut bindings = BTreeMap::new();
+    for import in &imports {
+        if let (Some(bound), Some(last)) = (import.bound_name(), import.path.parts.last()) {
+            bindings.insert(bound.to_string(), last.text.clone());
+        }
+    }
+    let mut warnings: Vec<Error> = std::mem::take(&mut p.warnings)
         .into_iter()
         .map(|w| Error {
             file: feature.to_string(),
@@ -42,17 +50,274 @@ pub fn parse(feature: &str, file: &str, text: &str) -> Result<ast::File, Vec<Err
         })
         .collect();
     if p.errors.is_empty() {
+        check_shadowed_imports(feature, &items, &bindings, &mut warnings);
+        warn_unused_private_names(feature, &items, &p.toks, &mut warnings);
         Ok(ast::File {
             feature: feature.to_string(),
             module: feature.to_string(),
             items,
             imports,
+            bindings,
             path: file.to_string(),
             source: text.to_string(),
             warnings,
         })
     } else {
         Err(p.errors)
+    }
+}
+
+/// One function parameter or local that hides an import's bound name (the `as` name, or the
+/// path's last part) makes `name.x` ambiguous: it could be a field of the local or a name in
+/// the imported file. Warn at the declaration, naming it as the parameter or local variable.
+fn check_shadowed_imports(
+    feature: &str,
+    items: &[Item],
+    bindings: &BTreeMap<String, String>,
+    warnings: &mut Vec<Error>,
+) {
+    if bindings.is_empty() {
+        return;
+    }
+    let mut walker = ShadowWalker { feature, bindings, warnings };
+    for item in items {
+        if let Item::Fn { params, body, .. } = item {
+            for param in params {
+                walker.check(param, true);
+            }
+            walker.block(body);
+        }
+    }
+}
+
+/// A top-level name starting with `_` is private to its file (DIL_V1 §9, K12). When the file
+/// itself never mentions it besides its declaration, the declaration can do nothing: say so.
+fn warn_unused_private_names(
+    feature: &str,
+    items: &[Item],
+    toks: &[Token],
+    warnings: &mut Vec<Error>,
+) {
+    let mut decls: BTreeMap<String, (Span, Vec<(usize, usize)>)> = BTreeMap::new();
+    let mut add = |ident: &Ident| {
+        // synthetic anonymous functions (`__anon0`, generated for `fn(…) { … }` literals) are
+        // called through their value, never by name: they are not user-written top-level names.
+        if !ident.text.starts_with('_') || ident.text.starts_with("__anon") {
+            return;
+        }
+        let entry = decls.entry(ident.text.clone()).or_insert((ident.span, Vec::new()));
+        entry.1.push((ident.span.start, ident.span.end));
+    };
+    for item in items {
+        match item {
+            Item::Const { name, .. }
+            | Item::Var(VarDecl { name, .. })
+            | Item::Fn { name, .. }
+            | Item::Event { name, .. }
+            | Item::Menu { name, .. }
+            | Item::Screen { name, .. }
+            | Item::Class { name, .. } => add(name),
+            _ => {}
+        }
+    }
+    for (name, (span, decl_spans)) in decls {
+        let used = toks.iter().any(|token| {
+            matches!(&token.tok, Tok::Word(word) if word == &name)
+                && !decl_spans
+                    .iter()
+                    .any(|(start, end)| token.span.start == *start && token.span.end == *end)
+        });
+        if !used {
+            warnings.push(Error {
+                code: "",
+                file: feature.to_string(),
+                line: span.line,
+                message: format!("`{name}` is never used"),
+                span: Some((span.start, span.end)),
+            });
+        }
+    }
+}
+
+struct ShadowWalker<'a> {
+    feature: &'a str,
+    bindings: &'a BTreeMap<String, String>,
+    warnings: &'a mut Vec<Error>,
+}
+
+impl ShadowWalker<'_> {
+    fn check(&mut self, ident: &Ident, parameter: bool) {
+        if !self.bindings.contains_key(ident.text.as_str()) {
+            return;
+        }
+        let role = if parameter { "the parameter" } else { "the local variable" };
+        self.warnings.push(Error {
+            code: "",
+            file: self.feature.to_string(),
+            line: ident.span.line,
+            message: format!(
+                "`{}` here is {role}, not the imported file; rename one, or import with `as`",
+                ident.text
+            ),
+            span: Some((ident.span.start, ident.span.end)),
+        });
+    }
+
+    fn block(&mut self, block: &Block) {
+        for stmt in block {
+            self.stmt(stmt);
+        }
+    }
+
+    fn stmt(&mut self, stmt: &Stmt) {
+        match stmt {
+            Stmt::Let { name, value, .. } => {
+                self.check(name, false);
+                self.expr(value);
+            }
+            Stmt::LetTuple { names, value, .. } => {
+                for name in names {
+                    self.check(name, false);
+                }
+                self.expr(value);
+            }
+            Stmt::LetList { name, ty, init, .. } => {
+                self.check(name, false);
+                self.type_expr(ty);
+                if let Some(init) = init {
+                    self.expr(init);
+                }
+            }
+            Stmt::Assign { value, .. } => self.expr(value),
+            Stmt::SetIndex { index, value, .. } => {
+                self.expr(index);
+                self.expr(value);
+            }
+            Stmt::Call(call) => self.call(call),
+            Stmt::If { cond, then, otherwise, .. } => {
+                self.expr(cond);
+                self.block(then);
+                if let Some(otherwise) = otherwise {
+                    self.block(otherwise);
+                }
+            }
+            Stmt::For { var, iter, filter, body, .. } => {
+                self.check(var, false);
+                self.expr(iter);
+                if let Some(filter) = filter {
+                    self.expr(filter);
+                }
+                self.block(body);
+            }
+            Stmt::While { cond, max, body, .. } => {
+                self.expr(cond);
+                if let Some(max) = max {
+                    self.expr(max);
+                }
+                self.block(body);
+            }
+            Stmt::Break { .. } | Stmt::Continue { .. } | Stmt::Cancel { .. } => {}
+            Stmt::Return { value, .. } => {
+                if let Some(value) = value {
+                    self.expr(value);
+                }
+            }
+            Stmt::After { delay, body, .. } => {
+                self.expr(delay);
+                self.block(body);
+            }
+            Stmt::Wait { what, .. } => match what {
+                Wait::Time(expr) | Wait::Until(expr) => self.expr(expr),
+                Wait::On { call, when } => {
+                    self.call(call);
+                    if let Some(when) = when {
+                        self.expr(when);
+                    }
+                }
+            },
+            Stmt::Start { call, .. } | Stmt::Emit { call, .. } => self.call(call),
+            Stmt::Ms { ops, .. } => {
+                for op in ops {
+                    for arg in &op.args {
+                        if let MsArg::Expr(expr) = arg {
+                            self.expr(expr);
+                        }
+                    }
+                }
+            }
+            Stmt::Require { cond, .. } => self.expr(cond),
+            Stmt::Attempt { arms, .. } => {
+                for arm in arms {
+                    self.block(arm);
+                }
+            }
+        }
+    }
+
+    fn expr(&mut self, expr: &Expr) {
+        match expr {
+            Expr::Number { .. }
+            | Expr::Percent { .. }
+            | Expr::Rate { .. }
+            | Expr::Duration { .. }
+            | Expr::Color { .. }
+            | Expr::Bool { .. }
+            | Expr::Path(_) => {}
+            Expr::Text { parts, .. } => {
+                for part in parts {
+                    if let TextPart::Expr(expr) = part {
+                        self.expr(expr);
+                    }
+                }
+            }
+            Expr::Tuple { items, .. } => {
+                for item in items {
+                    self.expr(item);
+                }
+            }
+            Expr::Record { fields, .. } => {
+                for (_, value) in fields {
+                    self.expr(value);
+                }
+            }
+            Expr::Call(call) => self.call(call),
+            Expr::Index { index, .. } => self.expr(index),
+            Expr::Unary { expr, .. } => self.expr(expr),
+            Expr::Binary { left, right, .. } => {
+                self.expr(left);
+                self.expr(right);
+            }
+            Expr::Aggregate { value, var, iter, filter, .. } => {
+                self.check(var, false);
+                if let Some(value) = value {
+                    self.expr(value);
+                }
+                self.expr(iter);
+                if let Some(filter) = filter {
+                    self.expr(filter);
+                }
+            }
+            Expr::Start { call, .. } | Expr::Wait { call, .. } => self.call(call),
+            Expr::After { delay, body, .. } => {
+                self.expr(delay);
+                self.block(body);
+            }
+        }
+    }
+
+    fn call(&mut self, call: &Call) {
+        for arg in &call.args {
+            self.expr(arg);
+        }
+    }
+
+    fn type_expr(&mut self, ty: &ast::TypeExpr) {
+        if let Some(size) = &ty.size {
+            self.expr(size);
+        }
+        if let Some(max) = &ty.max {
+            self.expr(max);
+        }
     }
 }
 
@@ -200,10 +465,7 @@ struct Parser<'a> {
     /// `ast::File::warnings` (C2.5).
     warnings: Vec<Error>,
     /// `import` lines seen so far (`ast::File::imports`).
-    imports: Vec<Path>,
-    /// `import lib.building as mill`: (`mill`, `building`). A name written `mill.x` is read as `building.x`
-    /// (C1.2; the file's own name is its namespace, so the alias is only another name for it).
-    aliases: Vec<(String, String)>,
+    imports: Vec<ast::Import>,
     /// How deep the parser currently is inside nested expressions *and* nested statement blocks
     /// together (see [`MAX_DEPTH`]): one shared budget, because the two nest inside each other
     /// (`if` blocks around a parenthesised condition, `after … { … }` around a call chain), and
@@ -214,6 +476,9 @@ struct Parser<'a> {
     anon_fns: Vec<Item>,
     /// The next anonymous-function number in this file (parse order, so minting is stable).
     anon_next: usize,
+    /// Literal `const` values seen so far, for item-level compile-time `for` bounds/lists
+    /// (`const N = 3; for i in 0..N { … }`).
+    ct_consts: BTreeMap<String, CtVal>,
 }
 
 /// The deepest combined nesting (expression descent + block descent) the parser follows by
@@ -280,6 +545,22 @@ impl<'a> Parser<'a> {
 
     fn at_word(&self, word: &str) -> bool {
         matches!(&self.peek().tok, Tok::Word(w) if w == word)
+    }
+
+    /// True when the token at the cursor cannot begin an expression: what follows `when` or
+    /// `max` when the modder left the condition or count out. Lets the clause report what is
+    /// missing and how to write it instead of the generic "expected a value".
+    fn at_clause_end(&self) -> bool {
+        matches!(
+            self.peek().tok,
+            Tok::Newline
+                | Tok::LBrace
+                | Tok::RBrace
+                | Tok::RParen
+                | Tok::RBracket
+                | Tok::Comma
+                | Tok::Eof
+        )
     }
 
     /// True when the `after` at [`Parser::pos`] opens the value sugar `after <delay> { … }` (D4k,
@@ -430,10 +711,6 @@ impl<'a> Parser<'a> {
     fn path(&mut self) -> Result<Path, ()> {
         let first = self.ident("a name")?;
         let start = first.span;
-        let mut first = first;
-        if let Some((_, feature)) = self.aliases.iter().find(|(alias, _)| *alias == first.text) {
-            first.text = feature.clone();
-        }
         let mut parts = vec![first];
         while self.at(&Tok::Dot) {
             self.bump();
@@ -503,41 +780,20 @@ impl<'a> Parser<'a> {
                 return items;
             }
             if matches!(&self.peek().tok, Tok::Word(word) if word == "import") {
-                self.bump();
-                match self.path() {
-                    Ok(path) => {
-                        // `import lib.building as mill`
-                        if self.at_word("as") {
-                            self.bump();
-                            match self.ident("a short name after `as`") {
-                                Ok(alias) => {
-                                    let feature = path
-                                        .parts
-                                        .last()
-                                        .map(|p| p.text.clone())
-                                        .unwrap_or_default();
-                                    if self.aliases.iter().any(|(a, _)| *a == alias.text) {
-                                        self.error(
-                                            alias.span,
-                                            &format!(
-                                                "`{}` already names another import",
-                                                alias.text
-                                            ),
-                                        );
-                                    } else {
-                                        self.aliases.push((alias.text, feature));
-                                    }
-                                }
-                                Err(()) => self.recover(),
-                            }
-                        }
-                        self.imports.push(path);
-                    }
+                self.import_line();
+                continue;
+            }
+            // `class Camp max 16 { … }`: the class and its methods as plain functions (DIL_V1 §8, C3.1)
+            // Item-level compile-time `for` (DIL_V1 §13, §12.1): `for i in 0..3 { new troop.guard_{i} … }`
+            // expands to one copy of the body per constant value; the loop name is substituted in
+            // record identity templates (`guard_{i}`) and field expressions/text (`"Guard {i}"`).
+            if matches!(&self.peek().tok, Tok::Word(word) if word == "for") {
+                match self.ct_for_item() {
+                    Ok(inner) => items.extend(inner),
                     Err(()) => self.recover(),
                 }
                 continue;
             }
-            // `class Camp max 16 { … }`: the class and its methods as plain functions (DIL_V1 §8, C3.1)
             if matches!(&self.peek().tok, Tok::Word(word) if word == "class")
                 && matches!(
                     self.toks.get(self.pos + 1).map(|n| &n.tok),
@@ -572,7 +828,14 @@ impl<'a> Parser<'a> {
                 continue;
             }
             match self.item() {
-                Ok(item) => items.push(item),
+                Ok(item) => {
+                    if let Item::Const { name, value, live: false, .. } = &item {
+                        if let Some(constant) = const_value(value) {
+                            self.ct_consts.insert(name.text.clone(), constant);
+                        }
+                    }
+                    items.push(item);
+                }
                 Err(()) => {
                     let before = self.pos;
                     self.recover();
@@ -585,14 +848,142 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// One `import` line: `import a.b` or `import a.b as x`. A malformed line gives one
+    /// English error and one help line, then skips the rest of the line.
+    fn import_line(&mut self) {
+        let keyword = self.bump();
+        if !matches!(self.peek().tok, Tok::Word(_)) {
+            self.error(
+                keyword.span,
+                "`import` needs a file path after it\n  write a dotted path like `import a.b` (the file `a/b.uw`), or `import a.b as x`",
+            );
+            self.recover();
+            return;
+        }
+        let path = match self.path() {
+            Ok(path) => path,
+            Err(()) => {
+                self.recover();
+                return;
+            }
+        };
+        let path_text = path
+            .parts
+            .iter()
+            .map(|part| part.text.as_str())
+            .collect::<Vec<_>>()
+            .join(".");
+        if self.at(&Tok::DotDot) {
+            let dot = self.peek().span;
+            let suggestion = match self.toks.get(self.pos + 1).map(|token| &token.tok) {
+                Some(Tok::Word(next)) => format!("import {path_text}.{next}"),
+                _ => format!("import {path_text}.b"),
+            };
+            self.error(
+                join(path.span, dot),
+                &format!(
+                    "`import {path_text}..` is not a path: use one dot between names\n  write `{suggestion}` (or `{suggestion} as x`)"
+                ),
+            );
+            self.recover();
+            return;
+        }
+        // `import lib.building as mill`
+        let mut alias = None;
+        if self.at_word("as") {
+            let as_tok = self.bump();
+            let name = match self.peek().tok.clone() {
+                Tok::Word(text) => {
+                    let token = self.bump();
+                    Ident { text, span: token.span }
+                }
+                _ => {
+                    self.error(
+                        join(path.span, as_tok.span),
+                        &format!(
+                            "`import {path_text} as` needs a name after `as`\n  write one short name, like `import {path_text} as x`"
+                        ),
+                    );
+                    self.recover();
+                    return;
+                }
+            };
+            if matches!(self.peek().tok, Tok::Dot | Tok::DotDot) {
+                let mut end = name.span.end;
+                let mut index = self.pos;
+                while let Some(token) = self.toks.get(index) {
+                    if matches!(token.tok, Tok::Newline | Tok::Eof) {
+                        break;
+                    }
+                    end = end.max(token.span.end);
+                    index += 1;
+                }
+                let written = self
+                    .src
+                    .get(name.span.start..end)
+                    .unwrap_or(name.text.as_str())
+                    .trim();
+                self.error(
+                    Span { start: name.span.start, end, line: name.span.line },
+                    &format!(
+                        "the name after `as` must be one name, not a dotted path (`{written}`)\n  write one short name, like `import {path_text} as {}`",
+                        name.text
+                    ),
+                );
+                self.recover();
+                return;
+            }
+            alias = Some(name);
+        }
+        if !matches!(self.peek().tok, Tok::Newline | Tok::Eof) {
+            let found = self.peek().clone();
+            let alias_text = alias
+                .as_ref()
+                .map(|name| format!(" as {}", name.text))
+                .unwrap_or_default();
+            self.error(
+                found.span,
+                &format!(
+                    "unexpected {} after import on the same line\n  write one import per line, like `import {path_text}{alias_text}`",
+                    describe(&found.tok)
+                ),
+            );
+            self.recover();
+            return;
+        }
+        let import = ast::Import { path, alias };
+        if let Some(bound) = import.bound_ident() {
+            let earlier_line = self
+                .imports
+                .iter()
+                .find(|old| old.bound_name() == import.bound_name())
+                .map(|old| {
+                    old.bound_ident()
+                        .map(|ident| ident.span.line)
+                        .unwrap_or(old.path.span.line)
+                });
+            if let Some(earlier_line) = earlier_line {
+                self.error(
+                    bound.span,
+                    &format!(
+                        "`{}` already names another import (line {earlier_line}); add `as <another name>` to one of them",
+                        bound.text
+                    ),
+                );
+            }
+        }
+        self.imports.push(import);
+    }
+
     fn item(&mut self) -> Result<Item, ()> {
         let t = self.peek().clone();
         if let Tok::Word(word) = &t.tok {
             match word.as_str() {
-                "const" => return self.const_item(),
+                "const" => return self.const_item(false),
                 // A top-level `let` is a live name (core council S4): its expression is worked out again at every
-                // read (`let gold = player.gold` is always the player's gold now), the same as a `const`.
-                "let" => return self.const_item(),
+                // read (`let gold = player.gold` is always the player's gold now). `live` keeps it apart from
+                // `const` for C4.3's read-only / side-effect checks.
+                "let" => return self.const_item(true),
                 "var" => return self.var_item().map(Item::Var),
                 "fn" => return self.fn_item(false),
                 "inline" if matches!(self.toks.get(self.pos + 1).map(|n| &n.tok), Some(Tok::Word(w)) if w == "fn") =>
@@ -675,7 +1066,7 @@ impl<'a> Parser<'a> {
             if let Some(today) = old_word(word, "item") {
                 self.error_coded(
                     t.span,
-                    format!("`{word}` is an earlier spelling\nhelp: {today}"),
+                    format!("`{word}` is an old UW keyword and is no longer accepted here\nuse the current form: {today}"),
                     crate::error::E4_OLD_WORD,
                 );
                 return Err(());
@@ -715,14 +1106,23 @@ impl<'a> Parser<'a> {
     fn type_name(&mut self, what: &str) -> Result<Ident, ()> {
         let name = self.ident(what)?;
         if let Some(today) = old_word(&name.text, "type") {
-            self.error_coded(
-                name.span,
-                format!(
-                    "`{}` is an earlier spelling\nhelp: write `{today}`",
-                    name.text
-                ),
-                crate::error::E4_OLD_WORD,
-            );
+            if name.text == "int" {
+                // `int` has its own meaning (E0303: not a UW type), not the old-word family.
+                self.error_coded(
+                    name.span,
+                    "'int' is not a UW type; every number is 'number'\nwrite 'number' instead of 'int'",
+                    crate::error::E3_NOT_A_TYPE,
+                );
+            } else {
+                self.error_coded(
+                    name.span,
+                    format!(
+                        "`{}` is an old UW keyword and is no longer accepted here\nuse the current form: {today}",
+                        name.text
+                    ),
+                    crate::error::E4_OLD_WORD,
+                );
+            }
             return Err(());
         }
         Ok(name)
@@ -847,17 +1247,43 @@ impl<'a> Parser<'a> {
         // are the same listener. The count itself (whole, 1..=255) is checked while lowering, like an `fn`'s.
         let mut max = None;
         if self.at_word("max") {
-            self.bump();
+            let at = self.bump().span;
+            if self.at_clause_end() {
+                self.error(
+                    at,
+                    "`max` on a listener needs a count after it\n  \
+                     help: write how many copies may run at once, from 1 to 255, e.g. `max 2`; \
+                     leave out `max` for 1",
+                );
+                return Err(());
+            }
             max = Some(self.expr()?);
         }
         let mut when = None;
         if self.at_word("when") {
-            self.bump();
+            let at = self.bump().span;
+            if self.at_clause_end() {
+                self.error(
+                    at,
+                    "`when` on a listener needs a condition after it\n  \
+                     help: write what must hold, e.g. `when q == 3`; leave out `when` to hear every event",
+                );
+                return Err(());
+            }
             when = Some(self.expr()?);
         }
         if self.at_word("max") {
             let at = self.peek().span;
             self.bump();
+            if self.at_clause_end() {
+                self.error(
+                    at,
+                    "`max` on a listener needs a count after it\n  \
+                     help: write how many copies may run at once, from 1 to 255, e.g. `max 2`; \
+                     leave out `max` for 1",
+                );
+                return Err(());
+            }
             let second = self.expr()?;
             if max.is_some() {
                 self.error(at, "`max` is written twice on this listener");
@@ -1067,6 +1493,179 @@ impl<'a> Parser<'a> {
     /// and the id is read and dropped, so the [`Item::NewRecord`] carries the very same `kind` and `id`
     /// idents as the undotted spelling and everything downstream (the record's generated name, e.g.
     /// `mst_uw_match` in `declare`) is identical whichever spelling was written.
+    /// Reads a record id, including an identity template (`troop.guard_{i}`, DIL_V1 §3 path:
+    /// `IDENT { "_" "{" expr "}" }`). The template text is kept in the [`Ident`] (`guard_{i}`) for the
+    /// item-level `for` to fill in; a template left outside such a loop is refused by lowering with a
+    /// message naming the item-level loop. A brace separated from the id by whitespace is the
+    /// record body, as before.
+    fn record_id_ident(&mut self, dotted: bool) -> Result<Ident, ()> {
+        let first = self.ident(if dotted {
+            "the new record's id after '.'"
+        } else {
+            "the new record's id"
+        })?;
+        let mut text = first.text.clone();
+        let mut span = first.span;
+        loop {
+            let adjacent_brace = self.at(&Tok::LBrace)
+                && self.peek().span.start == span.end
+                && (text.ends_with('_') || text.contains('{'));
+            if adjacent_brace {
+                let open = self.peek().span;
+                self.bump();
+                let inner = match self.expr() {
+                    Ok(expr) => expr,
+                    Err(()) => {
+                        self.error(open, "expected a value after `{` in an identity template (`guard_{i}`)");
+                        return Err(());
+                    }
+                };
+                let close = self.expect(Tok::RBrace, "'}' after this identity template value")?;
+                let written = self
+                    .src
+                    .get(inner.span().start..inner.span().end)
+                    .unwrap_or_default()
+                    .trim();
+                text.push('{');
+                text.push_str(written);
+                text.push('}');
+                span = Span {
+                    start: span.start,
+                    end: close.span.end,
+                    line: span.line,
+                };
+                continue;
+            }
+            if text.contains('{') {
+                let adjacent_word = match &self.peek().tok {
+                    Tok::Word(next) if self.peek().span.start == span.end => Some(next.clone()),
+                    _ => None,
+                };
+                if let Some(next) = adjacent_word {
+                    let part = self.bump();
+                    text.push_str(&next);
+                    span = Span {
+                        start: span.start,
+                        end: part.span.end,
+                        line: span.line,
+                    };
+                    continue;
+                }
+            }
+            break;
+        }
+        Ok(Ident { text, span })
+    }
+
+    /// Item-level compile-time `for NAME in <const range|list> { items }` (DIL_V1 §13): the body is
+    /// parsed once, then one copy per constant value is produced with `NAME` substituted in
+    /// identity templates and record field expressions (including `{NAME}` inside text). The AST
+    /// carries no loop node, so every later pass sees the same plain items it already handles.
+    fn ct_for_item(&mut self) -> Result<Vec<Item>, ()> {
+        let start = self.bump().span;
+        let var = match self.peek().tok.clone() {
+            Tok::Word(text) => {
+                let token = self.bump();
+                Ident { text, span: token.span }
+            }
+            _ => {
+                self.expected("a loop name after `for` (`for i in 0..3 { … }`)");
+                return Err(());
+            }
+        };
+        if !self.at_word("in") {
+            self.expected("`in` after the loop name (`for i in 0..3 { … }`)");
+            return Err(());
+        }
+        self.bump();
+        let first = if self.at(&Tok::LBracket) {
+            self.record_value()?.0
+        } else {
+            self.expr()?
+        };
+        let values: Vec<CtVal> = if self.at(&Tok::DotDot) {
+            self.bump();
+            let last = self.expr()?;
+            let env = self.ct_consts.clone();
+            let (Some(lo), Some(hi)) = (const_int_with(&first, &env), const_int_with(&last, &env)) else {
+                self.error(
+                    join(first.span(), last.span()),
+                    "an item-level `for` range needs whole constant bounds: `for i in 0..3 { … }`",
+                );
+                return Err(());
+            };
+            if hi < lo {
+                self.error(
+                    self.toks.get(self.pos.wrapping_sub(1)).map(|t| t.span).unwrap_or(start),
+                    format!("the item-level `for` range {lo}..{hi} is empty (the end must not be below the start)"),
+                );
+                return Err(());
+            }
+            (lo..hi).map(|n| CtVal::Number(n * 1000)).collect()
+        } else {
+            match &first {
+                Expr::Tuple { items, .. } => {
+                    let mut values = Vec::new();
+                    let env = self.ct_consts.clone();
+                    for item in items {
+                        let Some(value) = const_value_with(item, &env) else {
+                            self.error(
+                                item.span(),
+                                "an item-level `for` list holds constant values (numbers, texts, `true`/`false`)",
+                            );
+                            return Err(());
+                        };
+                        values.push(value);
+                    }
+                    values
+                }
+                other => {
+                    self.error(
+                        other.span(),
+                        "an item-level `for` runs over a constant range (`0..3`) or list (`[a, b]`)",
+                    );
+                    return Err(());
+                }
+            }
+        };
+        self.expect(Tok::LBrace, "'{' after the item-level `for`")?;
+        let mut body = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.at(&Tok::RBrace) {
+                self.bump();
+                break;
+            }
+            if self.at(&Tok::Eof) {
+                self.error(start, "this `for` is never closed: expected '}'");
+                return Err(());
+            }
+            if matches!(&self.peek().tok, Tok::Word(word) if word == "for") {
+                match self.ct_for_item() {
+                    Ok(inner) => body.extend(inner),
+                    Err(()) => return Err(()),
+                }
+                continue;
+            }
+            match self.item() {
+                Ok(item) => body.push(item),
+                Err(()) => {
+                    self.recover();
+                    return Err(());
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for value in values {
+            let mut copy = body.clone();
+            for item in &mut copy {
+                substitute_item(item, &var.text, &value);
+            }
+            out.extend(copy);
+        }
+        Ok(out)
+    }
+
     fn new_record_item(&mut self) -> Result<Item, ()> {
         let start = self.bump().span;
         let kind = self.ident("a kind of record (`troop`, `item`, `town`, `scene_prop`, …)")?;
@@ -1074,11 +1673,7 @@ impl<'a> Parser<'a> {
         if dotted {
             self.bump();
         }
-        let id = self.ident(if dotted {
-            "the new record's id after '.'"
-        } else {
-            "the new record's id"
-        })?;
+        let id = self.record_id_ident(dotted)?;
         // DIL_V1: `like` is optional and header-only — no copy source writes the
         // record from scratch, which is exactly `like none` spelled shorter.
         let like = if self.at_word("like") {
@@ -1642,7 +2237,10 @@ impl<'a> Parser<'a> {
             let at = self.peek().span;
             self.error_coded(
                 at,
-                "a class says how many of it can live at once: `class Camp max 16 { … }` (the engine has no heap)",
+                &format!(
+                    "a `class` needs its maximum size: `class {} max N {{ ... }}`\nadd `max N` after the class name, e.g. `class Camp max 16 {{ nights = 0 }}`",
+                    name.text
+                ),
                 crate::error::E1_CLASS_NEEDS_SIZE,
             );
             return Err(());
@@ -1875,14 +2473,18 @@ impl<'a> Parser<'a> {
         Ok(out)
     }
 
-    /// `const NAME = expr`
-    fn const_item(&mut self) -> Result<Item, ()> {
+    /// `const NAME = expr` (fixed value) or top-level `let NAME = expr` (live read-only name, C4.3).
+    fn const_item(&mut self, live: bool) -> Result<Item, ()> {
         let start = self.bump().span;
-        let name = self.ident("a constant name")?;
+        let name = self.ident(if live {
+            "a name for the top-level `let`"
+        } else {
+            "a constant name"
+        })?;
         self.expect(Tok::Assign, "'='")?;
         let value = self.expr()?;
         let span = join(start, value.span());
-        Ok(Item::Const { name, value, span })
+        Ok(Item::Const { name, value, span, live })
     }
 
     /// `var target ("=" expr)? ("in" expr ".." expr)?`, `target := NAME | KIND "." NAME`
@@ -2511,6 +3113,21 @@ impl<'a> Parser<'a> {
         let t = self.peek().clone();
         if let Tok::Word(word) = &t.tok {
             match word.as_str() {
+                "var"
+                    if !self.next_is_place_op()
+                        && matches!(
+                            self.toks.get(self.pos + 1).map(|n| &n.tok),
+                            Some(Tok::Word(_))
+                        ) =>
+                {
+                    let at = self.bump().span;
+                    self.error(
+                        at,
+                        "`var` declares a stored variable at the top of a file, not inside a function or block\n  \
+                         help: write `let name = …` for a local copy, or move `var name = …` to the top level if it should be saved",
+                    );
+                    return Err(());
+                }
                 "let" => {
                     let start = self.bump().span;
                     if self.at(&Tok::LParen) {
@@ -2760,10 +3377,27 @@ impl<'a> Parser<'a> {
         }
         if self.path_then_paren(self.pos) {
             let callee = self.path()?;
+            let shown = callee
+                .parts
+                .iter()
+                .map(|part| part.text.as_str())
+                .collect::<Vec<_>>()
+                .join(".");
             let call = self.call(callee)?.0;
             let mut when = None;
             if self.at_word("when") {
-                self.bump();
+                let at = self.bump().span;
+                if self.at_clause_end() {
+                    self.error(
+                        at,
+                        format!(
+                            "`wait {shown}(..) when` needs a condition after `when`\n  \
+                             help: write what must hold when the event arrives, e.g. \
+                             `wait {shown}(q) when q == 3`; leave out `when` to wait for any event"
+                        ),
+                    );
+                    return Err(());
+                }
                 when = Some(self.expr()?);
             }
             let end = when.as_ref().map(Expr::span).unwrap_or(call.span);
@@ -3943,13 +4577,13 @@ write `a < b and b < c`",
                         errors,
                         warnings,
                         imports: Vec::new(),
-                        aliases: self.aliases.clone(),
                         // A text inside a text's `{…}` continues the same nesting, so the depth limit holds there too.
                         depth: self.depth,
                         // Anonymous fns inside the interpolation register on the sub-parser and
                         // merge back below (same numbering sequence as the outer file).
                         anon_fns: Vec::new(),
                         anon_next: self.anon_next,
+                        ct_consts: BTreeMap::new(),
                     };
                     match sub.expr_d() {
                         Ok((expr, expr_depth)) => {
@@ -4088,6 +4722,381 @@ fn and(left: Expr, right: Expr) -> Expr {
         left: Box::new(left),
         right: Box::new(right),
         span,
+    }
+}
+
+/// One constant value an item-level `for` binds its name to (`for i in 0..3`).
+#[derive(Debug, Clone)]
+enum CtVal {
+    Number(i64),
+    Text(String),
+    Bool(bool),
+}
+
+impl CtVal {
+    /// The text substituted into an identity template (`guard_{i}`) and `"{i}"` text.
+    fn text(&self) -> String {
+        match self {
+            CtVal::Number(milli) => record_milli(*milli),
+            CtVal::Text(text) => text.clone(),
+            CtVal::Bool(value) => value.to_string(),
+        }
+    }
+
+    fn expr(&self, span: Span) -> Expr {
+        match self {
+            CtVal::Number(milli) => Expr::Number { milli: *milli, span },
+            CtVal::Text(text) => Expr::Text {
+                parts: vec![TextPart::Literal(text.clone())],
+                span,
+            },
+            CtVal::Bool(value) => Expr::Bool { value: *value, span },
+        }
+    }
+}
+
+/// A literal constant value of an item-level `for` list/range bound.
+fn const_value(expr: &Expr) -> Option<CtVal> {
+    const_value_with(expr, &BTreeMap::new())
+}
+
+fn const_value_with(expr: &Expr, env: &BTreeMap<String, CtVal>) -> Option<CtVal> {
+    match expr {
+        Expr::Number { milli, .. } => Some(CtVal::Number(*milli)),
+        Expr::Bool { value, .. } => Some(CtVal::Bool(*value)),
+        Expr::Unary { neg: true, expr, .. } => match &**expr {
+            Expr::Number { milli, .. } => Some(CtVal::Number(-*milli)),
+            _ => None,
+        },
+        Expr::Path(path) if path.parts.len() == 1 => env.get(&path.parts[0].text).cloned(),
+        Expr::Text { parts, .. } if parts.iter().all(|part| matches!(part, TextPart::Literal(_))) => {
+            let mut out = String::new();
+            for part in parts {
+                if let TextPart::Literal(text) = part {
+                    out.push_str(text);
+                }
+            }
+            Some(CtVal::Text(out))
+        }
+        _ => None,
+    }
+}
+
+/// A whole-number bound of an item-level `for` range (`0..3`).
+fn const_int_with(expr: &Expr, env: &BTreeMap<String, CtVal>) -> Option<i64> {
+    match expr {
+        Expr::Number { milli, .. } if milli % 1000 == 0 => Some(milli / 1000),
+        Expr::Unary { neg: true, expr, .. } => match &**expr {
+            Expr::Number { milli, .. } if milli % 1000 == 0 => Some(-(milli / 1000)),
+            _ => None,
+        },
+        Expr::Path(path) if path.parts.len() == 1 => match env.get(&path.parts[0].text) {
+            Some(CtVal::Number(milli)) if milli % 1000 == 0 => Some(milli / 1000),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Substitutes `{name}` occurrences inside an identity template (`guard_{i}`).
+fn substitute_template(text: &str, name: &str, value: &CtVal) -> String {
+    if !text.contains('{') {
+        return text.to_owned();
+    }
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('}') else {
+            out.push_str(&rest[open..]);
+            return out;
+        };
+        let inner = after[..close].trim();
+        if inner == name {
+            out.push_str(&value.text());
+        } else {
+            out.push('{');
+            out.push_str(&after[..close]);
+            out.push('}');
+        }
+        rest = &after[close + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Substitutes a loop name in one already-parsed item (item-level compile-time `for`).
+fn substitute_item(item: &mut Item, name: &str, value: &CtVal) {
+    match item {
+        Item::NewRecord { id, body, handlers, .. } => {
+            id.text = substitute_template(&id.text, name, value);
+            for (_, expr) in body.iter_mut() {
+                substitute_expr(expr, name, value);
+            }
+            for handler in handlers {
+                match handler {
+                    ast::RecordHandler::On { when, body, .. } => {
+                        if let Some(when) = when {
+                            substitute_expr(when, name, value);
+                        }
+                        substitute_block(body, name, value);
+                    }
+                    ast::RecordHandler::Every { period, when, body, .. } => {
+                        substitute_expr(period, name, value);
+                        if let Some(when) = when {
+                            substitute_expr(when, name, value);
+                        }
+                        substitute_block(body, name, value);
+                    }
+                }
+            }
+        }
+        Item::Const { value: const_value, .. } => {
+            substitute_expr(const_value, name, value);
+        }
+        Item::Var(decl) => {
+            if let Some(init) = &mut decl.init {
+                substitute_expr(init, name, value);
+            }
+            if let Some((lo, hi)) = &mut decl.range {
+                substitute_expr(lo, name, value);
+                substitute_expr(hi, name, value);
+            }
+        }
+        Item::Fn { param_defaults, max, body, .. } => {
+            for default in param_defaults.iter_mut().flatten() {
+                substitute_expr(default, name, value);
+            }
+            if let Some(max) = max {
+                substitute_expr(max, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Item::On { when, body, .. } => {
+            if let Some(when) = when {
+                substitute_expr(when, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Item::Every { period, when, body, .. } => {
+            substitute_expr(period, name, value);
+            if let Some(when) = when {
+                substitute_expr(when, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Item::Screen { fields, handlers, .. } => {
+            for (_, value_expr) in fields {
+                substitute_expr(value_expr, name, value);
+            }
+            for handler in handlers {
+                substitute_block(&mut handler.body, name, value);
+            }
+        }
+        Item::Menu { fields, handlers, options, .. } => {
+            for (_, value_expr) in fields {
+                substitute_expr(value_expr, name, value);
+            }
+            for handler in handlers {
+                substitute_block(&mut handler.body, name, value);
+            }
+            for option in options {
+                substitute_expr(&mut option.text, name, value);
+                if let Some(when) = &mut option.when {
+                    substitute_expr(when, name, value);
+                }
+                substitute_block(&mut option.body, name, value);
+            }
+        }
+        Item::Extend { options, .. } => {
+            for option in options {
+                substitute_expr(&mut option.text, name, value);
+                if let Some(when) = &mut option.when {
+                    substitute_expr(when, name, value);
+                }
+                substitute_block(&mut option.body, name, value);
+            }
+        }
+        Item::Talk { text, when, body, .. } => {
+            substitute_expr(text, name, value);
+            if let Some(when) = when {
+                substitute_expr(when, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Item::Override { text, when, body, .. } => {
+            if let Some(text) = text {
+                substitute_expr(text, name, value);
+            }
+            if let Some(when) = when {
+                substitute_expr(when, name, value);
+            }
+            if let Some(body) = body {
+                substitute_block(body, name, value);
+            }
+        }
+        Item::Class { max, fields, .. } => {
+            substitute_expr(max, name, value);
+            for field in fields {
+                if let Some(default) = &mut field.default {
+                    substitute_expr(default, name, value);
+                }
+                if let Some(size) = &mut field.size {
+                    substitute_expr(size, name, value);
+                }
+            }
+        }
+        Item::Event { .. } => {}
+    }
+}
+
+fn substitute_block(block: &mut Block, name: &str, value: &CtVal) {
+    for stmt in block.iter_mut() {
+        substitute_stmt(stmt, name, value);
+    }
+}
+
+fn substitute_stmt(stmt: &mut Stmt, name: &str, value: &CtVal) {
+    match stmt {
+        Stmt::Let { value: v, .. } | Stmt::LetTuple { value: v, .. } => {
+            substitute_expr(v, name, value);
+        }
+        Stmt::LetList { init, .. } => {
+            if let Some(init) = init {
+                substitute_expr(init, name, value);
+            }
+        }
+        Stmt::Assign { value: v, .. } => substitute_expr(v, name, value),
+        Stmt::SetIndex { index, value: v, .. } => {
+            substitute_expr(index, name, value);
+            substitute_expr(v, name, value);
+        }
+        Stmt::Call(call) => substitute_call(call, name, value),
+        Stmt::If { cond, then, otherwise, .. } => {
+            substitute_expr(cond, name, value);
+            substitute_block(then, name, value);
+            if let Some(otherwise) = otherwise {
+                substitute_block(otherwise, name, value);
+            }
+        }
+        Stmt::For { iter, filter, body, .. } => {
+            substitute_expr(iter, name, value);
+            if let Some(filter) = filter {
+                substitute_expr(filter, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Stmt::While { cond, max, body, .. } => {
+            substitute_expr(cond, name, value);
+            if let Some(max) = max {
+                substitute_expr(max, name, value);
+            }
+            substitute_block(body, name, value);
+        }
+        Stmt::Break { .. } | Stmt::Continue { .. } | Stmt::Cancel { .. } => {}
+        Stmt::Return { value: v, .. } => {
+            if let Some(v) = v {
+                substitute_expr(v, name, value);
+            }
+        }
+        Stmt::After { delay, body, .. } => {
+            substitute_expr(delay, name, value);
+            substitute_block(body, name, value);
+        }
+        Stmt::Wait { what, .. } => match what {
+            Wait::Time(expr) | Wait::Until(expr) => substitute_expr(expr, name, value),
+            Wait::On { call, when } => {
+                substitute_call(call, name, value);
+                if let Some(when) = when {
+                    substitute_expr(when, name, value);
+                }
+            }
+        },
+        Stmt::Start { call, .. } | Stmt::Emit { call, .. } => substitute_call(call, name, value),
+        Stmt::Ms { ops, .. } => {
+            for op in ops {
+                for arg in &mut op.args {
+                    if let MsArg::Expr(expr) = arg {
+                        substitute_expr(expr, name, value);
+                    }
+                }
+            }
+        }
+        Stmt::Require { cond, .. } => substitute_expr(cond, name, value),
+        Stmt::Attempt { arms, .. } => {
+            for arm in arms {
+                substitute_block(arm, name, value);
+            }
+        }
+    }
+}
+
+fn substitute_call(call: &mut Call, name: &str, value: &CtVal) {
+    for arg in &mut call.args {
+        substitute_expr(arg, name, value);
+    }
+}
+
+fn substitute_expr(expr: &mut Expr, name: &str, value: &CtVal) {
+    match expr {
+        Expr::Path(path) => {
+            if path.parts.len() == 1 && path.parts[0].text == name {
+                *expr = value.expr(path.span);
+            }
+        }
+        Expr::Text { parts, span } => {
+            for part in parts.iter_mut() {
+                let replace = matches!(
+                    part,
+                    TextPart::Expr(Expr::Path(path))
+                        if path.parts.len() == 1 && path.parts[0].text == name
+                );
+                if replace {
+                    *part = TextPart::Literal(value.text());
+                } else if let TextPart::Expr(inner) = part {
+                    substitute_expr(inner, name, value);
+                }
+            }
+            let _ = span;
+        }
+        Expr::Tuple { items, .. } => {
+            for item in items {
+                substitute_expr(item, name, value);
+            }
+        }
+        Expr::Record { fields, .. } => {
+            for (_, value_expr) in fields {
+                substitute_expr(value_expr, name, value);
+            }
+        }
+        Expr::Call(call) => substitute_call(call, name, value),
+        Expr::Index { index, .. } => substitute_expr(index, name, value),
+        Expr::Unary { expr, .. } => substitute_expr(expr, name, value),
+        Expr::Binary { left, right, .. } => {
+            substitute_expr(left, name, value);
+            substitute_expr(right, name, value);
+        }
+        Expr::Aggregate { value: aggregate, iter, filter, .. } => {
+            if let Some(aggregate) = aggregate {
+                substitute_expr(aggregate, name, value);
+            }
+            substitute_expr(iter, name, value);
+            if let Some(filter) = filter {
+                substitute_expr(filter, name, value);
+            }
+        }
+        Expr::Start { call, .. } | Expr::Wait { call, .. } => substitute_call(call, name, value),
+        Expr::After { delay, body, .. } => {
+            substitute_expr(delay, name, value);
+            substitute_block(body, name, value);
+        }
+        Expr::Number { .. }
+        | Expr::Percent { .. }
+        | Expr::Rate { .. }
+        | Expr::Duration { .. }
+        | Expr::Color { .. }
+        | Expr::Bool { .. } => {}
     }
 }
 
@@ -4706,5 +5715,101 @@ mod tests {
             new_record("new menu.my_menu like camp_menu { level = 2 }\n"),
             new_record("new menu my_menu like camp_menu { level = 2 }\n")
         );
+    }
+
+    #[test]
+    fn malformed_import_lines_give_one_error_line_and_one_help_line() {
+        let cases = [
+            (
+                "import\n",
+                "`import` needs a file path after it",
+                "write a dotted path like `import a.b`",
+            ),
+            (
+                "import a.b as\n",
+                "`import a.b as` needs a name after `as`",
+                "write one short name, like `import a.b as x`",
+            ),
+            (
+                "import a.b as x.y\n",
+                "not a dotted path (`x.y`)",
+                "write one short name, like `import a.b as x`",
+            ),
+            (
+                "import a..b\n",
+                "`import a..` is not a path: use one dot between names",
+                "write `import a.b`",
+            ),
+        ];
+        for (source, error_needle, help_needle) in cases {
+            let errors = parse("m", "m.uw", source).expect_err("malformed import must be refused");
+            assert_eq!(errors.len(), 1, "{source:?}: {errors:?}");
+            let error = &errors[0];
+            assert_eq!(error.line, 1, "{source:?}: {errors:?}");
+            let lines: Vec<&str> = error.message.lines().collect();
+            assert_eq!(
+                lines.len(),
+                2,
+                "{source:?}: one error line and one help line, got {lines:?}"
+            );
+            assert!(lines[0].contains(error_needle), "{source:?}: {lines:?}");
+            assert!(lines[1].contains(help_needle), "{source:?}: {lines:?}");
+        }
+    }
+
+    #[test]
+    fn a_parameter_shadowing_an_import_gets_a_warning() {
+        let source = "import a.stamina\nfn f(stamina: number) {\n  return stamina.MAX\n}\n";
+        let file = parse("main", "main.uw", source).expect("parses");
+        assert_eq!(file.warnings.len(), 1, "{:?}", file.warnings);
+        let warning = &file.warnings[0];
+        assert_eq!(warning.file, "main");
+        assert_eq!(warning.line, 2);
+        assert_eq!(
+            warning.message,
+            "`stamina` here is the parameter, not the imported file; rename one, or import with `as`"
+        );
+        let start = source.find("stamina: number").expect("parameter in source");
+        assert_eq!(warning.span, Some((start, start + "stamina".len())));
+    }
+
+    #[test]
+    fn an_alias_bound_name_is_shadowed_too() {
+        let source = "import a.stamina as k\nfn f(k: number) {\n  return k.MAX\n}\n";
+        let file = parse("main", "main.uw", source).expect("parses");
+        assert_eq!(file.warnings.len(), 1, "{:?}", file.warnings);
+        assert_eq!(
+            file.warnings[0].message,
+            "`k` here is the parameter, not the imported file; rename one, or import with `as`"
+        );
+    }
+
+    #[test]
+    fn local_variables_shadowing_an_import_get_warnings() {
+        let file = parse(
+            "main",
+            "main.uw",
+            "import a.stamina\nfn f() {\n  let stamina = 1\n  for stamina in 0..2 {\n    if true {\n      let stamina = 3\n    }\n  }\n}\n",
+        )
+        .expect("parses");
+        let lines: Vec<u32> = file.warnings.iter().map(|warning| warning.line).collect();
+        assert_eq!(lines, [3, 4, 6], "{:?}", file.warnings);
+        for warning in &file.warnings {
+            assert_eq!(
+                warning.message,
+                "`stamina` here is the local variable, not the imported file; rename one, or import with `as`"
+            );
+        }
+    }
+
+    #[test]
+    fn using_an_import_without_shadowing_it_is_quiet() {
+        let file = parse(
+            "main",
+            "main.uw",
+            "import a.stamina\nfn f(x: number) {\n  return stamina.MAX + x\n}\n",
+        )
+        .expect("parses");
+        assert!(file.warnings.is_empty(), "{:?}", file.warnings);
     }
 }

@@ -414,18 +414,19 @@ fn class_without_max_carries_the_e1_catalog_code() {
 
 #[test]
 fn old_word_errors_carry_the_e4_catalog_code() {
-    // Item position (`pub`) and type position (`int`, `yesno`) both report E4.
-    for (file, text) in [
-        ("t.uw", "pub fn f() {}\n"),
-        ("t.uw", "fn f(x: int) {}\n"),
-        ("t.uw", "fn f() -> yesno { return true }\n"),
+    // Item position (`pub`) and other old type words (`yesno`) report E4; `int` has its own
+    // meaning (E3: not a UW type) and is reachable from the parser.
+    for (file, text, code) in [
+        ("t.uw", "pub fn f() {}\n", "E4"),
+        ("t.uw", "fn f(x: int) {}\n", "E3"),
+        ("t.uw", "fn f() -> yesno { return true }\n", "E4"),
     ] {
         match parse("test", file, text) {
             Ok(_) => panic!("{text:?} must not parse"),
             Err(errors) => {
                 assert!(
-                    errors.iter().any(|e| e.code == "E4"),
-                    "{text:?} errors must carry E4, got {errors:?}"
+                    errors.iter().any(|e| e.code == code),
+                    "{text:?} errors must carry {code}, got {errors:?}"
                 );
             }
         }

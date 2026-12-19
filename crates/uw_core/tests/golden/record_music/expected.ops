@@ -1,0 +1,10 @@
+OK
+
+== new track music c53_theme like mount_and_blade_title_screen (record_music:2)
+  
+  track_file "c53_theme.ogg"
+  track_flags 0
+
+
+== appended
+  music c53_theme

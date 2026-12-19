@@ -1,0 +1,7 @@
+// C5.3 record golden: troops table, like-copy with nested bits parts and a reference.
+new troop.c53_guard like swadian_recruit {
+  name = "C53 Guard"
+  plural_name = "C53 Guards"
+  faction = faction.kingdom_1
+  attributes = { level = 12, agility = 14 }
+}

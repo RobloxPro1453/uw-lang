@@ -107,7 +107,7 @@ pub fn to_raw(atlas: &Atlas, ops: &[uw_patch::Op]) -> Result<Vec<RawOp>, String>
     ops.iter()
         .map(|op| {
             let mut code = 0;
-            for part in op.name.split('|').flat_map(|part| alias(part).unwrap_or(&[part][..]).iter().copied().collect::<Vec<_>>()) {
+            for part in op.name.split('|').flat_map(|part| alias(part).unwrap_or(&[part][..]).to_vec()) {
                 code |= atlas.op(part).ok_or_else(|| format!("unknown operation `{part}`"))?.code;
             }
             let args = op

@@ -434,7 +434,7 @@ fn compute_clusters(nodes: &[Node], edges: &[(usize, usize, Edge)]) -> Vec<Strin
             let t = &toks[pos];
             let mut family: Option<String> = None;
             for l in (1..=t.len()).rev() {
-                if counts.get(&t[..l].to_vec()).copied().unwrap_or(0) >= 3 {
+                if counts.get(&t[..l]).copied().unwrap_or(0) >= 3 {
                     family = Some(t[..l].join("_"));
                     break;
                 }
@@ -465,10 +465,10 @@ fn cluster_label(id: &str) -> String {
             return title.join(" ");
         }
     }
-    if let Some(rest) = id.strip_prefix("comp") {
-        if let Ok(k) = rest.parse::<usize>() {
-            return format!("Component {}", k + 1);
-        }
+    if let Some(rest) = id.strip_prefix("comp")
+        && let Ok(k) = rest.parse::<usize>()
+    {
+        return format!("Component {}", k + 1);
     }
     id.to_string()
 }
@@ -770,16 +770,15 @@ fn menu_id_of(block: &crate::engine::Block) -> Option<String> {
         return Some(block.id.clone());
     }
     let mut parts = block.label.split('/');
-    if parts.next() == Some("menus") {
-        if let Some(seg) = parts.next() {
-            if !seg.is_empty() {
-                return Some(if seg.starts_with("menu_") || seg.starts_with("mnu_") {
-                    seg.to_string()
-                } else {
-                    format!("menu_{seg}")
-                });
-            }
-        }
+    if parts.next() == Some("menus")
+        && let Some(seg) = parts.next()
+        && !seg.is_empty()
+    {
+        return Some(if seg.starts_with("menu_") || seg.starts_with("mnu_") {
+            seg.to_string()
+        } else {
+            format!("menu_{seg}")
+        });
     }
     None
 }
@@ -803,18 +802,18 @@ fn bare_menu_name(id: &str) -> String {
 /// spawning an orphan with no consequence. The slot is marked seen for this
 /// kind before returning.
 fn option_slot(
-    nodes: &mut Vec<Node>,
+    nodes: &mut [Node],
     slots: &mut HashMap<(usize, String), Vec<usize>>,
     seen: &mut HashSet<(usize, usize)>,
     src: usize,
     token: &str,
 ) -> usize {
     let key = (src, token.to_string());
-    if let Some(list) = slots.get(&key) {
-        if let Some(&pos) = list.iter().find(|&&pos| !seen.contains(&(src, pos))) {
-            seen.insert((src, pos));
-            return pos;
-        }
+    if let Some(list) = slots.get(&key)
+        && let Some(&pos) = list.iter().find(|&&pos| !seen.contains(&(src, pos)))
+    {
+        seen.insert((src, pos));
+        return pos;
     }
     let pos = nodes[src].options.len();
     nodes[src].options.push(Opt {

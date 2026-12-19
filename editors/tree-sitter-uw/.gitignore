@@ -1,0 +1,9 @@
+# tree-sitter CLI native build output (Windows / local tests)
+parser.obj
+parser.lib
+parser.exp
+*.dll
+*.so
+*.dylib
+build/
+node_modules/

@@ -91,8 +91,10 @@ mod tests {
     }
 
     fn fixture() -> TxtMod {
-        let mut m = TxtMod::default();
-        m.variables = vec!["g_player_luck".to_owned()];
+        let mut m = TxtMod {
+            variables: vec!["g_player_luck".to_owned()],
+            ..Default::default()
+        };
         m.set_ids("troops", vec!["trp_player".to_owned()]);
         m
     }

@@ -1,8 +1,11 @@
 // std/debug.uw — lightweight in-game diagnostics, counters, and assertions (ROADMAP L8),
 // written in pure UW (zero compiler words). Unused helpers are dropped from the build.
 
+// Number of passing checks recorded by `assert_eq` / `assert_true` since the last `reset_all`.
 var assert_passed = 0
+// Number of failing checks recorded by `assert_eq` / `assert_true` since the last `reset_all`.
 var assert_failed = 0
+// Sixteen general-purpose counter slots (0..15) read and updated by `counter_get`, `counter_inc`, and `counter_reset`.
 var counters: list[16]
 
 // Adds `delta` (default 1) to counter slot `0..15` and returns the updated count.

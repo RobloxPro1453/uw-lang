@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// Sentinel first key for the fixed element counts of function-local list descriptors kept in
+/// `Ctx::list_kinds`; a real feature name is never empty/NUL-prefixed.
+const FIXED_FN_LIST: &str = "\u{0}fn_list";
+
 impl Ctx<'_> {
     /// `var cells: list[64]` (a feature's list) or `var troop.notes: list[8]` (a list on every object of a kind).
     pub(super) fn declare_list(&mut self, decl: &VarDecl, ty: &crate::ast::TypeExpr) -> Result<(), Error> {
@@ -149,6 +153,11 @@ impl Ctx<'_> {
         self.class_columns.insert(lock_name);
         // the descriptor a list parameter arrives in (holder, first slot, size), filled with this list's own
         let native = self.list_local();
+        // A function-local list's element count is known at compile time (unlike a list parameter's),
+        // so remember it against the compiler's own descriptor local: `list_target` reads it back to
+        // refuse a written index outside the list. (No `Ctx` field of its own is owned by this lane;
+        // the sentinel feature key never matches a real feature.)
+        self.list_kinds.insert((FIXED_FN_LIST.into(), native.clone()), len.to_string());
         for (part, value) in [
             ("holder", holder.clone()),
             ("base", Arg::Int(base)),
@@ -484,8 +493,13 @@ impl Ctx<'_> {
         if let [name] = parts.as_slice() {
             if self.local_kind(name).is_some_and(|kind| is_list_kind(&kind)) {
                 let native = self.local(name).expect("a local with a kind");
+                // a list parameter's size arrives at run time; a function-local list's is fixed here
+                let size = self
+                    .list_kinds
+                    .get(&(FIXED_FN_LIST.to_owned(), native.clone()))
+                    .and_then(|len| len.parse::<i64>().ok());
                 return Ok(Some((
-                    ListRef { base: Arg::Local(format!("{native}_base")), len: Arg::Local(format!("{native}_len")), size: None },
+                    ListRef { base: Arg::Local(format!("{native}_base")), len: Arg::Local(format!("{native}_len")), size },
                     "troop".to_owned(),
                     Arg::Local(format!("{native}_holder")),
                 )));
@@ -493,7 +507,7 @@ impl Ctx<'_> {
         }
         let feature_key = match parts.as_slice() {
             [name] if self.local(name).is_none() => Some((self.feature.clone(), name.clone())),
-            [feature, name] => Some((feature.clone(), name.clone())),
+            [feature, name] => Some(self.qualify(feature, name)),
             _ => None,
         };
         if let Some(key) = feature_key {
@@ -673,7 +687,11 @@ impl Ctx<'_> {
             return Err(self.error(span, &format!("'{}' is not a list", dotted(list_path))));
         };
         let (slot, whole) = self.element_slot(&list, index, span)?;
+        let value_kind = self.expr_kind(value);
         let value = self.expr(value)?;
+        if value_kind.as_deref() == Some("ui") {
+            self.warn_overlay_in_plain_list(list_path, &list, span);
+        }
         let guarded = self.open_object_guard(&holder, None, span)?;
         if let Some(whole) = &whole {
             self.emit("try_begin", Vec::new(), span)?;
@@ -693,6 +711,46 @@ impl Ctx<'_> {
         self.close_object_guard(guarded, &dotted(list_path), "not written", span)
     }
 
+    /// Warns when an overlay (`ui`) is written into a list declared without `of ui` (`var keys: list[16]`):
+    /// the slot keeps the raw overlay id, but reading an element of a plain list gives a UW number
+    /// (thousandths), so an engine word or comparison divides it by 1000 and `o == keys[k]` never matches.
+    /// The fix is declaring the list's element kind; the warning names `of ui` and the declaration.
+    fn warn_overlay_in_plain_list(&mut self, list_path: &Path, list: &ListRef, span: Span) {
+        // The same probe `expr_kind` uses for a read: a declared element kind (`list[16] of ui`) answers it.
+        let probe = Expr::Index {
+            list: list_path.clone(),
+            index: Box::new(Expr::Number { milli: 0, span }),
+            span,
+        };
+        if self.expr_kind(&probe).is_some() {
+            return;
+        }
+        let shown = dotted(list_path);
+        let size = match list.len {
+            Arg::Int(n) => format!("[{n}]"),
+            _ => "[N]".to_owned(),
+        };
+        let example = match list_path.parts.as_slice() {
+            [name] if self.local(&name.text).is_some() => format!("list{size} of ui"),
+            [name] => format!("var {}: list{size} of ui", name.text),
+            _ => format!("list{size} of ui"),
+        };
+        let message = format!(
+            "writing an overlay (`ui`) into '{shown}', a plain list of numbers: the element is stored raw, \
+             but a plain list reads it back as a UW number (thousandths), so engine words and comparisons \
+             divide it by 1000 and an overlay id never matches\n\
+             help: declare the list `of ui`: `{example}`"
+        );
+        let warning = self.error(span, &message);
+        if !self
+            .item_warnings
+            .iter()
+            .any(|w| w.file == warning.file && w.line == warning.line && w.message == warning.message)
+        {
+            self.item_warnings.push(warning);
+        }
+    }
+
     /// A fresh local for a list parameter's descriptor (`:_uwlist3`, with `_holder`, `_base`, `_len`).
     pub(super) fn list_local(&mut self) -> String {
         let n = self.inline_count;
@@ -704,7 +762,7 @@ impl Ctx<'_> {
     pub(super) fn fn_lists(&self, parts: &[String]) -> Vec<Option<String>> {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return Vec::new(),
         };
         self.fn_params.get(&key).map(|p| p.lists.clone()).unwrap_or_default()

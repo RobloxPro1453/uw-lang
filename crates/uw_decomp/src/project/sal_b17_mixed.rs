@@ -167,6 +167,7 @@ pub struct MixedLoad {
 /// Loads a project folder in either mode. Mixed mode fills undumped locked records from
 /// the atlas (see the module docs); full mode delegates to [`super::load`] unchanged.
 /// Errors are one line each, with `file:` and the record id, as in `load`.
+#[allow(clippy::type_complexity)] // public loader signature mirrors `load::load`
 pub fn load_mixed(
     atlas: &Atlas,
     schemas: &[Schema],
@@ -200,6 +201,7 @@ struct Lock {
 
 /// The mixed loader: the `load.rs` parse loop, except a locked id with no dumped record
 /// fills from the atlas occurrence the lock names instead of erroring.
+#[allow(clippy::type_complexity)] // private loader signature mirrors `load::load`
 fn load_native_filled(
     atlas: &Atlas,
     schemas: &[Schema],
@@ -237,7 +239,10 @@ fn load_native_filled(
             }
         };
         for (start, mut record) in super::split_records(&text) {
-            let kind = record.trim_start().split_whitespace().next().unwrap_or("");
+            let kind = record.split_whitespace().next().unwrap_or("");
+            if kind == "const" && super::is_second_text(dir) {
+                continue;
+            }
             let Some(schema) = by_kind.get(kind) else {
                 errors.push(format!("{}: line {start}: `{kind}` kayıt türü tanınmıyor", file.display()));
                 continue;
@@ -316,10 +321,11 @@ fn load_native_filled(
         // The shared ordering core (load.rs): a locked id with no dumped record fills from
         // the atlas occurrence in place (FillNative, G6) instead of erroring.
         let ordered = order_records(schema, table_records, &lock_ids, &expected, MissingLocked::FillNative, &mut errors);
-        let mut tally = TableReport::default();
-        tally.dumped = ordered.dumped;
-        tally.from_native = ordered.filled;
-        tally.new_records = ordered.appended_new;
+        let tally = TableReport {
+            dumped: ordered.dumped,
+            from_native: ordered.filled,
+            new_records: ordered.appended_new,
+        };
         report.tables.insert(schema.table.clone(), tally);
         result.insert(schema.table.clone(), ordered.values);
     }
@@ -388,7 +394,7 @@ source = "module_factions.py:8"
     fn exported(root: &Path) -> (PathBuf, Atlas, Schema) {
         let (atlas, schema) = tiny();
         let out = root.join("hikayem");
-        export(&atlas, &[schema.clone()], &out, &mut |s, entry| print(s, entry)).expect("export");
+        export(&atlas, std::slice::from_ref(&schema), &out, &mut |s, entry| print(s, entry)).expect("export");
         (out, atlas, schema)
     }
 
@@ -400,7 +406,7 @@ source = "module_factions.py:8"
     }
 
     fn load(out: &Path, atlas: &Atlas, schema: &Schema) -> Result<MixedLoad, Vec<String>> {
-        load_mixed(atlas, &[schema.clone()], out, &mut |s, text| parse(s, text))
+        load_mixed(atlas, std::slice::from_ref(schema), out, &mut |s, text| parse(s, text))
     }
 
     #[test]
@@ -416,6 +422,7 @@ source = "module_factions.py:8"
             name: Some("no_faction".into()),
             id: Some("fac_no_faction".into()),
             dup: None,
+            names: Default::default(),
             line: None,
             value: edited.clone(),
         };
@@ -491,6 +498,7 @@ source = "module_factions.py:8"
             name: Some("yeni_faction".into()),
             id: Some("fac_yeni_faction".into()),
             dup: None,
+            names: Default::default(),
             line: None,
             value: value.clone(),
         };
@@ -563,7 +571,7 @@ source = "module_factions.py:8"
         let entries = &atlas.tables["factions"].entries;
         let same: BTreeMap<String, Vec<Json>> =
             BTreeMap::from([("factions".into(), vec![entries[0].value.clone(), entries[1].value.clone()])]);
-        assert!(changed_records(&atlas, &[schema.clone()], &same).is_empty());
+        assert!(changed_records(&atlas, std::slice::from_ref(&schema), &same).is_empty());
 
         let edited: BTreeMap<String, Vec<Json>> = BTreeMap::from([(
             "factions".into(),

@@ -1,13 +1,12 @@
 'use strict';
 
-// İki anahtar kelime listesi senkronu: Studio Monarch listesi
-// (studio/src/monacoSetup.ts KEYWORDS) ile VS Code çekirdek listesi
-// (editors/vscode/extension.js CORE_KEYWORDS) kasıtlı olarak aynı kapsamda
-// değildir (biri sözdizimi boyama, öbürü tamamlama) — ama dilin ÇEKİRDEK
-// kelimeleri ikisinde de bulunmak zorundadır. Biri çekirdek kelimeyi yalnız
-// kendi listesine eklerse bu test düşer: kelime öbür tarafa da bilinçli
-// olarak ya eklenir ya da kapsam farkı burada gerekçeyle belgelenir.
-// Çalıştırma: `node editors/vscode/test/keywords.test.js` (çerçeve yok).
+// Keyword list sync: Studio's vocabulary (generated `studio/src/generated/uwTokens.json`; older
+// Studio builds kept a hand-written `const KEYWORDS` in `studio/src/monacoSetup.ts`) and VS Code's
+// core list (`editors/vscode/extension.js CORE_KEYWORDS`) intentionally differ in scope (one is
+// syntax colouring, the other completion) - but the language's CORE words must be in both. If one
+// side adds a core word only to its own list this test fails: the word is either added to the
+// other side too or the scope difference is documented here.
+// Run: `node editors/vscode/test/keywords.test.js` (no framework).
 
 const assert = require('assert');
 const fs = require('fs');
@@ -37,8 +36,19 @@ function quotedWords(source, startMarker) {
   return [...body.matchAll(/["']([A-Za-z_][A-Za-z0-9_]*)["']/g)].map((m) => m[1]);
 }
 
-const studioKeywords = new Set(quotedWords(readRepo('studio/src/monacoSetup.ts'), 'const KEYWORDS'));
-const controlKeywords = new Set(quotedWords(readRepo('studio/src/monacoSetup.ts'), 'const CONTROL_KEYWORDS'));
+const monacoSource = readRepo('studio/src/monacoSetup.ts');
+let studioKeywords;
+let controlKeywords;
+if (monacoSource.includes('const KEYWORDS')) {
+  studioKeywords = new Set(quotedWords(monacoSource, 'const KEYWORDS'));
+  controlKeywords = new Set(quotedWords(monacoSource, 'const CONTROL_KEYWORDS'));
+} else {
+  // Current Studio derives its keyword and control-word sets from uwTokens.json.
+  const tokens = JSON.parse(readRepo('studio/src/generated/uwTokens.json'));
+  studioKeywords = new Set(tokens.keywords || []);
+  const candidates = quotedWords(monacoSource, 'const CONTROL_WORD_CANDIDATES');
+  controlKeywords = new Set(candidates.filter((word) => studioKeywords.has(word)));
+}
 const vscodeKeywords = new Set(quotedWords(readRepo('editors/vscode/extension.js'), 'const CORE_KEYWORDS'));
 
 // Dilin çekirdeği: iki yüzeyde de boyanmalı/tamamlanmalı. Kapsam farkına
@@ -74,7 +84,8 @@ check('çekirdek kelimelerin hepsi VS Code listesinde var', () => {
   }
 });
 
-check('CONTROL_KEYWORDS, KEYWORDS içinde tutulur', () => {
+check('kontrol kelimeleri Studio anahtar kelime listesinde kalır', () => {
+  assert.ok(controlKeywords.size > 5, `sadece ${controlKeywords.size} kontrol kelimesi bulundu`);
   for (const word of controlKeywords) {
     assert.ok(studioKeywords.has(word), `kontrol kelimesi ana listede yok: ${word}`);
   }

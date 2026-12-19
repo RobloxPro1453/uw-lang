@@ -169,23 +169,23 @@ OK
   store_script_param :y1, 2
   store_script_param :x2, 3
   store_script_param :y2, 4
-  create_mesh_overlay :_uw57, mesh_white_plane
-  assign :p, :_uw57
+  create_mesh_overlay :_uw56, mesh_white_plane
+  assign :p, :_uw56
   init_position pos53
   set_fixed_point_multiplier 1000
   position_set_x pos53, :x1
   position_set_y pos53, :y1
   overlay_set_position :p, pos53
-  store_sub :_uw58, :x2, :x1
-  store_mul :_uw59, :_uw58, 50000
-  val_div :_uw59, 1000
-  store_sub :_uw60, :y2, :y1
-  store_mul :_uw61, :_uw60, 50000
-  val_div :_uw61, 1000
+  store_sub :_uw57, :x2, :x1
+  store_mul :_uw58, :_uw57, 50000
+  val_div :_uw58, 1000
+  store_sub :_uw59, :y2, :y1
+  store_mul :_uw60, :_uw59, 50000
+  val_div :_uw60, 1000
   init_position pos53
   set_fixed_point_multiplier 1000
-  position_set_x pos53, :_uw59
-  position_set_y pos53, :_uw61
+  position_set_x pos53, :_uw58
+  position_set_y pos53, :_uw60
   overlay_set_size :p, pos53
   assign reg0, :p
 
@@ -283,8 +283,7 @@ OK
           is_between :_uw29, 0, 16
           troop_get_slot :_uw31, trp_uwstore, :_uw30
         try_end
-        store_div :_uw32, :_uw31, 1000
-        eq :o, :_uw32
+        eq :o, :_uw31
         call_script script_uw_calc_press, :k
       try_end
     try_end
@@ -296,4 +295,4 @@ OK
   uw_calc_make_key features/calc.uw:15 [store_script_param:15 store_script_param:15 store_script_param:15 try_begin:16 ge:16 try_begin:16 store_div:17 assign:17 str_store_string:17 create_button_overlay:17 assign:17 try_end:16 else_try:16 try_begin:18 eq:18 try_begin:18 str_store_string:19 create_button_overlay:19 assign:19 try_end:18 else_try:18 try_begin:20 eq:20 try_begin:20 str_store_string:21 create_button_overlay:21 assign:21 try_end:20 else_try:20 try_begin:22 eq:22 try_begin:22 str_store_string:23 create_button_overlay:23 assign:23 try_end:22 else_try:22 try_begin:24 eq:24 try_begin:24 str_store_string:25 create_button_overlay:25 assign:25 try_end:24 else_try:24 try_begin:26 eq:26 try_begin:26 str_store_string:27 create_button_overlay:27 assign:27 try_end:26 else_try:26 str_store_string:29 create_button_overlay:29 assign:29 try_end:26 try_end:24 try_end:22 try_end:20 try_end:18 try_end:16 init_position:31 set_fixed_point_multiplier:31 position_set_x:31 position_set_y:31 overlay_set_position:31 store_div:32 store_add:32 try_begin:32 is_between:32 assign:32 troop_set_slot:32 try_end:32]
   uw_calc_apply features/calc.uw:34 [try_begin:35 eq:35 try_begin:35 assign:36 try_end:35 else_try:35 try_begin:37 eq:37 try_begin:37 store_add:38 assign:38 try_end:37 else_try:37 try_begin:39 eq:39 try_begin:39 store_sub:40 assign:40 try_end:39 else_try:39 try_begin:41 eq:41 try_begin:41 store_mul:42 val_div:42 assign:42 try_end:41 else_try:41 try_begin:43 eq:43 store_mul:44 val_div:44 assign:44 try_end:43 try_end:41 try_end:39 try_end:37 try_end:35]
   uw_calc_press features/calc.uw:48 [store_script_param:48 try_begin:49 ge:49 try_begin:49 store_mul:50 val_div:50 store_add:50 assign:50 store_div:51 assign:51 str_store_string:51 overlay_set_text:51 try_end:49 else_try:49 try_begin:52 eq:52 try_begin:52 assign:53 assign:54 assign:55 str_store_string:56 overlay_set_text:56 try_end:52 else_try:52 call_script:58 store_div:59 assign:59 str_store_string:59 overlay_set_text:59 assign:60 try_begin:61 eq:61 try_begin:61 assign:62 try_end:61 else_try:61 store_sub:64 assign:64 try_end:61 try_end:52 try_end:49]
-  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]
+  uw_ui_panel std/ui.uw:62 [store_script_param:62 store_script_param:62 store_script_param:62 store_script_param:62 create_mesh_overlay:63 assign:63 init_position:64 set_fixed_point_multiplier:64 position_set_x:64 position_set_y:64 overlay_set_position:64 store_sub:65 store_mul:65 val_div:65 store_sub:65 store_mul:65 val_div:65 init_position:65 set_fixed_point_multiplier:65 position_set_x:65 position_set_y:65 overlay_set_size:65 assign:66]

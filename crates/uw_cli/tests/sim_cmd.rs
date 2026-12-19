@@ -303,22 +303,23 @@ fn list_flag_prints_the_classified_supported_ops() {
     let list = &values[0];
     assert_eq!(list["event"], "list");
     assert_eq!(list["supported_ops"], uw_sim::supported_ops().len());
-    assert_eq!(list["classified_ops"], 326, "16 classes classify 326 names");
+    assert_eq!(list["classified_ops"], 1061, "35 classes classify 1061 names");
     assert_eq!(list["sim_only_ops"], serde_json::json!(["str_store_result_string"]));
     let classes = list["classes"].as_array().expect("classes array");
-    assert_eq!(classes.len(), 16);
+    assert_eq!(classes.len(), 35);
     let mut names: Vec<&str> = Vec::new();
     for class in classes {
         let ops = class["ops"].as_array().expect("ops array");
         assert_eq!(class["count"], ops.len(), "{class} count matches its ops");
         names.extend(ops.iter().map(|o| o.as_str().expect("op name")));
     }
-    assert_eq!(names.len(), 326);
-    for probe in ["assign", "try_for_range", "troop_get_slot", "display_message"] {
+    assert_eq!(names.len(), 1061);
+    for probe in ["assign", "try_for_range", "troop_get_slot", "display_message", "agent_is_alive"] {
         assert!(names.contains(&probe), "{probe} is listed: {list}");
     }
-    // The boundary is honest in both directions: an op outside the list is
-    // never claimed, and the simulator refuses it loudly (see
-    // uw_sim/tests/coverage_classes.rs STOP-list).
-    assert!(!names.contains(&"agent_is_alive"), "unsupported ops are not listed");
+    // The boundary is honest in both directions: the only kit names outside the
+    // classified list are the two prefix flags (not callable operations, refused
+    // by the simulator), and one sim-only op covers the inverse text answer.
+    assert!(!names.contains(&"neg") && !names.contains(&"this_or_next"), "prefix flags are not listed");
+    assert_eq!(names.len() + list["sim_only_ops"].as_array().unwrap().len(), list["supported_ops"].as_u64().unwrap() as usize);
 }

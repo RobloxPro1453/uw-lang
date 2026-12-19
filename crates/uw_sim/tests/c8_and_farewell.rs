@@ -12,21 +12,8 @@
 
 use uw_sim::{Arg, Op, Pos, SimError, SlotSpace, Vm};
 
-fn global(name: &str) -> Arg {
-    Arg::Global(format!("${name}"))
-}
-
-fn local(name: &str) -> Arg {
-    Arg::Local(format!(":{name}"))
-}
-
-fn op(name: &str, args: Vec<Arg>) -> Op {
-    Op::new(name, args)
-}
-
-fn name(s: &str) -> Arg {
-    Arg::Name(s.into())
-}
+mod common;
+use common::{global, local, name, op};
 
 /// The deny_terms queue, trimmed: game start queues one refusal (menu and
 /// faction in the troop-slot arrays at 464/481, count in UW thousandths), the
@@ -330,7 +317,8 @@ fn farewell_bow_reaches_the_player_and_vn_say_opens_its_box() {
     );
     assert_eq!(vm.messages, vec![("You received your father's hunting bow.".to_owned(), 0xFFFFFF)]);
     let box_id = vm.resolve_name("prsnt_vn_box");
-    assert_eq!(vm.current_presentation, Some(box_id), "say() started vn_box");
+    assert_eq!(vm.current_presentation, None, "the pick closed vn_box (started then duration 0)");
+    assert!(!vm.is_presentation_active(box_id), "say() started vn_box and the pick closed it");
     assert_eq!(vm.presentation_duration, 0, "the pick closed the box");
     assert_eq!((vm.global("vn_open"), vm.global("vn_answer")), (0, 2));
     // troop_add_item takes 2..=3 args; its modifier defaults rather than inventing one

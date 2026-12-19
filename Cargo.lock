@@ -136,6 +136,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "countme"
+version = "3.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7704b5fdd17b18ae31c4c1da5a2e0305a2bf17b5249300a9ee9ed7b72114c636"
+
+[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -379,6 +385,12 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
+version = "0.14.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
+
+[[package]]
+name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
@@ -563,6 +575,15 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "memoffset"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
+dependencies = [
+ "autocfg",
+]
 
 [[package]]
 name = "micromap"
@@ -844,6 +865,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "rowan"
+version = "0.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "14b574c58582fa59fa43a2feb6608b8744184659f08a2e0117e4b8224d95ed61"
+dependencies = [
+ "countme",
+ "hashbrown 0.14.5",
+ "memoffset",
+ "rustc-hash",
+ "text-size",
+]
+
+[[package]]
+name = "rustc-hash"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
+
+[[package]]
 name = "rustix"
 version = "0.38.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1058,6 +1098,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "text-size"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f18aa187839b2bdb1ad2fa35ead8c4c2976b64e4363c386d45ac0f7ee85c9233"
+
+[[package]]
 name = "toml"
 version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1157,17 +1203,16 @@ dependencies = [
 
 [[package]]
 name = "uw_atlas"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
  "toml",
- "uw_diag",
 ]
 
 [[package]]
 name = "uw_check"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "uw_atlas",
@@ -1180,7 +1225,7 @@ dependencies = [
 
 [[package]]
 name = "uw_cli"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "crossterm",
  "ratatui",
@@ -1193,6 +1238,7 @@ dependencies = [
  "uw_diag",
  "uw_easy",
  "uw_emit",
+ "uw_fmt",
  "uw_kitrun",
  "uw_sim",
  "uw_syntax",
@@ -1201,7 +1247,7 @@ dependencies = [
 
 [[package]]
 name = "uw_core"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1212,8 +1258,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "uw_cst"
+version = "0.4.0"
+dependencies = [
+ "rowan",
+]
+
+[[package]]
 name = "uw_decomp"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1225,11 +1278,11 @@ dependencies = [
 
 [[package]]
 name = "uw_diag"
-version = "0.3.1"
+version = "0.4.0"
 
 [[package]]
 name = "uw_easy"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1239,25 +1292,32 @@ dependencies = [
 
 [[package]]
 name = "uw_emit"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "uw_check",
- "uw_diag",
+]
+
+[[package]]
+name = "uw_fmt"
+version = "0.4.0"
+dependencies = [
+ "uw_atlas",
+ "uw_core",
+ "uw_cst",
 ]
 
 [[package]]
 name = "uw_kitrun"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "uw_diag",
 ]
 
 [[package]]
 name = "uw_lower"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "uw_diag",
  "uw_patch",
@@ -1265,7 +1325,7 @@ dependencies = [
 
 [[package]]
 name = "uw_patch"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "uw_diag",
@@ -1273,7 +1333,7 @@ dependencies = [
 
 [[package]]
 name = "uw_record_patch"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "uw_atlas",
@@ -1283,12 +1343,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "uw_sco"
+version = "0.4.0"
+
+[[package]]
 name = "uw_sim"
-version = "0.3.1"
+version = "0.4.0"
+dependencies = [
+ "uw_atlas",
+ "uw_core",
+]
 
 [[package]]
 name = "uw_studio"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "jsonschema",
  "serde",
@@ -1297,9 +1365,25 @@ dependencies = [
 
 [[package]]
 name = "uw_syntax"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "uw_diag",
+]
+
+[[package]]
+name = "uw_tweak"
+version = "0.4.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "uw_atlas",
+ "uw_check",
+ "uw_core",
+ "uw_decomp",
+ "uw_diag",
+ "uw_emit",
+ "uw_syntax",
 ]
 
 [[package]]

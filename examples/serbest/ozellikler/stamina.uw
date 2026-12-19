@@ -1,0 +1,19 @@
+// ozellikler/stamina.uw — aynı adlı iki dosyadan gerçek stamina özelliği.
+// Sahnede Alt basılıyken hareket edince koşarsın ve stamina tükenir; durunca yenilenir.
+// Derleyicide "stamina" ya da "koşma" kelimesi yok: hepsi bu dosyadaki sıradan UW kodu.
+
+const KOSU_HIZI = 150%
+const KOSU_MALIYETI = 35 per second
+const KOSU_ESIGI = 0.5   // saniyede metre: bundan yavaşsa duruyor sayılır
+
+var agent.stamina = 100 in 0..100
+
+every frame {
+    if key.held(alt) and player.agent.horse < 0 and player.speed > KOSU_ESIGI and player.stamina > 0 {
+        player.speed_modifier = KOSU_HIZI
+        player.stamina -= KOSU_MALIYETI
+    } else {
+        player.speed_modifier = 100%
+        player.stamina += 15 per second
+    }
+}

@@ -96,7 +96,7 @@ OK
   body:
     assign $uw_frame_last, -1
 
-== scheduled story:67 Mission on key.pressed(numpad_6)
+== scheduled story:73 Mission on key.pressed(numpad_6)
   kind Continuous phase 0 ops 5
 
 == presentation uw_story_talk flags [] mesh None ti_on_presentation_load
@@ -111,8 +111,8 @@ OK
     assign $uw_story_face, :_uw1
     init_position pos53
     set_fixed_point_multiplier 1000
-    position_set_x pos53, 550
-    position_set_y pos53, 550
+    position_set_x pos53, 1100
+    position_set_y pos53, 1100
     overlay_set_size $uw_story_face, pos53
     init_position pos54
     set_fixed_point_multiplier 1000
@@ -183,5 +183,5 @@ OK
     try_end
 
 == script_origins
-  uw_story_show features/story.uw:11 [str_store_troop_name:12 str_store_string:12 overlay_set_text:12 try_begin:13 eq:13 try_begin:13 str_store_string:14 overlay_set_text:14 str_store_string:15 overlay_set_text:15 str_store_string:16 overlay_set_text:16 try_end:13 else_try:13 try_begin:17 eq:17 try_begin:17 str_store_string:18 overlay_set_text:18 str_store_string:19 overlay_set_text:19 str_store_string:20 overlay_set_text:20 try_end:17 else_try:17 str_store_string:22 overlay_set_text:22 str_store_string:23 overlay_set_text:23 str_store_string:24 overlay_set_text:24 try_end:17 try_end:13]
-  uw_ui_panel std/ui.uw:7 [store_script_param:7 store_script_param:7 store_script_param:7 store_script_param:7 create_mesh_overlay:8 assign:8 init_position:9 set_fixed_point_multiplier:9 position_set_x:9 position_set_y:9 overlay_set_position:9 store_sub:10 store_mul:10 val_div:10 store_sub:10 store_mul:10 val_div:10 init_position:10 set_fixed_point_multiplier:10 position_set_x:10 position_set_y:10 overlay_set_size:10 assign:11]
+  uw_story_show features/story.uw:17 [str_store_troop_name:18 str_store_string:18 overlay_set_text:18 try_begin:19 eq:19 try_begin:19 str_store_string:20 overlay_set_text:20 str_store_string:21 overlay_set_text:21 str_store_string:22 overlay_set_text:22 try_end:19 else_try:19 try_begin:23 eq:23 try_begin:23 str_store_string:24 overlay_set_text:24 str_store_string:25 overlay_set_text:25 str_store_string:26 overlay_set_text:26 try_end:23 else_try:23 str_store_string:28 overlay_set_text:28 str_store_string:29 overlay_set_text:29 str_store_string:30 overlay_set_text:30 try_end:23 try_end:19]
+  uw_ui_panel std/ui.uw:62 [store_script_param:62 store_script_param:62 store_script_param:62 store_script_param:62 create_mesh_overlay:63 assign:63 init_position:64 set_fixed_point_multiplier:64 position_set_x:64 position_set_y:64 overlay_set_position:64 store_sub:65 store_mul:65 val_div:65 store_sub:65 store_mul:65 val_div:65 init_position:65 set_fixed_point_multiplier:65 position_set_x:65 position_set_y:65 overlay_set_size:65 assign:66]

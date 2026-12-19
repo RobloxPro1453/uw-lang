@@ -478,20 +478,16 @@ fn fill_papers() {
 
 screen contract_papers {
     on load {
-        hub.parchment()
-        con_paper_title = ui.text("Sealed contract")
-        con_paper_title.position = (0.28, 0.62)
-        con_paper_title.color = #1E140A
-        con_paper_terms = ui.text("")
-        con_paper_terms.position = (0.28, 0.54)
-        con_paper_terms.color = #1E140A
-        con_paper_clock = ui.text("")
-        con_paper_clock.position = (0.28, 0.46)
-        con_paper_clock.color = #5A1E12
-        con_paper_tear = ui.button("Tear it up")
-        con_paper_tear.position = (0.28, 0.28)
-        con_paper_fold = ui.button("Return")
-        con_paper_fold.position = (0.56, 0.28)
+        let (frame, head, close_btn) = ui.window("The guild's contract", 0.20, 0.14, 0.60, 0.52)
+        con_paper_fold = close_btn
+        let c: list[8] of number
+        ui.column(c, 0.26, 0.55, 0.48, 0.05)
+        con_paper_title = ui.title(c, "Sealed contract")
+        con_paper_terms = ui.label(c, "")
+        con_paper_clock = ui.note(c, "")
+        let bc: list[8] of number
+        ui.column(bc, 0.26, 0.26, 0.30, 0.04)
+        con_paper_tear = ui.text_button(bc, "Tear it up")
         fill_papers()
     }
     on run {
@@ -502,7 +498,7 @@ screen contract_papers {
         }
     }
     on event_state_change(o) {
-        if o == con_paper_fold {
+        if ui.closed(o) {
             presentation.duration = 0
             hub.open()
         }

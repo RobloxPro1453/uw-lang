@@ -1,0 +1,216 @@
+// features/ai.uw — the living world. Each day the Divan ages every kingdom pair,
+// lets each court weigh war, peace or a treaty step, collects tribute, advances
+// courts' mourning and sends heralds to the player. Decisions are deterministic
+// functions of trust, war fatigue and the day's political weather, so the example
+// is reproducible and testable without keeping an RNG state.
+
+import state
+import treaties
+import notices
+import std.settings
+
+const PEACE = 0
+const TRUCE = 1
+const TRADE = 2
+const DEFENSE = 3
+const ALLIANCE = 4
+const WAR = 5
+const KINGDOMS = 6
+
+var ai_enabled_opt: ModOption
+var options_ready = 0
+var campaign_ready = 0
+
+fn ensure_options() {
+    if options_ready == 0 {
+        ai_enabled_opt = settings.make_toggle(true)
+        options_ready = 1
+    }
+}
+
+fn ai_enabled() -> bool {
+    ensure_options()
+    return ai_enabled_opt.is_enabled()
+}
+
+fn toggle_ai() -> number {
+    ensure_options()
+    return ai_enabled_opt.toggle()
+}
+
+fn ai_option_value() -> number {
+    ensure_options()
+    return ai_enabled_opt.get()
+}
+
+// The campaign's opening balance: every rung of the treaty ladder is visible on
+// day one, the player starts in a war with one kingdom and in mourning with another.
+fn begin_campaign() {
+    state.ensure_world()
+    if campaign_ready == 1 {
+        return
+    }
+    campaign_ready = 1
+    ensure_options()
+    player.raise_skill(skill.persuasion, 2)
+
+    treaties.seed_pair(0, 1, WAR, 0, 14)
+    state.cell_set_fatigue(state.cell_of(0, 1), 25)
+    treaties.seed_pair(2, 5, ALLIANCE, 55, 72)
+    treaties.seed_pair(3, 4, TRUCE, 12, 48)
+    treaties.seed_pair(0, 4, TRADE, 30, 58)
+    treaties.seed_pair(1, 2, DEFENSE, 45, 64)
+
+    let f0 = state.kingdom_of(0)
+    f0.divan_trust = 55
+    f0.divan_pact = TRADE
+    f0.divan_pact_days = 30
+
+    let f1 = state.kingdom_of(1)
+    f1.divan_trust = 30
+    f1.divan_pact = WAR
+    f1.divan_pact_days = 0
+    f1.divan_war_days = 8
+
+    let f2 = state.kingdom_of(2)
+    f2.divan_trust = 45
+
+    let f3 = state.kingdom_of(3)
+    f3.divan_trust = 50
+    f3.divan_mourning = 4
+
+    let f4 = state.kingdom_of(4)
+    f4.divan_trust = 60
+
+    let f5 = state.kingdom_of(5)
+    f5.divan_trust = 40
+
+    // One royal letter waits at the start so the queue is visible in the first hour.
+    notices.offer_truce(f1)
+    display.message("The Divan of Calradia opens. You hold a trade pact with Swadia, a war with Vaegirs, and the Nords are in mourning. Visit the Divan from any town menu.")
+}
+
+// Whether `ia` and `ib` are at war with the same third kingdom.
+fn shared_enemy(ia: number, ib: number) -> bool {
+    for c in 0..KINGDOMS {
+        if c != ia and c != ib {
+            let ka = state.cell_of(ia, c)
+            let kb = state.cell_of(ib, c)
+            if state.cell_pact(ka) == WAR and state.cell_pact(kb) == WAR {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+// One kingdom-pair's daily decision. Called after `treaties.age_pair`.
+fn consider_pair(ia: number, ib: number) {
+    let k = state.cell_of(ia, ib)
+    let kind = state.cell_pact(k)
+    let trust = state.cell_trust(k)
+    let roll = state.weather(ia, ib, 41)
+
+    if kind == WAR {
+        let fatigue = state.cell_fatigue(k)
+        if fatigue >= 70 or (trust >= 30 and fatigue >= 45) {
+            treaties.pair_make_peace(ia, ib)
+        }
+        return
+    }
+
+    // Fragile treaties break on border incidents; stronger ones only lose trust.
+    if kind == TRUCE or kind == TRADE {
+        if roll < 8 {
+            treaties.pair_border_incident(ia, ib)
+            return
+        }
+    }
+
+    if kind == PEACE {
+        if trust <= 24 and roll < 25 {
+            treaties.pair_declare_war(ia, ib)
+        } else if trust >= 64 and roll < 15 {
+            treaties.pair_sign_trade(ia, ib)
+        }
+    } else if kind == TRUCE {
+        if trust >= 66 and roll < 12 {
+            treaties.pair_sign_trade(ia, ib)
+        }
+    } else if kind == TRADE {
+        if trust >= 68 and roll < 12 {
+            treaties.pair_sign_defense(ia, ib)
+        }
+    } else if kind == DEFENSE {
+        if trust >= 74 and roll < 12 and shared_enemy(ia, ib) {
+            treaties.pair_sign_alliance(ia, ib)
+        }
+    }
+}
+
+// What one kingdom does about the player each day.
+fn player_relation_day(f: faction, i: number) {
+    treaties.advance_player_day(f)
+    if not ai_enabled() {
+        return
+    }
+
+    let r_war = state.weather(i, 21, 3)
+    let r_truce = state.weather(i, 22, 5)
+    let r_alliance = state.weather(i, 23, 7)
+    let r_tribute = state.weather(i, 24, 11)
+    let r_mourn = state.weather(i, 25, 13)
+
+    // A court that despises the player and sees no obstacle drifts to war.
+    if f.divan_pact == PEACE and f.divan_trust <= 12 and f.divan_tribute_in == 0 and r_war < 12 {
+        treaties.p_declare_war_on_player(f)
+        display.log_message("{f.name} has declared war on you.", #F0DD33)
+        return
+    }
+
+    if f.divan_courier_cd == 0 {
+        if f.divan_pact == WAR and f.divan_war_days >= 10 and r_truce < 15 {
+            f.divan_courier_cd = 15
+            notices.offer_truce(f)
+            display.log_message("A herald from {f.name} carries an offer of truce to your hall.", #66DD88)
+        } else if f.divan_pact == PEACE and f.divan_tribute_out == 0 and f.divan_trust >= 65 and r_alliance < 12 {
+            f.divan_courier_cd = 25
+            notices.offer_alliance(f)
+            display.log_message("A herald from {f.name} brings an offer of alliance.", #66DD88)
+        } else if f.divan_pact == PEACE and f.divan_tribute_in == 0 and f.divan_trust > 12 and f.divan_trust <= 22 and r_tribute < 8 {
+            f.divan_courier_cd = 20
+            notices.demand_tribute(f)
+            display.log_message("A herald from {f.name} demands tribute from your hall.", #F0DD33)
+        }
+    }
+
+    if f.divan_mourning == 0 and f.divan_pact != WAR and r_mourn < 2 {
+        treaties.mourning_start(f, 5)
+    }
+}
+
+// The daily heartbeat: one day passes, every pair ages and decides, then each
+// court handles its treaties, tribute, mourning and heralds towards the player.
+fn day_tick() {
+    state.ensure_world()
+    if campaign_ready == 0 {
+        begin_campaign()
+    }
+    state.next_day()
+    for ia in 0..KINGDOMS {
+        for ib in (ia + 1)..KINGDOMS {
+            treaties.age_pair(ia, ib)
+            if ai_enabled() {
+                consider_pair(ia, ib)
+            }
+        }
+    }
+    for i in 0..KINGDOMS {
+        let f = state.kingdom_of(i)
+        player_relation_day(f, i)
+    }
+}
+
+every 1 day {
+    day_tick()
+}

@@ -57,7 +57,7 @@
     "prefix": "fn",
     "description": "Kendi işlevin; dosyadan dosyaya `dosya.işlev()` ile çağrılır.",
     "body": [
-      "fn ${1:name}(${2:a: agent}) {",
+      "fn ${1:heal}(${2:a: agent}) {",
       "    $0",
       "}"
     ]
@@ -85,6 +85,7 @@
     "description": "Native betiğini kendi gövdenle değiştir.",
     "body": [
       "override script.${1:game_get_troop_wage}(${2:troop, party}) -> ${3|number,text|} {",
+      "    return 0",
       "    $0",
       "}"
     ]
@@ -109,18 +110,32 @@
   },
   "Class": {
     "prefix": "class",
-    "description": "Kendi veri tipini tanımla.",
+    "description": "Kendi veri tipini tanımla (aynı anda yaşayabilecek en fazla örnek sayısıyla).",
     "body": [
-      "class ${1:Name} {",
+      "class ${1:Name} max ${2:16} {",
       "    $0",
       "}"
     ]
   },
-  "Import as": {
+  "Import": {
     "prefix": "import",
-    "description": "Başka dosyayı kütüphane olarak al.",
+    "description": "Başka dosyayı kütüphane olarak al (`import features.file` -> features/file.uw).",
     "body": [
-      "import ${1:lib/file} as ${2:name}"
+      "import ${1:features.file}"
+    ]
+  },
+  "Import as": {
+    "prefix": "import as",
+    "description": "Başka dosyayı farklı bir adla al (`import features.file as file`).",
+    "body": [
+      "import ${1:features.file} as ${2:file}"
+    ]
+  },
+  "Let": {
+    "prefix": "let",
+    "description": "Ad tanımla; değeri her okunduğunda yeniden hesaplanır (`let x = 0`).",
+    "body": [
+      "let ${1:x} = ${2:0}"
     ]
   },
   "Every when": {
@@ -134,9 +149,9 @@
   },
   "While max": {
     "prefix": "while",
-    "description": "Üst sınırı olan döngü.",
+    "description": "Üst sınırı olan döngü (bir `fn` gövdesinde).",
     "body": [
-      "while ${1:cond} max ${2:100} {",
+      "while ${1:true} max ${2:100} {",
       "    $0",
       "}"
     ]
@@ -147,6 +162,61 @@
     "body": [
       "inline fn ${1:name}(${2:a}) {",
       "    $0",
+      "}"
+    ]
+  },
+  "On event with max": {
+    "prefix": "on max",
+    "description": "Kendi olayını en fazla N kopyayla dinle; gövdedeki `wait` bir akış açar.",
+    "body": [
+      "event ${1:done}(${2:q}: number)",
+      "on ${1:done}(${2:q}) max ${3:2} {",
+      "    wait ${4:1} ${5|second,seconds,hour,hours,day,days|}",
+      "    $0",
+      "}"
+    ]
+  },
+  "Wait for event when": {
+    "prefix": "wait when",
+    "description": "Bir olayı yalnız koşul doğruyken bekle (`wait done(q) when q == 3`).",
+    "body": [
+      "event ${1:done}(${2:q}: number)",
+      "fn ${3:wait_done}() {",
+      "    wait ${1:done}(${2:q}) when ${4:q == 3}",
+      "    $0",
+      "}"
+    ]
+  },
+  "Flow: start (wait)": {
+    "prefix": "flow start",
+    "description": "Akış tutamacı (`flow`), `wait` içeren fn, `start` ile başlatma ve `.cancel()`.",
+    "body": [
+      "var ${1:my_flow}: flow",
+      "",
+      "fn ${2:my_scene}() {",
+      "    wait ${3:1} ${4|second,seconds,hour,hours,day,days|}",
+      "    $0",
+      "}",
+      "",
+      "fn ${5:run_scene}() {",
+      "    ${1:my_flow} = start ${2:my_scene}()",
+      "}",
+      "",
+      "fn ${6:stop_scene}() {",
+      "    ${1:my_flow}.cancel()",
+      "}"
+    ]
+  },
+  "Flow: after (delay)": {
+    "prefix": "flow after",
+    "description": "Gecikmeli akış: `var x: flow` ve `x = after <süre> { … }`.",
+    "body": [
+      "var ${1:my_timer}: flow",
+      "",
+      "fn ${2:arm_timer}() {",
+      "    ${1:my_timer} = after ${3:1} ${4|second,seconds,hour,hours,day,days|} {",
+      "        $0",
+      "    }",
       "}"
     ]
   }

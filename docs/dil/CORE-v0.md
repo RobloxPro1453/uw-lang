@@ -9,15 +9,24 @@ Crate: `crates/uw_core` (AST in `src/ast.rs` is the contract between parser and 
 
 ## 1. Files
 
-- `main.uw`: game-wide things (game start, player). `features/**/*.uw`: one feature per file, its name is
-  the file stem (`features/sistemler/stamina.uw` → feature `stamina`; two files of one stem are an error).
+- `main.uw`: the project entry (game-wide things: game start, player). UW imposes no folder name: every `.uw`
+  file in the project root or under any folders is a feature. Scanning skips hidden folders, `target`,
+  `node_modules`, the root `std/` folder and any folder with its own `main.uw` (a nested project). A file whose
+  stem is unique in the project keeps the stem as its feature name (`features/sistemler/stamina.uw` → feature
+  `stamina`; saved games and `slots.lock` keys stay the same). Files of one stem in different folders are
+  allowed; those get a path-derived feature name (`ozellikler/stamina.uw` → `ozellikler_stamina`: `features/`
+  dropped, folders joined with `_`; a clash with an already used name gets `_2`, `_3` in sorted path order).
   Order = `main.uw` first, then features sorted by path. Old-syntax files elsewhere keep compiling with the
   old front end.
-- `import sistemler.stamina` (a path under `features/`, folders joined by dots) brings a file in. When
-  `main.uw` imports anything, only `main.uw` and the files reachable through imports are built (a chain:
-  `sprint.uw` importing `sistemler.stamina` brings it too; importing twice or in a cycle is harmless); every
-  other file is a warning "not built". With no import in `main.uw` every file is built. A missing file is an
-  error.
+- `import a.b` (folders joined by dots) brings a file in: it looks for `a/b.uw` from the project root, then
+  for the older `features/a/b.uw`; there is no bare-name search across folders, so a single-word `import kok`
+  only finds `kok.uw` (or `features/kok.uw`). A missing file is an error naming both places. `import a.b as x`
+  binds the file to `x` instead of the last part `b`; the bound name is how code in that file reaches it
+  (`x.f(…)`). The same bound name twice in one file is an error (it suggests `as`), and an `as` name cannot be
+  another module's name or a top-level name of the same file. When `main.uw` imports anything, only `main.uw`
+  and the files reachable through imports are built (a chain: `sprint.uw` importing `sistemler.stamina` brings
+  it too; importing twice is harmless, a cycle is an error); every other file is a warning "not built". With
+  no import in `main.uw` every file is built (files under `lib/` only when imported).
 - Names declared in a file live in that feature's namespace (`stamina.MAX` from another file); object
   fields (`var agent.stamina`) are global to the mod (one field per object kind and name; a second
   declaration of the same field is an error naming both places).
@@ -73,6 +82,26 @@ The whole grammar is in [Appendix A](#appendix-a-grammar-ebnf), kept equal to th
     `if mission.time >= player.agent.rested_at`. `var x cooldown` is an error that shows this; a std one
     written in UW comes with D9.
   - A rate (`15 per second`) is allowed only in a continuous block, where it means rate × frame time.
+- **Own events and flows** (D5, DIL_V1 §10–11). `event NAME(params)` declares an event of the mod's own; `emit NAME(args)`
+  runs every listener now (before the next statement); `on NAME(bindings) [when c] [max N] { … }` hears it. Listeners
+  run in import order (the build's depth-first preorder from `main.uw`; same file line order), a `return` or a failed
+  condition ends only its own listener, and raising an event from its own listener is a compile error. A `fn` with
+  `wait` is a flow: `start f(..)` returns a `flow` handle (or `none` when every copy is busy), `wait f(..)` inside a
+  flow waits for it to finish, `wait D` waits a duration, `wait until c` reads `c` each step, and
+  `wait <event>(names) [when c]` waits for a user or kit event. `max N` (1..255, default 1) on an `fn` or on `on` of an
+  own event sets concurrent copies. A waiting listener is an unnamed flow: `max` is accepted before or after `when`
+  (once), `when` is checked before a copy slot is taken, and an `emit` while all copies run is dropped for that
+  listener; `max` without `wait` and `wait`/`max` on an engine listener are errors. An event wait gives no value
+  (`let x = wait <event>(..)` is an error: bind names in parentheses). Its hidden listener stores an event only while
+  the flow is at that wait state and nothing is pending; `when` is tested at the event's arrival with the event
+  values (a pre-wait `let` is not in scope: error), and the stored values resume the flow after the next step. Kit
+  wait families are `mission.<trigger>`, `game.<hook>`, `scene_prop.<prop>.<trigger>` and `key.pressed` /
+  `key.released`; `menu.*` waits are not built yet. In a key wait the first name selects the key and an optional
+  second name binds the key's number (`wait key.pressed(alt, k) when k > 0`). `after D { B }` is a flow-sugar
+  statement or value (`h = after 3 days { … }`); `every` stays its own item. The old spellings `cancel NAME` and
+  `after … as NAME` are refused at parse time with the handle form (`var h: flow`, `h = after D { … }`,
+  `h.cancel()`); handles have `.running`/`.cancel()`, flows have `.cancel_all()`/`.count`, and the same
+  `wait`/`max`/`when` rules hold as in DIL_V1 §11. A text or position does not live across a `wait`.
 - **Engine words come from the kit**. Every
   property, query, condition and action the language knows about the engine is read from the generated
   easy vocabulary (`kit-meta/easy/ops.json`, `crates/uw_core/src/lower/kit.rs`): `agent.speed` (the
@@ -117,8 +146,10 @@ The whole grammar is in [Appendix A](#appendix-a-grammar-ebnf), kept equal to th
   that kind's words.
 - **Standard library.** UW files shipped with the compiler (`crates/uw_core/std/*.uw`) are part of every project,
   written in UW like a feature (no compiler word): `std/ui.uw` gives `ui.panel(x1, y1, x2, y2)`, a rectangle from
-  corner to corner. A helper nobody calls is left out; one the kit cannot build is an error only when called; a
-  project file of the same name (`features/ui.uw`) replaces it.
+  corner to corner. A helper nobody calls is left out; one the kit cannot build is an error only when called.
+  `import std.<name>` clashes with a project file of the same feature name (`ui.uw` anywhere): the build errors
+  rather than guess which `ui.x` is meant. A project `std/` folder with `.uw` files is refused too; own
+  libraries go elsewhere (`lib/` by convention).
 - **The player is one object** (core council S3, dilim 6). `player.X` goes to the one side of the hero that has
   X: the body in a mission (`player.agent`), the troop (`troop.player`) or the main party (`party.main_party`):
   `player.stamina`, `player.gold`, `player.add_item(item.x)`, `player.relocate_near_party(party.town_6, 1)`. A word
@@ -452,7 +483,7 @@ event       = "event" NAME "(" [ bound { "," bound } ] ")" ;
 migrate     = "migrate" "to" NUMBER block ;                 (* read, then refused: ROADMAP B3.9 *)
 
 (* events and systems *)
-on          = "on" path [ "(" [ bound { "," bound } ] ")" ] [ "when" expr ] block ;
+on          = "on" path [ "(" [ bound { "," bound } ] ")" ] [ "when" expr ] [ "max" expr ] block ;  (* `max` may also precede `when`, once *)
 bound       = NAME [ ":" type ] ;
 every       = "every" expr [ "when" expr ] block ;
 when_block  = "when" expr "{" { on | every | when_block } "}" ;
@@ -486,8 +517,8 @@ return      = "return" [ expr ] ;
 wait        = "wait" ( "until" expr | call [ "when" expr ] | expr ) ;
 start       = "start" call ;
 emit        = "emit" call ;
-after       = "after" expr [ "as" NAME ] block ;
-cancel      = "cancel" NAME ;
+after       = "after" expr block ;              (* `after D { B }` is also a flow value; old `as NAME` refused *)
+cancel      = "cancel" NAME ;                   (* reserved old spelling, refused with pointer to h.cancel() *)
 ms          = "ms" "{" { ms_op } "}" ;
 ms_op       = "(" ms_head "," [ ms_arg { "," ms_arg } ] ")" | ms_head "(" [ ms_arg { "," ms_arg } ] ")" ;
 ms_head     = [ "this_or_next" "|" ] [ "neg" "|" ] NAME ;

@@ -1,0 +1,3 @@
+ERRORS
+error_let_assign:4: `X` is a top-level `let` (a live, read-only name): it cannot be assigned
+  help: declare it with `var X = ...` at the top level if it should be stored and changed, or use a local `let` inside a function for a local copy

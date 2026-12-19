@@ -1,0 +1,110 @@
+// U05 std.ui components exam: every STD_UI_TASARIM §3 component built through the list cursor
+// (`column` -> component -> `advance`), plus the existing checkbox, bar and table row helpers.
+// Positions are pinned by expected.ops: the text/title/note presets, the calibrated dx of the
+// kit widgets (`text_button`, `menu_button`, `slider_row`, `entry`, `choice`, `dropdown`), the
+// width forms (`slider_row`, `dropdown`, `entry`), the scrollable `list_view` with clickable
+// `list_row` children, item image, portrait/clickable portrait, tooltip, and the event handlers
+// reading `trigger.param_2` / `trigger.text`. Esc closes it; any key opens it.
+var g_label: ui
+var g_title: ui
+var g_note: ui
+var g_btn: ui
+var g_gbtn: ui
+var g_slider: ui
+var g_value: ui
+var g_number: ui
+var g_entry: ui
+var g_choice: ui
+var g_dropdown: ui
+var g_tip: ui
+var g_item: ui
+var g_portrait: ui
+var g_portrait_btn: ui
+var g_list: ui
+var g_row: ui
+var g_check: ui
+var g_bar_bg: ui
+var g_bar_fill: ui
+var g_close: ui
+var seen_number = 0
+var seen_index = 0
+var typed: text
+
+screen std_ui_widgets {
+    on load {
+        let c: list[8] of number
+        ui.column(c, 0.10, 0.64, 0.40)
+        g_label = ui.label(c, "Health")
+        g_title = ui.title(c, "Settings")
+        g_note = ui.note(c, "Changes apply at once")
+        g_btn = ui.text_button(c, "Apply")
+        g_gbtn = ui.menu_button(c, "Camp")
+        let (sl, vt) = ui.slider_row(c, 40)
+        g_slider = sl
+        g_value = vt
+        ui.slider_value(vt, 55)
+        ui.slider_live(vt)
+        g_number = ui.number(c, 12, 0, 50)
+        g_entry = ui.entry(c, "Name")
+        g_choice = ui.choice(c, 1)
+        g_dropdown = ui.dropdown(c, 0)
+        g_tip = ui.tip(g_label, "Health tip")
+        g_item = ui.item_image(item.practice_sword, 0.55, 0.50, 1)
+        g_portrait = ui.portrait(troop.npc1, 0.62, 0.44)
+        g_portrait_btn = ui.portrait_button(troop.npc1, 0.72, 0.44, 0.35)
+        let (br_bg, br_fill) = ui.bar(0.10, 0.04, 0.20, 0.015, #3FA34D, #202020, 255)
+        g_bar_bg = br_bg
+        g_bar_fill = br_fill
+        g_check = ui.checkbox(0.10, 0.09, "Sound", true)
+        let (r1, r2, r3) = ui.table_row(0.55, 0.30, 0.15, 0.08, "Name", "Count", "Note")
+        let (h1, h2, h3) = ui.table_header(0.55, 0.34, 0.15, 0.08, #E8D9A0, "H1", "H2", "H3")
+        let rule = ui.table_rule(0.55, 0.32, 0.30)
+        let band = ui.table_band(0.55, 0.26, 0.30, 0.04)
+        g_list = ui.list_view(0.50, 0.10, 0.30, 0.16)
+        g_row = ui.list_row(g_list, 0, "First row")
+        let row2 = ui.list_row(g_list, 1, "Second row")
+        g_close = ui.button_at("Close", 0.80, 0.05)
+        if r1 == r2 {
+            seen_number = 1
+        }
+    }
+    on event_state_change(o) {
+        if o == g_btn {
+            presentation.duration = 0
+        }
+        if o == g_slider {
+            seen_number = trigger.param_2
+            ui.slider_value(g_value, trigger.param_2)
+            ui.slider_live(g_value)
+        }
+        if o == g_number {
+            seen_number = trigger.param_2
+        }
+        if o == g_entry {
+            seen_index = 1
+            typed = trigger.text
+        }
+        if o == g_choice {
+            seen_index = trigger.param_2
+        }
+        if o == g_dropdown {
+            seen_index = trigger.param_2
+        }
+        if o == g_check {
+            seen_number = trigger.param_2
+        }
+        if o == g_row {
+            seen_index = 0
+        }
+        if o == g_portrait_btn {
+            seen_index = 2
+        }
+        if o == g_close {
+            presentation.duration = 0
+        }
+    }
+}
+
+on key.pressed(k) {
+    std_ui_widgets.start()
+}

@@ -128,7 +128,7 @@ impl Ctx<'_> {
         if self.user_fn(&parts).is_some() {
             let key = match parts.as_slice() {
                 [name] => (self.feature.clone(), name.clone()),
-                [feature, name] => (feature.clone(), name.clone()),
+                [feature, name] => self.qualify(feature, name),
                 _ => return None,
             };
             return self.fn_tuples.get(&key).cloned();

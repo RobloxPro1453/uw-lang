@@ -1,0 +1,9 @@
+[package]
+name = "uw_sco"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Parser and raw-preserving editor/writer for Mount & Blade: Warband SceneObj (.sco) files"
+
+[dependencies]

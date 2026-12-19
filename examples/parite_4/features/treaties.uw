@@ -1,0 +1,544 @@
+// features/treaties.uw — The rules of the Divan: the treaty ladder (truce, trade,
+// defense, alliance, each expiring into the next), war and peace, border incidents
+// that cut fragile truces and trade pacts short, war fatigue, tribute (haraç) paid
+// either way, and condolences for a court in mourning.
+//
+// The behaviour is inspired by Diplomacy-family mods read only as research
+// (20/40/60/80-day treaty chain, fragile truce/trade, border incidents, AI
+// decisions, preferences, tribute and court mourning). Every line here is original
+// UW written for this example; nothing is copied from those mods.
+
+import state
+
+// Mirror of state.uw constants (modules keep their constants private).
+const PEACE = 0
+const TRUCE = 1
+const TRADE = 2
+const DEFENSE = 3
+const ALLIANCE = 4
+const WAR = 5
+const TRUCE_DAYS = 20
+const TRADE_DAYS = 40
+const DEFENSE_DAYS = 60
+const ALLIANCE_DAYS = 80
+
+const TRIBUTE_GOLD = 25
+const TRIBUTE_DAYS = 30
+const TRIBUTE_PAY_DAYS = 15
+
+// Chronicle counters shown in the Divan ledger and checked by self-tests.
+var wars_declared = 0
+var peaces_signed = 0
+var trade_signed = 0
+var defense_signed = 0
+var alliances_signed = 0
+var incidents_seen = 0
+var tributes_started = 0
+var tribute_received = 0
+var tribute_paid = 0
+var condolence_courts = 0
+
+// --- pair cells (ia < ib indices) ------------------------------------------------
+
+fn pair_pact(ia: number, ib: number) -> number {
+    return state.cell_pact(state.cell_of(ia, ib))
+}
+
+fn pair_trust(ia: number, ib: number) -> number {
+    return state.cell_trust(state.cell_of(ia, ib))
+}
+
+fn pair_days(ia: number, ib: number) -> number {
+    return state.cell_days(state.cell_of(ia, ib))
+}
+
+fn pair_fatigue(ia: number, ib: number) -> number {
+    return state.cell_fatigue(state.cell_of(ia, ib))
+}
+
+// Direct seeding used only when a new campaign opens.
+fn seed_pair(ia: number, ib: number, kind: number, days: number, trust: number) {
+    state.ensure_world()
+    let k = state.cell_of(ia, ib)
+    state.cell_set_pact(k, kind)
+    state.cell_set_days(k, days)
+    state.cell_set_trust(k, trust)
+    state.cell_set_fatigue(k, 0)
+}
+
+fn pair_declare_war(ia: number, ib: number) {
+    state.ensure_world()
+    let k = state.cell_of(ia, ib)
+    if state.cell_pact(k) == WAR {
+        return
+    }
+    state.cell_set_pact(k, WAR)
+    state.cell_set_days(k, 0)
+    state.cell_set_fatigue(k, 0)
+    state.cell_set_trust(k, state.cell_trust(k) - 25)
+    let a = state.kingdom_of(ia)
+    let b = state.kingdom_of(ib)
+    game.relation(a, b, -30)
+    global.g_recalculate_ais = 1
+    wars_declared += 1
+    display.log_message("{a.name} has declared war on {b.name}.", #F0DD33)
+}
+
+// A war ends in a truce (the first rung of the ladder), never in instant friendship.
+fn pair_make_peace(ia: number, ib: number) {
+    state.ensure_world()
+    let k = state.cell_of(ia, ib)
+    if state.cell_pact(k) != WAR {
+        return
+    }
+    state.cell_set_pact(k, TRUCE)
+    state.cell_set_days(k, TRUCE_DAYS)
+    state.cell_set_fatigue(k, 0)
+    state.cell_set_trust(k, state.cell_trust(k) + 8)
+    let a = state.kingdom_of(ia)
+    let b = state.kingdom_of(ib)
+    game.relation(a, b, 10)
+    global.g_recalculate_ais = 1
+    peaces_signed += 1
+    display.log_message("{a.name} and {b.name} have agreed to a truce.", #66DD88)
+}
+
+fn pair_sign_trade(ia: number, ib: number) {
+    let k = state.cell_of(ia, ib)
+    if state.cell_pact(k) == WAR {
+        return
+    }
+    state.cell_set_pact(k, TRADE)
+    state.cell_set_days(k, TRADE_DAYS)
+    state.cell_set_trust(k, state.cell_trust(k) + 6)
+    let a = state.kingdom_of(ia)
+    let b = state.kingdom_of(ib)
+    game.relation(a, b, 15)
+    trade_signed += 1
+    display.log_message("{a.name} and {b.name} have signed a trade pact.", #88CCFF)
+}
+
+fn pair_sign_defense(ia: number, ib: number) {
+    let k = state.cell_of(ia, ib)
+    if state.cell_pact(k) == WAR {
+        return
+    }
+    state.cell_set_pact(k, DEFENSE)
+    state.cell_set_days(k, DEFENSE_DAYS)
+    state.cell_set_trust(k, state.cell_trust(k) + 8)
+    let a = state.kingdom_of(ia)
+    let b = state.kingdom_of(ib)
+    game.relation(a, b, 20)
+    defense_signed += 1
+    display.log_message("{a.name} and {b.name} have signed a defensive pact.", #88CCFF)
+}
+
+fn pair_sign_alliance(ia: number, ib: number) {
+    let k = state.cell_of(ia, ib)
+    if state.cell_pact(k) == WAR {
+        return
+    }
+    state.cell_set_pact(k, ALLIANCE)
+    state.cell_set_days(k, ALLIANCE_DAYS)
+    state.cell_set_trust(k, state.cell_trust(k) + 12)
+    let a = state.kingdom_of(ia)
+    let b = state.kingdom_of(ib)
+    game.relation(a, b, 30)
+    alliances_signed += 1
+    display.log_message("{a.name} and {b.name} have formed an alliance.", #66DD88)
+}
+
+// A border incident (cattle raid, abducted bride, mistreated subjects): trust drops;
+// a truce or trade pact is too fragile to survive it and collapses immediately.
+fn pair_border_incident(ia: number, ib: number) {
+    let k = state.cell_of(ia, ib)
+    let kind = state.cell_pact(k)
+    if kind == WAR {
+        return
+    }
+    state.cell_set_trust(k, state.cell_trust(k) - 15)
+    incidents_seen += 1
+    let a = state.kingdom_of(ia)
+    let b = state.kingdom_of(ib)
+    if kind == TRUCE or kind == TRADE {
+        state.cell_set_pact(k, PEACE)
+        state.cell_set_days(k, 0)
+        game.relation(a, b, -10)
+        let label = state.pact_name(kind)
+        display.log_message("A border incident between {a.name} and {b.name} tears up their {label}.", #EE5555)
+    } else {
+        display.log_message("A border incident strains relations between {a.name} and {b.name}.", #EE5555)
+    }
+}
+
+// Daily aging of a pair: trust drifts a little, war fatigue grows, treaty days tick
+// down and an expired treaty steps down the ladder.
+fn age_pair(ia: number, ib: number) {
+    state.ensure_world()
+    let k = state.cell_of(ia, ib)
+    let kind = state.cell_pact(k)
+    let trust = state.cell_trust(k)
+    let drift = state.weather(ia, ib, 31)
+    if drift < 7 {
+        trust -= 1
+    } else if drift > 93 {
+        trust += 1
+    }
+    state.cell_set_trust(k, trust)
+
+    if kind == WAR {
+        let bump = 4 + state.weather(ia, ib, 3) / 25
+        state.cell_set_fatigue(k, state.cell_fatigue(k) + bump)
+        return
+    }
+    if kind >= TRUCE and kind <= ALLIANCE {
+        let left = state.cell_days(k) - 1
+        if left <= 0 {
+            let a = state.kingdom_of(ia)
+            let b = state.kingdom_of(ib)
+            if kind == ALLIANCE {
+                state.cell_set_pact(k, DEFENSE)
+                state.cell_set_days(k, DEFENSE_DAYS)
+                display.log_message("The alliance between {a.name} and {b.name} narrows into a defensive pact.", #AABBEE)
+            } else if kind == DEFENSE {
+                state.cell_set_pact(k, TRADE)
+                state.cell_set_days(k, TRADE_DAYS)
+                display.log_message("The defensive pact between {a.name} and {b.name} steps down to a trade pact.", #AABBEE)
+            } else if kind == TRADE {
+                state.cell_set_pact(k, TRUCE)
+                state.cell_set_days(k, TRUCE_DAYS)
+                display.log_message("The trade pact between {a.name} and {b.name} narrows to a truce.", #AABBEE)
+            } else {
+                state.cell_set_pact(k, PEACE)
+                state.cell_set_days(k, 0)
+                display.log_message("The truce between {a.name} and {b.name} has expired.", #AABBEE)
+            }
+        } else {
+            state.cell_set_days(k, left)
+        }
+    }
+}
+
+// --- the player's standing with one kingdom --------------------------------------
+
+fn p_trust(f: faction) -> number {
+    state.ensure_world()
+    return f.divan_trust
+}
+
+fn p_pact(f: faction) -> number {
+    state.ensure_world()
+    return f.divan_pact
+}
+
+fn p_days(f: faction) -> number {
+    state.ensure_world()
+    return f.divan_pact_days
+}
+
+fn p_war_days(f: faction) -> number {
+    state.ensure_world()
+    return f.divan_war_days
+}
+
+fn p_mourning(f: faction) -> number {
+    state.ensure_world()
+    return f.divan_mourning
+}
+
+fn p_tribute_in(f: faction) -> number {
+    state.ensure_world()
+    return f.divan_tribute_in
+}
+
+fn p_tribute_out(f: faction) -> number {
+    state.ensure_world()
+    return f.divan_tribute_out
+}
+
+fn p_add_trust(f: faction, delta: number) {
+    state.ensure_world()
+    f.divan_trust = state.clamp_trust(f.divan_trust + delta)
+}
+
+// The label a court clerk reads aloud for the player's relation with `f`.
+fn p_relation_label(f: faction) -> text {
+    state.ensure_world()
+    if f.divan_tribute_in > 0 {
+        return "tribute received"
+    }
+    if f.divan_tribute_out > 0 {
+        return "tribute paid"
+    }
+    return state.pact_name(f.divan_pact)
+}
+
+// Coarse status for the player's relation, used by envoys and menus.
+fn p_at_war(f: faction) -> bool {
+    state.ensure_world()
+    return f.divan_pact == WAR
+}
+
+fn p_truce_or_better(f: faction) -> bool {
+    state.ensure_world()
+    return f.divan_pact >= TRUCE and f.divan_pact <= ALLIANCE
+}
+
+// --- player treaties --------------------------------------------------------------
+
+fn p_declare_war_on_player(f: faction) {
+    state.ensure_world()
+    if f.divan_pact == WAR {
+        return
+    }
+    f.divan_pact = WAR
+    f.divan_pact_days = 0
+    f.divan_war_days = 0
+    f.divan_tribute_in = 0
+    f.divan_tribute_out = 0
+    p_add_trust(f, -10)
+    script.change_player_relation_with_faction(f, -15)
+    global.g_recalculate_ais = 1
+    wars_declared += 1
+}
+
+fn p_make_truce(f: faction) {
+    state.ensure_world()
+    f.divan_pact = TRUCE
+    f.divan_pact_days = TRUCE_DAYS
+    f.divan_war_days = 0
+    p_add_trust(f, 4)
+    script.change_player_relation_with_faction(f, 4)
+    global.g_recalculate_ais = 1
+}
+
+fn p_sign_trade(f: faction) {
+    state.ensure_world()
+    if f.divan_pact == WAR {
+        return
+    }
+    f.divan_pact = TRADE
+    f.divan_pact_days = TRADE_DAYS
+    p_add_trust(f, 8)
+    script.change_player_relation_with_faction(f, 3)
+    game.relation(f, faction.player_supporters_faction, 15)
+    trade_signed += 1
+}
+
+fn p_sign_defense(f: faction) {
+    state.ensure_world()
+    if f.divan_pact == WAR {
+        return
+    }
+    f.divan_pact = DEFENSE
+    f.divan_pact_days = DEFENSE_DAYS
+    p_add_trust(f, 6)
+    script.change_player_relation_with_faction(f, 4)
+    game.relation(f, faction.player_supporters_faction, 20)
+    defense_signed += 1
+}
+
+fn p_sign_alliance(f: faction) {
+    state.ensure_world()
+    if f.divan_pact == WAR {
+        return
+    }
+    f.divan_pact = ALLIANCE
+    f.divan_pact_days = ALLIANCE_DAYS
+    p_add_trust(f, 6)
+    script.change_player_relation_with_faction(f, 5)
+    game.relation(f, faction.player_supporters_faction, 30)
+    alliances_signed += 1
+}
+
+// --- offers and demands the court sends to the player ------------------------------
+
+fn player_accept_alliance(f: faction) {
+    state.ensure_world()
+    if f.divan_pact == WAR {
+        return
+    }
+    p_sign_alliance(f)
+    display.log_message("You have formed an alliance with {f.name}.", #66DD88)
+}
+
+fn player_reject_alliance(f: faction) {
+    state.ensure_world()
+    p_add_trust(f, -3)
+    display.message("You decline the alliance offer of {f.name}; its court remembers the slight.")
+}
+
+fn player_accept_truce(f: faction) {
+    state.ensure_world()
+    if f.divan_pact == WAR {
+        p_make_truce(f)
+        display.log_message("You have agreed to a truce with {f.name}.", #66DD88)
+    } else {
+        f.divan_pact = TRUCE
+        f.divan_pact_days = TRUCE_DAYS
+        display.message("A truce with {f.name} is renewed for {TRUCE_DAYS} days.")
+    }
+}
+
+fn player_reject_truce(f: faction) {
+    state.ensure_world()
+    p_add_trust(f, -2)
+    display.message("You refuse the truce with {f.name}; the heralds ride home unheard.")
+}
+
+// --- tribute (haraç) -----------------------------------------------------------------
+
+fn start_tribute_in(f: faction, days: number) {
+    state.ensure_world()
+    f.divan_tribute_out = 0
+    f.divan_tribute_in = days
+    f.divan_war_days = 0
+    f.divan_pact = TRUCE
+    if f.divan_pact_days < TRUCE_DAYS {
+        f.divan_pact_days = TRUCE_DAYS
+    }
+    tributes_started += 1
+}
+
+fn start_tribute_out(f: faction, days: number) {
+    state.ensure_world()
+    f.divan_tribute_in = 0
+    f.divan_tribute_out = days
+    f.divan_war_days = 0
+    f.divan_pact = TRUCE
+    f.divan_pact_days = TRUCE_DAYS
+    tributes_started += 1
+}
+
+fn player_accept_tribute_demand(f: faction) {
+    state.ensure_world()
+    start_tribute_out(f, TRIBUTE_PAY_DAYS)
+    display.log_message("You submit to {f.name}'s demand: {TRIBUTE_GOLD} denars a day for {TRIBUTE_PAY_DAYS} days in return for peace.", #F0DD33)
+}
+
+fn player_reject_tribute_demand(f: faction) {
+    state.ensure_world()
+    p_add_trust(f, -8)
+    display.message("You tear up {f.name}'s demand for tribute. Its court will not forget this.")
+}
+
+// Daily tribute collection: receiving courts pay into the player's purse; outgoing
+// tribute drains it, and a missed payment is a casus belli that ends the truce.
+fn advance_tribute(f: faction) {
+    if f.divan_tribute_in > 0 {
+        f.divan_tribute_in -= 1
+        player.add_gold(TRIBUTE_GOLD)
+        tribute_received += TRIBUTE_GOLD
+        display.message("Tribute from {f.name} arrives: +{TRIBUTE_GOLD} denars ({f.divan_tribute_in} days remain).")
+    }
+    if f.divan_tribute_out > 0 {
+        if player.gold >= TRIBUTE_GOLD {
+            player.remove_gold(TRIBUTE_GOLD)
+            f.divan_tribute_out -= 1
+            tribute_paid += TRIBUTE_GOLD
+            display.message("Tribute to {f.name}: -{TRIBUTE_GOLD} denars ({f.divan_tribute_out} days remain).")
+        } else {
+            f.divan_tribute_out = 0
+            p_add_trust(f, -10)
+            f.divan_pact = WAR
+            f.divan_pact_days = 0
+            f.divan_war_days = 0
+            script.change_player_relation_with_faction(f, -15)
+            wars_declared += 1
+            display.log_message("You fail to pay the tribute owed to {f.name}; the truce is broken and war declared.", #EE5555)
+        }
+    }
+}
+
+// One day in the player's relations with `f`.
+fn advance_player_day(f: faction) {
+    state.ensure_world()
+    if f.divan_courier_cd > 0 {
+        f.divan_courier_cd -= 1
+    }
+    if f.divan_mourning > 0 {
+        f.divan_mourning -= 1
+        if f.divan_mourning == 0 {
+            display.message("The court of {f.name} has ended its mourning.")
+        }
+    }
+    if f.divan_pact == WAR {
+        if f.divan_war_days < 200 {
+            f.divan_war_days += 1
+        }
+    } else if f.divan_pact >= TRUCE and f.divan_pact <= ALLIANCE {
+        let kind = f.divan_pact
+        let left = f.divan_pact_days - 1
+        if left <= 0 {
+            if kind == ALLIANCE {
+                f.divan_pact = DEFENSE
+                f.divan_pact_days = DEFENSE_DAYS
+                display.log_message("Your alliance with {f.name} narrows into a defensive pact.", #AABBEE)
+            } else if kind == DEFENSE {
+                f.divan_pact = TRADE
+                f.divan_pact_days = TRADE_DAYS
+                display.log_message("Your defensive pact with {f.name} steps down to a trade pact.", #AABBEE)
+            } else if kind == TRADE {
+                f.divan_pact = TRUCE
+                f.divan_pact_days = TRUCE_DAYS
+                display.log_message("Your trade pact with {f.name} narrows to a truce.", #AABBEE)
+            } else {
+                f.divan_pact = PEACE
+                f.divan_pact_days = 0
+                display.log_message("Your truce with {f.name} has expired.", #AABBEE)
+            }
+        } else {
+            f.divan_pact_days = left
+        }
+    }
+    advance_tribute(f)
+}
+
+// --- mourning and condolences -------------------------------------------------------
+
+fn mourning_start(f: faction, days: number) {
+    state.ensure_world()
+    f.divan_mourning = days
+    display.log_message("The court of {f.name} is in mourning.", #CCCCCC)
+}
+
+// Returns true when the court was still in mourning and the condolences were received.
+fn condolences_received(f: faction) -> bool {
+    state.ensure_world()
+    if f.divan_mourning > 0 {
+        f.divan_mourning = 0
+        p_add_trust(f, 12)
+        script.change_player_relation_with_faction(f, 5)
+        condolence_courts += 1
+        return true
+    }
+    p_add_trust(f, 3)
+    return false
+}
+
+// --- what the player may ask for right now ------------------------------------------
+
+fn can_demand_tribute(f: faction) -> bool {
+    state.ensure_world()
+    return f.divan_pact == WAR and f.divan_war_days >= 7
+}
+
+fn can_trade(f: faction) -> bool {
+    state.ensure_world()
+    return f.divan_pact != WAR and f.divan_pact < TRADE and f.divan_trust >= 40
+}
+
+fn can_defense(f: faction) -> bool {
+    state.ensure_world()
+    return f.divan_pact != WAR and f.divan_pact < DEFENSE and f.divan_trust >= 55
+}
+
+fn can_alliance(f: faction) -> bool {
+    state.ensure_world()
+    return f.divan_pact != WAR and f.divan_pact < ALLIANCE and f.divan_trust >= 65
+}
+
+fn can_offer_tribute(f: faction) -> bool {
+    state.ensure_world()
+    return f.divan_pact == WAR and f.divan_tribute_out == 0
+}

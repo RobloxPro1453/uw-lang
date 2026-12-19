@@ -80,7 +80,7 @@ impl Names<'_, '_> {
         if let [module, name, rest @ ..] = path.parts.as_slice() {
             // `mill.count` is the other file's, also next to a local called `mill`; a function only where it is
             // called (`mill.grind()`) or is a flow (`mill.grind.running`): `mill.grind` alone reads the local's field
-            let key = (module.text.clone(), name.text.clone());
+            let key = self.ctx.qualify(&module.text, &name.text);
             let function = (called || !rest.is_empty()) && self.ctx.fns.contains_key(&key);
             if self.ctx.globals.contains_key(&key) || function {
                 return;
@@ -109,12 +109,13 @@ impl Names<'_, '_> {
             Expr::Call(call) | Expr::Start { call, .. } => self.call(call),
             Expr::Wait { call, .. } => self.args(call),
             Expr::After { delay, body, .. } => {
-                // `after { }` as a value (D4k): the delay reads the names around it, the body
-                // runs later on its own (none of them) — like `Stmt::After` below.
+                // `after { }` as a value (D4k): the delay reads the names around it, and the body
+                // captures the outer names it reads (like `Stmt::After`'s detached body it cannot
+                // see them as globals by accident). Keep the scopes over the body so a reference
+                // to a shadowed local captures that shadowed local, not the outer one of the same
+                // written name; the body's own `let`s stay inside its own block scope.
                 self.expr(delay);
-                let around = std::mem::take(&mut self.scopes);
                 self.block(body);
-                self.scopes = around;
             }
             Expr::Index { list, index, .. } => {
                 self.path(list);

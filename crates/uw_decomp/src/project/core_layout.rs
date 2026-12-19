@@ -190,17 +190,13 @@ pub fn validate(atlas: &Atlas, schemas: &[Schema]) -> Vec<String> {
             {
                 problems.insert(format!("{path}: malformed core path for {}[{}]", schema.table, entry.index));
             }
-            if per_record {
-                match owners.insert(path.clone(), (schema.table.clone(), entry.index)) {
-                    Some((other_table, other_index)) => {
-                        problems.insert(format!(
-                            "{path}: {other_table}[{other_index}] and {}[{}] share one file",
-                            schema.table, entry.index
-                        ));
-                    }
-                    None => {}
+            if per_record
+                && let Some((other_table, other_index)) = owners.insert(path.clone(), (schema.table.clone(), entry.index)) {
+                    problems.insert(format!(
+                        "{path}: {other_table}[{other_index}] and {}[{}] share one file",
+                        schema.table, entry.index
+                    ));
                 }
-            }
         }
     }
     problems.into_iter().collect()

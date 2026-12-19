@@ -361,9 +361,14 @@ fn a_named_after_in_an_inline_body_is_refused() {
 }
 
 #[test]
-fn an_inline_text_parameter_is_refused_like_a_plain_ones() {
-    let err = lower_err(&[("a", "inline fn f(x: text) {\n  let y = 1\n}\n")]);
-    assert!(err.contains("inline fn` cannot take a text"), "{err}");
+fn an_inline_text_parameter_is_accepted() {
+    let lowered = lower_ok(&[(
+        "a",
+        "inline fn f(x: text) {\n  display.message(x)\n}\nfn go() {\n  f(\"hello\")\n}\n",
+    )]);
+    let ops = script(&lowered, "_go");
+    assert!(!ops.iter().any(|op| op.name == "call_script"), "inline expansion emits no call: {ops:?}");
+    assert!(ops.iter().any(|op| op.name == "display_message"), "{ops:?}");
 }
 
 #[test]

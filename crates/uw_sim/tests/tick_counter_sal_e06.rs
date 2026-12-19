@@ -15,23 +15,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uw_sim::{Arg, Op, Vm};
 
-fn sal_e06_local(name: &str) -> Arg {
-    Arg::Local(format!(":{name}"))
-}
-
-fn sal_e06_global(name: &str) -> Arg {
-    Arg::Global(format!("${name}"))
-}
-
-fn sal_e06_op(name: &str, args: Vec<Arg>) -> Op {
-    Op::new(name, args)
-}
+mod common;
+use common::{global, local, op};
 
 /// The fixture's helper script: two ops, called once per tick.
 fn sal_e06_helper() -> Vec<Op> {
     vec![
-        sal_e06_op("val_add", vec![sal_e06_global("acc"), Arg::Int(500)]),
-        sal_e06_op("assign", vec![Arg::Reg(0), Arg::Int(1)]),
+        op("val_add", vec![global("acc"), Arg::Int(500)]),
+        op("assign", vec![Arg::Reg(0), Arg::Int(1)]),
     ]
 }
 
@@ -39,15 +30,15 @@ fn sal_e06_helper() -> Vec<Op> {
 /// turns above 1000, then call the helper. `upper` is the loop bound as written.
 fn sal_e06_fixture(upper: Arg) -> Vec<Op> {
     vec![
-        sal_e06_op("assign", vec![sal_e06_global("acc"), Arg::Int(0)]),
-        sal_e06_op("try_for_range", vec![sal_e06_local("i_n"), Arg::Int(0), upper]),
-        sal_e06_op("store_mul", vec![sal_e06_local("i"), sal_e06_local("i_n"), Arg::Int(1000)]),
+        op("assign", vec![global("acc"), Arg::Int(0)]),
+        op("try_for_range", vec![local("i_n"), Arg::Int(0), upper]),
+        op("store_mul", vec![local("i"), local("i_n"), Arg::Int(1000)]),
         Op::new("try_begin", vec![]),
-        sal_e06_op("gt", vec![sal_e06_local("i"), Arg::Int(1000)]),
-        sal_e06_op("val_add", vec![sal_e06_global("acc"), sal_e06_local("i")]),
+        op("gt", vec![local("i"), Arg::Int(1000)]),
+        op("val_add", vec![global("acc"), local("i")]),
         Op::new("try_end", vec![]),
         Op::new("try_end", vec![]),
-        sal_e06_op("call_script", vec![Arg::Name("script_helper".into())]),
+        op("call_script", vec![Arg::Name("script_helper".into())]),
     ]
 }
 
@@ -166,8 +157,8 @@ fn sal_e06_dynamic_bound_is_honestly_unbounded_statically() {
     // The break/`while` idiom as `lower` writes it: the end sits in a local the
     // body may lower (or a `while` may raise), so the op list alone proves no
     // finite bound -- even though this run terminates after the same 4 turns.
-    let mut ops = sal_e06_fixture(sal_e06_local("end"));
-    ops.insert(0, sal_e06_op("assign", vec![sal_e06_local("end"), Arg::Int(4)]));
+    let mut ops = sal_e06_fixture(local("end"));
+    ops.insert(0, op("assign", vec![local("end"), Arg::Int(4)]));
     let helper = sal_e06_helper();
     let scripts: BTreeMap<String, &[Op]> = BTreeMap::from([("helper".to_owned(), helper.as_slice())]);
     assert_eq!(sal_e06_static_bound(&ops, &scripts), None);
@@ -182,7 +173,7 @@ fn sal_e06_dynamic_bound_is_honestly_unbounded_statically() {
 #[test]
 fn sal_e06_entity_loop_has_no_static_bound() {
     let mut ops = sal_e06_fixture(Arg::Int(4));
-    ops[1] = sal_e06_op("try_for_agents", vec![sal_e06_local("i_n")]);
+    ops[1] = op("try_for_agents", vec![local("i_n")]);
     let helper = sal_e06_helper();
     let scripts: BTreeMap<String, &[Op]> = BTreeMap::from([("helper".to_owned(), helper.as_slice())]);
     assert_eq!(

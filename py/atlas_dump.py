@@ -20,7 +20,9 @@ Output JSON (schema 1):
   constants: [{name, value, module, line}]                              ints of header_*.py (not ops) + module_constants.py
   ranges:  [{name, value, line}]                                        *_begin / *_end in module_constants.py
   globals: ["player_luck", ...]                                         the kit's global variables (variables.txt, in order)
-  tables:  {table: {module, var, id_prefix, id_file, ref_tag, entries: [{index, name, id, dup, line, value}]}}
+  tables:  {table: {module, var, id_prefix, id_file, ref_tag, entries: [{index, name, id, dup, line, value, names}]}}
+           names: {"4.2.1": "slot_town_lord"}: the constant the kit source wrote at that path of the value
+           (items of tuples and lists counted alike), left out when the record has none;
            ref_tag: the tag operations use for this table ("mnu" for menus), from process_operations.py;
            null when operations cannot name it. "<ref_tag>_<name>" resolves to the FIRST entry whose
            name matches case-insensitively (header_common.find_object), unlike ID_*.py (last wins).
@@ -92,6 +94,89 @@ _CP1252_HIGH = {
 def decode_kit_bytes(s):
     """Kit byte string -> unicode: latin-1, except bytes 0x80-0x9F take the cp1252 mapping."""
     return u"".join(_CP1252_HIGH.get(ord(c), unichr(ord(c))) for c in s)
+
+
+class NamedInt(int):
+    """A kit constant that remembers its name, so a table can say `slot_town_lord` where Python would only
+    keep 7. It is the same int everywhere else; sums and flag unions keep the expression (`a+1`, `a|b`)."""
+    name = None
+
+
+class NamedLong(long):
+    name = None
+
+
+class NamedStr(str):
+    """`towns_begin` is the text "p_town_1" in module_constants.py."""
+    name = None
+
+
+def named(value, name):
+    if isinstance(value, str):
+        made = NamedStr(value)
+        made.name = name
+        return made
+    if value < 0 or isinstance(value, bool):
+        return value
+    made = NamedInt(value) if isinstance(value, int) else NamedLong(value)
+    made.name = name
+    return made
+
+
+def _joined(sign, method):
+    def run(self, other):
+        value = getattr(super(type(self), self), method)(other)
+        if value is NotImplemented or not isinstance(value, (int, long)):
+            return value
+        right = getattr(other, "name", None)
+        if right is None:
+            if not isinstance(other, (int, long)) or other < 0:
+                return value
+            right = str(int(other))
+        return named(value, self.name + sign + right)
+    return run
+
+
+for _kind in (NamedInt, NamedLong):
+    _kind.__add__ = _joined("+", "__add__")
+    _kind.__sub__ = _joined("-", "__sub__")
+    _kind.__or__ = _joined("|", "__or__")
+
+
+def name_constants():
+    """Gives every constant of header_*.py and module_constants.py its name, before the first table module
+    copies them with `from ... import *`. Operations and `regN` keep plain ints: both are read off their code.
+    The `ID_*.py` numbers get their names too (`itm_bread`), and so do the texts that start or end a range."""
+    import glob
+    files = sorted(f[:-3] for f in glob.glob("header_*.py") if f != "header_operations.py")
+    for module in files + sorted(f[:-3] for f in glob.glob("ID_*.py")) + ["module_constants"]:
+        mod = __import__(module)
+        for line in read_lines(module + ".py"):
+            m = CONST_RE.match(line)
+            if not m or re.match(r"^reg\d+$|^opmask_", m.group(1)):
+                continue
+            value = getattr(mod, m.group(1), None)
+            if isinstance(value, (int, long)) and not isinstance(value, bool):
+                setattr(mod, m.group(1), named(value, m.group(1)))
+            elif isinstance(value, str) and re.search(r"_(begin|end)$", m.group(1)):
+                setattr(mod, m.group(1), named(value, m.group(1)))
+            elif one_int(value):
+                setattr(mod, m.group(1), (named(value[0], m.group(1)),))
+
+
+def one_int(value):
+    """`ACHIEVEMENT_NONE_SHALL_PASS = 1,` in module_constants.py: the comma makes it a tuple of one number."""
+    return isinstance(value, tuple) and len(value) == 1 and isinstance(value[0], (int, long))
+
+
+def names_in(v, path, out):
+    """Collects `path -> constant name` below one record value."""
+    if isinstance(v, (tuple, list)):
+        for i, item in enumerate(v):
+            names_in(item, path + [str(i)], out)
+    elif getattr(v, "name", None) is not None and isinstance(v, (NamedInt, NamedLong, NamedStr)):
+        out[".".join(path)] = v.name
+    return out
 
 
 def jsonable(v):
@@ -172,8 +257,11 @@ def dump_constants():
             # tools can list every hook (uw coverage hook grid).
             elif m and m.group(1).startswith("ti_") and isinstance(getattr(mod, m.group(1), None), float):
                 seen[m.group(1)] = no
+            elif m and one_int(getattr(mod, m.group(1), None)):
+                seen[m.group(1)] = no
         for name, no in sorted(seen.items(), key=lambda kv: kv[1]):
-            out.append({"name": name, "value": getattr(mod, name), "module": path[:-3], "line": no})
+            value = getattr(mod, name)
+            out.append({"name": name, "value": value[0] if one_int(value) else value, "module": path[:-3], "line": no})
     return out
 
 
@@ -286,8 +374,15 @@ def dump_table(table, module, var, id_file, prefix):
         if k is not None and counts[k] > 1:
             seen[k] = seen.get(k, 0) + 1
             dup = seen[k]
-        out.append({"index": i, "name": names[i], "id": ids_by_index.get(i),
-                    "dup": dup, "line": lines[i], "value": jsonable(e)})
+        row = {"index": i, "name": names[i], "id": ids_by_index.get(i),
+               "dup": dup, "line": lines[i], "value": jsonable(e)}
+        # The lists of things in these tables print as names already (`itm_bread` -> `bread`).
+        constants = names_in(e, [], {})
+        if table in ("troops", "items", "parties", "party_templates"):
+            constants = dict((k, v) for k, v in constants.items() if not v.startswith(("itm_", "trp_", "fac_", "icon_", "scn_", "p_", "pt_")))
+        if constants:
+            row["names"] = constants
+        out.append(row)
     return {"module": module, "var": var, "id_file": id_file, "id_prefix": prefix, "entries": out}
 
 
@@ -336,6 +431,7 @@ def main():
     out_path = sys.argv[1]
     kit_hash = sys.argv[2] if len(sys.argv) > 2 else None
     ref_tags = dump_ref_tags()
+    name_constants()
     tables = {}
     for t in TABLES:
         tables[t[0]] = dump_table(*t)

@@ -73,9 +73,12 @@ ty = "list:ref:items"
 default = []
 source = "module_troops.py:20"
 
+# `str_7|agi_5|...|level(20)` leaves header_troops.py's `bignum` (2**126) in the number twice, once moved up
+# by level(); the kit only reads the parts below.
 [[fields]]
 name = "attributes"
 ty = "bits"
+filler = "365375409417796321281155824044914406771925188608"
 source = "module_troops.py:21"
 
 # process_troops.py:44-49 reads `attrib & 0xff`, `>> 8 & 0xff`, `>> 16 & 0xff`,

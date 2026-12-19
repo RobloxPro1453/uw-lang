@@ -1,0 +1,5 @@
+// C5.3 record golden: factions table, like-copy with a decimal coherence.
+new faction.c53_north like kingdom_1 {
+  name = "Kingdom of the North"
+  coherence = 0.5
+}

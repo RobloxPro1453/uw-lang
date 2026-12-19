@@ -1,0 +1,731 @@
+==================
+listeners
+==================
+
+on game.start {
+    screen.return()
+}
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on mission.agent_hit(victim: agent, attacker: agent) when victim.is_alive max 2 {
+    notify(victim)
+}
+
+on key.pressed(q) max 1 when ready {
+    run()
+}
+
+---
+
+(source_file
+  (event_declaration
+    (on_keyword)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (block
+      (function_call
+        (identifier)
+        (identifier)
+        (arguments))))
+  (event_declaration
+    (on_keyword)
+    (dotted_name
+      (identifier)
+      (identifier)
+      (identifier))
+    (block
+      (function_call
+        (identifier)
+        (identifier)
+        (arguments))))
+  (event_declaration
+    (on_keyword)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (on_bindings
+      (on_binding
+        (identifier)
+        (type_expression
+          (identifier)))
+      (on_binding
+        (identifier)
+        (type_expression
+          (identifier))))
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (identifier)
+    (number)
+    (block
+      (function_call
+        (identifier)
+        (arguments
+          (argument
+            (dotted_name
+              (identifier)))))))
+  (event_declaration
+    (on_keyword)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (on_bindings
+      (on_binding
+        (identifier)))
+    (identifier)
+    (number)
+    (identifier)
+    (dotted_name
+      (identifier))
+    (block
+      (function_call
+        (identifier)
+        (arguments)))))
+
+==================
+screen and menu
+==================
+
+screen sheet {
+    presentation_flags = (overlay.flag.read_only, overlay.flag.manual_end_only)
+    on load {
+        let x = 1
+    }
+    on event_state_change(o) {
+        trigger.param = 0
+    }
+}
+
+menu town_menu {
+    text = "Town {player.gold}"
+    flags = (mnf.disable_all_keys, text_color(#000000))
+    on enter {
+        screen.return()
+    }
+    option leave "Leave" when ready == 1 {
+        menu.town.jump()
+    }
+}
+
+extend menu.camp {
+    option rest "Rest here" when tired {
+        rest()
+    }
+}
+
+---
+
+(source_file
+  (screen_declaration
+    (identifier)
+    (identifier)
+    (field_assignment
+      (identifier)
+      (operator)
+      (tuple_or_paren
+        (dotted_name
+          (identifier)
+          (identifier)
+          (identifier))
+        (dotted_name
+          (identifier)
+          (identifier)
+          (identifier))))
+    (event_declaration
+      (on_keyword)
+      (dotted_name
+        (identifier))
+      (block
+        (let_statement
+          (identifier)
+          (identifier)
+          (operator)
+          (number))))
+    (event_declaration
+      (on_keyword)
+      (dotted_name
+        (identifier))
+      (on_bindings
+        (on_binding
+          (identifier)))
+      (block
+        (assignment
+          (place
+            (dotted_name
+              (identifier)
+              (identifier)))
+          (operator)
+          (number)))))
+  (menu_declaration
+    (identifier)
+    (identifier)
+    (field_assignment
+      (identifier)
+      (operator)
+      (string))
+    (field_assignment
+      (identifier)
+      (operator)
+      (tuple_or_paren
+        (dotted_name
+          (identifier)
+          (identifier))
+        (function_call
+          (identifier)
+          (arguments
+            (argument
+              (color))))))
+    (event_declaration
+      (on_keyword)
+      (dotted_name
+        (identifier))
+      (block
+        (function_call
+          (identifier)
+          (identifier)
+          (arguments))))
+    (option_declaration
+      (identifier)
+      (identifier)
+      (string)
+      (identifier)
+      (dotted_name
+        (identifier))
+      (operator)
+      (number)
+      (block
+        (function_call
+          (identifier)
+          (identifier)
+          (identifier)
+          (arguments)))))
+  (extend_declaration
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (option_declaration
+      (identifier)
+      (identifier)
+      (string)
+      (identifier)
+      (dotted_name
+        (identifier))
+      (block
+        (function_call
+          (identifier)
+          (arguments))))))
+
+==================
+talk and reply
+==================
+
+talk start -> close_window "Hello" when ready == 1 {
+    done()
+}
+
+reply drunk_response -> drunk_fight_start "Wait!" {
+    roll()
+}
+
+talk start -> close_window "Plain line"
+
+---
+
+(source_file
+  (talk_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (identifier)
+    (string)
+    (identifier)
+    (dotted_name
+      (identifier))
+    (operator)
+    (number)
+    (block
+      (function_call
+        (identifier)
+        (arguments))))
+  (talk_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (identifier)
+    (string)
+    (block
+      (function_call
+        (identifier)
+        (arguments))))
+  (talk_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (identifier)
+    (string)))
+
+==================
+class
+==================
+
+class Camp max 16 {
+    nights = 0
+    owner: troop
+    label: text
+    stock: list[3]
+    items: list[4] of troop = (troop.player)
+
+    fn rest(self, by: number = 1) {
+        self.nights += by
+    }
+
+    fn tired(self) -> bool {
+        return self.nights > 3
+    }
+}
+
+---
+
+(source_file
+  (class_declaration
+    (identifier)
+    (identifier)
+    (identifier)
+    (number)
+    (class_field
+      (identifier)
+      (operator)
+      (number))
+    (class_field
+      (identifier)
+      (type_expression
+        (identifier)))
+    (class_field
+      (identifier)
+      (type_expression
+        (identifier)))
+    (class_field
+      (identifier)
+      (type_expression
+        (identifier)
+        (number)))
+    (class_field
+      (identifier)
+      (type_expression
+        (identifier)
+        (number)
+        (identifier)
+        (identifier))
+      (operator)
+      (tuple_or_paren
+        (dotted_name
+          (identifier)
+          (identifier))))
+    (function_declaration
+      (fn_keyword)
+      (identifier)
+      (parameters
+        (parameter
+          (identifier))
+        (parameter
+          (identifier)
+          (type_expression
+            (identifier))
+          (operator)
+          (number)))
+      (block
+        (assignment
+          (place
+            (dotted_name
+              (identifier)
+              (identifier)))
+          (operator)
+          (dotted_name
+            (identifier)))))
+    (function_declaration
+      (fn_keyword)
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)))
+      (return_type
+        (operator)
+        (type_expression
+          (identifier)))
+      (block
+        (return_statement
+          (identifier)
+          (dotted_name
+            (identifier)
+            (identifier))
+          (operator)
+          (number))))))
+
+==================
+new records
+==================
+
+new troop guard like recruit {
+    name "Guard"
+    plural_name "Guards"
+    level = 12
+    faction = faction.kingdom_1
+    scene_prop_flags [moveable, rest 268435456]
+}
+
+new party.babaprokoy like town_1 {
+    name = "Caravan"
+}
+
+new mission_template.uw_match {
+    spawn = { party = party.main_party, flags = [a, { x = 1 }] }
+}
+
+new menu.start_phase_2.rich after menu.start_phase_2.town_1 when used == 0 {
+    text = "Start rich"
+    on pick {
+        player.add_gold(1000)
+        screen.map()
+    }
+}
+
+new menu.camp.option.ride before menu.camp.leave {
+    text = "Ride out"
+    on pick {
+        screen.map()
+    }
+}
+
+---
+
+(source_file
+  (new_declaration
+    (identifier)
+    (identifier)
+    (record_id
+      (identifier))
+    (identifier)
+    (record_id
+      (identifier))
+    (record_block
+      (record_field
+        (identifier)
+        (record_value
+          (string)))
+      (record_field
+        (identifier)
+        (record_value
+          (string)))
+      (record_field
+        (identifier)
+        (operator)
+        (record_value
+          (number)))
+      (record_field
+        (identifier)
+        (operator)
+        (record_value
+          (dotted_name
+            (identifier)
+            (identifier))))
+      (record_field
+        (identifier)
+        (record_value
+          (bracket_list
+            (list_item
+              (record_value
+                (dotted_name
+                  (identifier))))
+            (list_item
+              (record_pair
+                (identifier)
+                (record_value
+                  (number)))))))))
+  (new_declaration
+    (identifier)
+    (identifier)
+    (record_id
+      (identifier))
+    (identifier)
+    (record_id
+      (identifier))
+    (record_block
+      (record_field
+        (identifier)
+        (operator)
+        (record_value
+          (string)))))
+  (new_declaration
+    (identifier)
+    (identifier)
+    (record_id
+      (identifier))
+    (record_block
+      (record_field
+        (identifier)
+        (operator)
+        (record_value
+          (record_literal
+            (record_field
+              (identifier)
+              (operator)
+              (record_value
+                (dotted_name
+                  (identifier)
+                  (identifier))))
+            (record_field
+              (identifier)
+              (operator)
+              (record_value
+                (bracket_list
+                  (list_item
+                    (record_value
+                      (dotted_name
+                        (identifier))))
+                  (list_item
+                    (record_value
+                      (record_literal
+                        (record_field
+                          (identifier)
+                          (operator)
+                          (record_value
+                            (number))))))))))))))
+  (new_declaration
+    (identifier)
+    (identifier)
+    (record_id
+      (identifier))
+    (record_id
+      (identifier))
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier)
+      (identifier))
+    (identifier)
+    (dotted_name
+      (identifier))
+    (operator)
+    (number)
+    (record_block
+      (record_field
+        (identifier)
+        (operator)
+        (record_value
+          (string)))
+      (event_declaration
+        (on_keyword)
+        (dotted_name
+          (identifier))
+        (block
+          (function_call
+            (identifier)
+            (identifier)
+            (arguments
+              (argument
+                (number))))
+          (function_call
+            (identifier)
+            (identifier)
+            (arguments))))))
+  (new_declaration
+    (identifier)
+    (identifier)
+    (record_id
+      (identifier))
+    (record_id
+      (identifier))
+    (record_id
+      (identifier))
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier)
+      (identifier))
+    (record_block
+      (record_field
+        (identifier)
+        (operator)
+        (record_value
+          (string)))
+      (event_declaration
+        (on_keyword)
+        (dotted_name
+          (identifier))
+        (block
+          (function_call
+            (identifier)
+            (identifier)
+            (arguments)))))))
+
+==================
+overrides
+==================
+
+override script.game_get_troop_wage(troop, party) -> number {
+    return 1
+}
+
+override script.game_get_money_text(amount) -> text when amount >= 100 {
+    return "{amount} denars"
+}
+
+override script.hook -> number {
+    return 0
+}
+
+override menu.camp "A quiet camp" {
+    native()
+}
+
+override menu.camp.wait_here when false
+
+override menu.start_phase_2.town_1 "Join a caravan"
+
+override dialog.merchant_talk[1] when talk_context <= 2
+
+override troop.captain {
+    level 22
+}
+
+---
+
+(source_file
+  (override_declaration
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (parameters
+      (parameter
+        (identifier))
+      (parameter
+        (identifier)))
+    (return_type
+      (operator)
+      (type_expression
+        (identifier)))
+    (block
+      (return_statement
+        (identifier)
+        (number))))
+  (override_declaration
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (parameters
+      (parameter
+        (identifier)))
+    (return_type
+      (operator)
+      (type_expression
+        (identifier)))
+    (identifier)
+    (dotted_name
+      (identifier))
+    (operator)
+    (number)
+    (block
+      (return_statement
+        (identifier)
+        (string))))
+  (override_declaration
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (return_type
+      (operator)
+      (type_expression
+        (identifier)))
+    (block
+      (return_statement
+        (identifier)
+        (number))))
+  (override_declaration
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (string)
+    (record_block
+      (record_field
+        (identifier)
+        (record_value
+          (tuple_or_paren)))))
+  (override_declaration
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier)
+      (identifier))
+    (identifier)
+    (dotted_name
+      (identifier)))
+  (override_declaration
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier)
+      (identifier))
+    (string))
+  (override_declaration
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (number)
+    (identifier)
+    (dotted_name
+      (identifier))
+    (operator)
+    (number))
+  (override_declaration
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (record_block
+      (record_field
+        (identifier)
+        (record_value
+          (number))))))
+
+==================
+legacy override and mod
+==================
+
+mod example
+
+override menu start_phase_2 {
+    on enter {
+        screen.map()
+    }
+}
+
+---
+
+(source_file
+  (legacy_mod_declaration
+    (identifier)
+    (identifier))
+  (legacy_override_menu
+    (identifier)
+    (identifier)
+    (identifier)
+    (event_declaration
+      (on_keyword)
+      (dotted_name
+        (identifier))
+      (block
+        (function_call
+          (identifier)
+          (identifier)
+          (arguments))))))

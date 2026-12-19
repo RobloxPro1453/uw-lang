@@ -16,26 +16,20 @@ fn count_friends() {
 
 screen phone {
     on load {
-        let bg = ui.panel(0.72, 0.36, 0.95, 0.68)
-        bg.color = #101418
-        bg.alpha = 230
-        close = ui.button("X")
-        close.position = (0.91, 0.63)
-        let title = ui.text("- Phone -")
-        title.position = (0.75, 0.62)
-        clock = ui.text("")
-        clock.position = (0.75, 0.56)
-        friends = ui.text("")
-        friends.position = (0.75, 0.50)
-        call = ui.button("Call medic")
-        call.position = (0.75, 0.42)
+        let (frame, head, close_btn) = ui.window("- Phone -", 0.72, 0.36, 0.23, 0.32)
+        close = close_btn
+        let c: list[8] of number
+        ui.column(c, 0.74, 0.58, 0.19, 0.06)
+        clock = ui.label(c, "")
+        friends = ui.label(c, "")
+        call = ui.text_button(c, "Call medic")
     }
     on run {
         clock.text = "Time: {mission.time} s"
         friends.text = "Friends up: {count_friends()}"
     }
     on event_state_change(o) {
-        if o == close {
+        if ui.closed(o) {
             presentation.duration = 0
         }
         if o == call {

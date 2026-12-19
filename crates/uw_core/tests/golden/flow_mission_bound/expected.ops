@@ -1,0 +1,190 @@
+OK
+
+== script_append game_start
+  assign $uw_flow_mission_bound_done, 0
+  assign $uw_flow_mission_bound_seen, 0
+
+== script uw_flow_mission_bound_timed__step
+  try_begin
+    eq $uw_in_mission, 1
+    assign :_uw_flow_state, $uw_flow_mission_bound_timed__state
+    try_begin
+      eq :_uw_flow_state, 1
+      ge $uw_clock_ms, $uw_flow_mission_bound_timed__due
+      assign $uw_flow_mission_bound_timed__state, -1
+      assign $uw_flow_mission_bound_seen, 2000
+    try_end
+    try_begin
+      lt $uw_flow_mission_bound_timed__state, 0
+      assign $uw_flow_mission_bound_timed__state, 0
+    try_end
+  try_end
+
+== script uw_flow_mission_bound_timed
+  try_begin
+    eq $uw_flow_mission_bound_timed__state, 0
+    assign $uw_flow_mission_bound_timed__state, -2
+    val_add $uw_flow_mission_bound_timed__gen, 1
+    val_mod $uw_flow_mission_bound_timed__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_mission_bound_timed__gen, 65536
+    val_add :_uw_flow_handle, 1
+    try_begin
+      assign $uw_flow_mission_bound_seen, 1000
+      try_begin
+        eq $uw_flow_mission_bound_timed__state, -2
+        assign $uw_flow_mission_bound_timed__state, 1
+        store_add $uw_flow_mission_bound_timed__due, $uw_clock_ms, 1000
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_mission_bound_timed__state, 0
+      assign $uw_flow_mission_bound_timed__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_mission_bound_holding__step
+  try_begin
+    eq $uw_in_mission, 1
+    assign :_uw_flow_state, $uw_flow_mission_bound_holding__state
+    try_begin
+      eq :_uw_flow_state, 1
+      assign :who, $uw_flow_mission_bound_holding__l_who
+      eq $uw_flow_mission_bound_done, 1000
+      assign $uw_flow_mission_bound_holding__state, -1
+      try_begin
+        get_player_agent_no :_uw0
+        eq :who, :_uw0
+        assign $uw_flow_mission_bound_seen, 3000
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_mission_bound_holding__state, 0
+      assign $uw_flow_mission_bound_holding__state, 0
+    try_end
+  try_end
+
+== script uw_flow_mission_bound_holding
+  store_script_param :who, 1
+  try_begin
+    eq $uw_flow_mission_bound_holding__state, 0
+    assign $uw_flow_mission_bound_holding__state, -2
+    val_add $uw_flow_mission_bound_holding__gen, 1
+    val_mod $uw_flow_mission_bound_holding__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_mission_bound_holding__gen, 65536
+    val_add :_uw_flow_handle, 2
+    try_begin
+      try_begin
+        eq $uw_flow_mission_bound_holding__state, -2
+        assign $uw_flow_mission_bound_holding__state, 1
+        assign $uw_flow_mission_bound_holding__l_who, :who
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_mission_bound_holding__state, 0
+      assign $uw_flow_mission_bound_holding__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_mission_bound_watcher__step
+  assign :_uw_flow_state, $uw_flow_mission_bound_watcher__state
+  try_begin
+    eq :_uw_flow_state, 1
+    eq $uw_flow_mission_bound_done, 1000
+    assign $uw_flow_mission_bound_watcher__state, -1
+    assign $uw_flow_mission_bound_seen, 4000
+  try_end
+  try_begin
+    lt $uw_flow_mission_bound_watcher__state, 0
+    assign $uw_flow_mission_bound_watcher__state, 0
+  try_end
+
+== script uw_flow_mission_bound_watcher
+  try_begin
+    eq $uw_flow_mission_bound_watcher__state, 0
+    assign $uw_flow_mission_bound_watcher__state, -2
+    val_add $uw_flow_mission_bound_watcher__gen, 1
+    val_mod $uw_flow_mission_bound_watcher__gen, 32768
+    store_mul :_uw_flow_handle, $uw_flow_mission_bound_watcher__gen, 65536
+    val_add :_uw_flow_handle, 3
+    try_begin
+      try_begin
+        eq $uw_flow_mission_bound_watcher__state, -2
+        assign $uw_flow_mission_bound_watcher__state, 1
+      try_end
+    try_end
+    try_begin
+      lt $uw_flow_mission_bound_watcher__state, 0
+      assign $uw_flow_mission_bound_watcher__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_flow_mission_bound_go
+  call_script script_uw_flow_mission_bound_timed
+  get_player_agent_no :_uw1
+  val_mul :_uw1, 1000
+  call_script script_uw_flow_mission_bound_holding, :_uw1
+  call_script script_uw_flow_mission_bound_watcher
+
+== script uw_flow_step
+  call_script script_uw_flow_mission_bound_timed__step
+  call_script script_uw_flow_mission_bound_holding__step
+  call_script script_uw_flow_mission_bound_watcher__step
+
+== script uw_flow_map
+  try_begin
+    eq $uw_in_mission, 1
+    assign $uw_flow_mission_bound_holding__state, 0
+    assign $uw_flow_mission_bound_timed__state, 0
+    assign $uw_flow_mission_bound_timed__due, 0
+    assign $uw_in_mission, 0
+  try_end
+  call_script script_uw_flow_step
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  val_add $uw_clock_ms, :uw_frame_ms
+  assign $uw_in_mission, 1
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_flow_mission_bound_holding__state, 0
+    assign $uw_flow_mission_bound_timed__state, 0
+    assign $uw_flow_mission_bound_timed__due, 0
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_map
+
+== scheduled (flows):0 Mission flow steps (3 flow(s); also every map frame)
+  kind Continuous phase 0 ops 5
+
+== script_origins
+  uw_flow_mission_bound_timed features/flow_mission_bound.uw:4 [try_begin:4 eq:4 assign:4 val_add:4 val_mod:4 store_mul:4 val_add:4 try_begin:4 assign:5 try_begin:6 eq:6 assign:6 store_add:6 try_end:6 try_end:4 try_begin:4 lt:4 assign:4 try_end:4 assign:4 else_try:4 assign:4 try_end:4]
+  uw_flow_mission_bound_holding features/flow_mission_bound.uw:10 [store_script_param:10 try_begin:10 eq:10 assign:10 val_add:10 val_mod:10 store_mul:10 val_add:10 try_begin:10 try_begin:11 eq:11 assign:11 assign:11 try_end:11 try_end:10 try_begin:10 lt:10 assign:10 try_end:10 assign:10 else_try:10 assign:10 try_end:10]
+  uw_flow_mission_bound_watcher features/flow_mission_bound.uw:17 [try_begin:17 eq:17 assign:17 val_add:17 val_mod:17 store_mul:17 val_add:17 try_begin:17 try_begin:18 eq:18 assign:18 try_end:18 try_end:17 try_begin:17 lt:17 assign:17 try_end:17 assign:17 else_try:17 assign:17 try_end:17]
+  uw_flow_mission_bound_go features/flow_mission_bound.uw:22 [call_script:23 get_player_agent_no:24 val_mul:24 call_script:24 call_script:25]

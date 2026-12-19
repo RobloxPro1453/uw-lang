@@ -1193,6 +1193,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
                 id: Some(id.clone()),
                 name: None,
                 dup: None,
+                names: Default::default(),
                 line: None,
                 value: value.clone(),
             };

@@ -58,9 +58,9 @@ pub fn path_for(atlas: &Atlas, schema: &Schema, entry: &Entry) -> String {
             Some(state) => format!("dialogs/{state}.uw"),
             // Field 2 is not a string in the atlas: keep the record in a file of its own rather
             // than in a folder name that is not an id.
-            None => format!("dialogs/{}.uw", file_id(schema, entry)),
+            None => format!("dialogs/{}.uw", file_id(atlas, schema, entry)),
         },
-        table if PER_RECORD.contains(&table) => format!("{table}/{}.uw", file_id(schema, entry)),
+        table if PER_RECORD.contains(&table) => format!("{table}/{}.uw", file_id(atlas, schema, entry)),
         table => format!("{table}.uw"),
     }
 }
@@ -69,7 +69,7 @@ pub fn path_for(atlas: &Atlas, schema: &Schema, entry: &Entry) -> String {
 /// `<table>/<id>.uw`. A range the atlas does not have is skipped, so those records stay in the
 /// table's own folder.
 fn ranged(atlas: &Atlas, folders: &[(&str, &str)], schema: &Schema, entry: &Entry) -> String {
-    let id = file_id(schema, entry);
+    let id = file_id(atlas, schema, entry);
     match folders.iter().find(|(_, prefix)| in_range(atlas, prefix, entry.index)) {
         Some((folder, _)) => format!("{}/{folder}/{id}.uw", schema.table),
         None => format!("{}/{id}.uw", schema.table),
@@ -102,7 +102,11 @@ fn range_index(atlas: &Atlas, name: &str) -> Option<usize> {
 /// own name or index when the kit has no id for it. A repeated name keeps `<id>#<occurrence>`, the
 /// key `Atlas::entry_by_id` already answers to, so the records of one duplicate group never
 /// overwrite each other.
-fn file_id(schema: &Schema, entry: &Entry) -> String {
+fn file_id(atlas: &Atlas, schema: &Schema, entry: &Entry) -> String {
+    // `parties/towns/praven.uw`, when the project has names
+    if let Some(name) = entry.id.as_deref().and_then(|id| atlas.game_name(id)) {
+        return windows_safe(name);
+    }
     let id = match entry.id.as_deref().or(entry.name.as_deref()) {
         Some(id) if !id.is_empty() => id.strip_prefix(&schema.id_prefix).unwrap_or(id).to_owned(),
         _ => entry.index.to_string(),
@@ -432,13 +436,10 @@ mod tests {
                     continue;
                 }
                 records += 1;
-                match owners.insert(path.clone(), (table.clone(), entry.index)) {
-                    Some((other_table, other_index)) => collisions.push(format!(
-                        "{path}: {other_table}[{other_index}] and {table}[{}]",
-                        entry.index
-                    )),
-                    None => {}
-                }
+                if let Some((other_table, other_index)) = owners.insert(path.clone(), (table.clone(), entry.index)) { collisions.push(format!(
+                    "{path}: {other_table}[{other_index}] and {table}[{}]",
+                    entry.index
+                )) }
             }
         }
         for (folder, files) in &folders {

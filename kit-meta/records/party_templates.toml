@@ -95,4 +95,5 @@ source = "header_parties.py:103"
 [[fields]]
 name = "stacks"
 ty = "raw"
+project_ty = "list:tuple:ref:troops,number_raw,number_raw"
 source = "module_party_templates.py:18"

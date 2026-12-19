@@ -160,6 +160,31 @@
           }
         },
         {
+          "match": "\\b(on)\\s+([A-Za-z_][A-Za-z0-9_]*)\\.([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.uw"
+            },
+            "2": {
+              "name": "support.type.uw"
+            },
+            "3": {
+              "name": "entity.name.function.event.uw"
+            }
+          }
+        },
+        {
+          "match": "\\b(on)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b(?!\\s*\\.)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.uw"
+            },
+            "2": {
+              "name": "entity.name.function.event.uw"
+            }
+          }
+        },
+        {
           "match": "\\b(?:(inline)\\s+)?(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
@@ -198,6 +223,17 @@
             },
             "4": {
               "name": "entity.name.namespace.uw"
+            }
+          }
+        },
+        {
+          "match": "\\b(wait)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "keyword.control.uw"
+            },
+            "2": {
+              "name": "entity.name.function.event.uw"
             }
           }
         },
@@ -244,7 +280,7 @@
       "patterns": [
         {
           "name": "keyword.control.uw",
-          "match": "\\b(?:mod|override|in|new|troop|like|on|fn|save|every|if|else|for|require|attempt|option|when|after|before|change|remove|do|const|var|let|while|otherwise|where|return|cancel|as|screen|import|of|class|inline|max|event|emit|wait|start|until|break|continue|ms|extend|talk|reply|migrate|to|menu)\\b"
+          "match": "\\b(?:after|as|attempt|before|break|cancel|class|const|continue|else|emit|event|every|extend|fn|for|if|import|in|inline|let|like|max|menu|migrate|ms|new|of|on|option|otherwise|override|reply|require|return|screen|start|talk|to|ui|until|var|wait|when|where|while)\\b"
         }
       ]
     },
@@ -252,7 +288,7 @@
       "patterns": [
         {
           "name": "keyword.other.unit.uw",
-          "match": "\\b(?:per|frames?|seconds?|minutes?|hours?|days?|weeks?)\\b"
+          "match": "\\b(?:day|days|frame|frames|hour|hours|minute|minutes|per|second|seconds|week|weeks)\\b"
         }
       ]
     },
@@ -260,7 +296,7 @@
       "patterns": [
         {
           "name": "support.type.uw",
-          "match": "\\b(?:agent|ai|anim|animation|battle|class|cursor|dialog|display|encounter|entry_point|face_keys|faction|flow|game|info_page|item|key|list|map|map_icon|math|menu|mesh|mission|mission_template|mouse|multiplayer|music|number|options|overlay|particle_system|party|party_template|player|pos|postfx_param|presentation|profile|prop|prop_instance|quest|ray|scene|scene_item|scene_prop|scene_spawned_item|screen|script|server|simple_trigger|skill|skin|sound|string|tableau|tableau_material|talk_info|team|text|track|trigger|troop|tutorial_message|ui)\\b(?=\\s*[.:\\[]|\\s*\\)|\\s*\\{|\\s*$)"
+          "match": "\\b(?:agent|ai|animation|battle|bool|class|cursor|dialog|display|encounter|entry_point|face_keys|faction|flow|game|info_page|item|key|list|map|map_icon|math|menu|mesh|mission|mission_template|mouse|multiplayer|music|number|options|particle_system|party|party_template|player|pos|postfx_param|presentation|profile|prop|quest|ray|scene|scene_item|scene_prop|scene_spawned_item|screen|script|server|simple_trigger|skill|skin|sound|string|tableau_material|talk_info|team|text|track|trigger|troop|tutorial_message|ui)\\b(?=\\s*[.:\\[]|\\s*\\)|\\s*\\{|\\s*$)"
         }
       ]
     },
@@ -276,7 +312,7 @@
       "patterns": [
         {
           "name": "constant.language.uw",
-          "match": "\\b(?:true|false)\\b"
+          "match": "\\b(?:false|true)\\b"
         },
         {
           "name": "constant.other.uw",
@@ -320,7 +356,7 @@
         },
         {
           "name": "keyword.operator.word.uw",
-          "match": "\\b(?:and|or|not)\\b"
+          "match": "\\b(?:and|not|or)\\b"
         },
         {
           "name": "keyword.operator.range.uw",

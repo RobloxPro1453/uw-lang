@@ -529,7 +529,7 @@ fn probe(prop: &Property, atlas: &Atlas) -> Option<String> {
 
 /// Parses and lowers one probe program; `Err` is the first line the compiler refuses.
 fn lower_probe(text: &str, atlas: &Atlas, data: &CoreData) -> Result<(), String> {
-    let file = uw_core::parse("uw_probe", "features/uw_probe.uw", text)
+    let file = uw_core::parse("uw_probe", "uw_probe.uw", text)
         .map_err(|errors| errors.into_iter().map(|err| err.to_string()).collect::<Vec<_>>().join("; "))?;
     uw_core::lower::lower(&[file], atlas, data).map(|_| ()).map_err(|errors| {
         errors.into_iter().map(|err| err.to_string()).collect::<Vec<_>>().join("; ")
@@ -1069,6 +1069,17 @@ mod tests {
         // still cannot be probed.
         let other = word("anim.x", &[("some_anim_get_x", &["{dest}", "{object}"])], &[], &[]);
         assert_eq!(probe(&other, &atlas), None);
+    }
+
+    /// Probe programs are in-memory synthetic files: their diagnostics name `uw_probe.uw`
+    /// directly, never a `features/` folder the project may not have.
+    #[test]
+    fn probe_diagnostics_do_not_assume_a_features_folder() {
+        let atlas = atlas();
+        let data = CoreData::builtin().expect("builtin CoreData");
+        let err = lower_probe("var = = 1\n", &atlas, &data).unwrap_err();
+        assert!(err.contains("uw_probe.uw:1:"), "{err}");
+        assert!(!err.contains("features/"), "{err}");
     }
 
     #[test]

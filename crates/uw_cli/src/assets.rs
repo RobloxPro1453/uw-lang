@@ -839,14 +839,6 @@ impl SalD01AssetsLock {
     pub fn sal_d01_id_of(&self, kind: &str, name: &str) -> Option<i64> {
         self.sal_d01_get(kind, name).map(|entry| entry.id)
     }
-
-    /// Every `((kind, name), entry)`, sorted by kind then name.
-    #[cfg(test)]
-    pub fn sal_d01_entries(&self) -> impl Iterator<Item = ((&str, &str), &SalD01LockEntry)> + '_ {
-        self.entries
-            .iter()
-            .map(|((kind, name), entry)| ((kind.as_str(), name.as_str()), entry))
-    }
 }
 
 /// Escapes a path for the lock text. Only `\` and `"` need it; control

@@ -267,7 +267,7 @@ fn ambiguous_player_word_carries_the_e6_catalog_code() {
     )])
     .expect_err("an ambiguous player word must be refused");
     assert!(
-        errors.iter().any(|e| e.code == "E6" && e.message.contains("more than one side of the player")),
+        errors.iter().any(|e| e.code == "E6" && e.message.contains("matches more than one field of the player")),
         "the refusal must carry E6, got {errors:?}"
     );
     common::lower_ok(&[("amb", "fn f() {\n  let g = player.gold\n}\n")]);

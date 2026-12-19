@@ -1,0 +1,26 @@
+var done = 0
+var seen = 0
+
+fn timed() {
+    seen = 1
+    wait 1 second
+    seen = 2
+}
+
+fn holding(who: agent) {
+    wait until done == 1
+    if who == player.agent {
+        seen = 3
+    }
+}
+
+fn watcher() {
+    wait until done == 1
+    seen = 4
+}
+
+fn go() {
+    start timed()
+    start holding(player.agent)
+    start watcher()
+}

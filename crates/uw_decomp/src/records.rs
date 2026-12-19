@@ -21,6 +21,8 @@ use uw_atlas::schema::{parse_ty, Ty};
 
 use crate::{items, RawArg, RawOp};
 
+pub mod form;
+
 /// One value of a record, as the atlas holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Value {
@@ -424,6 +426,7 @@ fn max_field_index(schema: &Schema) -> usize {
     schema.fields.len() + 64
 }
 
+#[allow(clippy::type_complexity)] // block-compile callback stays explicit in the parser API
 fn parse_record<'t, 'c>(
     atlas: Option<&Atlas>,
     schema: &Schema,
@@ -450,6 +453,12 @@ fn parse_record<'t, 'c>(
     if id.is_empty() {
         return Err(format!("line {id_line}: expected the record id"));
     }
+    if let Some(atlas) = atlas.filter(|_| p.compile.is_some())
+        && let Some((id, values)) = form::parse_special(&mut p, atlas, schema, &id)?
+    {
+        let record = if schema.list { Value::List(values) } else { Value::Tuple(values) };
+        return Ok((id, to_json(&record)));
+    }
     p.skip_gaps();
     if p.peek() != Some('{') {
         return Err(format!("line {}: expected `{{` after `{} {id}`", p.line, schema.kind));
@@ -459,6 +468,8 @@ fn parse_record<'t, 'c>(
     let id = parsed_id(atlas, schema, &id);
 
     let mut values: Vec<Option<Value>> = vec![None; schema.fields.len()];
+    // where the record's triggers go, once one is read
+    let mut member_at: Option<usize> = None;
     let close_line;
     loop {
         p.skip_gaps();
@@ -476,11 +487,32 @@ fn parse_record<'t, 'c>(
         if name.is_empty() {
             return Err(format!("line {field_line}: expected a field name"));
         }
+        let known = schema
+            .fields
+            .iter()
+            .position(|f| f.name == name)
+            .or_else(|| schema.fields.iter().position(|f| form::short_name(schema, f) == name));
+        if let Some(atlas) = atlas.filter(|_| known.is_none()) {
+            let next = values.iter().rposition(Option::is_some).map_or(0, |last| last + 1);
+            if let Some((index, value, many)) = form::parse_member(&mut p, atlas, schema, &name, member_at.unwrap_or(next))? {
+                if index >= values.len() {
+                    values.resize(index + 1, None);
+                }
+                match (&mut values[index], many) {
+                    (Some(Value::List(items)), true) => items.push(value),
+                    (slot @ None, true) => *slot = Some(Value::List(vec![value])),
+                    (slot @ None, false) => *slot = Some(value),
+                    _ => return Err(format!("line {field_line}: `{name}` appears twice")),
+                }
+                member_at = Some(index);
+                continue;
+            }
+        }
         p.skip_gaps();
         if p.peek() == Some('}') {
             return Err(format!("line {field_line}: field `{name}` has no value"));
         }
-        let index = match schema.fields.iter().position(|f| f.name == name) {
+        let index = match known {
             Some(index) => index,
             None => match name.strip_prefix("field_").and_then(|n| n.parse::<usize>().ok()) {
                 Some(n) if n >= 1 && n <= max_field_index(schema) => n - 1,
@@ -497,11 +529,19 @@ fn parse_record<'t, 'c>(
             },
         };
         let mut value = p.value()?;
-        if let (Some(atlas), Some(field)) = (atlas, schema.fields.get(index)) {
-            if field.ty != "raw" {
-                if let Some(encoded) = encode_field(atlas, field, &value) {
-                    value = encoded;
+        if let Some(atlas) = atlas {
+            let field = schema.fields.get(index);
+            if let Some(field) = field.filter(|field| field.ty != "raw") {
+                match encode_field(atlas, field, &value) {
+                    Some(encoded) => value = encoded,
+                    None if holds_struct(&value) => {
+                        return Err(format!("line {field_line}: a part of `{name}` has a name or a value it cannot have"));
+                    }
+                    None => {}
                 }
+            }
+            if field.is_none_or(|field| field.name != "id" && field.ty != "text") {
+                value = constants_to_numbers(atlas, value);
             }
         }
         if index < values.len() && values[index].is_some() {
@@ -513,6 +553,19 @@ fn parse_record<'t, 'c>(
         values[index] = Some(value);
     }
 
+    if let Some(slot @ None) = values.first_mut()
+        && schema.fields.first().is_some_and(|field| field.name == "id")
+        && atlas.is_some()
+    {
+        *slot = Some(Value::Str(id.clone()));
+    }
+    let last = values.iter().rposition(Option::is_some).unwrap_or(0);
+    for (i, slot) in values.iter_mut().enumerate() {
+        let Some(field) = schema.fields.get(i).filter(|field| slot.is_none() && (!field.optional || i < last)) else {
+            continue;
+        };
+        *slot = form::default_of(field);
+    }
     for (i, slot) in values.iter().enumerate() {
         if slot.is_none() {
             let optional = schema.fields.get(i).is_some_and(|f| f.optional);
@@ -539,6 +592,31 @@ fn parse_record<'t, 'c>(
     let items: Vec<Value> = values.into_iter().flatten().collect();
     let record = if schema.list { Value::List(items) } else { Value::Tuple(items) };
     Ok((id, to_json(&record)))
+}
+
+fn holds_struct(value: &Value) -> bool {
+    match value {
+        Value::Struct(_) => true,
+        Value::List(items) | Value::Tuple(items) => items.iter().any(holds_struct),
+        _ => false,
+    }
+}
+
+/// `mtef_visitor_source|mtef_team_1` where a number goes. A record's own name (`skl_leadership`) stays a name,
+/// even when a header has a number of that name too.
+fn constants_to_numbers(atlas: &Atlas, value: Value) -> Value {
+    let each = |items: Vec<Value>| items.into_iter().map(|item| constants_to_numbers(atlas, item)).collect();
+    match value {
+        // `s0` is a text register in a block printed raw, though a header has a number `s0` too
+        Value::Ident(name) if name.strip_prefix('s').is_some_and(|n| n.parse::<u32>().is_ok()) => Value::Ident(name),
+        Value::Ident(name) => match form::constants_value(atlas, &name).filter(|_| atlas.resolve_ref(&name).is_none()) {
+            Some(number) => Value::Int(number),
+            None => Value::Ident(name),
+        },
+        Value::List(items) => Value::List(each(items)),
+        Value::Tuple(items) => Value::Tuple(each(items)),
+        other => other,
+    }
 }
 
 /// One printed text left at most per failing record kind; enough to see what broke.
@@ -571,9 +649,11 @@ impl TableReport {
 
 /// Prints and parses every record of the schema's table and counts the exact round-trips.
 pub fn roundtrip_table(atlas: &Atlas, schema: &Schema) -> TableReport {
-    let mut report = TableReport::default();
-    report.fields = schema.fields.len();
-    report.typed_fields = schema.fields.iter().filter(|field| field.ty != "raw").count();
+    let mut report = TableReport {
+        fields: schema.fields.len(),
+        typed_fields: schema.fields.iter().filter(|field| field.ty != "raw").count(),
+        ..Default::default()
+    };
     let Some(table) = atlas.tables.get(&schema.table) else {
         report.failed += 1;
         report.first_failures.push(format!("no table `{}` in the atlas", schema.table));
@@ -726,6 +806,7 @@ fn preview(value: &Json) -> String {
 }
 
 /// Character reader that keeps the line number, so errors can name it.
+#[allow(clippy::type_complexity)] // block-compile callback stays explicit in the parser API
 struct Parser<'t, 'c> {
     chars: std::str::Chars<'t>,
     peeked: Option<char>,
@@ -744,6 +825,7 @@ struct Parser<'t, 'c> {
 const MAX_VALUE_DEPTH: usize = 256;
 
 impl<'t, 'c> Parser<'t, 'c> {
+    #[allow(clippy::type_complexity)] // block-compile callback stays explicit in the parser API
     fn new(text: &'t str, compile: Option<&'c mut dyn FnMut(&str) -> Result<Json, String>>) -> Self {
         Parser { chars: text.chars(), peeked: None, line: 1, col: 1, depth: 0, compile }
     }
@@ -767,11 +849,15 @@ impl<'t, 'c> Parser<'t, 'c> {
         c
     }
 
-    /// Whitespace and the record separators (`,` `;`).
+    /// Whitespace, the record separators (`,` `;`) and `//` comments.
     fn skip_gaps(&mut self) {
         while let Some(c) = self.peek() {
             if c.is_whitespace() || c == ',' || c == ';' {
                 self.bump();
+            } else if c == '/' && self.chars.clone().next() == Some('/') {
+                while self.peek().is_some_and(|c| c != '\n') {
+                    self.bump();
+                }
             } else {
                 break;
             }
@@ -859,9 +945,14 @@ impl<'t, 'c> Parser<'t, 'c> {
                 Ok(Value::Struct(self.pairs()?))
             }
             Some(_) => {
-                let word = self.word();
+                let mut word = self.word();
                 if word.is_empty() {
                     return Err(format!("line {line}: expected a value"));
+                }
+                while self.peek() == Some('|') {
+                    self.bump();
+                    word.push('|');
+                    word.push_str(&self.word());
                 }
                 if word == "ops" && self.compile.is_some() {
                     self.skip_gaps();
@@ -1003,7 +1094,7 @@ fn shift_position(error: String, open_line: usize, open_col: usize) -> String {
 
 /// A bare token is a decimal number when the whole token is one, an identifier otherwise.
 fn number_or_ident(word: &str) -> Value {
-    match number(word) {
+    match number(word).or_else(|| form::from_hex(word).map(Value::Int)) {
         Some(value) => value,
         None => Value::Ident(word.to_owned()),
     }
@@ -1176,11 +1267,10 @@ fn decode_ref(atlas: &Atlas, table: &str, field: &Field, value: &Value) -> Optio
 /// back as the field's `none` value.
 fn encode_ref(atlas: &Atlas, table: &str, field: &Field, value: &Value) -> Option<Value> {
     let Value::Ident(id) = value else { return None };
-    if id == "none" {
-        if let Some(none) = field_none(field) {
+    if id == "none"
+        && let Some(none) = field_none(field) {
             return Some(Value::Int(none.to_decimal()));
         }
-    }
     let id = atlas.reference_for(id).unwrap_or(id.as_str());
     let entries = &atlas.tables.get(table)?.entries;
     // The core lowering writes a record-ref value as the path the mod wrote
@@ -1221,11 +1311,10 @@ fn decode_flags(atlas: &Atlas, field: &Field, prefixes: &[String], value: &Value
     let Value::Int(text) = value else { return None };
     let number = Big::parse(text)?;
     if number.is_zero() {
-        if let Some(name) = &field.zero {
-            if constant_big(atlas, name).is_some_and(|value| value.is_zero()) {
+        if let Some(name) = &field.zero
+            && constant_big(atlas, name).is_some_and(|value| value.is_zero()) {
                 return Some(Value::List(vec![Value::Ident(name.clone())]));
             }
-        }
         return Some(Value::List(Vec::new()));
     }
     let mut remaining = number;
@@ -1324,7 +1413,7 @@ fn decode_bits(atlas: &Atlas, field: &Field, value: &Value) -> Option<Value> {
         covered = covered.or(&mask.shl(part.shift));
     }
     let rest = number.sub(&number.and(&covered))?;
-    if !rest.is_zero() {
+    if !rest.is_zero() || field.filler.is_some() {
         pairs.push(("rest".into(), Value::Int(rest.to_decimal())));
     }
     Some(Value::Struct(pairs))
@@ -1344,7 +1433,16 @@ fn decode_part(atlas: &Atlas, field: &Field, part: &BitPart, raw: &Big) -> Optio
 }
 
 fn encode_bits(atlas: &Atlas, field: &Field, value: &Value) -> Option<Value> {
-    let Value::Struct(pairs) = value else { return None };
+    // only flags, and they come first: `flags [mnf_scale_picture]`
+    let flags;
+    let pairs = match value {
+        Value::Struct(pairs) => pairs,
+        Value::List(_) if field.parts.first()?.ty.as_deref().is_some_and(|ty| ty.starts_with("flags:")) => {
+            flags = vec![(field.parts[0].name.clone(), value.clone())];
+            &flags
+        }
+        _ => return None,
+    };
     let mut seen = vec![false; field.parts.len()];
     let mut total = Big::zero();
     for (name, pair_value) in pairs {
@@ -1360,8 +1458,9 @@ fn encode_bits(atlas: &Atlas, field: &Field, value: &Value) -> Option<Value> {
         seen[index] = true;
         total = total.or(&encode_part(atlas, field, &field.parts[index], pair_value)?);
     }
-    if seen.iter().any(|seen| !seen) {
-        return None;
+    // a part nobody names is 0
+    if let Some(filler) = field.filler.as_deref().filter(|_| pairs.iter().all(|(name, _)| name != "rest")) {
+        total = total.add(&Big::parse(filler)?);
     }
     Some(Value::Int(total.to_decimal()))
 }
@@ -1507,8 +1606,8 @@ impl Big {
         }
         let mut out = Vec::with_capacity(self.0.len());
         let mut borrow = 0i64;
-        for i in 0..self.0.len() {
-            let mut value = self.0[i] as i64 - borrow - other.0.get(i).copied().unwrap_or(0) as i64;
+        for (i, &word) in self.0.iter().enumerate() {
+            let mut value = word as i64 - borrow - other.0.get(i).copied().unwrap_or(0) as i64;
             if value < 0 {
                 value += 1i64 << 32;
                 borrow = 1;

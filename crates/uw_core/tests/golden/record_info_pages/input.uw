@@ -1,0 +1,5 @@
+// C5.3 record golden: info_pages table, from-scratch record.
+new info_page.c53_page {
+  name = "C53 Page"
+  field_3 = "A page written from scratch."
+}

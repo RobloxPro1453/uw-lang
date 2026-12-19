@@ -394,13 +394,13 @@ fn a_guard_does_not_make_a_text_cross_a_wait() {
     // made again in every turn: never crosses
     lower_ok(&[("a", "fn f() {\n  for i in 0..3 {\n    let line = \"Hello {i}\"\n    display.message(line)\n    wait 1 second\n  }\n}\n")]);
     let message = lower_err(&[("a", "fn f() {\n  let line = \"Hello\"\n  for i in 0..3 {\n    display.message(line)\n    wait 1 second\n  }\n}\n")]);
-    assert!(message.contains("`line` is text and is read in or after this block, which waits"), "{message}");
+    assert!(message.contains("`line` holds text across a `wait`, which v1 does not allow"), "{message}");
 }
 
 #[test]
 fn a_tuple_does_not_cross_a_wait() {
     let message = lower_err(&[("a", "var n = 0\nfn f() {\n  let t = pair()\n  wait 1 second\n  n = t.1\n}\nfn pair() -> (number, number) {\n  return (1, 2)\n}\n")]);
-    assert!(message.contains("`t` is a tuple and lives past this `wait`"), "{message}");
+    assert!(message.contains("`t` holds a tuple across a `wait`"), "{message}");
 }
 
 #[test]
@@ -538,7 +538,7 @@ fn shadowing_in_tuples_folds_and_plain_loops() {
 #[test]
 fn a_shadowing_name_is_shown_as_written() {
     let message = lower_err(&[("a", "var c = 0\nfn f() {\n  let n = 1\n  if c == 0 {\n    let n = \"Hello {n}\"\n    wait 1 second\n    display.message(n)\n  }\n  c = n\n}\n")]);
-    assert!(message.contains("`n` is text and lives past this `wait`"), "{message}");
+    assert!(message.contains("`n` holds text across a `wait`"), "{message}");
 }
 
 #[test]
@@ -676,7 +676,7 @@ fn errors_point_into_the_right_file() {
     let f = "fn f() {\n  let line = \"Hello\"\n  wait b.g()\n  display.message(line)\n}\nfn bad() {\n  return nothing_here\n}\n";
     let errors = try_lower(&[("a", f), ("b", g)]).unwrap_err();
     assert_eq!((errors[0].file.as_str(), errors[0].line), ("a", 3), "{errors:?}");
-    assert!(errors[0].message.contains("`line` is text and lives past this `wait`"), "{errors:?}");
+    assert!(errors[0].message.contains("`line` holds text across a `wait`"), "{errors:?}");
     // the next function of the file is still looked up in its own file
     assert_eq!((errors.len(), errors[1].file.as_str(), errors[1].line), (2, "a", 7), "{errors:?}");
     // a mistake in the waited flow is told once, where it is
@@ -1042,7 +1042,7 @@ fn a_when_over_a_pre_wait_let_is_an_error() {
     // the hidden listener runs at the emit over the bound names and `var`s only: a `let` from
     // before the wait is not in its scope, and that is an error, not a silent default
     let message = lower_err(&[("a", "event done(q: number)\nfn f() {\n  let gate = 1\n  wait done(q) when gate == 1\n}\n")]);
-    assert!(message.contains("unknown name 'gate'"), "{message}");
+    assert!(message.contains("'gate' is not a Native operation, kit constant or local variable"), "{message}");
 }
 
 #[test]

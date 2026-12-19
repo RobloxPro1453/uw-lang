@@ -50,19 +50,47 @@ jobs:
 
   linux-fast-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Install Rust stable toolchain
+      - name: Install Rust stable toolchain (with clippy)
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch head 2026-12-10
+        with:
+          components: clippy
 
-      - name: Cache Rust build
+      - name: Cache Rust build (root workspace)
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: root-workspace
 
       - name: Build and test Rust workspace on Linux
         run: cargo test --workspace --locked
+
+      - name: Build uw CLI for VS Code extension tests
+        run: cargo build -p uw_cli --locked
+
+      - name: Setup Node.js 22 for VS Code extension tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test VS Code extension JS helpers
+        env:
+          UW_BIN: ${{ github.workspace }}/target/debug/uw
+        run: |
+          for test in editors/vscode/test/*.test.js; do
+            echo "Running $test"
+            node "$test"
+          done
+
+      - name: Clippy gate (warning-zero crates)
+        run: |
+          cargo clippy -p uw_atlas --all-targets -- -D warnings
+          cargo clippy -p uw_diag --all-targets -- -D warnings
+          cargo clippy -p uw_sim --all-targets -- -D warnings
+          cargo clippy -p uw_kitrun --all-targets -- -D warnings
 
       - name: uw_runtime unit tests (py3)
         run: python3 py/test_uw_runtime.py
@@ -77,8 +105,16 @@ jobs:
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch head 2026-12-10
 
-      - name: Cache Rust build
+      - name: Cache Rust build (root workspace)
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: root-workspace
+
+      - name: Cache Rust build (studio/src-tauri)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "studio/src-tauri -> target"
+          key: studio-tauri
 
       - name: Build workspace
         shell: pwsh
@@ -138,3 +174,394 @@ jobs:
         run: |
           python py/test_generators.py
           if ($LASTEXITCODE -ne 0) { throw 'py/test_generators.py failed (generator output drift)' }
+
+  studio-linux-backend:
+    # Windows Studio Rust tests run in the `test` job; this job covers the
+    # same backend on Linux with Tauri's WebKitGTK/GTK system dependencies.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Linux system dependencies for Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            pkg-config \
+            wget
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch head 2026-12-10
+
+      - name: Cache Rust build (studio/src-tauri)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "studio/src-tauri -> target"
+          key: studio-tauri
+
+      - name: Create Studio dist directory
+        run: mkdir -p studio/dist
+
+      - name: Test UW Studio Rust backend on Linux
+        run: cargo test --manifest-path studio/src-tauri/Cargo.toml --locked
+
+  # License hygiene gate (B03/B06): cargo-deny enforces the permissive-only
+  # Rust dependency policy from deny.toml on both the root workspace and the
+  # Studio Tauri workspace (GPL/LGPL/AGPL/MPL and unlicensed crates fail the
+  # job, except the per-crate MPL-2.0 exceptions for unmodified Tauri
+  # dependencies). cargo-about generates the committed THIRD_PARTY_NOTICES.md
+  # files from about.toml + about.hbs; any drift fails the job. The Studio
+  # production npm graph is checked from studio/package-lock.json and rendered
+  # into studio/THIRD_PARTY_NOTICES.md (also drift-checked). The bundled VS
+  # Code client notices are checked against the pins in build-vendor.mjs.
+  license:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch head 2026-12-10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+
+      - name: Install pinned cargo-deny and cargo-about (SHA-256 verified)
+        env:
+          CARGO_DENY_VERSION: "0.22.3"
+          CARGO_DENY_SHA256: "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c"
+          CARGO_ABOUT_VERSION: "0.9.3"
+          CARGO_ABOUT_SHA256: "3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4"
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/uw-license-tools"
+          mkdir -p "$tools/bin"
+          fetch_tool() {
+            local url="$1" expected="$2" archive="$3"
+            curl -fsSL --retry 3 -o "$archive" "$url"
+            local actual
+            actual="$(sha256sum "$archive" | cut -d' ' -f1)"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::SHA-256 mismatch for $url: expected $expected, got $actual"
+              exit 1
+            fi
+            tar -xzf "$archive" -C "$tools"
+          }
+          fetch_tool "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz" "$CARGO_DENY_SHA256" "$tools/cargo-deny.tar.gz"
+          fetch_tool "https://github.com/EmbarkStudios/cargo-about/releases/download/${CARGO_ABOUT_VERSION}/cargo-about-${CARGO_ABOUT_VERSION}-x86_64-unknown-linux-musl.tar.gz" "$CARGO_ABOUT_SHA256" "$tools/cargo-about.tar.gz"
+          install -m 755 "$tools/cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl/cargo-deny" "$tools/bin/cargo-deny"
+          install -m 755 "$tools/cargo-about-${CARGO_ABOUT_VERSION}-x86_64-unknown-linux-musl/cargo-about" "$tools/bin/cargo-about"
+          echo "$tools/bin" >> "$GITHUB_PATH"
+          "$tools/bin/cargo-deny" --version
+          "$tools/bin/cargo-about" --version
+
+      - name: Rust license gate - root workspace (cargo-deny)
+        run: cargo deny --config deny.toml --manifest-path Cargo.toml --locked check licenses bans sources --show-stats
+
+      - name: Generate and verify THIRD_PARTY_NOTICES.md (cargo-about, root workspace)
+        run: |
+          set -euo pipefail
+          cargo about generate about.hbs \
+            --config about.toml \
+            --manifest-path Cargo.toml \
+            --locked --all-features --fail \
+            -o "$RUNNER_TEMP/THIRD_PARTY_NOTICES.raw.md"
+          # Normalize line endings so Windows and Linux generate identical bytes.
+          tr -d '\r' < "$RUNNER_TEMP/THIRD_PARTY_NOTICES.raw.md" > "$RUNNER_TEMP/THIRD_PARTY_NOTICES.md"
+          echo "Generated root notices: $(wc -l < "$RUNNER_TEMP/THIRD_PARTY_NOTICES.md") lines."
+          if ! diff -u THIRD_PARTY_NOTICES.md "$RUNNER_TEMP/THIRD_PARTY_NOTICES.md"; then
+            echo "::error::THIRD_PARTY_NOTICES.md is stale; regenerate it with cargo-about using about.toml + about.hbs and commit the result."
+            exit 1
+          fi
+          echo "THIRD_PARTY_NOTICES.md matches the generated output."
+
+      - name: Studio npm license gate and npm notice section (production lockfile graph)
+        env:
+          LOCK_PATH: studio/package-lock.json
+          NOTICES_OUT: ${{ runner.temp }}/studio-npm-section.md
+        run: |
+          node <<'NODE'
+          // Gate + notice section for UW Studio's production npm graph, read
+          // straight from studio/package-lock.json (no node_modules install needed).
+          'use strict';
+          const fs = require('node:fs');
+
+          const lockPath = process.env.LOCK_PATH || 'studio/package-lock.json';
+          const outPath = process.env.NOTICES_OUT || '';
+          const ALLOWED = new Set([
+            '0bsd',
+            'apache-2.0',
+            'apache-2.0 with llvm-exception',
+            'bsd-2-clause',
+            'bsd-3-clause',
+            'cc0-1.0',
+            'isc',
+            'mit',
+            'mit-0',
+            'unicode-3.0',
+            'unlicense',
+            'zlib',
+          ]);
+          const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+          function satisfies(expression) {
+            const tokens = String(expression)
+              .replace(/\//g, ' OR ')
+              .match(/\(|\)|[^\s()]+/g);
+            if (!tokens || tokens.length === 0) return false;
+            let i = 0;
+            const peek = () => tokens[i];
+            const take = () => tokens[i++];
+            function atom() {
+              if (peek() === '(') {
+                take();
+                const value = orExpr();
+                if (take() !== ')') throw new Error('missing )');
+                return value;
+              }
+              const ident = take();
+              if (!ident || ident === ')' || ident === 'AND' || ident === 'OR' || ident === 'WITH') {
+                throw new Error('expected license identifier, got ' + ident);
+              }
+              let key = ident.toLowerCase();
+              if (peek() === 'WITH') {
+                take();
+                const exception = take();
+                if (!exception || exception === ')' || exception === 'AND' || exception === 'OR') {
+                  throw new Error('expected exception after WITH');
+                }
+                key += ' with ' + exception.toLowerCase();
+              }
+              return ALLOWED.has(key);
+            }
+            function andExpr() {
+              let value = atom();
+              while (peek() === 'AND') {
+                take();
+                const rhs = atom();
+                value = value && rhs;
+              }
+              return value;
+            }
+            function orExpr() {
+              let value = andExpr();
+              while (peek() === 'OR') {
+                take();
+                const rhs = andExpr();
+                value = value || rhs;
+              }
+              return value;
+            }
+            const result = orExpr();
+            if (i !== tokens.length) throw new Error('unexpected token ' + tokens[i]);
+            return result;
+          }
+
+          const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+          const packages = lock.packages || {};
+          const prod = [];
+          const violations = [];
+          let devOnly = 0;
+
+          for (const [key, meta] of Object.entries(packages)) {
+            if (!key) continue; // root package entry
+            if (meta.link) continue;
+            if (meta.dev) {
+              devOnly += 1;
+              continue; // dev-only tooling is not bundled or shipped in Studio
+            }
+            const marker = key.lastIndexOf('node_modules/');
+            const name = meta.name || (marker >= 0 ? key.slice(marker + 'node_modules/'.length) : key);
+            const version = meta.version || '0.0.0';
+            const license = typeof meta.license === 'string' ? meta.license.trim() : '';
+            if (!license) {
+              violations.push(name + '@' + version + ': missing license field in package-lock.json');
+              continue;
+            }
+            let ok = false;
+            let reason = '';
+            try {
+              ok = satisfies(license);
+            } catch (err) {
+              reason = ' (' + err.message + ')';
+            }
+            if (!ok) {
+              violations.push(name + '@' + version + ': ' + license + ' is not allowed' + reason);
+              continue;
+            }
+            prod.push({
+              name,
+              version,
+              license,
+              resolved: typeof meta.resolved === 'string' ? meta.resolved : '',
+            });
+          }
+
+          if (violations.length > 0) {
+            for (const v of violations) console.error('::error::Studio npm license policy: ' + v);
+            console.error('Studio npm license gate FAILED: ' + violations.length + ' violation(s) across ' + prod.length + ' allowed production package(s).');
+            process.exit(1);
+          }
+
+          prod.sort((a, b) => cmp(a.name, b.name) || cmp(a.version, b.version));
+          const counts = new Map();
+          for (const p of prod) counts.set(p.license, (counts.get(p.license) || 0) + 1);
+          const summary = [...counts.entries()].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0]));
+          const lines = [
+            '',
+            '---',
+            '',
+            '## Bundled fonts',
+            '',
+            'UW Studio ships the following fonts under the SIL Open Font License 1.1.',
+            'The full license texts ship next to the font files and are not duplicated here:',
+            '',
+            '- Inter — `src/assets/fonts/OFL-Inter.txt` (OFL-1.1).',
+            '- Cascadia Code — `src/assets/fonts/OFL-CascadiaCode.txt` (OFL-1.1 with Reserved Font Name).',
+            '',
+            'VS Code Dark Modern color values are used as theme data (hex tokens) in',
+            '`src/index.css`; no VS Code source code is copied.',
+            '',
+            '## UW Studio frontend (npm production packages)',
+            '',
+            '<!-- Generated from studio/package-lock.json. Do not edit by hand. -->',
+            '',
+            'Production npm dependencies of UW Studio (dev-only build tooling excluded).',
+            'UW Studio itself is licensed under PolyForm-Noncommercial-1.0.0 (see `LICENSE`).',
+            '',
+            '### npm license summary',
+            '',
+            '| License | Packages |',
+            '|---|---|',
+            ...summary.map(([license, count]) => '| `' + license + '` | ' + count + ' |'),
+            '',
+            '### npm packages',
+            '',
+            '| Package | Version | License | Resolved |',
+            '|---|---|---|---|',
+            ...prod.map((p) => '| `' + p.name + '` | ' + p.version + ' | `' + p.license + '` | ' + p.resolved + ' |'),
+            '',
+          ];
+          if (outPath) fs.writeFileSync(outPath, lines.join('\n'));
+          console.log('Studio npm license gate OK: ' + prod.length + ' production packages, 0 denied; ' +
+            devOnly + ' dev-only entries skipped (not bundled).');
+          console.log('Distinct license expressions: ' +
+            summary.map(([k, v]) => k + '=' + v).join(', '));
+          NODE
+
+      - name: VS Code bundled notices check (pinned packages)
+        run: |
+          node <<'NODE'
+          'use strict';
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const { pathToFileURL } = require('node:url');
+
+          (async () => {
+            const dir = 'editors/vscode';
+            const build = await import(pathToFileURL(path.resolve(dir, 'build-vendor.mjs')).href);
+            const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+            const vendor = fs.readFileSync(path.join(dir, 'vendor', 'languageclient.js'), 'utf8');
+            const notices = fs.readFileSync(path.join(dir, 'THIRD_PARTY_NOTICES.md'), 'utf8');
+            const errors = [];
+            const header = /^\/\* UW VS Code extension: bundled vscode-languageclient (\d+\.\d+\.\d+)/.exec(vendor);
+            if (!header || header[1] !== build.CLIENT_VERSION) {
+              errors.push('vendor bundle header version does not match build-vendor.mjs CLIENT_VERSION');
+            }
+            const declared = pkg.dependencies && pkg.dependencies['vscode-languageclient'];
+            if (declared !== build.CLIENT_VERSION) {
+              errors.push('package.json dependency ' + JSON.stringify(declared) + ' does not match CLIENT_VERSION ' + build.CLIENT_VERSION);
+            }
+            const table = new Map();
+            for (const line of notices.split('\n')) {
+              const m = /^\| `([^`]+)` \| ([^|]+?) \| ([^|]+?) \|$/.exec(line);
+              if (m) table.set(m[1], { version: m[2].trim(), license: m[3].trim() });
+            }
+            for (const [name, version] of Object.entries(build.BUNDLED_PACKAGES)) {
+              const row = table.get(name);
+              if (!row) {
+                errors.push('THIRD_PARTY_NOTICES.md missing table row for ' + name);
+              } else if (row.version !== version) {
+                errors.push('THIRD_PARTY_NOTICES.md version for ' + name + ' is ' + row.version + ', expected ' + version);
+              } else if (row.license !== 'MIT' && row.license !== 'ISC') {
+                errors.push('THIRD_PARTY_NOTICES.md license for ' + name + ' is not MIT/ISC: ' + row.license);
+              }
+            }
+            for (const [name, row] of table) {
+              if (row.license !== 'MIT' && row.license !== 'ISC') {
+                errors.push('THIRD_PARTY_NOTICES.md has non-permissive license for ' + name + ': ' + row.license);
+              }
+            }
+            for (const phrase of ['MIT License', 'Permission is hereby granted, free of charge', 'The ISC License', 'Permission to use, copy, modify']) {
+              if (!notices.includes(phrase)) errors.push('THIRD_PARTY_NOTICES.md missing license text phrase: ' + phrase);
+            }
+            if (errors.length > 0) {
+              for (const e of errors) console.error('::error::VS Code bundled notices: ' + e);
+              console.error('VS Code bundled notices check FAILED: ' + errors.length + ' error(s).');
+              process.exit(1);
+            }
+            console.log('VS Code bundled notices OK: ' + Object.keys(build.BUNDLED_PACKAGES).length +
+              ' pinned packages + ' + table.size + ' table rows match build-vendor.mjs (MIT/ISC only).');
+          })().catch((err) => { console.error(err); process.exit(1); });
+          NODE
+
+      - name: Rust license gate - Studio Tauri backend (cargo-deny)
+        run: cargo deny --config deny.toml --manifest-path studio/src-tauri/Cargo.toml --locked check licenses bans sources --show-stats
+
+      - name: Generate and verify studio/THIRD_PARTY_NOTICES.md (cargo-about + npm + fonts)
+        run: |
+          set -euo pipefail
+          cargo about generate about.hbs \
+            --config about.toml \
+            --manifest-path studio/src-tauri/Cargo.toml \
+            --locked --all-features --fail \
+            -o "$RUNNER_TEMP/THIRD_PARTY_NOTICES_STUDIO_RUST.raw.md"
+          # Normalize line endings so Windows and Linux generate identical bytes.
+          tr -d '\r' < "$RUNNER_TEMP/THIRD_PARTY_NOTICES_STUDIO_RUST.raw.md" > "$RUNNER_TEMP/THIRD_PARTY_NOTICES_STUDIO_RUST.md"
+          cat "$RUNNER_TEMP/THIRD_PARTY_NOTICES_STUDIO_RUST.md" "$RUNNER_TEMP/studio-npm-section.md" > "$RUNNER_TEMP/THIRD_PARTY_NOTICES_STUDIO.md"
+          echo "Generated Studio notices: $(wc -l < "$RUNNER_TEMP/THIRD_PARTY_NOTICES_STUDIO.md") lines."
+          if ! diff -u studio/THIRD_PARTY_NOTICES.md "$RUNNER_TEMP/THIRD_PARTY_NOTICES_STUDIO.md"; then
+            echo "::error::studio/THIRD_PARTY_NOTICES.md is stale; regenerate it with cargo-about (about.toml + about.hbs) plus the npm notice section from the license CI job and commit the result."
+            exit 1
+          fi
+          echo "studio/THIRD_PARTY_NOTICES.md matches the generated output."
+
+      - name: Upload generated third-party notices (root + Studio)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: third-party-notices
+          path: |
+            ${{ runner.temp }}/THIRD_PARTY_NOTICES.md
+            ${{ runner.temp }}/THIRD_PARTY_NOTICES_STUDIO.md
+          if-no-files-found: error
+
+  # File-level licensing gate (REUSE Specification 3.3): every tracked and
+  # untracked-nonignored file must get a copyright/license declaration through
+  # REUSE.toml and LICENSES/ (see docs/bilgi/REUSE.md). The external reuse
+  # tool is GPL-3.0-or-later; it runs only as a separate pinned command and
+  # its code is not vendored and not a dependency of UW.
+  reuse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install pinned reuse (external GPL tool; not vendored, not a dependency)
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/reuse-venv"
+          "$RUNNER_TEMP/reuse-venv/bin/python" -m pip install --disable-pip-version-check "reuse==6.3.0"
+
+      - name: REUSE lint (LICENSES/ + REUSE.toml; every repo file declared)
+        run: "$RUNNER_TEMP/reuse-venv/bin/reuse lint"

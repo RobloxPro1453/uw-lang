@@ -13,8 +13,76 @@
 
 use std::collections::VecDeque;
 
+use serde::Deserialize;
+
 use super::declare::{engine_params, fid_for_flow};
 use super::*;
+
+/// The kit's meaning notes on every `ti_*` hook (`kit-meta/anlam/kancalar/ti.json`): the
+/// parameter channels and kinds of a scene-prop trigger. Never guessed: a scene-prop event
+/// binds as many trigger parameters as the kit's own notes give it, in their kinds.
+const TI_HOOKS_JSON: &str = include_str!("../../../../kit-meta/anlam/kancalar/ti.json");
+
+#[derive(Debug, Deserialize)]
+struct TiHookEntry {
+    #[serde(default)]
+    params: Vec<TiHookParam>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TiHookParam {
+    #[serde(default)]
+    kanal: String,
+    #[serde(default)]
+    tur: String,
+}
+
+/// The UW kinds of a kit `ti_*` hook's parameters in channel order (`trigger_param_1`, `2`, …),
+/// from `kit-meta/anlam/kancalar/ti.json`. `None` when the kit notes do not name the hook.
+/// A kit `scene_prop` value is the UW `prop` object kind; `player` is the UW `agent` object.
+fn kit_hook_param_kinds(constant: &str) -> Option<Vec<Option<String>>> {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static MAP: OnceLock<HashMap<String, Vec<Option<String>>>> = OnceLock::new();
+    let map = MAP.get_or_init(|| {
+        let entries: HashMap<String, TiHookEntry> =
+            serde_json::from_str(TI_HOOKS_JSON).unwrap_or_default();
+        entries
+            .into_iter()
+            .map(|(name, entry)| {
+                let mut params: Vec<(usize, String)> = entry
+                    .params
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, param)| {
+                        let channel = param
+                            .kanal
+                            .strip_prefix("trigger_param_")
+                            .and_then(|n| n.parse::<usize>().ok())
+                            .unwrap_or(index + 1);
+                        let kind = match param.tur.as_str() {
+                            "scene_prop" => "prop".to_owned(),
+                            "player" => "agent".to_owned(),
+                            other => other.to_owned(),
+                        };
+                        (channel, kind)
+                    })
+                    .collect();
+                params.sort_by_key(|(channel, _)| *channel);
+                let kinds = params
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, (channel, kind))| {
+                        // only a contiguous trigger_param_1.. sequence is a usable signature
+                        (channel == index + 1 && !kind.is_empty()).then_some(kind)
+                    })
+                    .collect();
+                (name, kinds)
+            })
+            .collect()
+    });
+    map.get(constant).cloned()
+}
 
 /// A declared event and who hears it.
 #[derive(Debug, Clone)]
@@ -33,7 +101,10 @@ pub(super) fn is_engine_event(event: &Path) -> bool {
     let parts: Vec<&str> = event.parts.iter().map(|part| part.text.as_str()).collect();
     matches!(
         parts.as_slice(),
-        ["mission", _] | ["game", _] | ["key", "pressed" | "released"] | ["menu", _, "enter"] | ["scene_prop", _, _] | ["item", _, _] | ["map_icon", _, _] | ["simple_trigger", _]
+        // `scene_prop.<prop>.<trigger>` is handled by `listener_item_max` in this module (K-OLAY-PARAM:
+        // one or more trigger parameters from the kit's notes); the planner's engine waits still catch
+        // it in `engine_wait_target` before asking this.
+        ["mission", _] | ["game", _] | ["key", "pressed" | "released"] | ["menu", _, "enter"] | ["item", _, _] | ["map_icon", _, _] | ["simple_trigger", _]
     )
 }
 
@@ -118,8 +189,13 @@ impl Ctx<'_> {
     /// `scene_prop.<prop>.<trigger>` as (`scene_prop`, `<prop>_<trigger>`), and `key.<edge>` as
     /// (`key`, `<edge>`). Only a key a wait declared is found, so no other lookup changes meaning.
     pub(super) fn event_key(&self, parts: &[String]) -> Option<(String, String)> {
+        self.event_key_in(&self.feature, parts)
+    }
+
+    /// [`Ctx::event_key`] resolved in the bindings of a named file feature.
+    pub(super) fn event_key_in(&self, file_feature: &str, parts: &[String]) -> Option<(String, String)> {
         let key = match parts {
-            [name] => (self.feature.clone(), name.clone()),
+            [name] => (file_feature.to_owned(), name.clone()),
             [feature, name] if feature == "game" => match super::kit::engine_hook(&format!("game_{name}")) {
                 Some(hook) => (
                     "game".to_owned(),
@@ -130,7 +206,7 @@ impl Ctx<'_> {
             [feature, edge] if feature == "key" && matches!(edge.as_str(), "pressed" | "released") => {
                 ("key".to_owned(), edge.clone())
             }
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify_in(file_feature, feature, name),
             [feature, prop, trigger] if feature == "scene_prop" => {
                 ("scene_prop".to_owned(), format!("{prop}_{trigger}"))
             }
@@ -309,7 +385,10 @@ impl Ctx<'_> {
         body: &Block,
         span: Span,
     ) -> Result<(), Error> {
-        self.listener_item_max(event, bound, when, None, body, span)
+        // Called by the flow planner for a wait's hidden listener (`flow_event_listeners`): a scene-prop
+        // wait is heard through its synthetic event (`scene_prop.prop_trigger`), so it must go through
+        // the ordinary user-event listener path below, not the direct `on scene_prop.…` trigger path.
+        self.user_listener_item(event, bound, when, None, body, span)
     }
 
     /// As [`Ctx::listener_item`], with the written `max <n>` (D5k-b, DIL_V1 §11): a listener whose body
@@ -321,6 +400,34 @@ impl Ctx<'_> {
     /// 1..=255; without a `wait` it is an error (there is no second copy to limit). With `max N`
     /// the synthetic flow runs as N copies (D3k-b, one global set per copy).
     pub(super) fn listener_item_max(
+        &mut self,
+        event: &Path,
+        bound: &[(Ident, Option<Ident>)],
+        when: Option<&Expr>,
+        max: Option<&Expr>,
+        body: &Block,
+        span: Span,
+    ) -> Result<(), Error> {
+        let parts: Vec<String> = event.parts.iter().map(|part| part.text.clone()).collect();
+        if parts.len() == 3 && parts[0] == "scene_prop" {
+            let (prop, trigger) = (&parts[1], &parts[2]);
+            if let Some(max) = max {
+                return Err(self.error(
+                    max.span(),
+                    &format!(
+                        "`max` is for a listener of an event of your own (`on <event>(…) max 1 {{ … }}`): \
+                         `on {}` runs inside the engine's own code, so it cannot `wait` for a second copy; \
+                         start a flow from it instead (`start f()`)",
+                        dotted(event)
+                    ),
+                ));
+            }
+            return self.scene_prop_listener(prop, trigger, event, bound, when, body);
+        }
+        self.user_listener_item(event, bound, when, max, body, span)
+    }
+
+    fn user_listener_item(
         &mut self,
         event: &Path,
         bound: &[(Ident, Option<Ident>)],
@@ -368,12 +475,31 @@ impl Ctx<'_> {
             Some(max) => {
                 let count = match max {
                     Expr::Number { milli, .. } if *milli % 1000 == 0 => *milli / 1000,
-                    _ => return Err(self.error(max.span(), "`max` takes a whole number: `max 1`")),
+                    _ => {
+                        return Err(self.error(
+                            max.span(),
+                            "`max` takes a whole number from 1 to 255, e.g. `max 2`\n  \
+                             help: write how many copies of this listener may run at once; \
+                             leave out `max` for 1",
+                        ));
+                    }
                 };
-                if !(1..=255).contains(&count) {
+                if count < 1 {
                     return Err(self.error(
                         max.span(),
-                        &format!("`max {count}`: a listener keeps at most 255 copies at once"),
+                        &format!(
+                            "`max {count}` is too small: a listener runs at least 1 copy, and at most 255 copies at once\n  \
+                             help: write a whole number from 1 to 255, e.g. `max 2`; leave out `max` for 1"
+                        ),
+                    ));
+                }
+                if count > 255 {
+                    return Err(self.error(
+                        max.span(),
+                        &format!(
+                            "`max {count}` is too large: a listener keeps at most 255 copies at once\n  \
+                             help: write a whole number from 1 to 255, e.g. `max 2`; leave out `max` for 1"
+                        ),
                     ));
                 }
                 Some(count)
@@ -416,6 +542,142 @@ impl Ctx<'_> {
         Ok(())
     }
 
+    /// K-OLAY-PARAM: `on scene_prop.<prop>.<trigger>(p: prop, damage: number, …) { … }` — a
+    /// trigger in the prop record's own list (`ti_on_scene_prop_<trigger>`). The names written
+    /// take the kit's trigger parameters in order (`store_trigger_param_1`, `2`, …); how many
+    /// there are and their kinds come from the kit's notes (`kit-meta/anlam/kancalar/ti.json`),
+    /// never from a hand list. A `number` parameter is the engine's whole value and is scaled
+    /// to UW thousandths once when bound, like any numeric kit getter. Fewer names than the kit
+    /// gives are fine (the rest are ignored, as a listener without names does); more are refused
+    /// with the kit's count. A scene-prop trigger has no condition block, so `when` opens the body.
+    fn scene_prop_listener(
+        &mut self,
+        prop: &str,
+        trigger: &str,
+        event: &Path,
+        bound: &[(Ident, Option<Ident>)],
+        when: Option<&Expr>,
+        body: &Block,
+    ) -> Result<(), Error> {
+        // Same two spellings as `record_trigger_item` (`items.rs`): `ti_on_scene_prop_<trigger>`
+        // first, then `ti_scene_prop_<trigger>` (`deformation_finished`), and the kit tables must
+        // own the constant (`scene_props` or `any`). The alias `ti_on_init_scene_prop` answers to
+        // `on_init` through `scene_prop_constants`.
+        let constants = Self::scene_prop_constants(trigger);
+        let constant = constants
+            .iter()
+            .find(|constant| {
+                self.atlas.constant(constant).is_some()
+                    && self
+                        .data
+                        .event_tables
+                        .get(constant.as_str())
+                        .is_none_or(|owner| owner == "scene_props" || owner == "any")
+            })
+            .cloned();
+        let Some(constant) = constant else {
+            return Err(self.error(
+                event.span,
+                &format!(
+                    "the kit has no scene prop event `{}`",
+                    constants.first().map_or("", String::as_str)
+                ),
+            ));
+        };
+        let Some(reference) = self.record_ref(&["scene_prop".to_owned(), prop.to_owned()]) else {
+            return Err(self.error(
+                event.span,
+                &format!("the kit has no scene prop '{prop}' (nor does this project make one)"),
+            ));
+        };
+        let kit_kinds = kit_hook_param_kinds(&constant).unwrap_or_default();
+        if bound.len() > kit_kinds.len() {
+            let extra = &bound[kit_kinds.len()].0;
+            let shown = format!("scene_prop.{prop}.{trigger}");
+            let from_kit = if kit_kinds.is_empty() {
+                "takes no value".to_owned()
+            } else {
+                format!(
+                    "gives {} value(s) from the kit ({})",
+                    kit_kinds.len(),
+                    kit_kinds
+                        .iter()
+                        .enumerate()
+                        .map(|(index, kind)| format!(
+                            "trigger_param_{}: {}",
+                            index + 1,
+                            kind.as_deref().unwrap_or("value")
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
+            return Err(self.error(
+                extra.span,
+                &format!(
+                    "event `{shown}` {from_kit}, but {} name(s) are written here",
+                    bound.len()
+                ),
+            ));
+        }
+        for (_, written) in bound {
+            if let Some(kind) = written {
+                if !self.is_kind(&kind.text) && !matches!(kind.text.as_str(), "number" | "bool") {
+                    return Err(self.error(
+                        kind.span,
+                        &format!("'{}' is not a kind of object", kind.text),
+                    ));
+                }
+            }
+        }
+        self.begin_block();
+        self.locals.push(BTreeMap::new());
+        let mut result = Ok(());
+        for (index, (name, written)) in bound.iter().enumerate() {
+            let local = format!(":{}", name.text);
+            let kit_kind = kit_kinds.get(index).cloned().flatten();
+            let effective = written.as_ref().map(|kind| kind.text.clone()).or(kit_kind);
+            result = self.emit(
+                &format!("store_trigger_param_{}", index + 1),
+                vec![Arg::Local(local.clone())],
+                name.span,
+            );
+            if result.is_err() {
+                break;
+            }
+            if effective.as_deref() == Some("number") {
+                result = self.emit(
+                    "val_mul",
+                    vec![Arg::Local(local.clone()), Arg::Int(1000)],
+                    name.span,
+                );
+                if result.is_err() {
+                    break;
+                }
+            }
+            let local_kind = effective.filter(|kind| !matches!(kind.as_str(), "number" | "bool"));
+            self.declare_local(&name.text, &local, local_kind);
+        }
+        if let (Ok(()), Some(condition)) = (&result, when) {
+            let what = format!(
+                "on scene_prop.{prop}.{}",
+                event.parts.last().map_or(trigger, |part| part.text.as_str())
+            );
+            result = self
+                .debug_when(condition, &what, true)
+                .and_then(|()| self.when_cond(condition, &what));
+        }
+        if result.is_ok() {
+            result = self.stmts(body);
+        }
+        self.locals.pop();
+        let ops = self.end_block();
+        result?;
+        let name = reference.strip_prefix("spr_").unwrap_or(&reference).to_owned();
+        self.scene_prop_triggers.push((name, constant, ops));
+        Ok(())
+    }
+
     /// D5k-b: a listener whose body `wait`s, as an unnamed flow (DIL_V1 §11). The synthetic flow
     /// `on_<event>_<n>` of the listener's file is registered in `flows` (with its own fid, so its state
     /// globals and [`crate::Lowered::flows`] entry are stable like any flow's) and its start script is
@@ -439,14 +701,17 @@ impl Ctx<'_> {
     ) -> Result<(), Error> {
         let listener_feature = self.feature.clone();
         let mut synth = format!("on_{}_{}", key.1, info.listeners.len() + 1);
-        while self.flows.contains_key(&(key.0.clone(), synth.clone()))
-            || self.fns.contains_key(&(key.0.clone(), synth.clone()))
+        while self.flows.contains_key(&(listener_feature.clone(), synth.clone()))
+            || self.fns.contains_key(&(listener_feature.clone(), synth.clone()))
         {
             synth.push('_');
         }
-        let fid = fid_for_flow(&mut self.flows_lock, &key.0, &synth);
+        // The unnamed flow belongs to the file the listener is written in, not to the event's
+        // file: its body is lowered in this file's scope (`self.feature` is this file), and a
+        // listener of another file's event must get the same synthetic flow there.
+        let fid = fid_for_flow(&mut self.flows_lock, &listener_feature, &synth);
         // D3k-b: the listener's written `max` is its synthetic flow's copies count in the lock.
-        self.flows_lock.set_copies(&key.0, &synth, copies);
+        self.flows_lock.set_copies(&listener_feature, &synth, copies);
         if fid > flow::FLOWS_MAX {
             return Err(self.error(
                 span,
@@ -465,13 +730,13 @@ impl Ctx<'_> {
             body: body.clone(),
         };
         self.flows.insert(
-            (key.0.clone(), synth.clone()),
+            (listener_feature.clone(), synth.clone()),
             flow::FlowInfo { fid, def: Rc::new(def) },
         );
         let kinds: Vec<Option<Ident>> = (0..names.len()).map(|index| info.kinds.get(index).cloned().flatten()).collect();
         self.fn_params
-            .insert((key.0.clone(), synth.clone()), FnParams::new(names, &kinds, &vec![None; names.len()]));
-        let script = format!("uw_{}_{}", self.pre(&key.0), synth);
+            .insert((listener_feature.clone(), synth.clone()), FnParams::new(names, &kinds, &vec![None; names.len()]));
+        let script = format!("uw_{}_{}", self.pre(&listener_feature), synth);
         let what = format!("on {shown}");
         self.begin_block();
         self.locals.push(BTreeMap::new());
@@ -654,7 +919,7 @@ impl Ctx<'_> {
             // two name another one. `cancel_all` on it is the cancel of its run.
             let named = |parts: &[Ident], file: &str| match parts {
                 [one] => Some((file.to_owned(), one.text.clone())),
-                [other, one] => Some((other.text.clone(), one.text.clone())),
+                [other, one] => Some(self.qualify_in(file, &other.text, &one.text)),
                 _ => None,
             };
             let target_of = |call: &Call, file: &str| named(&call.callee.parts, file);
@@ -722,7 +987,7 @@ impl Ctx<'_> {
                     }
                     Stmt::Emit { call, .. } => {
                         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
-                        let Some(key) = self.event_key(&parts) else { continue };
+                        let Some(key) = self.event_key_in(feature, &parts) else { continue };
                         let listeners = self.events[&key].listeners.clone();
                         let restarts = listeners
                             .iter()

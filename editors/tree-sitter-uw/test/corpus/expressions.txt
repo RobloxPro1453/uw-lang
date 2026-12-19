@@ -1,0 +1,432 @@
+==================
+calls, arguments and indexing
+==================
+
+fn calls() {
+    let a = math.clamp(player.gold, 0, 100)
+    let b = game.distance_between_positions_in_meters(a, b)
+    let c = Camp(nights = 2, owner = troop.player, label = "South Camp")
+    let d = cells[r * COLS + c]
+    k.stock[0] = 12
+    boxes[i].text = "x"
+    notices.menus[i - 1] = m
+    screen.map()
+}
+
+---
+
+(source_file
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (function_call
+          (identifier)
+          (identifier)
+          (arguments
+            (argument
+              (dotted_name
+                (identifier)
+                (identifier)))
+            (argument
+              (number))
+            (argument
+              (number)))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (function_call
+          (identifier)
+          (identifier)
+          (arguments
+            (argument
+              (dotted_name
+                (identifier)))
+            (argument
+              (dotted_name
+                (identifier))))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (function_call
+          (identifier)
+          (arguments
+            (argument
+              (identifier)
+              (operator)
+              (number))
+            (argument
+              (identifier)
+              (operator)
+              (dotted_name
+                (identifier)
+                (identifier)))
+            (argument
+              (identifier)
+              (operator)
+              (string)))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (index_expression
+          (dotted_name
+            (identifier))
+          (dotted_name
+            (identifier))
+          (operator)
+          (dotted_name
+            (identifier))
+          (operator)
+          (dotted_name
+            (identifier))))
+      (assignment
+        (place
+          (dotted_name
+            (identifier)
+            (identifier))
+          (number))
+        (operator)
+        (number))
+      (assignment
+        (place
+          (dotted_name
+            (identifier))
+          (dotted_name
+            (identifier))
+          (identifier))
+        (operator)
+        (string))
+      (assignment
+        (place
+          (dotted_name
+            (identifier)
+            (identifier))
+          (dotted_name
+            (identifier))
+          (operator)
+          (number))
+        (operator)
+        (dotted_name
+          (identifier)))
+      (function_call
+        (identifier)
+        (identifier)
+        (arguments)))))
+
+==================
+aggregates
+==================
+
+fn counts() -> number {
+    let a = count c in Camp
+    let b = count a in agent where a.is_alive
+    let c = any a in agent where a.is_ally
+    let d = all t in troop where t.is_alive
+    let e = sum a.hp for a in agent where a.is_alive
+    let f = min a.hp for a in agent
+    let g = max a.hp for a in agent where a.is_alive
+    return count i in 0..10
+}
+
+---
+
+(source_file
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters)
+    (return_type
+      (operator)
+      (type_expression
+        (identifier)))
+    (block
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (aggregate_expression
+          (identifier)
+          (identifier)
+          (identifier)
+          (dotted_name
+            (identifier))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (aggregate_expression
+          (identifier)
+          (identifier)
+          (identifier)
+          (dotted_name
+            (identifier))
+          (identifier)
+          (dotted_name
+            (identifier)
+            (identifier))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (aggregate_expression
+          (identifier)
+          (identifier)
+          (identifier)
+          (dotted_name
+            (identifier))
+          (identifier)
+          (dotted_name
+            (identifier)
+            (identifier))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (aggregate_expression
+          (identifier)
+          (identifier)
+          (identifier)
+          (dotted_name
+            (identifier))
+          (identifier)
+          (dotted_name
+            (identifier)
+            (identifier))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (aggregate_expression
+          (identifier)
+          (dotted_name
+            (identifier)
+            (identifier))
+          (identifier)
+          (identifier)
+          (identifier)
+          (dotted_name
+            (identifier))
+          (identifier)
+          (dotted_name
+            (identifier)
+            (identifier))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (aggregate_expression
+          (identifier)
+          (dotted_name
+            (identifier)
+            (identifier))
+          (identifier)
+          (identifier)
+          (identifier)
+          (dotted_name
+            (identifier))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (aggregate_expression
+          (identifier)
+          (dotted_name
+            (identifier)
+            (identifier))
+          (identifier)
+          (identifier)
+          (identifier)
+          (dotted_name
+            (identifier))
+          (identifier)
+          (dotted_name
+            (identifier)
+            (identifier))))
+      (return_statement
+        (identifier)
+        (aggregate_expression
+          (identifier)
+          (identifier)
+          (identifier)
+          (number)
+          (operator)
+          (number))))))
+
+==================
+anonymous function and expressions
+==================
+
+const double = fn(x: number) -> number {
+    return x * 2
+}
+
+fn values() {
+    let t = (1, 2, 3)
+    let u = ()
+    let s = start flow()
+    let w = wait done()
+    let v = -a.b[1]
+    let zero = 0
+}
+
+---
+
+(source_file
+  (const_declaration
+    (identifier)
+    (identifier)
+    (operator)
+    (anonymous_function
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_expression
+            (identifier))))
+      (return_type
+        (operator)
+        (type_expression
+          (identifier)))
+      (block
+        (return_statement
+          (identifier)
+          (dotted_name
+            (identifier))
+          (operator)
+          (number)))))
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (tuple_or_paren
+          (number)
+          (number)
+          (number)))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (tuple_or_paren))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (start_expression
+          (identifier)
+          (function_call
+            (identifier)
+            (arguments))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (wait_expression
+          (identifier)
+          (function_call
+            (identifier)
+            (arguments))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (operator)
+        (index_expression
+          (dotted_name
+            (identifier)
+            (identifier))
+          (number)))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (number)))))
+
+==================
+named keywords as names
+==================
+
+fn keywords() {
+    let before = 1
+    let after = before + 1
+    let sum = 0
+    let count = 0
+    let all = 0
+    sum += after
+    count += 1
+    all += sum
+    return all
+}
+
+---
+
+(source_file
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters)
+    (block
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (number))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (dotted_name
+          (identifier))
+        (operator)
+        (number))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (number))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (number))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (number))
+      (assignment
+        (place
+          (dotted_name
+            (identifier)))
+        (operator)
+        (dotted_name
+          (identifier)))
+      (assignment
+        (place
+          (dotted_name
+            (identifier)))
+        (operator)
+        (number))
+      (assignment
+        (place
+          (dotted_name
+            (identifier)))
+        (operator)
+        (dotted_name
+          (identifier)))
+      (return_statement
+        (identifier)
+        (dotted_name
+          (identifier))))))

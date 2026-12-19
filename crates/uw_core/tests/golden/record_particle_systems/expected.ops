@@ -1,0 +1,11 @@
+OK
+
+== new particle_system particle_systems c53_rain like game_rain (record_particle_systems:2)
+  
+  number_particles_per_second 1
+  particle_life 1
+  alpha_key_1 (0, 1)
+
+
+== appended
+  particle_systems c53_rain

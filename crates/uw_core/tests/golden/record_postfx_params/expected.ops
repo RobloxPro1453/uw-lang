@@ -1,0 +1,9 @@
+OK
+
+== new postfx_param postfx_params c53_fx like default (record_postfx_params:2)
+  
+  tonemap_operator_type 1
+
+
+== appended
+  postfx_params c53_fx

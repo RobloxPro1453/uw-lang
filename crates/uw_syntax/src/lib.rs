@@ -533,9 +533,10 @@ fn lex(text: &str) -> Result<Vec<Token>, Diagnostic> {
                 }
                 let span = Span { start, end: end_of(j) };
                 let digits = &text[span.start..span.end];
-                let value = digits
-                    .parse::<i64>()
-                    .map_err(|_| err(E0103_BAD_TOKEN, format!("number {digits} is too large"), span))?;
+                let value = digits.parse::<i64>().map_err(|_| {
+                    err(E0103_BAD_TOKEN, format!("number {digits} is too large"), span)
+                        .with_help("write a number that fits in a 64-bit signed integer")
+                })?;
                 out.push(Token { tok: Tok::Int(value), span });
                 i = j;
             }
@@ -592,7 +593,14 @@ fn lex(text: &str) -> Result<Vec<Token>, Diagnostic> {
                 i = j;
             }
             other => {
-                return Err(err(E0103_BAD_TOKEN, format!("'{other}' is not part of UW"), Span { start, end: end_of(i + 1) }));
+                return Err(err(
+                    E0103_BAD_TOKEN,
+                    format!("unexpected character '{other}' (not part of UW syntax)"),
+                    Span { start, end: end_of(i + 1) },
+                )
+                .with_help(format!(
+                    "remove '{other}', or replace it with a UW operator such as '==' or '!='"
+                )));
             }
         }
     }
@@ -835,8 +843,8 @@ impl Parser {
 
     fn unclosed(&self, open: Span, what: &str) -> Diagnostic {
         let eof = self.toks.last().map_or(open, |t| t.span);
-        err(E0101_UNCLOSED, format!("this '{{' of {what} is never closed"), open)
-            .with_help("add the missing '}'")
+        err(E0101_UNCLOSED, format!("this '{{' of {what} has no matching '}}'"), open)
+            .with_help(format!("add the missing '}}' to close {what}"))
             .with_note(format!("the file ends at line {} without it", self.line_of(eof.start)))
     }
 
@@ -1036,7 +1044,7 @@ impl Parser {
                     file.items.push(Item::Dialog { troop, name, lines, span: Span { start, end: body.end } });
                 }
                 Tok::RBrace => {
-                    return Err(err(E0102_STRAY_CLOSE, "this '}' has no matching '{'", t.span)
+                    return Err(err(E0102_STRAY_CLOSE, "unmatched '}': no opening '{' matches it", t.span)
                         .with_help("remove it, or check which block above was closed early"));
                 }
                 other => {
@@ -1044,7 +1052,8 @@ impl Parser {
                         E0100_UNEXPECTED,
                         format!("expected `mod`, `override`, `in`, `new`, `troop`, `town`, `castle`, `village`, `party`, `on`, `fn`, `save`, `every`, `area` or `dialog` at the top level, found {}", describe(other)),
                         t.span,
-                    ));
+                    )
+                    .with_help("start each top-level item with one of those words, e.g. `on game.start { ... }`"));
                 }
             }
         }
@@ -1574,7 +1583,10 @@ impl Parser {
         let kw_tok = self.bump();
         let kw = match &kw_tok.tok {
             Tok::Ident(kw) => kw.clone(),
-            _ => return Err(err(E0100_UNEXPECTED, "expected a menu line", kw_tok.span)),
+            _ => {
+                return Err(err(E0100_UNEXPECTED, "expected a menu line", kw_tok.span)
+                    .with_help("a menu body holds `text`, `option`, `change option`, `remove option` or `on enter`"));
+            }
         };
         match kw.as_str() {
             "text" => {
@@ -1793,7 +1805,7 @@ impl Parser {
             match &t.tok {
                 Tok::Eof => return Ok(stmts),
                 Tok::RBrace => {
-                    return Err(err(E0102_STRAY_CLOSE, "this '}' has no matching '{'", t.span)
+                    return Err(err(E0102_STRAY_CLOSE, "unmatched '}': no opening '{' matches it", t.span)
                         .with_help("remove it, or check which block above was closed early"));
                 }
                 Tok::Ident(_) | Tok::Global(_) | Tok::Local(_) => stmts.push(self.stmt()?),
@@ -1890,7 +1902,8 @@ impl Parser {
                                 .with_help("add the missing ')'"));
                         }
                         other => {
-                            return Err(err(E0100_UNEXPECTED, format!("expected ',' or ')', found {}", describe(&other)), t.span));
+                            return Err(err(E0100_UNEXPECTED, format!("expected ',' or ')', found {}", describe(&other)), t.span)
+                                .with_help("separate the values with ',' and close the call with ')'"));
                         }
                     }
                 }
@@ -1926,11 +1939,15 @@ impl Parser {
     fn end_of_stmt(&mut self, what: &str) -> Result<(), Diagnostic> {
         match self.peek().tok {
             Tok::Newline | Tok::Semi | Tok::RBrace | Tok::Eof => Ok(()),
-            ref other => Err(err(
-                E0100_UNEXPECTED,
-                format!("expected a new line or ';' after {what}, found {}", describe(other)),
-                self.peek().span,
-            )),
+            ref other => {
+                let found = describe(other);
+                Err(err(
+                    E0100_UNEXPECTED,
+                    format!("expected a new line or ';' after {what}, found {found}"),
+                    self.peek().span,
+                )
+                .with_help(format!("put {found} on its own line, or separate the statements with ';'")))
+            }
         }
     }
 
@@ -1993,10 +2010,10 @@ impl Parser {
             let save = self.pos;
             self.skip_newlines();
             let t = self.peek().clone();
-            if let Tok::Ident(word) = &t.tok {
-                if word == "elif" {
-                    return Err(self.keyword_error(Ident { text: word.clone(), span: t.span }));
-                }
+            if let Tok::Ident(word) = &t.tok
+                && word == "elif"
+            {
+                return Err(self.keyword_error(Ident { text: word.clone(), span: t.span }));
             }
             if !matches!(&t.tok, Tok::Ident(word) if word == "else") {
                 self.pos = save;
@@ -2277,10 +2294,10 @@ impl Parser {
             let span = Span { start, end: cond_span(&inner).end };
             return Ok(Cond::Not(Box::new(inner), span));
         }
-        if self.peek().tok == Tok::LParen {
-            if let Some(grouped) = self.grouped_cond() {
-                return Ok(grouped);
-            }
+        if self.peek().tok == Tok::LParen
+            && let Some(grouped) = self.grouped_cond()
+        {
+            return Ok(grouped);
         }
         self.cmp_cond()
     }
@@ -2293,12 +2310,12 @@ impl Parser {
         self.skip_newlines();
         let inner = self.cond().ok();
         self.skip_newlines();
-        if let Some(inner) = inner {
-            if self.peek().tok == Tok::RParen {
-                self.bump();
-                if !matches!(self.peek().tok, Tok::Bin(_) | Tok::Cmp(_)) {
-                    return Some(inner);
-                }
+        if let Some(inner) = inner
+            && self.peek().tok == Tok::RParen
+        {
+            self.bump();
+            if !matches!(self.peek().tok, Tok::Bin(_) | Tok::Cmp(_)) {
+                return Some(inner);
             }
         }
         self.pos = saved;
@@ -2633,7 +2650,8 @@ mod tests {
         let (d, r) = error("override menu x {\n  on enter {\n    a()\n  }\n\n\n");
         assert_eq!(d.code, E0101_UNCLOSED);
         assert!(r.contains("--> t.uw:1:17"), "{r}");
-        assert!(r.contains("never closed"), "{r}");
+        assert!(r.contains("has no matching '}'"), "{r}");
+        assert!(r.contains("add the missing '}' to close `override menu x`"), "{r}");
         assert!(!r.contains("unexpected end"), "{r}");
         let (d, r) = error("on game.start {\n  a(1, 2\n}\n");
         assert_eq!(d.code, E0101_UNCLOSED);
@@ -2666,13 +2684,18 @@ on game.start {
 
     #[test]
     fn stray_close_and_junk_are_named() {
-        let (d, _) = error("mod m\n}\n");
+        let (d, r) = error("mod m\n}\n");
         assert_eq!(d.code, E0102_STRAY_CLOSE);
+        assert!(r.contains("unmatched '}': no opening '{' matches it"), "{r}");
         let (d, r) = error("on game.start { a() b() }");
         assert_eq!(d.code, E0100_UNEXPECTED);
         assert!(r.contains("expected a new line or ';'"), "{r}");
-        let (d, _) = error("on game.start { a(@) }");
+        assert!(r.contains("= help: put "), "{r}");
+        assert!(r.contains("on its own line, or separate the statements with ';'"), "{r}");
+        let (d, r) = error("on game.start { a(@) }");
         assert_eq!(d.code, E0103_BAD_TOKEN);
+        assert!(r.contains("unexpected character '@' (not part of UW syntax)"), "{r}");
+        assert!(r.contains("= help: remove '@', or replace it with a UW operator such as '==' or '!='"), "{r}");
     }
 
     #[test]
@@ -3173,7 +3196,7 @@ $2ary = 1").expect("parses");
         let (d, r) = error("on game.start {\n  for :i in range(0, 10) {\n");
         assert_eq!(d.code, E0101_UNCLOSED);
         assert!(r.contains("--> t.uw:2:"), "{r}");
-        assert!(r.contains("never closed"), "{r}");
+        assert!(r.contains("has no matching '}'"), "{r}");
     }
 
     #[test]
@@ -3244,7 +3267,8 @@ $2ary = 1").expect("parses");
     #[test]
     fn for_dotdot_accepts_every_variable_and_bound_spelling_the_core_writes() {
         // Sigil variables keep their sigils over a range; names/dotted/$/: bounds are values.
-        let cases: Vec<(&str, fn(&Arg) -> bool)> = vec![
+        type Case = (&'static str, fn(&Arg) -> bool);
+        let cases: Vec<Case> = vec![
             ("for :i in lo..hi {}", |v: &Arg| matches!(v, Arg::Local(n) if n.text == ":i")),
             ("for $i in heroes_begin..heroes_end {}", |v: &Arg| matches!(v, Arg::Global(n) if n.text == "$i")),
             ("for i in 0..$g_hi {}", |v: &Arg| matches!(v, Arg::Name(n) if n.text == "i")),
@@ -3361,7 +3385,7 @@ $2ary = 1").expect("parses");
 
         let mut parens = String::from(":x = ");
         parens.push_str(&"(".repeat(100_000));
-        parens.push_str("1");
+        parens.push('1');
         parens.push_str(&")".repeat(100_000));
         assert!(parse_block(&parens).is_err(), "deep parentheses");
 

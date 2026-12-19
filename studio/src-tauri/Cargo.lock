@@ -4631,17 +4631,16 @@ dependencies = [
 
 [[package]]
 name = "uw_atlas"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
  "toml 0.8.23",
- "uw_diag",
 ]
 
 [[package]]
 name = "uw_core"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4652,7 +4651,7 @@ dependencies = [
 
 [[package]]
 name = "uw_decomp"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4663,11 +4662,11 @@ dependencies = [
 
 [[package]]
 name = "uw_diag"
-version = "0.3.1"
+version = "0.4.0"
 
 [[package]]
 name = "uw_patch"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "uw_diag",
@@ -4675,7 +4674,7 @@ dependencies = [
 
 [[package]]
 name = "uw_record_patch"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "uw_atlas",
@@ -4686,11 +4685,11 @@ dependencies = [
 
 [[package]]
 name = "uw_sim"
-version = "0.3.1"
+version = "0.4.0"
 
 [[package]]
 name = "uw_studio"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "jsonschema",
  "serde",

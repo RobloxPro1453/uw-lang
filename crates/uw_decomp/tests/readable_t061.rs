@@ -71,7 +71,8 @@ fn schemas_type_the_fields_the_kit_explains() {
         (Some(0xFF), "ai_bhvr_")
     );
 
-    for name in ["id"] {
+    {
+        let name = "id";
         assert_eq!(field(&parties, name).ty, "raw", "`{name}` stays raw");
     }
     assert_eq!(field(&parties, "name").ty, "text", "`name` is text in the kit layout");

@@ -337,33 +337,25 @@ every frame {
 
 screen ledger {
     on load {
-        hub.parchment()
-        let title = ui.text("The company book - day {book_day} - favor here {shown_favor}")
-        title.position = (0.16, 0.645)
-        title.color = #5A1E12
-        let head = ui.text("day      in      out")
-        head.position = (0.16, 0.605)
-        head.color = #5C4A32
+        let (frame, head, close_btn) = ui.window("The company book", 0.12, 0.06, 0.76, 0.64)
+        close = close_btn
+        let c: list[8] of number
+        ui.column(c, 0.16, 0.60, 0.68, 0.04)
+        let dayline = ui.title(c, "day {book_day} - favor here {shown_favor}")
+        let shead = ui.note(c, "day      in      out")
+        let rc: list[8] of number
+        ui.column(rc, 0.16, 0.52, 0.68, 0.04)
         for i in 0..LEDGER_DAYS {
-            rows[i] = ui.text("")
-            let r = rows[i]
-            r.position = (0.16, 0.565 - i * 0.042)
-            r.color = #1E140A
+            rows[i] = ui.label(rc, "")
         }
-        let tot = ui.text("7 days: {book_in()} in, {book_out()} out, {book_in() - book_out()} kept")
-        tot.position = (0.16, 0.26)
-        tot.color = #2E5E1E
-        let wage = ui.text("One man a day: {company.wage()} denars. Rank {company.rank()} of 5. Men: {men()}.")
-        wage.position = (0.16, 0.215)
-        wage.color = #1E140A
-        let clerk = ui.text("The guild's clerk counts {kit_week_wage()} denars a week; our last pay day, {wage_bill} a day.")
-        clerk.position = (0.16, 0.17)
-        clerk.color = #5C4A32
-        purse = ui.text("")
-        purse.position = (0.16, 0.125)
-        purse.color = #5A1E12
-        close = ui.button("Return")
-        close.position = (0.78, 0.10)
+        let tc: list[8] of number
+        ui.column(tc, 0.16, 0.23, 0.68, 0.04)
+        let tot = ui.label(tc, "7 days: {book_in()} in, {book_out()} out, {book_in() - book_out()} kept")
+        tot.color = #8FD07A
+        let wage = ui.note(tc, "One man a day: {company.wage()} denars. Rank {company.rank()} of 5. Men: {men()}.")
+        let clerk = ui.note(tc, "The guild's clerk counts {kit_week_wage()} denars a week; our last pay day, {wage_bill} a day.")
+        purse = ui.label(tc, "")
+        purse.color = #E8D9A0
     }
     on run {
         for i in 0..LEDGER_DAYS {
@@ -373,7 +365,7 @@ screen ledger {
         purse.text = "Purse {player.gold} denars. Missed pay days in a row: {unpaid_days}. Deserters: {deserters}."
     }
     on event_state_change(o) {
-        if o == close {
+        if ui.closed(o) {
             presentation.duration = 0
             hub.open()
         }

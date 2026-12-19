@@ -1,0 +1,13 @@
+OK
+
+== new trigger triggers c53_trig like none (record_triggers:2)
+  
+  check_interval 1
+  delay_interval 0
+  rearm_interval 0
+  conditions_block []
+  consequences_block []
+
+
+== appended
+  triggers c53_trig

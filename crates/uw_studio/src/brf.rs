@@ -1054,6 +1054,10 @@ mod tests {
 
     /// One-triangle fixture. `base_flags` is the user-facing flag value
     /// (30000 unless a test overrides it); the Warband bit is added on top.
+    #[allow(
+        clippy::approx_constant,
+        reason = "test fixture writes the literal 0.7071 quaternion components into the BRF bytes"
+    )]
     fn fixture(warband: bool, with_tangent: bool, base_flags: u32) -> Vec<u8> {
         let mut w = W::new();
         if warband {
@@ -1346,12 +1350,12 @@ mod tests {
         w.u32(0); // extra frames
         w.u32(3); // vertices, 1.011 layout despite the Warband flag bits
         let uvs = [(0.0f32, 0.0f32), (1.0, 0.0), (0.0, 1.0)];
-        for i in 0..3 {
+        for (i, (u, v)) in uvs.into_iter().enumerate() {
             w.i32(i as i32);
             w.u32(0xFFFF_FFFF);
             w.vec3([0.0, 0.0, 1.0]);
-            w.f32(uvs[i].0);
-            w.f32(uvs[i].1);
+            w.f32(u);
+            w.f32(v);
             w.f32(9.0 + i as f32);
             w.f32(8.0);
         }
@@ -2072,7 +2076,7 @@ mod tests {
         w.vec3([0.0, 0.0, 1.0]);
         w.u32(3); // vertices (tangent records)
         for i in 0..3 {
-            w.i32(i as i32);
+            w.i32(i);
             w.u32(0xFFFF_FFFF);
             w.vec3([0.0, 0.0, 1.0]);
             w.vec3([1.0, 0.0, 0.0]);

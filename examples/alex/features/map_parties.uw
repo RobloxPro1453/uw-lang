@@ -1,0 +1,6 @@
+// UW Studio Harita Editörü tarafından oluşturulan yerleşimler.
+
+new party.babaprokoy like town_1 {
+    name = "BabaproKöy"
+    initial_coordinates = (-65.93, 42.21)
+}

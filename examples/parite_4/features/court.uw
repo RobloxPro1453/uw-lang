@@ -1,0 +1,231 @@
+// features/court.uw — the player's side of the Divan: the council menu reachable
+// from any town, an audience desk for each kingdom (envoy missions, proposals,
+// tribute, condolences), a world ledger, and a camp preferences page that can
+// pause realm AI decisions. Dynamic summaries are plain functions returning text.
+
+import state
+import treaties
+import envoys
+import ai
+
+const PEACE = 0
+const M_IMPROVE = 0
+const M_TRUCE = 1
+const M_TRADE = 2
+const M_DEFENSE = 3
+const M_ALLIANCE = 4
+const M_DEMAND_TRIBUTE = 5
+const M_OFFER_TRIBUTE = 6
+const M_CONDOLENCE = 7
+const WAR = 5
+
+var divan_target: faction
+// Two scratch texts: persistent text vars (hidden troop names) are safe to read
+// after other text calls, whereas one `let` text would be clobbered.
+var divan_relation: text
+var divan_note: text
+
+fn ensure_target() {
+    state.ensure_world()
+    if state.kingdom_index(divan_target) < 0 {
+        divan_target = state.kingdom_of(0)
+    }
+}
+
+// One line per kingdom for the audience option labels.
+fn kingdom_option(i: number) -> text {
+    state.ensure_world()
+    let f = state.kingdom_of(i)
+    divan_relation = treaties.p_relation_label(f)
+    return "{f.name}: {divan_relation} | trust {f.divan_trust} | treaty {f.divan_pact_days}d | war {f.divan_war_days}d"
+}
+
+fn council_text() -> text {
+    state.ensure_world()
+    let d = state.day()
+    let wars = 0
+    let pacts = 0
+    for ia in 0..6 {
+        for ib in (ia + 1)..6 {
+            let k = state.cell_of(ia, ib)
+            let kind = state.cell_pact(k)
+            if kind == WAR {
+                wars += 1
+            } else if kind >= 1 and kind <= 4 {
+                pacts += 1
+            }
+        }
+    }
+    divan_note = envoys.envoy_status_line()
+    return "THE DIVAN OF CALRADIA — day {d}^^{wars} wars and {pacts} sworn pacts stand among the six crowns. Purse: {player.gold} denars.^{divan_note}^Choose a court below to send an envoy or hear its terms."
+}
+
+fn kingdom_brief() -> text {
+    ensure_target()
+    divan_relation = treaties.p_relation_label(divan_target)
+    divan_note = envoys.envoy_status_line()
+    return "{divan_relation} — audience with {divan_target.name}^^{divan_note}^Trust: {divan_target.divan_trust} of 100^Treaty days left: {divan_target.divan_pact_days}^War days: {divan_target.divan_war_days}^Tribute (in/out): {divan_target.divan_tribute_in} / {divan_target.divan_tribute_out}^Court mourning: {divan_target.divan_mourning} days^Chancery fees: courtesy 30, treaty proposal 40, tribute 50, condolences 60 denars."
+}
+
+fn ledger_text() -> text {
+    state.ensure_world()
+    let d = state.day()
+    let w = treaties.wars_declared
+    let p = treaties.peaces_signed
+    let tr = treaties.trade_signed
+    let de = treaties.defense_signed
+    let al = treaties.alliances_signed
+    let inc = treaties.incidents_seen
+    let tb = treaties.tributes_started
+    divan_note = envoys.envoy_status_line()
+    return "DIVAN LEDGER — day {d}^^{divan_note}^Wars declared: {w}^Truces made: {p}^Trade pacts signed: {tr}^Defensive pacts signed: {de}^Alliances signed: {al}^Border incidents: {inc}^Tributes begun: {tb}^Choose the board to hear every kingdom pair read aloud."
+}
+
+fn preferences_text() -> text {
+    let v = ai.ai_option_value()
+    let state_word = "OFF"
+    if v == 1 {
+        state_word = "ON"
+    }
+    return "DIVAN PREFERENCES^^{state_word} — realm AI decisions (kingdom wars, peace, pacts, heralds and mourning).^Turning them off keeps treaties aging and tribute flowing, but freezes the courts' own decisions."
+}
+
+// Read every one of the 15 kingdom pairs aloud; used by the ledger menu.
+fn read_world_board() {
+    state.ensure_world()
+    let rin = treaties.tribute_received
+    let rout = treaties.tribute_paid
+    let con = treaties.condolence_courts
+    display.message("The clerk unrolls the map: tribute received {rin} denars, tribute paid {rout} denars, condolence courts {con}.")
+    for ia in 0..6 {
+        for ib in (ia + 1)..6 {
+            let a = state.kingdom_of(ia)
+            let b = state.kingdom_of(ib)
+            let k = state.cell_of(ia, ib)
+            let kind = state.cell_pact(k)
+            let trust = state.cell_trust(k)
+            let days = state.cell_days(k)
+            let fatigue = state.cell_fatigue(k)
+            let label = state.pact_name(kind)
+            if kind == WAR {
+                display.message("{a.name} vs {b.name}: {label} (trust {trust}, war fatigue {fatigue})")
+            } else if kind == PEACE {
+                display.message("{a.name} and {b.name}: {label} (trust {trust})")
+            } else {
+                display.message("{a.name} and {b.name}: {label}, {days} days left (trust {trust})")
+            }
+        }
+    }
+}
+
+// --- menus -------------------------------------------------------------------------
+
+menu divan_council {
+    text = "{council_text()}"
+    on enter {
+        ensure_target()
+    }
+    option audience_0 "Swadia — {kingdom_option(0)}" {
+        divan_target = faction.kingdom_1
+        divan_kingdom.jump()
+    }
+    option audience_1 "Vaegirs — {kingdom_option(1)}" {
+        divan_target = faction.kingdom_2
+        divan_kingdom.jump()
+    }
+    option audience_2 "Khergits — {kingdom_option(2)}" {
+        divan_target = faction.kingdom_3
+        divan_kingdom.jump()
+    }
+    option audience_3 "Nords — {kingdom_option(3)}" {
+        divan_target = faction.kingdom_4
+        divan_kingdom.jump()
+    }
+    option audience_4 "Rhodoks — {kingdom_option(4)}" {
+        divan_target = faction.kingdom_5
+        divan_kingdom.jump()
+    }
+    option audience_5 "Sarranids — {kingdom_option(5)}" {
+        divan_target = faction.kingdom_6
+        divan_kingdom.jump()
+    }
+    option ledger "Read the Divan ledger" {
+        divan_ledger.jump()
+    }
+    option leave "Return to the town" {
+        menu.town.jump()
+    }
+}
+
+menu divan_kingdom {
+    text = "{kingdom_brief()}"
+    option improve "Send a courtesy envoy (30 denars)" when envoys.available(divan_target, M_IMPROVE) {
+        envoys.dispatch_envoy(divan_target, M_IMPROVE)
+        divan_kingdom.jump()
+    }
+    option truce "Sue for a ceasefire (40 denars)" when envoys.available(divan_target, M_TRUCE) {
+        envoys.dispatch_envoy(divan_target, M_TRUCE)
+        divan_kingdom.jump()
+    }
+    option trade "Propose a trade pact (40 denars)" when envoys.available(divan_target, M_TRADE) {
+        envoys.dispatch_envoy(divan_target, M_TRADE)
+        divan_kingdom.jump()
+    }
+    option defense "Propose a defensive pact (40 denars)" when envoys.available(divan_target, M_DEFENSE) {
+        envoys.dispatch_envoy(divan_target, M_DEFENSE)
+        divan_kingdom.jump()
+    }
+    option alliance "Propose an alliance (40 denars)" when envoys.available(divan_target, M_ALLIANCE) {
+        envoys.dispatch_envoy(divan_target, M_ALLIANCE)
+        divan_kingdom.jump()
+    }
+    option demand_tribute "Demand tribute (50 denars)" when envoys.available(divan_target, M_DEMAND_TRIBUTE) {
+        envoys.dispatch_envoy(divan_target, M_DEMAND_TRIBUTE)
+        divan_kingdom.jump()
+    }
+    option offer_tribute "Offer tribute for peace (50 denars)" when envoys.available(divan_target, M_OFFER_TRIBUTE) {
+        envoys.dispatch_envoy(divan_target, M_OFFER_TRIBUTE)
+        divan_kingdom.jump()
+    }
+    option condolence "Send a condolence delegation (60 denars)" when envoys.available(divan_target, M_CONDOLENCE) {
+        envoys.dispatch_envoy(divan_target, M_CONDOLENCE)
+        divan_kingdom.jump()
+    }
+    option back "Back to the Divan" {
+        divan_council.jump()
+    }
+}
+
+menu divan_ledger {
+    text = "{ledger_text()}"
+    option board "Hear the state of every kingdom pair" {
+        read_world_board()
+        divan_ledger.jump()
+    }
+    option back "Back to the Divan" {
+        divan_council.jump()
+    }
+}
+
+menu divan_preferences {
+    text = "{preferences_text()}"
+    option toggle_ai "Toggle realm AI decisions" {
+        ai.toggle_ai()
+        divan_preferences.jump()
+    }
+    option back "Back to camp" {
+        menu.camp.jump()
+    }
+}
+
+extend menu.town {
+    option divan_council "Visit the Divan (diplomacy)" {
+        divan_council.jump()
+    }
+}
+
+extend menu.camp {
+    option divan_preferences "Divan: realm preferences" {
+        divan_preferences.jump()
+    }
+}

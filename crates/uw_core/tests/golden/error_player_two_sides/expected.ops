@@ -1,2 +1,3 @@
 ERRORS
-error_player_two_sides:4: `player.mark` is on more than one side of the player: write `player.agent.mark` or `troop.player.mark`
+error_player_two_sides:4: `player.mark` is ambiguous: it matches more than one field of the player
+write the full path instead: `player.agent.mark` or `troop.player.mark`

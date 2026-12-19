@@ -248,11 +248,6 @@ impl Counters {
     }
 
     #[cfg(test)]
-    pub fn render(&self) -> String {
-        self.snapshot().render()
-    }
-
-    #[cfg(test)]
     pub fn to_json(&self) -> serde_json::Value {
         self.snapshot().to_json()
     }

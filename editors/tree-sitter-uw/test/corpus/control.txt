@@ -1,0 +1,528 @@
+==================
+if, else if, else
+==================
+
+fn choose(i: number) -> number {
+    if i == 0 {
+        return 1
+    } else if i == 1 {
+        return 2
+    } else {
+        return 3
+    }
+}
+
+---
+
+(source_file
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (identifier))))
+    (return_type
+      (operator)
+      (type_expression
+        (identifier)))
+    (block
+      (if_statement
+        (identifier)
+        (dotted_name
+          (identifier))
+        (operator)
+        (number)
+        (block
+          (return_statement
+            (identifier)
+            (number)))
+        (identifier)
+        (if_statement
+          (identifier)
+          (dotted_name
+            (identifier))
+          (operator)
+          (number)
+          (block
+            (return_statement
+              (identifier)
+              (number)))
+          (identifier)
+          (block
+            (return_statement
+              (identifier)
+              (number))))))))
+
+==================
+loops and jumps
+==================
+
+fn loops() {
+    for r in 0..10 where r > 2 {
+        if r == 5 {
+            continue
+        }
+        if r == 8 {
+            break
+        }
+    }
+    for t in troop {
+        display.message(t.name)
+    }
+    let i = 0
+    while i < 10 max 5 {
+        i += 1
+    }
+    return
+}
+
+---
+
+(source_file
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters)
+    (block
+      (for_statement
+        (identifier)
+        (identifier)
+        (identifier)
+        (number)
+        (operator)
+        (number)
+        (identifier)
+        (dotted_name
+          (identifier))
+        (operator)
+        (number)
+        (block
+          (if_statement
+            (identifier)
+            (dotted_name
+              (identifier))
+            (operator)
+            (number)
+            (block
+              (continue_statement
+                (identifier))))
+          (if_statement
+            (identifier)
+            (dotted_name
+              (identifier))
+            (operator)
+            (number)
+            (block
+              (break_statement
+                (identifier))))))
+      (for_statement
+        (identifier)
+        (identifier)
+        (identifier)
+        (dotted_name
+          (identifier))
+        (block
+          (function_call
+            (identifier)
+            (identifier)
+            (arguments
+              (argument
+                (dotted_name
+                  (identifier)
+                  (identifier)))))))
+      (let_statement
+        (identifier)
+        (identifier)
+        (operator)
+        (number))
+      (while_statement
+        (identifier)
+        (dotted_name
+          (identifier))
+        (operator)
+        (number)
+        (identifier)
+        (number)
+        (block
+          (assignment
+            (place
+              (dotted_name
+                (identifier)))
+            (operator)
+            (number))))
+      (return_statement
+        (identifier)))))
+
+==================
+guard and attempt
+==================
+
+fn guard(ok: bool) {
+    require ok
+    attempt {
+        check()
+    } else attempt {
+        other()
+    } else {
+        fallback()
+    }
+}
+
+---
+
+(source_file
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (identifier))))
+    (block
+      (require_statement
+        (identifier)
+        (dotted_name
+          (identifier)))
+      (attempt_statement
+        (identifier)
+        (block
+          (function_call
+            (identifier)
+            (arguments)))
+        (identifier)
+        (identifier)
+        (block
+          (function_call
+            (identifier)
+            (arguments)))
+        (identifier)
+        (block
+          (function_call
+            (identifier)
+            (arguments)))))))
+
+==================
+wait, start, emit, after, cancel
+==================
+
+var f: flow
+
+fn flows() {
+    wait 2 seconds
+    wait until ready == 1
+    wait quest_done(q) when q == 3
+    start background()
+    emit changed(1)
+    f = after 2 days {
+        done()
+    }
+    f = wait other()
+    f = start another()
+    f.cancel()
+    after 1 second {
+        done()
+    }
+}
+
+---
+
+(source_file
+  (var_declaration
+    (identifier)
+    (identifier)
+    (type_expression
+      (identifier)))
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters)
+    (block
+      (wait_statement
+        (identifier)
+        (duration
+          (number)
+          (identifier)))
+      (wait_statement
+        (identifier)
+        (identifier)
+        (dotted_name
+          (identifier))
+        (operator)
+        (number))
+      (wait_statement
+        (identifier)
+        (function_call
+          (identifier)
+          (arguments
+            (argument
+              (dotted_name
+                (identifier)))))
+        (identifier)
+        (dotted_name
+          (identifier))
+        (operator)
+        (number))
+      (start_statement
+        (identifier)
+        (function_call
+          (identifier)
+          (arguments)))
+      (emit_statement
+        (identifier)
+        (function_call
+          (identifier)
+          (arguments
+            (argument
+              (number)))))
+      (assignment
+        (place
+          (dotted_name
+            (identifier)))
+        (operator)
+        (after_expression
+          (identifier)
+          (duration
+            (number)
+            (identifier))
+          (block
+            (function_call
+              (identifier)
+              (arguments)))))
+      (assignment
+        (place
+          (dotted_name
+            (identifier)))
+        (operator)
+        (wait_expression
+          (identifier)
+          (function_call
+            (identifier)
+            (arguments))))
+      (assignment
+        (place
+          (dotted_name
+            (identifier)))
+        (operator)
+        (start_expression
+          (identifier)
+          (function_call
+            (identifier)
+            (arguments))))
+      (function_call
+        (identifier)
+        (identifier)
+        (arguments))
+      (after_statement
+        (identifier)
+        (duration
+          (number)
+          (identifier))
+        (block
+          (function_call
+            (identifier)
+            (arguments)))))))
+
+==================
+ms raw block
+==================
+
+fn raw() {
+    ms {
+        (assign, :f, $players_kingdom)
+        (call_script, :target_id, 21000)
+        (neg|agent_is_alive, reg0)
+        (this_or_next|lt, reg0, 10)
+        (assign, reg1, pos2)
+        assign(reg2, 4)
+    }
+}
+
+---
+
+(source_file
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (parameters)
+    (block
+      (ms_statement
+        (identifier)
+        (ms_operation
+          (ms_operation_name
+            (identifier))
+          (ms_argument
+            (identifier))
+          (ms_argument
+            (operator)
+            (identifier)))
+        (ms_operation
+          (ms_operation_name
+            (identifier))
+          (ms_argument
+            (identifier))
+          (ms_argument
+            (number)))
+        (ms_operation
+          (ms_operation_name
+            (identifier)
+            (operator)
+            (identifier))
+          (ms_argument
+            (dotted_name
+              (identifier))))
+        (ms_operation
+          (ms_operation_name
+            (identifier)
+            (operator)
+            (identifier))
+          (ms_argument
+            (dotted_name
+              (identifier)))
+          (ms_argument
+            (number)))
+        (ms_operation
+          (ms_operation_name
+            (identifier))
+          (ms_argument
+            (dotted_name
+              (identifier)))
+          (ms_argument
+            (dotted_name
+              (identifier))))
+        (ms_operation
+          (ms_operation_name
+            (identifier))
+          (ms_argument
+            (dotted_name
+              (identifier)))
+          (ms_argument
+            (number)))))))
+
+==================
+when block and every
+==================
+
+when player.agent.is_alive {
+    on mission.agent_killed_or_wounded(victim: agent) when victim.is_ally max 2 {
+        ally_losses_tick += 1
+    }
+    every 5 seconds when active {
+        tick()
+    }
+    when nested {
+        every frame {
+            draw()
+        }
+    }
+}
+
+---
+
+(source_file
+  (when_declaration
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier)
+      (identifier))
+    (event_declaration
+      (on_keyword)
+      (dotted_name
+        (identifier)
+        (identifier))
+      (on_bindings
+        (on_binding
+          (identifier)
+          (type_expression
+            (identifier))))
+      (identifier)
+      (dotted_name
+        (identifier)
+        (identifier))
+      (identifier)
+      (number)
+      (block
+        (assignment
+          (place
+            (dotted_name
+              (identifier)))
+          (operator)
+          (number))))
+    (every_declaration
+      (identifier)
+      (duration
+        (number)
+        (identifier))
+      (identifier)
+      (dotted_name
+        (identifier))
+      (block
+        (function_call
+          (identifier)
+          (arguments))))
+    (when_declaration
+      (identifier)
+      (dotted_name
+        (identifier))
+      (every_declaration
+        (identifier)
+        (dotted_name
+          (identifier))
+        (block
+          (function_call
+            (identifier)
+            (arguments)))))))
+
+==================
+item-level compile-time for and migrate
+==================
+
+for i in 0..3 {
+    new troop.guard_{i} like recruit {
+        level = 10
+    }
+}
+
+migrate to 2 {
+    save.fix()
+}
+
+---
+
+(source_file
+  (item_for_declaration
+    (identifier)
+    (identifier)
+    (identifier)
+    (number)
+    (operator)
+    (number)
+    (new_declaration
+      (identifier)
+      (identifier)
+      (record_id
+        (identity_template
+          (identifier)
+          (dotted_name
+            (identifier))))
+      (identifier)
+      (record_id
+        (identifier))
+      (record_block
+        (record_field
+          (identifier)
+          (operator)
+          (record_value
+            (number))))))
+  (migrate_declaration
+    (identifier)
+    (identifier)
+    (number)
+    (block
+      (function_call
+        (identifier)
+        (identifier)
+        (arguments)))))

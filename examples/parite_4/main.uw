@@ -1,0 +1,31 @@
+import state
+import treaties
+import notices
+import envoys
+import ai
+import court
+import dialog
+
+// main.uw — K04 parity example 4: "The Divan of Calradia", a diplomacy layer
+// written in pure UW (Diplomacy-family behaviour, original code and wording;
+// no module source is copied). The shell only skips character creation; every
+// system lives in features/:
+//   state.uw     pair treaty table (class), trust, war fatigue, per-kingdom fields
+//   treaties.uw  treaty ladder, war/peace, border incidents, tribute, condolences
+//   notices.uw   hourly royal-letter queue and the offer/demand menus
+//   envoys.uw    envoy missions (after 2 days flow), proposals, reports
+//   ai.uw        daily world tick, kingdom AI decisions, mourning, player offers
+//   court.uw     town/camp menus, audiences, preferences, ledger
+//   dialog.uw    lord and tavern talk about the Divan's work
+
+on game.start {
+    ai.begin_campaign()
+}
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    screen.map()
+}

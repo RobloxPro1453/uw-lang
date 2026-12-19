@@ -99,6 +99,7 @@ OK
   position_set_x pos53, :x
   position_set_y pos53, :y
   overlay_set_position :t, pos53
+  overlay_set_color :t, 16777215
   assign reg0, :t
 
 == script uw_ui_show
@@ -121,6 +122,7 @@ OK
   try_begin
     eq $uw_in_mission, 1
     assign $uw_cinema_shot__state, 0
+    assign $uw_cinema_shot__due, 0
     assign $uw_in_mission, 0
   try_end
   call_script script_uw_flow_step
@@ -211,6 +213,8 @@ OK
   conditions:
     (none)
   body:
+    assign $uw_cinema_shot__state, 0
+    assign $uw_cinema_shot__due, 0
     assign $uw_frame_last, -1
 
 == simple_trigger 0 (every 0)
@@ -350,7 +354,7 @@ OK
 == script_origins
   uw_stealth_sight_range features/stealth.uw:13 [assign:14 try_begin:14 get_player_agent_no:14 agent_get_crouch_mode:14 val_mul:14 eq:14 assign:15 assign:15 try_end:14 try_begin:14 eq:14 assign:17 try_end:17]
   uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 assign:6 start_presentation:6 try_begin:7 eq:7 assign:7 store_add:7 try_end:7 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
-  uw_ui_top_center std/ui.uw:50 [store_script_param:50 store_script_param:50 store_sub:51 store_mul:51 val_div:51 assign:51 store_sub:51 assign:51 assign:51 assign:51]
-  uw_ui_text_at std/ui.uw:94 [store_script_param:94 store_script_param:94 create_text_overlay:95 assign:95 init_position:96 set_fixed_point_multiplier:96 position_set_x:96 position_set_y:96 overlay_set_position:96 assign:97]
-  uw_ui_show std/ui.uw:110 [store_script_param:110 store_script_param:110 store_div:111 overlay_set_display:111]
-  uw_ui_keep_alive std/ui.uw:123 [store_script_param:123 try_begin:124 is_presentation_active:124 start_presentation:125 try_end:124]
+  uw_ui_top_center std/ui.uw:113 [store_script_param:113 store_script_param:113 store_sub:114 store_mul:114 val_div:114 assign:114 store_sub:114 assign:114 assign:114 assign:114]
+  uw_ui_text_at std/ui.uw:162 [store_script_param:162 store_script_param:162 create_text_overlay:163 assign:163 init_position:164 set_fixed_point_multiplier:164 position_set_x:164 position_set_y:164 overlay_set_position:164 overlay_set_color:165 assign:166]
+  uw_ui_show std/ui.uw:181 [store_script_param:181 store_script_param:181 store_div:182 overlay_set_display:182]
+  uw_ui_keep_alive std/ui.uw:194 [store_script_param:194 try_begin:195 is_presentation_active:195 start_presentation:196 try_end:195]

@@ -593,6 +593,9 @@ impl Ctx<'_> {
             }
         }
         let parts: Vec<String> = call.callee.parts.iter().map(|part| part.text.clone()).collect();
+        if let Some(error) = self.flow_none_use(&parts, call.span) {
+            return Err(error);
+        }
         // `f.cancel_all()` (a flow) and `h.cancel()` (a flow handle)
         if let Some((last, object)) = parts.split_last() {
             if last == "cancel_all" && call.args.is_empty() {
@@ -667,7 +670,7 @@ impl Ctx<'_> {
             Var::Global { name, .. } => {
                 let key = match parts {
                     [name] => (self.feature.clone(), name.clone()),
-                    [feature, name] => (feature.clone(), name.clone()),
+                    [feature, name] => self.qualify(feature, name),
                     _ => (String::new(), String::new()),
                 };
                 (name.clone(), self.global_kinds.contains_key(&key))

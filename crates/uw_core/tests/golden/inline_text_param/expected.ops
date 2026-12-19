@@ -1,0 +1,25 @@
+OK
+
+== script_append game_start
+  assign $uw_inline_text_param_n, 0
+
+== script uw_inline_text_param_go
+  str_store_string s27, "@keep"
+  store_div :_uw0, $uw_inline_text_param_n, 1000
+  assign reg52, :_uw0
+  str_store_string s28, "@tag {reg52}"
+  str_store_string s29, "@plain"
+  display_message s29
+  str_store_string s29, "@changed"
+  display_message s29
+  str_store_string_reg s29, s27
+  display_message s29
+  str_store_string s29, "@changed"
+  display_message s29
+  str_store_string_reg s29, s28
+  display_message s29
+  display_message s27
+  display_message s28
+
+== script_origins
+  uw_inline_text_param_go features/inline_text_param.uw:17 [str_store_string:18 store_div:19 assign:19 str_store_string:19 str_store_string:20 display_message:8 str_store_string:9 display_message:10 str_store_string_reg:21 display_message:8 str_store_string:9 display_message:10 str_store_string_reg:22 display_message:14 display_message:23 display_message:24]

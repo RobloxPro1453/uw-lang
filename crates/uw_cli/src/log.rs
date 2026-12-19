@@ -282,6 +282,60 @@ pub fn report(log: &str, log_name: &str, map: &BTreeMap<String, MapScript>, read
     out
 }
 
+/// The report when the project has no source map yet: one plain line naming the mod and the build
+/// command, then every script error as the game wrote it (there is no `.uw` line to point at).
+pub fn report_unmapped(log: &str, log_name: &str, mod_name: &str, build_cmd: &str) -> String {
+    let mut out = format!(
+        "{mod_name}: no source map yet; build the mod once with `{build_cmd}`, then run `uw log` again to see .uw lines. Showing the raw errors:\n"
+    );
+    let errors = parse_log(log);
+    if errors.is_empty() {
+        out.push_str(&format!("{log_name}: no script errors in the last game session\n"));
+        return out;
+    }
+    // The same error is usually logged again every time the code runs: count it once.
+    let mut seen: Vec<(LogError, usize)> = Vec::new();
+    for error in errors {
+        match seen.iter_mut().find(|(e, _)| *e == error) {
+            Some((_, n)) => *n += 1,
+            None => seen.push((error, 1)),
+        }
+    }
+    out.push_str(&format!(
+        "\n{log_name}: {} script error(s) in the last game session (raw, not mapped to .uw lines)\n",
+        seen.len()
+    ));
+    let mut notes = crate::anlam::TrapNotes::default();
+    for (error, count) in &seen {
+        let mut names: Vec<String> = crate::anlam::op_name(error.opcode).map(str::to_owned).into_iter().collect();
+        names.extend(error.chain.iter().map(|script| format!("script_{script}")));
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let times = if *count > 1 { format!(" ({count} times)") } else { String::new() };
+        out.push_str(&notes.attach_with(format!("  {}{times}", error.as_logged()), &names));
+        out.push('\n');
+    }
+    out
+}
+
+/// The folder as a plain relative path for the `uw build ...` hint (the project's own folder when
+/// the command was run from inside it).
+fn shown_dir(dir: &Path) -> String {
+    let cwd = std::env::current_dir().ok().and_then(|d| d.canonicalize().ok()).map(|d| {
+        let text = d.to_string_lossy().to_string();
+        match text.strip_prefix(r"\\?\") {
+            Some(plain) => PathBuf::from(plain),
+            None => d,
+        }
+    });
+    if let Some(cwd) = cwd {
+        if let Ok(rel) = dir.strip_prefix(&cwd) {
+            let rel = rel.display().to_string().replace('\\', "/");
+            return if rel.is_empty() { ".".to_owned() } else { rel };
+        }
+    }
+    dir.display().to_string().replace('\\', "/")
+}
+
 /// `uw log [folder] [--modules <Warband/Modules>] [--file <rgl_log.txt>] [--map <sourcemap.json>]`.
 pub fn cmd(args: &[String]) -> ExitCode {
     match run(args) {
@@ -313,12 +367,10 @@ fn run(args: &[String]) -> Result<String, String> {
             other => return Err(format!("unexpected argument {other}")),
         }
     }
-    // From inside the project (`features/`) the root is found the way `uw build` finds it.
+    // From inside the project (root or any subfolder) the root is found the way `uw build` finds it.
     let dir = core_build::project_dir(&crate::enter_home(folder.as_deref().unwrap_or(Path::new(".")))?)?;
-    let map_path = map.unwrap_or_else(|| core_build::sourcemap_path(&dir, &core_build::mod_name(&dir)));
-    let map_text = fs::read_to_string(&map_path)
-        .map_err(|_| format!("no source map at {}: build the mod once with `uw build` first", map_path.display()))?;
-    let scripts = parse_sourcemap(&map_text)?;
+    let mod_name = core_build::mod_name(&dir);
+    let map_path = map.unwrap_or_else(|| core_build::sourcemap_path(&dir, &mod_name));
     let log_path = match file {
         Some(file) => file,
         None => rgl_log_path(modules)?,
@@ -326,6 +378,18 @@ fn run(args: &[String]) -> Result<String, String> {
     let bytes = fs::read(&log_path).map_err(|e| format!("{}: {e}", log_path.display()))?;
     // The game writes the log in the system code page; any non-UTF-8 byte is shown as `?`.
     let log = String::from_utf8_lossy(&bytes);
+    let map_text = match fs::read_to_string(&map_path) {
+        Ok(text) => Some(text),
+        // Without a map (the mod was not built yet) the log is still worth reading: show its errors
+        // raw, with the exact command that writes the map.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("{}: {e}", map_path.display())),
+    };
+    let Some(map_text) = map_text else {
+        let build_cmd = format!("uw build {}", shown_dir(&dir));
+        return Ok(report_unmapped(&log, "rgl_log.txt", &mod_name, &build_cmd));
+    };
+    let scripts = parse_sourcemap(&map_text)?;
     let read = |file: &str| fs::read_to_string(dir.join(file)).ok();
     Ok(report(&log, "rgl_log.txt", &scripts, &read))
 }
@@ -428,5 +492,26 @@ mod tests {
     #[test]
     fn a_clean_log_says_so() {
         assert_eq!(report("Loading module... done\n", "rgl_log.txt", &map(), &|_| None), "rgl_log.txt: no script errors in the last game session\n");
+    }
+
+    #[test]
+    fn without_a_map_the_raw_errors_and_the_build_command_are_shown() {
+        let log = "SCRIPT ERROR ON OPCODE 1623: Invalid Party ID: 24000; LINE NO: 0:\nAt script: uw_probe_bad_party_move.\n\
+                   SCRIPT ERROR ON OPCODE 1623: Invalid Party ID: 24000; LINE NO: 0:\nAt script: uw_probe_bad_party_move.\n";
+        let out = report_unmapped(log, "rgl_log.txt", "log_probe", "uw build examples/log_probe");
+        assert!(
+            out.starts_with("log_probe: no source map yet; build the mod once with `uw build examples/log_probe`"),
+            "{out}"
+        );
+        assert!(out.contains("raw, not mapped to .uw lines"), "{out}");
+        assert!(
+            out.contains("  SCRIPT ERROR ON OPCODE 1623: Invalid Party ID: 24000; LINE NO: 0 At script: uw_probe_bad_party_move. (2 times)"),
+            "{out}"
+        );
+        assert!(!out.contains("not from this mod's UW code"), "{out}");
+        assert_eq!(
+            report_unmapped("Loading module... done\n", "rgl_log.txt", "log_probe", "uw build examples/log_probe"),
+            "log_probe: no source map yet; build the mod once with `uw build examples/log_probe`, then run `uw log` again to see .uw lines. Showing the raw errors:\nrgl_log.txt: no script errors in the last game session\n"
+        );
     }
 }

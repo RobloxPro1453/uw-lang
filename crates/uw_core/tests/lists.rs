@@ -260,6 +260,45 @@ fn scalar_fields_with_end_suffix_do_not_block_unrelated_list_growth() {
 }
 
 #[test]
+fn an_overlay_written_into_a_plain_list_warns_and_suggests_of_ui() {
+    // The calculator exam's root: `var keys: list[16]` stores the overlay raw, but a plain list reads
+    // its elements as UW numbers (thousandths), so `o == keys[k]` divides the overlay id by 1000.
+    let lowered = lower_ok(&[(
+        "a",
+        "var keys: list[16]\nvar b: ui\nfn f() {\n  b = ui.button(\"7\")\n  keys[0] = b\n}\n",
+    )]);
+    let warnings: Vec<_> = lowered.warnings.iter().filter(|w| w.message.contains("of ui")).collect();
+    assert_eq!(warnings.len(), 1, "one warning for the plain list write: {:?}", lowered.warnings);
+    assert_eq!(warnings[0].line, 5, "{:?}", warnings[0]);
+    assert!(warnings[0].message.contains("var keys: list[16] of ui"), "{}", warnings[0].message);
+    // Writing the overlay call directly warns the same way.
+    let direct = lower_ok(&[("a", "var keys: list[16]\nfn f() {\n  keys[3] = ui.button(\"7\")\n}\n")]);
+    let warnings: Vec<_> = direct.warnings.iter().filter(|w| w.message.contains("of ui")).collect();
+    assert_eq!(warnings.len(), 1, "{:?}", direct.warnings);
+    assert_eq!(warnings[0].line, 3, "{:?}", warnings[0]);
+    assert!(warnings[0].message.contains("list[16] of ui"), "{}", warnings[0].message);
+}
+
+#[test]
+fn typed_overlay_lists_and_number_lists_do_not_warn_about_of_ui() {
+    let typed = lower_ok(&[(
+        "a",
+        "var keys: list[16] of ui\nvar b: ui\nfn f() {\n  b = ui.button(\"7\")\n  keys[0] = b\n}\n",
+    )]);
+    assert!(typed.warnings.is_empty(), "an `of ui` list takes overlays quietly: {:?}", typed.warnings);
+    let numbers = lower_ok(&[("a", "var nums: list[4]\nfn f() {\n  nums[0] = 7\n}\n")]);
+    assert!(numbers.warnings.is_empty(), "a number list stays quiet: {:?}", numbers.warnings);
+    // An overlay on an object field list without a kind gets the same warning, naming `of ui`.
+    let field = lower_ok(&[(
+        "a",
+        "var troop.boxes: list[4]\nfn f(t: troop) {\n  t.boxes[0] = ui.button(\"7\")\n}\n",
+    )]);
+    let warnings: Vec<_> = field.warnings.iter().filter(|w| w.message.contains("of ui")).collect();
+    assert_eq!(warnings.len(), 1, "field list write warns: {:?}", field.warnings);
+    assert!(warnings[0].message.contains("list[4] of ui"), "{}", warnings[0].message);
+}
+
+#[test]
 fn a_dynamic_indexed_property_write_is_guarded_before_resolving_the_object() {
     let lowered = common::lower_ok(&[(
         "a",

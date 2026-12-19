@@ -1,0 +1,10 @@
+OK
+
+== new faction factions c53_north like kingdom_1 (record_factions:2)
+  
+  name "Kingdom of the North"
+  coherence 0.5
+
+
+== appended
+  factions c53_north

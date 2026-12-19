@@ -6,5 +6,4 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-uw_diag = { path = "../uw_diag" }
 uw_check = { path = "../uw_check" }

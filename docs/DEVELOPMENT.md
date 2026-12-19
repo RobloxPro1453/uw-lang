@@ -27,7 +27,7 @@ cargo test --workspace
 
 ## Adding a general facility to the core language (`uw_core`)
 
-Rule of thumb: if what you add is specific to one gameplay mechanic (sprint, stealth, ...), it does not belong in the compiler; write it as a `features/*.uw` file. If it is a general mechanism that every modder can use for many different things, it does.
+Rule of thumb: if what you add is specific to one gameplay mechanic (sprint, stealth, ...), it does not belong in the compiler; write it as a `.uw` file of the mod (any folder; `features/` is only a convention). If it is a general mechanism that every modder can use for many different things, it does.
 
 1. **Specification.** The syntax or concept must already be in `docs/meclis/v2/DIL_V1.md` (frozen; new constructs only through a council). DIL_V1 changes only via council; update `docs/dil/CORE-v0.md` while it exists (until E14/G9).
 2. **Vocabulary (engine words).** Engine operations are not written into the compiler by hand (`crates/uw_core/tests/kit_vocab.rs` checks this). The naming rules live in `crates/uw_easy/src/ops.rs`; shape matching happens in `crates/uw_core/src/lower/kit.rs`.
@@ -88,13 +88,13 @@ The repository includes `.coderabbit.yaml` (V2 schema), keeping living project d
   - Large multi-crate diffs: split with `--dir crates/uw_core`, `--dir crates/uw_cli`, or `--dir py` (optionally add `--context <path>` for read-only context).
   - Check cached findings without spending quota: `coderabbit review findings`; inspect quota/health: `coderabbit usage` (10 included reviews per rolling hour) and `coderabbit doctor`.
   - On Windows, if `coderabbit` is not in `PATH`, use `$env:LOCALAPPDATA\Programs\coderabbit\coderabbit.exe`.
-- **Full-directory audit when no diff exists (milestone/rare use):** never add fake empty/refill commits to `master`. Create a temporary branch from Git's empty tree without touching the working tree index (requires a clean working tree):
+- **Full-directory audit when no diff exists (milestone/rare use):** never add fake empty/refill commits to `main`. Create a temporary branch from Git's empty tree without touching the working tree index (requires a clean working tree):
   ```powershell
   $emptyBase = git commit-tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904 -m "tmp: empty base"
   $snap = git commit-tree 'HEAD^{tree}' -p $emptyBase -m "tmp: snapshot"
   git checkout -b cr-audit-tmp $snap
   coderabbit review --agent --committed --base-commit $emptyBase --dir crates/uw_core
-  git checkout master
+  git checkout main
   git branch -D cr-audit-tmp
   ```
 - **Decision workflow:** verify every finding against project invariants (`AGENTS.md`, Python 2.7 compatibility in staging scripts); fix and continue ROADMAP on clean/normal findings, pause new ROADMAP features and re-verify (`--fresh --gate major`) when findings are dense (`≥ 4` major, `≥ 2` critical, or data-loss/Native memory issues), capped at 2 review-fix cycles per diff.

@@ -1,0 +1,4 @@
+// C5.3 record golden: postfx_params table (kind postfx_param), like-copy.
+new postfx_param.c53_fx like default {
+  tonemap_operator_type = 1
+}

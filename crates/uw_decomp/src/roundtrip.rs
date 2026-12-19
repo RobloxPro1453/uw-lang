@@ -212,14 +212,13 @@ pub fn reason_group(reason: &str) -> String {
     let code_after = |s: &str, tag: &str| {
         s.find(tag).map(|i| s[i + tag.len()..].chars().take_while(|c| c.is_ascii_digit()).collect::<String>())
     };
-    if reason.starts_with("op ") {
-        if let Some(rest) = reason.split_once(": want ").map(|(_, r)| r) {
+    if reason.starts_with("op ")
+        && let Some(rest) = reason.split_once(": want ").map(|(_, r)| r) {
             let (want, got) = rest.split_once(", got ").unwrap_or((rest, ""));
             let w = code_after(want, "code: ").unwrap_or_default();
             let g = code_after(got, "code: ").unwrap_or_default();
             return if w == g { format!("args of {w}") } else { format!("diff want {w} got {g}") };
         }
-    }
     if reason.starts_with("length:") {
         return "length".into();
     }

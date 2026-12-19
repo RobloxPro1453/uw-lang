@@ -1,0 +1,9 @@
+OK
+
+== new string strings c53_greeting like no_string (record_strings:2)
+  
+  field_2 "C53 greeting"
+
+
+== appended
+  strings c53_greeting

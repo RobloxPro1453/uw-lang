@@ -13,6 +13,8 @@
 //! when the app moved to Tauri (2026-12-09).
 
 pub mod brf;
+pub mod brf_lossless;
+pub mod brf_model;
 pub mod data;
 pub mod engine;
 pub mod storage;

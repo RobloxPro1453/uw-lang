@@ -1,0 +1,4 @@
+// C5.3 record golden: presentations table, like-copy with flags field.
+new presentation.c53_credits like game_credits {
+  presentation_flags = 0
+}

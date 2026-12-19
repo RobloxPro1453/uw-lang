@@ -232,13 +232,46 @@ fn positions_and_distances() {
 }
 
 #[test]
+fn scripts_are_callable_by_exact_map_key_and_through_the_script_prefix() {
+    let mut vm = Vm::new();
+    // A host that inserts a script directly under a `script_`-prefixed key can
+    // call it by that exact key; `add_script` instead stores the bare name and
+    // the `script_` reference resolves through the prefix strip.
+    vm.scripts.insert(
+        "script_uw_legacy___after_1_1".into(),
+        std::sync::Arc::new(vec![Op::new(
+            "assign",
+            vec![Arg::Global("$ran".into()), Arg::Int(7)],
+        )]),
+    );
+    assert!(vm
+        .run_ops(&[Op::new(
+            "call_script",
+            vec![Arg::Name("script_uw_legacy___after_1_1".into())],
+        )])
+        .unwrap());
+    assert_eq!(vm.global("$ran"), 7);
+    assert!(vm.call("script_uw_legacy___after_1_1", &[]).unwrap());
+    vm.add_script(
+        "plain_script",
+        vec![Op::new("assign", vec![Arg::Global("$plain".into()), Arg::Int(3)])],
+    );
+    assert!(vm
+        .run_ops(&[Op::new("call_script", vec![Arg::Name("script_plain_script".into())])])
+        .unwrap());
+    assert!(vm.call("script_plain_script", &[]).unwrap());
+    assert!(vm.call("plain_script", &[]).unwrap());
+    assert_eq!(vm.global("$plain"), 3);
+}
+
+#[test]
 fn unsupported_op_and_errors_never_pass_silently() {
     let mut vm = Vm::new();
     let err = vm
-        .run_ops(&[Op::new("spawn_around_party", vec![Arg::Int(0), Arg::Int(1)])])
+        .run_ops(&[Op::new("no_such_operation_at_all", vec![Arg::Int(0), Arg::Int(1)])])
         .unwrap_err();
-    assert_eq!(err, SimError::UnsupportedOp("spawn_around_party".into()));
-    assert_eq!(err.to_string(), "unsupported op spawn_around_party");
+    assert_eq!(err, SimError::UnsupportedOp("no_such_operation_at_all".into()));
+    assert_eq!(err.to_string(), "unsupported op no_such_operation_at_all");
 
     let div_err = vm
         .run_ops(&[Op::new("store_div", vec![Arg::Reg(0), Arg::Int(10), Arg::Int(0)])])

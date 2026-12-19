@@ -63,14 +63,16 @@ when racing == 1 {
 
 screen ranking {
     on load {
-        let bg = ui.panel(0.35, 0.3, 0.65, 0.75)
-        bg.color = #101418
-        bg.alpha = 220
-        let title = ui.text("Best times")
-        title.position = (0.4, 0.68)
+        let (frame, head, close_btn) = ui.window("Best times", 0.35, 0.30, 0.30, 0.45)
+        let c: list[8] of number
+        ui.column(c, 0.40, 0.66, 0.20, 0.05)
         for i in 0..5 {
-            rows[i] = ui.text("{i + 1}.  {best[i]} s")
-            rows[i].position = (0.4, 0.6 - i * 0.05)
+            rows[i] = ui.label(c, "{i + 1}.  {best[i]} s")
+        }
+    }
+    on event_state_change(o) {
+        if ui.closed(o) {
+            presentation.duration = 0
         }
     }
 }

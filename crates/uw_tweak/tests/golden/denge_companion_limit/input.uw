@@ -1,0 +1,26 @@
+// ayarlar/denge.uw — Oyun Ayarları ızgarasından üretildi (elle de düzenlenebilir).
+// Geri okuma: her değişen ayar için `// ayar: <id>=<değer>` yorumu.
+// şablonlar: game_get_party_companion_limit
+// ayar: PartySize_BaseSize=40
+// ayar: PartySize_LeadershipBonus=7
+// ayar: PartySize_RenownForMoreTroops=20
+
+// şablon: game_get_party_companion_limit · kit: module_scripts.py:4486-4507 · native.lock: game_get_party_companion_limit=992ebb05012e36fc9390629a9b1ebbc2156b39df
+// Kit karşılığı: module_scripts.py:4486-4507 (script_game_get_party_companion_limit).
+// Active hook form: returns the companion limit as a UW number; the compiler writes
+// trigger_result and reg0. Skill/attribute terms are ordinary UW arithmetic; the
+// renown slot is a raw engine integer, so its integer division by 25 is done in `ms { }`
+// and scaled back to UW thousandths before it is added to the limit.
+override script.game_get_party_companion_limit() -> number {
+    let limit = 40
+    limit += skill.leadership.level(troop.player) * 7
+    limit += game.attribute_level(troop.player, ca.charisma)
+    let renown = troop.player.renown
+    let renown_bonus = 0
+    ms {
+        (store_div, :renown_bonus, :renown, 20)
+        (val_mul, :renown_bonus, :renown_bonus, 1000)
+    }
+    limit += renown_bonus
+    return limit
+}

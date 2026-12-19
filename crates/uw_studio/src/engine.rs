@@ -187,25 +187,25 @@ impl RawopsDoc {
             for block in blocks {
                 for op in &block.ops {
                     for arg in &op.args {
-                        if let Arg::Str(s) = arg {
-                            if normalize_ref(s) == want {
-                                let kind = match op.name.as_str() {
-                                    "call_script" => HitKind::CallsScript,
-                                    "jump_to_menu" | "change_screen_map" | "change_screen_troop"
-                                    | "change_screen_start" | "change_screen_game_troop"
-                                    | "change_screen_game_party" | "change_screen_game_menu" => {
-                                        HitKind::JumpsToMenu
-                                    }
-                                    _ => HitKind::Mentions,
-                                };
-                                out.push(XrefHit {
-                                    table: table.clone(),
-                                    block_label: block.label.clone(),
-                                    op_name: op.name.clone(),
-                                    kind,
-                                });
-                                break; // one hit per operation
-                            }
+                        if let Arg::Str(s) = arg
+                            && normalize_ref(s) == want
+                        {
+                            let kind = match op.name.as_str() {
+                                "call_script" => HitKind::CallsScript,
+                                "jump_to_menu" | "change_screen_map" | "change_screen_troop"
+                                | "change_screen_start" | "change_screen_game_troop"
+                                | "change_screen_game_party" | "change_screen_game_menu" => {
+                                    HitKind::JumpsToMenu
+                                }
+                                _ => HitKind::Mentions,
+                            };
+                            out.push(XrefHit {
+                                table: table.clone(),
+                                block_label: block.label.clone(),
+                                op_name: op.name.clone(),
+                                kind,
+                            });
+                            break; // one hit per operation
                         }
                     }
                 }
@@ -230,10 +230,10 @@ impl RawopsDoc {
                             | "change_screen_game_party"
                             | "change_screen_game_menu"
                     );
-                    if is_jump {
-                        if let Some(Arg::Str(s)) = op.args.first() {
-                            out.push((block.id.clone(), s.clone()));
-                        }
+                    if is_jump
+                        && let Some(Arg::Str(s)) = op.args.first()
+                    {
+                        out.push((block.id.clone(), s.clone()));
                     }
                 }
             }

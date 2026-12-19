@@ -2,15 +2,28 @@
 # renumber it: saved games store field values by these numbers. A field you delete keeps
 # its line so its number is not given to another field.
 
+[list_end_troop]
+uwfn_story_bc_92 = 486
+uwfn_story_c_132 = 495
+uwfn_story_c_87 = 477
+uwlist_main_gunler = 468
+
 [new_parties]
 guild_caravan = 0
 
 [new_troops]
 caravan_leader = 0
+uwstore = 5
 uwtext_story_frag_shown = 4
 uwtext_story_story_status = 3
 uwtext_trading_merchant_route_line = 2
 uwtext_trading_merchant_status = 1
+
+[troop]
+uwfn_story_bc_92 = 478
+uwfn_story_c_132 = 487
+uwfn_story_c_87 = 469
+uwlist_main_gunler = 464
 
 [modules]
 "features/caravan.uw" = "caravan"

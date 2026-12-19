@@ -101,7 +101,7 @@ impl Ctx<'_> {
                     } else if let Some((script, _, _)) = self.user_fn(&parts) {
                         let key = match parts.as_slice() {
                             [name] => (self.feature.clone(), name.clone()),
-                            [feature, name] => (feature.clone(), name.clone()),
+                            [feature, name] => self.qualify(feature, name),
                             _ => return,
                         };
                         if !self.pure_fns.contains(&key) {
@@ -113,7 +113,7 @@ impl Ctx<'_> {
                     let parts: Vec<&str> = path.parts.iter().map(|p| p.text.as_str()).collect();
                     let key = match parts.as_slice() {
                         [name] => (self.feature.clone(), (*name).to_owned()),
-                        [feature, name] => ((*feature).to_owned(), (*name).to_owned()),
+                        [feature, name] => self.qualify(feature, name),
                         _ => return,
                     };
                     if self.consts.contains_key(&key) {

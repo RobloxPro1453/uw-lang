@@ -30,9 +30,13 @@
 //! that one copy's generation, which keeps two copies started equally often from naming the same run.
 //!
 //! A flow is *mission-bound* (D3k-c, M1-wait §1) when a plan state waits on the mission clock or a kept local
-//! is an `agent`/`scene_prop`: its step script then only steps while `$uw_in_mission` is 1 (written every
-//! frame by the mission dispatcher), and the map stepper (`script_uw_flow_map`) cancels its copies the first
-//! map turn after a mission — the flag still reads 1 from the last mission frame — and clears the flag.
+//! is an `agent`/scene prop instance (`prop_instance` / `prop`): its step script then only steps while
+//! `$uw_in_mission` is 1 (written every frame by the mission dispatcher), and the map stepper
+//! (`script_uw_flow_map`) cancels its copies the first map turn after a mission - the flag still reads 1 from
+//! the last mission frame - and clears the flag. Cancelling a copy sets its `state` global to 0 and clears its
+//! pending `due` timer (when it has a time wait). The same cancellation runs in the next mission's
+//! `ti_before_mission_start` trigger, so a copy never resumes when no map turn happened between two missions
+//! (e.g. the map was paused, or the scene was left through a menu).
 //!
 //! `wait f(x)` inside a flow has the steps of `f` written into it (a frame of the plan): they run with the names of
 //! the file `f` is in, and their locals are `:_uw_call<n>_<name>`, kept in `$uw_F_f__c<n>_<name>`.
@@ -412,7 +416,7 @@ impl Ctx<'_> {
             };
             let key = match call.callee.parts.as_slice() {
                 [name] => (feature.to_owned(), name.text.clone()),
-                [module, name] => (module.text.clone(), name.text.clone()),
+                [module, name] => self.qualify_in(feature, &module.text, &name.text),
                 _ => continue,
             };
             let Some(info) = self.flows.get(&key).filter(|_| seen.insert(key.clone())) else {
@@ -429,7 +433,7 @@ impl Ctx<'_> {
     pub(super) fn flow_of(&self, parts: &[String]) -> Option<(String, String, FlowInfo)> {
         let key = match parts {
             [name] if self.local(name).is_none() => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return None,
         };
         let info = self.flows.get(&key)?.clone();
@@ -476,6 +480,34 @@ impl Ctx<'_> {
         Arg::Global(self.global_for(frame_feature, var))
     }
 
+    /// Special errors for the literal `none` used as a flow handle: `none.running` reads and
+    /// `none.cancel()` cancels, but `none` names no run — there is nothing to read or cancel.
+    /// A `var h: flow` (itself starting as `none`) is the handle to call them on. `None` for
+    /// every other path or call.
+    pub(super) fn flow_none_use(&self, parts: &[String], span: Span) -> Option<Error> {
+        let (last, object) = parts.split_last()?;
+        if object.len() != 1 || object[0] != "none" || self.local("none").is_some() {
+            return None;
+        }
+        match last.as_str() {
+            "running" => Some(self.error(
+                span,
+                "`none` is no flow handle: it names no run, so `none.running` has nothing to read\n\
+                 help: keep the handle in a `var h: flow` (it starts as `none`) and set it with `h = start f()`; \
+                 then `h.running` is false until that run ends, and `f.count` counts a flow's running copies\n  \
+                 did you mean `h.running` or `f.count`?",
+            )),
+            "cancel" => Some(self.error(
+                span,
+                "`none` is no flow handle: it names no run, so `none.cancel()` has nothing to cancel\n\
+                 help: a `var h: flow` starts as `none`, and `h.cancel()` on it does nothing; \
+                 to stop a run write `h.cancel()` on the handle `h = start f()` kept, or `f.cancel_all()` for every copy of a flow\n  \
+                 did you mean `h.cancel()` or `f.cancel_all()`?",
+            )),
+            _ => None,
+        }
+    }
+
     /// E-M1-01: a flow is never called like a plain function.
     pub(super) fn plain_flow_call(&self, parts: &[String], span: Span) -> Result<(), Error> {
         if self.allow_flow_call {
@@ -514,19 +546,28 @@ impl Ctx<'_> {
         let Some((script, arity, _)) = self.user_fn(&parts) else {
             return Err(self.error(
                 span,
-                &format!("`start` runs a function written with `fn`; '{shown}' is not one"),
+                &format!(
+                    "`start` runs a function written with `fn`; '{shown}' is not one\n\
+                     help: write `fn {shown}(..) {{ wait … }}` first, or call a kit action without `start`"
+                ),
             ));
         };
         if self.flow_of(&parts).is_none() {
             return Err(self.error(
                 span,
-                &format!("`{shown}` has no `wait`, so it is not a flow: call it as `{shown}(..)`"),
+                &format!(
+                    "`{shown}` has no `wait`, so it is not a flow: call it as `{shown}(..)`\n\
+                     help: a flow is a `fn` with `wait` in it; use `start {shown}(..)` only for one, and \
+                     call a plain function as `{shown}(..)`"
+                ),
             ));
         }
         if self.continuous {
             return Err(self.error(
                 span,
-                "`start` inside an every-frame block would try again on every frame; start it from a listener",
+                "`start` inside an every-frame block would try again on every frame; start it from a listener\n\
+                 help: start the flow in an `on … { … }` listener or before the continuous block, and let the \
+                 listener check whether it is needed",
             ));
         }
         self.allow_flow_call = true;
@@ -966,6 +1007,39 @@ impl Ctx<'_> {
             guarded.append(&mut ops);
             guarded.push(self.plain_op("try_end", Vec::new(), false, false));
             ops = guarded;
+            // D3k-c: cancel every copy the same way the map stepper does - state to 0, and the pending due
+            // timer to 0 when the flow has a time wait (`flow_dispatch` puts these in the map prelude and in
+            // the `ti_before_mission_start` trigger).
+            let has_time_wait = plan
+                .states
+                .iter()
+                .any(|place| matches!(place.wait, Some(Wait::Time(_))));
+            let mut cancel = Vec::new();
+            for i in 0..copies {
+                let copy = if multi { Some(i) } else { None };
+                cancel.push(self.plain_op(
+                    "assign",
+                    vec![
+                        self.flow_global_c(&feature, &name.text, "state", copy),
+                        Arg::Int(0),
+                    ],
+                    false,
+                    false,
+                ));
+                if has_time_wait {
+                    cancel.push(self.plain_op(
+                        "assign",
+                        vec![
+                            self.flow_global_c(&feature, &name.text, "due", copy),
+                            Arg::Int(0),
+                        ],
+                        false,
+                        false,
+                    ));
+                }
+            }
+            self.flow_mission_cancels
+                .insert((feature.clone(), name.text.clone()), cancel);
         }
         self.flow_steps.push(step.clone());
         self.scripts.push((step, ops));
@@ -976,13 +1050,17 @@ impl Ctx<'_> {
 
     /// D3k-c: is this plan mission-bound (M1-wait §1)? Conservatively: any state waits on the
     /// mission clock (a literal `seconds`/`minutes`/`frame` duration, or a constant resolving to
-    /// one in its frame's file), or any kept local's kind is `agent`/`scene_prop` (an engine
-    /// object that dies with the mission). `run.kinds` is complete by the time this runs (the
-    /// start and step scripts are generated); a wait that does not resolve here simply does not
-    /// bind (its own lowering reports it, as before).
+    /// one in its frame's file), or any kept local's kind is `agent` or a scene prop instance
+    /// (`prop_instance`, the durable loop/param kind, or `prop` as event/record params write it)
+    /// — an engine object that dies with the mission. `run.kinds` is complete by the time this
+    /// runs (the start and step scripts are generated); a wait that does not resolve here simply
+    /// does not bind (its own lowering reports it, as before).
     fn plan_mission_bound(&mut self, plan: &Plan, run: &FlowRun) -> bool {
         for ((_, _), (kind, _)) in &run.kinds {
-            if matches!(kind.as_deref(), Some("agent") | Some("scene_prop")) {
+            if matches!(
+                kind.as_deref(),
+                Some("agent") | Some("scene_prop") | Some("prop_instance") | Some("prop")
+            ) {
                 return true;
             }
         }
@@ -1578,18 +1656,13 @@ impl Ctx<'_> {
                     };
                     (waits, inner) = (Some(caller.span), caller.frame);
                 }
-                let lives = if waits.is_some() || target.wait.is_some() {
-                    "lives past this `wait`"
-                } else {
-                    "is read in or after this block, which waits"
-                };
                 self.flow_enter(&plan.frames[*frame], *frame);
                 return Err(self.error_coded(
                     crate::error::E5_REGISTER_LIFETIME,
                     waits.unwrap_or(at),
                     &format!(
-                        "`{name}` is {held} and {lives}; text, positions, tuples and lists cannot cross a \
-                         `wait` in v1\nhelp: keep it in a `var` (saved) or build it again after the wait"
+                        "`{name}` holds {held} across a `wait`, which v1 does not allow\n\
+                         keep it in a `var` (saved) or build it again after the wait"
                     ),
                 ));
             }
@@ -1869,17 +1942,7 @@ impl Ctx<'_> {
             .collect();
         let count = ops.len();
         self.scripts.push((FLOW_STEP.to_owned(), ops));
-        let bound: Vec<(String, String, i64)> = self
-            .flows
-            .keys()
-            .filter(|(feature, name)| {
-                self.flows_lock
-                    .get(feature, name)
-                    .is_some_and(|entry| entry.mission_bound)
-            })
-            .map(|(feature, name)| (feature.clone(), name.clone(), self.flow_copies(feature, name)))
-            .collect();
-        let any_bound = !bound.is_empty();
+        let any_bound = !self.flow_mission_cancels.is_empty();
         if any_bound {
             self.frame.push(self.plain_op(
                 "assign",
@@ -1910,20 +1973,7 @@ impl Ctx<'_> {
                     false,
                 ),
             ];
-            for (feature, name, copies) in &bound {
-                for i in 0..*copies {
-                    let copy = if *copies <= 1 { None } else { Some(i) };
-                    map.push(self.plain_op(
-                        "assign",
-                        vec![
-                            self.flow_global_c(feature, name, "state", copy),
-                            Arg::Int(0),
-                        ],
-                        false,
-                        false,
-                    ));
-                }
-            }
+            map.extend(self.flow_mission_cancels.values().flatten().cloned());
             map.push(self.plain_op(
                 "assign",
                 vec![Arg::Global(time::IN_MISSION.to_owned()), Arg::Int(0)],

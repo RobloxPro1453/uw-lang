@@ -298,7 +298,10 @@ fn anonymous_fn_cannot_capture_and_takes_no_defaults() {
                    let f = fn(x: number) -> number { return x + a }\n\
                    return f(1)\n}\n";
     let err = lower_err(&[("m", capture)]);
-    assert!(err.contains("unknown name 'a'"), "the captured local is refused by name: {err}");
+    assert!(
+        err.contains("'a' is not a Native operation, kit constant or local variable"),
+        "the captured local is refused by name: {err}"
+    );
 
     let globals = "var bonus = 5\n\
                    fn run() -> number {\n\

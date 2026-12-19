@@ -306,6 +306,16 @@ pub struct Field {
     /// `bits:` the packed parts, in printing order.
     #[serde(default)]
     pub parts: Vec<BitPart>,
+    /// What the field holds when the text leaves it out, when the schema states it.
+    #[serde(default)]
+    pub default: Option<toml::Value>,
+    /// `bits:` bits above the parts that the kit's headers always set and never read (`bignum`), as a
+    /// decimal number: text without a `rest` means these.
+    #[serde(default)]
+    pub filler: Option<String>,
+    /// The type `uw new <mod>` shows the field with, where the language itself still takes it as written.
+    #[serde(default)]
+    pub project_ty: Option<String>,
 }
 
 /// One enum group of a `flags:` field.
@@ -452,10 +462,10 @@ impl Schema {
         let schema: Schema = toml::from_str(text).map_err(|e| format!("schema: {e}"))?;
         for (i, field) in schema.fields.iter().enumerate() {
             parse_ty(&field.ty, field).map_err(|e| format!("field `{}`: {e}", field.name))?;
-            if let Some(none) = &field.none {
-                if !matches!(none, toml::Value::Integer(value) if *value >= 0) {
-                    return Err(format!("field `{}`: `none` must be a non-negative integer", field.name));
-                }
+            if let Some(none) = &field.none
+                && !matches!(none, toml::Value::Integer(value) if *value >= 0)
+            {
+                return Err(format!("field `{}`: `none` must be a non-negative integer", field.name));
             }
             for (j, part) in field.parts.iter().enumerate() {
                 if part.width == 0 {

@@ -146,7 +146,7 @@ fn scale_break_errors_by_default_and_with_the_flag_lock_untouched() {
         let (code, stdout, stderr) = run_build(&dir, &args);
         assert_eq!(code, Some(1), "a scale break must error (extra {extra:?}):\n{stdout}\n{stderr}");
         let shown = format!("{stdout}\n{stderr}");
-        assert!(shown.contains("KAYIT KIRAR") && shown.contains("troop.loyalty"), "extra {extra:?}: {shown}");
+        assert!(shown.contains("error[E0307]") && shown.contains("save break") && shown.contains("troop.loyalty"), "extra {extra:?}: {shown}");
         assert_eq!(std::fs::read_to_string(proj.join("slots.lock")).unwrap(), lock, "extra {extra:?}: lock untouched");
         assert!(!proj.join("flows.lock").exists(), "extra {extra:?}: no flows.lock written");
     }

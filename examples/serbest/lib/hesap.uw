@@ -1,0 +1,6 @@
+// lib/hesap.uw — küçük, saf hesap kütüphanesi; yalnız `import lib.hesap` diyen dosya derlenirken okunur.
+// Pazarın kâr hesabı burada: oyun durumuna dokunmayan sıradan UW fonksiyonları.
+
+fn kar_marji(alis: number, satis: number) -> number {
+    return satis - alis
+}

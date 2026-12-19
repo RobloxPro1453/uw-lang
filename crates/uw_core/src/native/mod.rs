@@ -1,0 +1,232 @@
+//! Native as text you can read and change: the bodies `uw new <mod>` writes and `uw build` compiles.
+//!
+//! One statement is one Native operation, so a body nobody touched compiles back to the very same
+//! operations; [`write`] proves that for every block before it hands the text out. [`read`] accepts more
+//! than the writer makes: nested sums, `a.b.c`, a call inside a call. Those take temporaries, like any
+//! compiler's.
+//!
+//! The words come from the kit ([`words`]); the reader is the only judge of what a line means. The writer
+//! only proposes spellings, nicest first, and keeps the first one the reader turns back into the operation.
+
+use std::collections::{HashMap, HashSet};
+
+use uw_atlas::Atlas;
+
+pub mod read;
+pub mod syntax;
+pub mod words;
+pub mod write;
+
+use words::Words;
+
+/// One operand as the kit holds it: a number, or a text (`":local"`, `"$global"`, `"trp_player"`, `"@Hello"`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Arg {
+    Int(i64),
+    Str(String),
+}
+
+/// One operation: its code with the `neg` / `this_or_next` bits, and its operands.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Op {
+    pub code: u64,
+    pub args: Vec<Arg>,
+}
+
+/// What is wrong, and on which line of the block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Error {
+    pub line: u32,
+    pub message: String,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "line {}: {}", self.line, self.message)
+    }
+}
+
+/// The kit writes `regN` as this number plus N (`header_common.py`: `opmask_register`).
+const REG0: i64 = 1 << 56;
+const REGISTERS: i64 = 128;
+
+struct Codes {
+    neg: u64,
+    next: u64,
+    try_begin: u64,
+    try_end: u64,
+    else_try: u64,
+    call_script: u64,
+    assign: u64,
+    script_param: u64,
+    short_params: [u64; 2],
+    eq: u64,
+    ge: u64,
+    gt: u64,
+    between: u64,
+}
+
+pub struct Native<'a> {
+    atlas: &'a Atlas,
+    words: Words,
+    codes: Codes,
+    /// script -> its parameter names, from its own header
+    scripts: HashMap<String, Vec<String>>,
+    /// `towns` where the kit has both `towns_begin` and `towns_end`
+    ranges: HashSet<String>,
+    bounds: HashMap<String, Arg>,
+    /// what the project itself adds: `trp_my_guard`, and its `const`s
+    own: HashSet<String>,
+    own_constants: HashMap<String, Arg>,
+}
+
+impl<'a> Native<'a> {
+    /// `None` when the atlas has not the operations every block is built from (a hand-made test atlas).
+    pub fn new(atlas: &'a Atlas) -> Option<Native<'a>> {
+        let code = |name: &str| atlas.op(name).map(|op| op.code);
+        let codes = Codes {
+            neg: code("neg")?,
+            next: code("this_or_next")?,
+            try_begin: code("try_begin")?,
+            try_end: code("try_end")?,
+            else_try: code("else_try")?,
+            call_script: code("call_script")?,
+            assign: code("assign")?,
+            script_param: code("store_script_param")?,
+            short_params: [code("store_script_param_1")?, code("store_script_param_2")?],
+            eq: code("eq")?,
+            ge: code("ge")?,
+            gt: code("gt")?,
+            between: code("is_between")?,
+        };
+        let bounds: HashMap<String, Arg> = atlas
+            .ranges
+            .iter()
+            .filter_map(|range| {
+                let value = match &range.value {
+                    serde_json::Value::String(text) => Arg::Str(text.clone()),
+                    number => Arg::Int(number.as_i64()?),
+                };
+                Some((range.name.clone(), value))
+            })
+            .collect();
+        let ranges = bounds
+            .keys()
+            .filter_map(|name| name.strip_suffix("_begin"))
+            .filter(|stem| bounds.contains_key(&format!("{stem}_end")))
+            .map(str::to_owned)
+            .collect();
+        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new() };
+        for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
+            if let Some(name) = &entry.name {
+                native.scripts.entry(name.to_lowercase()).or_default();
+            }
+        }
+        Some(native)
+    }
+
+    /// Tells what a script's parameters are called, so a call can write (and check) their names.
+    pub fn set_script(&mut self, name: &str, params: Vec<String>) {
+        self.scripts.insert(name.to_lowercase(), params);
+    }
+
+    /// A record the project adds to the game, by its kit name (`trp_my_guard`).
+    pub fn add_record(&mut self, reference: &str) {
+        self.own.insert(reference.to_owned());
+    }
+
+    /// `const guard_wage = 12`: a name of the project's own. Refused when it already means something.
+    pub fn add_constant(&mut self, name: &str, value: &str) -> Result<(), String> {
+        if self.is_taken(name) || self.own_constants.contains_key(name) {
+            return Err(format!("`{name}` already means something in the game; pick another name"));
+        }
+        let value = read::constant_value(self, value)?;
+        self.own_constants.insert(name.to_owned(), value);
+        Ok(())
+    }
+
+    pub fn script_params(&self, name: &str) -> Option<&[String]> {
+        self.scripts.get(&name.to_lowercase()).map(Vec::as_slice)
+    }
+
+    fn is_flag(&self, code: u64, flag: u64) -> bool {
+        code & flag != 0
+    }
+
+    /// The operation behind a code, its flags aside.
+    fn op_of(&self, code: u64) -> Option<&'a uw_atlas::Op> {
+        self.atlas.op_for_code(code & !(self.codes.neg | self.codes.next))
+    }
+
+    /// A name the kit gives a value: a constant, a range bound, a register, a table number (`itm_bread`).
+    fn constant(&self, name: &str) -> Option<Arg> {
+        if let Some((kind, n)) = register(name) {
+            return Some(Arg::Int(if kind == Register::Reg { REG0 + n } else { n }));
+        }
+        if let Some(own) = self.own_constants.get(name) {
+            return Some(own.clone());
+        }
+        if let Some(bound) = self.bounds.get(name) {
+            return Some(bound.clone());
+        }
+        if let Some(value) = self.atlas.constant(name).and_then(|c| c.value.as_i64()) {
+            return Some(Arg::Int(value));
+        }
+        let (_, entry) = self.atlas.entry_by_id(name)?;
+        (entry.id.as_deref() == Some(name) && !name.contains(':')).then(|| Arg::Int(entry.index as i64))
+    }
+
+    /// A name a block cannot give one of its own variables, because it already means something in the game.
+    /// A project's `const` is not such a name: a block that sets its own `wage` means that one, as in Python.
+    fn is_taken(&self, name: &str) -> bool {
+        syntax::KEYWORDS.contains(&name)
+            || self.words.is_head(name)
+            || self.atlas.has_global(name)
+            || self.ranges.contains(name)
+            || !self.own_constants.contains_key(name) && self.constant(name).is_some()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Register {
+    Reg,
+    Text,
+    Position,
+}
+
+/// `reg5`, `s12`, `pos1`.
+fn register(name: &str) -> Option<(Register, i64)> {
+    let digits = name.find(|c: char| c.is_ascii_digit())?;
+    let kind = match &name[..digits] {
+        "reg" => Register::Reg,
+        "s" => Register::Text,
+        "pos" => Register::Position,
+        _ => return None,
+    };
+    let number = &name[digits..];
+    if number.len() > 1 && number.starts_with('0') {
+        return None;
+    }
+    number.parse::<i64>().ok().filter(|n| (0..REGISTERS).contains(n)).map(|n| (kind, n))
+}
+
+/// Are the two blocks the same but for the names of their locals? The kit numbers locals in the order it
+/// meets them, so their names never reach the game.
+pub fn first_difference(want: &[Op], got: &[Op]) -> Option<String> {
+    let mut there: HashMap<&str, &str> = HashMap::new();
+    let mut back: HashMap<&str, &str> = HashMap::new();
+    for (i, (a, b)) in want.iter().zip(got).enumerate() {
+        let same = a.code == b.code
+            && a.args.len() == b.args.len()
+            && a.args.iter().zip(&b.args).all(|(x, y)| match (x, y) {
+                (Arg::Str(x), Arg::Str(y)) if x.starts_with(':') && y.starts_with(':') => {
+                    *there.entry(x).or_insert(y) == y && *back.entry(y).or_insert(x) == x
+                }
+                _ => x == y,
+            });
+        if !same {
+            return Some(format!("operation {}: {a:?} became {b:?}", i + 1));
+        }
+    }
+    (want.len() != got.len()).then(|| format!("{} operations became {}", want.len(), got.len()))
+}

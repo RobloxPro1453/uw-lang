@@ -1,0 +1,7 @@
+// C5.3 record golden: parties table, like-copy with bits, coordinates and a reference.
+new party.c53_party like main_party {
+  name = "C53 Party"
+  party_flags = { icon = map_icon.town }
+  faction = faction.kingdom_1
+  initial_coordinates = (10, 20)
+}

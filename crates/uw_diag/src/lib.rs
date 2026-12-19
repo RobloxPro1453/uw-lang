@@ -369,6 +369,215 @@ pub fn code_info(code: &str) -> Option<&'static CodeInfo> {
     CATALOG.iter().find(|info| info.long == code || info.short == Some(code))
 }
 
+/// Plain-language explanation of one diagnostic code: what it means, how to fix it and a short
+/// example. Returned by `uw explain <code>` (and reused by editor hovers).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CodeHelp {
+    pub meaning: &'static str,
+    pub fix: &'static str,
+    pub example: &'static str,
+}
+
+/// One entry of [`CODE_HELP`] per catalog code (long spelling), in catalog order.
+pub static CODE_HELP: &[(&str, CodeHelp)] = &[
+    ("E0301", CodeHelp {
+        meaning: "A `class` must say how many instances can live at once; the engine has no heap.",
+        fix: "Add `max N` after the class name.",
+        example: "class Camp max 16 { nights = 0 }",
+    }),
+    ("E0302", CodeHelp {
+        meaning: "An operator or expression got a value of the wrong kind (for example text where a number is needed).",
+        fix: "Use values of the kind the operator expects; write a number on each side of arithmetic.",
+        example: "gold + 100",
+    }),
+    ("E0303", CodeHelp {
+        meaning: "`int` is not a UW type word; every number is `number`.",
+        fix: "Write `number` instead of `int`.",
+        example: "fn f(x: number) { }",
+    }),
+    ("E0304", CodeHelp {
+        meaning: "The word belongs to an earlier draft of UW and is no longer accepted.",
+        fix: "Use the current form the help line names (for example `class` instead of `record`, `bool` instead of `yesno`).",
+        example: "class Camp max 16 { nights = 0 }",
+    }),
+    ("E0305", CodeHelp {
+        meaning: "A text, position, tuple or list cannot cross a `wait` or stay live in a recursive function's register window.",
+        fix: "Keep the value in a `var` (saved), build it again after the `wait`, or keep only numbers and objects in a recursive function.",
+        example: "var line = \"Hello\"; wait 1 second; display_message(line)",
+    }),
+    ("E0306", CodeHelp {
+        meaning: "`player.<field>` exists on more than one side of the player (agent and troop), so the short spelling is ambiguous.",
+        fix: "Write the full path shown in the help line, e.g. `player.agent.mark` or `troop.player.mark`.",
+        example: "player.agent.mark = 1",
+    }),
+    ("E0307", CodeHelp {
+        meaning: "A saved field changed its locked scale, or a store column or base moved, so old saves would read values at the wrong scale.",
+        fix: "Keep the locked scale, or give the field a new name.",
+        example: "\"troop.loyalty\" = \"raw\"",
+    }),
+    ("E0308", CodeHelp {
+        meaning: "A class wants more rows than the saved `slots.lock` layout already reserved for its fields.",
+        fix: "Keep `max` at the reserved number or less, or give the bigger class a new name.",
+        example: "class Camp max 4 { nights = 0 }",
+    }),
+    ("W0301", CodeHelp {
+        meaning: "Only the rotation around z of a saved position is kept.",
+        fix: "Store the facing separately when full rotation is needed.",
+        example: "var home = a.position",
+    }),
+    ("W0302", CodeHelp {
+        meaning: "A fractional constant goes to a whole-number (Raw) parameter and the fraction is cut off.",
+        fix: "Write a whole number, or scale the value for a milli parameter.",
+        example: "hero.speed_modifier = 1000",
+    }),
+    ("W0303", CodeHelp {
+        meaning: "The type of this value is not known yet, so the checker treats it as a number.",
+        fix: "Declare the value's type, or wait for the kit type data; until then it is treated as a number.",
+        example: "var hero: agent",
+    }),
+    ("E0001", CodeHelp {
+        meaning: "The name is not a Native operation, kit constant, Native record id or local variable visible here.",
+        fix: "Check the spelling (a close match is suggested when one exists); `uw browse` lists every Native operation.",
+        example: "change_screen_map()",
+    }),
+    ("E0100", CodeHelp {
+        meaning: "The parser expected a complete item, statement or expression at this point and found something else.",
+        fix: "Follow the syntax form in the help line; put each statement on its own line or separate them with `;`.",
+        example: "on game.start { a(); b() }",
+    }),
+    ("E0101", CodeHelp {
+        meaning: "An opening `{`, `(`, comment or text has no matching closer.",
+        fix: "Add the missing closer on the line the help line names.",
+        example: "on game.start { a() }",
+    }),
+    ("E0102", CodeHelp {
+        meaning: "A `}` has no opening `{` that matches it.",
+        fix: "Remove the extra `}`, or check which block above was closed early.",
+        example: "mod m",
+    }),
+    ("E0103", CodeHelp {
+        meaning: "The source contains a character, number or escape that is not part of UW syntax.",
+        fix: "Remove it or replace it with a UW operator (such as `==` or `!=`, or `!=` for `!`).",
+        example: "if gold == 100 { }",
+    }),
+    ("E0104", CodeHelp {
+        meaning: "UW blocks use `{ }`, not Python's `:`.",
+        fix: "Write `{` after the block head and close the block with `}`.",
+        example: "on game.start { a() }",
+    }),
+    ("E0201", CodeHelp {
+        meaning: "This UW form (an `override` kind, dialog jump or handler) is not supported in the current language.",
+        fix: "Use the supported form named in the help line.",
+        example: "override menu start_phase_2 { on enter { } }",
+    }),
+    ("E0202", CodeHelp {
+        meaning: "The same `fn`, `save`, `area` or override is defined twice.",
+        fix: "Rename one definition, or put both changes in one block.",
+        example: "fn give() { } fn give_items() { }",
+    }),
+    ("E0203", CodeHelp {
+        meaning: "A Native operation needs more arguments than were written.",
+        fix: "Pass every required argument; the Native signature is shown in the help line.",
+        example: "party_relocate_near_party(p_main_party, p_town_6, 3)",
+    }),
+    ("E0204", CodeHelp {
+        meaning: "Text contains non-ASCII letters, which UW cannot write yet.",
+        fix: "Use plain ASCII letters for now.",
+        example: "display_message(\"Hello\")",
+    }),
+    ("E0205", CodeHelp {
+        meaning: "Two files declare different `mod` names.",
+        fix: "Declare `mod` in one file only, or use the same name in every file.",
+        example: "mod my_mod",
+    }),
+    ("E0206", CodeHelp {
+        meaning: "A menu option with this id already exists.",
+        fix: "Change it with `change option <id>` instead of adding it twice.",
+        example: "change option town_1 { text \"New\" }",
+    }),
+    ("E0207", CodeHelp {
+        meaning: "The menu has no option with this id.",
+        fix: "Check the option id (a close match is suggested), or add it with `option <id> \"text\" { ... }`.",
+        example: "option town_7 \"New\" { }",
+    }),
+    ("E0208", CodeHelp {
+        meaning: "A record or menu id does not follow the kit's prefix rule (menus start with `menu_`).",
+        fix: "Use the id form shown in the help line (for menus, start with `menu_`).",
+        example: "new menu_uw_ask \"Ask\" { }",
+    }),
+    ("E0209", CodeHelp {
+        meaning: "A record or menu with this id already exists in the kit.",
+        fix: "Change it with `override <id>` instead of creating it again.",
+        example: "override menu_start_phase_2 { }",
+    }),
+    ("E0210", CodeHelp {
+        meaning: "Local names starting with `:_` are reserved for compiler temporaries.",
+        fix: "Rename the local (for example `:bad`).",
+        example: "assign(:ok, 1)",
+    }),
+    ("E0211", CodeHelp {
+        meaning: "A menu repeats a singleton member such as `on enter` or `text`.",
+        fix: "Put all enter operations in one `on enter` block and keep one `text` line.",
+        example: "override menu start_phase_2 { on enter { a() } }",
+    }),
+    ("E0212", CodeHelp {
+        meaning: "An assignment or loop variable is not a `$global`, `:local` or register.",
+        fix: "Assign to a variable or register such as `reg0`; a Native name cannot be assigned to.",
+        example: "$g_value = 1",
+    }),
+    ("E0213", CodeHelp {
+        meaning: "A `fn` call passes a different number of values than its parameters take.",
+        fix: "Call it with the parameter list shown in the help line.",
+        example: "give(:amount)",
+    }),
+    ("E0214", CodeHelp {
+        meaning: "A `fn` has the same name as a Native operation; calls would resolve to the operation.",
+        fix: "Rename the `fn`, for example with a `uw_` prefix.",
+        example: "fn uw_display_message() { }",
+    }),
+    ("E0215", CodeHelp {
+        meaning: "A `fn` calls itself directly or through other `fn`s, or nests too deeply.",
+        fix: "Remove the cycle, or call a Native operation instead.",
+        example: "fn a() { change_screen_map() }",
+    }),
+    ("E0216", CodeHelp {
+        meaning: "A dotted object word has no matching `set`, `get`, `add` or `remove` fn.",
+        fix: "Define the `fn` named in the message with the shown parameter list.",
+        example: "fn player.level.set(:value) { }",
+    }),
+    ("E0217", CodeHelp {
+        meaning: "A `save` name clashes with a Native operation, kit constant or kit name; a save is also `$<name>`.",
+        fix: "Choose another save name.",
+        example: "save uw_rich = false",
+    }),
+    ("E0218", CodeHelp {
+        meaning: "The name or value is not a field a record of this kind takes in the kit schema.",
+        fix: "Write one of the fields the schema lists; the help line names them or suggests a close match.",
+        example: "troop elite like swadian_crossbowman { level 22 }",
+    }),
+    ("E0219", CodeHelp {
+        meaning: "An `on enter` trigger names an `area` that is not declared.",
+        fix: "Declare it first with `area <name> [(x, y), (x, y), (x, y)]`.",
+        example: "area camp_fire [(0, 0), (10, 0), (10, 10)]",
+    }),
+    ("E0220", CodeHelp {
+        meaning: "An `area` polygon has fewer than three corners.",
+        fix: "Write at least three `(x, y)` corners.",
+        example: "area camp_fire [(0, 0), (10, 0), (10, 10)]",
+    }),
+    ("E0221", CodeHelp {
+        meaning: "A plain `fn` used as a condition is a function call, not a condition word.",
+        fix: "Mark it `test fn <name>` to use it in `if`/`when`, or call it as a statement.",
+        example: "test fn player.active() { party_is_active(p_main_party) }",
+    }),
+];
+
+/// The explanation for a catalogued code in either spelling, if one exists.
+pub fn code_help(code: &str) -> Option<&'static CodeHelp> {
+    let long = code_info(code).map_or(code, |info| info.long);
+    CODE_HELP.iter().find(|(entry, _)| *entry == long).map(|(_, help)| help)
+}
+
 /// The canonical long spelling of `code`: the catalog long form when catalogued,
 /// otherwise `code` unchanged (unknown codes render exactly as they did before).
 pub fn canonical_code(code: &str) -> &str {
@@ -691,6 +900,18 @@ error[E0001]: unknown name 'prasn'
         assert_eq!(catalog_long("E0208_BAD_ID"), "E0208");
         assert_eq!(catalog_long("E1_CLASS_NEEDS_SIZE"), "E0301");
         assert_eq!(catalog_long("E0001_UNKNOWN_NAME"), "E0001");
+    }
+
+    #[test]
+    fn every_catalog_code_has_an_explanation() {
+        for info in CATALOG {
+            let help = code_help(info.long).unwrap_or_else(|| panic!("{} has no CODE_HELP entry", info.long));
+            assert!(!help.meaning.is_empty() && !help.fix.is_empty() && !help.example.is_empty(), "{}", info.long);
+            if let Some(short) = info.short {
+                assert_eq!(code_help(short).map(|h| h.meaning), Some(help.meaning), "{short}");
+            }
+        }
+        assert!(code_help("E9999").is_none());
     }
 
     #[test]

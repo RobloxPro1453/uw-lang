@@ -1,0 +1,6 @@
+// C5.3 record golden: mission_templates table, like-copy with typed flags and number.
+new mission_template.c53_match like town_center {
+  mission_template_flags = mtf_arena_fight
+  mission_type = -1
+  description = "C53 match"
+}

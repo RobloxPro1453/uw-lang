@@ -363,22 +363,21 @@ fn wld_read_summary() {
 
 screen wld_rumors {
     on load {
-        hub.parchment()
-        wld_title = ui.text("Rumours on the roads, week {wld_weeks}")
-        wld_title.position = (0.14, 0.63)
-        let note = ui.text("The company hub (K) opens this board.")
-        note.position = (0.14, 0.10)
+        let (frame, wh, close_btn) = ui.window("Rumours on the roads, week {wld_weeks}", 0.12, 0.08, 0.76, 0.62)
+        wld_title = wh
+        wld_close = close_btn
+        let c: list[8] of number
+        ui.column(c, 0.14, 0.58, 0.72, 0.05)
         for i in 0..RUMOR_ROWS {
-            let row = ui.text("")
-            row.position = (0.14, 0.56 - i * 0.05)
-            wld_rumor_rows[i] = row
+            wld_rumor_rows[i] = ui.label(c, "")
         }
-        wld_close = ui.button("Return")
-        wld_close.position = (0.78, 0.10)
+        let nc: list[8] of number
+        ui.column(nc, 0.14, 0.13, 0.64, 0.04)
+        let note = ui.note(nc, "The company hub (K) opens this board.")
         wld_fill_rumors()
     }
     on event_state_change(o) {
-        if o == wld_close {
+        if ui.closed(o) {
             presentation.duration = 0
             hub.open()
         }

@@ -102,7 +102,7 @@ impl Ctx<'_> {
     pub(super) fn cf_script(&mut self, parts: &[String]) -> Option<(String, usize)> {
         let key = match parts {
             [name] => (self.feature.clone(), name.clone()),
-            [feature, name] => (feature.clone(), name.clone()),
+            [feature, name] => self.qualify(feature, name),
             _ => return None,
         };
         if !self.bool_fns.contains(&key) || self.inline_key(parts).is_some() {

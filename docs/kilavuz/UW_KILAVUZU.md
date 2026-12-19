@@ -16,7 +16,7 @@ Mount & Blade: Warband'ın resmî **Module System 1.171** kiti, işlemci dili (*
 
 ---
 
-## 2. Proje Yapısı (`main.uw` + `features/*.uw`)
+## 2. Proje Yapısı
 
 Yeni bir UW çekirdek modu başlatmanın tek yolu:
 
@@ -48,19 +48,160 @@ uw build benim_modum
 
 Warband klasörüne kurmadan yalnız derlemeyi sınamak için `uw build benim_modum --no-install` kullanılır.
 
-**Klasörler ve `import`:** `features/` içinde istediğin gibi klasör açabilirsin (`features/sistemler/stamina.uw`).
-Dosyanın adı aynı zamanda ad alanıdır (`stamina.MAX`); bu yüzden iki klasörde aynı adlı dosya olamaz. Dosyaları
-kütüphane gibi bağlamak için:
+### Dosyalar, klasörler ve import
+
+**Dosyalar her yerde olabilir.** UW tek bir klasör düzeni dayatmaz: `main.uw` projenin girişidir; onun yanında ya da
+proje içindeki herhangi bir klasörde (ör. `lib/`, `sistemler/`, `a/b/c/`) istediğin kadar `.uw` dosyası tutabilirsin.
+`uw create` yeni projeye yalnız başlangıç için `main.uw` + `features/` açar; sonradan dosyaları dilediğin gibi
+düzenleyebilirsin. Tarama gizli klasörleri, `target`, `node_modules`, kök `std/` klasörünü ve içinde kendi `main.uw`'su
+olan alt projeleri atlar. Bir dosyanın adı (uzantısız) projede tekilse özellik adı odur
+(`features/sistemler/stamina.uw` → `stamina`). Aynı adlı dosyalar farklı klasörlerde durabilir; bunların özellik adı
+yolundan türetilir (`ozellikler/stamina.uw` → `ozellikler_stamina`; `features/` öneki düşer, klasörler `_` ile
+birleşir, ad çakışırsa `_2`, `_3` alır).
+
+**`import a.b` → `a/b.uw` (eski yer yedeği `features/a/b.uw`).** Noktalı yol proje kökünden `a/b.uw` dosyasını arar;
+bulamazsa eski düzenin yerine `features/a/b.uw` dosyasına bakar. Klasörler arasında yalnız ada göre arama yoktur:
+tek kelimelik `import kok` yalnız kökteki `kok.uw` (ya da `features/kok.uw`) dosyasını bulur. Dosya yoksa hata iki yeri
+de söyler. Import edilen dosyanın son adı o dosyada ad alanıdır (`stamina.MAX`); import zinciri bir dosyanın
+importladığı dosyayı da getirir:
 
 ```uw
 // main.uw
 import sistemler.stamina
-import ozellikler.sprint      // sprint.uw kendi içinde `import sistemler.stamina` yazar: zincir çalışır
+import ozellikler.sprint
+
+on game.start {
+    display.message("hazir")
+}
 ```
 
-`main.uw` bir şey import ettiği anda yalnız zincirle ulaşılan dosyalar derlenir; ötekiler için "not built" uyarısı
-çıkar (dosya silinmez, yalnız oyuna girmez). `main.uw`'de hiç `import` yoksa bütün dosyalar derlenir. Aynı dosyayı iki
-kez import etmek zararsızdır.
+```uw
+// sistemler/stamina.uw
+const MAX = 100
+
+fn deger() -> number {
+    return MAX
+}
+```
+
+```uw
+// ozellikler/sprint.uw — kendi içinde de import yazar
+import sistemler.stamina
+
+fn kos() {
+    let x = stamina.deger()
+}
+```
+
+`main.uw` bir şey import ettiyse yalnız `main.uw` ve import zinciriyle ulaşılan dosyalar derlenir; ulaşılmayan
+dosyalar için "not built" uyarısı çıkar (dosya silinmez, oyuna girmez; içinde `on`/`every` dinleyicisi varsa hiç
+çalışmayacağı da yazılır). `main.uw` hiç import etmiyorsa bütün proje dosyaları derlenir (`lib/` altındakiler yine
+yalnız import edilince girer) ve `uw fix imports` ile import satırı yazılabileceğini söyleyen bir uyarı kalır. Aynı
+dosyayı iki kez import etmek zararsızdır; dosyalar birbirini import ederek döngü oluşturursa hata verir.
+
+**`as` ile kısa ad:** bir dosyayı son adı yerine kendi seçtiğin bir adla çağırmak için `as` kullan:
+
+```uw
+// lib/uzun_hesap.uw
+fn deger() -> number {
+    return 42
+}
+```
+
+```uw
+// main.uw
+import lib.uzun_hesap as hesap
+
+on game.start {
+    display.message("{hesap.deger()}")
+}
+```
+
+Bağlanan ad o dosyanın ad alanıdır (`hesap.deger()`). Aynı dosyada aynı bağ adını iki kez kullanmak hatadır; hata
+birine `as <başka ad>` eklemeyi önerir. `as` adı başka bir modülün adı ya da aynı dosyadaki üst düzey bir adla
+çakışamaz.
+
+**Aynı adlı iki dosya:** `a/scripts.uw` ile `b/scripts.uw` aynı projede durabilir; ikisinin de özellik adı yoldan
+türetilir. Ama ikisini de aynı dosyadan import edersen ikisi de `scripts` adını ister; biri `as` almalı:
+
+```uw
+// a/scripts.uw ve b/scripts.uw — ikisinde de aynı işlev
+fn selam() {
+}
+```
+
+```uw
+// main.uw
+import a.scripts
+import b.scripts as yardimci
+
+on game.start {
+    scripts.selam()
+    yardimci.selam()
+}
+```
+
+`as` olmadan ikinci import hata verir: `` `scripts` already names another import ... add `as <another name>` ``.
+`uw fix imports --write` aynı adlı dosyalar için gereken `as` adını kendisi ekler.
+
+**Kullanılmayan import uyarısı:** `main.uw` dışındaki bir dosyada import edilen ad hiç kullanılmazsa hata değil,
+uyarı alırsın:
+
+```uw
+// lib/helpers.uw
+fn f() {
+}
+```
+
+```uw
+// yardim.uw
+import lib.helpers
+
+fn g() {
+}
+```
+
+```uw
+// main.uw
+import yardim
+
+on game.start {
+    yardim.g()
+}
+```
+
+Bu örnekte `yardim.uw` `helpers` adını hiç kullanmıyor; `uw check` şu uyarıyı basar (hata değil):
+
+```
+warning: …\yardim.uw:1: import lib.helpers: `helpers` is never used in this file; remove the line, or keep it only if you want its listeners to run
+```
+
+Satırı silebilirsin ya da yalnız o dosyanın dinleyicileri (`on`/`every`) çalışsın diye bırakabilirsin. `main.uw` için
+bu uyarı çıkmaz; çünkü `main.uw`'nun importları hangi dosyaların çalışacağını belirler.
+
+**`uw fix imports`:** `main.uw`'nun zinciriyle ulaşılmayan dosyalar için eksik `import` satırlarını söyler:
+
+```powershell
+uw fix imports          # yalnız listeler, dosyaya dokunmaz
+uw fix imports --write  # satırları main.uw'daki son import satırının hemen arkasına ekler
+```
+
+`lib/` altındaki dosyalar kütüphane sayılır, otomatik eklenmez (kullandığın yerde kendin import edersin). Aynı adlı
+dosyalar için gereken `as` adını bu komut seçer.
+
+**Dosya taşırken veya adını değiştirirken:** Derleyici her dosyaya kalıcı bir motor adı verir (`uw_<dosya>_…`) ve bunu
+`slots.lock` dosyasındaki `[modules]` tablosuna yazar. Dosyayı elle taşımak bu kaydı bozar; kayıtlı oyunlardaki
+değerler kaybolur. Bunun yerine komutu kullan:
+
+```powershell
+uw rename module features/x.uw lib/x.uw
+```
+
+Bu komut dosyayı taşır ve `slots.lock` kaydını yeni yola taşır; motor adları ve kayıtlı değerler korunur. Import
+satırını da yeni yola göre güncellemeyi unutma (`import lib.x`). UW Studio'da Explorer'da F2 ile yeniden
+adlandırmak da `slots.lock` kaydını günceller. Proje hiç derlenmediyse `slots.lock` yoktur; dosyayı doğrudan
+taşıyabilirsin. `uw rename module` var olan bir dosyanın üstüne yazmaz; dosyayı elle taşıdıysan derleme hata verir
+ve `uw rename module eski yeni` ile kaydı düzeltmeni söyler.
 
 **Kilit dosyaları:** `slots.lock`, `variables.lock`, `quick_strings.lock` derleyicinin yazdığı, kayıtlı oyunları koruyan
 sıra dosyalarıdır. Silme, elle düzenleme; projeyle birlikte sakla.
@@ -184,9 +325,13 @@ every 6 hours {
     troop.player.add_gold(50)
 }
 
-// İsimli gecikmeli iş ve iptali
-after 3 days as ateskes_bitisi {
-    // 3 oyun günü sonra bir kez çalışır
+// Gecikmeli tek iş; tutamaçla iptal edilebilir (eski `after … as` artık hata)
+var ateskes_bitisi: flow
+
+fn ateskesi_baslat() {
+    ateskes_bitisi = after 3 days {
+        display.message("Ateşkes bitti")   // 3 oyun günü sonra bir kez çalışır
+    }
 }
 ```
 
@@ -271,7 +416,129 @@ on gorevler.gorev_bitti(no, veren) when no == 3 {
 - `emit`, dinleyenlerin hepsini o anda, sonraki satırdan önce çalıştırır. Bir dinleyicideki `return` ötekileri durdurmaz; hiç dinleyen olmaması hata değildir.
 - Sayı, bool, nesne, liste ve konum taşınır; metni `var`'da tutun.
 - Bir olay kendi dinleyicisinden yeniden yayılamaz (derleme hatası): `after` ya da önce bekleyen bir akış kullanın.
-- Dinleyiciler dosya yolu sırasıyla çalışır; bu sıraya güvenmeyin.
+- Dinleyiciler `main.uw`'den başlayan import sırasıyla, aynı dosyada yazıldıkları satır sırasıyla çalışır.
+
+### 3.3b. Olaylar ve akışlar
+
+Kısa özet: **olay** bir şeyin olduğunu duyurur (`event`/`emit`/`on`); içinde `wait` geçen fonksiyon **akış** olur ve
+`start` ile başlar; `after` tek seferlik gecikmedir. Aşağıdaki dört örnek de olduğu gibi derlenir.
+
+#### `on` ve `max N` — dinleyici kaç kopya koşabilir?
+
+`on` bir olaya dinleyici bağlar. Dinleyicinin gövdesinde `wait` varsa her gelen olay adsız bir akış başlatır; `max N`
+(N: 1..255, varsayılan 1) aynı anda en çok kaç kopya koşacağını söyler. `max`, `when`'den önce ya da sonra yazılabilir
+(ikisi birden hata). `when` önce sınanır: koşulu tutmayan olay kopya yerini yakmaz. Bütün kopyalar meşgulken gelen olay
+bu dinleyici için düşer. `wait` içermeyen dinleyicide `max` hata; motor olaylarının (`on mission.*`, `on game.*`, ...)
+dinleyicisi `wait`/`max` almaz.
+
+```uw
+var haber = 0
+
+event dalga_bitti(no: number)
+
+// Bu dinleyici bir `wait` içerdiği için adsız bir akıştır: en çok 2 kopya koşar.
+on dalga_bitti(no) max 2 when no > 0 {
+    haber = haber * 10 + no
+    wait 1 second
+    display.message("Dalga {no} bitti")
+}
+
+on mission.after_mission_start {
+    emit dalga_bitti(1)
+    emit dalga_bitti(2)
+    emit dalga_bitti(3)   // iki kopya meşgul: bu emit bu dinleyici için düşer
+}
+```
+
+#### `wait`, `start` ve `cancel` — akışı başlat, bekle, durdur
+
+- Saniye ve dakika sahne (görev) saatiyle, saat, gün ve hafta harita (oyun) saatiyle işler.
+- `fn` içinde `wait` varsa o fonksiyon akıştır. `start f(..)` onu başlatır ve bir `flow` tutamacı döner; `h.running`
+  koşup koşmadığını, `h.cancel()` o koşuyu durdurmayı söyler. `f.cancel_all()` bütün kopyaları durdurur, `f.count`
+  koşan kopya sayısını verir.
+- `wait 2 seconds` süre bekler; `wait until koşul` koşul sağlanana kadar her adımda yeniden bakar.
+- Akış içinde `wait f(..)` başka bir akışın bitmesini bekler; `let x = wait f()` onun cevabını alır.
+- Metin ve konum `wait`'i geçemez: onları `var`da tutun ya da beklemeden sonra yeniden kurun.
+
+```uw
+var dalga: flow
+var sayac = 0
+
+fn saldiri() {
+    sayac += 1
+    display.message("Dalga {sayac} basladi")
+    wait 2 seconds                 // görev (sahne) saati
+    wait until sayac >= 3          // koşul her adımda okunur
+    display.message("Her dalga bitti")
+}
+
+on mission.after_mission_start {
+    dalga = start saldiri()        // akışı başlat, tutamacı sakla
+}
+
+on key.pressed(q) {
+    if dalga.running {
+        display.message("hala suruyor")
+    }
+    dalga.cancel()                 // süren koşuyu durdur (bitmişse zararsız)
+}
+```
+
+#### `wait olay(..) when` — belirli bir olayı koşulla bekle
+
+`wait gorev_bitti(no) when no == 3` akışı, `gorev_bitti` olayı gelip koşul tutana kadar bekletir. `when` olay geldiği anda
+olayın değerleriyle sınanır; koşulu tutan olayın değerleri saklanır ve akış sonraki adımda `no` ile devam eder. `when`
+yazılmazsa her gelen olay kabul edilir. Olay değer döndürmez: `let x = wait gorev_bitti(no)` hata, değerleri parantezdeki
+adlarla okuyun. Akış o `wait`te değilken ya da zaten bir olay bekliyorken gelen ikinci olay düşer. `wait` öncesindeki bir
+`let` `when` içinde görünmez (hata); kalıcı değeri `var`da tutun. Aynı yazım kullanıcı olayları için olduğu gibi motor
+olayları (`mission.<tetik>`, `game.<kanca>`, `scene_prop.<prop>.<tetik>`, `key.pressed`/`key.released`) için de geçerlidir.
+
+```uw
+var odul = 0
+
+event gorev_bitti(no: number)
+
+fn odul_bekle() {
+    // Olay ancak bu akış bu `wait`teyken ve koşul sağlanınca saklanır.
+    wait gorev_bitti(no) when no == 3
+    odul = 100
+    display.message("3. gorev tamam, odul: {odul}")
+}
+
+on mission.after_mission_start {
+    start odul_bekle()
+}
+
+on key.pressed(q) {
+    emit gorev_bitti(2)   // koşul tutmaz: akış beklemede kalır
+    emit gorev_bitti(3)   // koşul tutar: akış sonraki adımda uyanır
+}
+```
+
+#### `after` — tek seferlik gecikme
+
+`after 3 days { … }` blok bir kez, 3 oyun günü sonra çalışır. Deyim olarak yazılabilir ya da değeri bir `flow`
+tutamacına verilir: `h = after 3 days { … }`. Ardından `h.cancel()` bekleyen gecikmeyi iptal eder. Eski `after … as ad`
+ve `cancel ad` yazımları artık hata verir; tutamaç biçimini kullanın.
+
+```uw
+var baris = 0
+var baris_sonu: flow
+
+on game.start {
+    baris = 1
+    // `after` bir akış değeri verir; tutamaçla iptal edilebilir.
+    baris_sonu = after 3 days {
+        baris = 0
+        display.message("Baris sona erdi")
+    }
+}
+
+fn barisi_bitir() {
+    baris_sonu.cancel()
+    baris = 0
+}
+```
 
 ### 3.4. Ekran Göstergeleri (`ui.bar`, `ui.text`)
 
@@ -505,6 +772,8 @@ satır) hata verir ve geçerli aralığı söyler.
 | `uw create <mod_adı>` | Yeni bir çekirdek UW modu başlatır (`<mod_adı>/main.uw` + `features/`). |
 | `uw build [klasör]` | Projeyi denetler, yalıtılmış staging kopyasında kitle derler, maliyet raporunu basar ve Warband `Modules/` altına kurar (`--no-install` kurulumu atlar). |
 | `uw check [klasör]` | Derlemeden hızlı hata kontrolü yapar (`--json` editör eklentisi içindir). |
+| `uw fix imports [klasör] [--write]` | `main.uw`'nun import zinciriyle ulaşılmayan dosyalar için eksik `import` satırlarını listeler; `--write` bunları `main.uw`'ya ekler. |
+| `uw rename module <eski.uw> <yeni.uw> [klasör]` | Bir proje dosyasını taşır/adını değiştirir ve `slots.lock` kaydını günceller; motor adları ve kayıtlı değerler korunur. |
 | `uw view` | Native'i çekirdek dilde okur: ölçü (tablo başına), `menu.<ad>`, `dialog.<durum>[<n>]`, `script.<ad>` tek görünümü; yazılamayan satır kit biçiminde kalır (§3.6). `uw view --verify` yazılan satırların geri derlemesini denetler. |
 | `uw coverage` | Tablo/kanca/işlem altın test kapsamasını ve çekirdek dilin kitten kaç işleme ulaşabildiğini gösterir (`--all` ayrıntı verir). |
 | `uw explain <ad>` | Herhangi bir Native kaydını (ör. `praven`, `king_harlaus`, `trp_player`), kimlerin ona bağlandığını ve çevirilerini açıklar (`--tr` Türkçe metinleri ekler). |

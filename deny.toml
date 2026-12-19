@@ -1,0 +1,84 @@
+# cargo-deny configuration for universal_warband (UW).
+#
+# UW is licensed under PolyForm-Noncommercial-1.0.0. Its dependency policy only
+# accepts permissive licenses (plus the per-crate MPL-2.0 exceptions below for
+# unmodified Tauri dependencies): anything else (GPL, LGPL, AGPL, MPL, ...) is
+# denied because `allow` is an explicit allowlist. Legal advice is not implied;
+# this is an automated hygiene gate.
+
+[graph]
+# Configurations built by CI (Windows desktop/CLI and Linux CLI/Studio backend).
+targets = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+]
+all-features = true
+
+[licenses]
+confidence-threshold = 0.93
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+    # UW's own license, declared by workspace crates via `license.workspace = true`.
+    "PolyForm-Noncommercial-1.0.0",
+]
+# `allow` is the stable project policy; unused entries are not an error.
+unused-allowed-license = "allow"
+
+# The Studio Tauri package (studio/src-tauri/Cargo.toml) is a separate
+# workspace member and currently declares no `license` field. Clarify it from
+# the repository LICENSE, bound to the file contents (XxHash32 of LICENSE,
+# LF-normalized): adding `license.workspace`/`license` to its manifest later
+# will make this entry redundant (and cargo-deny will warn about an unmatched
+# clarification, which is harmless).
+[[licenses.clarify]]
+crate = "uw-studio"
+expression = "PolyForm-Noncommercial-1.0.0"
+license-files = [
+    { path = "../../LICENSE", hash = 0x684b8fdb },
+]
+
+# MPL-2.0 is file-level copyleft. These five crates reach the Studio graph only
+# as unmodified transitive dependencies of Tauri (tauri-utils -> dom_query, and
+# tauri -> dirs -> dirs-sys); UW copies none of their code. Using them unchanged
+# is allowed per crate; any other MPL crate still fails the gate. Their notices
+# are listed in studio/THIRD_PARTY_NOTICES.md.
+[[licenses.exceptions]]
+crate = "cssparser"
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "cssparser-macros"
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "dtoa-short"
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "option-ext"
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "selectors"
+allow = ["MPL-2.0"]
+
+[bans]
+# Not a licence gate: report duplicates for information only.
+multiple-versions = "warn"
+# Internal workspace crates depend on each other by plain path requirements.
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

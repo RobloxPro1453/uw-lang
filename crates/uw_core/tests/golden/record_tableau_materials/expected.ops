@@ -1,0 +1,9 @@
+OK
+
+== new tableau_material tableau_materials c53_sheet like game_character_sheet (record_tableau_materials:2)
+  
+  width 100
+
+
+== appended
+  tableau_materials c53_sheet

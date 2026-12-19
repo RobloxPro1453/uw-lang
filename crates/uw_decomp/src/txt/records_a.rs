@@ -27,6 +27,7 @@ use super::TxtMod;
 type Records = BTreeMap<String, Vec<(String, Value)>>;
 
 /// One table of this group: its atlas name, its `.txt` file and its parser.
+#[allow(clippy::type_complexity)] // table parser signature is shared across the txt table specs
 struct Spec {
     table: &'static str,
     file: &'static str,
@@ -161,6 +162,7 @@ fn bare_id<'a>(token: &'a str, prefix: &str) -> &'a str {
 /// but malformed file must surface here (W8-31 K2): returning an empty list instead let
 /// callers install it as the table's ids and mass-placeholder every operand of that table
 /// with no hint that the file itself was the cause.
+#[allow(clippy::type_complexity)] // table parser signature is shared across the txt table specs
 fn ids_of(
     text: &str,
     parse: fn(&str) -> Result<Vec<(String, Value)>, String>,
@@ -203,14 +205,13 @@ impl<'a> Cursor<'a> {
         }
         if self.toks.get(self.pos + 1) == Some(&"version") {
             let version = self.toks.get(self.pos + 2).copied().unwrap_or("");
-            if let Some(want) = expected_version {
-                if version != want {
+            if let Some(want) = expected_version
+                && version != want {
                     return Err(format!(
                         "{}: unsupported file version '{version}', expected '{want}'",
                         self.table
                     ));
                 }
-            }
             self.pos += 3;
             let rec = "after file header";
             let tok = self.next(rec)?;
@@ -461,11 +462,10 @@ pub fn parse_factions(text: &str) -> Result<Vec<(String, Value)>, String> {
             lst(relations),
             lst(raw.ranks.clone()),
         ]);
-        if raw.color != 0xAAAAAA {
-            if let Value::Array(items) = &mut value {
+        if raw.color != 0xAAAAAA
+            && let Value::Array(items) = &mut value {
                 items.push(intv(raw.color));
             }
-        }
         out.push((raw.tok.clone(), value));
     }
     Ok(out)
@@ -809,7 +809,7 @@ pub fn parse_postfx_params(text: &str) -> Result<Vec<(String, Value)>, String> {
         let tonemap = cur.tok_int(&rec)?;
         let mut value = vec![txt(bare_id(idtok, "pfx_")), intv(flags), intv(tonemap)];
         for _ in 0..3 {
-            let mut group = Vec::with_capacity((4).min(8192));
+            let mut group = Vec::with_capacity(4);
             for _ in 0..4 {
                 group.push(floatv(cur.tok_float(&rec)?));
             }

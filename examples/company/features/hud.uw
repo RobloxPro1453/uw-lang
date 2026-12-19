@@ -296,59 +296,54 @@ every frame {
 
 screen company_sheet {
     on load {
-        hub.parchment()
-
-        hud_title = ui.text("The Free Company of Calradia - the company sheet")
-        hud_title.position = (0.07, 0.665)
-
-        hud_page_line = ui.text("")
-        hud_page_line.position = (0.07, 0.625)
-        hud_page_line.color = #5A1E12
+        let (frame, wh, close_btn) = ui.window("The Free Company of Calradia - the company sheet", 0.05, 0.06, 0.90, 0.64)
+        hud_sheet_bg = frame
+        hud_title = wh
+        hud_close = close_btn
+        let c: list[8] of number
+        ui.column(c, 0.07, 0.60, 0.66, 0.04)
+        hud_page_line = ui.note(c, "")
+        let tab_mark = ui.tabs(c, page, "Statistics", "Ranks", "")
 
         // Renown and morale as bars drawn with panels: a dark track, and a coloured fill on top of it whose
         // width refresh_bars() sets to the value.
-        hud_renown_label = ui.text("Renown")
-        hud_renown_label.position = (0.07, 0.585)
-        let renown_track = ui.panel(0.07, 0.550, 0.73, 0.575)
+        hud_renown_label = ui.text_at("Renown", 0.07, 0.51)
+        let renown_track = ui.panel(0.07, 0.482, 0.73, 0.507)
         renown_track.color = #2A241C
-        let renown_fill = ui.panel(0.07, 0.550, 0.73, 0.575)
+        let renown_fill = ui.panel(0.07, 0.482, 0.73, 0.507)
         renown_fill.color = #C8A24B
         hud_renown_fill = renown_fill
 
-        hud_morale_label = ui.text("Morale")
-        hud_morale_label.position = (0.07, 0.510)
-        let morale_track = ui.panel(0.07, 0.475, 0.73, 0.500)
+        hud_morale_label = ui.text_at("Morale", 0.07, 0.43)
+        let morale_track = ui.panel(0.07, 0.402, 0.73, 0.427)
         morale_track.color = #2A241C
-        let morale_fill = ui.panel(0.07, 0.475, 0.73, 0.500)
+        let morale_fill = ui.panel(0.07, 0.402, 0.73, 0.427)
         morale_fill.color = #3FA34D
         hud_morale_fill = morale_fill
 
         // The body: six rows, one per line of the open page.
+        let rc: list[8] of number
+        ui.column(rc, 0.08, 0.36, 0.80, 0.045)
         for i in 0..SHEET_ROWS {
-            hud_rows[i] = ui.text("")
-            hud_rows[i].position = (0.08, 0.425 - i * 0.048)
+            hud_rows[i] = ui.label(rc, "")
         }
-
-        hud_btn_stats = ui.button("Statistics")
-        hud_btn_stats.position = (0.07, 0.085)
-        hud_btn_ranks = ui.button("Ranks")
-        hud_btn_ranks.position = (0.30, 0.085)
-        hud_close = ui.button("Return")
-        hud_close.position = (0.80, 0.085)
 
         page = PAGE_STATS
         refresh_sheet()
     }
     on event_state_change(o) {
-        if o == hud_close {
+        if ui.closed(o) {
             presentation.duration = 0
             hub.open()
-        } else if o == hud_btn_stats {
-            page = PAGE_STATS
-            refresh_sheet()
-        } else if o == hud_btn_ranks {
-            page = PAGE_RANKS
-            refresh_sheet()
+        } else {
+            let tab = ui.tab_clicked(o)
+            if tab == 0 {
+                page = PAGE_STATS
+                refresh_sheet()
+            } else if tab == 1 {
+                page = PAGE_RANKS
+                refresh_sheet()
+            }
         }
     }
 }

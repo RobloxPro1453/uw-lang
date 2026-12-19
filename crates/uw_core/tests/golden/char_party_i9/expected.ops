@@ -25,7 +25,7 @@ OK
   
   name "Captain Mira"
   plural_name "Captain Mira"
-  troop_flags [troop.flag.female, troop.flag.hero]
+  troop_flags [tf_female, tf_hero]
   scene {site scene.town_6_center, entry 3}
   faction faction.kingdom_1
   inventory [item.linen_tunic, item.wrapping_boots, item.sword_medieval_a]
@@ -49,7 +49,7 @@ OK
   party_template party_template.cp9_retinue
   faction faction.kingdom_1
   personality {courage 10, aggressiveness 5, banditness 0}
-  ai_behavior ai.bhvr_hold
+  ai_behavior ai_bhvr_hold
   ai_target party.town_6
   initial_coordinates (-95, 25)
 

@@ -2,11 +2,17 @@
 // (zero compiler words). Backed by a UW `class` over `uwstore`, so every option's value,
 // bounds, step, and default survive save/load automatically.
 
+// A persistent configuration option (up to 64 instances): its current value, default, allowed bounds, and step size.
 class ModOption max 64 {
+    // Current option value, persisted across save/load.
     value = 0
+    // Value restored by `reset` and set by `configure` (clamped to the bounds).
     default_value = 0
+    // Lowest value `set` accepts; smaller values are clamped up to it.
     min_val = 0
+    // Highest value `set` accepts; larger values are clamped down to it.
     max_val = 100
+    // Amount added or subtracted by `increment` / `decrement` (always at least 1).
     step = 1
 
     // Initializes the option's default, current value, clamped [lo, hi] range, and step size.

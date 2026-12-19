@@ -4,14 +4,14 @@
 
 UW is a general-purpose, high-level language targeting the Warband 1.174 virtual machine. It is neither a small patching tool nor a library of ready-made mechanics.
 
-- **No built-in mechanics.** The compiler knows only general language constructs (`const`, `var`, `let`, `fn`, `if` / `else`, `for`, `while ... max N` with `break` / `continue`, tuples, aggregates (`count`, `sum`, ...), `every`, `after`, `on`, `ui.*`; current front end, v1 list: DIL_V1 §2). Gameplay mechanics are user code in `features/*.uw`.
+- **No built-in mechanics.** The compiler knows only general language constructs (`const`, `var`, `let`, `fn`, `if` / `else`, `for`, `while ... max N` with `break` / `continue`, tuples, aggregates (`count`, `sum`, ...), `every`, `after`, `on`, `ui.*`; current front end, v1 list: DIL_V1 §2). Gameplay mechanics are user code in `.uw` files of the mod (any folder; `features/` is only a convention).
 - **Words come from the game.** Engine objects (`agent`, `troop`, `party`, `faction`, `scene`, `menu`, `item`, `quest`, ...), their properties and methods, and the engine constants are generated from the Module System 1.171 kit (`kit-meta/easy/ops.json`, `kit-meta/easy/constants.json`, `kit-meta/records/*.toml`), never invented.
 - **No ceiling.** The goal is access to all 1,060 operations, the trigger and `game_*` hooks, and the 27 tables without leaving the language. Assembly-level burdens are the compiler's job: register conflicts, fixed-point scaling, `slots.lock`, `try_begin` / `neg|` / `this_or_next|` flags, a single frame/clock dispatcher and a single HUD presentation.
 
 ## 2. Build pipeline
 
 ```
- main.uw + features/*.uw (+ slots.lock)
+ main.uw + project *.uw in any folders (+ slots.lock)
       |
       v  uw_core   parse -> lower -> schedulers / HUD / fixed-point math / slot lock
  Lowered (scripts, triggers, presentations, menu and script additions, records)
@@ -43,6 +43,7 @@ copy. `uw log` reads Warband's `rgl_log.txt` and uses that map to turn script er
 | `uw_check` | Name, type and reference checker; produces the `Checked` patch and record representation. |
 | `uw_emit` | Emits the Python 2.7 staging wrappers (`module_*.py`), `uw_runtime.py` helpers and `ID_*.py` pre-writes. |
 | `uw_kitrun` | Builds a clean staging copy of the kit on every build and runs its `process_*.py` scripts; the kit folder is never written. |
+| `uw_core::native` | The text of Native's code in a `uw new <mod>` project (`native_text = 2` in `uw.toml`): one statement is one operation; the writer proposes, the reader (`native::read`) decides, and `uw_cli::readable` refuses to write a record that does not read back as itself. Record shapes: `uw_decomp::records::form`. |
 | `uw_decomp` | Decompiler turning Native's operation blocks and table records into readable UW (`uw roundtrip`, `uw new --from native`, `uw view`). |
 | `uw_diag` | Source spans, line/column calculation and "did you mean ...?" diagnostics. |
 | `uw_cli` | The `uw` command-line tool, including the core project build (`core_build.rs`) and the game log reader (`log.rs`). |
@@ -60,3 +61,11 @@ copy. `uw log` reads Warband's `rgl_log.txt` and uses that map to turn script er
 7. **`native.lock`.** `crates/uw_core/src/native_lock.rs` reads and writes the lock of fingerprints (`sha1(repr(entry))`, computed by the kit's Python in `py/uw_runtime.py` `fingerprint` / `expect`) of every Native script a mod overrides or wraps; `crates/uw_cli/src/native_guard.rs` wires it into `uw build`: a changed Native script stops the build before anything is installed, until `--relock <table>.<id>` / `--relock all`. The file grows only, like `slots.lock`. Locked: overridden scripts, whole-record overrides (every table with a ref_tag) and menus whose opening block is replaced; not locked: menu text, option edits, `native()` wraps, dialog lines (ROADMAP E8k). `crates/uw_cli/src/anlam.rs` serves the kit's meaning and trap notes (`kit-meta/anlam/`, embedded) to `uw explain` and as `note: kit trap` lines in build errors.
 8. **Kit readers are generated, not listed.** Getters whose object is not their own subject (`store_character_level(<destination>, <troop_id>)`) become both a call (`game.character_level(troop.player)`) and a word of the object's kind (`troop.player.character_level`, `player.character_level`) by one rule over every kit operation of that shape (`foreign_object_getters`, `lower/kit.rs`; test `crates/uw_core/tests/foreign_getters.rs`).
 9. **Safe installation.** `uw build` overwrites only a mod folder carrying its own `.uw-installed` marker, never a Warband mod the user installed by hand.
+
+## 5. Feature adı ve modül adı
+
+Every project `.uw` file carries two different names; keep them apart.
+
+- **Feature name** (`ast::File::feature`) is the name the mod's code uses for the file's namespace (`stamina.MAX`, `import` bindings). `read_project` in `crates/uw_cli/src/core_build.rs` derives it from the project scan: a file whose stem is unique in the project keeps its stem byte-for-byte (`features/sistemler/stamina.uw` → `stamina`; existing names and locks stay unchanged). Only files sharing a stem get a path-derived feature from `module_part` (`ozellikler/stamina.uw` → `ozellikler_stamina`, `_2`/`_3` on clashes in sorted path order). It follows the free folder layout and is recomputed on every scan, so adding a same-named file or moving a file can change it; an import binding (`import a.b as x`, stored in `File::bindings` by `imported_files`) changes only how the importer's code spells the target.
+- **Module name** (`ast::File::module`) is the engine-name part: every name that goes into the game or a lock is built from it — script names `uw_<module>_<name>`, generated globals `$uw_<module>_<name>`, and kept list/text/class names (`uwlist_<module>_…`, `uwtext_<module>_…`, `uwclass_<module>_…`). `assign_modules` in `crates/uw_cli/src/core_build.rs` takes it from the file's `[modules]` entry in `slots.lock` (format 2, path → part); a file seen for the first time gets `module_part(path)` (`features/sistemler/stamina.uw` → `sistemler_stamina`, `features/mill.uw` → `mill`, root `kok.uw` → `kok`, `lib/sight.uw` → `lib_sight`, `main.uw` → `main`). A lock from before `[modules]` keeps each file's stem (the older rule).
+- **Why separate.** The feature name serves the language's namespaces and may be recomputed from the folder layout; the module name is what saved games, `slots.lock` and generated engine names already contain, so it must stay tied to the file itself. `[modules]` binds the module name to the file's path: a file moved by hand leaves a new path alongside a gone entry, and `assign_modules` refuses the build (old saved names would change) with a message pointing at `uw rename module`. That command moves the file, moves its `[modules]` entry, and rewrites every `import` line reaching it (adding `as <old bound>` when the bound name would change); all edits are staged first and rolled back on failure. UW Studio's Explorer move updates the same entry for `.uw` files and folders holding them (refusing or rolling back the move if the lock cannot be written) and reminds the modder to update the import line.

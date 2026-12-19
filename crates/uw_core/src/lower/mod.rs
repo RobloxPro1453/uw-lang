@@ -26,6 +26,7 @@ mod ms;
 mod pos;
 mod props;
 mod purity;
+mod records;
 mod stmt;
 mod text;
 mod text_runs;
@@ -51,6 +52,8 @@ use crate::ast::{
 use crate::slots::SlotLock;
 use crate::ty::record_milli;
 use crate::{Arg, Error, Lowered, Op};
+use ui::CodeContext;
+pub(crate) use util::edit_distance;
 use util::*;
 
 /// The spawned agent inside the agent-spawn trigger.
@@ -552,7 +555,7 @@ fn std_module_needed(included: &[File], feature: &str, text: &str) -> bool {
         if file
             .imports
             .iter()
-            .any(|imp| imp.parts.last().is_some_and(|p| p.text == feature))
+            .any(|imp| imp.path.parts.last().is_some_and(|p| p.text == feature))
         {
             return true;
         }
@@ -670,6 +673,10 @@ fn lower_once(
     ctx.prefixes = files
         .iter()
         .map(|file| (file.feature.clone(), file.module.clone()))
+        .collect();
+    ctx.bindings = files
+        .iter()
+        .map(|file| (file.feature.clone(), file.bindings.clone()))
         .collect();
     ctx.lock = lock.clone();
     ctx.debug = options.debug;
@@ -1068,6 +1075,9 @@ pub struct Ctx<'a> {
     feature: String,
     /// Each feature's engine-name part (`ast::File::module`, C1.2k): `sistemler_stamina` for `stamina`.
     prefixes: BTreeMap<String, String>,
+    /// Each file's bound import names (`ast::File::bindings`), keyed by the file's feature: a written
+    /// module head maps to the feature of the file it imports.
+    bindings: BTreeMap<String, BTreeMap<String, String>>,
     /// Constants per (feature, name).
     consts: BTreeMap<(String, String), Expr>,
     /// User-defined `fn` items per (feature, name) → (arity, returns_value).
@@ -1085,6 +1095,9 @@ pub struct Ctx<'a> {
     classes: BTreeMap<String, class::ClassInfo>,
     /// Warnings found while lowering items (the old item-level `while`, B3.2); copied into [`Lowered::warnings`].
     item_warnings: Vec<Error>,
+    /// What written code is being lowered right now (a screen trigger, a game menu block, or other),
+    /// so engine rules that depend on the screen context can warn at the written operation.
+    code_context: CodeContext,
     /// `inline fn` bodies per (feature, name) (B3.5): written into each call instead of a script.
     inline_fns: BTreeMap<(String, String), InlineFn>,
     /// The `inline fn`s being written out now, innermost last: one that calls itself is refused.
@@ -1284,6 +1297,10 @@ pub struct Ctx<'a> {
     allow_flow_call: bool,
     /// The map's call of `script_uw_flow_step` (an interval-0 simple trigger), when the mod has flows.
     flow_map_trigger: Option<Op>,
+    /// Cancellation ops of each mission-bound flow (D3k-c), by (feature, name): its copies' state globals
+    /// set to 0 and a pending `due` timer (when the flow has a time wait) cleared. Used by the map stepper
+    /// and by the next mission's `ti_before_mission_start` trigger.
+    flow_mission_cancels: BTreeMap<(String, String), Vec<Op>>,
     /// The modder's own events (`event quest_done(…)`) and their listeners, by (feature, name).
     events: BTreeMap<(String, String), events::EventInfo>,
 }
@@ -1363,6 +1380,7 @@ impl<'a> Ctx<'a> {
             debug_notes: Vec::new(),
             feature: String::new(),
             prefixes: BTreeMap::new(),
+            bindings: BTreeMap::new(),
             consts: BTreeMap::new(),
             fns: BTreeMap::new(),
             fn_params: BTreeMap::new(),
@@ -1371,6 +1389,7 @@ impl<'a> Ctx<'a> {
             ret_bool: false,
             inline_fns: BTreeMap::new(),
             item_warnings: Vec::new(),
+            code_context: CodeContext::Other,
             field_list_kinds: BTreeMap::new(),
             classes: BTreeMap::new(),
             inline_stack: Vec::new(),
@@ -1463,6 +1482,7 @@ impl<'a> Ctx<'a> {
             flow_steps: Vec::new(),
             allow_flow_call: false,
             flow_map_trigger: None,
+            flow_mission_cancels: BTreeMap::new(),
             events: BTreeMap::new(),
         }
     }
@@ -1498,6 +1518,25 @@ impl<'a> Ctx<'a> {
     /// The engine-name part of the feature being lowered.
     pub(crate) fn here(&self) -> String {
         self.pre(&self.feature)
+    }
+
+    /// The target feature a written module head names in the file being lowered: an import's bound name
+    /// (`as x`, or the path's last part) maps to the feature of the file it imports; any other word stays
+    /// as written (the file's own names, std modules and legacy direct feature access keep working).
+    pub(super) fn qualify(&self, head: &str, name: &str) -> (String, String) {
+        self.qualify_in(&self.feature, head, name)
+    }
+
+    /// [`Ctx::qualify`] resolved in the bindings of a named file feature (for bodies such as flows that
+    /// carry their defining feature separately from the feature being lowered).
+    pub(super) fn qualify_in(&self, file_feature: &str, head: &str, name: &str) -> (String, String) {
+        let target = self
+            .bindings
+            .get(file_feature)
+            .and_then(|m| m.get(head))
+            .cloned()
+            .unwrap_or_else(|| head.to_owned());
+        (target, name.to_owned())
     }
 
     /// The fallible slot allocation: a placement below the kind's `[base]`
@@ -1857,12 +1896,19 @@ impl<'a> Ctx<'a> {
         lowered
             .simple_triggers
             .extend(std::mem::take(&mut self.simple_event_triggers));
+        let mission_cancel: Vec<Op> = self
+            .flow_mission_cancels
+            .values()
+            .flatten()
+            .cloned()
+            .collect();
         time::build(
             &mut lowered,
             &self.timed,
             frame,
             &self.frame_items,
             self.mission_clock,
+            &mission_cancel,
         );
         let declared_lists: Vec<(String, String)> = self
             .field_lists
@@ -1948,6 +1994,7 @@ impl<'a> Ctx<'a> {
             .collect();
         lowered.slot_lock = self.lock.clone();
         lowered.flows_lock = self.flows_lock.clone();
+        lowered.modules = self.prefixes.clone();
         lowered.warnings.append(&mut self.debug_notes);
         lowered.menu_appends = std::mem::take(&mut self.menu_appends);
         let mut scripts = std::mem::take(&mut self.scripts);
@@ -2136,6 +2183,7 @@ impl<'a> Ctx<'a> {
         if span.line > 0 {
             self.cur_line = span.line;
         }
+        self.note_engine_context(name, span);
         // An empty quick string (`"@"`) breaks the kit's `quick_strings.txt`: it is saved as a line with no
         // text, the next build step's loader drops that line, and every quick string after it moves down
         // by one, so later texts show their neighbour's words (the phone exam, 2026-11-28). An empty text

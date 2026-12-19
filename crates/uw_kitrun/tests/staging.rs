@@ -182,7 +182,8 @@ fn real_kit_build_matches_native_baseline() {
     .unwrap();
     let t = Temp::new("real");
     let staging = t.0.join("staging");
-    let report = build(&opts(&kit, &staging), &python).unwrap();
+    let cache = CacheOptions { enabled: true, dir: Some(t.0.join("cache")) };
+    let report = build_with_cache(&opts(&kit, &staging), &python, &cache).unwrap();
 
     assert!(report.failed_steps.is_empty(), "failed: {:?}", report.failed_steps);
     assert_eq!(report.steps.len(), baseline["steps"].as_array().unwrap().len());
@@ -194,6 +195,16 @@ fn real_kit_build_matches_native_baseline() {
         assert_eq!(file.sha256, want[name]["sha256"].as_str().unwrap(), "{name}");
     }
     assert!(staging.join("report.json").is_file());
+
+    // A second run with the same inputs hits the cache: same outputs, no Python step re-run.
+    let cached = build_with_cache(&opts(&kit, &staging), &python, &cache).unwrap();
+    assert!(cached.failed_steps.is_empty(), "failed: {:?}", cached.failed_steps);
+    assert_eq!(cached.outputs, report.outputs);
+    assert_eq!(cached.kit_hash, report.kit_hash);
+    assert!(cached.steps.iter().all(|s| s.seconds == 0.0));
+    assert!(cached.total_seconds < report.total_seconds, "cache hit must be faster than the full kit run");
+    let on_disk: Report = serde_json::from_str(&fs::read_to_string(staging.join("report.json")).unwrap()).unwrap();
+    assert_eq!(on_disk.outputs, report.outputs);
 }
 
 #[test]
@@ -227,7 +238,7 @@ fn real_kit_build_keeps_earlier_numbers() {
         variables: Some(format!("{seed}uw_kept_probe\n")),
         quick_strings: Some("1\nqstr_UW_kept_probe UW_kept_probe\n".into()),
     };
-    let report = build(&o, &python).unwrap();
+    let report = build_uncached(&o, &python).unwrap();
     assert!(report.failed_steps.is_empty(), "failed: {:?}", report.failed_steps);
     let qs = fs::read_to_string(staging.join("out/quick_strings.txt")).unwrap();
     assert_eq!(qs.lines().nth(1), Some("qstr_UW_kept_probe UW_kept_probe"));

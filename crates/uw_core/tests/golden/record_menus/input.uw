@@ -1,0 +1,4 @@
+// C5.3 record golden: menus table, like-copy.
+new menu.c53_camp like camp {
+  text = "C53 camp."
+}

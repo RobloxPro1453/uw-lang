@@ -41,6 +41,7 @@ pub fn read_record_value(atlas: &Atlas, kind: &str, schema: &Schema, text: &str)
 /// atlas is an explicit argument, so `patch_record_entry` needs no dummy `Ctx`. It lives in
 /// this crate (not `uw_patch`) because it needs `uw_decomp::records::{print_with_blocks,
 /// parse_with_blocks}`, and `uw_patch -> uw_decomp` cycles through `uw_lower`.
+#[allow(clippy::too_many_arguments)] // explicit atlas/schema/error sink keeps this crate free of a Ctx
 pub fn apply_record_fields(
     atlas: &Atlas,
     kind: &str,
@@ -113,7 +114,7 @@ pub fn apply_record_fields(
                     E0218_TROOP_FIELD,
                     format!("`{}` has no `{name}` field to change", copied.name.as_deref().unwrap_or("this record")),
                     *name_span,
-                    None,
+                    Some(format!("write a field of a {kind} the kit schema names; the record was printed without `{name}`")),
                 ));
                 failed = true;
                 continue 'fields;
@@ -126,7 +127,7 @@ pub fn apply_record_fields(
                     E0218_TROOP_FIELD,
                     format!("`{}` has no `{}` field to change", copied.name.as_deref().unwrap_or("this record"), whole.name),
                     *name_span,
-                    None,
+                    Some(format!("write a field of a {kind} the kit schema names; the record was printed without `{}`", whole.name)),
                 ));
                 failed = true;
                 continue 'fields;
@@ -150,12 +151,15 @@ pub fn apply_record_fields(
                 candidates.push(whole.name.as_str());
                 candidates.extend(whole.parts.iter().map(|part| part.name.as_str()));
             }
-            let help = suggest(name, candidates).map(|s| format!("did you mean '{s}'?"));
+            let help = suggest(name, candidates.iter().copied()).map(|s| format!("did you mean '{s}'?")).or_else(|| {
+                let first: Vec<&str> = candidates.iter().copied().take(5).collect();
+                (!first.is_empty()).then(|| format!("write one of: {}…", first.join(", ")))
+            });
             on_error(diag(
                 E0218_TROOP_FIELD,
                 format!("'{name}' is not a field of a {kind}"),
                 *name_span,
-                help.or_else(|| Some(format!("`uw new --from native` writes every {kind} field of the kit"))),
+                help,
             ));
             failed = true;
             continue 'fields;
@@ -201,7 +205,7 @@ pub fn apply_record_fields(
                     E0218_TROOP_FIELD,
                     format!("this {kind} is not read as a {kind} record: {problem}"),
                     span,
-                    None,
+                    Some(format!("write the {kind}'s fields as the kit schema lists them, e.g. `level 22`")),
                 ));
                 return None;
             }
@@ -312,6 +316,7 @@ fn from_scratch_base(
         name: Some(new_id.to_owned()),
         id: None,
         dup: None,
+        names: Default::default(),
         line: None,
         value,
     })
@@ -339,6 +344,7 @@ pub fn patch_record_entry(
 /// renames the copy to `new_id`, as an [`Action::NewRecord`] patch. This is the record-layer
 /// replacement for the legacy text tour (`<kind> <id> like <like> { … }` re-parsed and checked
 /// by `uw_check`'s old front end) that the core build used to take for appended records.
+#[allow(clippy::too_many_arguments)] // public copy entry point mirroring `patch_record_entry`
 pub fn patch_new_record(
     atlas: &Atlas,
     schemas: &[Schema],

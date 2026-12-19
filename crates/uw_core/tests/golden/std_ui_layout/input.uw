@@ -1,0 +1,35 @@
+// U05 std.ui layout exam: the list cursor (`column`, `advance`), `row` writing equal column
+// x's into a caller list, `row_x`, and `grid` returning a cell's bottom-left corner from its
+// row-major index. The components label/title/note move the cursor one row each; `advance`
+// carries the below-screen overflow warning branch.
+var out_a = 0
+var out_b = 0
+var out_c = 0
+var cells_x: list[4] of number
+var last: ui
+
+screen std_ui_layout {
+    on load {
+        let c: list[8] of number
+        ui.column(c, 0.10, 0.64, 0.48, 0.04)
+        let a = ui.label(c, "First row")
+        let b = ui.title(c, "Second row")
+        let d = ui.note(c, "Third row")
+        out_a = c[1]
+        let cw = ui.row(c, cells_x, 3)
+        out_b = cw + ui.row_x(c, 2, 3)
+        out_c = c[1]
+        let (gx, gy) = ui.grid(7, 0.10, 0.40, 4, 0.08, 0.08, 0.01)
+        last = ui.item_image(item.practice_sword, gx, gy, 1)
+        if a == b {
+            out_a = 0
+        }
+        if b == d {
+            out_b = 0
+        }
+    }
+}
+
+on key.pressed(k) {
+    std_ui_layout.start()
+}

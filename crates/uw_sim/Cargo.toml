@@ -6,3 +6,7 @@ license.workspace = true
 description = "Offline Module System operation simulator for UW compiler tests"
 
 [dependencies]
+
+[dev-dependencies]
+uw_core = { path = "../uw_core" }
+uw_atlas = { path = "../uw_atlas" }

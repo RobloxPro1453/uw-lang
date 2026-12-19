@@ -1,0 +1,63 @@
+import sistemler.ekonomi.pazar
+import ozellikler.stamina
+import deneme.stamina as deneme
+
+// main.uw — serbest klasör düzeni örneği (ROADMAP E13 sonrası yeni örnek).
+// Klasör adları derleyiciye bir şey anlatmaz: her .uw dosyası kökten Python gibi içe aktarılır.
+//   sistemler/ekonomi/pazar.uw  -> import sistemler.ekonomi.pazar
+//   ozellikler/stamina.uw       -> import ozellikler.stamina (bağlanan ad: stamina)
+//   deneme/stamina.uw           -> aynı adlı ikinci dosya; `as deneme` ile ayrılır
+//   lib/hesap.uw                -> yalnız onu içe aktaran pazar.uw derlenirken okunur (kitaplık)
+// Mekanik kelime yok: pazar, stamina, akış ve olay dinleyicisi sıradan UW kodu.
+
+const FACE = "0x00000004bf086143259d061a9046e23500000000001db52c0000000000000000"
+
+var serbest_girdi = 0   // 1 olunca Praven sokaklarına bir kez girildi
+
+on game.start {
+    player.raise_attribute(ca.strength, 2)
+    player.raise_attribute(ca.agility, 3)
+    player.raise_attribute(ca.intelligence, 2)
+    player.raise_attribute(ca.charisma, 3)
+    player.raise_skill(skill.athletics, 2)
+    player.raise_skill(skill.trade, 2)
+    player.raise_skill(skill.riding, 1)
+    player.add_gold(200)
+    player.add_item(item.linen_tunic)
+    player.add_item(item.wrapping_boots)
+    player.add_item(item.sword_medieval_a)
+    player.add_item(item.smoked_fish)
+    player.equip_items()
+    player.relocate_near_party(party.town_6, 1)   // Praven'in yanında başla
+    display.message("Serbest Pazar: Praven yakınında 200 dinar. Şehir menüsünden 'Serbest pazar tezgâhı'nı aç; sahnede Alt ile koş, Numpad 1/2/3'ü dene.")
+}
+
+on menu.start_game_0.enter {
+    screen.return()
+}
+
+on menu.start_phase_2.enter {
+    if serbest_girdi == 0 {
+        serbest_girdi = 1
+        player.name = "Kervanci"
+        player.face_keys = FACE
+        mission.jump = mission_template.town_center
+        scene.town_6_center.jump(0)
+        screen.mission()
+    } else {
+        screen.map()
+    }
+}
+
+// Sahnede (görev içinde) kısayollar: pazar akışı, `max 2` olay dinleyicisi ve `as` bağlantısı.
+on key.pressed(numpad_1) {
+    pazar.pazar_turu_baslat()
+}
+
+on key.pressed(numpad_2) {
+    pazar.nabiz_gonder()
+}
+
+on key.pressed(numpad_3) {
+    deneme.rapor()
+}

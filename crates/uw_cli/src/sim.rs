@@ -61,6 +61,18 @@
 //! Every other kit operation refuses with an `UnsupportedOp` error rather
 //! than passing silently, so the list is the whole boundary.
 //!
+//! `uw sim --ui <project>` (U07, `STD_UI_TASARIM.md` §7) lowers a core UW
+//! project with the real compiler, opens every `screen` presentation on a
+//! fresh boot of `uw_sim::Vm` (its `on load`, then one `on run` frame), lays
+//! its overlays out with [`uw_sim::ui::layout_overlays`] and prints NDJSON:
+//! `ui_start`, one `ui_screen` per screen (counts plus `offscreen`,
+//! `overlaps` and `black_on_dark` findings with their visible rectangles),
+//! then `done` with the totals and the screens that have issues. A project
+//! that does not lower or boot is an `error` line plus `done{status:"error"}`
+//! and exit 1; a runtime error inside one screen is a `warnings` entry on
+//! that screen and the report still runs. Without `--ui` the command is the
+//! scenario runner and `--list` unchanged.
+//!
 //! Output is NDJSON on stdout (the `build --json` discipline): `start`, one
 //! `message` per `display_message`, a closing `state`, then `done`. The
 //! `state` line carries the original keys (`globals`, `trigger_result`,
@@ -87,6 +99,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
@@ -728,8 +741,11 @@ pub fn cmd(args: &[String]) -> ExitCode {
         emit(&list_value());
         return ExitCode::SUCCESS;
     }
+    if args.first().map(String::as_str) == Some("--ui") {
+        return run_ui_cmd(&args[1..]);
+    }
     let Some(file) = args.first() else {
-        eprintln!("usage: uw sim <scenario.json> | uw sim --list");
+        eprintln!("usage: uw sim <scenario.json> | uw sim --list | uw sim --ui <project>");
         return ExitCode::FAILURE;
     };
     emit(&json!({"event": "start", "file": file}));
@@ -815,6 +831,278 @@ fn run_scenario(scenario: &Value) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+// --------------------------------------------------------------------------- `uw sim --ui <project>`
+
+fn run_ui_cmd(args: &[String]) -> ExitCode {
+    let Some(project) = args.first() else {
+        eprintln!("usage: uw sim --ui <project>");
+        return ExitCode::FAILURE;
+    };
+    if args.len() > 1 {
+        eprintln!("usage: uw sim --ui <project>");
+        return ExitCode::FAILURE;
+    }
+    emit(&json!({"event": "ui_start", "project": project}));
+    match ui_project_report(project) {
+        Ok((screens, done)) => {
+            for screen in screens {
+                emit(&screen);
+            }
+            emit(&done);
+            ExitCode::SUCCESS
+        }
+        Err(message) => fail_done(message),
+    }
+}
+
+/// Converts one compiler argument to the simulator argument.
+fn ui_sim_arg(arg: &uw_core::Arg) -> Arg {
+    match arg {
+        uw_core::Arg::Int(n) => Arg::Int(*n),
+        uw_core::Arg::Local(s) => Arg::Local(s.clone()),
+        uw_core::Arg::Global(s) => Arg::Global(s.clone()),
+        uw_core::Arg::Reg(r) => Arg::Reg(*r),
+        uw_core::Arg::Name(s) => Arg::Name(s.clone()),
+        uw_core::Arg::ScriptIndex(s) => Arg::Name(s.clone()),
+        uw_core::Arg::Text(s) => Arg::Text(s.clone()),
+    }
+}
+
+/// Converts one compiler operation list to simulator operations.
+fn ui_sim_ops(ops: &[uw_core::Op]) -> Vec<Op> {
+    ops.iter()
+        .map(|op| Op {
+            name: op.name.clone(),
+            args: op.args.iter().map(ui_sim_arg).collect(),
+            neg: op.neg,
+            this_or_next: op.this_or_next,
+        })
+        .collect()
+}
+
+/// Fresh VM for one screen: every lowered script where the engine keeps it, the `game_start`
+/// appends (global initializers) run, and every `screen` registered with its triggers — the same
+/// loader shape as `tests/common/bridge.rs`.
+fn boot_ui_vm(lowered: &uw_core::Lowered) -> Result<Vm, String> {
+    let mut vm = Vm::new();
+    vm.step_limit = 20_000_000;
+    for (name, ops) in &lowered.scripts {
+        vm.add_script(name.clone(), ui_sim_ops(ops));
+    }
+    for (script_name, ops) in &lowered.script_appends {
+        if script_name == "game_start" {
+            let sim_ops = ui_sim_ops(ops);
+            vm.run_ops(&sim_ops).map_err(|e| format!("game_start append: {e}"))?;
+        }
+    }
+    for (table, id, body) in &lowered.overrides {
+        if table == "scripts" {
+            vm.add_script(id.clone(), ui_sim_ops(body.as_deref().unwrap_or(&[])));
+        }
+    }
+    for (name, ops) in &lowered.script_prepends {
+        vm.add_script(format!("__before_{name}"), ui_sim_ops(ops));
+    }
+    for (name, ops) in &lowered.script_appends {
+        if name != "game_start" {
+            vm.add_script(format!("__after_{name}"), ui_sim_ops(ops));
+        }
+    }
+    for p in &lowered.presentations {
+        let id = vm.resolve_name(&format!("prsnt_{}", p.name));
+        let find = |ti: &str| {
+            p.others
+                .iter()
+                .find(|(name, _)| name == ti)
+                .map(|(_, ops)| ui_sim_ops(ops))
+                .unwrap_or_default()
+        };
+        vm.register_presentation(
+            id,
+            uw_sim::PresentationTriggers {
+                on_load: ui_sim_ops(&p.on_load),
+                on_run: ui_sim_ops(&p.on_run),
+                on_event_state_change: find("ti_on_presentation_event_state_change"),
+                on_mouse_enter_leave: find("ti_on_presentation_mouse_enter_leave"),
+                on_mouse_press: find("ti_on_presentation_mouse_press"),
+            },
+        );
+    }
+    Ok(vm)
+}
+
+fn round6(value: f64) -> f64 {
+    let rounded = (value * 1_000_000.0).round() / 1_000_000.0;
+    if rounded == 0.0 { 0.0 } else { rounded }
+}
+
+fn ui_rect_json(rect: uw_sim::ui::Rect) -> Value {
+    json!([
+        round6(rect.left),
+        round6(rect.bottom),
+        round6(rect.right),
+        round6(rect.top),
+    ])
+}
+
+fn hex_colour(rgb: u32) -> String {
+    format!("#{:06X}", rgb & 0x00FF_FFFF)
+}
+
+/// One `ui_screen` NDJSON value from a layout report (pure function: unit-tested).
+fn ui_screen_value(
+    screen: &str,
+    layout: &uw_sim::ui::ScreenLayout,
+    warnings: &[String],
+) -> Value {
+    let offscreen: Vec<Value> = layout
+        .offscreen
+        .iter()
+        .map(|o| {
+            json!({
+                "id": o.id,
+                "kind": o.kind,
+                "text": o.text,
+                "rect": ui_rect_json(o.rect),
+                "sides": o.sides.iter().map(|side| side.as_str()).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let overlaps: Vec<Value> = layout
+        .overlaps
+        .iter()
+        .map(|o| {
+            json!({
+                "below": o.below,
+                "above": o.above,
+                "below_kind": o.below_kind,
+                "above_kind": o.above_kind,
+                "below_text": o.below_text,
+                "above_text": o.above_text,
+                "rect": ui_rect_json(o.intersection),
+            })
+        })
+        .collect();
+    let black_on_dark: Vec<Value> = layout
+        .black_on_dark
+        .iter()
+        .map(|b| {
+            json!({
+                "id": b.id,
+                "kind": b.kind,
+                "text": b.text,
+                "rect": ui_rect_json(b.rect),
+                "text_color": hex_colour(b.text_color),
+                "background": hex_colour(b.background),
+            })
+        })
+        .collect();
+    json!({
+        "event": "ui_screen",
+        "screen": screen,
+        "counts": {
+            "visible": layout.visible_count(),
+            "offscreen": offscreen.len(),
+            "overlaps": overlaps.len(),
+            "black_on_dark": black_on_dark.len(),
+        },
+        "offscreen": offscreen,
+        "overlaps": overlaps,
+        "black_on_dark": black_on_dark,
+        "warnings": warnings,
+    })
+}
+
+/// Lowers the project at `project` (read-only: no lock is written) and lays out every screen.
+/// Returns the `ui_screen` events (sorted by screen name) and the closing `done` summary.
+fn ui_project_report(project: &str) -> Result<(Vec<Value>, Value), String> {
+    ui_project_report_with_atlas(project, None)
+}
+
+/// [`ui_project_report`] with an explicit atlas override (tests pin the checked-in fixture atlas).
+fn ui_project_report_with_atlas(
+    project: &str,
+    atlas_override: Option<PathBuf>,
+) -> Result<(Vec<Value>, Value), String> {
+    let given = PathBuf::from(project);
+    if !given.is_dir() {
+        return Err(format!("{project}: not a folder"));
+    }
+    let dir = crate::enter_home(&given).map_err(|e| format!("{project}: {e}"))?;
+    let dir = dir.canonicalize().unwrap_or(dir);
+    let dir = match dir.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(plain) => PathBuf::from(plain),
+        None => dir,
+    };
+    match crate::detect_project(&dir)? {
+        crate::ProjectKind::Core => {}
+        _ => {
+            return Err(format!(
+                "{project}: uw sim --ui needs a core UW project (an entry file such as main.uw)"
+            ));
+        }
+    }
+    let atlas_path = crate::atlas_path(atlas_override)?;
+    let atlas = uw_atlas::Atlas::from_path(&atlas_path)
+        .map_err(|error| format!("{}: {error}", atlas_path.display()))?;
+    let lock_path = dir.join("slots.lock");
+    let lock = match std::fs::read_to_string(&lock_path) {
+        Ok(text) => uw_core::slots::SlotLock::parse(&text)
+            .map_err(|message| format!("{}: {message}", lock_path.display()))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => uw_core::slots::SlotLock::new(),
+        Err(e) => return Err(format!("{}: {e}", lock_path.display())),
+    };
+    let lowered = crate::core_build::lower_project(&dir, &atlas, &lock, false).map_err(|problems| {
+        problems
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n")
+    })?;
+    // Boot once to fail early when the lowered program cannot initialise; each screen then runs
+    // on its own fresh boot so one screen's state changes cannot leak into the next.
+    boot_ui_vm(&lowered).map_err(|e| format!("{project}: cannot start simulation: {e}"))?;
+    let calibration = uw_sim::ui::Calibration::embedded();
+    let mut presentations: Vec<&uw_core::Presentation> = lowered.presentations.iter().collect();
+    presentations.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut screens = Vec::with_capacity(presentations.len());
+    let (mut total_offscreen, mut total_overlaps, mut total_dark) = (0usize, 0usize, 0usize);
+    let mut with_issues: Vec<String> = Vec::new();
+    for p in &presentations {
+        let screen_name = format!("prsnt_{}", p.name);
+        let mut vm = boot_ui_vm(&lowered)
+            .map_err(|e| format!("{project}: cannot start simulation: {e}"))?;
+        let mut warnings = Vec::new();
+        let open = [Op::new("start_presentation", vec![Arg::Name(screen_name.clone())])];
+        if let Err(error) = vm.run_ops(&open) {
+            warnings.push(format!("on load: {error}"));
+        }
+        if let Err(error) = vm.presentation_frame(0) {
+            warnings.push(format!("on run: {error}"));
+        }
+        let id = vm.resolve_name(&screen_name);
+        let overlays = vm.presentation_overlays(id);
+        let layout = uw_sim::ui::layout_overlays(calibration, overlays);
+        if layout.has_issues() {
+            with_issues.push(screen_name.clone());
+        }
+        total_offscreen += layout.offscreen.len();
+        total_overlaps += layout.overlaps.len();
+        total_dark += layout.black_on_dark.len();
+        screens.push(ui_screen_value(&screen_name, &layout, &warnings));
+    }
+    let done = json!({
+        "event": "done",
+        "status": "ok",
+        "screens": presentations.len(),
+        "offscreen": total_offscreen,
+        "overlaps": total_overlaps,
+        "black_on_dark": total_dark,
+        "screens_with_issues": with_issues,
+    });
+    Ok((screens, done))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -828,7 +1116,7 @@ mod tests {
         assert_eq!(list["supported_ops"], uw_sim::supported_ops().len());
         assert_eq!(list["sim_only_ops"], json!(["str_store_result_string"]));
         let classes = list["classes"].as_array().expect("classes array");
-        assert_eq!(classes.len(), 16, "the 16 supported_ops groups");
+        assert_eq!(classes.len(), 35, "the 35 supported_ops groups");
         let mut names: Vec<String> = Vec::new();
         for class in classes {
             let ops = class["ops"].as_array().expect("ops array");
@@ -1106,5 +1394,132 @@ mod tests {
         assert_eq!((op.name.as_str(), op.neg, op.this_or_next), ("eq", true, false));
         let op = parse_op(&json!(["this_or_next|eq", "reg0", 0])).unwrap();
         assert_eq!((op.name.as_str(), op.neg, op.this_or_next), ("eq", false, true));
+    }
+
+    #[test]
+    fn ui_screen_value_lists_counts_and_findings_with_colours() {
+        use uw_sim::ui::{layout_overlays, Calibration};
+        use uw_sim::{Overlay, Pos};
+        let at = |x_um: i64, y_um: i64| Pos { x_um, y_um, z_um: 0, rot_z_deg: 0 };
+        // Dark panel across the screen bottom-left, with a default-black text on it and one
+        // text spilling past the right edge.
+        let panel = Overlay {
+            kind: "mesh".into(),
+            layer: 1,
+            color: 0x202020,
+            display: true,
+            position: at(0, 0),
+            // 40 x 30 raw mesh units = 0.8 x 0.6 screen units (white plane is 1/50 per unit).
+            size: Pos { x_um: 40_000_000, y_um: 30_000_000, z_um: 0, rot_z_deg: 0 },
+            ..Default::default()
+        };
+        let black_text = Overlay {
+            kind: "text".into(),
+            layer: 2,
+            text: "Black".into(),
+            display: true,
+            position: at(200_000, 200_000),
+            ..Default::default()
+        };
+        let offscreen_text = Overlay {
+            kind: "text".into(),
+            layer: 3,
+            text: "Overflowing".into(),
+            display: true,
+            position: at(990_000, 300_000),
+            ..Default::default()
+        };
+        let layout = layout_overlays(Calibration::embedded(), [&panel, &black_text, &offscreen_text]);
+        let value = ui_screen_value("prsnt_demo", &layout, &[]);
+        assert_eq!(value["event"], "ui_screen");
+        assert_eq!(value["screen"], "prsnt_demo");
+        assert_eq!(value["counts"]["visible"], 3);
+        assert_eq!(value["counts"]["offscreen"], 1);
+        assert_eq!(value["counts"]["black_on_dark"], 1);
+        assert_eq!(value["offscreen"][0]["id"], 3);
+        assert_eq!(value["offscreen"][0]["sides"], json!(["right"]));
+        assert_eq!(value["black_on_dark"][0]["id"], 2);
+        assert_eq!(value["black_on_dark"][0]["text_color"], "#000000");
+        assert_eq!(value["black_on_dark"][0]["background"], "#202020");
+        assert_eq!(value["warnings"], json!([]));
+        let rect = value["black_on_dark"][0]["rect"].as_array().expect("rect array");
+        assert_eq!(rect.len(), 4);
+        assert!((rect[0].as_f64().unwrap() - 0.2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn ui_flag_rejects_a_missing_folder_as_an_error() {
+        let dir = std::env::temp_dir().join(format!("uw-sim-ui-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let err = ui_project_report(&dir.to_string_lossy()).expect_err("missing folder is an error");
+        assert!(err.contains("not a folder"), "{err}");
+    }
+
+    #[test]
+    fn ui_flag_rejects_a_non_core_folder() {
+        let dir = std::env::temp_dir().join(format!("uw-sim-ui-empty-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let err = ui_project_report(&dir.to_string_lossy()).expect_err("an empty folder is not a project");
+        assert!(err.contains("core UW project"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ui_flag_lays_out_a_temp_core_project_through_the_real_lowerer() {
+        let dir = std::env::temp_dir().join(format!("uw-sim-ui-project-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("main.uw"),
+            r#"screen demo {
+    on load {
+        let bg = ui.panel(0.1, 0.1, 0.8, 0.7)
+        bg.color = #202020
+        let t = ui.text("Hello")
+        t.position = (0.2, 0.2)
+        let b = ui.button("Go")
+        b.position = (0.2, 0.3)
+        let wide = ui.text("Wide text")
+        wide.position = (0.99, 0.7)
+        wide.color = #FFFFFF
+        let a = ui.text("Same")
+        a.position = (0.5, 0.5)
+        a.color = #FFFFFF
+        let c = ui.text("Same")
+        c.position = (0.5, 0.5)
+        c.color = #FFFFFF
+    }
+}
+"#,
+        )
+        .unwrap();
+        let atlas = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../uw_core/tests/fixtures/atlas_kit.json")
+            .canonicalize()
+            .expect("fixture atlas");
+        let (screens, done) =
+            ui_project_report_with_atlas(&dir.to_string_lossy(), Some(atlas)).expect("project report");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(screens.len(), 1);
+        let screen = &screens[0];
+        assert_eq!(screen["screen"], "prsnt_uw_main_demo");
+        assert_eq!(
+            screen["counts"],
+            json!({"visible": 6, "offscreen": 1, "overlaps": 1, "black_on_dark": 2}),
+            "{screen}"
+        );
+        assert_eq!(screen["offscreen"][0]["text"], "Wide text");
+        assert_eq!(screen["offscreen"][0]["sides"], json!(["right"]));
+        assert_eq!(screen["overlaps"][0]["below_text"], "Same");
+        assert_eq!(screen["black_on_dark"][0]["text"], "Hello");
+        assert_eq!(screen["black_on_dark"][0]["background"], "#202020");
+        assert_eq!(screen["black_on_dark"][1]["text"], "Go");
+        assert_eq!(done["status"], "ok");
+        assert_eq!(done["screens"], 1);
+        assert_eq!(done["offscreen"], 1);
+        assert_eq!(done["overlaps"], 1);
+        assert_eq!(done["black_on_dark"], 2);
+        assert_eq!(done["screens_with_issues"], json!(["prsnt_uw_main_demo"]));
     }
 }

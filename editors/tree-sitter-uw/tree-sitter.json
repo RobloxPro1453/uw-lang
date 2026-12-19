@@ -1,0 +1,16 @@
+{
+  "grammars": [
+    {
+      "name": "uw",
+      "camelcase": "UW",
+      "scope": "source.uw",
+      "path": ".",
+      "file-types": ["uw"]
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "description": "UW (universal_warband) tree-sitter grammar"
+  }
+}

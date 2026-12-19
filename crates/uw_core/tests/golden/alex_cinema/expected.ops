@@ -12,9 +12,12 @@ OK
       ge $uw_clock_ms, $uw_cinema_shot__due
       assign $uw_cinema_shot__state, -1
       mission_cam_set_mode 0, 500, 0
-      get_player_agent_no :_uw2
-      agent_set_no_dynamics :_uw2, 0
+      get_player_agent_no :_uw5
+      agent_set_no_dynamics :_uw5, 0
+      get_player_agent_no :_uw6
+      agent_set_speed_modifier :_uw6, 100
       assign $uw_cinema_playing, 0
+      clear_omitted_keys
       presentation_set_duration 0
     try_end
     try_begin
@@ -42,6 +45,12 @@ OK
       mission_cam_animate_to_position pos53, 6000, 0
       get_player_agent_no :_uw1
       agent_set_no_dynamics :_uw1, 1
+      get_player_agent_no :_uw2
+      agent_set_speed_modifier :_uw2, 0
+      get_player_agent_no :_uw3
+      agent_set_attack_action :_uw3, -2, 0
+      get_player_agent_no :_uw4
+      agent_set_defend_action :_uw4, -2, 0
       assign $uw_cinema_playing, 1000
       start_presentation prsnt_uw_cinema_chapter_title
       try_begin
@@ -62,26 +71,14 @@ OK
 == script uw_ui_top_center
   store_script_param :w, 1
   store_script_param :h, 2
-  store_sub :_uw62, 1000, :w
-  store_mul :_uw63, :_uw62, 1000
-  val_div :_uw63, 2000
-  assign :_uw64, :_uw63
-  store_sub :_uw65, 730, :h
-  assign :_uw66, :_uw65
-  assign reg52, :_uw64
-  assign reg53, :_uw66
-
-== script uw_ui_text_at
-  store_script_param :x, 1
-  store_script_param :y, 2
-  create_text_overlay :_uw93, s37
-  assign :t, :_uw93
-  init_position pos53
-  set_fixed_point_multiplier 1000
-  position_set_x pos53, :x
-  position_set_y pos53, :y
-  overlay_set_position :t, pos53
-  assign reg0, :t
+  store_sub :_uw66, 1000, :w
+  store_mul :_uw67, :_uw66, 1000
+  val_div :_uw67, 2000
+  assign :_uw68, :_uw67
+  store_sub :_uw69, 730, :h
+  assign :_uw70, :_uw69
+  assign reg52, :_uw68
+  assign reg53, :_uw70
 
 == script uw_flow_step
   call_script script_uw_cinema_shot__step
@@ -90,6 +87,7 @@ OK
   try_begin
     eq $uw_in_mission, 1
     assign $uw_cinema_shot__state, 0
+    assign $uw_cinema_shot__due, 0
     assign $uw_in_mission, 0
   try_end
   call_script script_uw_flow_step
@@ -112,50 +110,93 @@ OK
   assign $uw_in_mission, 1
   call_script script_uw_flow_step
 
-== mission_trigger 0 (every 0) -> with_player
+== mission_trigger 0 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_cinema_playing, 0
+
+== mission_trigger 1 (every 0) -> with_player
   conditions:
     (none)
   body:
     call_script script_uw_mission_frame
 
-== mission_trigger 1 (event ti_before_mission_start) -> with_player
+== mission_trigger 2 (event ti_before_mission_start) -> with_player
   conditions:
     (none)
   body:
+    assign $uw_cinema_shot__state, 0
+    assign $uw_cinema_shot__due, 0
     assign $uw_frame_last, -1
 
 == simple_trigger 0 (every 0)
   call_script script_uw_flow_map
 
-== scheduled cinema:10 Mission on key.pressed(numpad_3)
+== scheduled cinema:17 Mission on key.pressed(numpad_3)
   kind Continuous phase 0 ops 5
 
 == scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
   kind Continuous phase 0 ops 3
 
-== presentation uw_cinema_chapter_title flags [] mesh None ti_on_presentation_load
+== presentation uw_cinema_chapter_title flags [] mesh None ti_on_presentation_load ti_on_presentation_run
   on_load:
     presentation_set_duration 999999
-    call_script script_uw_ui_top_center, 200, 20
-    assign :_uw3, reg52
-    assign :_uw4, reg53
-    assign :x, :_uw3
-    assign :y, :_uw4
     str_store_string s27, "@Chapter I - The Road to Praven"
-    str_store_string_reg s37, s27
-    call_script script_uw_ui_text_at, :x, :y
-    assign :_uw5, reg0
-    assign :t, :_uw5
-    overlay_set_color :t, 16777215
+    create_text_overlay :_uw7, s27, tf_center_justify
+    assign :t, :_uw7
+    call_script script_uw_ui_top_center, 0, 20
+    assign :_uw8, reg52
+    assign :_uw9, reg53
+    assign :x, :_uw8
+    assign :y, :_uw9
     init_position pos53
     set_fixed_point_multiplier 1000
-    position_set_x pos53, 1500
-    position_set_y pos53, 1500
-    overlay_set_size :t, pos53
+    position_set_x pos53, :x
+    position_set_y pos53, :y
+    overlay_set_position :t, pos53
+    overlay_set_color :t, 16777215
+    init_position pos54
+    set_fixed_point_multiplier 1000
+    position_set_x pos54, 1500
+    position_set_y pos54, 1500
+    overlay_set_size :t, pos54
   on_run:
-    (none)
+    assign :_uw_inl0_k, key_w
+    omit_key_once :_uw_inl0_k
+    assign :_uw_inl1_k, key_a
+    omit_key_once :_uw_inl1_k
+    assign :_uw_inl2_k, key_s
+    omit_key_once :_uw_inl2_k
+    assign :_uw_inl3_k, key_d
+    omit_key_once :_uw_inl3_k
+    assign :_uw_inl4_k, key_up
+    omit_key_once :_uw_inl4_k
+    assign :_uw_inl5_k, key_down
+    omit_key_once :_uw_inl5_k
+    assign :_uw_inl6_k, key_left
+    omit_key_once :_uw_inl6_k
+    assign :_uw_inl7_k, key_right
+    omit_key_once :_uw_inl7_k
+    assign :_uw_inl8_k, key_space
+    omit_key_once :_uw_inl8_k
+    assign :_uw_inl9_k, key_left_mouse_button
+    omit_key_once :_uw_inl9_k
+    assign :_uw_inl10_k, key_right_mouse_button
+    omit_key_once :_uw_inl10_k
+    assign :_uw_inl11_k, key_middle_mouse_button
+    omit_key_once :_uw_inl11_k
+    assign :_uw_inl12_k, key_mouse_scroll_up
+    omit_key_once :_uw_inl12_k
+    assign :_uw_inl13_k, key_mouse_scroll_down
+    omit_key_once :_uw_inl13_k
+    assign :_uw_inl14_k, key_left_shift
+    omit_key_once :_uw_inl14_k
+    assign :_uw_inl15_k, key_left_control
+    omit_key_once :_uw_inl15_k
+    assign :_uw_inl16_k, key_left_alt
+    omit_key_once :_uw_inl16_k
 
 == script_origins
-  uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 assign:6 start_presentation:6 try_begin:7 eq:7 assign:7 store_add:7 try_end:7 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
-  uw_ui_top_center std/ui.uw:50 [store_script_param:50 store_script_param:50 store_sub:51 store_mul:51 val_div:51 assign:51 store_sub:51 assign:51 assign:51 assign:51]
-  uw_ui_text_at std/ui.uw:94 [store_script_param:94 store_script_param:94 create_text_overlay:95 assign:95 init_position:96 set_fixed_point_multiplier:96 position_set_x:96 position_set_y:96 overlay_set_position:96 assign:97]
+  uw_cinema_shot features/cinema.uw:2 [try_begin:2 eq:2 assign:2 val_add:2 val_mod:2 store_mul:2 val_add:2 try_begin:2 get_player_agent_no:2 agent_get_position:2 position_move_y:3 position_move_z:3 mission_cam_set_mode:4 mission_cam_set_position:4 position_move_y:5 mission_cam_animate_to_position:5 get_player_agent_no:6 agent_set_no_dynamics:6 get_player_agent_no:6 agent_set_speed_modifier:6 get_player_agent_no:7 agent_set_attack_action:7 get_player_agent_no:7 agent_set_defend_action:7 assign:8 start_presentation:8 try_begin:9 eq:9 assign:9 store_add:9 try_end:9 try_end:2 try_begin:2 ge:2 assign:2 try_end:2 assign:2 else_try:2 assign:2 try_end:2]
+  uw_ui_top_center std/ui.uw:113 [store_script_param:113 store_script_param:113 store_sub:114 store_mul:114 val_div:114 assign:114 store_sub:114 assign:114 assign:114 assign:114]

@@ -1,0 +1,238 @@
+// features/envoys.uw — envoy and courier missions. One envoy travels at a time:
+// dispatch pays the chancery fee, arms an `after 2 days` flow (flows.lock keeps
+// its fid), and `resolve_envoy` decides the court's answer from trust, the day's
+// political weather and the player's persuasion, changes the treaty or tribute,
+// and queues a report letter on the notice board.
+
+import state
+import treaties
+import notices
+
+const WAR = 5
+const TRUCE = 1
+const TRADE = 2
+const DEFENSE = 3
+const ALLIANCE = 4
+
+const MISSION_IMPROVE = 0
+const MISSION_TRUCE = 1
+const MISSION_TRADE = 2
+const MISSION_DEFENSE = 3
+const MISSION_ALLIANCE = 4
+const MISSION_DEMAND_TRIBUTE = 5
+const MISSION_OFFER_TRIBUTE = 6
+const MISSION_CONDOLENCE = 7
+
+const COST_IMPROVE = 30
+const COST_TREATY = 40
+const COST_TRIBUTE = 50
+const COST_CONDOLENCE = 60
+const TRIBUTE_DAYS = 30
+const TRIBUTE_PAY_DAYS = 15
+const TRIBUTE_GOLD = 25
+
+var envoy_flow: flow
+var envoy_active = 0
+var envoy_target: faction
+var envoy_mission = 0
+var envoy_report: text
+var envoys_sent = 0
+var envoys_succeeded = 0
+
+fn mission_name(m: number) -> text {
+    if m == MISSION_IMPROVE {
+        return "courtesy mission"
+    } else if m == MISSION_TRUCE {
+        return "ceasefire proposal"
+    } else if m == MISSION_TRADE {
+        return "trade pact proposal"
+    } else if m == MISSION_DEFENSE {
+        return "defensive pact proposal"
+    } else if m == MISSION_ALLIANCE {
+        return "alliance proposal"
+    } else if m == MISSION_DEMAND_TRIBUTE {
+        return "demand for tribute"
+    } else if m == MISSION_OFFER_TRIBUTE {
+        return "offer of tribute"
+    }
+    return "condolence delegation"
+}
+
+fn mission_cost(m: number) -> number {
+    if m == MISSION_IMPROVE {
+        return COST_IMPROVE
+    } else if m == MISSION_CONDOLENCE {
+        return COST_CONDOLENCE
+    } else if m == MISSION_DEMAND_TRIBUTE or m == MISSION_OFFER_TRIBUTE {
+        return COST_TRIBUTE
+    }
+    return COST_TREATY
+}
+
+// Whether the court has any reason to receive this mission today (purse is checked
+// at dispatch so the option stays visible and explains an empty purse in words).
+fn available(f: faction, m: number) -> bool {
+    state.ensure_world()
+    if envoy_active == 1 {
+        return false
+    }
+    if m == MISSION_IMPROVE {
+        return true
+    } else if m == MISSION_TRUCE {
+        return treaties.p_at_war(f)
+    } else if m == MISSION_TRADE {
+        return treaties.can_trade(f)
+    } else if m == MISSION_DEFENSE {
+        return treaties.can_defense(f)
+    } else if m == MISSION_ALLIANCE {
+        return treaties.can_alliance(f)
+    } else if m == MISSION_DEMAND_TRIBUTE {
+        return treaties.can_demand_tribute(f)
+    } else if m == MISSION_OFFER_TRIBUTE {
+        return treaties.can_offer_tribute(f)
+    } else if m == MISSION_CONDOLENCE {
+        return treaties.p_mourning(f) > 0
+    }
+    return false
+}
+
+fn dispatch_envoy(target: faction, mission: number) -> bool {
+    state.ensure_world()
+    if envoy_active == 1 {
+        display.message("An envoy is already on the road; wait for the courier's return.")
+        return false
+    }
+    if not available(target, mission) {
+        display.message("The court of {target.name} has no reason to receive that envoy right now.")
+        return false
+    }
+    let cost = mission_cost(mission)
+    if player.gold < cost {
+        display.message("That envoy needs {cost} denars for gifts, scribes and escort; your purse holds {player.gold}.")
+        return false
+    }
+    player.remove_gold(cost)
+    envoy_active = 1
+    envoy_target = target
+    envoy_mission = mission
+    envoys_sent += 1
+    let mname = mission_name(mission)
+    display.message("Your envoy rides for {target.name}: {mname}. The courier will return in two days.")
+    envoy_flow.cancel()
+    envoy_flow = start envoy_courier()
+    return true
+}
+
+// The travel flow: waits two game days on the map clock, then resolves the mission.
+fn envoy_courier() {
+    wait 2 days
+    resolve_envoy()
+}
+
+// Resolves the pending mission once the travel flow finishes. Kept as one function
+// with plain if branches so a headless test can set the globals and call it directly.
+fn resolve_envoy() {
+    state.ensure_world()
+    envoy_active = 0
+    let f = envoy_target
+    let mission = envoy_mission
+    let idx = state.kingdom_index(f)
+    if idx < 0 {
+        return
+    }
+    let wind = state.weather(idx, 11, 7)
+    let bonus = 0
+    if skill.persuasion.level(troop.player) > 0 {
+        bonus = 4
+    }
+    let support = f.divan_trust + wind / 2 + bonus
+
+    if mission == MISSION_IMPROVE {
+        treaties.p_add_trust(f, 8)
+        envoys_succeeded += 1
+        envoy_report = "Your courtesy envoy returns from {f.name} with gifts exchanged and good wishes. The court's trust rises to {f.divan_trust}."
+    } else if mission == MISSION_TRUCE {
+        if support >= 58 {
+            treaties.p_make_truce(f)
+            envoys_succeeded += 1
+            envoy_report = "{f.name} accepts the ceasefire. The guns fall silent for twenty days, and trust now stands at {f.divan_trust}."
+        } else {
+            treaties.p_add_trust(f, -2)
+            envoy_report = "{f.name} dismisses your envoy: its lords still want blood. The war goes on (trust {f.divan_trust})."
+        }
+    } else if mission == MISSION_TRADE {
+        if support >= 70 {
+            treaties.p_sign_trade(f)
+            envoys_succeeded += 1
+            envoy_report = "{f.name} seals a trade pact with you for forty days. Caravans will remember the day (trust {f.divan_trust})."
+        } else {
+            treaties.p_add_trust(f, -2)
+            envoy_report = "{f.name} will not open its markets yet; its merchants doubt your word (trust {f.divan_trust})."
+        }
+    } else if mission == MISSION_DEFENSE {
+        if support >= 80 {
+            treaties.p_sign_defense(f)
+            envoys_succeeded += 1
+            envoy_report = "{f.name} signs a defensive pact with you for sixty days. Its border lords are watching your banner now (trust {f.divan_trust})."
+        } else {
+            treaties.p_add_trust(f, -3)
+            envoy_report = "{f.name} refuses to bind its levies to your quarrels (trust {f.divan_trust})."
+        }
+    } else if mission == MISSION_ALLIANCE {
+        if support >= 88 {
+            treaties.p_sign_alliance(f)
+            envoys_succeeded += 1
+            envoy_report = "{f.name} has sworn an alliance with you for eighty days. Its heralds will sing your name in the halls (trust {f.divan_trust})."
+        } else {
+            treaties.p_add_trust(f, -4)
+            envoy_report = "{f.name} declines the alliance; its king will not kneel to a newcomer's banner (trust {f.divan_trust})."
+        }
+    } else if mission == MISSION_DEMAND_TRIBUTE {
+        let might = f.divan_war_days * 5 + wind / 2 + bonus
+        if might >= 72 {
+            treaties.start_tribute_in(f, TRIBUTE_DAYS)
+            treaties.p_add_trust(f, -8)
+            envoys_succeeded += 1
+            envoy_report = "{f.name} yields to your demand: the war ends and tribute of {TRIBUTE_GOLD} denars a day will reach you for {TRIBUTE_DAYS} days. Its court resents the price."
+        } else {
+            treaties.p_add_trust(f, -5)
+            envoy_report = "{f.name} laughs at your demand and sends the envoy back under guard. The war continues (war {f.divan_war_days} days)."
+        }
+    } else if mission == MISSION_OFFER_TRIBUTE {
+        if support >= 50 {
+            treaties.start_tribute_out(f, TRIBUTE_PAY_DAYS)
+            envoys_succeeded += 1
+            envoy_report = "{f.name} accepts your tribute: war ends at once and you will pay {TRIBUTE_GOLD} denars a day for {TRIBUTE_PAY_DAYS} days. Forget one payment and the truce dies."
+        } else {
+            treaties.p_add_trust(f, -2)
+            envoy_report = "{f.name} scorns your gold; its lords prefer to take your purse on the field (war continues)."
+        }
+    } else {
+        let received = treaties.condolences_received(f)
+        if received {
+            envoys_succeeded += 1
+            envoy_report = "Your condolence delegation is received with quiet thanks in {f.name}. The court's grief eases and its trust rises to {f.divan_trust}."
+        } else {
+            envoy_report = "Your delegation reaches {f.name} after the court's mourning has ended. The courtesy is noted, and trust rises to {f.divan_trust}."
+        }
+    }
+    notices.notify(divan_envoy_report, f)
+}
+
+fn envoy_status_line() -> text {
+    state.ensure_world()
+    if envoy_active == 0 {
+        return "Envoys sent {envoys_sent}, succeeded {envoys_succeeded}. No envoy is on the road."
+    }
+    let f = envoy_target
+    return "Envoys sent {envoys_sent}, succeeded {envoys_succeeded}. An envoy is on the road to {f.name}; the courier returns in two days."
+}
+
+// The report letter opened by the hourly queue.
+menu divan_envoy_report {
+    flags = (mnf.disable_all_keys, text_color(#000000))
+    text = "A COURIER FROM THE DIVAN^^{envoy_report}"
+    option continue "Continue" {
+        screen.return()
+    }
+}

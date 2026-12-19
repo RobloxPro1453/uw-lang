@@ -28,9 +28,10 @@ impl<'a> Ctx<'a> {
                 })
             }
             [feature, name] => {
+                let (feature, name) = self.qualify(feature, name);
                 let key = (feature.clone(), name.clone());
                 self.globals.get(&key).map(|range| Var::Global {
-                    name: self.global_for(feature, name),
+                    name: self.global_for(&feature, &name),
                     range: *range,
                 })
             }
@@ -135,7 +136,7 @@ impl<'a> Ctx<'a> {
         if self.user_fn(&parts).is_some() {
             let key = match parts.as_slice() {
                 [name] => (self.feature.clone(), name.clone()),
-                [feature, name] => (feature.clone(), name.clone()),
+                [feature, name] => self.qualify(feature, name),
                 _ => return None,
             };
             return self.fn_kinds.get(&key).cloned();
@@ -217,7 +218,7 @@ impl<'a> Ctx<'a> {
                 }
                 let key = match list.parts.as_slice() {
                     [name] => Some((self.feature.clone(), name.text.clone())),
-                    [feature, name] => Some((feature.text.clone(), name.text.clone())),
+                    [feature, name] => Some(self.qualify(&feature.text, &name.text)),
                     _ => None,
                 };
                 if let Some(kind) = key.and_then(|key| self.list_kinds.get(&key).cloned()) {
@@ -262,7 +263,19 @@ impl<'a> Ctx<'a> {
             [name] if self.screens.contains_key(&(self.feature.clone(), name.clone())) => Some("presentation".to_owned()),
             [name] if self.menus.contains_key(&(self.feature.clone(), name.clone())) => Some("menu".to_owned()),
             [name] => self.global_kinds.get(&(self.feature.clone(), name.clone())).cloned(),
-            [kind, _] if self.record_ref(&parts).is_some() => Some(kind.clone()),
+            [feature, name] => {
+                let key = self.qualify(feature, name);
+                if self.screens.contains_key(&key) {
+                    return Some("presentation".to_owned());
+                }
+                if self.menus.contains_key(&key) {
+                    return Some("menu".to_owned());
+                }
+                if let Some(kind) = self.global_kinds.get(&key) {
+                    return Some(kind.clone());
+                }
+                self.record_ref(&parts).is_some().then(|| feature.clone())
+            }
             _ => None,
         }
     }
@@ -342,6 +355,18 @@ impl<'a> Ctx<'a> {
                 return vec!["presentation".to_owned()];
             }
             if self.menus.contains_key(&(self.feature.clone(), name.clone())) {
+                return vec!["menu".to_owned()];
+            }
+        }
+        if let [feature, name] = object {
+            let key = self.qualify(feature, name);
+            if let Some(kind) = self.global_kinds.get(&key) {
+                return vec![kind.clone()];
+            }
+            if self.screens.contains_key(&key) {
+                return vec!["presentation".to_owned()];
+            }
+            if self.menus.contains_key(&key) {
                 return vec!["menu".to_owned()];
             }
         }

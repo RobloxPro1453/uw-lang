@@ -1,0 +1,4 @@
+// C5.3 record golden: scene_props table, like-copy with a flag list.
+new scene_prop.c53_table like table_tavern {
+  scene_prop_flags = [sokf_moveable, sokf_destructible]
+}

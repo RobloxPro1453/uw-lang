@@ -1,17 +1,28 @@
 // probe.uw — two mistakes the compiler cannot see, so only the game finds them.
+//
+// Both pass party id 24000, which is not a real party: the engine's own party operations reject it
+// with a script error and the game goes on (docs/KNOWLEDGE.md, 2026-12-12, in game: Invalid Party ID
+// 24000 in party_relocate_near_party and str_store_party_name). The id is a number written as a
+// party on purpose: the compiler cannot see that no such party exists.
 
-var picked = 0   // where the wrong read lands
+var fired = 0
 
-// 1. An index past the end of a list: the player's party has only a few troop stacks,
-//    and this asks for one five places after the last.
-fn out_of_list() {
-    let count = party.main_party.num_companion_stacks
-    picked = party.main_party.stack_get_troop_id(count + 5)
+// 1. Move the player's party next to a non-existent party (party_relocate_near_party, opcode 1623).
+fn bad_party_move() {
+    party.main_party.relocate_near_party(24000, 1)
 }
 
-// 2. A call to a script that does not exist: script number 99999 is far past the game's last script.
-//    (Through a variable: written as a bare number the kit itself refuses it, see CHECKUP.)
-fn missing_script() {
-    let id = 99999
-    call.script(id)
+// 2. Read the name of a non-existent party (str_store_party_name, opcode 2330).
+fn bad_party_name() {
+    let place = text.store_party_name(24000)
+}
+
+// Fires once, from the game clock on the campaign map: character creation is over and the red
+// SCRIPT ERROR lines are on screen.
+fn fire() {
+    if fired == 0 {
+        fired = 1
+        bad_party_move()
+        bad_party_name()
+    }
 }

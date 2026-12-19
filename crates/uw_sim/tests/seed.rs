@@ -9,28 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uw_sim::{Arg, Op, Pos, Seed, Vm};
 
-fn global(name: &str) -> Arg {
-    Arg::Global(format!("${name}"))
-}
-
-fn op(name: &str, args: Vec<Arg>) -> Op {
-    Op::new(name, args)
-}
-
-fn name(s: &str) -> Arg {
-    Arg::Name(s.into())
-}
-
-/// Wraps `condition` in the try_begin shape the compiler writes for a guard:
-/// the guarded assign runs only when the condition holds.
-fn guarded(condition: Op, flag: &str) -> Vec<Op> {
-    vec![
-        Op::new("try_begin", vec![]),
-        condition,
-        op("assign", vec![global(flag), Arg::Int(1)]),
-        Op::new("try_end", vec![]),
-    ]
-}
+mod common;
+use common::{guarded, name, op};
 
 #[test]
 fn seeded_hero_reads_true_and_unseeded_troop_reads_false() {

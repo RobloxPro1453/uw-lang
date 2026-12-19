@@ -9,17 +9,8 @@
 
 use uw_sim::{Arg, Op, SlotSpace, Vm};
 
-fn global(name: &str) -> Arg {
-    Arg::Global(format!("${name}"))
-}
-
-fn local(name: &str) -> Arg {
-    Arg::Local(format!(":{name}"))
-}
-
-fn op(name: &str, args: Vec<Arg>) -> Op {
-    Op::new(name, args)
-}
+mod common;
+use common::{global, local, op};
 
 fn run(ops: Vec<Op>) -> Vm {
     let mut vm = Vm::new();

@@ -1,0 +1,132 @@
+// features/std_ui_calibration.uw — U04 calibration layer exam: every std/ui.uw helper called once with
+// known coordinates, so the lowered ops pin every overlay position and size. The constants pin the
+// screen measurements (screen_w 1, screen_h 0.75, px_aspect 0.75, text_color #FFFFFF) and the dx /
+// size-1 calibration numbers; the `*_at` calls pin the left-bottom dx compensation and the light default
+// text colour; the width forms (`slider_w`, `text_box_w`, `combo_w`, `listbox_wh`, `checkbox_s`) pin the
+// `w / ui_w1_*` size calculation. Esc or the Close button ends it; K opens it.
+var close: ui
+var screen_w_seen = 0
+var screen_h_seen = 0
+var px_aspect_seen = 0
+var text_color_seen = 0
+var dx_slider_seen = 0
+var dx_text_box_seen = 0
+var dx_combo_button_seen = 0
+var dx_combo_label_seen = 0
+var dx_game_button_seen = 0
+var w1_slider_seen = 0
+var w1_text_box_seen = 0
+var w1_combo_button_seen = 0
+var w1_combo_label_seen = 0
+var w1_checkbox_seen = 0
+var h1_checkbox_seen = 0
+var w1_listbox_seen = 0
+var h1_listbox_seen = 0
+var anchors_x = 0
+var anchors_y = 0
+
+screen std_ui_calibration {
+    on load {
+        screen_w_seen = ui.screen_w
+        screen_h_seen = ui.screen_h
+        px_aspect_seen = ui.px_aspect
+        text_color_seen = ui.text_color
+        dx_slider_seen = ui.ui_dx_slider
+        dx_text_box_seen = ui.ui_dx_text_box
+        dx_combo_button_seen = ui.ui_dx_combo_button
+        dx_combo_label_seen = ui.ui_dx_combo_label
+        dx_game_button_seen = ui.ui_dx_game_button
+        w1_slider_seen = ui.ui_w1_slider
+        w1_text_box_seen = ui.ui_w1_text_box
+        w1_combo_button_seen = ui.ui_w1_combo_button
+        w1_combo_label_seen = ui.ui_w1_combo_label
+        w1_checkbox_seen = ui.ui_w1_checkbox
+        h1_checkbox_seen = ui.ui_h1_checkbox
+        w1_listbox_seen = ui.ui_w1_listbox
+        h1_listbox_seen = ui.ui_h1_listbox
+
+        let (blx, bly) = ui.bottom_left(0.2, 0.1)
+        let (bcx, bcy) = ui.bottom_center(0.2, 0.1)
+        let (brx, bry) = ui.bottom_right(0.2, 0.1)
+        let (clx, cly) = ui.center_left(0.2, 0.1)
+        let (ccx, ccy) = ui.center(0.2, 0.1)
+        let (crx, cry) = ui.center_right(0.2, 0.1)
+        let (tlx, tly) = ui.top_left(0.2, 0.1)
+        let (tcx, tcy) = ui.top_center(0.2, 0.1)
+        let (trx, try_) = ui.top_right(0.2, 0.1)
+        anchors_x = blx + bcx + brx + clx + ccx + crx + tlx + tcx + trx
+        anchors_y = bly + bcy + bry + cly + ccy + cry + tly + tcy + try_
+
+        let bg = ui.panel(0.05, 0.05, 0.95, 0.70)
+        bg.color = #141923
+        let (bbg, bfill) = ui.bar(0.10, 0.60, 0.20, 0.015, #3FA34D, #202020, 200)
+        ui.bar_update(bfill, 50, 100, 0.20, 0.015)
+        ui.bar_update(bfill, 50, 0, 0.20, 0.015)
+        let blabel = ui.bar_label(0.10, 0.62, 0.015)
+
+        let title = ui.text_at("Calibration", 0.10, 0.55)
+        let btn = ui.button_at("Plain", 0.20, 0.55)
+        let probe = ui.mesh_at(mesh.white_plane, 0.30, 0.55)
+        let img = ui.image_button_at(mesh.white_plane, mesh.white_plane, 0.40, 0.55)
+        let slider = ui.interactive_slider_at(0, 100, 0.10, 0.48)
+        let prog = ui.progress_at(0, 100, 0.30, 0.48)
+        let combo = ui.combo_button_at(0.10, 0.42)
+        let clabel = ui.combo_label_at(0.30, 0.42)
+        let box = ui.text_box_at(0.10, 0.36)
+        let sbox = ui.simple_text_box_at(0.30, 0.36)
+        let nbox = ui.number_box_at(0, 50, 0.10, 0.30)
+        let lbox = ui.listbox_at(0.30, 0.30)
+        let gbtn = ui.game_button_at("Camp", 0.10, 0.24)
+        let igbtn = ui.in_game_button_at("Close", 0.30, 0.24)
+        let sword = ui.mesh_with_item_at(item.practice_sword, 0.50, 0.55)
+        let face = ui.mesh_tableau_at(-1, tableau_material.troop_note_mesh, troop.npc1, 0.58, 0.55)
+        let facebtn = ui.image_button_tableau_at(-1, tableau_material.troop_note_mesh, troop.npc1, 0.66, 0.55)
+
+        let (r1, r2, r3) = ui.table_row(0.10, 0.70, 0.20, 0.10, "Name", "Count", "Note")
+        let (h1, h2, h3) = ui.table_header(0.10, 0.66, 0.20, 0.10, #E8D9A0, "H1", "H2", "H3")
+        let rule = ui.table_rule(0.10, 0.64, 0.30)
+        let band = ui.table_band(0.10, 0.58, 0.30, 0.04)
+
+        let tick = ui.checkbox(0.50, 0.24, "Check", true)
+        let (track, knob) = ui.slider_at(0.50, 0.18, 0.20, 0.5)
+        ui.slider_move(knob, 0.50, 0.18, 0.20, 0.8)
+        let tog = ui.settings_toggle(0.50, 0.12, 0.10, "Toggle", false)
+        let (strack, sknob) = ui.settings_slider(0.50, 0.06, 0.10, "Volume", 0.15, 0.25)
+        let (sv, sm, sp) = ui.settings_stepper(0.50, 0.72, 0.10, "Step", "40")
+        let sbtn = ui.settings_action(0.50, 0.66, 0.10, "Defaults", "Reset")
+
+        let area = ui.scrollable_at(0.10, 0.10, 0.25, 0.10)
+        let lv = ui.list_view(0.40, 0.10)
+
+        let wslider = ui.slider_w(0.10, 0.54, 0.393)
+        let wtext = ui.text_box_w(0.30, 0.54, 0.57)
+        let wcombo = ui.combo_w(0.50, 0.54, 0.5)
+        let wlist = ui.listbox_wh(0.10, 0.02, 0.452, 0.174)
+        let wcheck = ui.checkbox_s(0.70, 0.42, 0.05)
+
+        close = ui.button_at("X", 0.80, 0.05)
+        ui.show(bg, true)
+    }
+    on event_state_change(o) {
+        if o == close {
+            presentation.duration = 0
+        }
+    }
+    on run {
+        if key.pressed(escape) {
+            presentation.duration = 0
+        }
+    }
+}
+
+on mission.escape_pressed when game.is_presentation_active(std_ui_calibration) {
+    presentation.duration = 0
+}
+
+on key.pressed(k) {
+    std_ui_calibration.start()
+}
+
+on key.pressed(numpad_0) {
+    ui.keep_alive(std_ui_calibration)
+}

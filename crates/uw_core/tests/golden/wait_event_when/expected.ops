@@ -1,0 +1,101 @@
+OK
+
+== script_append game_start
+  assign $uw_wait_event_when_seen, 0
+
+== script uw_wait_event_when_f__step
+  assign :_uw_flow_state, $uw_wait_event_when_f__state
+  try_begin
+    eq :_uw_flow_state, 1
+    neq $uw_wait_event_when__uw_ev_wait_event_when_f_1, 0
+    assign :q, $uw_wait_event_when__uw_ev_wait_event_when_f_1_p0
+    assign $uw_wait_event_when__uw_ev_wait_event_when_f_1, 0
+    assign $uw_wait_event_when_f__state, -1
+    assign $uw_wait_event_when_seen, :q
+  try_end
+  try_begin
+    lt $uw_wait_event_when_f__state, 0
+    assign $uw_wait_event_when_f__state, 0
+  try_end
+
+== script uwon_wait_event_when_done_1
+  store_script_param :q, 1
+  try_begin
+    eq :q, 3000
+    try_begin
+      eq $uw_wait_event_when_f__state, 1
+      eq $uw_wait_event_when__uw_ev_wait_event_when_f_1, 0
+      assign $uw_wait_event_when__uw_ev_wait_event_when_f_1_p0, :q
+      assign $uw_wait_event_when__uw_ev_wait_event_when_f_1, 1000
+    try_end
+  try_end
+
+== script uw_wait_event_when_f
+  try_begin
+    eq $uw_wait_event_when_f__state, 0
+    assign $uw_wait_event_when_f__state, -2
+    val_add $uw_wait_event_when_f__gen, 1
+    val_mod $uw_wait_event_when_f__gen, 32768
+    store_mul :_uw_flow_handle, $uw_wait_event_when_f__gen, 65536
+    val_add :_uw_flow_handle, 1
+    try_begin
+      try_begin
+        eq $uw_wait_event_when_f__state, -2
+        assign $uw_wait_event_when_f__state, 1
+        assign $uw_wait_event_when__uw_ev_wait_event_when_f_1, 0
+      try_end
+    try_end
+    try_begin
+      lt $uw_wait_event_when_f__state, 0
+      assign $uw_wait_event_when_f__state, 0
+    try_end
+    assign reg0, :_uw_flow_handle
+  else_try
+    assign reg0, -1
+  try_end
+
+== script uw_wait_event_when_go
+  call_script script_uw_wait_event_when_f
+  call_script script_uw_wait_event_when_done, 2000
+
+== script uw_wait_event_when_done
+  store_script_param :_uw_value1, 1
+  call_script script_uwon_wait_event_when_done_1, :_uw_value1
+
+== script uw_flow_step
+  call_script script_uw_wait_event_when_f__step
+
+== script uw_mission_frame
+  store_mission_timer_c_msec :uw_timer
+  assign :uw_frame_ms, 0
+  try_begin
+    ge $uw_frame_last, 0
+    store_sub :uw_frame_ms, :uw_timer, $uw_frame_last
+    val_clamp :uw_frame_ms, 0, 1001
+  try_end
+  assign $uw_frame_last, :uw_timer
+  call_script script_uw_flow_step
+
+== mission_trigger 0 (every 0) -> with_player
+  conditions:
+    (none)
+  body:
+    call_script script_uw_mission_frame
+
+== mission_trigger 1 (event ti_before_mission_start) -> with_player
+  conditions:
+    (none)
+  body:
+    assign $uw_frame_last, -1
+
+== simple_trigger 0 (every 0)
+  call_script script_uw_flow_step
+
+== scheduled (flows):0 Mission flow steps (1 flow(s); also every map frame)
+  kind Continuous phase 0 ops 2
+
+== script_origins
+  uwon_wait_event_when_done_1 features/wait_event_when.uw:4 [store_script_param:4 try_begin:4 eq:4 try_begin:4 eq:4 eq:4 assign:4 assign:4 try_end:4 try_end:4]
+  uw_wait_event_when_f features/wait_event_when.uw:3 [try_begin:3 eq:3 assign:3 val_add:3 val_mod:3 store_mul:3 val_add:3 try_begin:3 try_begin:4 eq:4 assign:4 assign:4 try_end:4 try_end:3 try_begin:3 lt:3 assign:3 try_end:3 assign:3 else_try:3 assign:3 try_end:3]
+  uw_wait_event_when_go features/wait_event_when.uw:7 [call_script:8 call_script:9]
+  uw_wait_event_when_done features/wait_event_when.uw:2 [store_script_param:2 call_script:2]

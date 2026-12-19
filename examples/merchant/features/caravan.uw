@@ -97,7 +97,24 @@ fn dispatch_caravan() {
     trading.set_status("Lonca kervanı {caravan_origin.name} şehrinden {caravan_target.name} yoluna çıktı ({fee} dinar ücret kesildi).")
 }
 
+// Native's escort system (module_simple_triggers.py:183-197, module_dialogs.py:4902-4920)
+// owns the caravan's route while $caravan_escort_state == 1: it expects ai_object to stay
+// on the escort destination until it pays and clears the state. Turning the caravan around
+// (or disabling it at home) first makes Native's module_triggers.py:207-223 cancel the
+// escort state, so the event_triggered dialog falls through to its catch-all line
+// "Sorry -- just talking to myself [ERROR- {s51}]". Leave the trip to Native while it
+// holds the escort.
+fn caravan_under_native_escort() -> bool {
+    if global.caravan_escort_state != 1 {
+        return false
+    }
+    return global.caravan_escort_party_id == party.guild_caravan
+}
+
 fn caravan_arrived() {
+    if caravan_under_native_escort() {
+        return
+    }
     party.guild_caravan.ai_behavior = ai.bhvr_travel_to_party
     party.guild_caravan.ai_object = caravan_origin
     // Mirror the turn-around into the dialog slots (see dispatch): traded at
@@ -110,11 +127,22 @@ fn caravan_arrived() {
 }
 
 fn caravan_home() {
+    if caravan_under_native_escort() {
+        return
+    }
     caravan_stand_down()
     caravan_trips += 1
     trading.book_caravan_income(caravan_expected)
     player.add_gold(caravan_expected)
-    trading.set_status("Kervan {caravan_origin.name} şehrine döndü ve stand-down edildi. Lonca kasasına {caravan_expected} dinar girdi (sefer #{caravan_trips}).")
+    trading.set_status("Kervan {caravan_origin.name} şehrine döndü ve seferden çekildi. Lonca kasasına {caravan_expected} dinar girdi (sefer #{caravan_trips}).")
+}
+
+// Native's "I have an offer for you." (module_dialogs.py:18252; kit condition:
+// $talk_context <= tc_party_encounter and $g_encountered_party_faction == $players_kingdom)
+// opens the paid escort offer. On the guild's own caravan it only offers the player paid
+// escort work for their own party (and clashes with the trip clock above), so keep Native's
+// condition and exclude p_guild_caravan.
+override dialog.merchant_talk[1] when global.talk_context <= 2 and global.g_encountered_party_faction == global.players_kingdom and global.g_encountered_party != party.guild_caravan {
 }
 
 // The defined party would otherwise sit on the map from turn 1: stand it down first.

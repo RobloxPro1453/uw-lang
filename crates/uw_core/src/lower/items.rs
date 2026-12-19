@@ -5,6 +5,8 @@ use super::*;
 
 impl Ctx<'_> {
     pub(super) fn item(&mut self, item: &Item) -> Result<(), Error> {
+        // U06 UI trap warnings: checked on the written item before lowering; never changes output.
+        self.note_ui_item_warnings(item);
         match item {
             // Constants only stand for their value.
             Item::Const { .. } => Ok(()),
@@ -253,7 +255,7 @@ impl Ctx<'_> {
                 self.declare_local(&bound.text, &local, Some("ui".to_owned()));
             }
             if result.is_ok() {
-                result = self.stmts(&handler.body);
+                result = self.in_code_context(CodeContext::Screen, |ctx| ctx.stmts(&handler.body));
             }
             self.locals.pop();
             let ops = self.end_block();
@@ -373,7 +375,11 @@ impl Ctx<'_> {
                     let Some(reference) = reference else {
                         return Err(self.error(value.span(), "`mesh_name` takes one of the kit's meshes: `mesh.pic_camp`"));
                     };
-                    mesh = reference;
+                    // The menu tuple's mesh slot is a BRF resource name the engine looks up as-is
+                    // (`get_object failed for mesh: mesh_pic_camp` in game, 2026-12-18), not a
+                    // `mesh_` reference: every kit mesh's id equals its resource name
+                    // (`kit-meta/core/meshes_atlas_tokens.txt`, 555/555).
+                    mesh = reference.strip_prefix("mesh_").map(str::to_owned).unwrap_or(reference);
                 }
                 other => {
                     return Err(self.error(
@@ -404,17 +410,17 @@ impl Ctx<'_> {
         self.begin_block();
         self.locals.push(BTreeMap::new());
         let result = match enter_body {
-            Some(handler) => self.stmts(&handler.body),
+            Some(handler) => self.in_code_context(CodeContext::Menu, |ctx| ctx.stmts(&handler.body)),
             None => Ok(()),
         };
         let text = match result {
-            Ok(()) => self.record_text(text_expr),
+            Ok(()) => self.in_code_context(CodeContext::Menu, |ctx| ctx.record_text(text_expr)),
             Err(error) => Err(error),
         };
         self.locals.pop();
         let enter = self.end_block();
         let text = text?;
-        let options = self.menu_options_of(options)?;
+        let options = self.in_code_context(CodeContext::Menu, |ctx| ctx.menu_options_of(options))?;
         self.own_menus.push(crate::Menu {
             name: format!("uw_{}_{}", self.here(), name.text),
             text,
@@ -500,7 +506,7 @@ impl Ctx<'_> {
         if options.is_empty() {
             return Err(self.error(span, "`extend` needs at least one `option`"));
         }
-        for option in self.menu_options_of(options)? {
+        for option in self.in_code_context(CodeContext::Menu, |ctx| ctx.menu_options_of(options))? {
             self.menu_options.push((menu.clone(), option));
         }
         Ok(())
@@ -1710,7 +1716,10 @@ impl Ctx<'_> {
         match parts.as_slice() {
             ["mission_template", name] => Some((*name).to_owned()),
             [name] => self.template_const(&self.feature.clone(), name, 0),
-            [feature, name] => self.template_const(&(*feature).to_owned(), name, 0),
+            [feature, name] => {
+                let (feature, _) = self.qualify(feature, name);
+                self.template_const(&feature, name, 0)
+            }
             _ => None,
         }
     }
@@ -1728,7 +1737,8 @@ impl Ctx<'_> {
                     ["mission_template", written] => Some((*written).to_owned()),
                     [next] => self.template_const(feature, next, depth + 1),
                     [next_feature, next] => {
-                        self.template_const(next_feature, next, depth + 1)
+                        let (next_feature, next) = self.qualify_in(feature, next_feature, next);
+                        self.template_const(&next_feature, &next, depth + 1)
                     }
                     _ => None,
                 }
@@ -2171,7 +2181,7 @@ impl Ctx<'_> {
                 .and_then(|()| self.when_cond(condition, &what));
         }
         if result.is_ok() {
-            result = self.block(body);
+            result = self.in_code_context(CodeContext::Menu, |ctx| ctx.block(body));
         }
         let ops = listener_ops(self.end_block(), false, menu);
         result?;
@@ -3994,6 +4004,11 @@ impl Ctx<'_> {
         }
         // one owner for each entry it replaces (M3 K6); a `native()` wrap that changes nothing else only adds
         let owns = !wraps || what.text.is_some() || what.when.is_some() || what.disable;
+        let code_context = match parts.first().map(String::as_str) {
+            Some("menu") => CodeContext::Menu,
+            Some("presentation") => CodeContext::Screen,
+            _ => CodeContext::Other,
+        };
         if owns {
             if let Some((file, line)) = self.override_owners.get(&key) {
                 return Err(self.error(
@@ -4073,7 +4088,7 @@ impl Ctx<'_> {
             let head = self.end_block();
             self.locals.pop();
             cond_res?;
-            let ops = self.override_part(&[], &[], new_body)?;
+            let ops = self.in_code_context(code_context, |ctx| ctx.override_part(&[], &[], new_body))?;
             let keep_reg0 = uses_reg0(&head);
             edits.push(edit(crate::EditChange::Conditional {
                 path: fields.body.clone(),
@@ -4083,7 +4098,7 @@ impl Ctx<'_> {
             }));
         } else if let Some(body) = what.body {
             if !wraps {
-                let ops = self.override_part(&[], &[], body)?;
+                let ops = self.in_code_context(code_context, |ctx| ctx.override_part(&[], &[], body))?;
                 edits.push(edit(crate::EditChange::Ops {
                     path: fields.body.clone(),
                     how: crate::BlockEdit::Replace,
@@ -4098,11 +4113,15 @@ impl Ctx<'_> {
                 }
                 let at = body.iter().position(is_native_call).unwrap_or(0);
                 self.locals.push(BTreeMap::new());
-                let before = self.override_block(&[], &[], &body[..at]);
+                let before = self.in_code_context(code_context, |ctx| {
+                    ctx.override_block(&[], &[], &body[..at])
+                });
                 let after = before
                     .as_ref()
                     .ok()
-                    .map(|_| self.override_block(&[], &[], &body[at + 1..]));
+                    .map(|_| self.in_code_context(code_context, |ctx| {
+                        ctx.override_block(&[], &[], &body[at + 1..])
+                    }));
                 self.locals.pop();
                 let before = listener_ops(before?, false, &shown);
                 let after = listener_ops(after.unwrap_or_else(|| Ok(Vec::new()))?, false, &shown);
@@ -4185,7 +4204,14 @@ impl Ctx<'_> {
         let head = self.end_block();
         self.locals.pop();
         result?;
-        let ops = self.override_part(&[], &[], body)?;
+        let code_context = if shown.starts_with("menu.") {
+            CodeContext::Menu
+        } else if shown.starts_with("presentation.") {
+            CodeContext::Screen
+        } else {
+            CodeContext::Other
+        };
+        let ops = self.in_code_context(code_context, |ctx| ctx.override_part(&[], &[], body))?;
         let keep_reg0 = uses_reg0(&head);
         self.native_edits.push(crate::NativeEdit {
             at: at.clone(),
@@ -4720,6 +4746,7 @@ mod legacy_after_clear_tests {
             module: "a".to_owned(),
             items,
             imports: Vec::new(),
+            bindings: Default::default(),
             path: "features/a.uw".to_owned(),
             source: String::new(),
             warnings: Vec::new(),

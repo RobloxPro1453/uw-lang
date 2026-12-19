@@ -229,29 +229,27 @@ pub fn scales_toml(records: &[Record], manual: &[Manual], anlam: &AnlamMap) -> S
         for (param, anlam_param) in subject.params.iter().zip(matched) {
             let by_name = name_scale(param);
             let by_anlam = anlam_param.and_then(anlam_scale);
-            if let (Some(name), Some(anlam_s)) = (by_name, by_anlam) {
-                if name != anlam_s {
-                    cross_conflicts += 1;
-                    let _ = writeln!(
-                        conflicts,
-                        "# CONFLICT {} param={} name={} anlam={} -> {} (anlam wins)",
-                        subject.native, param, name, anlam_s, anlam_s
-                    );
-                }
+            if let (Some(name), Some(anlam_s)) = (by_name, by_anlam)
+                && name != anlam_s
+            {
+                cross_conflicts += 1;
+                let _ = writeln!(
+                    conflicts,
+                    "# CONFLICT {} param={} name={} anlam={} -> {} (anlam wins)",
+                    subject.native, param, name, anlam_s, anlam_s
+                );
             }
-            if let Some(anlam_param) = anlam_param {
-                if anlam_param.tur == "fixed_point" {
-                    if let Some(birim_s) = birim_scale(&anlam_param.birim) {
-                        if birim_s != "milli" {
-                            intra_conflicts += 1;
-                            let _ = writeln!(
-                                conflicts,
-                                "# CONFLICT {} param={} tur=fixed_point birim={}({}) -> milli (tur wins)",
-                                subject.native, param, anlam_param.birim, birim_s
-                            );
-                        }
-                    }
-                }
+            if let Some(anlam_param) = anlam_param
+                && anlam_param.tur == "fixed_point"
+                && let Some(birim_s) = birim_scale(&anlam_param.birim)
+                && birim_s != "milli"
+            {
+                intra_conflicts += 1;
+                let _ = writeln!(
+                    conflicts,
+                    "# CONFLICT {} param={} tur=fixed_point birim={}({}) -> milli (tur wins)",
+                    subject.native, param, anlam_param.birim, birim_s
+                );
             }
             let scale = by_anlam.or(by_name).unwrap_or("raw");
             *counts.entry(scale).or_insert(0) += 1;
@@ -382,10 +380,10 @@ fn result_of(record: &Record, anlam: &AnlamMap) -> (&'static str, &'static str) 
         Kind::Text => ("text", "kind:text"),
         Kind::PropertySet | Kind::Method | Kind::Flow => ("unknown", "kind:no-result"),
         Kind::PropertyGet | Kind::Function => {
-            if let Some(param) = destination_anlam(record, anlam) {
-                if let Some(result) = result_from_anlam(param) {
-                    return (result, "anlam:destination");
-                }
+            if let Some(param) = destination_anlam(record, anlam)
+                && let Some(result) = result_from_anlam(param)
+            {
+                return (result, "anlam:destination");
             }
             if record.params.first().is_some_and(|first| first == "destination_fixed_point")
                 || record.doc.contains("destination_fixed_point")

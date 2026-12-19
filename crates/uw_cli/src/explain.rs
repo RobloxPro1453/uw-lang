@@ -247,8 +247,8 @@ fn std_function(head: &str) -> Option<CoreExplain> {
     None
 }
 
-/// A diagnostic code in either spelling (`E2`, `E0302`): the catalog's own facts — canonical and
-/// short spelling, symbolic name, severity. The catalog carries no meaning sentence, so none is printed.
+/// A diagnostic code in either spelling (`E2`, `E0302`): the catalog's own facts - canonical and
+/// short spelling, symbolic name, severity - plus the plain-language meaning, fix and example.
 fn diag_code(query: &str) -> Option<CoreExplain> {
     let info = uw_diag::code_info(query).or_else(|| uw_diag::code_info(&query.to_uppercase()))?;
     let mut text = format!("{}\n", info.long);
@@ -261,6 +261,11 @@ fn diag_code(query: &str) -> Option<CoreExplain> {
         }
     }
     let _ = writeln!(text, "  severity: {}", info.severity.word());
+    if let Some(help) = uw_diag::code_help(info.long) {
+        let _ = writeln!(text, "  meaning:  {}", help.meaning);
+        let _ = writeln!(text, "  fix:      {}", help.fix);
+        let _ = writeln!(text, "  example:  {}", help.example);
+    }
     Some(CoreExplain { name: info.long.to_owned(), kind: "error code", native_id: None, text })
 }
 
@@ -501,7 +506,16 @@ mod tests {
             assert!(out.starts_with("E0302\n"), "{spelling}: {out}");
             assert!(out.contains("error code (E2, E2_TYPE_MISUSE)"), "{out}");
             assert!(out.contains("severity: error"), "{out}");
+            assert!(out.contains("meaning:  An operator or expression got a value of the wrong kind"), "{out}");
+            assert!(out.contains("fix:      Use values of the kind the operator expects"), "{out}");
+            assert!(out.contains("example:  gold + 100"), "{out}");
         }
+        // Legacy long-only codes explain too (E0203: too few Native arguments).
+        let out = explain(&model, "E0203", false).expect("legacy code explains");
+        assert!(out.contains("error code (E0203_TOO_FEW)"), "{out}");
+        assert!(out.contains("meaning:"), "{out}");
+        assert!(out.contains("fix:"), "{out}");
+        assert!(out.contains("example:"), "{out}");
         let object: serde_json::Value =
             serde_json::from_str(&explain_json(&model, "E2", false).expect("json")).expect("one object");
         assert_eq!(object["name"], "E0302");

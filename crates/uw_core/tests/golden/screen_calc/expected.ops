@@ -36,3 +36,7 @@ OK
 
 == script_origins
   uw_screen_calc_open features/screen_calc.uw:20 [start_presentation:21]
+
+== warnings
+  screen_calc:7: writing an overlay (`ui`) into 'keys', a plain list of numbers: the element is stored raw, but a plain list reads it back as a UW number (thousandths), so engine words and comparisons divide it by 1000 and an overlay id never matches
+help: declare the list `of ui`: `var keys: list[2] of ui`

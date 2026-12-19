@@ -3,10 +3,10 @@
 ; without requiring administrator privileges, registers User PATH, and creates shortcuts.
 
 #ifndef AppVersion
-  #define AppVersion "0.3.1"
+  #define AppVersion "0.4.0"
 #endif
 #ifndef AppTag
-  #define AppTag "v0.3.1"
+  #define AppTag "v0.4.0"
 #endif
 #ifndef SourceDir
   #error "SourceDir must be passed via /DSourceDir=..."
