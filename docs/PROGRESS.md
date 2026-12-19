@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-19 · Studio sayfa sadeleştirmesi (tüm sayfalar) + ağaç portreleri
+Menü çubuğu tek "Menü" düğmesi; Eşyalar kullanımı sekmede; ağaçta "Portreleri çiz" (tek 3B görünüm sırayla çizer, `scene3d.snapshot`, oturum önbelleği; masaüstünde denenmedi, CHECKUP). Genel bakış görev bağlantıları; Oyun ayarları/Diyalog/Ekranlar/Harita/Dosya kitaplığı kit ayrıntıları `uw-dev` arkasında. Dosya kitaplığı boş yedek listesinde çöküyordu: düzeldi. Doğrulama: `tsc` temiz, tarayıcıda (mock) sayfalar gezildi.
+
 ## 2026-12-19 · Terfi ağacı + Eşyalar sayfası
 Birlikler'de "Terfi ağacı" görünümü (`upgradeTree.ts` testli yerleşim, `UpgradeTreeView.tsx`): plan/parşömen zemin, rol madalyonları, ortak hedefe tek bağ, döngü kesilir; tıklanan birlik yandaki tek canlı 3B önizlemede (düğüm başı portre yok: WebGL bağlam sınırı ~16; sıradaki iş tek görünmez çizicide sırayla portre üretmek). ItemForm belge başlığı ve kit dilsiz. Kalan: ItemRail sağ sütunu sekmeye, üst menü çubuğu, Genel bakış/Harita/Diyalog/Ekranlar/Oyun ayarları. Doğrulama: `tsc` temiz, ağaç testleri 3/3, tarayıcıda Koyu+UWLANG (3B tarayıcı modunda çizilmez).
 

@@ -4001,7 +4001,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
               role="status"
             >
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                Native'den ödünç: <span className="mono">{doc.sourcePath}</span> — düzenlemek için Projeme Kopyala
+                Oyunun kendi haritası. Değiştirmek için “Projeme Kopyala”ya basın.<span className="mono uw-dev"> {doc.sourcePath}</span>
               </span>
               <button
                 type="button"
@@ -4771,6 +4771,7 @@ export default function MapPanel(props: IDockviewPanelProps & { suspended?: bool
 
           {/* S16 status strip: live target path, counts, surface/z info, history budget */}
           <div
+            className="uw-dev"
             style={{
               height: 22,
               flexShrink: 0,

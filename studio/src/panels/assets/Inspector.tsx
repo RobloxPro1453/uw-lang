@@ -1149,12 +1149,12 @@ export default function Inspector({
     return (
       <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--surface-subtle)" }}>
         <div style={{ padding: "8px 10px", borderBottom: "1px solid var(--border)", fontSize: "var(--fs-sm)", fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase", color: "var(--muted)" }}>
-          Inspector
+          Ayrıntılar
         </div>
         <div style={{ padding: "14px 12px", fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.65 }}>
           <div style={{ color: "var(--text-strong)", fontSize: "var(--fs-md)", fontWeight: 600, marginBottom: 4 }}>Bir nesne seçin</div>
           Soldaki katalogdan BRF, mesh, materyal, doku, kayıt ya da ses seçince alanları burada görünür. Çift tık ilgili sekmeye götürür.
-          <div style={{ marginTop: 12, display: "grid", gridTemplateColumns: "1fr auto", gap: "2px 10px", fontSize: "var(--fs-sm)" }}>
+          <div className="uw-dev" style={{ marginTop: 12, display: "grid", gridTemplateColumns: "1fr auto", gap: "2px 10px", fontSize: "var(--fs-sm)" }}>
             <span>Düğüm</span><span className="mono">{graph.stats.totalNodes}</span>
             <span>Kenar (çözülen)</span><span className="mono">{graph.stats.resolvedEdges}/{graph.stats.edges}</span>
             <span>BRF (taranan)</span><span className="mono">{graph.stats.brfScanned}/{graph.stats.brfFiles}</span>

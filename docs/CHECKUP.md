@@ -9,6 +9,9 @@
 
 **`wait_probe` görev-iptali + saat (2026-12-18, tek adım; önce yeniden kur):** Önce `uw build examples/probes/wait_probe` (eski kurulu kopyada görev iptali kodu yok). Launcher'dan `wait_probe` → Yeni Oyun → bir sahneye gir → **K** → **`1 of 3`** görünür görünmez **Tab** ile çık → haritada ~10 sn bekle → kaleye/sahneye geri gir. **`2 of 3`** kendiliğinden gelmemeli; yine **K**'ya basınca **`1 of 3`**'ten baştan saymalı. Sonra sahne içinde bekle: **`one day starts at hour …, hour of day: …`** yazınca haritaya dön, kampta 1 gün bekle; son satır **`24 hours passed, hour of day: …`** olmalı ve iki `hour of day` aynı olmalı (`hour of day: 7` = saat 07:00, "gün 7" değil). **Sonuç:**
 
+## UW Studio Terfi Ağacı Portreleri — Tek Adımlık Deneme (2026-12-19)
+Masaüstü Studio'da (tarayıcı modunda 3B çizilmez): Birlikler → "Terfi ağacı" → bir birliğe tıkla (sağda 3B görünmeli) → "Portreleri çiz". Beklenen: madalyonlar sırayla birlik yüzleriyle dolar. Kırpma (üst %60) baş/göğsü göstermiyorsa `scene3d.ts` `snapshot` oranı ayarlanır.
+
 ## Boş Taban `skills.txt` + Farewell Bayrak Listesi — Tek Adımlık Denemeler (2026-12-18)
 
 **1) `bos_taban_deneme` — Yeni Oyun `skills.txt` hatası (`~2 dk`, tek adım):** Önce `uw build examples/bos_taban_deneme` (kurulu sürümü günceller; `skills.txt`'te 42 satırın her biri 5 alanlı olmalı). Launcher'dan `bos_taban_deneme` seç → **Yeni Oyun** aç. `skills.txt` ile ilgili `rgl_error` çıkmadan haritaya geçilmeli; ekranda **"bos taban: merhaba"** mesajı görünmeli ve para **300 dinar** olmalı. **Sonuç:**

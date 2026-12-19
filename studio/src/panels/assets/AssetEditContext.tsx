@@ -193,7 +193,7 @@ export function AssetEditProvider({
   const refreshBackups = useCallback(async () => {
     try {
       const list = await api.assetBackupsList(workspaceRef.current, "varlik");
-      setBackups(list);
+      setBackups(Array.isArray(list) ? list : []);
     } catch (e) {
       // Backup manifest might not exist yet; only surface real errors.
       const msg = e instanceof Error ? e.message : String(e);

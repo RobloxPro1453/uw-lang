@@ -910,12 +910,14 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
         <Btn onClick={() => setDialog("new-brf")} title="Çalışma alanı içinde yeni BRF dosyası oluştur (boş ya da şablon kopyası)">
           Yeni BRF
         </Btn>
+        <span className="uw-dev" style={{ display: "contents" }}>
         <Btn onClick={() => setDialog("copy-brf")} disabled={!selectedBrfPath || edit.busy} title="Seçili BRF'yi çalışma alanı içinde başka bir yola kopyala (hedef varsa yedekli + parmak izli)">
           Kopyala
         </Btn>
         <Btn onClick={() => setDialog("backups")} title="Varlık yedeklerini listele / yedekten geri yükle (.uw-studio/backups/varlik/)">
           Yedekler ({edit.backups.length})
         </Btn>
+        </span>
         <Btn
           primary
           onClick={() => void saveActiveBrf()}
@@ -930,6 +932,7 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
         >
           <Save size={11} /> Kaydet{sessionDirtyCount > 0 ? ` (${sessionDirtyCount})` : ""}
         </Btn>
+        <span className="uw-dev" style={{ display: "contents" }}>
         <Btn onClick={() => void validateActiveBrf()} disabled={!selectedBrfPath} title="Seçili BRF'yi doğrula: yapısal/semantik denetim + bellekte geri okuma (dosyaya yazmaz)">
           Doğrula
         </Btn>
@@ -943,8 +946,9 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
         >
           Tara F5
         </Btn>
+        </span>
         <span style={{ flex: 1, minWidth: 6 }} />
-        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", whiteSpace: "nowrap" }}>
+        <span className="uw-dev" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", whiteSpace: "nowrap" }}>
           {graph
             ? `${graph.stats.brfScanned}/${graph.stats.brfFiles} BRF · ${graph.stats.ddsInspected}/${graph.stats.ddsFiles} DDS · ${graph.stats.records} kayıt`
             : "tarama hazırlanıyor…"}
@@ -1163,6 +1167,7 @@ function AssetAtelierInner(props: IDockviewPanelProps & { refreshNonce: number }
 
       {/* Bottom status bar */}
       <div
+        className="uw-dev"
         style={{
           flexShrink: 0,
           minHeight: 24,
