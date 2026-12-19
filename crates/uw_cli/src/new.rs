@@ -1,7 +1,5 @@
-//! `uw new <dir> --from native`: writes every Native record
-//! into a project folder as UW text; `uw new --check <dir>` reads such a folder back and counts the
-//! records that still match the atlas. The render/parse pair is `records::print` / `records::parse`
-//! for now (T-043 swaps them).
+//! `uw new <mod name>`: writes the whole of Native into a project folder as UW text (`readable::export`);
+//! `uw build` there compiles it. `uw new --check <dir>` reads the folder back and names what differs from Native.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -73,13 +71,13 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
     // Operation blocks print as readable `ops { … }` (T-043), the same text `uw roundtrip` measures.
     // A field that should be a block but cannot be read exports as raw text, so say how many there
     // are instead of letting it pass for a readable body.
-    let blocks = uw_decomp::extract::all(&atlas);
     let unreadable = uw_decomp::extract::unreadable(&atlas);
-    let paths = crate::roundtrip::block_paths(&blocks);
-    let mut render = |schema: &Schema, entry: &Entry| {
-        let paths = paths.get(&(schema.table.as_str(), entry.index)).map(Vec::as_slice).unwrap_or(&[]);
-        records::print_with_blocks(&atlas, schema, entry, paths, &mut |block| crate::roundtrip::block_text(&atlas, block))
+    let mut texts = match crate::readable::export(&atlas, &schemas) {
+        Ok(texts) => texts,
+        Err(message) => return crate::fail(&message),
     };
+    let mut render =
+        |schema: &Schema, entry: &Entry| texts.remove(&(schema.table.clone(), entry.index)).expect("every record was written");
     match project::export(&atlas, &schemas, dir, &mut render) {
         Ok(summary) => {
             let names_path = dir.join(uw_decomp::names::FILE);
@@ -98,6 +96,7 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
                 names.len(),
                 dir.display()
             );
+            println!("next:  cd {}   change a file, then   uw build", dir.display());
             if unreadable > 0 {
                 println!(
                     "{unreadable} operation blocks could not be read and are exported as raw text; \
@@ -120,6 +119,9 @@ fn check_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
         return crate::fail(&message);
     }
     let atlas = atlas;
+    if project::is_second_text(dir) {
+        return list_changes(dir, &atlas, &schemas);
+    }
     let mut compile = |text: &str| crate::roundtrip::compile(&atlas, text).map(|ops| records::ops_to_json(&ops));
     let mut parse = |schema: &Schema, text: &str| records::parse_with_blocks(&atlas, schema, text, &mut compile);
     let blocks = uw_decomp::extract::all(&atlas);
@@ -146,6 +148,67 @@ fn check_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+/// What the project changed in Native, record by record. Fails only when a file does not read.
+fn list_changes(dir: &Path, atlas: &Atlas, schemas: &[Schema]) -> ExitCode {
+    use crate::build_project::LoadFailure;
+    let loaded = match crate::build_project::load_records(dir, atlas, schemas) {
+        Ok(loaded) => loaded,
+        Err(LoadFailure::Words(message)) => return crate::fail(&message),
+        Err(LoadFailure::Records(errors)) => {
+            for line in &errors {
+                eprintln!("  {line}");
+            }
+            return crate::fail(&format!("{} problems in {}", errors.len(), dir.display()));
+        }
+    };
+    let (mut total, mut same) = (0, 0);
+    let mut lines = Vec::new();
+    for schema in schemas {
+        let native = atlas.tables.get(&schema.table).map(|table| table.entries.as_slice()).unwrap_or(&[]);
+        let values = loaded.get(&schema.table).map(Vec::as_slice).unwrap_or(&[]);
+        total += values.len();
+        let mut left: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+        for entry in native {
+            left.entry(entry.value.to_string()).or_default().push(value_id(schema, entry.index, &entry.value));
+        }
+        let mut other = Vec::new();
+        for (index, value) in values.iter().enumerate() {
+            match left.get_mut(&value.to_string()).and_then(Vec::pop) {
+                Some(_) => same += 1,
+                None => other.push(value_id(schema, index, value)),
+            }
+        }
+        let mut gone: Vec<String> = left.into_values().flatten().collect();
+        gone.sort();
+        for id in other {
+            let word = match gone.iter().position(|old| *old == id) {
+                Some(at) => {
+                    gone.remove(at);
+                    "changed"
+                }
+                None => "added  ",
+            };
+            lines.push(format!("{word}  {} {id}", schema.kind));
+        }
+        lines.extend(gone.iter().map(|id| format!("removed  {} {id}", schema.kind)));
+    }
+    for line in &lines {
+        println!("{line}");
+    }
+    println!("{}: {total} records, {same} as in Native, {} different", dir.display(), lines.len());
+    ExitCode::SUCCESS
+}
+
+/// How a person finds the record: its id, a talk line's two states, or its place for a trigger.
+fn value_id(schema: &Schema, index: usize, value: &serde_json::Value) -> String {
+    let list = value.as_array().or_else(|| value.get("list").and_then(serde_json::Value::as_array));
+    let text = |n: usize| list.and_then(|list| list.get(n)).and_then(serde_json::Value::as_str);
+    match schema.table.as_str() {
+        "dialogs" => format!("{} -> {}", text(1).unwrap_or("?"), text(4).unwrap_or("?")),
+        _ => text(0).map(str::to_owned).unwrap_or_else(|| index.to_string()),
     }
 }
 
@@ -284,7 +347,7 @@ pub fn cmd(args: &[String]) -> ExitCode {
     }
     let Some(dir) = dir else {
         return crate::fail(
-            "which folder should I write?\n  uw create <name>  (a fresh Native-base mod in its own folder)\n  uw new <dir> --preset native|empty\n  uw new <dir> --from native [--atlas <atlas.json>]\n  uw new <dir> --empty",
+            "which folder should I write?\n  uw new <mod name>  (all of Native as UW text, to change)\n  uw create <name>  (an empty mod that adds to Native)\n  uw new <dir> --preset native|empty\n  uw new <dir> --from native [--atlas <atlas.json>]\n  uw new <dir> --empty",
         );
     };
     if let Some(preset_kind) = preset {
@@ -315,13 +378,8 @@ pub fn cmd(args: &[String]) -> ExitCode {
         return empty_project(&dir);
     }
     match from.as_deref() {
-        Some("native") => export_project(&dir, atlas_path),
+        Some("native") | None => export_project(&dir, atlas_path),
         Some(other) => crate::fail(&format!("`--from {other}` is not supported; only `--from native`")),
-        None => crate::fail(
-            "from where? start a Native-base mod with `uw create <name>` or `uw new <dir> --preset native`; \
-             `uw new <dir> --from native` exports every Native record as editable text, and \
-             `uw new <dir> --preset empty` / `--empty` writes a fresh empty-base project",
-        ),
     }
 }
 

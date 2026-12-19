@@ -163,6 +163,40 @@ pub(super) fn order_records(
     OrderedRecords { values: ordered, dumped, filled, appended_new }
 }
 
+/// The talk lines in the order the game goes through them. It takes the first line of a state whose condition
+/// holds and nothing refers to a line by its number, so the order inside a file is the order in the game:
+/// the lines of one state fill that state's places in Native, more of them follow its last one, and lines
+/// taken out leave no hole.
+fn order_dialogs(native: &[uw_atlas::Entry], records: Vec<Parsed>) -> Vec<Json> {
+    let state = |value: &Json| value.get("list").and_then(|list| list.get(1)).and_then(Json::as_str).unwrap_or("").to_owned();
+    let mut by_state: HashMap<String, std::collections::VecDeque<Json>> = HashMap::new();
+    let mut new_states: Vec<String> = Vec::new();
+    let mut places: HashMap<String, usize> = HashMap::new();
+    for entry in native {
+        *places.entry(state(&entry.value)).or_default() += 1;
+    }
+    for record in records {
+        let from = state(&record.value);
+        if !places.contains_key(&from) && !by_state.contains_key(&from) {
+            new_states.push(from.clone());
+        }
+        by_state.entry(from).or_default().push_back(record.value);
+    }
+    let mut out = Vec::new();
+    for entry in native {
+        let from = state(&entry.value);
+        let left = places.get_mut(&from).expect("counted above");
+        *left -= 1;
+        let Some(lines) = by_state.get_mut(&from) else { continue };
+        let take = if *left == 0 { lines.len() } else { lines.len().min(1) };
+        out.extend(lines.drain(..take));
+    }
+    for from in new_states {
+        out.extend(by_state.remove(&from).into_iter().flatten());
+    }
+    out
+}
+
 /// Every table's record values, in the order the kit will number them: the `uw.lock` order first,
 /// then records that are new in the project (appended, never inserted). `parse` reads one record's
 /// text (records::parse_with_blocks). Errors are one line each, with `file:` and the record id.
@@ -233,6 +267,7 @@ pub fn load_with_owners_names_and_lords(
         )]);
     }
 
+    let second_text = super::is_second_text(dir);
     let mut errors = Vec::new();
     let by_kind: HashMap<&str, &Schema> = schemas.iter().map(|schema| (schema.kind.as_str(), schema)).collect();
     let mut files = Vec::new();
@@ -252,6 +287,9 @@ pub fn load_with_owners_names_and_lords(
             }
         };
         for (start, mut record) in super::split_records(&text) {
+            if second_text && record.trim_start().starts_with("const ") {
+                continue;
+            }
             // The record word (`faction`, `troop`, …) names its table exactly; prefixes collide
             // (`party` / `party_template`), so this is a whole-word match.
             let kind = record.split_whitespace().next().unwrap_or("");
@@ -351,6 +389,11 @@ pub fn load_with_owners_names_and_lords(
             }
         }
 
+        if second_text && schema.table == "dialogs" {
+            let native = atlas.tables.get(&schema.table).map(|table| table.entries.as_slice()).unwrap_or(&[]);
+            result.insert(schema.table.clone(), order_dialogs(native, table_records));
+            continue;
+        }
         let ordered = order_records(schema, table_records, &lock_ids, &expected, MissingLocked::Refuse, &mut errors);
         result.insert(schema.table.clone(), ordered.values);
     }

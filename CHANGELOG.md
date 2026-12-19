@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## [0.4.0] - 2026-12-20
 
+- **`uw new <mod name>` writes the whole of Native into a folder as UW text, and `uw build` in that folder compiles it.** No flag is needed. All 12,815 records (scripts, menus, dialogs, triggers, missions, troops, items, parties…) are written in a new, much more readable form; every record is read back and compared before the folder is written, and an unchanged project rebuilds Native's 32 `.txt` files.
+- Native's code now reads like a script: `center.lord = troop.player`, `for cur_center in centers { … }`, `if lord.faction == players_kingdom and lord >= 0 { … }`, `display.message("{s4} awarded to {s5}")`. Slots, constants, flags and script parameters have names, calls nest, and no `:local`, `$global`, `try_begin` or slot number is left to decode. 245 of 73,424 lines still call an operation by the kit's own name.
+- Records have their own shapes: `menu camp { on open { … } option camp_action "Take an action." when … { … } }`, `dialog start -> lord_talk { when … say "…" do { … } }`, `simple_trigger 2 every 1 hour { … }`, `mission_template … { on agent_spawn { … } }`. Fields left at their default are not written, long lists are broken over lines, and files are named after the game's names (`parties/towns/praven.uw`).
+- In such a project any `.uw` file may add records, `const name = 5` gives a value a name, `global.my_gold` is a new saved variable, talk lines may be removed or retargeted, and an error names its file and line.
+- `uw new --check <dir>` lists the records that are changed, added or removed compared with Native, without building.
+- Text outside ASCII in project records (`ş`, `ğ`, `é`) is now written as UTF-8, the encoding the game reads; before, such a letter ended up as a placeholder in the game's files. Native's two long dashes are written back as the kit has them, so `strings.txt` is byte-identical again.
+- `uw build` and `uw check` no longer look for a `main.uw` in a whole-Native project.
+- Folders made by an earlier `uw new --from native` keep their old text form and still build.
 - UW Studio is now only a tool hub: five pages (Home, Tools, Code, Play in game, Settings). Its own record, map, scene, dialog, 3D, photo, translation and other editors (23 pages) are removed, with their backend commands; those jobs go to community tools opened from the Tools page. Models and images in the file tree open in their own program.
 - Zed: `uw install-editor zed --local-grammar` installs the UW extension with its grammar taken from the local checkout (no push needed; the pinned GitHub commit did not contain the grammar, so the plain install failed). The extension also reads the `uw` path from Zed's `lsp.uw-lsp.binary` setting.
 - UW Studio "Araçlar" page: community Warband tools are downloaded from their own source at run time (never shipped), checked by SHA-256 and opened with one click. OpenBRF Redux and Cartographer install directly from GitHub; Thorgrim's Map Editor, Morgh's Editor, W.R.E.C.K. and WSE2 open their download page and are installed from the Downloads folder.

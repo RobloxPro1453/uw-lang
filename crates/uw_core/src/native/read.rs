@@ -1,0 +1,1155 @@
+//! Text of a Native block -> operations.
+
+use std::collections::{HashMap, HashSet};
+
+use super::syntax::{self, Cond, Expr, Kind, Stmt};
+use super::words::{kind_of_name, Part, Role, Word};
+use super::{register, Arg, Error, Native, Op, Register, REG0};
+
+type Res<T> = Result<T, String>;
+
+/// Compiles a block. `script` is the script it is the body of, if it is one.
+pub fn read(native: &Native, text: &str, script: Option<&str>) -> Result<Vec<Op>, Error> {
+    let stmts = syntax::parse(text).map_err(|(line, message)| Error { line, message })?;
+    let mut block = Block::new(native);
+    block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
+    block.body(&stmts)?;
+    Ok(block.ops)
+}
+
+/// The parameter names a script's body opens with (`params center, lord`).
+pub fn params(text: &str) -> Vec<String> {
+    let first = text.lines().map(str::trim).find(|line| !line.is_empty() && !line.starts_with("//"));
+    match first.and_then(|line| line.strip_prefix("params ")) {
+        Some(names) => names.split(',').map(|name| name.trim().to_owned()).collect(),
+        None => Vec::new(),
+    }
+}
+
+/// The value of a project's `const` line: a number, or a thing of the game (`troop.my_guard`).
+pub(super) fn constant_value(native: &Native, text: &str) -> Result<Arg, String> {
+    let nothing = || format!("`{text}` is not a value a constant can have: write a number or a thing of the game");
+    match syntax::parse_condition(text) {
+        Ok(Cond::Test(expr)) => {
+            let mut block = Block::new(native);
+            if let Some(number) = block.value_of(&expr) {
+                return Ok(Arg::Int(number));
+            }
+            let value = block.atom(&expr)?;
+            if block.ops.is_empty() { Ok(value) } else { Err(nothing()) }
+        }
+        _ => Err(nothing()),
+    }
+}
+
+/// A block being compiled. The writer drives one too, a line at a time.
+pub(super) struct Block<'n, 'a> {
+    native: &'n Native<'a>,
+    pub ops: Vec<Op>,
+    /// locals something has set so far
+    set: HashSet<String>,
+    /// what a local is known to hold (`agent`, `party`)
+    kinds: HashMap<String, String>,
+    temps: usize,
+    /// `{…}` values the line at hand has filled in
+    fills: i64,
+    /// parameters Native itself reads with the short operation (`store_script_param_1`)
+    short_params: [bool; 2],
+}
+
+/// `object.word`: an operation's word, or a slot.
+enum Member<'n> {
+    Word(&'n Word),
+    Slot { space: String, slot: Arg },
+}
+
+impl<'a> Native<'a> {
+    /// `party.town_1`, `troop.player`: a thing of the game by name. `None` when `head` names no table.
+    fn reference(&self, head: &str, name: &str) -> Option<Res<Arg>> {
+        let table = self.words.heads.get(head)?;
+        let atlas = self.atlas;
+        let tag = atlas.tables.get(table)?.ref_tag.as_deref()?;
+        let direct = format!("{tag}_{name}");
+        if self.own.contains(&direct) || atlas.resolve_ref(&direct).is_some() {
+            return Some(Ok(Arg::Str(direct)));
+        }
+        if let Some(reference) = atlas.reference_for(name).filter(|r| r.starts_with(&format!("{tag}_"))) {
+            return Some(Ok(Arg::Str(reference.to_owned())));
+        }
+        let names = atlas.tables[table].entries.iter().filter_map(|entry| entry.name.as_deref());
+        Some(Err(match uw_nearest(name, names) {
+            Some(near) => format!("there is no {head} called `{name}`; did you mean `{head}.{near}`?"),
+            None => format!("there is no {head} called `{name}`"),
+        }))
+    }
+
+    pub(super) fn reference_of(&self, head: &str, name: &str) -> Option<String> {
+        match self.reference(head, name)? {
+            Ok(Arg::Str(text)) => Some(text),
+            _ => None,
+        }
+    }
+
+    fn short_params(&self, script: &str) -> [bool; 2] {
+        let mut out = [false; 2];
+        let entry = self.atlas.entries_named("scripts", script).next();
+        let body = entry.and_then(|entry| entry.value.get(1)?.get("list")?.as_array());
+        for op in body.into_iter().flatten() {
+            let code = op.get(0).and_then(serde_json::Value::as_u64);
+            for (i, short) in self.codes.short_params.iter().enumerate() {
+                out[i] |= code == Some(*short);
+            }
+        }
+        out
+    }
+}
+
+/// Where the values of `{…}` go: registers no Native text of one line reaches for together with them.
+const FIRST_TEXT: i64 = 40;
+const FIRST_NUMBER: i64 = 52;
+const FILLS: i64 = 8;
+
+pub(super) fn is_temp(local: &str) -> bool {
+    local.starts_with(":uw_t")
+}
+
+impl<'n, 'a> Block<'n, 'a> {
+    pub fn new(native: &'n Native<'a>) -> Self {
+        Block { native, ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), temps: 0, fills: 0, short_params: [false; 2] }
+    }
+
+    /// Runs `step`; when it fails, or `keep` refuses what it made, nothing of it stays.
+    pub fn attempt(&mut self, step: impl FnOnce(&mut Self) -> Res<()>, keep: impl FnOnce(&[Op]) -> bool) -> bool {
+        let (ops, temps, set, kinds) = (self.ops.len(), self.temps, self.set.clone(), self.kinds.clone());
+        if step(self).is_ok() && keep(&self.ops[ops..]) {
+            return true;
+        }
+        self.ops.truncate(ops);
+        (self.temps, self.set, self.kinds) = (temps, set, kinds);
+        false
+    }
+
+    pub fn mark_set(&mut self, local: &str) {
+        self.set.insert(local.to_owned());
+    }
+    pub fn is_set(&self, local: &str) -> bool {
+        self.set.contains(local)
+    }
+
+    fn body(&mut self, stmts: &[Stmt]) -> Result<(), Error> {
+        for (i, stmt) in stmts.iter().enumerate() {
+            self.fills = 0;
+            let at = |message| Error { line: stmt.line, message };
+            match &stmt.kind {
+                Kind::Arms(arms) => {
+                    for (n, (cond, body)) in arms.iter().enumerate() {
+                        let code = if n == 0 { self.native.codes.try_begin } else { self.native.codes.else_try };
+                        self.push(code, Vec::new());
+                        if let Some(cond) = cond {
+                            self.cond(cond).map_err(at)?;
+                        }
+                        self.body(body)?;
+                    }
+                    self.push(self.native.codes.try_end, Vec::new());
+                }
+                Kind::For { var, over, backwards, body } => {
+                    self.loop_head(var, over, *backwards).map_err(at)?;
+                    self.body(body)?;
+                    self.push(self.native.codes.try_end, Vec::new());
+                }
+                Kind::Params(_) if i > 0 || !self.ops.is_empty() => {
+                    return Err(at("`params` is the first line of a script".to_owned()));
+                }
+                _ => self.line(stmt).map_err(at)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// Any statement but the ones that hold a block.
+    pub fn line(&mut self, stmt: &Stmt) -> Res<()> {
+        match &stmt.kind {
+            Kind::Params(names) => self.params(names),
+            Kind::Set(place, value) => self.set(place, value),
+            Kind::Change(sign, place, value) => self.change(sign, place, value),
+            Kind::Run(expr) => self.run(expr),
+            Kind::Require(cond) => self.cond(cond),
+            Kind::Arms(_) | Kind::For { .. } => Err("a block cannot stand here".to_owned()),
+        }
+    }
+
+    fn push(&mut self, code: u64, args: Vec<Arg>) {
+        self.ops.push(Op { code, args });
+    }
+
+    fn code(&self, op: &str) -> Res<u64> {
+        self.native.atlas.op(op).map(|op| op.code).ok_or_else(|| format!("the kit has no operation `{op}`"))
+    }
+
+    fn temp(&mut self) -> Arg {
+        self.temps += 1;
+        let name = format!(":uw_t{}", self.temps);
+        self.set.insert(name[1..].to_owned());
+        Arg::Str(name)
+    }
+
+    fn params(&mut self, names: &[String]) -> Res<()> {
+        for (i, name) in names.iter().enumerate() {
+            let local = self.place(&Expr::Name(name.clone()))?;
+            if !matches!(&local, Arg::Str(text) if text.starts_with(':')) {
+                return Err(format!("`{name}` already means something else; give this parameter another name"));
+            }
+            match self.short_params.get(i) {
+                Some(true) => self.push(self.native.codes.short_params[i], vec![local]),
+                _ => self.push(self.native.codes.script_param, vec![local, Arg::Int(i as i64 + 1)]),
+            }
+        }
+        Ok(())
+    }
+
+    pub fn loop_head(&mut self, var: &str, over: &Expr, backwards: bool) -> Res<()> {
+        let place = self.place(&Expr::Name(var.to_owned()))?;
+        let (op, mut args, kind) = match over {
+            Expr::Range(lo, hi) => {
+                let args = vec![self.atom(lo)?, self.atom(hi)?];
+                let kind = self.kind_of_value(&args[0]);
+                (if backwards { "try_for_range_backwards" } else { "try_for_range" }.to_owned(), args, kind)
+            }
+            Expr::Name(stem) if self.native.ranges.contains(stem) => {
+                let args = self.range(stem);
+                let kind = self.kind_of_value(&args[0]);
+                (if backwards { "try_for_range_backwards" } else { "try_for_range" }.to_owned(), args, kind)
+            }
+            Expr::Name(_) | Expr::Call(..) if !backwards => {
+                let (name, given) = match over {
+                    Expr::Name(name) => (name, &[][..]),
+                    Expr::Call(callee, given) => match &**callee {
+                        Expr::Name(name) => (name, given.as_slice()),
+                        _ => return Err("this is not something `for` can go over".to_owned()),
+                    },
+                    _ => unreachable!(),
+                };
+                let op = format!("try_for_{name}");
+                if self.native.atlas.op(&op).is_none() || name.starts_with("range") {
+                    return Err(format!(
+                        "`for` cannot go over `{name}`: it takes `1..10`, a range of the game (`towns`), `parties`, `agents`, `players` or `prop_instances`"
+                    ));
+                }
+                let args = given.iter().map(|(_, arg)| self.atom(arg)).collect::<Res<Vec<_>>>()?;
+                let kind = name.strip_prefix("prop_").map(|_| "prop").or(match name.as_str() {
+                    "agents" => Some("agent"),
+                    "parties" => Some("party"),
+                    "players" => Some("player"),
+                    _ => None,
+                });
+                (op, args, kind.map(str::to_owned))
+            }
+            _ => return Err("this is not something `for` can go over".to_owned()),
+        };
+        args.insert(0, place);
+        let code = self.code(&op)?;
+        self.push(code, args);
+        match kind {
+            Some(kind) => self.kinds.insert(var.to_owned(), kind),
+            None => self.kinds.remove(var),
+        };
+        Ok(())
+    }
+
+    fn range(&self, stem: &str) -> Vec<Arg> {
+        ["begin", "end"].iter().map(|side| self.native.bounds[&format!("{stem}_{side}")].clone()).collect()
+    }
+
+    // ---- what things are -----------------------------------------------------------------------------
+
+    /// The kind of thing a reference names (`p_town_1` -> `party`).
+    fn kind_of_value(&self, value: &Arg) -> Option<String> {
+        let Arg::Str(text) = value else { return None };
+        if text.starts_with([':', '$', '@']) {
+            return None;
+        }
+        let table = self.native.atlas.table_for_tag(text.split_once('_')?.0)?;
+        Some(crate::lower::singular(table))
+    }
+
+    fn kind(&self, expr: &Expr) -> Option<String> {
+        match expr {
+            Expr::Name(name) => match register(name) {
+                Some((Register::Position, _)) => Some("pos".to_owned()),
+                Some(_) => None,
+                None => self.kinds.get(name).cloned().or_else(|| kind_of_name(name).map(str::to_owned)),
+            },
+            Expr::Dot(object, word) => match &**object {
+                Expr::Name(head) if self.native.words.heads.contains_key(head) && !self.is_set(head) => Some(head.clone()),
+                _ => kind_of_name(word).map(str::to_owned),
+            },
+            Expr::Call(callee, args) => match (&**callee, args.len()) {
+                (Expr::Name(kind), 1) if self.native.words.is_head(kind) => Some(kind.clone()),
+                (Expr::Dot(_, word), _) => kind_of_name(word).map(str::to_owned),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// A value that has words of its own, and what it is.
+    fn object(&mut self, expr: &Expr) -> Res<(Arg, Option<String>)> {
+        let kind = self.kind(expr);
+        Ok((self.atom(expr)?, kind))
+    }
+
+    fn slot_number(&self, slot: &str) -> Option<Arg> {
+        self.native.constant(slot)
+    }
+
+    fn member(&self, kind: Option<&str>, word: &str, role: Role, given: usize) -> Res<Member<'n>> {
+        let words = &self.native.words;
+        let exact = self.native.atlas.constant(word).is_some();
+        let found = if exact { Err(String::new()) } else { words.object_word(kind, word, role, given) };
+        if let Ok(word) = found {
+            // a slot of this very kind of thing comes before another kind's word (`faction.leader`, not `team.leader`)
+            let slot = (given == 0 && matches!(role, Role::Get | Role::Set)).then(|| words.slot(kind, &word.word)).flatten();
+            match (kind, slot) {
+                (Some(kind), Some((space, _))) if word.subject != kind && super::words::space_of_kind(kind) == Some(&space) => {}
+                (None, Some((space, _))) => {
+                    return Err(format!(
+                        "`.{0}` could be a {1}'s or a {space}'s; say which: `{1}(…).{0}` or `{space}(…).{0}`",
+                        word.word, word.subject
+                    ));
+                }
+                _ => return Ok(Member::Word(word)),
+            }
+        }
+        if given == 0 && matches!(role, Role::Get | Role::Set) {
+            if let Some((space, slot)) = words.slot(kind, word) {
+                if let Some(slot) = self.slot_number(&slot) {
+                    return Ok(Member::Slot { space, slot });
+                }
+            }
+        }
+        Err(match found.err().filter(|message| !message.is_empty()) {
+            Some(message) => message,
+            None => format!("`.{word}` does not fit here"),
+        })
+    }
+
+    // ---- values --------------------------------------------------------------------------------------
+
+    /// Where something is stored.
+    fn place(&mut self, expr: &Expr) -> Res<Arg> {
+        match expr {
+            Expr::Name(name) => {
+                if register(name).is_some() {
+                    return self.native.constant(name).ok_or_else(|| "no such register".to_owned());
+                }
+                if self.native.atlas.has_global(name) {
+                    return Ok(Arg::Str(format!("${name}")));
+                }
+                if self.native.is_taken(name) {
+                    return Err(format!("`{name}` already means something in the game; pick another name"));
+                }
+                self.set.insert(name.clone());
+                Ok(Arg::Str(format!(":{name}")))
+            }
+            Expr::Dot(head, name) => match &**head {
+                Expr::Name(head) if head == "global" => Ok(Arg::Str(format!("${name}"))),
+                Expr::Name(head) if head == "local" => Ok(Arg::Str(format!(":{name}"))),
+                _ => Err("nothing can be stored here".to_owned()),
+            },
+            _ => Err("nothing can be stored here".to_owned()),
+        }
+    }
+
+    fn name(&self, name: &str) -> Res<Arg> {
+        if self.native.atlas.has_global(name) {
+            return Ok(Arg::Str(format!("${name}")));
+        }
+        if self.is_set(name) {
+            return Ok(Arg::Str(format!(":{name}")));
+        }
+        if let Some(value) = self.native.constant(name) {
+            return Ok(value);
+        }
+        match name {
+            "true" => return Ok(Arg::Int(1)),
+            "false" => return Ok(Arg::Int(0)),
+            _ => {}
+        }
+        let known = self
+            .set
+            .iter()
+            .chain(&self.native.atlas.globals)
+            .map(String::as_str)
+            .chain(self.native.atlas.constants.iter().map(|c| c.name.as_str()));
+        Err(match uw_nearest(name, known) {
+            Some(near) => format!("nothing is called `{name}` here; did you mean `{near}`?"),
+            None => format!("nothing is called `{name}` here: no line above sets it (a new global is `global.{name}`)"),
+        })
+    }
+
+    /// The number an expression of kit names and numbers always has.
+    pub fn value_of(&self, expr: &Expr) -> Option<i64> {
+        match (expr, self.fold(expr)) {
+            (Expr::Name(name), None) if !self.is_set(name) => match self.native.constant(name) {
+                Some(Arg::Int(n)) => Some(n),
+                _ => None,
+            },
+            (_, value) => value,
+        }
+    }
+
+    fn fold(&self, expr: &Expr) -> Option<i64> {
+        match expr {
+            Expr::Int(n) => Some(*n),
+            Expr::Name(name) if register(name).is_none() && !self.is_set(name) && !self.native.atlas.has_global(name) => {
+                match self.native.constant(name)? {
+                    Arg::Int(n) => Some(n),
+                    Arg::Str(_) => None,
+                }
+            }
+            Expr::Bin(sign, a, b) => {
+                let (a, b) = (self.fold(a)?, self.fold(b)?);
+                match *sign {
+                    "+" => a.checked_add(b),
+                    "-" => a.checked_sub(b),
+                    "*" => a.checked_mul(b),
+                    "/" => a.checked_div(b),
+                    "%" => a.checked_rem(b),
+                    "|" => Some(a | b),
+                    _ => Some(a & b),
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn reference(&self, head: &str, name: &str) -> Option<Res<Arg>> {
+        if self.is_set(head) {
+            return None;
+        }
+        self.native.reference(head, name)
+    }
+
+    /// An expression as one operand. What has to be worked out first goes into a temporary.
+    fn atom(&mut self, expr: &Expr) -> Res<Arg> {
+        if let Some(n) = self.fold(expr) {
+            return Ok(Arg::Int(n));
+        }
+        match expr {
+            Expr::Int(n) => Ok(Arg::Int(*n)),
+            Expr::Text(text) => Ok(Arg::Str(format!("@{}", self.text(text)?))),
+            Expr::Name(name) => self.name(name),
+            Expr::Dot(object, word) => {
+                if let Expr::Name(head) = &**object {
+                    match head.as_str() {
+                        "global" => return Ok(Arg::Str(format!("${word}"))),
+                        "local" => return Ok(Arg::Str(format!(":{word}"))),
+                        _ => {}
+                    }
+                    if self.native.words.plain_word(head, word, Role::Get, 0).is_none() {
+                        if let Some(reference) = self.reference(head, word) {
+                            return reference;
+                        }
+                    }
+                }
+                self.compute(expr, None)
+            }
+            Expr::Call(callee, args) => {
+                if let (Expr::Name(name), [(None, only)]) = (&**callee, args.as_slice()) {
+                    if name == "kit" {
+                        return match only {
+                            Expr::Text(text) => Ok(Arg::Str(text.clone())),
+                            _ => Err("`kit(…)` takes one text, written as the kit writes it".to_owned()),
+                        };
+                    }
+                    if self.native.words.is_head(name) && !self.is_callable(name) {
+                        return self.atom(only);
+                    }
+                }
+                self.compute(expr, None)
+            }
+            Expr::Bin(..) | Expr::Slot(..) => self.compute(expr, None),
+            Expr::Range(..) | Expr::List(_) => Err("a range cannot stand here".to_owned()),
+        }
+    }
+
+    fn is_callable(&self, name: &str) -> bool {
+        self.native.atlas.op(name).is_some() || self.native.scripts.contains_key(&name.to_lowercase())
+    }
+
+    /// Is `first` still safe while `rest` is worked out? A script answers in `reg0`, and the next one overwrites it.
+    fn guard(&mut self, first: Arg, rest: &Expr) -> Arg {
+        if first != Arg::Int(REG0) || !calls_something(rest) {
+            return first;
+        }
+        let temp = self.temp();
+        self.push(self.native.codes.assign, vec![temp.clone(), first]);
+        temp
+    }
+
+    /// Works `expr` out into `dest`, or a temporary; answers where it is.
+    fn compute(&mut self, expr: &Expr, dest: Option<Arg>) -> Res<Arg> {
+        match expr {
+            Expr::Bin(sign, a, b) => {
+                let op = match *sign {
+                    "+" => "store_add",
+                    "-" => "store_sub",
+                    "*" => "store_mul",
+                    "/" => "store_div",
+                    "%" => "store_mod",
+                    "|" => "store_or",
+                    _ => "store_and",
+                };
+                let first = self.atom(a)?;
+                let first = self.guard(first, b);
+                let second = self.atom(b)?;
+                let dest = dest.unwrap_or_else(|| self.temp());
+                let code = self.code(op)?;
+                self.push(code, vec![dest.clone(), first, second]);
+                Ok(dest)
+            }
+            Expr::Slot(object, slot) => {
+                let (space, object, slot) = self.slot(object, slot)?;
+                let dest = dest.unwrap_or_else(|| self.temp());
+                let code = self.code(&format!("{space}_get_slot"))?;
+                self.push(code, vec![dest.clone(), object, slot]);
+                Ok(dest)
+            }
+            Expr::Dot(object, word) => self.get(object, word, &[], dest),
+            Expr::Call(callee, args) => match &**callee {
+                Expr::Dot(object, word) if !is_script_head(object) => self.get(object, word, args, dest),
+                Expr::Name(name) if self.native.atlas.op(name).is_some() => {
+                    let dest = dest.unwrap_or_else(|| self.temp());
+                    let given = self.given(name, 1, args)?;
+                    let code = self.code(name)?;
+                    self.push(code, std::iter::once(dest.clone()).chain(given).collect());
+                    Ok(dest)
+                }
+                Expr::Name(name) if in_place(name).is_some() => {
+                    // the kit changes a value in place: `x = max(x, 1)` is one operation
+                    let values = args.iter().map(|(_, arg)| self.atom(arg)).collect::<Res<Vec<_>>>()?;
+                    let Some((first, rest)) = values.split_first() else { return Err(format!("`{name}` needs a value")) };
+                    let dest = dest.unwrap_or_else(|| self.temp());
+                    if *first != dest {
+                        self.push(self.native.codes.assign, vec![dest.clone(), first.clone()]);
+                    }
+                    let code = self.code(in_place(name).expect("just looked"))?;
+                    self.push(code, std::iter::once(dest.clone()).chain(rest.iter().cloned()).collect());
+                    Ok(dest)
+                }
+                _ => {
+                    self.call(callee, args)?;
+                    let Some(dest) = dest else { return Ok(Arg::Int(REG0)) };
+                    self.push(self.native.codes.assign, vec![dest.clone(), Arg::Int(REG0)]);
+                    Ok(dest)
+                }
+            },
+            _ => self.atom(expr),
+        }
+    }
+
+    /// `object.slots[n]`: whose slots, the object and the number.
+    fn slot(&mut self, object: &Expr, slot: &Expr) -> Res<(String, Arg, Arg)> {
+        let (value, kind) = self.object(object)?;
+        let space = kind.as_deref().and_then(super::words::space_of_kind).ok_or(
+            "whose slots are these? Say what it is: `troop(x).slots[n]`, `party(x).slots[n]`, `faction(x).slots[n]`",
+        )?;
+        let value = self.guard(value, slot);
+        Ok((space.to_owned(), value, self.atom(slot)?))
+    }
+
+    /// `{center.name}` in a text: worked out just before the line, into registers Native leaves alone there.
+    /// What the game fills in itself (`{s4}`, `{reg5}`, `{reg5?a:b}`, `{sir/madam}`) stays as it is.
+    fn text(&mut self, text: &str) -> Res<String> {
+        let mut out = String::new();
+        let mut rest = text;
+        while let Some(open) = rest.find('{') {
+            let Some(len) = rest[open..].find('}') else { break };
+            let inside = &rest[open + 1..open + len];
+            out.push_str(&rest[..open]);
+            rest = &rest[open + len + 1..];
+            let ours = inside.contains('.') || self.is_set(inside) || self.native.atlas.has_global(inside);
+            let value = match syntax::parse_condition(inside) {
+                Ok(Cond::Test(expr)) if ours && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.()".contains(c)) => expr,
+                _ => {
+                    out.push_str(&format!("{{{inside}}}"));
+                    continue;
+                }
+            };
+            if self.fills >= FILLS {
+                return Err(format!("one line can fill in {FILLS} values; put the rest in `s` registers first"));
+            }
+            let at = self.fills;
+            self.fills += 1;
+            let words = match &value {
+                Expr::Dot(object, word) => {
+                    let kind = self.kind(object);
+                    matches!(self.member(kind.as_deref(), word, Role::Get, 0), Ok(Member::Word(word)) if word.op.starts_with("str_store"))
+                }
+                _ => false,
+            };
+            if words {
+                self.compute(&value, Some(Arg::Int(FIRST_TEXT + at)))?;
+                out.push_str(&format!("{{s{}}}", FIRST_TEXT + at));
+            } else {
+                let number = self.atom(&value)?;
+                self.push(self.native.codes.assign, vec![Arg::Int(REG0 + FIRST_NUMBER + at), number]);
+                out.push_str(&format!("{{reg{}}}", FIRST_NUMBER + at));
+            }
+        }
+        out.push_str(rest);
+        Ok(out)
+    }
+
+    /// Reads `object.word`.
+    fn get(&mut self, object: &Expr, word: &str, args: &[(Option<String>, Expr)], dest: Option<Arg>) -> Res<Arg> {
+        if let Expr::Name(head) = object {
+            if let Some(found) = self.native.words.plain_word(head, word, Role::Get, args.len()) {
+                let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
+                let dest = dest.unwrap_or_else(|| self.temp());
+                self.emit(found, Some(dest.clone()), None, None, given)?;
+                return Ok(dest);
+            }
+        }
+        let (value, kind) = self.object(object)?;
+        match self.member(kind.as_deref(), word, Role::Get, args.len())? {
+            Member::Word(found) => {
+                if found.op.starts_with("str_store") && !self.is_text_register(dest.as_ref()) {
+                    return Err(format!("`.{word}` is a text: store it in a text register first (`s5 = …`)"));
+                }
+                let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
+                let dest = dest.unwrap_or_else(|| self.temp());
+                self.emit(found, Some(dest.clone()), Some(value), None, given)?;
+                Ok(dest)
+            }
+            Member::Slot { space, slot } => {
+                let dest = dest.unwrap_or_else(|| self.temp());
+                let code = self.code(&format!("{space}_get_slot"))?;
+                self.push(code, vec![dest.clone(), value, slot]);
+                Ok(dest)
+            }
+        }
+    }
+
+    /// A text register is a small plain number in the kit; every other place is a name or a big one.
+    fn is_text_register(&self, place: Option<&Arg>) -> bool {
+        matches!(place, Some(Arg::Int(n)) if *n < REG0)
+    }
+
+    fn emit(&mut self, word: &Word, dest: Option<Arg>, object: Option<Arg>, value: Option<Arg>, given: Vec<Arg>) -> Res<()> {
+        let mut given = given.into_iter();
+        let mut args = Vec::with_capacity(word.parts.len());
+        for part in &word.parts {
+            let arg = match part {
+                Part::Dest => dest.clone(),
+                Part::Object => object.clone(),
+                Part::Value => value.clone(),
+                // the kit's optional operands stand last
+                Part::Given(_) => match given.next() {
+                    Some(arg) => Some(arg),
+                    None => break,
+                },
+            };
+            args.push(arg.ok_or_else(|| format!("`{}` needs more than this", word.word))?);
+        }
+        if given.next().is_some() {
+            return Err(format!("`{}` takes fewer values", word.word));
+        }
+        let code = self.code(&word.op)?;
+        self.push(code, args);
+        Ok(())
+    }
+
+    /// The values between the parentheses, put where their names say.
+    fn labelled(&mut self, names: Vec<String>, args: &[(Option<String>, Expr)]) -> Res<Vec<Arg>> {
+        let mut places: Vec<Option<&Expr>> = Vec::new();
+        for (i, (label, arg)) in args.iter().enumerate() {
+            let at = match label {
+                None => (i..).find(|at| places.get(*at).is_none_or(Option::is_none)).unwrap_or(i),
+                Some(label) if names.get(i) == Some(label) => i,
+                Some(label) => names.iter().position(|name| name == label).ok_or_else(|| {
+                    if names.is_empty() {
+                        format!("nothing here is called `{label}`")
+                    } else {
+                        format!("nothing here is called `{label}`; the names are {}", names.join(", "))
+                    }
+                })?,
+            };
+            if places.len() <= at {
+                places.resize(at + 1, None);
+            }
+            if places[at].replace(arg).is_some() {
+                return Err(format!("`{}` is given twice", names.get(at).map_or("a value", String::as_str)));
+            }
+        }
+        let mut out: Vec<Arg> = Vec::new();
+        for (i, arg) in places.iter().enumerate() {
+            let arg = arg.ok_or_else(|| format!("`{}` is missing", names.get(i).map_or("a value", String::as_str)))?;
+            for earlier in 0..out.len() {
+                out[earlier] = self.guard(out[earlier].clone(), arg);
+            }
+            out.push(self.atom(arg)?);
+        }
+        Ok(out)
+    }
+
+    /// The operands of an operation called by its own name, the first `skip` aside.
+    fn given(&mut self, op: &str, skip: usize, args: &[(Option<String>, Expr)]) -> Res<Vec<Arg>> {
+        let names = self.native.words.params.get(op).map(|names| names.iter().skip(skip).cloned().collect());
+        self.labelled(names.unwrap_or_default(), args)
+    }
+
+    // ---- statements ----------------------------------------------------------------------------------
+
+    fn set(&mut self, place: &Expr, value: &Expr) -> Res<()> {
+        if let Expr::Slot(object, slot) = place {
+            let (space, object, slot) = self.slot(object, slot)?;
+            let (object, slot) = (self.guard(object, value), self.guard(slot, value));
+            let value = self.atom(value)?;
+            let code = self.code(&format!("{space}_set_slot"))?;
+            self.push(code, vec![object, slot, value]);
+            return Ok(());
+        }
+        if let Expr::Dot(object, word) = place {
+            if !matches!(&**object, Expr::Name(head) if head == "global" || head == "local") {
+                return self.set_member(object, word, value);
+            }
+        }
+        // the value first: `x = x + 1` reads the old one, and a name is not set by its own line
+        let kind = self.kind(value);
+        let fresh = matches!(place, Expr::Name(name) if !self.is_set(name));
+        let dest = self.place(place)?;
+        if let (true, Expr::Name(name)) = (fresh, place) {
+            self.set.remove(name);
+        }
+        let register = match place {
+            Expr::Name(name) => register(name).map(|(kind, _)| kind),
+            _ => None,
+        };
+        match value {
+            Expr::Slot(..) => drop(self.compute(value, Some(dest))?),
+            Expr::Bin(..) if self.fold(value).is_none() => drop(self.compute(value, Some(dest))?),
+            Expr::Call(callee, _) if !matches!(&**callee, Expr::Name(name) if name == "kit" || (self.native.words.is_head(name) && !self.is_callable(name))) => {
+                self.compute(value, Some(dest))?;
+            }
+            Expr::Dot(object, word) if self.atom_is_plain(object, word) => {
+                let value = self.atom(value)?;
+                self.store(register, dest, value)?;
+            }
+            Expr::Dot(..) => drop(self.compute(value, Some(dest))?),
+            Expr::Name(name) if register == Some(Register::Text) && matches!(super::register(name), Some((Register::Text, _))) => {
+                let value = self.atom(value)?;
+                let code = self.code("str_store_string_reg")?;
+                self.push(code, vec![dest, value]);
+            }
+            _ => {
+                let value = self.atom(value)?;
+                self.store(register, dest, value)?;
+            }
+        }
+        if let Expr::Name(name) = place {
+            if register.is_none() && !self.native.atlas.has_global(name) {
+                self.set.insert(name.clone());
+                match kind {
+                    Some(kind) => self.kinds.insert(name.clone(), kind),
+                    None => self.kinds.remove(name),
+                };
+            }
+        }
+        Ok(())
+    }
+
+    /// Is `object.word` an operand by itself (`troop.player`, `global.gold`)?
+    fn atom_is_plain(&self, object: &Expr, word: &str) -> bool {
+        let Expr::Name(head) = object else { return false };
+        matches!(head.as_str(), "global" | "local")
+            || (self.native.words.plain_word(head, word, Role::Get, 0).is_none() && self.reference(head, word).is_some())
+    }
+
+    fn store(&mut self, register: Option<Register>, dest: Arg, value: Arg) -> Res<()> {
+        let code = match register {
+            Some(Register::Text) => self.code("str_store_string")?,
+            Some(Register::Position) => self.code("copy_position")?,
+            _ => self.native.codes.assign,
+        };
+        self.push(code, vec![dest, value]);
+        Ok(())
+    }
+
+    fn set_member(&mut self, object: &Expr, word: &str, value: &Expr) -> Res<()> {
+        if let Expr::Name(head) = object {
+            if let Some(found) = self.native.words.plain_word(head, word, Role::Set, 0) {
+                let value = self.atom(value)?;
+                return self.emit(found, None, None, Some(value), Vec::new());
+            }
+        }
+        let (target, kind) = self.object(object)?;
+        let target = self.guard(target, value);
+        let member = self.member(kind.as_deref(), word, Role::Set, 0)?;
+        let value = self.atom(value)?;
+        match member {
+            Member::Word(found) => self.emit(found, None, Some(target), Some(value), Vec::new()),
+            Member::Slot { space, slot } => {
+                let code = self.code(&format!("{space}_set_slot"))?;
+                self.push(code, vec![target, slot, value]);
+                Ok(())
+            }
+        }
+    }
+
+    fn change(&mut self, sign: &str, place: &Expr, value: &Expr) -> Res<()> {
+        let op = match sign {
+            "+" => "val_add",
+            "-" => "val_sub",
+            "*" => "val_mul",
+            "/" => "val_div",
+            _ => "val_mod",
+        };
+        let code = self.code(op)?;
+        match place {
+            Expr::Slot(object, slot) => {
+                let (space, object, slot) = self.slot(object, slot)?;
+                let now = self.temp();
+                let get = self.code(&format!("{space}_get_slot"))?;
+                self.push(get, vec![now.clone(), object.clone(), slot.clone()]);
+                let value = self.atom(value)?;
+                self.push(code, vec![now.clone(), value]);
+                let set = self.code(&format!("{space}_set_slot"))?;
+                self.push(set, vec![object, slot, now]);
+                Ok(())
+            }
+            Expr::Dot(object, word) if !self.atom_is_plain(object, word) => {
+                let now = self.compute(place, None)?;
+                let value = self.atom(value)?;
+                self.push(code, vec![now.clone(), value]);
+                let Arg::Str(now) = now else { return Err("this cannot be changed in place".to_owned()) };
+                self.set_member(object, word, &Expr::Name(now[1..].to_owned()))
+            }
+            _ => {
+                let now = self.atom(place)?;
+                if matches!(&now, Arg::Int(n) if *n < REG0) {
+                    return Err("only a number can be changed like this".to_owned());
+                }
+                let value = self.atom(value)?;
+                self.push(code, vec![now, value]);
+                Ok(())
+            }
+        }
+    }
+
+    fn call(&mut self, callee: &Expr, args: &[(Option<String>, Expr)]) -> Res<()> {
+        let name = match callee {
+            Expr::Name(name) => name,
+            Expr::Dot(head, name) if is_script_head(head) => name,
+            _ => return Err("this is not something that can be called".to_owned()),
+        };
+        let Some(params) = self.native.script_params(name) else {
+            let known = self
+                .native
+                .scripts
+                .keys()
+                .map(String::as_str)
+                .chain(self.native.atlas.ops.iter().map(|op| op.name.as_str()));
+            return Err(match uw_nearest(name, known) {
+                Some(near) => format!("there is no script called `{name}`; did you mean `{near}`?"),
+                None => format!("there is no script called `{name}`"),
+            });
+        };
+        let given = self.labelled(params.to_vec(), args)?;
+        let script = Arg::Str(format!("script_{name}"));
+        self.push(self.native.codes.call_script, std::iter::once(script).chain(given).collect());
+        Ok(())
+    }
+
+    fn run(&mut self, expr: &Expr) -> Res<()> {
+        let Expr::Call(callee, args) = expr else {
+            return Err("this line does nothing: a call needs `()`".to_owned());
+        };
+        match &**callee {
+            Expr::Name(name) if name == "neg" || name == "this_or_next" => {
+                let [(None, inner)] = args.as_slice() else { return Err(format!("`{name}` takes one operation")) };
+                let before = self.ops.len();
+                self.run(inner)?;
+                if self.ops.len() != before + 1 {
+                    return Err(format!("`{name}` takes one operation"));
+                }
+                let flag = if name == "neg" { self.native.codes.neg } else { self.native.codes.next };
+                self.ops[before].code |= flag;
+                Ok(())
+            }
+            Expr::Name(name) if self.native.atlas.op(name).is_some() => {
+                let op = self.native.atlas.op(name).expect("just found");
+                let mut first = None;
+                let mut rest = args.as_slice();
+                // the place an operation answers into may be a name nothing has set yet
+                if let (true, Some(((None, place @ (Expr::Name(_) | Expr::Dot(..))), tail))) = (op.lhs, args.split_first()) {
+                    first = Some(self.place(place)?);
+                    rest = tail;
+                }
+                let given = self.given(name, usize::from(first.is_some()), rest)?;
+                self.push(op.code, first.into_iter().chain(given).collect());
+                Ok(())
+            }
+            Expr::Dot(object, word) if !is_script_head(object) => {
+                if let Expr::Name(head) = &**object {
+                    if let Some(found) = self.native.words.plain_word(head, word, Role::Run, args.len()) {
+                        let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
+                        return self.emit(found, None, None, None, given);
+                    }
+                }
+                let (target, kind) = self.object(object)?;
+                let Member::Word(found) = self.member(kind.as_deref(), word, Role::Run, args.len())? else {
+                    return Err(format!("`.{word}` is not something to do"));
+                };
+                let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
+                self.emit(found, None, Some(target), None, given)
+            }
+            _ => self.call(callee, args),
+        }
+    }
+
+    // ---- conditions ----------------------------------------------------------------------------------
+
+    /// Goes on only when `cond` holds.
+    pub fn cond(&mut self, cond: &Cond) -> Res<()> {
+        match cond {
+            Cond::In(value, Expr::List(items)) => self.cond(&one_of(value, items)?),
+            Cond::And(parts) => parts.iter().try_for_each(|part| self.cond(part)),
+            Cond::Not(inner) => match &**inner {
+                Cond::Not(twice) => self.cond(twice),
+                Cond::In(value, Expr::List(items)) => self.cond(&Cond::Not(Box::new(one_of(value, items)?))),
+                Cond::And(parts) => self.cond(&Cond::Or(parts.iter().map(negated).collect())),
+                Cond::Or(parts) => self.cond(&Cond::And(parts.iter().map(negated).collect())),
+                other if self.is_script_test(other) => self.by_flag(&Cond::Not(Box::new(other.clone()))),
+                other => self.one(other, true),
+            },
+            Cond::Or(parts) => {
+                let mut flat = Vec::new();
+                flatten(parts, &mut flat);
+                if flat.iter().any(|part| !self.is_one_test(part)) {
+                    return self.by_flag(cond);
+                }
+                let mut tests = Vec::new();
+                for part in &flat {
+                    self.cond(part)?;
+                    tests.extend(self.ops.pop());
+                }
+                let last = tests.len() - 1;
+                for (i, mut test) in tests.into_iter().enumerate() {
+                    if i < last {
+                        test.code |= self.native.codes.next;
+                    }
+                    self.ops.push(test);
+                }
+                Ok(())
+            }
+            Cond::Test(expr) if self.is_script_test(cond) => {
+                let Expr::Call(callee, args) = expr else { unreachable!("is_script_test looked") };
+                self.call(callee, args)
+            }
+            other => self.one(other, false),
+        }
+    }
+
+    /// A condition one `this_or_next` chain cannot hold: worked out into a flag first.
+    fn by_flag(&mut self, cond: &Cond) -> Res<()> {
+        let flag = self.temp();
+        let (codes, no, yes) = (&self.native.codes, Arg::Int(0), Arg::Int(1));
+        let (cond, parts) = match cond {
+            Cond::Not(inner) => (Some(&**inner), Vec::new()),
+            Cond::Or(parts) => (None, parts.clone()),
+            other => (Some(other), Vec::new()),
+        };
+        let (start, found) = if cond.is_some() { (yes, no) } else { (no, yes.clone()) };
+        self.push(codes.assign, vec![flag.clone(), start]);
+        self.push(codes.try_begin, Vec::new());
+        for (i, part) in cond.into_iter().chain(&parts).enumerate() {
+            if i > 0 {
+                self.push(codes.else_try, Vec::new());
+            }
+            self.cond(part)?;
+            self.push(codes.assign, vec![flag.clone(), found.clone()]);
+        }
+        self.push(codes.try_end, Vec::new());
+        self.push(codes.eq, vec![flag, Arg::Int(1)]);
+        Ok(())
+    }
+
+    fn is_script_test(&self, cond: &Cond) -> bool {
+        let Cond::Test(Expr::Call(callee, _)) = cond else { return false };
+        match &**callee {
+            Expr::Name(name) => self.native.atlas.op(name).is_none() && !matches!(name.as_str(), "neg" | "this_or_next"),
+            Expr::Dot(head, _) => is_script_head(head),
+            _ => false,
+        }
+    }
+
+    fn is_one_test(&self, cond: &Cond) -> bool {
+        match cond {
+            Cond::In(_, Expr::List(_)) => false,
+            Cond::Compare(..) | Cond::In(..) => true,
+            Cond::Test(_) => !self.is_script_test(cond),
+            Cond::Not(inner) => !matches!(&**inner, Cond::And(_) | Cond::Or(_)) && self.is_one_test(inner),
+            Cond::And(_) | Cond::Or(_) => false,
+        }
+    }
+
+    fn one(&mut self, cond: &Cond, negate: bool) -> Res<()> {
+        let codes = &self.native.codes;
+        let neg = |on: bool| if on != negate { codes.neg } else { 0 };
+        match cond {
+            Cond::Compare(sign, left, right) => {
+                let (slot_op, code, flip) = match *sign {
+                    "==" => (Some("eq"), codes.eq, false),
+                    "!=" => (Some("eq"), codes.eq, true),
+                    ">=" => (Some("ge"), codes.ge, false),
+                    "<" => (Some("ge"), codes.ge, true),
+                    ">" => (None, codes.gt, false),
+                    _ => (None, codes.gt, true),
+                };
+                if let (Expr::Dot(object, word), Some(slot_op)) = (left, slot_op) {
+                    if !self.atom_is_plain(object, word) && !self.is_plain_get(object, word) {
+                        let (target, kind) = self.object(object)?;
+                        if let Member::Slot { space, slot } = self.member(kind.as_deref(), word, Role::Get, 0)? {
+                            let target = self.guard(target, right);
+                            let right = self.atom(right)?;
+                            let code = self.code(&format!("{space}_slot_{slot_op}"))?;
+                            self.push(code | neg(flip), vec![target, slot, right]);
+                            return Ok(());
+                        }
+                    }
+                }
+                if let (Expr::Slot(object, slot), Some(slot_op)) = (left, slot_op) {
+                    let (space, object, slot) = self.slot(object, slot)?;
+                    let (object, slot) = (self.guard(object, right), self.guard(slot, right));
+                    let right = self.atom(right)?;
+                    let code = self.code(&format!("{space}_slot_{slot_op}"))?;
+                    self.push(code | neg(flip), vec![object, slot, right]);
+                    return Ok(());
+                }
+                let left = self.atom(left)?;
+                let left = self.guard(left, right);
+                let right = self.atom(right)?;
+                self.push(code | neg(flip), vec![left, right]);
+                Ok(())
+            }
+            Cond::In(value, range) => {
+                let value = self.atom(value)?;
+                let bounds = match range {
+                    Expr::Range(lo, hi) => vec![self.atom(lo)?, self.atom(hi)?],
+                    Expr::Name(stem) if self.native.ranges.contains(stem) => self.range(stem),
+                    _ => return Err("`in` takes a range: `1..10`, one of the game's (`towns`), or a list: `[a, b]`".to_owned()),
+                };
+                self.push(codes.between | neg(false), std::iter::once(value).chain(bounds).collect());
+                Ok(())
+            }
+            Cond::Test(expr) => {
+                self.test(expr)?;
+                let flag = neg(false);
+                if let Some(op) = self.ops.last_mut() {
+                    op.code |= flag;
+                }
+                Ok(())
+            }
+            Cond::Not(inner) => self.one(inner, !negate),
+            Cond::And(_) | Cond::Or(_) => Err("this is too much for one test".to_owned()),
+        }
+    }
+
+    fn is_plain_get(&self, object: &Expr, word: &str) -> bool {
+        matches!(object, Expr::Name(head) if self.native.words.plain_word(head, word, Role::Get, 0).is_some())
+    }
+
+    /// A yes/no question of the game: `agent.is_alive`, `multiplayer.is_server`.
+    fn test(&mut self, expr: &Expr) -> Res<()> {
+        let (callee, args) = match expr {
+            Expr::Call(callee, args) => (&**callee, args.as_slice()),
+            other => (other, &[][..]),
+        };
+        match callee {
+            Expr::Name(name) if matches!(expr, Expr::Call(..)) => {
+                if matches!(name.as_str(), "neg" | "this_or_next") || self.native.atlas.op(name).is_some() {
+                    return self.run(expr);
+                }
+                Err(format!("`{name}` is not a question"))
+            }
+            Expr::Dot(object, word) => {
+                if let Expr::Name(head) = &**object {
+                    if let Some(found) = self.native.words.plain_word(head, word, Role::Test, args.len()) {
+                        let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
+                        return self.emit(found, None, None, None, given);
+                    }
+                }
+                let (target, kind) = self.object(object)?;
+                match self.member(kind.as_deref(), word, Role::Test, args.len()) {
+                    Ok(Member::Word(found)) => {
+                        let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
+                        self.emit(found, None, Some(target), None, given)
+                    }
+                    _ => Err(format!("`.{word}` is not a question; compare it with something (`… .{word} == 1`)")),
+                }
+            }
+            Expr::Name(name) => Err(format!("`{name}` is a value, not a question; compare it (`{name} == 1`)")),
+            _ => Err("this is not a question".to_owned()),
+        }
+    }
+}
+
+fn is_script_head(expr: &Expr) -> bool {
+    matches!(expr, Expr::Name(head) if head == "script")
+}
+
+/// `x in [a, b]` is `x == a or x == b`.
+fn one_of(value: &Expr, items: &[Expr]) -> Res<Cond> {
+    if items.is_empty() {
+        return Err("nothing can be in an empty list".to_owned());
+    }
+    Ok(Cond::Or(items.iter().map(|item| Cond::Compare("==", value.clone(), item.clone())).collect()))
+}
+
+/// What `max(a, b)` and the like do to the value they start from.
+fn in_place(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "max" => "val_max",
+        "min" => "val_min",
+        "clamp" => "val_clamp",
+        "abs" => "val_abs",
+        _ => return None,
+    })
+}
+
+fn negated(cond: &Cond) -> Cond {
+    match cond {
+        Cond::Not(inner) => (**inner).clone(),
+        other => Cond::Not(Box::new(other.clone())),
+    }
+}
+
+fn flatten(parts: &[Cond], out: &mut Vec<Cond>) {
+    for part in parts {
+        match part {
+            Cond::Or(inner) => flatten(inner, out),
+            other => out.push(other.clone()),
+        }
+    }
+}
+
+fn calls_something(expr: &Expr) -> bool {
+    match expr {
+        Expr::Call(..) => true,
+        Expr::Dot(object, _) => calls_something(object),
+        Expr::Bin(_, a, b) | Expr::Range(a, b) | Expr::Slot(a, b) => calls_something(a) || calls_something(b),
+        _ => false,
+    }
+}
+
+/// The closest of `names`, when it is close enough to be what was meant.
+fn uw_nearest<'x>(wanted: &str, names: impl Iterator<Item = &'x str>) -> Option<&'x str> {
+    let limit = (wanted.len() / 3).clamp(1, 3);
+    names
+        .filter(|name| name.len().abs_diff(wanted.len()) <= limit)
+        .map(|name| (crate::lower::edit_distance(wanted, name), name))
+        .filter(|(distance, _)| *distance <= limit)
+        .min()
+        .map(|(_, name)| name)
+}

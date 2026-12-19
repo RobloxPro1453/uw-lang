@@ -71,6 +71,10 @@ pub struct Entry {
     pub line: Option<u32>,
     /// Arbitrary JSON, exactly as dumped.
     pub value: serde_json::Value,
+    /// The kit constants written inside `value`: item path (`"4.2.1"`) -> the source's own words
+    /// (`slot_town_lord`, `tf_hero|tf_female`). Empty for atlases dumped before the field existed.
+    #[serde(default)]
+    pub names: BTreeMap<String, String>,
 }
 
 impl Entry {

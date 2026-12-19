@@ -1,16 +1,19 @@
-# Devir (2026-12-18: dal düzeni `main` + genel denetim — resmî v1 %57,1 · çekirdek %69,4 · `uw view` %95,3)
+# Devir (2026-12-20: 0.4.0, `uw new` = okunaklı ve derlenen Native — resmî v1 %57,1 · çekirdek %69,4 · `uw view` %95,3)
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
-## Şu an durum (2026-12-19 gece: odak derleyici)
+## Şu an durum (2026-12-20: odak derleyici)
 
 - **Studio rafta** (VISION 2026-12-19): `studio/` klasörüne dokunulmaz. Son hâli `a7c4c1df` (5 sayfa, eski editörler
   silindi); kalan hatalar CHECKUP'ta.
 - **Yayın:** Studio değişiklikleri GitHub'a gitmez. Sonraki filtreli yayında `studio/` yerelden değil, `origin/main`'deki
   hâlinden alınır (bulut CI o klasörü derliyor). Son yayından beri yerelde kalan Studio commit'leri bu yüzden yayınlanmaz.
 - **İlk öncelik (sahibi):** Native'in tamamı okunaklı UW, modcu yerinde değiştirir (VISION 2026-12-19).
-- **Sıradaki iş:** `docs/ROADMAP.md` > "DERLEYİCİ ODAĞI" N1–N8. Kök neden: `uw new --from native` (`uw_decomp/src/project`)
-  eski yazıcıyı kullanıyor, okunaklı yazıcı `uw view`'da (`uw_cli/src/view.rs`). İlk adım N1 + N2'nin betikler dilimi.
+- **Akış:** `uw new <mod>` → klasörde Native'in tamamı → Zed/VS Code'da değiştir → `uw build`. N2, N3, N4, N6 bitti.
+  Kod: `uw_core/src/native/` (dil), `uw_decomp/src/records/form.rs` (kayıt biçimi), `uw_cli/src/readable.rs` (yaz, kanıtla,
+  oku). `uw.toml` `native_text = 2` yeni yazıyı belirtir; eski dökümler eski okuyucuyla derlenir. Ölçü: `uw view --measure`.
+- **Sıradaki iş:** N5 (yazmaç yerine metin içi ad), N7 (silme sınavı), editörde bu yazının renklendirilmesi, oyun denemesi
+  (CHECKUP üstü). Sürüm 0.4.0 GitHub'da duruyor; **release alınmadı** (sahibi, 2026-12-20).
 - Zed eklentisi: `960dcf82`; sahibinin Rebuild denemesi bekliyor.
 
 ## 2026-12-18 denetimi

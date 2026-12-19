@@ -52,7 +52,9 @@ fn seq(open: char, close: char, items: &[Json], out: &mut String) {
     out.push(close);
 }
 
-/// A Python 2 byte-string literal: printable ASCII as is, everything else `\xHH` (latin-1 byte).
+/// A Python 2 byte-string literal: printable ASCII as is, everything else as its UTF-8 bytes, which is what
+/// the game reads and what `uw_emit` writes. Native's two long dashes are the exception: the kit holds them
+/// as cp1252 bytes (`py/atlas_dump.py` decodes them), so they go back as those.
 fn write_str(s: &str, out: &mut String) {
     out.push('"');
     for c in s.chars() {
@@ -60,9 +62,13 @@ fn write_str(s: &str, out: &mut String) {
             '\\' => out.push_str("\\\\"),
             '"' => out.push_str("\\\""),
             ' '..='~' => out.push(c),
-            c if (c as u32) <= 0xFF => out.push_str(&format!("\\x{:02x}", c as u32)),
-            // Not a latin-1 byte: the atlas came from a Python `unicode` value. Visible failure.
-            c => out.push_str(&format!("\\u{{uw: not latin-1 U+{:04X}}}", c as u32)),
+            '\u{2013}' => out.push_str("\\x96"),
+            '\u{2014}' => out.push_str("\\x97"),
+            c => {
+                for byte in c.encode_utf8(&mut [0; 4]).bytes() {
+                    out.push_str(&format!("\\x{byte:02x}"));
+                }
+            }
         }
     }
     out.push('"');
@@ -75,7 +81,7 @@ mod tests {
     #[test]
     fn values_print_as_python_2() {
         let v: Json = serde_json::from_str(
-            r#"["a\"b\\c", "é\n", 1606938044258990275541962092341162602522202993782792835301376, -0.25,
+            r#"["a\"b\\c", "ş—\n", 1606938044258990275541962092341162602522202993782792835301376, -0.25,
                {"list": [1, [2]]}, [3], null, true]"#,
         )
         .unwrap();
@@ -83,7 +89,7 @@ mod tests {
         write(&v, &mut out);
         assert_eq!(
             out,
-            r#"("a\"b\\c", "\xe9\x0a", 1606938044258990275541962092341162602522202993782792835301376, -0.25, [1, (2,)], (3,), None, True)"#
+            r#"("a\"b\\c", "\xc5\x9f\x97\x0a", 1606938044258990275541962092341162602522202993782792835301376, -0.25, [1, (2,)], (3,), None, True)"#
         );
     }
 

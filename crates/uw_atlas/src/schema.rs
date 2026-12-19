@@ -306,6 +306,16 @@ pub struct Field {
     /// `bits:` the packed parts, in printing order.
     #[serde(default)]
     pub parts: Vec<BitPart>,
+    /// What the field holds when the text leaves it out, when the schema states it.
+    #[serde(default)]
+    pub default: Option<toml::Value>,
+    /// `bits:` bits above the parts that the kit's headers always set and never read (`bignum`), as a
+    /// decimal number: text without a `rest` means these.
+    #[serde(default)]
+    pub filler: Option<String>,
+    /// The type `uw new <mod>` shows the field with, where the language itself still takes it as written.
+    #[serde(default)]
+    pub project_ty: Option<String>,
 }
 
 /// One enum group of a `flags:` field.

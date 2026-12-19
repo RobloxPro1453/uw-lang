@@ -144,6 +144,7 @@ fn a_new_record_is_appended_last() {
         name: Some("yeni_faction".into()),
         id: Some("fac_yeni_faction".into()),
         dup: None,
+        names: Default::default(),
         line: None,
         value: value.clone(),
     };

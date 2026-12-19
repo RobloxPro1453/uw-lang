@@ -53,6 +53,7 @@ use crate::slots::SlotLock;
 use crate::ty::record_milli;
 use crate::{Arg, Error, Lowered, Op};
 use ui::CodeContext;
+pub(crate) use util::edit_distance;
 use util::*;
 
 /// The spawned agent inside the agent-spawn trigger.

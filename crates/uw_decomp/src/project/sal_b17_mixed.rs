@@ -240,6 +240,9 @@ fn load_native_filled(
         };
         for (start, mut record) in super::split_records(&text) {
             let kind = record.split_whitespace().next().unwrap_or("");
+            if kind == "const" && super::is_second_text(dir) {
+                continue;
+            }
             let Some(schema) = by_kind.get(kind) else {
                 errors.push(format!("{}: line {start}: `{kind}` kayıt türü tanınmıyor", file.display()));
                 continue;
@@ -419,6 +422,7 @@ source = "module_factions.py:8"
             name: Some("no_faction".into()),
             id: Some("fac_no_faction".into()),
             dup: None,
+            names: Default::default(),
             line: None,
             value: edited.clone(),
         };
@@ -494,6 +498,7 @@ source = "module_factions.py:8"
             name: Some("yeni_faction".into()),
             id: Some("fac_yeni_faction".into()),
             dup: None,
+            names: Default::default(),
             line: None,
             value: value.clone(),
         };

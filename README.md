@@ -136,7 +136,8 @@ Launch **`uw-studio.exe`** directly or invoke the CLI:
 
 ```powershell
 uw studio                         # Launch UW Studio desktop workbench
-uw create my_mod                  # Initialize a Native-derived project
+uw new my_mod                     # All of Native as readable UW text, to change in place
+uw create my_mod                  # An empty mod that adds to Native
 uw new total_mod --preset empty   # Initialize a standalone empty-base project
 uw check my_mod                   # Run parser, type, scale, and record diagnostics
 uw build my_mod                   # Compile via Module System 1.171 and deploy to Modules/

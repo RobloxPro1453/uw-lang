@@ -2,7 +2,7 @@
   "name": "uw-lang",
   "displayName": "UW (Universal Warband)",
   "description": "Mount & Blade Warband modding language UW: full LSP client (completion, hover, signature help, definition, references, rename, code actions, symbols, semantic tokens, diagnostics), status bar, build/check/log/report commands, snippets.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "publisher": "uw-lang",
   "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {

@@ -1,0 +1,993 @@
+//! Records written the way a person would write them, for `uw new <mod>`.
+//!
+//! The plain form names every field and wraps every body in `ops { … }`. This one gives the tables that hold
+//! code a shape of their own: a script has parameters and a body, a menu has `option`s, a mission has
+//! `on before_mission_start { … }` and `every 1 second { … }`, a dialog line says who answers what. A field
+//! that holds its usual value is left out. [`super::parse_with_blocks`] reads both forms.
+
+use super::*;
+
+/// What the printer needs from the one who knows the operations.
+pub trait Blocks {
+    /// The block at `path` of the record as text.
+    fn text(&mut self, path: &[usize], block: &Json) -> String;
+    /// Does `text` compile to this very block?
+    fn reads_as(&mut self, text: &str, block: &Json) -> bool;
+}
+
+const INDENT: &str = "    ";
+/// A line longer than this is broken where its list allows it.
+const WIDE: usize = 110;
+/// `ti_once`: a trigger with this re-arm time runs once.
+const ONCE: &str = "100000000";
+
+/// How a table's triggers are built: `(when, body)` or `(when, delay, re-arm, condition, body)`.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Trigger {
+    Simple,
+    Full,
+}
+
+/// The trigger a table's records are, or hold a list of.
+pub(super) fn trigger_of(table: &str) -> Option<Trigger> {
+    match table {
+        "triggers" | "mission_templates" => Some(Trigger::Full),
+        "simple_triggers" | "presentations" | "scene_props" | "items" | "map_icons" => Some(Trigger::Simple),
+        _ => None,
+    }
+}
+
+/// The map counts its triggers in hours, everything else in seconds.
+fn unit(table: &str) -> &'static str {
+    if matches!(table, "triggers" | "simple_triggers") { "hour" } else { "second" }
+}
+
+/// What a field holds when the text does not say it.
+pub(super) fn default_of(field: &Field) -> Option<Value> {
+    match &field.default {
+        Some(toml::Value::Integer(n)) => Some(Value::Int(n.to_string())),
+        Some(toml::Value::Array(items)) if items.is_empty() => Some(Value::List(Vec::new())),
+        Some(_) => None,
+        None => match field.name.as_str() {
+            "triggers" | "options" | "operations" => Some(Value::List(Vec::new())),
+            name if name.starts_with("translation_") || name.starts_with("rotation_") => Some(Value::Int("0".into())),
+            "scale_x" | "scale_y" | "scale_z" => Some(Value::Int("1".into())),
+            "reserved" => Some(Value::Int("0".into())),
+            "mesh_name" => Some(Value::Ident("none".into())),
+            _ if field.ty == "bits" || field.ty.starts_with("flags:") => Some(Value::Int("0".into())),
+            _ if field.ty.starts_with("ref:") => match &field.none {
+                Some(toml::Value::Integer(n)) => Some(Value::Int(n.to_string())),
+                _ => None,
+            },
+            _ => None,
+        },
+    }
+}
+
+/// `troop_flags` of a troop reads as `flags`.
+pub(super) fn short_name<'f>(schema: &Schema, field: &'f Field) -> &'f str {
+    let short = field.name.strip_prefix(schema.kind.as_str()).and_then(|rest| rest.strip_prefix('_'));
+    short.filter(|short| schema.fields.iter().all(|other| other.name != *short)).unwrap_or(&field.name)
+}
+
+pub fn print(atlas: &Atlas, schema: &Schema, entry: &Entry, paths: &[Vec<usize>], blocks: &mut dyn Blocks) -> String {
+    let mut form = Form { atlas, schema, entry, paths, blocks, out: String::new() };
+    let values: Vec<&Json> = items(&entry.value).map(|items| items.iter().collect()).unwrap_or_default();
+    if form.special(&values).is_none() {
+        form.out.clear();
+        form.fields(&values);
+    }
+    form.out
+}
+
+struct Form<'a, 'b> {
+    atlas: &'a Atlas,
+    schema: &'a Schema,
+    entry: &'a Entry,
+    paths: &'a [Vec<usize>],
+    blocks: &'b mut dyn Blocks,
+    out: String,
+}
+
+impl Form<'_, '_> {
+    fn header(&mut self) {
+        let id = printed_id(Some(self.atlas), self.schema, &record_id(self.schema, self.entry));
+        self.out.push_str(&self.schema.kind);
+        self.out.push(' ');
+        if is_word(&id) {
+            self.out.push_str(&id);
+        } else {
+            write_str(&id, &mut self.out);
+        }
+    }
+
+    fn is_block(&self, path: &[usize]) -> bool {
+        self.paths.iter().any(|block| block == path)
+    }
+
+    fn line(&mut self, depth: usize, text: &str) {
+        self.out.push_str(&INDENT.repeat(depth));
+        self.out.push_str(text);
+        self.out.push('\n');
+    }
+
+    fn lines(&mut self, depth: usize, text: &str) {
+        for line in text.lines() {
+            if line.is_empty() { self.out.push('\n') } else { self.line(depth, line) }
+        }
+    }
+
+    /// The tables whose records are no list of fields. `None`: write this one as fields after all.
+    fn special(&mut self, values: &[&Json]) -> Option<()> {
+        match self.schema.table.as_str() {
+            "scripts" => {
+                let [_, body] = values else { return None };
+                if !self.is_block(&[1]) {
+                    return None;
+                }
+                let text = self.blocks.text(&[1], body);
+                let (params, text) = match text.strip_prefix("params ").map(|rest| rest.split_once('\n').unwrap_or((rest, ""))) {
+                    Some((params, rest)) => (format!("({params})"), rest.to_owned()),
+                    None => (String::new(), text),
+                };
+                self.header();
+                self.out.push_str(&format!("{params} {{\n"));
+                self.lines(1, &text);
+                self.line(0, "}");
+            }
+            "strings" => {
+                let [Json::String(id), Json::String(text)] = values else { return None };
+                if *id != record_id(self.schema, self.entry) {
+                    return None;
+                }
+                self.header();
+                self.out.push(' ');
+                write_str(text, &mut self.out);
+                self.out.push('\n');
+            }
+            "simple_triggers" | "triggers" => {
+                self.header();
+                self.out.push(' ');
+                self.trigger(&self.entry.value.clone(), &[], 0)?;
+            }
+            "dialogs" => self.dialog(values)?,
+            _ => return None,
+        }
+        Some(())
+    }
+
+    /// `[when …] { body }` after what is already on the line.
+    fn arm(&mut self, depth: usize, cond: Option<(&[usize], &Json)>, body: (&[usize], &Json)) -> Option<()> {
+        let mut inner = String::new();
+        if let Some((path, cond)) = cond {
+            match self.condition(path, cond)? {
+                Condition::None => {}
+                Condition::Line(text) => self.out.push_str(&format!(" when {text}")),
+                Condition::Lines(text) => inner = text,
+            }
+        }
+        self.out.push_str(" {\n");
+        if !inner.is_empty() {
+            self.line(depth + 1, "when {");
+            self.lines(depth + 2, &inner);
+            self.line(depth + 1, "}");
+        }
+        if !self.is_block(body.0) {
+            return None;
+        }
+        let text = self.blocks.text(body.0, body.1);
+        self.lines(depth + 1, &text);
+        self.line(depth, "}");
+        Some(())
+    }
+
+    fn condition(&mut self, path: &[usize], cond: &Json) -> Option<Condition> {
+        if !self.is_block(path) {
+            return None;
+        }
+        let text = self.blocks.text(path, cond);
+        if text.trim().is_empty() {
+            return Some(Condition::None);
+        }
+        let parts: Option<Vec<&str>> = text.lines().map(|line| line.strip_prefix("require ")).collect();
+        if let Some(parts) = parts {
+            let many = parts.len() > 1;
+            let parts: Vec<String> =
+                parts.iter().map(|part| if many && part.contains(" or ") { format!("({part})") } else { (*part).to_owned() }).collect();
+            let joined = parts.join(" and ");
+            if joined.len() <= WIDE && !joined.contains('{') && self.blocks.reads_as(&format!("require {joined}"), cond) {
+                return Some(Condition::Line(joined));
+            }
+        }
+        Some(Condition::Lines(text))
+    }
+
+    /// `every 1 hour { … }`, `on agent_spawn { … }`, with the delay and re-arm time of the full kind.
+    fn trigger(&mut self, trigger: &Json, path: &[usize], depth: usize) -> Option<()> {
+        let parts = items(trigger)?;
+        let head = self.interval(parts.first()?)?;
+        self.out.push_str(&head);
+        let at = |n: usize| [path, &[n]].concat();
+        match parts.as_slice() {
+            [_, body] => self.arm(depth, None, (&at(1), body)),
+            [_, delay, again, cond, body] => {
+                let (delay, again) = (number_text(delay)?, number_text(again)?);
+                if delay != "0" {
+                    self.out.push_str(&format!(" delay {delay}"));
+                }
+                if again == ONCE {
+                    self.out.push_str(" once");
+                } else if again != "0" {
+                    self.out.push_str(&format!(" rearm {again}"));
+                }
+                self.arm(depth, Some((&at(3), cond)), (&at(4), body))
+            }
+            _ => None,
+        }
+    }
+
+    fn interval(&self, interval: &Json) -> Option<String> {
+        let text = number_text(interval)?;
+        if text == "0" {
+            return Some("every frame".to_owned());
+        }
+        let event = self.atlas.constants.iter().find(|c| c.name.starts_with("ti_") && c.name != "ti_once" && number_text(&c.value).as_deref() == Some(&text));
+        if let Some(event) = event {
+            let name = &event.name[3..];
+            return Some(format!("on {}", name.strip_prefix("on_").unwrap_or(name)));
+        }
+        let unit = unit(&self.schema.table);
+        Some(if text == "1" { format!("every 1 {unit}") } else { format!("every {text} {unit}s") })
+    }
+
+    fn dialog(&mut self, values: &[&Json]) -> Option<()> {
+        let [partner, Json::String(from), cond, Json::String(text), Json::String(to), body, voice @ ..] = values else {
+            return None;
+        };
+        if !is_word(from) || !is_word(to) || voice.len() > 1 {
+            return None;
+        }
+        self.out.push_str(&format!("dialog {from} -> {to} {{\n"));
+        let (who, flags, player) = self.partner(partner)?;
+        if who != "anyone" || !flags.is_empty() {
+            let flags = if flags.is_empty() { String::new() } else { format!(" [{}]", flags.join(", ")) };
+            self.line(1, &format!("with {who}{flags}"));
+        }
+        match self.condition(&[2], cond)? {
+            Condition::None => {}
+            Condition::Line(text) => self.line(1, &format!("when {text}")),
+            Condition::Lines(text) => {
+                self.line(1, "when {");
+                self.lines(2, &text);
+                self.line(1, "}");
+            }
+        }
+        let mut said = String::new();
+        write_str(text, &mut said);
+        self.line(1, &format!("{} {said}", if player { "reply" } else { "say" }));
+        if let [Json::String(voice)] = voice {
+            let mut quoted = String::new();
+            write_str(voice, &mut quoted);
+            self.line(1, &format!("voice {quoted}"));
+        } else if !voice.is_empty() {
+            return None;
+        }
+        if !self.is_block(&[5]) {
+            return None;
+        }
+        let body = self.blocks.text(&[5], body);
+        if !body.trim().is_empty() {
+            self.line(1, "do {");
+            self.lines(2, &body);
+            self.line(1, "}");
+        }
+        self.line(0, "}");
+        Some(())
+    }
+
+    /// Who is talked to, the line's other marks, and whether the player says it (`plyr`).
+    fn partner(&self, partner: &Json) -> Option<(String, Vec<String>, bool)> {
+        let constant = |name: &str| self.atlas.constant(name).and_then(|c| c.value.as_u64());
+        let number = partner.as_u64()?;
+        let (anyone, plyr, template) = (constant("anyone")?, constant("plyr")?, constant("party_tpl")?);
+        let mut marks = number & !anyone & !plyr & !template;
+        let mut flags = Vec::new();
+        for name in DIALOG_MARKS {
+            let Some(bit) = constant(name).filter(|bit| *bit != 0) else { continue };
+            let mask = if name.starts_with("repeat_for_") { 0xf000 } else { bit };
+            if marks & mask == bit {
+                flags.push((*name).to_owned());
+                marks &= !mask;
+            }
+        }
+        if marks != 0 {
+            return None;
+        }
+        let who = if number & anyone == anyone {
+            if number & template != 0 {
+                return None;
+            }
+            "anyone".to_owned()
+        } else {
+            let (head, table) = if number & template != 0 { ("party_template", "party_templates") } else { ("troop", "troops") };
+            let entry = self.atlas.tables.get(table)?.entries.get((number & anyone) as usize)?;
+            let name = self.atlas.game_name(entry.id.as_deref()?).or(entry.name.as_deref())?;
+            format!("{head}.{name}")
+        };
+        Some((who, flags, number & plyr != 0))
+    }
+
+    // ---- fields ----------------------------------------------------------------------------------------
+
+    fn fields(&mut self, values: &[&Json]) {
+        self.header();
+        self.out.push_str(" {\n");
+        let schema = self.schema;
+        let last = values.len().saturating_sub(1);
+        let bare = record_id(schema, self.entry);
+        let mut triggers = None;
+        for (i, value) in values.iter().enumerate() {
+            let field = schema.fields.get(i);
+            if i == 0 && field.is_some_and(|f| f.name == "id") && value.as_str() == Some(&bare) {
+                continue;
+            }
+            if self.holds_triggers(i, value) {
+                triggers = Some((i, *value));
+                continue;
+            }
+            if let Some(field) = field {
+                if (!field.optional || i < last) && default_of(field).is_some_and(|usual| usual == from_json(value)) {
+                    continue;
+                }
+            }
+            let start = self.out.len();
+            let done = match (schema.table.as_str(), field.map(|f| f.name.as_str())) {
+                ("menus", Some("operations")) => self.menu_open(i, value),
+                ("menus", Some("options")) => self.options(i, value),
+                _ => None,
+            };
+            if done.is_none() {
+                self.out.truncate(start);
+                self.field(i, value);
+            }
+        }
+        if let Some((i, value)) = triggers {
+            let start = self.out.len();
+            let written = items(value).into_iter().flatten().enumerate().try_for_each(|(n, trigger)| {
+                self.out.push('\n');
+                self.out.push_str(INDENT);
+                self.trigger(trigger, &[i, n], 1)
+            });
+            if written.is_none() {
+                self.out.truncate(start);
+                self.field(i, value);
+            }
+        }
+        self.line(0, "}");
+    }
+
+    fn holds_triggers(&self, i: usize, value: &Json) -> bool {
+        let Some(kind) = trigger_of(&self.schema.table) else { return false };
+        let body = if kind == Trigger::Full { 4 } else { 1 };
+        value.get("list").and_then(Json::as_array).is_some_and(|list| !list.is_empty()) && self.is_block(&[i, 0, body])
+    }
+
+    fn menu_open(&mut self, i: usize, value: &Json) -> Option<()> {
+        if !self.is_block(&[i]) {
+            return None;
+        }
+        if items(value).is_some_and(|ops| ops.is_empty()) {
+            return Some(());
+        }
+        self.out.push_str(&format!("\n{INDENT}on open"));
+        self.arm(1, None, (&[i], value))
+    }
+
+    fn options(&mut self, i: usize, value: &Json) -> Option<()> {
+        for (n, option) in items(value)?.iter().enumerate() {
+            let [Json::String(id), cond, Json::String(text), body, door @ ..] = items(option)?.as_slice() else { return None };
+            if !is_word(id) {
+                return None;
+            }
+            self.out.push_str(&format!("\n{INDENT}option {id} "));
+            write_str(text, &mut self.out);
+            match door {
+                [] => {}
+                [Json::String(door)] => {
+                    self.out.push_str(" door ");
+                    write_str(door, &mut self.out);
+                }
+                _ => return None,
+            }
+            self.arm(1, Some((&[i, n, 1], cond)), (&[i, n, 3], body))?;
+        }
+        Some(())
+    }
+
+    fn field(&mut self, i: usize, value: &Json) {
+        let field = self.schema.fields.get(i);
+        let name = match field {
+            Some(field) => short_name(self.schema, field).to_owned(),
+            None => format!("field_{}", i + 1),
+        };
+        self.out.push_str(&format!("{INDENT}{name} "));
+        if self.paths.iter().any(|path| path.first() == Some(&i)) {
+            let Form { paths, blocks, out, .. } = self;
+            write_blocks(value, &mut vec![i], paths, *blocks, 4, out);
+            out.push('\n');
+            return;
+        }
+        let original = from_json(value);
+        let typed = field.filter(|f| f.ty != "raw").and_then(|field| {
+            let readable = typed_value(self.atlas, field, &original)?;
+            let tidy = self.tidy(field, readable.clone());
+            let back = encode_field(self.atlas, field, &from_text_numbers(tidy.clone()));
+            Some(if back.as_ref() == Some(&original) { tidy } else { readable })
+        });
+        let mut shown = typed.unwrap_or(original);
+        if let Value::Int(text) = &shown
+            && name.starts_with("face_code")
+        {
+            shown = Value::Ident(hex(text));
+        }
+        let shown = self.named(shown, &mut vec![i]);
+        layout(&shown, 1, name.len() + 1, &mut self.out);
+        self.out.push('\n');
+    }
+
+    /// The value without what says nothing: `itm_` before an item where only items go, packed parts that are 0.
+    fn tidy(&self, field: &Field, value: Value) -> Value {
+        match value {
+            Value::Ident(id) => {
+                let bare = match self.atlas.reference_for(&id) {
+                    Some(_) => None,
+                    None => self.atlas.resolve_ref(&id).and_then(|(_, entry)| entry.name.clone()),
+                };
+                Value::Ident(bare.filter(|_| field.ty.contains("ref:")).unwrap_or(id))
+            }
+            Value::List(items) => Value::List(items.into_iter().map(|item| self.tidy(field, item)).collect()),
+            Value::Tuple(items) => Value::Tuple(items.into_iter().map(|item| self.tidy(field, item)).collect()),
+            Value::Struct(pairs) => {
+                let filler = field.filler.as_deref();
+                let had_rest = pairs.iter().any(|(name, _)| name == "rest");
+                let mut kept: Vec<(String, Value)> = pairs
+                    .into_iter()
+                    .filter(|(name, value)| match value {
+                        Value::Int(text) if name == "rest" => Some(text.as_str()) != filler,
+                        Value::Int(text) => text != "0",
+                        Value::List(items) => !items.is_empty(),
+                        Value::Ident(text) => text != "none",
+                        _ => true,
+                    })
+                    .collect();
+                if filler.is_some() && !had_rest {
+                    kept.push(("rest".into(), Value::Int("0".into())));
+                }
+                for (name, value) in &mut kept {
+                    if let Value::Int(text) = value
+                        && name.contains("color")
+                    {
+                        *value = Value::Ident(hex(text));
+                    }
+                }
+                match kept.as_slice() {
+                    [(name, Value::List(flags))] if field.parts.first().is_some_and(|part| part.name == *name) => Value::List(flags.clone()),
+                    _ => Value::Struct(kept),
+                }
+            }
+            other => other,
+        }
+    }
+
+    /// Numbers the kit's source wrote by name get the name back.
+    fn named(&self, value: Value, path: &mut Vec<usize>) -> Value {
+        let mut each = |items: Vec<Value>| -> Vec<Value> {
+            let mut out = Vec::with_capacity(items.len());
+            for (n, item) in items.into_iter().enumerate() {
+                path.push(n);
+                out.push(self.named(item, path));
+                path.pop();
+            }
+            out
+        };
+        match value {
+            Value::List(items) => Value::List(each(items)),
+            Value::Tuple(items) => Value::Tuple(each(items)),
+            Value::Int(text) => {
+                let at = path.iter().map(usize::to_string).collect::<Vec<_>>().join(".");
+                let name = self.entry.names.get(&at).map(|name| name.replace(' ', ""));
+                match name.filter(|name| constants_value(self.atlas, name).as_ref() == Some(&text)) {
+                    Some(name) => Value::Ident(name),
+                    None => Value::Int(text),
+                }
+            }
+            other => other,
+        }
+    }
+}
+
+enum Condition {
+    None,
+    Line(String),
+    Lines(String),
+}
+
+/// The marks a dialog line may carry next to who is talked to (`header_dialogs.py`).
+pub(super) const DIALOG_MARKS: &[&str] = &[
+    "repeat_for_factions",
+    "repeat_for_parties",
+    "repeat_for_troops",
+    "repeat_for_100",
+    "repeat_for_1000",
+    "auto_proceed",
+    "multi_line",
+];
+
+/// `mtef_visitor_source|mtef_team_1` as the number it is; `None` unless every name is a kit constant.
+pub(super) fn constants_value(atlas: &Atlas, text: &str) -> Option<String> {
+    let mut total = Big::zero();
+    for name in text.split('|') {
+        total = total.or(&constant_big(atlas, name)?);
+    }
+    Some(total.to_decimal())
+}
+
+/// `168.0` is `168`.
+fn number_text(value: &Json) -> Option<String> {
+    let text = matches!(value, Json::Number(_)).then(|| value.to_string())?;
+    Some(text.strip_suffix(".0").map(str::to_owned).unwrap_or(text))
+}
+
+/// A big number as the face generator shows it.
+fn hex(decimal: &str) -> String {
+    let Some(big) = Big::parse(decimal) else { return decimal.to_owned() };
+    let digits: String = big.0.iter().rev().map(|limb| format!("{limb:08x}")).collect();
+    let digits = digits.trim_start_matches('0');
+    format!("0x{}", if digits.is_empty() { "0" } else { digits })
+}
+
+/// `0x…` back to a decimal number.
+pub(super) fn from_hex(text: &str) -> Option<String> {
+    let digits = text.strip_prefix("0x").filter(|digits| !digits.is_empty())?;
+    let mut big = Big::zero();
+    for c in digits.chars() {
+        big = big.mul_small(16).add_small(c.to_digit(16)?);
+    }
+    Some(big.to_decimal())
+}
+
+/// Writes a value, its list broken over lines when it is too long for one.
+fn layout(value: &Value, depth: usize, used: usize, out: &mut String) {
+    let mut flat = String::new();
+    write_value(value, &mut flat);
+    let (open, close, parts): (char, char, Vec<String>) = match value {
+        Value::List(items) => ('[', ']', items.iter().map(item_text).collect()),
+        Value::Struct(pairs) => (
+            '{',
+            '}',
+            pairs.iter().map(|pair| { let mut text = String::new(); write_struct(std::slice::from_ref(pair), &mut text); text[1..text.len() - 1].to_owned() }).collect(),
+        ),
+        _ => return out.push_str(&flat),
+    };
+    if 4 * depth + used + flat.len() <= WIDE {
+        return out.push_str(&flat);
+    }
+    out.push(open);
+    let own_lines = matches!(value, Value::List(items) if items.iter().all(|item| matches!(item, Value::Tuple(_) | Value::List(_))));
+    let mut width = usize::MAX;
+    for part in parts {
+        if own_lines || width.saturating_add(part.len() + 2) > WIDE {
+            out.push('\n');
+            out.push_str(&INDENT.repeat(depth + 1));
+            width = 4 * (depth + 1);
+        } else {
+            out.push(' ');
+            width += 1;
+        }
+        out.push_str(&part);
+        out.push(',');
+        width += part.len() + 1;
+    }
+    out.push('\n');
+    out.push_str(&INDENT.repeat(depth));
+    out.push(close);
+}
+
+/// What the reader makes of `0x…`.
+fn from_text_numbers(value: Value) -> Value {
+    match value {
+        Value::Ident(text) => from_hex(&text).map(Value::Int).unwrap_or(Value::Ident(text)),
+        Value::Struct(pairs) => Value::Struct(pairs.into_iter().map(|(name, value)| (name, from_text_numbers(value))).collect()),
+        other => other,
+    }
+}
+
+fn item_text(item: &Value) -> String {
+    let mut text = String::new();
+    write_seq('[', ']', std::slice::from_ref(item), &mut text);
+    text[1..text.len() - 1].to_owned()
+}
+
+/// [`write_json_value`] for a [`Blocks`], which wants to know where a block is.
+fn write_blocks(value: &Json, path: &mut Vec<usize>, paths: &[Vec<usize>], blocks: &mut dyn Blocks, indent: usize, out: &mut String) {
+    let mut texts = Vec::new();
+    collect_blocks(value, path, paths, blocks, &mut texts);
+    let mut texts = texts.into_iter();
+    write_json_value(value, path, paths, &mut |_| texts.next().unwrap_or_default(), indent, out);
+}
+
+fn collect_blocks(value: &Json, path: &mut Vec<usize>, paths: &[Vec<usize>], blocks: &mut dyn Blocks, out: &mut Vec<String>) {
+    if paths.iter().any(|block| block == path) {
+        out.push(blocks.text(path, value));
+        return;
+    }
+    for (n, item) in items(value).into_iter().flatten().enumerate() {
+        path.push(n);
+        collect_blocks(item, path, paths, blocks, out);
+        path.pop();
+    }
+}
+
+// ---- reading ---------------------------------------------------------------------------------------------
+
+/// Where the parser stands, to come back to.
+struct Mark<'t> {
+    chars: std::str::Chars<'t>,
+    peeked: Option<char>,
+    line: usize,
+    col: usize,
+}
+
+impl<'t> Parser<'t, '_> {
+    fn mark(&self) -> Mark<'t> {
+        Mark { chars: self.chars.clone(), peeked: self.peeked, line: self.line, col: self.col }
+    }
+
+    fn back(&mut self, mark: Mark<'t>) {
+        (self.chars, self.peeked, self.line, self.col) = (mark.chars, mark.peeked, mark.line, mark.col);
+    }
+
+    /// Takes `word` if it comes next.
+    fn take(&mut self, word: &str) -> bool {
+        let mark = self.mark();
+        self.skip_gaps();
+        if self.word() == word {
+            return true;
+        }
+        self.back(mark);
+        false
+    }
+
+    fn expect(&mut self, what: char) -> Result<(), String> {
+        self.skip_gaps();
+        let line = self.line;
+        match self.bump() {
+            Some(c) if c == what => Ok(()),
+            Some(c) => Err(format!("line {line}: expected `{what}`, found `{c}`")),
+            None => Err(format!("line {line}: expected `{what}`")),
+        }
+    }
+
+    fn quoted(&mut self, what: &str) -> Result<String, String> {
+        self.skip_gaps();
+        if self.peek() != Some('"') {
+            return Err(format!("line {}: expected {what} in quotes", self.line));
+        }
+        self.string(self.line)
+    }
+
+    fn needed_word(&mut self, what: &str) -> Result<String, String> {
+        self.skip_gaps();
+        let word = self.word();
+        if word.is_empty() { Err(format!("line {}: expected {what}", self.line)) } else { Ok(word) }
+    }
+
+    /// Compiles `first` (a line of its own) and the text after it, which starts at `line`:`col`.
+    fn code(&mut self, first: Option<&str>, text: &str, (line, col): (usize, usize)) -> Result<Value, String> {
+        let Some(compile) = self.compile.as_mut() else {
+            return Err(format!("line {line}: code cannot be read here"));
+        };
+        let joined;
+        let (text, line) = match first {
+            Some(first) => {
+                joined = format!("{first}\n{text}");
+                (joined.as_str(), line.saturating_sub(1))
+            }
+            None => (text, line),
+        };
+        compile(text).map(Value::Block).map_err(|error| shift_position(error, line, col))
+    }
+
+    /// The rest of a condition on this line: up to the `{` of its body, or the end of the line.
+    fn condition_text(&mut self) -> String {
+        let mut text = String::new();
+        let mut quoted = false;
+        while let Some(c) = self.peek() {
+            if c == '\n' || c == '{' && !quoted {
+                break;
+            }
+            self.bump();
+            text.push(c);
+            match c {
+                '"' => quoted = !quoted,
+                '\\' if quoted => text.extend(self.bump()),
+                _ => {}
+            }
+            if !quoted && text.ends_with("//") {
+                text.truncate(text.len() - 2);
+                while self.peek().is_some_and(|c| c != '\n') {
+                    self.bump();
+                }
+            }
+        }
+        text
+    }
+
+    /// After the word `when`: a condition on the line, or `{ … }`.
+    fn when(&mut self) -> Result<Value, String> {
+        self.skip_spaces();
+        if self.peek() == Some('{') {
+            self.bump();
+            let at = (self.line, self.col);
+            let text = self.block_text()?;
+            return self.code(None, &text, at);
+        }
+        // the word `require ` takes the columns of `when `, which is three shorter
+        let at = (self.line, self.col.saturating_sub("require ".len()).max(1));
+        let text = self.condition_text();
+        if text.trim().is_empty() {
+            return Err(format!("line {}: expected a condition after `when`", at.0));
+        }
+        self.code(None, &format!("require {}", text.trim_end()), at)
+    }
+
+    /// `[when …] { [when { … }] body }`: the condition and the body.
+    fn arm(&mut self) -> Result<(Value, Value), String> {
+        let mut cond = if self.take("when") { Some(self.when()?) } else { None };
+        self.expect('{')?;
+        let mark = self.mark();
+        if cond.is_none() && self.take("when") {
+            self.skip_gaps();
+            if self.peek() == Some('{') {
+                cond = Some(self.when()?);
+            } else {
+                self.back(mark);
+            }
+        }
+        let at = (self.line, self.col);
+        let text = self.block_text()?;
+        let body = self.code(None, &text, at)?;
+        Ok((cond.unwrap_or_else(empty_block), body))
+    }
+
+    fn number(&mut self, what: &str) -> Result<Value, String> {
+        let line = self.line;
+        let word = self.needed_word(what)?;
+        number(&word).ok_or_else(|| format!("line {line}: expected {what}, found `{word}`"))
+    }
+
+    /// A trigger whose first word (`every` or `on`) is already read.
+    fn trigger(&mut self, atlas: &Atlas, first: &str, kind: Trigger) -> Result<Value, String> {
+        let line = self.line;
+        let interval = if first == "on" {
+            let name = self.needed_word("what happens (`on before_mission_start`)")?;
+            let constant = [format!("ti_on_{name}"), format!("ti_{name}")].iter().find_map(|name| atlas.constant(name));
+            match constant {
+                Some(constant) => from_json(&constant.value),
+                None => return Err(format!("line {line}: the game has no moment called `{name}`")),
+            }
+        } else if self.take("frame") {
+            Value::Int("0".into())
+        } else {
+            let n = self.number("how often (`every 3 seconds`)")?;
+            let unit = self.needed_word("`seconds` or `hours`")?;
+            if !matches!(unit.as_str(), "second" | "seconds" | "hour" | "hours") {
+                return Err(format!("line {line}: expected `seconds` or `hours`, found `{unit}`"));
+            }
+            n
+        };
+        let zero = || Value::Int("0".into());
+        let (mut delay, mut again) = (zero(), zero());
+        if kind == Trigger::Full {
+            if self.take("delay") {
+                delay = self.number("the delay")?;
+            }
+            if self.take("once") {
+                again = Value::Float(format!("{ONCE}.0"));
+            } else if self.take("rearm") {
+                again = self.number("the re-arm time")?;
+            }
+        }
+        let has_when = self.line;
+        let (cond, body) = self.arm()?;
+        Ok(Value::Tuple(match kind {
+            Trigger::Full => vec![interval, delay, again, cond, body],
+            Trigger::Simple if cond == empty_block() => vec![interval, body],
+            Trigger::Simple => {
+                return Err(format!("line {has_when}: this kind of trigger has no `when`; begin its body with `require …`"));
+            }
+        }))
+    }
+
+    fn option(&mut self) -> Result<Value, String> {
+        let id = self.needed_word("the option's name")?;
+        let text = self.quoted("what the option says")?;
+        let door = if self.take("door") { Some(self.quoted("the door's name")?) } else { None };
+        let (cond, body) = self.arm()?;
+        let mut parts = vec![Value::Str(id), cond, Value::Str(text), body];
+        parts.extend(door.map(Value::Str));
+        Ok(Value::Tuple(parts))
+    }
+
+    fn dialog(&mut self, atlas: &Atlas, from: String) -> Result<(String, Vec<Value>), String> {
+        self.expect('>')?;
+        let to = self.needed_word("the state the talk goes on in")?;
+        self.expect('{')?;
+        let mask = |name: &str| atlas.constant(name).and_then(|c| c.value.as_u64()).unwrap_or(0);
+        let (mut who, mut marks) = (mask("anyone"), 0);
+        let (mut cond, mut said, mut body, mut voice) = (None, None, None, None);
+        loop {
+            self.skip_gaps();
+            let line = self.line;
+            if self.peek() == Some('}') {
+                self.bump();
+                break;
+            }
+            let again = |seen: bool, word: &str| if seen { Err(format!("line {line}: `{word}` appears twice")) } else { Ok(()) };
+            let word = self.word();
+            match word.as_str() {
+                "with" => {
+                    let name = self.needed_word("who is talked to")?;
+                    if name != "anyone" {
+                        let (index, flag) = partner(atlas, &name).ok_or_else(|| format!("line {line}: there is nobody called `{name}` (write `troop.<name>` or `party_template.<name>`)"))?;
+                        who = index | if flag { mask("party_tpl") } else { 0 };
+                    }
+                    self.skip_spaces();
+                    if self.peek() == Some('[') {
+                        self.bump();
+                        for mark in self.items(']')? {
+                            match &mark {
+                                Value::Ident(name) if DIALOG_MARKS.contains(&name.as_str()) => marks |= mask(name),
+                                _ => return Err(format!("line {line}: expected one of: {}", DIALOG_MARKS.join(", "))),
+                            }
+                        }
+                    }
+                }
+                "when" => {
+                    again(cond.is_some(), "when")?;
+                    cond = Some(self.when()?);
+                }
+                "say" | "reply" => {
+                    again(said.is_some(), &word)?;
+                    if word == "reply" {
+                        marks |= mask("plyr");
+                    }
+                    said = Some(self.quoted("what is said")?);
+                }
+                "voice" => voice = Some(self.quoted("the sound file")?),
+                "do" => {
+                    again(body.is_some(), "do")?;
+                    self.expect('{')?;
+                    let at = (self.line, self.col);
+                    let text = self.block_text()?;
+                    body = Some(self.code(None, &text, at)?);
+                }
+                "" => return Err(format!("line {line}: expected `with`, `when`, `say`, `reply`, `do` or `}}`")),
+                other => {
+                    return Err(format!("line {line}: a dialog line has no `{other}`; it has `with`, `when`, `say` or `reply`, `do`, `voice`"));
+                }
+            }
+        }
+        let Some(said) = said else {
+            return Err(format!("line {}: nothing is said here: add `say \"…\"`, or `reply \"…\"` when the player says it", self.line));
+        };
+        let id = format!("dlga_{from}:{to}");
+        let mut values = vec![
+            Value::Int((who | marks).to_string()),
+            Value::Str(from),
+            cond.unwrap_or_else(empty_block),
+            Value::Str(said),
+            Value::Str(to),
+            body.unwrap_or_else(empty_block),
+        ];
+        values.extend(voice.map(Value::Str));
+        Ok((id, values))
+    }
+}
+
+fn empty_block() -> Value {
+    Value::Block(ops_to_json(&[]))
+}
+
+/// `troop.arena_master` as its table number, and whether it is a party template.
+fn partner(atlas: &Atlas, name: &str) -> Option<(u64, bool)> {
+    let (head, name) = name.split_once('.')?;
+    let (tag, template) = match head {
+        "troop" => ("trp_", false),
+        "party_template" => ("pt_", true),
+        _ => return None,
+    };
+    let reference = atlas.reference_for(name).filter(|r| r.starts_with(tag)).map(str::to_owned).unwrap_or_else(|| format!("{tag}{name}"));
+    Some((atlas.resolve_ref(&reference)?.1.index as u64, template))
+}
+
+/// A record whose header already says it is in this form. The kind and id are read; `None` leaves the parser
+/// where it was, for the fields to be read.
+pub(super) fn parse_special(p: &mut Parser<'_, '_>, atlas: &Atlas, schema: &Schema, id: &str) -> Result<Option<(String, Vec<Value>)>, String> {
+    let mark = p.mark();
+    p.skip_gaps();
+    let bare = parsed_id(Some(atlas), schema, id);
+    match schema.table.as_str() {
+        "strings" if p.peek() == Some('"') => {
+            let text = p.string(p.line)?;
+            return Ok(Some((bare.clone(), vec![Value::Str(bare), Value::Str(text)])));
+        }
+        "scripts" if matches!(p.peek(), Some('(' | '{')) => {
+            let mut params = String::new();
+            if p.peek() == Some('(') {
+                p.bump();
+                let line = p.line;
+                loop {
+                    match p.bump() {
+                        Some(')') => break,
+                        Some(c) if c != '{' && c != '\n' => params.push(c),
+                        _ => return Err(format!("line {line}: expected `)` after the script's parameters")),
+                    }
+                }
+            }
+            p.expect('{')?;
+            let at = (p.line, p.col);
+            let text = p.block_text()?;
+            let mut words = text.split_whitespace();
+            if params.is_empty() && words.next() == Some("id") && words.nth(1) == Some("operation_block") {
+                p.back(mark);
+                return Ok(None);
+            }
+            let first = (!params.trim().is_empty()).then(|| format!("params {}", params.trim()));
+            let body = p.code(first.as_deref(), &text, at)?;
+            return Ok(Some((bare.clone(), vec![Value::Str(bare), body])));
+        }
+        "simple_triggers" | "triggers" if p.peek() != Some('{') => {
+            let kind = trigger_of(&schema.table).expect("both hold triggers");
+            let line = p.line;
+            let first = p.word();
+            if first != "every" && first != "on" {
+                return Err(format!("line {line}: expected `every …` after `{} {id}`", schema.kind));
+            }
+            let Value::Tuple(values) = p.trigger(atlas, &first, kind)? else { unreachable!("a trigger is a tuple") };
+            return Ok(Some((bare, values)));
+        }
+        // the id word takes the `-` of `->` when no space stands before it
+        "dialogs" if p.peek() == Some('-') || p.peek() == Some('>') && id.ends_with('-') => {
+            if p.peek() == Some('-') {
+                p.bump();
+            }
+            return p.dialog(atlas, id.trim_end_matches('-').to_owned()).map(Some);
+        }
+        _ => {}
+    }
+    p.back(mark);
+    Ok(None)
+}
+
+/// The words a record's body may hold next to its fields: an `option`, `on open`, a trigger. Answers the
+/// field it belongs to and its value there.
+pub(super) fn parse_member(p: &mut Parser<'_, '_>, atlas: &Atlas, schema: &Schema, word: &str, next: usize) -> Result<Option<(usize, Value, bool)>, String> {
+    let field = |name: &str| schema.fields.iter().position(|f| f.name == name);
+    if schema.table == "menus" {
+        return Ok(match word {
+            "option" => Some((field("options").unwrap_or(5), p.option()?, true)),
+            "on" => {
+                let line = p.line;
+                let what = p.needed_word("`open`")?;
+                if what != "open" {
+                    return Err(format!("line {line}: a menu has `on open`, not `on {what}`"));
+                }
+                Some((field("operations").unwrap_or(4), p.arm()?.1, false))
+            }
+            _ => None,
+        });
+    }
+    let Some(kind) = trigger_of(&schema.table).filter(|_| matches!(word, "on" | "every")) else { return Ok(None) };
+    Ok(Some((field("triggers").unwrap_or(next), p.trigger(atlas, word, kind)?, true)))
+}

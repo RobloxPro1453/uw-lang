@@ -16,7 +16,7 @@ const TINY_ATLAS: &str = r#"{
     "troops": {"module":"module_troops","var":"troops","id_file":"ID_troops","id_prefix":"trp_","ref_tag":"trp",
       "entries": [
         {"index":0,"name":"swadian_recruit","id":"trp_swadian_recruit","dup":null,"line":1,
-          "value":["swadian_recruit","Swadian Recruit","Swadian Recruits",0,0,0,0,{"list":[]},0,0,0,"face_1"]}
+          "value":{"list":["swadian_recruit","Swadian Recruit","Swadian Recruits",0,0,0,0,{"list":[]},0,0,0,0]}}
       ]},
     "dialogs": {"module":"module_dialogs","var":"dialogs","id_file":"ID_dialogs","id_prefix":"dlg_","ref_tag":"dlg",
       "entries": []},
@@ -34,6 +34,16 @@ dialog swadian_recruit first_meeting {
 every day {
 }
 "#;
+
+/// The tiny atlas with the kit's operations (a project's code is written in their words).
+fn with_ops(atlas: &str) -> String {
+    let kit = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../uw_core/tests/fixtures/atlas_kit.json"))
+        .expect("the kit fixture");
+    let kit: serde_json::Value = serde_json::from_str(&kit).expect("the kit fixture is JSON");
+    let mut atlas: serde_json::Value = serde_json::from_str(atlas).expect("the tiny atlas is JSON");
+    atlas["ops"] = kit["ops"].clone();
+    atlas.to_string()
+}
 
 /// A scratch folder under the system temp dir; the test that makes it removes it again.
 fn scratch(name: &str) -> PathBuf {
@@ -96,7 +106,7 @@ fn a_project_builds_its_events_and_a_project_without_them_is_unchanged() {
     copy_schemas(&root);
     fake_kit(&root);
     let atlas = root.join("atlas.json");
-    std::fs::write(&atlas, TINY_ATLAS).expect("tiny atlas");
+    std::fs::write(&atlas, with_ops(TINY_ATLAS)).expect("tiny atlas");
     let project = root.join("t123proj");
     let atlas_arg = atlas.to_str().expect("utf-8 path");
     let project_arg = project.to_str().expect("utf-8 path");

@@ -423,6 +423,11 @@ fn an_int_unit_divides_by_a_thousand_at_the_boundary() {
 path = "player.level"
 unit = "int"
 set = [{ op = "assign", args = ["$uw_main_level", "{value}"] }]
+
+# std.ui holds overlays in variables; a kind is known by a word that works on it
+[[property]]
+path = "ui.text"
+set = [{ op = "overlay_set_text", args = ["{object}", "{value}"] }]
 "#,
         "test.toml",
     )

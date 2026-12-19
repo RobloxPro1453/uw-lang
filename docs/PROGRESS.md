@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-20 · `uw new <mod>` = Native'in tamamı, okunaklı ve derlenir (0.4.0)
+Yeni yazı dili (`uw_core::native`) ve kayıt biçimi (`records::form`): 12.815 kayıt yazılıp geri okunarak kanıtlanıyor (~7 sn), `uw build` aynı klasörü derliyor. Denendi: kayıt değiştirme, ekleme, konuşma silme, Türkçe harf, `const`, `global.`. `strings.txt` farkı iki uzun tire yüzündendi, düzeldi. Oyunda denenmedi (CHECKUP). Sıradaki: N5 (metin birleştirme), N7 (silme sınavı), Zed/VS Code renklendirmesi.
+
 ## 2026-12-19 · Öncelik: okunaklı Native
 Sahibi ilk önceliği "Native'i UW ile okunaklı yapmak, yerinde değiştirmek" olarak koydu. Döküm incelendi: proje dökümü `uw view`'ın yazıcısını değil eski yazıcıyı kullanıyor (48.342 ham işlem çağrısı, 3.774 adsız slot). ROADMAP sırası N1–N8 olarak yeniden yazıldı. Kod değişmedi.
 

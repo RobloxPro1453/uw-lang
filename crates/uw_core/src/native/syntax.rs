@@ -1,0 +1,460 @@
+//! Text of a Native block as statements. One line is one statement; braces hold blocks.
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Expr {
+    Int(i64),
+    Text(String),
+    Name(String),
+    Dot(Box<Expr>, String),
+    Call(Box<Expr>, Vec<(Option<String>, Expr)>),
+    Bin(&'static str, Box<Expr>, Box<Expr>),
+    Range(Box<Expr>, Box<Expr>),
+    /// `troop.slots[n]`: a slot by its number
+    Slot(Box<Expr>, Box<Expr>),
+    /// `[a, b]`, what `in` looks through
+    List(Vec<Expr>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cond {
+    And(Vec<Cond>),
+    Or(Vec<Cond>),
+    Not(Box<Cond>),
+    Compare(&'static str, Expr, Expr),
+    In(Expr, Expr),
+    Test(Expr),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stmt {
+    pub line: u32,
+    pub kind: Kind,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Kind {
+    Params(Vec<String>),
+    Set(Expr, Expr),
+    /// `+=` and the rest, by the arithmetic sign.
+    Change(&'static str, Expr, Expr),
+    Run(Expr),
+    Require(Cond),
+    /// Each arm: its condition (`None` for `attempt` and a plain `else`) and body.
+    Arms(Vec<(Option<Cond>, Vec<Stmt>)>),
+    For { var: String, over: Expr, backwards: bool, body: Vec<Stmt> },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Tok {
+    Word(String),
+    Int(i64),
+    Text(String),
+    Sign(&'static str),
+    Line,
+    End,
+}
+
+/// Longest first, so `..` is not two dots and `+=` not a plus.
+const SIGNS: &[&str] = &[
+    "..", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "<<", ">>", "(", ")", "{", "}", "[", "]", ",", ".", "=", "<", ">", "+",
+    "-", "*", "/", "%", "|", "&",
+];
+
+/// Words that start or join a statement; no variable can have one as its name.
+pub const KEYWORDS: &[&str] = &[
+    "if", "else", "for", "in", "and", "or", "not", "require", "attempt", "params", "backwards", "global", "local", "kit", "while",
+    "let", "var", "fn", "on", "every", "return", "break", "continue", "wait", "after", "start", "emit", "ms", "true", "false",
+];
+
+type Res<T> = Result<T, (u32, String)>;
+
+fn tokens(text: &str) -> Res<Vec<(u32, Tok)>> {
+    let mut out: Vec<(u32, Tok)> = Vec::new();
+    let mut line = 1u32;
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        if c == '\n' {
+            if !matches!(out.last(), Some((_, Tok::Line)) | None) {
+                out.push((line, Tok::Line));
+            }
+            line += 1;
+            rest = &rest[1..];
+        } else if c.is_whitespace() {
+            rest = &rest[c.len_utf8()..];
+        } else if rest.starts_with("//") {
+            rest = &rest[rest.find('\n').unwrap_or(rest.len())..];
+        } else if c == '"' {
+            let (value, used) = text_literal(rest).ok_or((line, "this text has no closing `\"`".to_owned()))?;
+            out.push((line, Tok::Text(value)));
+            rest = &rest[used..];
+        } else if c.is_ascii_digit() {
+            let hex = rest.starts_with("0x");
+            let body = if hex { &rest[2..] } else { rest };
+            let len = body.find(|c: char| if hex { !c.is_ascii_hexdigit() } else { !c.is_ascii_digit() }).unwrap_or(body.len());
+            let value = i64::from_str_radix(&body[..len], if hex { 16 } else { 10 })
+                .map_err(|_| (line, format!("`{}` is not a number the game can hold", &body[..len])))?;
+            out.push((line, Tok::Int(value)));
+            rest = &body[len..];
+        } else if c.is_ascii_alphabetic() || c == '_' {
+            let len = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
+            out.push((line, Tok::Word(rest[..len].to_owned())));
+            rest = &rest[len..];
+        } else {
+            let sign = SIGNS.iter().find(|sign| rest.starts_with(**sign)).ok_or((line, format!("`{c}` does not belong here")))?;
+            out.push((line, Tok::Sign(sign)));
+            rest = &rest[sign.len()..];
+        }
+    }
+    out.push((line, Tok::Line));
+    out.push((line, Tok::End));
+    Ok(out)
+}
+
+/// The value of the literal `text` starts with, and how many bytes it takes.
+fn text_literal(text: &str) -> Option<(String, usize)> {
+    let mut out = String::new();
+    let mut chars = text.char_indices().skip(1);
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '"' => return Some((out, at + 1)),
+            '\\' => match chars.next()?.1 {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                other => out.push(other),
+            },
+            '\n' => return None,
+            other => out.push(other),
+        }
+    }
+    None
+}
+
+/// A text as [`text_literal`] reads it.
+pub fn quote(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
+}
+
+struct Parser {
+    toks: Vec<(u32, Tok)>,
+    at: usize,
+    depth: usize,
+}
+
+/// Blocks and parentheses may nest this deep; past it the text is refused instead of the stack running out.
+const MAX_DEPTH: usize = 120;
+
+pub fn parse(text: &str) -> Res<Vec<Stmt>> {
+    let mut parser = Parser { toks: tokens(text)?, at: 0, depth: 0 };
+    let body = parser.block()?;
+    match parser.peek() {
+        Tok::End => Ok(body),
+        _ => Err(parser.error("this `}` closes nothing")),
+    }
+}
+
+/// One condition on its own, as an `if` head writes it.
+pub fn parse_condition(text: &str) -> Res<Cond> {
+    let mut parser = Parser { toks: tokens(text)?, at: 0, depth: 0 };
+    parser.condition()
+}
+
+impl Parser {
+    fn peek(&self) -> &Tok {
+        &self.toks[self.at.min(self.toks.len() - 1)].1
+    }
+    fn line(&self) -> u32 {
+        self.toks[self.at.min(self.toks.len() - 1)].0
+    }
+    fn error(&self, message: &str) -> (u32, String) {
+        (self.line(), message.to_owned())
+    }
+    fn sign(&mut self, sign: &str) -> bool {
+        let hit = matches!(self.peek(), Tok::Sign(s) if *s == sign);
+        self.at += usize::from(hit);
+        hit
+    }
+    fn word(&mut self, word: &str) -> bool {
+        let hit = matches!(self.peek(), Tok::Word(w) if w == word);
+        self.at += usize::from(hit);
+        hit
+    }
+    fn need(&mut self, sign: &str) -> Res<()> {
+        if self.sign(sign) {
+            return Ok(());
+        }
+        Err(self.error(&format!("`{sign}` is missing here")))
+    }
+    fn name(&mut self) -> Res<String> {
+        match self.peek().clone() {
+            Tok::Word(word) => {
+                self.at += 1;
+                Ok(word)
+            }
+            _ => Err(self.error("a name is missing here")),
+        }
+    }
+    fn lines(&mut self) {
+        while matches!(self.peek(), Tok::Line) {
+            self.at += 1;
+        }
+    }
+    fn deeper<T>(&mut self, run: impl FnOnce(&mut Parser) -> Res<T>) -> Res<T> {
+        if self.depth >= MAX_DEPTH {
+            return Err(self.error("this is nested too deep"));
+        }
+        self.depth += 1;
+        let out = run(self);
+        self.depth -= 1;
+        out
+    }
+
+    fn block(&mut self) -> Res<Vec<Stmt>> {
+        let mut out = Vec::new();
+        loop {
+            self.lines();
+            if matches!(self.peek(), Tok::End | Tok::Sign("}")) {
+                return Ok(out);
+            }
+            let line = self.line();
+            let kind = self.deeper(Parser::statement)?;
+            if !matches!(self.peek(), Tok::Line | Tok::End | Tok::Sign("}")) {
+                return Err(self.error("this line should have ended here"));
+            }
+            out.push(Stmt { line, kind });
+        }
+    }
+
+    fn braced(&mut self) -> Res<Vec<Stmt>> {
+        self.need("{")?;
+        let body = self.block()?;
+        self.need("}")?;
+        Ok(body)
+    }
+
+    fn statement(&mut self) -> Res<Kind> {
+        if self.word("params") {
+            let mut names = vec![self.name()?];
+            while self.sign(",") {
+                names.push(self.name()?);
+            }
+            return Ok(Kind::Params(names));
+        }
+        if self.word("require") {
+            return Ok(Kind::Require(self.condition()?));
+        }
+        if self.word("for") {
+            let var = self.name()?;
+            if !self.word("in") {
+                return Err(self.error("`in` is missing: `for town in towns {`"));
+            }
+            let over = self.range()?;
+            let backwards = self.word("backwards");
+            return Ok(Kind::For { var, over, backwards, body: self.braced()? });
+        }
+        if matches!(self.peek(), Tok::Word(w) if w == "if" || w == "attempt") {
+            let mut arms = Vec::new();
+            loop {
+                let cond = if self.word("if") {
+                    Some(self.condition()?)
+                } else {
+                    // `attempt`, or the plain `else` that ends the chain
+                    self.word("attempt");
+                    None
+                };
+                arms.push((cond, self.braced()?));
+                // `else` may stand on the line after the `}`
+                let back = self.at;
+                self.lines();
+                if !self.word("else") {
+                    self.at = back;
+                    return Ok(Kind::Arms(arms));
+                }
+            }
+        }
+        // `let` reads the same with or without it: the first line that sets a name makes it
+        self.word("let");
+        let place = self.postfix()?;
+        if self.sign("=") {
+            return Ok(Kind::Set(place, self.range()?));
+        }
+        for (sign, plain) in [("+=", "+"), ("-=", "-"), ("*=", "*"), ("/=", "/"), ("%=", "%")] {
+            if self.sign(sign) {
+                return Ok(Kind::Change(plain, place, self.sum()?));
+            }
+        }
+        Ok(Kind::Run(place))
+    }
+
+    fn condition(&mut self) -> Res<Cond> {
+        let mut parts = vec![self.all()?];
+        while self.word("or") {
+            self.lines();
+            parts.push(self.all()?);
+        }
+        Ok(if parts.len() == 1 { parts.remove(0) } else { Cond::Or(parts) })
+    }
+
+    fn all(&mut self) -> Res<Cond> {
+        let mut parts = vec![self.single()?];
+        while self.word("and") {
+            self.lines();
+            parts.push(self.single()?);
+        }
+        Ok(if parts.len() == 1 { parts.remove(0) } else { Cond::And(parts) })
+    }
+
+    fn single(&mut self) -> Res<Cond> {
+        if self.word("not") {
+            return Ok(Cond::Not(Box::new(self.deeper(Parser::single)?)));
+        }
+        if matches!(self.peek(), Tok::Sign("(")) {
+            // a group of conditions, or a number in parentheses: the sign after the `)` tells
+            let back = self.at;
+            self.at += 1;
+            if let Ok(inner) = self.deeper(Parser::condition) {
+                if self.sign(")") && !matches!(self.peek(), Tok::Sign(s) if !matches!(*s, "{" | ")" | "}" | ",")) {
+                    return Ok(inner);
+                }
+            }
+            self.at = back;
+        }
+        let left = self.sum()?;
+        for sign in ["==", "!=", "<=", ">=", "<", ">"] {
+            if self.sign(sign) {
+                return Ok(Cond::Compare(sign, left, self.sum()?));
+            }
+        }
+        if self.word("in") {
+            return Ok(Cond::In(left, self.range()?));
+        }
+        let back = self.at;
+        if self.word("not") {
+            if self.word("in") {
+                return Ok(Cond::Not(Box::new(Cond::In(left, self.range()?))));
+            }
+            self.at = back;
+        }
+        Ok(Cond::Test(left))
+    }
+
+    fn range(&mut self) -> Res<Expr> {
+        if self.sign("[") {
+            let mut items = Vec::new();
+            self.lines();
+            while !self.sign("]") {
+                items.push(self.sum()?);
+                self.lines();
+                if !self.sign(",") {
+                    self.need("]")?;
+                    break;
+                }
+                self.lines();
+            }
+            return Ok(Expr::List(items));
+        }
+        let first = self.sum()?;
+        if self.sign("..") {
+            return Ok(Expr::Range(Box::new(first), Box::new(self.sum()?)));
+        }
+        Ok(first)
+    }
+
+    fn sum(&mut self) -> Res<Expr> {
+        self.level(0)
+    }
+
+    fn level(&mut self, level: usize) -> Res<Expr> {
+        const LEVELS: [&[&str]; 4] = [&["|"], &["&"], &["+", "-"], &["*", "/", "%"]];
+        let Some(signs) = LEVELS.get(level) else { return self.deeper(Parser::unary) };
+        let mut left = self.level(level + 1)?;
+        'more: loop {
+            for sign in *signs {
+                if self.sign(sign) {
+                    let right = self.level(level + 1)?;
+                    left = Expr::Bin(sign, Box::new(left), Box::new(right));
+                    continue 'more;
+                }
+            }
+            return Ok(left);
+        }
+    }
+
+    fn unary(&mut self) -> Res<Expr> {
+        if self.sign("-") {
+            return match self.deeper(Parser::unary)? {
+                Expr::Int(n) => Ok(Expr::Int(-n)),
+                other => Ok(Expr::Bin("-", Box::new(Expr::Int(0)), Box::new(other))),
+            };
+        }
+        self.postfix()
+    }
+
+    fn postfix(&mut self) -> Res<Expr> {
+        let mut out = match self.peek().clone() {
+            Tok::Int(n) => {
+                self.at += 1;
+                Expr::Int(n)
+            }
+            Tok::Text(text) => {
+                self.at += 1;
+                Expr::Text(text)
+            }
+            Tok::Word(word) => {
+                self.at += 1;
+                Expr::Name(word)
+            }
+            Tok::Sign("(") => {
+                self.at += 1;
+                let inner = self.deeper(Parser::range)?;
+                self.need(")")?;
+                inner
+            }
+            _ => return Err(self.error("a value is missing here")),
+        };
+        loop {
+            if self.sign(".") {
+                out = Expr::Dot(Box::new(out), self.name()?);
+            } else if matches!(&out, Expr::Dot(_, word) if word == "slots") && self.sign("[") {
+                let Expr::Dot(object, _) = out else { unreachable!("just looked") };
+                let slot = self.deeper(Parser::sum)?;
+                self.need("]")?;
+                out = Expr::Slot(object, Box::new(slot));
+            } else if self.sign("(") {
+                let mut args = Vec::new();
+                self.lines();
+                while !self.sign(")") {
+                    let label = match (self.peek().clone(), &self.toks[(self.at + 1).min(self.toks.len() - 1)].1) {
+                        (Tok::Word(word), Tok::Sign("=")) => {
+                            self.at += 2;
+                            Some(word)
+                        }
+                        _ => None,
+                    };
+                    args.push((label, self.deeper(Parser::range)?));
+                    self.lines();
+                    if !self.sign(",") {
+                        self.need(")")?;
+                        break;
+                    }
+                    self.lines();
+                }
+                out = Expr::Call(Box::new(out), args);
+            } else {
+                return Ok(out);
+            }
+        }
+    }
+}

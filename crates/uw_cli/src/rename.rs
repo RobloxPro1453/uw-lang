@@ -463,6 +463,9 @@ fn own_name_field(atlas: &Atlas, schema: &Schema, entry: &Entry, dir: &Path) -> 
     let index = schema.fields.iter().position(|field| field.name == "name")?;
     let field_name = schema.fields.get(index)?.name.clone();
     let path = dir.join(layout::path_for(atlas, schema, entry));
+    // projects written before files had game names call the file by the kit's id
+    let by_id = || path.with_file_name(format!("{}.uw", record_id(schema, entry)));
+    let path = if path.exists() { path } else { by_id() };
     let text = std::fs::read_to_string(&path).ok()?;
     let bare = record_id(schema, entry);
     let game = entry.id.as_deref().and_then(|id| atlas.game_name(id));

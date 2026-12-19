@@ -1222,6 +1222,8 @@ pub fn cmd(args: &[String]) -> Result<(), String> {
     let mut atlas_arg = None;
     let mut top = 20usize;
     let mut verify = false;
+    let mut measure_all = false;
+    let mut out: Option<std::path::PathBuf> = None;
     let mut txt_folder: Option<std::path::PathBuf> = None;
     let mut limit: Option<usize> = None;
     let mut target: Option<String> = None;
@@ -1233,6 +1235,11 @@ pub fn cmd(args: &[String]) -> Result<(), String> {
                 None => return Err("--atlas needs a path".to_owned()),
             },
             "--verify" => verify = true,
+            "--measure" => measure_all = true,
+            "--out" => match it.next() {
+                Some(p) => out = Some(std::path::PathBuf::from(p)),
+                None => return Err("--out needs a file".to_owned()),
+            },
             "--txt" => match it.next() {
                 Some(p) => txt_folder = Some(std::path::PathBuf::from(p)),
                 None => return Err("--txt needs a compiled mod folder".to_owned()),
@@ -1252,6 +1259,9 @@ pub fn cmd(args: &[String]) -> Result<(), String> {
     }
     let path = crate::atlas_path(atlas_arg)?;
     let atlas = Atlas::from_path(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+    if measure_all {
+        return crate::readable::measure(&atlas, out.as_deref());
+    }
     let viewer = Viewer::new();
     // INTEGRATOR WIRE POINT (SAL-B09/F11): `uw view` is already dispatched to this `cmd` in
     // main.rs, so `--verify` needs no new wiring there — at most one USAGE line in main.rs.
@@ -1582,7 +1592,7 @@ mod tests {
         assert!(troop.contains("  faction: fac_kingdom_1\n"), "got:\n{troop}");
         assert!(troop.contains("  inventory: [itm_practice_sword]\n"), "got:\n{troop}");
         assert!(
-            troop.contains("  attributes: {strength 7, agility 5, intelligence 4, charisma 6, level 10}\n"),
+            troop.contains("  attributes: {strength 7, agility 5, intelligence 4, charisma 6, level 10, rest 0}\n"),
             "got:\n{troop}"
         );
         assert!(

@@ -316,6 +316,7 @@ fn from_scratch_base(
         name: Some(new_id.to_owned()),
         id: None,
         dup: None,
+        names: Default::default(),
         line: None,
         value,
     })

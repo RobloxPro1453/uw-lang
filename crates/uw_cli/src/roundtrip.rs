@@ -179,6 +179,7 @@ fn measure_txt_records(
                 id: Some(id.clone()),
                 name: None,
                 dup: None,
+                names: Default::default(),
                 line: None,
                 value: value.clone(),
             };
@@ -221,7 +222,7 @@ fn measure_txt_records(
 
 /// The core vocabulary, built once: `CoreData::builtin` parses the embedded TOML/JSON tables, and
 /// the measure compiles thousands of blocks.
-fn core_data() -> Result<&'static uw_core::lower::CoreData, String> {
+pub(crate) fn core_data() -> Result<&'static uw_core::lower::CoreData, String> {
     static DATA: OnceLock<Result<uw_core::lower::CoreData, String>> = OnceLock::new();
     match DATA.get_or_init(|| uw_core::lower::CoreData::builtin().map_err(|e| e.to_string())) {
         Ok(data) => Ok(data),
@@ -312,7 +313,7 @@ fn core_lower_wrapped(atlas: &uw_atlas::Atlas, wrapped: &str) -> Result<Vec<RawO
 /// the operation name plus its `neg` / `this_or_next` flag bits, an atlas constant as its integer
 /// value, every other name (reference, `:local`, `$global`, `regN`/`sN`/`posN` by name) as the
 /// string the atlas holds.
-fn core_to_raw(atlas: &uw_atlas::Atlas, ops: &[uw_core::Op]) -> Result<Vec<RawOp>, String> {
+pub(crate) fn core_to_raw(atlas: &uw_atlas::Atlas, ops: &[uw_core::Op]) -> Result<Vec<RawOp>, String> {
     let flag = |name: &str, fallback: u64| atlas.op(name).map(|op| op.code).unwrap_or(fallback);
     let (neg_bit, next_bit) = (flag("neg", 1 << 31), flag("this_or_next", 1 << 30));
     ops.iter()
@@ -363,7 +364,7 @@ fn core_to_raw(atlas: &uw_atlas::Atlas, ops: &[uw_core::Op]) -> Result<Vec<RawOp
 /// - anything else quoted (a placeholder `"$g#883"`, a digit-first local, a plain text without
 ///   `@`, an empty text the kit's quick strings cannot hold) has no verbatim form: inside
 ///   `ms { … }` it would come back as a different text operand, so the core path is declined.
-fn ms_normalize(text: &str) -> Option<String> {
+pub(crate) fn ms_normalize(text: &str) -> Option<String> {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();
     while let Some(c) = chars.next() {

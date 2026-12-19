@@ -84,9 +84,11 @@ pub fn export(
     let mut summary = ExportSummary::default();
     for (relative, records) in &files {
         let table = &records[0].0.table;
-        let mut text = format!("// {table}: {} records\n", records.len());
+        let mut text = if records.len() > 1 { format!("// {table}: {} records\n", records.len()) } else { String::new() };
         for (schema, entry) in records {
-            text.push('\n');
+            if !text.is_empty() && table != "strings" {
+                text.push('\n');
+            }
             if let Some(line) = comment(schema, entry, &descriptions) {
                 text.push_str(&line);
                 text.push('\n');
@@ -95,10 +97,10 @@ pub fn export(
             if schema.table == "parties" {
                 let mut extra = String::new();
                 if let Some(line) = owner_line(atlas, &owners, entry) {
-                    extra.push_str(&format!("  {line}\n"));
+                    extra.push_str(&format!("    {line}\n"));
                 }
                 if is_center(relative) {
-                    extra.push_str(&format!("  {}\n", lord_line(atlas, &lords, entry)));
+                    extra.push_str(&format!("    {}\n", lord_line(atlas, &lords, entry)));
                 }
                 // Inside the record, before the fields: the modder changes the owner and the lord here.
                 if !extra.is_empty()
@@ -417,7 +419,8 @@ fn record_id(schema: &Schema, entry: &Entry) -> String {
 /// `// <display name> — <short Turkish description>`; `None` when neither is known.
 fn comment(schema: &Schema, entry: &Entry, descriptions: &HashMap<String, String>) -> Option<String> {
     let clean = |text: &str| text.replace(['\n', '\r'], " ");
-    let name = display_name(schema, entry).map(|name| clean(&name));
+    // the line below says the id already
+    let name = display_name(schema, entry).filter(|name| *name != record_id(schema, entry)).map(|name| clean(&name));
     let description = entry
         .id
         .as_deref()
@@ -1030,9 +1033,9 @@ pub fn town_suffixes(dir: &Path) -> Result<BTreeMap<String, String>, String> {
 /// and the Turkish `README.md`.
 fn write_metadata(atlas: &Atlas, schemas: &[Schema], out: &Path) -> Result<(), String> {
     let mut toml_text = String::from(
-        "# uw new --from native (P3a): every Native record as UW text. Not compiled yet (P3b).\n\
-         # base = \"native-export\": this folder is an export of Native, not a project build.\n\
-         base = \"native-export\"\n",
+        "# All of Native as UW text. Change any line, then run `uw build` in this folder.\n\
+         base = \"native-export\"\n\
+         native_text = 2   # how the code in this folder is written; do not change\n",
     );
     if let Some(hash) = &atlas.kit_hash {
         toml_text.push_str(&format!("kit_hash = \"{hash}\"\n"));
@@ -1043,35 +1046,44 @@ fn write_metadata(atlas: &Atlas, schemas: &[Schema], out: &Path) -> Result<(), S
     Ok(())
 }
 
-/// Turkish, short: what the folder is, that it is not compiled yet, and how to check it.
+/// Is the code of this project written in the second way (`uw_core::native`), or in the first?
+pub fn is_second_text(dir: &Path) -> bool {
+    let text = std::fs::read_to_string(dir.join("uw.toml")).unwrap_or_default();
+    text.parse::<toml::Value>().is_ok_and(|value| value.get("native_text").and_then(toml::Value::as_integer) == Some(2))
+}
+
+/// Short: what the folder is, how to build it, where things are.
 const README: &str = "\
-# Native'den aktarılmış UW projesi
+# Native, UW diliyle
 
-Bu klasör `uw new --from native` ile yazıldı: Native'in her kaydı UW kayıt metni olarak,
-tablo/tür düzenine göre ayrı dosyalarda duruyor. Her dosyanın ilk satırı tabloyu ve kayıt
-sayısını söyler; kaydın üstündeki `//` satırı görünen adı ve varsa Türkçe kısa açıklamayı verir.
+Bu klasörde Warband'ın **bütün Native modülü** var: savaşlar, menüler, konuşmalar, askerler, eşyalar.
+Hepsi düz yazı. Bir satırı değiştir, kaydet, sonra bu klasörde şunu yaz:
 
-`uw.toml` içinde `base = \"native-export\"` yazar: bu klasör bir dışa aktarım kopyasıdır.
+    uw build
 
-## Henüz derlenmiyor
+Derler, oyunun `Modules` klasörüne kurar. Oyunun açılış penceresinden modu seç.
 
-Bu klasör **derlenmiyor**: `base = \"project\"` derlemesi (P3b) gelene kadar `uw build` bu
-klasörü mod olarak kurmaz. Kayıtlar burada yalnız okunur, denetlenir ve incelenir.
+## Ne nerede
 
-## Denetleme
+- `scripts/`: oyunun kuralları (`give_center_to_lord` bir kaleyi bir lorda verir)
+- `menus/`, `dialogs/`: haritadaki menüler, kişilerle konuşmalar
+- `triggers.uw`, `simple_triggers.uw`: haritada belli aralıkla olanlar
+- `mission_templates/`: savaş, kuşatma, şehir gezme
+- `troops/`, `parties/`, `factions/`, `items/`: askerler, şehirler, krallıklar, eşyalar
+- `strings.uw`, `languages/`: oyunun yazıları ve çevirileri
+- `names.uw`: kayıtların okunur adları (`praven` = `p_town_6`)
 
-Klasörü geri okuyup her kaydın atlas (Native) ile birebir aynı olduğunu görmek için:
+## Eklemek
+
+- Yeni bir kayıt: herhangi bir `.uw` dosyasına yaz; yeni kayıtlar listenin sonuna eklenir.
+- Kendi sabitin: `const guard_wage = 12`
+- Kendi değişkenin (kayıtla saklanır): her yerde `global.my_gold`
+
+## Denetlemek
 
     uw new --check .
 
-Çıktı `records N, exact N, failed 0` ise her kayıt birebir okundu. Bir kayıt eksik, yinelenmiş
-ya da artık ayrıştırılamıyorsa `failed` sıfırdan büyük olur ve ilk hatalar listelenir.
-
-## Notlar
-
-- Bu klasör Native'in kopyasıdır; elle düzenlerseniz `--check` farkı gösterir. Kaynak doğruluk
-  Native'in kendisidir.
-- Klasör boş değilken `uw new` onu ezmez: yeni bir klasör adı verin.
+Neyi değiştirdiğini, hata varsa hangi dosyanın hangi satırında olduğunu söyler. Hiçbir şey kurmaz.
 ";
 
 #[cfg(test)]

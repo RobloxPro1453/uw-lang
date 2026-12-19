@@ -1203,7 +1203,7 @@ dependencies = [
 
 [[package]]
 name = "uw_atlas"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1212,7 +1212,7 @@ dependencies = [
 
 [[package]]
 name = "uw_check"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "uw_atlas",
@@ -1225,7 +1225,7 @@ dependencies = [
 
 [[package]]
 name = "uw_cli"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "crossterm",
  "ratatui",
@@ -1247,7 +1247,7 @@ dependencies = [
 
 [[package]]
 name = "uw_core"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1259,14 +1259,14 @@ dependencies = [
 
 [[package]]
 name = "uw_cst"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "rowan",
 ]
 
 [[package]]
 name = "uw_decomp"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1278,11 +1278,11 @@ dependencies = [
 
 [[package]]
 name = "uw_diag"
-version = "0.3.1"
+version = "0.4.0"
 
 [[package]]
 name = "uw_easy"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1292,14 +1292,14 @@ dependencies = [
 
 [[package]]
 name = "uw_emit"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "uw_check",
 ]
 
 [[package]]
 name = "uw_fmt"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "uw_atlas",
  "uw_core",
@@ -1308,7 +1308,7 @@ dependencies = [
 
 [[package]]
 name = "uw_kitrun"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1317,7 +1317,7 @@ dependencies = [
 
 [[package]]
 name = "uw_lower"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "uw_diag",
  "uw_patch",
@@ -1325,7 +1325,7 @@ dependencies = [
 
 [[package]]
 name = "uw_patch"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "uw_diag",
@@ -1333,7 +1333,7 @@ dependencies = [
 
 [[package]]
 name = "uw_record_patch"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "uw_atlas",
@@ -1344,11 +1344,11 @@ dependencies = [
 
 [[package]]
 name = "uw_sco"
-version = "0.3.1"
+version = "0.4.0"
 
 [[package]]
 name = "uw_sim"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "uw_atlas",
  "uw_core",
@@ -1356,7 +1356,7 @@ dependencies = [
 
 [[package]]
 name = "uw_studio"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "jsonschema",
  "serde",
@@ -1365,14 +1365,14 @@ dependencies = [
 
 [[package]]
 name = "uw_syntax"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "uw_diag",
 ]
 
 [[package]]
 name = "uw_tweak"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",

@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-18 · kayıt: 178 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-19 · kayıt: 182 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -12,13 +12,18 @@ Tarih: 2026-12-18 · kayıt: 178 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | targeted-cargo-test | 1 | 12.75 | 2 | 25.5 |
 | hedefli-test | 134 | 6.06 | 366 | 2219.3 |
 | tek-yurutucu | 118 | 5.72 | 370 | 2116.8 |
+| uw-dev-gizleme | 1 | 2.43 | 12 | 29.2 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
+| claude-solo | 2 | 2.06 | 20 | 41.3 |
+| mock-tarayici | 2 | 2.06 | 20 | 41.3 |
 | coderabbit-milestone | 1 | 2.00 | 6 | 12.0 |
 | katman12-yerel | 1 | 2.00 | 6 | 12.0 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | denetim | 1 | 1.74 | 7 | 12.2 |
-| tek-claude | 1 | 1.74 | 7 | 12.2 |
 | tek-akis | 10 | 1.56 | 81 | 126.6 |
+| beceri-kutuphanesi | 1 | 1.52 | 8 | 12.1 |
+| tek-claude | 3 | 1.33 | 20 | 26.7 |
+| kucuk-isler | 1 | 1.27 | 9 | 11.5 |
 | browser-gorsel-denetim | 1 | 0.95 | 15 | 14.3 |
 | hedefli-yerel-test | 1 | 0.95 | 15 | 14.3 |
 | hibrit-bulut-ci | 1 | 0.95 | 15 | 14.3 |
@@ -26,6 +31,7 @@ Tarih: 2026-12-18 · kayıt: 178 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | bulut-ci-katman3 | 1 | 0.88 | 32 | 28.1 |
 | lsp-hover-v2 | 1 | 0.88 | 32 | 28.1 |
 | studio-olgunlastirma | 1 | 0.88 | 32 | 28.1 |
+| disk-temizlik | 1 | 0.75 | 4 | 3.0 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
 | paralel-ajan | 2 | 0.68 | 15 | 10.2 |
 | tam-kapi | 28 | 0.46 | 246 | 113.3 |
@@ -225,6 +231,10 @@ Tarih: 2026-12-18 · kayıt: 178 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 174 | 2026-12-16T19:52 | bulut-ci-katman3, studio-olgunlastirma, lsp-hover-v2 | 32 | 28.1 | 0.88 | Ozel bulut CI kuruldu (5 gercek regresyon yakalanip duzeltildi), LSP hover v2, SearchSelect, Photoshop harita katmanlari ve canli Atlas tabanli mekan/ikon/menu/sahne studyosu |
 | 175 | 2026-12-17T00:15 | hibrit-bulut-ci, browser-gorsel-denetim, hedefli-yerel-test | 15 | 14.3 | 0.95 (tahmini) | v0.3.0 olgunlastirma: Harita Editoru 5 kok-neden onarimi, uw_core hook turu, uw_patch set_part, Studio UX gorsel denetim+cila, tam bulut CI |
 | 176 | 2026-12-18T10:00 | tek-claude, denetim | 7 | 12.2 | 1.74 | dal duzeni main + roadmap denetimi |
+| 177 | 2026-12-18T10:29 | tek-claude, disk-temizlik | 4 | 3.0 | 0.75 (tahmini) | 96 GB derleme onbellegi silindi; kucuk is listesi |
+| 178 | 2026-12-18T10:41 | tek-claude, kucuk-isler | 9 | 11.5 | 1.27 | menu mesh hatasi, cop kutusu, belge temizligi |
+| 179 | 2026-12-19T18:40 | claude-solo, mock-tarayici, uw-dev-gizleme | 12 | 29.2 | 2.43 | Studio tum sayfalar sadelesti, agac portreleri, varliklar cokmesi |
+| 180 | 2026-12-19T19:47 | claude-solo, beceri-kutuphanesi, mock-tarayici | 8 | 12.1 | 1.52 | Kayit sayfalari kart kalibi |
 
 ## Sonuç ve sıradaki deneme
 

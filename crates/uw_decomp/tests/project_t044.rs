@@ -101,13 +101,11 @@ fn export_writes_every_record_and_verify_reads_them_back() {
         .collect();
     assert_eq!(summary.files, paths.len());
 
-    // The record file sits where layout::path_for says; its first line names the table and the count.
+    // The record file sits where layout::path_for says; a file of one record has no header line.
     let relative = layout::path_for(&atlas, &schema, &atlas.tables["factions"].entries[0]);
     let text = std::fs::read_to_string(out.join(&relative)).expect("record file");
-    let first = text.lines().next().expect("a header line");
-    assert!(first.starts_with("// factions") && first.contains("1 records"), "{first}");
     // The comment line above a record carries the display name (the record's `name` field).
-    assert!(text.contains("// No Faction"), "{text}");
+    assert!(text.starts_with("// No Faction\n"), "{text}");
     assert!(text.contains("faction no_faction {"), "{text}");
     let second = layout::path_for(&atlas, &schema, &atlas.tables["factions"].entries[1]);
     let text = std::fs::read_to_string(out.join(&second)).expect("second record file");
@@ -262,12 +260,11 @@ fn a_record_comment_carries_the_turkish_description() {
     export(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, entry| print(schema, entry)).expect("export");
     let relative = layout::path_for(&atlas, &schema, &atlas.tables["menus"].entries[0]);
     let text = std::fs::read_to_string(out.join(&relative)).expect("record file");
-    let prefix = "// arena_duel_conclusion — ";
-    let comment = text
-        .lines()
-        .find(|line| line.starts_with("// arena_duel_conclusion"))
-        .unwrap_or_else(|| panic!("no comment line in:\n{text}"));
-    assert!(comment.starts_with(prefix) && comment.len() > prefix.len(), "{comment}");
+    // the record line below says the id; the comment says only what the menu is
+    let mut lines = text.lines();
+    let comment = lines.next().and_then(|line| line.strip_prefix("// ")).unwrap_or_else(|| panic!("no comment in:\n{text}"));
+    assert!(comment.len() > 10 && !comment.contains("arena_duel_conclusion"), "{comment}");
+    assert_eq!(lines.next(), Some("menu arena_duel_conclusion {"), "{text}");
 
     std::fs::remove_dir_all(&root).ok();
 }

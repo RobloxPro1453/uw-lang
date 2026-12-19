@@ -14,6 +14,7 @@ pub mod flows_lock;
 pub mod lex;
 pub mod lower;
 pub mod modules;
+pub mod native;
 pub mod native_lock;
 pub mod parse;
 pub mod project;

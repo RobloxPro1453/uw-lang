@@ -2177,6 +2177,7 @@ fn atlas_with_new_records<'a>(atlas: &'a Atlas, sources: &[Source], schemas: &[S
                 name: Some(id.to_owned()),
                 id: Some(reference.clone()),
                 dup: None,
+                names: Default::default(),
                 line: None,
                 value: Json::Null,
             });

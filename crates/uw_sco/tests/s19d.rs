@@ -296,7 +296,7 @@ fn ai_obj_export_import_and_topology_gate() {
 #[test]
 fn heightmap_export_import_roundtrip_and_errors() {
     let bytes = synthetic_v4(true);
-    let mut doc = EditDoc::from_bytes(&bytes).unwrap();
+    let doc = EditDoc::from_bytes(&bytes).unwrap();
     let (png, meta_json) = doc.export_heightmap().unwrap();
     assert_eq!(&png[..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
     let meta = parse_heightmap_meta(&meta_json).unwrap();

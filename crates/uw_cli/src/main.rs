@@ -25,6 +25,7 @@ mod why;
 mod coverage;
 mod decompile;
 mod view;
+mod readable;
 mod easy;
 mod effects;
 mod embedded_meta;
@@ -191,15 +192,17 @@ const USAGE: &str = "usage:
   uw roundtrip --txt <compiled mod folder> [--out <dir>] [--failures N]
       the same compile-back-and-compare proof over a real mod's .txt operation blocks
       (scripts/menus/dialogs/mission templates/presentations/triggers) and its records
+  uw new <mod name>
+      a folder with the whole of Native as UW text: change any line, then run `uw build` in it
   uw new <dir> --from native [--atlas <atlas.json>]
-      write every Native record into a project folder as UW text (an export; not compiled yet, see P3b)
+      the same, said in full
   uw new <dir> --preset native|empty
       write a fresh core project skeleton for the chosen base (uw.toml, main.uw, a starter features/ folder);
       refuses a folder that already has files
   uw new <dir> --empty
       shorthand for `uw new <dir> --preset empty` (uw.toml with base = \"empty\", main.uw, a starter features/ folder)
   uw new --check <dir>
-      read such a folder back: how many records are still exactly the atlas value
+      read such a folder back and name the records that are not Native's any more; installs nothing
   uw build-project <dir> [--compare-native] [--no-install] [--verbose]
       write the project folder's whole tables, build them with the kit and install the mod;
       --compare-native: say how many output files are byte-identical to Native;
@@ -1438,14 +1441,14 @@ pub(crate) enum ProjectKind {
 pub(crate) fn detect_project(dir: &Path) -> Result<ProjectKind, String> {
     let entry = uw_core::project::entry_file_checked(dir)?;
     let uw_toml = dir.join(uw_core::project::UW_TOML_FILE);
-    if uw_toml.is_file() && !dir.join(&entry).is_file() {
+    let has_lock = dir.join("uw.lock").is_file();
+    if uw_toml.is_file() && !has_lock && !dir.join(&entry).is_file() {
         return Err(format!(
             "{}: entry = \"{entry}\" names a file that does not exist",
             uw_toml.display()
         ));
     }
     let is_core = core_build::is_core_project(dir);
-    let has_lock = dir.join("uw.lock").is_file();
     match (is_core, has_lock) {
         (true, true) => Err(format!(
             "{}: both `uw.lock` (a whole-Native record export from `uw new --from native`) and core-language `{entry}` are present; \
