@@ -222,6 +222,9 @@ const smallBtn: CSSProperties = {
   padding: "0 7px",
 };
 
+/** Upgrade tree portraits drawn this app session, by troop key. */
+const PORTRAIT_CACHE: Record<string, string> = {};
+
 export default function RecordWorkshop(props: IDockviewPanelProps) {
   const {
     workspace,
@@ -253,6 +256,26 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
   const [onlyWritten, setOnlyWritten] = useState(true);
   const [treeView, setTreeView] = useState(false);
   const [treeFaction, setTreeFaction] = useState("");
+  // Upgrade tree portraits: one live 3D view draws each troop in turn and
+  // its snapshot becomes the node's medallion (kept for the app session).
+  const [portraits, setPortraits] = useState<Record<string, string>>(() => ({ ...PORTRAIT_CACHE }));
+  const [portraitQueue, setPortraitQueue] = useState<string[]>([]);
+  const onPortrait = useCallback(
+    (key: string, url: string) => {
+      PORTRAIT_CACHE[key] = url;
+      setPortraits((p) => ({ ...p, [key]: url }));
+      setPortraitQueue((q) => (q[0] === key ? q.slice(1) : q));
+    },
+    [],
+  );
+  useEffect(() => {
+    const head = portraitQueue[0];
+    if (!head) return;
+    setSelectedKey(head);
+    // A troop with nothing to draw never settles: skip it after a while.
+    const timer = window.setTimeout(() => setPortraitQueue((q) => (q[0] === head ? q.slice(1) : q)), 8000);
+    return () => window.clearTimeout(timer);
+  }, [portraitQueue]);
   const { openContextMenu } = useContextMenu();
   const devDetails = useDevDetails();
   const [listLimit, setListLimit] = useState(300);
@@ -2924,7 +2947,13 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                           factionOptions={factionOptions}
                           selectedKey={selectedKey}
                           onFaction={setTreeFaction}
-                          onSelect={setSelectedKey}
+                          onSelect={(key) => {
+                            setPortraitQueue([]);
+                            setSelectedKey(key);
+                          }}
+                          portraits={portraits}
+                          drawingLeft={portraitQueue.length}
+                          onDrawPortraits={setPortraitQueue}
                           onOpen={(key) => {
                             setOnlyWritten(!treeTroops.find((t) => t.key === key)?.isNative);
                             setSelectedKey(key);
@@ -2954,10 +2983,12 @@ export default function RecordWorkshop(props: IDockviewPanelProps) {
                                   </button>
                                 </div>
                                 <CharacterPreview
+                                  key={selectedEntry.key}
                                   record={selectedEntry.record}
                                   inventoryIds={selectedInventoryIds}
                                   itemsById={itemsById}
                                   compact
+                                  onPortrait={(url) => onPortrait(selectedEntry.key, url)}
                                 />
                               </>
                             ) : null

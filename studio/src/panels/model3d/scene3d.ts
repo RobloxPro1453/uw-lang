@@ -829,6 +829,28 @@ export class BrfSceneController {
 
   // --- Camera / framing ----------------------------------------------------
 
+  /**
+   * Render now and return a small square portrait (upper part of the view,
+   * where a framed character's head and chest are) as a PNG data URL.
+   * Read right after render, so preserveDrawingBuffer is not needed.
+   */
+  snapshot(size = 128): string | null {
+    if (this.disposed) return null;
+    this.renderer.render(this.scene, this.camera);
+    const src = this.renderer.domElement;
+    const w = src.width;
+    const h = src.height;
+    if (!w || !h) return null;
+    const side = Math.min(w, h * 0.6);
+    const out = document.createElement("canvas");
+    out.width = size;
+    out.height = size;
+    const g = out.getContext("2d");
+    if (!g) return null;
+    g.drawImage(src, (w - side) / 2, h * 0.03, side, side, 0, 0, size, size);
+    return out.toDataURL("image/png");
+  }
+
   /** Frame every visible mesh (focus shortcut F). */
   frameAll(): void {
     const THREE = this.THREE;
@@ -902,6 +924,9 @@ export class BrfSceneController {
     this.grid.material.dispose();
     this.grid.geometry.dispose();
     this.renderer.dispose();
+    // Free the WebGL context now: views remount often (upgrade tree
+    // portraits) and browsers cap live contexts at about 16.
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
 }

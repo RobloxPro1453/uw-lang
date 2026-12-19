@@ -37,6 +37,11 @@ interface Props {
   focusSignal: number;
   /** Reports WebGL / three load errors (plain Turkish message) or null. */
   onError?: (message: string | null) => void;
+  /**
+   * Called once the mesh set has stopped changing for a moment, with a
+   * function that renders a portrait snapshot (data URL) of the view.
+   */
+  onSettled?: (snapshot: () => string | null) => void;
 }
 
 export default function Viewport3D({
@@ -47,6 +52,7 @@ export default function Viewport3D({
   bodies,
   focusSignal,
   onError,
+  onSettled,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<BrfSceneController | null>(null);
@@ -57,6 +63,8 @@ export default function Viewport3D({
   const previousKeysRef = useRef("");
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const onSettledRef = useRef(onSettled);
+  onSettledRef.current = onSettled;
 
   useEffect(() => {
     let cancelled = false;
@@ -97,6 +105,11 @@ export default function Viewport3D({
       previousKeysRef.current = keysSignature;
       if (entries.length > 0) ctrl.frameAll();
     }
+    if (entries.length === 0 || !onSettledRef.current) return;
+    const timer = window.setTimeout(() => {
+      onSettledRef.current?.(() => controllerRef.current?.snapshot() ?? null);
+    }, 1500);
+    return () => window.clearTimeout(timer);
   }, [ready, entries, keysSignature]);
 
   useEffect(() => {

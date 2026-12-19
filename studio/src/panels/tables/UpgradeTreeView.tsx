@@ -9,7 +9,7 @@ import { layoutUpgradeTree, type TreeTroop, type TroopRole } from "./upgradeTree
 const COL = 220;
 const ROW = 104;
 const NODE_W = 150;
-const MEDAL = 52;
+const MEDAL = 60;
 const PAD_X = 48;
 const PAD_Y = 40;
 
@@ -58,9 +58,15 @@ export interface UpgradeTreeViewProps {
   onOpen: (key: string) => void;
   /** Live 3D view of the selected troop, shown beside the tree. */
   preview?: ReactNode;
+  /** Portrait images (data URLs) by troop key. */
+  portraits?: Record<string, string>;
+  /** Draw portraits for every troop in the tree, one after another. */
+  onDrawPortraits?: (keys: string[]) => void;
+  /** Troops still waiting for a portrait while drawing runs. */
+  drawingLeft?: number;
 }
 
-export default function UpgradeTreeView({ troops, faction, factionOptions, selectedKey, onFaction, onSelect, onOpen, preview }: UpgradeTreeViewProps) {
+export default function UpgradeTreeView({ troops, faction, factionOptions, selectedKey, onFaction, onSelect, onOpen, preview, portraits = {}, onDrawPortraits, drawingLeft = 0 }: UpgradeTreeViewProps) {
   const layout = useMemo(() => layoutUpgradeTree(troops, faction), [troops, faction]);
   const pos = useMemo(() => {
     const m = new Map<string, { x: number; y: number }>();
@@ -80,6 +86,22 @@ export default function UpgradeTreeView({ troops, faction, factionOptions, selec
         <div style={{ width: 260 }}>
           <SearchSelect value={faction} onChange={onFaction} height={28} searchPlaceholder="Fraksiyon ara..." options={factionsWithTrees} />
         </div>
+        {onDrawPortraits && layout.nodes.length > 0 ? (
+          drawingLeft > 0 ? (
+            <button type="button" className="uw-btn" onClick={() => onDrawPortraits([])} title="Portre çizmeyi durdur">
+              Portreler çiziliyor… {drawingLeft} kaldı · Durdur
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="uw-btn"
+              title="Her birliği sağdaki 3B görünümde sırayla çizip resmini madalyonuna koyar"
+              onClick={() => onDrawPortraits(layout.nodes.map((n) => n.troop.key).filter((k) => !portraits[k]))}
+            >
+              Portreleri çiz
+            </button>
+          )
+        ) : null}
         <span style={{ flex: 1 }} />
         {(Object.keys(ROLE_LABEL) as TroopRole[]).map((r) => (
           <span key={r} className="uw-tree-legend">
@@ -119,8 +141,17 @@ export default function UpgradeTreeView({ troops, faction, factionOptions, selec
                   onClick={() => onSelect(t.key)}
                   onDoubleClick={() => onOpen(t.key)}
                 >
-                  <span className="uw-tree-medal" style={{ width: MEDAL, height: MEDAL }}>
-                    <RoleGlyph role={t.role} />
+                  <span className={portraits[t.key] ? "uw-tree-medal has-portrait" : "uw-tree-medal"} style={{ width: MEDAL, height: MEDAL }}>
+                    {portraits[t.key] ? (
+                      <>
+                        <img src={portraits[t.key]} alt="" draggable={false} />
+                        <span className="uw-tree-role-pip">
+                          <RoleGlyph role={t.role} size={11} />
+                        </span>
+                      </>
+                    ) : (
+                      <RoleGlyph role={t.role} />
+                    )}
                   </span>
                   <span className="uw-tree-name">{t.name}</span>
                   {t.level !== null ? <span className="uw-tree-level">Seviye {t.level}</span> : null}

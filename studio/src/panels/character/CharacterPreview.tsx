@@ -90,6 +90,8 @@ export interface CharacterPreviewProps {
   compact?: boolean;
   /** Increment from a host panel to force a source rescan and table reload. */
   refreshSignal?: number;
+  /** Receives a portrait (PNG data URL) each time the view settles. */
+  onPortrait?: (dataUrl: string) => void;
 }
 
 interface MeshCacheEntry {
@@ -1085,6 +1087,14 @@ export default function CharacterPreview(props: CharacterPreviewProps) {
           pose={scenePose}
           bodies={null}
           focusSignal={focusSignal}
+          onSettled={
+            props.onPortrait
+              ? (snap) => {
+                  const url = snap();
+                  if (url) props.onPortrait?.(url);
+                }
+              : undefined
+          }
         />
         {viewportNote ? (
           <div
