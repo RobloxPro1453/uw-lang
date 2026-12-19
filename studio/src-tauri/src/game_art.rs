@@ -158,6 +158,7 @@ mod real_install {
         let root = std::path::PathBuf::from(r"C:\Program Files (x86)\Steam\steamapps\common\MountBlade Warband");
         assert!(super::is_steam_install(&root), "not a Steam copy");
         let out = std::path::PathBuf::from(std::env::var("UW_ART_OUT").expect("UW_ART_OUT"));
+        std::fs::create_dir_all(&out).unwrap();
         for name in ["main_menu_nord", "pic_mb_warrior_1", "pic_town1"] {
             let url = super::game_art_impl(&root, name, 512).expect(name);
             let bytes = crate::image_dds::png_bytes_from_data_url(&url).expect("b64");

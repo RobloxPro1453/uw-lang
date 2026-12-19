@@ -2646,3 +2646,4 @@ button {
 .uw-page-head.compact.has-art { min-height: 104px; }
 .uw-page-head.compact h1 { font-size: 22px; }
 .uw-page-head.compact p { margin-top: 3px; font-size: var(--fs-sm); }
+.uw-home .uw-page-art { background-position: right 25%; }
