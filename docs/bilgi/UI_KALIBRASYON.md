@@ -27,7 +27,7 @@ Sütunlar:
 | O1 | text (`create_text_overlay`) | 0 | sol-alt (yazının alt çizgisi y'de) | normal yazı | çalışır | çalışır | **Varsayılan yazı rengi siyah.** |
 | O2 | button (`create_button_overlay`) | 0 | sol-alt | O1 ile aynı | çalışır | çalışır | Görünüşü düz yazı. |
 | O3 | game_button (`create_game_button_overlay`) | **−74** | — | **BOZUK** | ? | ? | `size` 0.5/1/2 ekranı kaplayan dev bir resim yaptı; etiket ekranın üstünde **ters** çıktı. `size` yazılmamalı (AÇIK: boyutsuz ve küçük değerler). |
-| O4 | mesh / white_plane | — | — | — | — | — | **Görüntü eksik** (sahibi O3'ü iki kez kaydetti). AÇIK. `ui.panel` (white_plane, `size = genişlik × 50`) her sayfada doğru çalışıyor. |
+| O4 | mesh / white_plane (`create_mesh_overlay`) | 0 | **uyuşmuyor** | — | ? | ? | A (s1, yeşil) ve B (s5, kırmızı) **görünmedi**; dönmeli D (15) ve E (15000) de görünmedi. C (s50, mavi, alfa 40) yazılan noktada değil, ekranın sağ üst köşesinde (x ≳ 625, y ≳ 628) yarı saydam bir dikdörtgen çizdi. `ui.panel` aynı mesh ile her sayfada doğru çalışıyor: fark AÇIK (U03: `ui.panel` ile `mesh_at` yan yana, aynı boyut ve renkle). |
 | O5 | mesh_with_item (`create_mesh_overlay_with_item_id`) | 0 | eşyanın kendi orijini noktada (kılıç kabzası) | eşya boyunda | boyar | çalışır | Ölçek doğrusal. |
 | O6 | image_button (white_plane) | 0 | — | **görünmez** | — | — | Boyut (1,1), (5,3), (12,6) hiçbiri görünmedi. Deney 9'daki "mavi resimli düğme" de görünmedi. AÇIK: gerçek resimli bir mesh ile. |
 | O7 | image_button_with_tableau (`troop_note_mesh`) | 0 | sol-alt (resmin kenar boşluğu var) | ~155 × ~280 (çok büyük) | boyar | çalışır | Native gibi 0.35 makul. 2 ekran dışına taşıyor. |
@@ -63,7 +63,7 @@ Sütunlar:
 | 8 Fare enter/leave + tık | kısmi | Tık sayacı ve sağ/orta tuş çalışıyor; yeşil kutu (white_plane mesh) görünmüyor. |
 | 9 Mesh + resimli düğme | kısmi | Kılıç görünüyor; eğik yeşil kare ve resimli düğme görünmüyor (O6). |
 | 10 Yazı boyutu/renk/alfa | evet | |
-| 11 Sunumdan haritaya | hayır / **11B evet** | `screen.map()` menüye döndü. Geçiş menüsü (Native `auto_return_to_map` yolu) haritaya götürdü. 11A sonucu yazılmadı (AÇIK). |
+| 11 Sunumdan haritaya | hayır / 11A hayır / **11B evet** | `screen.map()` ve 11A (`duration = 0` + `screen.return()`) ikisi de deney menüsüne döndü. Yalnız geçiş menüsü (Native `auto_return_to_map` yolu) haritaya götürdü. |
 | 12 Esc | evet | |
 | 13 Checkbox, tooltip, game_button | evet | "Ama kaymış hâlâ": dx kuralı. |
 | 14 `start_background` | **hayır** | Hiçbir şey olmadı, donmadı da. |
@@ -85,13 +85,13 @@ Sütunlar:
 
 ## 5. AÇIK sorular → U03 deney turu
 
-1. O4 white_plane mesh: boyut 1/5/50 ve dönme 15/15000 (yeniden çekilecek).
+1. O4 white_plane mesh: neden `ui.panel` görünüyor da `mesh_at` görünmüyor; C neden sağ üstte çıktı.
 2. O12 çökmesi: `size`, `text`, `color` ve `alpha` her biri ayrı sayfada.
 3. O16 çökmesi: `scrollable_at` ikinci kez, kapsayıcıya `color`, `scrollable_style_2`; her biri ayrı sayfada.
 4. game_button: boyutsuz, ayrıca 0.05 ve 0.1.
 5. listbox öğe yazısı: `color` öğe yazısını mı boyuyor; açık renk zemin üstünde öğeler görünüyor mu.
 6. combo_button soluk gövde: `alpha = 255`.
 7. image_button: gerçek resimli bir kit mesh'i ile (white_plane değil).
-8. 11A sonucu.
+8. (kapandı: 11A menüye döndü.)
 9. Menü sınırı: `when false` koşullu seçenekler 16'ya sayılıyor mu; `extend menu` ile Native menüye eklenenler aynı sınıra takılıyor mu.
 10. y = 0.75 köşe işaretleri: üst kenar gerçekten 0.75 mi (ekran oranı 4:3 ve 21:9'da da sahibi denerse).
