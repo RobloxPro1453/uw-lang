@@ -10,6 +10,7 @@ mod character_preview;
 mod commands;
 mod dto;
 mod game_art;
+mod tool_hub;
 mod image_dds;
 mod lsp_bridge;
 mod map_terrain;
@@ -33,6 +34,7 @@ use commands::*;
 #[allow(unused_imports)]
 use dto::*;
 use game_art::*;
+use tool_hub::*;
 use image_dds::*;
 use lsp_bridge::*;
 use map_terrain::*;
@@ -68,6 +70,10 @@ pub fn run() {
         .manage(lsp_bridge::LspState::default())
         .invoke_handler(tauri::generate_handler![
             game_art_status,
+            tools_list,
+            tool_install,
+            tool_install_from_download,
+            tool_launch,
             game_art,
             lsp_start,
             lsp_send,

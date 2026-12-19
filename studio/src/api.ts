@@ -12,7 +12,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { ask as askDialog, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 
 export interface ModBlockRef {
   id: string;
@@ -485,7 +485,40 @@ export interface BrfMeshDetail {
   warnings: string[];
 }
 
+/** One community tool from the tool hub catalog (studio/src-tauri/tools/catalog.json). */
+export interface ToolStatus {
+  id: string;
+  name: string;
+  job: string;
+  author: string;
+  license: string;
+  page: string;
+  route: "direct" | "manual";
+  url: string | null;
+  version: string | null;
+  exe: string | null;
+  tested_1174: string;
+  installed: boolean;
+  install_dir: string;
+  exe_path: string | null;
+  pending_download: string | null;
+}
+
 export const api = {
+  toolsList(): Promise<ToolStatus[]> {
+    return invoke("tools_list");
+  },
+  /** Download from the tool's own source, check SHA-256, unpack. */
+  toolInstall(id: string): Promise<string> {
+    return invoke("tool_install", { id });
+  },
+  /** Install the zip the owner downloaded into Downloads (manual route). */
+  toolInstallFromDownload(id: string): Promise<string> {
+    return invoke("tool_install_from_download", { id });
+  },
+  toolLaunch(id: string): Promise<void> {
+    return invoke("tool_launch", { id });
+  },
   /** Whether real game pictures can be shown (genuine Steam install only). */
   gameArtStatus(workspace: string): Promise<{ available: boolean; reason: string }> {
     return invoke("game_art_status", { workspace });
@@ -1993,6 +2026,10 @@ export const opener = {
   /** Open a path with the OS default application (PhotoCraft, Blender, …). */
   open(path: string): Promise<void> {
     return openPath(path);
+  },
+  /** Open a web page in the default browser (tool download pages). */
+  openUrl(url: string): Promise<void> {
+    return openUrl(url);
   },
 };
 

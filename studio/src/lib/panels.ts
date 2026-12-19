@@ -62,6 +62,7 @@ export type PanelKind =
   | "package"
   | "academy"
   | "sceneprop"
+  | "tools"
   | "sim"
   | "tweak"
   | "screen";
@@ -190,6 +191,18 @@ export const PANEL_REGISTRY: readonly PanelMeta[] = [
     rail: "primary-top",
     centerRank: 16,
     component: lazy(() => import("../panels/map/scene/MapAtelier")),
+  },
+  {
+    kind: "tools",
+    title: "Araçlar",
+    shortLabel: "Araçlar",
+    label: "Araçlar: topluluk araçlarını indir, kur, aç",
+    hint: "OpenBRF, Thorgrim, Morgh, Cartographer…",
+    icon: Boxes,
+    category: "modding",
+    rail: "overflow",
+    centerRank: 20,
+    component: lazy(() => import("../panels/tools")),
   },
   {
     kind: "sceneprop",

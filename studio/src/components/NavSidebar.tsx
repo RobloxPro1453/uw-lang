@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
   Swords,
   Users,
+  Wrench,
 } from "lucide-react";
 import { useStudio } from "../store";
 import type { PanelKind } from "../lib/panels";
@@ -47,6 +48,7 @@ const t = (tab: string) => ({ tab });
 
 const AREAS: NavArea[] = [
   { id: "home", label: "Ana sayfa", icon: <Home size={I} />, pages: [{ key: "welcome", label: "Ana sayfa", icon: null, kind: "welcome" }] },
+  { id: "tools", label: "Araçlar", icon: <Wrench size={I} />, pages: [{ key: "tools", label: "Araçlar", icon: null, kind: "tools" }] },
   {
     id: "armies",
     label: "Ordular",

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- UW Studio "Araçlar" page: community Warband tools are downloaded from their own source at run time (never shipped), checked by SHA-256 and opened with one click. OpenBRF Redux and Cartographer install directly from GitHub; Thorgrim's Map Editor, Morgh's Editor, W.R.E.C.K. and WSE2 open their download page and are installed from the Downloads folder.
 - UW Studio record pages are calm sheets: troops show name, faction, upgrades, five stat tiles, weapon bars and equipment; items show name, price and key stats; every other page shows its first field group. Everything else sits under one closed "Daha fazla ayar". Faction colour is a real colour picker; the "not sold in shops" warning is gone.
 - UW Studio: one "Menü" button replaces the IDE menu bar; upgrade tree nodes can show real troop portraits ("Portreleri çiz"); Overview, Game settings, Story, Screens, Map and File library pages hide kit and file details unless developer details are on; the File library no longer crashes when it has no backups.
 - UW Studio Troops page has an upgrade tree view: a faction's troop lines on a blueprint sheet (parchment in the UWLANG theme) with role medallions and levels; clicking a troop shows it in a live 3D view beside the tree, double-click opens it. The Items page uses the new record page layout too.

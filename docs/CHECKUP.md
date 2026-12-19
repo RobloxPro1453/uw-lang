@@ -10,6 +10,10 @@
 **`wait_probe` görev-iptali + saat (2026-12-18, tek adım; önce yeniden kur):** Önce `uw build examples/probes/wait_probe` (eski kurulu kopyada görev iptali kodu yok). Launcher'dan `wait_probe` → Yeni Oyun → bir sahneye gir → **K** → **`1 of 3`** görünür görünmez **Tab** ile çık → haritada ~10 sn bekle → kaleye/sahneye geri gir. **`2 of 3`** kendiliğinden gelmemeli; yine **K**'ya basınca **`1 of 3`**'ten baştan saymalı. Sonra sahne içinde bekle: **`one day starts at hour …, hour of day: …`** yazınca haritaya dön, kampta 1 gün bekle; son satır **`24 hours passed, hour of day: …`** olmalı ve iki `hour of day` aynı olmalı (`hour of day: 7` = saat 07:00, "gün 7" değil). **Sonuç:**
 
 
+
+## Studio Araç Merkezi — araçları 1.174 ile tek tek dene (2026-12-19, A0)
+Studio > Araçlar. Her araç için: kur, "Aç", bir UW modunun `Modules/<mod>` klasörünü göster; açılıyor mu, dosyayı okuyor mu, kaydedince oyun açılıyor mu. Sonuç `catalog.json` `tested_1174` alanına (`works` / `workaround` / `broken`). OpenBRF Redux kurulu (`%LOCALAPPDATA%\UW\tools\openbrf`), henüz açılmadı. Morgh resmî olarak ≤1.143, Thorgrim 2008: en riskliler.
+
 ## UW Studio 3B çıplak gövde parçalanıyor (2026-12-19, sahibinin ekran görüntüsü)
 Karakter önizlemesinde zırhsız askerin gövdesi kopuk/şişkin (kollar T duruşunda gerilmiş, eller kalçada ayrı); zırhlı askerde (Swadian Knight) görüntü doğru. Şüphe: CommonRes gövde/ten mesh'lerinin kemik ağırlığı ya da bağlama duruşu, eşya mesh'lerinden farklı okunuyor (`brf.rs` iskelet eşlemesi, `brfThree.ts`). Yeniden üretim: proje `alex`, Ordular > Karakter stüdyosu (Uzman), `knight_2_12`. Sayfa düzelene kadar yalnız Uzman modunda.
 

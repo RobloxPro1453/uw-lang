@@ -30,6 +30,7 @@ uw_sim = { path = "../../crates/uw_sim" }
 uw_sco = { path = "../../crates/uw_sco" }
 uw_tweak = { path = "../../crates/uw_tweak" }
 zip = "2"
+sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tga", "dds"] }
 # DDS container/codec (image-rs/image-dds, crate `dds`): MIT OR Apache-2.0.
 # Pinned; default `rayon` feature is off to keep the Studio binary and build light.

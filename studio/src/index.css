@@ -2647,3 +2647,11 @@ button {
 .uw-page-head.compact h1 { font-size: 22px; }
 .uw-page-head.compact p { margin-top: 3px; font-size: var(--fs-sm); }
 .uw-home .uw-page-art { background-position: right 25%; }
+.uw-tool-list { display: flex; flex-direction: column; margin-top: 16px; }
+.uw-tool-row { display: grid; grid-template-columns: 1fr 220px 170px; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.uw-tool-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.uw-tool-text strong { font-size: var(--fs-md); color: var(--text-strong); }
+.uw-tool-text span { font-size: var(--fs-sm); color: var(--muted); }
+.uw-tool-meta { color: var(--faint) !important; }
+.uw-tool-state { font-size: var(--fs-sm); color: var(--muted); }
+.uw-tool-action { display: flex; justify-content: flex-end; }

@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-19 · Studio Araç Merkezi A1+A2 (sahibi: "başla bitir")
+`ARAC_MERKEZI_PLANI`: `studio/src-tauri/tools/catalog.json` (6 araç, yalnız üst veri) + `tool_hub.rs` (sistem `curl.exe`, yalnız HTTPS ve izinli GitHub adresleri, SHA-256, zip-slip engeli, İndirilenler'den elle kurulum, `validate_launchable_exe` ile açma) + "Araçlar" sayfası. Doğrulama: `tool_hub` testleri 3/3, `tsc` temiz, OpenBRF Redux gerçekten indi ve kuruldu (SHA-256 kataloğa sabitlendi). Açılmadı (sahibi bilgisayarda çalışıyordu). Sıradaki: A0 elle 1.174 denemesi (CHECKUP), A3 `.txt` geri getirme köprüsü.
+
 ## 2026-12-19 · Kayıt sayfaları "kart" kalıbı (sahibi: "her sayfada kitap kadar yazı")
 Beceriler `ux-psychology-tr`/`ui-design-review-tr`/`beautiful-ui-builder-tr` ile: Birlik sayfası sekmesiz karakter kartı (Kim/Güç/Silah ustalığı/Teçhizat, gerisi tek kapalı "Daha fazla ayar"), Eşya kartı (fiyat + türe göre ana değerler), SchemaForm ilk grup açık gerisi katlı, fraksiyon rengi renk seçici, `itp_merchandise` uyarısı kalktı. Doğrulama: `tsc` temiz, workshopModel 26/26, tarayıcıda (mock) Birlik/Eşya/Fraksiyon. Sıradaki: Oyun ayarları, Diyalog, Harita, Dosya kitaplığı aynı "önce iş, sonra ayrıntı" kalıbına.
 
