@@ -9,3 +9,6 @@ studio/src/generated/*.json text eol=lf
 crates/uw_sim/data/*.json text eol=lf
 THIRD_PARTY_NOTICES.md text eol=lf
 crates/uw_cli/tests/kit_identity/*.txt text eol=lf
+editors/vscode/syntaxes/*.json text eol=lf
+editors/zed/languages/uw/* text eol=lf
+editors/tree-sitter-uw/** text eol=lf
