@@ -378,7 +378,7 @@ export default function WelcomePanel() {
                         disabled={!inTauri || busy}
                         onClick={() => void runCheck()}
                       >
-                        Kontrol Et
+                        Hataları denetle
                       </button>
                       <button
                         type="button"
@@ -475,39 +475,35 @@ export default function WelcomePanel() {
             </section>
           </div>
 
-          {/* Right: Direct Modder Entry Points */}
+          {/* Right: what a modder usually wants to do next (the sidebar
+              already lists every page, so no tool catalogue here). */}
           <section style={{ minWidth: 0 }}>
             <div className="uw-section-title" style={{ marginBottom: 2 }}>
-              Araçlar
+              Nereden başlarım?
             </div>
             <QuickLink
-              title="Harita Editörü"
-              desc="Calradia yerleşimleri, 3B arazi ve bölgeler"
-              onClick={() => open("map", "Harita Editörü")}
+              title="Yeni bir birlik yap"
+              desc="Bir askeri seç, kopyala, adını ve teçhizatını değiştir"
+              onClick={() => openPanel("tables", { title: "Birlikler", params: { tab: "troops" } })}
             />
             <QuickLink
-              title="Tablo Editörü"
-              desc="Asker, eşya, parti ve görev kayıtları"
-              onClick={() => open("tables", "Tablo Editörü")}
+              title="Oyunun ayarlarını değiştir"
+              desc="Ödüller, maaşlar, parti boyutları gibi sayılar"
+              onClick={() => open("tweak", "Oyun ayarları")}
             />
             <QuickLink
-              title="3B Model (BRF)"
-              desc="BRF ağ ve DDS doku inceleyici"
-              onClick={() => open("model3d", "3B Model")}
+              title="Haritaya yer ekle"
+              desc="Şehir, kale, köy yerleştir"
+              onClick={() => open("map", "Harita")}
             />
             <QuickLink
-              title="Çeviri"
-              desc="Oyun içi metin ve languages/*.csv yönetimi"
-              onClick={() => open("translate", "Çeviri")}
+              title="Bir konuşma yaz"
+              desc="Kişilerle diyalog ve oyun menüleri"
+              onClick={() => open("dialog", "Diyalog ve menüler")}
             />
             <QuickLink
-              title="Sözlük (Atlas)"
-              desc="Warband motor işlemleri ve Native kayıtları"
-              onClick={() => open("atlas", "Atlas")}
-            />
-            <QuickLink
-              title="UW Akademi"
-              desc="Dil temelleri ve derleme akışı"
+              title="UW dilini öğren"
+              desc="Kısa dersler ve örnekler"
               onClick={() => open("academy", "Akademi")}
             />
           </section>

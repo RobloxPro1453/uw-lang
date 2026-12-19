@@ -2430,3 +2430,11 @@ button {
   border: 1px solid var(--border-strong);
   color: var(--text);
 }
+/* Story cards: actions only on hover or when the card is selected. */
+.uw-story-card .uw-story-actions {
+  visibility: hidden;
+}
+.uw-story-card:hover .uw-story-actions,
+.uw-story-card:focus-within .uw-story-actions {
+  visibility: visible;
+}

@@ -951,14 +951,13 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "var(--bg)", color: "var(--text)" }}>
       {/* Top toolbar */}
       <div className="uw-toolbar" style={{ flexWrap: "wrap", gap: 5 }}>
-        <span style={{ fontSize: "var(--fs-md)", fontWeight: 600, color: "var(--text-strong)", marginRight: 2 }}>Hikâye Atölyesi</span>
         {tabBtn("dialog", "Diyalog", <MessageSquare size={12} />)}
         {tabBtn("menu", "Menü", <Table2 size={12} />)}
         {tabBtn("flow", "Akış", <Code2 size={12} />)}
         {tabBtn("preview", "Önizleme", <Eye size={12} />)}
-        <span style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />
-        <button type="button" className="uw-btn" aria-pressed={mode === "project"} style={{ height: 25, fontWeight: mode === "project" ? 600 : 500 }} onClick={() => setMode("project")}>Proje</button>
-        <button type="button" className="uw-btn" aria-pressed={mode === "decompile"} style={{ height: 25, fontWeight: mode === "decompile" ? 600 : 500 }} onClick={() => setMode("decompile")} title="Eski Flow paritesi: decompile edilmiş mod grafiği">Decompile</button>
+        <span className="uw-dev" style={{ width: 1, height: 18, background: "var(--border)", margin: "0 2px" }} />
+        <button type="button" className="uw-btn uw-dev" aria-pressed={mode === "project"} style={{ height: 25, fontWeight: mode === "project" ? 600 : 500 }} onClick={() => setMode("project")}>Proje</button>
+        <button type="button" className="uw-btn uw-dev" aria-pressed={mode === "decompile"} style={{ height: 25, fontWeight: mode === "decompile" ? 600 : 500 }} onClick={() => setMode("decompile")} title="Eski Flow paritesi: decompile edilmiş mod grafiği">Decompile</button>
         {tab === "dialog" || tab === "menu" ? (
           <div style={{ display: "flex", alignItems: "center", gap: 3, flex: "1 1 150px", minWidth: 130, maxWidth: 280 }}>
             <Search size={12} color="var(--muted)" />
@@ -978,10 +977,10 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
         <button type="button" className="uw-btn" aria-pressed={previewPinned} onClick={() => setPreviewPinned((v) => !v)} title="Önizlemeyi sağ panel olarak sabitle (Ctrl+Shift+V)">
           <Eye size={12} /> Önizleme paneli
         </button>
-        <button type="button" className="uw-btn" onClick={refreshAll} disabled={loading} title="Yenile (F5)">
+        <button type="button" className="uw-btn uw-dev" onClick={refreshAll} disabled={loading} title="Yenile (F5)">
           {loading ? <Loader2 size={12} className="spin" /> : <RefreshCw size={12} />} Yenile
         </button>
-        <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
+        <span className="uw-dev" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>
           {draft ? "taslak: 1" : "taslak: 0"}{selectedStateMeta ? ` · ${selectedStateMeta.state}` : ""}
         </span>
       </div>
@@ -1231,20 +1230,20 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                           key={key}
                           onClick={() => { setSelectedLineKey(key); setSelectedNewDialog(null); setAddLine(null); setDraft(null); }}
                           onDoubleClick={() => openSource(line.file, line.line)}
+                          className="uw-story-card"
                           style={lineCardStyle(active, wakeKind(line.player))}
                         >
                           <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
-                            <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", width: 16 }}>{i + 1}</span>
-                            <span style={miniBadge("var(--link)")}>UW</span>
-                            <span style={miniBadge(line.player ? "var(--accent)" : "var(--warning)")}>{line.player ? "OYUNCU · reply" : "NPC · talk"}</span>
-                            <span className="mono" style={{ fontSize: "var(--fs-sm)", color: "var(--text-strong)" }}>{line.state} → {line.to}</span>
-                            {line.when ? <span style={miniBadge("var(--warning)")}>koşullu</span> : null}
-                            <button type="button" className="mono" style={{ ...linkInline, marginLeft: "auto" }} onClick={(e) => { e.stopPropagation(); openSource(line.file, line.line); }}>{line.file}:{line.line}</button>
+                            <span className="uw-dev" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", width: 16 }}>{i + 1}</span>
+                            <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: line.player ? "var(--accent)" : "var(--text-strong)" }}>{line.player ? "Oyuncu" : "Kişi"}</span>
+                            <span className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>→ {line.to}</span>
+                            {line.when ? <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>· koşullu</span> : null}
+                            <button type="button" className="mono uw-dev" style={{ ...linkInline, marginLeft: "auto" }} onClick={(e) => { e.stopPropagation(); openSource(line.file, line.line); }}>{line.file}:{line.line}</button>
                           </div>
                           <div style={{ fontSize: "var(--fs-md)", color: "var(--text)", marginTop: 3, lineHeight: 1.45, whiteSpace: "pre-wrap" }}>{line.text || "(boş metin)"}</div>
-                          {line.when ? <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 2 }}>when: {line.when}</div> : null}
-                          {line.body.trim() ? <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 2 }}>gövde: {clip(line.body.replace(/\s+/g, " "), 110)}</div> : null}
-                          <div style={{ display: "flex", gap: 3, marginTop: 4, flexWrap: "wrap" }}>
+                          {line.when ? <div className="mono uw-dev" style={{ fontSize: "var(--fs-xs)", color: "var(--muted)", marginTop: 2 }}>when: {line.when}</div> : null}
+                          {line.body.trim() ? <div className="mono uw-dev" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", marginTop: 2 }}>gövde: {clip(line.body.replace(/\s+/g, " "), 110)}</div> : null}
+                          <div className="uw-story-actions" style={{ display: "flex", gap: 3, marginTop: 4, flexWrap: "wrap" }}>
                             <button type="button" className="uw-btn" style={tinyBtn} onClick={(e) => { e.stopPropagation(); setSelectedLineKey(key); setAddLine(null); }}>Düzenle</button>
                             <button type="button" className="uw-btn" style={tinyBtn} onClick={(e) => { e.stopPropagation(); void deleteLine(line); }}>Sil</button>
                             <button type="button" className="uw-btn" style={tinyBtn} onClick={(e) => { e.stopPropagation(); duplicateLine(line); }}>Kopyala</button>
@@ -1400,6 +1399,7 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                               <div
                                 key={opt.key}
                                 onClick={() => { setSelectedOptionKey(opt.key); setInspectorSection("option"); setAddOptionInit(null); setDraft(null); setPreviewMode("menu"); setPreviewTargetMenuKey(selectedMenu.key); }}
+                                className="uw-story-card"
                                 style={{
                                   display: "grid",
                                   gridTemplateColumns: "26px 62px 1fr 1.3fr",
@@ -1423,7 +1423,7 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                                       when: {clip(opt.when ?? opt.conditionSummary, 70)}
                                     </div>
                                   ) : null}
-                                  {opt.body.trim() ? <div className="mono" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>gövde: {clip(opt.body.replace(/\s+/g, " "), 70)}</div> : null}
+                                  {opt.body.trim() ? <div className="mono uw-dev" style={{ fontSize: "var(--fs-xs)", color: "var(--faint)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>gövde: {clip(opt.body.replace(/\s+/g, " "), 70)}</div> : null}
                                 </div>
                                 <div style={{ minWidth: 0 }}>
                                   {opt.goesTo.length ? (
@@ -1437,7 +1437,7 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                                   ) : (
                                     <span style={{ fontSize: "var(--fs-xs)", color: "var(--faint)" }}>—</span>
                                   )}
-                                  <div style={{ display: "flex", gap: 3, marginTop: 3, flexWrap: "wrap" }}>
+                                  <div className="uw-story-actions" style={{ display: "flex", gap: 3, marginTop: 3, flexWrap: "wrap" }}>
                                     <button type="button" className="uw-btn" style={tinyBtn} onClick={(e) => { e.stopPropagation(); setSelectedOptionKey(opt.key); setInspectorSection("option"); setAddOptionInit(null); }}>Düzenle</button>
                                     {opt.kind === "native" ? (
                                       <button
@@ -1560,7 +1560,7 @@ function StoryAtelierInner(_props: IDockviewPanelProps) {
                   ) : selectedState ? (
                     <div style={{ fontSize: "var(--fs-sm)", color: "var(--muted)", lineHeight: 1.55 }}>
                       Bir satıra tıklayınca düzenleme formu burada açılır. Yeni satır için soldaki <strong>Yeni satır</strong> / <strong>Yeni seçenek</strong> düğmelerini kullanın.
-                      <div style={{ marginTop: 8, fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
+                      <div className="uw-dev" style={{ marginTop: 8, fontSize: "var(--fs-sm)", color: "var(--faint)" }}>
                         Kısayollar: Ctrl+F ara · Ctrl+Enter kaydet · Alt+↑/↓ taşı · Delete sil · Ctrl+D çoğalt · Ctrl+Shift+V önizleme paneli · F5 yenile
                       </div>
                       {selectedState ? (

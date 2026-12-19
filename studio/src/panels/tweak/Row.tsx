@@ -18,7 +18,7 @@ export function SafetyBadge({ safety }: { safety: string }) {
         ? "R — riskli / doğrulanmamış; salt okunur"
         : "D — değiştirilemez / kitte karşılığı yok";
   return (
-    <span className={`tweak-badge safety-${safety}`} title={title} aria-label={title}>
+    <span className={`tweak-badge safety-${safety} uw-dev`} title={title} aria-label={title}>
       {safety}
     </span>
   );
@@ -109,15 +109,15 @@ export default function TweakRow({
             seg.match ? <mark key={i}>{seg.text}</mark> : <span key={i}>{seg.text}</span>,
           )}
         </span>
-        <span className="tweak-row-id">{setting.id}</span>
+        <span className="tweak-row-id uw-dev">{setting.id}</span>
       </div>
       {setting.verified === "catalog_mismatch" && (
-        <span className="tweak-flag warn" title="Katalog farkı — kit 1.171 değeri esas alındı">
+        <span className="tweak-flag warn uw-dev" title="Katalog farkı — kit 1.171 değeri esas alındı">
           !
         </span>
       )}
       {setting.verified === "unverified" && (
-        <span className="tweak-flag unverified" title="Doğrulanmamış kayıt — salt okunur">
+        <span className="tweak-flag unverified uw-dev" title="Doğrulanmamış kayıt — salt okunur">
           ?
         </span>
       )}

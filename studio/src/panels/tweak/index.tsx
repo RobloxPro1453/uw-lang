@@ -76,14 +76,15 @@ import "./tweak.css";
 const ROW_HEIGHT = 38;
 const HEADER_HEIGHT = 26;
 
-const CHIPS: Array<{ id: FilterChip; label: string }> = [
+// Plain filters first; kit-audit filters only with developer details on.
+const CHIPS: Array<{ id: FilterChip; label: string; dev?: boolean }> = [
   { id: "all", label: "Tümü" },
-  { id: "G", label: "Güvenli (G)" },
-  { id: "R", label: "Riskli (R)" },
-  { id: "D", label: "Değiştirilemez (D)" },
   { id: "changed", label: "Değişenler" },
-  { id: "mismatch", label: "Katalog Farkı" },
-  { id: "unverified", label: "Doğrulanmamış" },
+  { id: "G", label: "Güvenli (G)", dev: true },
+  { id: "R", label: "Riskli (R)", dev: true },
+  { id: "D", label: "Değiştirilemez (D)", dev: true },
+  { id: "mismatch", label: "Katalog Farkı", dev: true },
+  { id: "unverified", label: "Doğrulanmamış", dev: true },
 ];
 
 function joinPath(root: string, rel: string): string {
@@ -1045,7 +1046,7 @@ export default function TweakPanel(_props: IDockviewPanelProps) {
               <button
                 key={c.id}
                 type="button"
-                className={`tweak-chip${chip === c.id ? " active" : ""}`}
+                className={`tweak-chip${chip === c.id ? " active" : ""}${c.dev ? " uw-dev" : ""}`}
                 aria-pressed={chip === c.id}
                 onClick={() => setChip(c.id)}
                 title={
@@ -1064,14 +1065,14 @@ export default function TweakPanel(_props: IDockviewPanelProps) {
           </div>
         </div>
         <div className="tweak-toolbar-row tweak-actions">
-          <span className="tweak-changed-badge" title="Taslakta varsayılandan farklı ayar sayısı">
+          <span className="tweak-changed-badge uw-dev" title="Taslakta varsayılandan farklı ayar sayısı">
             Değişenler: <strong>{draftChangedCount}</strong>
           </span>
-          <span className="tweak-changed-disk" title="Diske yazılmış (denge.uw içindeki) ayar sayısı">
+          <span className="tweak-changed-disk uw-dev" title="Diske yazılmış (denge.uw içindeki) ayar sayısı">
             diskte {diskChangedCount}
           </span>
           <span style={{ flex: 1 }} />
-          <div className="tweak-menu-wrap" ref={profileMenuRef}>
+          <div className="tweak-menu-wrap uw-dev" ref={profileMenuRef}>
             <button
               type="button"
               className="tweak-btn"
@@ -1099,7 +1100,7 @@ export default function TweakPanel(_props: IDockviewPanelProps) {
           </div>
           <button
             type="button"
-            className="tweak-btn"
+            className="tweak-btn uw-dev"
             onClick={() => {
               setPreviewOpen(true);
               setPreviewMode("diff");
@@ -1110,7 +1111,7 @@ export default function TweakPanel(_props: IDockviewPanelProps) {
           </button>
           <button
             type="button"
-            className="tweak-btn"
+            className="tweak-btn uw-dev"
             disabled={!historyState.canUndo || historyState.busy}
             onClick={() => void historyUndo()}
             title={historyState.canUndo ? `Geri al: ${historyState.undoLabel ?? "adım"} (Ctrl+Z)` : "Geri alınacak adım yok"}
@@ -1119,7 +1120,7 @@ export default function TweakPanel(_props: IDockviewPanelProps) {
           </button>
           <button
             type="button"
-            className="tweak-btn"
+            className="tweak-btn uw-dev"
             disabled={!historyState.canRedo || historyState.busy}
             onClick={() => void historyRedo()}
             title={historyState.canRedo ? `Yinele: ${historyState.redoLabel ?? "adım"} (Ctrl+Y)` : "Yinelenebilecek adım yok"}
@@ -1128,7 +1129,7 @@ export default function TweakPanel(_props: IDockviewPanelProps) {
           </button>
           <button
             type="button"
-            className="tweak-btn"
+            className="tweak-btn uw-dev"
             disabled={loading}
             onClick={() => void reloadAction()}
             title="Diskteki denge.uw ve meta verileri yeniden yükle"
@@ -1283,7 +1284,7 @@ export default function TweakPanel(_props: IDockviewPanelProps) {
             ))}
           </div>
 
-          <div className="tweak-sidebar-foot">
+          <div className="tweak-sidebar-foot uw-dev">
             <div className="tweak-scope" title="Kapsam dürüstlüğü: kit 1.171 doğrulaması ve yazılabilirlik">
               <div>
                 <strong>{counts.g}</strong> G doğrulanmış
@@ -1415,6 +1416,7 @@ export default function TweakPanel(_props: IDockviewPanelProps) {
       </div>
 
       {/* ------------------------------ Preview ------------------------------ */}
+      <div className="uw-dev" style={{ display: "contents" }}>
       <PreviewPane
         preview={preview}
         busy={previewBusy}
@@ -1428,9 +1430,10 @@ export default function TweakPanel(_props: IDockviewPanelProps) {
         onCopy={() => void copyPreview()}
         copied={copiedPreview}
       />
+      </div>
 
       {/* ------------------------------ Status ------------------------------- */}
-      <footer className="tweak-footer" aria-label="Oyun Ayarları durum çubuğu">
+      <footer className="tweak-footer uw-dev" aria-label="Oyun Ayarları durum çubuğu">
         <div className="tweak-footer-left">
           <span className="tweak-footer-strong" title="Kapsam: kit 1.171 doğrulaması">
             {honestCountsText(counts)}

@@ -122,7 +122,7 @@ export default function Inspector({
           </div>
         )}
 
-        <section className="tweak-section">
+        <section className="tweak-section uw-dev">
           <div className="tweak-section-title">Ayar bilgisi</div>
           <dl className="tweak-props">
             <dt>Kategori</dt>
@@ -162,7 +162,7 @@ export default function Inspector({
           </dl>
         </section>
 
-        <section className="tweak-section">
+        <section className="tweak-section uw-dev">
           <div className="tweak-section-title">Kit kanıtı</div>
           {setting.kit_target && (
             <div className="tweak-kv">
@@ -208,7 +208,7 @@ export default function Inspector({
           )}
         </section>
 
-        <section className="tweak-section">
+        <section className="tweak-section uw-dev">
           <div className="tweak-section-title">UW nasıl yazılır</div>
           {editable ? (
             blocker ? (
@@ -247,7 +247,7 @@ export default function Inspector({
           )}
         </section>
 
-        <section className="tweak-section">
+        <section className="tweak-section uw-dev">
           <div className="tweak-section-title">
             Çakışmalar {setting.conflicts.length > 0 ? `(${setting.conflicts.length})` : ""}
           </div>

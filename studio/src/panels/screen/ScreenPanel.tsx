@@ -493,10 +493,10 @@ export default function ScreenPanel(_props: IDockviewPanelProps) {
     <div className="scr-root">
       <div className="scr-toolbar">
         <div className="scr-title">
-          <strong>Ekran Önizleme</strong>
-          <span className="uw-pill">1000×750</span>
+          <strong>{activeScreen ? activeScreen.screenName : "Ekranlar"}</strong>
+          <span className="uw-pill uw-dev">1000×750</span>
           {activeScreen ? (
-            <span className="scr-subtitle">
+            <span className="scr-subtitle uw-dev">
               {activeScreen.file ? `${activeScreen.file}:${activeScreen.line}` : "kaynak dosya dışı (std/derleyici)"}
             </span>
           ) : null}
@@ -608,7 +608,7 @@ export default function ScreenPanel(_props: IDockviewPanelProps) {
                   >
                     <span className="scr-row-main">
                       <span className="scr-row-title">{s.screenName}</span>
-                      <span className="scr-row-sub">{s.file ?? "kaynak dışı"}</span>
+                      <span className="scr-row-sub uw-dev">{s.file ?? "kaynak dışı"}</span>
                     </span>
                     <span className="scr-row-badges">
                       {stats && stats.offscreen > 0 ? (
@@ -657,7 +657,7 @@ export default function ScreenPanel(_props: IDockviewPanelProps) {
                   <span><i className="scr-dot scr-dot-warn" /> Çakışma</span>
                   <span><i className="scr-dot scr-dot-dark" /> Koyu üstü siyah yazı</span>
                   <span><i className="scr-dot scr-dot-sel" /> Seçili</span>
-                  <span className="scr-muted">
+                  <span className="scr-muted uw-dev">
                     Sürükle: taşı · Ok tuşları: 0.001 · Shift+Ok: 0.01 · Seçili parça sağda düzenlenir
                   </span>
                 </div>
@@ -847,10 +847,10 @@ export default function ScreenPanel(_props: IDockviewPanelProps) {
                       >
                         <span className="scr-row-main">
                           <span className="scr-row-title">
-                            #{o.layer} {kindLabel(o.kind)}
+                            <span className="uw-dev">#{o.layer} </span>{kindLabel(o.kind)}
                             {o.text ? ` — ${clip(o.text, 26)}` : ""}
                           </span>
-                          <span className="scr-row-sub">
+                          <span className="scr-row-sub uw-dev">
                             ({formatCoord(o.position.x)}, {formatCoord(o.position.y)})
                             {o.edit ? ` · ${o.edit.file}:${o.edit.line}` : " · konum satırı yok"}
                           </span>
