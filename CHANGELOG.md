@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- UW Studio record pages are calm sheets: troops show name, faction, upgrades, five stat tiles, weapon bars and equipment; items show name, price and key stats; every other page shows its first field group. Everything else sits under one closed "Daha fazla ayar". Faction colour is a real colour picker; the "not sold in shops" warning is gone.
 - UW Studio: one "Menü" button replaces the IDE menu bar; upgrade tree nodes can show real troop portraits ("Portreleri çiz"); Overview, Game settings, Story, Screens, Map and File library pages hide kit and file details unless developer details are on; the File library no longer crashes when it has no backups.
 - UW Studio Troops page has an upgrade tree view: a faction's troop lines on a blueprint sheet (parchment in the UWLANG theme) with role medallions and levels; clicking a troop shows it in a live 3D view beside the tree, double-click opens it. The Items page uses the new record page layout too.
 - UW Studio is rebuilt around a modder's work instead of an IDE: a word-based navigation (Troops, Items, Factions, Map, Dialogs, Screens, Game settings, Models…) with one "Play in game" button replaces the icon rail, file tree and tab strips; the file tree lives under "Code files". Record pages read like documents: the name, one summary line, Code and Save, and section tabs (troops: General, Attributes, Equipment, Links). Reference pickers show in-game names, empty tables say what to do, and project records are shown first.
