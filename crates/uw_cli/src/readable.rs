@@ -166,7 +166,9 @@ impl Printer<'_, '_> {
         }
         for block in self.blocks.iter().filter(|block| *block != path) {
             if let Some(ops) = at_path(&self.entry.value, block).and_then(uw_decomp::parse_ops) {
-                out.extend(reads.registers.reads_first(self.native, &to_native(&ops)));
+                let ops = to_native(&ops);
+                out.extend(reads.registers.reads_first(self.native, &ops));
+                out.extend(native::tidy::positions(self.native, &ops));
             }
         }
         if self.table != "dialogs" || said.is_none() {

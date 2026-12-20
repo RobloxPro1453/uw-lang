@@ -81,7 +81,13 @@ fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&
         let legal = |name: &str| !locals.contains(name) && !is_temp(&format!(":{name}")) && register(name).is_none() && !native.is_taken(name) && word_like(name) && name != "playername";
         writer.nicknames = super::shape::nicknames(native, renamed, registers, &together.outside, &together.names, &legal, script.is_some());
     }
-    for (structured, answers) in [(true, script.is_some() && together.registers.is_some()), (true, false), (false, false)] {
+    // a name for a position that does not read back is left out
+    let tries = [(true, script.is_some() && together.registers.is_some()), (true, false), (false, false)];
+    let plain = writer.nicknames.keys().any(|reg| matches!(reg, Reg::Position(_)));
+    for (n, (structured, answers)) in tries.into_iter().chain(tries.into_iter().filter(|_| plain)).enumerate() {
+        if n == tries.len() {
+            writer.nicknames.retain(|reg, _| !matches!(reg, Reg::Position(_)));
+        }
         writer.restart();
         writer.answers = answers;
         if structured {
@@ -383,7 +389,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             return Some(next);
         }
         if self.together.registers.is_some() {
-            if let Some((text, next)) = self.filled_in(at, end).or_else(|| self.worked_out(at, end)) {
+            if let Some((text, next)) = self.filled_in(at, end).or_else(|| self.worked_out(at, end)).or_else(|| self.placed(at, end)) {
                 let text = self.answer(text, tail && next == end);
                 self.exact.add_line(&text, &self.ops[at..next]);
                 self.line(depth, &text);
@@ -482,6 +488,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             let fits = match reg {
                 Reg::Text(_) => info.name.starts_with("str_store_"),
                 Reg::Number(_) => info.lhs && !info.name.starts_with("val_"),
+                Reg::Position(_) => false,
             };
             let leans = !says.is_empty() || op.args[1..].iter().filter_map(register_of).any(|reg| matches!(reg, Reg::Number(_)) || info.name.contains("_reg"));
             let hidden = self.together.apart && op.args[1..].iter().any(|arg| local(arg).is_some());
@@ -522,6 +529,131 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             }
         }
         None
+    }
+
+    /// `pos1.x = 0`, `pos1.y = 500` and the overlay that takes `pos1`, as one line that says `(0, 500)`. Only
+    /// where nothing after it reads what those lines left in `pos1`.
+    fn placed(&mut self, at: usize, end: usize) -> Option<(String, usize)> {
+        let code = |name: &str| self.native.atlas.op(name).map(|op| op.code);
+        let axes = [code("position_set_x")?, code("position_set_y")?, code("position_set_z")?];
+        let place = self.ops[at].args.first()?.clone();
+        let Arg::Int(number) = place else { return None };
+        if self.ops[at].code != axes[0] || !(0..REGISTERS).contains(&number) {
+            return None;
+        }
+        let mut user = at + 1;
+        while user < end && user - at < 3 && self.ops[user].code == axes[user - at] && self.ops[user].args.first() == Some(&place) {
+            user += 1;
+        }
+        if user - at < 2 || user >= end {
+            return None;
+        }
+        // what takes only the x and y of a position
+        const TAKERS: [&str; 5] = ["overlay_set_position", "overlay_set_size", "overlay_set_area_size", "overlay_animate_to_position", "overlay_animate_to_size"];
+        let taker = &self.ops[user];
+        let name = &self.native.op_of(taker.code)?.name;
+        if !TAKERS.contains(&name.as_str()) || taker.args.last() != Some(&place) || taker.args[..taker.args.len() - 1].contains(&place) {
+            return None;
+        }
+        let values: Vec<&Arg> = (at..user).map(|i| self.ops[i].args.get(1)).collect::<Option<_>>()?;
+        if values.contains(&&place) || !self.place_free(number, at, user + 1, user - at) {
+            return None;
+        }
+        let word = format!("pos{number}");
+        let said: Vec<String> = (at..user).map(|i| self.arg(i, 2).text).collect();
+        if said.iter().any(|text| text.contains([',', '"'])) {
+            return None;
+        }
+        let pair = format!("({})", said.join(", "));
+        for text in self.spellings(user) {
+            if text.matches(&word).count() != 1 || !says(&text, &word) {
+                continue;
+            }
+            let text = text.replace(&word, &pair);
+            if self.accepts_alike(&text, at..user + 1) {
+                return Some((text, user + 1));
+            }
+        }
+        None
+    }
+
+    /// Does nothing read position register `number` that the lines `at..from` set the first `axes` axes of? A loop
+    /// they stand in comes round again; what follows them may set those axes anew.
+    fn place_free(&self, number: i64, at: usize, from: usize, axes: usize) -> bool {
+        let codes = &self.native.codes;
+        let place = Arg::Int(number);
+        let takes = |op: &Op| {
+            let Some(info) = self.native.op_of(op.code) else { return op.args.contains(&place) };
+            let signature: Vec<&str> = info.signature.split('<').skip(1).map(|part| part.split('>').next().unwrap_or("")).collect();
+            op.args.iter().enumerate().any(|(n, arg)| *arg == place && signature.get(n).is_none_or(|param| param.contains("pos") || param.contains("destination")))
+        };
+        // a loop the lines stand in: its lines before them come again after them
+        let mut depth = 0usize;
+        for (i, op) in self.ops[..at].iter().enumerate().rev() {
+            let opens = op.code == codes.try_begin || self.native.op_of(op.code).is_some_and(|info| info.name.starts_with("try_for_"));
+            if op.code == codes.try_end {
+                depth += 1;
+            } else if opens && depth > 0 {
+                depth -= 1;
+            } else if opens && op.code != codes.try_begin && self.ops[i..at].iter().any(|op| op.args.first() == Some(&place) || takes(op)) {
+                return false;
+            }
+        }
+        let code = |name: &str| self.native.atlas.op(name).map(|op| op.code);
+        let set_axes = [code("position_set_x"), code("position_set_y"), code("position_set_z")];
+        let whole = [code("init_position"), code("copy_position")];
+        // what each open `try` or loop has set anew: an arm or a loop may not run, so what it sets counts
+        // only inside it
+        let mut frames: Vec<Vec<bool>> = vec![vec![false; axes]];
+        for op in &self.ops[from..] {
+            if op.code == codes.call_script {
+                return false;
+            }
+            let set = frames.last().cloned().unwrap_or_default();
+            if op.code == codes.try_begin || self.native.op_of(op.code).is_some_and(|info| info.name.starts_with("try_for_")) {
+                frames.push(set);
+                continue;
+            }
+            if op.code == codes.else_try {
+                // the arm before it did not run on this way through
+                if frames.len() > 1 {
+                    frames.pop();
+                    let outer = frames.last().cloned().unwrap_or_default();
+                    frames.push(outer);
+                }
+                continue;
+            }
+            if op.code == codes.try_end {
+                if frames.len() > 1 {
+                    frames.pop();
+                }
+                continue;
+            }
+            let done = set.iter().all(|done| *done);
+            if op.args.first() == Some(&place) {
+                if let Some(axis) = set_axes.iter().position(|axis| *axis == Some(op.code)) {
+                    if let Some(frame) = frames.last_mut().filter(|_| axis < axes) {
+                        frame[axis] = true;
+                    }
+                    continue;
+                }
+                let gets = self.native.op_of(op.code).is_some_and(|info| info.name.contains("get_position"));
+                if (whole.contains(&Some(op.code)) || gets) && !op.args[1..].contains(&place) {
+                    if let Some(frame) = frames.last_mut() {
+                        frame.iter_mut().for_each(|axis| *axis = true);
+                    }
+                    continue;
+                }
+            }
+            if takes(op) && !done {
+                return false;
+            }
+            if frames.len() == 1 && done {
+                // past this, the position is the same as Native's
+                return true;
+            }
+        }
+        self.script.is_none() && !self.together.outside.contains(&Reg::Text(number))
     }
 
     /// `x = a`, `x *= b`, `x /= 100` as `x = a * b / 100`.
@@ -748,6 +880,11 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     /// The name of the register operand `n` is.
     fn nickname(&self, i: usize, n: usize, name: Option<&str>) -> Option<&str> {
         let arg = &self.ops[i].args[n - 1];
+        if let Some((Register::Position, at)) = name.and_then(register)
+            && *arg == Arg::Int(at)
+        {
+            return self.nicknames.get(&Reg::Position(at)).map(String::as_str);
+        }
         let reg = register_of(arg)?;
         if let (Reg::Text(number), Arg::Int(_)) = (reg, arg) {
             let stored = n == 1 && self.native.op_of(self.ops[i].code).is_some_and(|op| op.name.starts_with("str_store_"));

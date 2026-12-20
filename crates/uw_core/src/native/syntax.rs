@@ -477,8 +477,21 @@ impl Parser {
             Tok::Sign("(") => {
                 self.at += 1;
                 let inner = self.deeper(Parser::range)?;
-                self.need(")")?;
-                inner
+                // `(x, y)`: a place
+                if self.sign(",") {
+                    let mut items = vec![inner];
+                    loop {
+                        items.push(self.deeper(Parser::sum)?);
+                        if !self.sign(",") {
+                            break;
+                        }
+                    }
+                    self.need(")")?;
+                    Expr::List(items)
+                } else {
+                    self.need(")")?;
+                    inner
+                }
             }
             _ => return Err(self.error("a value is missing here")),
         };
