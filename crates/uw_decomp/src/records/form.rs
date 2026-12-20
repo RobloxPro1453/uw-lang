@@ -9,10 +9,24 @@ use super::*;
 
 /// What the printer needs from the one who knows the operations.
 pub trait Blocks {
-    /// The block at `path` of the record as text.
-    fn text(&mut self, path: &[usize], block: &Json) -> String;
-    /// Does `text` compile to this very block?
-    fn reads_as(&mut self, text: &str, block: &Json) -> bool;
+    /// The block at `path` of the record as text. `said` is the text the game shows right after it; it comes
+    /// back with the block's values in it (`{center.name}`), and the block without the lines that fetched them.
+    fn text(&mut self, path: &[usize], block: &Json, said: Option<&str>) -> (String, Option<String>);
+    /// Does `text`, with what is said after it, compile to this very block?
+    fn reads_as(&mut self, text: &str, block: &Json, said: Option<(&str, &str)>) -> bool;
+}
+
+/// The line that stands for a text shown after a block.
+pub fn said_line(text: &str) -> String {
+    let mut out = String::from("display.message(");
+    write_str(text, &mut out);
+    out + ")"
+}
+
+/// Code not compiled yet, and where it stands.
+pub(super) struct Code {
+    text: String,
+    at: (usize, usize),
 }
 
 const INDENT: &str = "    ";
@@ -125,7 +139,7 @@ impl Form<'_, '_> {
                 if !self.is_block(&[1]) {
                     return None;
                 }
-                let text = self.blocks.text(&[1], body);
+                let (text, _) = self.blocks.text(&[1], body, None);
                 let (params, text) = match text.strip_prefix("params ").map(|rest| rest.split_once('\n').unwrap_or((rest, ""))) {
                     Some((params, rest)) => (format!("({params})"), rest.to_owned()),
                     None => (String::new(), text),
@@ -160,7 +174,7 @@ impl Form<'_, '_> {
     fn arm(&mut self, depth: usize, cond: Option<(&[usize], &Json)>, body: (&[usize], &Json)) -> Option<()> {
         let mut inner = String::new();
         if let Some((path, cond)) = cond {
-            match self.condition(path, cond)? {
+            match self.condition(path, cond, None)?.0 {
                 Condition::None => {}
                 Condition::Line(text) => self.out.push_str(&format!(" when {text}")),
                 Condition::Lines(text) => inner = text,
@@ -175,19 +189,20 @@ impl Form<'_, '_> {
         if !self.is_block(body.0) {
             return None;
         }
-        let text = self.blocks.text(body.0, body.1);
+        let (text, _) = self.blocks.text(body.0, body.1, None);
         self.lines(depth + 1, &text);
         self.line(depth, "}");
         Some(())
     }
 
-    fn condition(&mut self, path: &[usize], cond: &Json) -> Option<Condition> {
+    /// The condition, and `said` with the values it fetched for it.
+    fn condition(&mut self, path: &[usize], cond: &Json, said: Option<&str>) -> Option<(Condition, Option<String>)> {
         if !self.is_block(path) {
             return None;
         }
-        let text = self.blocks.text(path, cond);
+        let (text, shown) = self.blocks.text(path, cond, said);
         if text.trim().is_empty() {
-            return Some(Condition::None);
+            return Some((Condition::None, shown));
         }
         let parts: Option<Vec<&str>> = text.lines().map(|line| line.strip_prefix("require ")).collect();
         if let Some(parts) = parts {
@@ -195,11 +210,12 @@ impl Form<'_, '_> {
             let parts: Vec<String> =
                 parts.iter().map(|part| if many && part.contains(" or ") { format!("({part})") } else { (*part).to_owned() }).collect();
             let joined = parts.join(" and ");
-            if joined.len() <= WIDE && !joined.contains('{') && self.blocks.reads_as(&format!("require {joined}"), cond) {
-                return Some(Condition::Line(joined));
+            let said = said.zip(shown.as_deref());
+            if joined.len() <= WIDE && !joined.contains('{') && self.blocks.reads_as(&format!("require {joined}"), cond, said) {
+                return Some((Condition::Line(joined), shown));
             }
         }
-        Some(Condition::Lines(text))
+        Some((Condition::Lines(text), shown))
     }
 
     /// `every 1 hour { … }`, `on agent_spawn { … }`, with the delay and re-arm time of the full kind.
@@ -253,7 +269,8 @@ impl Form<'_, '_> {
             let flags = if flags.is_empty() { String::new() } else { format!(" [{}]", flags.join(", ")) };
             self.line(1, &format!("with {who}{flags}"));
         }
-        match self.condition(&[2], cond)? {
+        let (cond, shown) = self.condition(&[2], cond, Some(text))?;
+        match cond {
             Condition::None => {}
             Condition::Line(text) => self.line(1, &format!("when {text}")),
             Condition::Lines(text) => {
@@ -263,7 +280,7 @@ impl Form<'_, '_> {
             }
         }
         let mut said = String::new();
-        write_str(text, &mut said);
+        write_str(shown.as_ref().unwrap_or(text), &mut said);
         self.line(1, &format!("{} {said}", if player { "reply" } else { "say" }));
         if let [Json::String(voice)] = voice {
             let mut quoted = String::new();
@@ -275,7 +292,7 @@ impl Form<'_, '_> {
         if !self.is_block(&[5]) {
             return None;
         }
-        let body = self.blocks.text(&[5], body);
+        let (body, _) = self.blocks.text(&[5], body, None);
         if !body.trim().is_empty() {
             self.line(1, "do {");
             self.lines(2, &body);
@@ -326,6 +343,8 @@ impl Form<'_, '_> {
         let last = values.len().saturating_sub(1);
         let bare = record_id(schema, self.entry);
         let mut triggers = None;
+        // a menu's text with the values `on open` fetches for it, and what is left of `on open`
+        let mut menu = self.menu(values);
         for (i, value) in values.iter().enumerate() {
             let field = schema.fields.get(i);
             if i == 0 && field.is_some_and(|f| f.name == "id") && value.as_str() == Some(&bare) {
@@ -342,6 +361,21 @@ impl Form<'_, '_> {
             }
             let start = self.out.len();
             let done = match (schema.table.as_str(), field.map(|f| f.name.as_str())) {
+                ("menus", Some("text")) if menu.is_some() => {
+                    let mut line = String::from("text ");
+                    write_str(&menu.as_ref().expect("just looked").0, &mut line);
+                    self.line(1, &line);
+                    Some(())
+                }
+                ("menus", Some("operations")) if menu.is_some() => {
+                    let (_, open) = menu.take().expect("just looked");
+                    if !open.trim().is_empty() {
+                        self.out.push_str(&format!("\n{INDENT}on open {{\n"));
+                        self.lines(2, &open);
+                        self.line(1, "}");
+                    }
+                    Some(())
+                }
                 ("menus", Some("operations")) => self.menu_open(i, value),
                 ("menus", Some("options")) => self.options(i, value),
                 _ => None,
@@ -370,6 +404,17 @@ impl Form<'_, '_> {
         let Some(kind) = trigger_of(&self.schema.table) else { return false };
         let body = if kind == Trigger::Full { 4 } else { 1 };
         value.get("list").and_then(Json::as_array).is_some_and(|list| !list.is_empty()) && self.is_block(&[i, 0, body])
+    }
+
+    fn menu(&mut self, values: &[&Json]) -> Option<(String, String)> {
+        let at = |name: &str| self.schema.fields.iter().position(|f| f.name == name);
+        let (text, open) = (at("text")?, at("operations")?);
+        if self.schema.table != "menus" || text > open || !self.is_block(&[open]) {
+            return None;
+        }
+        let said = values.get(text)?.as_str()?;
+        let (code, shown) = self.blocks.text(&[open], values.get(open)?, Some(said));
+        Some((shown?, code))
     }
 
     fn menu_open(&mut self, i: usize, value: &Json) -> Option<()> {
@@ -593,6 +638,46 @@ fn layout(value: &Value, depth: usize, used: usize, out: &mut String) {
     out.push(close);
 }
 
+/// The records a record's fields point at, as `(table, index)`: `faction swadia`, an inventory, who is
+/// talked to. What its code points at stands in the code as text.
+pub fn field_references(atlas: &Atlas, schema: &Schema, value: &Json) -> Vec<(String, usize)> {
+    fn names(value: &Value, out: &mut Vec<String>) {
+        match value {
+            Value::Ident(name) => out.push(name.clone()),
+            Value::List(items) | Value::Tuple(items) => items.iter().for_each(|item| names(item, out)),
+            Value::Struct(pairs) => pairs.iter().for_each(|(_, item)| names(item, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    let Some(values) = items(value) else { return out };
+    if schema.table == "dialogs" {
+        let mask = |name: &str| atlas.constant(name).and_then(|c| c.value.as_u64()).unwrap_or(0);
+        if let Some(number) = values.first().and_then(Json::as_u64).filter(|n| n & mask("anyone") != mask("anyone")) {
+            let table = if number & mask("party_tpl") != 0 { "party_templates" } else { "troops" };
+            out.push((table.to_owned(), (number & mask("anyone")) as usize));
+        }
+        return out;
+    }
+    for (field, value) in schema.fields.iter().zip(values) {
+        let parts = || field.parts.iter().any(|part| part.ty.as_deref().is_some_and(|ty| ty.contains("ref:")));
+        if !field.ty.contains("ref:") && !parts() {
+            continue;
+        }
+        let mut found = Vec::new();
+        if let Some(typed) = typed_value(atlas, field, &from_json(value)) {
+            names(&typed, &mut found);
+        }
+        for name in found {
+            let reference = atlas.reference_for(&name).unwrap_or(&name).to_owned();
+            if let Some((table, entry)) = atlas.resolve_ref(&reference) {
+                out.push((table.to_owned(), entry.index));
+            }
+        }
+    }
+    out
+}
+
 /// What the reader makes of `0x…`.
 fn from_text_numbers(value: Value) -> Value {
     match value {
@@ -618,7 +703,7 @@ fn write_blocks(value: &Json, path: &mut Vec<usize>, paths: &[Vec<usize>], block
 
 fn collect_blocks(value: &Json, path: &mut Vec<usize>, paths: &[Vec<usize>], blocks: &mut dyn Blocks, out: &mut Vec<String>) {
     if paths.iter().any(|block| block == path) {
-        out.push(blocks.text(path, value));
+        out.push(blocks.text(path, value, None).0);
         return;
     }
     for (n, item) in items(value).into_iter().flatten().enumerate() {
@@ -725,12 +810,16 @@ impl<'t> Parser<'t, '_> {
 
     /// After the word `when`: a condition on the line, or `{ … }`.
     fn when(&mut self) -> Result<Value, String> {
+        let Code { text, at } = self.when_code()?;
+        self.code(None, &text, at)
+    }
+
+    fn when_code(&mut self) -> Result<Code, String> {
         self.skip_spaces();
         if self.peek() == Some('{') {
             self.bump();
             let at = (self.line, self.col);
-            let text = self.block_text()?;
-            return self.code(None, &text, at);
+            return Ok(Code { text: self.block_text()?, at });
         }
         // the word `require ` takes the columns of `when `, which is three shorter
         let at = (self.line, self.col.saturating_sub("require ".len()).max(1));
@@ -738,7 +827,32 @@ impl<'t> Parser<'t, '_> {
         if text.trim().is_empty() {
             return Err(format!("line {}: expected a condition after `when`", at.0));
         }
-        self.code(None, &format!("require {}", text.trim_end()), at)
+        Ok(Code { text: format!("require {}", text.trim_end()), at })
+    }
+
+    /// A block and the text shown right after it, which may say the block's values: `{center.name}`.
+    /// Answers the block that fetches them, and the text with the registers the game fills in.
+    fn said(&mut self, code: Option<Code>, said: String, line: usize) -> Result<(Value, String), String> {
+        let code = code.unwrap_or(Code { text: String::new(), at: (line, 1) });
+        if !said.contains('{') {
+            return Ok((self.code(None, &code.text, code.at)?, said));
+        }
+        let own = code.text.matches('\n').count() + 1;
+        let joined = format!("{}\n{}", code.text, said_line(&said));
+        let compile = self.compile.as_mut().ok_or_else(|| format!("line {line}: code cannot be read here"))?;
+        let block = compile(&joined).map_err(|error| {
+            let at = error.strip_prefix("line ").and_then(|rest| rest.split_once(':')).and_then(|(n, rest)| Some((n.parse::<usize>().ok()?, rest)));
+            match at {
+                Some((n, rest)) if n > own => format!("line {line}:{rest}"),
+                _ => shift_position(error, code.at.0, code.at.1),
+            }
+        })?;
+        let mut ops = crate::parse_ops(&block).unwrap_or_default();
+        let text = ops.pop().and_then(|op| match op.args.into_iter().next() {
+            Some(crate::RawArg::Str(text)) => text.strip_prefix('@').map(str::to_owned),
+            _ => None,
+        });
+        Ok((Value::Block(ops_to_json(&ops)), text.unwrap_or(said)))
     }
 
     /// `[when …] { [when { … }] body }`: the condition and the body.
@@ -855,14 +969,14 @@ impl<'t> Parser<'t, '_> {
                 }
                 "when" => {
                     again(cond.is_some(), "when")?;
-                    cond = Some(self.when()?);
+                    cond = Some(self.when_code()?);
                 }
                 "say" | "reply" => {
                     again(said.is_some(), &word)?;
                     if word == "reply" {
                         marks |= mask("plyr");
                     }
-                    said = Some(self.quoted("what is said")?);
+                    said = Some((self.quoted("what is said")?, line));
                 }
                 "voice" => voice = Some(self.quoted("the sound file")?),
                 "do" => {
@@ -878,14 +992,15 @@ impl<'t> Parser<'t, '_> {
                 }
             }
         }
-        let Some(said) = said else {
+        let Some((said, line)) = said else {
             return Err(format!("line {}: nothing is said here: add `say \"…\"`, or `reply \"…\"` when the player says it", self.line));
         };
+        let (cond, said) = self.said(cond, said, line)?;
         let id = format!("dlga_{from}:{to}");
         let mut values = vec![
             Value::Int((who | marks).to_string()),
             Value::Str(from),
-            cond.unwrap_or_else(empty_block),
+            cond,
             Value::Str(said),
             Value::Str(to),
             body.unwrap_or_else(empty_block),
@@ -970,6 +1085,22 @@ pub(super) fn parse_special(p: &mut Parser<'_, '_>, atlas: &Atlas, schema: &Sche
     Ok(None)
 }
 
+/// Compiles a menu's `on open` together with the menu's text, once both are read.
+pub(super) fn menu_text(p: &mut Parser<'_, '_>, schema: &Schema, values: &mut [Option<Value>], line: usize) -> Result<(), String> {
+    let at = |name: &str| schema.fields.iter().position(|f| f.name == name);
+    let (Some(text), Some(open)) = (at("text"), at("operations")) else { return Ok(()) };
+    let code = p.open.take();
+    let written_as_field = code.is_none() && values.get(open).is_some_and(Option::is_some);
+    if let Some(Some(Value::Str(said))) = values.get(text).filter(|_| !written_as_field && p.compile.is_some()) {
+        let (block, said) = p.said(code, said.clone(), line)?;
+        values[open] = Some(block);
+        values[text] = Some(Value::Str(said));
+    } else if let Some(Code { text, at }) = code {
+        values[open] = Some(p.code(None, &text, at)?);
+    }
+    Ok(())
+}
+
 /// The words a record's body may hold next to its fields: an `option`, `on open`, a trigger. Answers the
 /// field it belongs to and its value there.
 pub(super) fn parse_member(p: &mut Parser<'_, '_>, atlas: &Atlas, schema: &Schema, word: &str, next: usize) -> Result<Option<(usize, Value, bool)>, String> {
@@ -983,7 +1114,10 @@ pub(super) fn parse_member(p: &mut Parser<'_, '_>, atlas: &Atlas, schema: &Schem
                 if what != "open" {
                     return Err(format!("line {line}: a menu has `on open`, not `on {what}`"));
                 }
-                Some((field("operations").unwrap_or(4), p.arm()?.1, false))
+                p.expect('{')?;
+                let at = (p.line, p.col);
+                p.open = Some(Code { text: p.block_text()?, at });
+                Some((field("operations").unwrap_or(4), empty_block(), false))
             }
             _ => None,
         });

@@ -3,6 +3,8 @@
 //! small lookup tables one file per table ( §3.2: the file name is the
 //! Native id, not the display name).
 
+use std::collections::{BTreeMap, HashMap, HashSet};
+
 use serde_json::Value as Json;
 use uw_atlas::{Atlas, Entry};
 
@@ -62,6 +64,98 @@ pub fn path_for(atlas: &Atlas, schema: &Schema, entry: &Entry) -> String {
         },
         table if PER_RECORD.contains(&table) => format!("{table}/{}.uw", file_id(atlas, schema, entry)),
         table => format!("{table}.uw"),
+    }
+}
+
+/// A conversation with more lines than this is a folder of files, by the next word of its states.
+const LONG_TALK: usize = 60;
+/// Fewer lines than this under a word get no file of their own.
+const SHORT_TALK: usize = 8;
+
+/// The file of every talk line, by its index: one file per conversation, named the way Native names its
+/// states (`dialogs/lord/ask_pardon.uw`). The line that opens a conversation (`start -> lord_start`) stands
+/// with it; the order of the lines in the game does not depend on the file (`load::order_dialogs`).
+pub fn dialog_files(atlas: &Atlas) -> HashMap<usize, String> {
+    let entries = atlas.tables.get("dialogs").map(|table| table.entries.as_slice()).unwrap_or(&[]);
+    let text = |entry: &'_ Entry, at: usize| entry.value.get("list").and_then(|list| list.get(at)).and_then(Json::as_str).map(str::to_owned);
+    let lines: Vec<(usize, String, String)> =
+        entries.iter().filter_map(|entry| Some((entry.index, text(entry, 1)?, text(entry, 4).unwrap_or_default()))).collect();
+    let word = |state: &str| state.split('_').next().unwrap_or(state).to_owned();
+    let reached: HashSet<&str> = lines.iter().map(|(_, _, to)| to.as_str()).collect();
+    // the game itself goes to a state no line leads to: all kinds of talk begin there
+    let opens = |state: &str| !reached.contains(state);
+
+    let mut states: Vec<&str> = Vec::new();
+    let mut known: HashSet<&str> = HashSet::new();
+    for (_, from, _) in &lines {
+        if !opens(from) && known.insert(from) {
+            states.push(from);
+        }
+    }
+    let mut under: HashMap<String, usize> = HashMap::new();
+    for state in &states {
+        *under.entry(word(state)).or_default() += 1;
+    }
+    let mut talk: HashMap<&str, String> = states.iter().map(|state| (*state, word(state))).filter(|(_, word)| under[word] >= 3).collect();
+    // a state whose name stands alone belongs to the conversation that leads to it
+    loop {
+        let before = talk.len();
+        for (_, from, to) in &lines {
+            if known.contains(to.as_str())
+                && !talk.contains_key(to.as_str())
+                && let Some(name) = talk.get(from.as_str()).cloned()
+            {
+                talk.insert(to, name);
+            }
+        }
+        if talk.len() == before {
+            break;
+        }
+    }
+
+    let mut files = HashMap::new();
+    let mut talks: BTreeMap<String, Vec<(usize, &str)>> = BTreeMap::new();
+    for (index, from, to) in &lines {
+        let state = match (opens(from), known.contains(to.as_str())) {
+            (true, false) => {
+                files.insert(*index, format!("dialogs/{}.uw", windows_safe(from)));
+                continue;
+            }
+            (true, true) => to,
+            (false, _) => from,
+        };
+        talks.entry(talk.get(state.as_str()).cloned().unwrap_or_else(|| word(state))).or_default().push((*index, state));
+    }
+    for (name, lines) in talks {
+        split_talk(&name, &[], lines, &mut files);
+    }
+    files
+}
+
+/// Puts a conversation in one file, or its lines under the next word of their states.
+fn split_talk(name: &str, words: &[&str], lines: Vec<(usize, &str)>, files: &mut HashMap<usize, String>) {
+    let mut rest = Vec::new();
+    let mut parts: BTreeMap<&str, Vec<(usize, &str)>> = BTreeMap::new();
+    if lines.len() > LONG_TALK {
+        for (index, state) in lines {
+            let mut own = state.split('_');
+            let here = own.next() == Some(name) && words.iter().all(|word| own.next() == Some(word));
+            match own.next().filter(|_| here) {
+                Some(next) => parts.entry(next).or_default().push((index, state)),
+                None => rest.push((index, state)),
+            }
+        }
+        let short: Vec<&str> = parts.iter().filter(|(_, lines)| lines.len() < SHORT_TALK).map(|(next, _)| *next).collect();
+        for next in short {
+            rest.extend(parts.remove(next).into_iter().flatten());
+        }
+    } else {
+        rest = lines;
+    }
+    let file = if words.is_empty() { windows_safe(name) } else { format!("{}/{}", windows_safe(name), windows_safe(&words.join("_"))) };
+    files.extend(rest.into_iter().map(|(index, _)| (index, format!("dialogs/{file}.uw"))));
+    for (next, lines) in parts {
+        split_talk(name, &[words, &[next]].concat(), lines, files);
     }
 }
 
@@ -353,6 +447,41 @@ mod tests {
         assert_eq!(path_for(&atlas, &schema, &dialogs[2]), "dialogs/prisoner_quest.uw");
         // Field 2 missing: the record keeps a file of its own.
         assert_eq!(path_for(&atlas, &schema, &dialogs[3]), "dialogs/dlga_x_y.uw");
+    }
+
+    #[test]
+    fn a_conversation_is_one_file_and_a_long_one_a_folder() {
+        let mut lines: Vec<(String, String)> = [
+            ("start", "guard_talk"),
+            ("guard_talk", "guard_ask"),
+            ("guard_ask", "where_to"),
+            ("where_to", "guard_end"),
+            ("guard_end", "close_window"),
+            ("start", "close_window"),
+            ("start", "lord_1"),
+        ]
+        .map(|(from, to)| (from.to_owned(), to.to_owned()))
+        .to_vec();
+        for n in 1..40 {
+            lines.push((format!("lord_{n}"), format!("lord_ask_{n}")));
+            lines.push((format!("lord_ask_{n}"), format!("lord_{}", n + 1)));
+        }
+        let entries: Vec<Json> = lines
+            .iter()
+            .enumerate()
+            .map(|(n, (from, to))| serde_json::json!({"index": n, "id": null, "name": null, "value": {"list": [4095, from, {"list": []}, "Hm.", to, {"list": []}]}}))
+            .collect();
+        let mut atlas: Json = serde_json::from_str(TINY).expect("json");
+        atlas["tables"]["dialogs"]["entries"] = entries.into();
+        let files = dialog_files(&Atlas::from_str(&atlas.to_string()).expect("loads"));
+        assert_eq!(files.len(), lines.len());
+        // the opening line stands with its conversation, and so does a state with a name of its own
+        for n in 0..5 {
+            assert_eq!(files[&n], "dialogs/guard.uw", "{:?}", lines[n]);
+        }
+        assert_eq!(files[&5], "dialogs/start.uw");
+        assert_eq!(files[&6], "dialogs/lord.uw");
+        assert_eq!(files[&8], "dialogs/lord/ask.uw");
     }
 
     // ---------------------------------------------------------------- real atlas (not in git)

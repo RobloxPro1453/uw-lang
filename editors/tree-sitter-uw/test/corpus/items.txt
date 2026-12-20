@@ -167,7 +167,8 @@ extend menu.camp {
     (field_assignment
       (identifier)
       (operator)
-      (string))
+      (string
+        (interpolation)))
     (field_assignment
       (identifier)
       (operator)
@@ -635,7 +636,8 @@ override troop.captain {
     (block
       (return_statement
         (identifier)
-        (string))))
+        (string
+          (interpolation)))))
   (override_declaration
     (identifier)
     (dotted_name

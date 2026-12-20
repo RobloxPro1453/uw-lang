@@ -6,6 +6,7 @@ pub mod core_layout;
 pub mod layout;
 pub mod load;
 pub mod pymodule;
+pub mod removed;
 pub mod sal_b17_mixed;
 
 use std::collections::{BTreeMap, HashMap};
@@ -198,7 +199,7 @@ pub fn verify_with(
 /// The records of one project file, split where the braces close (a record may hold nested blocks);
 /// `//` comment lines and the blank lines between records are dropped. Each record carries its
 /// 1-based first line in the file, so a parse error can point at the file instead of the record.
-fn split_records(text: &str) -> Vec<(usize, String)> {
+pub fn split_records(text: &str) -> Vec<(usize, String)> {
     let mut records = Vec::new();
     let mut current = String::new();
     let mut depth = 0i32;
@@ -400,8 +401,10 @@ fn group_by_path<'a>(atlas: &'a Atlas, schemas: &'a [Schema]) -> BTreeMap<String
     let mut files: BTreeMap<String, Vec<(&Schema, &Entry)>> = BTreeMap::new();
     for schema in schemas {
         let Some(table) = atlas.tables.get(&schema.table) else { continue };
+        let mut talks = if schema.table == "dialogs" { layout::dialog_files(atlas) } else { HashMap::new() };
         for entry in &table.entries {
-            files.entry(layout::path_for(atlas, schema, entry)).or_default().push((schema, entry));
+            let path = talks.remove(&entry.index).unwrap_or_else(|| layout::path_for(atlas, schema, entry));
+            files.entry(path).or_default().push((schema, entry));
         }
     }
     files
@@ -1066,24 +1069,33 @@ Derler, oyunun `Modules` klasörüne kurar. Oyunun açılış penceresinden modu
 ## Ne nerede
 
 - `scripts/`: oyunun kuralları (`give_center_to_lord` bir kaleyi bir lorda verir)
-- `menus/`, `dialogs/`: haritadaki menüler, kişilerle konuşmalar
+- `menus/`, `dialogs/`: haritadaki menüler, kişilerle konuşmalar (`dialogs/lord/`: lordlarla konuşma, konusuna göre)
 - `triggers.uw`, `simple_triggers.uw`: haritada belli aralıkla olanlar
 - `mission_templates/`: savaş, kuşatma, şehir gezme
 - `troops/`, `parties/`, `factions/`, `items/`: askerler, şehirler, krallıklar, eşyalar
 - `strings.uw`, `languages/`: oyunun yazıları ve çevirileri
 - `names.uw`: kayıtların okunur adları (`praven` = `p_town_6`)
 
-## Eklemek
+## Yazmak
+
+- Yazının içine oyundan bir şey: `display.message(\"{center.name} artık {lord.name} elinde\")`
+- Hesap tek satırda: `price = wage * days / 100`
+- Betiğin cevabı: `return price`
+
+## Eklemek, silmek
 
 - Yeni bir kayıt: herhangi bir `.uw` dosyasına yaz; yeni kayıtlar listenin sonuna eklenir.
 - Kendi sabitin: `const guard_wage = 12`
 - Kendi değişkenin (kayıtla saklanır): her yerde `global.my_gold`
+- Silmek: kaydı dosyadan sil (ya da dosyasını). Onu kullanan yerler kaldıysa `uw check` hepsini satırıyla söyler.
 
 ## Denetlemek
 
     uw new --check .
 
 Neyi değiştirdiğini, hata varsa hangi dosyanın hangi satırında olduğunu söyler. Hiçbir şey kurmaz.
+
+Zed'de ve VS Code'da hatalar yazarken görünür: `uw install-editor zed` ya da `uw install-editor vscode`.
 ";
 
 #[cfg(test)]

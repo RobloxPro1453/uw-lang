@@ -1,6 +1,6 @@
 //! P3b: a `uw new` project folder read back into whole tables, in `uw.lock` order. Filled by T-056.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,9 @@ pub(super) struct Parsed {
     pub(super) id: String,
     pub(super) value: Json,
     pub(super) file: PathBuf,
+    /// The record as written, and its first line in the file.
+    pub(super) text: String,
+    pub(super) start: usize,
     /// Global read position: file-path order, then text order inside the file.
     pub(super) seq: usize,
 }
@@ -163,36 +166,109 @@ pub(super) fn order_records(
     OrderedRecords { values: ordered, dumped, filled, appended_new }
 }
 
-/// The talk lines in the order the game goes through them. It takes the first line of a state whose condition
-/// holds and nothing refers to a line by its number, so the order inside a file is the order in the game:
-/// the lines of one state fill that state's places in Native, more of them follow its last one, and lines
-/// taken out leave no hole.
+/// The talk lines in the order the game goes through them: it takes the first line of a state whose condition
+/// holds, and nothing refers to a line by its number.
+///
+/// Native's lines keep Native's order, whatever file they stand in. In one file the order on the page counts:
+/// a line that was added or moved comes right after the line of its state above it, or right before the one
+/// below it. With neither in its file it comes last.
 fn order_dialogs(native: &[uw_atlas::Entry], records: Vec<Parsed>) -> Vec<Json> {
-    let state = |value: &Json| value.get("list").and_then(|list| list.get(1)).and_then(Json::as_str).unwrap_or("").to_owned();
-    let mut by_state: HashMap<String, std::collections::VecDeque<Json>> = HashMap::new();
-    let mut new_states: Vec<String> = Vec::new();
-    let mut places: HashMap<String, usize> = HashMap::new();
-    for entry in native {
-        *places.entry(state(&entry.value)).or_default() += 1;
+    let word = |value: &Json, at: usize| value.get("list").and_then(|list| list.get(at)).and_then(Json::as_str).unwrap_or("").to_owned();
+    let ends = |value: &Json| (word(value, 1), word(value, 4));
+
+    // which of Native's lines a line is: the very same, or a changed one between the same two states
+    let mut same: HashMap<String, std::collections::VecDeque<usize>> = HashMap::new();
+    for (at, entry) in native.iter().enumerate() {
+        same.entry(entry.value.to_string()).or_default().push_back(at);
     }
-    for record in records {
-        let from = state(&record.value);
-        if !places.contains_key(&from) && !by_state.contains_key(&from) {
+    let mut own: Vec<Option<usize>> =
+        records.iter().map(|record| same.get_mut(&record.value.to_string()).and_then(std::collections::VecDeque::pop_front)).collect();
+    let taken: HashSet<usize> = own.iter().flatten().copied().collect();
+    let mut free: HashMap<(String, String), std::collections::VecDeque<usize>> = HashMap::new();
+    for (at, entry) in native.iter().enumerate().filter(|(at, _)| !taken.contains(at)) {
+        free.entry(ends(&entry.value)).or_default().push_back(at);
+    }
+    for (own, record) in own.iter_mut().zip(&records).filter(|(own, _)| own.is_none()) {
+        *own = free.get_mut(&ends(&record.value)).and_then(std::collections::VecDeque::pop_front);
+    }
+
+    // the lines of one state in one file, as they stand there
+    let mut pages: BTreeMap<(PathBuf, String), Vec<usize>> = BTreeMap::new();
+    for (n, record) in records.iter().enumerate() {
+        pages.entry((record.file.clone(), word(&record.value, 1))).or_default().push(n);
+    }
+    // where each line goes: Native's place, then how far after (or before) it
+    let mut places: Vec<(usize, i64)> = vec![(usize::MAX, 0); records.len()];
+    for page in pages.values() {
+        let anchors = rising(&page.iter().map(|n| own[*n]).collect::<Vec<_>>());
+        let mut above: Option<(usize, i64)> = None;
+        let mut waiting: Vec<usize> = Vec::new();
+        for (n, anchor) in page.iter().zip(anchors) {
+            if let (true, Some(at)) = (anchor, own[*n]) {
+                for (back, early) in waiting.drain(..).rev().enumerate() {
+                    places[early] = (at, -1 - back as i64);
+                }
+                above = Some((at, 0));
+                places[*n] = (at, 0);
+            } else if let Some((at, after)) = above {
+                above = Some((at, after + 1));
+                places[*n] = (at, after + 1);
+            } else {
+                waiting.push(*n);
+            }
+        }
+    }
+
+    let mut by_state: HashMap<String, Vec<(usize, i64, usize, Json)>> = HashMap::new();
+    let mut new_states: Vec<String> = Vec::new();
+    let mut left: HashMap<String, usize> = HashMap::new();
+    for entry in native {
+        *left.entry(word(&entry.value, 1)).or_default() += 1;
+    }
+    for (n, record) in records.into_iter().enumerate() {
+        let from = word(&record.value, 1);
+        if !left.contains_key(&from) && !by_state.contains_key(&from) {
             new_states.push(from.clone());
         }
-        by_state.entry(from).or_default().push_back(record.value);
+        by_state.entry(from).or_default().push((places[n].0, places[n].1, n, record.value));
+    }
+    let mut queues: HashMap<String, std::collections::VecDeque<Json>> = HashMap::new();
+    for (state, mut lines) in by_state {
+        lines.sort_by_key(|(at, by, n, _)| (*at, *by, *n));
+        queues.insert(state, lines.into_iter().map(|(.., value)| value).collect());
     }
     let mut out = Vec::new();
     for entry in native {
-        let from = state(&entry.value);
-        let left = places.get_mut(&from).expect("counted above");
+        let from = word(&entry.value, 1);
+        let left = left.get_mut(&from).expect("counted above");
         *left -= 1;
-        let Some(lines) = by_state.get_mut(&from) else { continue };
+        let Some(lines) = queues.get_mut(&from) else { continue };
         let take = if *left == 0 { lines.len() } else { lines.len().min(1) };
         out.extend(lines.drain(..take));
     }
     for from in new_states {
-        out.extend(by_state.remove(&from).into_iter().flatten());
+        out.extend(queues.remove(&from).into_iter().flatten());
+    }
+    out
+}
+
+/// Which of `places` stand in rising order, as many as can: the others were moved.
+fn rising(places: &[Option<usize>]) -> Vec<bool> {
+    // best[n]: the longest run that ends at n, and the one before it
+    let mut best: Vec<(usize, Option<usize>)> = vec![(0, None); places.len()];
+    // ends[k]: where a run of k + 1 ends lowest
+    let mut ends: Vec<usize> = Vec::new();
+    for (n, place) in places.iter().enumerate() {
+        let Some(place) = place else { continue };
+        let k = ends.partition_point(|end| places[*end].is_some_and(|end| end < *place));
+        best[n] = (k + 1, k.checked_sub(1).map(|k| ends[k]));
+        if k == ends.len() { ends.push(n) } else { ends[k] = n }
+    }
+    let mut out = vec![false; places.len()];
+    let mut at = ends.last().copied();
+    while let Some(n) = at {
+        out[n] = true;
+        at = best[n].1;
     }
     out
 }
@@ -235,26 +311,27 @@ pub fn load_with_owners_and_names(
     Vec<String>,
 > {
     load_with_owners_names_and_lords(atlas, schemas, dir, parse)
-        .map(|(records, owners, names, _lords)| (records, owners, names))
+        .map(|loaded| (loaded.records, loaded.owners, loaded.names))
+}
+
+/// A whole project folder, read.
+pub struct Loaded {
+    pub records: BTreeMap<String, Vec<Json>>,
+    pub owners: BTreeMap<String, String>,
+    pub names: Vec<super::LanguageName>,
+    pub lords: Vec<super::LordLine>,
+    /// Native records the project took out.
+    pub removed: Vec<super::removed::Removed>,
 }
 
 /// [`load_with_owners_and_names`], plus the project's `lord` lines (T-116): the lord each center
 /// starts with (`lord <game name>` or `lord auto`), read before schema parsing.
-#[allow(clippy::type_complexity)] // public loader signature keeps the explicit callback and map types
 pub fn load_with_owners_names_and_lords(
     atlas: &Atlas,
     schemas: &[Schema],
     dir: &Path,
     parse: &mut dyn FnMut(&Schema, &str) -> Result<(String, Json), String>,
-) -> Result<
-    (
-        BTreeMap<String, Vec<Json>>,
-        BTreeMap<String, String>,
-        Vec<super::LanguageName>,
-        Vec<super::LordLine>,
-    ),
-    Vec<String>,
-> {
+) -> Result<Loaded, Vec<String>> {
     let lock_path = dir.join(LOCK_FILE);
     let text = std::fs::read_to_string(&lock_path).map_err(|e| vec![format!("{}: {e}", lock_path.display())])?;
     let lock: Lock = toml::from_str(&text).map_err(|e| vec![format!("{}: {e}", lock_path.display())])?;
@@ -278,6 +355,7 @@ pub fn load_with_owners_names_and_lords(
     let mut names: Vec<super::LanguageName> = Vec::new();
     let mut lords: Vec<super::LordLine> = Vec::new();
     let mut seq = 0usize;
+    let mut unread: std::collections::HashSet<(String, String)> = Default::default();
     for file in &files {
         let text = match std::fs::read_to_string(file) {
             Ok(text) => text,
@@ -363,10 +441,13 @@ pub fn load_with_owners_names_and_lords(
                             text,
                         });
                     }
-                    records.push(Parsed { table: schema.table.clone(), id, value, file: file.clone(), seq });
+                    records.push(Parsed { table: schema.table.clone(), id, value, file: file.clone(), text: record, start, seq });
                     seq += 1;
                 }
-                Err(e) => errors.push(format!("{}: {}", file.display(), at_line(start, &e))),
+                Err(e) => {
+                    unread.extend(super::removed::header_name(&record).map(|name| (schema.table.clone(), name)));
+                    errors.push(format!("{}: {}", file.display(), at_line(start, &e)));
+                }
             }
         }
     }
@@ -374,6 +455,38 @@ pub fn load_with_owners_names_and_lords(
     let mut by_table: BTreeMap<String, Vec<Parsed>> = BTreeMap::new();
     for parsed in records {
         by_table.entry(parsed.table.clone()).or_default().push(parsed);
+    }
+
+    // The second text takes records out; the first one never could, and says so.
+    let mut removed: Vec<super::removed::Removed> = Vec::new();
+    if second_text {
+        for schema in schemas.iter().filter(|schema| schema.table != "dialogs") {
+            let present = by_table.get(&schema.table).map(Vec::as_slice).unwrap_or(&[]);
+            removed.extend(super::removed::find(atlas, schema, present, &unread, &mut errors));
+        }
+        super::removed::uses(atlas, schemas, &removed, &by_table, &mut errors);
+        if !removed.is_empty() {
+            let paths = super::removed::block_paths(atlas);
+            for gone in &removed {
+                let Some(schema) = schemas.iter().find(|schema| schema.table == gone.table) else { continue };
+                let entry = &atlas.tables[&gone.table].entries[gone.index];
+                let blocks = paths.get(&(gone.table.clone(), gone.index)).map(Vec::as_slice).unwrap_or(&[]);
+                by_table.entry(gone.table.clone()).or_default().push(Parsed {
+                    table: gone.table.clone(),
+                    id: super::record_id(schema, entry),
+                    value: super::removed::placeholder(atlas, schema, entry, blocks),
+                    file: dir.to_path_buf(),
+                    text: String::new(),
+                    start: 0,
+                    seq,
+                });
+                seq += 1;
+            }
+        }
+        // a record that did not read has said so; its empty place is no second problem
+        if !errors.is_empty() {
+            return Err(errors);
+        }
     }
 
     let mut result: BTreeMap<String, Vec<Json>> = BTreeMap::new();
@@ -399,7 +512,7 @@ pub fn load_with_owners_names_and_lords(
     }
 
     if errors.is_empty() {
-        Ok((result, owners, names, lords))
+        Ok(Loaded { records: result, owners, names, lords, removed })
     } else {
         Err(errors)
     }
@@ -500,6 +613,49 @@ pub(super) fn collect_uw_files(dir: &Path, files: &mut Vec<PathBuf>, errors: &mu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn talk_lines_keep_natives_order_and_new_ones_stand_where_they_were_put() {
+        let line = |from: &str, to: &str, said: &str| serde_json::json!({"list": [4095, from, {"list": []}, said, to, {"list": []}]});
+        let native: Vec<uw_atlas::Entry> = [("start", "lord", "1"), ("start", "guard", "2"), ("lord", "bye", "3"), ("start", "lord", "4"), ("start", "guard", "5")]
+            .iter()
+            .enumerate()
+            .map(|(n, (from, to, said))| serde_json::from_value(serde_json::json!({"index": n, "id": null, "name": null, "value": line(from, to, said)})).expect("entry"))
+            .collect();
+        let order = |files: &[(&str, &[(&str, &str, &str)])]| {
+            let mut records = Vec::new();
+            for (file, lines) in files {
+                for (from, to, said) in *lines {
+                    records.push(Parsed {
+                        table: "dialogs".into(),
+                        id: String::new(),
+                        value: line(from, to, said),
+                        file: PathBuf::from(file),
+                        text: String::new(),
+                        start: 1,
+                        seq: records.len(),
+                    });
+                }
+            }
+            order_dialogs(&native, records).iter().map(|value| value["list"][3].as_str().expect("text").to_owned()).collect::<Vec<_>>().join(" ")
+        };
+        let guard: &[_] = &[("start", "guard", "2"), ("start", "guard", "5")];
+        // two files, Native's order
+        assert_eq!(order(&[("guard", guard), ("lord", &[("start", "lord", "1"), ("lord", "bye", "3"), ("start", "lord", "4")])]), "1 2 3 4 5");
+        // a changed line stays where it was
+        assert_eq!(order(&[("guard", guard), ("lord", &[("start", "lord", "one"), ("lord", "bye", "3"), ("start", "lord", "4")])]), "one 2 3 4 5");
+        // an added one follows the line above it, or comes before the one below it
+        let added: &[_] = &[("start", "lord", "1"), ("start", "king", "new"), ("lord", "bye", "3"), ("start", "lord", "4")];
+        assert_eq!(order(&[("guard", guard), ("lord", added)]), "1 new 3 2 4 5");
+        let first: &[_] = &[("start", "king", "a"), ("start", "king", "b"), ("start", "lord", "1"), ("lord", "bye", "3"), ("start", "lord", "4")];
+        assert_eq!(order(&[("guard", guard), ("lord", first)]), "a b 3 1 2 4 5");
+        // one in a file of its own comes last, and a removed one leaves no hole
+        assert_eq!(order(&[("guard", guard), ("lord", &[("start", "lord", "4"), ("lord", "bye", "3")]), ("mine", &[("start", "king", "new")])]), "2 4 3 5 new");
+        // two lines that changed places in their file change places in the game
+        let swapped: &[_] = &[("start", "guard", "5"), ("start", "guard", "2")];
+        let swapped = order(&[("guard", swapped), ("lord", &[("start", "lord", "1"), ("lord", "bye", "3"), ("start", "lord", "4")])]);
+        assert!(swapped.find('5') < swapped.find('2'), "{swapped}");
+    }
 
     #[test]
     fn a_record_keeps_its_first_file_line_and_errors_shift_to_it() {

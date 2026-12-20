@@ -24,6 +24,12 @@ const TIME_UNITS = [
 
 const RATE_UNITS = ['second', 'seconds', 'minute', 'minutes', 'hour', 'hours'];
 
+// Every operator a core rule names itself; `native_record` takes them all.
+const OPERATORS = [
+  '!=', '$', '%', '%=', '&', '*', '*=', '+', '+=', '-', '-=', '->', '..', '/', '/=', '<', '<<',
+  '<=', '=', '==', '>', '>=', '>>', '^', '|',
+];
+
 module.exports = grammar({
   name: 'uw',
 
@@ -72,6 +78,9 @@ module.exports = grammar({
     [$._name, $.wait_expression],
     [$._name, $.start_expression],
     [$._name, $.anonymous_function],
+    [$._native_part, $.field_assignment],
+    [$.native_block, $.menu_declaration],
+    [$._name, $.option_declaration],
   ],
 
   rules: {
@@ -88,10 +97,21 @@ module.exports = grammar({
     // ---------------------------------------------------------------- literals and tokens
     comment: _ => token(/\/\/[^\n]*/),
 
-    string: _ => token(seq('"', repeat(choice(/\\./, /[^"\\]/)), '"')),
+    // `"{center.name} is yours"`: what the braces hold is a node of its own.
+    string: $ => seq(
+      '"',
+      repeat(choice(
+        token.immediate(prec(1, /[^"\\{]+/)),
+        token.immediate(prec(1, /\\(.|\n)/)),
+        $.interpolation,
+        token.immediate(prec(1, '{')),
+      )),
+      token.immediate('"'),
+    ),
+    interpolation: _ => token.immediate(prec(2, /\{[^{}"\n]+\}/)),
 
     // `12`, `0.5`, `150%` (`lex.rs`).
-    number: _ => token(/\d+(\.\d+)?%?/),
+    number: _ => token(choice(/0x[0-9A-Fa-f]+/, /\d+(\.\d+)?%?/)),
 
     // `#3FA34D`.
     color: _ => token(/#[0-9A-Fa-f]{6}/),
@@ -124,7 +144,69 @@ module.exports = grammar({
       $.item_for_declaration,
       $.migrate_declaration,
       $.legacy_mod_declaration,
+      $.native_record,
+      $.native_name,
     ),
+
+    // ---------------------------------------------------------------- Native's records as text
+    // `uw new <mod>` files: `troop nord_footman { ... }`, `dialog start -> arena_intro_1 { ... }`,
+    // `script f(a, b) { ... }`, `string agree "I agree."`. The compiler reads each kind by its own
+    // schema (`crates/uw_decomp/src/records`), so the grammar takes any kind and any field, and a
+    // core declaration of the same shape wins (`menu x { ... }`).
+    native_record: $ => prec.dynamic(-10, seq(
+      field('kind', choice($.identifier, alias('menu', $.identifier), alias('item', $.identifier))),
+      choice(
+        seq(
+          field('name', choice($._name, alias($._numbered_name, $.identifier), $.number)),
+          choice(
+            $.string,
+            seq(
+              repeat(choice($._name, $.number, $.native_list, $._native_operator, '.', ',')),
+              field('body', $.native_block),
+            ),
+          ),
+        ),
+        seq(field('name', $.string), choice($.string, field('body', $.native_block))),
+      ),
+    )),
+
+    // `string 1_denar "1 denar"`
+    _numbered_name: _ => token(/[0-9]+_[A-Za-z0-9_]*/),
+
+    // `names.uw`: `praven = p_town_6`.
+    native_name: $ => prec.dynamic(-10, seq(
+      field('name', $.identifier),
+      op($, '='),
+      field('value', $.identifier),
+    )),
+
+    native_block: $ => seq('{', repeat($._native_part), '}'),
+
+    _native_part: $ => choice(
+      $.native_field,
+      $.native_call,
+      $.native_block,
+      $.native_list,
+      $._name,
+      $.number,
+      $.string,
+      $.color,
+      $._native_operator,
+      '.',
+      ',',
+      ':',
+    ),
+
+    // `name "Peasant Dress"`, `value 6`, `flags [...]`: a word with its value right after it.
+    native_field: $ => prec(2, seq(field('name', $._name), field('value', choice($.string, $.number)))),
+
+    native_call: $ => prec(2, seq(field('name', $._name), field('arguments', alias($._native_parens, $.native_list)))),
+
+    _native_parens: $ => seq('(', repeat($._native_part), ')'),
+
+    native_list: $ => choice($._native_parens, seq('[', repeat($._native_part), ']')),
+
+    _native_operator: $ => choice($.operator, ...OPERATORS.map(symbol => op($, symbol))),
 
     import_statement: $ => seq(
       $.import_keyword,

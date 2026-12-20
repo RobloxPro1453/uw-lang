@@ -76,6 +76,7 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
         Ok(texts) => texts,
         Err(message) => return crate::fail(&message),
     };
+    let sums = crate::readable::sums(&atlas, &texts);
     let mut render =
         |schema: &Schema, entry: &Entry| texts.remove(&(schema.table.clone(), entry.index)).expect("every record was written");
     match project::export(&atlas, &schemas, dir, &mut render) {
@@ -83,6 +84,9 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
             let names_path = dir.join(uw_decomp::names::FILE);
             if let Err(e) = std::fs::write(&names_path, uw_decomp::names::print(&names)) {
                 return crate::fail(&format!("{}: {e}", names_path.display()));
+            }
+            if let Err(message) = crate::readable::write_sums(dir, &sums) {
+                return crate::fail(&message);
             }
             match copy_native_languages(dir) {
                 Ok(Some(line)) => println!("{line}"),

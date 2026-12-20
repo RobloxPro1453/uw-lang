@@ -13,6 +13,14 @@
   "{" @indent.begin
   "}" @indent.end)
 
+(native_block
+  "{" @indent.begin
+  "}" @indent.end)
+
+(native_list
+  "[" @indent.begin
+  "]" @indent.end)
+
 (bracket_list
   "[" @indent.begin
   "]" @indent.end)

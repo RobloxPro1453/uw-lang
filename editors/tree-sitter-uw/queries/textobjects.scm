@@ -4,6 +4,10 @@
 (function_declaration
   body: (block) @function.inner)
 
+(native_record) @class.outer
+(native_record
+  body: (native_block) @class.inner)
+
 (class_declaration) @class.outer
 (class_declaration) @class.inner
 

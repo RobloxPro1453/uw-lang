@@ -470,6 +470,7 @@ fn parse_record<'t, 'c>(
     let mut values: Vec<Option<Value>> = vec![None; schema.fields.len()];
     // where the record's triggers go, once one is read
     let mut member_at: Option<usize> = None;
+    let mut text_line = 1;
     let close_line;
     loop {
         p.skip_gaps();
@@ -486,6 +487,9 @@ fn parse_record<'t, 'c>(
         let name = p.word();
         if name.is_empty() {
             return Err(format!("line {field_line}: expected a field name"));
+        }
+        if name == "text" {
+            text_line = field_line;
         }
         let known = schema
             .fields
@@ -553,6 +557,9 @@ fn parse_record<'t, 'c>(
         values[index] = Some(value);
     }
 
+    if atlas.is_some() && schema.table == "menus" {
+        form::menu_text(&mut p, schema, &mut values, text_line)?;
+    }
     if let Some(slot @ None) = values.first_mut()
         && schema.fields.first().is_some_and(|field| field.name == "id")
         && atlas.is_some()
@@ -818,6 +825,8 @@ struct Parser<'t, 'c> {
     depth: usize,
     /// Reads an `ops { … }` body back; `None` in the plain [`parse`], which has no blocks.
     compile: Option<&'c mut dyn FnMut(&str) -> Result<Json, String>>,
+    /// A menu's `on open`, kept until the menu's text is known: the text may say `{center.name}`.
+    open: Option<form::Code>,
 }
 
 /// Deepest list/tuple/struct nesting a record value may carry. Real records nest
@@ -827,7 +836,7 @@ const MAX_VALUE_DEPTH: usize = 256;
 impl<'t, 'c> Parser<'t, 'c> {
     #[allow(clippy::type_complexity)] // block-compile callback stays explicit in the parser API
     fn new(text: &'t str, compile: Option<&'c mut dyn FnMut(&str) -> Result<Json, String>>) -> Self {
-        Parser { chars: text.chars(), peeked: None, line: 1, col: 1, depth: 0, compile }
+        Parser { chars: text.chars(), peeked: None, line: 1, col: 1, depth: 0, compile, open: None }
     }
 
     fn peek(&mut self) -> Option<char> {
