@@ -51,8 +51,22 @@ pub(super) struct Parsed {
     /// The record as written, and its first line in the file.
     pub(super) text: String,
     pub(super) start: usize,
+    /// The file's line of every line of `text`; empty when they follow each other.
+    pub(super) lines: Vec<usize>,
     /// Global read position: file-path order, then text order inside the file.
     pub(super) seq: usize,
+}
+
+impl Parsed {
+    /// The file's line of line `n` (from 0) of the text.
+    pub(super) fn line(&self, n: usize) -> usize {
+        self.lines.get(n).copied().unwrap_or(self.start + n)
+    }
+
+    /// Where a line of talk says what comes after it.
+    pub(super) fn last_line(&self) -> usize {
+        self.lines.last().copied().unwrap_or(self.start)
+    }
 }
 
 /// What happens to a locked id the project files do not carry.
@@ -171,8 +185,12 @@ pub(super) fn order_records(
 ///
 /// Native's lines keep Native's order, whatever file they stand in. In one file the order on the page counts:
 /// a line that was added or moved comes right after the line of its state above it, or right before the one
-/// below it. With neither in its file it comes last.
-fn order_dialogs(native: &[uw_atlas::Entry], records: Vec<Parsed>) -> Vec<Json> {
+/// below it. With neither in its file, what the other one says comes before all of Native's lines of that state
+/// (after them it would never be heard), and an answer of the player's stands last in the list.
+///
+/// `player` is the kit's mark of a line the player says. A line that would be all anybody says any more is an error.
+fn order_dialogs(native: &[uw_atlas::Entry], records: Vec<Parsed>, player: u64, errors: &mut Vec<String>) -> Vec<Json> {
+    let who = |value: &Json| value.get("list").and_then(|list| list.get(0)).and_then(Json::as_u64).unwrap_or(0);
     let word = |value: &Json, at: usize| value.get("list").and_then(|list| list.get(at)).and_then(Json::as_str).unwrap_or("").to_owned();
     let ends = |value: &Json| (word(value, 1), word(value, 4));
 
@@ -217,6 +235,23 @@ fn order_dialogs(native: &[uw_atlas::Entry], records: Vec<Parsed>) -> Vec<Json> 
                 waiting.push(*n);
             }
         }
+        for (early, n) in waiting.into_iter().filter(|_| above.is_none()).enumerate() {
+            let record = &records[n];
+            if who(&record.value) & player != 0 {
+                continue;
+            }
+            places[n] = (0, early as i64 - (1 << 32));
+            let from = word(&record.value, 1);
+            let anyone = who(&record.value) & 0xfff == 0xfff;
+            let always = record.value.get("list").and_then(|list| list.get(2)).is_some_and(|cond| items(cond) == 0);
+            if anyone && always && super::talk::FIXED.contains(&from.as_str()) && native.iter().any(|entry| word(&entry.value, 1) == from) {
+                errors.push(format!(
+                    "{}: line {}: everybody in the game would say this and nothing else; say who it is (`talk {from} with troop.<name>`) or when (`when …`)",
+                    record.file.display(),
+                    record.start
+                ));
+            }
+        }
     }
 
     let mut by_state: HashMap<String, Vec<(usize, i64, usize, Json)>> = HashMap::new();
@@ -250,6 +285,11 @@ fn order_dialogs(native: &[uw_atlas::Entry], records: Vec<Parsed>) -> Vec<Json> 
         out.extend(queues.remove(&from).into_iter().flatten());
     }
     out
+}
+
+/// How many things a list of the atlas holds.
+fn items(value: &Json) -> usize {
+    value.as_array().or_else(|| value.get("list").and_then(Json::as_array)).map_or(0, Vec::len)
 }
 
 /// Which of `places` stand in rising order, as many as can: the others were moved.
@@ -345,6 +385,7 @@ pub fn load_with_owners_names_and_lords(
     }
 
     let second_text = super::is_second_text(dir);
+    let talks = super::talk::Talks::open(dir);
     let mut errors = Vec::new();
     let by_kind: HashMap<&str, &Schema> = schemas.iter().map(|schema| (schema.kind.as_str(), schema)).collect();
     let mut files = Vec::new();
@@ -356,6 +397,7 @@ pub fn load_with_owners_names_and_lords(
     let mut lords: Vec<super::LordLine> = Vec::new();
     let mut seq = 0usize;
     let mut unread: std::collections::HashSet<(String, String)> = Default::default();
+    let mut read: Vec<(&PathBuf, Vec<_>)> = Vec::new();
     for file in &files {
         let text = match std::fs::read_to_string(file) {
             Ok(text) => text,
@@ -364,7 +406,27 @@ pub fn load_with_owners_names_and_lords(
                 continue;
             }
         };
-        for (start, mut record) in super::split_records(&text) {
+        let pieces = if second_text {
+            super::talk::pieces(&text, &talks)
+        } else {
+            super::split_records(&text).into_iter().map(|(start, text)| Ok(super::talk::Piece::new(start, text))).collect()
+        };
+        read.push((file, pieces));
+    }
+    if second_text {
+        let nameless = read.iter_mut().flat_map(|(_, pieces)| pieces).flatten().filter(|piece| super::moments::is_moment(&piece.text));
+        super::moments::Moments::open(dir).number(&mut nameless.collect::<Vec<_>>());
+    }
+    for (file, pieces) in read {
+        for piece in pieces {
+            let piece = match piece {
+                Ok(piece) => piece,
+                Err((line, message)) => {
+                    errors.push(format!("{}: line {line}: {message}", file.display()));
+                    continue;
+                }
+            };
+            let (start, mut record) = (piece.start, piece.text.clone());
             if second_text && record.trim_start().starts_with("const ") {
                 continue;
             }
@@ -441,12 +503,12 @@ pub fn load_with_owners_names_and_lords(
                             text,
                         });
                     }
-                    records.push(Parsed { table: schema.table.clone(), id, value, file: file.clone(), text: record, start, seq });
+                    records.push(Parsed { table: schema.table.clone(), id, value, file: file.clone(), text: record, start, lines: piece.map, seq });
                     seq += 1;
                 }
                 Err(e) => {
                     unread.extend(super::removed::header_name(&record).map(|name| (schema.table.clone(), name)));
-                    errors.push(format!("{}: {}", file.display(), at_line(start, &e)));
+                    errors.push(format!("{}: {}", file.display(), piece.at_line(&e)));
                 }
             }
         }
@@ -478,6 +540,7 @@ pub fn load_with_owners_names_and_lords(
                     file: dir.to_path_buf(),
                     text: String::new(),
                     start: 0,
+                    lines: Vec::new(),
                     seq,
                 });
                 seq += 1;
@@ -504,7 +567,8 @@ pub fn load_with_owners_names_and_lords(
 
         if second_text && schema.table == "dialogs" {
             let native = atlas.tables.get(&schema.table).map(|table| table.entries.as_slice()).unwrap_or(&[]);
-            result.insert(schema.table.clone(), order_dialogs(native, table_records));
+            let player = atlas.constant("plyr").and_then(|constant| constant.value.as_u64()).unwrap_or(0);
+            result.insert(schema.table.clone(), order_dialogs(native, table_records, player, &mut errors));
             continue;
         }
         let ordered = order_records(schema, table_records, &lock_ids, &expected, MissingLocked::Refuse, &mut errors);
@@ -633,11 +697,12 @@ mod tests {
                         file: PathBuf::from(file),
                         text: String::new(),
                         start: 1,
+                        lines: Vec::new(),
                         seq: records.len(),
                     });
                 }
             }
-            order_dialogs(&native, records).iter().map(|value| value["list"][3].as_str().expect("text").to_owned()).collect::<Vec<_>>().join(" ")
+            order_dialogs(&native, records, 65536, &mut Vec::new()).iter().map(|value| value["list"][3].as_str().expect("text").to_owned()).collect::<Vec<_>>().join(" ")
         };
         let guard: &[_] = &[("start", "guard", "2"), ("start", "guard", "5")];
         // two files, Native's order
@@ -649,8 +714,8 @@ mod tests {
         assert_eq!(order(&[("guard", guard), ("lord", added)]), "1 new 3 2 4 5");
         let first: &[_] = &[("start", "king", "a"), ("start", "king", "b"), ("start", "lord", "1"), ("lord", "bye", "3"), ("start", "lord", "4")];
         assert_eq!(order(&[("guard", guard), ("lord", first)]), "a b 3 1 2 4 5");
-        // one in a file of its own comes last, and a removed one leaves no hole
-        assert_eq!(order(&[("guard", guard), ("lord", &[("start", "lord", "4"), ("lord", "bye", "3")]), ("mine", &[("start", "king", "new")])]), "2 4 3 5 new");
+        // one in a file of its own comes first, and a removed one leaves no hole
+        assert_eq!(order(&[("guard", guard), ("lord", &[("start", "lord", "4"), ("lord", "bye", "3")]), ("mine", &[("start", "king", "new")])]), "new 2 3 4 5");
         // two lines that changed places in their file change places in the game
         let swapped: &[_] = &[("start", "guard", "5"), ("start", "guard", "2")];
         let swapped = order(&[("guard", swapped), ("lord", &[("start", "lord", "1"), ("lord", "bye", "3"), ("start", "lord", "4")])]);

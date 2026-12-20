@@ -356,6 +356,16 @@ impl Words {
     }
 }
 
+/// `mission.lead_charge` is a `mission_template` of the kit.
+pub fn head_meant(head: &str) -> &str {
+    if head == "mission" { "mission_template" } else { head }
+}
+
+/// What a kind of thing is called before a dot.
+pub fn head_said(head: &str) -> &str {
+    if head == "mission_template" { "mission" } else { head }
+}
+
 /// The same word with its first argument before the dot, when that is the thing the word belongs to.
 fn own_object(subject: &str, role: Role, op: &str, parts: &[Part]) -> Option<(Role, Vec<Part>)> {
     if parts.contains(&Part::Object) {

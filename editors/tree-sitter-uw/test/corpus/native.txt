@@ -100,3 +100,168 @@ praven = p_town_6
     (identifier)
     (operator)
     (identifier)))
+
+==================
+a talk, a function without parameters and what happens at its time
+==================
+
+talk start with troop.ramun when talk_troop.met == 0 {
+    say "Good day."
+
+    reply "Any slaves?" [repeat_for_troops] when hero_gold > 10 {
+        when {
+            hero_gold = troop.player.gold
+            hero_gold > 1
+        }
+        say "Some."
+        goto ramun_talk
+    }
+    reply "Bye." { close }
+}
+
+fn upkeep {
+    for lord in lords backwards where lord.faction in [faction.swadia, players_kingdom] {
+        if lord not in heroes { continue }
+        faction(lord).leader = troop.player
+    }
+}
+
+every 0.1 hours once when map_free(0) {
+    hours = max(game.current_hours, 0)
+}
+
+---
+
+(source_file
+  (talk_tree
+    (identifier)
+    (identifier)
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (identifier)
+    (dotted_name
+      (identifier)
+      (identifier))
+    (operator)
+    (number)
+    (talk_block
+      (talk_line
+        (identifier)
+        (string))
+      (talk_line
+        (identifier)
+        (string)
+        (bracket_list
+          (list_item
+            (record_value
+              (dotted_name
+                (identifier)))))
+        (identifier)
+        (dotted_name
+          (identifier))
+        (operator)
+        (number)
+        (talk_block
+          (when_statement
+            (identifier)
+            (native_block
+              (identifier)
+              (operator)
+              (identifier)
+              (identifier)
+              (identifier)
+              (identifier)
+              (operator)
+              (number)))
+          (talk_line
+            (identifier)
+            (string))
+          (talk_goto
+            (identifier)
+            (identifier))))
+      (talk_line
+        (identifier)
+        (string)
+        (talk_block
+          (talk_close
+            (identifier))))))
+  (function_declaration
+    (fn_keyword)
+    (identifier)
+    (block
+      (for_statement
+        (identifier)
+        (identifier)
+        (identifier)
+        (dotted_name
+          (identifier))
+        (identifier)
+        (identifier)
+        (dotted_name
+          (identifier)
+          (identifier))
+        (identifier)
+        (bracket_list
+          (list_item
+            (record_value
+              (dotted_name
+                (identifier)
+                (identifier))))
+          (list_item
+            (record_value
+              (dotted_name
+                (identifier)))))
+        (block
+          (if_statement
+            (identifier)
+            (dotted_name
+              (identifier))
+            (identifier)
+            (identifier)
+            (dotted_name
+              (identifier))
+            (block
+              (continue_statement
+                (identifier))))
+          (assignment
+            (member_expression
+              (function_call
+                (identifier)
+                (arguments
+                  (argument
+                    (dotted_name
+                      (identifier)))))
+              (identifier))
+            (operator)
+            (dotted_name
+              (identifier)
+              (identifier)))))))
+  (every_declaration
+    (identifier)
+    (duration
+      (number)
+      (identifier))
+    (identifier)
+    (identifier)
+    (function_call
+      (identifier)
+      (arguments
+        (argument
+          (number))))
+    (block
+      (assignment
+        (place
+          (dotted_name
+            (identifier)))
+        (operator)
+        (function_call
+          (identifier)
+          (arguments
+            (argument
+              (dotted_name
+                (identifier)
+                (identifier)))
+            (argument
+              (number))))))))

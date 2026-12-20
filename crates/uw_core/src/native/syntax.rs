@@ -43,7 +43,12 @@ pub enum Kind {
     Return(Expr),
     /// Each arm: its condition (`None` for `attempt` and a plain `else`) and body.
     Arms(Vec<(Option<Cond>, Vec<Stmt>)>),
-    For { var: String, over: Expr, backwards: bool, body: Vec<Stmt> },
+    /// `for x in xs where … {`: `only` holds for the ones the body is run for
+    For { var: String, over: Expr, backwards: bool, only: Option<Cond>, body: Vec<Stmt> },
+    /// A line of a `when { … }` that is a call: a condition, if what it calls is one
+    Ask(Expr),
+    /// On with the next one of the loop
+    Continue,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -64,12 +69,12 @@ const SIGNS: &[&str] = &[
 
 /// Words that start or join a statement; no variable can have one as its name.
 pub const KEYWORDS: &[&str] = &[
-    "if", "else", "for", "in", "and", "or", "not", "require", "attempt", "params", "backwards", "global", "local", "kit", "while",
+    "if", "else", "for", "in", "where", "when", "and", "or", "not", "require", "attempt", "params", "backwards", "global", "local", "kit", "while",
     "let", "var", "fn", "on", "every", "return", "break", "continue", "wait", "after", "start", "emit", "ms", "true", "false",
 ];
 
 /// The words of the text itself, for an editor to offer.
-pub const KEYWORDS_IN_USE: &[&str] = &["if", "else", "for", "in", "and", "or", "not", "require", "attempt", "backwards", "return", "global", "kit"];
+pub const KEYWORDS_IN_USE: &[&str] = &["if", "else", "for", "in", "where", "and", "or", "not", "continue", "require", "attempt", "backwards", "return", "true", "false", "global", "kit"];
 
 type Res<T> = Result<T, (u32, String)>;
 
@@ -161,13 +166,19 @@ struct Parser {
     toks: Vec<(u32, Tok)>,
     at: usize,
     depth: usize,
+    /// a `when { … }`: its own lines may be conditions, with no word before them
+    bare: bool,
+    lists: bool,
 }
 
 /// Blocks and parentheses may nest this deep; past it the text is refused instead of the stack running out.
 const MAX_DEPTH: usize = 120;
 
-pub fn parse(text: &str) -> Res<Vec<Stmt>> {
-    let mut parser = Parser { toks: tokens(text)?, at: 0, depth: 0 };
+/// `lists`: does `occupation.kingdom_hero` name one of the kit's numbers here (`Atlas::speaks`)?
+pub fn parse(text: &str, lists: bool) -> Res<Vec<Stmt>> {
+    let mut parser = Parser { toks: tokens(text)?, at: 0, depth: 0, bare: false, lists };
+    parser.lines();
+    parser.bare = parser.word("when");
     let body = parser.block()?;
     match parser.peek() {
         Tok::End => Ok(body),
@@ -175,9 +186,24 @@ pub fn parse(text: &str) -> Res<Vec<Stmt>> {
     }
 }
 
+/// The lines of a condition's block as a `when { … }` holds them: what is asked there needs no `require`.
+pub fn bare(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let rest = line.strip_prefix("require ").filter(|rest| {
+            // a condition over several lines is read with its first one
+            let end = text[rest.as_ptr() as usize - text.as_ptr() as usize..].split("\nrequire ").next().unwrap_or(rest);
+            parse(&format!("when\n{end}"), true).is_ok_and(|stmts| matches!(stmts.first(), Some(Stmt { kind: Kind::Require(_) | Kind::Ask(_), .. })))
+        });
+        out.push_str(rest.unwrap_or(line));
+        out.push('\n');
+    }
+    out
+}
+
 /// One condition on its own, as an `if` head writes it.
-pub fn parse_condition(text: &str) -> Res<Cond> {
-    let mut parser = Parser { toks: tokens(text)?, at: 0, depth: 0 };
+pub fn parse_condition(text: &str, lists: bool) -> Res<Cond> {
+    let mut parser = Parser { toks: tokens(text)?, at: 0, depth: 0, bare: false, lists };
     parser.condition()
 }
 
@@ -278,7 +304,8 @@ impl Parser {
             }
             let over = self.range()?;
             let backwards = self.word("backwards");
-            return Ok(Kind::For { var, over, backwards, body: self.braced()? });
+            let only = if self.word("where") { Some(self.condition()?) } else { None };
+            return Ok(Kind::For { var, over, backwards, only, body: self.braced()? });
         }
         if matches!(self.peek(), Tok::Word(w) if w == "if" || w == "attempt") {
             let mut arms = Vec::new();
@@ -299,6 +326,21 @@ impl Parser {
                     return Ok(Kind::Arms(arms));
                 }
             }
+        }
+        if self.word("continue") {
+            return Ok(Kind::Continue);
+        }
+        if self.bare && self.depth == 1 {
+            let back = self.at;
+            if let Ok(cond) = self.condition()
+                && matches!(self.peek(), Tok::Line | Tok::End | Tok::Sign("}"))
+            {
+                return Ok(match cond {
+                    Cond::Test(call @ Expr::Call(..)) => Kind::Ask(call),
+                    cond => Kind::Require(cond),
+                });
+            }
+            self.at = back;
         }
         // `let` reads the same with or without it: the first line that sets a name makes it
         self.word("let");
@@ -442,9 +484,18 @@ impl Parser {
         };
         loop {
             if self.sign(".") {
-                out = Expr::Dot(Box::new(out), self.name()?);
-            } else if matches!(&out, Expr::Dot(_, word) if word == "slots") && self.sign("[") {
-                let Expr::Dot(object, _) = out else { unreachable!("just looked") };
+                let word = self.name()?;
+                out = match out {
+                    // one of the kit's numbers by its list: `occupation.kingdom_hero`
+                    Expr::Name(list) if self.lists && uw_atlas::speech::is_list(&list) => Expr::Name(format!("{list}.{word}")),
+                    other => Expr::Dot(Box::new(other), word),
+                };
+            } else if !matches!(out, Expr::Int(_) | Expr::Text(_)) && self.sign("[") {
+                // `troop.prices[n]` and `troop.prices.slots[n]` are the same
+                let object = match out {
+                    Expr::Dot(object, word) if word == "slots" => object,
+                    other => Box::new(other),
+                };
                 let slot = self.deeper(Parser::sum)?;
                 self.need("]")?;
                 out = Expr::Slot(object, Box::new(slot));
@@ -466,6 +517,10 @@ impl Parser {
                         break;
                     }
                     self.lines();
+                }
+                // `message("…")` is the one thing everybody writes
+                if matches!(&out, Expr::Name(name) if name == "message") {
+                    out = Expr::Dot(Box::new(Expr::Name("display".to_owned())), "message".to_owned());
                 }
                 out = Expr::Call(Box::new(out), args);
             } else {

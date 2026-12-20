@@ -11,6 +11,7 @@ use serde::Deserialize;
 
 /// Record schemas (`kit-meta/records/*.toml`) and the C5.2 `default` column.
 pub mod schema;
+pub mod speech;
 
 pub use schema::{FieldSchema, RecordSchema, SchemaError};
 
@@ -150,6 +151,9 @@ pub struct Atlas {
     /// The other way: kit reference -> game name.
     #[serde(skip)]
     ref_to_name: HashMap<String, String>,
+    /// UW's names for the kit's variables and numbers, once [`Atlas::speak`] was called.
+    #[serde(skip)]
+    speech: Option<speech::Speech>,
 }
 
 /// One place where an operation block mentions something (see [`Atlas::references`]).
@@ -359,7 +363,8 @@ impl Atlas {
 
     /// A named constant (the last module defining it wins, as with `from X import *` in order).
     pub fn constant(&self, name: &str) -> Option<&Constant> {
-        self.constants.get(*self.const_index.get(name)?)
+        let at = self.const_index.get(name).or_else(|| self.const_index.get(self.meant(name)?))?;
+        self.constants.get(*at)
     }
 
     /// True when the kit has the global variable `name` (without `$`).

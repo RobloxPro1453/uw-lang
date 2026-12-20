@@ -68,12 +68,12 @@
 ((identifier) @keyword
   (#any-of? @keyword
     "after" "as" "attempt" "backwards" "before" "break" "cancel" "class"
-    "const" "continue" "do" "else" "emit" "event" "every" "extend"
-    "fn" "for" "global" "if" "import" "in" "inline" "kit"
-    "let" "like" "max" "menu" "migrate" "ms" "new" "of"
-    "on" "option" "otherwise" "override" "reply" "require" "return" "say"
-    "screen" "start" "talk" "to" "ui" "until" "var" "wait"
-    "when" "where" "while"
+    "close" "const" "continue" "delay" "else" "emit" "event" "every"
+    "extend" "fn" "for" "global" "goto" "if" "import" "in"
+    "inline" "kit" "let" "like" "max" "menu" "migrate" "ms"
+    "new" "of" "on" "once" "option" "otherwise" "override" "rearm"
+    "reply" "require" "return" "say" "screen" "start" "talk" "to"
+    "ui" "until" "var" "wait" "when" "where" "while" "with"
   ))
 
 ; User constants: the ALL_CAPS spelling.

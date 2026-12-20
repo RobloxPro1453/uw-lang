@@ -190,7 +190,7 @@ fn printed_id(atlas: Option<&Atlas>, schema: &Schema, bare: &str) -> String {
 /// The bare record id a parsed header names: a project header is the record's game name
 /// (`faction swadia`), whose reference (`fac_kingdom_1`) belongs to this table (P5b). A header
 /// that is not such a name stays what it is, and the caller reports it as before.
-fn parsed_id(atlas: Option<&Atlas>, schema: &Schema, header: &str) -> String {
+pub fn parsed_id(atlas: Option<&Atlas>, schema: &Schema, header: &str) -> String {
     let Some(atlas) = atlas else { return header.to_owned() };
     let Some(reference) = atlas.reference_for(header) else { return header.to_owned() };
     let Some(tag) = ref_tag(atlas, schema) else { return header.to_owned() };
@@ -1322,7 +1322,7 @@ fn decode_flags(atlas: &Atlas, field: &Field, prefixes: &[String], value: &Value
     if number.is_zero() {
         if let Some(name) = &field.zero
             && constant_big(atlas, name).is_some_and(|value| value.is_zero()) {
-                return Some(Value::List(vec![Value::Ident(name.clone())]));
+                return Some(Value::List(vec![Value::Ident(short_flag(atlas, field, prefixes, name))]));
             }
         return Some(Value::List(Vec::new()));
     }
@@ -1349,7 +1349,7 @@ fn decode_flags(atlas: &Atlas, field: &Field, prefixes: &[String], value: &Value
             found = Some(&constant.name);
         }
         if count == 1 {
-            names.push(Value::Ident(found.expect("one match").to_string()));
+            names.push(Value::Ident(short_flag(atlas, field, prefixes, found.expect("one match"))));
             remaining = remaining.sub(&masked)?;
         }
     }
@@ -1368,7 +1368,7 @@ fn decode_flags(atlas: &Atlas, field: &Field, prefixes: &[String], value: &Value
     for (bit, name) in singles {
         if remaining.and(&bit) == bit {
             remaining = remaining.sub(&bit)?;
-            names.push(Value::Ident(name));
+            names.push(Value::Ident(short_flag(atlas, field, prefixes, &name)));
         }
     }
     if !remaining.is_zero() {
@@ -1384,17 +1384,41 @@ fn flag_constant(atlas: &Atlas, name: &str) -> Option<Big> {
     constant_big(atlas, name).or_else(|| constant_big(atlas, &name.replace('.', "_")))
 }
 
-fn encode_flags(atlas: &Atlas, _field: &Field, _prefixes: &[String], value: &Value) -> Option<Value> {
+/// The beginnings a field's flags have: `tf_` of `flags:tf_`, `mtf_` of `flags:mtf_arena_fight,…`.
+fn flag_starts<'f>(field: &'f Field, prefixes: &'f [String]) -> impl Iterator<Item = &'f str> {
+    let start = |prefix: &'f str| if prefix.ends_with('_') { Some(prefix) } else { prefix.find('_').map(|at| &prefix[..=at]) };
+    prefixes.iter().map(String::as_str).chain(field.enums.iter().map(|group| group.prefix.as_str())).filter_map(start)
+}
+
+/// `tf_hero` in a field that only holds `tf_…` is `hero`, in a text with UW's own names.
+fn short_flag(atlas: &Atlas, field: &Field, prefixes: &[String], name: &str) -> String {
+    let mut shorts: Vec<&str> = flag_starts(field, prefixes).filter_map(|start| name.strip_prefix(start)).collect();
+    shorts.sort_by_key(|short| std::cmp::Reverse(short.len()));
+    shorts
+        .into_iter()
+        .filter(|short| atlas.speaks() && short.starts_with(|c: char| c.is_ascii_alphabetic()))
+        .find(|short| field_flag(atlas, field, prefixes, short) == flag_constant(atlas, name))
+        .unwrap_or(name)
+        .to_owned()
+}
+
+/// A flag by the name its field has for it.
+fn field_flag(atlas: &Atlas, field: &Field, prefixes: &[String], name: &str) -> Option<Big> {
+    let mut whole = flag_starts(field, prefixes).filter(|_| atlas.speaks()).filter_map(|start| constant_big(atlas, &format!("{start}{name}")));
+    whole.next().or_else(|| flag_constant(atlas, name))
+}
+
+fn encode_flags(atlas: &Atlas, field: &Field, prefixes: &[String], value: &Value) -> Option<Value> {
     match value {
         // A raw integer (an unrecognised shape) stays raw.
         Value::Int(_) => None,
-        Value::Ident(name) => Some(Value::Int(flag_constant(atlas, name)?.to_decimal())),
+        Value::Ident(name) => Some(Value::Int(field_flag(atlas, field, prefixes, name)?.to_decimal())),
         Value::List(items) => {
             let mut total = Big::zero();
             for item in items {
                 match item {
                     Value::Ident(name) => {
-                        total = total.or(&flag_constant(atlas, name)?);
+                        total = total.or(&field_flag(atlas, field, prefixes, name)?);
                     }
                     Value::Struct(pairs) if pairs.len() == 1 && pairs[0].0 == "rest" => {
                         let Value::Int(text) = &pairs[0].1 else { return None };

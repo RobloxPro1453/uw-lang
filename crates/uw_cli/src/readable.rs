@@ -31,6 +31,10 @@ fn to_raw(ops: Vec<Op>) -> Vec<RawOp> {
 /// The writer and reader of this atlas, knowing what every Native script calls its parameters.
 pub fn native(atlas: &Atlas) -> Option<Native<'_>> {
     let mut native = Native::new(atlas)?;
+    let blocks: Vec<(Block, Vec<Op>)> = uw_decomp::extract::all(atlas).into_iter().map(|block| { let ops = to_native(&block.ops); (block, ops) }).collect();
+    native.set_flags(blocks.iter().map(|(_, ops)| ops.as_slice()));
+    let scripts = blocks.iter().filter_map(|(block, ops)| Some((script_of(block, &atlas.tables[&block.table].entries[block.index])?.to_owned(), ops.clone())));
+    native.set_stops(&scripts.collect::<Vec<_>>());
     for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
         let body = entry.value.get(1).and_then(uw_decomp::parse_ops);
         if let (Some(name), Some(ops)) = (&entry.name, body) {
@@ -39,6 +43,12 @@ pub fn native(atlas: &Atlas) -> Option<Native<'_>> {
         }
     }
     Some(native)
+}
+
+/// Gives the atlas UW's own names ([`native::speak`]).
+pub fn speak(atlas: &mut Atlas) {
+    let blocks: Vec<Vec<Op>> = uw_decomp::extract::all(atlas).iter().map(|block| to_native(&block.ops)).collect();
+    native::speak(atlas, &blocks);
 }
 
 /// The block of `entry` at `path` as text; `None` when an operation in it is not the kit's.
@@ -175,6 +185,7 @@ impl Printer<'_, '_> {
         if let Some(reads) = self.reads {
             together.registers = Some(&reads.registers);
             together.outside = self.outside(reads, path, said);
+            together.names = self.exact.names.clone();
         }
         let (text, exact) = write_together(self.native, self.entry, path, ops, self.script, &together)?;
         self.exact.join(exact);
@@ -197,13 +208,16 @@ impl form::Blocks for Printer<'_, '_> {
             let all: Vec<Op> = ops.iter().cloned().chain([say]).collect();
             let text = self.written(path, &all, Some(said)).unwrap_or_default();
             let (code, last) = text.trim_end().rsplit_once('\n').unwrap_or(("", text.trim_end()));
-            let literal = last.strip_prefix("display.message(").and_then(|rest| rest.strip_suffix(')'));
+            let literal = last.strip_prefix("message(").and_then(|rest| rest.strip_suffix(')'));
             if let Some(shown) = literal.and_then(native::syntax::unquote) {
                 let code = if code.is_empty() { String::new() } else { format!("{code}\n") };
                 return (code, Some(shown));
             }
         }
         (self.written(path, &ops, None).unwrap_or_default(), None)
+    }
+    fn bare(&self, text: &str) -> String {
+        native::syntax::bare(text)
     }
     fn reads_as(&mut self, text: &str, block: &Json, said: Option<(&str, &str)>) -> bool {
         let Some(want) = uw_decomp::parse_ops(block) else { return false };
@@ -376,6 +390,7 @@ impl<'a> Project<'a> {
                     continue;
                 }
                 let Some((kind, rest)) = line.split_once(' ') else { continue };
+                let kind = uw_decomp::project::kind_meant(kind);
                 let Some(schema) = schemas.iter().find(|schema| schema.kind == kind) else { continue };
                 let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
                 if id.is_empty() {
@@ -424,7 +439,7 @@ impl<'a> Project<'a> {
         if self.untouched(schema, text).is_some() {
             return Ok(());
         }
-        self.compile(schema, text, &Exact::default()).map(|_| ())
+        self.record(schema, text).map(|_| ())
     }
 
     /// Native's record, when the text is still that record's.
@@ -439,22 +454,42 @@ impl<'a> Project<'a> {
         if let Some(entry) = self.untouched(schema, text) {
             return Ok((record_key(schema, entry), entry.value.clone()));
         }
-        let (id, value) = self.compile(schema, text, &Exact::default())?;
-        let known = self.entries.get(&(schema.table.as_str(), id.clone())).map(Vec::as_slice).unwrap_or(&[]);
-        let is = |value: &Json, entry: &Entry| same_record(&entry.value, value, &mut Vec::new(), self.blocks_of(&schema.table, entry.index));
-        if let Some(entry) = known.iter().find(|entry| is(&value, entry)) {
-            return Ok((id, entry.value.clone()));
+        let known = self.known(schema, text);
+        if known.is_empty() {
+            return self.compile(schema, text, &Exact::default());
         }
+        let is = |value: &Json, entry: &Entry| same_record(&entry.value, value, &mut Vec::new(), self.blocks_of(&schema.table, entry.index));
         // the lines that still stand as Native's keep Native's own operations
         let mut all = Exact::default();
         for entry in known {
             let (text_of, exact) = self.print_with(schema, entry, true);
             if sum(&text_of) == sum(text) && self.compile(schema, text, &exact).is_ok_and(|(_, value)| is(&value, entry)) {
-                return Ok((id, entry.value.clone()));
+                return Ok((record_key(schema, entry), entry.value.clone()));
             }
             all.join(exact);
         }
-        if known.is_empty() { Ok((id, value)) } else { self.compile(schema, text, &all) }
+        let (id, value) = match self.compile(schema, text, &all) {
+            Ok(got) => got,
+            // the record as `uw new` wrote it before may say the registers
+            Err(message) => self.compile(schema, text, &Exact::default()).map_err(|_| message)?,
+        };
+        Ok(match known.iter().find(|entry| is(&value, entry)) {
+            Some(entry) => (id, entry.value.clone()),
+            None => (id, value),
+        })
+    }
+
+    /// Native's records the text's first line names.
+    fn known<'s>(&'s self, schema: &Schema, text: &str) -> &'s [&'a Entry] {
+        let head = text.lines().map(str::trim).find(|line| !line.is_empty() && !line.starts_with("//")).unwrap_or("");
+        let head = head.strip_prefix(&schema.kind).unwrap_or(head).trim_start();
+        let word = |text: &str| text.trim_start().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect::<String>();
+        let key = match head.split_once("->") {
+            Some((from, to)) if schema.table == "dialogs" => format!("dlga_{}:{}", from.trim(), word(to)),
+            _ => records::parsed_id(Some(self.atlas), schema, &word(head)),
+        };
+        let Some((table, _)) = self.atlas.tables.get_key_value(&schema.table) else { return &[] };
+        self.entries.get(&(table.as_str(), key)).map(Vec::as_slice).unwrap_or(&[])
     }
 
     fn compile(&self, schema: &Schema, text: &str, exact: &Exact) -> Result<(String, Json), String> {
@@ -464,7 +499,7 @@ impl<'a> Project<'a> {
         });
         let mut compile = |text: &str| {
             let ops = read(&self.native, text, script.as_deref(), exact)?;
-            let slips = native::read::suspects(&self.native, text, script.as_deref());
+            let slips = native::read::suspects(&self.native, text, script.as_deref(), exact);
             match slips.into_iter().find(|(name, _)| !self.native_locals().contains(name)) {
                 Some((_, slip)) => Err(slip.to_string()),
                 None => Ok(records::ops_to_json(&ops)),

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use uw_atlas::Atlas;
-use uw_decomp::project::split_records;
+use uw_decomp::project::{kind_meant, kind_said, moments, talk};
 use uw_decomp::records::Schema;
 
 use super::{fragment_at, path_key, path_to_uri, word_at, Diag};
@@ -31,6 +31,7 @@ struct Place {
 }
 
 struct Opened {
+    folder: PathBuf,
     atlas: &'static Atlas,
     schemas: &'static [Schema],
     /// `Err`: what keeps the project from being read, such as a bad constant
@@ -49,7 +50,7 @@ impl Opened {
         crate::new::install_names(&mut atlas, folder)?;
         // the server lives as long as the editor's window and opens a project once
         let (atlas, schemas): (&'static Atlas, &'static [Schema]) = (Box::leak(Box::new(atlas)), Vec::leak(schemas));
-        let mut out = Opened { atlas, schemas, project: Err(Vec::new()), places: HashMap::new() };
+        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project: Err(Vec::new()), places: HashMap::new() };
         out.read(folder);
         Ok(out)
     }
@@ -78,19 +79,31 @@ impl Opened {
             }
         };
         let mut out = Vec::new();
-        for (start, record) in split_records(text) {
+        let talks = talk::Talks::open(&self.folder);
+        let mut pieces = talk::pieces(text, &talks);
+        let nameless = pieces.iter_mut().flatten().filter(|piece| moments::is_moment(&piece.text));
+        moments::Moments::open(&self.folder).number(&mut nameless.collect::<Vec<_>>());
+        for piece in pieces {
+            let piece = match piece {
+                Ok(piece) => piece,
+                Err((line, message)) => {
+                    out.push(diag(text, line, &format!("line 1: {message}")));
+                    continue;
+                }
+            };
+            let (start, record) = (piece.start, &piece.text);
             let kind = record.split_whitespace().next().unwrap_or("");
             if kind == "const" {
                 continue;
             }
             match self.schemas.iter().find(|schema| schema.kind == kind) {
                 Some(schema) => {
-                    if let Err(error) = project.check(schema, &record) {
-                        out.push(diag(text, start, &error));
+                    if let Err(error) = project.check(schema, record) {
+                        out.push(diag(text, 1, &piece.at_line(&error)));
                     }
                 }
                 None => {
-                    let known: Vec<&str> = self.schemas.iter().map(|schema| schema.kind.as_str()).collect();
+                    let known: Vec<&str> = self.schemas.iter().map(|schema| schema.kind.as_str()).filter(|kind| !matches!(*kind, "dialog" | "trigger" | "simple_trigger")).map(kind_said).chain(["talk", "every", "on"]).collect();
                     out.push(diag(text, start, &format!("line 1: `{kind}` is no kind of record; a file holds: {}", known.join(", "))));
                 }
             }
@@ -110,7 +123,7 @@ impl Opened {
         let mut out: Vec<(String, u32, String)> = Vec::new();
         if let Some((before, _)) = fragment.rsplit_once('.') {
             let head = before.rsplit('.').next().unwrap_or(before);
-            if let Some(table) = native.words().heads.get(head).filter(|_| !before.contains('.')) {
+            if let Some(table) = native.words().heads.get(native::head_meant(head)).filter(|_| !before.contains('.')) {
                 // the kind's own records, under the name a person knows them by
                 let schema = self.schemas.iter().find(|schema| schema.table == *table);
                 for (name, places) in &self.places {
@@ -133,20 +146,32 @@ impl Opened {
                     out.push((word.word.clone(), if called { FUNCTION } else { FIELD }, detail));
                 }
             }
+            // `occupation.` -> `kingdom_hero`: what the kit numbers
+            let list = format!("{head}.");
+            for constant in self.atlas.constants.iter().filter(|_| !before.contains('.')) {
+                if let Some(word) = self.atlas.said(&constant.name).strip_prefix(&list) {
+                    out.push((word.to_owned(), VALUE, constant.value.to_string()));
+                }
+            }
             if !native.words().is_head(head) {
                 out.extend(native.words().slot_words(kind).map(|(word, space)| (word.to_owned(), FIELD, format!("kept on the {space}"))));
             }
         } else {
-            out.extend(uw_core::native::syntax::KEYWORDS_IN_USE.iter().map(|word| ((*word).to_owned(), KEYWORD, String::new())));
+            let talk = ["talk", "say", "reply", "goto", "close", "every", "fn"];
+            out.extend(uw_core::native::syntax::KEYWORDS_IN_USE.iter().chain(&talk).map(|word| ((*word).to_owned(), KEYWORD, String::new())));
             for (name, places) in &self.places {
                 if places.iter().any(|place| place.kind == "script") {
                     let params = native.script_params(name).unwrap_or(&[]).join(", ");
-                    out.push((name.clone(), FUNCTION, format!("script {name}({params})")));
+                    out.push((name.clone(), FUNCTION, format!("fn {name}({params})")));
+                }
+                // where `goto` can go
+                if places.iter().any(|place| place.kind == "talk") {
+                    out.push((name.clone(), VALUE, "talk".to_owned()));
                 }
             }
             out.extend(native.words().all_heads().map(|head| (head.to_owned(), VARIABLE, String::new())));
-            out.extend(self.atlas.globals.iter().map(|name| (name.clone(), VARIABLE, "kept in the save".to_owned())));
-            out.extend(self.atlas.constants.iter().map(|constant| (constant.name.clone(), 21, constant.value.to_string())));
+            out.extend(self.atlas.globals.iter().map(|name| (self.atlas.said_global(name).to_owned(), VARIABLE, "kept in the save".to_owned())));
+            out.extend(self.atlas.constants.iter().map(|constant| (self.atlas.said(&constant.name).to_owned(), 21, constant.value.to_string())));
             // what this file calls its own values
             for line in text.lines() {
                 if let Some((name, _)) = line.split_once('=') {
@@ -179,7 +204,7 @@ impl Opened {
         let kind = match head {
             Some(head) => {
                 let Ok(project) = &self.project else { return Vec::new() };
-                let Some(table) = project.native().words().heads.get(head) else { return Vec::new() };
+                let Some(table) = project.native().words().heads.get(native::head_meant(head)) else { return Vec::new() };
                 self.schemas.iter().find(|schema| schema.table == *table).map(|schema| schema.kind.as_str())
             }
             None => None,
@@ -201,7 +226,8 @@ fn headers<'t>(text: &'t str, schemas: &[Schema]) -> Vec<(usize, &'t str, &'t st
     let mut out = Vec::new();
     for (line, body) in text.lines().enumerate() {
         let Some((kind, rest)) = body.split_once(' ') else { continue };
-        if !schemas.iter().any(|schema| schema.kind == kind) {
+        let kind = kind_meant(kind);
+        if kind != "talk" && !schemas.iter().any(|schema| schema.kind == kind) {
             continue;
         }
         let end = rest.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(rest.len());
@@ -293,7 +319,7 @@ impl TextProjects {
                     .into_iter()
                     .take(50)
                     .map(|place| {
-                        let from = place.kind.len() + 1;
+                        let from = kind_said(&place.kind).len() + 1;
                         json!({ "uri": path_to_uri(&place.file), "range": {
                             "start": { "line": place.line, "character": from }, "end": { "line": place.line, "character": from + place.length } } })
                     })
@@ -308,7 +334,7 @@ impl TextProjects {
                 let params = if place.kind == "script" { format!("({})", project.native().script_params(name).unwrap_or(&[]).join(", ")) } else { String::new() };
                 let file = place.file.strip_prefix(folder).unwrap_or(&place.file).display().to_string().replace('\\', "/");
                 Some(json!({
-                    "contents": { "kind": "markdown", "value": format!("```uw\n{} {name}{params}\n```\n{file}:{}", place.kind, place.line + 1) },
+                    "contents": { "kind": "markdown", "value": format!("```uw\n{} {name}{params}\n```\n{file}:{}", kind_said(&place.kind), place.line + 1) },
                     "range": { "start": { "line": line, "character": start }, "end": { "line": line, "character": end } },
                 }))
             }
@@ -322,10 +348,11 @@ impl TextProjects {
                         let next = found.get(n + 1).map_or(lines.len(), |next| next.0);
                         let last = (*line + 1..next).rev().find(|at| !lines[*at].trim().is_empty()).unwrap_or(*line);
                         let head = lines[*line].trim_end_matches(['{', ' ']);
-                        json!({ "name": head.strip_prefix(&format!("{kind} ")).unwrap_or(name), "detail": kind,
+                        let said = kind_said(kind);
+                        json!({ "name": head.strip_prefix(&format!("{said} ")).unwrap_or(name), "detail": said,
                                 "kind": if *kind == "script" { 12 } else { 23 },
                                 "range": { "start": { "line": line, "character": 0 }, "end": { "line": last, "character": lines[last].encode_utf16().count() } },
-                                "selectionRange": { "start": { "line": line, "character": kind.len() + 1 }, "end": { "line": line, "character": kind.len() + 1 + name.len() } } })
+                                "selectionRange": { "start": { "line": line, "character": said.len() + 1 }, "end": { "line": line, "character": said.len() + 1 + name.len() } } })
                     })
                     .collect();
                 Some(Value::from(symbols))

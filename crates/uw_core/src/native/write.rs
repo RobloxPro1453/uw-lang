@@ -26,6 +26,8 @@ pub struct Together<'r> {
     pub outside: HashSet<Reg>,
     /// The block ends with a text that stands apart from it, so its locals mean nothing there.
     pub apart: bool,
+    /// What the record's other blocks call the registers.
+    pub names: HashMap<String, Reg>,
 }
 
 /// The text of a block, or `None` when an operation is not in the kit. The text always reads back as `ops`.
@@ -42,10 +44,24 @@ pub fn write_together(native: &Native, ops: &[Op], names: Names, script: Option<
     let original = clean_locals(native, ops);
     if let Some(registers) = together.registers {
         let order = gathered(native, &original, registers, &together.outside);
-        if !order.is_sorted() {
-            let moved: Vec<Op> = order.iter().map(|i| original[*i].clone()).collect();
-            let plain = write_ordered(native, &original, names, script, together);
-            if let Some((text, mut exact)) = write_ordered(native, &moved, &|op, arg| names(order[op], arg), script, together)
+        // in the shape a person would give it, or as it stands
+        let written = |order: &[usize]| {
+            let ops: Vec<Op> = order.iter().map(|i| original[*i].clone()).collect();
+            if let Some(shaped) = super::shape::shaped(native, &ops) {
+                let (ops, from): (Vec<Op>, Vec<Option<usize>>) = shaped.into_iter().unzip();
+                if let Some((text, mut exact)) = write_ordered(native, &ops, &|op, arg| names(order[from[op]?], arg), script, together) {
+                    exact.set_block(&text, &original);
+                    return Some((text, exact));
+                }
+            }
+            write_ordered(native, &ops, &|op, arg| names(order[op], arg), script, together)
+        };
+        if order.is_sorted() {
+            return written(&order);
+        }
+        {
+            let plain = written(&(0..original.len()).collect::<Vec<_>>());
+            if let Some((text, mut exact)) = written(&order)
                 // worth it only where a register went into its text
                 && plain.as_ref().is_none_or(|(plain, _)| text.lines().count() < plain.lines().count())
             {
@@ -60,6 +76,11 @@ pub fn write_together(native: &Native, ops: &[Op], names: Names, script: Option<
 
 fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&str>, together: &Together) -> Option<(String, Exact)> {
     let mut writer = Writer::new(native, renamed, names, script, together);
+    if let Some(registers) = together.registers {
+        let locals: HashSet<&str> = renamed.iter().flat_map(|op| &op.args).filter_map(local).collect();
+        let legal = |name: &str| !locals.contains(name) && !is_temp(&format!(":{name}")) && register(name).is_none() && !native.is_taken(name) && word_like(name) && name != "playername";
+        writer.nicknames = super::shape::nicknames(native, renamed, registers, &together.outside, &together.names, &legal);
+    }
     for (structured, answers) in [(true, script.is_some() && together.registers.is_some()), (true, false), (false, false)] {
         writer.restart();
         writer.answers = answers;
@@ -74,6 +95,7 @@ fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&
             continue;
         }
         let mut exact = std::mem::take(&mut writer.exact);
+        exact.names = writer.nicknames.iter().filter(|(_, name)| says(&text, name)).map(|(reg, name)| (name.clone(), *reg)).collect();
         match super::read::read_exact(native, &text, script, &exact) {
             Ok(back) if first_difference(renamed, &back).is_none() => {
                 exact.add_block(&text, renamed);
@@ -83,6 +105,12 @@ fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&
         }
     }
     None
+}
+
+/// Does `text` have `name` in it, as a word?
+fn says(text: &str, name: &str) -> bool {
+    let part = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    text.match_indices(name).any(|(at, _)| !text[..at].ends_with(part) && !text[at + name.len()..].starts_with(part))
 }
 
 /// The names a script's parameters get in its text: the same ones [`write`] gives them.
@@ -196,6 +224,16 @@ struct Writer<'n, 'a, 'x, 't> {
     answers: bool,
     exact: Exact,
     out: String,
+    /// names for the registers only this block uses
+    nicknames: HashMap<Reg, String>,
+    /// registers the line at hand writes the value of instead
+    bare: Vec<Reg>,
+    /// write `{!}` where a text has it
+    marks: bool,
+    /// locals that only ever hold yes or no
+    flags: HashSet<String>,
+    /// does the body being written belong to a loop?
+    looped: bool,
 }
 
 impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
@@ -215,11 +253,24 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             }
         }
         sexes.retain(|name| !others.contains(name));
-        Writer { native, ops, names, script, block: Block::new(native), uses, together, sexes, answers: false, exact: Exact::default(), out: String::new() }
+        let (mut flags, mut more): (HashSet<String>, HashSet<&str>) = Default::default();
+        for op in ops {
+            let Some((info, name)) = native.op_of(op.code).zip(op.args.first().and_then(local)) else { continue };
+            if op.code == native.codes.assign && matches!(op.args.get(1), Some(Arg::Int(0 | 1))) {
+                flags.insert(name.to_owned());
+            } else if info.lhs || ["try_for_", "store_", "val_"].iter().any(|head| info.name.starts_with(head)) {
+                more.insert(name);
+            }
+        }
+        flags.retain(|name| !more.contains(name.as_str()));
+        Writer { native, ops, names, script, block: Block::new(native), uses, together, sexes, answers: false, exact: Exact::default(), out: String::new(), nicknames: HashMap::new(), bare: Vec::new(), marks: together.registers.is_none(), flags, looped: false }
     }
 
     fn restart(&mut self) {
         self.block = Block::new(self.native);
+        self.block.registers = self.nicknames.iter().map(|(reg, name)| (name.clone(), *reg)).collect();
+        self.block.flags = self.flags.clone();
+        self.looped = false;
         self.exact = Exact::default();
         self.out.clear();
     }
@@ -292,7 +343,9 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                         (_, None) => "} else {".to_owned(),
                     };
                     self.line(depth, &opening);
+                    let looped = std::mem::replace(&mut self.looped, false);
                     self.body(body, stop, depth + 1, tail && close + 1 == end)?;
+                    self.looped = looped;
                 }
                 self.block.ops.push(self.ops[close].clone());
                 self.line(depth, "}");
@@ -303,8 +356,12 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             if let Some((elses, close)) = self.arms(at, end) {
                 if elses.is_empty() {
                     if let Some(head) = self.loop_head(at) {
-                        self.line(depth, &format!("{head} {{"));
-                        self.body(at + 1, close, depth + 1, false)?;
+                        let (only, body) = self.head(at + 1, close, depth);
+                        let only = only.map(|only| format!(" where {only}")).unwrap_or_default();
+                        self.line(depth, &format!("{head}{only} {{"));
+                        let looped = std::mem::replace(&mut self.looped, true);
+                        self.body(body, close, depth + 1, false)?;
+                        self.looped = looped;
                         self.block.ops.push(self.ops[close].clone());
                         self.line(depth, "}");
                         return Some(close + 1);
@@ -312,7 +369,16 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                 }
             }
         }
+        let mark = self.block.mark();
         if let Some((text, next)) = self.condition(at, end) {
+            if self.looped
+                && let Some(text) = self.unless(&mark, &text, at..next)
+            {
+                let wide = 4 * depth + text.len() > WIDE;
+                let body = if wide { format!("{{\n{}continue\n{}}}", "    ".repeat(depth + 1), "    ".repeat(depth)) } else { "{ continue }".to_owned() };
+                self.line(depth, &format!("if {} {body}", wrap_lists(&text, depth)));
+                return Some(next);
+            }
             self.line(depth, &wrap_lists(&format!("require {text}"), depth));
             return Some(next);
         }
@@ -329,8 +395,15 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             self.line(depth, &text);
             return Some(next);
         }
+        // a text without its `{!}` is the kit's line only together with what `exact` says
+        let marked = !self.marks && self.ops[at].args.iter().any(|arg| matches!(arg, Arg::Str(text) if text.strip_prefix("@{!}").is_some_and(|rest| !self.says_too(rest))));
         for text in self.spellings(at) {
-            if self.accepts(&text, at..at + 1) {
+            if marked && self.accepts_alike(&text, at..at + 1) {
+                self.exact.add_line(&text, &self.ops[at..at + 1]);
+                self.line(depth, &text);
+                return Some(at + 1);
+            }
+            if !marked && self.accepts(&text, at..at + 1) {
                 let text = self.answer(text, tail && at + 1 == end);
                 self.line(depth, &text);
                 return Some(at + 1);
@@ -338,6 +411,41 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         }
         self.raw(at, depth)?;
         Some(at + 1)
+    }
+
+    /// The opposite of a condition just written, for the loop that goes on with the next one when it holds.
+    fn unless(&mut self, mark: &super::read::Mark, text: &str, range: std::ops::Range<usize>) -> Option<String> {
+        let mut tries = Vec::new();
+        let simple = !text.contains(" or ") && !text.contains(" and ") && !text.contains('"');
+        if let Some(rest) = text.strip_prefix("not ").filter(|_| simple) {
+            tries.push(rest.to_owned());
+        } else if simple {
+            for (sign, other) in [("==", "!="), ("!=", "=="), (">=", "<"), ("<=", ">"), ("<", ">="), (">", "<=")] {
+                if let Some((left, right)) = text.split_once(&format!(" {sign} ")) {
+                    tries.push(format!("{left} {other} {right}"));
+                }
+            }
+            if let Some((left, right)) = text.split_once(" not in ") {
+                tries.push(format!("{left} in {right}"));
+            } else if let Some((left, right)) = text.split_once(" in ") {
+                tries.push(format!("{left} not in {right}"));
+            }
+            tries.push(format!("not {text}"));
+        }
+        tries.push(format!("not ({text})"));
+        let want = &self.ops[range];
+        let done = self.block.mark();
+        let made: Vec<Op> = self.block.ops[mark.0..].to_vec();
+        let found = tries.into_iter().find(|text| {
+            let Ok(cond) = syntax::parse_condition(text, self.native.atlas.speaks()) else { return false };
+            self.block.back_to(mark, |block| block.skip_if(&cond).is_ok() && same(want, &block.ops[mark.0..]))
+        });
+        if found.is_none() {
+            self.block.back_to(mark, |_| ());
+            self.block.ops.extend(made);
+            self.block.back_to(&done, |_| ());
+        }
+        found
     }
 
     /// `reg0 = x` as the last thing a script does is its answer.
@@ -393,7 +501,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             let place = super::tidy::written(*reg);
             let want = &self.ops[at + n..at + n + 1];
             let fit = self.value(at + n).into_iter().map(|value| value.text).filter(|text| !text.contains(['"', '/', '{', '?', '|', '[', '&'])).find(|text| {
-                let Ok(stmts) = syntax::parse(&format!("{place} = {text}")) else { return false };
+                let Ok(stmts) = syntax::parse(&format!("{place} = {text}"), self.native.atlas.speaks()) else { return false };
                 let [stmt] = stmts.as_slice() else { return false };
                 let mut fits = false;
                 self.block.attempt(|block| block.line(stmt), |got| {
@@ -404,7 +512,10 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             })?;
             values.push((*reg, fit));
         }
-        for text in self.spellings(user) {
+        self.bare = set.clone();
+        let spelled = self.spellings(user);
+        self.bare.clear();
+        for text in spelled {
             let text = replace(&text, |reg| values.iter().find(|(known, _)| *known == reg).map(|(_, value)| value.clone()));
             if self.accepts_alike(&text, at..user + 1) {
                 return Some((text, user + 1));
@@ -471,7 +582,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     }
 
     fn accepts_alike(&mut self, text: &str, range: std::ops::Range<usize>) -> bool {
-        let Ok(stmts) = syntax::parse(text) else { return false };
+        let Ok(stmts) = syntax::parse(text, self.native.atlas.speaks()) else { return false };
         let [stmt] = stmts.as_slice() else { return false };
         let (native, want) = (self.native, &self.ops[range]);
         self.block.forget_fills();
@@ -516,7 +627,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         }
         tries.into_iter().find(|head| {
             let want = std::slice::from_ref(&self.ops[at]);
-            let Ok(stmts) = syntax::parse(&format!("{head} {{ }}")) else { return false };
+            let Ok(stmts) = syntax::parse(&format!("{head} {{ }}"), self.native.atlas.speaks()) else { return false };
             let [syntax::Stmt { kind: syntax::Kind::For { var, over, backwards, .. }, .. }] = stmts.as_slice() else { return false };
             self.block.attempt(|block| block.loop_head(var, over, *backwards), |got| got == want)
         })
@@ -531,14 +642,14 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     // ---- proving -------------------------------------------------------------------------------------
 
     fn accepts(&mut self, text: &str, range: std::ops::Range<usize>) -> bool {
-        let Ok(stmts) = syntax::parse(text) else { return false };
+        let Ok(stmts) = syntax::parse(text, self.native.atlas.speaks()) else { return false };
         let [stmt] = stmts.as_slice() else { return false };
         let want = &self.ops[range];
         self.block.attempt(|block| block.line(stmt), |got| same(want, got))
     }
 
     fn accepts_condition(&mut self, text: &str, range: std::ops::Range<usize>) -> bool {
-        let Ok(cond) = syntax::parse_condition(text) else { return false };
+        let Ok(cond) = syntax::parse_condition(text, self.native.atlas.speaks()) else { return false };
         let want = &self.ops[range];
         self.block.attempt(|block| block.cond(&cond), |got| same(want, got))
     }
@@ -547,7 +658,9 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     fn raw(&mut self, i: usize, depth: usize) -> Option<()> {
         let op = &self.ops[i];
         let info = self.native.op_of(op.code)?;
+        let marks = std::mem::replace(&mut self.marks, true);
         let args: Vec<String> = (1..=op.args.len()).map(|n| self.arg(i, n).text).collect();
+        self.marks = marks;
         let mut text = format!("{}({})", info.name, args.join(", "));
         if self.native.is_flag(op.code, self.native.codes.neg) {
             text = format!("neg({text})");
@@ -563,6 +676,9 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     /// Operand `n` (from 1) of `ops[i]`.
     fn arg(&self, i: usize, n: usize) -> Text {
         let name = (self.names)(i, n);
+        if let Some(nickname) = self.nickname(i, n, name) {
+            return Text::plain(nickname.to_owned());
+        }
         match &self.ops[i].args[n - 1] {
             Arg::Int(value) => {
                 if (REG0..REG0 + REGISTERS).contains(value) {
@@ -570,8 +686,15 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                 }
                 if let Some(name) = name {
                     let infix = name.contains(['|', '+', '-']);
-                    let text = name.replace('|', " | ").replace('+', " + ").replace('-', " - ");
-                    if syntax::parse_condition(&text).is_ok_and(|cond| matches!(&cond, syntax::Cond::Test(expr) if self.block.value_of(expr) == Some(*value))) {
+                    let said: Vec<&str> = name.split_inclusive(['|', '+', '-']).collect();
+                    let text: String = said
+                        .iter()
+                        .map(|part| match part.find(['|', '+', '-']) {
+                            Some(at) => format!("{} {} ", self.native.atlas.said(part[..at].trim()), &part[at..]),
+                            None => self.native.atlas.said(part.trim()).to_owned(),
+                        })
+                        .collect();
+                    if syntax::parse_condition(&text, self.native.atlas.speaks()).is_ok_and(|cond| matches!(&cond, syntax::Cond::Test(expr) if self.block.value_of(expr) == Some(*value))) {
                         return Text { text, infix };
                     }
                 }
@@ -580,7 +703,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                     && self.ops[i].args.first().and_then(local).is_some_and(|name| self.sexes.contains(name))
                     && let Some(name) = ["tf_male", "tf_female"].into_iter().find(|name| self.native.constant(name) == Some(Arg::Int(*value)))
                 {
-                    return Text::plain(name.to_owned());
+                    return Text::plain(self.native.atlas.said(name).to_owned());
                 }
                 // a text register the source wrote as its bare number
                 if n == 1 && (0..REGISTERS).contains(value) && self.native.op_of(self.ops[i].code).is_some_and(|op| op.name.starts_with("str_store_")) {
@@ -598,18 +721,49 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                     }
                 }
                 Some(("$", global)) => {
-                    if self.native.atlas.has_global(global) && word_like(global) && !self.native.words.is_head(global) {
-                        global.to_owned()
+                    let said = self.native.atlas.said_global(global);
+                    if self.native.atlas.has_global(global) && word_like(said) && !self.native.words.is_head(said) {
+                        said.to_owned()
                     } else {
                         format!("global.{global}")
                     }
                 }
-                Some(("@", words)) => quote(words),
+                Some(("@", words)) => {
+                    let words = if self.marks { words } else { words.strip_prefix("{!}").filter(|rest| !self.says_too(rest)).unwrap_or(words) };
+                    quote(&replace(words, |reg| self.nicknames.get(&reg).filter(|_| !self.bare.contains(&reg)).cloned()))
+                }
                 _ => match name.filter(|name| self.native.bounds.get(*name) == Some(&self.ops[i].args[n - 1])) {
                     Some(bound) => bound.to_owned(),
                     None => self.reference(text),
                 },
             }),
+        }
+    }
+
+    /// Does the block have this text without a `{!}` as well? Then the mark has to stay.
+    fn says_too(&self, words: &str) -> bool {
+        self.ops.iter().flat_map(|op| &op.args).any(|arg| matches!(arg, Arg::Str(text) if text.strip_prefix('@') == Some(words)))
+    }
+
+    /// The name of the register operand `n` is.
+    fn nickname(&self, i: usize, n: usize, name: Option<&str>) -> Option<&str> {
+        let arg = &self.ops[i].args[n - 1];
+        let reg = register_of(arg)?;
+        if let (Reg::Text(number), Arg::Int(_)) = (reg, arg) {
+            let stored = n == 1 && self.native.op_of(self.ops[i].code).is_some_and(|op| op.name.starts_with("str_store_"));
+            if !stored && !name.and_then(register).is_some_and(|(kind, at)| kind == Register::Text && at == number) {
+                return None;
+            }
+        }
+        self.nicknames.get(&reg).filter(|_| !self.bare.contains(&reg)).map(String::as_str)
+    }
+
+    /// `true` and `false` for a place that only ever is yes or no.
+    fn yes_or_no(&self, place: &str, value: &Arg, text: String) -> String {
+        match value {
+            Arg::Int(0) if self.block.is_flag(place) => "false".to_owned(),
+            Arg::Int(1) if self.block.is_flag(place) => "true".to_owned(),
+            _ => text,
         }
     }
 
@@ -623,6 +777,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         let atlas = self.native.atlas;
         let named = text.split_once('_').and_then(|(tag, rest)| {
             let head = crate::lower::singular(atlas.table_for_tag(tag)?);
+            let head = if atlas.speaks() { super::words::head_said(&head).to_owned() } else { head };
             [atlas.game_name(text), Some(rest)].into_iter().flatten().find_map(|name| {
                 let back = (word_like(name) || register(name).is_some()).then(|| self.native.reference_of(&head, name))??;
                 (back == text).then(|| format!("{head}.{name}"))
@@ -665,6 +820,8 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         let call = if given.is_empty() && word.role != Role::Run { word.word.clone() } else { format!("{}({})", word.word, given.join(", ")) };
         let mut out = match object {
             Some(object) => self.member(&object, &word.subject, &call),
+            // `message("…")` says it all
+            None if word.subject == "display" && word.word == "message" => vec![call],
             None => vec![format!("{}.{call}", word.subject)],
         };
         if word.role == Role::Set {
@@ -717,7 +874,10 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     /// `center.lord`: the slot in operand `slot` of the thing in operand `object`.
     fn slot(&self, i: usize, space: &str, object: usize, slot: usize) -> Vec<String> {
         let (object, kind) = (self.arg(i, object), self.native.words.subject_of_space(space));
-        let by_number = self.member(&object, kind, &format!("slots[{}]", self.arg(i, slot).text));
+        let by_number = self.member(&object, kind, &format!("slots[{}]", self.arg(i, slot).text))
+            .into_iter()
+            .flat_map(|text| [text.replacen(".slots[", "[", 1), text])
+            .collect::<Vec<_>>();
         let Some(name) = (self.names)(i, slot).filter(|name| word_like(name)) else { return by_number };
         let mut out = Vec::new();
         let short = self.native.words.slot_word(name);
@@ -772,6 +932,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         if op.args.len() == 2 {
             plain = matches!(info.name.as_str(), "assign" | "str_store_string" | "str_store_string_reg" | "copy_position");
             let (place, value) = (self.arg(i, 1).text, self.arg(i, 2).text);
+            let value = if info.name == "assign" { self.yes_or_no(&place, &op.args[1], value) } else { value };
             match info.name.as_str() {
                 "assign" | "str_store_string" | "str_store_string_reg" | "copy_position" => out.push(format!("{place} = {value}")),
                 "val_add" => out.push(format!("{place} += {value}")),
@@ -788,7 +949,12 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         }
         if let (Some(space), [_, _, _]) = (info.name.strip_suffix("_set_slot"), op.args.as_slice()) {
             let value = self.arg(i, 3).text;
-            out.extend(self.slot(i, space, 1, 2).into_iter().map(|place| format!("{place} = {value}")));
+            let flag = match &op.args[1] {
+                Arg::Int(slot) => format!("{space}.{slot}"),
+                Arg::Str(_) => String::new(),
+            };
+            let named = self.yes_or_no(&flag, &op.args[2], value.clone());
+            out.extend(self.slot(i, space, 1, 2).into_iter().map(|place| if place.ends_with(']') { format!("{place} = {value}") } else { format!("{place} = {named}") }));
         }
         for word in self.native.words.of_op(&info.name).iter().filter(|word| matches!(word.role, Role::Set | Role::Run)) {
             out.extend(self.word(i, word, &|_| None));
@@ -883,7 +1049,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         for (texts, i) in tests.iter().zip(first..=last) {
             let want = Op { code: self.ops[i].code & !self.native.codes.next, args: self.ops[i].args.clone() };
             let found = texts.iter().find(|text| {
-                let Ok(cond) = syntax::parse_condition(text) else { return false };
+                let Ok(cond) = syntax::parse_condition(text, self.native.atlas.speaks()) else { return false };
                 let mut fits = false;
                 self.block.attempt(|block| block.cond(&cond), |got| {
                     fits = got == std::slice::from_ref(&want);
@@ -932,6 +1098,17 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             "gt" => ">",
             _ => "",
         };
+        if let ("eq", false, [_, Arg::Int(than @ (0 | 1))]) = (info.name.as_str(), neg, op.args.as_slice())
+            && put(1).is_none()
+        {
+            let value = arg(1).text;
+            if self.block.is_flag(&value) {
+                out.push(if *than == 1 { value } else { format!("not {value}") });
+            }
+        }
+        if let ("eq", false, [Arg::Int(1), Arg::Int(than @ (0 | 1))]) = (info.name.as_str(), neg, op.args.as_slice()) {
+            out.push(if *than == 1 { "true" } else { "false" }.to_owned());
+        }
         if !sign.is_empty() && op.args.len() == 2 {
             out.push(format!("{} {} {}", arg(1).text, compare(sign), arg(2).text));
         }
@@ -952,6 +1129,11 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                         None => Vec::new(),
                     },
                 };
+                if let (false, "_slot_eq", Arg::Int(number), Arg::Int(than @ (0 | 1))) = (neg, ending, &op.args[1], &op.args[2])
+                    && self.block.is_flag(&format!("{space}.{number}"))
+                {
+                    out.extend(slots.iter().filter(|slot| !slot.ends_with(']')).map(|slot| if *than == 1 { slot.clone() } else { format!("not {slot}") }));
+                }
                 out.extend(slots.into_iter().map(|slot| format!("{slot} {} {value}", compare(sign))));
             }
         }

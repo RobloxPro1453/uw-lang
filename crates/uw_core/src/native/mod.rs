@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use uw_atlas::Atlas;
 
 pub mod read;
+pub mod shape;
 pub mod syntax;
 pub mod tidy;
 pub mod words;
@@ -79,6 +80,10 @@ pub struct Native<'a> {
     /// what the project itself adds: `trp_my_guard`, and its `const`s
     own: HashSet<String>,
     own_constants: HashMap<String, Arg>,
+    /// what only ever is yes or no: globals by name, slots as `quest.12`
+    flags: HashSet<String>,
+    /// scripts that may stop before their end (`script_cf_…` and those like them)
+    can_stop: HashSet<String>,
 }
 
 impl<'a> Native<'a> {
@@ -125,7 +130,7 @@ impl<'a> Native<'a> {
             .filter(|stem| bounds.contains_key(&format!("{stem}_end")))
             .map(str::to_owned)
             .collect();
-        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new() };
+        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new() };
         for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
             if let Some(name) = &entry.name {
                 native.scripts.entry(name.to_lowercase()).or_default();
@@ -137,6 +142,58 @@ impl<'a> Native<'a> {
     /// Tells what a script's parameters are called, so a call can write (and check) their names.
     pub fn set_script(&mut self, name: &str, params: Vec<String>) {
         self.scripts.insert(name.to_lowercase(), params);
+    }
+
+    /// Finds the globals and slots the game only ever gives 0 or 1, from all its code.
+    pub fn set_flags<'o>(&mut self, blocks: impl Iterator<Item = &'o [Op]>) {
+        let (mut yes, mut other) = (HashSet::new(), HashSet::new());
+        for op in blocks.flatten() {
+            let Some(info) = self.op_of(op.code) else { continue };
+            let (name, value) = match op.args.as_slice() {
+                [Arg::Str(global), rest @ ..] if global.starts_with('$') && (info.lhs || info.name.starts_with("val_")) => {
+                    (global[1..].to_owned(), (op.code == self.codes.assign).then(|| rest.first()).flatten())
+                }
+                [_, Arg::Int(slot), value] => match info.name.strip_suffix("_set_slot") {
+                    Some(space) => (format!("{space}.{slot}"), Some(value)),
+                    None => continue,
+                },
+                _ => continue,
+            };
+            match value {
+                Some(Arg::Int(1)) => drop(yes.insert(name)),
+                Some(Arg::Int(0)) => {}
+                _ => drop(other.insert(name)),
+            }
+        }
+        self.flags = yes.into_iter().filter(|name| !other.contains(name)).collect();
+    }
+
+    /// Finds the scripts a condition of their own can end early, from `(script, its operations)`.
+    pub fn set_stops(&mut self, scripts: &[(String, Vec<Op>)]) {
+        loop {
+            let before = self.can_stop.len();
+            for (name, ops) in scripts {
+                let mut depth = 0i32;
+                let stops = ops.iter().any(|op| {
+                    let Some(info) = self.op_of(op.code) else { return true };
+                    if op.code == self.codes.try_begin || info.name.starts_with("try_for_") {
+                        depth += 1;
+                    } else if op.code == self.codes.try_end {
+                        depth -= 1;
+                    } else if depth == 0 {
+                        let calls = matches!(op.args.first(), Some(Arg::Str(script)) if op.code == self.codes.call_script && !self.can_stop.contains(script));
+                        return info.can_fail && !calls;
+                    }
+                    false
+                });
+                if stops {
+                    self.can_stop.insert(format!("script_{name}"));
+                }
+            }
+            if self.can_stop.len() == before {
+                return;
+            }
+        }
     }
 
     /// A record the project adds to the game, by its kit name (`trp_my_guard`).
@@ -190,7 +247,8 @@ impl<'a> Native<'a> {
     fn is_taken(&self, name: &str) -> bool {
         syntax::KEYWORDS.contains(&name)
             || self.words.is_head(name)
-            || self.atlas.has_global(name)
+            || self.atlas.global(name).is_some()
+            || self.atlas.speaks() && uw_atlas::speech::is_list(name)
             || self.ranges.contains(name)
             || !self.own_constants.contains_key(name) && self.constant(name).is_some()
     }
@@ -217,6 +275,26 @@ fn register(name: &str) -> Option<(Register, i64)> {
         return None;
     }
     number.parse::<i64>().ok().filter(|n| (0..REGISTERS).contains(n)).map(|n| (kind, n))
+}
+
+/// Gives the atlas UW's names for the kit's variables and numbers, none of which Native's own code means
+/// something else by.
+pub fn speak(atlas: &mut Atlas, blocks: &[Vec<Op>]) {
+    let locals: HashSet<&str> = blocks
+        .iter()
+        .flatten()
+        .flat_map(|op| &op.args)
+        .filter_map(|arg| match arg {
+            Arg::Str(text) => text.strip_prefix(':'),
+            Arg::Int(_) => None,
+        })
+        .flat_map(|name| [name.strip_suffix("_no"), name.strip_suffix("_id"), Some(name)])
+        .flatten()
+        .collect();
+    let Some(native) = Native::new(atlas) else { return };
+    let shorts = atlas.globals.iter().filter_map(|name| name.strip_prefix("g_")).flat_map(|name| [name.to_owned(), format!("the_{name}")]);
+    let taken: HashSet<String> = shorts.filter(|name| locals.contains(name.as_str()) || native.is_taken(name)).collect();
+    atlas.speak(&|name| taken.contains(name));
 }
 
 /// Are the two blocks the same but for the names of their locals? The kit numbers locals in the order it

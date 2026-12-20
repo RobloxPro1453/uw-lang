@@ -16,6 +16,8 @@ const KEYWORDS = [
   'for', 'if', 'in', 'inline', 'let', 'like', 'max', 'menu', 'min', 'migrate', 'ms', 'new',
   'not', 'of', 'option', 'or', 'otherwise', 'override', 'reply', 'require', 'return', 'screen',
   'start', 'sum', 'talk', 'to', 'true', 'until', 'var', 'wait', 'when', 'where', 'while',
+  // the text of a `uw new <mod>` project
+  'backwards', 'close', 'delay', 'goto', 'once', 'rearm', 'say', 'with',
 ];
 
 const TIME_UNITS = [
@@ -81,12 +83,17 @@ module.exports = grammar({
     [$._native_part, $.field_assignment],
     [$.native_block, $.menu_declaration],
     [$._name, $.option_declaration],
+    [$.place, $.index_expression],
+    [$._name, $.when_statement, $.when_declaration],
+    [$._primary_expression, $.duration],
+    [$.talk_line],
+    [$._name, $.when_statement],
   ],
 
   rules: {
     source_file: $ => repeat($._item),
 
-    _name: $ => choice($.identifier, ...KEYWORDS.map(word => alias(word, $.identifier))),
+    _name: $ => choice($.identifier, ...[...KEYWORDS, ...TIME_UNITS].map(word => alias(word, $.identifier))),
 
     // `fn ` / `on ` / `import ` keep their trailing whitespace so a name like `fn_value`
     // never splits and these tokens only win when a name follows.
@@ -136,6 +143,7 @@ module.exports = grammar({
       $.extend_declaration,
       $.class_declaration,
       $.talk_declaration,
+      $.talk_tree,
       $.new_declaration,
       $.override_declaration,
       $.legacy_override_menu,
@@ -247,7 +255,8 @@ module.exports = grammar({
       optional(kw($, 'inline')),
       $.fn_keyword,
       field('name', $._name),
-      $.parameters,
+      // a `uw new <mod>` function without parameters has no `()`
+      optional($.parameters),
       optional($.return_type),
       optional(seq(kw($, 'max'), field('max', $._expression))),
       field('body', $.block),
@@ -348,6 +357,37 @@ module.exports = grammar({
       optional(seq(kw($, 'when'), field('condition', $._expression))),
       optional(field('body', $.block)),
     ),
+
+    // `talk start with troop.x when c { say "..." reply "..." { goto y } }` of a `uw new <mod>` project.
+    talk_tree: $ => seq(
+      kw($, 'talk'),
+      field('name', $._name),
+      optional($.bracket_list),
+      repeat($._talk_head),
+      field('body', $.talk_block),
+    ),
+
+    _talk_head: $ => choice(
+      seq(kw($, 'with'), field('with', $._expression)),
+      seq(kw($, 'when'), field('condition', $._expression)),
+    ),
+
+    talk_block: $ => seq('{', repeat(choice($.talk_line, $.talk_goto, $.talk_close, $._statement)), '}'),
+
+    // `say "..."`, `reply "..." when c { ... }`
+    talk_line: $ => seq(
+      choice(kw($, 'say'), kw($, 'reply')),
+      field('text', $.string),
+      optional($.bracket_list),
+      repeat($._talk_head),
+      optional(field('body', $.talk_block)),
+    ),
+
+    talk_goto: $ => seq(kw($, 'goto'), field('to', $._name)),
+
+    talk_close: $ => prec.dynamic(1, kw($, 'close')),
+
+    when_statement: $ => seq(kw($, 'when'), choice(field('condition', $._expression), field('body', $.native_block))),
 
     // `new <kind> <id> like <record> { ... }`, dotted `new kind.id`, `new menu.m.option after ...`.
     new_declaration: $ => seq(
@@ -456,6 +496,11 @@ module.exports = grammar({
     every_declaration: $ => seq(
       kw($, 'every'),
       field('period', $._expression),
+      // the kit's longer kind of trigger
+      repeat(choice(
+        kw($, 'once'),
+        seq(choice(kw($, 'delay'), kw($, 'rearm')), $._expression),
+      )),
       optional(seq(kw($, 'when'), field('condition', $._expression))),
       field('body', $.block),
     ),
@@ -540,6 +585,7 @@ module.exports = grammar({
       $.let_statement,
       $.assignment,
       $.function_call,
+      $.member_expression,
       $.if_statement,
       $.for_statement,
       $.while_statement,
@@ -554,6 +600,7 @@ module.exports = grammar({
       $.require_statement,
       $.attempt_statement,
       $.cancel_statement,
+      $.when_statement,
     ),
 
     let_statement: $ => choice(
@@ -584,14 +631,14 @@ module.exports = grammar({
       ),
     ),
 
-    place: $ => seq(
+    place: $ => prec.dynamic(1, seq(
       field('path', $.dotted_name),
       optional(seq('[', field('index', $._expression), ']')),
       repeat(seq('.', field('field', $._name))),
-    ),
+    )),
 
     assignment: $ => seq(
-      field('left', $.place),
+      field('left', choice($.place, $.member_expression)),
       field('operator', choice(
         op($, '='),
         op($, '+='),
@@ -607,7 +654,7 @@ module.exports = grammar({
       kw($, 'if'),
       field('condition', $._expression),
       field('consequence', $.block),
-      optional(seq(
+      repeat(seq(
         kw($, 'else'),
         choice(field('alternative', $.if_statement), field('alternative', $.block)),
       )),
@@ -623,6 +670,7 @@ module.exports = grammar({
       field('variable', $._name),
       kw($, 'in'),
       $._for_range,
+      optional(kw($, 'backwards')),
       optional(seq(kw($, 'where'), field('condition', $._expression))),
       field('body', $.block),
     ),
@@ -634,10 +682,10 @@ module.exports = grammar({
       field('body', $.block),
     ),
 
-    return_statement: $ => seq(
+    return_statement: $ => prec.dynamic(2, seq(
       kw($, 'return'),
       optional(field('value', $._expression)),
-    ),
+    )),
 
     break_statement: $ => seq(kw($, 'break')),
 
@@ -753,6 +801,13 @@ module.exports = grammar({
         ),
         $._bit_expression,
       )),
+      // `x in kingdoms`, `x not in [a, b]`, `x in a..b`
+      prec.left(4, seq(
+        $._bit_expression,
+        optional(kw($, 'not')),
+        kw($, 'in'),
+        choice($.bracket_list, seq($._bit_expression, optional(seq(op($, '..'), $._bit_expression)))),
+      )),
     ),
 
     _bit_expression: $ => choice(
@@ -796,6 +851,7 @@ module.exports = grammar({
       $.dotted_name,
       $.index_expression,
       $.function_call,
+      $.member_expression,
       $.tuple_or_paren,
       $.start_expression,
       $.wait_expression,
@@ -827,6 +883,15 @@ module.exports = grammar({
       field('name', $._name),
       field('arguments', $.arguments),
     ),
+
+    // `troop(n).lord`, `slots[3].size`, `troop(n).relation(m)`
+    member_expression: $ => prec.left(9, seq(
+      field('object', choice($.function_call, $.index_expression, $.member_expression)),
+      choice(
+        seq('.', field('member', $._name), optional(field('arguments', $.arguments))),
+        seq('[', field('index', $._expression), ']'),
+      ),
+    )),
 
     arguments: $ => seq(
       '(',

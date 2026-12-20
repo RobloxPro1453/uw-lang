@@ -138,7 +138,7 @@ def keyword_groups(vocab):
         # The words of a `uw new <mod>` project's text, minus the ones that are operators above.
         "keywords": unique_sorted(
             (keywords or vocab["keywords"])
-            + [word for word in vocab["text_keywords"] if word not in vocab["operators"]]
+            + [word for word in vocab["text_keywords"] if word not in vocab["operators"] and word not in vocab["literals"]]
         ),
     }
 
