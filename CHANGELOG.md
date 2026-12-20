@@ -8,7 +8,7 @@
 - An unchanged project still rebuilds Native's 32 files byte for byte (compared with the kit's own output). Projects made before (`native_text = 2`) keep their old form and build as they did.
 - Zed and VS Code know the new text; the Zed grammar reads every file of a fresh export.
 - Interface, mission and menu code names its own `reg0` (`text_overlay = ui.text(…)`) where no other block reads it; `item_mesh.carry`, `party_flag.default_behavior`, `sound_flag.looping` and `music_situation.ambushed` replace the kit's prefixed names.
-- Interface code places an overlay in one line: `ui(title).position = (10, 700)` instead of `pos1.x = 10`, `pos1.y = 700` and `ui(title).position = pos1` (612 such lines in Native). `(x, y)` is a new position of its own; a position that later lines still read keeps its lines.
+- Interface code places an overlay in one line: `ui(title).position = (10, 700)` instead of `pos1.x = 10`, `pos1.y = 700` and `ui(title).position = pos1` (612 such lines in Native). `(x, y)` is a new position of its own; a position that later lines still read keeps its lines. A new position Native builds for one use (`pos2.init()`, its axes, then the use) is written the same way for any operation.
 - A position a block makes itself has a name: `player_agent_position = player_agent.position`, `entry_point_position = entry_point.position(3)` instead of `pos1`. Scripts and positions another block counts on keep their number.
 
 ## [0.4.0] - 2026-12-20

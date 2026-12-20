@@ -536,36 +536,49 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     fn placed(&mut self, at: usize, end: usize) -> Option<(String, usize)> {
         let code = |name: &str| self.native.atlas.op(name).map(|op| op.code);
         let axes = [code("position_set_x")?, code("position_set_y")?, code("position_set_z")?];
-        let place = self.ops[at].args.first()?.clone();
+        // Native's own `pos1.init()` first: then the position is a new one, as `(x, y)` makes it
+        let made = self.ops[at].code == code("init_position")? && self.ops[at].args.len() == 1;
+        let start = at + usize::from(made);
+        let place = self.ops.get(start)?.args.first()?.clone();
         let Arg::Int(number) = place else { return None };
-        if self.ops[at].code != axes[0] || !(0..REGISTERS).contains(&number) {
+        if !(0..REGISTERS).contains(&number) || made && self.ops[at].args[0] != place {
             return None;
         }
-        let mut user = at + 1;
-        while user < end && user - at < 3 && self.ops[user].code == axes[user - at] && self.ops[user].args.first() == Some(&place) {
+        // x, y and maybe z, in that order: a line says one list of operations, whichever record it is in
+        let mut user = start;
+        while user < end && user - start < 3 && self.ops[user].code == axes[user - start] && self.ops[user].args.first() == Some(&place) {
             user += 1;
         }
-        if user - at < 2 || user >= end {
+        if user - start < 2 || user >= end {
             return None;
         }
-        // what takes only the x and y of a position
+        let order: Vec<usize> = (start..user).collect();
+        // what takes only the x and y of a position; a new one, for whatever else takes a position (so that one
+        // text never stands for both)
         const TAKERS: [&str; 5] = ["overlay_set_position", "overlay_set_size", "overlay_set_area_size", "overlay_animate_to_position", "overlay_animate_to_size"];
         let taker = &self.ops[user];
         let name = &self.native.op_of(taker.code)?.name;
-        if !TAKERS.contains(&name.as_str()) || taker.args.last() != Some(&place) || taker.args[..taker.args.len() - 1].contains(&place) {
+        let mut at_place = taker.args.iter().enumerate().filter(|(_, arg)| **arg == place).map(|(n, _)| n);
+        let (Some(k), None) = (at_place.next(), at_place.next()) else { return None };
+        let overlay = TAKERS.contains(&name.as_str());
+        let fits = if made { !overlay && self.native.takes_position(taker.code, k) && !name.starts_with("position_") } else { overlay && k + 1 == taker.args.len() };
+        if !fits {
             return None;
         }
-        let values: Vec<&Arg> = (at..user).map(|i| self.ops[i].args.get(1)).collect::<Option<_>>()?;
-        if values.contains(&&place) || !self.place_free(number, at, user + 1, user - at) {
+        let values: Vec<&Arg> = order.iter().map(|i| self.ops[*i].args.get(1)).collect::<Option<_>>()?;
+        if values.contains(&&place) || !self.place_free(number, at, user + 1, user - start, made) {
             return None;
         }
-        let word = format!("pos{number}");
-        let said: Vec<String> = (at..user).map(|i| self.arg(i, 2).text).collect();
+        self.bare = vec![Reg::Position(number)];
+        let word = self.arg(user, k + 1).text;
+        let said: Vec<String> = order.iter().map(|i| self.arg(*i, 2).text).collect();
+        let spelled = self.spellings(user);
+        self.bare.clear();
         if said.iter().any(|text| text.contains([',', '"'])) {
             return None;
         }
         let pair = format!("({})", said.join(", "));
-        for text in self.spellings(user) {
+        for text in spelled {
             if text.matches(&word).count() != 1 || !says(&text, &word) {
                 continue;
             }
@@ -577,9 +590,10 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         None
     }
 
-    /// Does nothing read position register `number` that the lines `at..from` set the first `axes` axes of? A loop
+    /// Does nothing read position register `number` that the lines `at..from` set the first `axes` axes of (all of
+    /// it, when `made`)? A loop
     /// they stand in comes round again; what follows them may set those axes anew.
-    fn place_free(&self, number: i64, at: usize, from: usize, axes: usize) -> bool {
+    fn place_free(&self, number: i64, at: usize, from: usize, axes: usize, made: bool) -> bool {
         let codes = &self.native.codes;
         let place = Arg::Int(number);
         let takes = |op: &Op| {
@@ -604,7 +618,8 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         let whole = [code("init_position"), code("copy_position")];
         // what each open `try` or loop has set anew: an arm or a loop may not run, so what it sets counts
         // only inside it
-        let mut frames: Vec<Vec<bool>> = vec![vec![false; axes]];
+        // a new position is the same as Native's again only once something makes it anew
+        let mut frames: Vec<Vec<bool>> = vec![vec![false; axes + usize::from(made)]];
         for op in &self.ops[from..] {
             if op.code == codes.call_script {
                 return false;
@@ -883,7 +898,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         if let Some((Register::Position, at)) = name.and_then(register)
             && *arg == Arg::Int(at)
         {
-            return self.nicknames.get(&Reg::Position(at)).map(String::as_str);
+            return self.nicknames.get(&Reg::Position(at)).filter(|_| !self.bare.contains(&Reg::Position(at))).map(String::as_str);
         }
         let reg = register_of(arg)?;
         if let (Reg::Text(number), Arg::Int(_)) = (reg, arg) {

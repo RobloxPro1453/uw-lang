@@ -333,3 +333,22 @@ fn a_position_a_block_makes_itself_has_a_name() {
     let (text, _) = write::write_together(&native, &ops, &names, None, &outside).unwrap();
     assert!(text.contains("pos1"), "{text}");
 }
+
+#[test]
+fn a_new_position_is_written_where_it_is_used() {
+    let atlas = atlas();
+    let native = Native::new(&atlas).unwrap();
+    let ops = vec![
+        op(&atlas, "init_position", &["2"]),
+        op(&atlas, "position_set_x", &["2", "30"]),
+        op(&atlas, "position_set_y", &["2", "40"]),
+        op(&atlas, "agent_set_position", &[":other", "2"]),
+    ];
+    let names = |op: usize, arg: usize| (op < 3 && arg == 1 || op == 3 && arg == 2).then_some("pos2");
+    let registers = tidy::Registers::new(&native, &[]);
+    let together = write::Together { registers: Some(&registers), ..Default::default() };
+    let (text, exact) = write::write_together(&native, &ops, &names, None, &together).unwrap();
+    assert!(text.contains("(30, 40)") && text.lines().count() == 1, "{text}");
+    let back = read::read_exact(&native, &text, None, &exact).unwrap();
+    assert_eq!(native::first_difference(&ops, &back), None, "{text}");
+}
