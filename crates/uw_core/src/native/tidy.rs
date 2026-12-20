@@ -26,7 +26,10 @@ pub(super) const FIRST_NUMBER: i64 = 52;
 pub struct Exact {
     /// `None` when the record has the line twice, for different operations
     lines: HashMap<String, Option<Vec<Op>>>,
-    blocks: HashMap<String, Option<Vec<Op>>>,
+    /// by the block's lines: the block as it was written, and its operations
+    blocks: HashMap<String, (String, Option<Vec<Op>>)>,
+    /// what the text calls Native's registers: `{hero_name}` is `{s4}`
+    pub names: HashMap<String, Reg>,
 }
 
 impl Exact {
@@ -37,47 +40,50 @@ impl Exact {
         }
     }
     pub fn add_block(&mut self, text: &str, ops: &[Op]) {
-        let slot = self.blocks.entry(trimmed(text)).or_insert_with(|| Some(ops.to_vec()));
-        if slot.as_deref() != Some(ops) {
-            *slot = None;
+        let slot = self.blocks.entry(trimmed(text)).or_insert_with(|| (text.to_owned(), Some(ops.to_vec())));
+        if slot.1.as_deref() != Some(ops) {
+            slot.1 = None;
         }
     }
     /// [`Exact::add_block`] for a text already known, with the operations it truly stands for.
     pub fn set_block(&mut self, text: &str, ops: &[Op]) {
-        self.blocks.insert(trimmed(text), Some(ops.to_vec()));
+        self.blocks.insert(trimmed(text), (text.to_owned(), Some(ops.to_vec())));
     }
     pub fn line(&self, line: &str) -> Option<&[Op]> {
         self.lines.get(line.trim())?.as_deref()
     }
     pub fn block(&self, text: &str) -> Option<&[Op]> {
-        self.blocks.get(&trimmed(text))?.as_deref()
+        self.blocks.get(&trimmed(text))?.1.as_deref()
     }
     /// A text that stands for exactly `ops`.
     pub fn text_of(&self, ops: &[Op]) -> Option<&str> {
-        self.blocks.iter().filter(|(_, known)| known.as_deref().is_some_and(|known| super::first_difference(known, ops).is_none())).map(|(text, _)| text.as_str()).min()
+        self.blocks.values().filter(|(_, known)| known.as_deref().is_some_and(|known| super::first_difference(known, ops).is_none())).map(|(text, _)| text.as_str()).min()
     }
     /// The same without whole blocks: what a text with any change in it compiles to.
     pub fn lines_only(&self) -> Exact {
-        Exact { lines: self.lines.clone(), blocks: HashMap::new() }
+        Exact { lines: self.lines.clone(), blocks: HashMap::new(), names: self.names.clone() }
     }
     pub fn join(&mut self, other: Exact) {
+        self.names.extend(other.names);
         for (line, ops) in other.lines {
             match ops {
                 Some(ops) => self.add_line(&line, &ops),
                 None => drop(self.lines.insert(line, None)),
             }
         }
-        for (text, ops) in other.blocks {
+        for (key, (text, ops)) in other.blocks {
             match ops {
                 Some(ops) => self.add_block(&text, &ops),
-                None => drop(self.blocks.insert(text, None)),
+                None => drop(self.blocks.insert(key, (text, None))),
             }
         }
     }
 }
 
 fn trimmed(text: &str) -> String {
-    text.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
+    // in a `when { … }` a condition stands by itself; elsewhere `require` is before it
+    let text = text.strip_prefix("when").filter(|rest| rest.starts_with(char::is_whitespace)).unwrap_or(text);
+    text.lines().map(|line| line.trim()).map(|line| line.strip_prefix("require ").unwrap_or(line)).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
 /// Is what the reader made what the kit has? The reader's temporaries stand for the locals that carried
@@ -102,10 +108,18 @@ pub(super) fn alike(native: &Native, want: &[Op], got: &[Op]) -> bool {
 }
 
 fn plain(native: &Native, ops: &[Op]) -> Vec<Op> {
-    if let Some(filled) = plain_fill(ops) {
+    let mut ops = ops.to_vec();
+    // `{!}` only keeps a text out of the language files
+    for arg in ops.iter_mut().flat_map(|op| &mut op.args) {
+        if let Arg::Str(text) = arg
+            && text.starts_with("@{!}")
+        {
+            text.replace_range(1..4, "");
+        }
+    }
+    if let Some(filled) = plain_fill(&ops) {
         return filled;
     }
-    let mut ops = ops.to_vec();
     if let [first, second, ..] = ops.as_slice()
         && first.code == native.codes.assign
         && let ([dest, start], [changed, by]) = (first.args.as_slice(), second.args.as_slice())
@@ -297,6 +311,8 @@ pub struct Registers {
     needs: HashMap<String, HashSet<Reg>>,
     /// script -> what a caller reads after calling it
     after: HashMap<String, HashSet<Reg>>,
+    /// script -> what it, or a script it calls, gives another value
+    touches: HashMap<String, HashSet<Reg>>,
 }
 
 /// A block of the game, for [`Registers::new`].
@@ -319,6 +335,20 @@ impl Registers {
                 let known = out.needs.entry(format!("script_{script}")).or_default();
                 grown |= needs.iter().any(|reg| !known.contains(reg));
                 known.extend(needs);
+            }
+            if !grown {
+                break;
+            }
+        }
+        loop {
+            let mut grown = false;
+            for block in blocks {
+                let Some(script) = &block.script else { continue };
+                let mut own = out.given(native, &block.ops);
+                let known = out.touches.entry(format!("script_{script}")).or_default();
+                own.retain(|reg| !known.contains(reg));
+                grown |= !own.is_empty();
+                known.extend(own);
             }
             if !grown {
                 break;
@@ -353,6 +383,32 @@ impl Registers {
         }
     }
 
+    /// What `ops`, with the scripts they call, give another value.
+    pub fn given(&self, native: &Native, ops: &[Op]) -> HashSet<Reg> {
+        let mut out = HashSet::new();
+        for op in ops {
+            let Some(info) = native.op_of(op.code) else { continue };
+            if op.code == native.codes.call_script {
+                out.extend(op.args.first().into_iter().flat_map(|script| if let Arg::Str(script) = script { self.touches(script) } else { HashSet::new() }));
+            } else if info.name.starts_with("str_store_") {
+                out.extend(op.args.first().and_then(register_of));
+            } else if info.lhs {
+                out.extend(op.args.first().and_then(register_of).filter(|reg| matches!(reg, Reg::Number(_))));
+            }
+        }
+        out
+    }
+
+    /// What `script_x` and the scripts it calls give another value.
+    pub fn touches(&self, script: &str) -> HashSet<Reg> {
+        self.touches.get(script).cloned().unwrap_or_default()
+    }
+
+    /// What `script_x` reads that its caller set.
+    pub(super) fn needs(&self, script: &str) -> HashSet<Reg> {
+        self.needs.get(script).cloned().unwrap_or_default()
+    }
+
     /// What the callers of a script read once it is done.
     pub fn after(&self, script: &str) -> HashSet<Reg> {
         self.after.get(&format!("script_{script}")).cloned().unwrap_or_default()
@@ -360,21 +416,42 @@ impl Registers {
 
     /// The registers `ops` reads before it surely sets them.
     pub fn reads_first(&self, native: &Native, ops: &[Op]) -> HashSet<Reg> {
-        let (mut reads, mut set) = (HashSet::new(), HashSet::new());
-        let mut depth = 0i32;
+        /// A `try` or loop being read: what was set before it, what each arm set, and whether its last arm may
+        /// be left out.
+        struct Open {
+            before: HashSet<Reg>,
+            arms: Vec<HashSet<Reg>>,
+            asks: bool,
+        }
+        let (mut reads, mut set): (HashSet<Reg>, HashSet<Reg>) = Default::default();
+        let mut open: Vec<Open> = Vec::new();
         // `ops` may begin inside an arm: the arms after it are not for this way through
         let mut passing = false;
         for op in ops {
             let Some(info) = native.op_of(op.code) else { continue };
             if op.code == native.codes.try_begin || info.name.starts_with("try_for_") {
-                depth += 1;
+                open.push(Open { before: set.clone(), arms: Vec::new(), asks: op.code != native.codes.try_begin });
             } else if op.code == native.codes.try_end {
-                depth -= 1;
-                if depth < 0 {
-                    (depth, passing) = (0, false);
+                match open.pop() {
+                    Some(Open { before, mut arms, asks }) => {
+                        arms.push(std::mem::take(&mut set));
+                        set = if asks { before } else { arms.into_iter().reduce(|a, b| &a & &b).unwrap_or_default() };
+                    }
+                    None => passing = false,
                 }
-            } else if matches!(info.name.as_str(), "else_try" | "else_try_begin") && depth == 0 {
-                passing = true;
+            } else if op.code == native.codes.else_try {
+                match open.last_mut() {
+                    Some(last) => {
+                        let before = last.before.clone();
+                        last.arms.push(std::mem::replace(&mut set, before));
+                        last.asks = false;
+                    }
+                    None => passing = true,
+                }
+            } else if info.can_fail && !info.lhs
+                && let Some(last) = open.last_mut()
+            {
+                last.asks = true;
             }
             if passing {
                 continue;
@@ -402,7 +479,7 @@ impl Registers {
                     },
                 }
             }
-            if depth == 0 && sets_first {
+            if sets_first {
                 set.extend(op.args.first().and_then(register_of));
             }
         }
@@ -412,7 +489,7 @@ impl Registers {
 
 impl Native<'_> {
     /// Every text with a `{…}` a thing of the game carries (a string, a menu's text).
-    fn texts_of(&self, reference: &str) -> Vec<String> {
+    pub(super) fn texts_of(&self, reference: &str) -> Vec<String> {
         fn walk(value: &serde_json::Value, out: &mut Vec<String>) {
             match value {
                 serde_json::Value::String(text) if text.contains('{') => out.push(text.clone()),

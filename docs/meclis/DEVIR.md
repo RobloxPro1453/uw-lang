@@ -2,6 +2,27 @@
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
+## YARIM İŞ (2026-12-20): dili kolaylaştırma — önce burayı oku
+
+Sahibinin isteği: "hepsini yap … felsefesi, mantığı, düşünme yapısı, her şey kolay olsun". Yalnız yerelde commit'li, **yayınlanmadı**.
+
+**Bitti (oyunun tamamı dışa aktarıldı, her kayıt kendi geri-okuma kanıtından geçti; 32 dosya derlendi):**
+- `require` 6400 → 1015: döngüde `where` / `if … { continue }`, son kolda iç içe `if`, `when { … }` içinde yalın koşul, basit tetikte başlıkta `when` (`native/shape.rs`, `syntax.rs`, `write.rs`, `read.rs`, `form.rs`).
+- Ham `else_try()` blokları 0; `slots[` yerine `x[…]`; evet/hayır değerleri `true/false`, `if x`, `not x`; `message("…")`; `on agent_spawn(agent)`.
+- Bloğun kendi yazmaçları isimli (`{hero_name}`); dışarıyla paylaşılan `s4`/`reg3` numarasıyla kalır (4080 atama).
+
+**Yarım:** `crates/uw_decomp/src/project/talk.rs` (konuşma ağacı: `talk` / `say` / `reply` / `goto` / `close`) yazıldı ama `project/mod.rs`'e `mod talk;` olarak bağlanmadı, hiç derlenmedi, testleri koşmadı. Bağlanacak yerler:
+1. `project::export`: dosyanın diyalog metinleri `talk::fold(texts, plan)`; `None` ise düz kalsın; `kept` toplamı `write_kept` ile `.uw/native.talk`'a.
+2. `layout::dialog_files`: satır, `Plan::root` satırının dosyasına.
+3. `load.rs`, `verify_with`, `lsp/native_text.rs` (`errors`, `headers`): `split_records` yerine `talk::pieces`; hata satırı `Piece::at_line`; `Parsed`'a satır haritası (`removed.rs` `lines_with`). `load.rs`'teki çekirdek kelime listesinden `talk`/`reply` çıkar.
+4. `order_dialogs`: dosyasında dayanağı olmayan yeni `say` satırı durumunun başına (şimdi sona, hiç görünmüyor), `reply` sona; birim testi güncelle. Koşulsuz ve kişisiz yeni `start` satırı hata olsun; `goto` ile gidilen ama satırı olmayan yeni durum hata olsun.
+
+**Sonra:** geçici `UW_WHY` izlerini sil (`write.rs`, `shape.rs`, `readable.rs`); yeni davranışlara test; `uw_core`, `uw_decomp`, `uw_cli --test native_project` testleri (bu değişikliklerle HİÇ koşulmadı, eski yazımı bekleyenler kırılabilir); 32/32'yi gerçek Native çıktısıyla karşılaştır (bu turda yalnız derlendi, karşılaştırılmadı); dilbilgisi (tree-sitter), LSP, VS Code/Zed; README (`uw new`), CHANGELOG, belgeler; filtreli yayın, sürüm yok.
+
+**Bulut (koşu 50638932692) kırmızı:** tek neden `uw_decomp/tests/project_t044.rs:121` "the README stays short"; `project/mod.rs`'teki README kısaltılınca düzelir.
+
+Deneme: `cargo build -p uw_cli --bin uw`, `uw new <boş klasör> --atlas target/uw-staging/atlas.json` (`UW_WHY=1` geri düşen kayıtları yazar; bilinen 2: `total_defeat`, `dlga_start:close_window`), `uw build <klasör> --atlas … --no-install`. `examples/merchant/main.uw` ve `docs/.assets/` bu işin değil, commit'leme.
+
 ## Şu an durum (2026-12-20: odak derleyici)
 
 - **Studio rafta** (VISION 2026-12-19): `studio/` klasörüne dokunulmaz. Son hâli `a7c4c1df` (5 sayfa, eski editörler

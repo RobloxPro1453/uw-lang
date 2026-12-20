@@ -12,13 +12,15 @@ pub trait Blocks {
     /// The block at `path` of the record as text. `said` is the text the game shows right after it; it comes
     /// back with the block's values in it (`{center.name}`), and the block without the lines that fetched them.
     fn text(&mut self, path: &[usize], block: &Json, said: Option<&str>) -> (String, Option<String>);
+    /// The text of a condition's block the way `when { … }` holds it.
+    fn bare(&self, text: &str) -> String;
     /// Does `text`, with what is said after it, compile to this very block?
     fn reads_as(&mut self, text: &str, block: &Json, said: Option<(&str, &str)>) -> bool;
 }
 
 /// The line that stands for a text shown after a block.
 pub fn said_line(text: &str) -> String {
-    let mut out = String::from("display.message(");
+    let mut out = String::from("message(");
     write_str(text, &mut out);
     out + ")"
 }
@@ -85,7 +87,7 @@ pub(super) fn short_name<'f>(schema: &Schema, field: &'f Field) -> &'f str {
 }
 
 pub fn print(atlas: &Atlas, schema: &Schema, entry: &Entry, paths: &[Vec<usize>], blocks: &mut dyn Blocks) -> String {
-    let mut form = Form { atlas, schema, entry, paths, blocks, out: String::new() };
+    let mut form = Form { atlas, schema, entry, paths, blocks, out: String::new(), given: Vec::new() };
     let values: Vec<&Json> = items(&entry.value).map(|items| items.iter().collect()).unwrap_or_default();
     if form.special(&values).is_none() {
         form.out.clear();
@@ -101,6 +103,8 @@ struct Form<'a, 'b> {
     paths: &'a [Vec<usize>],
     blocks: &'b mut dyn Blocks,
     out: String,
+    /// what the head of the trigger at hand names
+    given: Vec<String>,
 }
 
 impl Form<'_, '_> {
@@ -206,16 +210,13 @@ impl Form<'_, '_> {
         }
         let parts: Option<Vec<&str>> = text.lines().map(|line| line.strip_prefix("require ")).collect();
         if let Some(parts) = parts {
-            let many = parts.len() > 1;
-            let parts: Vec<String> =
-                parts.iter().map(|part| if many && part.contains(" or ") { format!("({part})") } else { (*part).to_owned() }).collect();
-            let joined = parts.join(" and ");
+            let joined = joined(&parts);
             let said = said.zip(shown.as_deref());
             if joined.len() <= WIDE && !joined.contains('{') && self.blocks.reads_as(&format!("require {joined}"), cond, said) {
                 return Some((Condition::Line(joined), shown));
             }
         }
-        Some((Condition::Lines(text), shown))
+        Some((Condition::Lines(self.blocks.bare(&text)), shown))
     }
 
     /// `every 1 hour { … }`, `on agent_spawn { … }`, with the delay and re-arm time of the full kind.
@@ -225,7 +226,30 @@ impl Form<'_, '_> {
         self.out.push_str(&head);
         let at = |n: usize| [path, &[n]].concat();
         match parts.as_slice() {
-            [_, body] => self.arm(depth, None, (&at(1), body)),
+            [_, body] => {
+                // what such a trigger asks first is its `when`
+                let path = at(1);
+                if !self.is_block(&path) {
+                    return None;
+                }
+                let text = self.handed(&path, body, &head);
+                let asked: Vec<&str> = text
+                    .lines()
+                    .map_while(|line| line.strip_prefix("require "))
+                    .filter(|line| ![",", "[", " and", " or"].iter().any(|end| line.ends_with(end)))
+                    .collect();
+                let rest: String = text.lines().skip(asked.len()).map(|line| format!("{line}\n")).collect();
+                let cond = joined(&asked);
+                let fits = !asked.is_empty() && cond.len() <= WIDE && !cond.contains('{') && !rest.trim().is_empty();
+                let when = fits && {
+                    let given = self.given_lines();
+                    self.blocks.reads_as(&format!("{given}require {cond}\n{rest}"), body, None)
+                };
+                self.out.push_str(&if when { format!(" when {cond} {{\n") } else { " {\n".to_owned() });
+                self.lines(depth + 1, if when { &rest } else { &text });
+                self.line(depth, "}");
+                Some(())
+            }
             [_, delay, again, cond, body] => {
                 let (delay, again) = (number_text(delay)?, number_text(again)?);
                 if delay != "0" {
@@ -236,10 +260,44 @@ impl Form<'_, '_> {
                 } else if again != "0" {
                     self.out.push_str(&format!(" rearm {again}"));
                 }
+                if items(cond).is_some_and(|ops| ops.is_empty()) && head.starts_with("on ") && delay == "0" && again == "0" && self.is_block(&at(4)) {
+                    let text = self.handed(&at(4), body, &head);
+                    self.out.push_str(" {\n");
+                    self.lines(depth + 1, &text);
+                    self.line(depth, "}");
+                    return Some(());
+                }
                 self.arm(depth, Some((&at(3), cond)), (&at(4), body))
             }
             _ => None,
         }
+    }
+
+    /// The body of a trigger. What the game hands it goes into the head, `on agent_spawn(agent)`, when the body
+    /// begins by naming it.
+    fn handed(&mut self, path: &[usize], body: &Json, head: &str) -> String {
+        let (text, _) = self.blocks.text(path, body, None);
+        let mut names: Vec<&str> = Vec::new();
+        for line in text.lines().filter(|_| head.starts_with("on ")) {
+            let Some((name, n)) = line.split_once(" = trigger.param_") else { break };
+            let Ok(n) = n.parse::<usize>() else { break };
+            if !is_word(name) || n <= names.len() || n > 8 {
+                break;
+            }
+            names.resize(n - 1, "_");
+            names.push(name);
+        }
+        self.given = names.iter().map(|name| (*name).to_owned()).collect();
+        if names.is_empty() {
+            return text;
+        }
+        self.out.push_str(&format!("({})", names.join(", ")));
+        let used = names.iter().filter(|name| **name != "_").count();
+        text.lines().skip(used).map(|line| format!("{line}\n")).collect()
+    }
+
+    fn given_lines(&self) -> String {
+        given_lines(&self.given)
     }
 
     fn interval(&self, interval: &Json) -> Option<String> {
@@ -577,6 +635,18 @@ pub(super) fn constants_value(atlas: &Atlas, text: &str) -> Option<String> {
     Some(total.to_decimal())
 }
 
+/// What a trigger's head names, as the lines that fetch it.
+fn given_lines(names: &[String]) -> String {
+    names.iter().enumerate().filter(|(_, name)| *name != "_").map(|(n, name)| format!("{name} = trigger.param_{}\n", n + 1)).collect()
+}
+
+/// Conditions that must all hold, on one line.
+fn joined(parts: &[&str]) -> String {
+    let many = parts.len() > 1;
+    let parts: Vec<String> = parts.iter().map(|part| if many && part.contains(" or ") { format!("({part})") } else { (*part).to_owned() }).collect();
+    parts.join(" and ")
+}
+
 /// `168.0` is `168`.
 fn number_text(value: &Json) -> Option<String> {
     let text = matches!(value, Json::Number(_)).then(|| value.to_string())?;
@@ -767,6 +837,27 @@ impl<'t> Parser<'t, '_> {
         if word.is_empty() { Err(format!("line {}: expected {what}", self.line)) } else { Ok(word) }
     }
 
+    /// [`Parser::code`] for a text that `first`, lines the file has no place for, go before.
+    fn code_after(&mut self, first: &str, text: &str, (line, col): (usize, usize)) -> Result<Value, String> {
+        if first.is_empty() {
+            return self.code(None, text, (line, col));
+        }
+        // a `when` at the start has to stay there
+        let more = first.matches('\n').count();
+        let joined = match text.strip_prefix("when ") {
+            Some(rest) => format!("when {first}{rest}"),
+            None => format!("{first}{text}"),
+        };
+        let compile = self.compile.as_mut().ok_or_else(|| format!("line {line}: code cannot be read here"))?;
+        compile(&joined).map(Value::Block).map_err(|error| {
+            let own = error.strip_prefix("line ").and_then(|rest| rest.split_once(':')).and_then(|(n, rest)| Some((n.parse::<usize>().ok()?, rest)));
+            match own {
+                Some((n, rest)) if n > more => shift_position(format!("line {}:{rest}", n - more), line, col),
+                _ => format!("line {line}: {}", own.map_or(error.as_str(), |(_, rest)| rest.trim_start())),
+            }
+        })
+    }
+
     /// Compiles `first` (a line of its own) and the text after it, which starts at `line`:`col`.
     fn code(&mut self, first: Option<&str>, text: &str, (line, col): (usize, usize)) -> Result<Value, String> {
         let Some(compile) = self.compile.as_mut() else {
@@ -818,8 +909,9 @@ impl<'t> Parser<'t, '_> {
         self.skip_spaces();
         if self.peek() == Some('{') {
             self.bump();
-            let at = (self.line, self.col);
-            return Ok(Code { text: self.block_text()?, at });
+            // the text begins with `when`: its lines may be conditions
+            let at = (self.line, self.col.saturating_sub("when ".len()).max(1));
+            return Ok(Code { text: format!("when {}", self.block_text()?), at });
         }
         // the word `require ` takes the columns of `when `, which is three shorter
         let at = (self.line, self.col.saturating_sub("require ".len()).max(1));
@@ -856,7 +948,7 @@ impl<'t> Parser<'t, '_> {
     }
 
     /// `[when …] { [when { … }] body }`: the condition and the body.
-    fn arm(&mut self) -> Result<(Value, Value), String> {
+    fn arm(&mut self, given: &str) -> Result<(Value, Value), String> {
         let mut cond = if self.take("when") { Some(self.when()?) } else { None };
         self.expect('{')?;
         let mark = self.mark();
@@ -870,7 +962,7 @@ impl<'t> Parser<'t, '_> {
         }
         let at = (self.line, self.col);
         let text = self.block_text()?;
-        let body = self.code(None, &text, at)?;
+        let body = self.code_after(given, &text, at)?;
         Ok((cond.unwrap_or_else(empty_block), body))
     }
 
@@ -900,6 +992,23 @@ impl<'t> Parser<'t, '_> {
             }
             n
         };
+        let mut given = Vec::new();
+        if first == "on" {
+            self.skip_spaces();
+            if self.peek() == Some('(') {
+                self.bump();
+                loop {
+                    given.push(self.needed_word("a name for what the game hands over")?);
+                    self.skip_spaces();
+                    match self.bump() {
+                        Some(',') => {}
+                        Some(')') => break,
+                        _ => return Err(format!("line {line}: expected `,` or `)`: `on agent_killed_or_wounded(dead, killer)`")),
+                    }
+                }
+            }
+        }
+        let given = given_lines(&given);
         let zero = || Value::Int("0".into());
         let (mut delay, mut again) = (zero(), zero());
         if kind == Trigger::Full {
@@ -912,22 +1021,34 @@ impl<'t> Parser<'t, '_> {
                 again = self.number("the re-arm time")?;
             }
         }
-        let has_when = self.line;
-        let (cond, body) = self.arm()?;
-        Ok(Value::Tuple(match kind {
-            Trigger::Full => vec![interval, delay, again, cond, body],
-            Trigger::Simple if cond == empty_block() => vec![interval, body],
-            Trigger::Simple => {
-                return Err(format!("line {has_when}: this kind of trigger has no `when`; begin its body with `require …`"));
+        if kind == Trigger::Full {
+            let (cond, body) = self.arm(&given)?;
+            return Ok(Value::Tuple(vec![interval, delay, again, cond, body]));
+        }
+        // this kind has one block: what it asks stands at its start
+        let cond = if self.take("when") { Some(self.when_code()?) } else { None };
+        self.expect('{')?;
+        let at = (self.line, self.col);
+        let text = self.block_text()?;
+        let body = match cond {
+            None => self.code_after(&given, &text, at)?,
+            Some(cond) => {
+                // the lines between the two keep their places
+                let gap = at.0.saturating_sub(cond.at.0 + cond.text.matches('\n').count()).saturating_sub(usize::from(text.starts_with('\n')));
+                let joined = format!("{}{}\n{text}", cond.text, "\n".repeat(gap));
+                let shift = usize::from(!text.starts_with('\n') && gap == 0);
+                let joined = if text.starts_with('\n') { joined.replacen(&format!("\n{text}"), &text, 1) } else { joined };
+                self.code_after(&given, &joined, (cond.at.0 - shift.min(cond.at.0 - 1), cond.at.1))?
             }
-        }))
+        };
+        Ok(Value::Tuple(vec![interval, body]))
     }
 
     fn option(&mut self) -> Result<Value, String> {
         let id = self.needed_word("the option's name")?;
         let text = self.quoted("what the option says")?;
         let door = if self.take("door") { Some(self.quoted("the door's name")?) } else { None };
-        let (cond, body) = self.arm()?;
+        let (cond, body) = self.arm("")?;
         let mut parts = vec![Value::Str(id), cond, Value::Str(text), body];
         parts.extend(door.map(Value::Str));
         Ok(Value::Tuple(parts))

@@ -190,7 +190,7 @@ fn printed_id(atlas: Option<&Atlas>, schema: &Schema, bare: &str) -> String {
 /// The bare record id a parsed header names: a project header is the record's game name
 /// (`faction swadia`), whose reference (`fac_kingdom_1`) belongs to this table (P5b). A header
 /// that is not such a name stays what it is, and the caller reports it as before.
-fn parsed_id(atlas: Option<&Atlas>, schema: &Schema, header: &str) -> String {
+pub fn parsed_id(atlas: Option<&Atlas>, schema: &Schema, header: &str) -> String {
     let Some(atlas) = atlas else { return header.to_owned() };
     let Some(reference) = atlas.reference_for(header) else { return header.to_owned() };
     let Some(tag) = ref_tag(atlas, schema) else { return header.to_owned() };
