@@ -194,6 +194,7 @@ impl<'n, 'a> Block<'n, 'a> {
         match self.registers.get(name) {
             Some(Reg::Text(n)) => Some((Register::Text, *n)),
             Some(Reg::Number(n)) => Some((Register::Reg, *n)),
+            Some(Reg::Position(n)) => Some((Register::Position, *n)),
             None => register(name),
         }
     }

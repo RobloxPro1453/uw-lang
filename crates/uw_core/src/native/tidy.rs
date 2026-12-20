@@ -10,11 +10,12 @@ use std::collections::{HashMap, HashSet};
 use super::read::is_temp;
 use super::{Arg, Native, Op, REG0, REGISTERS};
 
-/// A text register (`s4`) or a number register (`reg4`).
+/// A text register (`s4`), a number register (`reg4`) or a position register (`pos4`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Reg {
     Text(i64),
     Number(i64),
+    Position(i64),
 }
 
 /// Where the values of `{…}` go: registers no Native text of one line reaches for together with them.
@@ -190,13 +191,14 @@ fn plain_fill(ops: &[Op]) -> Option<Vec<Op>> {
         Some(match reg {
             Reg::Text(_) => Reg::Text(FIRST_TEXT + at),
             Reg::Number(_) => Reg::Number(FIRST_NUMBER + at),
+            Reg::Position(_) => return None,
         })
     };
     let mut out = Vec::new();
     for reg in &order {
         let mut op = setters[sets.iter().position(|set| set == reg)?].clone();
         op.args[0] = match fresh(*reg)? {
-            Reg::Text(n) => Arg::Int(n),
+            Reg::Text(n) | Reg::Position(n) => Arg::Int(n),
             Reg::Number(n) => Arg::Int(REG0 + n),
         };
         out.push(op);
@@ -217,6 +219,7 @@ pub(super) fn written(reg: Reg) -> String {
     match reg {
         Reg::Text(n) => format!("s{n}"),
         Reg::Number(n) => format!("reg{n}"),
+        Reg::Position(n) => format!("pos{n}"),
     }
 }
 
@@ -226,6 +229,22 @@ pub(super) fn register_of(arg: &Arg) -> Option<Reg> {
         Arg::Int(n) if (0..REGISTERS).contains(n) => Some(Reg::Text(*n)),
         _ => None,
     }
+}
+
+/// The position registers `ops` hands to operations that take a position.
+pub fn positions(native: &Native, ops: &[Op]) -> HashSet<Reg> {
+    let mut out = HashSet::new();
+    for op in ops {
+        for (n, arg) in op.args.iter().enumerate() {
+            if let Arg::Int(k) = arg
+                && (0..REGISTERS).contains(k)
+                && native.takes_position(op.code, n)
+            {
+                out.insert(Reg::Position(*k));
+            }
+        }
+    }
+    out
 }
 
 /// The register `{s4}`, `{reg5}`, `{reg5?a:b}` names: what stands between the braces, and what follows the name.
@@ -297,6 +316,7 @@ pub(super) fn gathered(native: &Native, ops: &[Op], registers: &Registers, outsi
             let sets = op.args.first().and_then(register_of).filter(|reg| match reg {
                 Reg::Text(_) => info.name.starts_with("str_store_"),
                 Reg::Number(_) => info.lhs && !info.name.starts_with("val_"),
+                Reg::Position(_) => false,
             });
             if let Some(reg) = sets.filter(|reg| wanted.contains(reg)) {
                 wanted.retain(|other| *other != reg);
@@ -520,6 +540,16 @@ impl Registers {
 }
 
 impl Native<'_> {
+    /// Does operand `n` (from 0) of the operation take a position register, by the name the kit gives it?
+    pub(super) fn takes_position(&self, code: u64, n: usize) -> bool {
+        let Some(info) = self.op_of(code) else { return false };
+        let param = match self.words.params.get(&info.name) {
+            Some(params) => params.get(n).map(String::as_str),
+            None => info.signature.split('<').skip(1).nth(n).and_then(|part| part.split('>').next()),
+        };
+        param.is_some_and(|param| param.contains("pos"))
+    }
+
     /// Every text with a `{…}` a thing of the game carries (a string, a menu's text).
     pub(super) fn texts_of(&self, reference: &str) -> Vec<String> {
         fn walk(value: &serde_json::Value, out: &mut Vec<String>) {

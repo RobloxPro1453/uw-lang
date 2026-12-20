@@ -309,3 +309,27 @@ fn a_place_for_an_overlay_is_written_where_it_is_used() {
     let (text, _) = write::write_together(&native, &kept, &names, None, &together).unwrap();
     assert!(!text.contains("(10, 700)"), "{text}");
 }
+
+#[test]
+fn a_position_a_block_makes_itself_has_a_name() {
+    let atlas = atlas();
+    let native = Native::new(&atlas).unwrap();
+    let ops = vec![
+        op(&atlas, "agent_get_position", &["1", ":player_agent"]),
+        op(&atlas, "agent_set_position", &[":other", "1"]),
+    ];
+    let names = |op: usize, arg: usize| (op == 0 && arg == 1 || op == 1 && arg == 2).then_some("pos1");
+    let registers = tidy::Registers::new(&native, &[]);
+    let together = write::Together { registers: Some(&registers), ..Default::default() };
+    let (text, exact) = write::write_together(&native, &ops, &names, None, &together).unwrap();
+    assert!(text.contains("player_agent_position = ") && !text.contains("pos1"), "{text}");
+    let back = read::read_exact(&native, &text, None, &exact).unwrap();
+    assert_eq!(native::first_difference(&ops, &back), None, "{text}");
+
+    // a script's callers may read it, another block may count on it: there it stays `pos1`
+    let (text, _) = write::write_together(&native, &ops, &names, Some("some_script"), &together).unwrap();
+    assert!(text.contains("pos1"), "{text}");
+    let outside = write::Together { registers: Some(&registers), outside: [tidy::Reg::Position(1)].into(), ..Default::default() };
+    let (text, _) = write::write_together(&native, &ops, &names, None, &outside).unwrap();
+    assert!(text.contains("pos1"), "{text}");
+}

@@ -311,6 +311,37 @@ pub(super) fn nicknames(
                 mine.remove(&reg);
             }
         }
+        // a position is named only where a block that is no script makes it itself, and no script it calls
+        // may read it
+        if !script {
+            let makes = info.name.ends_with("get_position") || info.name == "init_position" || info.name == "copy_position";
+            for (n, arg) in op.args.iter().enumerate() {
+                if let Arg::Int(k) = arg
+                    && (0..super::REGISTERS).contains(k)
+                    && !(n == 0 && makes)
+                    && native.takes_position(op.code, n)
+                    && !mine.contains(&Reg::Position(*k))
+                {
+                    kept.insert(Reg::Position(*k));
+                }
+            }
+            if called {
+                kept.extend(mine.iter().copied().filter(|reg| matches!(reg, Reg::Position(_))));
+            }
+            if makes
+                && let Some(Arg::Int(k)) = op.args.first()
+                && (0..super::REGISTERS).contains(k)
+                && native.takes_position(op.code, 0)
+            {
+                let reg = Reg::Position(*k);
+                mine.insert(reg);
+                let name = name_of(native, op, reg);
+                match given.iter_mut().find(|(known, _)| *known == reg) {
+                    Some((_, names)) => names.push(name),
+                    None => given.push((reg, vec![name])),
+                }
+            }
+        }
         if sets && !changes
             && let Some(reg) = op.args.first().and_then(register)
         {
@@ -347,6 +378,7 @@ fn plain_name(reg: Reg) -> &'static str {
     match reg {
         Reg::Text(_) => "text",
         Reg::Number(_) => "number",
+        Reg::Position(_) => "position",
     }
 }
 
@@ -363,6 +395,13 @@ fn name_of(native: &Native, op: &Op, reg: Reg) -> String {
         }
         _ => None,
     };
+    if let Reg::Position(_) = reg {
+        // `agent_get_position` with `:player_agent` -> `player_agent_position`
+        return match info.strip_suffix("_get_position") {
+            Some(what) => format!("{}_position", whose.as_deref().filter(|_| matches!(op.args.get(1), Some(Arg::Str(_)))).unwrap_or(what)),
+            None => plain_name(reg).to_owned(),
+        };
+    }
     if info.starts_with("str_store_") && info.contains("name") {
         return whose.map_or("name".to_owned(), |whose| format!("{whose}_name"));
     }

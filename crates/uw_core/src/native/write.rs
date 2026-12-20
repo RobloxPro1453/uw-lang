@@ -81,7 +81,13 @@ fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&
         let legal = |name: &str| !locals.contains(name) && !is_temp(&format!(":{name}")) && register(name).is_none() && !native.is_taken(name) && word_like(name) && name != "playername";
         writer.nicknames = super::shape::nicknames(native, renamed, registers, &together.outside, &together.names, &legal, script.is_some());
     }
-    for (structured, answers) in [(true, script.is_some() && together.registers.is_some()), (true, false), (false, false)] {
+    // a name for a position that does not read back is left out
+    let tries = [(true, script.is_some() && together.registers.is_some()), (true, false), (false, false)];
+    let plain = writer.nicknames.keys().any(|reg| matches!(reg, Reg::Position(_)));
+    for (n, (structured, answers)) in tries.into_iter().chain(tries.into_iter().filter(|_| plain)).enumerate() {
+        if n == tries.len() {
+            writer.nicknames.retain(|reg, _| !matches!(reg, Reg::Position(_)));
+        }
         writer.restart();
         writer.answers = answers;
         if structured {
@@ -482,6 +488,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             let fits = match reg {
                 Reg::Text(_) => info.name.starts_with("str_store_"),
                 Reg::Number(_) => info.lhs && !info.name.starts_with("val_"),
+                Reg::Position(_) => false,
             };
             let leans = !says.is_empty() || op.args[1..].iter().filter_map(register_of).any(|reg| matches!(reg, Reg::Number(_)) || info.name.contains("_reg"));
             let hidden = self.together.apart && op.args[1..].iter().any(|arg| local(arg).is_some());
@@ -873,6 +880,11 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     /// The name of the register operand `n` is.
     fn nickname(&self, i: usize, n: usize, name: Option<&str>) -> Option<&str> {
         let arg = &self.ops[i].args[n - 1];
+        if let Some((Register::Position, at)) = name.and_then(register)
+            && *arg == Arg::Int(at)
+        {
+            return self.nicknames.get(&Reg::Position(at)).map(String::as_str);
+        }
         let reg = register_of(arg)?;
         if let (Reg::Text(number), Arg::Int(_)) = (reg, arg) {
             let stored = n == 1 && self.native.op_of(self.ops[i].code).is_some_and(|op| op.name.starts_with("str_store_"));
