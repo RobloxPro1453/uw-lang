@@ -33,6 +33,7 @@ mod docs;
 mod inlay;
 mod intel;
 mod native;
+mod native_text;
 mod semantic;
 mod signatures;
 mod workspace;
@@ -1557,6 +1558,8 @@ struct Server<R: BufRead + Send + 'static, W: Write> {
     /// Shared Native kit docs + `uw view` summaries (None in the small unit-test server,
     /// which injects its own `hover` provider).
     native: Option<Arc<native::NativeDocs>>,
+    /// `uw new <mod>` projects: Native's records as text.
+    texts: native_text::TextProjects,
     /// Workspace roots announced by `initialize` (`rootUri`/`rootPath`/`workspaceFolders`).
     roots: Vec<PathBuf>,
     /// Whether the client supports dynamic registration of didChangeWatchedFiles.
@@ -1649,6 +1652,7 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             hover,
             completion,
             native: None,
+            texts: Default::default(),
             roots: Vec::new(),
             client_dynamic_watch: false,
             inlay: inlay::InlayConfig::default(),
@@ -2914,6 +2918,77 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
         Value::Array(locations)
     }
 
+    /// A message about a file of a `uw new <mod>` project; true when it is answered here.
+    fn handle_native_text(&mut self, method: &str, id: Option<&Value>, params: &Value) -> bool {
+        // colours come from the words alone, so the core's own answer serves
+        if !method.starts_with("textDocument/") || method.starts_with("textDocument/semanticTokens") {
+            return false;
+        }
+        let Some(uri) = params.pointer("/textDocument/uri").and_then(Value::as_str).map(str::to_owned) else { return false };
+        let path = uri_to_path(&uri);
+        let Some(folder) = native_text::folder_of(&path) else { return false };
+        match method {
+            "textDocument/didOpen" | "textDocument/didChange" => {
+                let Some(text) = (if method == "textDocument/didOpen" {
+                    params.pointer("/textDocument/text").and_then(Value::as_str).map(str::to_owned)
+                } else {
+                    let changes = params.get("contentChanges").and_then(Value::as_array);
+                    self.docs.get(&uri).zip(changes).map(|(text, changes)| {
+                        changes.iter().fold(text.clone(), |text, change| {
+                            let new = change.get("text").and_then(Value::as_str).unwrap_or_default();
+                            change.get("range").map_or_else(|| new.to_owned(), |range| splice_range(&text, range, new))
+                        })
+                    })
+                }) else {
+                    return true;
+                };
+                if let Some(version) = params.pointer("/textDocument/version").and_then(Value::as_i64) {
+                    self.versions.insert(uri.clone(), version);
+                }
+                // what stands on the disk is checked in the background and does not speak for a changed file
+                if method == "textDocument/didChange" {
+                    self.dirty.insert(uri.clone());
+                } else {
+                    self.dirty.remove(&uri);
+                }
+                let diags = self.texts.errors(&folder, &path, &text);
+                self.docs.insert(uri.clone(), text);
+                self.publish(&uri, diags);
+            }
+            "textDocument/didSave" => {
+                self.dirty.remove(&uri);
+                self.texts.saved(&folder);
+                let open: Vec<(String, String)> = self.docs.iter().map(|(uri, text)| (uri.clone(), text.clone())).collect();
+                for (uri, text) in open {
+                    let path = uri_to_path(&uri);
+                    if native_text::folder_of(&path).as_deref() == Some(folder.as_path()) {
+                        let diags = self.texts.errors(&folder, &path, &text);
+                        self.publish(&uri, diags);
+                    }
+                }
+                // the files nobody has open: what still uses a name this save took away
+                self.schedule_workspace(&folder, WORKSPACE_DEBOUNCE);
+            }
+            "textDocument/didClose" => {
+                let unsaved = self.dirty.remove(&uri);
+                self.docs.remove(&uri);
+                self.versions.remove(&uri);
+                if unsaved {
+                    let text = std::fs::read_to_string(&path).unwrap_or_default();
+                    let diags = self.texts.errors(&folder, &path, &text);
+                    self.publish(&uri, diags);
+                }
+            }
+            _ => {
+                let Some(id) = id else { return true };
+                let text = self.docs.get(&uri).cloned().or_else(|| std::fs::read_to_string(&path).ok()).unwrap_or_default();
+                let answer = self.texts.answer(method, &folder, &text, params).unwrap_or(Value::Null);
+                self.respond(id, answer);
+            }
+        }
+        true
+    }
+
     /// Publishes one document from the single-document provider (the no-project fallback and
     /// files outside the project-file rules).
     fn publish_document(&mut self, uri: &str) {
@@ -3601,6 +3676,9 @@ impl<R: BufRead + Send + 'static, W: Write> Server<R, W> {
             && self.cancelled_requests.remove(&request_id_key(request_id))
         {
             self.respond_error(request_id, -32800, "request cancelled");
+            return;
+        }
+        if self.handle_native_text(method, id.as_ref(), &params) {
             return;
         }
         match method {

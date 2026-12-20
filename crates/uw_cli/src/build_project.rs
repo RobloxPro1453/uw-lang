@@ -1147,7 +1147,13 @@ pub fn load_records_with_owners_names_and_lords(
     if uw_decomp::project::is_second_text(dir) {
         let reader = crate::readable::Project::open(dir, atlas, schemas).map_err(LoadFailure::Records)?;
         return uw_decomp::project::sal_b17_mixed::load_mixed(atlas, schemas, dir, &mut |schema, text| reader.record(schema, text))
-            .map(|loaded| (loaded.records, loaded.owners, loaded.names, loaded.lords))
+            .map(|loaded| {
+                // said every time: a file deleted by mistake must not go unnoticed
+                for gone in &loaded.removed {
+                    eprintln!("  {}", gone.note());
+                }
+                (loaded.records, loaded.owners, loaded.names, loaded.lords)
+            })
             .map_err(LoadFailure::Records);
     }
     let words = word_sources(dir).map_err(LoadFailure::Words)?;

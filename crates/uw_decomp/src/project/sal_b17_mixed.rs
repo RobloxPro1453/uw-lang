@@ -162,6 +162,8 @@ pub struct MixedLoad {
     pub names: Vec<super::LanguageName>,
     pub lords: Vec<super::LordLine>,
     pub report: MixedReport,
+    /// Native records the project took out (second text only).
+    pub removed: Vec<super::removed::Removed>,
 }
 
 /// Loads a project folder in either mode. Mixed mode fills undumped locked records from
@@ -176,14 +178,14 @@ pub fn load_mixed(
 ) -> Result<MixedLoad, Vec<String>> {
     match base_mode(dir).map_err(|e| vec![e])? {
         BaseMode::NativeExport => {
-            let (records, owners, names, lords) =
+            let super::load::Loaded { records, owners, names, lords, removed } =
                 super::load::load_with_owners_names_and_lords(atlas, schemas, dir, parse)?;
             let mut report = MixedReport { mixed: false, changed: changed_records(atlas, schemas, &records), ..Default::default() };
             for schema in schemas {
                 let count = records.get(&schema.table).map_or(0, Vec::len);
                 report.tables.insert(schema.table.clone(), TableReport { dumped: count, ..Default::default() });
             }
-            Ok(MixedLoad { records, owners, names, lords, report })
+            Ok(MixedLoad { records, owners, names, lords, report, removed })
         }
         BaseMode::Native => load_native_filled(atlas, schemas, dir, parse),
     }
@@ -293,7 +295,7 @@ fn load_native_filled(
                             text,
                         });
                     }
-                    parsed.push(Parsed { table: schema.table.clone(), id, value, file: file.clone(), seq });
+                    parsed.push(Parsed { table: schema.table.clone(), id, value, file: file.clone(), text: record, start, seq });
                     seq += 1;
                 }
                 Err(e) => errors.push(format!("{}: {}", file.display(), at_line(start, &e))),
@@ -334,7 +336,7 @@ fn load_native_filled(
         return Err(errors);
     }
     report.changed = changed_records(atlas, schemas, &result);
-    Ok(MixedLoad { records: result, owners, names, lords, report })
+    Ok(MixedLoad { records: result, owners, names, lords, report, removed: Vec::new() })
 }
 
 #[cfg(test)]
@@ -475,11 +477,20 @@ source = "module_factions.py:8"
     }
 
     #[test]
-    fn full_export_mode_still_errors_on_a_missing_record() {
+    fn a_missing_record_of_a_full_export_is_taken_out_but_keeps_its_place() {
         let root = scratch("full-missing");
         let (out, atlas, schema) = exported(&root); // base stays "native-export"
         std::fs::remove_file(out.join("factions/forest_bandits.uw")).unwrap();
 
+        let loaded = load(&out, &atlas, &schema).expect("a record may go");
+        assert_eq!(loaded.records["factions"].len(), 2);
+        let notes: Vec<String> = loaded.removed.iter().map(super::super::removed::Removed::note).collect();
+        assert_eq!(notes, ["removed: faction forest_bandits"]);
+
+        // the first text never could
+        let toml = std::fs::read_to_string(out.join("uw.toml")).unwrap();
+        let first: String = toml.lines().filter(|line| !line.starts_with("native_text")).map(|line| format!("{line}\n")).collect();
+        std::fs::write(out.join("uw.toml"), first).unwrap();
         let errors = load(&out, &atlas, &schema).expect_err("missing is an error in full mode");
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains("kayıt silinmiş"), "{}", errors[0]);

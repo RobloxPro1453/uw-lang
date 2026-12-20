@@ -60,6 +60,8 @@ Koddan bakarak görülemeyen şeyler: tuzaklar, denenip bırakılan yollar, orta
   0'dan mı 1'den mi saydığı kanıtlarda çelişiyor (restore_hitpoints → 0'dan, equip_best_melee_weapon → 1'den); `uw log` iki yeri de dener,
   yalnız opcode'u tutanı alır. `rgl_log.txt` Warband klasöründe, her açılışta yeniden yazılır varsayılıyor (doğrulanmadı). Kanıt: A1.4 `log_probe` (CHECKUP).
 
+- [2026-12-20] Zed'in dilbilgisi `editors/tree-sitter-uw/grammar.js` değişince: o klasörde `npx tree-sitter-cli@0.25.10 generate`, sonra `test`. Yeni yazı ve çekirdek dil aynı dilbilgisinde; çekirdek kuralın tanıdığı metin `native_record`'a düşmez (`prec.dynamic(-10)`). Zed dilbilgisini GitHub'daki `rev`'den alır: yayından sonra `rev` yeni commit'e çevrilip ikinci kez yayınlanır.
+
 ## Motorun kitte olmayan kancaları — [DENEY 2026-12-06] (sahibi, `examples/probes/hook_probe`)
 - 1.174 motoru, kitte (1.171) olmayan betikleri adıyla arıyor (`rgl_log.txt`: `UNABLE TO MAP GAME SCRIPT CODE`); UW bu adla betik yazınca motor **çağırıyor**.
 - Çağrıldığı görülen: `game_character_screen_requested` (haritada C), `game_missile_launch` (ok atınca). Görülmeyen: `game_troop_upgrades_button_clicked` (parti ekranında yükselt düğmesi). Denenmedi: suya düşme, parti görüş, parti hızı.

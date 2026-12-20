@@ -39,6 +39,8 @@ pub enum Kind {
     Change(&'static str, Expr, Expr),
     Run(Expr),
     Require(Cond),
+    /// What a script answers, as its last line
+    Return(Expr),
     /// Each arm: its condition (`None` for `attempt` and a plain `else`) and body.
     Arms(Vec<(Option<Cond>, Vec<Stmt>)>),
     For { var: String, over: Expr, backwards: bool, body: Vec<Stmt> },
@@ -65,6 +67,9 @@ pub const KEYWORDS: &[&str] = &[
     "if", "else", "for", "in", "and", "or", "not", "require", "attempt", "params", "backwards", "global", "local", "kit", "while",
     "let", "var", "fn", "on", "every", "return", "break", "continue", "wait", "after", "start", "emit", "ms", "true", "false",
 ];
+
+/// The words of the text itself, for an editor to offer.
+pub const KEYWORDS_IN_USE: &[&str] = &["if", "else", "for", "in", "and", "or", "not", "require", "attempt", "backwards", "return", "global", "kit"];
 
 type Res<T> = Result<T, (u32, String)>;
 
@@ -128,6 +133,11 @@ fn text_literal(text: &str) -> Option<(String, usize)> {
         }
     }
     None
+}
+
+/// What the one literal `text` is says.
+pub fn unquote(text: &str) -> Option<String> {
+    text.starts_with('"').then(|| text_literal(text)).flatten().filter(|(_, used)| *used == text.len()).map(|(value, _)| value)
 }
 
 /// A text as [`text_literal`] reads it.
@@ -254,6 +264,12 @@ impl Parser {
         }
         if self.word("require") {
             return Ok(Kind::Require(self.condition()?));
+        }
+        if self.word("return") {
+            if matches!(self.peek(), Tok::Line | Tok::End | Tok::Sign("}")) {
+                return Err(self.error("say what the script answers: `return 1`"));
+            }
+            return Ok(Kind::Return(self.range()?));
         }
         if self.word("for") {
             let var = self.name()?;

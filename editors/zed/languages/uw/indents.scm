@@ -18,6 +18,14 @@
   "{" @start
   "}" @end) @indent
 
+(native_block
+  "{" @start
+  "}" @end) @indent
+
+(native_list
+  "[" @start
+  "]" @end) @indent
+
 (bracket_list
   "[" @start
   "]" @end) @indent

@@ -1,11 +1,13 @@
 //! Native's operation blocks as text you can read and change (`uw_core::native`), for `uw new <mod>` and
 //! `uw build`, and the measure of how well that text carries them.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use serde_json::Value as Json;
 use uw_atlas::{Atlas, Entry};
+use uw_core::native::tidy::{mentioned, Exact, Known, Reg, Registers};
+use uw_core::native::write::Together;
 use uw_core::native::{self, Arg, Native, Op};
 use uw_decomp::records::{self, form, Schema};
 use uw_decomp::{Block, RawArg, RawOp};
@@ -41,17 +43,41 @@ pub fn native(atlas: &Atlas) -> Option<Native<'_>> {
 
 /// The block of `entry` at `path` as text; `None` when an operation in it is not the kit's.
 pub fn write(native: &Native, entry: &Entry, path: &[usize], ops: &[RawOp], script: Option<&str>) -> Option<String> {
+    write_together(native, entry, path, &to_native(ops), script, &Together::default()).map(|(text, _)| text)
+}
+
+fn write_together(native: &Native, entry: &Entry, path: &[usize], ops: &[Op], script: Option<&str>, together: &Together) -> Option<(String, Exact)> {
     let base: String = path.iter().map(|step| format!("{step}.")).collect();
     let name = |op: usize, arg: usize| {
         let at = format!("{base}{op}.{arg}");
         entry.names.get(&at).or_else(|| entry.names.get(&format!("{at}.0"))).map(String::as_str)
     };
-    native::write::write(native, &to_native(ops), &name, script)
+    native::write::write_together(native, ops, &name, script, together)
 }
 
 /// Block text back as operations.
-pub fn read(native: &Native, text: &str, script: Option<&str>) -> Result<Vec<RawOp>, String> {
-    native::read::read(native, text, script).map(to_raw).map_err(|e| e.to_string())
+fn read(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Result<Vec<RawOp>, String> {
+    native::read::read_exact(native, text, script, exact).map(to_raw).map_err(|e| e.to_string())
+}
+
+/// What the texts of a value fill in, its blocks left out.
+fn shown(value: &Json, path: &mut Vec<usize>, blocks: &[Vec<usize>], out: &mut HashSet<Reg>) {
+    if blocks.iter().any(|block| block == path) {
+        return;
+    }
+    if let Json::String(text) = value {
+        out.extend(mentioned(text));
+    }
+    let items = value.as_array().or_else(|| value.get("list").and_then(Json::as_array));
+    for (n, item) in items.into_iter().flatten().enumerate() {
+        path.push(n);
+        shown(item, path, blocks, out);
+        path.pop();
+    }
+}
+
+fn at_path<'v>(value: &'v Json, path: &[usize]) -> Option<&'v Json> {
+    path.iter().try_fold(value, |value, step| value.get(*step).or_else(|| value.get("list")?.get(*step)))
 }
 
 /// The script a block is the body of.
@@ -97,20 +123,108 @@ fn same_record(want: &Json, got: &Json, path: &mut Vec<usize>, blocks: &[Vec<usi
     }
 }
 
+/// Which registers the game's blocks and texts count on.
+struct Reads {
+    registers: Registers,
+    /// what the talk lines of a state read: their conditions and what they say
+    states: HashMap<String, HashSet<Reg>>,
+}
+
 /// One record's code for the record printer.
 struct Printer<'p, 'a> {
     native: &'p Native<'a>,
     entry: &'p Entry,
+    table: &'p str,
+    blocks: &'p [Vec<usize>],
     script: Option<&'p str>,
+    /// `None`: every operation on a line of its own
+    reads: Option<&'p Reads>,
+    /// Native's operations for the lines that hold several
+    exact: Exact,
+}
+
+impl Printer<'_, '_> {
+    /// What is read after the block at `path`, outside of it. `said` comes with the block itself.
+    fn outside(&self, reads: &Reads, path: &[usize], said: Option<&str>) -> HashSet<Reg> {
+        let mut out = HashSet::new();
+        if let Some(script) = self.script {
+            return reads.registers.after(script);
+        }
+        if self.table == "dialogs" && path == [5] {
+            let to = at_path(&self.entry.value, &[4]).and_then(Json::as_str).unwrap_or("");
+            return reads.states.get(to).cloned().unwrap_or_default();
+        }
+        for block in self.blocks.iter().filter(|block| *block != path) {
+            if let Some(ops) = at_path(&self.entry.value, block).and_then(uw_decomp::parse_ops) {
+                out.extend(reads.registers.reads_first(self.native, &to_native(&ops)));
+            }
+        }
+        if self.table != "dialogs" || said.is_none() {
+            let mut blocks = self.blocks.to_vec();
+            if said.is_some() {
+                // the menu's own text
+                blocks.push(vec![2]);
+            }
+            shown(&self.entry.value, &mut Vec::new(), &blocks, &mut out);
+        }
+        out
+    }
+
+    fn written(&mut self, path: &[usize], ops: &[Op], said: Option<&str>) -> Option<String> {
+        let mut together = Together::default();
+        if let Some(reads) = self.reads {
+            together.registers = Some(&reads.registers);
+            together.outside = self.outside(reads, path, said);
+        }
+        let (text, exact) = write_together(self.native, self.entry, path, ops, self.script, &together)?;
+        self.exact.join(exact);
+        Some(text)
+    }
+
+    /// The operation that stands for a text shown after a block.
+    fn say(&self, text: &str) -> Option<Op> {
+        Some(Op { code: self.native.atlas().op("display_message")?.code, args: vec![Arg::Str(format!("@{text}"))] })
+    }
 }
 
 impl form::Blocks for Printer<'_, '_> {
-    fn text(&mut self, path: &[usize], block: &Json) -> String {
-        uw_decomp::parse_ops(block).and_then(|ops| write(self.native, self.entry, path, &ops, self.script)).unwrap_or_default()
+    fn text(&mut self, path: &[usize], block: &Json, said: Option<&str>) -> (String, Option<String>) {
+        let Some(ops) = uw_decomp::parse_ops(block) else { return (String::new(), None) };
+        let ops = to_native(&ops);
+        if let Some(said) = said.filter(|said| self.reads.is_some() && !ops.is_empty() && !mentioned(said).is_empty())
+            && let Some(say) = self.say(said)
+        {
+            let all: Vec<Op> = ops.iter().cloned().chain([say]).collect();
+            let text = self.written(path, &all, Some(said)).unwrap_or_default();
+            let (code, last) = text.trim_end().rsplit_once('\n').unwrap_or(("", text.trim_end()));
+            let literal = last.strip_prefix("display.message(").and_then(|rest| rest.strip_suffix(')'));
+            if let Some(shown) = literal.and_then(native::syntax::unquote) {
+                let code = if code.is_empty() { String::new() } else { format!("{code}\n") };
+                return (code, Some(shown));
+            }
+        }
+        (self.written(path, &ops, None).unwrap_or_default(), None)
     }
-    fn reads_as(&mut self, text: &str, block: &Json) -> bool {
+    fn reads_as(&mut self, text: &str, block: &Json, said: Option<(&str, &str)>) -> bool {
         let Some(want) = uw_decomp::parse_ops(block) else { return false };
-        read(self.native, text, self.script).is_ok_and(|got| native::first_difference(&to_native(&want), &to_native(&got)).is_none())
+        let (mut want, mut text) = (to_native(&want), text.to_owned());
+        if let Some((said, shown)) = said {
+            want.extend(self.say(said));
+            text = format!("{text}\n{}", form::said_line(shown));
+        }
+        let reads = |text: &str, exact: &Exact| read(self.native, text, self.script, exact).map(|got| to_native(&got)).ok();
+        let same = |a: &[Op], b: Option<Vec<Op>>| b.is_some_and(|b| native::first_difference(a, &b).is_none());
+        if same(&want, reads(&text, &self.exact)) {
+            return true;
+        }
+        // its lines stand in another order than Native's: then it must say what the text it was made of says
+        let lines = self.exact.lines_only();
+        let Some(written) = self.exact.text_of(&want) else { return false };
+        let as_written = reads(written, &lines).is_some_and(|ops| same(&ops, reads(&text, &lines)));
+        if as_written {
+            self.exact.set_block(&text, &want);
+        }
+        as_written
     }
 }
 
@@ -136,7 +250,7 @@ pub fn export(atlas: &Atlas, schemas: &[Schema]) -> Result<HashMap<(String, usiz
                         let at = next.fetch_add(32, std::sync::atomic::Ordering::Relaxed);
                         let Some(part) = records.get(at..records.len().min(at + 32)).filter(|part| !part.is_empty()) else { break };
                         for (schema, entry) in part {
-                            match project.print(schema, entry) {
+                            match project.print(schema, entry, true) {
                                 Ok(text) => {
                                     texts.insert((schema.table.clone(), entry.index), text);
                                 }
@@ -155,11 +269,54 @@ pub fn export(atlas: &Atlas, schemas: &[Schema]) -> Result<HashMap<(String, usiz
         texts.extend(part);
         lost.extend(errors);
     }
+    // two lines of talk that differ only in their registers would read the same: those say their registers
+    let mut read_alike: HashMap<(&str, String), Vec<(&Schema, &Entry)>> = HashMap::new();
+    for (schema, entry) in records {
+        if let Some(text) = texts.get(&(schema.table.clone(), entry.index)) {
+            read_alike.entry((&schema.table, sum(text))).or_default().push((schema, entry));
+        }
+    }
+    for group in read_alike.into_values().filter(|group| group.iter().any(|(_, entry)| entry.value != group[0].1.value)) {
+        for (schema, entry) in group {
+            match project.print(schema, entry, false) {
+                Ok(text) => drop(texts.insert((schema.table.clone(), entry.index), text)),
+                Err(message) => lost.push(format!("{} {}: {message}", schema.kind, records::record_id(schema, entry))),
+            }
+        }
+    }
     if lost.is_empty() {
         return Ok(texts);
     }
     let shown: Vec<&str> = lost.iter().take(8).map(String::as_str).collect();
     Err(format!("{} records could not be written exactly; nothing was written:\n  {}", lost.len(), shown.join("\n  ")))
+}
+
+/// Where a project keeps the sums of Native's own records, so an untouched one need not be read again.
+const SUMS: &str = ".uw/native.sums";
+
+/// The sum of a record's text; its comments and empty lines do not count.
+fn sum(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with("//")).collect();
+    crate::tr::sha256_hex(lines.join("\n").as_bytes())[..16].to_owned()
+}
+
+/// The sums of every record [`export`] wrote, a table a line, in Native's order. Each text was proven to be
+/// its record before it was handed out, so a text with that sum is that record.
+pub fn sums(atlas: &Atlas, texts: &HashMap<(String, usize), String>) -> String {
+    let mut out = String::from("# Written by `uw new`: which records are still Native's, word for word. Deleting this only makes `uw build` slower.\n");
+    for (table, rows) in &atlas.tables {
+        let row: Vec<String> =
+            rows.entries.iter().map(|entry| texts.get(&(table.clone(), entry.index)).map_or("-".to_owned(), |text| sum(text))).collect();
+        out.push_str(&format!("{table} {}\n", row.join(" ")));
+    }
+    out
+}
+
+pub fn write_sums(dir: &Path, text: &str) -> Result<(), String> {
+    let path = dir.join(SUMS);
+    let folder = path.parent().expect("the file is in a folder");
+    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// A project's records, read against Native.
@@ -171,6 +328,12 @@ pub struct Project<'a> {
     paths: Paths,
     /// (table, record id) -> Native's records of that name
     entries: HashMap<(&'a str, String), Vec<&'a Entry>>,
+    locals: std::sync::OnceLock<HashSet<String>>,
+    /// (table, sum of the text) -> Native's record
+    sums: HashMap<(&'a str, String), &'a Entry>,
+    /// scripts whose parameters the project gave other names: a call may say them
+    new_params: Vec<String>,
+    reads: std::sync::OnceLock<Reads>,
 }
 
 impl<'a> Project<'a> {
@@ -189,7 +352,7 @@ impl<'a> Project<'a> {
                 field.ty = ty.clone();
             }
         }
-        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries })
+        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), new_params: Vec::new(), reads: Default::default() })
     }
 
     /// Reads what the project in `dir` adds (records, script parameters, constants) before any code is read,
@@ -198,6 +361,11 @@ impl<'a> Project<'a> {
         let mut project = Project::new(atlas, schemas).map_err(|e| vec![e])?;
         let mut files = Vec::new();
         uw_files(dir, &mut files).map_err(|e| vec![e])?;
+        for line in std::fs::read_to_string(dir.join(SUMS)).unwrap_or_default().lines() {
+            let mut words = line.split(' ');
+            let Some((table, rows)) = words.next().and_then(|table| atlas.tables.get_key_value(table)) else { continue };
+            project.sums.extend(words.zip(&rows.entries).map(|(sum, entry)| ((table.as_str(), sum.to_owned()), entry)));
+        }
         let mut errors = Vec::new();
         let mut constants = Vec::new();
         for file in &files {
@@ -215,8 +383,11 @@ impl<'a> Project<'a> {
                 }
                 if schema.table == "scripts" {
                     let params = rest[id.len()..].trim_start().strip_prefix('(').and_then(|rest| rest.split_once(')'));
-                    let params = params.map(|(params, _)| params.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect());
-                    project.native.set_script(&id, params.unwrap_or_default());
+                    let params = params.map(|(params, _)| params.split(',').map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()).collect::<Vec<_>>()).unwrap_or_default();
+                    if project.native.script_params(&id).is_some_and(|known| *known != params) {
+                        project.new_params.push(format!("{id}("));
+                    }
+                    project.native.set_script(&id, params);
                 }
                 if !project.entries.contains_key(&(schema.table.as_str(), id.clone()))
                     && let Some(tag) = atlas.tables.get(&schema.table).and_then(|table| table.ref_tag.as_deref())
@@ -243,31 +414,138 @@ impl<'a> Project<'a> {
         self.paths.get(&(table.to_owned(), index)).map(Vec::as_slice).unwrap_or(&[])
     }
 
+    pub fn native(&self) -> &Native<'a> {
+        &self.native
+    }
+
+    /// What is wrong with a record's text, for an editor: [`Project::record`] without its value.
+    pub fn check(&self, schema: &Schema, text: &str) -> Result<(), String> {
+        let schema = self.schemas.iter().find(|own| own.table == schema.table).unwrap_or(schema);
+        if self.untouched(schema, text).is_some() {
+            return Ok(());
+        }
+        self.compile(schema, text, &Exact::default()).map(|_| ())
+    }
+
+    /// Native's record, when the text is still that record's.
+    fn untouched(&self, schema: &Schema, text: &str) -> Option<&'a Entry> {
+        let entry = self.sums.get(&(schema.table.as_str(), sum(text))).copied()?;
+        (!self.new_params.iter().any(|call| text.contains(call.as_str()))).then_some(entry)
+    }
+
     /// One record's text as `(id, value)`. A record that says what Native's says is Native's, value for value.
     pub fn record(&self, schema: &Schema, text: &str) -> Result<(String, Json), String> {
         let schema = self.schemas.iter().find(|own| own.table == schema.table).unwrap_or(schema);
+        if let Some(entry) = self.untouched(schema, text) {
+            return Ok((record_key(schema, entry), entry.value.clone()));
+        }
+        let (id, value) = self.compile(schema, text, &Exact::default())?;
+        let known = self.entries.get(&(schema.table.as_str(), id.clone())).map(Vec::as_slice).unwrap_or(&[]);
+        let is = |value: &Json, entry: &Entry| same_record(&entry.value, value, &mut Vec::new(), self.blocks_of(&schema.table, entry.index));
+        if let Some(entry) = known.iter().find(|entry| is(&value, entry)) {
+            return Ok((id, entry.value.clone()));
+        }
+        // the lines that still stand as Native's keep Native's own operations
+        let mut all = Exact::default();
+        for entry in known {
+            let (text_of, exact) = self.print_with(schema, entry, true);
+            if sum(&text_of) == sum(text) && self.compile(schema, text, &exact).is_ok_and(|(_, value)| is(&value, entry)) {
+                return Ok((id, entry.value.clone()));
+            }
+            all.join(exact);
+        }
+        if known.is_empty() { Ok((id, value)) } else { self.compile(schema, text, &all) }
+    }
+
+    fn compile(&self, schema: &Schema, text: &str, exact: &Exact) -> Result<(String, Json), String> {
         let script = (schema.table == "scripts").then(|| {
             let id = text.trim_start().strip_prefix("script").unwrap_or("").trim_start();
             id.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect::<String>()
         });
-        let mut compile = |text: &str| read(&self.native, text, script.as_deref()).map(|ops| records::ops_to_json(&ops));
-        let (id, value) = records::parse_with_blocks(self.atlas, schema, text, &mut compile)?;
-        let known = self.entries.get(&(schema.table.as_str(), id.clone()));
-        let same = known.into_iter().flatten().find(|entry| {
-            same_record(&entry.value, &value, &mut Vec::new(), self.blocks_of(&schema.table, entry.index))
-        });
-        Ok((id, same.map(|entry| entry.value.clone()).unwrap_or(value)))
+        let mut compile = |text: &str| {
+            let ops = read(&self.native, text, script.as_deref(), exact)?;
+            let slips = native::read::suspects(&self.native, text, script.as_deref());
+            match slips.into_iter().find(|(name, _)| !self.native_locals().contains(name)) {
+                Some((_, slip)) => Err(slip.to_string()),
+                None => Ok(records::ops_to_json(&ops)),
+            }
+        };
+        records::parse_with_blocks(self.atlas, schema, text, &mut compile)
+    }
+
+    fn reads(&self) -> &Reads {
+        self.reads.get_or_init(|| {
+            let mut texts: HashMap<&str, HashSet<Reg>> = HashMap::new();
+            let lines = self.atlas.tables.get("dialogs").map(|table| table.entries.as_slice()).unwrap_or(&[]);
+            let word = |entry: &'a Entry, n: usize| at_path(&entry.value, &[n]).and_then(Json::as_str).unwrap_or("");
+            for entry in lines {
+                texts.entry(word(entry, 1)).or_default().extend(mentioned(word(entry, 3)));
+            }
+            let known: Vec<Known> = uw_decomp::extract::all(self.atlas)
+                .iter()
+                .map(|block| {
+                    let entry = &self.atlas.tables[&block.table].entries[block.index];
+                    let mut out = HashSet::new();
+                    shown(&entry.value, &mut Vec::new(), self.blocks_of(&block.table, block.index), &mut out);
+                    if block.table == "dialogs" {
+                        out.extend(texts.get(word(entry, 4)).into_iter().flatten());
+                    }
+                    Known { script: script_of(block, entry).map(str::to_owned), ops: to_native(&block.ops), shown: out }
+                })
+                .collect();
+            let registers = Registers::new(&self.native, &known);
+            let mut states: HashMap<String, HashSet<Reg>> = HashMap::new();
+            for entry in lines {
+                let cond = at_path(&entry.value, &[2]).and_then(uw_decomp::parse_ops).unwrap_or_default();
+                let mut ops = to_native(&cond);
+                if let Some(op) = self.atlas.op("display_message") {
+                    ops.push(Op { code: op.code, args: vec![Arg::Str(format!("@{}", word(entry, 3)))] });
+                }
+                states.entry(word(entry, 1).to_owned()).or_default().extend(registers.reads_first(&self.native, &ops));
+            }
+            Reads { registers, states }
+        })
+    }
+
+    /// Every name Native's own code has for a local. Some of them it sets and never reads, which is no slip.
+    fn native_locals(&self) -> &HashSet<String> {
+        self.locals.get_or_init(|| {
+            let mut out = HashSet::new();
+            for block in uw_decomp::extract::all(self.atlas) {
+                for arg in block.ops.iter().flat_map(|op| &op.args) {
+                    if let RawArg::Str(text) = arg
+                        && let Some(name) = text.strip_prefix(':')
+                    {
+                        for short in [name.strip_suffix("_no"), name.strip_suffix("_id")].into_iter().flatten() {
+                            out.insert(short.to_owned());
+                        }
+                        out.insert(format!("this_{name}"));
+                        out.insert(name.to_owned());
+                    }
+                }
+            }
+            out
+        })
+    }
+
+    fn print_with(&self, schema: &Schema, entry: &Entry, together: bool) -> (String, Exact) {
+        let script = (schema.table == "scripts").then_some(entry.name.as_deref()).flatten();
+        let blocks = self.blocks_of(&schema.table, entry.index);
+        let reads = together.then(|| self.reads());
+        let mut printer = Printer { native: &self.native, entry, table: &schema.table, blocks, script, reads, exact: Exact::default() };
+        let text = form::print(self.atlas, schema, entry, blocks, &mut printer);
+        (text, printer.exact)
     }
 
     /// One Native record as text that reads back as that record.
-    fn print(&self, schema: &Schema, entry: &Entry) -> Result<String, String> {
-        let script = (schema.table == "scripts").then_some(entry.name.as_deref()).flatten();
-        let mut printer = Printer { native: &self.native, entry, script };
-        let text = form::print(self.atlas, schema, entry, self.blocks_of(&schema.table, entry.index), &mut printer);
-        match self.record(schema, &text) {
-            Ok((_, value)) if value == entry.value => Ok(text),
+    fn print(&self, schema: &Schema, entry: &Entry, together: bool) -> Result<String, String> {
+        let (text, exact) = self.print_with(schema, entry, together);
+        let blocks = self.blocks_of(&schema.table, entry.index);
+        match self.compile(schema, &text, &exact) {
+            Ok((id, value)) if id == record_key(schema, entry) && same_record(&entry.value, &value, &mut Vec::new(), blocks) => Ok(text),
+            // what stands on one line with Native's operations may still not stand together
+            _ if together => self.print(schema, entry, false),
             Ok((_, value)) => {
-                let blocks = self.blocks_of(&schema.table, entry.index);
                 Err(records::record_difference(&entry.value, &value, blocks).unwrap_or_else(|| "read back as another record".to_owned()))
             }
             Err(message) => Err(format!("{message}\n{}", text.lines().take(12).collect::<Vec<_>>().join("\n"))),
@@ -284,7 +562,7 @@ fn record_key(schema: &Schema, entry: &Entry) -> String {
     records::record_id(schema, entry)
 }
 
-fn uw_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), String> {
+pub fn uw_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in entries {
         let path = entry.map_err(|e| format!("{}: {e}", dir.display()))?.path();

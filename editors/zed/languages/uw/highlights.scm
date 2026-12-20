@@ -25,6 +25,12 @@
 
 (identifier) @variable
 
+; A `uw new <mod>` project: `troop nord_footman { name "..." }`.
+(interpolation) @variable.special
+(native_call name: (identifier) @function)
+(native_field name: (identifier) @property)
+(native_name name: (identifier) @constant)
+
 ; Object kinds, language types and units (the compiler's own vocabulary).
 ((identifier) @type
   (#any-of? @type
@@ -61,12 +67,13 @@
   ))
 ((identifier) @keyword
   (#any-of? @keyword
-    "after" "as" "attempt" "before" "break" "cancel" "class" "const"
-    "continue" "else" "emit" "event" "every" "extend" "fn" "for"
-    "if" "import" "in" "inline" "let" "like" "max" "menu"
-    "migrate" "ms" "new" "of" "on" "option" "otherwise" "override"
-    "reply" "require" "return" "screen" "start" "talk" "to" "ui"
-    "until" "var" "wait" "when" "where" "while"
+    "after" "as" "attempt" "backwards" "before" "break" "cancel" "class"
+    "const" "continue" "do" "else" "emit" "event" "every" "extend"
+    "fn" "for" "global" "if" "import" "in" "inline" "kit"
+    "let" "like" "max" "menu" "migrate" "ms" "new" "of"
+    "on" "option" "otherwise" "override" "reply" "require" "return" "say"
+    "screen" "start" "talk" "to" "ui" "until" "var" "wait"
+    "when" "where" "while"
   ))
 
 ; User constants: the ALL_CAPS spelling.
@@ -81,6 +88,8 @@
 (event_declaration event: (dotted_name) @function)
 (import_statement path: (dotted_name) @namespace)
 (function_call name: (identifier) @function)
+(native_record kind: (identifier) @type)
+(native_record name: (_) @function)
 
 ; Standard-library calls (`math.clamp`, `ui.panel`, ...): the name after the dot.
 ((function_call name: (identifier) @function.builtin)

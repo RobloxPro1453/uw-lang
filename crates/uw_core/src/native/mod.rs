@@ -14,6 +14,7 @@ use uw_atlas::Atlas;
 
 pub mod read;
 pub mod syntax;
+pub mod tidy;
 pub mod words;
 pub mod write;
 
@@ -81,6 +82,14 @@ pub struct Native<'a> {
 }
 
 impl<'a> Native<'a> {
+    pub fn words(&self) -> &words::Words {
+        &self.words
+    }
+
+    pub fn atlas(&self) -> &'a Atlas {
+        self.atlas
+    }
+
     /// `None` when the atlas has not the operations every block is built from (a hand-made test atlas).
     pub fn new(atlas: &'a Atlas) -> Option<Native<'a>> {
         let code = |name: &str| atlas.op(name).map(|op| op.code);

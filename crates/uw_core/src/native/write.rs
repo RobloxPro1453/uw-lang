@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::read::{is_temp, Block};
 use super::syntax::{self, quote};
+use super::tidy::{alike, gathered, mentioned, register_of, replace, same, Exact, Reg, Registers};
 use super::words::{Part, Role, Word};
 use super::{first_difference, register, Arg, Native, Op, Register, REG0, REGISTERS};
 
@@ -16,23 +17,68 @@ pub type Names<'t> = &'t dyn Fn(usize, usize) -> Option<&'t str>;
 /// A line longer than this is not made longer by writing a value into it.
 const WIDE: usize = 100;
 
+/// What the writer may put together, and what it must know for that.
+#[derive(Default)]
+pub struct Together<'r> {
+    /// What the scripts of the game need; without it every operation gets its own line.
+    pub registers: Option<&'r Registers>,
+    /// Registers something outside the block reads after it.
+    pub outside: HashSet<Reg>,
+    /// The block ends with a text that stands apart from it, so its locals mean nothing there.
+    pub apart: bool,
+}
+
 /// The text of a block, or `None` when an operation is not in the kit. The text always reads back as `ops`.
 pub fn write(native: &Native, ops: &[Op], names: Names, script: Option<&str>) -> Option<String> {
+    write_together(native, ops, names, script, &Together::default()).map(|(text, _)| text)
+}
+
+/// [`write`], with lines that hold several operations. The text reads back as `ops` with the [`Exact`] that
+/// comes with it, and as code that does the same without it.
+pub fn write_together(native: &Native, ops: &[Op], names: Names, script: Option<&str>, together: &Together) -> Option<(String, Exact)> {
     if ops.iter().any(|op| native.op_of(op.code).is_none()) {
         return None;
     }
-    let renamed = clean_locals(native, ops);
-    let mut writer = Writer::new(native, &renamed, names, script);
-    for structured in [true, false] {
+    let original = clean_locals(native, ops);
+    if let Some(registers) = together.registers {
+        let order = gathered(native, &original, registers, &together.outside);
+        if !order.is_sorted() {
+            let moved: Vec<Op> = order.iter().map(|i| original[*i].clone()).collect();
+            let plain = write_ordered(native, &original, names, script, together);
+            if let Some((text, mut exact)) = write_ordered(native, &moved, &|op, arg| names(order[op], arg), script, together)
+                // worth it only where a register went into its text
+                && plain.as_ref().is_none_or(|(plain, _)| text.lines().count() < plain.lines().count())
+            {
+                exact.set_block(&text, &original);
+                return Some((text, exact));
+            }
+            return plain;
+        }
+    }
+    write_ordered(native, &original, names, script, together)
+}
+
+fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&str>, together: &Together) -> Option<(String, Exact)> {
+    let mut writer = Writer::new(native, renamed, names, script, together);
+    for (structured, answers) in [(true, script.is_some() && together.registers.is_some()), (true, false), (false, false)] {
         writer.restart();
+        writer.answers = answers;
         if structured {
-            writer.body(0, renamed.len(), 0)?;
+            writer.body(0, renamed.len(), 0, answers)?;
         } else {
             (0..renamed.len()).try_for_each(|i| writer.raw(i, 0))?;
         }
         let text = std::mem::take(&mut writer.out);
-        match super::read::read(native, &text, script) {
-            Ok(back) if first_difference(&renamed, &back).is_none() => return Some(text),
+        // an answer set in one place and changed in another reads better by its register's name
+        if answers && text.lines().any(|line| line.trim_start().starts_with("reg0 ")) {
+            continue;
+        }
+        let mut exact = std::mem::take(&mut writer.exact);
+        match super::read::read_exact(native, &text, script, &exact) {
+            Ok(back) if first_difference(renamed, &back).is_none() => {
+                exact.add_block(&text, renamed);
+                return Some((text, exact));
+            }
             _ => {}
         }
     }
@@ -143,20 +189,38 @@ struct Writer<'n, 'a, 'x, 't> {
     block: Block<'n, 'a>,
     /// how often each local is mentioned
     uses: HashMap<&'x str, usize>,
+    together: &'x Together<'x>,
+    /// locals that only ever hold what a troop's `type` is
+    sexes: HashSet<&'x str>,
+    /// may the last line of a script be a `return`?
+    answers: bool,
+    exact: Exact,
     out: String,
 }
 
 impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
-    fn new(native: &'n Native<'a>, ops: &'x [Op], names: Names<'t>, script: Option<&'x str>) -> Self {
+    fn new(native: &'n Native<'a>, ops: &'x [Op], names: Names<'t>, script: Option<&'x str>, together: &'x Together<'x>) -> Self {
         let mut uses = HashMap::new();
         for name in ops.iter().flat_map(|op| &op.args).filter_map(local) {
             *uses.entry(name).or_default() += 1;
         }
-        Writer { native, ops, names, script, block: Block::new(native), uses, out: String::new() }
+        let mut sexes: HashSet<&str> = HashSet::new();
+        let mut others: HashSet<&str> = HashSet::new();
+        for op in ops {
+            let Some((info, name)) = native.op_of(op.code).zip(op.args.first().and_then(local)) else { continue };
+            if info.name == "troop_get_type" {
+                sexes.insert(name);
+            } else if info.lhs || info.name.starts_with("try_for_") || info.name.starts_with("store_") {
+                others.insert(name);
+            }
+        }
+        sexes.retain(|name| !others.contains(name));
+        Writer { native, ops, names, script, block: Block::new(native), uses, together, sexes, answers: false, exact: Exact::default(), out: String::new() }
     }
 
     fn restart(&mut self) {
         self.block = Block::new(self.native);
+        self.exact = Exact::default();
         self.out.clear();
     }
 
@@ -192,7 +256,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         None
     }
 
-    fn body(&mut self, mut at: usize, end: usize, depth: usize) -> Option<()> {
+    fn body(&mut self, mut at: usize, end: usize, depth: usize, tail: bool) -> Option<()> {
         if at == 0 && depth == 0 && self.script.is_some() {
             let params = param_names(self.native, self.ops);
             if !params.is_empty() {
@@ -205,13 +269,13 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             }
         }
         while at < end {
-            at = self.statement(at, end, depth)?;
+            at = self.statement(at, end, depth, tail)?;
         }
         Some(())
     }
 
     /// Writes the statement at `ops[at]`; answers where the next one starts.
-    fn statement(&mut self, at: usize, end: usize, depth: usize) -> Option<usize> {
+    fn statement(&mut self, at: usize, end: usize, depth: usize, tail: bool) -> Option<usize> {
         let code = self.ops[at].code;
         if code == self.native.codes.try_begin {
             if let Some((elses, close)) = self.arms(at, end) {
@@ -228,7 +292,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                         (_, None) => "} else {".to_owned(),
                     };
                     self.line(depth, &opening);
-                    self.body(body, stop, depth + 1)?;
+                    self.body(body, stop, depth + 1, tail && close + 1 == end)?;
                 }
                 self.block.ops.push(self.ops[close].clone());
                 self.line(depth, "}");
@@ -240,7 +304,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                 if elses.is_empty() {
                     if let Some(head) = self.loop_head(at) {
                         self.line(depth, &format!("{head} {{"));
-                        self.body(at + 1, close, depth + 1)?;
+                        self.body(at + 1, close, depth + 1, false)?;
                         self.block.ops.push(self.ops[close].clone());
                         self.line(depth, "}");
                         return Some(close + 1);
@@ -252,18 +316,166 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             self.line(depth, &wrap_lists(&format!("require {text}"), depth));
             return Some(next);
         }
+        if self.together.registers.is_some() {
+            if let Some((text, next)) = self.filled_in(at, end).or_else(|| self.worked_out(at, end)) {
+                let text = self.answer(text, tail && next == end);
+                self.exact.add_line(&text, &self.ops[at..next]);
+                self.line(depth, &text);
+                return Some(next);
+            }
+        }
         if let Some((text, next)) = self.call_with_answer(at, end) {
+            let text = self.answer(text, tail && next == end);
             self.line(depth, &text);
             return Some(next);
         }
         for text in self.spellings(at) {
             if self.accepts(&text, at..at + 1) {
+                let text = self.answer(text, tail && at + 1 == end);
                 self.line(depth, &text);
                 return Some(at + 1);
             }
         }
         self.raw(at, depth)?;
         Some(at + 1)
+    }
+
+    /// `reg0 = x` as the last thing a script does is its answer.
+    fn answer(&self, text: String, last: bool) -> String {
+        match text.strip_prefix("reg0 = ") {
+            Some(value) if last && self.answers => format!("return {value}"),
+            _ => text,
+        }
+    }
+
+    // ---- several operations in one line --------------------------------------------------------------
+
+    /// The spellings of the value `ops[i]` stores, whatever it is stored in.
+    fn value(&self, i: usize) -> Vec<Text> {
+        let op = &self.ops[i];
+        let copies = op.code == self.native.codes.assign || self.native.op_of(op.code).is_some_and(|op| op.name == "str_store_string");
+        if op.args.len() == 2 && copies { vec![self.arg(i, 2)] } else { self.carried(i) }
+    }
+
+    /// `s4 = center.name` and the line that says `{s4}`, as one line that says `{center.name}`.
+    fn filled_in(&mut self, at: usize, end: usize) -> Option<(String, usize)> {
+        let mut set: Vec<Reg> = Vec::new();
+        let mut user = at;
+        loop {
+            let op = self.ops.get(user).filter(|_| user < end)?;
+            let says: Vec<Reg> =
+                op.args.iter().filter_map(|arg| if let Arg::Str(text) = arg { text.strip_prefix('@') } else { None }).flat_map(mentioned).collect();
+            if !set.is_empty() && set.iter().all(|reg| says.contains(reg)) {
+                break;
+            }
+            // one more value for the text, worked out by itself
+            let info = self.native.op_of(op.code)?;
+            let reg = op.args.first().and_then(register_of)?;
+            let fits = match reg {
+                Reg::Text(_) => info.name.starts_with("str_store_"),
+                Reg::Number(_) => info.lhs && !info.name.starts_with("val_"),
+            };
+            let leans = !says.is_empty() || op.args[1..].iter().filter_map(register_of).any(|reg| matches!(reg, Reg::Number(_)) || info.name.contains("_reg"));
+            let hidden = self.together.apart && op.args[1..].iter().any(|arg| local(arg).is_some());
+            if !fits || leans || hidden || set.contains(&reg) || set.len() == 8 {
+                return None;
+            }
+            set.push(reg);
+            user += 1;
+        }
+        let registers = self.together.registers?;
+        let later = registers.reads_first(self.native, &self.ops[user + 1..]);
+        if set.iter().any(|reg| later.contains(reg) || self.together.outside.contains(reg)) {
+            return None;
+        }
+        let mut values: Vec<(Reg, String)> = Vec::new();
+        for (n, reg) in set.iter().enumerate() {
+            let place = super::tidy::written(*reg);
+            let want = &self.ops[at + n..at + n + 1];
+            let fit = self.value(at + n).into_iter().map(|value| value.text).filter(|text| !text.contains(['"', '/', '{', '?', '|', '[', '&'])).find(|text| {
+                let Ok(stmts) = syntax::parse(&format!("{place} = {text}")) else { return false };
+                let [stmt] = stmts.as_slice() else { return false };
+                let mut fits = false;
+                self.block.attempt(|block| block.line(stmt), |got| {
+                    fits = same(want, got);
+                    false
+                });
+                fits
+            })?;
+            values.push((*reg, fit));
+        }
+        for text in self.spellings(user) {
+            let text = replace(&text, |reg| values.iter().find(|(known, _)| *known == reg).map(|(_, value)| value.clone()));
+            if self.accepts_alike(&text, at..user + 1) {
+                return Some((text, user + 1));
+            }
+        }
+        None
+    }
+
+    /// `x = a`, `x *= b`, `x /= 100` as `x = a * b / 100`.
+    fn worked_out(&mut self, at: usize, end: usize) -> Option<(String, usize)> {
+        let first = &self.ops[at];
+        let place = first.args.first()?;
+        let info = self.native.op_of(first.code)?;
+        let number = matches!(place, Arg::Str(text) if text.starts_with([':', '$'])) || matches!(register_of(place), Some(Reg::Number(_)));
+        if !number || !info.lhs || info.name.starts_with("val_") {
+            return None;
+        }
+        let mut last = at;
+        while let Some(op) = self.ops.get(last + 1).filter(|_| last + 1 < end) {
+            let step = self.native.op_of(op.code).and_then(|op| op.name.strip_prefix("val_"));
+            let known = matches!(step, Some("add" | "sub" | "mul" | "div" | "mod" | "min" | "max" | "clamp" | "abs"));
+            if !known || op.args.first() != Some(place) || op.args[1..].contains(place) {
+                break;
+            }
+            last += 1;
+        }
+        let name = self.arg(at, 1).text;
+        for start in self.value(at) {
+            for stop in (at + 1..=last).rev() {
+                // how tightly the text so far holds together: a sum, a product, a single value
+                let (mut text, mut holds) = match (start.infix, start.text.contains(['+', '-', '|', '&'])) {
+                    (false, _) => (start.text.clone(), 3),
+                    (true, true) => (start.text.clone(), 1),
+                    (true, false) => (start.text.clone(), 2),
+                };
+                for i in at + 1..=stop {
+                    let step = self.native.op_of(self.ops[i].code)?.name.strip_prefix("val_")?;
+                    let given: Vec<Text> = (2..=self.ops[i].args.len()).map(|n| self.arg(i, n)).collect();
+                    let sign = match step {
+                        "add" => "+",
+                        "sub" => "-",
+                        "mul" => "*",
+                        "div" => "/",
+                        "mod" => "%",
+                        _ => {
+                            let given: String = given.iter().map(|text| format!(", {}", text.text)).collect();
+                            (text, holds) = (format!("{step}({text}{given})"), 3);
+                            continue;
+                        }
+                    };
+                    let own = if matches!(step, "add" | "sub") { 1 } else { 2 };
+                    if holds < own {
+                        text = format!("({text})");
+                    }
+                    (text, holds) = (format!("{text} {sign} {}", given.first()?.held()), own);
+                }
+                let text = format!("{name} = {text}");
+                if text.len() <= WIDE && self.accepts_alike(&text, at..stop + 1) {
+                    return Some((text, stop + 1));
+                }
+            }
+        }
+        None
+    }
+
+    fn accepts_alike(&mut self, text: &str, range: std::ops::Range<usize>) -> bool {
+        let Ok(stmts) = syntax::parse(text) else { return false };
+        let [stmt] = stmts.as_slice() else { return false };
+        let (native, want) = (self.native, &self.ops[range]);
+        self.block.forget_fills();
+        self.block.attempt(|block| block.line(stmt), |got| alike(native, want, got))
     }
 
     /// The conditions an arm opens with, as one `if` head; answers where its body starts.
@@ -362,6 +574,13 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                     if syntax::parse_condition(&text).is_ok_and(|cond| matches!(&cond, syntax::Cond::Test(expr) if self.block.value_of(expr) == Some(*value))) {
                         return Text { text, infix };
                     }
+                }
+                if n == 2
+                    && self.native.op_of(self.ops[i].code).is_some_and(|op| op.name == "eq")
+                    && self.ops[i].args.first().and_then(local).is_some_and(|name| self.sexes.contains(name))
+                    && let Some(name) = ["tf_male", "tf_female"].into_iter().find(|name| self.native.constant(name) == Some(Arg::Int(*value)))
+                {
+                    return Text::plain(name.to_owned());
                 }
                 // a text register the source wrote as its bare number
                 if n == 1 && (0..REGISTERS).contains(value) && self.native.op_of(self.ops[i].code).is_some_and(|op| op.name.starts_with("str_store_")) {
@@ -779,21 +998,6 @@ fn wrap_lists(text: &str, depth: usize) -> String {
         rest = &rest[c.len_utf8()..];
     }
     out
-}
-
-/// Is what the reader made what the kit has? The reader's temporaries stand for the locals that carried
-/// a value into one line.
-fn same(want: &[Op], got: &[Op]) -> bool {
-    let mut temps: HashMap<&str, &str> = HashMap::new();
-    want.len() == got.len()
-        && want.iter().zip(got).all(|(a, b)| {
-            a.code == b.code
-                && a.args.len() == b.args.len()
-                && a.args.iter().zip(&b.args).all(|(x, y)| match (x, y) {
-                    (Arg::Str(x), Arg::Str(y)) if is_temp(y) => x.starts_with(':') && *temps.entry(y).or_insert(x) == x,
-                    _ => x == y,
-                })
-        })
 }
 
 fn word_like(name: &str) -> bool {

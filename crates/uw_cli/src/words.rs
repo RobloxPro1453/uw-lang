@@ -439,6 +439,7 @@ fn slot_list() -> Vec<(String, String)> {
 /// - `keywords` / `keyword_details`: the closed parser contract (`kit-meta/core/words.toml`);
 /// - `types`, `units`, `literals`, `operators`: the contract's `context_word` roles and `word` roles;
 /// - `kinds`: the kit vocabulary's subjects and the record schemas' kind words;
+/// - `text_keywords` / `record_kinds`: the words and the records of a `uw new <mod>` project's files;
 /// - `constants` / `constant_details`: the kit's easy constants (`kit-meta/easy/constants.json`);
 /// - `std_modules` / `std` / `std_details`: the standard library (`uw_core::lower::std_sources`).
 fn editor_json() -> ExitCode {
@@ -459,6 +460,14 @@ fn editor_json() -> ExitCode {
     let literals = contract_names(&contract, "word", Some("literal"));
     let operators = contract_names(&contract, "word", Some("expr"));
     let kinds = editor_kinds();
+    // `uw new <mod>` files: the words of the text, and what a record can be
+    let mut text_keywords: Vec<&str> = uw_core::native::syntax::KEYWORDS_IN_USE.to_vec();
+    text_keywords.extend(["do", "say"]);
+    text_keywords.sort_unstable();
+    let mut record_kinds: Vec<String> =
+        crate::embedded_meta::load_builtin_schemas().unwrap_or_default().into_iter().map(|schema| schema.kind).filter(|kind| !kind.is_empty()).collect();
+    record_kinds.sort();
+    record_kinds.dedup();
     let constants_info = constant_infos();
     let constants: Vec<&str> = constants_info.iter().map(|constant| constant.easy.as_str()).collect();
     let constant_details: Vec<serde_json::Value> = constants_info
@@ -498,6 +507,8 @@ fn editor_json() -> ExitCode {
         "literals": literals,
         "operators": operators,
         "kinds": kinds,
+        "text_keywords": text_keywords,
+        "record_kinds": record_kinds,
         "constants": constants,
         "constant_details": constant_details,
         "std_modules": std_modules,

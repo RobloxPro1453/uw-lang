@@ -1,0 +1,430 @@
+//! Several operations that read best as one line: `s4 = center.name` and the message that says `{s4}`, or a
+//! value worked out in three steps.
+//!
+//! Such a line compiles to operations of the reader's own choosing (other registers, one step less), so the
+//! writer keeps what Native has there ([`Exact`]). A record somebody changed gets Native's own operations back
+//! for every line that still stands as it was written, and the reader's for the rest.
+
+use std::collections::{HashMap, HashSet};
+
+use super::read::is_temp;
+use super::{Arg, Native, Op, REG0, REGISTERS};
+
+/// A text register (`s4`) or a number register (`reg4`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Reg {
+    Text(i64),
+    Number(i64),
+}
+
+/// Where the values of `{…}` go: registers no Native text of one line reaches for together with them.
+pub(super) const FIRST_TEXT: i64 = 40;
+pub(super) const FIRST_NUMBER: i64 = 52;
+
+/// The operations Native has for lines and blocks of one record.
+#[derive(Debug, Default, Clone)]
+pub struct Exact {
+    /// `None` when the record has the line twice, for different operations
+    lines: HashMap<String, Option<Vec<Op>>>,
+    blocks: HashMap<String, Option<Vec<Op>>>,
+}
+
+impl Exact {
+    pub fn add_line(&mut self, line: &str, ops: &[Op]) {
+        let slot = self.lines.entry(line.trim().to_owned()).or_insert_with(|| Some(ops.to_vec()));
+        if slot.as_deref() != Some(ops) {
+            *slot = None;
+        }
+    }
+    pub fn add_block(&mut self, text: &str, ops: &[Op]) {
+        let slot = self.blocks.entry(trimmed(text)).or_insert_with(|| Some(ops.to_vec()));
+        if slot.as_deref() != Some(ops) {
+            *slot = None;
+        }
+    }
+    /// [`Exact::add_block`] for a text already known, with the operations it truly stands for.
+    pub fn set_block(&mut self, text: &str, ops: &[Op]) {
+        self.blocks.insert(trimmed(text), Some(ops.to_vec()));
+    }
+    pub fn line(&self, line: &str) -> Option<&[Op]> {
+        self.lines.get(line.trim())?.as_deref()
+    }
+    pub fn block(&self, text: &str) -> Option<&[Op]> {
+        self.blocks.get(&trimmed(text))?.as_deref()
+    }
+    /// A text that stands for exactly `ops`.
+    pub fn text_of(&self, ops: &[Op]) -> Option<&str> {
+        self.blocks.iter().filter(|(_, known)| known.as_deref().is_some_and(|known| super::first_difference(known, ops).is_none())).map(|(text, _)| text.as_str()).min()
+    }
+    /// The same without whole blocks: what a text with any change in it compiles to.
+    pub fn lines_only(&self) -> Exact {
+        Exact { lines: self.lines.clone(), blocks: HashMap::new() }
+    }
+    pub fn join(&mut self, other: Exact) {
+        for (line, ops) in other.lines {
+            match ops {
+                Some(ops) => self.add_line(&line, &ops),
+                None => drop(self.lines.insert(line, None)),
+            }
+        }
+        for (text, ops) in other.blocks {
+            match ops {
+                Some(ops) => self.add_block(&text, &ops),
+                None => drop(self.blocks.insert(text, None)),
+            }
+        }
+    }
+}
+
+fn trimmed(text: &str) -> String {
+    text.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+/// Is what the reader made what the kit has? The reader's temporaries stand for the locals that carried
+/// a value into one line.
+pub(super) fn same(want: &[Op], got: &[Op]) -> bool {
+    let mut temps: HashMap<&str, &str> = HashMap::new();
+    want.len() == got.len()
+        && want.iter().zip(got).all(|(a, b)| {
+            a.code == b.code
+                && a.args.len() == b.args.len()
+                && a.args.iter().zip(&b.args).all(|(x, y)| match (x, y) {
+                    (Arg::Str(x), Arg::Str(y)) if is_temp(y) => x.starts_with(':') && *temps.entry(y).or_insert(x) == x,
+                    _ => x == y,
+                })
+        })
+}
+
+/// [`same`], for a line that puts several operations together: the registers a text is filled in from may be
+/// others, and `x = a` then `x += b` is `x = a + b`.
+pub(super) fn alike(native: &Native, want: &[Op], got: &[Op]) -> bool {
+    same(&plain(native, want), &plain(native, got))
+}
+
+fn plain(native: &Native, ops: &[Op]) -> Vec<Op> {
+    if let Some(filled) = plain_fill(ops) {
+        return filled;
+    }
+    let mut ops = ops.to_vec();
+    if let [first, second, ..] = ops.as_slice()
+        && first.code == native.codes.assign
+        && let ([dest, start], [changed, by]) = (first.args.as_slice(), second.args.as_slice())
+        && dest == changed
+        && let Some(name) = native.op_of(second.code).and_then(|op| op.name.strip_prefix("val_"))
+        && let Some(store) = native.atlas.op(&format!("store_{name}")).filter(|_| matches!(name, "add" | "sub" | "mul" | "div" | "mod"))
+    {
+        let one = Op { code: store.code, args: vec![dest.clone(), start.clone(), by.clone()] };
+        ops.splice(..2, [one]);
+    }
+    ops
+}
+
+/// The registers of a text numbered in the order the text names them, and filled in that order.
+fn plain_fill(ops: &[Op]) -> Option<Vec<Op>> {
+    let (last, setters) = ops.split_last()?;
+    if setters.is_empty() {
+        return None;
+    }
+    let sets: Vec<Reg> = setters.iter().map(|op| op.args.first().and_then(register_of)).collect::<Option<_>>()?;
+    let text = last.args.iter().find_map(|arg| match arg {
+        Arg::Str(text) if text.starts_with('@') => Some(text),
+        _ => None,
+    })?;
+    let mut order: Vec<Reg> = Vec::new();
+    for reg in mentioned(text) {
+        if sets.contains(&reg) && !order.contains(&reg) {
+            order.push(reg);
+        }
+    }
+    if order.len() != setters.len() {
+        return None;
+    }
+    let fresh = |reg: Reg| {
+        let at = order.iter().position(|known| *known == reg)? as i64;
+        Some(match reg {
+            Reg::Text(_) => Reg::Text(FIRST_TEXT + at),
+            Reg::Number(_) => Reg::Number(FIRST_NUMBER + at),
+        })
+    };
+    let mut out = Vec::new();
+    for reg in &order {
+        let mut op = setters[sets.iter().position(|set| set == reg)?].clone();
+        op.args[0] = match fresh(*reg)? {
+            Reg::Text(n) => Arg::Int(n),
+            Reg::Number(n) => Arg::Int(REG0 + n),
+        };
+        out.push(op);
+    }
+    let mut last = last.clone();
+    for arg in &mut last.args {
+        if let Arg::Str(text) = arg
+            && text.starts_with('@')
+        {
+            *text = replace(text, |reg| fresh(reg).map(written));
+        }
+    }
+    out.push(last);
+    Some(out)
+}
+
+pub(super) fn written(reg: Reg) -> String {
+    match reg {
+        Reg::Text(n) => format!("s{n}"),
+        Reg::Number(n) => format!("reg{n}"),
+    }
+}
+
+pub(super) fn register_of(arg: &Arg) -> Option<Reg> {
+    match arg {
+        Arg::Int(n) if (REG0..REG0 + REGISTERS).contains(n) => Some(Reg::Number(n - REG0)),
+        Arg::Int(n) if (0..REGISTERS).contains(n) => Some(Reg::Text(*n)),
+        _ => None,
+    }
+}
+
+/// The register `{s4}`, `{reg5}`, `{reg5?a:b}` names: what stands between the braces, and what follows the name.
+fn named(inside: &str) -> Option<(Reg, &str)> {
+    let end = inside.find('?').unwrap_or(inside.len());
+    let (name, rest) = inside.split_at(end);
+    let reg = match super::register(name)? {
+        (super::Register::Reg, n) => Reg::Number(n),
+        (super::Register::Text, n) if rest.is_empty() => Reg::Text(n),
+        _ => return None,
+    };
+    Some((reg, rest))
+}
+
+/// `text` with the registers it fills in written as `with` says.
+pub(super) fn replace(text: &str, with: impl Fn(Reg) -> Option<String>) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..=open]);
+        rest = &rest[open + 1..];
+        // `{reg3?you devise:{s3} devises}`: the choice may hold more braces, the name ends at its `?`
+        let end = rest.find(['{', '}', '?']).unwrap_or(rest.len());
+        if rest[end..].starts_with(['}', '?'])
+            && let Some((reg, _)) = named(&rest[..rest.len().min(end + usize::from(rest[end..].starts_with('?')))])
+            && let Some(new) = with(reg)
+        {
+            out.push_str(&new);
+            rest = &rest[end..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The registers a text fills in, in order.
+pub fn mentioned(text: &str) -> Vec<Reg> {
+    let out = std::cell::RefCell::new(Vec::new());
+    replace(text, |reg| {
+        out.borrow_mut().push(reg);
+        None
+    });
+    out.into_inner()
+}
+
+/// The order of `ops` with every register a text fills in fetched right before that text, where nothing in
+/// between can tell: conditions and values that have nothing to do with it.
+pub(super) fn gathered(native: &Native, ops: &[Op], registers: &Registers, outside: &HashSet<Reg>) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..ops.len()).collect();
+    for user in 0..ops.len() {
+        let mut wanted: Vec<Reg> = Vec::new();
+        for arg in &ops[user].args {
+            if let Arg::Str(text) = arg
+                && let Some(text) = text.strip_prefix('@')
+            {
+                wanted.extend(mentioned(text).into_iter().filter(|reg| !wanted.contains(reg)).collect::<HashSet<_>>());
+            }
+        }
+        if wanted.is_empty() {
+            continue;
+        }
+        let later = registers.reads_first(native, &ops[user + 1..]);
+        wanted.retain(|reg| !later.contains(reg) && !outside.contains(reg));
+        let at = order.iter().position(|i| *i == user).expect("every operation has a place");
+        let mut target = at;
+        for place in (0..at).rev() {
+            let op = &ops[order[place]];
+            let Some(info) = native.op_of(op.code) else { break };
+            let sets = op.args.first().and_then(register_of).filter(|reg| match reg {
+                Reg::Text(_) => info.name.starts_with("str_store_"),
+                Reg::Number(_) => info.lhs && !info.name.starts_with("val_"),
+            });
+            if let Some(reg) = sets.filter(|reg| wanted.contains(reg)) {
+                wanted.retain(|other| *other != reg);
+                if order[place + 1..target].iter().all(|i| passes(native, op, reg, &ops[*i])) {
+                    let moved = order.remove(place);
+                    target -= 1;
+                    order.insert(target, moved);
+                }
+            }
+            let name = info.name.as_str();
+            if name.starts_with("try_") || name.starts_with("else_try") || wanted.is_empty() {
+                break;
+            }
+        }
+    }
+    order
+}
+
+/// May `setter`, which fills `reg`, run after `op` instead of before it?
+fn passes(native: &Native, setter: &Op, reg: Reg, op: &Op) -> bool {
+    let Some(info) = native.op_of(op.code) else { return false };
+    let name = info.name.as_str();
+    let value = info.lhs && (["assign", "store_", "val_", "str_store_"].iter().any(|head| name.starts_with(head)) || name.contains("_get_"));
+    let text = name.starts_with("str_store_");
+    let condition = info.can_fail && !info.lhs && op.code != native.codes.call_script && !name.contains("str");
+    if !(value || text || condition) || name.starts_with("try_") || name.starts_with("store_script_param") {
+        return false;
+    }
+    let touches = op.args.iter().any(|arg| match arg {
+        Arg::Str(text) if text.starts_with('@') => mentioned(text).contains(&reg),
+        Arg::Str(text) if text.starts_with([':', '$']) => false,
+        Arg::Str(thing) => native.texts_of(thing).iter().any(|text| mentioned(text).contains(&reg)),
+        arg => register_of(arg) == Some(reg),
+    });
+    // a value the setter works with must not change before it runs
+    let changes = (value || text) && op.args.first().is_some_and(|place| setter.args[1..].contains(place));
+    !touches && !changes
+}
+
+/// Which registers Native's blocks count on.
+#[derive(Debug, Default)]
+pub struct Registers {
+    /// script -> what it reads that it did not set itself
+    needs: HashMap<String, HashSet<Reg>>,
+    /// script -> what a caller reads after calling it
+    after: HashMap<String, HashSet<Reg>>,
+}
+
+/// A block of the game, for [`Registers::new`].
+pub struct Known {
+    /// the script it is the body of
+    pub script: Option<String>,
+    pub ops: Vec<Op>,
+    /// what the record's own texts, shown after it, fill in
+    pub shown: HashSet<Reg>,
+}
+
+impl Registers {
+    pub fn new(native: &Native, blocks: &[Known]) -> Registers {
+        let mut out = Registers::default();
+        loop {
+            let mut grown = false;
+            for block in blocks {
+                let Some(script) = &block.script else { continue };
+                let needs = out.reads_first(native, &block.ops);
+                let known = out.needs.entry(format!("script_{script}")).or_default();
+                grown |= needs.iter().any(|reg| !known.contains(reg));
+                known.extend(needs);
+            }
+            if !grown {
+                break;
+            }
+        }
+        // a script's callers, and what they read once it is done
+        let mut calls: Vec<(String, Option<String>)> = Vec::new();
+        for block in blocks {
+            let caller = block.script.as_ref().map(|script| format!("script_{script}"));
+            for (i, op) in block.ops.iter().enumerate() {
+                if let (true, Some(Arg::Str(script))) = (op.code == native.codes.call_script, op.args.first()) {
+                    let reads = out.reads_first(native, &block.ops[i + 1..]);
+                    let after = out.after.entry(script.clone()).or_default();
+                    after.extend(reads);
+                    after.extend(&block.shown);
+                    calls.push((script.clone(), caller.clone()));
+                }
+            }
+        }
+        loop {
+            let mut grown = false;
+            for (script, caller) in &calls {
+                let Some(more) = caller.as_ref().and_then(|caller| out.after.get(caller)).cloned() else { continue };
+                let after = out.after.entry(script.clone()).or_default();
+                let had = after.len();
+                after.extend(more);
+                grown |= after.len() > had;
+            }
+            if !grown {
+                return out;
+            }
+        }
+    }
+
+    /// What the callers of a script read once it is done.
+    pub fn after(&self, script: &str) -> HashSet<Reg> {
+        self.after.get(&format!("script_{script}")).cloned().unwrap_or_default()
+    }
+
+    /// The registers `ops` reads before it surely sets them.
+    pub fn reads_first(&self, native: &Native, ops: &[Op]) -> HashSet<Reg> {
+        let (mut reads, mut set) = (HashSet::new(), HashSet::new());
+        let mut depth = 0i32;
+        // `ops` may begin inside an arm: the arms after it are not for this way through
+        let mut passing = false;
+        for op in ops {
+            let Some(info) = native.op_of(op.code) else { continue };
+            if op.code == native.codes.try_begin || info.name.starts_with("try_for_") {
+                depth += 1;
+            } else if op.code == native.codes.try_end {
+                depth -= 1;
+                if depth < 0 {
+                    (depth, passing) = (0, false);
+                }
+            } else if matches!(info.name.as_str(), "else_try" | "else_try_begin") && depth == 0 {
+                passing = true;
+            }
+            if passing {
+                continue;
+            }
+            let text_op = info.name.contains("str");
+            let sets_first = info.name.starts_with("str_store_") || info.lhs && !info.name.starts_with("val_");
+            for (n, arg) in op.args.iter().enumerate() {
+                let mut read = |reg: Reg| {
+                    if !set.contains(&reg) {
+                        reads.insert(reg);
+                    }
+                };
+                match arg {
+                    Arg::Str(text) if text.starts_with('@') => mentioned(text).into_iter().for_each(&mut read),
+                    Arg::Str(text) if text.starts_with([':', '$']) => {}
+                    Arg::Str(text) => match self.needs.get(text) {
+                        Some(needs) => needs.iter().copied().for_each(&mut read),
+                        None => native.texts_of(text).iter().flat_map(|text| mentioned(text)).for_each(&mut read),
+                    },
+                    Arg::Int(_) if n == 0 && sets_first => {}
+                    arg => match register_of(arg) {
+                        Some(reg @ Reg::Number(_)) => read(reg),
+                        Some(reg) if text_op => read(reg),
+                        _ => {}
+                    },
+                }
+            }
+            if depth == 0 && sets_first {
+                set.extend(op.args.first().and_then(register_of));
+            }
+        }
+        reads
+    }
+}
+
+impl Native<'_> {
+    /// Every text with a `{…}` a thing of the game carries (a string, a menu's text).
+    fn texts_of(&self, reference: &str) -> Vec<String> {
+        fn walk(value: &serde_json::Value, out: &mut Vec<String>) {
+            match value {
+                serde_json::Value::String(text) if text.contains('{') => out.push(text.clone()),
+                serde_json::Value::Array(items) => items.iter().for_each(|item| walk(item, out)),
+                serde_json::Value::Object(map) => map.values().for_each(|item| walk(item, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        if let Some((_, entry)) = self.atlas.resolve_ref(reference) {
+            walk(&entry.value, &mut out);
+        }
+        out
+    }
+}

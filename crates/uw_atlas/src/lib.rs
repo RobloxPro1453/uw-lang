@@ -129,6 +129,9 @@ pub struct Atlas {
     /// `ref_tag` -> table name.
     #[serde(skip)]
     tag_index: HashMap<String, String>,
+    /// Table -> how many entries were indexed, and lowercase name -> the first entry with it.
+    #[serde(skip)]
+    name_index: HashMap<String, (usize, HashMap<String, usize>)>,
     /// Op code -> position in `ops` (the first non-deprecated name for that code).
     #[serde(skip)]
     code_index: HashMap<u64, usize>,
@@ -274,6 +277,19 @@ impl Atlas {
             .enumerate()
             .map(|(pos, c)| (c.name.clone(), pos))
             .collect();
+        self.name_index = self
+            .tables
+            .iter()
+            .map(|(name, table)| {
+                let mut first = HashMap::new();
+                for (pos, entry) in table.entries.iter().enumerate() {
+                    if let Some(name) = &entry.name {
+                        first.entry(name.to_lowercase()).or_insert(pos);
+                    }
+                }
+                (name.clone(), (table.entries.len(), first))
+            })
+            .collect();
         self.tag_index = tag_index;
         self.code_index = code_index;
         self.op_index = op_index;
@@ -379,10 +395,13 @@ impl Atlas {
         let table_name = self.tag_index.get(tag)?;
         let table = self.tables.get(table_name)?;
         let wanted = rest.to_lowercase();
-        let entry = table
-            .entries
-            .iter()
-            .find(|entry| entry.name.as_deref().is_some_and(|name| name.to_lowercase() == wanted))?;
+        let (indexed, first) = self.name_index.get(table_name)?;
+        let named = |entry: &&Entry| entry.name.as_deref().is_some_and(|name| name.to_lowercase() == wanted);
+        let entry = match first.get(&wanted) {
+            Some(&pos) => table.entries.get(pos).filter(named)?,
+            // entries a project added to its copy of the atlas after it was read
+            None => table.entries.get(*indexed..)?.iter().find(named)?,
+        };
         Some((table_name.as_str(), entry))
     }
 

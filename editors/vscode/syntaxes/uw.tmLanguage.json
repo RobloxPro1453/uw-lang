@@ -21,6 +21,9 @@
       "include": "#units"
     },
     {
+      "include": "#fields"
+    },
+    {
       "include": "#kinds"
     },
     {
@@ -117,6 +120,17 @@
     },
     "declarations": {
       "patterns": [
+        {
+          "match": "^(animation|dialog|faction|info_page|item|map_icon|menu|mesh|mission_template|particle_system|party|party_template|postfx_param|presentation|quest|scene|scene_prop|script|simple_trigger|skill|skin|sound|string|tableau_material|track|trigger|troop)\\s+([A-Za-z0-9_]+)(?=\\s*(?:[({\\\"]|->))",
+          "captures": {
+            "1": {
+              "name": "storage.type.record.uw"
+            },
+            "2": {
+              "name": "entity.name.function.record.uw"
+            }
+          }
+        },
         {
           "match": "\\b(override)\\s+(script|menu|dialog|trigger|simple_trigger)\\.([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
           "captures": {
@@ -280,7 +294,7 @@
       "patterns": [
         {
           "name": "keyword.control.uw",
-          "match": "\\b(?:after|as|attempt|before|break|cancel|class|const|continue|else|emit|event|every|extend|fn|for|if|import|in|inline|let|like|max|menu|migrate|ms|new|of|on|option|otherwise|override|reply|require|return|screen|start|talk|to|ui|until|var|wait|when|where|while)\\b"
+          "match": "\\b(?:after|as|attempt|backwards|before|break|cancel|class|const|continue|do|else|emit|event|every|extend|fn|for|global|if|import|in|inline|kit|let|like|max|menu|migrate|ms|new|of|on|option|otherwise|override|reply|require|return|say|screen|start|talk|to|ui|until|var|wait|when|where|while)\\b"
         }
       ]
     },
@@ -297,6 +311,14 @@
         {
           "name": "support.type.uw",
           "match": "\\b(?:agent|ai|animation|battle|bool|class|cursor|dialog|display|encounter|entry_point|face_keys|faction|flow|game|info_page|item|key|list|map|map_icon|math|menu|mesh|mission|mission_template|mouse|multiplayer|music|number|options|particle_system|party|party_template|player|pos|postfx_param|presentation|profile|prop|quest|ray|scene|scene_item|scene_prop|scene_spawned_item|screen|script|server|simple_trigger|skill|skin|sound|string|tableau_material|talk_info|team|text|track|trigger|troop|tutorial_message|ui)\\b(?=\\s*[.:\\[]|\\s*\\)|\\s*\\{|\\s*$)"
+        }
+      ]
+    },
+    "fields": {
+      "patterns": [
+        {
+          "name": "entity.other.attribute-name.uw",
+          "match": "^\\s+[A-Za-z_][A-Za-z0-9_]*(?=\\s+(?:[\\\"\\[{A-Za-z0-9_]|-[0-9]))"
         }
       ]
     },
@@ -322,6 +344,10 @@
     },
     "numbers": {
       "patterns": [
+        {
+          "name": "constant.numeric.hex.uw",
+          "match": "\\b0x[0-9A-Fa-f]+\\b"
+        },
         {
           "name": "constant.numeric.percent.uw",
           "match": "\\b[0-9]+(?:\\.[0-9]+)?%"

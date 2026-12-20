@@ -22,7 +22,8 @@ let dup = item.tutorial_spear#2
     (type_expression
       (identifier))
     (operator)
-    (string))
+    (string
+      (interpolation)))
   (const_declaration
     (identifier)
     (identifier)

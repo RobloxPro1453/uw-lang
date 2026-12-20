@@ -101,7 +101,7 @@ def load_vocabulary(uw_bin):
         raise SystemExit(f"uw words --editor-json geçerli JSON değil: {error}")
     required = [
         "keywords", "keyword_details", "types", "units", "literals", "operators",
-        "kinds", "constants", "std_modules", "std", "std_details",
+        "kinds", "constants", "std_modules", "std", "std_details", "text_keywords", "record_kinds",
     ]
     missing = [key for key in required if key not in vocab]
     if missing:
@@ -135,7 +135,11 @@ def keyword_groups(vocab):
     return {
         "literals": unique_sorted(literals or vocab.get("literals", [])),
         "operators": unique_sorted(operators or vocab.get("operators", [])),
-        "keywords": unique_sorted(keywords or vocab["keywords"]),
+        # The words of a `uw new <mod>` project's text, minus the ones that are operators above.
+        "keywords": unique_sorted(
+            (keywords or vocab["keywords"])
+            + [word for word in vocab["text_keywords"] if word not in vocab["operators"]]
+        ),
     }
 
 
@@ -159,6 +163,7 @@ def vscode_grammar(vocab):
             {"include": "#declarations"},
             {"include": "#keywords"},
             {"include": "#units"},
+            {"include": "#fields"},
             {"include": "#kinds"},
             {"include": "#globals"},
             {"include": "#locals"},
@@ -215,6 +220,14 @@ def vscode_grammar(vocab):
             },
             "declarations": {
                 "patterns": [
+                    {
+                        # A record of a `uw new <mod>` project: `troop nord_footman {`.
+                        "match": r"^(" + alternation(vocab["record_kinds"]) + r")\s+([A-Za-z0-9_]+)(?=\s*(?:[({\"]|->))",
+                        "captures": {
+                            "1": {"name": "storage.type.record.uw"},
+                            "2": {"name": "entity.name.function.record.uw"},
+                        },
+                    },
                     {
                         "match": r"\b(override)\s+(script|menu|dialog|trigger|simple_trigger)\.([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)",
                         "captures": {
@@ -321,6 +334,15 @@ def vscode_grammar(vocab):
             "kinds": {
                 "patterns": [{"name": "support.type.uw", "match": kinds_pattern}]
             },
+            "fields": {
+                "patterns": [
+                    {
+                        # `    value 6`, `    flags [...]`: a word with its value right after it.
+                        "name": "entity.other.attribute-name.uw",
+                        "match": r"^\s+[A-Za-z_][A-Za-z0-9_]*(?=\s+(?:[\"\[{A-Za-z0-9_]|-[0-9]))",
+                    }
+                ]
+            },
             "globals": {
                 "name": "variable.other.global.uw",
                 "match": r"\$[A-Za-z0-9_]+",
@@ -337,6 +359,7 @@ def vscode_grammar(vocab):
             },
             "numbers": {
                 "patterns": [
+                    {"name": "constant.numeric.hex.uw", "match": r"\b0x[0-9A-Fa-f]+\b"},
                     {"name": "constant.numeric.percent.uw", "match": r"\b[0-9]+(?:\.[0-9]+)?%"},
                     {"name": "constant.numeric.decimal.uw", "match": r"\b[0-9]+\.[0-9]+\b"},
                     {"name": "constant.numeric.integer.uw", "match": r"\b[0-9]+\b"},
@@ -422,6 +445,12 @@ def zed_highlights(vocab):
         "",
         "(identifier) @variable",
         "",
+        "; A `uw new <mod>` project: `troop nord_footman { name \"...\" }`.",
+        "(interpolation) @variable.special",
+        "(native_call name: (identifier) @function)",
+        "(native_field name: (identifier) @property)",
+        "(native_name name: (identifier) @constant)",
+        "",
         "; Object kinds, language types and units (the compiler's own vocabulary).",
         any_of_identifier("type", vocab["kinds"]),
         "",
@@ -457,6 +486,8 @@ def zed_highlights(vocab):
         "(event_declaration event: (dotted_name) @function)",
         "(import_statement path: (dotted_name) @namespace)",
         "(function_call name: (identifier) @function)",
+        "(native_record kind: (identifier) @type)",
+        "(native_record name: (_) @function)",
         "",
         "; Standard-library calls (`math.clamp`, `ui.panel`, ...): the name after the dot.",
         "((function_call name: (identifier) @function.builtin)\n"

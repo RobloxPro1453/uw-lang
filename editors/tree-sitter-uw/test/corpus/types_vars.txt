@@ -118,7 +118,8 @@ fn rest_of(l: list of troop) max 3 {
         (identifier)
         (arguments
           (argument
-            (string))))))
+            (string
+              (interpolation)))))))
   (function_declaration
     (fn_keyword)
     (identifier)
@@ -300,4 +301,5 @@ on pazar_nabzi(sira) max 2 {
         (identifier)
         (arguments
           (argument
-            (string)))))))
+            (string
+              (interpolation))))))))

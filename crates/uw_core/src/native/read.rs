@@ -4,17 +4,50 @@ use std::collections::{HashMap, HashSet};
 
 use super::syntax::{self, Cond, Expr, Kind, Stmt};
 use super::words::{kind_of_name, Part, Role, Word};
+use super::tidy::{alike, Exact, FIRST_NUMBER, FIRST_TEXT};
 use super::{register, Arg, Error, Native, Op, Register, REG0};
 
 type Res<T> = Result<T, String>;
 
 /// Compiles a block. `script` is the script it is the body of, if it is one.
 pub fn read(native: &Native, text: &str, script: Option<&str>) -> Result<Vec<Op>, Error> {
+    read_exact(native, text, script, &Exact::default())
+}
+
+/// [`read`], with Native's own operations for the lines of `exact` that still stand in the text.
+pub fn read_exact(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Result<Vec<Op>, Error> {
     let stmts = syntax::parse(text).map_err(|(line, message)| Error { line, message })?;
     let mut block = Block::new(native);
     block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
-    block.body(&stmts)?;
-    Ok(block.ops)
+    block.lines = text.lines().collect();
+    block.exact = Some(exact);
+    block.body(&stmts, script.is_some())?;
+    let Block { ops, .. } = block;
+    Ok(exact.block(text).map(<[Op]>::to_vec).unwrap_or(ops))
+}
+
+/// Names a block gives a value that nothing in it reads, and that look like another name: `g_camp_mod = 1`
+/// where the game has `g_camp_mode`. The kit would quietly make a new variable of each.
+pub fn suspects(native: &Native, text: &str, script: Option<&str>) -> Vec<(String, Error)> {
+    let Ok(stmts) = syntax::parse(text) else { return Vec::new() };
+    let mut block = Block::new(native);
+    block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
+    if block.body(&stmts, script.is_some()).is_err() {
+        return Vec::new();
+    }
+    let digits = |name: &str| name.trim_end_matches(|c: char| c.is_ascii_digit()).to_owned();
+    let mut out = Vec::new();
+    for (name, line) in block.given.iter().filter(|(name, _)| !block.read.borrow().contains(name)) {
+        let others = block.given.iter().map(|(name, _)| name.as_str()).filter(|other| other != name && digits(other) != digits(name) && name.len() > 5);
+        let near = uw_nearest(name, native.atlas.globals.iter().map(String::as_str).chain(others));
+        let message = match near {
+            Some(near) => format!("nothing reads `{name}`; did you mean `{near}`? (a new variable for the whole game is `global.{name}`)"),
+            None if name.starts_with("g_") => format!("the game has no `{name}`; a new variable for the whole game is `global.{name}`"),
+            None => continue,
+        };
+        out.push((name.clone(), Error { line: *line, message }));
+    }
+    out
 }
 
 /// The parameter names a script's body opens with (`params center, lord`).
@@ -45,16 +78,25 @@ pub(super) fn constant_value(native: &Native, text: &str) -> Result<Arg, String>
 /// A block being compiled. The writer drives one too, a line at a time.
 pub(super) struct Block<'n, 'a> {
     native: &'n Native<'a>,
+    exact: Option<&'n Exact>,
+    /// the text being read, for `exact`
+    lines: Vec<&'n str>,
     pub ops: Vec<Op>,
     /// locals something has set so far
     set: HashSet<String>,
     /// what a local is known to hold (`agent`, `party`)
     kinds: HashMap<String, String>,
     temps: usize,
-    /// `{…}` values the line at hand has filled in
-    fills: i64,
+    /// `{…}` values the line at hand has filled in, as written
+    fills: Vec<String>,
     /// parameters Native itself reads with the short operation (`store_script_param_1`)
     short_params: [bool; 2],
+    /// the line being read
+    at: u32,
+    /// locals a line gives a value, with the first such line
+    given: Vec<(String, u32)>,
+    /// locals something reads
+    read: std::cell::RefCell<HashSet<String>>,
 }
 
 /// `object.word`: an operation's word, or a slot.
@@ -104,10 +146,8 @@ impl<'a> Native<'a> {
     }
 }
 
-/// Where the values of `{…}` go: registers no Native text of one line reaches for together with them.
-const FIRST_TEXT: i64 = 40;
-const FIRST_NUMBER: i64 = 52;
-const FILLS: i64 = 8;
+/// So many values one line can fill in.
+const FILLS: usize = 8;
 
 pub(super) fn is_temp(local: &str) -> bool {
     local.starts_with(":uw_t")
@@ -115,7 +155,7 @@ pub(super) fn is_temp(local: &str) -> bool {
 
 impl<'n, 'a> Block<'n, 'a> {
     pub fn new(native: &'n Native<'a>) -> Self {
-        Block { native, ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), temps: 0, fills: 0, short_params: [false; 2] }
+        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, given: Vec::new(), read: Default::default() }
     }
 
     /// Runs `step`; when it fails, or `keep` refuses what it made, nothing of it stays.
@@ -129,6 +169,11 @@ impl<'n, 'a> Block<'n, 'a> {
         false
     }
 
+    /// The next line fills in values of its own.
+    pub fn forget_fills(&mut self) {
+        self.fills.clear();
+    }
+
     pub fn mark_set(&mut self, local: &str) {
         self.set.insert(local.to_owned());
     }
@@ -136,9 +181,12 @@ impl<'n, 'a> Block<'n, 'a> {
         self.set.contains(local)
     }
 
-    fn body(&mut self, stmts: &[Stmt]) -> Result<(), Error> {
+    /// `tail`: a script is over once this is, so its last line may say what it answers.
+    fn body(&mut self, stmts: &[Stmt], tail: bool) -> Result<(), Error> {
         for (i, stmt) in stmts.iter().enumerate() {
-            self.fills = 0;
+            let last = tail && i + 1 == stmts.len();
+            self.fills.clear();
+            self.at = stmt.line;
             let at = |message| Error { line: stmt.line, message };
             match &stmt.kind {
                 Kind::Arms(arms) => {
@@ -148,19 +196,31 @@ impl<'n, 'a> Block<'n, 'a> {
                         if let Some(cond) = cond {
                             self.cond(cond).map_err(at)?;
                         }
-                        self.body(body)?;
+                        self.body(body, last)?;
                     }
                     self.push(self.native.codes.try_end, Vec::new());
                 }
                 Kind::For { var, over, backwards, body } => {
                     self.loop_head(var, over, *backwards).map_err(at)?;
-                    self.body(body)?;
+                    self.body(body, false)?;
                     self.push(self.native.codes.try_end, Vec::new());
                 }
                 Kind::Params(_) if i > 0 || !self.ops.is_empty() => {
                     return Err(at("`params` is the first line of a script".to_owned()));
                 }
-                _ => self.line(stmt).map_err(at)?,
+                Kind::Return(_) if !last => {
+                    return Err(at("`return` is the last thing a script does: nothing can come after it, and only a script has one".to_owned()));
+                }
+                _ => {
+                    let before = self.ops.len();
+                    self.line(stmt).map_err(at)?;
+                    let line = self.lines.get(stmt.line as usize - 1);
+                    if let Some(want) = line.and_then(|line| self.exact?.line(line))
+                        && alike(self.native, want, &self.ops[before..])
+                    {
+                        self.ops.splice(before.., want.iter().cloned());
+                    }
+                }
             }
         }
         Ok(())
@@ -174,6 +234,7 @@ impl<'n, 'a> Block<'n, 'a> {
             Kind::Change(sign, place, value) => self.change(sign, place, value),
             Kind::Run(expr) => self.run(expr),
             Kind::Require(cond) => self.cond(cond),
+            Kind::Return(value) => self.set(&Expr::Name("reg0".to_owned()), value),
             Kind::Arms(_) | Kind::For { .. } => Err("a block cannot stand here".to_owned()),
         }
     }
@@ -195,6 +256,7 @@ impl<'n, 'a> Block<'n, 'a> {
 
     fn params(&mut self, names: &[String]) -> Res<()> {
         for (i, name) in names.iter().enumerate() {
+            self.read.borrow_mut().insert(name.clone());
             let local = self.place(&Expr::Name(name.clone()))?;
             if !matches!(&local, Arg::Str(text) if text.starts_with(':')) {
                 return Err(format!("`{name}` already means something else; give this parameter another name"));
@@ -208,6 +270,7 @@ impl<'n, 'a> Block<'n, 'a> {
     }
 
     pub fn loop_head(&mut self, var: &str, over: &Expr, backwards: bool) -> Res<()> {
+        self.read.borrow_mut().insert(var.to_owned());
         let place = self.place(&Expr::Name(var.to_owned()))?;
         let (op, mut args, kind) = match over {
             Expr::Range(lo, hi) => {
@@ -292,7 +355,20 @@ impl<'n, 'a> Block<'n, 'a> {
         }
     }
 
-    /// A value that has words of its own, and what it is.
+    /// A value that has words of its own, and what it is. `word` is the one that follows it.
+    fn object_before(&mut self, expr: &Expr, word: &str) -> Res<(Arg, Option<String>)> {
+        if let Expr::Name(head) = expr {
+            let words = &self.native.words;
+            if words.is_head(head) && !words.heads.contains_key(head) && !self.is_set(head) && !self.native.atlas.has_global(head) {
+                return Err(match uw_nearest(word, words.plain_words(head)) {
+                    Some(near) => format!("`{head}` has no `{word}`; did you mean `{head}.{near}`?"),
+                    None => format!("`{head}` has no `{word}` that can stand here"),
+                });
+            }
+        }
+        self.object(expr)
+    }
+
     fn object(&mut self, expr: &Expr) -> Res<(Arg, Option<String>)> {
         let kind = self.kind(expr);
         Ok((self.atom(expr)?, kind))
@@ -349,6 +425,9 @@ impl<'n, 'a> Block<'n, 'a> {
                     return Err(format!("`{name}` already means something in the game; pick another name"));
                 }
                 self.set.insert(name.clone());
+                if !self.given.iter().any(|(known, _)| known == name) {
+                    self.given.push((name.clone(), self.at));
+                }
                 Ok(Arg::Str(format!(":{name}")))
             }
             Expr::Dot(head, name) => match &**head {
@@ -365,6 +444,7 @@ impl<'n, 'a> Block<'n, 'a> {
             return Ok(Arg::Str(format!("${name}")));
         }
         if self.is_set(name) {
+            self.read.borrow_mut().insert(name.to_owned());
             return Ok(Arg::Str(format!(":{name}")));
         }
         if let Some(value) = self.native.constant(name) {
@@ -500,6 +580,19 @@ impl<'n, 'a> Block<'n, 'a> {
                     "|" => "store_or",
                     _ => "store_and",
                 };
+                let in_steps = matches!(*sign, "+" | "-" | "*" | "/" | "%")
+                    && self.is_worked_out(a)
+                    && !calls_something(b)
+                    && !dest.as_ref().is_some_and(|dest| mentions(b, dest));
+                if in_steps {
+                    // one step after the other in the same place
+                    let dest = dest.unwrap_or_else(|| self.temp());
+                    self.compute(a, Some(dest.clone()))?;
+                    let second = self.atom(b)?;
+                    let code = self.code(&op.replace("store_", "val_"))?;
+                    self.push(code, vec![dest.clone(), second]);
+                    return Ok(dest);
+                }
                 let first = self.atom(a)?;
                 let first = self.guard(first, b);
                 let second = self.atom(b)?;
@@ -527,14 +620,22 @@ impl<'n, 'a> Block<'n, 'a> {
                 }
                 Expr::Name(name) if in_place(name).is_some() => {
                     // the kit changes a value in place: `x = max(x, 1)` is one operation
-                    let values = args.iter().map(|(_, arg)| self.atom(arg)).collect::<Res<Vec<_>>>()?;
-                    let Some((first, rest)) = values.split_first() else { return Err(format!("`{name}` needs a value")) };
+                    let Some(((_, start), others)) = args.split_first() else { return Err(format!("`{name}` needs a value")) };
                     let dest = dest.unwrap_or_else(|| self.temp());
-                    if *first != dest {
-                        self.push(self.native.codes.assign, vec![dest.clone(), first.clone()]);
-                    }
+                    let safe = others.iter().all(|(_, arg)| !calls_something(arg) && !mentions(arg, &dest));
+                    let rest = if safe && self.is_worked_out(start) {
+                        self.compute(start, Some(dest.clone()))?;
+                        others.iter().map(|(_, arg)| self.atom(arg)).collect::<Res<Vec<_>>>()?
+                    } else {
+                        let mut values = args.iter().map(|(_, arg)| self.atom(arg)).collect::<Res<Vec<_>>>()?;
+                        let first = values.remove(0);
+                        if first != dest {
+                            self.push(self.native.codes.assign, vec![dest.clone(), first]);
+                        }
+                        values
+                    };
                     let code = self.code(in_place(name).expect("just looked"))?;
-                    self.push(code, std::iter::once(dest.clone()).chain(rest.iter().cloned()).collect());
+                    self.push(code, std::iter::once(dest.clone()).chain(rest).collect());
                     Ok(dest)
                 }
                 _ => {
@@ -567,38 +668,98 @@ impl<'n, 'a> Block<'n, 'a> {
             let Some(len) = rest[open..].find('}') else { break };
             let inside = &rest[open + 1..open + len];
             out.push_str(&rest[..open]);
-            rest = &rest[open + len + 1..];
-            let ours = inside.contains('.') || self.is_set(inside) || self.native.atlas.has_global(inside);
+            // `{troop.player.type?woman:man}` chooses by a value
+            let (inside, choice) = inside.split_at(inside.find('?').unwrap_or(inside.len()));
             let value = match syntax::parse_condition(inside) {
-                Ok(Cond::Test(expr)) if ours && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.()".contains(c)) => expr,
+                Ok(Cond::Test(expr)) if self.is_ours(&expr) && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.(), +-*".contains(c)) => expr,
                 _ => {
-                    out.push_str(&format!("{{{inside}}}"));
+                    // the game's own; a choice may hold more of ours
+                    out.push('{');
+                    rest = &rest[open + 1..];
                     continue;
                 }
             };
-            if self.fills >= FILLS {
+            rest = &rest[open + len + 1..];
+            let words = self.is_text(&value);
+            if words && !choice.is_empty() {
+                return Err(format!("`{{{inside}?…}}` chooses by a number, and `{inside}` is a text"));
+            }
+            let known = self.fills.iter().position(|fill| fill == inside);
+            let at = known.unwrap_or(self.fills.len());
+            let name = if words { format!("s{}", FIRST_TEXT + at as i64) } else { format!("reg{}", FIRST_NUMBER + at as i64) };
+            out.push_str(&format!("{{{name}{choice}}}"));
+            if known.is_some() {
+                continue;
+            }
+            if at >= FILLS {
                 return Err(format!("one line can fill in {FILLS} values; put the rest in `s` registers first"));
             }
-            let at = self.fills;
-            self.fills += 1;
-            let words = match &value {
-                Expr::Dot(object, word) => {
-                    let kind = self.kind(object);
-                    matches!(self.member(kind.as_deref(), word, Role::Get, 0), Ok(Member::Word(word)) if word.op.starts_with("str_store"))
-                }
-                _ => false,
-            };
+            self.fills.push(inside.to_owned());
             if words {
-                self.compute(&value, Some(Arg::Int(FIRST_TEXT + at)))?;
-                out.push_str(&format!("{{s{}}}", FIRST_TEXT + at));
+                let place = Arg::Int(FIRST_TEXT + at as i64);
+                if matches!(&value, Expr::Dot(object, word) if self.atom_is_plain(object, word)) {
+                    let value = self.atom(&value)?;
+                    self.store(Some(Register::Text), place, value)?;
+                } else {
+                    self.compute(&value, Some(place))?;
+                }
             } else {
-                let number = self.atom(&value)?;
-                self.push(self.native.codes.assign, vec![Arg::Int(REG0 + FIRST_NUMBER + at), number]);
-                out.push_str(&format!("{{reg{}}}", FIRST_NUMBER + at));
+                let place = Arg::Int(REG0 + FIRST_NUMBER + at as i64);
+                if self.is_worked_out(&value) {
+                    self.compute(&value, Some(place))?;
+                } else {
+                    let value = self.atom(&value)?;
+                    self.push(self.native.codes.assign, vec![place, value]);
+                }
             }
         }
         out.push_str(rest);
         Ok(out)
+    }
+
+    /// Is what stands between braces a value of the game or the block, and not a mark the game itself reads?
+    fn is_ours(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Name(name) => register(name).is_none() && (self.is_set(name) || self.native.atlas.has_global(name)),
+            Expr::Dot(..) | Expr::Call(..) => true,
+            Expr::Bin(_, a, b) => self.is_ours(a) || self.is_ours(b),
+            _ => false,
+        }
+    }
+
+    /// Does the value go into a text register?
+    fn is_text(&self, value: &Expr) -> bool {
+        let (object, word, given) = match value {
+            Expr::Dot(object, word) => (object, word, 0),
+            Expr::Call(callee, args) => match &**callee {
+                Expr::Dot(object, word) => (object, word, args.len()),
+                _ => return false,
+            },
+            _ => return false,
+        };
+        if let Expr::Name(head) = &**object {
+            if head == "string" && self.atom_is_plain(object, word) {
+                return true;
+            }
+            if let Some(found) = self.native.words.plain_word(head, word, Role::Get, given) {
+                return found.op.starts_with("str_store");
+            }
+        }
+        let kind = self.kind(object);
+        matches!(self.member(kind.as_deref(), word, Role::Get, given), Ok(Member::Word(word)) if word.op.starts_with("str_store"))
+    }
+
+    /// Does the value take an operation of its own, so that it can go straight where it is wanted?
+    fn is_worked_out(&self, value: &Expr) -> bool {
+        if self.fold(value).is_some() {
+            return false;
+        }
+        match value {
+            Expr::Bin(..) | Expr::Slot(..) => true,
+            Expr::Dot(object, word) => !self.atom_is_plain(object, word),
+            Expr::Call(callee, _) => !matches!(&**callee, Expr::Name(name) if name == "kit" || (self.native.words.is_head(name) && !self.is_callable(name))),
+            _ => false,
+        }
     }
 
     /// Reads `object.word`.
@@ -611,7 +772,7 @@ impl<'n, 'a> Block<'n, 'a> {
                 return Ok(dest);
             }
         }
-        let (value, kind) = self.object(object)?;
+        let (value, kind) = self.object_before(object, word)?;
         match self.member(kind.as_deref(), word, Role::Get, args.len())? {
             Member::Word(found) => {
                 if found.op.starts_with("str_store") && !self.is_text_register(dest.as_ref()) {
@@ -783,7 +944,7 @@ impl<'n, 'a> Block<'n, 'a> {
                 return self.emit(found, None, None, Some(value), Vec::new());
             }
         }
-        let (target, kind) = self.object(object)?;
+        let (target, kind) = self.object_before(object, word)?;
         let target = self.guard(target, value);
         let member = self.member(kind.as_deref(), word, Role::Set, 0)?;
         let value = self.atom(value)?;
@@ -897,7 +1058,7 @@ impl<'n, 'a> Block<'n, 'a> {
                         return self.emit(found, None, None, None, given);
                     }
                 }
-                let (target, kind) = self.object(object)?;
+                let (target, kind) = self.object_before(object, word)?;
                 let Member::Word(found) = self.member(kind.as_deref(), word, Role::Run, args.len())? else {
                     return Err(format!("`.{word}` is not something to do"));
                 };
@@ -1080,7 +1241,7 @@ impl<'n, 'a> Block<'n, 'a> {
                         return self.emit(found, None, None, None, given);
                     }
                 }
-                let (target, kind) = self.object(object)?;
+                let (target, kind) = self.object_before(object, word)?;
                 match self.member(kind.as_deref(), word, Role::Test, args.len()) {
                     Ok(Member::Word(found)) => {
                         let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
@@ -1140,6 +1301,22 @@ fn calls_something(expr: &Expr) -> bool {
         Expr::Dot(object, _) => calls_something(object),
         Expr::Bin(_, a, b) | Expr::Range(a, b) | Expr::Slot(a, b) => calls_something(a) || calls_something(b),
         _ => false,
+    }
+}
+
+/// Does the expression read what is stored at `place`?
+fn mentions(expr: &Expr, place: &Arg) -> bool {
+    match expr {
+        Expr::Name(name) => match place {
+            Arg::Str(text) => text.get(1..) == Some(name),
+            Arg::Int(n) => register(name).is_some_and(|(_, at)| at == *n || at + REG0 == *n),
+        },
+        Expr::Text(_) => true,
+        Expr::Int(_) => false,
+        Expr::Dot(object, word) => mentions(object, place) || matches!(place, Arg::Str(text) if text.get(1..) == Some(word)),
+        Expr::Call(callee, args) => mentions(callee, place) || args.iter().any(|(_, arg)| mentions(arg, place)),
+        Expr::Bin(_, a, b) | Expr::Range(a, b) | Expr::Slot(a, b) => mentions(a, place) || mentions(b, place),
+        Expr::List(items) => items.iter().any(|item| mentions(item, place)),
     }
 }
 

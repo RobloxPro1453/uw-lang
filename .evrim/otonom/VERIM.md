@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-19 · kayıt: 182 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-20 · kayıt: 187 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -14,16 +14,15 @@ Tarih: 2026-12-19 · kayıt: 182 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | tek-yurutucu | 118 | 5.72 | 370 | 2116.8 |
 | uw-dev-gizleme | 1 | 2.43 | 12 | 29.2 |
 | paralel-50 | 3 | 2.29 | 59 | 134.8 |
-| claude-solo | 2 | 2.06 | 20 | 41.3 |
 | mock-tarayici | 2 | 2.06 | 20 | 41.3 |
 | coderabbit-milestone | 1 | 2.00 | 6 | 12.0 |
 | katman12-yerel | 1 | 2.00 | 6 | 12.0 |
 | buyuk-paket | 4 | 1.99 | 54 | 107.3 |
 | denetim | 1 | 1.74 | 7 | 12.2 |
-| tek-akis | 10 | 1.56 | 81 | 126.6 |
 | beceri-kutuphanesi | 1 | 1.52 | 8 | 12.1 |
 | tek-claude | 3 | 1.33 | 20 | 26.7 |
 | kucuk-isler | 1 | 1.27 | 9 | 11.5 |
+| tek-akis | 11 | 1.09 | 126 | 137.8 |
 | browser-gorsel-denetim | 1 | 0.95 | 15 | 14.3 |
 | hedefli-yerel-test | 1 | 0.95 | 15 | 14.3 |
 | hibrit-bulut-ci | 1 | 0.95 | 15 | 14.3 |
@@ -34,10 +33,14 @@ Tarih: 2026-12-19 · kayıt: 182 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | disk-temizlik | 1 | 0.75 | 4 | 3.0 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
 | paralel-ajan | 2 | 0.68 | 15 | 10.2 |
+| claude-solo | 6 | 0.65 | 107 | 69.9 |
+| gercek-indirme | 1 | 0.47 | 20 | 9.5 |
+| web-arastirma | 1 | 0.47 | 20 | 9.5 |
 | tam-kapi | 28 | 0.46 | 246 | 113.3 |
 | ana-yalniz-birlestir | 1 | 0.36 | 83 | 29.5 |
 | paralel-worktree-4 | 1 | 0.36 | 83 | 29.5 |
 | sonnet-belge | 1 | 0.36 | 83 | 29.5 |
+| olcum-once | 3 | 0.29 | 67 | 19.1 |
 | alt-ajan-denetim | 1 | 0.27 | 11 | 3.0 |
 | alt-ajan-serit | 7 | 0.13 | 250 | 33.7 |
 | 3 alt ajan eszamanli gece plani envanteri + ana ajan roadmap | 1 | 0.00 | 0 | 0.1 |
@@ -235,6 +238,11 @@ Tarih: 2026-12-19 · kayıt: 182 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 178 | 2026-12-18T10:41 | tek-claude, kucuk-isler | 9 | 11.5 | 1.27 | menu mesh hatasi, cop kutusu, belge temizligi |
 | 179 | 2026-12-19T18:40 | claude-solo, mock-tarayici, uw-dev-gizleme | 12 | 29.2 | 2.43 | Studio tum sayfalar sadelesti, agac portreleri, varliklar cokmesi |
 | 180 | 2026-12-19T19:47 | claude-solo, beceri-kutuphanesi, mock-tarayici | 8 | 12.1 | 1.52 | Kayit sayfalari kart kalibi |
+| 181 | 2026-12-19T20:32 | claude-solo, web-arastirma, gercek-indirme | 20 | 9.5 | 0.47 | Studio arac merkezi A1+A2 |
+| 182 | 2026-12-19T23:25 | claude-solo, olcum-once | 5 | 0.1 | 0.02 (tahmini) | Studio rafa, derleyici odagi plani; pencere tur ortasinda sifirlandi |
+| 183 | 2026-12-19T23:38 | claude-solo, olcum-once | 4 | 0.1 | 0.02 (tahmini) | oncelik: okunakli Native; dokum olculdu |
+| 184 | 2026-12-20T00:58 | claude-solo, olcum-once | 58 | 18.9 | 0.33 | uw new = okunakli Native, uw build derler; 0.4.0 |
+| 185 | 2026-12-20T17:41 | tek-akis | 45 | 11.2 | 0.25 (tahmini) | N5+N7+editor destegi+hiz |
 
 ## Sonuç ve sıradaki deneme
 

@@ -4,6 +4,8 @@
 (block) @fold
 (record_block) @fold
 (record_literal) @fold
+(native_block) @fold
+(native_list) @fold
 (bracket_list) @fold
 (tuple_or_paren) @fold
 (arguments) @fold

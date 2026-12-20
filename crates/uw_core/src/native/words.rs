@@ -324,6 +324,27 @@ impl Words {
         Some(std::iter::once(first).chain(fits).find(|w| w.given().count() == given).unwrap_or(first))
     }
 
+    /// The words `subject` has with no object before the dot (`game.background_mesh`).
+    pub fn plain_words<'s>(&'s self, subject: &'s str) -> impl Iterator<Item = &'s str> {
+        self.by_word.values().flatten().filter(move |word| word.subject == subject && !word.has_object()).map(|word| word.word.as_str())
+    }
+
+    /// Every word there is, for an editor to offer.
+    pub fn all(&self) -> impl Iterator<Item = &Word> {
+        self.by_word.values().flatten()
+    }
+
+    /// Every name that starts a path.
+    pub fn all_heads(&self) -> impl Iterator<Item = &str> {
+        self.heads.keys().map(String::as_str).chain(self.subjects.iter().map(String::as_str))
+    }
+
+    /// The slot words of an object of `kind` (of any, when it is not known) and whose they are.
+    pub fn slot_words<'s>(&'s self, kind: Option<&'s str>) -> impl Iterator<Item = (&'s str, &'s str)> {
+        let space = kind.map(slot_space);
+        self.slots.iter().filter(move |(_, (home, _))| space.is_none_or(|space| space == home)).map(|(native, (home, short))| (short.as_deref().unwrap_or(native), home.as_str()))
+    }
+
     /// What an object with slots of `space` is called before a dot.
     pub fn subject_of_space<'s>(&self, space: &'s str) -> &'s str {
         if space == "scene_prop" { "prop" } else { space }

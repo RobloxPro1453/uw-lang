@@ -16,6 +16,7 @@
 ## `uw new` projesi oyunda (2026-12-20)
 
 - [ ] `uw new denemem`, `denemem/menus/camp.uw` içinde bir yazıyı değiştir, `uw build`, oyunda kamp kur: yeni yazı görünmeli. Türkçe harf de dene (ş, ğ).
+- [ ] Zed'de ve VS Code'da aynı klasörü aç: renkler, yazarken hata, tamamlama (sunucu ve dilbilgisi testlerle kanıtlı; editörün kendi penceresinde bakılmadı).
 
 ## Studio Araç Merkezi — araçları 1.174 ile tek tek dene (2026-12-19, A0)
 Studio > Araçlar. Her araç için: kur, "Aç", bir UW modunun `Modules/<mod>` klasörünü göster; açılıyor mu, dosyayı okuyor mu, kaydedince oyun açılıyor mu. Sonuç `catalog.json` `tested_1174` alanına (`works` / `workaround` / `broken`). OpenBRF Redux kurulu (`%LOCALAPPDATA%\UW\tools\openbrf`), henüz açılmadı. Morgh resmî olarak ≤1.143, Thorgrim 2008: en riskliler.

@@ -135,10 +135,10 @@ fn town_file(out: &Path, town: &str) -> PathBuf {
 
 /// Loads the project into records, owners and lord lines.
 fn load(atlas: &Atlas, schemas: &[Schema], out: &Path) -> (Records, BTreeMap<String, String>, Vec<LordLine>) {
-    let (records, owners, _names, lords) =
+    let loaded =
         load_with_owners_names_and_lords(atlas, schemas, out, &mut |schema, text| parse(schema, text))
             .expect("load");
-    (records, owners, lords)
+    (loaded.records, loaded.owners, loaded.lords)
 }
 
 /// The `game_start` statement list.

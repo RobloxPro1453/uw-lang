@@ -1,0 +1,102 @@
+==================
+a troop with fields and lists
+==================
+
+troop nord_footman {
+    name "Nord Footman"
+    flags [tf_guarantee_boots]
+    attributes {strength 7}
+    face_code 0x40
+    upgrade_2 none
+}
+
+---
+
+(source_file
+  (native_record
+    (identifier)
+    (identifier)
+    (native_block
+      (native_field
+        (identifier)
+        (string))
+      (identifier)
+      (native_list
+        (identifier))
+      (identifier)
+      (native_block
+        (native_field
+          (identifier)
+          (number)))
+      (native_field
+        (identifier)
+        (number))
+      (identifier)
+      (identifier))))
+
+==================
+a line of talk, a script, two texts and a name
+==================
+
+dialog start -> arena_intro_1 {
+    when center.lord == troop.player
+    say "{center.name} is yours."
+}
+
+script pay(troop_no, amount) {
+    troop_no.remove_gold(amount)
+    return amount / 2
+}
+
+string 1_denar "1 denar"
+string "A" "B"
+
+praven = p_town_6
+
+---
+
+(source_file
+  (native_record
+    (identifier)
+    (identifier)
+    (operator)
+    (identifier)
+    (native_block
+      (identifier)
+      (identifier)
+      (identifier)
+      (operator)
+      (identifier)
+      (identifier)
+      (native_field
+        (identifier)
+        (string
+          (interpolation)))))
+  (native_record
+    (identifier)
+    (identifier)
+    (native_list
+      (identifier)
+      (identifier))
+    (native_block
+      (identifier)
+      (native_call
+        (identifier)
+        (native_list
+          (identifier)))
+      (identifier)
+      (identifier)
+      (operator)
+      (number)))
+  (native_record
+    (identifier)
+    (identifier)
+    (string))
+  (native_record
+    (identifier)
+    (string)
+    (string))
+  (native_name
+    (identifier)
+    (operator)
+    (identifier)))

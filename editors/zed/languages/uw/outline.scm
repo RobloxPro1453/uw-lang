@@ -64,3 +64,7 @@
 
 (legacy_mod_declaration
   name: (identifier) @name) @item
+
+(native_record
+  kind: (identifier) @context
+  name: (_) @name) @item

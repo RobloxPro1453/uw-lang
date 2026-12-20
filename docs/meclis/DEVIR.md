@@ -1,4 +1,4 @@
-# Devir (2026-12-20: 0.4.0, `uw new` = okunaklı ve derlenen Native — resmî v1 %57,1 · çekirdek %69,4 · `uw view` %95,3)
+# Devir (2026-12-20: 0.4.0, `uw new` = okunaklı Native, silme ve editör desteğiyle — resmî v1 %57,1 · çekirdek %69,4 · `uw view` %95,3)
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
@@ -9,11 +9,12 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/
 - **Yayın:** Studio değişiklikleri GitHub'a gitmez. Sonraki filtreli yayında `studio/` yerelden değil, `origin/main`'deki
   hâlinden alınır (bulut CI o klasörü derliyor). Son yayından beri yerelde kalan Studio commit'leri bu yüzden yayınlanmaz.
 - **İlk öncelik (sahibi):** Native'in tamamı okunaklı UW, modcu yerinde değiştirir (VISION 2026-12-19).
-- **Akış:** `uw new <mod>` → klasörde Native'in tamamı → Zed/VS Code'da değiştir → `uw build`. N2, N3, N4, N6 bitti.
+- **Akış:** `uw new <mod>` → klasörde Native'in tamamı → Zed/VS Code'da değiştir → `uw build`. N2–N7 bitti (N1'in hız kısmı açık).
   Kod: `uw_core/src/native/` (dil), `uw_decomp/src/records/form.rs` (kayıt biçimi), `uw_cli/src/readable.rs` (yaz, kanıtla,
   oku). `uw.toml` `native_text = 2` yeni yazıyı belirtir; eski dökümler eski okuyucuyla derlenir. Ölçü: `uw view --measure`.
-- **Sıradaki iş:** N5 (yazmaç yerine metin içi ad), N7 (silme sınavı), editörde bu yazının renklendirilmesi, oyun denemesi
-  (CHECKUP üstü). Yayın ağacı artık `python py/yayin.py` ile kurulur (dosya silmeden, yalnız git nesnesi; `origin/main` üstüne
+- **Sıradaki iş:** sahibinin oyun denemesi (CHECKUP üstü), sonra N8 (eski ön yüzü silme), başka modları bu yazıya çevirme.
+  Silinen kayıt listede yer tutar, kullananlar satırıyla söylenir (`project/removed.rs`). Birleşik satırlar: `native/tidy.rs`.
+  Editör: `lsp/native_text.rs` + `editors/tree-sitter-uw`. Yayın ağacı artık `python py/yayin.py` ile kurulur (dosya silmeden, yalnız git nesnesi; `origin/main` üstüne
   düz commit, force-push yok). Eski Studio'nun GitHub kopyasına yalnız derlenmesi için 2 satır + `Cargo.lock` uyduruldu. Sürüm 0.4.0 GitHub'da duruyor; **release alınmadı** (sahibi, 2026-12-20).
 - Zed eklentisi: `960dcf82`; sahibinin Rebuild denemesi bekliyor.
 

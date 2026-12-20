@@ -1,7 +1,7 @@
 //! `uw_core::native`: the text `uw new <mod>` writes for Native's code, read back into operations.
 
 use uw_atlas::Atlas;
-use uw_core::native::{self, read, write, Arg, Native, Op};
+use uw_core::native::{self, read, tidy, write, Arg, Native, Op};
 
 fn atlas() -> Atlas {
     Atlas::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/atlas_kit.json")).expect("the kit fixture loads")
@@ -135,4 +135,112 @@ fn another_operation_is_a_difference_but_another_local_name_is_not() {
     assert_eq!(native::first_difference(&read("a = 1\nreg0 = a\n"), &read("b = 1\nreg0 = b\n")), None);
     assert!(native::first_difference(&read("a = 1\nb = 2\nreg0 = a\n"), &read("a = 1\nb = 2\nreg0 = b\n")).is_some());
     assert!(native::first_difference(&read("reg0 = 1\n"), &read("reg0 = 2\n")).is_some());
+}
+
+/// What [`write::write_together`] makes of `ops`, and what it gives back.
+fn together(atlas: &Atlas, ops: &[Op], script: Option<&str>) -> (String, tidy::Exact) {
+    let native = Native::new(atlas).unwrap();
+    let registers = tidy::Registers::new(&native, &[]);
+    let together = write::Together { registers: Some(&registers), ..Default::default() };
+    write::write_together(&native, ops, &|_, _| None, script, &together).expect("every operation is the kit's")
+}
+
+fn op(atlas: &Atlas, name: &str, args: &[&str]) -> Op {
+    let code = atlas.ops.iter().find(|op| op.name == name).unwrap_or_else(|| panic!("{name}")).code;
+    Op { code, args: args.iter().map(|a| a.parse().map(Arg::Int).unwrap_or_else(|_| Arg::Str((*a).to_owned()))).collect() }
+}
+
+#[test]
+fn a_text_says_its_values_and_keeps_natives_registers() {
+    let atlas = atlas();
+    let native = Native::new(&atlas).unwrap();
+    // the condition stands between the value and its text, and has nothing to do with it
+    let ops = vec![
+        op(&atlas, "assign", &[":center", "p_town_6"]),
+        op(&atlas, "str_store_party_name", &["4", ":center"]),
+        op(&atlas, "party_slot_eq", &[":center", "7", "trp_player"]),
+        op(&atlas, "display_message", &["@{s4} is yours."]),
+    ];
+    let (text, exact) = together(&atlas, &ops, None);
+    assert!(text.contains("\"{center.name} is yours.\""), "{text}");
+    let back = read::read_exact(&native, &text, None, &exact).unwrap();
+    assert_eq!(native::first_difference(&ops, &back), None, "{text}");
+
+    // a line added next to it leaves Native's register in place; a changed text gets one of its own
+    let more = format!("{text}reg1 = 5\n");
+    let back = shown(&atlas, &read::read_exact(&native, &more, None, &exact).unwrap());
+    assert!(back.contains(&"str_store_party_name 4 :center".to_owned()), "{back:?}");
+    let changed = text.replace("is yours", "is ours");
+    let back = shown(&atlas, &read::read_exact(&native, &changed, None, &exact).unwrap());
+    assert!(back.contains(&"str_store_party_name 40 :center".to_owned()) && back.contains(&"display_message @{s40} is ours.".to_owned()), "{back:?}");
+}
+
+#[test]
+fn a_register_read_later_keeps_its_line() {
+    let atlas = atlas();
+    let ops = vec![
+        op(&atlas, "str_store_party_name", &["4", "p_town_6"]),
+        op(&atlas, "display_message", &["@{s4} is yours."]),
+        op(&atlas, "display_message", &["@Long live {s4}!"]),
+    ];
+    let (text, _) = together(&atlas, &ops, None);
+    assert!(text.contains("{s4} is yours."), "{text}");
+
+    // set again in another arm is not set on this way through
+    let ops = vec![
+        op(&atlas, "try_begin", &[]),
+        op(&atlas, "str_store_party_name", &["4", "p_town_6"]),
+        op(&atlas, "display_message", &["@{s4} is yours."]),
+        op(&atlas, "else_try", &[]),
+        op(&atlas, "str_store_party_name", &["4", "p_town_6"]),
+        op(&atlas, "try_end", &[]),
+        op(&atlas, "display_message", &["@Long live {s4}!"]),
+    ];
+    let (text, _) = together(&atlas, &ops, None);
+    assert!(text.contains("{s4} is yours."), "{text}");
+}
+
+#[test]
+fn steps_of_one_value_are_one_line_and_the_last_is_the_answer() {
+    let atlas = atlas();
+    let native = Native::new(&atlas).unwrap();
+    let ops = vec![
+        op(&atlas, "store_script_param", &[":price", "1"]),
+        op(&atlas, "store_script_param", &[":penalty", "2"]),
+        op(&atlas, "val_add", &[":price", "1"]),
+        op(&atlas, "assign", &[":total", ":price"]),
+        op(&atlas, "val_mul", &[":total", ":penalty"]),
+        op(&atlas, "val_div", &[":total", "100"]),
+        Op { code: op(&atlas, "assign", &[]).code, args: vec![Arg::Int(1 << 56), Arg::Str(":total".into())] },
+    ];
+    let (text, exact) = together(&atlas, &ops, Some("price"));
+    assert!(text.contains("total = price * penalty / 100\n") && text.ends_with("return total\n"), "{text}");
+    let back = read::read_exact(&native, &text, Some("price"), &exact).unwrap();
+    assert_eq!(native::first_difference(&ops, &back), None, "{text}");
+
+    assert_eq!(
+        read_ops("a = 2\nb = 3\nc = (a + b) * 4 - a\n"),
+        ["assign :a 2", "assign :b 3", "store_add :c :a :b", "val_mul :c 4", "val_sub :c :a"]
+    );
+    let early = read::read(&native, "return 1\nreg1 = 2\n", Some("price")).expect_err("more after it").to_string();
+    assert!(early.contains("line 1") && early.contains("last thing"), "{early}");
+    assert!(error("return 1\n").contains("only a script"), "{}", error("return 1\n"));
+}
+
+#[test]
+fn a_place_that_is_read_again_is_not_worked_out_in() {
+    // `c` is still needed after the first step
+    let ops = read_ops("a = 2\nc = 3\nc = (a + 1) * c\n");
+    assert!(!ops.contains(&"store_add :c :a 1".to_owned()), "{ops:?}");
+}
+
+#[test]
+fn a_slip_of_the_pen_is_found() {
+    let atlas = atlas();
+    let native = Native::new(&atlas).unwrap();
+    let slips = |text: &str| read::suspects(&native, text, None).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+    assert_eq!(slips("center = party.town_6\ncenterr = party.town_6\nreg0 = center\n"), ["centerr"]);
+    assert_eq!(slips("center = party.town_6\nreg0 = center\n"), Vec::<String>::new());
+    assert_eq!(slips("g_never_heard_of = 1\n"), ["g_never_heard_of"]);
+    assert_eq!(slips("global.g_never_heard_of = 1\n"), Vec::<String>::new());
 }

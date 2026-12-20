@@ -83,9 +83,9 @@ metinde `{s5}` duruyor, bazı koşullar `(kit conditions)` yorumuna düşüyor, 
 | **N2 [x] 0.4.0** | **Tek yazıcı** (`uw_core::native` + `uw_decomp::records::form`; 9113/9113 gövde kanıtlı)**.** `uw new --from native` betik, menü, diyalog, tetik, sunum ve görev gövdelerini `uw view` yazıcısıyla çekirdek dilde yazar; yazılamayan işlem `ms { }` içinde kalır, hiçbiri atılmaz | `:yerel`, `$global`, `call_script(`, `assign(` = 0 (`ms { }` dışında) | G2, G3 |
 | **N3 [x] 0.4.0** | **Dökülen proje derlenir.** `uw build` → `.txt` → Native ile kıyas | 27 tabloda anlam farkı 0; tek satır değiştirilince yalnız o kayıt değişir | G4, G5 |
 | **N4 [x] 0.4.0** | **Ad çözme** (atlas `names`)**.** Slot numarası, sabit, bayrak ve birim türü sayıları kitin adlarına döner | Adsız slot 3.774 → yalnız kitte de adı olmayanlar; kalan liste nedenli | G1, G3 |
-| **N5** | **Metin.** `{sN}`/`regN` kurulumu ile kullanıldığı metin birleşir: `"{center_no.name} awarded to {lord.name}"` | Yazmaç yalnız betikler arasında taşındığı yerde kalır; her biri nedenli | G3 |
+| **N5 [x] 2026-12-20** | **Metin.** `{sN}`/`regN` kurulumu ile kullanıldığı metin birleşir: `"{center_no.name} awarded to {lord.name}"` | Yazmaç yalnız betikler arasında taşındığı yerde kalır; her biri nedenli | G3 |
 | **N6 [x] 0.4.0** | **Kayıtlar.** Varsayılan/ayrılmış alan yazılmaz, uzun liste alt alta gelir, seviye/nitelik adla yazılır; yüz kodu dosyanın sonunda | 200 karakteri aşan satır ≤ 50 | G1, G3 |
-| **N7** | **Düzen ve silme.** Dosyalar konuya göre bulunur; bir şey silinince ona bağlı yerler konumuyla hata verir | Turnuva silme sınavı (G7) | G1, G7 |
+| **N7 [x] 2026-12-20** | **Düzen ve silme.** Dosyalar konuya göre bulunur; bir şey silinince ona bağlı yerler konumuyla hata verir | Turnuva silme sınavı (G7) | G1, G7 |
 | **N8** | **Eski ön yüzü silme** | `uw_syntax`, `uw_lower` çalışma alanında yok | G8–G9 |
 
 N2 ve N3 tablo tablo birlikte ilerler: önce betikler, sonra menü ve diyalog, sonra kalan gövdeler. Okunurluk hiçbir

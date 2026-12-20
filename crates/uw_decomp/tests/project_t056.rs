@@ -103,17 +103,18 @@ fn a_moved_file_still_loads_in_lock_order() {
 }
 
 #[test]
-fn a_deleted_record_is_an_error() {
+fn a_deleted_record_keeps_only_its_place() {
     let root = scratch("deleted");
     let (out, atlas, schema) = exported(&root);
     std::fs::remove_file(out.join("factions/forest_bandits.uw")).expect("delete the record");
 
-    let errors = load(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
-        .expect_err("a missing record is an error");
-    assert_eq!(
-        errors,
-        vec!["factions forest_bandits: kayıt silinmiş; silme henüz yok (P3b v1), kaydı geri koy".to_owned()]
-    );
+    let values = load(&atlas, std::slice::from_ref(&schema), &out, &mut |schema, text| parse(schema, text))
+        .expect("a record may be taken out");
+    // saved games count records: its place stays, its id stays, what it was is gone
+    let entries = &atlas.tables["factions"].entries;
+    assert_eq!(values["factions"].len(), 2);
+    assert_eq!(values["factions"][0], entries[0].value);
+    assert_eq!(values["factions"][1][0], entries[1].value[0]);
 
     std::fs::remove_dir_all(&root).ok();
 }
