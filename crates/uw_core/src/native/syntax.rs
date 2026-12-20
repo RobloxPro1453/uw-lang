@@ -168,13 +168,15 @@ struct Parser {
     depth: usize,
     /// a `when { … }`: its own lines may be conditions, with no word before them
     bare: bool,
+    lists: bool,
 }
 
 /// Blocks and parentheses may nest this deep; past it the text is refused instead of the stack running out.
 const MAX_DEPTH: usize = 120;
 
-pub fn parse(text: &str) -> Res<Vec<Stmt>> {
-    let mut parser = Parser { toks: tokens(text)?, at: 0, depth: 0, bare: false };
+/// `lists`: does `occupation.kingdom_hero` name one of the kit's numbers here (`Atlas::speaks`)?
+pub fn parse(text: &str, lists: bool) -> Res<Vec<Stmt>> {
+    let mut parser = Parser { toks: tokens(text)?, at: 0, depth: 0, bare: false, lists };
     parser.lines();
     parser.bare = parser.word("when");
     let body = parser.block()?;
@@ -191,7 +193,7 @@ pub fn bare(text: &str) -> String {
         let rest = line.strip_prefix("require ").filter(|rest| {
             // a condition over several lines is read with its first one
             let end = text[rest.as_ptr() as usize - text.as_ptr() as usize..].split("\nrequire ").next().unwrap_or(rest);
-            parse(&format!("when\n{end}")).is_ok_and(|stmts| matches!(stmts.first(), Some(Stmt { kind: Kind::Require(_) | Kind::Ask(_), .. })))
+            parse(&format!("when\n{end}"), true).is_ok_and(|stmts| matches!(stmts.first(), Some(Stmt { kind: Kind::Require(_) | Kind::Ask(_), .. })))
         });
         out.push_str(rest.unwrap_or(line));
         out.push('\n');
@@ -200,8 +202,8 @@ pub fn bare(text: &str) -> String {
 }
 
 /// One condition on its own, as an `if` head writes it.
-pub fn parse_condition(text: &str) -> Res<Cond> {
-    let mut parser = Parser { toks: tokens(text)?, at: 0, depth: 0, bare: false };
+pub fn parse_condition(text: &str, lists: bool) -> Res<Cond> {
+    let mut parser = Parser { toks: tokens(text)?, at: 0, depth: 0, bare: false, lists };
     parser.condition()
 }
 
@@ -482,7 +484,12 @@ impl Parser {
         };
         loop {
             if self.sign(".") {
-                out = Expr::Dot(Box::new(out), self.name()?);
+                let word = self.name()?;
+                out = match out {
+                    // one of the kit's numbers by its list: `occupation.kingdom_hero`
+                    Expr::Name(list) if self.lists && uw_atlas::speech::is_list(&list) => Expr::Name(format!("{list}.{word}")),
+                    other => Expr::Dot(Box::new(other), word),
+                };
             } else if !matches!(out, Expr::Int(_) | Expr::Text(_)) && self.sign("[") {
                 // `troop.prices[n]` and `troop.prices.slots[n]` are the same
                 let object = match out {

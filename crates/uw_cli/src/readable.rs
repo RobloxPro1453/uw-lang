@@ -45,6 +45,12 @@ pub fn native(atlas: &Atlas) -> Option<Native<'_>> {
     Some(native)
 }
 
+/// Gives the atlas UW's own names ([`native::speak`]).
+pub fn speak(atlas: &mut Atlas) {
+    let blocks: Vec<Vec<Op>> = uw_decomp::extract::all(atlas).iter().map(|block| to_native(&block.ops)).collect();
+    native::speak(atlas, &blocks);
+}
+
 /// The block of `entry` at `path` as text; `None` when an operation in it is not the kit's.
 pub fn write(native: &Native, entry: &Entry, path: &[usize], ops: &[RawOp], script: Option<&str>) -> Option<String> {
     write_together(native, entry, path, &to_native(ops), script, &Together::default()).map(|(text, _)| text)
@@ -384,6 +390,7 @@ impl<'a> Project<'a> {
                     continue;
                 }
                 let Some((kind, rest)) = line.split_once(' ') else { continue };
+                let kind = uw_decomp::project::kind_meant(kind);
                 let Some(schema) = schemas.iter().find(|schema| schema.kind == kind) else { continue };
                 let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
                 if id.is_empty() {
@@ -572,13 +579,7 @@ impl<'a> Project<'a> {
         match self.compile(schema, &text, &exact) {
             Ok((id, value)) if id == record_key(schema, entry) && same_record(&entry.value, &value, &mut Vec::new(), blocks) => Ok(text),
             // what stands on one line with Native's operations may still not stand together
-            got if together => {
-                if std::env::var_os("UW_WHY").is_some() {
-                    let why = match got { Ok((_, value)) => records::record_difference(&entry.value, &value, blocks).unwrap_or_default(), Err(e) => e };
-                    eprintln!("WHY RECORD {} {why}", records::record_id(schema, entry));
-                }
-                self.print(schema, entry, false)
-            }
+            _ if together => self.print(schema, entry, false),
             Ok((_, value)) => {
                 Err(records::record_difference(&entry.value, &value, blocks).unwrap_or_else(|| "read back as another record".to_owned()))
             }

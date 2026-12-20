@@ -129,6 +129,14 @@ pub fn dialog_files(atlas: &Atlas) -> HashMap<usize, String> {
     for (name, lines) in talks {
         split_talk(&name, &[], lines, &mut files);
     }
+    // a line that stands inside another one is written where that one is
+    let plan = super::talk::Plan::new(atlas);
+    let own = files.clone();
+    for (index, file) in &mut files {
+        if let Some(root) = own.get(&plan.root(*index)) {
+            file.clone_from(root);
+        }
+    }
     files
 }
 
@@ -481,7 +489,8 @@ mod tests {
         }
         assert_eq!(files[&5], "dialogs/start.uw");
         assert_eq!(files[&6], "dialogs/lord.uw");
-        assert_eq!(files[&8], "dialogs/lord/ask.uw");
+        // and a line only one other leads to stands where that one does
+        assert_eq!(files[&8], "dialogs/lord.uw");
     }
 
     // ---------------------------------------------------------------- real atlas (not in git)

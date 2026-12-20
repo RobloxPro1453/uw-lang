@@ -27,6 +27,9 @@ pub(crate) fn atlas_and_schemas(atlas_path: Option<PathBuf>) -> Result<(Atlas, V
 /// Installs the project's game names (`names.uw`, P5b) into the atlas when the folder has the file.
 /// Returns how many names; a bad file is an error (one line per problem).
 pub(crate) fn install_names(atlas: &mut Atlas, dir: &Path) -> Result<usize, String> {
+    if project::has_own_names(dir) {
+        crate::readable::speak(atlas);
+    }
     let path = dir.join(uw_decomp::names::FILE);
     if !path.exists() {
         return Ok(0);
@@ -67,6 +70,7 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
     // Game names first (P5b): every record and block below prints them.
     let names = uw_decomp::names::derive(&atlas);
     atlas.set_game_names(&uw_decomp::names::pairs(&names));
+    crate::readable::speak(&mut atlas);
     let atlas = atlas;
     // Operation blocks print as readable `ops { … }` (T-043), the same text `uw roundtrip` measures.
     // A field that should be a block but cannot be read exports as raw text, so say how many there
@@ -174,36 +178,50 @@ fn list_changes(dir: &Path, atlas: &Atlas, schemas: &[Schema]) -> ExitCode {
         let native = atlas.tables.get(&schema.table).map(|table| table.entries.as_slice()).unwrap_or(&[]);
         let values = loaded.get(&schema.table).map(Vec::as_slice).unwrap_or(&[]);
         total += values.len();
-        let mut left: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+        let mut left: std::collections::HashMap<String, Vec<(String, String)>> = std::collections::HashMap::new();
         for entry in native {
-            left.entry(entry.value.to_string()).or_default().push(value_id(schema, entry.index, &entry.value));
+            left.entry(entry.value.to_string()).or_default().push((value_id(schema, entry.index, &entry.value), shown(schema, entry.index, &entry.value)));
         }
         let mut other = Vec::new();
         for (index, value) in values.iter().enumerate() {
             match left.get_mut(&value.to_string()).and_then(Vec::pop) {
                 Some(_) => same += 1,
-                None => other.push(value_id(schema, index, value)),
+                None => other.push((value_id(schema, index, value), shown(schema, index, value))),
             }
         }
-        let mut gone: Vec<String> = left.into_values().flatten().collect();
+        let mut gone: Vec<(String, String)> = left.into_values().flatten().collect();
         gone.sort();
-        for id in other {
-            let word = match gone.iter().position(|old| *old == id) {
+        for (id, shown) in other {
+            let word = match gone.iter().position(|(old, _)| *old == id) {
                 Some(at) => {
                     gone.remove(at);
                     "changed"
                 }
                 None => "added  ",
             };
-            lines.push(format!("{word}  {} {id}", schema.kind));
+            lines.push(format!("{word}  {shown}"));
         }
-        lines.extend(gone.iter().map(|id| format!("removed  {} {id}", schema.kind)));
+        lines.extend(gone.iter().map(|(_, shown)| format!("removed  {shown}")));
     }
     for line in &lines {
         println!("{line}");
     }
     println!("{}: {total} records, {same} as in Native, {} different", dir.display(), lines.len());
     ExitCode::SUCCESS
+}
+
+/// A record in the words of its file: `fn give_center_to_lord`, `talk arena_master_talk: "What kind of …"`.
+fn shown(schema: &Schema, index: usize, value: &serde_json::Value) -> String {
+    let text = |n: usize| value.get("list").and_then(|list| list.get(n)).and_then(serde_json::Value::as_str).unwrap_or("?");
+    match schema.table.as_str() {
+        "dialogs" => {
+            let said: String = text(3).chars().take(60).collect();
+            let more = if said.len() < text(3).len() { "…" } else { "" };
+            format!("talk {}: \"{said}{more}\"", text(1))
+        }
+        "triggers" | "simple_triggers" => format!("map event {} {index}", schema.kind),
+        _ => format!("{} {}", project::kind_said(&schema.kind), value_id(schema, index, value)),
+    }
 }
 
 /// How a person finds the record: its id, a talk line's two states, or its place for a trigger.

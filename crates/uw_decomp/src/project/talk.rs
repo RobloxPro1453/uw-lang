@@ -30,7 +30,7 @@ use uw_atlas::Atlas;
 const KEPT: &str = ".uw/native.talk";
 
 /// States the game itself goes to or ends in (`process_dialogs.py`): they always show their name.
-const FIXED: [&str; 15] = [
+pub(super) const FIXED: [&str; 15] = [
     "start", "party_encounter", "prisoner_liberated", "enemy_defeated", "party_relieved", "event_triggered", "close_window", "trade",
     "exchange_members", "trade_prisoners", "buy_mercenaries", "view_char", "training", "member_chat", "prisoner_chat",
 ];
@@ -164,7 +164,7 @@ fn flat(text: &str) -> Option<Flat<'_>> {
     let mut lines = text.trim_end().lines();
     let (from, to) = lines.next()?.strip_prefix("dialog ")?.strip_suffix(" {")?.split_once(" -> ")?;
     let mut out = Flat { from, to, who: "anyone", flags: "", when: None, player: false, said: "", voice: None, body: Vec::new() };
-    let mut block = |lines: &mut std::str::Lines<'_>| -> Option<Vec<String>> {
+    let block = |lines: &mut std::str::Lines<'_>| -> Option<Vec<String>> {
         let mut inner = Vec::new();
         loop {
             let line = lines.next()?;
@@ -378,7 +378,7 @@ fn squeezed(text: &str) -> String {
 }
 
 /// A short sum of what is said (FNV-1a): enough to find a line of one state again.
-fn sum(said: &str) -> String {
+pub(super) fn sum(said: &str) -> String {
     let hash = said.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3));
     format!("{hash:016x}")
 }
@@ -386,7 +386,6 @@ fn sum(said: &str) -> String {
 // ---- the names that are not shown ------------------------------------------------------------------------
 
 struct Kept {
-    from: String,
     to: String,
     said: String,
     /// the `talk` it was written in
@@ -416,7 +415,7 @@ impl Talks {
                 (Some("-"), ..) => talk += 1,
                 (Some(from), Some(to), Some(said)) if !from.starts_with('#') => {
                     out.by_state.entry(from.to_owned()).or_default().push(out.kept.len());
-                    out.kept.push(Kept { from: from.to_owned(), to: to.to_owned(), said: said.to_owned(), talk });
+                    out.kept.push(Kept { to: to.to_owned(), said: said.to_owned(), talk });
                 }
                 _ => {}
             }
@@ -461,11 +460,8 @@ impl Talks {
 
 /// Keeps what [`fold`] left out, for every file of the project.
 pub fn write_kept(dir: &Path, kept: &str) -> Result<(), String> {
-    let path = dir.join(KEPT);
-    let folder = path.parent().expect("the file is in a folder");
-    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let head = "# Written by `uw new`: what Native calls the places in its talks that need no name here.\n";
-    std::fs::write(&path, format!("{head}{kept}")).map_err(|e| format!("{}: {e}", path.display()))
+    super::write_file(&dir.join(KEPT), &format!("{head}{kept}"))
 }
 
 // ---- reading ---------------------------------------------------------------------------------------------
@@ -476,20 +472,20 @@ pub struct Piece {
     pub start: usize,
     pub text: String,
     /// the file's line of every line of `text`; empty when they follow each other
-    map: Vec<usize>,
+    pub(super) map: Vec<usize>,
 }
 
 impl Piece {
+    pub fn new(start: usize, text: String) -> Piece {
+        Piece { start, text, map: Vec::new() }
+    }
+
     /// The file's line of line `n` (from 1) of the text.
     pub fn line(&self, n: usize) -> usize {
         match self.map.as_slice() {
             [] => self.start + n.max(1) - 1,
             map => map[n.clamp(1, map.len()) - 1],
         }
-    }
-
-    pub fn lines(&self) -> Vec<usize> {
-        (1..=self.text.lines().count().max(1)).map(|n| self.line(n)).collect()
     }
 
     /// `line 3: …` of the text as the same on the file's own line.
@@ -507,7 +503,10 @@ pub fn pieces(text: &str, talks: &Talks) -> Vec<Result<Piece, (usize, String)>> 
     let mut out = Vec::new();
     for (start, text) in super::split_records(text) {
         if text.split_whitespace().next() != Some("talk") {
-            out.push(Ok(Piece { start, text, map: Vec::new() }));
+            let word = text.split_whitespace().next().unwrap_or("");
+            let kind = super::kind_meant(word);
+            let text = if kind == word { text } else { text.replacen(word, kind, 1) };
+            out.push(Ok(Piece::new(start, text)));
             continue;
         }
         match unfold(&text, start, talks) {
@@ -607,6 +606,14 @@ fn speaks(line: &str) -> bool {
     ["say", "reply"].iter().any(|word| line.strip_prefix(word).is_some_and(|rest| rest.trim_start().starts_with('"')))
 }
 
+/// The first line that holds something; the empty ones before it are gone then.
+fn next<'t>(lines: &mut Lines<'t>) -> Option<(usize, &'t str)> {
+    while lines.first().is_some_and(|(_, line)| blank(line)) {
+        *lines = &lines[1..];
+    }
+    lines.first().copied()
+}
+
 fn blank(line: &str) -> bool {
     uncommented(line).trim().is_empty()
 }
@@ -691,12 +698,6 @@ fn head(line: usize, mut rest: &str) -> Res<Head> {
 /// The body of a talk or of one of its lines. `first`: it begins in braces of its own, so a `when` may come first.
 fn body(mut lines: Lines<'_>, first: bool) -> Res<Body> {
     let mut out = Body { when: None, code: Vec::new(), end: End::Close(lines.first().map_or(0, |line| line.0)) };
-    let next = |lines: &mut Lines<'_>| {
-        while lines.first().is_some_and(|(_, line)| blank(line)) {
-            *lines = &lines[1..];
-        }
-        lines.first().copied()
-    };
     if first
         && let Some((at, line)) = next(&mut lines)
         && let Some(rest) = line.trim_start().strip_prefix("when").filter(|rest| rest.starts_with([' ', '{']))

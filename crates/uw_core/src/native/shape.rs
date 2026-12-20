@@ -318,12 +318,6 @@ pub(super) fn nicknames(
             }
         }
     }
-    if std::env::var_os("UW_WHY").is_some() {
-        for (reg, _) in &given {
-            let used: usize = ops.iter().flat_map(|op| &op.args).filter(|arg| register_of(arg) == Some(*reg)).count();
-            eprintln!("REG {reg:?} {} {used}", if outside.contains(reg) { "outside" } else if kept.contains(reg) { "kept" } else { "named" });
-        }
-    }
     let mut out: HashMap<Reg, String> = HashMap::new();
     for (reg, names) in given.into_iter().filter(|(reg, _)| !kept.contains(reg)) {
         // a register used for one thing after the other has no name that fits them all

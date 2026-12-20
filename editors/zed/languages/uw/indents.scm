@@ -22,6 +22,10 @@
   "{" @start
   "}" @end) @indent
 
+(talk_block
+  "{" @start
+  "}" @end) @indent
+
 (native_list
   "[" @start
   "]" @end) @indent

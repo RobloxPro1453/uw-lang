@@ -121,7 +121,7 @@
     "declarations": {
       "patterns": [
         {
-          "match": "^(animation|dialog|faction|info_page|item|map_icon|menu|mesh|mission_template|particle_system|party|party_template|postfx_param|presentation|quest|scene|scene_prop|script|simple_trigger|skill|skin|sound|string|tableau_material|track|trigger|troop)\\s+([A-Za-z0-9_]+)(?=\\s*(?:[({\\\"]|->))",
+          "match": "^(animation|faction|fn|info_page|item|map_icon|menu|mesh|mission|particle_system|party|party_template|postfx_param|presentation|quest|scene|scene_prop|skill|skin|sound|string|tableau_material|track|troop)\\s+([A-Za-z0-9_]+)(?=\\s*(?:[({\\\"]|->))",
           "captures": {
             "1": {
               "name": "storage.type.record.uw"
@@ -294,7 +294,7 @@
       "patterns": [
         {
           "name": "keyword.control.uw",
-          "match": "\\b(?:after|as|attempt|backwards|before|break|cancel|class|const|continue|do|else|emit|event|every|extend|fn|for|global|if|import|in|inline|kit|let|like|max|menu|migrate|ms|new|of|on|option|otherwise|override|reply|require|return|say|screen|start|talk|to|ui|until|var|wait|when|where|while)\\b"
+          "match": "\\b(?:after|as|attempt|backwards|before|break|cancel|class|close|const|continue|delay|else|emit|event|every|extend|fn|for|global|goto|if|import|in|inline|kit|let|like|max|menu|migrate|ms|new|of|on|once|option|otherwise|override|rearm|reply|require|return|say|screen|start|talk|to|ui|until|var|wait|when|where|while|with)\\b"
         }
       ]
     },

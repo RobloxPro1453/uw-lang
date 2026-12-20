@@ -37,6 +37,9 @@ const WIDE: usize = 110;
 /// `ti_once`: a trigger with this re-arm time runs once.
 const ONCE: &str = "100000000";
 
+/// What a `spawn` line says of a place, and how the kit's names for it begin.
+const SPAWN_FLAGS: [(&str, &str); 3] = [("", "mtef_"), (" outfit", "af_"), (" ai", "aif_")];
+
 /// How a table's triggers are built: `(when, body)` or `(when, delay, re-arm, condition, body)`.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Trigger {
@@ -436,6 +439,7 @@ impl Form<'_, '_> {
                 }
                 ("menus", Some("operations")) => self.menu_open(i, value),
                 ("menus", Some("options")) => self.options(i, value),
+                ("mission_templates", Some("spawn_records")) if self.atlas.speaks() => self.spawns(i, value),
                 _ => None,
             };
             if done.is_none() {
@@ -456,6 +460,46 @@ impl Form<'_, '_> {
             }
         }
         self.line(0, "}");
+    }
+
+    /// Who stands where when a mission begins, a place a line:
+    /// `spawn 4 [attackers, team_1] outfit [override_horse] ai [start_alarmed] count 12`.
+    fn spawns(&mut self, i: usize, value: &Json) -> Option<()> {
+        self.out.push('\n');
+        for (n, spawn) in items(value)?.iter().enumerate() {
+            let parts = items(spawn)?;
+            let [place, wears @ .., count, given] = parts.as_slice() else { return None };
+            let mut line = format!("spawn {}", number_text(place)?);
+            for ((word, start), (k, flags)) in SPAWN_FLAGS.iter().zip(wears.iter().enumerate()) {
+                let total = number_text(flags)?;
+                if total == "0" {
+                    continue;
+                }
+                let names = self.entry.names.get(&format!("{i}.{n}.{}", k + 1)).map(|names| names.replace(' ', ""));
+                let names = names.filter(|names| constants_value(self.atlas, names).as_ref() == Some(&total))?;
+                let names: Option<Vec<&str>> = names.split('|').map(|name| name.strip_prefix(start)).collect();
+                line.push_str(&format!("{word} [{}]", names?.join(", ")));
+            }
+            if number_text(count)? != "1" {
+                line.push_str(&format!(" count {}", number_text(count)?));
+            }
+            self.line(1, &line);
+            if items(given).is_some_and(|given| !given.is_empty()) {
+                let Value::List(given) = from_json(given) else { return None };
+                let field = &self.schema.fields[i];
+                let mut names = Vec::new();
+                for item in &given {
+                    let whole = decode_ref(self.atlas, "items", field, item)?;
+                    let short = self.tidy(field, whole.clone());
+                    // an item's short name may be what another one is called
+                    let same = encode_ref(self.atlas, "items", field, &short).as_ref() == Some(item);
+                    names.push(item_text(if same { &short } else { &whole }));
+                }
+                self.out.pop();
+                self.out.push_str(&format!(" items [{}]\n", names.join(", ")));
+            }
+        }
+        Some(())
     }
 
     fn holds_triggers(&self, i: usize, value: &Json) -> bool {
@@ -600,7 +644,7 @@ impl Form<'_, '_> {
                 let at = path.iter().map(usize::to_string).collect::<Vec<_>>().join(".");
                 let name = self.entry.names.get(&at).map(|name| name.replace(' ', ""));
                 match name.filter(|name| constants_value(self.atlas, name).as_ref() == Some(&text)) {
-                    Some(name) => Value::Ident(name),
+                    Some(name) => Value::Ident(name.split('|').map(|name| self.atlas.said(name)).collect::<Vec<_>>().join("|")),
                     None => Value::Int(text),
                 }
             }
@@ -1044,6 +1088,47 @@ impl<'t> Parser<'t, '_> {
         Ok(Value::Tuple(vec![interval, body]))
     }
 
+    /// A `spawn` line, its first word read.
+    fn spawn(&mut self, atlas: &Atlas, field: &Field) -> Result<Value, String> {
+        let place = self.number("the number of the place in the scene (`spawn 4 [attackers]`)")?;
+        let mut out = vec![place, Value::Int("0".into()), Value::Int("0".into()), Value::Int("0".into()), Value::Int("1".into()), Value::List(Vec::new())];
+        loop {
+            self.skip_spaces();
+            let line = self.line;
+            let mark = self.mark();
+            let word = if self.peek() == Some('[') { String::new() } else { self.word() };
+            let at = match word.as_str() {
+                "" if self.peek() == Some('[') => 1,
+                "outfit" => 2,
+                "ai" => 3,
+                "count" => {
+                    out[4] = self.number("how many")?;
+                    continue;
+                }
+                "items" => 5,
+                _ => {
+                    self.back(mark);
+                    return Ok(Value::Tuple(out));
+                }
+            };
+            self.skip_spaces();
+            let Value::List(names) = self.value()? else { return Err(format!("line {line}: expected names in `[ ]`")) };
+            if at == 5 {
+                let items = names.iter().map(|item| encode_ref(atlas, "items", field, item).ok_or_else(|| format!("line {line}: there is no item called `{}`", item_text(item))));
+                out[5] = Value::List(items.collect::<Result<_, _>>()?);
+                continue;
+            }
+            let mut total = Big::zero();
+            for name in &names {
+                let said = item_text(name);
+                let start = SPAWN_FLAGS[at - 1].1;
+                let flag = constant_big(atlas, &format!("{start}{said}")).ok_or_else(|| format!("line {line}: a spawn has no mark called `{said}`"))?;
+                total = total.or(&flag);
+            }
+            out[at] = Value::Int(total.to_decimal());
+        }
+    }
+
     fn option(&mut self) -> Result<Value, String> {
         let id = self.needed_word("the option's name")?;
         let text = self.quoted("what the option says")?;
@@ -1242,6 +1327,10 @@ pub(super) fn parse_member(p: &mut Parser<'_, '_>, atlas: &Atlas, schema: &Schem
             }
             _ => None,
         });
+    }
+    if schema.table == "mission_templates" && word == "spawn" {
+        let at = field("spawn_records").unwrap_or(next);
+        return Ok(Some((at, p.spawn(atlas, &schema.fields[at])?, true)));
     }
     let Some(kind) = trigger_of(&schema.table).filter(|_| matches!(word, "on" | "every")) else { return Ok(None) };
     Ok(Some((field("triggers").unwrap_or(next), p.trigger(atlas, word, kind)?, true)))

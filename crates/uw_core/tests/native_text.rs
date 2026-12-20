@@ -184,7 +184,7 @@ fn a_register_read_later_keeps_its_line() {
         op(&atlas, "display_message", &["@Long live {s4}!"]),
     ];
     let (text, _) = together(&atlas, &ops, None);
-    assert!(text.contains("{s4} is yours."), "{text}");
+    assert!(text.contains("town_6_name = party.town_6.name\n") && text.contains("{town_6_name} is yours."), "{text}");
 
     // set again in another arm is not set on this way through
     let ops = vec![
@@ -197,7 +197,7 @@ fn a_register_read_later_keeps_its_line() {
         op(&atlas, "display_message", &["@Long live {s4}!"]),
     ];
     let (text, _) = together(&atlas, &ops, None);
-    assert!(text.contains("{s4} is yours."), "{text}");
+    assert_eq!(text.matches("town_6_name = party.town_6.name\n").count(), 2, "{text}");
 }
 
 #[test]
@@ -238,9 +238,39 @@ fn a_place_that_is_read_again_is_not_worked_out_in() {
 fn a_slip_of_the_pen_is_found() {
     let atlas = atlas();
     let native = Native::new(&atlas).unwrap();
-    let slips = |text: &str| read::suspects(&native, text, None).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+    let slips = |text: &str| read::suspects(&native, text, None, &tidy::Exact::default()).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
     assert_eq!(slips("center = party.town_6\ncenterr = party.town_6\nreg0 = center\n"), ["centerr"]);
     assert_eq!(slips("center = party.town_6\nreg0 = center\n"), Vec::<String>::new());
     assert_eq!(slips("g_never_heard_of = 1\n"), ["g_never_heard_of"]);
     assert_eq!(slips("global.g_never_heard_of = 1\n"), Vec::<String>::new());
+}
+
+#[test]
+fn the_kits_variables_and_numbers_have_names_of_uws_own() {
+    let mut atlas = atlas();
+    // Native's code has a local called `talk_agent`: that variable is told apart
+    native::speak(&mut atlas, &[vec![Op { code: 0, args: vec![Arg::Str(":talk_agent".into())] }]]);
+    let native = Native::new(&atlas).unwrap();
+    let ops = |text: &str| shown(&atlas, &read::read(&native, text, None).unwrap_or_else(|e| panic!("{e}\n{text}")));
+    assert_eq!(ops("talk_troop = troop.player\n"), ["assign $g_talk_troop trp_player"]);
+    assert_eq!(ops("the_talk_agent = 1\n"), ["assign $g_talk_agent 1"]);
+    assert_eq!(ops("talk_agent = 1\n"), ["assign :talk_agent 1"]);
+    // the kit's own name still means the same
+    assert_eq!(ops("g_talk_troop = troop.player\n"), ["assign $g_talk_troop trp_player"]);
+    assert_eq!(ops("a = occupation.kingdom_hero\n"), ops("a = slto_kingdom_hero\n"));
+    // and what is written says it
+    let (text, _) = together(&atlas, &[op(&atlas, "assign", &["$g_talk_troop", "0"])], None);
+    assert_eq!(text, "talk_troop = 0\n");
+}
+
+#[test]
+fn never_and_always_are_words() {
+    assert_eq!(read_ops("if false {\n    a = 1\n}\n"), ["try_begin", "eq 1 0", "assign :a 1", "try_end"]);
+    assert_eq!(read_ops("if true {\n    a = 1\n}\n")[1], "eq 1 1");
+}
+
+#[test]
+fn a_project_with_the_kits_names_keeps_its_own() {
+    // `native_text = 2`: no list of UW's is in the way of a local's name
+    assert_eq!(read_ops("party_type = 1\nwalker = party_type\n"), ["assign :party_type 1", "assign :walker :party_type"]);
 }

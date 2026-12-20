@@ -15,6 +15,8 @@
 
 ## `uw new` projesi oyunda (2026-12-20)
 
+- [ ] Yeni yazıyla (sürüm 3) bir karşılama: `talks/ramun.uw` ilk `say` satırını değiştir, `uw build`, oyunda köle tüccarı Ramun'la konuş.
+- [ ] Serbest metin yazmaçları (27, 28, 29, 36, 37) birbirini çağıran iki kendi `fn`'inde çakışabilir; kanıtlanmadı.
 - [ ] `uw new denemem`, `denemem/menus/camp.uw` içinde bir yazıyı değiştir, `uw build`, oyunda kamp kur: yeni yazı görünmeli. Türkçe harf de dene (ş, ğ).
 - [ ] Zed'de ve VS Code'da aynı klasörü aç: renkler, yazarken hata, tamamlama (sunucu ve dilbilgisi testlerle kanıtlı; editörün kendi penceresinde bakılmadı).
 

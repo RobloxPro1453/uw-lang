@@ -295,7 +295,7 @@ fn load_native_filled(
                             text,
                         });
                     }
-                    parsed.push(Parsed { table: schema.table.clone(), id, value, file: file.clone(), text: record, start, seq });
+                    parsed.push(Parsed { table: schema.table.clone(), id, value, file: file.clone(), text: record, start, lines: Vec::new(), seq });
                     seq += 1;
                 }
                 Err(e) => errors.push(format!("{}: {}", file.display(), at_line(start, &e))),

@@ -5,9 +5,11 @@
 pub mod core_layout;
 pub mod layout;
 pub mod load;
+pub mod moments;
 pub mod pymodule;
 pub mod removed;
 pub mod sal_b17_mixed;
+pub mod talk;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -83,10 +85,22 @@ pub fn export(
     let lords = lords(atlas);
     let files = group_by_path(atlas, schemas);
     let mut summary = ExportSummary::default();
+    let talks = talk::Plan::new(atlas);
+    let (mut kept, mut numbers) = (String::new(), String::new());
     for (relative, records) in &files {
         let table = &records[0].0.table;
-        let mut text = if records.len() > 1 { format!("// {table}: {} records\n", records.len()) } else { String::new() };
-        for (schema, entry) in records {
+        let mut bodies: Vec<String> = records.iter().map(|(schema, entry)| render(schema, entry).trim_end().to_owned()).collect();
+        if table == "dialogs"
+            && let Some((text, names)) = talk::fold(&bodies, &talks)
+        {
+            kept.push_str(&names);
+            write_file(&out.join(relative), &text)?;
+            summary.files += 1;
+            summary.records += records.len();
+            continue;
+        }
+        let mut text = if records.len() > 1 && !relative.starts_with("map_events") { format!("// {table}: {} records\n", records.len()) } else { String::new() };
+        for ((schema, entry), body) in records.iter().zip(&mut bodies) {
             if !text.is_empty() && table != "strings" {
                 text.push('\n');
             }
@@ -94,7 +108,6 @@ pub fn export(
                 text.push_str(&line);
                 text.push('\n');
             }
-            let mut body = render(schema, entry).trim_end().to_owned();
             if schema.table == "parties" {
                 let mut extra = String::new();
                 if let Some(line) = owner_line(atlas, &owners, entry) {
@@ -109,19 +122,61 @@ pub fn export(
                         body.insert_str(index + 1, &extra);
                     }
             }
-            text.push_str(&body);
+            match moments::fold(body) {
+                Some((said, line)) => {
+                    text.push_str(&said);
+                    numbers.push_str(&line);
+                }
+                None => {
+                    let kind = body.split(' ').next().unwrap_or("");
+                    text.push_str(kind_said(kind));
+                    text.push_str(&body[kind.len()..]);
+                }
+            }
             text.push('\n');
         }
-        let path = out.join(relative);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-        }
-        std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        write_file(&out.join(relative), &text)?;
         summary.files += 1;
         summary.records += records.len();
     }
+    if !kept.is_empty() {
+        talk::write_kept(out, &kept)?;
+    }
+    if !numbers.is_empty() {
+        moments::write_kept(out, &numbers)?;
+    }
     write_metadata(atlas, schemas, out)?;
     Ok(summary)
+}
+
+/// Kinds of records with another word in a project than in the kit, as `(kit, project)`.
+const KINDS: [(&str, &str); 2] = [("script", "fn"), ("mission_template", "mission")];
+
+/// What a project calls a kind of record.
+pub fn kind_said(kind: &str) -> &str {
+    KINDS.iter().find(|(kit, _)| *kit == kind).map_or(kind, |(_, said)| said)
+}
+
+/// The kit's word for a kind a project names.
+pub fn kind_meant(word: &str) -> &str {
+    KINDS.iter().find(|(_, said)| *said == word).map_or(word, |(kit, _)| kit)
+}
+
+/// The folder a project keeps a table's records in, `path` being the kit's way to say it.
+fn place(path: String) -> String {
+    for (table, folder) in [("scripts/", "functions/"), ("mission_templates/", "missions/"), ("dialogs/", "talks/")] {
+        if let Some(rest) = path.strip_prefix(table) {
+            return format!("{folder}{rest}");
+        }
+    }
+    if matches!(path.as_str(), "triggers.uw" | "simple_triggers.uw") { "map_events.uw".to_owned() } else { path }
+}
+
+fn write_file(path: &Path, text: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Reads every `layout::path_for` file of `root` back and compares its records with the atlas by id.
@@ -147,14 +202,49 @@ pub fn verify_with(
     same: &mut dyn FnMut(&Schema, &Entry, &Json) -> bool,
 ) -> Result<VerifySummary, String> {
     let mut summary = VerifySummary::default();
-    for (relative, expected) in &group_by_path(atlas, schemas) {
-        let schema = expected[0].0;
-        let path = root.join(relative);
-        let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let ids: Vec<String> = expected.iter().map(|(schema, entry)| record_id(schema, entry)).collect();
-        let mut found = vec![false; expected.len()];
-        summary.records += expected.len();
-        for (_start, mut record) in split_records(&text) {
+    let fail = |summary: &mut VerifySummary, failure: String| {
+        summary.failed += 1;
+        if summary.first_failures.len() < FIRST_FAILURES {
+            summary.first_failures.push(failure);
+        }
+    };
+    let grouped = group_by_path(atlas, schemas);
+    let expected: Vec<(&str, &Schema, &Entry)> =
+        grouped.iter().flat_map(|(path, entries)| entries.iter().map(move |(schema, entry)| (path.as_str(), *schema, *entry))).collect();
+    let mut found = vec![false; expected.len()];
+    let mut places: HashMap<(&str, String), Vec<usize>> = HashMap::new();
+    for (index, (_, schema, entry)) in expected.iter().enumerate() {
+        places.entry((schema.kind.as_str(), record_id(schema, entry))).or_default().push(index);
+    }
+    summary.records = expected.len();
+
+    // a record is looked for in every file: older projects have other folders than new ones
+    let (mut files, mut errors) = (Vec::new(), Vec::new());
+    load::collect_uw_files(root, &mut files, &mut errors);
+    if let Some(error) = errors.first() {
+        return Err(error.clone());
+    }
+    files.sort();
+    let mut read = Vec::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let pieces: Vec<talk::Piece> = split_records(&text).into_iter().map(|(start, text)| talk::Piece::new(start, text)).collect();
+        read.push((file.strip_prefix(root).unwrap_or(file).display().to_string().replace('\\', "/"), pieces));
+    }
+    let nameless = read.iter_mut().flat_map(|(_, pieces)| pieces).filter(|piece| moments::is_moment(&piece.text));
+    moments::Moments::open(root).number(&mut nameless.collect::<Vec<_>>());
+
+    for (relative, pieces) in read {
+        for talk::Piece { text: mut record, .. } in pieces {
+            let word = record.split_whitespace().next().unwrap_or("").to_owned();
+            let kind = kind_meant(&word);
+            if kind != word {
+                record = record.replacen(&word, kind, 1);
+            }
+            let Some(schema) = schemas.iter().find(|schema| schema.kind == kind) else {
+                fail(&mut summary, format!("{relative}: there is no kind of record called `{word}`"));
+                continue;
+            };
             // A parties record carries the project-only `owner` and `lord` fields; they are not part
             // of the atlas value.
             if schema.table == "parties" {
@@ -163,35 +253,33 @@ pub fn verify_with(
             }
             // `name_<code>` lines are project-only too (T-113); they are not part of the atlas value.
             take_names(&mut record, schema);
-            let failure = match parse(schema, &record) {
-                Err(e) => format!("{relative}: {e}"),
-                // The atlas may repeat an id (dialogs do), so every occurrence is matched once.
-                Ok((id, value)) => match ids.iter().enumerate().position(|(i, known)| *known == id && !found[i]) {
-                    None if ids.contains(&id) => format!("{relative}: `{id}` appears twice"),
-                    None => format!("{relative}: `{id}` is not in the atlas"),
-                    Some(index) => {
-                        found[index] = true;
-                        if same(expected[index].0, expected[index].1, &value) {
-                            summary.exact += 1;
-                            continue;
-                        }
-                        format!("{relative}: `{id}`: the record no longer matches the atlas value")
-                    }
-                },
-            };
-            summary.failed += 1;
-            if summary.first_failures.len() < FIRST_FAILURES {
-                summary.first_failures.push(failure);
-            }
-        }
-        for (index, id) in ids.iter().enumerate() {
-            if !found[index] {
-                summary.failed += 1;
-                if summary.first_failures.len() < FIRST_FAILURES {
-                    summary.first_failures.push(format!("{relative}: `{id}` is missing from the file"));
+            let (id, value) = match parse(schema, &record) {
+                Ok(parsed) => parsed,
+                Err(e) => {
+                    fail(&mut summary, format!("{relative}: {e}"));
+                    continue;
                 }
+            };
+            let Some(known) = places.get(&(schema.kind.as_str(), id.clone())) else {
+                fail(&mut summary, format!("{relative}: `{id}` is not in the atlas"));
+                continue;
+            };
+            // The atlas may repeat an id (dialogs do), so every occurrence is matched once.
+            let free: Vec<usize> = known.iter().copied().filter(|index| !found[*index]).collect();
+            let Some(first) = free.first().copied() else {
+                fail(&mut summary, format!("{relative}: `{id}` appears twice"));
+                continue;
+            };
+            let exact = free.into_iter().find(|index| same(expected[*index].1, expected[*index].2, &value));
+            found[exact.unwrap_or(first)] = true;
+            match exact {
+                Some(_) => summary.exact += 1,
+                None => fail(&mut summary, format!("{relative}: `{id}`: the record no longer matches the atlas value")),
             }
         }
+    }
+    for ((relative, schema, entry), _) in expected.iter().zip(&found).filter(|(_, found)| !**found) {
+        fail(&mut summary, format!("{relative}: `{}` is missing from the file", record_id(schema, entry)));
     }
     Ok(summary)
 }
@@ -404,7 +492,7 @@ fn group_by_path<'a>(atlas: &'a Atlas, schemas: &'a [Schema]) -> BTreeMap<String
         let mut talks = if schema.table == "dialogs" { layout::dialog_files(atlas) } else { HashMap::new() };
         for entry in &table.entries {
             let path = talks.remove(&entry.index).unwrap_or_else(|| layout::path_for(atlas, schema, entry));
-            files.entry(path).or_default().push((schema, entry));
+            files.entry(place(path)).or_default().push((schema, entry));
         }
     }
     files
@@ -1038,7 +1126,7 @@ fn write_metadata(atlas: &Atlas, schemas: &[Schema], out: &Path) -> Result<(), S
     let mut toml_text = String::from(
         "# All of Native as UW text. Change any line, then run `uw build` in this folder.\n\
          base = \"native-export\"\n\
-         native_text = 2   # how the code in this folder is written; do not change\n",
+         native_text = 3   # how the code in this folder is written; do not change\n",
     );
     if let Some(hash) = &atlas.kit_hash {
         toml_text.push_str(&format!("kit_hash = \"{hash}\"\n"));
@@ -1049,53 +1137,52 @@ fn write_metadata(atlas: &Atlas, schemas: &[Schema], out: &Path) -> Result<(), S
     Ok(())
 }
 
-/// Is the code of this project written in the second way (`uw_core::native`), or in the first?
+/// Is the code of this project written in the second way (`uw_core::native`) or a later one, or in the first?
 pub fn is_second_text(dir: &Path) -> bool {
+    text_version(dir) >= 2
+}
+
+/// Does this project use UW's own names for the kit's variables and numbers (`talk_troop`, not `g_talk_troop`)?
+pub fn has_own_names(dir: &Path) -> bool {
+    text_version(dir) >= 3
+}
+
+fn text_version(dir: &Path) -> i64 {
     let text = std::fs::read_to_string(dir.join("uw.toml")).unwrap_or_default();
-    text.parse::<toml::Value>().is_ok_and(|value| value.get("native_text").and_then(toml::Value::as_integer) == Some(2))
+    let value = text.parse::<toml::Value>().ok();
+    value.and_then(|value| value.get("native_text")?.as_integer()).unwrap_or(1)
 }
 
 /// Short: what the folder is, how to build it, where things are.
 const README: &str = "\
 # Native, UW diliyle
 
-Bu klasörde Warband'ın **bütün Native modülü** var: savaşlar, menüler, konuşmalar, askerler, eşyalar.
-Hepsi düz yazı. Bir satırı değiştir, kaydet, sonra bu klasörde şunu yaz:
+Warband'ın **bütün Native modülü** burada, düz yazı. Bir satırı değiştir, kaydet, bu klasörde `uw build` yaz;
+oyunun açılış penceresinden modu seç. `uw new --check .` neyi değiştirdiğini ve hataları söyler, kurmaz.
 
-    uw build
+- `functions/`: oyunun kuralları (`give_center_to_lord` bir kaleyi bir lorda verir)
+- `talks/`, `menus/`: konuşmalar ve haritadaki menüler; `map_events.uw`: haritada belli aralıkla olanlar
+- `missions/`: savaş, kuşatma, şehir gezme; `troops/`, `parties/`, `factions/`, `items/`: oyundakiler
+- `strings.uw`, `languages/`: yazılar ve çevirileri; `names.uw`: okunur adlar (`praven` = `p_town_6`)
 
-Derler, oyunun `Modules` klasörüne kurar. Oyunun açılış penceresinden modu seç.
+Her şey herhangi bir `.uw` dosyasına yazılır; silmek için dosyadan sil:
 
-## Ne nerede
+    talk start with troop.ramun_the_slave_trader when hero_gold > 1000 {
+        say \"Hoş geldin, {playername}.\"
 
-- `scripts/`: oyunun kuralları (`give_center_to_lord` bir kaleyi bir lorda verir)
-- `menus/`, `dialogs/`: haritadaki menüler, kişilerle konuşmalar (`dialogs/lord/`: lordlarla konuşma, konusuna göre)
-- `triggers.uw`, `simple_triggers.uw`: haritada belli aralıkla olanlar
-- `mission_templates/`: savaş, kuşatma, şehir gezme
-- `troops/`, `parties/`, `factions/`, `items/`: askerler, şehirler, krallıklar, eşyalar
-- `strings.uw`, `languages/`: oyunun yazıları ve çevirileri
-- `names.uw`: kayıtların okunur adları (`praven` = `p_town_6`)
+        reply \"Bana bir at ver.\" {
+            troop.player.add_item(item.hunter)
+            say \"Al, senin olsun.\"
+        }
+        reply \"Hoşça kal.\" { close }
+    }
 
-## Yazmak
+    every 24 hours { troop.player.add_gold(50) }
 
-- Yazının içine oyundan bir şey: `display.message(\"{center.name} artık {lord.name} elinde\")`
-- Hesap tek satırda: `price = wage * days / 100`
-- Betiğin cevabı: `return price`
+    fn pay(who, days) { who.remove_gold(wage * days) }
 
-## Eklemek, silmek
-
-- Yeni bir kayıt: herhangi bir `.uw` dosyasına yaz; yeni kayıtlar listenin sonuna eklenir.
-- Kendi sabitin: `const guard_wage = 12`
-- Kendi değişkenin (kayıtla saklanır): her yerde `global.my_gold`
-- Silmek: kaydı dosyadan sil (ya da dosyasını). Onu kullanan yerler kaldıysa `uw check` hepsini satırıyla söyler.
-
-## Denetlemek
-
-    uw new --check .
-
-Neyi değiştirdiğini, hata varsa hangi dosyanın hangi satırında olduğunu söyler. Hiçbir şey kurmaz.
-
-Zed'de ve VS Code'da hatalar yazarken görünür: `uw install-editor zed` ya da `uw install-editor vscode`.
+Kendi sabitin `const wage = 12`, kayıtla saklanan değişkenin `global.hero_gold`.
+Hatalar yazarken görünsün diye: `uw install-editor zed` ya da `uw install-editor vscode`.
 ";
 
 #[cfg(test)]

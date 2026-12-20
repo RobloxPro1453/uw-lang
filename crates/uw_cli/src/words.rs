@@ -462,10 +462,10 @@ fn editor_json() -> ExitCode {
     let kinds = editor_kinds();
     // `uw new <mod>` files: the words of the text, and what a record can be
     let mut text_keywords: Vec<&str> = uw_core::native::syntax::KEYWORDS_IN_USE.to_vec();
-    text_keywords.extend(["do", "say"]);
+    text_keywords.extend(["backwards", "close", "delay", "every", "goto", "on", "once", "rearm", "reply", "say", "talk", "with"]);
     text_keywords.sort_unstable();
     let mut record_kinds: Vec<String> =
-        crate::embedded_meta::load_builtin_schemas().unwrap_or_default().into_iter().map(|schema| schema.kind).filter(|kind| !kind.is_empty()).collect();
+        crate::embedded_meta::load_builtin_schemas().unwrap_or_default().into_iter().map(|schema| schema.kind).filter(|kind| !kind.is_empty() && !matches!(kind.as_str(), "dialog" | "trigger" | "simple_trigger")).map(|kind| uw_decomp::project::kind_said(&kind).to_owned()).collect();
     record_kinds.sort();
     record_kinds.dedup();
     let constants_info = constant_infos();

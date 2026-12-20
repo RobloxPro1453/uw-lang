@@ -17,6 +17,10 @@
   "{" @indent.begin
   "}" @indent.end)
 
+(talk_block
+  "{" @indent.begin
+  "}" @indent.end)
+
 (native_list
   "[" @indent.begin
   "]" @indent.end)

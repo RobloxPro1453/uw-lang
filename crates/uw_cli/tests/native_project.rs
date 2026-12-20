@@ -82,13 +82,13 @@ fn an_editor_is_told_what_is_wrong_and_where_things_are(dir: &Path, atlas: &str)
     send(json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": { "textDocument": { "uri": uri, "languageId": "uw", "version": 1, "text": text } } }));
     assert_eq!(wait(&marks(1))["params"]["diagnostics"], json!([]));
 
-    let typo = text.replacen("g_camp_mode = 1", "g_camp_mod = 1", 1);
+    let typo = text.replacen("camp_mode = true", "camp_mod = true", 1);
     let change = |version: i64, text: &str| json!({ "jsonrpc": "2.0", "method": "textDocument/didChange",
         "params": { "textDocument": { "uri": uri, "version": version }, "contentChanges": [{ "text": text }] } });
     send(change(2, &typo));
     let told = wait(&marks(2))["params"]["diagnostics"].clone();
-    let line = typo.lines().position(|line| line.contains("g_camp_mod = 1")).expect("just written");
-    assert!(told[0]["message"].as_str().is_some_and(|message| message.contains("did you mean `g_camp_mode`")), "{told}");
+    let line = typo.lines().position(|line| line.contains("camp_mod = true")).expect("just written");
+    assert!(told[0]["message"].as_str().is_some_and(|message| message.contains("did you mean `camp_mode`")), "{told}");
     assert_eq!(told[0]["range"]["start"]["line"], line);
 
     let ask = |id: i64, method: &str, text: &str, at: usize| {
@@ -102,7 +102,7 @@ fn an_editor_is_told_what_is_wrong_and_where_things_are(dir: &Path, atlas: &str)
     let found = wait(&|message| message["id"] == 2)["result"].clone();
     assert!(found[0]["uri"].as_str().is_some_and(|uri| uri.ends_with("menus/camp_action.uw")), "{found}");
 
-    let typing = format!("{text}\nscript mine(troop_no) {{\n    troop_no.remove_g");
+    let typing = format!("{text}\nfn mine(troop_no) {{\n    troop_no.remove_g");
     send(change(3, &typing));
     send(ask(3, "textDocument/completion", &typing, typing.len()));
     let offered = wait(&|message| message["id"] == 3)["result"]["items"].clone();
@@ -134,23 +134,23 @@ fn the_whole_game_is_written_read_back_and_changed_in_place() {
 
     // one change, one added record, one removed line of talk
     change(&dir.join("menus/camp.uw"), "Resume travelling.", "Yola devam.");
-    let line = "dialog arena_master_talk -> arena_master_melee_pretalk {";
-    let talks = dir.join("dialogs");
+    let line = "    reply \"About the melee fights...\" { goto arena_master_melee_pretalk }\n";
+    let talks = dir.join("talks");
     let mut files = Vec::new();
     for entry in std::fs::read_dir(&talks).expect("dialogs").flatten().map(|entry| entry.path()) {
         if entry.is_dir() { files.extend(std::fs::read_dir(entry).expect("folder").flatten().map(|entry| entry.path())) } else { files.push(entry) }
     }
     assert!(files.len() < 250, "{} files of talk", files.len());
     let file = files.iter().find(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains(line))).expect("the line is somewhere");
-    take_out(file, line);
+    change(file, line, "");
     std::fs::write(
         dir.join("mine.uw"),
-        "const wage = 12\n\nscript pay_guard(troop_no) {\n    troop_no.remove_gold(wage)\n    global.paid = 1\n}\n",
+        "const wage = 12\n\nfn pay_guard(troop_no) {\n    troop_no.remove_gold(wage)\n    global.paid = 1\n}\n\nevery 24 hours {\n    pay_guard(troop.player)\n}\n",
     )
     .expect("write");
     let (ok, text) = uw(&["new", "--check", project, "--atlas", atlas]);
     assert!(ok, "{text}");
-    for line in ["changed  menu camp", "removed  dialog arena_master_talk -> arena_master_melee_pretalk", "added    script pay_guard", " 3 different"] {
+    for line in ["changed  menu camp", "removed  talk arena_master_talk: \"About the melee fights...\"", "added    fn pay_guard", "added    map event simple_trigger", " 4 different"] {
         assert!(text.contains(line), "`{line}` is not in:\n{text}");
     }
 
@@ -162,13 +162,13 @@ fn the_whole_game_is_written_read_back_and_changed_in_place() {
     change(&dir.join("mine.uw"), "wagee", "wage");
 
     // so is a name nobody has, and everything that still uses what was taken out
-    change(&dir.join("menus/camp.uw"), "g_camp_mode = 1", "g_camp_mod = 1");
+    change(&dir.join("menus/camp.uw"), "camp_mode = true", "camp_mod = true");
     let (ok, text) = uw(&["check", project, "--atlas", atlas]);
-    assert!(!ok && text.contains("g_camp_mod") && text.contains("g_camp_mode"), "{text}");
-    change(&dir.join("menus/camp.uw"), "g_camp_mod = 1", "g_camp_mode = 1");
+    assert!(!ok && text.contains("`camp_mod`") && text.contains("`camp_mode`"), "{text}");
+    change(&dir.join("menus/camp.uw"), "camp_mod = true", "camp_mode = true");
     std::fs::remove_file(dir.join("menus/camp_action.uw")).expect("remove");
     // the only answer to a line of talk: the talk would stop there
-    take_out(file, "dialog arena_intro_1 -> arena_intro_2 {");
+    take_out(file, "talk arena_intro_1 {");
     let (ok, text) = uw(&["check", project, "--atlas", atlas]);
     assert!(!ok && text.contains("camp.uw: line ") && text.contains("uses menu camp_action, which this project removed"), "{text}");
     assert!(text.contains("the talk goes on in `arena_intro_1`, but this project removed every line that starts there"), "{text}");

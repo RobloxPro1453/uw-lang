@@ -90,7 +90,7 @@ pub(super) fn find(
                 gone.fixed = true;
                 errors.push(format!(
                     "{} {}: the game itself uses this one; change it, but do not remove it (put the record back)",
-                    gone.kind, gone.name
+                    super::kind_said(&gone.kind), gone.name
                 ));
             }
         }
@@ -198,17 +198,14 @@ pub(super) fn uses(atlas: &Atlas, schemas: &[Schema], removed: &[Removed], recor
                     lines.push(0);
                 }
                 for line in lines {
-                    errors.push(format!("{}: line {}: uses {} {}, which this project removed", record.file.display(), record.start + line, gone.kind, gone.name));
+                    errors.push(format!("{}: line {}: uses {} {}, which this project removed", record.file.display(), record.line(line), super::kind_said(&gone.kind), gone.name));
                 }
             }
             if schema.table == "dialogs"
-                && let Some(to) = state(&record.value, 4).filter(|to| native.contains(to) && !answered.contains(to))
+                && let Some(to) = state(&record.value, 4).filter(|to| !answered.contains(to) && !super::talk::FIXED.contains(to))
             {
-                errors.push(format!(
-                    "{}: line {}: the talk goes on in `{to}`, but this project removed every line that starts there",
-                    record.file.display(),
-                    record.start
-                ));
+                let why = if native.contains(to) { "this project removed every line that starts there" } else { "there is no such talk" };
+                errors.push(format!("{}: line {}: the talk goes on in `{to}`, but {why}", record.file.display(), record.last_line()));
             }
         }
     }
@@ -261,6 +258,6 @@ impl Removed {
             .as_deref()
             .map(|range| format!("; it still counts as one of `{range}`, so code that goes through all of them meets it"))
             .unwrap_or_default();
-        format!("removed: {} {}{more}", self.kind, self.name)
+        format!("removed: {} {}{more}", super::kind_said(&self.kind), self.name)
     }
 }

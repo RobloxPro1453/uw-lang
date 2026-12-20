@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+- **A `uw new <mod name>` project no longer looks like the Module System.** Talk is one tree (`talk start with troop.x when … { say "…" reply "…" { … goto y } }`) instead of separate `dialog a -> b` lines with state names; scripts are `fn give_center_to_lord(center, lord_troop, …) { … }`, missions are `mission lead_charge { spawn 4 [attackers, team_1] ai [start_alarmed] count 12 … }`, and what happens on the map stands in `map_events.uw` as `every 3 hours { … }` and `on party_encounter { … }` without the kit's numbers.
+- The kit's prefixes are gone from names: `talk_troop` for `$g_talk_troop`, `occupation.kingdom_hero` for `slto_kingdom_hero`, `party_type.town` for `spt_town`, `flags [hero, is_merchant]` for `tf_hero|tf_is_merchant`. The kit's own names are still understood.
+- Code asks with `if`, `where` and `continue` where it used `require`; yes/no values are `true`/`false`; registers of a block have names (`{hero_name}` for `{s5}`); events name their parameters (`on agent_spawn(agent)`).
+- An unchanged project still rebuilds Native's 32 files byte for byte (compared with the kit's own output). Projects made before (`native_text = 2`) keep their old form and build as they did.
+- Zed and VS Code know the new text; the Zed grammar reads every file of a fresh export.
+
 ## [0.4.0] - 2026-12-20
 
 - **`uw new <mod name>` writes the whole of Native into a folder as UW text, and `uw build` in that folder compiles it.** No flag is needed. All 12,815 records (scripts, menus, dialogs, triggers, missions, troops, items, parties…) are written in a new, much more readable form; every record is read back and compared before the folder is written, and an unchanged project rebuilds Native's 32 `.txt` files.

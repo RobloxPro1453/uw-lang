@@ -42,6 +42,9 @@
 (talk_declaration
   from: (identifier) @name) @item
 
+(talk_tree
+  name: (identifier) @name) @item
+
 (new_declaration
   kind: (identifier) @name) @item
 

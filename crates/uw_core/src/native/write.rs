@@ -101,10 +101,7 @@ fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&
                 exact.add_block(&text, renamed);
                 return Some((text, exact));
             }
-            got => if structured && std::env::var_os("UW_WHY").is_some() {
-                let why = match got { Ok(back) => first_difference(renamed, &back).unwrap_or_default(), Err(e) => format!("{e} :: {}", text.lines().nth(e.line.max(1) as usize - 1).unwrap_or("")) };
-                eprintln!("WHY {script:?} {answers} {why}");
-            }
+            _ => {}
         }
     }
     None
@@ -440,7 +437,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         let done = self.block.mark();
         let made: Vec<Op> = self.block.ops[mark.0..].to_vec();
         let found = tries.into_iter().find(|text| {
-            let Ok(cond) = syntax::parse_condition(text) else { return false };
+            let Ok(cond) = syntax::parse_condition(text, self.native.atlas.speaks()) else { return false };
             self.block.back_to(mark, |block| block.skip_if(&cond).is_ok() && same(want, &block.ops[mark.0..]))
         });
         if found.is_none() {
@@ -504,7 +501,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             let place = super::tidy::written(*reg);
             let want = &self.ops[at + n..at + n + 1];
             let fit = self.value(at + n).into_iter().map(|value| value.text).filter(|text| !text.contains(['"', '/', '{', '?', '|', '[', '&'])).find(|text| {
-                let Ok(stmts) = syntax::parse(&format!("{place} = {text}")) else { return false };
+                let Ok(stmts) = syntax::parse(&format!("{place} = {text}"), self.native.atlas.speaks()) else { return false };
                 let [stmt] = stmts.as_slice() else { return false };
                 let mut fits = false;
                 self.block.attempt(|block| block.line(stmt), |got| {
@@ -585,7 +582,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     }
 
     fn accepts_alike(&mut self, text: &str, range: std::ops::Range<usize>) -> bool {
-        let Ok(stmts) = syntax::parse(text) else { return false };
+        let Ok(stmts) = syntax::parse(text, self.native.atlas.speaks()) else { return false };
         let [stmt] = stmts.as_slice() else { return false };
         let (native, want) = (self.native, &self.ops[range]);
         self.block.forget_fills();
@@ -630,7 +627,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         }
         tries.into_iter().find(|head| {
             let want = std::slice::from_ref(&self.ops[at]);
-            let Ok(stmts) = syntax::parse(&format!("{head} {{ }}")) else { return false };
+            let Ok(stmts) = syntax::parse(&format!("{head} {{ }}"), self.native.atlas.speaks()) else { return false };
             let [syntax::Stmt { kind: syntax::Kind::For { var, over, backwards, .. }, .. }] = stmts.as_slice() else { return false };
             self.block.attempt(|block| block.loop_head(var, over, *backwards), |got| got == want)
         })
@@ -645,14 +642,14 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     // ---- proving -------------------------------------------------------------------------------------
 
     fn accepts(&mut self, text: &str, range: std::ops::Range<usize>) -> bool {
-        let Ok(stmts) = syntax::parse(text) else { return false };
+        let Ok(stmts) = syntax::parse(text, self.native.atlas.speaks()) else { return false };
         let [stmt] = stmts.as_slice() else { return false };
         let want = &self.ops[range];
         self.block.attempt(|block| block.line(stmt), |got| same(want, got))
     }
 
     fn accepts_condition(&mut self, text: &str, range: std::ops::Range<usize>) -> bool {
-        let Ok(cond) = syntax::parse_condition(text) else { return false };
+        let Ok(cond) = syntax::parse_condition(text, self.native.atlas.speaks()) else { return false };
         let want = &self.ops[range];
         self.block.attempt(|block| block.cond(&cond), |got| same(want, got))
     }
@@ -671,9 +668,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         if self.native.is_flag(op.code, self.native.codes.next) {
             text = format!("this_or_next({text})");
         }
-        let ok = self.accepts(&text, i..i + 1);
-        if !ok { eprintln!("WHY RAW {text} :: {:?}", syntax::parse(&text).map(|s| self.block.line(&s[0]))); }
-        ok.then(|| self.line(depth, &text))
+        self.accepts(&text, i..i + 1).then(|| self.line(depth, &text))
     }
 
     // ---- values --------------------------------------------------------------------------------------
@@ -691,8 +686,15 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                 }
                 if let Some(name) = name {
                     let infix = name.contains(['|', '+', '-']);
-                    let text = name.replace('|', " | ").replace('+', " + ").replace('-', " - ");
-                    if syntax::parse_condition(&text).is_ok_and(|cond| matches!(&cond, syntax::Cond::Test(expr) if self.block.value_of(expr) == Some(*value))) {
+                    let said: Vec<&str> = name.split_inclusive(['|', '+', '-']).collect();
+                    let text: String = said
+                        .iter()
+                        .map(|part| match part.find(['|', '+', '-']) {
+                            Some(at) => format!("{} {} ", self.native.atlas.said(part[..at].trim()), &part[at..]),
+                            None => self.native.atlas.said(part.trim()).to_owned(),
+                        })
+                        .collect();
+                    if syntax::parse_condition(&text, self.native.atlas.speaks()).is_ok_and(|cond| matches!(&cond, syntax::Cond::Test(expr) if self.block.value_of(expr) == Some(*value))) {
                         return Text { text, infix };
                     }
                 }
@@ -701,7 +703,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                     && self.ops[i].args.first().and_then(local).is_some_and(|name| self.sexes.contains(name))
                     && let Some(name) = ["tf_male", "tf_female"].into_iter().find(|name| self.native.constant(name) == Some(Arg::Int(*value)))
                 {
-                    return Text::plain(name.to_owned());
+                    return Text::plain(self.native.atlas.said(name).to_owned());
                 }
                 // a text register the source wrote as its bare number
                 if n == 1 && (0..REGISTERS).contains(value) && self.native.op_of(self.ops[i].code).is_some_and(|op| op.name.starts_with("str_store_")) {
@@ -719,8 +721,9 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                     }
                 }
                 Some(("$", global)) => {
-                    if self.native.atlas.has_global(global) && word_like(global) && !self.native.words.is_head(global) {
-                        global.to_owned()
+                    let said = self.native.atlas.said_global(global);
+                    if self.native.atlas.has_global(global) && word_like(said) && !self.native.words.is_head(said) {
+                        said.to_owned()
                     } else {
                         format!("global.{global}")
                     }
@@ -774,6 +777,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         let atlas = self.native.atlas;
         let named = text.split_once('_').and_then(|(tag, rest)| {
             let head = crate::lower::singular(atlas.table_for_tag(tag)?);
+            let head = if atlas.speaks() { super::words::head_said(&head).to_owned() } else { head };
             [atlas.game_name(text), Some(rest)].into_iter().flatten().find_map(|name| {
                 let back = (word_like(name) || register(name).is_some()).then(|| self.native.reference_of(&head, name))??;
                 (back == text).then(|| format!("{head}.{name}"))
@@ -1045,7 +1049,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         for (texts, i) in tests.iter().zip(first..=last) {
             let want = Op { code: self.ops[i].code & !self.native.codes.next, args: self.ops[i].args.clone() };
             let found = texts.iter().find(|text| {
-                let Ok(cond) = syntax::parse_condition(text) else { return false };
+                let Ok(cond) = syntax::parse_condition(text, self.native.atlas.speaks()) else { return false };
                 let mut fits = false;
                 self.block.attempt(|block| block.cond(&cond), |got| {
                     fits = got == std::slice::from_ref(&want);
@@ -1101,6 +1105,9 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             if self.block.is_flag(&value) {
                 out.push(if *than == 1 { value } else { format!("not {value}") });
             }
+        }
+        if let ("eq", false, [Arg::Int(1), Arg::Int(than @ (0 | 1))]) = (info.name.as_str(), neg, op.args.as_slice()) {
+            out.push(if *than == 1 { "true" } else { "false" }.to_owned());
         }
         if !sign.is_empty() && op.args.len() == 2 {
             out.push(format!("{} {} {}", arg(1).text, compare(sign), arg(2).text));

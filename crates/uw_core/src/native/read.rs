@@ -16,7 +16,7 @@ pub fn read(native: &Native, text: &str, script: Option<&str>) -> Result<Vec<Op>
 
 /// [`read`], with Native's own operations for the lines of `exact` that still stand in the text.
 pub fn read_exact(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Result<Vec<Op>, Error> {
-    let stmts = syntax::parse(text).map_err(|(line, message)| Error { line, message })?;
+    let stmts = syntax::parse(text, native.atlas.speaks()).map_err(|(line, message)| Error { line, message })?;
     let mut block = Block::new(native);
     block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
     block.lines = text.lines().collect();
@@ -35,7 +35,7 @@ pub fn read_exact(native: &Native, text: &str, script: Option<&str>, exact: &Exa
 /// Names a block gives a value that nothing in it reads, and that look like another name: `g_camp_mod = 1`
 /// where the game has `g_camp_mode`. The kit would quietly make a new variable of each.
 pub fn suspects(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Vec<(String, Error)> {
-    let Ok(stmts) = syntax::parse(text) else { return Vec::new() };
+    let Ok(stmts) = syntax::parse(text, native.atlas.speaks()) else { return Vec::new() };
     let mut block = Block::new(native);
     block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
     block.registers = exact.names.clone();
@@ -47,7 +47,7 @@ pub fn suspects(native: &Native, text: &str, script: Option<&str>, exact: &Exact
     let mut out = Vec::new();
     for (name, line) in block.given.iter().filter(|(name, _)| !block.read.borrow().contains(name)) {
         let others = block.given.iter().map(|(name, _)| name.as_str()).filter(|other| other != name && digits(other) != digits(name) && name.len() > 5);
-        let near = uw_nearest(name, native.atlas.globals.iter().map(String::as_str).chain(others));
+        let near = uw_nearest(name, native.atlas.globals.iter().map(|name| native.atlas.said_global(name)).chain(others));
         let message = match near {
             Some(near) => format!("nothing reads `{name}`; did you mean `{near}`? (a new variable for the whole game is `global.{name}`)"),
             None if name.starts_with("g_") => format!("the game has no `{name}`; a new variable for the whole game is `global.{name}`"),
@@ -70,7 +70,7 @@ pub fn params(text: &str) -> Vec<String> {
 /// The value of a project's `const` line: a number, or a thing of the game (`troop.my_guard`).
 pub(super) fn constant_value(native: &Native, text: &str) -> Result<Arg, String> {
     let nothing = || format!("`{text}` is not a value a constant can have: write a number or a thing of the game");
-    match syntax::parse_condition(text) {
+    match syntax::parse_condition(text, native.atlas.speaks()) {
         Ok(Cond::Test(expr)) => {
             let mut block = Block::new(native);
             if let Some(number) = block.value_of(&expr) {
@@ -127,9 +127,13 @@ enum Member<'n> {
 impl<'a> Native<'a> {
     /// `party.town_1`, `troop.player`: a thing of the game by name. `None` when `head` names no table.
     fn reference(&self, head: &str, name: &str) -> Option<Res<Arg>> {
-        let table = self.words.heads.get(head)?;
         let atlas = self.atlas;
+        let alias = super::words::head_meant(head);
+        let table = self.words.heads.get(alias)?;
         let tag = atlas.tables.get(table)?.ref_tag.as_deref()?;
+        if alias != head && !self.own.contains(&format!("{tag}_{name}")) && atlas.resolve_ref(&format!("{tag}_{name}")).is_none() {
+            return None;
+        }
         let direct = format!("{tag}_{name}");
         if self.own.contains(&direct) || atlas.resolve_ref(&direct).is_some() {
             return Some(Ok(Arg::Str(direct)));
@@ -249,7 +253,7 @@ impl<'n, 'a> Block<'n, 'a> {
 
     /// A name that is given a text for the first time gets a register of its own.
     fn new_text(&mut self, name: &str, value: &Expr) -> Res<()> {
-        if self.register(name).is_some() || self.is_set(name) || self.native.atlas.has_global(name) || self.native.is_taken(name) {
+        if self.register(name).is_some() || self.is_set(name) || self.native.atlas.global(name).is_some() || self.native.is_taken(name) {
             return Ok(());
         }
         let text = match value {
@@ -493,6 +497,7 @@ impl<'n, 'a> Block<'n, 'a> {
             },
             Expr::Dot(object, word) => match &**object {
                 Expr::Name(head) if self.native.words.heads.contains_key(head) && !self.is_set(head) => Some(head.clone()),
+                Expr::Name(head) if super::words::head_meant(head) != head && self.reference(head, word).is_some() => Some(super::words::head_meant(head).to_owned()),
                 _ => kind_of_name(word).map(str::to_owned),
             },
             Expr::Call(callee, args) => match (&**callee, args.len()) {
@@ -508,7 +513,7 @@ impl<'n, 'a> Block<'n, 'a> {
     fn object_before(&mut self, expr: &Expr, word: &str) -> Res<(Arg, Option<String>)> {
         if let Expr::Name(head) = expr {
             let words = &self.native.words;
-            if words.is_head(head) && !words.heads.contains_key(head) && !self.is_set(head) && !self.native.atlas.has_global(head) {
+            if words.is_head(head) && !words.heads.contains_key(head) && !self.is_set(head) && self.native.atlas.global(head).is_none() {
                 return Err(match uw_nearest(word, words.plain_words(head)) {
                     Some(near) => format!("`{head}` has no `{word}`; did you mean `{head}.{near}`?"),
                     None => format!("`{head}` has no `{word}` that can stand here"),
@@ -567,8 +572,8 @@ impl<'n, 'a> Block<'n, 'a> {
                 if let Some((kind, n)) = self.register(name) {
                     return Ok(Arg::Int(if kind == Register::Reg { REG0 + n } else { n }));
                 }
-                if self.native.atlas.has_global(name) {
-                    return Ok(Arg::Str(format!("${name}")));
+                if let Some(global) = self.native.atlas.global(name) {
+                    return Ok(Arg::Str(format!("${global}")));
                 }
                 if self.native.is_taken(name) {
                     return Err(format!("`{name}` already means something in the game; pick another name"));
@@ -592,8 +597,8 @@ impl<'n, 'a> Block<'n, 'a> {
         if let Some((kind, n)) = self.register(name) {
             return Ok(Arg::Int(if kind == Register::Reg { REG0 + n } else { n }));
         }
-        if self.native.atlas.has_global(name) {
-            return Ok(Arg::Str(format!("${name}")));
+        if let Some(global) = self.native.atlas.global(name) {
+            return Ok(Arg::Str(format!("${global}")));
         }
         if self.is_set(name) {
             self.read.borrow_mut().insert(name.to_owned());
@@ -610,9 +615,9 @@ impl<'n, 'a> Block<'n, 'a> {
         let known = self
             .set
             .iter()
-            .chain(&self.native.atlas.globals)
             .map(String::as_str)
-            .chain(self.native.atlas.constants.iter().map(|c| c.name.as_str()));
+            .chain(self.native.atlas.globals.iter().map(|name| self.native.atlas.said_global(name)))
+            .chain(self.native.atlas.constants.iter().map(|c| self.native.atlas.said(&c.name)));
         Err(match uw_nearest(name, known) {
             Some(near) => format!("nothing is called `{name}` here; did you mean `{near}`?"),
             None => format!("nothing is called `{name}` here: no line above sets it (a new global is `global.{name}`)"),
@@ -638,7 +643,7 @@ impl<'n, 'a> Block<'n, 'a> {
     fn fold(&self, expr: &Expr) -> Option<i64> {
         match expr {
             Expr::Int(n) => Some(*n),
-            Expr::Name(name) if self.register(name).is_none() && !self.is_set(name) && !self.native.atlas.has_global(name) => {
+            Expr::Name(name) if self.register(name).is_none() && !self.is_set(name) && self.native.atlas.global(name).is_none() => {
                 match self.native.constant(name)? {
                     Arg::Int(n) => Some(n),
                     Arg::Str(_) => None,
@@ -835,7 +840,7 @@ impl<'n, 'a> Block<'n, 'a> {
                 rest = after;
                 continue;
             }
-            let value = match syntax::parse_condition(inside) {
+            let value = match syntax::parse_condition(inside, self.native.atlas.speaks()) {
                 Ok(Cond::Test(expr)) if self.is_ours(&expr) && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.(), +-*".contains(c)) => expr,
                 _ => {
                     // the game's own; a choice may hold more of ours
@@ -885,7 +890,7 @@ impl<'n, 'a> Block<'n, 'a> {
     /// Is what stands between braces a value of the game or the block, and not a mark the game itself reads?
     fn is_ours(&self, expr: &Expr) -> bool {
         match expr {
-            Expr::Name(name) => self.register(name).is_none() && (self.is_set(name) || self.native.atlas.has_global(name)),
+            Expr::Name(name) => self.register(name).is_none() && (self.is_set(name) || self.native.atlas.global(name).is_some()),
             Expr::Dot(..) | Expr::Call(..) => true,
             Expr::Bin(_, a, b) => self.is_ours(a) || self.is_ours(b),
             _ => false,
@@ -1077,7 +1082,7 @@ impl<'n, 'a> Block<'n, 'a> {
             }
         }
         if let Expr::Name(name) = place {
-            if register.is_none() && !self.native.atlas.has_global(name) {
+            if register.is_none() && self.native.atlas.global(name).is_none() {
                 self.set.insert(name.clone());
                 match kind {
                     Some(kind) => self.kinds.insert(name.clone(), kind),
@@ -1402,6 +1407,11 @@ impl<'n, 'a> Block<'n, 'a> {
         let (one, zero) = (Arg::Int(1), Arg::Int(0));
         let codes = &self.native.codes;
         let (ask, flag) = match expr {
+            // always, or never
+            Expr::Name(name) if matches!(name.as_str(), "true" | "false") && !self.is_set(name) => {
+                let than = if (name == "true") != negate { one } else { zero };
+                return Ok(Some(Op { code: codes.eq, args: vec![Arg::Int(1), than] }));
+            }
             Expr::Name(name) if matches!(self.register(name), None | Some((Register::Reg, _))) => {
                 let value = self.name(name)?;
                 ((codes.eq, vec![value]), self.is_flag(name))
@@ -1438,7 +1448,10 @@ impl<'n, 'a> Block<'n, 'a> {
 
     /// Does the name only ever hold yes or no?
     pub fn is_flag(&self, name: &str) -> bool {
-        self.flags.contains(name) && !self.native.atlas.has_global(name) || self.native.flags.contains(name)
+        match self.native.atlas.global(name) {
+            Some(global) => self.native.flags.contains(global),
+            None => self.flags.contains(name) || self.native.flags.contains(name),
+        }
     }
 
     fn is_plain_get(&self, object: &Expr, word: &str) -> bool {

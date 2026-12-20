@@ -247,7 +247,8 @@ impl<'a> Native<'a> {
     fn is_taken(&self, name: &str) -> bool {
         syntax::KEYWORDS.contains(&name)
             || self.words.is_head(name)
-            || self.atlas.has_global(name)
+            || self.atlas.global(name).is_some()
+            || self.atlas.speaks() && uw_atlas::speech::is_list(name)
             || self.ranges.contains(name)
             || !self.own_constants.contains_key(name) && self.constant(name).is_some()
     }
@@ -274,6 +275,26 @@ fn register(name: &str) -> Option<(Register, i64)> {
         return None;
     }
     number.parse::<i64>().ok().filter(|n| (0..REGISTERS).contains(n)).map(|n| (kind, n))
+}
+
+/// Gives the atlas UW's names for the kit's variables and numbers, none of which Native's own code means
+/// something else by.
+pub fn speak(atlas: &mut Atlas, blocks: &[Vec<Op>]) {
+    let locals: HashSet<&str> = blocks
+        .iter()
+        .flatten()
+        .flat_map(|op| &op.args)
+        .filter_map(|arg| match arg {
+            Arg::Str(text) => text.strip_prefix(':'),
+            Arg::Int(_) => None,
+        })
+        .flat_map(|name| [name.strip_suffix("_no"), name.strip_suffix("_id"), Some(name)])
+        .flatten()
+        .collect();
+    let Some(native) = Native::new(atlas) else { return };
+    let shorts = atlas.globals.iter().filter_map(|name| name.strip_prefix("g_")).flat_map(|name| [name.to_owned(), format!("the_{name}")]);
+    let taken: HashSet<String> = shorts.filter(|name| locals.contains(name.as_str()) || native.is_taken(name)).collect();
+    atlas.speak(&|name| taken.contains(name));
 }
 
 /// Are the two blocks the same but for the names of their locals? The kit numbers locals in the order it
