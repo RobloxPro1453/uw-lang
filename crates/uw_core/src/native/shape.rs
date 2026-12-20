@@ -267,10 +267,14 @@ pub(super) fn nicknames(
     outside: &HashSet<Reg>,
     taken: &HashMap<String, Reg>,
     legal: &dyn Fn(&str) -> bool,
+    script: bool,
 ) -> HashMap<Reg, String> {
     let mut mine: HashSet<Reg> = HashSet::new();
     let mut kept: HashSet<Reg> = outside.clone();
-    kept.insert(Reg::Number(0));
+    // a script answers in `reg0`
+    if script {
+        kept.insert(Reg::Number(0));
+    }
     let mut given: Vec<(Reg, Vec<String>)> = Vec::new();
     for op in ops {
         let Some(info) = native.op_of(op.code) else { continue };
@@ -325,6 +329,8 @@ pub(super) fn nicknames(
             names[0].clone()
         } else if names.iter().all(|name| name.ends_with("name")) {
             "name".to_owned()
+        } else if names.iter().all(|name| name.ends_with("_overlay")) {
+            "overlay".to_owned()
         } else {
             plain_name(reg).to_owned()
         };
@@ -359,6 +365,10 @@ fn name_of(native: &Native, op: &Op, reg: Reg) -> String {
     };
     if info.starts_with("str_store_") && info.contains("name") {
         return whose.map_or("name".to_owned(), |whose| format!("{whose}_name"));
+    }
+    // `create_text_overlay` -> `text_overlay`
+    if let Some(what) = info.strip_prefix("create_").filter(|what| what.ends_with("_overlay")) {
+        return what.to_owned();
     }
     if matches!(reg, Reg::Number(_))
         && let Some((_, what)) = info.split_once("_get_")

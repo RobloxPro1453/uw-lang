@@ -7,6 +7,7 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/
 - `uw new` artık `native_text = 3` yazar: konuşma ağacı (`project/talk.rs`), numarasız harita olayları (`project/moments.rs`), UW adları (`uw_atlas/src/speech.rs`), `fn`/`mission` (`project::kind_said`), `spawn` satırları (`records/form.rs`). Kanonik metin ve `.uw/native.sums` eski adlarla (`script …`) kalır.
 - Sürüm 2 projeler değişmeden okunur; yeni kelimeler yalnız `Atlas::speaks()` iken ayrılmıştır.
 - 32/32, kitin kendi derlemesiyle karşılaştırıldı. Hâlâ numaralı yazmaç ataması: 4080, `require`: 1014 (kısaltılabilir).
+- **Sıradaki dil işi (en büyük kalan iz):** konum yazmaçları (`pos1` 3981, `pos0` 459, `pos2` 433 kullanım). `tidy::register_of` yalnız sayıya bakıyor, konum ile metin yazmacı aynı sayı (`Int(1)`); işlem imzasından (parametre türü) ayırmak gerekir, sonra `shape::nicknames` aynı kuralla isim verir. Motorun kendisi doldurduğu konumlar (ör. `ti_on_scene_prop_hit`'te `pos1`) `reads_first` ile zaten "dışarıdan" sayılmalı; oyunda denenmeli. Ardından `pos1.x = 0; pos1.y = 500; x.position = pos1` → tek satır.
 - `examples/merchant/main.uw` ve `docs/.assets/` bu işin değil, commit'leme.
 
 ## Şu an durum (2026-12-20: odak derleyici)
