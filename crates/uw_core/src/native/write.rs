@@ -79,7 +79,7 @@ fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&
     if let Some(registers) = together.registers {
         let locals: HashSet<&str> = renamed.iter().flat_map(|op| &op.args).filter_map(local).collect();
         let legal = |name: &str| !locals.contains(name) && !is_temp(&format!(":{name}")) && register(name).is_none() && !native.is_taken(name) && word_like(name) && name != "playername";
-        writer.nicknames = super::shape::nicknames(native, renamed, registers, &together.outside, &together.names, &legal);
+        writer.nicknames = super::shape::nicknames(native, renamed, registers, &together.outside, &together.names, &legal, script.is_some());
     }
     for (structured, answers) in [(true, script.is_some() && together.registers.is_some()), (true, false), (false, false)] {
         writer.restart();

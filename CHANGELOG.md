@@ -7,6 +7,7 @@
 - Code asks with `if`, `where` and `continue` where it used `require`; yes/no values are `true`/`false`; registers of a block have names (`{hero_name}` for `{s5}`); events name their parameters (`on agent_spawn(agent)`).
 - An unchanged project still rebuilds Native's 32 files byte for byte (compared with the kit's own output). Projects made before (`native_text = 2`) keep their old form and build as they did.
 - Zed and VS Code know the new text; the Zed grammar reads every file of a fresh export.
+- Interface, mission and menu code names its own `reg0` (`text_overlay = ui.text(…)`) where no other block reads it; `item_mesh.carry`, `party_flag.default_behavior`, `sound_flag.looping` and `music_situation.ambushed` replace the kit's prefixed names.
 
 ## [0.4.0] - 2026-12-20
 
