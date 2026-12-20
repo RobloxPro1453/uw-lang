@@ -274,3 +274,38 @@ fn a_project_with_the_kits_names_keeps_its_own() {
     // `native_text = 2`: no list of UW's is in the way of a local's name
     assert_eq!(read_ops("party_type = 1\nwalker = party_type\n"), ["assign :party_type 1", "assign :walker :party_type"]);
 }
+
+#[test]
+fn a_place_for_an_overlay_is_written_where_it_is_used() {
+    let atlas = atlas();
+    let native = Native::new(&atlas).unwrap();
+    let ops = vec![
+        op(&atlas, "position_set_x", &["1", "10"]),
+        op(&atlas, "position_set_y", &["1", "700"]),
+        op(&atlas, "overlay_set_position", &[":box", "1"]),
+        op(&atlas, "position_set_x", &["1", "20"]),
+        op(&atlas, "position_set_y", &["1", "600"]),
+        op(&atlas, "overlay_set_size", &[":box", "1"]),
+    ];
+    // the kit's source says `pos1` where the operation takes a position
+    let names = |op: usize, arg: usize| (arg == 1 && op != 2 && op != 5 || arg == 2 && (op == 2 || op == 5)).then_some("pos1");
+    let registers = tidy::Registers::new(&native, &[]);
+    let together = write::Together { registers: Some(&registers), ..Default::default() };
+    let (text, exact) = write::write_together(&native, &ops, &names, None, &together).unwrap();
+    assert!(text.contains("= (10, 700)\n") && text.contains("= (20, 600)\n") && !text.contains("pos1"), "{text}");
+    let back = read::read_exact(&native, &text, None, &exact).unwrap();
+    assert_eq!(native::first_difference(&ops, &back), None, "{text}");
+
+    // changed, it makes a new position of its own
+    let changed = text.replace("(10, 700)", "(15, 700)");
+    let back = shown(&atlas, &read::read_exact(&native, &changed, None, &exact).unwrap());
+    assert_eq!(back[..4], ["init_position 53", "position_set_x 53 15", "position_set_y 53 700", "overlay_set_position :box 53"], "{back:?}");
+
+    // a position read after the line keeps its lines
+    let mut kept = ops.clone();
+    kept.truncate(3);
+    kept.push(op(&atlas, "position_set_y", &["1", "600"]));
+    kept.push(op(&atlas, "overlay_set_size", &[":box", "1"]));
+    let (text, _) = write::write_together(&native, &kept, &names, None, &together).unwrap();
+    assert!(!text.contains("(10, 700)"), "{text}");
+}

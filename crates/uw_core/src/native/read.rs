@@ -113,10 +113,15 @@ pub(super) struct Block<'n, 'a> {
     said: HashSet<String>,
     /// locals that only ever hold yes or no
     pub flags: HashSet<String>,
+    /// how many `(x, y)` the block has made so far
+    places: usize,
 }
 
 /// Text registers Native has no use for (`kit-meta/registers.toml`).
 const FREE_TEXTS: [i64; 5] = [27, 28, 29, 36, 37];
+
+/// Position registers Native has no use for (`kit-meta/registers.toml`): where `(x, y)` is made.
+pub(super) const FREE_POSITIONS: [i64; 7] = [53, 54, 55, 56, 57, 58, 59];
 
 /// `object.word`: an operation's word, or a slot.
 enum Member<'n> {
@@ -181,7 +186,7 @@ pub(super) fn is_temp(local: &str) -> bool {
 
 impl<'n, 'a> Block<'n, 'a> {
     pub fn new(native: &'n Native<'a>) -> Self {
-        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), said: HashSet::new(), flags: HashSet::new() }
+        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
     }
 
     /// The register a name stands for.
@@ -711,8 +716,21 @@ impl<'n, 'a> Block<'n, 'a> {
                 self.compute(expr, None)
             }
             Expr::Bin(..) | Expr::Slot(..) => self.compute(expr, None),
+            Expr::List(items) if (2..=3).contains(&items.len()) => self.place_at(items),
             Expr::Range(..) | Expr::List(_) => Err("a range cannot stand here".to_owned()),
         }
+    }
+
+    /// `(x, y)` or `(x, y, z)`: a position of its own at that place, turned nowhere.
+    fn place_at(&mut self, items: &[Expr]) -> Res<Arg> {
+        let at = FREE_POSITIONS[self.places % FREE_POSITIONS.len()];
+        self.places += 1;
+        let values = items.iter().map(|item| self.atom(item)).collect::<Res<Vec<Arg>>>()?;
+        self.push(self.code("init_position")?, vec![Arg::Int(at)]);
+        for (value, axis) in values.into_iter().zip(["x", "y", "z"]) {
+            self.push(self.code(&format!("position_set_{axis}"))?, vec![Arg::Int(at), value]);
+        }
+        Ok(Arg::Int(at))
     }
 
     fn is_callable(&self, name: &str) -> bool {

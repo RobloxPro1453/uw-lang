@@ -117,6 +117,9 @@ fn plain(native: &Native, ops: &[Op]) -> Vec<Op> {
             text.replace_range(1..4, "");
         }
     }
+    if let Some(placed) = plain_place(native, &ops) {
+        return placed;
+    }
     if let Some(filled) = plain_fill(&ops) {
         return filled;
     }
@@ -131,6 +134,35 @@ fn plain(native: &Native, ops: &[Op]) -> Vec<Op> {
         ops.splice(..2, [one]);
     }
     ops
+}
+
+/// `pos1.x = a`, `pos1.y = b` and the operation that takes `pos1`, whatever position register it was made in;
+/// a new one (`init_position`) and an old one moved to `(a, b)` are the same for what takes only its x and y.
+fn plain_place(native: &Native, ops: &[Op]) -> Option<Vec<Op>> {
+    let code = |name: &str| native.atlas.op(name).map(|op| op.code);
+    let (init, x, y, z) = (code("init_position")?, code("position_set_x")?, code("position_set_y")?, code("position_set_z")?);
+    let start = usize::from(ops.first()?.code == init);
+    let rest = &ops[start..];
+    let place = rest.first()?.args.first()?.clone();
+    if start == 1 && ops[0].args.as_slice() != [place.clone()] {
+        return None;
+    }
+    let axes = rest.iter().take_while(|op| [x, y, z].contains(&op.code) && op.args.first() == Some(&place)).count();
+    let in_order = rest.iter().zip([x, y, z]).take(axes).all(|(op, axis)| op.code == axis);
+    if axes < 2 || rest.len() != axes + 1 || !in_order {
+        return None;
+    }
+    let fresh = Arg::Int(super::read::FREE_POSITIONS[0]);
+    let mut out = rest.to_vec();
+    for op in &mut out[..axes] {
+        op.args[0] = fresh.clone();
+    }
+    for arg in &mut out[axes].args {
+        if *arg == place {
+            *arg = fresh.clone();
+        }
+    }
+    Some(out)
 }
 
 /// The registers of a text numbered in the order the text names them, and filled in that order.
