@@ -464,8 +464,9 @@ function expandConfiguredPath(raw, env = process.env, homedir = os.homedir()) {
     return whole;
   });
   if (value === '~' || value.startsWith('~/') || value.startsWith('~\\')) {
-    const rest = value.slice(1).replace(/^[\\/]/, '');
-    value = rest === '' ? homedir : path.join(homedir, rest);
+    // `~\bin\uw.exe` is written with Windows separators, whatever system reads it.
+    const rest = value.startsWith('~\\') ? value.slice(2).split('\\') : [value.slice(2)];
+    value = rest.join('') === '' ? homedir : path.join(homedir, ...rest);
   }
   return value;
 }
@@ -533,7 +534,8 @@ async function resolveUwCommand(vscode, options = {}) {
   let command = expandConfiguredPath(raw);
   const configured = String(raw == null ? '' : raw).trim();
   const defaultPath = configured === '' || command === DEFAULT_COMMAND;
-  if (isPathLikeCommand(command) && !path.isAbsolute(command)) {
+  // `C:\Tools\uw.exe` is a full path too when the settings are read on Linux.
+  if (isPathLikeCommand(command) && !path.isAbsolute(command) && !path.win32.isAbsolute(command)) {
     const root = workspaceRootPaths(vscode)[0] || process.cwd();
     command = path.resolve(root, command);
   }

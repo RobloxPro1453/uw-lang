@@ -83,10 +83,12 @@ jobs:
           UW_ATLAS: ${{ github.workspace }}/crates/uw_core/tests/fixtures/atlas_kit.json
           UW_TEST_ATLAS_WITHOUT_CONTENTS: "1"
         run: |
+          failed=0
           for test in editors/vscode/test/*.test.js; do
             echo "Running $test"
-            node "$test"
+            node "$test" || { echo "::error::$test failed"; failed=1; }
           done
+          exit $failed
 
       - name: Clippy gate (warning-zero crates)
         run: |
