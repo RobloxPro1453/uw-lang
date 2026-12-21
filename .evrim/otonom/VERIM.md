@@ -1,6 +1,6 @@
 # Verim analizi (py/verim.py üretir; elle düzenleme, gerekçe KARARNAMELER/DERSLER'e)
 
-Tarih: 2026-12-20 · kayıt: 187 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
+Tarih: 2026-12-21 · kayıt: 192 tur · puan ağırlıkları: {'kapanan': 3.0, 'deney': 2.0, 'hata': 2.0, 'test': 0.1, 'belge': 0.02} (belge tavanı 3.0)
 
 ## Yöntem başına (bir tur birden çok yöntem taşıyabilir: etkiler karışık, eğilim olarak oku)
 
@@ -22,7 +22,8 @@ Tarih: 2026-12-20 · kayıt: 187 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | beceri-kutuphanesi | 1 | 1.52 | 8 | 12.1 |
 | tek-claude | 3 | 1.33 | 20 | 26.7 |
 | kucuk-isler | 1 | 1.27 | 9 | 11.5 |
-| tek-akis | 11 | 1.09 | 126 | 137.8 |
+| dosya-basina-karsilastirma | 1 | 1.02 | 5 | 5.1 |
+| tek-akis | 12 | 1.00 | 143 | 143.5 |
 | browser-gorsel-denetim | 1 | 0.95 | 15 | 14.3 |
 | hedefli-yerel-test | 1 | 0.95 | 15 | 14.3 |
 | hibrit-bulut-ci | 1 | 0.95 | 15 | 14.3 |
@@ -31,12 +32,18 @@ Tarih: 2026-12-20 · kayıt: 187 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | lsp-hover-v2 | 1 | 0.88 | 32 | 28.1 |
 | studio-olgunlastirma | 1 | 0.88 | 32 | 28.1 |
 | disk-temizlik | 1 | 0.75 | 4 | 3.0 |
+| olc-duzelt | 1 | 0.75 | 21 | 15.7 |
 | kucuk-adim-coderabbit | 1 | 0.72 | 30 | 21.7 |
 | paralel-ajan | 2 | 0.68 | 15 | 10.2 |
+| tek-ajan | 4 | 0.66 | 46 | 30.3 |
 | claude-solo | 6 | 0.65 | 107 | 69.9 |
+| olcum-scripti | 3 | 0.58 | 25 | 14.6 |
 | gercek-indirme | 1 | 0.47 | 20 | 9.5 |
 | web-arastirma | 1 | 0.47 | 20 | 9.5 |
+| kanit-32-32 | 2 | 0.47 | 20 | 9.4 |
 | tam-kapi | 28 | 0.46 | 246 | 113.3 |
+| eski-proje-kopyasi | 1 | 0.45 | 14 | 6.3 |
+| modcu-denemesi | 1 | 0.36 | 17 | 6.2 |
 | ana-yalniz-birlestir | 1 | 0.36 | 83 | 29.5 |
 | paralel-worktree-4 | 1 | 0.36 | 83 | 29.5 |
 | sonnet-belge | 1 | 0.36 | 83 | 29.5 |
@@ -242,7 +249,12 @@ Tarih: 2026-12-20 · kayıt: 187 tur · puan ağırlıkları: {'kapanan': 3.0, '
 | 182 | 2026-12-19T23:25 | claude-solo, olcum-once | 5 | 0.1 | 0.02 (tahmini) | Studio rafa, derleyici odagi plani; pencere tur ortasinda sifirlandi |
 | 183 | 2026-12-19T23:38 | claude-solo, olcum-once | 4 | 0.1 | 0.02 (tahmini) | oncelik: okunakli Native; dokum olculdu |
 | 184 | 2026-12-20T00:58 | claude-solo, olcum-once | 58 | 18.9 | 0.33 | uw new = okunakli Native, uw build derler; 0.4.0 |
-| 185 | 2026-12-20T17:41 | tek-akis | 45 | 11.2 | 0.25 (tahmini) | N5+N7+editor destegi+hiz |
+| 185 | 2026-12-20T17:41 | tek-akis | 45 | 10.7 | 0.24 (tahmini) | N5+N7+editor destegi+hiz |
+| 186 | 2026-12-20T22:36 | tek-ajan, olc-duzelt | 21 | 15.7 | 0.75 | Okunakli Native 3: yazi Module System'e benzemiyor |
+| 187 | 2026-12-21T00:59 | tek-ajan, olcum-scripti, kanit-32-32, eski-proje-kopyasi | 14 | 6.3 | 0.45 | posN 5804->3356: ui yerleri (x,y), bloga ait konumlara ad; 32/32, denemem ayni |
+| 188 | 2026-12-21T01:26 | tek-ajan, olcum-scripti, dosya-basina-karsilastirma | 5 | 5.1 | 1.02 | init'li konumlar tek satir; sira serbestligi tum kaydi ham yazima dusurdu, dosya basina sayimla yakalandi, geri alindi |
+| 189 | 2026-12-21T10:26 | tek-ajan, olcum-scripti, kanit-32-32 | 6 | 3.2 | 0.53 | betiklerde konum adi; PATH uw 0.4.0 |
+| 190 | 2026-12-21T11:23 | tek-akis, modcu-denemesi | 17 | 6.2 | 0.36 | kendi kayitlar birbirini taniyor, hata mesajlari |
 
 ## Sonuç ve sıradaki deneme
 
