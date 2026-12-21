@@ -21,6 +21,10 @@
 - Native's own cards tell what the game gives them at the start and what stands beside them in other lists: `kingdom Swadia` shows its king, banner, culture, titles, arms and pretender texts, an item its `foodBonus`, a companion his `reputationType`. Change it there; an unchanged project still builds Native's files byte for byte.
 - The editor server (`uw lsp`) reads Pascal projects: errors while typing, completion (`KingHarl` gives `KingHarlaus`, `KingHarlaus.` what can be said of him), going to a definition. Colours for Pascal are not done yet.
 - Files under `lib/`, `fns/` and `events/` of such a project are read like any other; no folder name is special.
+- `uw new` writes far fewer registers (`reg0`, `s4`): one name for each value, though Native keeps several one after the other in the same place (`pingText := ui.text(…)`). `result` is what a function answers. Two names that would get into each other's way in a changed text are kept apart by the compiler.
+- The game's texts stand in the code that shows them (`Message('Large army of enemies spotted near {place}.')`) instead of a long name.
+- What a menu sets in `on open` can be said in its text, its options and their conditions: `option give 'Give {purse}.' when purse > 5 do`.
+- Values in a text are written as in the code: `{talkTroopName}`, `{Player.level}`.
 
 ## [0.4.0] - 2026-12-20
 

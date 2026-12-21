@@ -33,6 +33,13 @@ pub struct Exact {
     pub names: HashMap<String, Reg>,
     /// text registers the block's own texts may not have: a script it calls has them ([`clashes`])
     pub avoid: HashSet<Reg>,
+    /// what something reads after the blocks, by its number
+    pub outside: HashSet<Reg>,
+    /// what the scripts of the game do with registers; with it a changed text is looked through for two names
+    /// that get into each other's way
+    pub registers: Option<std::sync::Arc<Registers>>,
+    /// the game's texts whose words stand in the code: `@You win.` -> `str_you_win`
+    pub texts: HashMap<String, String>,
 }
 
 impl Exact {
@@ -64,13 +71,22 @@ impl Exact {
     }
     /// The same without whole blocks: what a text with any change in it compiles to.
     pub fn lines_only(&self) -> Exact {
-        Exact { lines: self.lines.clone(), blocks: HashMap::new(), names: self.names.clone(), avoid: self.avoid.clone() }
+        Exact { blocks: HashMap::new(), ..self.clone() }
     }
     /// The same, for a block whose texts keep away from these registers.
     pub fn avoiding(&self, avoid: HashSet<Reg>) -> Exact {
         Exact { avoid, ..self.clone() }
     }
+    /// What is left when the names in `moved` stand for something else.
+    pub(super) fn without(&self, moved: &HashSet<String>) -> Exact {
+        let mut out = self.lines_only();
+        out.lines.retain(|line, _| !moved.iter().any(|name| super::write::says(line, name)));
+        out
+    }
     pub fn join(&mut self, other: Exact) {
+        self.outside.extend(other.outside);
+        self.texts.extend(other.texts);
+        self.registers = self.registers.take().or(other.registers);
         self.names.extend(other.names);
         for (line, ops) in other.lines {
             match ops {
@@ -221,7 +237,7 @@ fn plain_fill(ops: &[Op]) -> Option<Vec<Op>> {
     Some(out)
 }
 
-pub(super) fn written(reg: Reg) -> String {
+pub fn written(reg: Reg) -> String {
     match reg {
         Reg::Text(n) => format!("s{n}"),
         Reg::Number(n) => format!("reg{n}"),
@@ -349,7 +365,7 @@ fn named(inside: &str) -> Option<(Reg, &str)> {
 }
 
 /// `text` with the registers it fills in written as `with` says.
-pub(super) fn replace(text: &str, with: impl Fn(Reg) -> Option<String>) -> String {
+pub fn replace(text: &str, with: impl Fn(Reg) -> Option<String>) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(open) = rest.find('{') {

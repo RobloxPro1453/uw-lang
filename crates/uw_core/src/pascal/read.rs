@@ -9,7 +9,7 @@ use super::{Line, Node, Things};
 const MAX_DEPTH: usize = 100;
 
 pub fn read(text: &str, things: &Things) -> Result<String, Error> {
-    let mut reader = Reader { tokens: tokens(text)?, at: 0, things, depth: 0 };
+    let mut reader = Reader { tokens: tokens(text, things)?, at: 0, things, depth: 0 };
     let mut nodes = Vec::new();
     while !reader.done() {
         nodes.push(reader.top()?);
@@ -17,7 +17,7 @@ pub fn read(text: &str, things: &Things) -> Result<String, Error> {
     Ok(plain::print(&nodes))
 }
 
-fn tokens(text: &str) -> Result<Vec<(usize, Token)>, Error> {
+fn tokens(text: &str, things: &Things) -> Result<Vec<(usize, Token)>, Error> {
     let mut out = Vec::new();
     let (mut rest, mut line, mut before) = (text.trim_start_matches('\u{feff}'), 1, None);
     while let Some(c) = rest.chars().next() {
@@ -31,7 +31,7 @@ fn tokens(text: &str) -> Result<Vec<(usize, Token)>, Error> {
         } else if c == '\'' || c == '"' {
             let len = text_end(rest, true).ok_or(Error { line, message: format!("this text has no closing `{c}`") })?;
             let inside = rest[1..len - 1].replace(&format!("{c}{c}"), &c.to_string());
-            token = Some(Token::Text(escaped(&inside)));
+            token = Some(Token::Text(between_braces(&escaped(&inside), |value| value_meant(value, things))));
             len
         } else {
             let (found, len) = next(rest, before).ok_or(Error { line, message: format!("`{c}` does not belong here") })?;
@@ -385,6 +385,7 @@ impl Reader<'_> {
                     let name = snake(word);
                     let thing = !dotted && word.starts_with(|c: char| c.is_ascii_uppercase()) && after != Some(&Token::Sign("("));
                     match name.as_str() {
+                        "result" if !dotted && !word.starts_with('&') => out.push(Token::Word("reg0".into())),
                         "mod" if !dotted && !word.starts_with('&') => out.push(Token::Sign("%")),
                         "div" if !dotted && !word.starts_with('&') => out.push(Token::Sign("/")),
                         _ => {
@@ -445,4 +446,52 @@ fn parameters(tokens: Vec<Token>) -> Vec<Token> {
         }
     }
     if out == [Token::Sign("("), Token::Sign(")")] { Vec::new() } else { out }
+}
+
+/// `text` with what stands behind each `{`, up to its `}` or `?`, as `with` says it.
+pub(super) fn between_braces(text: &str, with: impl Fn(&str) -> Option<String>) -> String {
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..=open]);
+        rest = &rest[open + 1..];
+        let end = rest.find(['{', '}', '?']).unwrap_or(rest.len());
+        if rest[end..].starts_with(['}', '?'])
+            && let Some(new) = with(&rest[..end])
+        {
+            out.push_str(&new);
+            rest = &rest[end..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The pieces of a value between braces; `None` for the game's own marks (`{sir/madam}`, `{!}`).
+pub(super) fn value_tokens(inside: &str) -> Option<Vec<Token>> {
+    let fits = inside.starts_with(|c: char| c.is_ascii_alphabetic()) && inside.chars().all(|c| c.is_ascii_alphanumeric() || "_.(), +-*".contains(c));
+    let (mut out, mut rest, mut before) = (Vec::new(), inside.trim_end(), None);
+    while fits && !rest.is_empty() {
+        let blank = rest.len() - rest.trim_start().len();
+        if blank > 0 {
+            (rest, before) = (&rest[blank..], Some(' '));
+            continue;
+        }
+        let (token, len) = next(rest, before)?;
+        before = rest[..len].chars().last();
+        out.push(token);
+        rest = &rest[len..];
+    }
+    fits.then_some(out)
+}
+
+/// A value between braces as the plain text has it, when that is something else.
+pub(super) fn value_meant(inside: &str, things: &Things) -> Option<String> {
+    let capital = inside.contains(|c: char| c.is_ascii_uppercase());
+    // `{He}` is a word of the game's own
+    if inside != "result" && !capital || inside.starts_with(|c: char| c.is_ascii_uppercase()) && !inside.contains(['.', '(']) && things.kind(&snake(inside)).is_none() {
+        return None;
+    }
+    let tokens = value_tokens(inside)?;
+    let code = Reader { tokens: Vec::new(), at: 0, things, depth: 0 }.code(&tokens, 1).ok()?;
+    Some(super::plain::tokens(&code))
 }

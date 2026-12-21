@@ -4,7 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use super::syntax::{self, Cond, Expr, Kind, Stmt};
 use super::words::{kind_of_name, Part, Role, Word};
-use super::tidy::{alike, Exact, Reg, FIRST_NUMBER, FIRST_TEXT};
+use super::flow::{strays, SPARE};
+use super::tidy::{alike, Exact, Reg, Registers, FIRST_NUMBER, FIRST_TEXT};
 use super::{register, Arg, Error, Native, Op, Register, REG0};
 
 type Res<T> = Result<T, String>;
@@ -17,22 +18,108 @@ pub fn read(native: &Native, text: &str, script: Option<&str>) -> Result<Vec<Op>
 /// [`read`], with Native's own operations for the lines of `exact` that still stand in the text.
 pub fn read_exact(native: &Native, text: &str, script: Option<&str>, exact: &Exact) -> Result<Vec<Op>, Error> {
     let stmts = syntax::parse(text, native.atlas.speaks()).map_err(|(line, message)| Error { line, message })?;
+    let ops = compiled(native, text, &stmts, script, exact, &exact.names)?;
+    if let Some(known) = exact.block(text) {
+        return Ok(known.to_vec());
+    }
+    let Some(registers) = &exact.registers else { return Ok(ops) };
+    settled(native, text, &stmts, script, exact, registers).map(|own| {
+        let mut ops = own.unwrap_or(ops);
+        // words nobody changed are still the game's own text, with its translations
+        for arg in ops.iter_mut().flat_map(|op| &mut op.args) {
+            if let Arg::Str(text) = arg
+                && let Some(name) = exact.texts.get(text)
+            {
+                *text = name.clone();
+            }
+        }
+        ops
+    })
+}
+
+fn compiled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, exact: &Exact, names: &HashMap<String, Reg>) -> Result<Vec<Op>, Error> {
     let mut block = Block::new(native);
     block.short_params = script.map(|name| native.short_params(name)).unwrap_or_default();
     block.lines = text.lines().collect();
     block.exact = Some(exact);
-    block.registers = exact.names.clone();
+    block.registers = names.clone();
     // scripts that call each other should not reach for the same one first
     let turn = script.map_or(0, |name| name.bytes().fold(0usize, |sum, byte| sum.wrapping_mul(31).wrapping_add(byte.into())));
     block.free.rotate_left(turn % FREE_TEXTS.len());
-    let open = |reg: Reg| !exact.avoid.contains(&reg) && !exact.names.values().any(|known| *known == reg);
+    let open = |reg: Reg| !exact.avoid.contains(&reg) && !names.values().any(|known| *known == reg);
     block.free.retain(|n| open(Reg::Text(*n)));
     block.free_positions.rotate_left(turn % OWN_POSITIONS.len());
     block.free_positions.retain(|n| open(Reg::Position(*n)));
-    block.foresee(&stmts);
-    block.body(&stmts, script.is_some())?;
-    let Block { ops, .. } = block;
-    Ok(exact.block(text).map(<[Op]>::to_vec).unwrap_or(ops))
+    block.foresee(stmts);
+    block.body(stmts, script.is_some())?;
+    Ok(block.ops)
+}
+
+/// Two names Native's text has may stand for one register, one after the other. A changed text may need both at
+/// once: then one of them gets a place of its own. `None`: they are fine as they are.
+fn settled(native: &Native, text: &str, stmts: &[Stmt], script: Option<&str>, exact: &Exact, registers: &Registers) -> Result<Option<Vec<Op>>, Error> {
+    let mut names: HashMap<String, Reg> = exact.names.iter().filter(|(name, _)| super::write::says(text, name)).map(|(name, reg)| (name.clone(), *reg)).collect();
+    if names.is_empty() {
+        return Ok(None);
+    }
+    let by_lines = Exact::default().avoiding(exact.avoid.clone());
+    let mut moved: HashSet<String> = HashSet::new();
+    let mut tried: HashMap<String, Vec<Reg>> = HashMap::new();
+    loop {
+        let shared = compiled(native, text, stmts, script, &by_lines, &names)?;
+        let mut stray: Option<String> = None;
+        let mut order: Vec<&String> = names.keys().collect();
+        order.sort();
+        for some in order.chunks((SPARE.end - SPARE.start) as usize) {
+            let own = |n: usize, reg: Reg| {
+                let spare = SPARE.start + n as i64;
+                match reg {
+                    Reg::Text(_) => Reg::Text(spare),
+                    Reg::Number(_) => Reg::Number(spare),
+                    Reg::Position(_) => Reg::Position(spare),
+                }
+            };
+            let mut apart = names.clone();
+            let mut back: HashMap<Reg, Reg> = HashMap::new();
+            for (n, name) in some.iter().enumerate() {
+                let reg = names[*name];
+                apart.insert((*name).clone(), own(n, reg));
+                back.insert(own(n, reg), reg);
+            }
+            let ops = compiled(native, text, stmts, script, &by_lines, &apart)?;
+            let found = strays(native, &shared, &ops, &back, registers, &exact.outside);
+            stray = some.iter().enumerate().find(|(n, name)| found.contains(&own(*n, names[**name]))).map(|(_, name)| (*name).clone());
+            if stray.is_some() {
+                break;
+            }
+        }
+        let Some(name) = stray else { break };
+        let reg = names[&name];
+        let before = tried.entry(name.clone()).or_default();
+        before.push(reg);
+        moved.insert(name.clone());
+        let next = match reg {
+            // a number needs no register: it is a variable of the block
+            Reg::Number(_) => None,
+            _ => {
+                let kind = std::mem::discriminant(&reg);
+                let mut others: Vec<Reg> = names.values().copied().filter(|other| std::mem::discriminant(other) == kind).collect();
+                others.sort();
+                let free = FREE_TEXTS.map(Reg::Text).into_iter().chain(OWN_POSITIONS.map(Reg::Position)).filter(|other| std::mem::discriminant(other) == kind && !exact.avoid.contains(other));
+                let next = free.chain(others).find(|other| !before.contains(other));
+                let what = if matches!(reg, Reg::Text(_)) { "texts" } else { "positions" };
+                Some(next.ok_or_else(|| Error { line: 1, message: format!("too many {what} are kept at once: there is no place left for `{name}`") })?)
+            }
+        };
+        match next {
+            Some(next) => names.insert(name, next),
+            None => names.remove(&name),
+        };
+    }
+    if moved.is_empty() {
+        return Ok(None);
+    }
+    compiled(native, text, stmts, script, &exact.without(&moved), &names).map(Some)
 }
 
 /// Names a block gives a value that nothing in it reads, and that look like another name: `g_camp_mod = 1`
@@ -57,6 +144,44 @@ pub fn suspects(native: &Native, text: &str, script: Option<&str>, exact: &Exact
             None => continue,
         };
         out.push((name.clone(), Error { line: *line, message }));
+    }
+    out
+}
+
+/// Number registers Native has no use for (`kit-meta/registers.toml`), those `{…}` fills left out.
+const FREE_NUMBERS: [i64; 22] = [22, 26, 27, 28, 30, 33, 34, 35, 36, 37, 38, 40, 42, 43, 44, 45, 46, 47, 48, 49, 50, 62];
+
+/// The names `first` (what a menu does when it opens) sets and the rest of the record says: an option's
+/// condition, a `{…}` of its text. Each gets a register, which is what the blocks of a record can share.
+pub fn kept(native: &Native, first: &str, rest: &str, known: &HashMap<String, Reg>) -> HashMap<String, Reg> {
+    fn sets<'s>(stmts: &'s [Stmt], out: &mut Vec<(&'s str, &'s Expr)>) {
+        for stmt in stmts {
+            match &stmt.kind {
+                Kind::Set(Expr::Name(name), value) => out.push((name, value)),
+                Kind::Arms(arms) => arms.iter().for_each(|(_, body)| sets(body, out)),
+                Kind::For { body, .. } => sets(body, out),
+                _ => {}
+            }
+        }
+    }
+    let Ok(stmts) = syntax::parse(first, native.atlas.speaks()) else { return HashMap::new() };
+    let mut given = Vec::new();
+    sets(&stmts, &mut given);
+    let mut block = Block::new(native);
+    block.registers = known.clone();
+    let mut out: HashMap<String, Reg> = HashMap::new();
+    for (name, _) in &given {
+        let own = |line: &str| line.trim_start().strip_prefix(name).is_some_and(|rest| rest.trim_start().starts_with('=') && !rest.trim_start().starts_with("=="));
+        let theirs = !super::write::says(rest, name) || rest.lines().any(own);
+        if out.contains_key(*name) || block.register(name).is_some() || theirs || native.atlas.global(name).is_some() || native.is_taken(name) || native.constant(name).is_some() {
+            continue;
+        }
+        let text = given.iter().any(|(other, value)| other == name && (matches!(value, Expr::Text(_)) || block.is_text(value)));
+        let free = |reg: &Reg| !known.values().chain(out.values()).any(|taken| taken == reg);
+        let found = if text { FREE_TEXTS.into_iter().map(Reg::Text).find(free) } else { FREE_NUMBERS.into_iter().map(Reg::Number).find(free) };
+        if let Some(reg) = found {
+            out.insert((*name).to_owned(), reg);
+        }
     }
     out
 }

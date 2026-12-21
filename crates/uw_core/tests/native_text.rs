@@ -364,6 +364,32 @@ fn a_script_names_a_position_only_when_no_caller_reads_it() {
     assert!(!text(vec![go(), block(None, vec![call("script_go"), make.clone(), take.clone()], 1)]).contains("pos1"));
 }
 
+/// Native keeps two things in `s1`, one after the other. Each has its name, and a changed text that needs both at
+/// once gets both.
+#[test]
+fn two_values_of_one_register_have_two_names() {
+    let atlas = atlas();
+    let native = Native::new(&atlas).unwrap();
+    let name = |who: &str| op(&atlas, "str_store_troop_name", &["1", who]);
+    let say = |text: &str| op(&atlas, "display_message", &[text]);
+    let ops = vec![name(":hero"), say("@One: {s1}"), say("@Again: {s1}"), name(":enemy"), say("@Two: {s1}"), say("@Three: {s1}")];
+    let registers = std::sync::Arc::new(tidy::Registers::new(&native, &[]));
+    let together = write::Together { registers: Some(&registers), ..Default::default() };
+    let (text, mut exact) = write::write_together(&native, &ops, &|_, _| None, None, &together).unwrap();
+    assert!(text.contains("{hero_name}") && text.contains("{enemy_name}") && !text.contains("s1"), "{text}");
+    exact.registers = Some(registers.clone());
+    assert_eq!(native::first_difference(&ops, &read::read_exact(&native, &text, None, &exact).unwrap()), None);
+    // the first one is said once more behind the second
+    let changed = text.replace("Three: {enemy_name}", "Three: {hero_name}");
+    assert_ne!(changed, text);
+    let got = read::read_exact(&native, &changed, None, &exact).unwrap();
+    let stores: Vec<&Arg> = got.iter().filter(|op| op.code == ops[0].code).map(|op| &op.args[0]).collect();
+    assert_eq!(stores.len(), 2);
+    assert_ne!(stores[0], stores[1], "{got:?}");
+    let Arg::Int(hero) = stores[0] else { panic!("{got:?}") };
+    assert_eq!(got.last().unwrap().args, [Arg::Str(format!("@Three: {{s{hero}}}"))]);
+}
+
 #[test]
 fn a_text_kept_over_a_call_is_not_overwritten() {
     let atlas = atlas();

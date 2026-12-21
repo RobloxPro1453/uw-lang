@@ -171,6 +171,19 @@ fn the_whole_game_is_written_read_back_and_changed_in_place() {
 
     // what a project adds can name each other, in any order and in any file
     let own = "\
+menu MyMenu;
+begin
+  text := 'You have {purse} denars.';
+
+  on open do
+  begin
+    purse := Player.gold;
+  end;
+
+  option myGive 'Give {purse}.' when purse > 5 do
+    Player.removeGold(purse);
+end;
+
 talk start with MyGuard;
 begin
   say 'Halt!';

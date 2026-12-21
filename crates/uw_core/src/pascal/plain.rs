@@ -185,7 +185,7 @@ fn print_all(nodes: &[Node], depth: usize, out: &mut String, line: &mut usize) {
     }
 }
 
-fn tokens(tokens: &[Token]) -> String {
+pub(super) fn tokens(tokens: &[Token]) -> String {
     let mut out = String::new();
     for (n, token) in tokens.iter().enumerate() {
         let before = n.checked_sub(1).map(|n| &tokens[n]);

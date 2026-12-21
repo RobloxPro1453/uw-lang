@@ -28,6 +28,8 @@ pub struct Together<'r> {
     pub apart: bool,
     /// What the record's other blocks call the registers.
     pub names: HashMap<String, Reg>,
+    /// What the record's blocks tell each other, and what all of them call it.
+    pub shared: HashMap<Reg, String>,
 }
 
 /// The text of a block, or `None` when an operation is not in the kit. The text always reads back as `ops`.
@@ -42,6 +44,42 @@ pub fn write_together(native: &Native, ops: &[Op], names: Names, script: Option<
         return None;
     }
     let original = clean_locals(native, ops);
+    if together.registers.is_some() {
+        let (shown, texts) = with_texts(native, &original);
+        if !texts.is_empty()
+            && let Some((text, mut exact)) = write_clean(native, shown, names, script, together)
+        {
+            exact.set_block(&text, &original);
+            exact.texts = texts;
+            return Some((text, exact));
+        }
+    }
+    write_clean(native, original, names, script, together)
+}
+
+/// `ops` with the words of the game's texts where Native has their names, and which name each stands for.
+fn with_texts(native: &Native, ops: &[Op]) -> (Vec<Op>, HashMap<String, String>) {
+    let own: HashSet<&str> = ops.iter().flat_map(|op| &op.args).filter_map(|arg| if let Arg::Str(text) = arg { text.strip_prefix('@') } else { None }).collect();
+    let mut texts = HashMap::new();
+    let mut out = ops.to_vec();
+    for op in &mut out {
+        let Some(info) = native.op_of(op.code) else { continue };
+        let takes: Vec<bool> = info.signature.split('<').skip(1).map(|part| part.split('>').next().unwrap_or("").contains("string_id")).collect();
+        for (n, arg) in op.args.iter_mut().enumerate() {
+            if let Arg::Str(name) = arg
+                && takes.get(n) == Some(&true)
+                && let Some(words) = native.only_text(name)
+                && !own.contains(words) && !own.contains(words.trim_start_matches("{!}"))
+            {
+                let text = format!("@{words}");
+                texts.insert(text.clone(), std::mem::replace(name, text));
+            }
+        }
+    }
+    (out, texts)
+}
+
+fn write_clean(native: &Native, original: Vec<Op>, names: Names, script: Option<&str>, together: &Together) -> Option<(String, Exact)> {
     if let Some(registers) = together.registers {
         let order = gathered(native, &original, registers, &together.outside);
         // in the shape a person would give it, or as it stands
@@ -78,15 +116,15 @@ fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&
     let mut writer = Writer::new(native, renamed, names, script, together);
     if let Some(registers) = together.registers {
         let locals: HashSet<&str> = renamed.iter().flat_map(|op| &op.args).filter_map(local).collect();
-        let legal = |name: &str| !locals.contains(name) && !is_temp(&format!(":{name}")) && register(name).is_none() && !native.is_taken(name) && word_like(name) && name != "playername";
-        writer.nicknames = super::shape::nicknames(native, renamed, registers, &together.outside, &together.names, &legal, script.is_some());
+        let legal = |name: &str| !locals.contains(name) && !is_temp(&format!(":{name}")) && register(name).is_none() && !native.is_taken(name) && word_like(name) && name != "playername" && name != "result";
+        writer.nicknames = super::shape::nicknames(native, renamed, names, registers, &together.outside, &together.names, &together.shared, &legal, script.is_some());
     }
     // a name for a position that does not read back is left out
     let tries = [(true, script.is_some() && together.registers.is_some()), (true, false), (false, false)];
-    let plain = writer.nicknames.keys().any(|reg| matches!(reg, Reg::Position(_)));
+    let plain = writer.nicknames.keys().any(|(_, reg, _)| matches!(reg, Reg::Position(_)));
     for (n, (structured, answers)) in tries.into_iter().chain(tries.into_iter().filter(|_| plain)).enumerate() {
         if n == tries.len() {
-            writer.nicknames.retain(|reg, _| !matches!(reg, Reg::Position(_)));
+            writer.nicknames.retain(|(_, reg, _), _| !matches!(reg, Reg::Position(_)));
         }
         writer.restart();
         writer.answers = answers;
@@ -101,7 +139,8 @@ fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&
             continue;
         }
         let mut exact = std::mem::take(&mut writer.exact);
-        exact.names = writer.nicknames.iter().filter(|(_, name)| says(&text, name)).map(|(reg, name)| (name.clone(), *reg)).collect();
+        exact.outside = together.outside.clone();
+        exact.names = writer.nicknames.iter().filter(|(_, name)| says(&text, name)).map(|((_, reg, _), name)| (name.clone(), *reg)).collect();
         match super::read::read_exact(native, &text, script, &exact) {
             Ok(back) if first_difference(renamed, &back).is_none() => {
                 exact.add_block(&text, renamed);
@@ -114,7 +153,7 @@ fn write_ordered(native: &Native, renamed: &[Op], names: Names, script: Option<&
 }
 
 /// Does `text` have `name` in it, as a word?
-fn says(text: &str, name: &str) -> bool {
+pub(super) fn says(text: &str, name: &str) -> bool {
     let part = |c: char| c.is_ascii_alphanumeric() || c == '_';
     text.match_indices(name).any(|(at, _)| !text[..at].ends_with(part) && !text[at + name.len()..].starts_with(part))
 }
@@ -161,6 +200,8 @@ fn clean_locals(native: &Native, ops: &[Op]) -> Vec<Op> {
             && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
             && !is_temp(&format!(":{name}"))
             && !native.is_taken(name)
+            // Pascal's word for `reg0`
+            && name != "result"
     };
     let mut used: HashSet<String> = HashSet::new();
     let mut new_name: HashMap<&str, String> = HashMap::new();
@@ -233,8 +274,8 @@ struct Writer<'n, 'a, 'x, 't> {
     answers: bool,
     exact: Exact,
     out: String,
-    /// names for the registers only this block uses
-    nicknames: HashMap<Reg, String>,
+    /// names for the values only this block uses: by operation, register, and whether the operation gives it
+    nicknames: HashMap<(usize, Reg, bool), String>,
     /// registers the line at hand writes the value of instead
     bare: Vec<Reg>,
     /// write `{!}` where a text has it
@@ -277,7 +318,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
 
     fn restart(&mut self) {
         self.block = Block::new(self.native);
-        self.block.registers = self.nicknames.iter().map(|(reg, name)| (name.clone(), *reg)).collect();
+        self.block.registers = self.nicknames.iter().map(|((_, reg, _), name)| (name.clone(), *reg)).collect();
         self.block.flags = self.flags.clone();
         self.looped = false;
         self.exact = Exact::default();
@@ -892,7 +933,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                 }
                 Some(("@", words)) => {
                     let words = if self.marks { words } else { words.strip_prefix("{!}").filter(|rest| !self.says_too(rest)).unwrap_or(words) };
-                    quote(&replace(words, |reg| self.nicknames.get(&reg).filter(|_| !self.bare.contains(&reg)).cloned()))
+                    quote(&replace(words, |reg| self.nicknames.get(&(i, reg, false)).filter(|_| !self.bare.contains(&reg)).cloned()))
                 }
                 _ => match name.filter(|name| self.native.bounds.get(*name) == Some(&self.ops[i].args[n - 1])) {
                     Some(bound) => bound.to_owned(),
@@ -913,7 +954,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         if let Some((Register::Position, at)) = name.and_then(register)
             && *arg == Arg::Int(at)
         {
-            return self.nicknames.get(&Reg::Position(at)).filter(|_| !self.bare.contains(&Reg::Position(at))).map(String::as_str);
+            return self.called(i, n, Reg::Position(at));
         }
         let reg = register_of(arg)?;
         if let (Reg::Text(number), Arg::Int(_)) = (reg, arg) {
@@ -922,7 +963,12 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                 return None;
             }
         }
-        self.nicknames.get(&reg).filter(|_| !self.bare.contains(&reg)).map(String::as_str)
+        self.called(i, n, reg)
+    }
+
+    fn called(&self, i: usize, n: usize, reg: Reg) -> Option<&str> {
+        let given = self.nicknames.get(&(i, reg, true)).filter(|_| n == 1);
+        given.or_else(|| self.nicknames.get(&(i, reg, false))).filter(|_| !self.bare.contains(&reg)).map(String::as_str)
     }
 
     /// `true` and `false` for a place that only ever is yes or no.
@@ -1031,6 +1077,9 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
 
     /// [`Self::values`] as another line can hold them: an operation's own name is worth a line of its own.
     fn carried(&self, i: usize) -> Vec<Text> {
+        if self.ops[i].code == self.native.codes.assign {
+            return Vec::new();
+        }
         let mut out = self.values(i);
         if out.len() > 1 || self.native.op_of(self.ops[i].code).is_some_and(|op| op.name.ends_with("_get_slot")) {
             out.pop();
@@ -1132,7 +1181,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
             let place = self.arg(i, 1).text;
             let reads: Vec<String> = self.values(i).into_iter().map(|value| format!("{place} = {}", value.text)).collect();
             // `s5 = town.name` before what the operation is called
-            let at = usize::from(plain);
+            let at = if info.name.starts_with("val_") { out.len() } else { usize::from(plain) };
             out.splice(at..at, reads.iter().take(reads.len().saturating_sub(1)).cloned());
             out.extend(reads.last().cloned());
         }
