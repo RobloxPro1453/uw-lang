@@ -19,22 +19,24 @@ pub fn is_pascal(dir: &Path) -> bool {
 /// The plain text of a project's files.
 pub struct Sources {
     texts: HashMap<PathBuf, Result<String, String>>,
+    /// what a name alone means
+    pub things: Things,
 }
 
 impl Sources {
     pub fn open(dir: &Path, files: &[PathBuf]) -> Sources {
         let raw: Vec<(&PathBuf, Result<String, String>)> = files.iter().map(|file| (file, raw(file))).collect();
         if !is_pascal(dir) {
-            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect() };
+            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default() };
         }
         let mut things = Things::default();
         things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default());
-        raw.iter().filter_map(|(_, text)| text.as_ref().ok()).for_each(|text| things.add_pascal(text));
+        raw.iter().filter_map(|(_, text)| text.as_ref().ok()).for_each(|text| things.add_pascal(text, &|kind| super::kind_meant(kind).to_owned()));
         let texts = each(raw, &|(file, text)| {
             let text = text.and_then(|text| pascal::read(&text, &things).map_err(|e| format!("{}: {e}", file.display())));
             (file.clone(), text)
         });
-        Sources { texts: texts.into_iter().collect() }
+        Sources { texts: texts.into_iter().collect(), things }
     }
 
     /// The text of one of the files it was opened with.

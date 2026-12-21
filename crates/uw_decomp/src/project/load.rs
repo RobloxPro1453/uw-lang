@@ -400,6 +400,7 @@ pub fn load_with_owners_names_and_lords(
     let mut seq = 0usize;
     // who owns a place may be a record the project adds: (table, id, where it is said)
     let mut late: Vec<(&str, String, String)> = Vec::new();
+    let mut cards: Vec<super::cards::Card> = Vec::new();
     let mut unread: std::collections::HashSet<(String, String)> = Default::default();
     let mut read: Vec<(&PathBuf, Vec<_>)> = Vec::new();
     let sources = super::source::Sources::open(dir, &files);
@@ -459,6 +460,8 @@ pub fn load_with_owners_names_and_lords(
             let owner = if schema.table == "parties" { super::take_owner(&mut record) } else { None };
             let lord = if schema.table == "parties" { super::take_lord(&mut record) } else { None };
             let place = if second_text { super::place::take(&mut record) } else { None };
+            let place = place.or_else(|| super::cards::place(piece.card).map(|place| (place, 0)));
+            let given = if second_text { super::cards::take(&mut record, schema, piece.card) } else { Vec::new() };
             let record_names = super::take_names(&mut record, schema);
             match parse(schema, &record) {
                 Ok((id, value)) => {
@@ -509,6 +512,17 @@ pub fn load_with_owners_names_and_lords(
                                 )),
                             }
                         }
+                    }
+                    if piece.card.is_some() || !given.is_empty() {
+                        let (file, start, lines) = (file.display().to_string(), start, piece.map.clone());
+                        cards.push(super::cards::Card {
+                            tag: atlas.tables.get(&schema.table).and_then(|table| table.ref_tag.clone()).unwrap_or_default(),
+                            table: schema.table.clone(),
+                            id: id.clone(),
+                            kind: piece.card,
+                            given,
+                            said: Box::new(move |n| format!("{file}: line {}", lines.get(n).copied().unwrap_or(start + n))),
+                        });
                     }
                     let full_id = format!("{}{id}", schema.id_prefix);
                     for (language, text) in record_names {
@@ -594,6 +608,23 @@ pub fn load_with_owners_names_and_lords(
 
         if second_text && schema.table == "dialogs" {
             let mut native = atlas.tables.get(&schema.table).map(|table| table.entries.clone()).unwrap_or_default();
+            let own = result.iter().flat_map(|(table, values)| {
+                let native: std::collections::HashSet<&str> = atlas.tables.get(table).into_iter().flat_map(|table| &table.entries).filter_map(|entry| entry.name.as_deref()).collect();
+                values.iter().filter_map(super::place::name_of).filter(move |name| !native.contains(name)).map(|name| (table.clone(), name.to_owned())).collect::<Vec<_>>()
+            });
+            let own = own.collect();
+            let mut cards = super::cards::Cards { atlas, cards: std::mem::take(&mut cards), own, errors: Vec::new() };
+            let mut read = |kind: &str, text: &str| match by_kind.get(kind) {
+                Some(schema) => parse(schema, text).map(|(_, value)| value),
+                None => Err(format!("there is no `{kind}`")),
+            };
+            cards.needs();
+            cards.owners(&mut owners);
+            if cards.errors.is_empty() {
+                cards.partners(&mut result, &mut read);
+                cards.start(&mut result, &|value| sources.things.with_kinds(value), &mut read);
+            }
+            errors.append(&mut cards.errors);
             // every other table has its order now, so the project's own records have their numbers
             let mut places: HashMap<(String, String), usize> = HashMap::new();
             for (table, values) in &result {
@@ -626,7 +657,8 @@ pub fn load_with_owners_names_and_lords(
         let native_one = |id: &String| lock_ids.contains(id);
         let (placed, table_records): (Vec<Parsed>, Vec<Parsed>) = table_records.into_iter().partition(|record| record.place.is_some() && !native_one(&record.id));
         for record in &table_records {
-            if let Some((_, line)) = &record.place {
+            // the card of one of Native's own (`kingdom Swadia`) stands where it always did
+            if let Some((_, line)) = record.place.as_ref().filter(|(_, line)| *line > 0) {
                 errors.push(format!("{}: line {}: a record of the game keeps its place; only a new one can say where it stands", record.file.display(), record.line(*line)));
             }
         }

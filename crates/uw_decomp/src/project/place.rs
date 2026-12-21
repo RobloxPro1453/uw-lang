@@ -71,7 +71,7 @@ fn end_of(atlas: &Atlas, table: &str, group: &str) -> Result<String, String> {
     })
 }
 
-fn name_of(value: &Json) -> Option<&str> {
+pub(super) fn name_of(value: &Json) -> Option<&str> {
     crate::items(value)?.first()?.as_str()
 }
 
@@ -269,7 +269,7 @@ fn key(table: &str, value: &Json) -> String {
     if table == "dialogs" { format!("{}:{}", word(1), word(4)) } else { word(0).to_owned() }
 }
 
-fn items_mut(value: &mut Json) -> Option<&mut Vec<Json>> {
+pub(super) fn items_mut(value: &mut Json) -> Option<&mut Vec<Json>> {
     match value {
         Json::Object(map) => map.get_mut("list")?.as_array_mut(),
         Json::Array(items) => Some(items),

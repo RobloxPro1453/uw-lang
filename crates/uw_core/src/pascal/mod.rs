@@ -71,16 +71,39 @@ impl Things {
     }
 
     /// Adds every card of a file in Pascal.
-    pub fn add_pascal(&mut self, text: &str) {
+    /// Adds every card of a Pascal file; `meant` says what kind of record a card's word is.
+    pub fn add_pascal(&mut self, text: &str, meant: &dyn Fn(&str) -> String) {
         for line in text.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_alphabetic())) {
             let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '&')).filter(|word| !word.is_empty());
             if let (Some(kind), Some(name)) = (words.next(), words.next()) {
                 let kind = snake(kind);
                 if !matches!(kind.as_str(), "procedure" | "function" | "on" | "every" | "talk" | "begin" | "end") && line[kind.len()..].starts_with(' ') {
-                    self.add(&kind, &snake(name));
+                    self.add(&meant(&kind), &snake(name));
                 }
             }
         }
+    }
+
+    /// A value of the plain text with the kind before every name that stands alone: `[praven]` is `[party.praven]`.
+    pub fn with_kinds(&self, value: &str) -> String {
+        let (mut out, mut inside) = (String::new(), false);
+        let mut rest = value;
+        while let Some(c) = rest.chars().next() {
+            let word = if inside { 0 } else { rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len()) };
+            if word == 0 {
+                inside ^= c == '"' && !out.ends_with('\\');
+                out.push(c);
+                rest = &rest[c.len_utf8()..];
+                continue;
+            }
+            let name = &rest[..word];
+            if let Some(kind) = self.kind(name).filter(|_| !out.ends_with('.') && !rest[word..].starts_with(['.', '('])) {
+                out.extend([kind, "."]);
+            }
+            out.push_str(name);
+            rest = &rest[word..];
+        }
+        out
     }
 
     /// The things as lines [`Things::add_plain`] reads.

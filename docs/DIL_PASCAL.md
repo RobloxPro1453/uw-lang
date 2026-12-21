@@ -62,9 +62,9 @@ Derleyici kalıbı bilir, hangi şeyin hangi bağı olduğunu **bağ kitabı** (
 | **Ad zinciri** | `if k = swadia … else if k = vaegirs …` | özellik; zincire yeni kol eklenir |
 
 - Kimse bir şey eklemezse bu kalıplar Native'i **bayt bayt** aynı üretir; kart yalnız gösterme ve ekleme biçimidir.
-- Kart türü derleyiciye gömülü değildir. Kitap kart türlerini UW metniyle tanımlar, modcu kendisininkini de yazabilir
-  (ör. `weaponSkin`); derleyici yalnız beş kalıbı bilir. Perspektif Anayasası böyle korunur.
-- Kitapta olmayan bağ sessiz kalmaz: bir gruba kayıt eklenince karşılığı bilinmeyen her bağ, yeriyle birlikte uyarı olur.
+- Kart türü derleyiciye gömülü değildir: kitap veridir (`kit-meta/links.toml`), kod (`project/cards.rs`) yalnız kalıpları
+  bilir. Modcunun kendi kart türünü yazması (ör. `weaponSkin`) sonraki iştir. Perspektif Anayasası böyle korunur.
+- (Yapılacak) Kitapta olmayan bağ sessiz kalmaz: bir gruba kayıt eklenince karşılığı bilinmeyen her bağ, yeriyle birlikte uyarı olur.
 - Native'in yer sınırları (ör. krallık başına 10'luk slot dizileri) aşılınca derleme durur, sınır adıyla söylenir.
 
 ## 4. Motorun kendi beklentileri

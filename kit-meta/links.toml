@@ -1,0 +1,161 @@
+# The silent links of Native: what the game finds by where a record stands. `py/parallel_lists.py <atlas.json>`
+# finds the lists in the kit; the names of the properties are UW's own.
+#
+# [[card]]  a kind of card a project may write, though the game has no such kind of record: a record of `is` that
+#           stands in the kit's group `<group>_begin .. <group>_end`.
+#   also       = another word for a property
+#   gives      = properties that say what belongs to the card: `towns := [Praven, Suno];`
+#   needs      = properties a new card cannot do without
+#
+# [[list]]  a run of records from `first` up to `end` (not itself). A new record in it needs a partner at the same
+#           place of every list in `beside`; without one, all later ones would get their neighbour's.
+#   most       = this many fit: the game keeps a number for each in a row of slots
+#   property   = the partner's name on the card; when the card does not give it, the partner of the record before
+#                the new one is taken again
+#   every      = the partners stand this far apart (1 when not said)
+
+[[card]]
+word = "kingdom"
+is = "faction"
+group = "kingdoms"
+also = { king = "leader", marshal = "marshall" }
+gives = ["towns", "castles"]
+needs = ["leader", "culture", "banner"]
+
+[[card]]
+word = "king"
+is = "troop"
+group = "kings"
+
+[[card]]
+word = "lord"
+is = "troop"
+group = "lords"
+
+[[card]]
+word = "lady"
+is = "troop"
+group = "kingdom_ladies"
+
+[[card]]
+word = "pretender"
+is = "troop"
+group = "pretenders"
+
+[[card]]
+word = "trade_good"
+is = "item"
+group = "trade_goods"
+
+[[card]]
+word = "bandit"
+is = "troop"
+group = "bandits"
+
+[[list]]
+first = "fac_player_supporters_faction"
+end = "fac_kingdoms_end"
+most = 10   # truce, provocation, war damage: 10 slots each (slot_faction_truce_days_with_factions_begin …)
+beside = [
+    { property = "king_title", first = "str_faction_title_male_player" },
+    { property = "queen_title", first = "str_faction_title_female_player" },
+]
+
+[[list]]
+first = "fac_kingdom_1"
+end = "fac_kingdoms_end"
+beside = [
+    { property = "leader", first = "trp_kingdom_1_lord", slot = true },
+    { property = "arms", first = "mesh_pic_arms_swadian" },
+    { property = "flag_picture", first = "mesh_flag_project_sw" },
+    { property = "taken_flag_picture", first = "mesh_flag_project_sw_miss" },
+    { property = "pretender_intro", first = "str_swadian_rebellion_pretender_intro" },
+    { property = "pretender_story", first = "str_swadian_rebellion_pretender_story_1" },
+    { property = "pretender_story_2", first = "str_swadian_rebellion_pretender_story_2" },
+    { property = "pretender_story_3", first = "str_swadian_rebellion_pretender_story_3" },
+    { property = "king_defends_claim", first = "str_swadian_rebellion_monarch_response_1" },
+    { property = "king_defends_claim_2", first = "str_swadian_rebellion_monarch_response_2" },
+]
+
+[[list]]
+first = "p_town_1"
+end = "p_castle_1"
+beside = [
+    { property = "center", first = "scn_town_1_center" },
+    { property = "castle", first = "scn_town_1_castle" },
+    { property = "prison", first = "scn_town_1_prison" },
+    { property = "walls", first = "scn_town_1_walls" },
+    { property = "tavern", first = "scn_town_1_tavern" },
+    { property = "store", first = "scn_town_1_store" },
+    { property = "arena", first = "scn_town_1_arena" },
+    { property = "alley", first = "scn_town_1_alley" },
+    { property = "elder", first = "trp_town_1_mayor" },
+    { property = "tavernkeeper", first = "trp_town_1_tavernkeeper" },
+    { property = "weaponsmith", first = "trp_town_1_weaponsmith" },
+    { property = "armorer", first = "trp_town_1_armorer" },
+    { property = "merchant", first = "trp_town_1_merchant" },
+    { property = "horse_merchant", first = "trp_town_1_horse_merchant" },
+    { property = "master_craftsman", first = "trp_town_1_master_craftsman" },
+]
+
+[[list]]
+first = "p_castle_1"
+end = "p_village_1"
+beside = [
+    { property = "exterior", first = "scn_castle_1_exterior", every = 3 },
+    { property = "castle", first = "scn_castle_1_interior", every = 3 },
+    { property = "prison", first = "scn_castle_1_prison", every = 3 },
+]
+
+[[list]]
+first = "p_village_1"
+end = "p_salt_mine"
+beside = [
+    { property = "exterior", first = "scn_village_1" },
+    { property = "elder", first = "trp_village_1_elder" },
+]
+
+[[list]]
+first = "p_training_ground_1"
+end = "p_Bridge_1"
+beside = [
+    { property = "horse_track", first = "scn_training_ground_horse_track_1" },
+    { property = "ranged_melee", first = "scn_training_ground_ranged_melee_1" },
+]
+
+[[list]]
+first = "spr_banner_a"
+end = "spr_banner_f21"
+beside = [
+    { property = "map_icon", first = "icon_banner_01" },
+    { property = "picture", first = "mesh_banner_a01" },
+    { property = "arms", first = "mesh_arms_a01" },
+]
+
+[[list]]
+first = "scn_multi_scene_1"
+end = "scn_multiplayer_maps_end"
+beside = [{ property = "title", first = "str_multi_scene_1" }]
+
+[[list]]
+first = "scn_quick_battle_scene_1"
+end = "scn_quick_battle_maps_end"
+beside = [
+    { property = "title", first = "str_quick_battle_scene_1" },
+    { property = "picture", first = "mesh_cb_ui_maps_scene_01" },
+]
+
+[[list]]
+first = "trp_quick_battle_troop_1"
+end = "trp_quick_battle_troops_end"
+beside = [{ property = "description", first = "str_quick_battle_troop_1" }]
+
+[[list]]
+first = "itm_javelin_bow"
+end = "itm_javelin_bow_ammo"
+beside = [{ property = "drop_description", first = "str_javelin_bow" }]
+
+[[list]]
+first = "str_secret_sign_1"
+end = "str_countersign_1"
+beside = [{ property = "answer", first = "str_countersign_1" }]

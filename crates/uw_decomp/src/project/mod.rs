@@ -2,6 +2,7 @@
 //! UW record text into a project folder, and reads such a folder back to prove nothing was lost.
 //! Export only: the folder is not compiled yet (that is P3b).
 
+pub mod cards;
 pub mod core_layout;
 pub mod layout;
 pub mod load;
@@ -161,7 +162,10 @@ pub fn kind_said(kind: &str) -> &str {
 
 /// The kit's word for a kind a project names.
 pub fn kind_meant(word: &str) -> &str {
-    KINDS.iter().find(|(_, said)| *said == word).map_or(word, |(kit, _)| kit)
+    match cards::kind(word) {
+        Some(card) => &card.is,
+        None => KINDS.iter().find(|(_, said)| *said == word).map_or(word, |(kit, _)| kit),
+    }
 }
 
 /// What to say of a piece of a file that begins with no kind of record.
@@ -184,7 +188,7 @@ fn not_a_record(record: &str, known: &HashMap<&str, &Schema>) -> String {
     if let Some(meant) = meant {
         return format!("a file has no `{word}`; it is `{meant}` here");
     }
-    let kinds = ["every", "on", "const"].into_iter().chain(known.keys().map(|kind| kind_said(kind)));
+    let kinds = ["every", "on", "const"].into_iter().chain(cards::words().map(|word| word as &str)).chain(known.keys().map(|kind| kind_said(kind)));
     match uw_atlas::near::near(word, kinds).first() {
         Some(near) => format!("a file has no `{word}`; did you mean `{near}`?"),
         None => format!("a file has no `{word}`; it has `fn`, `every`, `on`, `const`, `menu`, `talk`, `mission`, `troop`, `item`, `party`, …"),
