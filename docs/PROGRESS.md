@@ -6,6 +6,7 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 ## 2026-12-21 · Okunaklı Native 3c: betiklerde konum adı
 `Registers` artık konumları da izliyor (okunan, çağrılanın bozduğu, çağıranın sonra okuduğu; x/y eksenleri ayrı; döngünün başa dönüşü ve aynı kaydın sonraki bloğu dahil). `posN` 3.356 → 1.302; `ui(x).position = (…)` 612 → 718. 32/32 aynı, eski proje kopyası aynı, dilbilgisi 4.997/4.997; iki dosyası değiştirilmiş proje yalnız o iki kaydı değiştirdi. `cheat_mode == 1` sayı olarak kaldı (Native'de 2 ve 3 de var). Sahibinin PATH'indeki `uw` 0.3.1'di, 0.4.0 yerel derlemesiyle değiştirildi. Oyunda denenmedi (CHECKUP).
+Ayrıca kanıtlandı ve düzeldi: birbirini çağıran iki kendi `fn`'i metnini aynı yazmaçta tutabiliyordu (yanlış ad görünürdü). `tidy::clashes` bulur, `Project::texts_clash` kayıtları başka yazmaçla yeniden okutur; kendini çağıran `fn` hata alır.
 
 ## 2026-12-21 · Okunaklı Native 3b: arayüz yerleri tek satır, konumlara ad
 `pos1.x = 10; pos1.y = 700; ui(x).position = pos1` → `ui(x).position = (10, 700)` (612 satır); bloğun kendi kurduğu konum adlı (`player_agent_position = player_agent.position`); `posN` 5.804 → 3.356. Değişen satır kendi konumunu kurar (`init_position`, boş `pos53..59`); sonra okunan konum satırlarını korur. 32/32 aynı, eski proje kopyası aynı, dilbilgisi 4.997/4.997. Oyunda denenmedi. Sıradaki: betiklerde konum adı (çağıranların okuduğunu bilmek gerek).

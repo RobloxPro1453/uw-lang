@@ -31,6 +31,8 @@ pub struct Exact {
     blocks: HashMap<String, (String, Option<Vec<Op>>)>,
     /// what the text calls Native's registers: `{hero_name}` is `{s4}`
     pub names: HashMap<String, Reg>,
+    /// text registers the block's own texts may not have: a script it calls has them ([`clashes`])
+    pub avoid: HashSet<i64>,
 }
 
 impl Exact {
@@ -62,7 +64,11 @@ impl Exact {
     }
     /// The same without whole blocks: what a text with any change in it compiles to.
     pub fn lines_only(&self) -> Exact {
-        Exact { lines: self.lines.clone(), blocks: HashMap::new(), names: self.names.clone() }
+        Exact { lines: self.lines.clone(), blocks: HashMap::new(), names: self.names.clone(), avoid: self.avoid.clone() }
+    }
+    /// The same, for a block whose texts keep away from these registers.
+    pub fn avoiding(&self, avoid: HashSet<i64>) -> Exact {
+        Exact { avoid, ..self.clone() }
     }
     pub fn join(&mut self, other: Exact) {
         self.names.extend(other.names);
@@ -229,6 +235,51 @@ pub(super) fn register_of(arg: &Arg) -> Option<Reg> {
         Arg::Int(n) if (0..REGISTERS).contains(n) => Some(Reg::Text(*n)),
         _ => None,
     }
+}
+
+/// Does a text of `ops` say a register the reader hands out?
+pub fn keeps_text(ops: &[Op]) -> bool {
+    ops.iter().flat_map(|op| &op.args).any(|arg| {
+        matches!(arg, Arg::Str(text) if text.starts_with('@') && mentioned(text).iter().any(|reg| matches!(reg, Reg::Text(n) if super::read::FREE_TEXTS.contains(n))))
+    })
+}
+
+/// A block's text registers, of those the reader hands out, that a script it calls overwrites before the block
+/// reads them again. `changed` tells which blocks to look at.
+pub fn clashes(native: &Native, blocks: &[Known], registers: &Registers, changed: &dyn Fn(usize) -> bool) -> Vec<(usize, HashSet<i64>)> {
+    let mut out = Vec::new();
+    for (n, block) in blocks.iter().enumerate().filter(|(n, _)| changed(*n)) {
+        let mut taken = HashSet::new();
+        for (i, op) in block.ops.iter().enumerate() {
+            let (true, Some(Arg::Str(script))) = (op.code == native.codes.call_script, op.args.first()) else { continue };
+            let touched = registers.touches(script);
+            let mut read = registers.reads_first(native, &block.ops[i + 1..]);
+            read.extend(outer_loop(native, &block.ops[..i]).map(|start| registers.reads_first(native, &block.ops[start + 1..i])).unwrap_or_default());
+            taken.extend(read.into_iter().filter(|reg| touched.contains(reg)).filter_map(|reg| match reg {
+                Reg::Text(n) if super::read::FREE_TEXTS.contains(&n) => Some(n),
+                _ => None,
+            }));
+        }
+        if !taken.is_empty() {
+            out.push((n, taken));
+        }
+    }
+    out
+}
+
+/// The outermost loop still open after `ops`.
+fn outer_loop(native: &Native, ops: &[Op]) -> Option<usize> {
+    let mut open: Vec<Option<usize>> = Vec::new();
+    for (i, op) in ops.iter().enumerate() {
+        if op.code == native.codes.try_end {
+            open.pop();
+        } else if op.code == native.codes.try_begin {
+            open.push(None);
+        } else if native.op_of(op.code).is_some_and(|info| info.name.starts_with("try_for_")) {
+            open.push(Some(i));
+        }
+    }
+    open.into_iter().flatten().next()
 }
 
 fn every_position() -> impl Iterator<Item = Reg> {
@@ -451,20 +502,12 @@ impl Registers {
                 Some(_) => HashSet::new(),
                 None => by_record.get(&block.record).into_iter().flatten().filter(|(other, _)| *other != n).flat_map(|(_, reads)| reads.iter().copied()).collect(),
             };
-            let mut loops: Vec<Option<usize>> = Vec::new();
             let caller = block.script.as_ref().map(|script| format!("script_{script}"));
             for (i, op) in block.ops.iter().enumerate() {
-                if op.code == native.codes.try_end {
-                    loops.pop();
-                } else if op.code == native.codes.try_begin {
-                    loops.push(None);
-                } else if native.op_of(op.code).is_some_and(|info| info.name.starts_with("try_for_")) {
-                    loops.push(Some(i));
-                }
                 if let (true, Some(Arg::Str(script))) = (op.code == native.codes.call_script, op.args.first()) {
                     let reads = out.reads_first(native, &block.ops[i + 1..]);
                     // the loop it stands in comes round again
-                    let again = loops.iter().flatten().next().map(|start| out.reads_first(native, &block.ops[start + 1..i])).unwrap_or_default();
+                    let again = outer_loop(native, &block.ops[..i]).map(|start| out.reads_first(native, &block.ops[start + 1..i])).unwrap_or_default();
                     let after = out.after.entry(script.clone()).or_default();
                     after.extend(reads);
                     after.extend(again.into_iter().filter(|reg| matches!(reg, Reg::Position(_))));

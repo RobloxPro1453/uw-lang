@@ -21,7 +21,6 @@ Hazırlık (bir kez): yeni bir terminal aç, `uw --version` yaz: `uw 0.4.0` deme
 - [ ] Ekrandaki yer: `presentations/budget_report.uw` 12. satırda `ui(overlay).position = (260, 650)` → `(500, 650)`. Oyunda haritada Reports → "View weekly budget report.": yalnız başlık sağa kaymalı. **Sonuç:**
 - [ ] Değişmemiş savaş: haydutlarla bir savaşa gir, askerlere "beni takip et" ve "yerini koru" de; eskisi gibi olmalı (konumlar artık adla yazılıyor). **Sonuç:**
 - [ ] Yeni yazıyla (sürüm 3) bir karşılama: `talks/ramun.uw` ilk `say` satırını değiştir, `uw build`, oyunda köle tüccarı Ramun'la konuş.
-- [ ] Serbest metin yazmaçları (27, 28, 29, 36, 37) birbirini çağıran iki kendi `fn`'inde çakışabilir; kanıtlanmadı.
 - [ ] `uw new denemem`, `denemem/menus/camp.uw` içinde bir yazıyı değiştir, `uw build`, oyunda kamp kur: yeni yazı görünmeli. Türkçe harf de dene (ş, ğ).
 - [ ] Zed'de ve VS Code'da aynı klasörü aç: renkler, yazarken hata, tamamlama (sunucu ve dilbilgisi testlerle kanıtlı; editörün kendi penceresinde bakılmadı).
 
