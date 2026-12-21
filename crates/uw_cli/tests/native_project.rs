@@ -230,13 +230,34 @@ begin
   name := 'Land';
   coherence := 0.9;
 end;
+
+town MyTown;
+begin
+  name := 'My Town';
+  owner := MyLand;
+  initialCoordinates := (-60, 20);
+end;
+
+companion MyFriend;
+begin
+  name := 'Friend';
+  pluralName := 'Friends';
+  home := MyTown;
+  townWithContacts := Praven;
+  likes := Borcha;
+  intro := 'Well met.';
+end;
 ";
     std::fs::write(dir.join("own.uw"), own).expect("write");
     let praven = dir.join("parties/towns/praven.uw");
     let before = std::fs::read_to_string(&praven).expect("praven");
     std::fs::write(&praven, before.replacen("owner := Swadia", "owner := MyLand", 1).replacen("lord := KingHarlaus", "lord := MyCaptain", 1)).expect("write");
-    let (ok, text) = uw(&["check", project, "--atlas", atlas]);
+    let (ok, text) = uw(&["new", "--check", project, "--atlas", atlas]);
     assert!(ok, "{text}");
+    // a town brings its scenes and people, a companion all that companions say
+    for line in ["added    scene my_town_center", "added    scene my_town_walls", "added    troop my_town_weaponsmith", "added    string my_friend_intro", "added    string my_friend_turn_against", "changed  fn initialize_npcs"] {
+        assert!(text.contains(line), "`{line}` is not in:\n{text}");
+    }
     std::fs::write(&praven, before).expect("write");
     // what is wrong in a record is said by name
     let wrong = [

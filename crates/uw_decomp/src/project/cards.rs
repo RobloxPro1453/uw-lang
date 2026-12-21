@@ -42,6 +42,15 @@ struct List {
     end: String,
     most: Option<usize>,
     beside: Vec<Beside>,
+    counted: Option<Counted>,
+}
+
+/// A number in the game's code that is how many a list has.
+#[derive(Debug, Deserialize)]
+struct Counted {
+    script: String,
+    op: String,
+    number: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -191,6 +200,8 @@ pub(super) struct Cards<'a> {
     /// table and name of every record the project adds
     pub own: HashSet<(String, String)>,
     pub errors: Vec<String>,
+    /// new scene -> the one it is a copy of, whose layout (`scn_<name>.sco`) it needs too
+    pub copies: BTreeMap<String, String>,
 }
 
 /// Reads one record's text: `(kind of record, text)`.
@@ -245,6 +256,16 @@ impl Cards<'_> {
             let at = |tables: &Tables, table: &str, name: &str| tables.get(table)?.iter().position(|value| name_of(value) == Some(name));
             let (Some(from), Some(to)) = (at(tables, &table, &first), at(tables, &table, &end)) else { continue };
             let members: Vec<String> = tables[&table][from..to].iter().filter_map(|value| name_of(value).map(str::to_owned)).collect();
+            if let Some(counted) = list.counted.as_ref().filter(|counted| members.len() != counted.number) {
+                let op = self.atlas.op(&counted.op).map(|op| Json::from(op.code));
+                let script = tables.get_mut("scripts").and_then(|scripts| scripts.iter_mut().find(|script| name_of(script) == Some(&counted.script)));
+                let body = script.and_then(|script| items_mut(items_mut(script)?.get_mut(1)?));
+                for statement in body.into_iter().flatten().filter_map(items_mut).filter(|statement| statement.first() == op.as_ref()) {
+                    if let Some(last) = statement.last_mut().filter(|last| last.as_u64() == Some(counted.number as u64)) {
+                        *last = Json::from(members.len());
+                    }
+                }
+            }
             for (n, id) in members.iter().enumerate() {
                 let card = cards.iter().find(|card| card.table == table && card.id == *id);
                 if !self.own.contains(&(table.clone(), id.clone())) {
@@ -270,6 +291,7 @@ impl Cards<'_> {
                     let spot = start + n * beside.every;
                     let given = card.and_then(|card| card.given(&beside.property)).map(|given| given.value.as_str());
                     let new = format!("{id}_{}", beside.property);
+                    let mut source = Some(spot.wrapping_sub(beside.every));
                     let made = match given {
                         Some(name) if self.own.contains(&(other.clone(), name.to_owned())) => {
                             // one of the project's own: it moves here
@@ -287,7 +309,10 @@ impl Cards<'_> {
                             value
                         }),
                         Some(name) => match super::load::reference_id(self.atlas, &other, name).and_then(|id| self.atlas.entry_by_id(&id)).and_then(|(_, entry)| entry.name.clone()) {
-                            Some(name) => at(tables, &other, &name).ok_or_else(|| format!("`{name}` is gone")).and_then(|at| self.like(tables, &other, at, &new)),
+                            Some(name) => at(tables, &other, &name).ok_or_else(|| format!("`{name}` is gone")).and_then(|at| {
+                                source = Some(at);
+                                self.like(tables, &other, at, &new)
+                            }),
                             None => Err(format!("nothing in {other} is called `{name}`")),
                         },
                         None if beside.slot => Err(format!("it needs its {}", card.map_or(beside.property.as_str(), |card| card.known_as(&beside.property)))),
@@ -295,6 +320,11 @@ impl Cards<'_> {
                     };
                     match made {
                         Ok(value) => {
+                            let source = source.filter(|_| other == "scenes").and_then(|at| name_of(tables[&other].get(at)?).map(str::to_owned));
+                            if let Some(source) = source {
+                                let first = self.copies.get(&source).cloned().unwrap_or(source);
+                                self.copies.insert(new.clone(), first);
+                            }
                             tables.get_mut(&other).expect("found in it").insert(spot, value);
                             self.own.insert((other, new));
                         }
@@ -669,7 +699,7 @@ mod tests {
             let given = given.map(|(word, value)| Given { word: word.into(), value: value.into(), line: 1 }).into();
             cards.push(Card { table: "factions".into(), tag: "fac".into(), id: id.into(), kind: kind("kingdom"), given, said: Box::new(|n| format!("x.uw: line {}", n + 1)) });
         }
-        let mut book_of = Cards { atlas: &atlas, cards, own, errors: Vec::new() };
+        let mut book_of = Cards { atlas: &atlas, cards, own, errors: Vec::new(), copies: BTreeMap::new() };
         // stands in for the schema's reader: `string id "text"`, `faction.id.leader = value`
         let mut read = |kind: &str, text: &str| {
             let words: Vec<&str> = text.split_whitespace().collect();

@@ -28,6 +28,9 @@
 - Your own pictures: write `'my_arms.png'` wherever the game wants a picture (`arms := 'my_arms.png';`, `game.backgroundMesh := 'camp.png'`). `uw build` makes the texture, the material and the mesh, and lists them in `module.ini` (not tried in the game yet).
 - `game.uw`: the pictures behind the main menu, of the loading screen and of the launcher, and every setting of `module.ini` (`seeingRange := 9;`). A picture `assets/Textures/pic_camp.png` takes the place of the game's own (not tried in the game yet).
 - A new kingdom no longer has to say its `coherence` and `relations`.
+- `town`, `castle` and `village` cards: a new one brings its scenes (with the layout of one of the game's), its merchants, elder and arena, and `owner` gives it away at the start (not tried in the game yet).
+- `companion` cards: `companion Borcha;` holds all a companion says, whom he likes and quarrels with, his home and price; a new companion is one card (not tried in the game yet).
+- More names: `Borcha` for `Npc1`, `SwadianCulture` for `Culture_1`.
 
 ## [0.4.0] - 2026-12-20
 

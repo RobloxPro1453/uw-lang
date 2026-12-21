@@ -99,6 +99,8 @@ pub struct MixedReport {
     /// Records whose value differs from the atlas entry at the same index, plus appended
     /// new records (`id: None`). Filled identical records never appear here.
     pub changed: Vec<ChangedRecord>,
+    /// new scene -> the scene whose layout (`scn_<name>.sco`) it has
+    pub copies: BTreeMap<String, String>,
 }
 
 impl MixedReport {
@@ -178,9 +180,9 @@ pub fn load_mixed(
 ) -> Result<MixedLoad, Vec<String>> {
     match base_mode(dir).map_err(|e| vec![e])? {
         BaseMode::NativeExport => {
-            let super::load::Loaded { records, owners, names, lords, removed } =
+            let super::load::Loaded { records, owners, names, lords, removed, copies } =
                 super::load::load_with_owners_names_and_lords(atlas, schemas, dir, parse)?;
-            let mut report = MixedReport { mixed: false, changed: changed_records(atlas, schemas, &records), ..Default::default() };
+            let mut report = MixedReport { mixed: false, changed: changed_records(atlas, schemas, &records), copies, ..Default::default() };
             for schema in schemas {
                 let count = records.get(&schema.table).map_or(0, Vec::len);
                 report.tables.insert(schema.table.clone(), TableReport { dumped: count, ..Default::default() });

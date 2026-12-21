@@ -1130,10 +1130,11 @@ pub fn load_records_with_owners_and_names(
     LoadFailure,
 > {
     load_records_with_owners_names_and_lords(dir, atlas, schemas)
-        .map(|(records, owners, names, _lords)| (records, owners, names))
+        .map(|(records, owners, names, ..)| (records, owners, names))
 }
 
-/// [`load_records_with_owners_and_names`], plus the project's `lord` lines (T-116).
+/// [`load_records_with_owners_and_names`], plus the project's `lord` lines (T-116) and the scenes that have
+/// another one's layout.
 pub fn load_records_with_owners_names_and_lords(
     dir: &Path,
     atlas: &uw_atlas::Atlas,
@@ -1144,6 +1145,7 @@ pub fn load_records_with_owners_names_and_lords(
         BTreeMap<String, String>,
         Vec<uw_decomp::project::LanguageName>,
         Vec<uw_decomp::project::LordLine>,
+        BTreeMap<String, String>,
     ),
     LoadFailure,
 > {
@@ -1161,7 +1163,7 @@ pub fn load_records_with_owners_names_and_lords(
                 for gone in &loaded.removed {
                     eprintln!("  {}", gone.note());
                 }
-                (loaded.records, loaded.owners, loaded.names, loaded.lords)
+                (loaded.records, loaded.owners, loaded.names, loaded.lords, loaded.report.copies)
             })
             .map_err(LoadFailure::Records);
     }
@@ -1172,7 +1174,7 @@ pub fn load_records_with_owners_names_and_lords(
     // Mixed mode (SAL-B17): `base = "native"` in `uw.toml` fills undumped locked records from
     // the atlas at their locked places; every other mode delegates to the full load unchanged.
     uw_decomp::project::sal_b17_mixed::load_mixed(atlas, schemas, dir, &mut parse)
-        .map(|loaded| (loaded.records, loaded.owners, loaded.names, loaded.lords))
+        .map(|loaded| (loaded.records, loaded.owners, loaded.names, loaded.lords, loaded.report.copies))
         .map_err(LoadFailure::Records)
 }
 
@@ -1206,7 +1208,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
             Err(message) => return fail(args.json, &message),
         }
     }
-    let (mut records, owners, names, lords) = match load_records_with_owners_names_and_lords(dir, &atlas, &schemas) {
+    let (mut records, owners, names, lords, copies) = match load_records_with_owners_names_and_lords(dir, &atlas, &schemas) {
         Ok(records) => records,
         Err(LoadFailure::Words(message)) => return fail(args.json, &message),
         Err(LoadFailure::Records(errors)) => {
@@ -1382,7 +1384,10 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Err(message) => return fail(args.json, &message),
     }
     let native_module = crate::build::find_modules().map(|modules| modules.join("Native")).filter(|path| path.is_dir());
-    match crate::extras::ship(dir, &built.out, native_module.as_deref()) {
+    match crate::extras::ship(dir, &built.out, native_module.as_deref()).and_then(|mut lines| {
+        lines.extend(crate::extras::scenes(&copies, dir, &built.out, native_module.as_deref())?);
+        Ok(lines)
+    }) {
         Ok(lines) if !args.json => lines.iter().for_each(|line| println!("{line}")),
         Ok(_) => {}
         Err(message) => return fail(args.json, &message),

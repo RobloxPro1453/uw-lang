@@ -144,6 +144,30 @@ pub fn ship(dir: &Path, out: &Path, native: Option<&Path>) -> Result<Vec<String>
     Ok(lines)
 }
 
+/// Gives each new scene in `copies` the layout of the one it was made after.
+pub fn scenes(copies: &std::collections::BTreeMap<String, String>, dir: &Path, out: &Path, native: Option<&Path>) -> Result<Vec<String>, String> {
+    let folders: Vec<PathBuf> = [dir.join("assets/SceneObj")].into_iter().chain(native.map(|native| native.join("SceneObj"))).collect();
+    let mut lines = Vec::new();
+    let mut done = 0;
+    for (scene, source) in copies {
+        let layout = |name: &str| folders.iter().map(|folder| folder.join(format!("scn_{name}.sco"))).find(|path| path.is_file());
+        // the modder's own layout is copied with the project's files
+        if layout(scene).is_some() {
+            continue;
+        }
+        if let Some(path) = layout(source) {
+            write(&out.join("SceneObj").join(format!("scn_{scene}.sco")), &std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?)?;
+            done += 1;
+        }
+    }
+    if done > 0 {
+        lines.push(format!("scenes    {done} new, laid out like the game's; your own goes to `assets/SceneObj/scn_<name>.sco`"));
+    } else if !copies.is_empty() && native.is_none() {
+        lines.push("warning: Warband was not found, so the new scenes have no layout yet".into());
+    }
+    Ok(lines)
+}
+
 fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let told = |e: std::io::Error| format!("{}: {e}", path.display());
     path.parent().map_or(Ok(()), std::fs::create_dir_all).map_err(told)?;
