@@ -1,0 +1,7 @@
+# UW's own names for records the kit never names on the screen, `name = kit reference`. Used by `uw new`.
+swadian_culture = fac_culture_1
+vaegir_culture = fac_culture_2
+khergit_culture = fac_culture_3
+nord_culture = fac_culture_4
+rhodok_culture = fac_culture_5
+sarranid_culture = fac_culture_6

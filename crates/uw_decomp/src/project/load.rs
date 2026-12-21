@@ -364,6 +364,8 @@ pub struct Loaded {
     pub lords: Vec<super::LordLine>,
     /// Native records the project took out.
     pub removed: Vec<super::removed::Removed>,
+    /// new scene -> the scene whose layout it has
+    pub copies: BTreeMap<String, String>,
 }
 
 /// [`load_with_owners_and_names`], plus the project's `lord` lines (T-116): the lord each center
@@ -400,6 +402,7 @@ pub fn load_with_owners_names_and_lords(
     let mut seq = 0usize;
     // who owns a place may be a record the project adds: (table, id, where it is said)
     let mut late: Vec<(&str, String, String)> = Vec::new();
+    let mut copies = BTreeMap::new();
     let mut cards: Vec<super::cards::Card> = Vec::new();
     let mut unread: std::collections::HashSet<(String, String)> = Default::default();
     let mut read: Vec<(&PathBuf, Vec<_>)> = Vec::new();
@@ -462,6 +465,10 @@ pub fn load_with_owners_names_and_lords(
             let place = if second_text { super::place::take(&mut record) } else { None };
             let place = place.or_else(|| super::cards::place(piece.card).map(|place| (place, 0)));
             let record_names = super::take_names(&mut record, schema);
+            // Native's own cards say all of it; what a modder takes out of one stays out
+            if let Some(kind) = piece.card.filter(|_| atlas.resolve_ref(&format!("{}{}", schema.id_prefix, card_id(&record))).is_none()) {
+                kind.fill(&mut record);
+            }
             let given = if second_text { super::cards::take(&mut record, schema, piece.card) } else { Vec::new() };
             match parse(schema, &record) {
                 Ok((id, value)) => {
@@ -613,7 +620,7 @@ pub fn load_with_owners_names_and_lords(
                 values.iter().filter_map(super::place::name_of).filter(move |name| !native.contains(name)).map(|name| (table.clone(), name.to_owned())).collect::<Vec<_>>()
             });
             let own = own.collect();
-            let mut cards = super::cards::Cards { atlas, cards: std::mem::take(&mut cards), own, errors: Vec::new() };
+            let mut cards = super::cards::Cards { atlas, cards: std::mem::take(&mut cards), own, errors: Vec::new(), copies: BTreeMap::new() };
             let mut read = |kind: &str, text: &str| match by_kind.get(kind) {
                 Some(schema) => parse(schema, text).map(|(_, value)| value),
                 None => Err(format!("there is no `{kind}`")),
@@ -625,6 +632,7 @@ pub fn load_with_owners_names_and_lords(
                 cards.start(&mut result, &|value| sources.things.with_kinds(value), &mut read);
             }
             errors.append(&mut cards.errors);
+            copies = std::mem::take(&mut cards.copies);
             // every other table has its order now, so the project's own records have their numbers
             let mut places: HashMap<(String, String), usize> = HashMap::new();
             for (table, values) in &result {
@@ -680,7 +688,7 @@ pub fn load_with_owners_names_and_lords(
         errors.extend(card.given.iter().map(|given| format!("{}: `{}` is not a field of this record", (card.said)(given.line), given.word)));
     }
     if errors.is_empty() {
-        Ok(Loaded { records: result, owners, names, lords, removed })
+        Ok(Loaded { records: result, owners, names, lords, removed, copies })
     } else {
         Err(errors)
     }
@@ -864,4 +872,10 @@ mod tests {
         assert_eq!(files.len(), 4, "{files:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// The name behind a card's first word.
+fn card_id(record: &str) -> &str {
+    let line = record.lines().find(|line| line.trim_end().ends_with('{')).unwrap_or_default();
+    line.split_whitespace().nth(1).unwrap_or_default()
 }

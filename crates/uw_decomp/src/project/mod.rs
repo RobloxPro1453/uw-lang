@@ -10,6 +10,7 @@ pub mod moments;
 pub mod place;
 pub mod pymodule;
 pub mod removed;
+pub mod extras;
 pub mod source;
 pub mod sal_b17_mixed;
 pub mod talk;
@@ -742,13 +743,22 @@ pub fn apply_owners(
     }
 
     let mut wanted: Vec<Option<String>> = vec![None; calls.len()];
+    let mut new: Vec<(usize, usize, String, String)> = Vec::new();
     let mut errors = Vec::new();
     let mut changes = Vec::new();
     for (party, faction) in owners {
         let matches: Vec<usize> =
             calls.iter().enumerate().filter(|(_, call)| &call.2 == party).map(|(index, _)| index).collect();
         if matches.is_empty() {
-            errors.push(missing_owner_call(party));
+            // a town or castle the project adds is given away behind Native's own
+            let id = party.strip_prefix("p_").unwrap_or(party);
+            let at = |name: &str| records.get("parties")?.iter().position(|value| crate::items(value).and_then(|items| items.first()).and_then(Json::as_str) == Some(name));
+            let village = at("village_1").zip(at(id)).is_some_and(|(first, own)| own >= first);
+            match calls.last() {
+                Some(last) if atlas.entry_by_id(party).is_none() && !village => new.push((last.0, last.1 + 1 + new.len(), party.clone(), faction.clone())),
+                _ if village => errors.push(format!("{party}: a village belongs to who holds the nearest town or castle; take its `owner` line out")),
+                _ => errors.push(missing_owner_call(party)),
+            }
             continue;
         }
         let from = calls[matches[0]].3.clone();
@@ -770,6 +780,11 @@ pub fn apply_owners(
             && parts.len() > 3 {
                 parts[3] = Json::String(to.clone());
             }
+    }
+    for (script, at, party, faction) in new {
+        if let Some(statements) = script_statements_mut(&mut scripts[script]) {
+            statements.insert(at, serde_json::json!([code, OWNER_SCRIPTS[0], party, faction]));
+        }
     }
     Ok(changes)
 }

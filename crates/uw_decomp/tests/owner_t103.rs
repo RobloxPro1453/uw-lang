@@ -150,6 +150,23 @@ fn changed_owner_rewrites_exactly_one_game_start_argument() {
     std::fs::remove_dir_all(&root).ok();
 }
 
+/// A town the project adds is given away behind the last of Native's own.
+#[test]
+fn a_new_center_gets_its_own_give_call() {
+    let atlas = Atlas::from_str(TINY_ATLAS).expect("tiny atlas");
+    let mut records: std::collections::BTreeMap<String, Vec<serde_json::Value>> =
+        atlas.tables.iter().map(|(name, table)| (name.clone(), table.entries.iter().map(|entry| entry.value.clone()).collect())).collect();
+    let before = records["scripts"][0][1]["list"].as_array().expect("statements").clone();
+    let owners = [("p_my_town".to_owned(), "fac_kingdom_2".to_owned())].into();
+    assert_eq!(apply_owners(&atlas, &mut records, &owners).expect("apply owners"), vec![]);
+    let mut after = records["scripts"][0][1]["list"].as_array().expect("statements").clone();
+    let given = json!([1, "script_give_center_to_faction_aux", "p_my_town", "fac_kingdom_2"]);
+    let at = after.iter().position(|statement| *statement == given).expect("the call is there");
+    assert_eq!(after[at - 1][1], given[1]);
+    after.remove(at);
+    assert_eq!(after, before);
+}
+
 #[test]
 fn owner_on_a_center_without_a_give_call_is_an_error() {
     let atlas = Atlas::from_str(TINY_ATLAS).expect("tiny atlas");

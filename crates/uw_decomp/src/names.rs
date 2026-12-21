@@ -10,7 +10,7 @@
 //! would be ambiguous (two records, an operation, a constant, a reference) is left out, and that
 //! record keeps its kit reference.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use uw_atlas::Atlas;
 
@@ -44,7 +44,7 @@ pub const RULE: &str = "\
 // other characters turned into `_` (\"Count Klargus\" -> count_klargus); factions drop a
 // leading \"Kingdom of\" / \"The\". Left out (the record keeps its kit reference): names the
 // kit marks as never shown ({!}..., \"Error - ...\"), that hold placeholders ({s1}), are not plain ASCII, start with a digit,
-// are shared by two records, or equal a language word, an operation, a constant or a reference.
+// are shared by two records (unless the others' references go on from the first's), or equal a language word, an operation, a constant or a reference.
 // You may rename any line; every name must stay unique. Delete a line to use the kit reference.
 ";
 
@@ -60,21 +60,31 @@ pub fn derive(atlas: &Atlas) -> Vec<GameName> {
                 Some((_, found)) if found.index == entry.index => {}
                 _ => continue,
             }
-            let Some(display) = display_name(&entry.value) else { continue };
-            let Some(name) = slug(table, display) else { continue };
+            let own = own_names().find(|(_, known)| *known == reference).map(|(name, _)| name.to_owned());
+            let Some(name) = own.or_else(|| slug(table, display_name(&entry.value)?)) else { continue };
             candidates.push(GameName { name, reference: reference.to_string(), table: table.to_string() });
         }
     }
-    let mut count: HashMap<&str, usize> = HashMap::new();
+    let mut called: HashMap<&str, Vec<&str>> = HashMap::new();
     for candidate in &candidates {
-        *count.entry(candidate.name.as_str()).or_default() += 1;
+        called.entry(candidate.name.as_str()).or_default().push(&candidate.reference);
     }
-    let shared: HashSet<String> =
-        count.into_iter().filter(|(_, n)| *n > 1).map(|(name, _)| name.to_string()).collect();
-    candidates
+    // `trp_npc1` is Borcha, `trp_npc1_1` … are his sets of equipment: the name is his
+    let owner: HashMap<String, String> = called
         .into_iter()
-        .filter(|c| !shared.contains(&c.name) && taken_by_kit(atlas, &c.name).is_none())
-        .collect()
+        .filter_map(|(name, all)| {
+            let first = all.iter().min_by_key(|reference| reference.len())?;
+            let rest = all.iter().filter(|other| *other != first);
+            let whole = rest.clone().count() + 1 == all.len() && rest.clone().all(|other| other.strip_prefix(first).is_some_and(|end| end.starts_with('_')));
+            whole.then(|| (name.to_owned(), first.to_string()))
+        })
+        .collect();
+    candidates.into_iter().filter(|c| owner.get(&c.name) == Some(&c.reference) && taken_by_kit(atlas, &c.name).is_none()).collect()
+}
+
+/// Our names for records that have none on the screen (`kit-meta/names.txt`).
+fn own_names() -> impl Iterator<Item = (&'static str, &'static str)> {
+    include_str!("../../../kit-meta/names.txt").lines().filter(|line| !line.starts_with('#')).filter_map(|line| line.split_once(" = "))
 }
 
 /// Why `name` cannot be a game name in this atlas (it already means something), if it cannot.

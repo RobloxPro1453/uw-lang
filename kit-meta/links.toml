@@ -6,12 +6,14 @@
 #   also       = another word for a property
 #   gives      = properties that say what belongs to the card: `towns := [Praven, Suno];`
 #   needs      = properties a new card cannot do without
+#   usual      = what a new card gets when it does not say it, as Native's own have it
 #
 # [[list]]  a run of records from `first` up to `end` (not itself). A new record in it needs a partner at the same
 #           place of every list in `beside`; without one, all later ones would get their neighbour's.
 #   most       = this many fit: the game keeps a number for each in a row of slots
 #   property   = the partner's name on the card; when the card does not give it, the partner of the record before
 #                the new one is taken again
+#   counted    = a number in the game's own code that is how long the list is; it follows the list
 #   every      = the partners stand this far apart (1 when not said)
 
 [[card]]
@@ -21,6 +23,7 @@ group = "kingdoms"
 also = { king = "leader", marshal = "marshall" }
 gives = ["towns", "castles"]
 needs = ["leader", "culture", "banner"]
+usual = { coherence = "0.9", relations = "[(outlaws, -0.05), (peasant_rebels, -0.1), (deserters, -0.02), (mountain_bandits, -0.05), (forest_bandits, -0.05)]" }
 
 [[card]]
 word = "king"
@@ -41,6 +44,32 @@ group = "kingdom_ladies"
 word = "pretender"
 is = "troop"
 group = "pretenders"
+
+[[card]]
+word = "companion"
+is = "troop"
+group = "companions"
+also = { quarrels_with = "personalityclash_object", also_quarrels_with = "personalityclash2_object", likes = "personalitymatch_object", opposed_by = "kingsupport_opponent", second_morality_type = "slot_troop_2ary_morality_type", second_morality_value = "slot_troop_2ary_morality_value", hire_price = "slot_troop_payment_request" }
+needs = ["home", "town_with_contacts"]
+usual = { flags = "[hero, unmoveable_in_party_window]", faction = "commoners", quarrels_with = "-1", also_quarrels_with = "-1", likes = "-1", opposed_by = "-1" }
+
+[[card]]
+word = "town"
+is = "party"
+group = "towns"
+usual = { flags = "{icon icon_town, flags [is_static, label_large, always_visible, show_faction]}", faction = "neutral" }
+
+[[card]]
+word = "castle"
+is = "party"
+group = "castles"
+usual = { flags = "{icon icon_castle_a, flags [is_static, label_medium, always_visible, show_faction]}", faction = "neutral" }
+
+[[card]]
+word = "village"
+is = "party"
+group = "villages"
+usual = { flags = "{icon icon_village_a, flags [is_static, always_visible, hide_defenders]}", faction = "neutral" }
 
 [[card]]
 word = "trade_good"
@@ -159,3 +188,51 @@ beside = [{ property = "drop_description", first = "str_javelin_bow" }]
 first = "str_secret_sign_1"
 end = "str_countersign_1"
 beside = [{ property = "answer", first = "str_countersign_1" }]
+
+# what a companion says; the script that hands the texts out counts the companions with a number of its own
+[[list]]
+first = "trp_npc1"
+end = "trp_kingdom_1_lord"
+counted = { script = "initialize_npcs", op = "store_mul", number = 16 }
+beside = [
+    { property = "intro", first = "str_npc1_intro" },
+    { property = "intro_response_1", first = "str_npc1_intro_response_1" },
+    { property = "intro_response_2", first = "str_npc1_intro_response_2" },
+    { property = "backstory_a", first = "str_npc1_backstory_a" },
+    { property = "backstory_b", first = "str_npc1_backstory_b" },
+    { property = "backstory_c", first = "str_npc1_backstory_c" },
+    { property = "backstory_later", first = "str_npc1_backstory_later" },
+    { property = "backstory_response_1", first = "str_npc1_backstory_response_1" },
+    { property = "backstory_response_2", first = "str_npc1_backstory_response_2" },
+    { property = "signup", first = "str_npc1_signup" },
+    { property = "signup_2", first = "str_npc1_signup_2" },
+    { property = "signup_response_1", first = "str_npc1_signup_response_1" },
+    { property = "signup_response_2", first = "str_npc1_signup_response_2" },
+    { property = "payment", first = "str_npc1_payment" },
+    { property = "payment_response", first = "str_npc1_payment_response" },
+    { property = "morality_speech", first = "str_npc1_morality_speech" },
+    { property = "second_morality_speech", first = "str_npc1_2ary_morality_speech" },
+    { property = "clash_speech", first = "str_npc1_personalityclash_speech" },
+    { property = "clash_speech_b", first = "str_npc1_personalityclash_speech_b" },
+    { property = "second_clash_speech", first = "str_npc1_personalityclash2_speech" },
+    { property = "second_clash_speech_b", first = "str_npc1_personalityclash2_speech_b" },
+    { property = "match_speech", first = "str_npc1_personalitymatch_speech" },
+    { property = "match_speech_b", first = "str_npc1_personalitymatch_speech_b" },
+    { property = "retirement_speech", first = "str_npc1_retirement_speech" },
+    { property = "rehire_speech", first = "str_npc1_rehire_speech" },
+    { property = "home_intro", first = "str_npc1_home_intro" },
+    { property = "home_description", first = "str_npc1_home_description" },
+    { property = "home_description_2", first = "str_npc1_home_description_2" },
+    { property = "home_recap", first = "str_npc1_home_recap" },
+    { property = "honorific", first = "str_npc1_honorific" },
+    { property = "kingsupport_1", first = "str_npc1_kingsupport_1" },
+    { property = "kingsupport_2", first = "str_npc1_kingsupport_2" },
+    { property = "kingsupport_2a", first = "str_npc1_kingsupport_2a" },
+    { property = "kingsupport_2b", first = "str_npc1_kingsupport_2b" },
+    { property = "kingsupport_3", first = "str_npc1_kingsupport_3" },
+    { property = "kingsupport_objection", first = "str_npc1_kingsupport_objection" },
+    { property = "intel_mission", first = "str_npc1_intel_mission" },
+    { property = "fief_acceptance", first = "str_npc1_fief_acceptance" },
+    { property = "woman_to_woman", first = "str_npc1_woman_to_woman" },
+    { property = "turn_against", first = "str_npc1_turn_against" },
+]

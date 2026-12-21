@@ -26,3 +26,4 @@ uw_core = { path = "../uw_core" }
 uw_fmt = { path = "../uw_fmt" }
 uw_sim = { path = "../uw_sim" }
 zip = { version = "2", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tga"] }
