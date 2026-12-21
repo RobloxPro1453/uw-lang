@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::tidy::{mentioned, register_of, Reg, Registers};
+use super::tidy::{axis_set, makes_position, mentioned, register_of, Reg, Registers};
 use super::{Arg, Native, Op, REG0};
 
 /// Where an operation stood before; `None` for a `try` this module puts in.
@@ -275,6 +275,12 @@ pub(super) fn nicknames(
     if script {
         kept.insert(Reg::Number(0));
     }
+    // the positions a script it called may have changed
+    let mut theirs: HashSet<Reg> = HashSet::new();
+    kept.extend(registers.reads_first(native, ops).into_iter().filter(|reg| matches!(reg, Reg::Position(_))));
+    // a register whose number is worked out may be any of them
+    let name_positions = !native.any_position(ops)
+        && !ops.iter().any(|op| op.code == native.codes.call_script && matches!(op.args.first(), Some(Arg::Str(script)) if registers.any_position(script)));
     let mut given: Vec<(Reg, Vec<String>)> = Vec::new();
     for op in ops {
         let Some(info) = native.op_of(op.code) else { continue };
@@ -311,32 +317,33 @@ pub(super) fn nicknames(
                 mine.remove(&reg);
             }
         }
-        // a position is named only where a block that is no script makes it itself, and no script it calls
-        // may read it
-        if !script {
-            let makes = info.name.ends_with("get_position") || info.name == "init_position" || info.name == "copy_position";
+        // a position is named where the block makes it itself, and nothing it calls has a hand in it
+        if name_positions {
+            let makes = makes_position(&info.name);
             for (n, arg) in op.args.iter().enumerate() {
                 if let Arg::Int(k) = arg
-                    && (0..super::REGISTERS).contains(k)
                     && !(n == 0 && makes)
                     && native.takes_position(op.code, n)
-                    && !mine.contains(&Reg::Position(*k))
+                    && theirs.contains(&Reg::Position(*k))
                 {
                     kept.insert(Reg::Position(*k));
                 }
             }
-            if called {
-                kept.extend(mine.iter().copied().filter(|reg| matches!(reg, Reg::Position(_))));
+            if called && let Some(Arg::Str(script)) = op.args.first() {
+                theirs.extend(registers.touches(script).into_iter().filter(|reg| matches!(reg, Reg::Position(_))));
             }
-            if makes
+            if (makes || axis_set(&info.name).is_some())
                 && let Some(Arg::Int(k)) = op.args.first()
                 && (0..super::REGISTERS).contains(k)
-                && native.takes_position(op.code, 0)
             {
                 let reg = Reg::Position(*k);
-                mine.insert(reg);
+                if makes {
+                    theirs.remove(&reg);
+                }
                 let name = name_of(native, op, reg);
                 match given.iter_mut().find(|(known, _)| *known == reg) {
+                    // an axis changed is still the same position
+                    Some(_) if !makes => {}
                     Some((_, names)) => names.push(name),
                     None => given.push((reg, vec![name])),
                 }
@@ -362,6 +369,8 @@ pub(super) fn nicknames(
             "name".to_owned()
         } else if names.iter().all(|name| name.ends_with("_overlay")) {
             "overlay".to_owned()
+        } else if matches!(reg, Reg::Position(_)) && names.iter().all(|name| name.ends_with("agent_position")) {
+            "agent_position".to_owned()
         } else {
             plain_name(reg).to_owned()
         };

@@ -168,7 +168,6 @@ impl Printer<'_, '_> {
             if let Some(ops) = at_path(&self.entry.value, block).and_then(uw_decomp::parse_ops) {
                 let ops = to_native(&ops);
                 out.extend(reads.registers.reads_first(self.native, &ops));
-                out.extend(native::tidy::positions(self.native, &ops));
             }
         }
         if self.table != "dialogs" || said.is_none() {
@@ -518,16 +517,20 @@ impl<'a> Project<'a> {
             for entry in lines {
                 texts.entry(word(entry, 1)).or_default().extend(mentioned(word(entry, 3)));
             }
-            let known: Vec<Known> = uw_decomp::extract::all(self.atlas)
+            let mut records: HashMap<(&str, usize), usize> = HashMap::new();
+            let blocks = uw_decomp::extract::all(self.atlas);
+            let known: Vec<Known> = blocks
                 .iter()
                 .map(|block| {
+                    let next = records.len();
+                    let record = *records.entry((block.table.as_str(), block.index)).or_insert(next);
                     let entry = &self.atlas.tables[&block.table].entries[block.index];
                     let mut out = HashSet::new();
                     shown(&entry.value, &mut Vec::new(), self.blocks_of(&block.table, block.index), &mut out);
                     if block.table == "dialogs" {
                         out.extend(texts.get(word(entry, 4)).into_iter().flatten());
                     }
-                    Known { script: script_of(block, entry).map(str::to_owned), ops: to_native(&block.ops), shown: out }
+                    Known { script: script_of(block, entry).map(str::to_owned), ops: to_native(&block.ops), shown: out, record }
                 })
                 .collect();
             let registers = Registers::new(&self.native, &known);
