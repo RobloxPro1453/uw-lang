@@ -463,6 +463,9 @@ pub fn load_with_owners_names_and_lords(
             let place = place.or_else(|| super::cards::place(piece.card).map(|place| (place, 0)));
             let record_names = super::take_names(&mut record, schema);
             let given = if second_text { super::cards::take(&mut record, schema, piece.card) } else { Vec::new() };
+            if let Some(kind) = piece.card {
+                kind.fill(&mut record);
+            }
             match parse(schema, &record) {
                 Ok((id, value)) => {
                     if let Some((owner, offset)) = owner {

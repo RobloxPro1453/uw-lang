@@ -1381,6 +1381,12 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Ok(None) => {}
         Err(message) => return fail(args.json, &message),
     }
+    let native_module = crate::build::find_modules().map(|modules| modules.join("Native")).filter(|path| path.is_dir());
+    match crate::extras::ship(dir, &built.out, native_module.as_deref()) {
+        Ok(lines) if !args.json => lines.iter().for_each(|line| println!("{line}")),
+        Ok(_) => {}
+        Err(message) => return fail(args.json, &message),
+    }
     if let Err(message) = crate::build::save_kept_order(dir, &built.out, args.json) {
         return fail(args.json, &message);
     }

@@ -25,6 +25,9 @@
 - The game's texts stand in the code that shows them (`Message('Large army of enemies spotted near {place}.')`) instead of a long name.
 - What a menu sets in `on open` can be said in its text, its options and their conditions: `option give 'Give {purse}.' when purse > 5 do`.
 - Values in a text are written as in the code: `{talkTroopName}`, `{Player.level}`.
+- Your own pictures: write `'my_arms.png'` wherever the game wants a picture (`arms := 'my_arms.png';`, `game.backgroundMesh := 'camp.png'`). `uw build` makes the texture, the material and the mesh, and lists them in `module.ini` (not tried in the game yet).
+- `game.uw`: the pictures behind the main menu, of the loading screen and of the launcher, and every setting of `module.ini` (`seeingRange := 9;`). A picture `assets/Textures/pic_camp.png` takes the place of the game's own (not tried in the game yet).
+- A new kingdom no longer has to say its `coherence` and `relations`.
 
 ## [0.4.0] - 2026-12-20
 

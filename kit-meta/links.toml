@@ -6,6 +6,7 @@
 #   also       = another word for a property
 #   gives      = properties that say what belongs to the card: `towns := [Praven, Suno];`
 #   needs      = properties a new card cannot do without
+#   usual      = what a new card gets when it does not say it, as Native's own have it
 #
 # [[list]]  a run of records from `first` up to `end` (not itself). A new record in it needs a partner at the same
 #           place of every list in `beside`; without one, all later ones would get their neighbour's.
@@ -21,6 +22,7 @@ group = "kingdoms"
 also = { king = "leader", marshal = "marshall" }
 gives = ["towns", "castles"]
 needs = ["leader", "culture", "banner"]
+usual = { coherence = "0.9", relations = "[(outlaws, -0.05), (peasant_rebels, -0.1), (deserters, -0.02), (mountain_bandits, -0.05), (forest_bandits, -0.05)]" }
 
 [[card]]
 word = "king"

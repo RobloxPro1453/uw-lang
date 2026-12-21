@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 use uw_atlas::Atlas;
 use uw_core::pascal::{self, camel, snake, Things};
-use uw_decomp::project::{kind_meant, kind_said, moments, source, talk};
+use uw_decomp::project::{extras::Extras, kind_meant, kind_said, moments, source, talk};
 use uw_decomp::records::Schema;
 
 use super::{fragment_at, path_key, path_to_uri, word_at, Diag};
@@ -78,7 +78,10 @@ impl Opened {
         // the plain text keeps every statement on its line
         let plain = self.things.clone().map(|mut things| {
             things.add_pascal(text, &|kind| kind_meant(kind).to_owned());
-            pascal::read(text, &things)
+            pascal::read(text, &things).and_then(|plain| {
+                // the card of the game and the pictures are no records
+                Extras::default().take(&plain, path)
+            })
         });
         let plain = match plain {
             Some(Ok(plain)) => plain,

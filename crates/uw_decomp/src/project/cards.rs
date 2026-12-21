@@ -32,6 +32,8 @@ pub struct Kind {
     gives: Vec<String>,
     #[serde(default)]
     needs: Vec<String>,
+    #[serde(default)]
+    usual: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -65,6 +67,18 @@ fn book() -> &'static Book {
 /// The card a file may begin with this word.
 pub fn kind(word: &str) -> Option<&'static Kind> {
     book().card.iter().find(|kind| kind.word == word)
+}
+
+impl Kind {
+    /// Fills in what a new card leaves unsaid and the game cannot do without.
+    pub(super) fn fill(&self, record: &mut String) {
+        let said = |word: &str| record.lines().any(|line| line.trim_start().strip_prefix(word).is_some_and(|rest| rest.starts_with(' ')));
+        let missing: String = self.usual.iter().filter(|(word, _)| !said(word)).map(|(word, value)| format!(" {word} {value}\n")).collect();
+        // before the last brace, so every line said stays where it was
+        if let Some(end) = record.rfind('}').filter(|_| !missing.is_empty()) {
+            record.insert_str(end, &missing);
+        }
+    }
 }
 
 /// The words of all those cards.

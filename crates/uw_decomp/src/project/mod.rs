@@ -10,6 +10,7 @@ pub mod moments;
 pub mod place;
 pub mod pymodule;
 pub mod removed;
+pub mod extras;
 pub mod source;
 pub mod sal_b17_mixed;
 pub mod talk;

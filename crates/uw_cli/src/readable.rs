@@ -504,6 +504,7 @@ impl<'a> Project<'a> {
         let mut errors = Vec::new();
         let mut constants = Vec::new();
         let sources = uw_decomp::project::source::Sources::open(dir, &files);
+        errors.extend(crate::extras::problems(dir, &sources.extras));
         for file in &files {
             let text = sources.text(file).map_err(|e| vec![e])?;
             for (n, line) in text.lines().enumerate() {

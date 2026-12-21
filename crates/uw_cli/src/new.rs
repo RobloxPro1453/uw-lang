@@ -44,6 +44,14 @@ pub(crate) fn install_names(atlas: &mut Atlas, dir: &Path) -> Result<usize, Stri
 
 /// Copies Native's `languages/` (all languages, unchanged) into `<dir>/languages/` (T-089).
 /// A missing game install is one printed line, not an error.
+fn write_game_card(dir: &Path) -> Result<(), String> {
+    let ini = crate::build::find_modules().map(|modules| modules.join("Native").join("module.ini"));
+    // without the game the card is written all the same: it says how to give one's own pictures
+    let ini = ini.and_then(|path| std::fs::read(path).ok()).unwrap_or_default();
+    let path = dir.join("game.uw");
+    std::fs::write(&path, crate::extras::game_card(&ini)?).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 fn copy_native_languages(dir: &Path) -> Result<Option<String>, String> {
     let Some(modules) = crate::build::find_modules() else {
         return Ok(Some("languages skipped: Warband's Modules folder not found".to_owned()));
@@ -111,6 +119,9 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
                 return crate::fail(&message);
             }
             if let Err(message) = project::source::to_pascal(dir) {
+                return crate::fail(&message);
+            }
+            if let Err(message) = write_game_card(dir) {
                 return crate::fail(&message);
             }
             match copy_native_languages(dir) {
