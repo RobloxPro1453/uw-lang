@@ -37,7 +37,7 @@ fn change(file: &Path, from: &str, to: &str) {
 fn take_out(file: &Path, line: &str) {
     let text = std::fs::read_to_string(file).expect("read");
     let from = text.find(line).unwrap_or_else(|| panic!("`{line}` is not in {}", file.display()));
-    let to = from + text[from..].find("\n}\n").expect("the record ends") + 3;
+    let to = from + text[from..].find("\nend;\n").expect("the record ends") + 6;
     std::fs::write(file, format!("{}{}", &text[..from], &text[to..])).expect("write");
 }
 
@@ -82,12 +82,12 @@ fn an_editor_is_told_what_is_wrong_and_where_things_are(dir: &Path, atlas: &str)
     send(json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": { "textDocument": { "uri": uri, "languageId": "uw", "version": 1, "text": text } } }));
     assert_eq!(wait(&marks(1))["params"]["diagnostics"], json!([]));
 
-    let typo = text.replacen("camp_mode = true", "camp_mod = true", 1);
+    let typo = text.replacen("campMode := true", "campMod := true", 1);
     let change = |version: i64, text: &str| json!({ "jsonrpc": "2.0", "method": "textDocument/didChange",
         "params": { "textDocument": { "uri": uri, "version": version }, "contentChanges": [{ "text": text }] } });
     send(change(2, &typo));
     let told = wait(&marks(2))["params"]["diagnostics"].clone();
-    let line = typo.lines().position(|line| line.contains("camp_mod = true")).expect("just written");
+    let line = typo.lines().position(|line| line.contains("campMod := true")).expect("just written");
     assert!(told[0]["message"].as_str().is_some_and(|message| message.contains("did you mean `camp_mode`")), "{told}");
     assert_eq!(told[0]["range"]["start"]["line"], line);
 
@@ -97,16 +97,24 @@ fn an_editor_is_told_what_is_wrong_and_where_things_are(dir: &Path, atlas: &str)
         json!({ "jsonrpc": "2.0", "id": id, "method": method,
             "params": { "textDocument": { "uri": uri }, "position": { "line": line, "character": character } } })
     };
-    let at = typo.find("menu.camp_action").expect("camp leads to camp_action") + 8;
+    let at = typo.find("CampAction.jump").expect("camp leads to camp_action") + 3;
     send(ask(2, "textDocument/definition", &typo, at));
     let found = wait(&|message| message["id"] == 2)["result"].clone();
     assert!(found[0]["uri"].as_str().is_some_and(|uri| uri.ends_with("menus/camp_action.uw")), "{found}");
 
-    let typing = format!("{text}\nfn mine(troop_no) {{\n    troop_no.remove_g");
+    let typing = format!("{text}\nprocedure Mine(troopNo);\nbegin\n  troopNo.removeG");
     send(change(3, &typing));
     send(ask(3, "textDocument/completion", &typing, typing.len()));
     let offered = wait(&|message| message["id"] == 3)["result"]["items"].clone();
-    assert_eq!(offered[0]["label"], "remove_gold", "{offered}");
+    assert_eq!(offered[0]["label"], "removeGold", "{offered}");
+    // a thing of the game by its name alone, and what can be said of it
+    for (id, typed, wanted) in [(5, "KingHarl", "KingHarlaus"), (6, "KingHarlaus.renow", "renown"), (7, "king", "kingdom")] {
+        let typing = format!("{text}\nprocedure Mine(troopNo);\nbegin\n  {typed}");
+        send(change(id, &typing));
+        send(ask(id, "textDocument/completion", &typing, typing.len()));
+        let offered = wait(&|message| message["id"] == id)["result"]["items"].clone();
+        assert!(offered.as_array().is_some_and(|items| items.iter().any(|item| item["label"] == wanted)), "{wanted}: {offered}");
+    }
     send(json!({ "jsonrpc": "2.0", "id": 4, "method": "shutdown" }));
     send(json!({ "jsonrpc": "2.0", "method": "exit" }));
     server.wait().expect("the server ends");
@@ -134,7 +142,7 @@ fn the_whole_game_is_written_read_back_and_changed_in_place() {
 
     // one change, one added record, one removed line of talk
     change(&dir.join("menus/camp.uw"), "Resume travelling.", "Yola devam.");
-    let line = "    reply \"About the melee fights...\" { goto arena_master_melee_pretalk }\n";
+    let line = "  reply 'About the melee fights...' do\n    goto arenaMasterMeleePretalk;\n";
     let talks = dir.join("talks");
     let mut files = Vec::new();
     for entry in std::fs::read_dir(&talks).expect("dialogs").flatten().map(|entry| entry.path()) {
@@ -145,7 +153,7 @@ fn the_whole_game_is_written_read_back_and_changed_in_place() {
     change(file, line, "");
     std::fs::write(
         dir.join("mine.uw"),
-        "const wage = 12\n\nfn pay_guard(troop_no) {\n    troop_no.remove_gold(wage)\n    global.paid = 1\n}\n\nevery 24 hours {\n    pay_guard(troop.player)\n}\n",
+        "const wage = 12;\n\nprocedure PayGuard(troopNo);\nbegin\n  troopNo.removeGold(wage);\n  global.paid := 1;\nend;\n\nevery 24 hours do\n  PayGuard(Player);\n",
     )
     .expect("write");
     let (ok, text) = uw(&["new", "--check", project, "--atlas", atlas]);
@@ -155,32 +163,76 @@ fn the_whole_game_is_written_read_back_and_changed_in_place() {
     }
 
     // a mistake is named with its file and line
-    change(&dir.join("mine.uw"), "troop_no.remove_gold(wage)", "troop_no.remove_gold(wagee)");
+    change(&dir.join("mine.uw"), "troopNo.removeGold(wage)", "troopNo.removeGold(wagee)");
     let (ok, text) = uw(&["new", "--check", project, "--atlas", atlas]);
     assert!(!ok, "{text}");
-    assert!(text.contains("mine.uw: line 4") && text.contains("wagee"), "{text}");
+    assert!(text.contains("mine.uw: line 5") && text.contains("wagee"), "{text}");
     change(&dir.join("mine.uw"), "wagee", "wage");
 
     // what a project adds can name each other, in any order and in any file
-    let own = "talk start with troop.my_guard {\n    say \"Halt!\"\n    close\n}\n\nparty my_fort {\n    name \"Fort\"\n    faction my_land\n    flags {icon my_icon}\n    \
-               initial_coordinates (1, 2)\n    stacks [(my_guard, 5, 0)]\n}\n\ntroop my_guard {\n    name \"Guard\"\n    faction my_land\n    inventory [my_blade]\n    upgrade_1 my_captain\n}\n\n\
-               troop my_captain {\n    name \"Captain\"\n    faction my_land\n}\n\nitem my_blade {\n    name \"Blade\"\n    value 5\n}\n\nmap_icon my_icon {\n    mesh_name bandit_a\n    scale 0.1\n}\n\n\
-               faction my_land {\n    name \"Land\"\n    coherence 0.9\n}\n";
+    let own = "\
+talk start with MyGuard;
+begin
+  say 'Halt!';
+  close;
+end;
+
+party MyFort;
+begin
+  name := 'Fort';
+  faction := MyLand;
+  flags := (icon: myIcon);
+  initialCoordinates := (1, 2);
+  stacks := [(MyGuard, 5, 0)];
+end;
+
+troop MyGuard;
+begin
+  name := 'Guard';
+  faction := MyLand;
+  inventory := [MyBlade];
+  upgrade_1 := MyCaptain;
+end;
+
+troop MyCaptain;
+begin
+  name := 'Captain';
+  faction := MyLand;
+end;
+
+item MyBlade;
+begin
+  name := 'Blade';
+  value := 5;
+end;
+
+mapIcon MyIcon;
+begin
+  meshName := bandit_a;
+  scale := 0.1;
+end;
+
+faction MyLand;
+begin
+  name := 'Land';
+  coherence := 0.9;
+end;
+";
     std::fs::write(dir.join("own.uw"), own).expect("write");
     let praven = dir.join("parties/towns/praven.uw");
     let before = std::fs::read_to_string(&praven).expect("praven");
-    std::fs::write(&praven, before.replacen("owner swadia", "owner my_land", 1).replacen("lord king_harlaus", "lord my_captain", 1)).expect("write");
+    std::fs::write(&praven, before.replacen("owner := Swadia", "owner := MyLand", 1).replacen("lord := KingHarlaus", "lord := MyCaptain", 1)).expect("write");
     let (ok, text) = uw(&["check", project, "--atlas", atlas]);
     assert!(ok, "{text}");
     std::fs::write(&praven, before).expect("write");
     // what is wrong in a record is said by name
     let wrong = [
-        ("faction my_land\n    inventory", "faction my_lnd\n    inventory", "nothing in factions is called `my_lnd`"),
-        ("inventory [my_blade]", "flags [is_merchnt]", "`flags` has no `is_merchnt`; it has `is_merchant`"),
-        ("inventory [my_blade]", "skills {ridding 3}", "`skills` has no `ridding`; it has `riding`"),
-        ("    value 5\n", "", "this item still needs `value`"),
-        ("with troop.my_guard", "with troop.my_gurd", "nothing in troops is called `my_gurd`"),
-        ("faction my_land {", "function my_land {", "it is `fn` here"),
+        ("faction := MyLand;\n  inventory", "faction := MyLnd;\n  inventory", "nothing in factions is called `my_lnd`"),
+        ("inventory := [MyBlade]", "flags := [isMerchnt]", "`flags` has no `is_merchnt`; it has `is_merchant`"),
+        ("inventory := [MyBlade]", "skills := (ridding: 3)", "`skills` has no `ridding`; it has `riding`"),
+        ("  value := 5;\n", "", "this item still needs `value`"),
+        ("with MyGuard", "with MyGurd", "there is nobody called `my_gurd`"),
+        ("faction MyLand;", "country MyLand;", "a file has no `country`"),
     ];
     std::fs::remove_file(dir.join("own.uw")).expect("remove");
     for (n, (from, to, _)) in wrong.iter().enumerate() {
@@ -195,13 +247,13 @@ fn the_whole_game_is_written_read_back_and_changed_in_place() {
     }
 
     // so is a name nobody has, and everything that still uses what was taken out
-    change(&dir.join("menus/camp.uw"), "camp_mode = true", "camp_mod = true");
+    change(&dir.join("menus/camp.uw"), "campMode := true", "campMod := true");
     let (ok, text) = uw(&["check", project, "--atlas", atlas]);
     assert!(!ok && text.contains("`camp_mod`") && text.contains("`camp_mode`"), "{text}");
-    change(&dir.join("menus/camp.uw"), "camp_mod = true", "camp_mode = true");
+    change(&dir.join("menus/camp.uw"), "campMod := true", "campMode := true");
     std::fs::remove_file(dir.join("menus/camp_action.uw")).expect("remove");
     // the only answer to a line of talk: the talk would stop there
-    take_out(file, "talk arena_intro_1 {");
+    take_out(file, "talk arenaIntro_1;");
     let (ok, text) = uw(&["check", project, "--atlas", atlas]);
     assert!(!ok && text.contains("camp.uw: line ") && text.contains("uses menu camp_action, which this project removed"), "{text}");
     assert!(text.contains("the talk goes on in `arena_intro_1`, but this project removed every line that starts there"), "{text}");

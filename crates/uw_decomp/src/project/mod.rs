@@ -374,6 +374,19 @@ fn scan_braces(line: &str, depth: &mut i32, in_string: &mut bool) {
     }
 }
 
+/// The record alone, without what its card says beyond the kit's own fields, for an editor that checks it.
+pub fn bare(piece: &talk::Piece, schema: &Schema) -> String {
+    let mut record = piece.text.clone();
+    if schema.table == "parties" {
+        take_owner(&mut record);
+        take_lord(&mut record);
+    }
+    place::take(&mut record);
+    take_names(&mut record, schema);
+    cards::take(&mut record, schema, piece.card);
+    record
+}
+
 /// Takes the project-only `owner` field out of a parties record, blanking its line so the record's
 /// own line numbers still point at the file. `None` when the record has no owner line.
 pub(crate) fn take_owner(record: &mut String) -> Option<(String, usize)> {
