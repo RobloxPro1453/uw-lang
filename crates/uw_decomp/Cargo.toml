@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+uw_core = { path = "../uw_core" }
 uw_atlas = { path = "../uw_atlas" }
 uw_patch = { path = "../uw_patch" }
 serde = { version = "1", features = ["derive"] }
@@ -13,4 +14,3 @@ serde_json = { version = "1", features = ["arbitrary_precision"] }
 toml = "0.8"
 
 [dev-dependencies]
-uw_core = { path = "../uw_core" }

@@ -37,6 +37,7 @@
 | `docs/meclis/v2/` | Büyük Meclis 2 (2026-11-29): `KARAR.md` (kararlar, oylar), `SINAVLAR.md` (v1 ile yazılmış 6 sınav programı), `TASARIM.md` (meclisin düzeni), `calisma/` (ham kâğıtlar; gerekmedikçe okunmaz) | **En güncel** yol ve dil kararı |
 | `docs/meclis/v2/STRES_LND.md` | S1 stres sınavı: Light & Darkness envanterinin 113 mekaniği (rapor yeri, güven; v1 yapısı ve sonuç S1'de dolar) + S2 ölçüm seti (10 mekanik, bugünkü UW ve kit yerleri) | S durağında; açıldı 2026-11-29 (iskelet) |
 | `docs/meclis/v2/S3_GUNDEM.md` | S3 sadeleştirme meclisinin gündemi (G1–G6: kısa yazımlar, troop/agent, bool, olay adları, `key_`, `;`/yapıştırma); karar vermez | S3'ten önce; S1/S2 işaretleri sona eklenir |
+| `docs/DIL_PASCAL.md` | **UW'nin yeni yazılışı (Pascal gibi) ve kendi Native şablonumuz** (sahibi, 2026-12-21): dil kuralları, kartlar, bağ kitabı, P1–P9 adımları | **Geçerli yüzey ve plan**; dil işine başlamadan okunur |
 | `docs/dil/CORE-v0.md` | Bugünkü derleyicinin (`uw_core`) gerçekleştirdiği dilin tanımı; v1'e geçiş `DIL_V1.md` §19 | Geçiş belgesi: durak durak v1'e çevrilir, v1 tamamlanınca arşive |
 | `docs/dil/D3-SOZLUK.md` | Kitten otomatik kolay İngilizce ad üretme kuralları (`uw easy` R1–R14) | Canlı; sözlük üreticisi kuralları |
 | `docs/dil/sal-b10-reading-native.md` | SAL-B10 (F12) taslağı: CORE-v0 "Reading Native" (§A) + Türkçe kılavuz §3.6 (§B) + İngilizce guide §3.7 (§C); view.rs uygulamasına göre, B01–B09 bekleyenleri dürüst işaretli | Taslaklar ilgili belgelere işlenince güncelle; §A–C işlenince bu dosya arşivlik taslaktır |

@@ -400,18 +400,19 @@ pub fn load_with_owners_names_and_lords(
     let mut late: Vec<(&str, String, String)> = Vec::new();
     let mut unread: std::collections::HashSet<(String, String)> = Default::default();
     let mut read: Vec<(&PathBuf, Vec<_>)> = Vec::new();
+    let sources = super::source::Sources::open(dir, &files);
     for file in &files {
-        let text = match std::fs::read_to_string(file) {
+        let text = match sources.text(file) {
             Ok(text) => text,
             Err(e) => {
-                errors.push(format!("{}: {e}", file.display()));
+                errors.push(e);
                 continue;
             }
         };
         let pieces = if second_text {
-            super::talk::pieces(&text, &talks)
+            super::talk::pieces(text, &talks)
         } else {
-            super::split_records(&text).into_iter().map(|(start, text)| Ok(super::talk::Piece::new(start, text))).collect()
+            super::split_records(text).into_iter().map(|(start, text)| Ok(super::talk::Piece::new(start, text))).collect()
         };
         read.push((file, pieces));
     }

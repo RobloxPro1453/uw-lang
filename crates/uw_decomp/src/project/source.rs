@@ -1,0 +1,91 @@
+//! A project's files as the compiler reads them: Pascal (`native_text = 4`) turned into the plain text, older
+//! projects as they are.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use uw_core::pascal::{self, Things};
+
+/// Every thing of Native by kind and name, so a name means the same whatever files the modder deletes.
+const THINGS: &str = ".uw/native.things";
+/// The names the game's records have here; no cards.
+const NAMES: &str = crate::names::FILE;
+
+/// Is this project written in Pascal?
+pub fn is_pascal(dir: &Path) -> bool {
+    super::text_version(dir) >= 4
+}
+
+/// The plain text of a project's files.
+pub struct Sources {
+    texts: HashMap<PathBuf, Result<String, String>>,
+}
+
+impl Sources {
+    pub fn open(dir: &Path, files: &[PathBuf]) -> Sources {
+        let raw: Vec<(&PathBuf, Result<String, String>)> = files.iter().map(|file| (file, raw(file))).collect();
+        if !is_pascal(dir) {
+            return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect() };
+        }
+        let mut things = Things::default();
+        things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default());
+        raw.iter().filter_map(|(_, text)| text.as_ref().ok()).for_each(|text| things.add_pascal(text));
+        let texts = each(raw, &|(file, text)| {
+            let text = text.and_then(|text| pascal::read(&text, &things).map_err(|e| format!("{}: {e}", file.display())));
+            (file.clone(), text)
+        });
+        Sources { texts: texts.into_iter().collect() }
+    }
+
+    /// The text of one of the files it was opened with.
+    pub fn text(&self, file: &Path) -> Result<&str, String> {
+        match self.texts.get(file) {
+            Some(Ok(text)) => Ok(text),
+            Some(Err(error)) => Err(error.clone()),
+            None => Err(format!("{}: this file was not read", file.display())),
+        }
+    }
+}
+
+fn raw(file: &Path) -> Result<String, String> {
+    std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// Turns the project `uw new` just wrote into Pascal. Nothing is changed unless every file comes back as it was.
+pub fn to_pascal(dir: &Path) -> Result<(), String> {
+    let (mut files, mut errors) = (Vec::new(), Vec::new());
+    super::load::collect_uw_files(dir, &mut files, &mut errors);
+    if let Some(error) = errors.into_iter().next() {
+        return Err(error);
+    }
+    files.retain(|file| file.file_name().is_none_or(|name| name != NAMES));
+    let texts = files.iter().map(|file| Ok((file, raw(file)?))).collect::<Result<Vec<_>, String>>()?;
+    let mut things = Things::default();
+    texts.iter().for_each(|(_, text)| things.add_plain(text));
+    let written = each(texts, &|(file, text)| {
+        let step = pascal::write(&text, &things).map_err(|e| e.to_string()).and_then(|out| {
+            pascal::same_plain(&text, &pascal::read(&out, &things).map_err(|e| e.to_string())?).map(|()| out)
+        });
+        step.map(|out| (file, out)).map_err(|e| format!("{}: {e}", file.display()))
+    });
+    let written = written.into_iter().collect::<Result<Vec<_>, String>>()?;
+    for (file, text) in written {
+        super::write_file(file, &text)?;
+    }
+    super::write_file(&dir.join(THINGS), &things.plain())?;
+    let toml = dir.join("uw.toml");
+    let text = raw(&toml)?;
+    super::write_file(&toml, &text.replacen("native_text = 3", "native_text = 4", 1))
+}
+
+/// Does `step` to each, on as many threads as the machine has.
+fn each<T: Send, U: Send>(items: Vec<T>, step: &(dyn Fn(T) -> U + Sync)) -> Vec<U> {
+    let threads = std::thread::available_parallelism().map_or(4, usize::from);
+    let size = items.len().div_ceil(threads).max(1);
+    let mut items = items.into_iter();
+    let parts: Vec<Vec<T>> = std::iter::from_fn(|| Some(items.by_ref().take(size).collect::<Vec<_>>()).filter(|part| !part.is_empty())).collect();
+    std::thread::scope(|scope| {
+        let running: Vec<_> = parts.into_iter().map(|part| scope.spawn(move || part.into_iter().map(step).collect::<Vec<_>>())).collect();
+        running.into_iter().flat_map(|thread| thread.join().expect("no step panics")).collect()
+    })
+}

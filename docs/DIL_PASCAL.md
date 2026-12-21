@@ -1,0 +1,122 @@
+# UW Pascal: dilin ve şablonun baştan tasarımı
+
+> Durum: geçerli tasarım (2026-12-21, sahibi onayladı: "c olabilir ama pascal gibi olsun", "kararları sen ver").
+> Yerini aldığı yazım: `native_text = 3` (süslü parantezli yazı). O yazı derleyicinin iç ara biçimi olarak kalır, modcu görmez.
+
+## 1. Amaç
+
+12 yaşında biri okuyup yazabilsin, oyunda değiştirilebilen **her şeye** ulaşabilsin. Native'in tamamı bu dille durur;
+aynı dille sıfırdan, Native'e hiç benzemeyen bir mod da (ör. takım tabanlı bir nişancı) yazılır.
+
+**Olmayacaklar:** derleyicide mekaniğe özgü kelime; "kolay ama kilitli" kutu; Module System bilgisi isteyen satır;
+sessizce yanlış çalışan ekleme. **Dışarıda:** 3B model, animasyon ve sahne çizimi; `.exe`'ye gömülü davranış.
+
+## 2. Dilin kuralları
+
+```pascal
+kingdom MyLand;
+begin
+  name  := 'My Land';
+  color := blue;
+  arms  := 'my_arms.png';
+  king  := MyCaptain;
+  towns := [Praven, Suno];
+end;
+
+procedure PayGuards(town: Town; amount: integer);
+var
+  guard: Troop;
+begin
+  for guard in town.guards do
+    guard.gold := guard.gold + amount;
+end;
+```
+
+1. **Tırnak içi ekrandaki yazıdır, tırnaksız ad oyundaki bir şeydir.** `'Harlaus'` yazı, `Harlaus` kişinin kendisi.
+2. Dosya kartlardan (`tür Ad; begin … end;`) ve `procedure`/`function`'lardan oluşur. Dosya ve klasör düzeni serbesttir.
+3. Değer vermek hep `:=`; eşit mi `=`, farklı mı `<>`. `=` ile değer vermek hata, doğrusu söylenir.
+4. Büyük harfle başlayan ad oyundaki bir şey ya da yordamdır (`KingHarlaus`), küçük harfle başlayan özellik ya da
+   değişkendir (`talkTroop`). Alt çizgi fark etmez: `king_harlaus` da kabul edilir.
+5. `begin … end` tek satırda gerekmez (Pascal'daki gibi). `else`'ten önce `;` Pascal'da hatadır, burada **kabul edilir**.
+6. Karşılaştırma `and`/`or`'dan önce gelir: `if gold >= 5 and hour < 6 then` parantezsiz doğrudur (Pascal'dan bilerek ayrılır).
+7. Metin `'…'` ya da `"…"`. İçinde tırnak iki kez yazılır. Metnin içine değer `{gold}` ile girer.
+8. Yorum `// …`, `(* … *)`. `{ … }` yorum değildir; metinlerdeki `{gold}` ile karışmasın diye.
+9. Bir ad iki şeye uyuyorsa ve yerinden anlaşılmıyorsa tür öne yazılır: `Scene.Praven`. UW söyler, tahmin etmez.
+10. Yazmaç (`reg0`, `s4`, `pos1`), slot numarası, sabit nokta çarpanı, kayıt sırası ve bit bayrağı dilde yoktur.
+    Motorun kendisinin okuduğu tek tük yazmaç `result`, `answer` gibi adla görünür.
+
+Denetim: `if … then … else`, `case … of`, `for x in liste do`, `for i := 1 to 10 do` (`downto`), `while … do`,
+`repeat … until`, `continue`, `break`, `exit`. Olaylar: `on <olay> do`, `every 3 seconds do`.
+
+## 3. Sessiz bağlar
+
+`py/silent_links.py` kitte 5.684 yer saydı. İnsan tek tek ezberleyemez, yama da bitmez; ama hepsi beş kalıba girer.
+Derleyici kalıbı bilir, hangi şeyin hangi bağı olduğunu **bağ kitabı** (veri) söyler.
+
+| Kalıp | Native'de | Kartta |
+|---|---|---|
+| **Grup** | `kingdoms_begin..kingdoms_end` arası | kart türü; yeni kayıt grubun içine yerleştirilir |
+| **Koşut liste** | `pic_arms_swadian + krallığın sırası` | özellik (`arms`); koşut listeye aynı sıradan kayıt eklenir |
+| **Başlangıç değeri** | `game_start` içinde `faction.swadia.banner = …` | özellik (`banner`); satır karta taşınır |
+| **Ters bağ** | `praven` içinde "sahibi swadia" | iki uçtan da yazılır: `towns := […]` |
+| **Ad zinciri** | `if k = swadia … else if k = vaegirs …` | özellik; zincire yeni kol eklenir |
+
+- Kimse bir şey eklemezse bu kalıplar Native'i **bayt bayt** aynı üretir; kart yalnız gösterme ve ekleme biçimidir.
+- Kart türü derleyiciye gömülü değildir. Kitap kart türlerini UW metniyle tanımlar, modcu kendisininkini de yazabilir
+  (ör. `weaponSkin`); derleyici yalnız beş kalıbı bilir. Perspektif Anayasası böyle korunur.
+- Kitapta olmayan bağ sessiz kalmaz: bir gruba kayıt eklenince karşılığı bilinmeyen her bağ, yeriyle birlikte uyarı olur.
+- Native'in yer sınırları (ör. krallık başına 10'luk slot dizileri) aşılınca derleme durur, sınır adıyla söylenir.
+
+## 4. Motorun kendi beklentileri
+
+- Sırasıyla aranan 61 kayıt (`kit-meta/hardwired.toml`) ve adıyla aranan 49 `game_*` betiği yerinde tutulur.
+- `mb_warband.exe` içinde adıyla aranan resim ve malzemeler (164'ü `CommonRes`'te bulundu: `main_menu_nord`, `ui_options_bg`,
+  `conversation_window`, `party_window_b`…) `game` kartının özellikleri olur; aynı adlı kaynak mod klasörüne konur.
+- `module.ini` (95 ayar + `.exe`'de olup dosyada geçmeyen 41 aday, ör. `battle_size_max`, `starting_year`), `game_variables.txt`
+  (1.336 ekran ölçüsü) ve `Data/*.txt` aynı `game` kartından, adıyla ve açıklamasıyla yazılır.
+- Oyunda denenmeyen her madde "denenmedi" işareti taşır; kesinmiş gibi yazılmaz.
+
+## 5. Resim, yüz, ses
+
+- `'my_arms.png'` yazılır. UW resmi oyunun dokusuna çevirir, malzemesini ve düzlemini üretir, `module.ini`'ye ekler.
+- `face := like Harlaus;` ya da oyunun yüz ekranından yapıştırılan kod; uzun sayı kartta ad olarak görünür.
+- Var olan bir resmin değişmesi (ana menü arka planı) aynı yazımla olur.
+
+## 6. Sıfırdan mod
+
+`uw new <ad> --empty`: yalnız motorun aradığı kayıtlar, tek açılış ekranı ve tek harita. Kendi kart türlerini, ekranını,
+silahını, takım ve tur kuralını modcu aynı dille yazar. Bitiş ölçüsü: Native'den hiçbir kayıt kullanmayan küçük bir takım
+nişancısı (tur, satın alma ekranı, iki takım, skor) baştan sona UW ile yazılmış, derlenmiş ve sahibince oynanmış olacak.
+
+## 7. Derleyicinin katmanları
+
+```
+*.uw (Pascal) ─ okuyucu ─> ağaç ─ bağ kitabı ─> kayıtlar + kod ağacı ─ var olan arka uç ─> oyun dosyaları
+Native (kit / kurulu modül) ─ var olan döküm ─> ağaç ─ ad ve bağ kitabı ─> *.uw (Pascal)
+```
+
+- Kod ağacı `uw_core::native::syntax`; kanıtlı arka uç (`native/read.rs`, `records/form.rs`) aynen kullanılır.
+- Yerleştirme kayıt sırasını kaydırır: sıra kayan tabloya sayı ile verilmiş her gönderme adla tutulup en sonda numaralanır.
+- Ad ve bağ kitabı repodadır; Native'in metni **asla** repoya girmez, `uw new` onu modcunun bilgisayarında üretir.
+
+## 8. Doğrulama
+
+1. Native → Pascal → oyun dosyası: 32 dosya eskisiyle bayt bayt aynı (bilerek değiştirilen mantık ayrı listelenir).
+2. Her kart türü için "bir tane daha ekle" sınavı: bağların her biri yeni kayıtta dolu olmalı.
+3. Kapsam: 5.684 yerin her biri ya bir özelliğe bağlı, ya "oyunun kuralı" diye gerekçeli; açıkta kalan 0.
+4. Okunabilirlik: dili görmemiş modele okut-yazdır sınavı; yazmaç, slot numarası, `field_N` sayısı 0.
+5. Motora dayanan her iddia sahibinin oyun denemesiyle kesinleşir (`CHECKUP.md`).
+
+## 9. Uygulama planı
+
+| Durak | İş | Biter |
+|---|---|---|
+| P1 | Pascal okuyucu/yazıcı: kod ve kayıt; Native'in 4.996 dosyası gidiş-dönüş | hepsi aynı ağaca döner |
+| P2 | Çıplak adlar, `KingHarlaus` yazımı, ad kitabı | öneksiz yazı, çakışma 0 |
+| P3 | Grup içine yerleştirme, numaraların sonda konması | yeni krallık `kingdoms` içinde |
+| P4 | Bağ kitabı + krallık kartı uçtan uca | "bir krallık daha" sınavı; **sahibi oyunda dener** |
+| P5 | Resim, yüz, ana menü, `game` kartı | sahibi oyunda dener |
+| P6 | Kalan kart türleri (kişi, şehir, asker, eşya, parti, görev, savaş, ekran) | kapsamda açık 0 |
+| P7 | `--empty` ve takım nişancısı örneği | örnek derlenir, oynanır |
+| P8 | Başka modların okunaklı dökümü | kurulu bir mod açılır, aynı derlenir |
+| P9 | Editör, hata metinleri, belgeler; eski yazının silinmesi | tek dil kalır |

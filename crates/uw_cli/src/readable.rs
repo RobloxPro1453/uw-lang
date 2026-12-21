@@ -315,13 +315,52 @@ fn sum(text: &str) -> String {
     crate::tr::sha256_hex(lines.join("\n").as_bytes())[..16].to_owned()
 }
 
+/// [`sum`] of a text that came through Pascal: how its lines are broken and spaced does not count either.
+fn loose_sum(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    let mut gap = false;
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '"';
+    while let Some(c) = chars.next() {
+        if c.is_whitespace() {
+            gap = true;
+            continue;
+        }
+        if c == '/' && chars.peek() == Some(&'/') {
+            while chars.peek().is_some_and(|c| *c != '\n') {
+                chars.next();
+            }
+            continue;
+        }
+        if matches!(c, ')' | ']' | '}') && out.ends_with(',') {
+            out.pop();
+        }
+        if gap && word(c) && out.ends_with(word) {
+            out.push(' ');
+        }
+        gap = false;
+        out.push(c);
+        if c == '"' {
+            while let Some(c) = chars.next() {
+                out.push(c);
+                match c {
+                    '\\' => out.extend(chars.next()),
+                    '"' => break,
+                    _ => {}
+                }
+            }
+        }
+    }
+    crate::tr::sha256_hex(out.as_bytes())[..16].to_owned()
+}
+
 /// The sums of every record [`export`] wrote, a table a line, in Native's order. Each text was proven to be
 /// its record before it was handed out, so a text with that sum is that record.
 pub fn sums(atlas: &Atlas, texts: &HashMap<(String, usize), String>) -> String {
     let mut out = String::from("# Written by `uw new`: which records are still Native's, word for word. Deleting this only makes `uw build` slower.\n");
     for (table, rows) in &atlas.tables {
         let row: Vec<String> =
-            rows.entries.iter().map(|entry| texts.get(&(table.clone(), entry.index)).map_or("-".to_owned(), |text| sum(text))).collect();
+            rows.entries.iter().map(|entry| texts.get(&(table.clone(), entry.index)).map_or("-".to_owned(), |text| loose_sum(text))).collect();
         out.push_str(&format!("{table} {}\n", row.join(" ")));
     }
     out
@@ -346,6 +385,8 @@ pub struct Project<'a> {
     locals: std::sync::OnceLock<HashSet<String>>,
     /// (table, sum of the text) -> Native's record
     sums: HashMap<(&'a str, String), &'a Entry>,
+    /// the sums are [`loose_sum`]s
+    loose: bool,
     /// scripts whose parameters the project gave other names: a call may say them
     new_params: Vec<String>,
     reads: std::sync::OnceLock<Reads>,
@@ -371,13 +412,14 @@ impl<'a> Project<'a> {
                 field.ty = ty.clone();
             }
         }
-        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), new_params: Vec::new(), reads: Default::default(), changed: Default::default(), avoid: Default::default() })
+        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), loose: false, new_params: Vec::new(), reads: Default::default(), changed: Default::default(), avoid: Default::default() })
     }
 
     /// Reads what the project in `dir` adds (records, script parameters, constants) before any code is read,
     /// so a file may use what another one defines.
     pub fn open(dir: &Path, atlas: &'a Atlas, schemas: &[Schema]) -> Result<Project<'a>, Vec<String>> {
         let mut project = Project::new(atlas, schemas).map_err(|e| vec![e])?;
+        project.loose = uw_decomp::project::source::is_pascal(dir);
         let mut files = Vec::new();
         uw_files(dir, &mut files).map_err(|e| vec![e])?;
         for line in std::fs::read_to_string(dir.join(SUMS)).unwrap_or_default().lines() {
@@ -387,8 +429,9 @@ impl<'a> Project<'a> {
         }
         let mut errors = Vec::new();
         let mut constants = Vec::new();
+        let sources = uw_decomp::project::source::Sources::open(dir, &files);
         for file in &files {
-            let text = std::fs::read_to_string(file).map_err(|e| vec![format!("{}: {e}", file.display())])?;
+            let text = sources.text(file).map_err(|e| vec![e])?;
             for (n, line) in text.lines().enumerate() {
                 if let Some(rest) = line.strip_prefix("const ") {
                     constants.push((file, n + 1, rest.split("//").next().unwrap_or(rest).to_owned()));
@@ -480,7 +523,8 @@ impl<'a> Project<'a> {
 
     /// Native's record, when the text is still that record's.
     fn untouched(&self, schema: &Schema, text: &str) -> Option<&'a Entry> {
-        let entry = self.sums.get(&(schema.table.as_str(), sum(text))).copied()?;
+        let sum = if self.loose { loose_sum(text) } else { sum(text) };
+        let entry = self.sums.get(&(schema.table.as_str(), sum)).copied()?;
         (!self.new_params.iter().any(|call| text.contains(call.as_str()))).then_some(entry)
     }
 
@@ -499,7 +543,8 @@ impl<'a> Project<'a> {
         let mut all = Exact::default();
         for entry in known {
             let (text_of, exact) = self.print_with(schema, entry, true);
-            if sum(&text_of) == sum(text) && self.compile(schema, text, &exact).is_ok_and(|(_, value)| is(&value, entry)) {
+            // read as Native's text breaks its lines: that is what `exact` knows
+            if loose_sum(&text_of) == loose_sum(text) && self.compile(schema, &text_of, &exact).is_ok_and(|(_, value)| is(&value, entry)) {
                 return Ok((record_key(schema, entry), entry.value.clone()));
             }
             all.join(exact);

@@ -8,6 +8,7 @@ pub mod load;
 pub mod moments;
 pub mod pymodule;
 pub mod removed;
+pub mod source;
 pub mod sal_b17_mixed;
 pub mod talk;
 
@@ -253,9 +254,9 @@ pub fn verify_with(
     }
     files.sort();
     let mut read = Vec::new();
+    let sources = source::Sources::open(root, &files);
     for file in &files {
-        let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let pieces: Vec<talk::Piece> = split_records(&text).into_iter().map(|(start, text)| talk::Piece::new(start, text)).collect();
+        let pieces: Vec<talk::Piece> = split_records(sources.text(file)?).into_iter().map(|(start, text)| talk::Piece::new(start, text)).collect();
         read.push((file.strip_prefix(root).unwrap_or(file).display().to_string().replace('\\', "/"), pieces));
     }
     let nameless = read.iter_mut().flat_map(|(_, pieces)| pieces).filter(|piece| moments::is_moment(&piece.text));
@@ -1194,21 +1195,28 @@ oyunun açılış penceresinden modu seç. `uw new --check .` neyi değiştirdi�
 
 Her şey herhangi bir `.uw` dosyasına yazılır; silmek için dosyadan sil:
 
-    talk start with troop.ramun_the_slave_trader when hero_gold > 1000 {
-        say \"Hoş geldin, {playername}.\"
+    talk start with RamunTheSlaveTrader when Player.gold > 1000;
+    begin
+      say 'Hoş geldin, {playername}.';
+      reply 'Bana bir at ver.' do
+      begin
+        Player.addItem(Hunter);
+        say 'Al, senin olsun.';
+      end;
+      reply 'Hoşça kal.' do
+        close;
+    end;
 
-        reply \"Bana bir at ver.\" {
-            troop.player.add_item(item.hunter)
-            say \"Al, senin olsun.\"
-        }
-        reply \"Hoşça kal.\" { close }
-    }
+    every 24 hours do
+      Player.addGold(50);
 
-    every 24 hours { troop.player.add_gold(50) }
+    procedure Pay(who, days);
+    begin
+      who.removeGold(wage * days);
+    end;
 
-    fn pay(who, days) { who.remove_gold(wage * days) }
-
-Kendi sabitin `const wage = 12`, kayıtla saklanan değişkenin `global.hero_gold`.
+`'Tırnak içi'` ekrandaki yazıdır; tırnaksız `Hunter` oyundaki şeyin kendisidir. `:=` değer verir, `=` karşılaştırır.
+Kendi sabitin `const wage = 12;`, kayıtla saklanan değişkenin `global.heroGold`.
 Hatalar yazarken görünsün diye: `uw install-editor zed` ya da `uw install-editor vscode`.
 ";
 
