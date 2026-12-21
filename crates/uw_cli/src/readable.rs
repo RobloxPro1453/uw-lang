@@ -56,6 +56,13 @@ pub fn write(native: &Native, entry: &Entry, path: &[usize], ops: &[RawOp], scri
     write_together(native, entry, path, &to_native(ops), script, &Together::default()).map(|(text, _)| text)
 }
 
+/// One statement of the kit's as text, whatever stands around it; `names` are the kit's words for its parts.
+pub fn statement(native: &Native, value: &Json, names: &dyn Fn(usize) -> Option<String>) -> Option<String> {
+    let ops = to_native(&uw_decomp::parse_ops(&serde_json::json!([value]))?);
+    let names: Vec<Option<String>> = (0..ops.first()?.args.len() + 1).map(names).collect();
+    native::write::write_together(native, &ops, &|_, arg| names.get(arg)?.as_deref(), None, &Together::default()).map(|(text, _)| text)
+}
+
 fn write_together(native: &Native, entry: &Entry, path: &[usize], ops: &[Op], script: Option<&str>, together: &Together) -> Option<(String, Exact)> {
     let base: String = path.iter().map(|step| format!("{step}.")).collect();
     let name = |op: usize, arg: usize| {

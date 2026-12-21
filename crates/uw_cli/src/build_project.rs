@@ -45,7 +45,7 @@ pub fn modules(atlas: &uw_atlas::Atlas, records: &BTreeMap<String, Vec<Json>>) -
 
 /// The whole-table modules plus the project's own items (`events/*.uw`: `dialog`, `every`, `override`
 /// …), checked and patched through the same uw_check path as `uw build`, against the project's atlas
-/// and record schemas (T-123). A project without items gets exactly [`modules`].
+/// and record schemas (T-123). A project without items, and one in Pascal, gets exactly [`modules`].
 fn modules_with_items(
     atlas: &uw_atlas::Atlas,
     schemas: &[Schema],
@@ -53,6 +53,9 @@ fn modules_with_items(
     name: &str,
     records: &BTreeMap<String, Vec<Json>>,
 ) -> Result<Vec<(String, String)>, String> {
+    if uw_decomp::project::source::is_pascal(dir) {
+        return Ok(modules(atlas, records));
+    }
     let events = dir.join("events");
     let mut paths: Vec<PathBuf> = Vec::new();
     if events.is_dir() {

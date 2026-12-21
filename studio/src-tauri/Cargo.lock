@@ -4657,6 +4657,7 @@ dependencies = [
  "serde_json",
  "toml 0.8.23",
  "uw_atlas",
+ "uw_core",
  "uw_patch",
 ]
 

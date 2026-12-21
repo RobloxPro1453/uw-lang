@@ -85,10 +85,10 @@ fn new_exports_a_folder_and_check_reads_it_back() {
     // The check names an edited record.
     let file = uw_files(&project)
         .into_iter()
-        .find(|path| std::fs::read_to_string(path).unwrap_or_default().contains("faction no_faction"))
+        .find(|path| std::fs::read_to_string(path).unwrap_or_default().contains("faction NoFaction;"))
         .expect("the record file");
     let records = std::fs::read_to_string(&file).expect("record file");
-    std::fs::write(&file, records.replace("    coherence 10", "    coherence 11")).expect("edit");
+    std::fs::write(&file, records.replace("  coherence := 10;", "  coherence := 11;")).expect("edit");
     let (ok, text) = uw(&["new", "--check", project_arg, "--atlas", atlas_arg]);
     assert!(ok, "{text}");
     assert!(text.contains("changed  faction no_faction") && text.contains("1 as in Native, 1 different"), "{text}");

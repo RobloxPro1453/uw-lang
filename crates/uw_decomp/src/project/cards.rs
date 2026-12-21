@@ -3,7 +3,7 @@
 //! ways a thing can be tied to another one: a value set when the game starts, a partner at the same place of
 //! another list, and what is said on the other one's card.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
 
 use serde::Deserialize;
@@ -131,8 +131,9 @@ pub(super) fn take(record: &mut String, schema: &Schema, kind: Option<&'static K
             && trimmed.as_bytes().get(word.len()) == Some(&b' ')
             && !trimmed.ends_with('{')
             && !NOT_GIVEN.contains(&word.as_str())
-            // `flags` is the kit's `troop_flags`
-            && !schema.fields.iter().any(|field| field.name == word || field.name.strip_prefix(&*schema.kind) == Some(&format!("_{word}")));
+            // `name_tr "…"` is the name in another language, and one that could not be read is an error of its own
+            && !word.starts_with("name_")
+            && !is_field(schema, &word);
         if begins || open > 0 {
             let text = without_comment(if begins { &trimmed[word.len()..] } else { trimmed }).trim();
             open += text.matches(['[', '(']).count() as i32 - text.matches([']', ')']).count() as i32;
@@ -231,10 +232,19 @@ impl Cards<'_> {
             let (Some(from), Some(to)) = (at(tables, &table, &first), at(tables, &table, &end)) else { continue };
             let members: Vec<String> = tables[&table][from..to].iter().filter_map(|value| name_of(value).map(str::to_owned)).collect();
             for (n, id) in members.iter().enumerate() {
+                let card = cards.iter().find(|card| card.table == table && card.id == *id);
                 if !self.own.contains(&(table.clone(), id.clone())) {
+                    for (beside, given) in card.into_iter().flat_map(|card| list.beside.iter().filter_map(|beside| Some((beside, card.given(&beside.property)?)))) {
+                        let Some((other, start)) = self.native(&beside.first).filter(|_| !beside.slot) else { continue };
+                        let Some(spot) = at(tables, &other, &start).map(|start| start + n * beside.every) else { continue };
+                        if let Err(message) = self.change(tables, &other, spot, &given.value)
+                            && let Some(card) = card
+                        {
+                            self.errors.push(format!("{}: {message}", (card.said)(given.line)));
+                        }
+                    }
                     continue;
                 }
-                let card = cards.iter().find(|card| card.table == table && card.id == *id);
                 let said = |property: &str| card.map_or(id.clone(), |card| (card.said)(card.given(property).map_or(0, |given| given.line)));
                 if list.most.is_some_and(|most| members.len() > most) {
                     self.errors.push(format!("{}: the game has room for {} of these, and `{id}` makes {}", said(""), list.most.unwrap_or(0), members.len()));
@@ -282,6 +292,35 @@ impl Cards<'_> {
         self.cards = cards;
     }
 
+    /// Gives the partner of one of Native's own what its card says; what Native has already is left alone, so
+    /// a change made on the partner's own card counts too.
+    fn change(&self, tables: &mut Tables, table: &str, at: usize, value: &str) -> Result<(), String> {
+        let place = match table {
+            "strings" => 1,
+            "meshes" => 2,
+            _ => 0,
+        };
+        let now = tables.get(table).and_then(|values| values.get(at)).and_then(name_of).unwrap_or("").to_owned();
+        let native = self.atlas.tables[table].entries.iter().find(|entry| entry.name.as_deref() == Some(&now));
+        if !value.starts_with('"') || place == 0 {
+            let said = super::load::reference_id(self.atlas, table, value);
+            return if said.is_some() && said == native.and_then(|entry| entry.id.clone()) {
+                Ok(())
+            } else if place > 0 {
+                Err(format!("write a text here: `'…'`, not `{value}`"))
+            } else {
+                Err(format!("the game always takes `{now}` here; change what is on that card instead"))
+            };
+        }
+        let text = text_of(value);
+        if native.and_then(|entry| crate::items(&entry.value)?.get(place)?.as_str()) != Some(&text)
+            && let Some(own) = tables.get_mut(table).and_then(|values| items_mut(values.get_mut(at)?)?.get_mut(place))
+        {
+            *own = Json::from(text);
+        }
+        Ok(())
+    }
+
     /// The table and name of one of Native's records.
     fn native(&self, reference: &str) -> Option<(String, String)> {
         let (table, entry) = self.atlas.resolve_ref(reference)?;
@@ -315,6 +354,16 @@ impl Cards<'_> {
                         continue;
                     }
                 };
+                let before = self.before(tables, card);
+                if before.is_none() && !self.own.contains(&(card.table.clone(), card.id.clone())) && self.is_native(&statements, text.as_deref()) {
+                    continue;
+                }
+                if let (Some(text), Some(at)) = (&text, self.said_by_native(&statements, tables)) {
+                    if let Err(message) = self.change(tables, "strings", at, text) {
+                        self.errors.push(format!("{}: {message}", (card.said)(given.line)));
+                    }
+                    continue;
+                }
                 if let Some(text) = text {
                     let new = format!("{}_{}", card.id, given.word);
                     match parse("string", &format!("string {new} {text}")) {
@@ -325,11 +374,25 @@ impl Cards<'_> {
                         *part = Json::from(format!("str_{new}"));
                     }
                 }
-                let before = self.before(tables, card);
                 set(self.atlas, tables, &card.reference(), before.as_deref(), statements);
             }
         }
         self.cards = cards;
+    }
+
+    /// Native gives this very value: a change made where Native gives it counts too.
+    fn is_native(&self, statements: &[Json], text: Option<&str>) -> bool {
+        text.is_none() && statements.len() == 1 && given_by_native(self.atlas).iter().any(|(_, own)| *own == statements[0])
+    }
+
+    /// Where the text stands that Native gives the same record for the same thing.
+    fn said_by_native(&self, statements: &[Json], tables: &Tables) -> Option<usize> {
+        let new = crate::items(statements.first()?)?;
+        let given = given_by_native(self.atlas);
+        let own = given.iter().filter_map(|(_, own)| crate::items(own)).find(|own| own[..3] == new[..3])?;
+        let (table, entry) = self.atlas.entry_by_id(own[3].as_str()?)?;
+        let name = entry.name.as_deref().filter(|_| table == "strings")?;
+        tables.get("strings")?.iter().position(|value| name_of(value) == Some(name))
     }
 
     /// The lists a card's record stands in, as what stands beside them.
@@ -353,6 +416,106 @@ impl Cards<'_> {
         let id = values[..at].iter().rev().filter_map(name_of).find(|id| !own(id))?;
         Some(format!("{}_{id}", card.tag))
     }
+}
+
+/// The text between the quotes.
+fn text_of(value: &str) -> String {
+    serde_json::from_str(value).unwrap_or_else(|_| value.trim_matches('"').to_owned())
+}
+
+/// Every value Native gives a record, whatever happens, when a game starts, with the script and the place in it.
+fn given_by_native(atlas: &Atlas) -> Vec<((String, usize), Json)> {
+    let scripts: Vec<Json> = atlas.tables.get("scripts").into_iter().flat_map(|table| &table.entries).map(|entry| entry.value.clone()).collect();
+    let tables = Tables::from([("scripts".to_owned(), scripts)]);
+    let starts = starts(atlas, &tables);
+    let code = |name: &str| atlas.op(name).map(|op| Json::from(op.code));
+    let sets: Vec<Json> = ["troop", "faction", "item", "party", "scene", "quest", "party_template"].iter().filter_map(|kind| code(&format!("{kind}_set_slot"))).collect();
+    let opens: Vec<Json> = atlas.ops.iter().filter(|op| op.name == "try_begin" || op.name.starts_with("try_for_")).map(|op| Json::from(op.code)).collect();
+    let close = code("try_end");
+    let mut out = Vec::new();
+    for script in &tables["scripts"] {
+        let Some(name) = name_of(script).filter(|name| starts.contains(*name)) else { continue };
+        let mut depth = 0;
+        for (n, statement) in crate::items(script).and_then(|items| crate::items(items.get(1)?)).into_iter().flatten().enumerate() {
+            // the kit writes `try_end` with and without a comma behind it
+            let alone = [statement.clone()];
+            let Some(parts) = crate::items(statement).map(Vec::as_slice).or(Some(&alone)).filter(|parts| !parts.is_empty()) else { continue };
+            if opens.contains(&parts[0]) {
+                depth += 1;
+            } else if Some(&parts[0]) == close.as_ref() {
+                depth -= 1;
+            } else if depth == 0 && parts.len() == 4 && sets.contains(&parts[0]) && parts[1].is_string() && parts[1..].iter().all(|part| !part.as_str().is_some_and(|part| part.starts_with([':', '$']))) {
+                out.push(((name.to_owned(), n), statement.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// Writes one statement, given the kit's words for its parts.
+type Say<'s> = &'s dyn Fn(&Json, &dyn Fn(usize) -> Option<String>) -> Option<String>;
+
+/// What the cards of Native's own records say beyond their fields, `(table, record)` to the card's word and its
+/// lines. `say` writes one statement: `faction.swadia.banner = mesh.banner_kingdom_f`.
+pub fn of_native(atlas: &Atlas, schemas: &[Schema], say: Say<'_>) -> HashMap<(String, usize), (Option<&'static str>, Vec<(String, String)>)> {
+    let mut out: HashMap<(String, usize), (Option<&'static str>, Vec<(String, String)>)> = HashMap::new();
+    for kind in &book().card {
+        let end = |which: &str| atlas.ranges.iter().find(|range| range.name == format!("{}_{which}", kind.group)).and_then(|range| atlas.resolve_ref(range.value.as_str()?));
+        if let (Some((table, first)), Some((_, last))) = (end("begin"), end("end")) {
+            (first.index..last.index).for_each(|at| out.entry((table.to_owned(), at)).or_default().0 = Some(&kind.word));
+        }
+    }
+    // a value given twice, and not the same, is not the card's to say
+    let mut given: BTreeMap<(String, usize, String), Option<String>> = BTreeMap::new();
+    for ((script, n), statement) in given_by_native(atlas) {
+        let Some((table, entry)) = crate::items(&statement).and_then(|parts| atlas.resolve_ref(parts[1].as_str()?)) else { continue };
+        let words = atlas.entries_named("scripts", &script).next().map(|entry| &entry.names);
+        let Some(said) = say(&statement, &|part| words?.get(&format!("1.{n}.{part}")).cloned()) else { continue };
+        let Some((who, value)) = said.trim().split_once(" = ") else { continue };
+        let Some((_, word)) = who.rsplit_once('.').filter(|(who, _)| who.matches('.').count() == 1) else { continue };
+        let known = schemas.iter().filter(|schema| schema.table == table).any(|schema| is_field(schema, word));
+        if known || NOT_GIVEN.contains(&word) || !KEEPERS.contains(&table) || value.contains('\n') || !word.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        let string = crate::items(&statement).and_then(|parts| atlas.entry_by_id(parts[3].as_str()?)).filter(|(table, _)| *table == "strings");
+        let value = match string.and_then(|(_, entry)| crate::items(&entry.value)?.get(1)?.as_str()) {
+            Some(text) => Json::from(text).to_string(),
+            None => value.to_owned(),
+        };
+        given.entry((table.to_owned(), entry.index, word.to_owned())).and_modify(|old| *old = old.take().filter(|old| *old == value)).or_insert(Some(value));
+    }
+    for ((table, index, word), value) in given {
+        if let Some(value) = value {
+            let card = out.entry((table, index)).or_default();
+            let word = card.0.and_then(kind).and_then(|kind| kind.also.iter().find(|(_, meant)| **meant == word)).map_or(word.as_str(), |(said, _)| said);
+            card.1.push((word.to_owned(), value));
+        }
+    }
+    for list in &book().list {
+        let (Some((table, first)), Some((_, end))) = (atlas.resolve_ref(&list.first), atlas.resolve_ref(&list.end)) else { continue };
+        for beside in list.beside.iter().filter(|beside| !beside.slot) {
+            let Some((other, start)) = atlas.resolve_ref(&beside.first) else { continue };
+            for n in 0..end.index - first.index {
+                let Some(partner) = atlas.tables[other].entries.get(start.index + n * beside.every) else { break };
+                let text = |at: usize| crate::items(&partner.value)?.get(at)?.as_str().map(|text| Json::from(text).to_string());
+                let value = match other {
+                    "strings" => text(1),
+                    "meshes" => text(2),
+                    // which one goes with it is fixed; its own card says so in its name
+                    _ => None,
+                };
+                if let Some(value) = value.filter(|_| KEEPERS.contains(&table)) {
+                    out.entry((table.to_owned(), first.index + n)).or_default().1.push((beside.property.clone(), value));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn is_field(schema: &Schema, word: &str) -> bool {
+    // `flags` is the kit's `troop_flags`
+    schema.fields.iter().any(|field| field.name == word || field.name.strip_prefix(&*schema.kind) == Some(&format!("_{word}")))
 }
 
 fn head(table: &str) -> &str {
@@ -516,12 +679,23 @@ mod tests {
             assert_eq!(place("strings", "swadian_rebellion_pretender_story_2"), format!("{id}_pretender_story_2"));
             assert_eq!(tables["strings"][at(&tables, "strings", "faction_title_male_player") + n + 1][1], "Chief {s0}");
         }
+        let mut owners = BTreeMap::new();
+        book_of.owners(&mut owners);
+        assert_eq!(std::mem::take(&mut book_of.errors), ["x.uw: line 2: `town_6` has another owner on its own card or on another kingdom's"]);
         // Native's own start of the game, with the two new kings right after the last one
         let start = &tables["scripts"][at(&tables, "scripts", "game_start")][1];
         let leaders: Vec<&str> = crate::items(start).unwrap().iter().filter(|statement| statement[0] == 502 && statement[2] == 11).filter_map(|statement| statement[3].as_str()).collect();
         assert_eq!(leaders[leaders.len() - 3..], ["trp_kingdom_6_lord", "trp_king_one", "trp_king_two"]);
-        let mut owners = BTreeMap::new();
-        book_of.owners(&mut owners);
-        assert_eq!(book_of.errors, ["x.uw: line 2: `town_6` has another owner on its own card or on another kingdom's"]);
+        // a change on one of Native's own cards, and one that changes nothing
+        let swadia = [("arms", "\"my_arms\""), ("king_title", "\"Baron {s0}\""), ("queen_title", "\"Countess {s0}\"")];
+        let given = swadia.map(|(word, value)| Given { word: word.into(), value: value.into(), line: 3 }).into();
+        let before = tables["strings"].len();
+        book_of.cards = vec![Card { table: "factions".into(), tag: "fac".into(), id: "kingdom_1".into(), kind: kind("kingdom"), given, said: Box::new(|_| String::new()) }];
+        book_of.own.clear();
+        book_of.partners(&mut tables, &mut read);
+        assert_eq!(tables["meshes"][at(&tables, "meshes", "pic_arms_swadian")][2], "my_arms");
+        assert_eq!(tables["strings"][at(&tables, "strings", "faction_title_male_1")][1], "Baron {s0}");
+        assert_eq!((tables["strings"].len(), &tables["strings"][at(&tables, "strings", "faction_title_female_1")][1]), (before, &Json::from("Countess {s0}")));
+        assert_eq!(book_of.errors, [""; 0]);
     }
 }

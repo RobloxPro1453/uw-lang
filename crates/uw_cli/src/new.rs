@@ -81,8 +81,26 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
         Err(message) => return crate::fail(&message),
     };
     let sums = crate::readable::sums(&atlas, &texts);
-    let mut render =
-        |schema: &Schema, entry: &Entry| texts.remove(&(schema.table.clone(), entry.index)).expect("every record was written");
+    // what the game gives a record when it starts, and what stands beside it in another list, reads on its card
+    let native = crate::readable::native(&atlas);
+    let cards = project::cards::of_native(&atlas, &schemas, &|statement, names| crate::readable::statement(native.as_ref()?, statement, names));
+    let mut things = uw_core::pascal::Things::default();
+    texts.values().for_each(|text| things.add_plain(text, &str::to_owned));
+    let mut render = |schema: &Schema, entry: &Entry| {
+        let mut text = texts.remove(&(schema.table.clone(), entry.index)).expect("every record was written");
+        let Some((word, lines)) = cards.get(&(schema.table.clone(), entry.index)) else { return text };
+        if let Some(word) = word {
+            text = text.replacen(&*schema.kind, word, 1);
+        }
+        if let Some(end) = text.rfind("\n}").filter(|_| !lines.is_empty()) {
+            text.insert_str(end + 1, &lines.iter().map(|(word, value)| {
+                // a name says its kind only when another thing has the same one
+                let alone = value.split_once('.').map(|(_, name)| name).filter(|name| things.with_kinds(name) == *value);
+                format!("    {word} {}\n", alone.unwrap_or(value))
+            }).collect::<String>());
+        }
+        text
+    };
     match project::export(&atlas, &schemas, dir, &mut render) {
         Ok(summary) => {
             let names_path = dir.join(uw_decomp::names::FILE);

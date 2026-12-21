@@ -58,19 +58,18 @@ impl Things {
     }
 
     /// Adds every card of a file in the compiler's plain text.
-    pub fn add_plain(&mut self, text: &str) {
+    pub fn add_plain(&mut self, text: &str, meant: &dyn Fn(&str) -> String) {
         for line in text.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_lowercase())) {
             let mut words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|word| !word.is_empty());
             if let (Some(kind), Some(name)) = (words.next(), words.next())
                 && !matches!(kind, "fn" | "on" | "every" | "talk")
                 && line[kind.len()..].starts_with(' ')
             {
-                self.add(kind, name);
+                self.add(&meant(kind), name);
             }
         }
     }
 
-    /// Adds every card of a file in Pascal.
     /// Adds every card of a Pascal file; `meant` says what kind of record a card's word is.
     pub fn add_pascal(&mut self, text: &str, meant: &dyn Fn(&str) -> String) {
         for line in text.lines().filter(|line| line.starts_with(|c: char| c.is_ascii_alphabetic())) {
@@ -97,7 +96,8 @@ impl Things {
                 continue;
             }
             let name = &rest[..word];
-            if let Some(kind) = self.kind(name).filter(|_| !out.ends_with('.') && !rest[word..].starts_with(['.', '('])) {
+            // a record may be called `1`; here that is the number
+            if let Some(kind) = self.kind(name).filter(|_| !name.starts_with(|c: char| c.is_ascii_digit()) && !out.ends_with('.') && !rest[word..].starts_with(['.', '('])) {
                 out.extend([kind, "."]);
             }
             out.push_str(name);
@@ -146,6 +146,21 @@ mod tests {
         assert_eq!(written, pascal);
         let back = read(&written, &things()).unwrap();
         same_plain(plain, &back).unwrap_or_else(|e| panic!("{e}\n{back}"));
+    }
+
+    #[test]
+    fn an_empty_row_is_not_an_empty_group() {
+        let plain = "faction a {\n    relations ()\n    stats {}\n    ranks []\n    more [(), {}]\n}\n";
+        let pascal = write(plain, &Things::default()).unwrap();
+        assert!(pascal.contains("relations := (,);") && pascal.contains("stats := ();"), "{pascal}");
+        same_plain(plain, &read(&pascal, &Things::default()).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_name_alone_gets_its_kind() {
+        let mut things = Things::default();
+        things.add_plain("troop harlaus {\nparty praven {\nanimation 1 {\nkingdom mine {\n", &|kind| if kind == "kingdom" { "faction" } else { kind }.to_owned());
+        assert_eq!(things.with_kinds("[praven, party.harlaus, mine, -1, \"praven\", f(harlaus)]"), "[party.praven, party.harlaus, faction.mine, -1, \"praven\", f(troop.harlaus)]");
     }
 
     #[test]
@@ -217,7 +232,7 @@ mod tests {
         files(&dir, &mut all);
         let texts: Vec<(std::path::PathBuf, String)> = all.into_iter().map(|path| (path.clone(), std::fs::read_to_string(path).unwrap())).collect();
         let mut things = Things::default();
-        texts.iter().filter(|(path, _)| !path.ends_with("names.uw")).for_each(|(_, text)| things.add_plain(text));
+        texts.iter().filter(|(path, _)| !path.ends_with("names.uw")).for_each(|(_, text)| things.add_plain(text, &str::to_owned));
         let mut wrong = Vec::new();
         for (path, text) in &texts {
             let name = path.strip_prefix(&dir).unwrap();
