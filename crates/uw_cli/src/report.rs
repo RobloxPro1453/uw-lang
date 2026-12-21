@@ -62,6 +62,7 @@ const KNOWN_LOCKS: &[&str] = &[
     "slots.lock",
     "variables.lock",
     "quick_strings.lock",
+    "order.lock",
     "triggers.lock",
     "flows.lock",
 ];

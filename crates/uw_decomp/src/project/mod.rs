@@ -6,6 +6,7 @@ pub mod core_layout;
 pub mod layout;
 pub mod load;
 pub mod moments;
+pub mod place;
 pub mod pymodule;
 pub mod removed;
 pub mod source;
@@ -372,14 +373,19 @@ fn scan_braces(line: &str, depth: &mut i32, in_string: &mut bool) {
 /// Takes the project-only `owner` field out of a parties record, blanking its line so the record's
 /// own line numbers still point at the file. `None` when the record has no owner line.
 pub(crate) fn take_owner(record: &mut String) -> Option<(String, usize)> {
+    take_line(record, "owner ")
+}
+
+/// Takes the line that begins with `head` out of a record, blanking it.
+fn take_line(record: &mut String, head: &str) -> Option<(String, usize)> {
     let mut taken: Option<(String, usize)> = None;
     let mut kept = String::with_capacity(record.len());
     let mut depth = 0i32;
     let mut in_string = false;
     for (line_number, line) in record.split_inclusive('\n').enumerate() {
         let trimmed = line.trim_start();
-        if taken.is_none() && depth == 1 && trimmed.starts_with("owner ") {
-            let value = trimmed["owner ".len()..].split_whitespace().next().unwrap_or("").to_owned();
+        if taken.is_none() && depth == 1 && trimmed.starts_with(head) {
+            let value = trimmed[head.len()..].split_whitespace().next().unwrap_or("").to_owned();
             taken = Some((value, line_number));
             kept.push('\n');
         } else {
@@ -397,25 +403,7 @@ pub(crate) fn take_owner(record: &mut String) -> Option<(String, usize)> {
 /// own line numbers still point at the file. `None` when the record has no lord line; the value is
 /// the lord's game name or kit reference, or `auto` (the game assigns one).
 pub(crate) fn take_lord(record: &mut String) -> Option<(String, usize)> {
-    let mut taken: Option<(String, usize)> = None;
-    let mut kept = String::with_capacity(record.len());
-    let mut depth = 0i32;
-    let mut in_string = false;
-    for (line_number, line) in record.split_inclusive('\n').enumerate() {
-        let trimmed = line.trim_start();
-        if taken.is_none() && depth == 1 && trimmed.starts_with("lord ") {
-            let value = trimmed["lord ".len()..].split_whitespace().next().unwrap_or("").to_owned();
-            taken = Some((value, line_number));
-            kept.push('\n');
-        } else {
-            kept.push_str(line);
-        }
-        scan_braces(line, &mut depth, &mut in_string);
-    }
-    if taken.is_some() {
-        *record = kept;
-    }
-    taken
+    take_line(record, "lord ")
 }
 
 /// One project-only `lord` line (T-116): the lord who holds a center at game start.
