@@ -26,13 +26,15 @@ const TINY_ATLAS: &str = r#"{
 }"#;
 
 /// An item file a user writes in the project folder: one dialog and one daily trigger.
-const ITEMS: &str = r#"// T-123: the new language in a project folder.
-dialog swadian_recruit first_meeting {
-    recruit: "T123 hello" -> end
-}
+const ITEMS: &str = r#"// T-123: talk and time in a file of the project's own.
+talk start with SwadianRecruit;
+begin
+  say 'T123 hello';
+  close;
+end;
 
-every day {
-}
+every 24 hours do
+  global.visits := 5;
 "#;
 
 /// The tiny atlas with the kit's operations (a project's code is written in their words).
@@ -135,14 +137,10 @@ fn a_project_builds_its_events_and_a_project_without_them_is_unchanged() {
     let dialogs = after.get("module_dialogs.py").expect("module_dialogs.py written");
     let dialogs = dialogs.as_str();
     assert!(dialogs.contains("T123 hello"), "the dialog line is in module_dialogs.py:\n{dialogs}\n{text}");
-    assert!(dialogs.contains("_uw.insert_before_state(dialogs"), "the dialog is a patch:\n{dialogs}");
-    assert!(dialogs.starts_with(&before["module_dialogs.py"]), "the whole-table part is unchanged:\n{dialogs}");
     let triggers = after.get("module_simple_triggers.py").expect("module_simple_triggers.py written");
-    let triggers = triggers.as_str();
-    assert!(triggers.contains("_uw.append_entry(simple_triggers"), "the `every` is a new trigger:\n{triggers}");
-    assert!(triggers.contains("24,\n    [],"), "`every day` is a 24 hour interval:\n{triggers}");
-    assert!(triggers.starts_with(&before["module_simple_triggers.py"]), "the whole-table part is unchanged:\n{triggers}");
-    assert!(after.contains_key("uw_runtime.py"), "the patches import uw_runtime.py: {after:?}");
+    assert!(triggers.contains("24") && triggers.contains("$visits"), "the `every` is a new trigger:\n{triggers}");
+    // no folder is special: what stands in `events/` is the project's own text like any other
+    assert!(!after.contains_key("uw_runtime.py"), "nothing is patched in: {after:?}");
 
     let _ = std::fs::remove_dir_all(&root);
 }

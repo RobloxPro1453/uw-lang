@@ -339,9 +339,14 @@ impl Reader<'_> {
         let mut open: Vec<bool> = Vec::new();
         for (n, token) in tokens.iter().enumerate() {
             let group = open.last() == Some(&true);
+            // `()` is an empty group of named parts, `(,)` an empty row
+            if *token == Token::Sign(",") && n > 0 && tokens[n - 1] == Token::Sign("(") && tokens.get(n + 1) == Some(&Token::Sign(")")) {
+                continue;
+            }
             out.push(match token {
                 Token::Sign("(") => {
-                    let named = matches!(&tokens[n + 1..], [Token::Word(_), Token::Sign(":"), ..] | [Token::Sign(")"), ..]);
+                    let call = n > 0 && matches!(tokens[n - 1], Token::Word(_));
+                    let named = matches!(&tokens[n + 1..], [Token::Word(_), Token::Sign(":"), ..]) || !call && tokens.get(n + 1) == Some(&Token::Sign(")"));
                     open.push(named);
                     Token::Sign(if named { "{" } else { "(" })
                 }

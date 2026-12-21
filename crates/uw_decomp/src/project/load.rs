@@ -722,7 +722,8 @@ pub(super) fn at_line(start: usize, message: &str) -> String {
 }
 
 /// Every `.uw` file under `dir`, so a user may move records between folders. `names.uw` and the
-/// `fns/`, `lib/` words folders and `events/` items hold no records (T-084, T-123). Symlinked
+/// `fns/`, `lib/` words folders and `events/` items of an older project hold no records (T-084, T-123);
+/// in a Pascal project no folder is special. Symlinked
 /// directories are never descended into (a link cycle cannot recurse forever, and a target
 /// outside the project is not a project source); unreadable folders and entries are reported
 /// in `errors` instead of silently dropping files. Shared with the mixed loader.
@@ -732,6 +733,7 @@ pub(super) fn collect_uw_files(dir: &Path, files: &mut Vec<PathBuf>, errors: &mu
         files: &mut Vec<PathBuf>,
         errors: &mut Vec<String>,
         visited: &mut std::collections::BTreeSet<PathBuf>,
+        pascal: bool,
     ) {
         let entries = match std::fs::read_dir(dir) {
             Ok(entries) => entries,
@@ -757,12 +759,12 @@ pub(super) fn collect_uw_files(dir: &Path, files: &mut Vec<PathBuf>, errors: &mu
                 // `fns/` and `lib/` hold words and `events/` holds items; dot folders (.uw-backup from
                 // `uw rename`, .git) never hold records.
                 let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
-                if !matches!(name, "fns" | "lib" | "events") && !name.starts_with('.') {
+                if (pascal || !matches!(name, "fns" | "lib" | "events")) && !name.starts_with('.') {
                     if let Ok(canonical) = path.canonicalize()
                         && !visited.insert(canonical) {
                             continue;
                         }
-                    walk(&path, files, errors, visited);
+                    walk(&path, files, errors, visited, pascal);
                 }
             } else if path.extension().and_then(|ext| ext.to_str()) == Some("uw")
                 && path.file_name().and_then(|name| name.to_str()) != Some(crate::names::FILE)
@@ -775,7 +777,7 @@ pub(super) fn collect_uw_files(dir: &Path, files: &mut Vec<PathBuf>, errors: &mu
     if let Ok(canonical) = dir.canonicalize() {
         visited.insert(canonical);
     }
-    walk(dir, files, errors, &mut visited);
+    walk(dir, files, errors, &mut visited, super::source::is_pascal(dir));
 }
 
 #[cfg(test)]
@@ -855,6 +857,11 @@ mod tests {
         collect_uw_files(&dir, &mut files, &mut errors);
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(files, vec![dir.join("record.uw")]);
+        // a project written in Pascal has no such folders
+        std::fs::write(dir.join("uw.toml"), "native_text = 4\n").unwrap();
+        files.clear();
+        collect_uw_files(&dir, &mut files, &mut errors);
+        assert_eq!(files.len(), 4, "{files:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

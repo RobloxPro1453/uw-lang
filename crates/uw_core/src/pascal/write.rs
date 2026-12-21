@@ -164,6 +164,9 @@ impl Writer<'_> {
                     open.push(sign);
                     key = *sign == "{";
                     out.push_str(if key { "(" } else { sign });
+                    if *sign == "(" && tokens.get(n + 1) == Some(&Token::Sign(")")) && !matches!(before, Some(Token::Word(_))) {
+                        out.push(',');
+                    }
                     continue;
                 }
                 Token::Sign(sign @ (")" | "]" | "}")) => {

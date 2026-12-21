@@ -149,6 +149,14 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_row_is_not_an_empty_group() {
+        let plain = "faction a {\n    relations ()\n    stats {}\n    ranks []\n    more [(), {}]\n}\n";
+        let pascal = write(plain, &Things::default()).unwrap();
+        assert!(pascal.contains("relations := (,);") && pascal.contains("stats := ();"), "{pascal}");
+        same_plain(plain, &read(&pascal, &Things::default()).unwrap()).unwrap();
+    }
+
+    #[test]
     fn a_name_alone_gets_its_kind() {
         let mut things = Things::default();
         things.add_plain("troop harlaus {\nparty praven {\nanimation 1 {\nkingdom mine {\n", &|kind| if kind == "kingdom" { "faction" } else { kind }.to_owned());
