@@ -365,6 +365,34 @@ fn a_script_names_a_position_only_when_no_caller_reads_it() {
 }
 
 #[test]
+fn a_text_kept_over_a_call_is_not_overwritten() {
+    let atlas = atlas();
+    let native = Native::new(&atlas).unwrap();
+    let inner = read::read(&native, "name = troop.player.name\nmessage(\"{name}\")\n", Some("inner")).unwrap();
+    let call = Op { code: atlas.op("call_script").unwrap().code, args: vec![Arg::Str("script_inner".into())] };
+    let mut outer = inner.clone();
+    outer.insert(1, call.clone());
+    let block = |script: &str, ops: &[Op], record: usize| tidy::Known { script: Some(script.to_owned()), ops: ops.to_vec(), shown: Default::default(), record };
+    let found = |outer: &[Op]| {
+        let blocks = [block("inner", &inner, 0), block("outer", outer, 1)];
+        tidy::clashes(&native, &blocks, &tidy::Registers::new(&native, &blocks), &|_| true)
+    };
+    // the same register on both sides of the call
+    let clash = found(&outer);
+    assert!(matches!(clash.as_slice(), [(1, taken)] if taken.len() == 1), "{clash:?}");
+    // told to keep away from it, the reader takes another
+    let exact = tidy::Exact::default().avoiding(clash[0].1.clone());
+    let mut other = read::read_exact(&native, "name = troop.player.name\nmessage(\"{name}\")\n", Some("inner"), &exact).unwrap();
+    assert_ne!(other, inner);
+    other.insert(1, call.clone());
+    assert!(found(&other).is_empty());
+    // nothing is kept over a call that comes last
+    let mut last = inner.clone();
+    last.push(call);
+    assert!(found(&last).is_empty());
+}
+
+#[test]
 fn a_new_position_is_written_where_it_is_used() {
     let atlas = atlas();
     let native = Native::new(&atlas).unwrap();

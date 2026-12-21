@@ -349,6 +349,10 @@ pub struct Project<'a> {
     /// scripts whose parameters the project gave other names: a call may say them
     new_params: Vec<String>,
     reads: std::sync::OnceLock<Reads>,
+    /// the code that is not Native's: its text -> the script it is of, and its operations
+    changed: std::sync::Mutex<HashMap<String, (Option<String>, Vec<Op>)>>,
+    /// text of a block -> the registers its texts may not have
+    avoid: std::sync::Mutex<HashMap<String, HashSet<i64>>>,
 }
 
 impl<'a> Project<'a> {
@@ -367,7 +371,7 @@ impl<'a> Project<'a> {
                 field.ty = ty.clone();
             }
         }
-        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), new_params: Vec::new(), reads: Default::default() })
+        Ok(Project { atlas, native, schemas, paths: block_paths(atlas), entries, locals: Default::default(), sums: HashMap::new(), new_params: Vec::new(), reads: Default::default(), changed: Default::default(), avoid: Default::default() })
     }
 
     /// Reads what the project in `dir` adds (records, script parameters, constants) before any code is read,
@@ -443,6 +447,37 @@ impl<'a> Project<'a> {
         self.record(schema, text).map(|_| ())
     }
 
+    /// After every record was read: did a script get the register its caller still keeps a text in? Then the
+    /// caller's texts go elsewhere when the records are read once more.
+    pub fn texts_clash(&self) -> bool {
+        let changed: Vec<(String, (Option<String>, Vec<Op>))> = std::mem::take(&mut *self.changed.lock().expect("no reader panicked")).into_iter().collect();
+        // two blocks have to keep texts for one to take the other's
+        if changed.iter().filter(|(_, (_, ops))| native::tidy::keeps_text(ops)).count() < 2 {
+            return false;
+        }
+        let scripts: HashSet<&str> = changed.iter().filter_map(|(_, (script, _))| script.as_deref()).collect();
+        let mut blocks: Vec<Known> = changed
+            .iter()
+            .enumerate()
+            .map(|(record, (_, (script, ops)))| Known { script: script.clone(), ops: ops.clone(), shown: HashSet::new(), record })
+            .collect();
+        // a changed script may be called through Native's own
+        blocks.extend(uw_decomp::extract::all(self.atlas).iter().enumerate().filter_map(|(n, block)| {
+            let entry = &self.atlas.tables[&block.table].entries[block.index];
+            let script = script_of(block, entry).filter(|script| !scripts.contains(script))?;
+            Some(Known { script: Some(script.to_owned()), ops: to_native(&block.ops), shown: HashSet::new(), record: changed.len() + n })
+        }));
+        let registers = Registers::new(&self.native, &blocks);
+        let mut avoid = self.avoid.lock().expect("no reader panicked");
+        let found = native::tidy::clashes(&self.native, &blocks, &registers, &|n| n < changed.len());
+        found.into_iter().fold(false, |more, (n, taken)| {
+            let known = avoid.entry(changed[n].0.clone()).or_default();
+            let had = known.len();
+            known.extend(taken);
+            more || known.len() > had
+        })
+    }
+
     /// Native's record, when the text is still that record's.
     fn untouched(&self, schema: &Schema, text: &str) -> Option<&'a Entry> {
         let entry = self.sums.get(&(schema.table.as_str(), sum(text))).copied()?;
@@ -499,7 +534,13 @@ impl<'a> Project<'a> {
             id.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect::<String>()
         });
         let mut compile = |text: &str| {
-            let ops = read(&self.native, text, script.as_deref(), exact)?;
+            let avoid = self.avoid.lock().expect("no reader panicked").get(text).cloned();
+            let ops = match avoid {
+                Some(avoid) => read(&self.native, text, script.as_deref(), &exact.avoiding(avoid))
+                    .map_err(|e| format!("{e} (a script called here keeps texts of its own)"))?,
+                None => read(&self.native, text, script.as_deref(), exact)?,
+            };
+            self.changed.lock().expect("no reader panicked").insert(text.to_owned(), (script.clone(), to_native(&ops)));
             let slips = native::read::suspects(&self.native, text, script.as_deref(), exact);
             match slips.into_iter().find(|(name, _)| !self.native_locals().contains(name)) {
                 Some((_, slip)) => Err(slip.to_string()),

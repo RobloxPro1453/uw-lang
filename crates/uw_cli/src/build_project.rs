@@ -1146,7 +1146,13 @@ pub fn load_records_with_owners_names_and_lords(
 > {
     if uw_decomp::project::is_second_text(dir) {
         let reader = crate::readable::Project::open(dir, atlas, schemas).map_err(LoadFailure::Records)?;
-        return uw_decomp::project::sal_b17_mixed::load_mixed(atlas, schemas, dir, &mut |schema, text| reader.record(schema, text))
+        let load = || uw_decomp::project::sal_b17_mixed::load_mixed(atlas, schemas, dir, &mut |schema, text| reader.record(schema, text));
+        let mut loaded = load();
+        // ends: each time a block has fewer registers to choose from
+        while loaded.is_ok() && reader.texts_clash() {
+            loaded = load();
+        }
+        return loaded
             .map(|loaded| {
                 // said every time: a file deleted by mistake must not go unnoticed
                 for gone in &loaded.removed {

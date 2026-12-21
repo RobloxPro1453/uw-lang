@@ -25,7 +25,7 @@ pub fn read_exact(native: &Native, text: &str, script: Option<&str>, exact: &Exa
     // scripts that call each other should not reach for the same one first
     let turn = script.map_or(0, |name| name.bytes().fold(0usize, |sum, byte| sum.wrapping_mul(31).wrapping_add(byte.into())));
     block.free.rotate_left(turn % FREE_TEXTS.len());
-    block.free.retain(|n| !exact.names.values().any(|reg| *reg == Reg::Text(*n)));
+    block.free.retain(|n| !exact.avoid.contains(n) && !exact.names.values().any(|reg| *reg == Reg::Text(*n)));
     block.foresee(&stmts);
     block.body(&stmts, script.is_some())?;
     let Block { ops, .. } = block;
@@ -118,7 +118,7 @@ pub(super) struct Block<'n, 'a> {
 }
 
 /// Text registers Native has no use for (`kit-meta/registers.toml`).
-const FREE_TEXTS: [i64; 5] = [27, 28, 29, 36, 37];
+pub(super) const FREE_TEXTS: [i64; 5] = [27, 28, 29, 36, 37];
 
 /// Position registers Native has no use for (`kit-meta/registers.toml`): where `(x, y)` is made.
 pub(super) const FREE_POSITIONS: [i64; 7] = [53, 54, 55, 56, 57, 58, 59];
