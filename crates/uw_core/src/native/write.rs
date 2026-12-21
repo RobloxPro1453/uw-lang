@@ -119,6 +119,9 @@ fn says(text: &str, name: &str) -> bool {
     text.match_indices(name).any(|(at, _)| !text[..at].ends_with(part) && !text[at + name.len()..].starts_with(part))
 }
 
+/// These take only the x and y of a position.
+pub(super) const PLACED: [&str; 5] = ["overlay_set_position", "overlay_set_size", "overlay_set_area_size", "overlay_animate_to_position", "overlay_animate_to_size"];
+
 /// The names a script's parameters get in its text: the same ones [`write`] gives them.
 pub fn params(native: &Native, ops: &[Op]) -> Vec<String> {
     param_names(native, &clean_locals(native, ops))
@@ -555,12 +558,11 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         let order: Vec<usize> = (start..user).collect();
         // what takes only the x and y of a position; a new one, for whatever else takes a position (so that one
         // text never stands for both)
-        const TAKERS: [&str; 5] = ["overlay_set_position", "overlay_set_size", "overlay_set_area_size", "overlay_animate_to_position", "overlay_animate_to_size"];
         let taker = &self.ops[user];
         let name = &self.native.op_of(taker.code)?.name;
         let mut at_place = taker.args.iter().enumerate().filter(|(_, arg)| **arg == place).map(|(n, _)| n);
         let (Some(k), None) = (at_place.next(), at_place.next()) else { return None };
-        let overlay = TAKERS.contains(&name.as_str());
+        let overlay = PLACED.contains(&name.as_str());
         let fits = if made { !overlay && self.native.takes_position(taker.code, k) && !name.starts_with("position_") } else { overlay && k + 1 == taker.args.len() };
         if !fits {
             return None;
@@ -594,6 +596,9 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
     /// it, when `made`)? A loop
     /// they stand in comes round again; what follows them may set those axes anew.
     fn place_free(&self, number: i64, at: usize, from: usize, axes: usize, made: bool) -> bool {
+        if self.native.any_position(self.ops) {
+            return false;
+        }
         let codes = &self.native.codes;
         let place = Arg::Int(number);
         let takes = |op: &Op| {
@@ -609,8 +614,14 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                 depth += 1;
             } else if opens && depth > 0 {
                 depth -= 1;
-            } else if opens && op.code != codes.try_begin && self.ops[i..at].iter().any(|op| op.args.first() == Some(&place) || takes(op)) {
-                return false;
+            } else if opens && op.code != codes.try_begin {
+                let read = match self.together.registers {
+                    Some(registers) => registers.reads_first(self.native, &self.ops[i + 1..at]).contains(&Reg::Position(number)),
+                    None => self.ops[i..at].iter().any(|op| op.args.first() == Some(&place) || takes(op)),
+                };
+                if read {
+                    return false;
+                }
             }
         }
         let code = |name: &str| self.native.atlas.op(name).map(|op| op.code);
@@ -622,7 +633,11 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
         let mut frames: Vec<Vec<bool>> = vec![vec![false; axes + usize::from(made)]];
         for op in &self.ops[from..] {
             if op.code == codes.call_script {
-                return false;
+                let reads = |registers: &Registers, script: &str| registers.any_position(script) || registers.needs(script).contains(&Reg::Position(number));
+                match (self.together.registers, op.args.first()) {
+                    (Some(registers), Some(Arg::Str(script))) if !reads(registers, script) || frames.last().is_some_and(|set| set.iter().all(|done| *done)) => continue,
+                    _ => return false,
+                }
             }
             let set = frames.last().cloned().unwrap_or_default();
             if op.code == codes.try_begin || self.native.op_of(op.code).is_some_and(|info| info.name.starts_with("try_for_")) {
@@ -668,7 +683,7 @@ impl<'n, 'a, 'x, 't> Writer<'n, 'a, 'x, 't> {
                 return true;
             }
         }
-        self.script.is_none() && !self.together.outside.contains(&Reg::Text(number))
+        !self.together.outside.contains(&Reg::Position(number))
     }
 
     /// `x = a`, `x *= b`, `x /= 100` as `x = a * b / 100`.

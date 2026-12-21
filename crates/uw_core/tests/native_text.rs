@@ -326,12 +326,42 @@ fn a_position_a_block_makes_itself_has_a_name() {
     let back = read::read_exact(&native, &text, None, &exact).unwrap();
     assert_eq!(native::first_difference(&ops, &back), None, "{text}");
 
-    // a script's callers may read it, another block may count on it: there it stays `pos1`
-    let (text, _) = write::write_together(&native, &ops, &names, Some("some_script"), &together).unwrap();
-    assert!(text.contains("pos1"), "{text}");
+    // another block may count on it: there it stays `pos1`
     let outside = write::Together { registers: Some(&registers), outside: [tidy::Reg::Position(1)].into(), ..Default::default() };
     let (text, _) = write::write_together(&native, &ops, &names, None, &outside).unwrap();
     assert!(text.contains("pos1"), "{text}");
+}
+
+#[test]
+fn a_script_names_a_position_only_when_no_caller_reads_it() {
+    let atlas = atlas();
+    let native = Native::new(&atlas).unwrap();
+    let make = op(&atlas, "agent_get_position", &["1", ":player_agent"]);
+    let take = op(&atlas, "agent_set_position", &[":other", "1"]);
+    let script = vec![make.clone(), take.clone()];
+    let call = |name: &str| Op { code: atlas.op("call_script").unwrap().code, args: vec![Arg::Str(name.into())] };
+    let block = |script: Option<&str>, ops: Vec<Op>, record: usize| tidy::Known { script: script.map(str::to_owned), ops, shown: Default::default(), record };
+    let text = |blocks: Vec<tidy::Known>| {
+        let registers = tidy::Registers::new(&native, &blocks);
+        let together = write::Together { registers: Some(&registers), outside: registers.after("go"), ..Default::default() };
+        let names = |op: usize, arg: usize| (op == 0 && arg == 1 || op == 1 && arg == 2).then_some("pos1");
+        let (text, exact) = write::write_together(&native, &script, &names, Some("go"), &together).unwrap();
+        let back = read::read_exact(&native, &text, Some("go"), &exact).unwrap();
+        assert_eq!(native::first_difference(&script, &back), None, "{text}");
+        text
+    };
+    let go = || block(Some("go"), script.clone(), 0);
+    assert!(!text(vec![go(), block(None, vec![call("script_go")], 1)]).contains("pos1"));
+    // read right after the call, by a caller's caller, by the next block of the record, by the next turn of a loop
+    assert!(text(vec![go(), block(None, vec![call("script_go"), take.clone()], 1)]).contains("pos1"));
+    let through = block(Some("through"), vec![call("script_go")], 1);
+    assert!(text(vec![go(), through, block(None, vec![call("script_through"), take.clone()], 2)]).contains("pos1"));
+    assert!(text(vec![go(), block(None, vec![call("script_go")], 1), block(None, vec![take.clone()], 1)]).contains("pos1"));
+    assert!(!text(vec![go(), block(None, vec![call("script_go")], 1), block(None, vec![take.clone()], 2)]).contains("pos1"));
+    let turn = vec![op(&atlas, "try_for_range", &[":i", "0", "3"]), take.clone(), call("script_go"), op(&atlas, "try_end", &[])];
+    assert!(text(vec![go(), block(None, turn, 1)]).contains("pos1"));
+    // made anew before it is read
+    assert!(!text(vec![go(), block(None, vec![call("script_go"), make.clone(), take.clone()], 1)]).contains("pos1"));
 }
 
 #[test]

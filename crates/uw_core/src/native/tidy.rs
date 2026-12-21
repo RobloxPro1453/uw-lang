@@ -231,6 +231,32 @@ pub(super) fn register_of(arg: &Arg) -> Option<Reg> {
     }
 }
 
+fn every_position() -> impl Iterator<Item = Reg> {
+    (0..REGISTERS).map(Reg::Position)
+}
+
+/// Does the operation give its first operand, a position, a wholly new value?
+pub(super) fn makes_position(name: &str) -> bool {
+    matches!(name, "init_position" | "copy_position")
+        || name.starts_with("position_transform_position_")
+        || name.contains("get_") && (name.ends_with("_position") || name.ends_with("_position_around_position"))
+}
+
+/// `position_set_x` sets axis 1, and so on.
+pub(super) fn axis_set(name: &str) -> Option<i64> {
+    match name {
+        "position_set_x" => Some(1),
+        "position_set_y" => Some(2),
+        "position_set_z" => Some(3),
+        _ => None,
+    }
+}
+
+/// One axis of a position, for [`Registers::reads_first`]: no register has such a number.
+fn axis_of(position: i64, axis: i64) -> Reg {
+    Reg::Position(position + axis * 1000)
+}
+
 /// The position registers `ops` hands to operations that take a position.
 pub fn positions(native: &Native, ops: &[Op]) -> HashSet<Reg> {
     let mut out = HashSet::new();
@@ -374,6 +400,8 @@ pub struct Known {
     pub ops: Vec<Op>,
     /// what the record's own texts, shown after it, fill in
     pub shown: HashSet<Reg>,
+    /// the blocks of one record have the same one: a script a block calls may leave a position for the next
+    pub record: usize,
 }
 
 impl Registers {
@@ -406,15 +434,41 @@ impl Registers {
                 break;
             }
         }
+        let mut by_record: HashMap<usize, Vec<(usize, HashSet<Reg>)>> = HashMap::new();
+        for (n, block) in blocks.iter().enumerate().filter(|(_, block)| block.script.is_none()) {
+            let mut reads = out.reads_first(native, &block.ops);
+            reads.retain(|reg| matches!(reg, Reg::Position(_)));
+            by_record.entry(block.record).or_default().push((n, reads));
+        }
+        // the engine may read what its own scripts leave
+        for script in blocks.iter().filter_map(|block| block.script.as_ref()).filter(|script| script.starts_with("game_")) {
+            out.after.insert(format!("script_{script}"), every_position().collect());
+        }
         // a script's callers, and what they read once it is done
         let mut calls: Vec<(String, Option<String>)> = Vec::new();
-        for block in blocks {
+        for (n, block) in blocks.iter().enumerate() {
+            let next: HashSet<Reg> = match block.script {
+                Some(_) => HashSet::new(),
+                None => by_record.get(&block.record).into_iter().flatten().filter(|(other, _)| *other != n).flat_map(|(_, reads)| reads.iter().copied()).collect(),
+            };
+            let mut loops: Vec<Option<usize>> = Vec::new();
             let caller = block.script.as_ref().map(|script| format!("script_{script}"));
             for (i, op) in block.ops.iter().enumerate() {
+                if op.code == native.codes.try_end {
+                    loops.pop();
+                } else if op.code == native.codes.try_begin {
+                    loops.push(None);
+                } else if native.op_of(op.code).is_some_and(|info| info.name.starts_with("try_for_")) {
+                    loops.push(Some(i));
+                }
                 if let (true, Some(Arg::Str(script))) = (op.code == native.codes.call_script, op.args.first()) {
                     let reads = out.reads_first(native, &block.ops[i + 1..]);
+                    // the loop it stands in comes round again
+                    let again = loops.iter().flatten().next().map(|start| out.reads_first(native, &block.ops[start + 1..i])).unwrap_or_default();
                     let after = out.after.entry(script.clone()).or_default();
                     after.extend(reads);
+                    after.extend(again.into_iter().filter(|reg| matches!(reg, Reg::Position(_))));
+                    after.extend(&next);
                     after.extend(&block.shown);
                     calls.push((script.clone(), caller.clone()));
                 }
@@ -437,7 +491,10 @@ impl Registers {
 
     /// What `ops`, with the scripts they call, give another value.
     pub fn given(&self, native: &Native, ops: &[Op]) -> HashSet<Reg> {
-        let mut out = HashSet::new();
+        let mut out = positions(native, ops);
+        if native.any_position(ops) {
+            out.extend(every_position());
+        }
         for op in ops {
             let Some(info) = native.op_of(op.code) else { continue };
             if op.code == native.codes.call_script {
@@ -454,6 +511,11 @@ impl Registers {
     /// What `script_x` and the scripts it calls give another value.
     pub fn touches(&self, script: &str) -> HashSet<Reg> {
         self.touches.get(script).cloned().unwrap_or_default()
+    }
+
+    /// May `script_x` use whatever position register it is told to?
+    pub(super) fn any_position(&self, script: &str) -> bool {
+        self.touches.get(script).is_some_and(|touches| every_position().all(|reg| touches.contains(&reg)))
     }
 
     /// What `script_x` reads that its caller set.
@@ -509,6 +571,26 @@ impl Registers {
                 continue;
             }
             let text_op = info.name.contains("str");
+            let position = |arg: &Arg| matches!(arg, Arg::Int(k) if (0..REGISTERS).contains(k));
+            for (n, arg) in op.args.iter().enumerate().filter(|(n, _)| native.takes_position(op.code, *n)) {
+                let Arg::Int(k) = arg else {
+                    reads.extend(every_position().filter(|reg| !set.contains(reg)));
+                    continue;
+                };
+                if !position(arg) || n == 0 && (makes_position(&info.name) || axis_set(&info.name).is_some()) {
+                    continue;
+                }
+                let axes: &[i64] = match info.name.as_str() {
+                    "position_get_x" => &[1],
+                    "position_get_y" => &[2],
+                    name if super::write::PLACED.contains(&name) => &[1, 2],
+                    _ => &[],
+                };
+                let known = set.contains(&Reg::Position(*k)) || !axes.is_empty() && axes.iter().all(|axis| set.contains(&axis_of(*k, *axis)));
+                if !known {
+                    reads.insert(Reg::Position(*k));
+                }
+            }
             let sets_first = info.name.starts_with("str_store_") || info.lhs && !info.name.starts_with("val_");
             for (n, arg) in op.args.iter().enumerate() {
                 let mut read = |reg: Reg| {
@@ -534,6 +616,13 @@ impl Registers {
             if sets_first {
                 set.extend(op.args.first().and_then(register_of));
             }
+            if let Some(Arg::Int(k)) = op.args.first().filter(|arg| position(arg)) {
+                if makes_position(&info.name) {
+                    set.extend([Reg::Position(*k), axis_of(*k, 1), axis_of(*k, 2)]);
+                } else if let Some(axis) = axis_set(&info.name) {
+                    set.insert(axis_of(*k, axis));
+                }
+            }
         }
         reads
     }
@@ -547,7 +636,13 @@ impl Native<'_> {
             Some(params) => params.get(n).map(String::as_str),
             None => info.signature.split('<').skip(1).nth(n).and_then(|part| part.split('>').next()),
         };
-        param.is_some_and(|param| param.contains("pos"))
+        // `position_x` and the age slider are numbers
+        param.is_some_and(|param| param.contains("pos") && !["_x", "_y", "_min", "_max", "slider_pos"].iter().any(|tail| param.ends_with(tail)))
+    }
+
+    /// Do `ops` use a position register whose number is worked out?
+    pub(super) fn any_position(&self, ops: &[Op]) -> bool {
+        ops.iter().any(|op| op.args.iter().enumerate().any(|(n, arg)| matches!(arg, Arg::Str(_)) && self.takes_position(op.code, n)))
     }
 
     /// Every text with a `{…}` a thing of the game carries (a string, a menu's text).
