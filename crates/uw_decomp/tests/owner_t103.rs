@@ -189,7 +189,7 @@ fn unknown_owner_names_the_file_and_line() {
     assert!(
         errors.iter().any(|error| error.contains("nowhere")
             && error.contains(&format!("line {line}"))
-            && error.contains("tanınmıyor")),
+            && error.contains("nothing in factions is called")),
         "{errors:?}"
     );
 

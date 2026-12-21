@@ -307,13 +307,32 @@ impl Words {
             false => fits,
         };
         match fits.as_slice() {
-            [] => Err(format!("nothing here is called `.{word}`")),
+            [] => Err(self.no_such(kind, word)),
             [first, rest @ ..] if rest.iter().all(|w| w.op == first.op) => Ok(first),
             many => {
                 let mut kinds: Vec<&str> = many.iter().map(|w| w.subject.as_str()).collect();
+                kinds.sort_unstable();
                 kinds.dedup();
-                Err(format!("`.{word}` could belong to: {}; name the operation itself", kinds.join(", ")))
+                let said: Vec<String> = kinds.iter().map(|kind| format!("`{kind}(…).{word}`")).collect();
+                Err(format!("say whose `.{word}` this is: {}", said.join(" or ")))
             }
+        }
+    }
+
+    /// Nothing is called `.word`: what comes near it, or everything there is when that is little.
+    fn no_such(&self, kind: Option<&str>, word: &str) -> String {
+        let own = |found: &&Word| found.has_object() && found.word != "slot" && kind.is_none_or(|kind| kind == found.subject);
+        let words: BTreeMap<&str, bool> = self.all().filter(own).map(|found| (found.word.as_str(), found.given().next().is_some())).collect();
+        let slots: HashSet<&str> = self.slot_words(kind).map(|(slot, _)| slot).collect();
+        let mut near = uw_atlas::near::near(word, words.keys().copied().chain(slots.iter().copied()));
+        if near.is_empty() && kind.is_some() && slots.is_empty() && words.len() <= 8 {
+            near = words.keys().copied().collect();
+        }
+        let whose = kind.map_or("nothing here is called".to_owned(), |kind| format!("`{kind}` has no"));
+        let said: Vec<String> = near.iter().map(|name| format!("`.{name}{}`", if words.get(name) == Some(&true) { "(…)" } else { "" })).collect();
+        match said.is_empty() {
+            true => format!("{whose} `.{word}`"),
+            false => format!("{whose} `.{word}`; there is {}", said.join(", ")),
         }
     }
 

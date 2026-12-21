@@ -690,6 +690,7 @@ fn head(line: usize, mut rest: &str) -> Res<Head> {
                 return Ok(out);
             }
             "when" => return Err((line, "expected a condition after `when`".to_owned())),
+            "say" | "reply" | "goto" | "close" => return Err((line, format!("write `{word}` on a line of its own"))),
             other => return Err((line, format!("expected `with …`, `when …` or `{{` here, not `{other}`"))),
         }
     }

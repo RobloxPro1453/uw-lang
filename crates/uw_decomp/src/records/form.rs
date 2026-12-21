@@ -83,6 +83,39 @@ pub(super) fn default_of(field: &Field) -> Option<Value> {
     }
 }
 
+/// What a new record may leave out though Native always says it. Only for reading: the text of Native's own
+/// records does say it.
+pub(super) fn unsaid(schema: &Schema, values: &mut [Option<Value>]) {
+    let at = |name: &str| schema.fields.iter().position(|field| field.name == name);
+    let name = at("name").and_then(|at| values.get(at).cloned().flatten());
+    // the kit's own `upgrade` fills these with 0 before it writes where a troop goes next
+    if schema.table == "troops" {
+        let last = values.iter().rposition(Option::is_some).unwrap_or(0);
+        for field in ["face_code_2", "troop_image", "upgrade_1"] {
+            if let Some(slot @ None) = at(field).filter(|at| *at < last).and_then(|at| values.get_mut(at)) {
+                *slot = Some(Value::Int("0".into()));
+            }
+        }
+    }
+    let known = [
+        ("troops", "plural_name", name),
+        ("troops", "face_code", Some(Value::Int("0".into()))),
+        ("quests", "description", Some(Value::Str(String::new()))),
+        ("factions", "ranks", Some(Value::List(Vec::new()))),
+        ("map_icons", "sound", Some(Value::Int("0".into()))),
+        ("presentations", "background_mesh", Some(Value::Int("0".into()))),
+        ("mission_templates", "mission_type", Some(Value::Int("-1".into()))),
+        ("mission_templates", "description", Some(Value::Str(String::new()))),
+    ];
+    for (table, field, value) in known {
+        if schema.table == table
+            && let Some(slot @ None) = at(field).and_then(|at| values.get_mut(at))
+        {
+            *slot = value;
+        }
+    }
+}
+
 /// `troop_flags` of a troop reads as `flags`.
 pub(super) fn short_name<'f>(schema: &Schema, field: &'f Field) -> &'f str {
     let short = field.name.strip_prefix(schema.kind.as_str()).and_then(|rest| rest.strip_prefix('_'));
@@ -1024,7 +1057,12 @@ impl<'t> Parser<'t, '_> {
             let constant = [format!("ti_on_{name}"), format!("ti_{name}")].iter().find_map(|name| atlas.constant(name));
             match constant {
                 Some(constant) => from_json(&constant.value),
-                None => return Err(format!("line {line}: the game has no moment called `{name}`")),
+                None => {
+                    let known = atlas.constants.iter().filter_map(|constant| constant.name.strip_prefix("ti_")).map(|name| name.strip_prefix("on_").unwrap_or(name));
+                    let near: Vec<String> = uw_atlas::near::near(&name, known).iter().map(|name| format!("`on {name}`")).collect();
+                    let near = if near.is_empty() { String::new() } else { format!("; there is {}", near.join(", ")) };
+                    return Err(format!("line {line}: the game has no moment called `{name}`{near}"));
+                }
             }
         } else if self.take("frame") {
             Value::Int("0".into())
@@ -1145,6 +1183,8 @@ impl<'t> Parser<'t, '_> {
         self.expect('{')?;
         let mask = |name: &str| atlas.constant(name).and_then(|c| c.value.as_u64()).unwrap_or(0);
         let (mut who, mut marks) = (mask("anyone"), 0);
+        // somebody the project adds: their number is known once every record is
+        let mut own: Option<String> = None;
         let (mut cond, mut said, mut body, mut voice) = (None, None, None, None);
         loop {
             self.skip_gaps();
@@ -1159,8 +1199,13 @@ impl<'t> Parser<'t, '_> {
                 "with" => {
                     let name = self.needed_word("who is talked to")?;
                     if name != "anyone" {
-                        let (index, flag) = partner(atlas, &name).ok_or_else(|| format!("line {line}: there is nobody called `{name}` (write `troop.<name>` or `party_template.<name>`)"))?;
-                        who = index | if flag { mask("party_tpl") } else { 0 };
+                        own = None;
+                        match partner(atlas, &name) {
+                            Some((index, flag)) => who = index | if flag { mask("party_tpl") } else { 0 },
+                            None if name.starts_with("troop.") => (who, own) = (0, Some(name)),
+                            None if name.starts_with("party_template.") => (who, own) = (mask("party_tpl"), Some(name)),
+                            None => return Err(format!("line {line}: there is nobody called `{name}` (write `troop.<name>` or `party_template.<name>`)")),
+                        }
                     }
                     self.skip_spaces();
                     if self.peek() == Some('[') {
@@ -1204,7 +1249,13 @@ impl<'t> Parser<'t, '_> {
         let (cond, said) = self.said(cond, said, line)?;
         let id = format!("dlga_{from}:{to}");
         let mut values = vec![
-            Value::Int((who | marks).to_string()),
+            match own {
+                Some(name) => {
+                    let (head, id) = name.split_once('.').unwrap_or(("", &name));
+                    own_ref(if head == "troop" { "troops" } else { "party_templates" }, id, who | marks)
+                }
+                None => Value::Int((who | marks).to_string()),
+            },
             Value::Str(from),
             cond,
             Value::Str(said),
@@ -1218,6 +1269,46 @@ impl<'t> Parser<'t, '_> {
 
 fn empty_block() -> Value {
     Value::Block(ops_to_json(&[]))
+}
+
+/// Stands for the number of a record the project adds, which is known once every record is read. No text a
+/// person writes begins so.
+const OWN: &str = "\u{1}own ";
+
+/// `my_guard` of `troops`, still without its number; `marks` are or-ed into it.
+pub(super) fn own_ref(table: &str, id: &str, marks: u64) -> Value {
+    Value::Str(format!("{OWN}{table} {id} {marks}"))
+}
+
+pub(super) fn owned(text: &str) -> Option<(&str, &str, u64)> {
+    let mut words = text.strip_prefix(OWN)?.split(' ');
+    Some((words.next()?, words.next()?, words.next()?.parse().ok()?))
+}
+
+/// The records of the project's own that a value names: `(table, id)`.
+pub fn own_refs<'v>(value: &'v Json, out: &mut Vec<(&'v str, &'v str)>) {
+    match value {
+        Json::String(text) => out.extend(owned(text).map(|(table, id, _)| (table, id))),
+        Json::Array(items) => items.iter().for_each(|item| own_refs(item, out)),
+        Json::Object(map) => map.values().for_each(|item| own_refs(item, out)),
+        _ => {}
+    }
+}
+
+/// Puts the numbers in. `find` gives the place of a record in its table.
+pub fn place_own_refs(value: &mut Json, find: &dyn Fn(&str, &str) -> Option<usize>) -> Result<(), String> {
+    match value {
+        Json::String(text) => {
+            if let Some((table, id, marks)) = owned(text) {
+                let at = find(table, id).ok_or_else(|| format!("nothing in {table} is called `{id}`"))?;
+                *value = Json::from(marks | at as u64);
+            }
+            Ok(())
+        }
+        Json::Array(items) => items.iter_mut().try_for_each(|item| place_own_refs(item, find)),
+        Json::Object(map) => map.values_mut().try_for_each(|item| place_own_refs(item, find)),
+        _ => Ok(()),
+    }
 }
 
 /// `troop.arena_master` as its table number, and whether it is a party template.

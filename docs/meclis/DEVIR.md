@@ -8,6 +8,7 @@ Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/
 - Sürüm 2 projeler değişmeden okunur; yeni kelimeler yalnız `Atlas::speaks()` iken ayrılmıştır.
 - 32/32, kitin kendi derlemesiyle karşılaştırıldı. Hâlâ numaralı yazmaç ataması: 4080, `require`: 1014 (kısaltılabilir).
 - Konum yazmaçları: `ui(x).position = (10, 700)` (718 satır; `write.rs` `placed`/`place_free`, okuyucu `read.rs` `place_at` boş `pos53..59`'u kurar). Bloğun kendi kurduğu konum adlı, betiklerde de: `tidy::Registers` konumları izler (`reads_first` eksen eksen, `needs`, `touches`, `after`; numarası hesapla bulunan konum varsa ad verilmez), `shape::nicknames` ad verir. Kalan `posN` 1.302: iki kod parçasının birbirine verdiği konumlar, gerçek anlaşma; motorun okuduğu `game_*` betikleri dahil. `==0/1` kalanları gerçek sayı (`cheat_mode` 2 ve 3 de olur). **Sıradaki dil işi:** betiğin konum döndürmesini/almasını adla söylemek (`fn` parametresi gibi), `require` (yaklaşık 1.000).
+- Projenin eklediği kayıt birbirini adla gösterir: numara yerine `form::own_ref` durur, `load.rs` sonda koyar; var mı diye `readable.rs` `record` bakar. Yalnız bitlerin en altındaki parça (`icon`) böyle olabilir.
 - Sahibinin PATH'indeki `uw` (`%LOCALAPPDATA%\UW\bin\uw.exe`) release alınmadığı için kendiliğinden yenilenmez: dil değişince yerel derlemeyi terminal paneliyle oraya kopyala (eskisi yanında `uw-0.3.1-yedek.exe`).
 - `examples/merchant/main.uw` ve `docs/.assets/` bu işin değil, commit'leme.
 

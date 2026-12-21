@@ -32,7 +32,7 @@ pub struct Exact {
     /// what the text calls Native's registers: `{hero_name}` is `{s4}`
     pub names: HashMap<String, Reg>,
     /// text registers the block's own texts may not have: a script it calls has them ([`clashes`])
-    pub avoid: HashSet<i64>,
+    pub avoid: HashSet<Reg>,
 }
 
 impl Exact {
@@ -67,7 +67,7 @@ impl Exact {
         Exact { lines: self.lines.clone(), blocks: HashMap::new(), names: self.names.clone(), avoid: self.avoid.clone() }
     }
     /// The same, for a block whose texts keep away from these registers.
-    pub fn avoiding(&self, avoid: HashSet<i64>) -> Exact {
+    pub fn avoiding(&self, avoid: HashSet<Reg>) -> Exact {
         Exact { avoid, ..self.clone() }
     }
     pub fn join(&mut self, other: Exact) {
@@ -237,28 +237,40 @@ pub(super) fn register_of(arg: &Arg) -> Option<Reg> {
     }
 }
 
-/// Does a text of `ops` say a register the reader hands out?
-pub fn keeps_text(ops: &[Op]) -> bool {
-    ops.iter().flat_map(|op| &op.args).any(|arg| {
-        matches!(arg, Arg::Str(text) if text.starts_with('@') && mentioned(text).iter().any(|reg| matches!(reg, Reg::Text(n) if super::read::FREE_TEXTS.contains(n))))
-    })
+/// Is it a register the reader gives a name of the block's own?
+fn is_handed_out(reg: Reg) -> bool {
+    match reg {
+        Reg::Text(n) => super::read::FREE_TEXTS.contains(&n),
+        Reg::Position(n) => super::read::OWN_POSITIONS.contains(&n),
+        Reg::Number(_) => false,
+    }
+}
+
+/// Do `ops` use a register the reader hands out?
+pub fn keeps_registers(native: &Native, ops: &[Op]) -> bool {
+    let texts = ops.iter().flat_map(|op| &op.args).filter_map(|arg| match arg {
+        Arg::Str(text) if text.starts_with('@') => Some(mentioned(text)),
+        _ => None,
+    });
+    texts.flatten().chain(positions(native, ops)).any(is_handed_out)
 }
 
 /// A block's text registers, of those the reader hands out, that a script it calls overwrites before the block
 /// reads them again. `changed` tells which blocks to look at.
-pub fn clashes(native: &Native, blocks: &[Known], registers: &Registers, changed: &dyn Fn(usize) -> bool) -> Vec<(usize, HashSet<i64>)> {
+pub fn clashes(native: &Native, blocks: &[Known], registers: &Registers, changed: &dyn Fn(usize) -> bool) -> Vec<(usize, HashSet<Reg>)> {
     let mut out = Vec::new();
     for (n, block) in blocks.iter().enumerate().filter(|(n, _)| changed(*n)) {
         let mut taken = HashSet::new();
         for (i, op) in block.ops.iter().enumerate() {
             let (true, Some(Arg::Str(script))) = (op.code == native.codes.call_script, op.args.first()) else { continue };
-            let touched = registers.touches(script);
+            let mut touched = registers.touches(script);
+            // a register whose number is worked out is one of the kit's
+            if registers.any_position(script) {
+                touched.retain(|reg| !matches!(reg, Reg::Position(_)));
+            }
             let mut read = registers.reads_first(native, &block.ops[i + 1..]);
             read.extend(outer_loop(native, &block.ops[..i]).map(|start| registers.reads_first(native, &block.ops[start + 1..i])).unwrap_or_default());
-            taken.extend(read.into_iter().filter(|reg| touched.contains(reg)).filter_map(|reg| match reg {
-                Reg::Text(n) if super::read::FREE_TEXTS.contains(&n) => Some(n),
-                _ => None,
-            }));
+            taken.extend(read.into_iter().filter(|reg| touched.contains(reg) && is_handed_out(*reg)));
         }
         if !taken.is_empty() {
             out.push((n, taken));

@@ -20,6 +20,7 @@ Hazırlık (bir kez): yeni bir terminal aç, `uw --version` yaz: `uw 0.4.0` deme
 - [ ] Hiç değişiklik yapmadan `uw build`: oyun açılıyor, haritaya geçiyor, kırmızı hata yok. **Sonuç:**
 - [ ] Ekrandaki yer: `presentations/budget_report.uw` 12. satırda `ui(overlay).position = (260, 650)` → `(500, 650)`. Oyunda haritada Reports → "View weekly budget report.": yalnız başlık sağa kaymalı. **Sonuç:**
 - [ ] Değişmemiş savaş: haydutlarla bir savaşa gir, askerlere "beni takip et" ve "yerini koru" de; eskisi gibi olmalı (konumlar artık adla yazılıyor). **Sonuç:**
+- [ ] Kendi askerin ve krallığın: `mine.uw` diye bir dosya aç, `faction my_land { name "My Land" coherence 0.9 }` ve `troop my_captain { name "My Captain" faction my_land }` yaz (her alan kendi satırında); `parties/towns/praven.uw` içinde `owner my_land`, `lord my_captain`. Yeni oyunda Praven'in sahibi "My Land" görünmeli. **Sonuç:**
 - [ ] Yeni yazıyla (sürüm 3) bir karşılama: `talks/ramun.uw` ilk `say` satırını değiştir, `uw build`, oyunda köle tüccarı Ramun'la konuş.
 - [ ] `uw new denemem`, `denemem/menus/camp.uw` içinde bir yazıyı değiştir, `uw build`, oyunda kamp kur: yeni yazı görünmeli. Türkçe harf de dene (ş, ğ).
 - [ ] Zed'de ve VS Code'da aynı klasörü aç: renkler, yazarken hata, tamamlama (sunucu ve dilbilgisi testlerle kanıtlı; editörün kendi penceresinde bakılmadı).

@@ -10,6 +10,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 /// Record schemas (`kit-meta/records/*.toml`) and the C5.2 `default` column.
+pub mod near;
 pub mod schema;
 pub mod speech;
 

@@ -461,7 +461,8 @@ fn parse_record<'t, 'c>(
     }
     p.skip_gaps();
     if p.peek() != Some('{') {
-        return Err(format!("line {}: expected `{{` after `{} {id}`", p.line, schema.kind));
+        let hint = if p.peek() == Some('"') { "; its texts go inside: `name \"…\"`" } else { "" };
+        return Err(format!("line {}: expected `{{` after `{} {id}`{hint}", p.line, schema.kind));
     }
     p.bump();
     // A project header is the record's game name (`faction swadia`): the id is its bare record id.
@@ -529,6 +530,13 @@ fn parse_record<'t, 'c>(
                         limit = max_field_index(schema)
                     ))
                 }
+                _ if atlas.is_some() => {
+                    let names = || schema.fields.iter().map(|field| form::short_name(schema, field)).filter(|name| *name != "id");
+                    let near = uw_atlas::near::near(&name, names());
+                    let there = if near.is_empty() { names().collect() } else { near };
+                    let there: Vec<String> = there.iter().map(|name| format!("`{name}`")).collect();
+                    return Err(format!("line {field_line}: unknown field `{name}`; there is {}", there.join(", ")));
+                }
                 _ => return Err(format!("line {field_line}: unknown field `{name}`")),
             },
         };
@@ -538,6 +546,11 @@ fn parse_record<'t, 'c>(
             if let Some(field) = field.filter(|field| field.ty != "raw") {
                 match encode_field(atlas, field, &value) {
                     Some(encoded) => value = encoded,
+                    None if atlas.speaks()
+                        && let Some(wrong) = parse_ty(&field.ty, field).ok().and_then(|ty| wrong_part(atlas, &ty, field, &value)) =>
+                    {
+                        return Err(format!("line {field_line}: `{name}` {wrong}"));
+                    }
                     None if holds_struct(&value) => {
                         return Err(format!("line {field_line}: a part of `{name}` has a name or a value it cannot have"));
                     }
@@ -572,6 +585,14 @@ fn parse_record<'t, 'c>(
             continue;
         };
         *slot = form::default_of(field);
+    }
+    if atlas.is_some() {
+        form::unsaid(schema, &mut values);
+        let needed = |(i, slot): (usize, &Option<Value>)| schema.fields.get(i).filter(|field| slot.is_none() && !field.optional);
+        let missing: Vec<String> = values.iter().enumerate().filter_map(needed).map(|field| format!("`{}`", form::short_name(schema, field))).collect();
+        if !missing.is_empty() {
+            return Err(format!("line {close_line}: this {} still needs {}; any other one of Native's shows how they look", schema.kind, missing.join(", ")));
+        }
     }
     for (i, slot) in values.iter().enumerate() {
         if slot.is_none() {
@@ -1214,6 +1235,8 @@ fn encode_ty(atlas: &Atlas, ty: &Ty, field: &Field, value: &Value) -> Option<Val
             _ => None,
         },
         Ty::NumberMilli => Some(value.clone()),
+        // a number written as it is, beside parts that have names
+        Ty::Ref(_) | Ty::Flags(_) | Ty::Bits if atlas.speaks() && matches!(value, Value::Int(_)) => Some(value.clone()),
         Ty::Ref(table) => encode_ref(atlas, table, field, value),
         Ty::Flags(prefixes) => encode_flags(atlas, field, prefixes, value),
         Ty::Bits => encode_bits(atlas, field, value),
@@ -1290,8 +1313,12 @@ fn encode_ref(atlas: &Atlas, table: &str, field: &Field, value: &Value) -> Optio
         .iter()
         .find(|entry| entry.id.as_deref() == Some(id))
         .or_else(|| entries.iter().find(|entry| entry.name.as_deref() == Some(id)))
-        .or_else(|| entries.iter().find(|entry| entry.name.as_deref() == Some(short)))?;
-    Some(Value::Int(entry.index.to_string()))
+        .or_else(|| entries.iter().find(|entry| entry.name.as_deref() == Some(short)));
+    match entry {
+        Some(entry) => Some(Value::Int(entry.index.to_string())),
+        // one the project adds; whoever reads the project knows whether it does
+        None => atlas.speaks().then(|| form::own_ref(table, short, 0)),
+    }
 }
 
 /// The integer a JSON constant holds, as a big unsigned integer.
@@ -1478,6 +1505,8 @@ fn encode_bits(atlas: &Atlas, field: &Field, value: &Value) -> Option<Value> {
     };
     let mut seen = vec![false; field.parts.len()];
     let mut total = Big::zero();
+    // `icon my_icon` of the project's own: its number is not known yet, and it stands in the lowest bits
+    let mut own = None;
     for (name, pair_value) in pairs {
         if name == "rest" {
             let Value::Int(text) = pair_value else { return None };
@@ -1489,13 +1518,29 @@ fn encode_bits(atlas: &Atlas, field: &Field, value: &Value) -> Option<Value> {
             return None;
         }
         seen[index] = true;
+        if let Some(late) = late_part(atlas, field, &field.parts[index], pair_value) {
+            own = Some(late);
+            continue;
+        }
         total = total.or(&encode_part(atlas, field, &field.parts[index], pair_value)?);
     }
     // a part nobody names is 0
     if let Some(filler) = field.filler.as_deref().filter(|_| pairs.iter().all(|(name, _)| name != "rest")) {
         total = total.add(&Big::parse(filler)?);
     }
-    Some(Value::Int(total.to_decimal()))
+    match own {
+        Some((table, id)) => Some(form::own_ref(&table, &id, total.to_decimal().parse().ok()?)),
+        None => Some(Value::Int(total.to_decimal())),
+    }
+}
+
+/// The record the project adds that a packed part names, when the part stands in the lowest bits.
+fn late_part(atlas: &Atlas, field: &Field, part: &BitPart, value: &Value) -> Option<(String, String)> {
+    if part.shift != 0 {
+        return None;
+    }
+    let Value::Str(text) = encode_ty(atlas, &parse_ty(part.ty.as_deref()?, field).ok()?, field, value)? else { return None };
+    form::owned(&text).map(|(table, id, _)| (table.to_owned(), id.to_owned()))
 }
 
 /// The packed number of one part. A `flags:` word is an absolute kit constant value, so it is
@@ -1527,6 +1572,51 @@ fn encode_part(atlas: &Atlas, field: &Field, part: &BitPart, value: &Value) -> O
         return None;
     }
     Some(raw.shl(part.shift))
+}
+
+/// What is wrong with a value that has no number: the first name in it that means nothing, or a number that is
+/// too big. Reads on after ``line 3: `flags` ``.
+fn wrong_part(atlas: &Atlas, ty: &Ty, field: &Field, value: &Value) -> Option<String> {
+    let there = |near: Vec<&str>| near.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ");
+    match (ty, value) {
+        (Ty::Flags(prefixes), Value::Ident(name)) => {
+            if field_flag(atlas, field, prefixes, name).is_some() {
+                return None;
+            }
+            let known = || atlas.constants.iter().flat_map(|constant| flag_starts(field, prefixes).filter_map(|start| constant.name.strip_prefix(start)));
+            let near = uw_atlas::near::near(name, known());
+            let near = if near.is_empty() { String::new() } else { format!("; it has {}", there(near)) };
+            Some(format!("has no `{name}`{near}"))
+        }
+        (Ty::Bits, Value::Struct(pairs)) => pairs.iter().filter(|(name, _)| name != "rest").find_map(|(name, given)| {
+            let names = || field.parts.iter().map(|part| part.name.as_str());
+            let Some(part) = field.parts.iter().find(|part| &part.name == name) else {
+                let near = uw_atlas::near::near(name, names());
+                return Some(format!("has no `{name}`; it has {}", there(if near.is_empty() { names().collect() } else { near })));
+            };
+            if let Some(wrong) = part.ty.as_deref().and_then(|ty| parse_ty(ty, field).ok()).and_then(|ty| wrong_part(atlas, &ty, field, given)) {
+                return Some(wrong);
+            }
+            if encode_part(atlas, field, part, given).is_some() || late_part(atlas, field, part, given).is_some() {
+                return None;
+            }
+            let most = Big::one().shl(part.width).sub(&Big::one())?.to_decimal();
+            Some(match given {
+                Value::Int(_) if part.ty.is_none() => format!("takes a `{name}` from 0 to {most}"),
+                _ => format!("cannot have this `{name}`"),
+            })
+        }),
+        (Ty::Bits, Value::List(items)) => {
+            let ty = parse_ty(field.parts.first()?.ty.as_deref()?, field).ok()?;
+            items.iter().find_map(|item| wrong_part(atlas, &ty, field, item))
+        }
+        (Ty::Flags(_), Value::List(items)) => items.iter().find_map(|item| wrong_part(atlas, ty, field, item)),
+        (Ty::List(ty), Value::List(items) | Value::Tuple(items)) => items.iter().find_map(|item| wrong_part(atlas, ty, field, item)),
+        (Ty::Tuple(each), Value::List(items) | Value::Tuple(items)) if each.len() == items.len() => {
+            each.iter().zip(items).find_map(|(ty, item)| wrong_part(atlas, ty, field, item))
+        }
+        _ => None,
+    }
 }
 
 /// Unsigned arbitrary-precision integer for bit masks and shifts: 32-bit limbs, little-endian.

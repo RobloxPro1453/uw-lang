@@ -393,6 +393,24 @@ fn a_text_kept_over_a_call_is_not_overwritten() {
 }
 
 #[test]
+fn a_position_with_a_name_gets_a_register() {
+    let atlas = atlas();
+    let native = Native::new(&atlas).unwrap();
+    let ops = read::read(&native, "spot = agent(1).position\nother = agent(2).position\nagent(3).position = spot\nagent(4).position = other\n", None).unwrap();
+    let number = |arg: &Arg| match arg { Arg::Int(n) => *n, Arg::Str(name) => panic!("{name} is no position") };
+    let (spot, other) = (number(&ops[0].args[0]), number(&ops[1].args[0]));
+    assert!((40..52).contains(&spot) && (40..52).contains(&other) && spot != other, "{spot} {other}");
+    assert_eq!((number(&ops[2].args[1]), number(&ops[3].args[1])), (spot, other));
+    // the same register on both sides of a call is a clash here too
+    let inner = read::read(&native, "spot = agent(1).position\nagent(2).position = spot\n", Some("inner")).unwrap();
+    let mut outer = inner.clone();
+    outer.insert(1, Op { code: atlas.op("call_script").unwrap().code, args: vec![Arg::Str("script_inner".into())] });
+    let block = |script: &str, ops: &[Op], record: usize| tidy::Known { script: Some(script.to_owned()), ops: ops.to_vec(), shown: Default::default(), record };
+    let blocks = [block("inner", &inner, 0), block("outer", &outer, 1)];
+    assert_eq!(tidy::clashes(&native, &blocks, &tidy::Registers::new(&native, &blocks), &|_| true).len(), 1);
+}
+
+#[test]
 fn a_new_position_is_written_where_it_is_used() {
     let atlas = atlas();
     let native = Native::new(&atlas).unwrap();

@@ -4,6 +4,9 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-21 · Okunaklı Native 4: modcu gibi yazma denemesi
+Küçük özellikler sıfırdan yazıldı, takılan yer düzeltildi: projenin kendi kayıtları birbirini tanıyor (`form::own_ref` yer tutar, `load.rs` her tablo sıralanınca numarayı koyar), konum adları kendi yazmacını alır (`spot = agent(x).position` sessizce yanlıştı), yeni kayıtta gereksiz alanlar istenmez (`form::unsaid`), hatalar doğru adı söyler (`uw_atlas::near`, `records::wrong_part`). 32/32 aynı, eski proje kopyası aynı, dilbilgisi 4.997/4.997. Oyunda denenmedi (CHECKUP). Sıradaki: konumu `fn`'e adla verip alma, `require`, ses kaydının `field_1` adları.
+
 ## 2026-12-21 · Okunaklı Native 3c: betiklerde konum adı
 `Registers` artık konumları da izliyor (okunan, çağrılanın bozduğu, çağıranın sonra okuduğu; x/y eksenleri ayrı; döngünün başa dönüşü ve aynı kaydın sonraki bloğu dahil). `posN` 3.356 → 1.302; `ui(x).position = (…)` 612 → 718. 32/32 aynı, eski proje kopyası aynı, dilbilgisi 4.997/4.997; iki dosyası değiştirilmiş proje yalnız o iki kaydı değiştirdi. `cheat_mode == 1` sayı olarak kaldı (Native'de 2 ve 3 de var). Sahibinin PATH'indeki `uw` 0.3.1'di, 0.4.0 yerel derlemesiyle değiştirildi. Oyunda denenmedi (CHECKUP).
 Ayrıca kanıtlandı ve düzeldi: birbirini çağıran iki kendi `fn`'i metnini aynı yazmaçta tutabiliyordu (yanlış ad görünürdü). `tidy::clashes` bulur, `Project::texts_clash` kayıtları başka yazmaçla yeniden okutur; kendini çağıran `fn` hata alır.

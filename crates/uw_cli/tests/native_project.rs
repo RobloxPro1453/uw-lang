@@ -161,6 +161,39 @@ fn the_whole_game_is_written_read_back_and_changed_in_place() {
     assert!(text.contains("mine.uw: line 4") && text.contains("wagee"), "{text}");
     change(&dir.join("mine.uw"), "wagee", "wage");
 
+    // what a project adds can name each other, in any order and in any file
+    let own = "talk start with troop.my_guard {\n    say \"Halt!\"\n    close\n}\n\nparty my_fort {\n    name \"Fort\"\n    faction my_land\n    flags {icon my_icon}\n    \
+               initial_coordinates (1, 2)\n    stacks [(my_guard, 5, 0)]\n}\n\ntroop my_guard {\n    name \"Guard\"\n    faction my_land\n    inventory [my_blade]\n    upgrade_1 my_captain\n}\n\n\
+               troop my_captain {\n    name \"Captain\"\n    faction my_land\n}\n\nitem my_blade {\n    name \"Blade\"\n    value 5\n}\n\nmap_icon my_icon {\n    mesh_name bandit_a\n    scale 0.1\n}\n\n\
+               faction my_land {\n    name \"Land\"\n    coherence 0.9\n}\n";
+    std::fs::write(dir.join("own.uw"), own).expect("write");
+    let praven = dir.join("parties/towns/praven.uw");
+    let before = std::fs::read_to_string(&praven).expect("praven");
+    std::fs::write(&praven, before.replacen("owner swadia", "owner my_land", 1).replacen("lord king_harlaus", "lord my_captain", 1)).expect("write");
+    let (ok, text) = uw(&["check", project, "--atlas", atlas]);
+    assert!(ok, "{text}");
+    std::fs::write(&praven, before).expect("write");
+    // what is wrong in a record is said by name
+    let wrong = [
+        ("faction my_land\n    inventory", "faction my_lnd\n    inventory", "nothing in factions is called `my_lnd`"),
+        ("inventory [my_blade]", "flags [is_merchnt]", "`flags` has no `is_merchnt`; it has `is_merchant`"),
+        ("inventory [my_blade]", "skills {ridding 3}", "`skills` has no `ridding`; it has `riding`"),
+        ("    value 5\n", "", "this item still needs `value`"),
+        ("with troop.my_guard", "with troop.my_gurd", "nothing in troops is called `my_gurd`"),
+        ("faction my_land {", "function my_land {", "it is `fn` here"),
+    ];
+    std::fs::remove_file(dir.join("own.uw")).expect("remove");
+    for (n, (from, to, _)) in wrong.iter().enumerate() {
+        assert!(own.contains(from), "{from}");
+        std::fs::write(dir.join(format!("own{n}.uw")), own.replacen(from, to, 1)).expect("write");
+    }
+    let (ok, text) = uw(&["check", project, "--atlas", atlas]);
+    assert!(!ok, "{text}");
+    for (n, (.., said)) in wrong.iter().enumerate() {
+        assert!(text.lines().any(|line| line.contains(&format!("own{n}.uw: line ")) && line.contains(said)), "`{said}` is not said of own{n}.uw:\n{text}");
+        std::fs::remove_file(dir.join(format!("own{n}.uw"))).expect("remove");
+    }
+
     // so is a name nobody has, and everything that still uses what was taken out
     change(&dir.join("menus/camp.uw"), "camp_mode = true", "camp_mod = true");
     let (ok, text) = uw(&["check", project, "--atlas", atlas]);

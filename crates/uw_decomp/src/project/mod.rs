@@ -162,6 +162,33 @@ pub fn kind_meant(word: &str) -> &str {
     KINDS.iter().find(|(_, said)| *said == word).map_or(word, |(kit, _)| kit)
 }
 
+/// What to say of a piece of a file that begins with no kind of record.
+fn not_a_record(record: &str, known: &HashMap<&str, &Schema>) -> String {
+    let first = record.trim_start().lines().next().unwrap_or("");
+    let word = first.split_whitespace().next().unwrap_or("");
+    if first.split_whitespace().nth(1).is_some_and(|sign| matches!(sign, "=" | "+=" | "-=")) {
+        return format!(
+            "`{word}` gets its value inside a `fn`, an `every … hours` or an `on …`; a `global.` variable starts at 0, and a number that never changes is `const name = 5`"
+        );
+    }
+    // what other languages say
+    let meant = match word {
+        "function" | "func" | "def" | "script" | "sub" => Some("fn"),
+        "dialog" | "dialogue" | "conversation" => Some("talk"),
+        "event" | "when" => Some("on"),
+        "timer" => Some("every"),
+        _ => None,
+    };
+    if let Some(meant) = meant {
+        return format!("a file has no `{word}`; it is `{meant}` here");
+    }
+    let kinds = ["every", "on", "const"].into_iter().chain(known.keys().map(|kind| kind_said(kind)));
+    match uw_atlas::near::near(word, kinds).first() {
+        Some(near) => format!("a file has no `{word}`; did you mean `{near}`?"),
+        None => format!("a file has no `{word}`; it has `fn`, `every`, `on`, `const`, `menu`, `talk`, `mission`, `troop`, `item`, `party`, …"),
+    }
+}
+
 /// The folder a project keeps a table's records in, `path` being the kit's way to say it.
 fn place(path: String) -> String {
     for (table, folder) in [("scripts/", "functions/"), ("mission_templates/", "missions/"), ("dialogs/", "talks/")] {
