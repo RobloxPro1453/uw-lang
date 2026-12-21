@@ -4,6 +4,10 @@ En üstte en yeni. Kayıt başına **en çok 5 satır**: ne yapıldı, ne bulund
 
 > Kayıtlar tarihçedir; güncel ölçüler `docs/ROADMAP.md` ve `docs/meclis/DEVIR.md`'de.
 
+## 2026-12-22 · Pascal yazısı ve kartlar (P1–P4)
+`uw new` artık Pascal yazar (`native_text = 4`, `uw_core/src/pascal/`); krallık tek kartta (`project/cards.rs` + veri `kit-meta/links.toml`): grup içine yerleşir, sırayla okunan listelerin hepsinde eşi olur, başlangıç değerleri Native'in verdiği yere yazılır. Native'in kendi kartları da bunları gösterir (`king`, `banner`, `renown`, `foodBonus`…).
+Doğrulama: 12.815/12.815 kayıt, 32/32 dosya aynı; yeni krallık ve değiştirilmiş Swadia derlemesinde her fark tek tek okundu. Bulgu: bir kaydın adı `1` olabiliyor (sayıyla karışıyordu). Oyunda denenmedi (CHECKUP). Eksik: kitapta olmayan bağ için uyarı; yeni şehir (`.sco` kopyası). Sıradaki: P5.
+
 ## 2026-12-21 · Okunaklı Native 4: modcu gibi yazma denemesi
 Küçük özellikler sıfırdan yazıldı, takılan yer düzeltildi: projenin kendi kayıtları birbirini tanıyor (`form::own_ref` yer tutar, `load.rs` her tablo sıralanınca numarayı koyar), konum adları kendi yazmacını alır (`spot = agent(x).position` sessizce yanlıştı), yeni kayıtta gereksiz alanlar istenmez (`form::unsaid`), hatalar doğru adı söyler (`uw_atlas::near`, `records::wrong_part`). 32/32 aynı, eski proje kopyası aynı, dilbilgisi 4.997/4.997. Oyunda denenmedi (CHECKUP). Sıradaki: konumu `fn`'e adla verip alma, `require`, ses kaydının `field_1` adları.
 
@@ -32,17 +36,3 @@ Studio önce 5 sayfaya indirildi (`a7c4c1df`), sonra sahibi rafa kaldırdı. `RO
 ## 2026-12-19 · Studio Araç Merkezi A1+A2 (sahibi: "başla bitir")
 `ARAC_MERKEZI_PLANI`: `studio/src-tauri/tools/catalog.json` (6 araç, yalnız üst veri) + `tool_hub.rs` (sistem `curl.exe`, yalnız HTTPS ve izinli GitHub adresleri, SHA-256, zip-slip engeli, İndirilenler'den elle kurulum, `validate_launchable_exe` ile açma) + "Araçlar" sayfası. Doğrulama: `tool_hub` testleri 3/3, `tsc` temiz, OpenBRF Redux gerçekten indi ve kuruldu (SHA-256 kataloğa sabitlendi). Açılmadı (sahibi bilgisayarda çalışıyordu). Sıradaki: A0 elle 1.174 denemesi (CHECKUP), A3 `.txt` geri getirme köprüsü.
 
-## 2026-12-19 · Kayıt sayfaları "kart" kalıbı (sahibi: "her sayfada kitap kadar yazı")
-Beceriler `ux-psychology-tr`/`ui-design-review-tr`/`beautiful-ui-builder-tr` ile: Birlik sayfası sekmesiz karakter kartı (Kim/Güç/Silah ustalığı/Teçhizat, gerisi tek kapalı "Daha fazla ayar"), Eşya kartı (fiyat + türe göre ana değerler), SchemaForm ilk grup açık gerisi katlı, fraksiyon rengi renk seçici, `itp_merchandise` uyarısı kalktı. Doğrulama: `tsc` temiz, workshopModel 26/26, tarayıcıda (mock) Birlik/Eşya/Fraksiyon. Sıradaki: Oyun ayarları, Diyalog, Harita, Dosya kitaplığı aynı "önce iş, sonra ayrıntı" kalıbına.
-
-## 2026-12-19 · Studio sayfa sadeleştirmesi (tüm sayfalar) + ağaç portreleri
-Menü çubuğu tek "Menü" düğmesi; Eşyalar kullanımı sekmede; ağaçta "Portreleri çiz" (tek 3B görünüm sırayla çizer, `scene3d.snapshot`, oturum önbelleği; masaüstünde denenmedi, CHECKUP). Genel bakış görev bağlantıları; Oyun ayarları/Diyalog/Ekranlar/Harita/Dosya kitaplığı kit ayrıntıları `uw-dev` arkasında. Dosya kitaplığı boş yedek listesinde çöküyordu: düzeldi. Doğrulama: `tsc` temiz, tarayıcıda (mock) sayfalar gezildi.
-
-## 2026-12-19 · Terfi ağacı + Eşyalar sayfası
-Birlikler'de "Terfi ağacı" görünümü (`upgradeTree.ts` testli yerleşim, `UpgradeTreeView.tsx`): plan/parşömen zemin, rol madalyonları, ortak hedefe tek bağ, döngü kesilir; tıklanan birlik yandaki tek canlı 3B önizlemede (düğüm başı portre yok: WebGL bağlam sınırı ~16; sıradaki iş tek görünmez çizicide sırayla portre üretmek). ItemForm belge başlığı ve kit dilsiz. Kalan: ItemRail sağ sütunu sekmeye, üst menü çubuğu, Genel bakış/Harita/Diyalog/Ekranlar/Oyun ayarları. Doğrulama: `tsc` temiz, ağaç testleri 3/3, tarayıcıda Koyu+UWLANG (3B tarayıcı modunda çizilmez).
-
-## 2026-12-19 · Studio kurgusu baştan (gezinme + belge sayfası)
-Sahibi "hâlâ kusmuk" dedi; kurgu IDE'den mod atölyesine çevrildi (`TASARIM_SISTEMI.md` §5): `NavSidebar` (kelimeli alanlar, "Oyunda dene"), sekme şeritleri gizli (kod hariç), ikon çubuğu ve kalıcı dosya ağacı kalktı. Kayıt sayfası belge: TroopForm (Genel/Nitelikler/Ekipman/Bağlantılar, sağ sütun sekmelere), SchemaForm (Alanlar/Bağlantılar), seçiciler adla, boş sayfa eylemli. Bulgu: yüz kodları 2^53'ü aşınca `6.72e+57` gösteriliyordu (test eklendi). Doğrulama: `tsc` temiz, tablo testleri 26/26, tarayıcıda Koyu ve UWLANG. Sıradaki: Eşyalar formu (ItemForm/ItemRail), Genel bakış, Harita, Diyalog, Ekranlar aynı kalıba; üst menü çubuğu sadeleştirme.
-
-## 2026-12-19 · Studio eleştirisi + tasarım sistemi + tarayıcı önizleme
-Studio tarayıcıda gerçek veriyle açılıyor (`npm run dev:mock`); her panel görüntülendi, eleştiri `docs/bilgi/studio_gorunus/ELESTIRI.md`. Tasarım sistemi `TASARIM_SISTEMI.md` (sahibi: Koyu/Açık sade kurumsal, UWLANG ortaçağ dokunuşlu): 5 adımlı yazı ölçeği bütün Studio'ya uygulandı (2.071 yer), geliştirici ayrıntıları anahtarı (Ayarlar). Tablo Editörü: 14 düğme → arama + Projem/Tümü + Yeni + ⋯ + tek Kaydet; kit satırları/kilit tahmini/durum satırı gizli; Kimlik, Terfi ve terfi ağacı önek hataları düzeldi. Güvenlik: geri yükleme özetsiz yapılamaz. Doğrulama: `tsc` temiz, tablo testleri 25/25, tarayıcıda üç tema. Sıradaki: G08 diğer panelleri aynı kalıba.

@@ -2,6 +2,21 @@
 
 `docs/PROGRESS.md`'den taşındı; en üstte en yeni.
 
+## 2026-12-19 · Kayıt sayfaları "kart" kalıbı (sahibi: "her sayfada kitap kadar yazı")
+Beceriler `ux-psychology-tr`/`ui-design-review-tr`/`beautiful-ui-builder-tr` ile: Birlik sayfası sekmesiz karakter kartı (Kim/Güç/Silah ustalığı/Teçhizat, gerisi tek kapalı "Daha fazla ayar"), Eşya kartı (fiyat + türe göre ana değerler), SchemaForm ilk grup açık gerisi katlı, fraksiyon rengi renk seçici, `itp_merchandise` uyarısı kalktı. Doğrulama: `tsc` temiz, workshopModel 26/26, tarayıcıda (mock) Birlik/Eşya/Fraksiyon. Sıradaki: Oyun ayarları, Diyalog, Harita, Dosya kitaplığı aynı "önce iş, sonra ayrıntı" kalıbına.
+
+## 2026-12-19 · Studio sayfa sadeleştirmesi (tüm sayfalar) + ağaç portreleri
+Menü çubuğu tek "Menü" düğmesi; Eşyalar kullanımı sekmede; ağaçta "Portreleri çiz" (tek 3B görünüm sırayla çizer, `scene3d.snapshot`, oturum önbelleği; masaüstünde denenmedi, CHECKUP). Genel bakış görev bağlantıları; Oyun ayarları/Diyalog/Ekranlar/Harita/Dosya kitaplığı kit ayrıntıları `uw-dev` arkasında. Dosya kitaplığı boş yedek listesinde çöküyordu: düzeldi. Doğrulama: `tsc` temiz, tarayıcıda (mock) sayfalar gezildi.
+
+## 2026-12-19 · Terfi ağacı + Eşyalar sayfası
+Birlikler'de "Terfi ağacı" görünümü (`upgradeTree.ts` testli yerleşim, `UpgradeTreeView.tsx`): plan/parşömen zemin, rol madalyonları, ortak hedefe tek bağ, döngü kesilir; tıklanan birlik yandaki tek canlı 3B önizlemede (düğüm başı portre yok: WebGL bağlam sınırı ~16; sıradaki iş tek görünmez çizicide sırayla portre üretmek). ItemForm belge başlığı ve kit dilsiz. Kalan: ItemRail sağ sütunu sekmeye, üst menü çubuğu, Genel bakış/Harita/Diyalog/Ekranlar/Oyun ayarları. Doğrulama: `tsc` temiz, ağaç testleri 3/3, tarayıcıda Koyu+UWLANG (3B tarayıcı modunda çizilmez).
+
+## 2026-12-19 · Studio kurgusu baştan (gezinme + belge sayfası)
+Sahibi "hâlâ kusmuk" dedi; kurgu IDE'den mod atölyesine çevrildi (`TASARIM_SISTEMI.md` §5): `NavSidebar` (kelimeli alanlar, "Oyunda dene"), sekme şeritleri gizli (kod hariç), ikon çubuğu ve kalıcı dosya ağacı kalktı. Kayıt sayfası belge: TroopForm (Genel/Nitelikler/Ekipman/Bağlantılar, sağ sütun sekmelere), SchemaForm (Alanlar/Bağlantılar), seçiciler adla, boş sayfa eylemli. Bulgu: yüz kodları 2^53'ü aşınca `6.72e+57` gösteriliyordu (test eklendi). Doğrulama: `tsc` temiz, tablo testleri 26/26, tarayıcıda Koyu ve UWLANG. Sıradaki: Eşyalar formu (ItemForm/ItemRail), Genel bakış, Harita, Diyalog, Ekranlar aynı kalıba; üst menü çubuğu sadeleştirme.
+
+## 2026-12-19 · Studio eleştirisi + tasarım sistemi + tarayıcı önizleme
+Studio tarayıcıda gerçek veriyle açılıyor (`npm run dev:mock`); her panel görüntülendi, eleştiri `docs/bilgi/studio_gorunus/ELESTIRI.md`. Tasarım sistemi `TASARIM_SISTEMI.md` (sahibi: Koyu/Açık sade kurumsal, UWLANG ortaçağ dokunuşlu): 5 adımlı yazı ölçeği bütün Studio'ya uygulandı (2.071 yer), geliştirici ayrıntıları anahtarı (Ayarlar). Tablo Editörü: 14 düğme → arama + Projem/Tümü + Yeni + ⋯ + tek Kaydet; kit satırları/kilit tahmini/durum satırı gizli; Kimlik, Terfi ve terfi ağacı önek hataları düzeldi. Güvenlik: geri yükleme özetsiz yapılamaz. Doğrulama: `tsc` temiz, tablo testleri 25/25, tarayıcıda üç tema. Sıradaki: G08 diğer panelleri aynı kalıba.
+
 ## 2026-12-18 · Serbest klasör düzeni + import/as + Studio/LSP/rapor turları (`7ddb2f24..2e8ce7bf`)
 UW klasör adı dayatmıyor: `main.uw` ve `import a.b`/`as` her klasörden çalışır, aynı adlı dosyalar yol-türevi özellik adı alır; kayıtlı motor adları ve `slots.lock` modül adları korunur. Studio/LSP/rapor turları: Explorer import ekle/kaldır + lock-güvenli taşıma, tablolar her klasörü okur, LSP anahat/referans/rename, `uw report` akış maliyetleri + import ağacı, VS Code LSP istemcisi (`vendor/languageclient.js`) + `uw install-editor`. Dil: `on x(..) max N`, `wait olay(..) when` (golden `on_max_two_wait`, `wait_event_when`), dinleyiciler import sırasıyla; `uw_sim` akış testleri. Doğrulama: `cargo test --test docs_map -p uw_cli -q` + hedefli testler. Sıradaki: sahip CHECKUP oyun turu ve L4 elle VSIX sınavı.
 

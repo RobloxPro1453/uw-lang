@@ -1,8 +1,17 @@
-# Devir (2026-12-20: 0.4.0, `uw new` = okunaklı Native, silme ve editör desteğiyle — resmî v1 %57,1 · çekirdek %69,4 · `uw view` %95,3)
+# Devir (2026-12-22: Pascal yazısı ve krallık kartı; release alınmadı)
 
 Okuma sırası: bu dosya → `docs/BILGI_DIZINI.md`. Ölçüm standardı: `docs/bilgi/ilerleme-yuzdesi.md`.
 
-## Son biten iş (2026-12-20): yazı Module System'e benzemiyor
+## Son biten iş (2026-12-22): Pascal ve kartlar
+
+- Tasarım ve plan: `docs/DIL_PASCAL.md` (sahibi onayladı, tam yetki verdi). P1–P4 kodu bitti, oyunda denenmedi. **Sıradaki: P5** (resim, yüz, ana menü, `game` kartı).
+- `*.uw` (Pascal) → `project/source.rs` düz metne çevirir → kanıtlı arka uç. `.uw/native.things` çıplak adların türünü tutar.
+- Kart: `project/cards.rs` (`take` alanı olmayan satırları ayırır, `partners` sıralı listeler, `start` başlangıç değerleri, `of_native` Native kartlarına yazar), `project/place.rs` (grup içine yerleştirme, kayan numaralar). Yeni bağ eklemek = `kit-meta/links.toml` satırı.
+- Karttaki değer Native'inkiyle aynıysa kart susar, betikte yapılan değişiklik geçer; farklıysa kart kazanır.
+- **Açık (P4):** kitapta olmayan bağ için uyarı yok; yeni şehir/köy sahneleri `.sco` kopyası ister; modcunun kendi kart türü; ad kitabı (`Culture_1`, `slotTroop_2aryMoralityType`, `reg3`).
+- Kapsam tabanı (1.734 grup, `py/silent_links.py`) ve sıralı liste taraması (`py/parallel_lists.py`) yeniden üretilebilir.
+
+## Önceki iş (2026-12-20): yazı Module System'e benzemiyor
 
 - `uw new` artık `native_text = 3` yazar: konuşma ağacı (`project/talk.rs`), numarasız harita olayları (`project/moments.rs`), UW adları (`uw_atlas/src/speech.rs`), `fn`/`mission` (`project::kind_said`), `spawn` satırları (`records/form.rs`). Kanonik metin ve `.uw/native.sums` eski adlarla (`script …`) kalır.
 - Sürüm 2 projeler değişmeden okunur; yeni kelimeler yalnız `Atlas::speaks()` iken ayrılmıştır.

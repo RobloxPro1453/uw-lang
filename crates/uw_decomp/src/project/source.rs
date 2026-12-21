@@ -30,7 +30,7 @@ impl Sources {
             return Sources { texts: raw.into_iter().map(|(file, text)| (file.clone(), text)).collect(), things: Things::default() };
         }
         let mut things = Things::default();
-        things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default());
+        things.add_plain(&std::fs::read_to_string(dir.join(THINGS)).unwrap_or_default(), &str::to_owned);
         raw.iter().filter_map(|(_, text)| text.as_ref().ok()).for_each(|text| things.add_pascal(text, &|kind| super::kind_meant(kind).to_owned()));
         let texts = each(raw, &|(file, text)| {
             let text = text.and_then(|text| pascal::read(&text, &things).map_err(|e| format!("{}: {e}", file.display())));
@@ -63,7 +63,7 @@ pub fn to_pascal(dir: &Path) -> Result<(), String> {
     files.retain(|file| file.file_name().is_none_or(|name| name != NAMES));
     let texts = files.iter().map(|file| Ok((file, raw(file)?))).collect::<Result<Vec<_>, String>>()?;
     let mut things = Things::default();
-    texts.iter().for_each(|(_, text)| things.add_plain(text));
+    texts.iter().for_each(|(_, text)| things.add_plain(text, &|kind| super::kind_meant(kind).to_owned()));
     let written = each(texts, &|(file, text)| {
         let step = pascal::write(&text, &things).map_err(|e| e.to_string()).and_then(|out| {
             pascal::same_plain(&text, &pascal::read(&out, &things).map_err(|e| e.to_string())?).map(|()| out)

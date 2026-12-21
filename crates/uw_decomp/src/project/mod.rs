@@ -1182,7 +1182,7 @@ oyunun açılış penceresinden modu seç. `uw new --check .` neyi değiştirdi�
 
 - `functions/`: oyunun kuralları (`give_center_to_lord` bir kaleyi bir lorda verir)
 - `talks/`, `menus/`: konuşmalar ve haritadaki menüler; `map_events.uw`: haritada belli aralıkla olanlar
-- `missions/`: savaş, kuşatma, şehir gezme; `troops/`, `parties/`, `factions/`, `items/`: oyundakiler
+- `missions/`: savaş, kuşatma, şehir gezme; `troops/`, `parties/`, `factions/`, `items/`: oyundakiler (bir krallığın her şeyi tek kartta: `factions/swadia.uw`)
 - `strings.uw`, `languages/`: yazılar ve çevirileri; `names.uw`: okunur adlar (`praven` = `p_town_6`)
 
 Her şey herhangi bir `.uw` dosyasına yazılır; silmek için dosyadan sil:

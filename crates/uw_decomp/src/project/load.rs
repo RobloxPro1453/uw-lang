@@ -461,8 +461,8 @@ pub fn load_with_owners_names_and_lords(
             let lord = if schema.table == "parties" { super::take_lord(&mut record) } else { None };
             let place = if second_text { super::place::take(&mut record) } else { None };
             let place = place.or_else(|| super::cards::place(piece.card).map(|place| (place, 0)));
-            let given = if second_text { super::cards::take(&mut record, schema, piece.card) } else { Vec::new() };
             let record_names = super::take_names(&mut record, schema);
+            let given = if second_text { super::cards::take(&mut record, schema, piece.card) } else { Vec::new() };
             match parse(schema, &record) {
                 Ok((id, value)) => {
                     if let Some((owner, offset)) = owner {
@@ -675,6 +675,10 @@ pub fn load_with_owners_names_and_lords(
         result.insert(schema.table.clone(), values);
     }
 
+    // the cards go in with the talk, the last table; a folder without it cannot take them
+    for card in &cards {
+        errors.extend(card.given.iter().map(|given| format!("{}: `{}` is not a field of this record", (card.said)(given.line), given.word)));
+    }
     if errors.is_empty() {
         Ok(Loaded { records: result, owners, names, lords, removed })
     } else {
