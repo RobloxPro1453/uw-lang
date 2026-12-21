@@ -234,7 +234,7 @@ fn a_record_that_does_not_round_trip_fails_the_run() {
     assert_eq!(words(records, "factions"), ["factions", "2", "records,", "exact", "0,", "failed", "2"]);
     assert_eq!(words(records, "TOTAL"), ["TOTAL", "2", "records,", "exact", "0,", "failed", "2"]);
     assert!(records.contains("record failures:"), "{records}");
-    assert!(records.contains("missing required field `colour`"), "{records}");
+    assert!(records.contains("still needs `colour`"), "{records}");
 
     std::fs::remove_dir_all(&root).ok();
 }

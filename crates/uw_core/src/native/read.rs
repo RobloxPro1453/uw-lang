@@ -25,7 +25,10 @@ pub fn read_exact(native: &Native, text: &str, script: Option<&str>, exact: &Exa
     // scripts that call each other should not reach for the same one first
     let turn = script.map_or(0, |name| name.bytes().fold(0usize, |sum, byte| sum.wrapping_mul(31).wrapping_add(byte.into())));
     block.free.rotate_left(turn % FREE_TEXTS.len());
-    block.free.retain(|n| !exact.avoid.contains(n) && !exact.names.values().any(|reg| *reg == Reg::Text(*n)));
+    let open = |reg: Reg| !exact.avoid.contains(&reg) && !exact.names.values().any(|known| *known == reg);
+    block.free.retain(|n| open(Reg::Text(*n)));
+    block.free_positions.rotate_left(turn % OWN_POSITIONS.len());
+    block.free_positions.retain(|n| open(Reg::Position(*n)));
     block.foresee(&stmts);
     block.body(&stmts, script.is_some())?;
     let Block { ops, .. } = block;
@@ -115,6 +118,7 @@ pub(super) struct Block<'n, 'a> {
     pub flags: HashSet<String>,
     /// how many `(x, y)` the block has made so far
     places: usize,
+    free_positions: Vec<i64>,
 }
 
 /// Text registers Native has no use for (`kit-meta/registers.toml`).
@@ -122,6 +126,9 @@ pub(super) const FREE_TEXTS: [i64; 5] = [27, 28, 29, 36, 37];
 
 /// Position registers Native has no use for (`kit-meta/registers.toml`): where `(x, y)` is made.
 pub(super) const FREE_POSITIONS: [i64; 7] = [53, 54, 55, 56, 57, 58, 59];
+
+/// More of them: for the positions a block gives a name (`spot = agent(x).position`).
+pub(super) const OWN_POSITIONS: [i64; 12] = [40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51];
 
 /// `object.word`: an operation's word, or a slot.
 enum Member<'n> {
@@ -186,7 +193,7 @@ pub(super) fn is_temp(local: &str) -> bool {
 
 impl<'n, 'a> Block<'n, 'a> {
     pub fn new(native: &'n Native<'a>) -> Self {
-        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
+        Block { native, exact: None, lines: Vec::new(), ops: Vec::new(), set: HashSet::new(), kinds: HashMap::new(), temps: 0, fills: Vec::new(), short_params: [false; 2], at: 0, given: Vec::new(), read: Default::default(), registers: HashMap::new(), free: FREE_TEXTS.to_vec(), free_positions: OWN_POSITIONS.to_vec(), said: HashSet::new(), flags: HashSet::new(), places: 0 }
     }
 
     /// The register a name stands for.
@@ -273,6 +280,11 @@ impl<'n, 'a> Block<'n, 'a> {
                 return Err(format!("too many texts are kept at once; say the value where it is shown: `{{{name}}}` can be `{{center.name}}`"));
             }
             self.registers.insert(name.to_owned(), Reg::Text(self.free.remove(0)));
+        } else if self.is_position(value) {
+            if self.free_positions.is_empty() {
+                return Err("too many positions are kept at once".to_owned());
+            }
+            self.registers.insert(name.to_owned(), Reg::Position(self.free_positions.remove(0)));
         }
         Ok(())
     }
@@ -452,6 +464,9 @@ impl<'n, 'a> Block<'n, 'a> {
                     _ => unreachable!(),
                 };
                 let op = format!("try_for_{name}");
+                if name == "range" {
+                    return Err("`for` counts with `0..n`, up to but not including `n`: `for i in 0..10`".to_owned());
+                }
                 if self.native.atlas.op(&op).is_none() || name.starts_with("range") {
                     return Err(format!(
                         "`for` cannot go over `{name}`: it takes `1..10`, a range of the game (`towns`), `parties`, `agents`, `players` or `prop_instances`"
@@ -501,6 +516,7 @@ impl<'n, 'a> Block<'n, 'a> {
                 Some(_) => None,
                 None => self.kinds.get(name).cloned().or_else(|| kind_of_name(name).map(str::to_owned)),
             },
+            Expr::Dot(..) | Expr::Call(..) | Expr::List(_) if self.is_position(expr) => Some("pos".to_owned()),
             Expr::Dot(object, word) => match &**object {
                 Expr::Name(head) if self.native.words.heads.contains_key(head) && !self.is_set(head) => Some(head.clone()),
                 Expr::Name(head) if super::words::head_meant(head) != head && self.reference(head, word).is_some() => Some(super::words::head_meant(head).to_owned()),
@@ -918,6 +934,19 @@ impl<'n, 'a> Block<'n, 'a> {
 
     /// Does the value go into a text register?
     fn is_text(&self, value: &Expr) -> bool {
+        self.is_made_by(value, |op| op.starts_with("str_store"))
+    }
+
+    /// Is the value a position: `agent(x).position`, `(10, 20)`, another position's name?
+    fn is_position(&self, value: &Expr) -> bool {
+        match value {
+            Expr::List(items) => (2..=3).contains(&items.len()),
+            Expr::Name(name) => matches!(self.register(name), Some((Register::Position, _))),
+            value => self.is_made_by(value, super::tidy::makes_position),
+        }
+    }
+
+    fn is_made_by(&self, value: &Expr, by: impl Fn(&str) -> bool) -> bool {
         let (object, word, given) = match value {
             Expr::Dot(object, word) => (object, word, 0),
             Expr::Call(callee, args) => match &**callee {
@@ -928,14 +957,14 @@ impl<'n, 'a> Block<'n, 'a> {
         };
         if let Expr::Name(head) = &**object {
             if head == "string" && self.atom_is_plain(object, word) {
-                return true;
+                return by("str_store_string");
             }
             if let Some(found) = self.native.words.plain_word(head, word, Role::Get, given) {
-                return found.op.starts_with("str_store");
+                return by(&found.op);
             }
         }
         let kind = self.kind(object);
-        matches!(self.member(kind.as_deref(), word, Role::Get, given), Ok(Member::Word(word)) if word.op.starts_with("str_store"))
+        matches!(self.member(kind.as_deref(), word, Role::Get, given), Ok(Member::Word(word)) if by(&word.op))
     }
 
     /// Does the value take an operation of its own, so that it can go straight where it is wanted?
@@ -956,7 +985,7 @@ impl<'n, 'a> Block<'n, 'a> {
         if let Expr::Name(head) = object {
             if let Some(found) = self.native.words.plain_word(head, word, Role::Get, args.len()) {
                 let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
-                let dest = dest.unwrap_or_else(|| self.temp());
+                let dest = self.dest_of(found, word, dest)?;
                 self.emit(found, Some(dest.clone()), None, None, given)?;
                 return Ok(dest);
             }
@@ -968,7 +997,7 @@ impl<'n, 'a> Block<'n, 'a> {
                     return Err(format!("`.{word}` is a text: store it in a text register first (`s5 = …`)"));
                 }
                 let given = self.labelled(found.given().map(str::to_owned).collect(), args)?;
-                let dest = dest.unwrap_or_else(|| self.temp());
+                let dest = self.dest_of(found, word, dest)?;
                 self.emit(found, Some(dest.clone()), Some(value), None, given)?;
                 Ok(dest)
             }
@@ -978,6 +1007,21 @@ impl<'n, 'a> Block<'n, 'a> {
                 self.push(code, vec![dest.clone(), value, slot]);
                 Ok(dest)
             }
+        }
+    }
+
+    /// Where a word's answer goes: a position only fits a position register.
+    fn dest_of(&mut self, found: &Word, word: &str, dest: Option<Arg>) -> Res<Arg> {
+        if !super::tidy::makes_position(&found.op) || found.parts.first() != Some(&Part::Dest) {
+            return Ok(dest.unwrap_or_else(|| self.temp()));
+        }
+        match dest {
+            Some(Arg::Int(n)) if n < REG0 => Ok(Arg::Int(n)),
+            None => {
+                self.places += 1;
+                Ok(Arg::Int(FREE_POSITIONS[(self.places - 1) % FREE_POSITIONS.len()]))
+            }
+            Some(_) => Err(format!("`.{word}` is a position, and only a name of this block's own can keep one; elsewhere keep its `.x` and `.y`")),
         }
     }
 

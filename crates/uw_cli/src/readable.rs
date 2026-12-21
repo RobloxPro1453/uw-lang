@@ -352,7 +352,7 @@ pub struct Project<'a> {
     /// the code that is not Native's: its text -> the script it is of, and its operations
     changed: std::sync::Mutex<HashMap<String, (Option<String>, Vec<Op>)>>,
     /// text of a block -> the registers its texts may not have
-    avoid: std::sync::Mutex<HashMap<String, HashSet<i64>>>,
+    avoid: std::sync::Mutex<HashMap<String, HashSet<Reg>>>,
 }
 
 impl<'a> Project<'a> {
@@ -451,8 +451,8 @@ impl<'a> Project<'a> {
     /// caller's texts go elsewhere when the records are read once more.
     pub fn texts_clash(&self) -> bool {
         let changed: Vec<(String, (Option<String>, Vec<Op>))> = std::mem::take(&mut *self.changed.lock().expect("no reader panicked")).into_iter().collect();
-        // two blocks have to keep texts for one to take the other's
-        if changed.iter().filter(|(_, (_, ops))| native::tidy::keeps_text(ops)).count() < 2 {
+        // two blocks have to keep something for one to take the other's
+        if changed.iter().filter(|(_, (_, ops))| native::tidy::keeps_registers(&self.native, ops)).count() < 2 {
             return false;
         }
         let scripts: HashSet<&str> = changed.iter().filter_map(|(_, (script, _))| script.as_deref()).collect();
@@ -547,7 +547,22 @@ impl<'a> Project<'a> {
                 None => Ok(records::ops_to_json(&ops)),
             }
         };
-        records::parse_with_blocks(self.atlas, schema, text, &mut compile)
+        let (id, value) = records::parse_with_blocks(self.atlas, schema, text, &mut compile)?;
+        let mut own = Vec::new();
+        form::own_refs(&value, &mut own);
+        for (table, name) in own {
+            let Some(rows) = self.atlas.tables.get(table) else { continue };
+            if self.native.is_own(&format!("{}_{name}", rows.ref_tag.as_deref().unwrap_or(""))) {
+                continue;
+            }
+            let word = |line: &str| line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|word| word == name);
+            let line = text.lines().position(word).map_or(1, |line| line + 1);
+            let names = rows.entries.iter().filter_map(|entry| self.atlas.game_name(entry.id.as_deref()?).or(entry.name.as_deref()));
+            let near: Vec<String> = uw_atlas::near::near(name, names).iter().map(|name| format!("`{name}`")).collect();
+            let near = if near.is_empty() { String::new() } else { format!("; there is {}", near.join(", ")) };
+            return Err(format!("line {line}: nothing in {table} is called `{name}`{near}"));
+        }
+        Ok((id, value))
     }
 
     fn reads(&self) -> &Reads {

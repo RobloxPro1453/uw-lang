@@ -396,6 +396,8 @@ pub fn load_with_owners_names_and_lords(
     let mut names: Vec<super::LanguageName> = Vec::new();
     let mut lords: Vec<super::LordLine> = Vec::new();
     let mut seq = 0usize;
+    // who owns a place may be a record the project adds: (table, id, where it is said)
+    let mut late: Vec<(&str, String, String)> = Vec::new();
     let mut unread: std::collections::HashSet<(String, String)> = Default::default();
     let mut read: Vec<(&PathBuf, Vec<_>)> = Vec::new();
     for file in &files {
@@ -439,7 +441,9 @@ pub fn load_with_owners_names_and_lords(
                     "var" | "const" | "import" | "fn" | "inline" | "class" | "on" | "while" | "every" | "after"
                         | "screen" | "extend" | "talk" | "reply" | "override" | "new" | "ui" | "event"
                 );
-                if is_core_kw {
+                if second_text {
+                    errors.push(format!("{}: line {start}: {}", file.display(), super::not_a_record(&record, &by_kind)));
+                } else if is_core_kw {
                     errors.push(format!(
                         "{}: line {start}: `{kind}` kayıt türü tanınmıyor — bu klasör tam-Native kayıt dışa aktarımı (`uw.lock`); `{kind}` gibi çekirdek UW kodu için `uw create <mod_adı>` ile ayrı bir çekirdek mod (`main.uw` + `features/`) aç",
                         file.display()
@@ -459,6 +463,10 @@ pub fn load_with_owners_names_and_lords(
                         match faction_id(atlas, &owner) {
                             Some(faction) => {
                                 owners.insert(party, faction);
+                            }
+                            None if second_text => {
+                                owners.insert(party, format!("fac_{owner}"));
+                                late.push(("factions", owner, format!("{}: line {}", file.display(), start + offset)));
                             }
                             None => errors.push(format!(
                                 "{}: line {}: sahip `{owner}` tanınmıyor; oyun adı ya da kitle \
@@ -486,6 +494,10 @@ pub fn load_with_owners_names_and_lords(
                                     file: file.display().to_string(),
                                     line,
                                 }),
+                                None if second_text => {
+                                    late.push(("troops", lord.clone(), format!("{}: line {line}", file.display())));
+                                    lords.push(super::LordLine { party, troop: Some(format!("trp_{lord}")), file: file.display().to_string(), line });
+                                }
                                 None => errors.push(format!(
                                     "{}: line {line}: lord `{lord}` tanınmıyor; oyun adı ya da kitle \
                                      kimliği yaz (ör. king_harlaus, trp_kingdom_1_lord)",
@@ -517,6 +529,13 @@ pub fn load_with_owners_names_and_lords(
     let mut by_table: BTreeMap<String, Vec<Parsed>> = BTreeMap::new();
     for parsed in records {
         by_table.entry(parsed.table.clone()).or_default().push(parsed);
+    }
+
+    for (table, id, at) in late {
+        let added = by_table.get(table).is_some_and(|records| records.iter().any(|record| record.id == id));
+        if !added && !unread.contains(&(table.to_owned(), id.clone())) {
+            errors.push(format!("{at}: nothing in {table} is called `{id}`"));
+        }
     }
 
     // The second text takes records out; the first one never could, and says so.
@@ -553,8 +572,10 @@ pub fn load_with_owners_names_and_lords(
     }
 
     let mut result: BTreeMap<String, Vec<Json>> = BTreeMap::new();
-    for schema in schemas {
-        let table_records = by_table.remove(&schema.table).unwrap_or_default();
+    // talk comes last: a line may wait for somebody the project adds
+    let (talk, others): (Vec<&Schema>, Vec<&Schema>) = schemas.iter().partition(|schema| schema.table == "dialogs");
+    for schema in others.into_iter().chain(talk) {
+        let mut table_records = by_table.remove(&schema.table).unwrap_or_default();
         let lock_ids = lock.tables.get(&schema.table).cloned().unwrap_or_default();
         // The atlas value at each id occurrence: duplicate ids (duplicate names do repeat) need it
         // to pick the occurrence the lock means, since the id alone cannot tell them apart.
@@ -567,6 +588,24 @@ pub fn load_with_owners_names_and_lords(
 
         if second_text && schema.table == "dialogs" {
             let native = atlas.tables.get(&schema.table).map(|table| table.entries.as_slice()).unwrap_or(&[]);
+            // every other table has its order now, so the project's own records have their numbers
+            let mut places: HashMap<(String, String), usize> = HashMap::new();
+            for (table, values) in &result {
+                for (at, value) in values.iter().enumerate() {
+                    if let Some(id) = crate::items(value).and_then(|parts| parts.first()).and_then(Json::as_str) {
+                        places.entry((table.clone(), id.to_owned())).or_insert(at);
+                    }
+                }
+            }
+            let find = |table: &str, id: &str| places.get(&(table.to_owned(), id.to_owned())).copied();
+            for line in &mut table_records {
+                if let Err(message) = crate::records::form::place_own_refs(&mut line.value, &find) {
+                    errors.push(format!("{}: {message}", line.file.display()));
+                }
+            }
+            for value in result.values_mut().flatten() {
+                errors.extend(crate::records::form::place_own_refs(value, &find).err());
+            }
             let player = atlas.constant("plyr").and_then(|constant| constant.value.as_u64()).unwrap_or(0);
             result.insert(schema.table.clone(), order_dialogs(native, table_records, player, &mut errors));
             continue;

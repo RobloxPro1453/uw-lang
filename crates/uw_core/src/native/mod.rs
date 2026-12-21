@@ -201,6 +201,11 @@ impl<'a> Native<'a> {
         self.own.insert(reference.to_owned());
     }
 
+    /// Does the project add this record?
+    pub fn is_own(&self, reference: &str) -> bool {
+        self.own.contains(reference)
+    }
+
     /// `const guard_wage = 12`: a name of the project's own. Refused when it already means something.
     pub fn add_constant(&mut self, name: &str, value: &str) -> Result<(), String> {
         if self.is_taken(name) || self.own_constants.contains_key(name) {

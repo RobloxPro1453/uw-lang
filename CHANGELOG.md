@@ -11,6 +11,10 @@
 - Interface code places an overlay in one line: `ui(title).position = (10, 700)` instead of `pos1.x = 10`, `pos1.y = 700` and `ui(title).position = pos1` (about 720 such lines in Native, inside loops too). `(x, y)` is a new position of its own; a position that later lines still read keeps its lines. A new position Native builds for one use (`pos2.init()`, its axes, then the use) is written the same way for any operation.
 - Fixed: a text a script kept in a name (`name = center.name`) could be overwritten by another of the project's scripts it called, so the game showed the wrong name. Each now gets a place of its own; a script that calls itself while keeping a text is told so with file and line.
 - A position a block makes itself has a name: `player_agent_position = player_agent.position`, `entry_point_position = entry_point.position(3)` instead of `pos1`. Scripts name theirs too, once no caller reads the position afterwards; a position two pieces of code hand to each other keeps its number (1,302 mentions left of 5,804).
+- Records a project adds can name each other, in any order and any file: a new troop can be talked to (`talk start with troop.my_guard`), belong to a new faction, carry a new item and upgrade to another new troop; a new faction or lord can own Native's towns; a new party can use a new map icon. Before, such a project was refused or failed in the kit.
+- A new record needs less: `face_code`, `plural_name`, a quest's `description`, a faction's `ranks`, a map icon's `sound`, a presentation's `background_mesh` and a mission's `mission_type` may be left out.
+- Fixed: `spot = agent(x).position` compiled without an error but did not keep the position. A position with a name now has a place of its own, like a text.
+- Errors say what to write: every missing field at once, `` `flags` has no `is_merchnt`; it has `is_merchant` `` (a misspelled flag was passed on silently), the nearest record, event or word, and `fn`, `talk`, `on`, `every` for what other languages call them.
 
 ## [0.4.0] - 2026-12-20
 
