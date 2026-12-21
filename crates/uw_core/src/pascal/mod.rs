@@ -114,7 +114,7 @@ impl Things {
     }
 
     /// What kind of thing the name alone means.
-    fn kind(&self, name: &str) -> Option<&str> {
+    pub fn kind(&self, name: &str) -> Option<&str> {
         self.kinds.get(name).map(String::as_str)
     }
 

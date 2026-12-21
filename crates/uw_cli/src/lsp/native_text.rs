@@ -4,12 +4,13 @@
 //! The project is read once and again on every save, so a record one file defines is known in the others
 //! after it was saved.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use uw_atlas::Atlas;
-use uw_decomp::project::{kind_meant, kind_said, moments, talk};
+use uw_core::pascal::{self, camel, snake, Things};
+use uw_decomp::project::{kind_meant, kind_said, moments, source, talk};
 use uw_decomp::records::Schema;
 
 use super::{fragment_at, path_key, path_to_uri, word_at, Diag};
@@ -27,6 +28,7 @@ struct Place {
     kind: String,
     file: PathBuf,
     line: usize,
+    column: usize,
     length: usize,
 }
 
@@ -37,6 +39,8 @@ struct Opened {
     /// `Err`: what keeps the project from being read, such as a bad constant
     project: Result<Project<'static>, Vec<String>>,
     places: HashMap<String, Vec<Place>>,
+    /// what a name alone means, in a project written in Pascal
+    things: Option<Things>,
 }
 
 #[derive(Default)]
@@ -50,7 +54,7 @@ impl Opened {
         crate::new::install_names(&mut atlas, folder)?;
         // the server lives as long as the editor's window and opens a project once
         let (atlas, schemas): (&'static Atlas, &'static [Schema]) = (Box::leak(Box::new(atlas)), Vec::leak(schemas));
-        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project: Err(Vec::new()), places: HashMap::new() };
+        let mut out = Opened { folder: folder.to_path_buf(), atlas, schemas, project: Err(Vec::new()), places: HashMap::new(), things: None };
         out.read(folder);
         Ok(out)
     }
@@ -61,15 +65,26 @@ impl Opened {
         let mut files = Vec::new();
         // a folder that cannot be listed is the project's own error
         let _ = crate::readable::uw_files(folder, &mut files);
+        self.things = source::is_pascal(folder).then(|| source::Sources::open(folder, &files).things);
         for file in files {
             let Ok(text) = std::fs::read_to_string(&file) else { continue };
-            for (line, kind, name) in headers(&text, self.schemas) {
-                self.places.entry(name.to_owned()).or_default().push(Place { kind: kind.to_owned(), file: file.clone(), line, length: name.len() });
+            for head in headers(&text, self.schemas, self.things.is_some()) {
+                self.places.entry(head.name).or_default().push(Place { kind: head.kind, file: file.clone(), line: head.line, column: head.column, length: head.length });
             }
         }
     }
 
     fn errors(&self, path: &Path, text: &str) -> Vec<Diag> {
+        // the plain text keeps every statement on its line
+        let plain = self.things.clone().map(|mut things| {
+            things.add_pascal(text, &|kind| kind_meant(kind).to_owned());
+            pascal::read(text, &things)
+        });
+        let plain = match plain {
+            Some(Ok(plain)) => plain,
+            Some(Err(error)) => return vec![diag(text, error.line, &format!("line 1: {}", error.message))],
+            None => text.to_owned(),
+        };
         let project = match &self.project {
             Ok(project) => project,
             // `<file>: line 4: …` of this file; the others show theirs
@@ -80,7 +95,7 @@ impl Opened {
         };
         let mut out = Vec::new();
         let talks = talk::Talks::open(&self.folder);
-        let mut pieces = talk::pieces(text, &talks);
+        let mut pieces = talk::pieces(&plain, &talks);
         let nameless = pieces.iter_mut().flatten().filter(|piece| moments::is_moment(&piece.text));
         moments::Moments::open(&self.folder).number(&mut nameless.collect::<Vec<_>>());
         for piece in pieces {
@@ -98,7 +113,7 @@ impl Opened {
             }
             match self.schemas.iter().find(|schema| schema.kind == kind) {
                 Some(schema) => {
-                    if let Err(error) = project.check(schema, record) {
+                    if let Err(error) = project.check(schema, &uw_decomp::project::bare(&piece, schema)) {
                         out.push(diag(text, 1, &piece.at_line(&error)));
                     }
                 }
@@ -113,6 +128,9 @@ impl Opened {
 
     /// What can stand at the end of `fragment` (`troop.arena_m`, `center.lo`, `give_ce`).
     fn complete(&self, fragment: &str, text: &str) -> Vec<(String, u32, String)> {
+        let fragment = &self.plain(fragment);
+        // names written with a capital: `KingHarlaus`, `PayGuard`
+        let mut big: HashSet<String> = HashSet::new();
         const FUNCTION: u32 = 3;
         const FIELD: u32 = 5;
         const VARIABLE: u32 = 6;
@@ -128,11 +146,13 @@ impl Opened {
                 let schema = self.schemas.iter().find(|schema| schema.table == *table);
                 for (name, places) in &self.places {
                     if places.iter().any(|place| Some(place.kind.as_str()) == schema.map(|schema| schema.kind.as_str())) {
+                        big.insert(name.clone());
                         out.push((name.clone(), VALUE, head.to_owned()));
                     }
                 }
             }
-            let kind = if native.words().is_head(head) { Some(head) } else { native::kind_of_name(head) };
+            let thing = self.things.as_ref().and_then(|things| things.kind(head)).filter(|_| !before.contains('.'));
+            let kind = if native.words().is_head(head) { Some(head) } else { thing.or_else(|| native::kind_of_name(head)) };
             for word in native.words().all() {
                 let of_this = match kind {
                     Some(kind) => word.subject == kind,
@@ -158,11 +178,26 @@ impl Opened {
             }
         } else {
             let talk = ["talk", "say", "reply", "goto", "close", "every", "fn"];
-            out.extend(uw_core::native::syntax::KEYWORDS_IN_USE.iter().chain(&talk).map(|word| ((*word).to_owned(), KEYWORD, String::new())));
+            match &self.things {
+                Some(things) => {
+                    let known = self.schemas.iter().map(|schema| kind_said(&schema.kind)).filter(|kind| !matches!(*kind, "dialog" | "trigger" | "simple_trigger" | "fn"));
+                    let words = PASCAL.iter().copied().chain(uw_decomp::project::cards::words()).chain(known);
+                    out.extend(words.map(|word| (word.to_owned(), KEYWORD, String::new())));
+                    // a thing of the game by its name alone
+                    for (name, places) in &self.places {
+                        if let Some(place) = places.iter().find(|place| things.kind(name) == Some(kind_said(&place.kind))) {
+                            big.insert(name.clone());
+                            out.push((name.clone(), VALUE, kind_said(&place.kind).to_owned()));
+                        }
+                    }
+                }
+                None => out.extend(uw_core::native::syntax::KEYWORDS_IN_USE.iter().chain(&talk).map(|word| ((*word).to_owned(), KEYWORD, String::new()))),
+            }
             for (name, places) in &self.places {
                 if places.iter().any(|place| place.kind == "script") {
                     let params = native.script_params(name).unwrap_or(&[]).join(", ");
-                    out.push((name.clone(), FUNCTION, format!("fn {name}({params})")));
+                    big.insert(name.clone());
+                    out.push((name.clone(), FUNCTION, format!("{} {}({params})", if self.things.is_some() { "procedure" } else { "fn" }, self.said(name, true))));
                 }
                 // where `goto` can go
                 if places.iter().any(|place| place.kind == "talk") {
@@ -175,9 +210,9 @@ impl Opened {
             // what this file calls its own values
             for line in text.lines() {
                 if let Some((name, _)) = line.split_once('=') {
-                    let name = name.trim().trim_start_matches("let ").trim_end_matches(['+', '-', '*', '/', '%', ' ']);
+                    let name = name.trim().trim_end_matches(':').trim_start_matches("let ").trim_end_matches(['+', '-', '*', '/', '%', ' ']);
                     if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-                        out.push((name.to_owned(), VARIABLE, String::new()));
+                        out.push((if self.things.is_some() { snake(name) } else { name.to_owned() }, VARIABLE, String::new()));
                     }
                 }
             }
@@ -191,12 +226,36 @@ impl Opened {
         });
         out.dedup_by(|a, b| a.0 == b.0);
         out.truncate(300);
+        if self.things.is_some() {
+            out.iter_mut().for_each(|(label, ..)| *label = self.said(label, big.contains(label)));
+        }
         out
+    }
+
+    /// What is written in the file as the compiler's own words: `KingHarlaus.renown` is `king_harlaus.renown`.
+    fn plain(&self, written: &str) -> String {
+        match self.things {
+            Some(_) => written.split('.').map(snake).collect::<Vec<_>>().join("."),
+            None => written.to_owned(),
+        }
+    }
+
+    /// The word its files begin such a record with.
+    fn kind_said<'k>(&self, kind: &'k str) -> &'k str {
+        if self.things.is_some() && kind == "script" { "procedure" } else { kind_said(kind) }
+    }
+
+    /// The other way round.
+    fn said(&self, name: &str, big: bool) -> String {
+        match self.things {
+            Some(_) => name.split('.').map(|part| camel(part, big)).collect::<Vec<_>>().join("."),
+            None => name.to_owned(),
+        }
     }
 
     /// The records `word` may stand for; `troop.praven` leaves only the troop.
     fn places(&self, line: &str, word: &str, start: usize) -> Vec<&Place> {
-        let before: String = line.chars().take(start).collect();
+        let (before, word) = (line.chars().take(start).collect::<String>(), &*self.plain(word));
         let name = word.rsplit('.').next().unwrap_or(word);
         let whole = format!("{before}{word}");
         let dotted = whole.strip_suffix(name).and_then(|rest| rest.strip_suffix('.'));
@@ -210,6 +269,11 @@ impl Opened {
             None => None,
         };
         let found = self.places.get(name).map(Vec::as_slice).unwrap_or(&[]);
+        // `Praven` alone is the town, though a scene is called that too
+        let alone = self.things.as_ref().and_then(|things| things.kind(name)).filter(|_| kind.is_none());
+        if let Some(alone) = alone.filter(|alone| found.iter().any(|place| kind_said(&place.kind) == *alone)) {
+            return found.iter().filter(|place| kind_said(&place.kind) == alone).collect();
+        }
         match kind {
             Some(kind) => found.iter().filter(|place| place.kind == kind).collect(),
             // a bare name in code is a script, in a field anything
@@ -221,18 +285,35 @@ impl Opened {
 
 use uw_core::native::words as native;
 
-/// `(line from 0, kind, name)` of every record of a file.
-fn headers<'t>(text: &'t str, schemas: &[Schema]) -> Vec<(usize, &'t str, &'t str)> {
+/// Words of a Pascal project that begin or join statements.
+const PASCAL: [&str; 26] = [
+    "begin", "end", "if", "then", "else", "for", "in", "where", "do", "continue", "require", "backwards", "and", "or", "not", "return", "const", "procedure", "function", "on", "every", "talk", "say", "reply",
+    "goto", "close",
+];
+
+/// Where a record begins.
+struct Head {
+    line: usize,
+    kind: String,
+    name: String,
+    /// the name as it is written
+    column: usize,
+    length: usize,
+}
+
+fn headers(text: &str, schemas: &[Schema], pascal: bool) -> Vec<Head> {
     let mut out = Vec::new();
     for (line, body) in text.lines().enumerate() {
-        let Some((kind, rest)) = body.split_once(' ') else { continue };
-        let kind = kind_meant(kind);
+        let Some((word, rest)) = body.split_once(' ') else { continue };
+        let word = if pascal { snake(word) } else { word.to_owned() };
+        let kind = if pascal && matches!(&*word, "procedure" | "function") { "script" } else { kind_meant(&word) };
         if kind != "talk" && !schemas.iter().any(|schema| schema.kind == kind) {
             continue;
         }
-        let end = rest.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(rest.len());
-        if end > 0 {
-            out.push((line, kind, &rest[..end]));
+        let length = rest.find(|c: char| !c.is_alphanumeric() && c != '_' && c != '&').unwrap_or(rest.len());
+        if length > 0 {
+            let name = if pascal { snake(&rest[..length]) } else { rest[..length].to_owned() };
+            out.push(Head { line, kind: kind.to_owned(), name, column: body.len() - rest.len(), length });
         }
     }
     out
@@ -319,7 +400,7 @@ impl TextProjects {
                     .into_iter()
                     .take(50)
                     .map(|place| {
-                        let from = kind_said(&place.kind).len() + 1;
+                        let from = place.column;
                         json!({ "uri": path_to_uri(&place.file), "range": {
                             "start": { "line": place.line, "character": from }, "end": { "line": place.line, "character": from + place.length } } })
                     })
@@ -330,29 +411,30 @@ impl TextProjects {
                 let (word, start, end) = name_at(text, line, character)?;
                 let place = opened.places(text.lines().nth(line)?, &word, start).first().map(|place| (*place).clone())?;
                 let project = opened.project.as_ref().ok()?;
+                let word = opened.plain(&word);
                 let name = word.rsplit('.').next().unwrap_or(&word);
                 let params = if place.kind == "script" { format!("({})", project.native().script_params(name).unwrap_or(&[]).join(", ")) } else { String::new() };
                 let file = place.file.strip_prefix(folder).unwrap_or(&place.file).display().to_string().replace('\\', "/");
                 Some(json!({
-                    "contents": { "kind": "markdown", "value": format!("```uw\n{} {name}{params}\n```\n{file}:{}", kind_said(&place.kind), place.line + 1) },
+                    "contents": { "kind": "markdown", "value": format!("```uw\n{} {}{params}\n```\n{file}:{}", opened.kind_said(&place.kind), opened.said(name, true), place.line + 1) },
                     "range": { "start": { "line": line, "character": start }, "end": { "line": line, "character": end } },
                 }))
             }
             "textDocument/documentSymbol" => {
                 let lines: Vec<&str> = text.lines().collect();
-                let found = headers(text, opened.schemas);
+                let found = headers(text, opened.schemas, opened.things.is_some());
                 let symbols: Vec<Value> = found
                     .iter()
                     .enumerate()
-                    .map(|(n, (line, kind, name))| {
-                        let next = found.get(n + 1).map_or(lines.len(), |next| next.0);
+                    .map(|(n, head)| {
+                        let (line, kind) = (&head.line, &head.kind);
+                        let next = found.get(n + 1).map_or(lines.len(), |next| next.line);
                         let last = (*line + 1..next).rev().find(|at| !lines[*at].trim().is_empty()).unwrap_or(*line);
-                        let head = lines[*line].trim_end_matches(['{', ' ']);
-                        let said = kind_said(kind);
-                        json!({ "name": head.strip_prefix(&format!("{said} ")).unwrap_or(name), "detail": said,
+                        let shown = lines[*line].trim_end_matches(['{', ';', ' ']);
+                        json!({ "name": shown.split_once(' ').map_or(shown, |(_, rest)| rest), "detail": opened.kind_said(kind),
                                 "kind": if *kind == "script" { 12 } else { 23 },
                                 "range": { "start": { "line": line, "character": 0 }, "end": { "line": last, "character": lines[last].encode_utf16().count() } },
-                                "selectionRange": { "start": { "line": line, "character": said.len() + 1 }, "end": { "line": line, "character": said.len() + 1 + name.len() } } })
+                                "selectionRange": { "start": { "line": line, "character": head.column }, "end": { "line": line, "character": head.column + head.length } } })
                     })
                     .collect();
                 Some(Value::from(symbols))

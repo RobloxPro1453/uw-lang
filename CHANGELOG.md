@@ -19,6 +19,8 @@
 - A new record can stand inside one of the game's groups (`group := Kingdoms;`, `after := …;`); every number that pointed at a moved record follows it. Such a build tells that old saves break and asks for `--save-break-ok`, which `uw build` now accepts for these projects.
 - **One card makes a whole kingdom**: `king := …; culture := …; banner := …; king_title := '…'; towns := [Praven, Suno];`. The lists the game reads by position (arms, flags, titles, pretender texts, the kings) get their partner at the same place, so no other kingdom is shifted; what the card does not say is taken from the kingdom before it. `king`, `lord`, `lady`, `pretender`, `trade_good` and `bandit` are such words too. A missing king, culture or banner, an eleventh kingdom and an unknown name are errors with file and line. Not yet tried in the game.
 - Native's own cards tell what the game gives them at the start and what stands beside them in other lists: `kingdom Swadia` shows its king, banner, culture, titles, arms and pretender texts, an item its `foodBonus`, a companion his `reputationType`. Change it there; an unchanged project still builds Native's files byte for byte.
+- The editor server (`uw lsp`) reads Pascal projects: errors while typing, completion (`KingHarl` gives `KingHarlaus`, `KingHarlaus.` what can be said of him), going to a definition. Colours for Pascal are not done yet.
+- Files under `lib/`, `fns/` and `events/` of such a project are read like any other; no folder name is special.
 
 ## [0.4.0] - 2026-12-20
 
