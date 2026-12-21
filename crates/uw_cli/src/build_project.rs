@@ -1181,7 +1181,7 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
         Ok(lock) => lock,
         Err(message) => return fail(args.json, &message),
     };
-    let sal_e04_before = crate::build::sal_e04_snapshot(dir);
+    let mut sal_e04_before = crate::build::sal_e04_snapshot(dir);
     let root = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let (atlas, schemas) = match project_atlas(dir, args.atlas.clone()) {
         Ok(found) => found,
@@ -1218,6 +1218,16 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
             ));
         }
     };
+    let order = crate::build::order_lock(&|table| {
+        let values = records.get(table).map(Vec::as_slice).unwrap_or(&[]);
+        values.iter().filter_map(|value| Some(uw_decomp::items(value)?.first()?.as_str()?.to_owned())).collect()
+    });
+    // built before `order.lock` was kept: its records stood in Native's order
+    let known = |name: &str| sal_e04_before.iter().any(|(lock, _)| lock == name);
+    if known("variables.lock") && !known(crate::build::ORDER_LOCK) {
+        let native = |table: &str| atlas.tables.get(table).map(|table| table.entries.iter().filter_map(|entry| entry.name.clone()).collect()).unwrap_or_default();
+        sal_e04_before.push((crate::build::ORDER_LOCK.to_owned(), crate::build::order_lock(&native)));
+    }
     let changes = match uw_decomp::project::apply_owners(&atlas, &mut records, &owners) {
         Ok(changes) => changes,
         Err(errors) => {
@@ -1373,6 +1383,10 @@ fn build_project(dir: &Path, args: &Args) -> ExitCode {
     }
     // SAL-E04: the same record-effect report and gate as the other build paths (a refusal
     // restores the save locks to the snapshot taken at this build's entry).
+    let order_path = dir.join(crate::build::ORDER_LOCK);
+    if let Err(e) = std::fs::write(&order_path, order) {
+        return fail(args.json, &format!("{}: {e}", order_path.display()));
+    }
     if let Err(message) = crate::build::sal_e04_report_and_gate(dir, &sal_e04_before, args.save_break_ok, args.json) {
         return fail(args.json, &message);
     }

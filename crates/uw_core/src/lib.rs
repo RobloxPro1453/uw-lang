@@ -17,6 +17,7 @@ pub mod modules;
 pub mod native;
 pub mod native_lock;
 pub mod parse;
+pub mod pascal;
 pub mod project;
 pub mod regalloc;
 pub mod slots;

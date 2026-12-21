@@ -1548,10 +1548,6 @@ fn cmd_build_any(args: &[String]) -> ExitCode {
              whole-table (uw.lock) project (its overlay is written by `uw build-project`): \
              remove --experiment, or run `uw experiment` on a built folder instead",
         ),
-        ProjectKind::WholeTable if forwarded.iter().any(|a| a == "--save-break-ok") => early_fail(
-            "--save-break-ok is supported for core and legacy `uw build` projects only; this is a \
-             whole-table (uw.lock) project: remove --save-break-ok",
-        ),
         ProjectKind::WholeTable => build_project::cmd(&forwarded),
         ProjectKind::Core | ProjectKind::LegacyFolder => cmd_build(&forwarded),
     }

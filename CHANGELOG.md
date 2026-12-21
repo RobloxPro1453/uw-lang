@@ -15,6 +15,9 @@
 - A new record needs less: `face_code`, `plural_name`, a quest's `description`, a faction's `ranks`, a map icon's `sound`, a presentation's `background_mesh` and a mission's `mission_type` may be left out.
 - Fixed: `spot = agent(x).position` compiled without an error but did not keep the position. A position with a name now has a place of its own, like a text.
 - Errors say what to write: every missing field at once, `` `flags` has no `is_merchnt`; it has `is_merchant` `` (a misspelled flag was passed on silently), the nearest record, event or word, and `fn`, `talk`, `on`, `every` for what other languages call them.
+- **`uw new` projects are written like Pascal** (`native_text = 4`): `kingdom MyLand; begin … end;`, names without prefixes (`KingHarlaus`, `Praven`). Projects made before keep their form.
+- A new record can stand inside one of the game's groups (`group := Kingdoms;`, `after := …;`); every number that pointed at a moved record follows it. Such a build tells that old saves break and asks for `--save-break-ok`, which `uw build` now accepts for these projects.
+- **One card makes a whole kingdom**: `king := …; culture := …; banner := …; king_title := '…'; towns := [Praven, Suno];`. The lists the game reads by position (arms, flags, titles, pretender texts, the kings) get their partner at the same place, so no other kingdom is shifted; what the card does not say is taken from the kingdom before it. `king`, `lord`, `lady`, `pretender`, `trade_good` and `bandit` are such words too. A missing king, culture or banner, an eleventh kingdom and an unknown name are errors with file and line. Not yet tried in the game.
 
 ## [0.4.0] - 2026-12-20
 

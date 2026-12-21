@@ -2,12 +2,15 @@
 //! UW record text into a project folder, and reads such a folder back to prove nothing was lost.
 //! Export only: the folder is not compiled yet (that is P3b).
 
+pub mod cards;
 pub mod core_layout;
 pub mod layout;
 pub mod load;
 pub mod moments;
+pub mod place;
 pub mod pymodule;
 pub mod removed;
+pub mod source;
 pub mod sal_b17_mixed;
 pub mod talk;
 
@@ -159,7 +162,10 @@ pub fn kind_said(kind: &str) -> &str {
 
 /// The kit's word for a kind a project names.
 pub fn kind_meant(word: &str) -> &str {
-    KINDS.iter().find(|(_, said)| *said == word).map_or(word, |(kit, _)| kit)
+    match cards::kind(word) {
+        Some(card) => &card.is,
+        None => KINDS.iter().find(|(_, said)| *said == word).map_or(word, |(kit, _)| kit),
+    }
 }
 
 /// What to say of a piece of a file that begins with no kind of record.
@@ -182,7 +188,7 @@ fn not_a_record(record: &str, known: &HashMap<&str, &Schema>) -> String {
     if let Some(meant) = meant {
         return format!("a file has no `{word}`; it is `{meant}` here");
     }
-    let kinds = ["every", "on", "const"].into_iter().chain(known.keys().map(|kind| kind_said(kind)));
+    let kinds = ["every", "on", "const"].into_iter().chain(cards::words().map(|word| word as &str)).chain(known.keys().map(|kind| kind_said(kind)));
     match uw_atlas::near::near(word, kinds).first() {
         Some(near) => format!("a file has no `{word}`; did you mean `{near}`?"),
         None => format!("a file has no `{word}`; it has `fn`, `every`, `on`, `const`, `menu`, `talk`, `mission`, `troop`, `item`, `party`, …"),
@@ -253,9 +259,9 @@ pub fn verify_with(
     }
     files.sort();
     let mut read = Vec::new();
+    let sources = source::Sources::open(root, &files);
     for file in &files {
-        let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let pieces: Vec<talk::Piece> = split_records(&text).into_iter().map(|(start, text)| talk::Piece::new(start, text)).collect();
+        let pieces: Vec<talk::Piece> = split_records(sources.text(file)?).into_iter().map(|(start, text)| talk::Piece::new(start, text)).collect();
         read.push((file.strip_prefix(root).unwrap_or(file).display().to_string().replace('\\', "/"), pieces));
     }
     let nameless = read.iter_mut().flat_map(|(_, pieces)| pieces).filter(|piece| moments::is_moment(&piece.text));
@@ -371,14 +377,19 @@ fn scan_braces(line: &str, depth: &mut i32, in_string: &mut bool) {
 /// Takes the project-only `owner` field out of a parties record, blanking its line so the record's
 /// own line numbers still point at the file. `None` when the record has no owner line.
 pub(crate) fn take_owner(record: &mut String) -> Option<(String, usize)> {
+    take_line(record, "owner ")
+}
+
+/// Takes the line that begins with `head` out of a record, blanking it.
+fn take_line(record: &mut String, head: &str) -> Option<(String, usize)> {
     let mut taken: Option<(String, usize)> = None;
     let mut kept = String::with_capacity(record.len());
     let mut depth = 0i32;
     let mut in_string = false;
     for (line_number, line) in record.split_inclusive('\n').enumerate() {
         let trimmed = line.trim_start();
-        if taken.is_none() && depth == 1 && trimmed.starts_with("owner ") {
-            let value = trimmed["owner ".len()..].split_whitespace().next().unwrap_or("").to_owned();
+        if taken.is_none() && depth == 1 && trimmed.starts_with(head) {
+            let value = trimmed[head.len()..].split_whitespace().next().unwrap_or("").to_owned();
             taken = Some((value, line_number));
             kept.push('\n');
         } else {
@@ -396,25 +407,7 @@ pub(crate) fn take_owner(record: &mut String) -> Option<(String, usize)> {
 /// own line numbers still point at the file. `None` when the record has no lord line; the value is
 /// the lord's game name or kit reference, or `auto` (the game assigns one).
 pub(crate) fn take_lord(record: &mut String) -> Option<(String, usize)> {
-    let mut taken: Option<(String, usize)> = None;
-    let mut kept = String::with_capacity(record.len());
-    let mut depth = 0i32;
-    let mut in_string = false;
-    for (line_number, line) in record.split_inclusive('\n').enumerate() {
-        let trimmed = line.trim_start();
-        if taken.is_none() && depth == 1 && trimmed.starts_with("lord ") {
-            let value = trimmed["lord ".len()..].split_whitespace().next().unwrap_or("").to_owned();
-            taken = Some((value, line_number));
-            kept.push('\n');
-        } else {
-            kept.push_str(line);
-        }
-        scan_braces(line, &mut depth, &mut in_string);
-    }
-    if taken.is_some() {
-        *record = kept;
-    }
-    taken
+    take_line(record, "lord ")
 }
 
 /// One project-only `lord` line (T-116): the lord who holds a center at game start.
@@ -1194,21 +1187,28 @@ oyunun açılış penceresinden modu seç. `uw new --check .` neyi değiştirdi�
 
 Her şey herhangi bir `.uw` dosyasına yazılır; silmek için dosyadan sil:
 
-    talk start with troop.ramun_the_slave_trader when hero_gold > 1000 {
-        say \"Hoş geldin, {playername}.\"
+    talk start with RamunTheSlaveTrader when Player.gold > 1000;
+    begin
+      say 'Hoş geldin, {playername}.';
+      reply 'Bana bir at ver.' do
+      begin
+        Player.addItem(Hunter);
+        say 'Al, senin olsun.';
+      end;
+      reply 'Hoşça kal.' do
+        close;
+    end;
 
-        reply \"Bana bir at ver.\" {
-            troop.player.add_item(item.hunter)
-            say \"Al, senin olsun.\"
-        }
-        reply \"Hoşça kal.\" { close }
-    }
+    every 24 hours do
+      Player.addGold(50);
 
-    every 24 hours { troop.player.add_gold(50) }
+    procedure Pay(who, days);
+    begin
+      who.removeGold(wage * days);
+    end;
 
-    fn pay(who, days) { who.remove_gold(wage * days) }
-
-Kendi sabitin `const wage = 12`, kayıtla saklanan değişkenin `global.hero_gold`.
+`'Tırnak içi'` ekrandaki yazıdır; tırnaksız `Hunter` oyundaki şeyin kendisidir. `:=` değer verir, `=` karşılaştırır.
+Kendi sabitin `const wage = 12;`, kayıtla saklanan değişkenin `global.heroGold`.
 Hatalar yazarken görünsün diye: `uw install-editor zed` ya da `uw install-editor vscode`.
 ";
 

@@ -92,6 +92,9 @@ fn export_project(dir: &Path, atlas_path: Option<PathBuf>) -> ExitCode {
             if let Err(message) = crate::readable::write_sums(dir, &sums) {
                 return crate::fail(&message);
             }
+            if let Err(message) = project::source::to_pascal(dir) {
+                return crate::fail(&message);
+            }
             match copy_native_languages(dir) {
                 Ok(Some(line)) => println!("{line}"),
                 Ok(None) => {}

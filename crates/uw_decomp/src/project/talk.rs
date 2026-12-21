@@ -473,11 +473,13 @@ pub struct Piece {
     pub text: String,
     /// the file's line of every line of `text`; empty when they follow each other
     pub(super) map: Vec<usize>,
+    /// the card it was written as (`kingdom`), when the game has no such kind of record
+    pub(super) card: Option<&'static super::cards::Kind>,
 }
 
 impl Piece {
     pub fn new(start: usize, text: String) -> Piece {
-        Piece { start, text, map: Vec::new() }
+        Piece { start, text, map: Vec::new(), card: None }
     }
 
     /// The file's line of line `n` (from 1) of the text.
@@ -505,8 +507,9 @@ pub fn pieces(text: &str, talks: &Talks) -> Vec<Result<Piece, (usize, String)>> 
         if text.split_whitespace().next() != Some("talk") {
             let word = text.split_whitespace().next().unwrap_or("");
             let kind = super::kind_meant(word);
+            let card = super::cards::kind(word);
             let text = if kind == word { text } else { text.replacen(word, kind, 1) };
-            out.push(Ok(Piece::new(start, text)));
+            out.push(Ok(Piece { card, ..Piece::new(start, text) }));
             continue;
         }
         match unfold(&text, start, talks) {
@@ -879,7 +882,7 @@ fn plain(nodes: Vec<Node>, from: &str, who: &str, talks: &Talks, out: &mut Vec<P
             put(node.body.code.last().map_or(node.line, |line| line.0), "    }");
         }
         put(last, "}");
-        out.push(Piece { start: node.line, text, map });
+        out.push(Piece { start: node.line, text, map, card: None });
         plain(inner, &to, &who, talks, out);
     }
 }

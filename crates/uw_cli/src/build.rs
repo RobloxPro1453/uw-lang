@@ -687,7 +687,29 @@ pub fn save_kept_order(dir: &Path, out: &Path, json: bool) -> Result<(), String>
 // the second run. `native.lock` is not compared (its fingerprint guard has `--relock`).
 
 /// The save locks the record-effect report compares (see the module note above).
-const SAL_E04_LOCKS: [&str; 4] = ["slots.lock", "flows.lock", "variables.lock", "quick_strings.lock"];
+const SAL_E04_LOCKS: [&str; 5] = ["slots.lock", "flows.lock", "variables.lock", "quick_strings.lock", ORDER_LOCK];
+
+/// Which number each faction, troop, item … had: a saved game knows them by it.
+pub const ORDER_LOCK: &str = "order.lock";
+
+/// The tables a saved game has numbers of.
+const SAVED_TABLES: [&str; 6] = ["factions", "troops", "items", "parties", "party_templates", "quests"];
+
+/// The text of [`ORDER_LOCK`]; `names` gives the names of a table's records in order.
+pub fn order_lock(names: &dyn Fn(&str) -> Vec<String>) -> String {
+    let mut out = String::from("# Written by `uw build`: the number of every record. Saved games depend on it.\n");
+    for table in SAVED_TABLES {
+        out.push_str(&format!("\n[{table}]\n"));
+        let mut seen: std::collections::HashMap<String, usize> = Default::default();
+        for (at, name) in names(table).into_iter().enumerate() {
+            let turn = seen.entry(name.clone()).or_default();
+            *turn += 1;
+            let turn = if *turn > 1 { format!("#{turn}") } else { String::new() };
+            out.push_str(&format!("\"{name}{turn}\" = {at}\n"));
+        }
+    }
+    out
+}
 
 /// What one build did to the save locks: breaking details, warning details, how many entries
 /// were added, and a per-lock summary line for the report.
@@ -828,6 +850,19 @@ pub fn sal_e04_record_effect(
                                 }
                             }
                             Some(_) => {}
+                        }
+                    }
+                    added = n.keys().filter(|k| !o.contains_key(*k)).count();
+                }
+                ORDER_LOCK => {
+                    let ((o, _), (n, _)) = (sal_e04_toml_entries(old), sal_e04_toml_entries(new));
+                    for table in SAVED_TABLES {
+                        let number = |value: &String| value.parse::<usize>().unwrap_or(usize::MAX);
+                        let mut moved: Vec<_> = o.iter().filter(|(key, value)| key.starts_with(&format!("{table}.")) && n.get(*key) != Some(value)).collect();
+                        moved.sort_by_key(|(_, value)| number(value));
+                        if let Some((key, value)) = moved.first() {
+                            let now = n.get(*key).map_or("gone".to_owned(), String::to_owned);
+                            effect.breaking.push(format!("{table}: {} records have another number (`{}`: {value} -> {now})", moved.len(), &key[table.len() + 1..]));
                         }
                     }
                     added = n.keys().filter(|k| !o.contains_key(*k)).count();
