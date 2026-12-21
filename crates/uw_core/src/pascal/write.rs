@@ -48,7 +48,7 @@ impl Writer<'_> {
             Node::Block { head, body, .. } if !matches!(first(head), "on" | "every") => {
                 let (kind, place) = match first(head) {
                     "fn" => {
-                        let answers = matches!(body.last(), Some(Node::Line(line)) if first(line) == "return");
+                        let answers = matches!(body.last(), Some(Node::Line(line)) if first(line) == "return") || gives(body);
                         (if answers { "function" } else { "procedure" }.to_owned(), Place::Code)
                     }
                     "talk" => ("talk".to_owned(), Place::Code),
@@ -204,9 +204,20 @@ impl Writer<'_> {
         match token {
             Token::Word(word) => camel(word, false),
             Token::Number(text) => text.clone(),
-            Token::Text(text) => quoted(text),
+            Token::Text(text) => quoted(&self.filled(text, false)),
             Token::Sign(sign) => (*sign).to_owned(),
         }
+    }
+
+    /// A text with the values between its braces as the code says them: `{troop.player.level}` is `{Player.level}`.
+    fn filled(&self, text: &str, code: bool) -> String {
+        super::read::between_braces(text, |inside| {
+            if inside == "reg0" {
+                return code.then(|| "result".to_owned());
+            }
+            let said = self.code(&super::read::value_tokens(inside).filter(|_| !inside.contains(|c: char| c.is_ascii_uppercase()))?).concat();
+            (super::read::value_meant(&said, self.things).as_deref().unwrap_or(&said) == inside).then_some(said)
+        })
     }
 
     /// Code, piece by piece, its spaces with it.
@@ -224,6 +235,8 @@ impl Writer<'_> {
                     let name = self.thing(kind, &tokens[n + 1..]).unwrap_or_default();
                     (name, tokens[n + 2].clone())
                 }
+                Token::Word(word) if word == "reg0" && !dotted => ("result".to_owned(), tokens[n].clone()),
+                Token::Text(text) => (quoted(&self.filled(text, true)), tokens[n].clone()),
                 Token::Word(word) => (camel(word, !dotted && after == Some(&Token::Sign("(")) && !WORDS.contains(&word.as_str())), tokens[n].clone()),
                 Token::Sign(sign) => {
                     let said = match *sign {
@@ -281,6 +294,15 @@ fn dotted_before(tokens: &[Token], n: usize) -> bool {
 }
 
 /// Words a `(` may follow without making them a call.
+/// Does a body set what its script answers?
+fn gives(body: &[Node]) -> bool {
+    body.iter().any(|node| match node {
+        Node::Line(line) => first(line) == "reg0",
+        Node::Block { body, .. } => gives(body),
+        _ => false,
+    })
+}
+
 pub(super) const WORDS: &[&str] = &["and", "or", "not", "in", "if", "when", "where", "require", "return", "else", "outfit", "ai", "items", "count"];
 
 fn end_of(line: &Line) -> String {

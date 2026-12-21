@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde_json::Value as Json;
 use uw_atlas::{Atlas, Entry};
-use uw_core::native::tidy::{mentioned, Exact, Known, Reg, Registers};
+use uw_core::native::tidy::{mentioned, replace as mentions, Exact, Known, Reg, Registers};
 use uw_core::native::write::Together;
 use uw_core::native::{self, Arg, Native, Op};
 use uw_decomp::records::{self, form, Schema};
@@ -97,6 +97,50 @@ fn at_path<'v>(value: &'v Json, path: &[usize]) -> Option<&'v Json> {
     path.iter().try_fold(value, |value, step| value.get(*step).or_else(|| value.get("list")?.get(*step)))
 }
 
+/// Where a menu's own block stands in its record.
+const MENU_OPENS: [usize; 1] = [4];
+
+/// The names of a menu's own text and its options' texts as the registers they stand for.
+fn fill_menu(value: &mut Json, names: &HashMap<String, Reg>) {
+    let fill = |value: Option<&mut Json>| {
+        if let Some(Json::String(text)) = value {
+            for (name, reg) in names {
+                for end in ["}", "?"] {
+                    *text = text.replace(&format!("{{{name}{end}"), &format!("{{{}{end}", native::tidy::written(*reg)));
+                }
+            }
+        }
+    };
+    let Some(parts) = value.as_array_mut() else { return };
+    fill(parts.get_mut(2));
+    let options = parts.get_mut(5).and_then(|options| if options.is_array() { Some(options) } else { options.get_mut("list") }).and_then(Json::as_array_mut);
+    for option in options.into_iter().flatten().filter_map(Json::as_array_mut) {
+        fill(option.get_mut(2));
+        fill(option.get_mut(4));
+    }
+}
+
+/// The code of a menu's `on open { … }`, and the record without it.
+fn opening(text: &str) -> Option<(&str, String)> {
+    let head = text.lines().find(|line| line.trim_start().starts_with("on open"))?;
+    let at = head.as_ptr() as usize - text.as_ptr() as usize;
+    let from = at + text[at..].find('{')? + 1;
+    let (mut depth, mut quoted, mut before) = (1usize, false, ' ');
+    for (n, c) in text[from..].char_indices() {
+        match c {
+            '"' if before != '\\' => quoted = !quoted,
+            '{' if !quoted => depth += 1,
+            '}' if !quoted => depth -= 1,
+            _ => {}
+        }
+        before = c;
+        if depth == 0 {
+            return Some((&text[from..from + n], format!("{}{}", &text[..at], &text[from + n..])));
+        }
+    }
+    None
+}
+
 /// The script a block is the body of.
 fn script_of<'e>(block: &Block, entry: &'e Entry) -> Option<&'e str> {
     (block.table == "scripts").then(|| entry.name.as_deref())?
@@ -142,7 +186,7 @@ fn same_record(want: &Json, got: &Json, path: &mut Vec<usize>, blocks: &[Vec<usi
 
 /// Which registers the game's blocks and texts count on.
 struct Reads {
-    registers: Registers,
+    registers: std::sync::Arc<Registers>,
     /// what the talk lines of a state read: their conditions and what they say
     states: HashMap<String, HashSet<Reg>>,
 }
@@ -158,9 +202,31 @@ struct Printer<'p, 'a> {
     reads: Option<&'p Reads>,
     /// Native's operations for the lines that hold several
     exact: Exact,
+    /// what a menu tells its options, by register
+    shared: HashMap<Reg, String>,
 }
 
 impl Printer<'_, '_> {
+    /// Names what a menu works out when it opens and its options read.
+    fn share(&mut self) {
+        let (Some(reads), "menus") = (self.reads, self.table) else { return };
+        let Some(ops) = at_path(&self.entry.value, &MENU_OPENS).and_then(uw_decomp::parse_ops).map(|ops| to_native(&ops)) else { return };
+        let locals: HashSet<String> = self
+            .blocks
+            .iter()
+            .filter_map(|path| at_path(&self.entry.value, path).and_then(uw_decomp::parse_ops))
+            .flat_map(|ops| to_native(&ops))
+            .flat_map(|op| op.args)
+            .filter_map(|arg| if let Arg::Str(text) = arg { text.strip_prefix(':').map(str::to_owned) } else { None })
+            .flat_map(|name| [name.trim_end_matches("_no").trim_end_matches("_id").to_owned(), name])
+            .collect();
+        let outside = self.outside(reads, &MENU_OPENS, None);
+        let base: String = MENU_OPENS.iter().map(|step| format!("{step}.")).collect();
+        let names = |op: usize, arg: usize| self.entry.names.get(&format!("{base}{op}.{arg}")).map(String::as_str);
+        self.shared = native::shape::kept_names(self.native, &ops, &names, &reads.registers, &outside, &locals);
+        self.exact.names.extend(self.shared.iter().map(|(reg, name)| (name.clone(), *reg)));
+    }
+
     /// What is read after the block at `path`, outside of it. `said` comes with the block itself.
     fn outside(&self, reads: &Reads, path: &[usize], said: Option<&str>) -> HashSet<Reg> {
         let mut out = HashSet::new();
@@ -194,6 +260,7 @@ impl Printer<'_, '_> {
             together.registers = Some(&reads.registers);
             together.outside = self.outside(reads, path, said);
             together.names = self.exact.names.clone();
+            together.shared = self.shared.clone();
         }
         let (text, exact) = write_together(self.native, self.entry, path, ops, self.script, &together)?;
         self.exact.join(exact);
@@ -581,6 +648,16 @@ impl<'a> Project<'a> {
     }
 
     fn compile(&self, schema: &Schema, text: &str, exact: &Exact) -> Result<(String, Json), String> {
+        let mut own = None;
+        if schema.table == "menus"
+            && let Some((first, rest)) = opening(text)
+        {
+            let kept = native::read::kept(&self.native, first, &rest, &exact.names);
+            if !kept.is_empty() {
+                own.insert(exact.clone()).names.extend(kept);
+            }
+        }
+        let exact = own.as_ref().unwrap_or(exact);
         let script = (schema.table == "scripts").then(|| {
             let id = text.trim_start().strip_prefix("script").unwrap_or("").trim_start();
             id.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect::<String>()
@@ -599,7 +676,10 @@ impl<'a> Project<'a> {
                 None => Ok(records::ops_to_json(&ops)),
             }
         };
-        let (id, value) = records::parse_with_blocks(self.atlas, schema, text, &mut compile)?;
+        let (id, mut value) = records::parse_with_blocks(self.atlas, schema, text, &mut compile)?;
+        if schema.table == "menus" {
+            fill_menu(&mut value, &exact.names);
+        }
         let mut own = Vec::new();
         form::own_refs(&value, &mut own);
         for (table, name) in own {
@@ -651,7 +731,7 @@ impl<'a> Project<'a> {
                 }
                 states.entry(word(entry, 1).to_owned()).or_default().extend(registers.reads_first(&self.native, &ops));
             }
-            Reads { registers, states }
+            Reads { registers: std::sync::Arc::new(registers), states }
         })
     }
 
@@ -680,8 +760,13 @@ impl<'a> Project<'a> {
         let script = (schema.table == "scripts").then_some(entry.name.as_deref()).flatten();
         let blocks = self.blocks_of(&schema.table, entry.index);
         let reads = together.then(|| self.reads());
-        let mut printer = Printer { native: &self.native, entry, table: &schema.table, blocks, script, reads, exact: Exact::default() };
+        let mut printer = Printer { native: &self.native, entry, table: &schema.table, blocks, script, reads, exact: Exact::default(), shared: HashMap::new() };
+        printer.share();
+        let shared = printer.shared.clone();
         let text = form::print(self.atlas, schema, entry, blocks, &mut printer);
+        // the texts of a menu and its options say the names too
+        let text = if shared.is_empty() { text } else { mentions(&text, |reg| shared.get(&reg).cloned()) };
+        printer.exact.registers = reads.map(|reads| reads.registers.clone());
         (text, printer.exact)
     }
 

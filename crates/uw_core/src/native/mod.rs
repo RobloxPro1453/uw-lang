@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use uw_atlas::Atlas;
 
+pub mod flow;
 pub mod read;
 pub mod shape;
 pub mod syntax;
@@ -84,6 +85,8 @@ pub struct Native<'a> {
     flags: HashSet<String>,
     /// scripts that may stop before their end (`script_cf_…` and those like them)
     can_stop: HashSet<String>,
+    /// the texts of the game no other one is equal to: `str_you_win` -> `You win.`
+    texts: HashMap<String, String>,
 }
 
 impl<'a> Native<'a> {
@@ -130,13 +133,19 @@ impl<'a> Native<'a> {
             .filter(|stem| bounds.contains_key(&format!("{stem}_end")))
             .map(str::to_owned)
             .collect();
-        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new() };
+        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new() };
+        native.texts = own_texts(atlas);
         for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
             if let Some(name) = &entry.name {
                 native.scripts.entry(name.to_lowercase()).or_default();
             }
         }
         Some(native)
+    }
+
+    /// The words of a text of the game, when they are its alone.
+    fn only_text(&self, name: &str) -> Option<&str> {
+        self.texts.get(name).map(String::as_str)
     }
 
     /// Tells what a script's parameters are called, so a call can write (and check) their names.
@@ -321,4 +330,18 @@ pub fn first_difference(want: &[Op], got: &[Op]) -> Option<String> {
         }
     }
     (want.len() != got.len()).then(|| format!("{} operations became {}", want.len(), got.len()))
+}
+
+fn own_texts(atlas: &Atlas) -> HashMap<String, String> {
+    let mut by_words: HashMap<&str, Vec<&str>> = HashMap::new();
+    for entry in atlas.tables.get("strings").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
+        if let (Some(id), Some(words)) = (&entry.id, entry.value.get(1).and_then(serde_json::Value::as_str)) {
+            by_words.entry(words.trim_start_matches("{!}")).or_default().push(id);
+            if words.trim_start_matches("{!}").trim().is_empty() || words.contains('\n') {
+                by_words.entry(words.trim_start_matches("{!}")).or_default().push("");
+            }
+        }
+    }
+    let ids: Vec<&str> = by_words.values().filter(|ids| ids.len() == 1).map(|ids| ids[0]).collect();
+    ids.into_iter().filter_map(|id| Some((id.to_owned(), atlas.resolve_ref(id)?.1.value.get(1)?.as_str()?.to_owned()))).collect()
 }

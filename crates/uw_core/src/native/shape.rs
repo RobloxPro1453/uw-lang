@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::tidy::{axis_set, makes_position, mentioned, register_of, Reg, Registers};
+use super::tidy::{mentioned, register_of, Reg, Registers};
 use super::{Arg, Native, Op, REG0};
 
 /// Where an operation stood before; `None` for a `try` this module puts in.
@@ -258,127 +258,59 @@ impl Shaper<'_, '_, '_> {
     }
 }
 
-/// What to call the registers a block fills and reads by itself: `{hero_name}` says more than `{s4}`. A register
-/// something outside the block counts on keeps its number, since the number is what the two agree on.
+/// What to call the values a block keeps in registers: `{hero_name}` says more than `{s4}`. A value something
+/// outside the block counts on keeps its register's number, since the number is what the two agree on.
+/// By (operation, register, does the operation give the value?).
 pub(super) fn nicknames(
     native: &Native,
     ops: &[Op],
+    names: super::write::Names,
     registers: &Registers,
     outside: &HashSet<Reg>,
     taken: &HashMap<String, Reg>,
+    shared: &HashMap<Reg, String>,
     legal: &dyn Fn(&str) -> bool,
     script: bool,
-) -> HashMap<Reg, String> {
-    let mut mine: HashSet<Reg> = HashSet::new();
-    let mut kept: HashSet<Reg> = outside.clone();
-    // a script answers in `reg0`
-    if script {
-        kept.insert(Reg::Number(0));
+) -> HashMap<(usize, Reg, bool), String> {
+    let webs = super::flow::webs(native, ops, registers, outside, shared, script);
+    let mut said: Vec<Option<String>> = Vec::new();
+    let mut used: HashMap<String, Reg> = HashMap::new();
+    for (n, (reg, made)) in webs.made.iter().enumerate() {
+        if let Some(name) = webs.shared.get(&n) {
+            used.insert(name.clone(), *reg);
+            said.push(Some(name.clone()));
+            continue;
+        }
+        let name = Namer { native, ops, names, webs: &webs, said: &said }.best(*reg, made);
+        let free = |name: &String| legal(name) && taken.get(name).is_none_or(|known| known == reg) && used.get(name).is_none_or(|known| known == reg);
+        let found = std::iter::once(name.clone()).chain((2..60).map(|n| format!("{name}_{n}"))).find(free);
+        if let Some(name) = &found {
+            used.insert(name.clone(), *reg);
+        }
+        said.push(found);
     }
-    // the positions a script it called may have changed
-    let mut theirs: HashSet<Reg> = HashSet::new();
-    kept.extend(registers.reads_first(native, ops).into_iter().filter(|reg| matches!(reg, Reg::Position(_))));
-    // a register whose number is worked out may be any of them
-    let name_positions = !native.any_position(ops)
-        && !ops.iter().any(|op| op.code == native.codes.call_script && matches!(op.args.first(), Some(Arg::Str(script)) if registers.any_position(script)));
-    let mut given: Vec<(Reg, Vec<String>)> = Vec::new();
-    for op in ops {
-        let Some(info) = native.op_of(op.code) else { continue };
-        let of_texts = info.name.contains("str_") || info.name.contains("string");
-        let sets = info.name.starts_with("str_store_") || info.lhs;
-        let changes = info.name.starts_with("val_");
-        let register = |arg: &Arg| register_of(arg).filter(|reg| matches!(reg, Reg::Number(_)) || of_texts);
-        let called = op.code == native.codes.call_script;
-        for (n, arg) in op.args.iter().enumerate() {
-            let mut read = |reg: Reg| {
-                if !mine.contains(&reg) {
-                    kept.insert(reg);
-                }
-            };
-            match arg {
-                Arg::Str(text) if text.starts_with('@') => mentioned(text).into_iter().for_each(&mut read),
-                Arg::Str(text) if text.starts_with([':', '$']) => {}
-                Arg::Str(script) if called && n == 0 => kept.extend(registers.needs(script)),
-                Arg::Str(thing) => kept.extend(native.texts_of(thing).iter().flat_map(|text| mentioned(text))),
-                _ if n == 0 && sets && !changes => {}
-                arg => {
-                    if let Some(reg) = register(arg) {
-                        read(reg);
-                        // an operation or script may take the number itself
-                        if called || matches!(reg, Reg::Text(_)) && !info.name.starts_with("str_") && info.name != "display_message" {
-                            kept.insert(reg);
-                        }
-                    }
-                }
-            }
-        }
-        if called && let Some(Arg::Str(script)) = op.args.first() {
-            for reg in registers.touches(script) {
-                mine.remove(&reg);
-            }
-        }
-        // a position is named where the block makes it itself, and nothing it calls has a hand in it
-        if name_positions {
-            let makes = makes_position(&info.name);
-            for (n, arg) in op.args.iter().enumerate() {
-                if let Arg::Int(k) = arg
-                    && !(n == 0 && makes)
-                    && native.takes_position(op.code, n)
-                    && theirs.contains(&Reg::Position(*k))
-                {
-                    kept.insert(Reg::Position(*k));
-                }
-            }
-            if called && let Some(Arg::Str(script)) = op.args.first() {
-                theirs.extend(registers.touches(script).into_iter().filter(|reg| matches!(reg, Reg::Position(_))));
-            }
-            if (makes || axis_set(&info.name).is_some())
-                && let Some(Arg::Int(k)) = op.args.first()
-                && (0..super::REGISTERS).contains(k)
-            {
-                let reg = Reg::Position(*k);
-                if makes {
-                    theirs.remove(&reg);
-                }
-                let name = name_of(native, op, reg);
-                match given.iter_mut().find(|(known, _)| *known == reg) {
-                    // an axis changed is still the same position
-                    Some(_) if !makes => {}
-                    Some((_, names)) => names.push(name),
-                    None => given.push((reg, vec![name])),
-                }
-            }
-        }
-        if sets && !changes
-            && let Some(reg) = op.args.first().and_then(register)
-        {
-            mine.insert(reg);
-            let name = name_of(native, op, reg);
-            match given.iter_mut().find(|(known, _)| *known == reg) {
-                Some((_, names)) => names.push(name),
-                None => given.push((reg, vec![name])),
-            }
-        }
-    }
+    webs.each().filter_map(|(at, web)| Some((at, said[web].clone()?))).collect()
+}
+
+/// Names for what a menu works out before it is shown and its options read: by register. `taken`: what the locals
+/// of its blocks are called.
+pub fn kept_names(native: &Native, ops: &[Op], names: super::write::Names, registers: &Registers, outside: &HashSet<Reg>, taken: &HashSet<String>) -> HashMap<Reg, String> {
+    let wanted: HashMap<Reg, String> = outside.iter().filter(|reg| !matches!(reg, Reg::Position(_))).map(|reg| (*reg, String::new())).collect();
+    let webs = super::flow::webs(native, ops, registers, &HashSet::new(), &wanted, false);
+    let mut said: Vec<Option<String>> = Vec::new();
     let mut out: HashMap<Reg, String> = HashMap::new();
-    for (reg, names) in given.into_iter().filter(|(reg, _)| !kept.contains(reg)) {
-        // a register used for one thing after the other has no name that fits them all
-        let name = if names.iter().all(|name| *name == names[0]) {
-            names[0].clone()
-        } else if names.iter().all(|name| name.ends_with("name")) {
-            "name".to_owned()
-        } else if names.iter().all(|name| name.ends_with("_overlay")) {
-            "overlay".to_owned()
-        } else if matches!(reg, Reg::Position(_)) && names.iter().all(|name| name.ends_with("agent_position")) {
-            "agent_position".to_owned()
-        } else {
-            plain_name(reg).to_owned()
-        };
-        let free = |name: &String| legal(name) && taken.get(name).is_none_or(|known| *known == reg) && !out.values().any(|known| known == name);
-        let found = std::iter::once(name.clone()).chain((2..40).map(|n| format!("{name}_{n}"))).find(free);
-        if let Some(name) = found {
-            out.insert(reg, name);
+    for (n, (reg, made)) in webs.made.iter().enumerate() {
+        let name = Namer { native, ops, names, webs: &webs, said: &said }.best(*reg, made);
+        if !webs.shared.contains_key(&n) || made.is_empty() {
+            said.push(Some(name));
+            continue;
         }
+        let free = |name: &String| !taken.contains(name) && !native.is_taken(name) && super::register(name).is_none() && !matches!(name.as_str(), "result" | "playername") && !out.values().any(|known| known == name);
+        let found = std::iter::once(name.clone()).chain((2..60).map(|n| format!("{name}_{n}"))).find(free);
+        if let Some(name) = &found {
+            out.insert(*reg, name.clone());
+        }
+        said.push(found);
     }
     out
 }
@@ -391,38 +323,140 @@ fn plain_name(reg: Reg) -> &'static str {
     }
 }
 
-/// A name for what `op` puts into `reg`.
-fn name_of(native: &Native, op: &Op, reg: Reg) -> String {
-    let info = native.op_of(op.code).map_or("", |op| op.name.as_str());
-    let whose = match op.args.get(1) {
-        Some(Arg::Str(text)) if text.starts_with([':', '$']) => {
-            let name = text[1..].trim_start_matches("g_");
-            Some(name.strip_suffix("_no").or(name.strip_suffix("_id")).unwrap_or(name).to_owned())
+/// `Damage to Player:` -> `damage_to_player`: at most four words.
+fn slug(text: &str) -> Option<String> {
+    let mut words: Vec<String> = Vec::new();
+    for word in text.trim_start_matches("{!}").split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty()).take(4) {
+        words.push(word.to_ascii_lowercase());
+    }
+    let out = words.join("_");
+    (out.len() > 2 && out.len() <= 32 && out.starts_with(|c: char| c.is_ascii_alphabetic()) && !text.contains('{')).then_some(out)
+}
+
+/// Finds a name for what an operation puts into a register.
+struct Namer<'x, 'n, 'a, 't> {
+    native: &'n Native<'a>,
+    ops: &'x [Op],
+    names: super::write::Names<'t>,
+    webs: &'x super::flow::Webs,
+    /// what the values before this one are called
+    said: &'x [Option<String>],
+}
+
+impl Namer<'_, '_, '_, '_> {
+    /// The thing operand `n` (from 0) is about: `:cur_troop_no` -> `cur_troop`.
+    fn whose(&self, op: usize, n: usize) -> Option<String> {
+        match self.ops[op].args.get(n)? {
+            Arg::Str(text) if text.starts_with([':', '$']) => {
+                let name = if let Some(global) = text.strip_prefix('$') { self.native.atlas.said_global(global) } else { &text[1..] };
+                let name = name.trim_start_matches("g_");
+                Some(name.strip_suffix("_no").or(name.strip_suffix("_id")).unwrap_or(name).to_owned())
+            }
+            Arg::Str(text) if text.starts_with('@') => None,
+            Arg::Str(text) => self.native.atlas.game_name(text).map(str::to_owned).or_else(|| text.split_once('_').map(|(_, name)| name.to_owned())),
+            arg => {
+                let reg = register_of(arg)?;
+                self.said.get(self.webs.get(op, reg, false)?)?.clone()
+            }
         }
-        Some(Arg::Str(text)) if !text.starts_with('@') => {
-            native.atlas.game_name(text).map(str::to_owned).or_else(|| text.split_once('_').map(|(_, name)| name.to_owned()))
-        }
-        _ => None,
-    };
-    if let Reg::Position(_) = reg {
-        // `agent_get_position` with `:player_agent` -> `player_agent_position`
-        return match info.strip_suffix("_get_position") {
-            Some(what) => format!("{}_position", whose.as_deref().filter(|_| matches!(op.args.get(1), Some(Arg::Str(_)))).unwrap_or(what)),
-            None => plain_name(reg).to_owned(),
+    }
+
+    /// The name for a value made by the operations `made`.
+    fn best(&self, reg: Reg, made: &[usize]) -> String {
+        let given: Vec<String> = made.iter().filter_map(|op| self.name_of(*op, reg)).collect();
+        let yes_or_no = |op: &usize| self.ops[*op].code == self.native.codes.assign && matches!(self.ops[*op].args.get(1), Some(Arg::Int(0 | 1)));
+        let name = match given.as_slice() {
+            [] if made.len() > 1 && made.iter().all(yes_or_no) => Some("flag".to_owned()),
+            [] => match made {
+                [only] => self.by_words(*only).filter(|_| matches!(reg, Reg::Text(_))),
+                _ => None,
+            },
+            [first, more @ ..] => {
+                // a value that is made in several ways: what the ways have in common
+                let last = |name: &str| name.rsplit('_').next().unwrap_or(name).to_owned();
+                if more.iter().all(|name| name == first) {
+                    Some(first.clone())
+                } else {
+                    Some(last(first)).filter(|end| end.len() > 2 && more.iter().all(|name| last(name) == *end))
+                }
+            }
         };
+        name.filter(|name| name.starts_with(|c: char| c.is_ascii_lowercase())).unwrap_or_else(|| plain_name(reg).to_owned())
     }
-    if info.starts_with("str_store_") && info.contains("name") {
-        return whose.map_or("name".to_owned(), |whose| format!("{whose}_name"));
+
+    /// The first words of the text operand 2 is, or of the text it names.
+    fn by_words(&self, op: usize) -> Option<String> {
+        let Arg::Str(text) = self.ops[op].args.get(1)? else { return None };
+        match text.strip_prefix('@') {
+            Some(words) => slug(words),
+            None => self.native.texts_of(text).first().and_then(|words| slug(words)),
+        }
+        .map(|words| format!("{words}_text"))
     }
-    // `create_text_overlay` -> `text_overlay`
-    if let Some(what) = info.strip_prefix("create_").filter(|what| what.ends_with("_overlay")) {
-        return what.to_owned();
+
+    /// `None` when the operation does not tell: a bare number, a bare text.
+    fn name_of(&self, at: usize, reg: Reg) -> Option<String> {
+        let op = &self.ops[at];
+        let info = self.native.op_of(op.code).map_or("", |op| op.name.as_str());
+        if let Reg::Position(_) = reg {
+            // `agent_get_position` with `:player_agent` -> `player_agent_position`
+            let what = info.strip_suffix("_get_position")?;
+            return Some(format!("{}_position", self.whose(at, 1).unwrap_or_else(|| what.to_owned())));
+        }
+        if info.starts_with("str_store_") && info.contains("name") {
+            return Some(self.whose(at, 1).map_or("name".to_owned(), |whose| if whose.ends_with("name") { whose } else { format!("{whose}_name") }));
+        }
+        // `create_text_overlay` -> the words it shows
+        if let Some(what) = info.strip_prefix("create_") {
+            let kind = match what.split("_overlay").next().unwrap_or(what) {
+                "image_button" | "button" | "game_button" | "in_game_button" => "button",
+                "listbox" => "list",
+                other => other,
+            };
+            let about = match op.args.get(1) {
+                Some(Arg::Str(text)) if text.starts_with('@') => match mentioned(text).as_slice() {
+                    [] => slug(&text[1..]),
+                    // a text that shows one value: `{reg0}` -> `ping_text`
+                    [shown, ..] => self.webs.get(at, *shown, false).and_then(|web| self.said.get(web)?.clone()).filter(|name| !name.starts_with(plain_name(*shown))),
+                },
+                Some(Arg::Str(text)) if text.starts_with("str_") => self.native.texts_of(text).first().and_then(|words| slug(words)),
+                Some(Arg::Str(text)) if text.starts_with("mesh_") => Some(text[5..].to_owned()),
+                _ => self.whose(at, 1),
+            };
+            let about = about.map(|name| name.strip_suffix("_text").or(name.strip_suffix("_shown")).unwrap_or(&name).to_owned());
+            return Some(match about.filter(|name| name.len() <= 32) {
+                Some(name) if name.ends_with(kind) => name,
+                Some(name) => format!("{name}_{kind}"),
+                None => format!("{kind}_overlay"),
+            });
+        }
+        if let Reg::Text(_) = reg {
+            return info.strip_prefix("str_store_").filter(|what| !what.contains("string") && !what.contains("quick")).map(str::to_owned);
+        }
+        if op.code == self.native.codes.assign {
+            // what a script just answered
+            if op.args.get(1) == Some(&Arg::Int(super::REG0))
+                && let Some(call) = at.checked_sub(1).map(|n| &self.ops[n]).filter(|call| call.code == self.native.codes.call_script)
+                && let Some(Arg::Str(script)) = call.args.first()
+            {
+                let name = script.trim_start_matches("script_").trim_start_matches("cf_").trim_start_matches("game_");
+                return Some(name.strip_prefix("get_").or(name.strip_prefix("calculate_")).unwrap_or(name).to_owned());
+            }
+            // a copy, made for a text to show
+            return self.whose(at, 1).filter(|_| !matches!(op.args.get(1), Some(Arg::Str(text)) if !text.starts_with([':', '$']))).map(|name| if name.ends_with("_shown") { name } else { format!("{name}_shown") });
+        }
+        if info.contains("_get_slot") {
+            let (Some(slot), Some((kind, _))) = ((self.names)(at, 3), info.split_once("_get_slot")) else { return None };
+            let slot = slot.strip_prefix("slot_")?;
+            return Some(slot.strip_prefix(&format!("{kind}_")).unwrap_or(slot).to_owned());
+        }
+        if let Some((_, what)) = info.split_once("_get_") {
+            return Some(what.to_owned());
+        }
+        let what = info.strip_prefix("store_").or(info.strip_prefix("get_"))?;
+        (!matches!(what, "add" | "sub" | "mul" | "div" | "mod" | "or" | "and" | "pow" | "sin" | "cos" | "tan" | "sqrt" | "asin" | "acos" | "atan" | "atan2")).then(|| match what {
+            "random_in_range" => "random".to_owned(),
+            other => other.to_owned(),
+        })
     }
-    if matches!(reg, Reg::Number(_))
-        && let Some((_, what)) = info.split_once("_get_")
-        && !what.contains("slot")
-    {
-        return what.to_owned();
-    }
-    plain_name(reg).to_owned()
 }

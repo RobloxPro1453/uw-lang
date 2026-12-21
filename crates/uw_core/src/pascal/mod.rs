@@ -157,6 +157,14 @@ mod tests {
     }
 
     #[test]
+    fn a_text_says_a_value_as_the_code_does() {
+        both(
+            "fn pay(troop_no) {\n    message(\"{troop_no.gold} of {troop.king_harlaus.name}, {sir/madam} {playername} {reg0?a:b} {He}\")\n    reg0 = 1\n}\n",
+            "function Pay(troopNo);\nbegin\n  Message('{troopNo.gold} of {KingHarlaus.name}, {sir/madam} {playername} {result?a:b} {He}');\n  result := 1;\nend;\n",
+        );
+    }
+
+    #[test]
     fn a_name_alone_gets_its_kind() {
         let mut things = Things::default();
         things.add_plain("troop harlaus {\nparty praven {\nanimation 1 {\nkingdom mine {\n", &|kind| if kind == "kingdom" { "faction" } else { kind }.to_owned());
