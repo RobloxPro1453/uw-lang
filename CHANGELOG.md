@@ -6,6 +6,7 @@
 - A function may say which thing it answers with (`function Richest(from: Town): Troop;`), so `Richest(Praven).name` works, and `{Richest(Praven)}` in a text is a name.
 - **A new thing like an old one**: `troop RedGuard like SwadianFootman; begin name := 'Red Guard'; level := 25; end;` is that card once more with only these lines new. Also for items, menus, party templates, scenes and the rest, and for cards that are like another of your own.
 - `{currentTown}`, `{talkTroop}` and the game's other variables show a name in a text; they showed a number.
+- `uw play` tells of what is wrong in your own records only; the game's own old faults are a line with their number, and `problems all` shows them. `uw test --all` lists every place the robot did not reach.
 - **Items read like items**: `capabilities := [carrySwordLeftHip, longsword]` where eleven flags stood, `kilos: 1.75` for `weight: 7`, `thrustDamageType: pierce` for `1`. The old ways of writing them still work.
 - A weapon no longer shows a `hitPoints` that only repeated its damage (`hitPoints: 33792; swingDamage: 33`); left behind, it spoiled the new number when the damage was changed.
 - An empty `image := 0;`, `ranks := [];`, `stacks := [];` is not written any more, and need not be.

@@ -16,7 +16,7 @@ use super::*;
 const USAGE: &str = "usage: uw test [folder] [--days <n>] [--steps <n>] [--seed <n>] [--all] [--atlas <atlas.json>]
   --days <n>    how many days pass on the map (30)
   --steps <n>   how many choices the robot may make (20000)
-  --all         also what goes wrong in records you did not touch";
+  --all         also what goes wrong in records you did not touch, and every place the robot did not reach";
 
 /// How often the same choice is made, each time it is met in another place.
 const AGAIN: usize = 2;
@@ -998,11 +998,12 @@ fn report(names: &Names, mine: &Mine, with: &Walk, without: &Walk, wants: &Wants
     unseen.extend(mine.records.iter().filter(|record| (record.starts_with("mnu_") || record.starts_with("script_")) && !with.ran.contains(*record)).map(|record| names.call(record)));
     if !unseen.is_empty() {
         println!("\nYours, but the robot never got there (nothing leads to it, or its condition never held):");
-        for what in unseen.iter().take(25) {
+        let most = if wants.all { usize::MAX } else { 25 };
+        for what in unseen.iter().take(most) {
             println!("  {what}");
         }
-        if unseen.len() > 25 {
-            println!("  and {} more", unseen.len() - 25);
+        if unseen.len() > most {
+            println!("  and {} more: `uw test --all` lists them", unseen.len() - most);
         }
     }
     own.len()

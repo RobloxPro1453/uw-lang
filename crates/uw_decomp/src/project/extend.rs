@@ -29,6 +29,8 @@ pub struct Extended {
     lines: std::collections::HashMap<PathBuf, Vec<usize>>,
     /// the same for the texts of the modder's own cards, with where each begins
     cards: Vec<(usize, Vec<usize>)>,
+    /// kind and name of a card that is like another -> that one's name
+    likes: std::collections::HashMap<(String, String), String>,
 }
 
 /// A line as the modder has it: file, line, for which card, and that card's text.
@@ -212,9 +214,9 @@ pub fn put(texts: &mut Texts, made: Extended) -> Extended {
             None => {
                 let (file, text) = &mut texts[copy.at];
                 let line = text.as_ref().ok().and_then(|text| text.lines().nth(copy.line)).unwrap_or_default();
-                let what = like(line).map_or(String::new(), |like| match super::cards::kind(like.word) {
-                    Some(_) => format!("a new {} needs no `like`: what it does not say, UW fills in", like.word),
-                    None => format!("there is no {} called `{}` to be like", like.word, like.other),
+                let what = like(line).map_or(String::new(), |like| match completes_itself(like.word) {
+                    true => format!("a new {} needs no `like`: what it does not say, UW fills in", like.word),
+                    false => format!("there is no {} called `{}` to be like", like.word, like.other),
                 });
                 *text = Err(out.said(format!("{}: line {}: {what}", file.display(), copy.line + 1)));
             }
@@ -229,6 +231,11 @@ struct Copy {
     at: usize,
     line: usize,
     of: Option<(usize, usize)>,
+}
+
+/// Cards of places and people whose bonds (owner, court, streets) are their own; a copy would share them.
+fn completes_itself(word: &str) -> bool {
+    matches!(word, "kingdom" | "king" | "lord" | "lady" | "companion" | "town" | "castle" | "village")
 }
 
 /// The next one whose other stands there whole; one that waits for itself has none.
@@ -246,7 +253,7 @@ fn next_like(texts: &Texts) -> Option<Copy> {
             });
             let whole = |(there, line): (usize, usize)| texts[there].1.as_ref().is_ok_and(|text| text.lines().nth(line).is_some_and(|line| self::like(line).is_none()));
             if of.is_none_or(whole) {
-                return Some(Copy { at, line, of: of.filter(|_| super::cards::kind(like.word).is_none()) });
+                return Some(Copy { at, line, of: of.filter(|_| !completes_itself(like.word)) });
             }
             waits.get_or_insert(Copy { at, line, of: None });
         }
@@ -261,7 +268,7 @@ fn copied(texts: &mut Texts, at: usize, line: usize, (there, from): (usize, usiz
     let body: Vec<String> = all[from + 1..=end].iter().map(|line| (*line).to_owned()).collect();
     let mut lines: Vec<String> = texts[at].1.as_ref().ok()?.split('\n').map(str::to_owned).collect();
     let this = like(&lines[line])?;
-    let (first, kind, name) = (format!("{} {{", this.start), super::kind_meant(this.word).to_owned(), this.name.clone());
+    let (first, kind, name, other) = (format!("{} {{", this.start), super::kind_meant(this.word).to_owned(), this.name.clone(), this.other.clone());
     let place = lines.len();
     let origin = |out: &Extended, file: usize, line: usize| {
         let (file, line, of, card) = out.written(&texts[file].0, line);
@@ -278,6 +285,7 @@ fn copied(texts: &mut Texts, at: usize, line: usize, (there, from): (usize, usiz
         out.moves(&file, place + n, 1, 0, (from, line, &of, card));
     }
     texts[at].1 = Ok(lines.join("\n"));
+    out.likes.insert((kind.clone(), name.clone()), other);
     Some((kind, name))
 }
 
@@ -348,6 +356,15 @@ fn grant(wish: Wish, texts: &mut Texts, out: &mut Extended, made: &Extended) {
 pub const AS_WRITTEN: usize = 1_000_000;
 
 impl Extended {
+    /// The card of the game this one was made like, if any: what it knows beside its text holds for this one too.
+    pub fn first_like(&self, kind: &str, name: &str) -> Option<&str> {
+        let mut found = self.likes.get(&(kind.to_owned(), name.to_owned()))?;
+        while let Some(next) = self.likes.get(&(kind.to_owned(), found.clone())) {
+            found = next;
+        }
+        Some(found)
+    }
+
     /// Whether something written in `from` now stands in these lines (from 1) of `file`.
     pub fn stands_in(&self, file: &Path, lines: std::ops::Range<usize>, from: &Path) -> bool {
         self.moved.iter().any(|moved| moved.file == file && moved.from == from && moved.at < lines.end && moved.at + moved.lines > lines.start)
