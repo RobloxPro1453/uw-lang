@@ -13,6 +13,7 @@ Sırada:
 2. Eşya yazısı sadeleşti (`kit-meta/records/items.toml` `sets`/`names`/`unit`/`repeats`): sıradaki aynı iş asker (`attributes`, yüz kodu) ve parti şablonu kartları. Oyunun konuşma adları artık kaymıyor (`talk.rs` `order`).
 3. Robot (`lives`): `*.play` dosyalarından ve ulaştığı yerlerden devam eder; kervan modunda 106 görülmeyen yerden 42 kaldı. Kart türleri tablo oldu (`pascal/rows.rs`); editörde kaydedilmemiş yeni `Trouble[n].x` kullanımı, kaydedene kadar "böyle betik yok" diyebilir.
    `like` geldi (`troop RedGuard like SwadianFootman;`, `extend.rs` `next_like`/`copied`).
+   Son ekler: asker değerleri adıyla (`Player.gold := 500`; `native/read.rs` `able`), `for x in [A, B] do` (`over_these`), `uw explain` modun içinde (`uw_cli/src/whereis.rs`). Aynı yoldan sıradaki: `MainParty.riding` (`party_get_skill_level`), `Swadia.relationWith(X) := n`.
 4. Taklit: kovalama ve savaş yok, sahne oynanmıyor.
 5. Topluluk modlarının Module System kaynağıyla deneme: o modların Python betiklerini bu bilgisayarda çalıştırır, sahibinin açık izni gerekir (yalnız resmî kitle denendi).
 6. Fikirler: oyun açıkken değişikliği görme (araştırılmadı), kart türlerinin birbirini kullanması, amiral gemisi için kervan modu.
