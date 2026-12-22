@@ -303,6 +303,10 @@ pub struct Field {
     /// `flags:` the constant whose value is 0 (`tf_male`); printed instead of an empty list.
     #[serde(default)]
     pub zero: Option<String>,
+    /// `flags:` how the constants begin that stand for several flags at once (`itc_scimitar`), said in a text with
+    /// UW's own names.
+    #[serde(default)]
+    pub sets: Option<String>,
     /// `bits:` the packed parts, in printing order.
     #[serde(default)]
     pub parts: Vec<BitPart>,
@@ -338,6 +342,22 @@ pub struct BitPart {
     /// Optional inner type for the extracted value (for example `ref:factions`).
     #[serde(default)]
     pub ty: Option<String>,
+    /// What the numbers 0, 1, 2 … mean, in a text with UW's own names: `["cut", "pierce", "blunt"]`.
+    #[serde(default)]
+    pub names: Vec<String>,
+    /// The part whose bits begin inside this one: with nothing below them, this part only repeats that one.
+    #[serde(default)]
+    pub repeats: Option<String>,
+    /// The part in a unit people know: `kilos` for a weight held in quarters.
+    #[serde(default)]
+    pub unit: Option<Unit>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Unit {
+    pub name: String,
+    /// how many of the held number make one
+    pub per: u32,
 }
 
 /// A field type, checked at schema load and used by the printer and the parser.

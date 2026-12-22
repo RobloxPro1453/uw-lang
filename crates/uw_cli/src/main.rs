@@ -74,6 +74,9 @@ Temel Komutlar:
   uw decompile <mod>        Derlenmiş Warband modunu .uw koduna çevirir
   uw new <mod-adı>          Oyunun tamamını değiştirilebilir .uw metni olarak açar (yalnız oyun yeter)
   uw compare <mod> [mod]    Bir modun oyunda neyi değiştirdiğini (ya da iki modun farkını) gösterir
+  uw play [klasör]          Modu oyunu açmadan terminalde oynatır (menü, konuşma, günler)
+  uw test [klasör]          Robot modu oynar, bozulan yeri dosya ve satırıyla söyler
+  uw balance [klasör]       Asker, eşya ve kazancın dengesine bakar, göze batanı söyler
   uw setup                  İsteğe bağlı: Module System 1.171'i indirir (yerel değişken adları kitteki gibi olur)
 
 İnceleme & Araçlar:
