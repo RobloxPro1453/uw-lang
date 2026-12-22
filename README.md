@@ -44,7 +44,7 @@ extend menu Town;                         // the game's own town menu
 begin
   option BuildMill 'Build a mill (300 denars).' when currentTown.mill = 0 and Player.gold >= 300 do
   begin
-    Player.removeGold(300);
+    dec(Player.gold, 300);
     currentTown.mill := 1;
     message('{currentTown} has a mill.');
   end;
@@ -54,7 +54,7 @@ every 24 hours do
 begin
   for town in towns do
     if town.mill = 1 then
-      Player.addGold(20);
+      inc(Player.gold, 20);
 end;
 
 troop MillGuard like SwadianFootman;      // that card once more, with these lines new
