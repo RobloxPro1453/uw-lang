@@ -34,6 +34,18 @@ struct Find {
     /// The record that began, then every script called from there.
     path: Vec<String>,
     steps: Vec<String>,
+    end: End,
+}
+
+/// What shows that a shorter way ends in the same thing.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+enum End {
+    /// The same problem is written down.
+    Found,
+    /// This menu is open.
+    At(usize),
+    /// The menu is open again, with more gold.
+    Richer(usize),
 }
 
 /// What one walk through a module brought back.
@@ -111,20 +123,20 @@ impl Robot {
         let problems = std::mem::take(&mut host.problems);
         self.walk.unmodelled.extend(std::mem::take(&mut host.unmodelled).into_keys());
         for problem in problems {
-            self.find(problem.record, problem.message, problem.path);
+            self.find(problem.record, problem.message, problem.path, End::Found);
         }
     }
 
-    fn find(&mut self, record: String, message: String, path: Vec<String>) {
+    fn find(&mut self, record: String, message: String, path: Vec<String>, end: End) {
         let steps = &self.steps;
-        self.walk.finds.entry(key(&record, &message)).or_insert_with(|| Find { message, path, steps: steps.clone() });
+        self.walk.finds.entry(key(&record, &message)).or_insert_with(|| Find { message, path, steps: steps.clone(), end });
     }
 
     /// Something wrong with what the last choice did.
     fn found_here(&mut self, message: &str) {
         let host = self.play.now.vm.host.as_ref();
         let record = host.and_then(|host| host.context.first().cloned()).unwrap_or_default();
-        self.find(record.clone(), message.to_owned(), vec![record]);
+        self.find(record.clone(), message.to_owned(), vec![record], End::Found);
     }
 
     /// What can be done now: the choice, the command that does it, and what it says.
@@ -161,7 +173,7 @@ impl Robot {
         }
         if let (Some(id), true) = (here, choices.is_empty()) {
             let name = self.play.world.menus[id].name.clone();
-            self.find(name.clone(), "no choice can be made here: the player cannot go on".to_owned(), vec![name]);
+            self.find(name.clone(), "no choice can be made here: the player cannot go on".to_owned(), vec![name], End::At(id));
             // said once is enough
             self.ways.entry(id).or_default().insert(None);
         }
@@ -205,7 +217,7 @@ impl Robot {
         if first <= 0 || has(before) != has(&self.play.now) {
             return;
         }
-        let (kept, way) = (self.play.now.clone(), self.steps.len());
+        let (kept, way) = (self.play.now.clone(), self.steps.clone());
         let mut times = 1;
         while times < FREE {
             let Some((_, command)) = self.choices().into_iter().find(|(other, _)| *other == edge) else { break };
@@ -216,12 +228,13 @@ impl Robot {
             }
             times += 1;
         }
+        self.steps = way;
         if times == FREE {
-            let menu = &self.play.world.menus[edge.1];
+            let menu_id = edge.1;
+            let menu = &self.play.world.menus[menu_id];
             let record = format!("{} option {}", menu.name, menu.options[edge.2].name);
-            self.find(record.clone(), format!("gold for nothing: this choice can be made again and again, and gives {first} gold each time"), vec![record]);
+            self.find(record.clone(), format!("gold for nothing: this choice can be made again and again, and gives {first} gold each time"), vec![record], End::Richer(menu_id));
         }
-        self.steps.truncate(way);
         self.play.now = kept;
     }
 
@@ -244,11 +257,11 @@ impl Robot {
     fn beginnings(&self, mine: &Mine) -> Vec<String> {
         let (world, vm) = (&self.play.world, &self.play.now.vm);
         // the game itself opens these (module_game_menus.py)
-        let mut all: Vec<(bool, String)> = ["mnu_camp", "mnu_reports"].iter().filter(|menu| world.ids.contains_key(**menu)).map(|menu| (true, format!("menu {}", world.name(menu)))).collect();
+        let mut all: Vec<(bool, String)> = ["mnu_camp", "mnu_reports"].iter().filter(|menu| world.ids.contains_key(**menu)).map(|menu| (true, format!("menu {}", world.typed(menu)))).collect();
         let parties = world.names.get("parties").map(Vec::as_slice).unwrap_or_default();
         for id in vm.parties.iter().filter(|id| **id > 0 && !vm.v09.party_disabled.contains(id)) {
             match usize::try_from(*id).ok().and_then(|at| parties.get(at)) {
-                Some(name) => all.push((mine.records.contains(name), format!("go {}", world.name(name)))),
+                Some(name) => all.push((mine.records.contains(name), format!("go {}", world.typed(name)))),
                 None => all.push((false, format!("go {id}   # {}", vm.party_names.get(id).cloned().unwrap_or_default()))),
             }
         }
@@ -256,7 +269,7 @@ impl Robot {
         for (id, name) in world.names.get("troops").into_iter().flatten().enumerate().skip(1) {
             let id = id as i64;
             if speaks.contains(&id) || vm.hero_troops.contains(&id) {
-                all.push((mine.records.contains(name), format!("talk {}", world.name(name))));
+                all.push((mine.records.contains(name), format!("talk {}", world.typed(name))));
             }
         }
         all.sort_by_key(|(first, _)| !first);
@@ -279,7 +292,7 @@ impl Robot {
         for id in inside {
             let name = self.play.world.menus[id].name.clone();
             self.steps = self.first.get(&id).cloned().unwrap_or_default();
-            self.find(name.clone(), "no way out: every choice leads back into the same menus".to_owned(), vec![name]);
+            self.find(name.clone(), "no way out: every choice leads back into the same menus".to_owned(), vec![name], End::At(id));
         }
     }
 
@@ -287,18 +300,19 @@ impl Robot {
     fn shorten(&mut self, find: &Find, name: &str, settled: &State, start: &[String]) -> Vec<String> {
         let Some(mut way) = find.steps.strip_prefix(start).map(<[String]>::to_vec) else { return find.steps.clone() };
         let mut tries = 0;
-        let mut length = way.len().saturating_sub(1);
+        // where only the place counts, any step can go; else the last one is where it happens
+        let last = usize::from(!matches!(find.end, End::At(_)));
+        let mut length = way.len().saturating_sub(last);
         while length > 0 && tries < 150 {
-            // the last step is the one it happens at
-            let at = (0..way.len() - length).find(|at| {
+            let at = (0..=way.len() - last - length).find(|at| {
                 tries += 1;
                 let shorter: Vec<String> = way[..*at].iter().chain(&way[at + length..]).cloned().collect();
-                self.leads_to(&shorter, name, settled)
+                self.leads_to(&shorter, name, find.end, settled)
             });
             match at {
                 Some(at) => {
                     way.drain(at..at + length);
-                    length = length.min(way.len().saturating_sub(1));
+                    length = way.len().saturating_sub(last);
                 }
                 None => length -= 1,
             }
@@ -306,7 +320,7 @@ impl Robot {
         start.iter().cloned().chain(way).collect()
     }
 
-    fn leads_to(&mut self, way: &[String], name: &str, settled: &State) -> bool {
+    fn leads_to(&mut self, way: &[String], name: &str, end: End, settled: &State) -> bool {
         self.play.now = settled.clone();
         let known = std::mem::take(&mut self.walk.finds);
         let there = way.iter().all(|command| {
@@ -319,7 +333,13 @@ impl Robot {
             same
         });
         let found = std::mem::replace(&mut self.walk.finds, known);
-        there && found.contains_key(name)
+        let gold = |state: &State| state.vm.troop_gold.get(&0).copied().unwrap_or(0);
+        there
+            && match end {
+                End::Found => found.contains_key(name),
+                End::At(menu) => self.menu() == Some(menu),
+                End::Richer(menu) => self.menu() == Some(menu) && gold(&self.play.now) > gold(settled) && !way.iter().any(|step| step.starts_with("set gold")),
+            }
     }
 
     /// Opens every menu that was not met on the way, from in front of a town: what waits behind a war, a siege or a
@@ -331,7 +351,7 @@ impl Robot {
         self.steps = way.to_vec();
         self.act(&format!("set gold {RICH}"));
         if let Some(center) = center {
-            self.act(&format!("go {}", world.name(center)));
+            self.act(&format!("go {}", world.typed(center)));
         }
         let (there, way) = (self.play.now.clone(), self.steps.clone());
         self.depth = DEPTHS[0];
@@ -341,7 +361,7 @@ impl Robot {
                 continue;
             }
             self.walk.doors.insert(menu.name.clone());
-            self.act(&format!("menu {}", world.name(&menu.name)));
+            self.act(&format!("menu {}", world.typed(&menu.name)));
             self.explore(0);
             self.steps.clone_from(&way);
             self.play.now = there.clone();
@@ -470,10 +490,9 @@ impl<'a> Names<'a> {
     /// `menus/camp.uw: line 40`
     fn place(&self, record: &str) -> Option<String> {
         let (table, id) = self.key(record)?;
-        let said = self.places.get(&format!("{table} {id}"))?;
         // a choice may be written elsewhere than its menu: `extend menu Camp`
         let own = record.split_once(" option ").and_then(|(_, option)| self.places.get(&format!("menus {id} option {option}")));
-        Some((*own.unwrap_or(said)).to_owned())
+        own.or_else(|| self.places.get(&format!("{table} {id}"))).map(|said| (*said).to_owned())
     }
 
     /// `menu camp, choice rest`
@@ -489,6 +508,8 @@ impl<'a> Names<'a> {
             return name(record).unwrap_or_else(|| script.to_owned());
         }
         match record.split_once("(every ").and_then(|(_, rest)| rest.strip_suffix(" h)")) {
+            Some("1") => "what happens every hour".to_owned(),
+            Some("0") => "what happens all the time".to_owned(),
             Some(hours) => format!("what happens every {hours} hours"),
             None => bare(record),
         }
@@ -547,7 +568,7 @@ fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine:
         if robot.play.world.ids.contains_key("mnu_start_game_0") {
             robot.steps.clear();
             robot.play.now = new_game.clone();
-            let first = format!("menu {}", robot.play.world.name("mnu_start_game_0"));
+            let first = format!("menu {}", robot.play.world.typed("mnu_start_game_0"));
             robot.act(&first);
             robot.explore(0);
         }
@@ -817,4 +838,60 @@ fn report(names: &Names, mine: &Mine, with: &Walk, without: &Walk, wants: &Wants
         }
     }
     own.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn wants() -> Wants {
+        Wants { dir: PathBuf::from("."), days: 1, steps: 150, seed: 1, all: false, atlas: None }
+    }
+
+    #[test]
+    fn the_robot_finds_what_was_broken_and_the_way_there() {
+        let (atlas, mut records) = crate::play::tests::module();
+        let before = walk(atlas.clone(), &records, &wants(), &Mine::default(), None);
+        let menus = records.get_mut("menus").unwrap();
+        let options = menus[0][5].as_array_mut().unwrap();
+        options.insert(0, json!(["beg", [], "Beg", [[1528, "trp_player", 10]]]));
+        options.insert(1, json!(["split", [], "Split", [[2123, "$x", 5, 0]]]));
+        options.insert(2, json!(["fall", [], "Fall", [[2060, "mnu_pit"]]]));
+        options.insert(3, json!(["wish", [[30, 1, 2]], "Wish", []]));
+        menus.push(json!(["pit", 0, "A pit.", "none", [], [["shout", [], "Shout", [[2060, "mnu_pit"]]]]]));
+        menus.push(json!(["wall", 0, "A wall.", "none", [], []]));
+
+        let tables = Tables { records, places: vec![Place { table: "menus".to_owned(), id: "hut option split".to_owned(), said: "own.uw: line 7".to_owned() }] };
+        // what the project stands on is the atlas
+        let mut native = atlas;
+        for (name, table) in &mut native.tables {
+            let old = crate::play::tests::module().1.remove(name).unwrap_or_default();
+            table.entries = old.into_iter().enumerate().map(|(index, value)| serde_json::from_value(json!({ "index": index, "name": value[0].as_str(), "id": null, "dup": null, "line": null, "value": value })).unwrap()).collect();
+        }
+        let names = Names::new(&native, &tables);
+        let mine = Mine::of(&native, &tables.records);
+        assert!(mine.options.contains("mnu_hut option beg") && !mine.options.contains("mnu_hut option nap"), "{mine:?}");
+        assert!(mine.records.contains("mnu_pit") && !mine.records.contains("script_loop"), "{mine:?}");
+
+        let after = walk(native.clone(), &tables.records, &wants(), &mine, Some(&names));
+        let found = |record: &str, words: &str| after.finds.values().find(|find| find.path.last().is_some_and(|last| last == record) && find.message.contains(words)).unwrap_or_else(|| panic!("{record}: {words}: {:#?}", after.finds));
+        assert_eq!(found("mnu_hut option beg", "gives 10 gold").steps.last().unwrap(), "1   # Beg");
+        assert_eq!(found("mnu_pit", "no way out").steps[1..], ["go main_hut_", "3   # Fall"].map(|step| step.replace("main_hut_", "hut")));
+        assert_eq!(names.place(found("mnu_hut option split", "division by zero").path.last().unwrap()).unwrap(), "own.uw: line 7");
+        found("mnu_wall", "no choice can be made");
+        assert!(after.doors.contains("mnu_wall") && !after.picked.contains("mnu_hut option wish"));
+        // the game's own faults are known by the walk without the mod
+        assert!(before.finds.keys().all(|key| after.finds.contains_key(key)), "{:#?}", before.finds);
+        assert_eq!(report(&names, &mine, &after, &before, &wants()), 4);
+        assert_eq!(report(&names, &Mine::default(), &before, &before, &wants()), 0);
+    }
+
+    #[test]
+    fn messages_say_no_names_of_the_kit() {
+        assert_eq!(plainly("'party_add_members' is given no party at all (-1)"), "`addMembers` is given no party at all (-1)");
+        assert_eq!(plainly("division by zero in 'store_div'"), "something is divided by zero");
+        assert_eq!(bare("dialog line 12 (start -> ask)"), "talk (start -> ask)");
+    }
 }

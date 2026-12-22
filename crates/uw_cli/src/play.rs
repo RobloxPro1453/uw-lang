@@ -627,6 +627,14 @@ impl World {
         self.atlas.game_name(id).unwrap_or(id)
     }
 
+    /// The shortest word a command finds this menu, party or troop by.
+    fn typed<'a>(&'a self, id: &'a str) -> &'a str {
+        let table = [("mnu_", "menus"), ("p_", "parties"), ("trp_", "troops")].into_iter().find(|(prefix, _)| id.starts_with(prefix));
+        let Some((prefix, table)) = table else { return id };
+        let found = |word: &str| self.find(word, &[table]).is_ok_and(|(found, _)| found == id);
+        [self.name(id), &id[prefix.len()..]].into_iter().filter(|word| *word != id).find(|word| found(word)).unwrap_or(id)
+    }
+
     fn name_at(&self, table: &str, id: i64) -> String {
         let full = usize::try_from(id).ok().and_then(|id| self.names.get(table)?.get(id));
         full.map_or_else(|| format!("{table} {id}"), |full| self.name(full).to_owned())
@@ -1737,12 +1745,12 @@ pub fn cmd(args: &[String]) -> ExitCode {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use serde_json::json;
 
     /// A small invented module: one menu, one person, one map trigger, one mission.
-    fn game(strict: bool) -> Play {
+    pub(super) fn module() -> (Atlas, BTreeMap<String, Vec<Json>>) {
         let op = |name: &str, code: u64, can_fail: bool| json!({"name": name, "code": code, "line": 1, "signature": "", "lhs": false, "can_fail": can_fail, "global_lhs": false});
         let table = |tag: Option<&str>| json!({"module": "", "var": "", "id_file": null, "id_prefix": tag.map(|t| format!("{t}_")), "ref_tag": tag, "entries": []});
         let atlas = json!({
@@ -1804,7 +1812,11 @@ mod tests {
                 [0, 0, ONCE, [[1003]], [[2133, "$won", 1], [2040]]],
             ]]],
         });
-        let records = serde_json::from_value(records).unwrap();
+        (atlas, serde_json::from_value(records).unwrap())
+    }
+
+    fn game(strict: bool) -> Play {
+        let (atlas, records) = module();
         let (world, vm) = load(atlas, &records, 1, strict);
         let mut play = Play::new(world, vm);
         play.quiet = true;

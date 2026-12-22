@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **`uw test`: a robot plays your mod and says what it broke.** It makes every choice it finds in menus and conversations, lets a month pass, and plays the game without the mod beside it, so only your own mistakes are reported: a menu nobody can leave, a conversation that breaks off, gold for nothing, a party or troop that does not exist, division by zero, endless loops, choices nobody ever sees. Each comes with the file and line and the shortest list of `uw play` commands that shows it. `*.play` files in the project run first as your own tests.
+- `uw play` is faster: a game day takes about 60% of the time it did.
 - **`uw new` needs only the game.** Without the Module System kit it reads the installed Native; the engine's words come with `uw.exe`. Local variables, whose names the game's files do not hold, are named after what they hold (`leadedParty`, `numPrisoners`, `troop_2`). With the kit (`uw setup`) they have the names of Native's authors. `uw new --from "<mod>"` names the code of other mods the same way.
 - Fixed: in a menu, a name set in `on open` was kept for the options when they only had a word like it (`town.lord`, `lord := -1` in a call), which could stop the menu from being read.
 - **`uw play` tries a mod in the terminal, without opening the game**: menus (`camp`, `menu town`), conversations (`talk king harlaus`), `wait 3 days`, `go praven`, `run`, `see`, `set`, `save`/`load`. `--script <file>` runs a list of commands with `expect gold = 100` or `expect text "…"` and fails when one does not hold. 3D scenes are answered with `win`, `lose` or `leave`; `problems` lists what went wrong and what play cannot do.

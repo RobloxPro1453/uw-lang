@@ -136,6 +136,10 @@ const USAGE: &str = "usage:
       play the mod's menus, conversations, scripts and days in the terminal, without the game;
       type help inside; --script (or piped input) runs a list of commands, and a failed `expect`
       makes the exit code 1; --strict stops at the first problem
+  uw test [folder] [--days <n>] [--steps <n>] [--seed <n>] [--all]
+      a robot plays the mod: it makes every choice it finds in menus and conversations and lets days pass,
+      then names what broke, the file and line, and the shortest way to see it yourself; what the game does
+      without the mod is left out (--all shows it); *.play files of the project run first as your own tests
   uw sim <scenario.json> | uw sim --list
       run a Module System scenario headlessly (no game): globals/scripts/run/calls in JSON,
       NDJSON out (start, message, state{globals,trigger_result,steps,log_messages,visitors,camera,relations,...}, done); exit 1 on any sim error;
