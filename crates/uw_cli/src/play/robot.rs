@@ -182,7 +182,8 @@ impl Robot {
     /// Plays on with what it has got instead of taking every choice back: some things wait for what was bought,
     /// said or agreed on elsewhere. Each time something of the modder's is met for the first time the game is kept,
     /// and later lives begin there. `lines` holds the places of the modder's lines of talk.
-    fn lives(&mut self, mine: &Mine, lines: &BTreeSet<usize>, seed: u64, settled: &State, way: &[String]) {
+    /// `scripts`: the modder's own `*.play` files; what they reach is a place to go on from.
+    fn lives(&mut self, mine: &Mine, lines: &BTreeSet<usize>, seed: u64, settled: &State, way: &[String], scripts: &[String], new_game: &State) {
         self.play.now = settled.clone();
         self.steps = way.to_vec();
         self.act(&format!("set gold {RICH}"));
@@ -201,6 +202,19 @@ impl Robot {
         // the game, the way to it, how often a life began there, and what of the modder's was chosen on the way
         let mut kept = vec![(self.play.now.clone(), self.steps.clone(), 0_usize, BTreeSet::<Edge>::new())];
         let mut many: BTreeMap<usize, usize> = BTreeMap::new();
+        for script in scripts {
+            self.play.now = new_game.clone();
+            self.steps.clear();
+            for line in script.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with("expect") && *line != "quit") {
+                let begun = self.play.now.screen.clone();
+                self.act(line);
+                // a menu they leave was a place where something else could be chosen
+                if !matches!(begun, Screen::Map) {
+                    kept.push((self.play.now.clone(), self.steps.clone(), 0, BTreeSet::new()));
+                }
+            }
+            kept.push((self.play.now.clone(), self.steps.clone(), 0, BTreeSet::new()));
+        }
         // where something of the modder's could be chosen
         let mut good: Vec<String> = Vec::new();
         let mut made: HashMap<Edge, usize> = HashMap::new();
@@ -264,10 +278,6 @@ impl Robot {
                 let said = |robot: &Robot| robot.play.log.as_ref().map_or(0, |log| log.said.len());
                 let before = said(self);
                 self.act(&command);
-                if let Some(id) = here {
-                    let menu = &self.play.world.menus[id];
-                    self.walk.picked.insert(format!("{} option {}", menu.name, menu.options[edge.2].name));
-                }
                 let same = many.entry(done.len()).or_default();
                 if new || (further && *same < 4) {
                     *same += 1;
@@ -304,8 +314,6 @@ impl Robot {
             let way = self.steps.len();
             self.act(&command);
             if let Some(id) = here {
-                let menu = &self.play.world.menus[id];
-                self.walk.picked.insert(format!("{} option {}", menu.name, menu.options[edge.2].name));
                 let to = self.menu();
                 self.ways.entry(id).or_default().insert(to);
                 if to == Some(id) && times == 0 {
@@ -738,7 +746,8 @@ fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine:
     if names.is_some() {
         let dialogs = records.get("dialogs").map(Vec::as_slice).unwrap_or_default();
         let lines = (0..dialogs.len()).filter(|at| mine.lines.contains(&uw_decomp::project::load::talk_key(&dialogs[*at]))).collect();
-        robot.lives(mine, &lines, args.seed.unsigned_abs(), &settled, &way);
+        let scripts: Vec<String> = scripts(&args.dir).iter().filter_map(|file| std::fs::read_to_string(file).ok()).collect();
+        robot.lives(mine, &lines, args.seed.unsigned_abs(), &settled, &way, &scripts, &new_game);
     }
     robot.play.now = settled.clone();
     robot.days(args.days);
@@ -758,6 +767,7 @@ fn walk(atlas: Atlas, records: &BTreeMap<String, Vec<Json>>, args: &Wants, mine:
     let lines = records.get("dialogs").map(Vec::as_slice).unwrap_or_default();
     let mut walk = robot.walk;
     walk.said = log.said.iter().filter_map(|at| lines.get(*at)).map(uw_decomp::project::load::talk_key).collect();
+    walk.picked = log.picked;
     walk.ran = watch.ran();
     walk.ran.extend(log.records.keys().cloned());
     walk.ran.extend(robot.first.keys().map(|id| robot.play.world.menus[*id].name.clone()));
@@ -866,21 +876,7 @@ fn the_game(atlas: &Atlas, records: &BTreeMap<String, Vec<Json>>, wants: &Wants,
 
 /// Runs the project's `*.play` files, each in a new game. How many did not hold.
 fn own_tests(atlas: &Atlas, tables: &Tables, wants: &Wants) -> usize {
-    fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
-        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                if entry.file_name() != "target" {
-                    walk(&path, found);
-                }
-            } else if path.extension().is_some_and(|ending| ending == "play") {
-                found.push(path);
-            }
-        }
-    }
-    let mut files = Vec::new();
-    walk(&wants.dir, &mut files);
-    files.sort();
+    let files = scripts(&wants.dir);
     let mut failed = 0;
     for file in files {
         let name = file.strip_prefix(&wants.dir).unwrap_or(&file).display().to_string();
@@ -913,6 +909,26 @@ fn own_tests(atlas: &Atlas, tables: &Tables, wants: &Wants) -> usize {
         }
     }
     failed
+}
+
+/// The `*.play` files of a project, in order.
+fn scripts(dir: &Path) -> Vec<PathBuf> {
+    fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if entry.file_name() != "target" {
+                    walk(&path, found);
+                }
+            } else if path.extension().is_some_and(|ending| ending == "play") {
+                found.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(dir, &mut files);
+    files.sort();
+    files
 }
 
 /// Says what was found. How many of them are in what the modder wrote.
