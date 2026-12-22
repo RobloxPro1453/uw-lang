@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- **Your own kinds of card are a table**: `Trouble.count` is how many cards there are, `Trouble[n].cost` what the n-th says, `Trouble[n]` the card itself, `Self.number` a card's own number. To pick one: `Trouble[math.randomInRange(1, Trouble.count + 1)]`.
+- A function may say which thing it answers with (`function Richest(from: Town): Troop;`), so `Richest(Praven).name` works, and `{Richest(Praven)}` in a text is a name.
+- An option added to `menu Town` comes before `Leave...`; it landed behind it, among the makers' cheats.
 - **Your own fields and lists.** `record Town; warehouse: integer; keeper: Troop; stock: array[1..5] of integer; end;` gives every town these (also Troop, Party, Faction, Item, Quest, Scene and the narrower kinds), and `var prices: array[1..20] of integer;` outside a procedure is a list of the mod's own. Then `Praven.stock[2] += 1;`, `if place.keeper = none then`, `{place.keeper.name}` in a text. They are saved with the game and begin at 0, or empty. No slot numbers: UW picks free ones and keeps them in `fields.lock`, so saved games go on when you add or remove fields; two UW mods put together with `--from … --with …` get theirs moved apart.
 - `none` is no troop, no party … (-1, as in the game's own code).
 - **A text shows any value, or the build says why not**: `{companyPrice + 1}`, `{gold div 2}`, `{Praven[slotGrip]}`, constants and calls work between braces, in an option's label too. A thing shows its name (`{Praven}`), not its number. What cannot be worked out used to reach the player as it was written; it is an error with its line and the nearest name.

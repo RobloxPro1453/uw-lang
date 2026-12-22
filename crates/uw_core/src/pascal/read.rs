@@ -246,7 +246,13 @@ impl Reader<'_> {
         }
         if matches!(kind.as_str(), "procedure" | "function") {
             line.tokens[0] = Token::Word("fn".into());
+            // `(): Troop`: a number and a text say so themselves
+            let answer = match rest.as_slice() {
+                [.., Token::Sign(":"), Token::Word(kind)] if !matches!(snake(kind).as_str(), "integer" | "number" | "boolean" | "text" | "string") => Some(snake(kind)),
+                _ => None,
+            };
             let (names, kinds) = parameters(rest);
+            told.extend(answer.map(|kind| ("result".to_owned(), kind)));
             line.tokens.extend(names);
             told.splice(0..0, kinds);
         } else {

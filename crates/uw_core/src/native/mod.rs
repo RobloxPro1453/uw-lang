@@ -94,6 +94,8 @@ pub struct Native<'a> {
     marks: Option<HashSet<String>>,
     /// procedure -> what its parameters were told to be
     script_kinds: HashMap<String, Vec<Option<String>>>,
+    /// function -> the thing of the game it was told to answer with
+    returns: HashMap<String, String>,
     /// script -> with how many values the game itself calls it
     calls: HashMap<String, HashSet<usize>>,
     /// what the modder gives the things of the game, and the mod's own lists
@@ -170,7 +172,7 @@ impl<'a> Native<'a> {
             .filter(|stem| bounds.contains_key(&format!("{stem}_end")))
             .map(str::to_owned)
             .collect();
-        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), calls: HashMap::new(), fields: Vec::new() };
+        let mut native = Native { atlas, words: Words::new(atlas), codes, scripts: HashMap::new(), ranges, bounds, own: HashSet::new(), own_constants: HashMap::new(), flags: HashSet::new(), can_stop: HashSet::new(), texts: HashMap::new(), numbers: HashSet::new(), marks: None, script_kinds: HashMap::new(), returns: HashMap::new(), calls: HashMap::new(), fields: Vec::new() };
         native.texts = own_texts(atlas);
         for entry in atlas.tables.get("scripts").map(|table| table.entries.as_slice()).unwrap_or(&[]) {
             if let Some(name) = &entry.name {
@@ -193,8 +195,12 @@ impl<'a> Native<'a> {
         self.scripts.insert(name.to_lowercase(), params);
     }
 
-    /// Tells what a script's parameters are, by name: `who = troop`.
+    /// Tells what a script's parameters are, by name: `who = troop`; `result = troop` is its answer.
     pub fn set_script_kinds(&mut self, name: &str, told: &[(String, String)]) {
+        match told.iter().find(|(name, _)| name == "result") {
+            Some((_, kind)) => drop(self.returns.insert(name.to_lowercase(), words::type_meant(kind).to_owned())),
+            None => drop(self.returns.remove(&name.to_lowercase())),
+        }
         let Some(params) = self.script_params(name) else { return };
         let kinds = params.iter().map(|param| told.iter().find(|(name, _)| name == param).map(|(_, kind)| kind.clone())).collect();
         self.script_kinds.insert(name.to_lowercase(), kinds);

@@ -93,9 +93,17 @@ impl Opened {
         let plain = self.things.clone().map(|mut things| {
             let mut cards = self.cards.clone();
             cards.forget(path);
-            let (rest, made) = pascal::fields::learn(path, text).and_then(|(text, _)| cards.learn(path, &text, &source::taken)).and_then(|rest| cards.lay(&rest))?;
+            let (rest, mut made) = pascal::fields::learn(path, text).and_then(|(text, _)| cards.learn(path, &text, &source::taken)).and_then(|rest| cards.lay(&rest))?;
+            cards.count(path, &made);
+            let mut asked = pascal::Asked::new();
+            let rest = cards.ask(&rest, &mut asked)?;
+            for one in &mut made {
+                one.text = cards.ask(&one.text, &mut asked).map_err(|error| pascal::Error { line: one.used, message: error.message })?;
+            }
             things.add_pascal(&rest, &|kind| kind_meant(kind).to_owned());
             made.iter().for_each(|one| things.add_pascal(&one.text, &|kind| kind_meant(kind).to_owned()));
+            let answers = cards.answers(&asked, &things).into_iter().filter_map(|(_, answer)| answer.ok());
+            answers.for_each(|one| things.add_pascal(&one.text, &|kind| kind_meant(kind).to_owned()));
             pascal::read_lines(&rest, &things).and_then(|(mut plain, lines)| {
                 extended.reads(path, lines);
                 for one in &made {

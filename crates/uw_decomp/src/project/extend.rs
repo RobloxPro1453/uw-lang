@@ -201,8 +201,11 @@ pub fn put(texts: &mut [(PathBuf, Result<String, String>)], made: Extended) -> E
                 // a value said again is the new one
                 (from + 1 + was.first, was.end - was.first)
             } else if piece.word == "option" {
-                // the way out stays last
-                (there.iter().rfind(|part| part.word == "option").map_or(end, |last| from + 1 + last.first), 0)
+                // the way out stays last; behind it the game keeps what only its makers see, marked `{!}`
+                let options = || there.iter().filter(|part| part.word == "option");
+                let makers = |part: &&Part| all[from + 1 + part.first..from + 1 + part.end].iter().any(|line| line.trim_start().starts_with("option ") && line.contains("\"{!}"));
+                let last = options().rfind(|part| !makers(part)).or_else(|| options().next_back());
+                (last.map_or(end, |last| from + 1 + last.first), 0)
             } else if let Some(last) = there.last().filter(|last| code && all[from + 1 + last.first..from + 1 + last.end].iter().any(|line| line.trim() == "return" || line.trim().starts_with("return "))) {
                 // the answer is the last thing a function says
                 (from + 1 + last.first, 0)
@@ -315,6 +318,14 @@ mod tests {
     }
 
     const CAMP: &str = "menu camp {\n    text \"Hi\"\n    on open {\n        a = 1\n    }\n    option go \"Go\" {\n        b = 1\n    }\n\n    option leave \"Leave\" {\n    }\n}\n";
+
+    #[test]
+    fn an_option_comes_before_the_way_out_with_the_makers_own_behind_it() {
+        let camp = CAMP.replace("    option leave \"Leave\" {\n    }\n", "    option leave \"Leave\" {\n    }\n\n    option cheat \"{!}CHEAT\" {\n    }\n");
+        let (game, ..) = run(&camp, "extend menu camp {\n    option tell \"Tell\" {\n        d = 1\n    }\n}\n");
+        let at = |word: &str| game.find(&format!("option {word}")).unwrap();
+        assert!(at("go") < at("tell") && at("tell") < at("leave") && at("leave") < at("cheat"), "{game}");
+    }
 
     #[test]
     fn an_option_comes_before_the_way_out_and_an_error_names_the_file_it_was_written_in() {

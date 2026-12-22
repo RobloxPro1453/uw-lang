@@ -1,6 +1,6 @@
 //! The modder's own kinds of card: `card Guard(level, wage := 10); begin … end;` says once what a guard is made of (a
 //! troop, his talk, what happens each day), and `guard RedJack; begin level := 20; end;` makes one. In the first,
-//! `Self` is the card that is made, `Self.level` what it says, and `SelfShop` a name of its own: `RedJackShop`.
+//! `Self` is the card that is made (`Self.number` its number among them, see `rows.rs`), `Self.level` what it says, and `SelfShop` a name of its own: `RedJackShop`.
 
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -9,21 +9,23 @@ use std::path::{Path, PathBuf};
 use super::token::{camel, next, snake, text_end, Error, Token};
 
 #[derive(Debug, Clone)]
-struct Kind {
-    file: PathBuf,
+pub(super) struct Kind {
+    pub(super) file: PathBuf,
     /// what a card of it says, and what stands when it does not
-    says: Vec<(String, Option<String>)>,
+    pub(super) says: Vec<(String, Option<String>)>,
     body: String,
     /// the file's line the body begins in
-    line: usize,
+    pub(super) line: usize,
     /// `troop`, when a `troop Self;` stands in it: all else a card says goes there
-    own: Option<String>,
+    pub(super) own: Option<String>,
 }
 
 /// The kinds of card a project has made.
 #[derive(Debug, Clone, Default)]
 pub struct Cards {
-    kinds: BTreeMap<String, Kind>,
+    pub(super) kinds: BTreeMap<String, Kind>,
+    /// the cards of those kinds, by file
+    pub(super) rows: Vec<super::rows::Row>,
 }
 
 /// What one card stands for.
@@ -37,6 +39,10 @@ pub struct Made {
     /// where the text's first line comes from
     pub from: PathBuf,
     pub from_line: usize,
+    /// `guard`, `RedJack` and what it says
+    pub kind: String,
+    pub name: String,
+    pub says: BTreeMap<String, String>,
 }
 
 pub(super) struct Piece {
@@ -258,7 +264,7 @@ impl Cards {
                 };
                 says.insert(one.clone(), value);
             }
-            made.push(Made { card: format!("{shown} {name}"), used: first, text: fill(&kind.body, name, &says), from: kind.file.clone(), from_line: kind.line });
+            made.push(Made { card: format!("{shown} {name}"), used: first, text: fill(&kind.body, name, &says), from: kind.file.clone(), from_line: kind.line, kind: kind_word, name: name.to_owned(), says });
         }
         // from the last, so the places before stay
         heads.into_iter().rev().for_each(|(at, head)| out.replace_range(at, &head));
